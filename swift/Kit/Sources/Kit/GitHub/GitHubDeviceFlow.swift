@@ -43,7 +43,7 @@ public struct GitHubDeviceChallenge: Sendable, Equatable, CustomStringConvertibl
 public struct GitHubToken: Sendable, Equatable, CustomStringConvertible, CustomDebugStringConvertible,
     CustomReflectable
 {
-    /// The secret itself, to send as a bearer token and to keep in a TokenStore.
+    /// The secret itself, to send as a bearer token and to keep in a SecretStore.
     public let value: String
 
     /// Wraps value.

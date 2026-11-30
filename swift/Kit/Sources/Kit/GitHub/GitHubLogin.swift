@@ -1,19 +1,20 @@
 import Foundation
 
-/// GitHubLogin connects the app to GitHub with a device flow and keeps the token in a TokenStore.
+/// GitHubLogin connects the app to GitHub with a device flow. It keeps the token in a SecretStore and
+/// the login of the account in the settings.
 public struct GitHubLogin: Sendable {
-    /// The key of the GitHub token in the TokenStore.
-    public static let tokenKey = "github"
-
     /// The device flow that asks GitHub for the token and reads the account.
     public let flow: GitHubDeviceFlow
     /// Where the token is kept between launches.
-    public let store: any TokenStore
+    public let secrets: any SecretStore
+    /// Where the login of the connected account is kept.
+    public let settings: any SettingsStore
 
-    /// Creates a login that runs flow and keeps the token in store.
-    public init(flow: GitHubDeviceFlow, store: any TokenStore) {
+    /// Creates a login that runs flow, keeps the token in secrets and the login in settings.
+    public init(flow: GitHubDeviceFlow, secrets: any SecretStore, settings: any SettingsStore) {
         self.flow = flow
-        self.store = store
+        self.secrets = secrets
+        self.settings = settings
     }
 
     /// Asks GitHub for the code to show to the user.
@@ -26,25 +27,32 @@ public struct GitHubLogin: Sendable {
     /// read fails the app stays connected and ``account()`` can be retried.
     public func connect(_ challenge: GitHubDeviceChallenge) async throws -> GitHubAccount {
         let token = try await flow.authorize(challenge)
-        try await store.setToken(token.value, for: Self.tokenKey)
-        return try await flow.account(token: token.value)
+        try await secrets.setSecret(token.value, for: .gitHubToken)
+        return try await read(token: token.value)
     }
 
     /// Returns the stored token, or nil when the app is not connected.
     public func token() async throws -> String? {
-        try await store.token(for: Self.tokenKey)
+        try await secrets.secret(.gitHubToken)
     }
 
     /// Reads the account of the stored token, or nil when the app is not connected.
     public func account() async throws -> GitHubAccount? {
         guard let token = try await token() else { return nil }
-        return try await flow.account(token: token)
+        return try await read(token: token)
     }
 
-    /// Forgets the token on this device. The grant itself stays on GitHub: the user revokes it from
+    /// Forgets the token and the login. The grant itself stays on GitHub: the user revokes it from
     /// the settings of their account (Settings › Applications › Authorized GitHub Apps), which
     /// invalidates the token everywhere it was copied.
     public func disconnect() async throws {
-        try await store.removeToken(for: Self.tokenKey)
+        try await secrets.setSecret(nil, for: .gitHubToken)
+        try settings.update { $0.integrations.gitHubLogin = nil }
+    }
+
+    private func read(token: String) async throws -> GitHubAccount {
+        let account = try await flow.account(token: token)
+        try settings.update { $0.integrations.gitHubLogin = account.login }
+        return account
     }
 }
