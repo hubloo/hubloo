@@ -174,10 +174,15 @@ private struct ToolRows: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xxxs) {
             ForEach(entries) { entry in
-                ToolRow(ToolPresentation.row(for: entry), isOpen: model.openDetails.contains(entry.id)) {
+                let isOpen = model.isDetailOpen(entry.id)
+                ToolRow(ToolPresentation.row(for: entry), isOpen: isOpen) {
                     model.toggleDetail(entry.id)
                 } detail: {
-                    ToolDetailView(detail: ToolPresentation.detail(for: entry), isRunning: entry.isRunning)
+                    // A closed line reads nothing of its call: its input and its output are parsed
+                    // only when it opens.
+                    if isOpen {
+                        ToolDetailView(detail: ToolPresentation.detail(for: entry), isRunning: entry.isRunning)
+                    }
                 }
             }
         }

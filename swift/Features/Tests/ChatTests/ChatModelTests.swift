@@ -2,10 +2,16 @@ import Composer
 import DesignSystem
 import FeatureCore
 import FeatureTesting
+import Observation
 import Testing
 
 @testable import Chat
 @testable import Kit
+
+/// Changes records whether an observation saw a change.
+final class Changes: @unchecked Sendable {
+    var happened = false
+}
 
 @MainActor
 final class RecordingHistory: HistoryCommands {
@@ -276,5 +282,20 @@ final class NoCommands: SessionCommands {
         model.toggleDetail(entry.id)
         #expect(model.openDetails.isEmpty)
         #expect(toggles == 2)
+    }
+
+    @Test func openingADetailRedrawsItsRowAlone() {
+        let model = model([])
+        let changed = Changes()
+        withObservationTracking {
+            _ = model.isDetailOpen("b")
+        } onChange: {
+            changed.happened = true
+        }
+        model.toggleDetail("a")
+        #expect(!changed.happened)
+        #expect(model.isDetailOpen("a"))
+        model.toggleDetail("b")
+        #expect(changed.happened)
     }
 }

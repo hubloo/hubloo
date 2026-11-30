@@ -48,7 +48,7 @@ public final class ChatModel {
     public private(set) var rewind: RewindState?
     /// The tool rows whose detail is open, by the id of their entry. The model keeps them rather than
     /// the rows, so a row rebuilt as its call runs, or dropped by the lazy list, stays as it was.
-    public private(set) var openDetails: Set<String> = []
+    public var openDetails: Set<String> { Set(details.filter(\.value.isOpen).keys) }
     /// failure says, in the words of the user, why the last action on a message was refused; nil
     /// once the user dismissed it.
     public private(set) var failure: String?
@@ -63,6 +63,8 @@ public final class ChatModel {
     @ObservationIgnored let history: any HistoryCommands
     @ObservationIgnored let copy: @MainActor (String) -> Void
     @ObservationIgnored private var rowsCache: RowsCache?
+    /// Whether the detail of each tool row is open, one slot a row, which only that row observes.
+    @ObservationIgnored private var details: [String: DetailSlot] = [:]
     @ObservationIgnored private let logger = Logger(subsystem: "com.hubloo.app", category: "chat")
 
     /// The chat of the session sessionID. The commands and the history commands default to the
@@ -221,14 +223,23 @@ public final class ChatModel {
         openedAgent = nil
     }
 
+    /// Whether the detail of a tool row is open. A row observes its own detail alone, so a click
+    /// redraws the row clicked and none other.
+    public func isDetailOpen(_ entryID: String) -> Bool {
+        detail(entryID).isOpen
+    }
+
     /// Opens the detail of a tool row, or closes it when it is open.
     public func toggleDetail(_ entryID: String) {
         willToggleDetail?()
-        if openDetails.contains(entryID) {
-            openDetails.remove(entryID)
-        } else {
-            openDetails.insert(entryID)
-        }
+        detail(entryID).isOpen.toggle()
+    }
+
+    private func detail(_ entryID: String) -> DetailSlot {
+        if let slot = details[entryID] { return slot }
+        let slot = DetailSlot()
+        details[entryID] = slot
+        return slot
     }
 
     // MARK: - Rewind
@@ -299,6 +310,12 @@ public final class ChatModel {
         logger.error("run a chat command: \(error.localizedDescription, privacy: .public)")
         failure = message
     }
+}
+
+/// DetailSlot is what the row of a tool observes of its detail.
+@MainActor @Observable
+private final class DetailSlot {
+    var isOpen = false
 }
 
 /// RowsKey is what the rows of a chat are built from.
