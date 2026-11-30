@@ -1,0 +1,132 @@
+import DesignSystem
+import FeatureCore
+import Kit
+import NewSession
+import Onboarding
+import Sidebar
+import SwiftUI
+
+/// HublooWindow is the main window: the sidebar, the chat and the inspector, in three resizable
+/// columns whose widths it remembers. The chat and the inspector of a session are slots, given the id
+/// of the session open; the new session of ⌘N fills the centre and hides the inspector. On the first
+/// launch, the onboarding comes first.
+///
+/// It reads the Store, the SettingsModel and the Navigation from the environment.
+public struct HublooWindow<Chat: View, Inspector: View>: View {
+    let secrets: any SecretStore
+    let chat: (String) -> Chat
+    let inspector: (String) -> Inspector
+    @Environment(Store.self) private var store
+    @Environment(SettingsModel.self) private var settings
+    @Environment(Navigation.self) private var navigation
+    @Environment(\.openSettings) private var openSettings
+    @Environment(\.appearsActive) private var appearsActive
+    @Environment(\.theme) private var theme
+
+    /// HublooWindow builds the chat and the inspector of the open session with chat and inspector;
+    /// secrets go with the settings of a new session.
+    public init(
+        secrets: any SecretStore, @ViewBuilder chat: @escaping (String) -> Chat,
+        @ViewBuilder inspector: @escaping (String) -> Inspector
+    ) {
+        self.secrets = secrets
+        self.chat = chat
+        self.inspector = inspector
+    }
+
+    public var body: some View {
+        Group {
+            if !settings.settings.profile.onboarded {
+                OnboardingView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ColumnsView(
+                    sidebar: { SidebarView(onOpenSettings: { openSettings() }) },
+                    center: { center },
+                    inspector: navigation.selectedSessionID.map { id in { inspector(id) } })
+            }
+        }
+        .frame(minWidth: ColumnLayout.minimumWidth, minHeight: ShellLayout.minimumHeight)
+        .background(theme.background)
+        .ignoresSafeArea(.container, edges: .top)
+        .appearance(of: settings.settings)
+        .onChange(of: appearsActive, initial: true) { _, isActive in
+            navigation.isWindowActive = isActive
+        }
+        .task(id: readTrigger) {
+            guard let id = readTrigger.sessionID, readTrigger.needsMarking else { return }
+            try? await store.markRead(id)
+        }
+    }
+
+    /// readTrigger changes when the open session appears, turns unread or the window comes to the
+    /// front, so the session is marked read again each time it gets something new while it is seen.
+    private var readTrigger: ReadTracking.Trigger {
+        let id = navigation.selectedSessionID
+        return ReadTracking.Trigger(
+            sessionID: id, isUnread: id.flatMap { store.session($0)?.unread } ?? false,
+            isWindowActive: navigation.isWindowActive)
+    }
+
+    @ViewBuilder private var center: some View {
+        if let id = navigation.selectedSessionID {
+            chat(id).id(id)
+        } else {
+            NewSessionView(secrets: secrets)
+        }
+    }
+}
+
+/// ReadTracking decides when the session open in the window is recorded as seen: whenever it holds
+/// something unread while the window is in front, be it when it opens, when it appears in the store
+/// after being opened, or when the agent writes to it while the user watches.
+public enum ReadTracking {
+    /// Trigger is what the decision depends on; the window marks the session again each time it
+    /// changes.
+    public struct Trigger: Hashable, Sendable {
+        /// sessionID is the session open, nil on the new session.
+        public var sessionID: String?
+        /// isUnread tells the store holds the session and has it unread.
+        public var isUnread: Bool
+        /// isWindowActive tells the window is in front.
+        public var isWindowActive: Bool
+
+        /// Trigger describes the open session and the window.
+        public init(sessionID: String?, isUnread: Bool, isWindowActive: Bool) {
+            self.sessionID = sessionID
+            self.isUnread = isUnread
+            self.isWindowActive = isWindowActive
+        }
+
+        /// needsMarking says the open session has something unread that the user sees.
+        public var needsMarking: Bool {
+            sessionID != nil && isUnread && isWindowActive
+        }
+    }
+}
+
+/// ShellLayout holds the measures of the window.
+public enum ShellLayout {
+    /// minimumHeight is the shortest window.
+    public static let minimumHeight = Size.windowMinimumHeight
+    /// gutter is the gap around the card of the chat.
+    public static let gutter = Spacing.s
+}
+
+#Preview("Light", traits: .fixedLayout(width: Size.windowWidth, height: Size.windowHeight)) {
+    HublooWindow(secrets: InMemorySecretStore()) { id in
+        ChatPlaceholder(sessionID: id)
+    } inspector: { id in
+        InspectorPlaceholder(sessionID: id)
+    }
+    .previewEnvironment(.light, navigation: Navigation(selection: .session("s1")))
+}
+
+#Preview("Dark", traits: .fixedLayout(width: Size.windowWidth, height: Size.windowHeight)) {
+    HublooWindow(secrets: InMemorySecretStore()) { id in
+        ChatPlaceholder(sessionID: id)
+    } inspector: { id in
+        InspectorPlaceholder(sessionID: id)
+    }
+    .previewEnvironment(.dark)
+}

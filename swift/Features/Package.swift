@@ -3,7 +3,7 @@ import PackageDescription
 
 /// The screens of the apps, one target per feature. Each reads the Kit store, sends its commands
 /// through it, and draws with the components of the design system only.
-let features: [String] = ["Sidebar", "NewSession", "Onboarding", "SettingsScreen"]
+let features = ["Sidebar", "NewSession", "Onboarding", "SettingsScreen"]
 
 let protobuf = Target.Dependency.product(name: "SwiftProtobuf", package: "swift-protobuf")
 let common: [Target.Dependency] = ["DesignSystem", "Kit", protobuf]
@@ -12,7 +12,8 @@ let package = Package(
     name: "Features",
     platforms: [.macOS(.v26), .iOS(.v26)],
     products: [
-        .library(name: "FeatureCore", targets: ["FeatureCore"])
+        .library(name: "FeatureCore", targets: ["FeatureCore"]),
+        .library(name: "Shell", targets: ["Shell"]),
     ] + features.map { .library(name: $0, targets: [$0]) },
     dependencies: [
         .package(path: "../DesignSystem"),
@@ -23,6 +24,8 @@ let package = Package(
         .target(name: "FeatureCore", dependencies: common),
         .target(name: "FeatureTesting", dependencies: common, path: "Tests/FeatureTesting"),
         .testTarget(name: "FeatureCoreTests", dependencies: ["FeatureCore"] + common),
+        .target(name: "Shell", dependencies: ["FeatureCore"] + common + features.map { .target(name: $0) }),
+        .testTarget(name: "ShellTests", dependencies: ["Shell", "FeatureCore", "FeatureTesting"] + common),
     ]
         + features.flatMap { feature -> [Target] in
             [
