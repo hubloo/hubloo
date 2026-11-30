@@ -10,7 +10,9 @@ import (
 	"go.uber.org/fx"
 
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/identity"
 	"github.com/hubloo/hubloo/internal/machine"
+	"github.com/hubloo/hubloo/internal/search"
 	"github.com/hubloo/hubloo/internal/stream"
 	"github.com/hubloo/hubloo/pkg/version"
 )
@@ -47,6 +49,7 @@ var routes = []Route{
 	{Method: http.MethodPost, Path: "/v1/sessions/{session_id}/archive"},
 	{Method: http.MethodGet, Path: "/v1/sessions/{session_id}/items"},
 	{Method: http.MethodPost, Path: "/v1/sessions/{session_id}/modules/{module_id}/actions/{action_id}"},
+	{Method: http.MethodGet, Path: "/v1/search"},
 }
 
 // Routes returns the routes the API serves.
@@ -54,8 +57,9 @@ func Routes() []Route {
 	return append([]Route(nil), routes...)
 }
 
-// NewHandler returns the handler serving every route of the API.
-func NewHandler(machines machine.MachineService, events stream.Stream, log zerolog.Logger) http.Handler {
+// NewHandler returns the handler serving every route of the API. The routes of a user act for the
+// one users resolves.
+func NewHandler(machines machine.MachineService, events stream.Stream, index search.SearchIndex, users identity.Identity, log zerolog.Logger) http.Handler {
 	enc := encoder{log: log}
 	mux := http.NewServeMux()
 	// The health answers before anything else, for the process managers and `hubloo doctor`: plain
@@ -76,7 +80,8 @@ func NewHandler(machines machine.MachineService, events stream.Stream, log zerol
 		enc.message(w, r, http.StatusOK, &hubloov1.GetMachineResponse{Machine: got})
 	})
 	mux.Handle("GET /v1/stream", events)
-	served := map[string]bool{"GET /v1/machine": true, "GET /v1/stream": true}
+	mux.Handle("GET /v1/search", authenticated(users, enc, handleSearch(index, enc)))
+	served := map[string]bool{"GET /v1/machine": true, "GET /v1/stream": true, "GET /v1/search": true}
 	for _, route := range routes {
 		pattern := route.Method + " " + route.Path
 		if served[pattern] {
