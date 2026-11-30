@@ -21,6 +21,8 @@ type sdkMessage struct {
 
 	// system init
 	Model string `json:"model"`
+	// Cwd is the folder the agent works in, in the init message.
+	Cwd string `json:"cwd"`
 
 	// result
 	IsError              bool     `json:"is_error"`

@@ -53,6 +53,8 @@ type translator struct {
 	stallAfter time.Duration
 	// hiddenTools are the tools whose calls never show in the conversation, besides the tasks.
 	hiddenTools map[string]bool
+	// cwd is the folder the agent last said it works in.
+	cwd string
 
 	out []executor.Update
 
@@ -350,6 +352,10 @@ func (t *translator) system(m *sdkMessage) {
 		if m.SessionID != "" && (m.SessionID != t.executorSessionID || m.Model != t.model) {
 			t.executorSessionID, t.model = m.SessionID, m.Model
 			t.out = append(t.out, executor.ExecutorSessionKnown{ExecutorSessionID: m.SessionID, Model: m.Model})
+		}
+		if m.Cwd != "" && m.Cwd != t.cwd {
+			t.cwd = m.Cwd
+			t.out = append(t.out, executor.CwdChanged{Cwd: m.Cwd})
 		}
 	case "session_state_changed":
 		switch m.State {
