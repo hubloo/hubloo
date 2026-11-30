@@ -13,9 +13,12 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/fx"
 
 	"github.com/hubloo/hubloo/internal/app"
+	"github.com/hubloo/hubloo/internal/compat"
 	"github.com/hubloo/hubloo/internal/config"
+	"github.com/hubloo/hubloo/internal/runner"
 )
 
 func dataDir(t *testing.T) string {
@@ -105,4 +108,14 @@ func TestServeCommandRunsUntilCancelled(t *testing.T) {
 	cmd.SetContext(ctx)
 
 	require.NoError(t, cmd.RunE(cmd, nil))
+}
+
+func TestModulesProvideTheCheckerAndTheLauncher(t *testing.T) {
+	var checker compat.Checker
+	var launcher runner.Launcher
+
+	err := fx.ValidateApp(app.Modules(config.Config{DataDir: dataDir(t)}, zerolog.Nop()),
+		fx.Populate(&checker, &launcher))
+
+	require.NoError(t, err)
 }
