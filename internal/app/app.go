@@ -34,6 +34,7 @@ import (
 	keystorefile "github.com/hubloo/hubloo/internal/keystore/file"
 	"github.com/hubloo/hubloo/internal/machine"
 	"github.com/hubloo/hubloo/internal/runner"
+	searchsqlite "github.com/hubloo/hubloo/internal/search/sqlite"
 	sessionsqlite "github.com/hubloo/hubloo/internal/session/sqlite"
 	storesqlite "github.com/hubloo/hubloo/internal/store/sqlite"
 	"github.com/hubloo/hubloo/internal/stream"
@@ -63,6 +64,7 @@ func Modules(cfg config.Config, log zerolog.Logger) fx.Option {
 		itemsqlite.Module,
 		eventsqlite.Module,
 		storesqlite.Module,
+		searchsqlite.Module,
 		machine.Module,
 		agenttools.Module,
 		connector.Module,
