@@ -114,6 +114,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
@@ -135,6 +137,11 @@ jobs:
           key: buf-${{ runner.os }}-${{ hashFiles('buf.lock') }}
       - run: pnpm install --frozen-lockfile
       - run: make drift-proto BUF=buf
+      # A pull request keeps the schema compatible on the wire and in JSON (buf.yaml) with the base
+      # it merges into: the first parent of its merge commit, not the tip of main, which may have
+      # moved since.
+      - if: ${{ github.event_name == 'pull_request' }}
+        run: buf breaking --against ".git#ref=$(git rev-parse HEAD^1)"
 
   # The Swift code generated from proto/, by a protoc-gen-swift built from the sources of the
   # SwiftProtobuf the Makefile pins, on macOS where Swift builds. A pull request only restores the
