@@ -329,6 +329,11 @@ func TestTheErrorsOfTheServiceAreEnvelopes(t *testing.T) {
 		{fmt.Errorf("%w: x", sessionservice.ErrPermissionNotFound), http.StatusNotFound, "PERMISSION_NOT_FOUND"},
 		{fmt.Errorf("%w: the folder must be an absolute path", sessionservice.ErrInvalidArgument), http.StatusBadRequest, "INVALID_ARGUMENT"},
 		{sessionservice.ErrUnavailable, http.StatusServiceUnavailable, "EXECUTOR_UNAVAILABLE"},
+		{
+			fmt.Errorf("%w: resume: %w", sessionservice.ErrUnavailable, executor.ErrConversationNotFound),
+			http.StatusConflict, "CONVERSATION_NOT_FOUND",
+		},
+		{sessionservice.ErrFolderMissing, http.StatusConflict, "FOLDER_MISSING"},
 		{sessionservice.ErrShuttingDown, http.StatusServiceUnavailable, "SHUTTING_DOWN"},
 		{fmt.Errorf("send: %w", sessionservice.ErrSessionLive), http.StatusConflict, "SESSION_LIVE"},
 		{sessionservice.ErrUnsupported, http.StatusNotImplemented, "EXECUTOR_UNSUPPORTED"},

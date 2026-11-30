@@ -576,23 +576,26 @@ func (s *service) Send(ctx context.Context, userID string, req *hubloov1.SendMes
 		// restart stops the agent before it has the message.
 		unlock := s.starting.lock(req.GetSessionId())
 		defer unlock()
-		lr, err := s.ensureRunLocked(ctx, userID, req.GetSessionId(), nil)
+		// An agent that cannot start fails the session, the message kept in its conversation.
+		first := &hubloov1.UserMessage{ClientMessageId: req.GetClientMessageId(), Text: req.GetText()}
+		lr, err := s.ensureRunLocked(ctx, userID, req.GetSessionId(), first)
 		if err != nil {
 			return err
 		}
-		if err := lr.give(ctx, req.GetClientMessageId(), req.GetText(), req.GetNow()); err != nil {
-			return fmt.Errorf("%w: %w", ErrUnavailable, err)
-		}
 		if gone {
-			s.noticeFolderMissing(ctx, lr)
+			s.noticeFolderMissing(lr)
+		}
+		if err := lr.give(ctx, req.GetClientMessageId(), req.GetText(), req.GetNow()); err != nil {
+			s.forgetFolderNotice(lr)
+			return fmt.Errorf("%w: %w", ErrUnavailable, err)
 		}
 		return nil
 	})
 }
 
 // folderGone tells whether the folder of a session is gone while its agent still runs there. With
-// no agent running, it refuses the message as a duplicate or a fork does, changing nothing: a new
-// agent would start in a folder that is not there.
+// no agent running, it refuses the message with ErrFolderMissing as a duplicate or a fork does,
+// changing nothing: a new agent would start in a folder that is not there.
 func (s *service) folderGone(ctx context.Context, userID, sessionID string) (bool, error) {
 	sess, err := s.sessions.Get(ctx, userID, sessionID)
 	if err != nil {
@@ -607,19 +610,41 @@ func (s *service) folderGone(ctx context.Context, userID, sessionID string) (boo
 		return false, nil
 	}
 	if s.run(sessionID) == nil {
-		return false, err
+		// What the folder failed on is left out: the app shows the code.
+		return false, ErrFolderMissing
 	}
 	return true, nil
 }
 
-// noticeFolderMissing says in the conversation of a session that its folder is gone while its
-// agent still works there, once for the run.
-func (s *service) noticeFolderMissing(ctx context.Context, lr *liveRun) {
+// noticeFolderMissing has the conversation of a session say that its folder is gone while its
+// agent still works there, once for the run: the loop of the run writes the notice after the next
+// message of the user it keeps, the one about to be given.
+func (s *service) noticeFolderMissing(lr *liveRun) {
 	s.mu.Lock()
-	noticed := lr.folderNoticed
-	lr.folderNoticed = true
+	defer s.mu.Unlock()
+	if !lr.folderNoticed {
+		lr.folderNoticed, lr.folderNotice = true, true
+	}
+}
+
+// forgetFolderNotice takes back the notice noticeFolderMissing asked for, when the message it was
+// to follow never reached the agent.
+func (s *service) forgetFolderNotice(lr *liveRun) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if lr.folderNotice {
+		lr.folderNoticed, lr.folderNotice = false, false
+	}
+}
+
+// writeFolderNotice writes the notice noticeFolderMissing asked for, if any, once a message of the
+// user is kept.
+func (s *service) writeFolderNotice(ctx context.Context, lr *liveRun) {
+	s.mu.Lock()
+	due := lr.folderNotice
+	lr.folderNotice = false
 	s.mu.Unlock()
-	if noticed {
+	if !due {
 		return
 	}
 	if err := s.journal.run(ctx, lr.userID, func(w *work) error {
