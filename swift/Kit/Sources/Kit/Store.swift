@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import os
 
 /// The Store holds what the app shows, across every machine: the sessions, their items, their live
 /// state, and the state of each connection. The UI reads it and never writes it: the commands go to
@@ -258,6 +259,8 @@ public final class Store {
     func flushLive() {
         flushTask = nil
         guard !bufferedText.isEmpty || !bufferedActivity.isEmpty else { return }
+        let signpost = StoreSignposts.signposter.beginInterval("ApplyLiveText")
+        defer { StoreSignposts.signposter.endInterval("ApplyLiveText", signpost) }
         let touched = Set(bufferedText.keys).union(bufferedActivity.keys).filter { sessionsByID[$0] != nil }
         for sessionID in touched {
             let box = liveSession(sessionID)
@@ -271,6 +274,12 @@ public final class Store {
         bufferedText = [:]
         bufferedActivity = [:]
     }
+}
+
+/// StoreSignposts measures the work of the store in Instruments and the performance tests: the live
+/// text shown at each flush.
+enum StoreSignposts {
+    static let signposter = OSSignposter(subsystem: "com.hubloo.app", category: "store")
 }
 
 /// LiveSession holds the live state of one session, observed on its own.
