@@ -1,0 +1,752 @@
+package sessionservice_test
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/rs/zerolog"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.uber.org/fx"
+	"go.uber.org/fx/fxtest"
+	"google.golang.org/protobuf/proto"
+
+	"github.com/hubloo/hubloo/internal/agenttools/builtin"
+	"github.com/hubloo/hubloo/internal/bus/memory"
+	"github.com/hubloo/hubloo/internal/compat"
+	"github.com/hubloo/hubloo/internal/database/sqlite/sqlitetest"
+	"github.com/hubloo/hubloo/internal/executor"
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	itemsqlite "github.com/hubloo/hubloo/internal/item/sqlite"
+	"github.com/hubloo/hubloo/internal/machine"
+	"github.com/hubloo/hubloo/internal/session"
+	sessionsqlite "github.com/hubloo/hubloo/internal/session/sqlite"
+	"github.com/hubloo/hubloo/internal/sessionservice"
+	"github.com/hubloo/hubloo/internal/store"
+	storesqlite "github.com/hubloo/hubloo/internal/store/sqlite"
+	"github.com/hubloo/hubloo/internal/user"
+	usersqlite "github.com/hubloo/hubloo/internal/user/sqlite"
+)
+
+const (
+	working = hubloov1.SessionState_SESSION_STATE_WORKING
+	waiting = hubloov1.SessionState_SESSION_STATE_WAITING
+	done    = hubloov1.SessionState_SESSION_STATE_DONE
+	failed  = hubloov1.SessionState_SESSION_STATE_FAILED
+)
+
+func isSession(f *hubloov1.ServerFrame) bool { return f.GetEvent().GetSession() != nil }
+
+func isItem(f *hubloov1.ServerFrame) bool { return f.GetEvent().GetItem() != nil }
+
+func TestCreateStartsTheAgentWithTheFirstMessage(t *testing.T) {
+	e := newEnv(t)
+
+	s, run := e.create(t)
+
+	assert.Equal(t, hubloov1.SessionState_SESSION_STATE_STARTING, s.GetState())
+	assert.Equal(t, "mch_test", s.GetMachineId())
+	assert.Equal(t, sessionservice.DefaultKind, s.GetKind())
+	assert.Equal(t, map[string]string{"ANTHROPIC_API_KEY": ""}, s.GetSettings().GetEnv())
+	assert.Equal(t, []sent{{id: "msg_1", text: "hello"}}, run.messages())
+	spec := e.exec.spec(0)
+	assert.Equal(t, "/work", spec.Cwd)
+	assert.Equal(t, s.GetId(), spec.SessionID)
+	assert.Equal(t, e.owner, spec.UserID)
+	assert.Equal(t, "sk-secret", spec.Settings.GetEnv()["ANTHROPIC_API_KEY"])
+	created := e.frame(t, isSession)
+	assert.Empty(t, created.GetEvent().GetSession().GetSettings().GetEnv()["ANTHROPIC_API_KEY"])
+}
+
+func TestCreateKeepsTheSecretsInsideTheService(t *testing.T) {
+	e := newEnv(t)
+	settings := &hubloov1.SessionSettings{
+		Env:                map[string]string{"ANTHROPIC_API_KEY": "sk-secret"},
+		Credentials:        map[string]string{"github": "ghu-token"},
+		ClaudeSettingsJson: `{"env":{"X":"y"}}`,
+	}
+
+	s, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{Cwd: "/work", Settings: settings})
+	require.NoError(t, err)
+	e.exec.next(t)
+	listed, err := e.service.List(t.Context(), e.owner, &hubloov1.ListSessionsRequest{})
+	require.NoError(t, err)
+	stored, err := e.sessions.Get(t.Context(), e.owner, s.GetId())
+	require.NoError(t, err)
+	spec := e.exec.spec(0)
+
+	for _, read := range []*hubloov1.Session{s, listed.GetSessions()[0]} {
+		assert.Equal(t, map[string]string{"ANTHROPIC_API_KEY": ""}, read.GetSettings().GetEnv())
+		assert.Equal(t, map[string]string{"github": ""}, read.GetSettings().GetCredentials())
+		assert.Empty(t, read.GetSettings().GetClaudeSettingsJson())
+	}
+	assert.True(t, proto.Equal(settings, stored.GetSettings()), "the service keeps the whole snapshot")
+	assert.Empty(t, spec.Settings.GetCredentials(), "the agent never gets a credential")
+	assert.NotContains(t, spec.Settings.String(), "ghu-token")
+	assert.JSONEq(t, `{"env":{"X":"y"}}`, spec.Settings.GetClaudeSettingsJson())
+	journaled := e.frame(t, isSession).GetEvent().GetSession()
+	assert.NotContains(t, journaled.String(), "sk-secret")
+	assert.NotContains(t, journaled.String(), "ghu-token")
+}
+
+func TestCreateTwiceWithTheSameMessageAnswersTheFirstSession(t *testing.T) {
+	e := newEnv(t)
+	first, _ := e.create(t)
+
+	again, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{
+		Cwd: "/work", Text: "hello", ClientMessageId: "msg_1",
+	})
+
+	require.NoError(t, err)
+	assert.Equal(t, first.GetId(), again.GetId())
+	assert.Equal(t, 1, e.exec.count())
+	listed, err := e.service.List(t.Context(), e.owner, &hubloov1.ListSessionsRequest{})
+	require.NoError(t, err)
+	assert.Len(t, listed.GetSessions(), 1)
+}
+
+func TestCreateRefusesWhatTheAppGotWrong(t *testing.T) {
+	e := newEnv(t)
+	cases := map[string]*hubloov1.CreateSessionRequest{
+		"no folder":      {},
+		"relative":       {Cwd: "work"},
+		"unknown kind":   {Cwd: "/work", Kind: "codex"},
+		"unknown effort": {Cwd: "/work", Settings: &hubloov1.SessionSettings{Effort: "huge"}},
+		"unknown mode":   {Cwd: "/work", Settings: &hubloov1.SessionSettings{PermissionMode: "yolo"}},
+	}
+	for name, req := range cases {
+		_, err := e.service.Create(t.Context(), e.owner, req)
+
+		require.ErrorIs(t, err, sessionservice.ErrInvalidArgument, name)
+	}
+}
+
+func TestCreateFailsWhenTheMachineCannotBeRead(t *testing.T) {
+	e := newEnvWith(t, sqlitetest.Open(t), fakeMachine{err: errBoom})
+
+	_, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{Cwd: "/work"})
+
+	require.ErrorIs(t, err, errBoom)
+}
+
+func TestCreateFailsForAnUnknownUser(t *testing.T) {
+	e := newEnv(t)
+
+	_, err := e.service.Create(t.Context(), "usr_01jzzzzzzzzzzzzzzzzzzzzzzz", &hubloov1.CreateSessionRequest{Cwd: "/work"})
+
+	require.ErrorIs(t, err, user.ErrNotFound)
+}
+
+// isNotice matches the event of a notice.
+func isNotice(f *hubloov1.ServerFrame) bool { return f.GetEvent().GetItem().GetNotice() != nil }
+
+func TestASessionWhoseAgentCannotStartFailsAndSaysWhy(t *testing.T) {
+	cases := map[string]struct {
+		err  error
+		kind hubloov1.NoticeKind
+		code string
+	}{
+		"claude missing": {fmt.Errorf("check claude: %w", compat.ErrClaudeNotFound), hubloov1.NoticeKind_NOTICE_KIND_CLAUDE_NOT_FOUND, "CLAUDE_NOT_FOUND"},
+		"claude too old": {fmt.Errorf("check claude: %w", compat.ErrClaudeTooOld), hubloov1.NoticeKind_NOTICE_KIND_CLAUDE_TOO_OLD, "CLAUDE_TOO_OLD"},
+		"anything else":  {errBoom, hubloov1.NoticeKind_NOTICE_KIND_START_FAILED, sessionservice.CodeStartFailed},
+	}
+	for name, c := range cases {
+		e := newEnv(t)
+		e.exec.failStarts(c.err)
+
+		s, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{Cwd: "/work", Text: "hi"})
+
+		require.NoError(t, err, name)
+		assert.Equal(t, failed, s.GetState(), name)
+		assert.Equal(t, c.kind, s.GetFailure().GetKind(), name)
+		assert.Equal(t, c.code, s.GetFailure().GetCode(), name)
+		notice := e.frame(t, isNotice).GetEvent().GetItem().GetNotice()
+		assert.Equal(t, c.kind, notice.GetKind(), name)
+		assert.Equal(t, c.code, notice.GetCode(), name)
+		assert.Empty(t, notice.GetText(), name)
+		err = e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{SessionId: s.GetId(), Text: "again"})
+		require.ErrorIs(t, err, sessionservice.ErrUnavailable, name)
+	}
+}
+
+func TestAFailureIsDroppedOnceTheAgentWorksAgain(t *testing.T) {
+	e := newEnv(t)
+	e.exec.failStarts(errBoom)
+	s, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{Cwd: "/work"})
+	require.NoError(t, err)
+	require.NotNil(t, s.GetFailure())
+	e.exec.failStarts(nil)
+
+	require.NoError(t, e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{SessionId: s.GetId(), Text: "again"}))
+	e.exec.next(t).emit(executor.StateChanged{State: working})
+
+	got := e.session(t, s.GetId(), inState(working))
+	assert.Nil(t, got.GetFailure())
+}
+
+func TestTheUpdatesOfTheAgentAreKeptAndPublished(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	text := &hubloov1.Item{Id: "exec_1", SessionId: s.GetId(), Content: &hubloov1.Item_AgentText{AgentText: &hubloov1.AgentText{}}}
+	full := proto.CloneOf(text)
+	full.GetAgentText().Text = "Hello world"
+
+	run.emit(
+		executor.ExecutorSessionKnown{ExecutorSessionID: "claude-1"},
+		executor.StateChanged{State: working},
+		executor.ItemUpserted{Item: text},
+		executor.Live{Event: &hubloov1.LiveEvent{Change: &hubloov1.LiveEvent_TextDelta{TextDelta: &hubloov1.TextDelta{ItemId: "exec_1", Text: "Hello"}}}},
+		executor.Live{Event: &hubloov1.LiveEvent{Change: &hubloov1.LiveEvent_TextDelta{TextDelta: &hubloov1.TextDelta{ItemId: "exec_1", Text: " world"}}}},
+		executor.Live{Event: &hubloov1.LiveEvent{Change: &hubloov1.LiveEvent_TextDelta{TextDelta: &hubloov1.TextDelta{ItemId: "unknown", Text: "x"}}}},
+		executor.Live{Event: &hubloov1.LiveEvent{Change: &hubloov1.LiveEvent_Activity{Activity: &hubloov1.Activity{Phase: hubloov1.ActivityPhase_ACTIVITY_PHASE_RECEIVING}}}},
+		executor.ItemUpserted{Item: full},
+		executor.Tasks{},
+		executor.TurnEnded{},
+		executor.StateChanged{State: waiting},
+	)
+
+	first := e.frame(t, isItem).GetEvent().GetItem()
+	assert.NotEqual(t, "exec_1", first.GetId())
+	assert.Equal(t, int64(1), first.GetPosition())
+	d1 := e.frame(t, func(f *hubloov1.ServerFrame) bool { return f.GetLive().GetTextDelta() != nil }).GetLive()
+	d2 := e.frame(t, func(f *hubloov1.ServerFrame) bool { return f.GetLive().GetTextDelta() != nil }).GetLive()
+	activity := e.frame(t, func(f *hubloov1.ServerFrame) bool { return f.GetLive().GetActivity() != nil }).GetLive()
+	second := e.frame(t, isItem).GetEvent().GetItem()
+	assert.Equal(t, s.GetId(), d1.GetSessionId())
+	assert.Equal(t, first.GetId(), d1.GetTextDelta().GetItemId())
+	assert.Equal(t, int64(0), d1.GetTextDelta().GetOffset())
+	assert.Equal(t, int64(5), d2.GetTextDelta().GetOffset())
+	assert.Equal(t, s.GetId(), activity.GetSessionId())
+	assert.Equal(t, first.GetId(), second.GetId())
+	assert.Equal(t, "Hello world", second.GetAgentText().GetText())
+	got := e.session(t, s.GetId(), inState(waiting))
+	assert.True(t, got.GetUnread())
+	resume, err := e.sessions.ExecutorSessionID(t.Context(), e.owner, s.GetId())
+	require.NoError(t, err)
+	assert.Equal(t, "claude-1", resume)
+	items, err := e.service.ListItems(t.Context(), e.owner, &hubloov1.ListItemsRequest{SessionId: s.GetId()})
+	require.NoError(t, err)
+	require.Len(t, items.GetItems(), 1)
+	assert.Equal(t, "Hello world", items.GetItems()[0].GetAgentText().GetText())
+}
+
+func TestMarkReadClearsTheUnreadFlagUntilTheAgentWritesAgain(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	plan := &hubloov1.Item{Id: "exec_1", Content: &hubloov1.Item_Plan{Plan: &hubloov1.Plan{Text: "1. do"}}}
+	run.emit(executor.ItemUpserted{Item: plan})
+	e.session(t, s.GetId(), func(s *hubloov1.Session) bool { return s.GetUnread() })
+
+	require.NoError(t, e.service.MarkRead(t.Context(), e.owner, &hubloov1.MarkReadRequest{SessionId: s.GetId(), CommandId: "cmd_r"}))
+	require.NoError(t, e.service.MarkRead(t.Context(), e.owner, &hubloov1.MarkReadRequest{SessionId: s.GetId(), CommandId: "cmd_r"}))
+	read, err := e.service.Get(t.Context(), e.owner, s.GetId())
+	require.NoError(t, err)
+	assert.False(t, read.GetUnread())
+	require.NoError(t, e.service.MarkRead(t.Context(), e.owner, &hubloov1.MarkReadRequest{SessionId: s.GetId()}))
+
+	run.emit(executor.ItemUpserted{Item: &hubloov1.Item{Id: "exec_2", AgentId: "sub", Content: &hubloov1.Item_AgentText{AgentText: &hubloov1.AgentText{Text: "sub-agent"}}}})
+	run.emit(executor.ItemUpserted{Item: &hubloov1.Item{Id: "exec_3", Content: &hubloov1.Item_AgentText{AgentText: &hubloov1.AgentText{Text: "answer"}}}})
+	e.session(t, s.GetId(), func(s *hubloov1.Session) bool { return s.GetUnread() })
+	require.ErrorIs(t, e.service.MarkRead(t.Context(), e.owner, &hubloov1.MarkReadRequest{SessionId: "ses_unknown"}), session.ErrNotFound)
+}
+
+func TestAQuestionOfTheAgentWaitsForItsAnswer(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	first := &hubloov1.PermissionRequest{RequestId: "per_1", ToolName: "Bash"}
+	second := &hubloov1.PermissionRequest{RequestId: "per_2", ToolName: "AskUserQuestion"}
+
+	run.emit(executor.PermissionPending{Request: first}, executor.PermissionPending{Request: second})
+	got := e.session(t, s.GetId(), func(s *hubloov1.Session) bool { return len(s.GetPendingPermissions()) > 0 })
+	assert.Equal(t, "per_1", got.GetPendingPermissions()[0].GetRequestId())
+	assert.True(t, got.GetUnread())
+
+	req := &hubloov1.AnswerPermissionRequest{SessionId: s.GetId(), RequestId: "per_1", Allow: true, Always: true, Message: "ok", CommandId: "cmd_a"}
+	require.NoError(t, e.service.Answer(t.Context(), e.owner, req))
+	require.NoError(t, e.service.Answer(t.Context(), e.owner, req))
+	run.emit(executor.PermissionResolved{Request: first, Allowed: true})
+	e.session(t, s.GetId(), func(s *hubloov1.Session) bool { return s.GetPendingPermissions()[0].GetRequestId() == "per_2" })
+	run.emit(executor.PermissionResolved{Request: second})
+	e.session(t, s.GetId(), func(s *hubloov1.Session) bool { return len(s.GetPendingPermissions()) == 0 })
+
+	run.mu.Lock()
+	assert.Equal(t, []answer{{requestID: "per_1", allow: true, always: true, message: "ok"}}, run.answers)
+	run.mu.Unlock()
+}
+
+func TestAnAnswerTheAgentNoLongerWaitsForIsRefused(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	run.mu.Lock()
+	run.answerErr = executor.ErrUnknownPermission
+	run.mu.Unlock()
+	req := &hubloov1.AnswerPermissionRequest{SessionId: s.GetId(), RequestId: "per_9", CommandId: "cmd_a"}
+
+	require.ErrorIs(t, e.service.Answer(t.Context(), e.owner, req), sessionservice.ErrPermissionNotFound)
+	run.mu.Lock()
+	run.answerErr = errBoom
+	run.mu.Unlock()
+	// The failed command was forgotten: the app may give it again.
+	require.ErrorIs(t, e.service.Answer(t.Context(), e.owner, req), sessionservice.ErrUnavailable)
+
+	require.NoError(t, e.service.Stop(t.Context(), e.owner, &hubloov1.StopSessionRequest{SessionId: s.GetId()}))
+	require.ErrorIs(t, e.service.Answer(t.Context(), e.owner, req), sessionservice.ErrPermissionNotFound)
+}
+
+func TestSendGivesTheAgentTheMessageOnce(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	req := &hubloov1.SendMessageRequest{SessionId: s.GetId(), ClientMessageId: "msg_2", Text: "more", Now: true}
+
+	require.NoError(t, e.service.Send(t.Context(), e.owner, req))
+	require.NoError(t, e.service.Send(t.Context(), e.owner, req))
+
+	assert.Equal(t, []sent{{id: "msg_1", text: "hello"}, {id: "msg_2", text: "more", now: true}}, run.messages())
+	require.ErrorIs(t, e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{SessionId: s.GetId(), Text: " "}),
+		sessionservice.ErrInvalidArgument)
+	require.ErrorIs(t, e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{SessionId: "ses_x", Text: "a"}),
+		session.ErrNotFound)
+}
+
+func TestASendTheAgentRefusesCanBeGivenAgain(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	run.mu.Lock()
+	run.sendErr = errBoom
+	run.mu.Unlock()
+	req := &hubloov1.SendMessageRequest{SessionId: s.GetId(), ClientMessageId: "msg_2", Text: "more"}
+
+	require.ErrorIs(t, e.service.Send(t.Context(), e.owner, req), sessionservice.ErrUnavailable)
+	run.mu.Lock()
+	run.sendErr = nil
+	run.mu.Unlock()
+	require.NoError(t, e.service.Send(t.Context(), e.owner, req))
+
+	assert.Len(t, run.messages(), 2)
+}
+
+func TestSendStartsTheStoppedAgentAgainWhereItStopped(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	run.emit(executor.ExecutorSessionKnown{ExecutorSessionID: "claude-1"}, executor.StateChanged{State: working})
+	e.session(t, s.GetId(), inState(working))
+
+	require.NoError(t, e.service.Stop(t.Context(), e.owner, &hubloov1.StopSessionRequest{SessionId: s.GetId(), CommandId: "cmd_s"}))
+	stopped, err := e.service.Get(t.Context(), e.owner, s.GetId())
+	require.NoError(t, err)
+	assert.Equal(t, waiting, stopped.GetState())
+	require.NoError(t, e.service.Stop(t.Context(), e.owner, &hubloov1.StopSessionRequest{SessionId: s.GetId()}))
+	require.NoError(t, e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{SessionId: s.GetId(), Text: "go on"}))
+
+	again := e.exec.next(t)
+	assert.Equal(t, "claude-1", e.exec.spec(1).Resume)
+	assert.Equal(t, []sent{{text: "go on"}}, again.messages())
+}
+
+func TestStopFailsWhenTheAgentCannotStop(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	run.mu.Lock()
+	run.stopErr = errBoom
+	run.mu.Unlock()
+
+	err := e.service.Stop(t.Context(), e.owner, &hubloov1.StopSessionRequest{SessionId: s.GetId()})
+
+	require.ErrorIs(t, err, errBoom)
+	run.mu.Lock()
+	run.stopErr = nil
+	run.mu.Unlock()
+}
+
+func TestStopWaitsForTheLastUpdateUntilItsContextEnds(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	run.mu.Lock()
+	run.stopHangs = true
+	run.mu.Unlock()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	err := e.service.Stop(ctx, e.owner, &hubloov1.StopSessionRequest{SessionId: s.GetId()})
+
+	require.ErrorIs(t, err, context.Canceled)
+	run.exit(executor.ExitStopped)
+}
+
+func TestInterruptReachesTheAgentThatRuns(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	req := &hubloov1.InterruptSessionRequest{SessionId: s.GetId(), CommandId: "cmd_i"}
+
+	require.NoError(t, e.service.Interrupt(t.Context(), e.owner, req))
+	require.NoError(t, e.service.Interrupt(t.Context(), e.owner, req))
+	run.mu.Lock()
+	assert.Equal(t, 1, run.interrupts)
+	run.commandErr = errBoom
+	run.mu.Unlock()
+	require.ErrorIs(t, e.service.Interrupt(t.Context(), e.owner, &hubloov1.InterruptSessionRequest{SessionId: s.GetId()}),
+		sessionservice.ErrUnavailable)
+
+	require.NoError(t, e.service.Stop(t.Context(), e.owner, &hubloov1.StopSessionRequest{SessionId: s.GetId()}))
+	require.NoError(t, e.service.Interrupt(t.Context(), e.owner, &hubloov1.InterruptSessionRequest{SessionId: s.GetId()}))
+}
+
+func TestUpdateRenamesAndChangesTheSettingsOfTheAgent(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	title, model, effort, mode := " Fix it ", "sonnet", "high", "plan"
+	req := &hubloov1.UpdateSessionRequest{
+		SessionId: s.GetId(), Title: &title, Model: &model, Effort: &effort, PermissionMode: &mode, CommandId: "cmd_u",
+	}
+
+	resp, err := e.service.Update(t.Context(), e.owner, req)
+	require.NoError(t, err)
+	again, err := e.service.Update(t.Context(), e.owner, req)
+	require.NoError(t, err)
+
+	got := resp.GetSession()
+	assert.Equal(t, "Fix it", got.GetTitle())
+	assert.Equal(t, "sonnet", got.GetSettings().GetModel())
+	assert.Equal(t, "high", got.GetSettings().GetEffort())
+	assert.Equal(t, "plan", got.GetSettings().GetPermissionMode())
+	assert.True(t, resp.GetEffortPending(), "the starting agent takes the effort at its next start")
+	assert.Equal(t, got.GetTitle(), again.GetSession().GetTitle())
+	assert.False(t, again.GetEffortPending(), "a repeat changes nothing")
+	run.mu.Lock()
+	assert.Equal(t, []string{"sonnet"}, run.models)
+	assert.Equal(t, []string{"high"}, run.efforts)
+	assert.Equal(t, []string{"plan"}, run.modes)
+	run.commandErr = errBoom
+	run.mu.Unlock()
+	// What the agent refuses still applies to its next start.
+	_, err = e.service.Update(t.Context(), e.owner, &hubloov1.UpdateSessionRequest{SessionId: s.GetId(), Model: &model, PermissionMode: &mode})
+	require.NoError(t, err)
+}
+
+func TestUpdateRefusesWhatTheAppGotWrong(t *testing.T) {
+	e := newEnv(t)
+	s, _ := e.create(t)
+	empty, bad := " ", "huge"
+
+	for _, req := range []*hubloov1.UpdateSessionRequest{
+		{SessionId: s.GetId(), Title: &empty},
+		{SessionId: s.GetId(), Effort: &bad},
+		{SessionId: s.GetId(), PermissionMode: &bad},
+	} {
+		_, err := e.service.Update(t.Context(), e.owner, req)
+		require.ErrorIs(t, err, sessionservice.ErrInvalidArgument)
+	}
+	_, err := e.service.Update(t.Context(), e.owner, &hubloov1.UpdateSessionRequest{SessionId: "ses_x"})
+	require.ErrorIs(t, err, session.ErrNotFound)
+}
+
+func TestUpdateWithoutAnAgentKeepsTheSettingsForItsNextStart(t *testing.T) {
+	e := newEnv(t)
+	s, _ := e.create(t)
+	require.NoError(t, e.service.Stop(t.Context(), e.owner, &hubloov1.StopSessionRequest{SessionId: s.GetId()}))
+	model := "haiku"
+
+	_, err := e.service.Update(t.Context(), e.owner, &hubloov1.UpdateSessionRequest{SessionId: s.GetId(), Model: &model})
+	require.NoError(t, err)
+	require.NoError(t, e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{SessionId: s.GetId(), Text: "x"}))
+
+	e.exec.next(t)
+	assert.Equal(t, "haiku", e.exec.spec(1).Settings.GetModel())
+}
+
+func TestCompleteMarksTheSessionDoneUntilTheAgentWorksAgain(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+
+	got, err := e.service.Complete(t.Context(), e.owner, &hubloov1.CompleteSessionRequest{SessionId: s.GetId(), CommandId: "cmd_c"})
+	require.NoError(t, err)
+	assert.Equal(t, done, got.GetState())
+	again, err := e.service.Complete(t.Context(), e.owner, &hubloov1.CompleteSessionRequest{SessionId: s.GetId()})
+	require.NoError(t, err)
+	assert.Equal(t, done, again.GetState())
+
+	run.emit(executor.StateChanged{State: waiting}, executor.Tasks{})
+	run.emit(executor.ItemUpserted{Item: &hubloov1.Item{Id: "exec_1", Content: &hubloov1.Item_TurnEnded{TurnEnded: &hubloov1.TurnEnded{}}}})
+	e.frame(t, isItem)
+	still, err := e.service.Get(t.Context(), e.owner, s.GetId())
+	require.NoError(t, err)
+	assert.Equal(t, done, still.GetState())
+	run.emit(executor.StateChanged{State: working})
+	e.session(t, s.GetId(), inState(working))
+}
+
+func TestTheToolsOfTheAgentRenameAndCompleteTheSession(t *testing.T) {
+	e := newEnv(t)
+	s, _ := e.create(t)
+
+	require.NoError(t, e.updater.SetTitle(t.Context(), e.owner, s.GetId(), "Fix the login"))
+	require.NoError(t, e.updater.SetTitle(t.Context(), e.owner, s.GetId(), "Fix the login"))
+	require.NoError(t, e.updater.Complete(t.Context(), e.owner, s.GetId(), "Fixed it"))
+
+	got, err := e.service.Get(t.Context(), e.owner, s.GetId())
+	require.NoError(t, err)
+	assert.Equal(t, "Fix the login", got.GetTitle())
+	assert.Equal(t, done, got.GetState())
+	assert.Equal(t, "Fixed it", got.GetSummary())
+	require.ErrorIs(t, e.updater.SetTitle(t.Context(), e.owner, "ses_x", "a"), session.ErrNotFound)
+	require.ErrorIs(t, e.updater.Complete(t.Context(), e.owner, "ses_x", "a"), session.ErrNotFound)
+}
+
+func TestArchiveEndsTheAgentAndSendBringsTheSessionBack(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	run.emit(executor.StateChanged{State: working})
+	e.session(t, s.GetId(), inState(working))
+
+	require.NoError(t, e.service.Archive(t.Context(), e.owner, &hubloov1.ArchiveSessionRequest{SessionId: s.GetId(), CommandId: "cmd_a"}))
+	require.NoError(t, e.service.Archive(t.Context(), e.owner, &hubloov1.ArchiveSessionRequest{SessionId: s.GetId(), CommandId: "cmd_a"}))
+	archived, err := e.service.Get(t.Context(), e.owner, s.GetId())
+	require.NoError(t, err)
+	assert.True(t, archived.GetArchived())
+	assert.Equal(t, waiting, archived.GetState())
+	active, err := e.service.List(t.Context(), e.owner, &hubloov1.ListSessionsRequest{})
+	require.NoError(t, err)
+	assert.Empty(t, active.GetSessions())
+
+	require.NoError(t, e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{SessionId: s.GetId(), Text: "back"}))
+	e.exec.next(t)
+	back, err := e.service.Get(t.Context(), e.owner, s.GetId())
+	require.NoError(t, err)
+	assert.False(t, back.GetArchived())
+	require.ErrorIs(t, e.service.Archive(t.Context(), e.owner, &hubloov1.ArchiveSessionRequest{SessionId: "ses_x"}), session.ErrNotFound)
+}
+
+func TestUnarchiveBringsTheSessionBack(t *testing.T) {
+	e := newEnv(t)
+	s, _ := e.create(t)
+	require.NoError(t, e.service.Archive(t.Context(), e.owner, &hubloov1.ArchiveSessionRequest{SessionId: s.GetId()}))
+
+	require.NoError(t, e.service.Unarchive(t.Context(), e.owner, &hubloov1.UnarchiveSessionRequest{SessionId: s.GetId()}))
+	require.NoError(t, e.service.Unarchive(t.Context(), e.owner, &hubloov1.UnarchiveSessionRequest{SessionId: s.GetId()}))
+
+	got, err := e.service.Get(t.Context(), e.owner, s.GetId())
+	require.NoError(t, err)
+	assert.False(t, got.GetArchived())
+}
+
+func TestListPagesTheSessionsWithTheCursorOfTheStream(t *testing.T) {
+	e := newEnv(t)
+	for range 3 {
+		_, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{Cwd: "/work"})
+		require.NoError(t, err)
+		e.exec.next(t)
+	}
+
+	first, err := e.service.List(t.Context(), e.owner, &hubloov1.ListSessionsRequest{PageSize: 2})
+	require.NoError(t, err)
+	second, err := e.service.List(t.Context(), e.owner, &hubloov1.ListSessionsRequest{PageSize: 2, PageToken: first.GetNextPageToken()})
+	require.NoError(t, err)
+
+	assert.Len(t, first.GetSessions(), 2)
+	assert.NotEmpty(t, first.GetNextPageToken())
+	assert.Len(t, second.GetSessions(), 1)
+	assert.Empty(t, second.GetNextPageToken())
+	assert.Positive(t, first.GetCursor())
+	for _, token := range []string{"!!", "bm9jb2xvbg", "YWJjOg", "MTI6"} {
+		_, err := e.service.List(t.Context(), e.owner, &hubloov1.ListSessionsRequest{PageToken: token})
+		require.ErrorIs(t, err, sessionservice.ErrInvalidArgument, token)
+	}
+}
+
+func TestListItemsOfAnUnknownSessionIsNotFound(t *testing.T) {
+	e := newEnv(t)
+
+	_, err := e.service.ListItems(t.Context(), e.owner, &hubloov1.ListItemsRequest{SessionId: "ses_x"})
+
+	require.ErrorIs(t, err, session.ErrNotFound)
+}
+
+func TestALostAgentIsStartedAgainThenFailsWhenItKeepsGettingLost(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+
+	for range sessionservice.MaxResumes {
+		run.emit(executor.StateChanged{State: working})
+		e.session(t, s.GetId(), inState(working))
+		run.exit(executor.ExitLost)
+		run = e.exec.next(t)
+		notice := e.frame(t, isNotice).GetEvent().GetItem().GetNotice()
+		assert.Equal(t, hubloov1.NoticeKind_NOTICE_KIND_RESUMED_AFTER_CRASH, notice.GetKind())
+	}
+	run.emit(executor.StateChanged{State: working})
+	e.session(t, s.GetId(), inState(working))
+	run.vanish()
+
+	got := e.session(t, s.GetId(), inState(failed))
+	assert.Equal(t, sessionservice.MaxResumes+1, e.exec.count())
+	assert.Equal(t, hubloov1.NoticeKind_NOTICE_KIND_LOST, got.GetFailure().GetKind())
+	assert.Equal(t, sessionservice.CodeAgentLost, got.GetFailure().GetCode())
+}
+
+func TestAFinishedTurnResetsTheResumes(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	for range sessionservice.MaxResumes + 1 {
+		run.emit(executor.TurnEnded{})
+		run.exit(executor.ExitLost)
+		run = e.exec.next(t)
+	}
+
+	got, err := e.service.Get(t.Context(), e.owner, s.GetId())
+	require.NoError(t, err)
+	assert.NotEqual(t, failed, got.GetState())
+}
+
+func TestAFailedAgentFailsItsSessionWithoutShowingItsError(t *testing.T) {
+	var logs syncBuffer
+	e := newEnvLogged(t, sqlitetest.Open(t), fakeMachine{}, zerolog.New(&logs))
+	s, run := e.create(t)
+
+	run.exitWith(executor.Exited{Reason: executor.ExitFailed, Error: "Native CLI binary not found " + strings.Repeat("x", 600)})
+
+	notice := e.frame(t, isNotice).GetEvent().GetItem().GetNotice()
+	assert.Equal(t, hubloov1.NoticeKind_NOTICE_KIND_FAILED, notice.GetKind())
+	assert.Equal(t, sessionservice.CodeAgentFailed, notice.GetCode())
+	got := e.session(t, s.GetId(), inState(failed))
+	assert.Equal(t, hubloov1.NoticeKind_NOTICE_KIND_FAILED, got.GetFailure().GetKind())
+	assert.NotContains(t, got.String(), "Native CLI")
+	items, err := e.service.ListItems(t.Context(), e.owner, &hubloov1.ListItemsRequest{SessionId: s.GetId()})
+	require.NoError(t, err)
+	assert.NotContains(t, fmt.Sprint(items.GetItems()), "Native CLI")
+	logged := logs.String()
+	assert.Contains(t, logged, `"level":"warn"`)
+	assert.Contains(t, logged, "Native CLI binary not found")
+	assert.NotContains(t, logged, strings.Repeat("x", 600), "the error is cut short in the logs")
+}
+
+// syncBuffer is a buffer the logger of the service and the test share.
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+func TestAnAgentThatEndsByItselfLeavesItsSessionWaiting(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	run.emit(executor.StateChanged{State: working}, executor.PermissionPending{Request: &hubloov1.PermissionRequest{RequestId: "per_1"}})
+	e.session(t, s.GetId(), func(s *hubloov1.Session) bool { return len(s.GetPendingPermissions()) > 0 })
+
+	run.exit(executor.ExitDone)
+
+	got := e.session(t, s.GetId(), func(s *hubloov1.Session) bool { return len(s.GetPendingPermissions()) == 0 })
+	assert.Equal(t, waiting, got.GetState())
+}
+
+func TestResumeStartsAgainTheSessionsThatWereWorking(t *testing.T) {
+	db := sqlitetest.Open(t)
+	before := newEnvWith(t, db, fakeMachine{})
+	workingSession, run := before.create(t)
+	run.emit(executor.ExecutorSessionKnown{ExecutorSessionID: "claude-1"}, executor.StateChanged{State: working})
+	before.session(t, workingSession.GetId(), inState(working))
+	asking, other := before.create(t)
+	other.emit(executor.StateChanged{State: waiting}, executor.PermissionPending{Request: &hubloov1.PermissionRequest{RequestId: "per_1"}})
+	before.session(t, asking.GetId(), func(s *hubloov1.Session) bool { return len(s.GetPendingPermissions()) > 0 })
+	idle, last := before.create(t)
+	last.emit(executor.StateChanged{State: waiting})
+	before.session(t, idle.GetId(), inState(waiting))
+	archived, _ := before.create(t)
+	require.NoError(t, before.service.Archive(t.Context(), before.owner, &hubloov1.ArchiveSessionRequest{SessionId: archived.GetId()}))
+	_, err := db.ExecContext(t.Context(), "UPDATE sessions SET state = ? WHERE id = ?", int32(working), archived.GetId())
+	require.NoError(t, err)
+	ctx, cancel := context.WithTimeout(t.Context(), waitFor)
+	defer cancel()
+	require.NoError(t, before.service.Shutdown(ctx))
+	// The service stopped without a word to its sessions: as after a crash.
+	require.ErrorIs(t, before.service.Send(t.Context(), before.owner, &hubloov1.SendMessageRequest{SessionId: idle.GetId(), Text: "x"}),
+		sessionservice.ErrShuttingDown)
+	stillWorking, err := before.service.Get(t.Context(), before.owner, workingSession.GetId())
+	require.NoError(t, err)
+	assert.Equal(t, working, stillWorking.GetState())
+	_, err = db.ExecContext(t.Context(), "UPDATE sessions SET pending_permissions = x'070a057065725f31' WHERE id = ?", asking.GetId())
+	require.NoError(t, err)
+
+	after := newEnvWith(t, db, fakeMachine{})
+	require.NoError(t, after.service.Resume(t.Context()))
+
+	resumed := after.exec.next(t)
+	assert.NotNil(t, resumed)
+	assert.Equal(t, 1, after.exec.count())
+	assert.Equal(t, "claude-1", after.exec.spec(0).Resume)
+	got, err := after.service.Get(t.Context(), after.owner, workingSession.GetId())
+	require.NoError(t, err)
+	assert.Equal(t, hubloov1.SessionState_SESSION_STATE_INTERRUPTED, got.GetState())
+	settled, err := after.service.Get(t.Context(), after.owner, archived.GetId())
+	require.NoError(t, err)
+	assert.Equal(t, waiting, settled.GetState())
+	dropped, err := after.service.Get(t.Context(), after.owner, asking.GetId())
+	require.NoError(t, err)
+	assert.Empty(t, dropped.GetPendingPermissions())
+}
+
+func TestResumeFailsWhenTheUsersCannotBeListed(t *testing.T) {
+	db := sqlitetest.Open(t)
+	e := newEnvWith(t, db, fakeMachine{})
+	require.NoError(t, db.Close())
+
+	require.Error(t, e.service.Resume(t.Context()))
+}
+
+func TestShutdownGivesUpWithItsContext(t *testing.T) {
+	e := newEnv(t)
+	_, run := e.create(t)
+	run.mu.Lock()
+	run.stopErr = errBoom
+	run.mu.Unlock()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Millisecond)
+	defer cancel()
+
+	err := e.service.Shutdown(ctx)
+
+	require.ErrorIs(t, err, errBoom)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	run.mu.Lock()
+	run.stopErr = nil
+	run.mu.Unlock()
+	run.exit(executor.ExitStopped)
+}
+
+func TestModuleProvidesTheServiceAndTheUpdater(t *testing.T) {
+	db := sqlitetest.Open(t)
+	var (
+		svc     sessionservice.SessionService
+		updater builtin.SessionUpdater
+	)
+	fxtest.New(t,
+		fx.Supply(db, zerolog.Nop()),
+		fx.Provide(
+			func() store.Store { return storesqlite.New(db) },
+			func() session.SessionRepository { return sessionsqlite.New(db) },
+			itemsqlite.New, usersqlite.New,
+			func() executor.Registry { return executor.NewRegistry(nil) },
+			func() machine.MachineService { return fakeMachine{} },
+		),
+		memory.Module,
+		sessionservice.Module,
+		fx.Populate(&svc, &updater),
+	).RequireStart().RequireStop()
+
+	assert.NotNil(t, svc)
+	assert.NotNil(t, updater)
+}

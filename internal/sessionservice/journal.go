@@ -1,0 +1,174 @@
+package sessionservice
+
+import (
+	"context"
+
+	"google.golang.org/protobuf/proto"
+
+	"github.com/hubloo/hubloo/internal/bus"
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/session"
+	"github.com/hubloo/hubloo/internal/store"
+)
+
+// journal runs the units of work that change the sessions, and publishes the events they journal
+// once they are kept, so that a subscriber replaying the journal never misses one.
+type journal struct {
+	store store.Store
+	bus   bus.Bus
+}
+
+// work is a unit of work of a user: the repositories of its transaction and the events it
+// journals.
+type work struct {
+	ctx    context.Context //nolint:containedctx // the context of the unit of work, which fn is given
+	tx     store.Tx
+	userID string
+	events []*hubloov1.Event
+}
+
+// run runs fn in a unit of work of userID, then publishes the events fn journaled.
+func (j journal) run(ctx context.Context, userID string, fn func(w *work) error) error {
+	var events []*hubloov1.Event
+	err := j.store.WithTx(ctx, func(ctx context.Context, tx store.Tx) error {
+		w := &work{ctx: ctx, tx: tx, userID: userID}
+		if err := fn(w); err != nil {
+			return err
+		}
+		events = w.events
+		return nil
+	})
+	if err != nil {
+		return err //nolint:wrapcheck // the error of fn, or of the store, which says what failed
+	}
+	for _, e := range events {
+		j.bus.Publish(userID, &hubloov1.ServerFrame{Frame: &hubloov1.ServerFrame_Event{Event: e}})
+	}
+	return nil
+}
+
+// session journals the change of a session, redacted.
+func (w *work) session(s *hubloov1.Session) (int64, error) {
+	return w.append(&hubloov1.Event{Change: &hubloov1.Event_Session{Session: session.Redact(s)}})
+}
+
+// item journals the change of an item.
+func (w *work) item(it *hubloov1.Item) (int64, error) {
+	return w.append(&hubloov1.Event{Change: &hubloov1.Event_Item{Item: proto.CloneOf(it)}})
+}
+
+func (w *work) append(e *hubloov1.Event) (int64, error) {
+	seq, err := w.tx.Events().Append(w.ctx, w.userID, e)
+	if err != nil {
+		return 0, err //nolint:wrapcheck // the error of the event log
+	}
+	w.events = append(w.events, e)
+	return seq, nil
+}
+
+// notice adds a notice of the service to the conversation of a session and journals it.
+func (w *work) notice(sessionID string, notice *hubloov1.Notice) error {
+	it := &hubloov1.Item{SessionId: sessionID, Content: &hubloov1.Item_Notice{Notice: notice}}
+	if err := w.tx.Items().Upsert(w.ctx, w.userID, it); err != nil {
+		return err //nolint:wrapcheck // the error of the repository
+	}
+	_, err := w.item(it)
+	return err
+}
+
+// message adds a message of the user to the conversation of a session, out of the queue, and
+// journals it.
+func (w *work) message(sessionID string, message *hubloov1.UserMessage) error {
+	m := proto.CloneOf(message)
+	m.Queued = false
+	it := &hubloov1.Item{SessionId: sessionID, Content: &hubloov1.Item_UserMessage{UserMessage: m}}
+	if err := w.tx.Items().Upsert(w.ctx, w.userID, it); err != nil {
+		return err //nolint:wrapcheck // the error of the repository
+	}
+	_, err := w.item(it)
+	return err
+}
+
+// recentItems is how far back the messages left in the queue are looked for: a queue never holds
+// more than a few.
+const recentItems = 100
+
+// withdrawQueued withdraws the messages of the user still in the queue of a session, those an
+// agent that died never took, and returns them, the oldest first: they are given again to the
+// next agent, whose items replace them.
+func (w *work) withdrawQueued(sessionID string) ([]*hubloov1.UserMessage, error) {
+	items, _, err := w.tx.Items().ListPage(w.ctx, w.userID, sessionID, 0, recentItems)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the error of the repository
+	}
+	var queued []*hubloov1.UserMessage
+	for _, it := range items {
+		m := it.GetUserMessage()
+		if !m.GetQueued() {
+			continue
+		}
+		queued = append(queued, m)
+		withdrawn := &hubloov1.Item{Id: it.GetId(), SessionId: sessionID}
+		if err := w.tx.Items().Upsert(w.ctx, w.userID, withdrawn); err != nil {
+			return nil, err //nolint:wrapcheck // the error of the repository
+		}
+		if _, err := w.item(withdrawn); err != nil {
+			return nil, err
+		}
+	}
+	return queued, nil
+}
+
+// update writes s and journals its change. A session that is not failed has no failure: it is
+// dropped as the session leaves the failed state.
+func (w *work) update(s *hubloov1.Session) error {
+	if s.GetState() != hubloov1.SessionState_SESSION_STATE_FAILED {
+		s.Failure = nil
+	}
+	if err := w.tx.Sessions().Update(w.ctx, w.userID, s); err != nil {
+		return err //nolint:wrapcheck // the error of the repository
+	}
+	_, err := w.session(s)
+	return err
+}
+
+// updateWritten writes s, which the agent changed for the user to see, as with a question, and
+// journals it unread in one event: the read cursor moves to the sequence the event is about to
+// take, the next of the user in this unit of work.
+func (w *work) updateWritten(s *hubloov1.Session) error {
+	cursor, err := w.tx.Events().Cursor(w.ctx, w.userID)
+	if err != nil {
+		return err //nolint:wrapcheck // the error of the event log
+	}
+	if err := w.tx.ReadCursors().Wrote(w.ctx, w.userID, s.GetId(), cursor+1); err != nil {
+		return err //nolint:wrapcheck // the error of the repository
+	}
+	s.Unread = true
+	return w.update(s)
+}
+
+// get reads a session of the user in the unit of work.
+func (w *work) get(sessionID string) (*hubloov1.Session, error) {
+	return w.tx.Sessions().Get(w.ctx, w.userID, sessionID) //nolint:wrapcheck // the error of the repository
+}
+
+// wrote records that the agent of a session wrote something the user has to see, announced by
+// the event seq, and journals the session when it becomes unread.
+func (w *work) wrote(sessionID string, seq int64) error {
+	before, err := w.get(sessionID)
+	if err != nil {
+		return err
+	}
+	if err := w.tx.ReadCursors().Wrote(w.ctx, w.userID, sessionID, seq); err != nil {
+		return err //nolint:wrapcheck // the error of the repository
+	}
+	if before.GetUnread() {
+		return nil
+	}
+	after, err := w.get(sessionID)
+	if err != nil {
+		return err
+	}
+	_, err = w.session(after)
+	return err
+}
