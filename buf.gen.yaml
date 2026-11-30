@@ -1,0 +1,23 @@
+# The code generated from proto/ for Go, TypeScript and the OpenAPI document (`make generate`).
+# The Swift code has its own template, buf.gen.swift.yaml, run on macOS.
+version: v2
+managed:
+  enabled: true
+  disable:
+    - module: buf.build/googleapis/googleapis
+  override:
+    - file_option: go_package_prefix
+      value: github.com/hubloo/hubloo/internal/gen
+clean: true
+plugins:
+  - local: [go, tool, protoc-gen-go]
+    out: internal/gen
+    opt: paths=source_relative
+  - local: apps/runner/node_modules/.bin/protoc-gen-es
+    out: apps/runner/src/gen
+    opt: [target=ts, import_extension=js]
+    include_imports: true
+  - local: [go, tool, protoc-gen-openapi]
+    out: docs/api
+    strategy: all
+    opt: [naming=proto, title=Hubloo, fq_schema_naming=true, default_response=false]
