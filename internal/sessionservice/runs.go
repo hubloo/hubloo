@@ -727,9 +727,14 @@ func (s *service) setState(ctx context.Context, lr *liveRun, state hubloov1.Sess
 	}
 }
 
-// startFailure says why an agent could not start: claude missing or too old, or anything else.
+// startFailure says why an agent could not start: claude missing or too old, the conversation to
+// resume missing, or anything else.
 func startFailure(err error) *hubloov1.SessionFailure {
 	switch {
+	case errors.Is(err, executor.ErrConversationNotFound):
+		return &hubloov1.SessionFailure{
+			Kind: hubloov1.NoticeKind_NOTICE_KIND_CONVERSATION_NOT_FOUND, Code: executor.ErrConversationNotFound.Error(),
+		}
 	case errors.Is(err, compat.ErrClaudeNotFound):
 		return &hubloov1.SessionFailure{Kind: hubloov1.NoticeKind_NOTICE_KIND_CLAUDE_NOT_FOUND, Code: compat.ErrClaudeNotFound.Error()}
 	case errors.Is(err, compat.ErrClaudeTooOld):
