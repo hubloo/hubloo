@@ -32,9 +32,9 @@ The design system defines no type of the domain: a component takes plain values,
 draws without knowing what they mean. Parsing is pure and kept out of the views (`InlineMarkdown`,
 `FileDiff`, `CodeSnippet`), so the app runs it off the main thread and caches the result.
 
-SwiftLint refuses a color or a font written outside the design system. When a screen needs
-something new, it is added to the design system first. `DesignSystemGallery` shows every component,
-and each has previews in light and dark.
+SwiftLint refuses a color, a font or a spacing written outside the design system. When a screen
+needs something new, it is added to the design system first. `DesignSystemGallery` shows every
+component, and each has previews in light and dark.
 
 ## Visual rules
 
