@@ -18,6 +18,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/hubloo/hubloo/internal/api"
+	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/identity"
 	identitymocks "github.com/hubloo/hubloo/internal/identity/mocks"
@@ -217,6 +218,39 @@ func TestListItemsReadsTheQuery(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, a.do(t, http.MethodGet, "/v1/sessions/ses_1/items?limit=x", "").Code)
 }
 
+func TestTheMenusRewindAndForkRoutesCallTheService(t *testing.T) {
+	a := newSessionAPI(t)
+	id := func(r interface{ GetSessionId() string }) bool { return r.GetSessionId() == "ses_1" }
+	a.sessions.EXPECT().ListModels(mock.Anything, owner, mock.MatchedBy(func(r *hubloov1.ListModelsRequest) bool { return id(r) })).
+		Return(&hubloov1.ListModelsResponse{Models: []*hubloov1.Model{{Id: "opus"}}}, nil)
+	a.sessions.EXPECT().ListCommands(mock.Anything, owner, mock.MatchedBy(func(r *hubloov1.ListCommandsRequest) bool { return id(r) })).
+		Return(&hubloov1.ListCommandsResponse{}, nil)
+	a.sessions.EXPECT().SuggestFiles(mock.Anything, owner, mock.MatchedBy(func(r *hubloov1.SuggestFilesRequest) bool {
+		return id(r) && r.GetQuery() == "ma" && r.GetLimit() == 20
+	})).Return(&hubloov1.SuggestFilesResponse{Files: []*hubloov1.FileSuggestion{{Path: "main.go"}}}, nil)
+	a.sessions.EXPECT().Rewind(mock.Anything, owner, mock.MatchedBy(func(r *hubloov1.RewindSessionRequest) bool {
+		return id(r) && r.GetClientMessageId() == "msg_2" && r.GetMode() == hubloov1.RewindMode_REWIND_MODE_CODE
+	})).Return(&hubloov1.RewindSessionResponse{Insertions: 3}, nil)
+	a.sessions.EXPECT().Fork(mock.Anything, owner, mock.MatchedBy(func(r *hubloov1.ForkSessionRequest) bool {
+		return id(r) && r.GetClientMessageId() == "msg_2"
+	})).Return(&hubloov1.ForkSessionResponse{Session: demo}, nil)
+
+	for _, c := range []struct{ method, path, body string }{
+		{http.MethodGet, "/v1/sessions/ses_1/models", ""},
+		{http.MethodGet, "/v1/sessions/ses_1/commands", ""},
+		{http.MethodGet, "/v1/sessions/ses_1/files?query=ma&limit=20", ""},
+		{http.MethodPost, "/v1/sessions/ses_1/rewind", `{"client_message_id":"msg_2","mode":"REWIND_MODE_CODE"}`},
+		{http.MethodPost, "/v1/sessions/ses_1/fork", `{"client_message_id":"msg_2"}`},
+	} {
+		rec := a.do(t, c.method, c.path, c.body)
+
+		assert.Equal(t, http.StatusOK, rec.Code, "%s %s: %s", c.method, c.path, rec.Body.String())
+	}
+	assert.Equal(t, http.StatusBadRequest, a.do(t, http.MethodGet, "/v1/sessions/ses_1/files?limit=x", "").Code)
+	assert.Equal(t, http.StatusBadRequest, a.do(t, http.MethodPost, "/v1/sessions/ses_1/rewind", "{").Code)
+	assert.Equal(t, http.StatusBadRequest, a.do(t, http.MethodPost, "/v1/sessions/ses_1/fork", "{").Code)
+}
+
 func TestListModulesAnswersTheBlocksOfASessionOfTheUser(t *testing.T) {
 	a := newSessionAPI(t)
 	a.sessions.EXPECT().Get(mock.Anything, owner, "ses_1").Return(demo, nil)
@@ -287,6 +321,9 @@ func TestTheErrorsOfTheServiceAreEnvelopes(t *testing.T) {
 		{sessionservice.ErrUnavailable, http.StatusServiceUnavailable, "EXECUTOR_UNAVAILABLE"},
 		{sessionservice.ErrShuttingDown, http.StatusServiceUnavailable, "SHUTTING_DOWN"},
 		{fmt.Errorf("send: %w", sessionservice.ErrSessionLive), http.StatusConflict, "SESSION_LIVE"},
+		{sessionservice.ErrUnsupported, http.StatusNotImplemented, "EXECUTOR_UNSUPPORTED"},
+		{sessionservice.ErrArchived, http.StatusConflict, "SESSION_ARCHIVED"},
+		{fmt.Errorf("rewind: %w: no such message", executor.ErrRefused), http.StatusConflict, "EXECUTOR_REFUSED"},
 		{errors.New("disk"), http.StatusInternalServerError, "INTERNAL"},
 	}
 	for _, c := range cases {

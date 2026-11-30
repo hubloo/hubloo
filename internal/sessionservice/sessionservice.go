@@ -72,6 +72,20 @@ type SessionService interface {
 	Archive(ctx context.Context, userID string, req *hubloov1.ArchiveSessionRequest) error
 	// Unarchive brings an archived session back.
 	Unarchive(ctx context.Context, userID string, req *hubloov1.UnarchiveSessionRequest) error
+	// ListModels returns the models the agent of a session can switch to, starting the agent when
+	// it is not running.
+	ListModels(ctx context.Context, userID string, req *hubloov1.ListModelsRequest) (*hubloov1.ListModelsResponse, error)
+	// ListCommands returns the slash commands and the skills of the agent of a session, starting
+	// the agent when it is not running.
+	ListCommands(ctx context.Context, userID string, req *hubloov1.ListCommandsRequest) (*hubloov1.ListCommandsResponse, error)
+	// SuggestFiles returns the files of the folder the agent of a session works in that match a
+	// query.
+	SuggestFiles(ctx context.Context, userID string, req *hubloov1.SuggestFilesRequest) (*hubloov1.SuggestFilesResponse, error)
+	// Rewind takes a session back to just before a message of the user, and withdraws the items of
+	// the messages the conversation drops.
+	Rewind(ctx context.Context, userID string, req *hubloov1.RewindSessionRequest) (*hubloov1.RewindSessionResponse, error)
+	// Fork starts a new session with the conversation of a session before a message of the user.
+	Fork(ctx context.Context, userID string, req *hubloov1.ForkSessionRequest) (*hubloov1.ForkSessionResponse, error)
 	// ListItems returns a page of the items of a session.
 	ListItems(ctx context.Context, userID string, req *hubloov1.ListItemsRequest) (*hubloov1.ListItemsResponse, error)
 	// Resume starts again the agents of the sessions that were working when the service stopped.

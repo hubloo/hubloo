@@ -12,6 +12,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/identity"
 	"github.com/hubloo/hubloo/internal/importer"
@@ -191,6 +192,39 @@ func (s sessionRoutes) handlers() map[string]http.HandlerFunc {
 			s.inspector.View(got.GetId(), req.GetViewed())
 			return &hubloov1.ViewSessionResponse{}, nil
 		}),
+		"GET /v1/sessions/{session_id}/models": s.serve(func(r *http.Request, userID string) (proto.Message, error) {
+			return s.sessions.ListModels(r.Context(), userID, &hubloov1.ListModelsRequest{SessionId: r.PathValue("session_id")})
+		}),
+		"GET /v1/sessions/{session_id}/commands": s.serve(func(r *http.Request, userID string) (proto.Message, error) {
+			return s.sessions.ListCommands(r.Context(), userID, &hubloov1.ListCommandsRequest{SessionId: r.PathValue("session_id")})
+		}),
+		"GET /v1/sessions/{session_id}/files": s.serve(func(r *http.Request, userID string) (proto.Message, error) {
+			query := r.URL.Query()
+			limit, err := intParam(query.Get("limit"))
+			if err != nil {
+				return nil, err
+			}
+			return s.sessions.SuggestFiles(r.Context(), userID, &hubloov1.SuggestFilesRequest{
+				SessionId: r.PathValue("session_id"), Query: query.Get("query"),
+				Limit: int32(limit), //nolint:gosec // bounded by intParam
+			})
+		}),
+		"POST /v1/sessions/{session_id}/rewind": s.serve(func(r *http.Request, userID string) (proto.Message, error) {
+			req := &hubloov1.RewindSessionRequest{}
+			if err := s.decode(r, req); err != nil {
+				return nil, err
+			}
+			req.SessionId = r.PathValue("session_id")
+			return s.sessions.Rewind(r.Context(), userID, req)
+		}),
+		"POST /v1/sessions/{session_id}/fork": s.serve(func(r *http.Request, userID string) (proto.Message, error) {
+			req := &hubloov1.ForkSessionRequest{}
+			if err := s.decode(r, req); err != nil {
+				return nil, err
+			}
+			req.SessionId = r.PathValue("session_id")
+			return s.sessions.Fork(r.Context(), userID, req)
+		}),
 	}
 }
 
@@ -259,6 +293,9 @@ var failures = []failure{
 	{sessionservice.ErrUnavailable, http.StatusServiceUnavailable, "the agent cannot run"},
 	{sessionservice.ErrShuttingDown, http.StatusServiceUnavailable, "the service is stopping"},
 	{sessionservice.ErrSessionLive, http.StatusConflict, "another process still writes the conversation"},
+	{sessionservice.ErrUnsupported, http.StatusNotImplemented, "the agent of the session cannot do it"},
+	{sessionservice.ErrArchived, http.StatusConflict, "the session is archived"},
+	{executor.ErrRefused, http.StatusConflict, "the agent refused"},
 }
 
 // describe returns the status, the code and the message of an error.
