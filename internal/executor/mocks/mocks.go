@@ -656,16 +656,16 @@ func (_m *Run) EXPECT() *Run_Expecter {
 }
 
 // Answer provides a mock function for the type Run
-func (_mock *Run) Answer(ctx context.Context, requestID string, allow bool, always bool, message string) error {
-	ret := _mock.Called(ctx, requestID, allow, always, message)
+func (_mock *Run) Answer(ctx context.Context, answer executor.Answer) error {
+	ret := _mock.Called(ctx, answer)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Answer")
 	}
 
 	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, bool, bool, string) error); ok {
-		r0 = returnFunc(ctx, requestID, allow, always, message)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, executor.Answer) error); ok {
+		r0 = returnFunc(ctx, answer)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -679,42 +679,24 @@ type Run_Answer_Call struct {
 
 // Answer is a helper method to define mock.On call
 //   - ctx context.Context
-//   - requestID string
-//   - allow bool
-//   - always bool
-//   - message string
-func (_e *Run_Expecter) Answer(ctx any, requestID any, allow any, always any, message any) *Run_Answer_Call {
-	return &Run_Answer_Call{Call: _e.mock.On("Answer", ctx, requestID, allow, always, message)}
+//   - answer executor.Answer
+func (_e *Run_Expecter) Answer(ctx any, answer any) *Run_Answer_Call {
+	return &Run_Answer_Call{Call: _e.mock.On("Answer", ctx, answer)}
 }
 
-func (_c *Run_Answer_Call) Run(run func(ctx context.Context, requestID string, allow bool, always bool, message string)) *Run_Answer_Call {
+func (_c *Run_Answer_Call) Run(run func(ctx context.Context, answer executor.Answer)) *Run_Answer_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
 			arg0 = args[0].(context.Context)
 		}
-		var arg1 string
+		var arg1 executor.Answer
 		if args[1] != nil {
-			arg1 = args[1].(string)
-		}
-		var arg2 bool
-		if args[2] != nil {
-			arg2 = args[2].(bool)
-		}
-		var arg3 bool
-		if args[3] != nil {
-			arg3 = args[3].(bool)
-		}
-		var arg4 string
-		if args[4] != nil {
-			arg4 = args[4].(string)
+			arg1 = args[1].(executor.Answer)
 		}
 		run(
 			arg0,
 			arg1,
-			arg2,
-			arg3,
-			arg4,
 		)
 	})
 	return _c
@@ -725,7 +707,7 @@ func (_c *Run_Answer_Call) Return(err error) *Run_Answer_Call {
 	return _c
 }
 
-func (_c *Run_Answer_Call) RunAndReturn(run func(ctx context.Context, requestID string, allow bool, always bool, message string) error) *Run_Answer_Call {
+func (_c *Run_Answer_Call) RunAndReturn(run func(ctx context.Context, answer executor.Answer) error) *Run_Answer_Call {
 	_c.Call.Return(run)
 	return _c
 }
