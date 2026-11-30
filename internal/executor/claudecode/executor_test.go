@@ -123,6 +123,8 @@ type harness struct {
 	process *process
 	run     executor.Run
 	ticks   chan time.Time
+	// requests is how many requests of the run the test has awaited.
+	requests int
 }
 
 const testTimeout = 5 * time.Second
