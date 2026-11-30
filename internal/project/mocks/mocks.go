@@ -111,8 +111,8 @@ func (_c *ProjectRepository_Ensure_Call) Run(run func(ctx context.Context, userI
 	return _c
 }
 
-func (_c *ProjectRepository_Ensure_Call) Return(created bool, err error) *ProjectRepository_Ensure_Call {
-	_c.Call.Return(created, err)
+func (_c *ProjectRepository_Ensure_Call) Return(changed bool, err error) *ProjectRepository_Ensure_Call {
+	_c.Call.Return(changed, err)
 	return _c
 }
 
