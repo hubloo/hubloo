@@ -11,6 +11,7 @@ import (
 
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/machine"
+	"github.com/hubloo/hubloo/internal/stream"
 	"github.com/hubloo/hubloo/pkg/version"
 )
 
@@ -54,7 +55,7 @@ func Routes() []Route {
 }
 
 // NewHandler returns the handler serving every route of the API.
-func NewHandler(machines machine.MachineService, log zerolog.Logger) http.Handler {
+func NewHandler(machines machine.MachineService, events stream.Stream, log zerolog.Logger) http.Handler {
 	enc := encoder{log: log}
 	mux := http.NewServeMux()
 	// The health answers before anything else, for the process managers and `hubloo doctor`: plain
@@ -74,7 +75,8 @@ func NewHandler(machines machine.MachineService, log zerolog.Logger) http.Handle
 		}
 		enc.message(w, r, http.StatusOK, &hubloov1.GetMachineResponse{Machine: got})
 	})
-	served := map[string]bool{"GET /v1/machine": true}
+	mux.Handle("GET /v1/stream", events)
+	served := map[string]bool{"GET /v1/machine": true, "GET /v1/stream": true}
 	for _, route := range routes {
 		pattern := route.Method + " " + route.Path
 		if served[pattern] {
