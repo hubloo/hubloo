@@ -10,27 +10,30 @@ public struct InspectorScreen<ModuleContent: View>: View {
     let sessionID: String
     let store: Store
     let source: any InspectorSource
-    let module: (Hubloo_V1_ModuleState) -> ModuleContent
+    let modules: ([Hubloo_V1_ModuleState]) -> ModuleContent
     @State private var reading = InspectorReading()
     @Environment(\.theme) private var theme
 
-    /// The inspector of the session sessionID; module draws the view of each module of the session.
+    /// The inspector of the session sessionID; modules draws the views of the modules of the session,
+    /// given all at once in their order, below the built-in blocks.
     public init(
         sessionID: String, store: Store, source: any InspectorSource = EmptyInspectorSource(),
-        @ViewBuilder module: @escaping (Hubloo_V1_ModuleState) -> ModuleContent
+        @ViewBuilder modules: @escaping ([Hubloo_V1_ModuleState]) -> ModuleContent
     ) {
         self.sessionID = sessionID
         self.store = store
         self.source = source
-        self.module = module
+        self.modules = modules
     }
 
     public var body: some View {
         ScrollView {
             if let state = state {
-                InspectorBlocks(state: state)
-                ForEach(store.modules(for: sessionID), id: \.moduleID) { module($0) }
-                    .padding(.horizontal, Spacing.m)
+                VStack(spacing: Spacing.s) {
+                    InspectorBlocks(state: state)
+                    modules(store.modules(for: sessionID))
+                }
+                .padding(Spacing.m)
             }
         }
         .background(theme.background)
@@ -122,7 +125,6 @@ struct InspectorBlocks: View {
                 }
             }
         }
-        .padding(Spacing.m)
     }
 }
 
