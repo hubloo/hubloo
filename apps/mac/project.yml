@@ -60,6 +60,8 @@ targets:
         product: Composer
       - package: Features
         product: Inspector
+      - package: Features
+        product: ModuleViews
       - package: Sparkle
     postCompileScripts:
       # The service and the runner of bin/, signed inside the app (Contents/Helpers).

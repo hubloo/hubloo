@@ -2,10 +2,12 @@ import Composer
 import FeatureCore
 import Foundation
 import Kit
+import ModuleViews
 import Observation
 
 /// AppServices holds what the windows share, created once for the app by its delegate: the store of
-/// the sessions, the settings, the secrets, and the navigation, which is the SessionFocus of the app.
+/// the sessions, the settings, the secrets, the navigation, which is the SessionFocus of the app, and
+/// the actions of the views of the modules.
 /// It connects the store to the service of this Mac.
 @MainActor @Observable
 final class AppServices {
@@ -16,10 +18,12 @@ final class AppServices {
         let gitHubLogin: GitHubLogin?
     }
 
-    let store = Store()
+    let store: Store
     /// The messages written while an agent works, waiting for its turn to end, for every session.
     let outbox = ComposerOutbox()
     let navigation = Navigation()
+    /// moduleActions runs the buttons of the views of the modules through the store.
+    let moduleActions: ModuleActions
     let settings: SettingsModel
     /// secrets is nil until prepare() has chosen the secret store.
     private(set) var secrets: Secrets?
@@ -27,6 +31,12 @@ final class AppServices {
     @ObservationIgnored private let settingsStore: KeyValueSettingsStore
 
     init() {
+        let store = Store()
+        self.store = store
+        moduleActions = ModuleActions { action in
+            try await store.runModuleAction(
+                sessionID: action.sessionID, moduleID: action.moduleID, actionID: action.actionID)
+        }
         settingsStore = KeyValueSettingsStore()
         settings = SettingsModel(store: settingsStore)
     }

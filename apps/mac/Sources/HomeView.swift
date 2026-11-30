@@ -1,6 +1,7 @@
 import Chat
 import DesignSystem
 import Inspector
+import ModuleViews
 import ServiceSetup
 import Shell
 import SwiftUI
@@ -25,7 +26,11 @@ struct HomeView: View {
                 HublooWindow(secrets: secrets.store) { sessionID in
                     ChatScreen(sessionID: sessionID, store: services.store, outbox: services.outbox).id(sessionID)
                 } inspector: { sessionID in
-                    InspectorScreen(sessionID: sessionID, store: services.store).id(sessionID)
+                    InspectorScreen(sessionID: sessionID, store: services.store) { state in
+                        InspectorModulesView(InspectorModule.blocks([state]))
+                    }
+                    .environment(\.moduleActions, services.moduleActions)
+                    .id(sessionID)
                 }
             } else {
                 theme.background
