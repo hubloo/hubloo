@@ -1,0 +1,316 @@
+package workspacetest
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/hubloo/hubloo/internal/workspace"
+)
+
+// Run checks that the GitRepository open returns reads the git state of real repositories the
+// way every GitRepository must.
+func Run(t *testing.T, open func(t *testing.T) workspace.GitRepository) {
+	t.Helper()
+	tests := map[string]func(contract, *testing.T){
+		"a folder outside any repository":          contract.notARepository,
+		"a folder that does not exist":             contract.missingFolder,
+		"the git directory of a repository":        contract.insideGitDir,
+		"a repository before its first commit":     contract.unborn,
+		"a clean repository without remote":        contract.clean,
+		"a subfolder of a repository":              contract.subfolder,
+		"a link to a subfolder of a repository":    contract.linkToSubfolder,
+		"uncommitted lines, untracked included":    contract.uncommitted,
+		"a detached head":                          contract.detached,
+		"a branch ahead and behind its upstream":   contract.upstream,
+		"a branch without upstream":                contract.noUpstream,
+		"a linked worktree":                        contract.worktree,
+		"a remote added by hand":                   contract.remoteAddedByHand,
+		"a remote at a relative path":              contract.relativeRemote,
+		"the commits of a branch":                  contract.commits,
+		"the commits of a branch, limited":         contract.commitsLimited,
+		"the whole history without base":           contract.commitsWithoutBase,
+		"no commits before the first commit":       contract.commitsUnborn,
+		"commits against an unknown base":          contract.commitsUnknownBase,
+		"commits of a folder outside a repository": contract.commitsNotARepository,
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			test(contract{repo: open(t)}, t)
+		})
+	}
+}
+
+type contract struct {
+	repo workspace.GitRepository
+}
+
+func (c contract) state(t *testing.T, dir string) workspace.State {
+	t.Helper()
+	st, err := c.repo.State(t.Context(), dir)
+	require.NoError(t, err)
+	return st
+}
+
+func (c contract) notARepository(t *testing.T) {
+	assert.Equal(t, workspace.State{}, c.state(t, Dir(t)))
+}
+
+func (c contract) linkToSubfolder(t *testing.T) {
+	r := NewRepo(t)
+	r.Commit("src/app/main.go", "package main\n", "start")
+	link := filepath.Join(Dir(t), "link")
+	require.NoError(t, os.Symlink(filepath.Join(r.Dir, "src", "app"), link))
+
+	st := c.state(t, link)
+
+	assert.True(t, st.IsRepo)
+	assert.Equal(t, r.Dir, st.Root)
+}
+
+func (c contract) insideGitDir(t *testing.T) {
+	r := NewRepo(t)
+	r.Commit("a.txt", "1\n", "start")
+
+	assert.Equal(t, workspace.State{}, c.state(t, filepath.Join(r.Dir, ".git", "refs")))
+}
+
+func (c contract) missingFolder(t *testing.T) {
+	_, err := c.repo.State(t.Context(), filepath.Join(Dir(t), "missing"))
+
+	require.ErrorIs(t, err, workspace.ErrDirectoryNotFound)
+}
+
+func (c contract) unborn(t *testing.T) {
+	r := NewRepo(t)
+	r.Write("staged.txt", "a\nb\n")
+	r.Git("add", "staged.txt")
+	r.Write("staged.txt", "a\nb\nc\n")
+	r.Write("new.txt", "x")
+
+	st := c.state(t, r.Dir)
+
+	assert.Equal(t, workspace.State{
+		IsRepo:    true,
+		Root:      r.Dir,
+		GitDir:    filepath.Join(r.Dir, ".git"),
+		CommonDir: filepath.Join(r.Dir, ".git"),
+		Branch:    "main",
+		Added:     4,
+	}, st)
+}
+
+func (c contract) clean(t *testing.T) {
+	r := NewRepo(t)
+	sha, _ := r.Commit("README.md", "hello\n", "start")
+
+	st := c.state(t, r.Dir)
+
+	assert.Equal(t, workspace.State{
+		IsRepo:    true,
+		Root:      r.Dir,
+		GitDir:    filepath.Join(r.Dir, ".git"),
+		CommonDir: filepath.Join(r.Dir, ".git"),
+		Branch:    "main",
+		Head:      sha[:7],
+	}, st)
+}
+
+func (c contract) subfolder(t *testing.T) {
+	r := NewRepo(t)
+	r.Commit("src/app/main.go", "package main\n", "start")
+
+	st := c.state(t, filepath.Join(r.Dir, "src", "app"))
+
+	assert.Equal(t, r.Dir, st.Root)
+	assert.Equal(t, "main", st.Branch)
+}
+
+func (c contract) uncommitted(t *testing.T) {
+	r := NewRepo(t)
+	r.Commit("a.txt", "1\n2\n3\n", "start")
+	r.Commit(".gitignore", "*.log\n", "ignore the logs")
+	r.Write("a.txt", "1\nTWO\n3\n4\n")
+	r.Write("staged.txt", "s\n")
+	r.Git("add", "staged.txt")
+	r.Write("untracked.txt", "u1\nu2\nu3")
+	r.Write("deep/er/untracked.txt", "d\n")
+	r.Write("empty.txt", "")
+	r.Write("binary.bin", "\x00\x01\x02\n\n")
+	r.Write("ignored.log", "nope\nnope\n")
+	r.Git("add", "--intent-to-add", "--", "binary.bin")
+
+	st := c.state(t, r.Dir)
+
+	// a.txt: +2 -1; staged.txt: +1; untracked.txt: +3; deep: +1; empty and binary: 0.
+	assert.Equal(t, 7, st.Added)
+	assert.Equal(t, 1, st.Removed)
+}
+
+func (c contract) detached(t *testing.T) {
+	r := NewRepo(t)
+	first, _ := r.Commit("a.txt", "1\n", "first")
+	r.Commit("a.txt", "2\n", "second")
+	r.Git("checkout", "--quiet", "--detach", first)
+
+	st := c.state(t, r.Dir)
+
+	assert.True(t, st.Detached)
+	assert.Empty(t, st.Branch)
+	assert.Equal(t, first[:7], st.Head)
+}
+
+func (c contract) upstream(t *testing.T) {
+	remote := NewBare(t)
+	seed := Clone(t, remote)
+	seed.Commit("a.txt", "1\n", "start")
+	seed.Git("push", "--quiet", "origin", "main")
+	local := Clone(t, remote)
+	other := Clone(t, remote)
+	other.Commit("b.txt", "b\n", "theirs")
+	other.Git("push", "--quiet", "origin", "main")
+	local.Commit("c.txt", "c\n", "mine one")
+	local.Commit("c.txt", "c\nc\n", "mine two")
+	local.Git("fetch", "--quiet", "origin")
+
+	st := c.state(t, local.Dir)
+
+	assert.Equal(t, "origin/main", st.Upstream)
+	assert.Equal(t, 2, st.Ahead)
+	assert.Equal(t, 1, st.Behind)
+	assert.Equal(t, "main", st.DefaultBranch)
+	assert.Equal(t, remote, st.Remote)
+}
+
+func (c contract) noUpstream(t *testing.T) {
+	remote := NewBare(t)
+	seed := Clone(t, remote)
+	seed.Commit("a.txt", "1\n", "start")
+	seed.Git("push", "--quiet", "origin", "main")
+	local := Clone(t, remote)
+	local.Git("switch", "--quiet", "--create", "feat/thing")
+	local.Commit("b.txt", "1\n", "one")
+	local.Commit("b.txt", "2\n", "two")
+	local.Commit("b.txt", "3\n", "three")
+
+	st := c.state(t, local.Dir)
+
+	assert.Equal(t, "feat/thing", st.Branch)
+	assert.Empty(t, st.Upstream)
+	assert.Equal(t, 3, st.Ahead)
+	assert.Zero(t, st.Behind)
+	assert.Equal(t, "main", st.DefaultBranch)
+}
+
+func (c contract) worktree(t *testing.T) {
+	r := NewRepo(t)
+	r.Commit("a.txt", "1\n", "start")
+	path := filepath.Join(Dir(t), "wt-thing")
+	r.Git("worktree", "add", "--quiet", "-b", "thing", path)
+	require.NoError(t, os.WriteFile(filepath.Join(path, "a.txt"), []byte("1\n2\n"), 0o600))
+
+	linked := c.state(t, path)
+	main := c.state(t, r.Dir)
+
+	assert.Equal(t, path, linked.Root)
+	assert.Equal(t, "thing", linked.Branch)
+	assert.Equal(t, "wt-thing", linked.Worktree)
+	assert.Equal(t, filepath.Join(r.Dir, ".git"), linked.CommonDir)
+	assert.Equal(t, filepath.Join(r.Dir, ".git", "worktrees", "wt-thing"), linked.GitDir)
+	assert.Equal(t, 1, linked.Added)
+	assert.Empty(t, main.Worktree)
+	assert.Zero(t, main.Added)
+}
+
+func (c contract) relativeRemote(t *testing.T) {
+	r := NewRepo(t)
+	r.Commit("a/b.txt", "1\n", "start")
+	r.Git("remote", "add", "origin", "../remote.git")
+
+	st := c.state(t, filepath.Join(r.Dir, "a"))
+
+	assert.Equal(t, filepath.Join(filepath.Dir(r.Dir), "remote"), st.Remote)
+}
+
+func (c contract) remoteAddedByHand(t *testing.T) {
+	r := NewRepo(t)
+	r.Commit("a.txt", "1\n", "start")
+	r.Git("remote", "add", "origin", "git@GitHub.com:Owner/Repo.git")
+	r.Git("update-ref", "refs/remotes/origin/main", "HEAD")
+	r.Commit("a.txt", "2\n", "next")
+
+	st := c.state(t, r.Dir)
+
+	assert.Equal(t, "github.com/owner/repo", st.Remote)
+	assert.Equal(t, "main", st.DefaultBranch)
+	assert.Equal(t, 1, st.Ahead)
+}
+
+// branched returns a repository whose branch feat holds three commits on top of main.
+func branched(t *testing.T) (*Repo, []workspace.Commit) {
+	t.Helper()
+	r := NewRepo(t)
+	r.Commit("a.txt", "1\n", "start")
+	r.Git("switch", "--quiet", "--create", "feat")
+	var commits []workspace.Commit
+	for _, subject := range []string{"one", "two: with | odd chars", "three"} {
+		sha, at := r.Commit("b.txt", subject+"\n", subject)
+		commits = append([]workspace.Commit{{SHA: sha, ShortSHA: r.Git("rev-parse", "--short", sha), Subject: subject, Time: at}}, commits...)
+	}
+	return r, commits
+}
+
+func (c contract) commits(t *testing.T) {
+	r, want := branched(t)
+
+	got, err := c.repo.Commits(t.Context(), r.Dir, "main", 0)
+
+	require.NoError(t, err)
+	assert.Equal(t, want, got)
+}
+
+func (c contract) commitsLimited(t *testing.T) {
+	r, want := branched(t)
+
+	got, err := c.repo.Commits(t.Context(), r.Dir, "main", 2)
+
+	require.NoError(t, err)
+	assert.Equal(t, want[:2], got)
+}
+
+func (c contract) commitsWithoutBase(t *testing.T) {
+	r, _ := branched(t)
+
+	got, err := c.repo.Commits(t.Context(), r.Dir, "", 0)
+
+	require.NoError(t, err)
+	require.Len(t, got, 4)
+	assert.Equal(t, "start", got[3].Subject)
+}
+
+func (c contract) commitsUnborn(t *testing.T) {
+	got, err := c.repo.Commits(t.Context(), NewRepo(t).Dir, "", 0)
+
+	require.NoError(t, err)
+	assert.Empty(t, got)
+}
+
+func (c contract) commitsUnknownBase(t *testing.T) {
+	r, _ := branched(t)
+
+	for _, base := range []string{"nope", "--all"} {
+		_, err := c.repo.Commits(t.Context(), r.Dir, base, 0)
+
+		require.ErrorIs(t, err, workspace.ErrUnknownRevision, base)
+	}
+}
+
+func (c contract) commitsNotARepository(t *testing.T) {
+	_, err := c.repo.Commits(t.Context(), Dir(t), "main", 0)
+
+	require.ErrorIs(t, err, workspace.ErrNotARepository)
+}

@@ -1,0 +1,399 @@
+// Package gitcli reads the git state of folders by running the git binary of the machine.
+package gitcli
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/rs/zerolog"
+	"go.uber.org/fx"
+
+	"github.com/hubloo/hubloo/internal/workspace"
+)
+
+// Module provides the git binary of the machine as the GitRepository.
+var Module = fx.Module("gitcli", fx.Provide(New))
+
+// DefaultTimeout bounds each git command: none of them touches the network, so a longer one is
+// stuck (a lock, a hung filesystem).
+const DefaultTimeout = 10 * time.Second
+
+// Options tune how git runs.
+type Options struct {
+	// Binary is the git executable; "git", found on the PATH, when empty.
+	Binary string
+	// Timeout bounds each command; DefaultTimeout when zero.
+	Timeout time.Duration
+}
+
+type gitCLI struct {
+	binary  string
+	timeout time.Duration
+	log     zerolog.Logger
+	lines   *lineCounter
+}
+
+// New returns the GitRepository running the git found on the PATH.
+func New(log zerolog.Logger) workspace.GitRepository {
+	return NewWithOptions(log, Options{})
+}
+
+// NewWithOptions is New with the binary and the timeout of opts.
+func NewWithOptions(log zerolog.Logger, opts Options) workspace.GitRepository {
+	if opts.Binary == "" {
+		opts.Binary = "git"
+	}
+	if opts.Timeout <= 0 {
+		opts.Timeout = DefaultTimeout
+	}
+	return &gitCLI{binary: opts.Binary, timeout: opts.Timeout, log: log, lines: newLineCounter()}
+}
+
+// exitError is a git command that ran and failed.
+type exitError struct {
+	args   []string
+	code   int
+	stderr string
+}
+
+func (e *exitError) Error() string {
+	return fmt.Sprintf("git %s: exit %d: %s", strings.Join(e.args, " "), e.code, e.stderr)
+}
+
+// exitCode returns the exit code of a git command that ran and failed, or -1.
+func exitCode(err error) int {
+	var exit *exitError
+	if errors.As(err, &exit) {
+		return exit.code
+	}
+	return -1
+}
+
+// run runs git in dir and returns its standard output.
+func (g *gitCLI) run(parent context.Context, dir string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(parent, g.timeout)
+	defer cancel()
+	// --no-optional-locks keeps git status from rewriting the index, which the Watcher would
+	// see as a change and answer with another git status.
+	full := append([]string{"--no-optional-locks"}, args...)
+	cmd := exec.CommandContext(ctx, g.binary, full...) //nolint:gosec // git, given its arguments as separate words
+	cmd.Dir = dir
+	// A killed git can leave a child holding its output open: stop waiting for it.
+	cmd.WaitDelay = time.Second
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	start := time.Now()
+	err := cmd.Run()
+	if err == nil {
+		return stdout.String(), nil
+	}
+	g.log.Debug().Err(err).Strs("args", args).Dur("took", time.Since(start)).Msg("git failed")
+	if parent.Err() != nil {
+		return "", fmt.Errorf("git %s: %w", args[0], parent.Err())
+	}
+	if ctx.Err() != nil {
+		return "", fmt.Errorf("git %s after %s: %w", args[0], g.timeout, workspace.ErrGitTimeout)
+	}
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return "", &exitError{args: args, code: exit.ExitCode(), stderr: strings.TrimSpace(stderr.String())}
+	}
+	var path *fs.PathError
+	if errors.As(err, &path) && path.Op == "chdir" {
+		return "", fmt.Errorf("%s: %w", dir, workspace.ErrDirectoryNotFound)
+	}
+	if errors.Is(err, exec.ErrNotFound) || errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) {
+		return "", fmt.Errorf("run %s: %w: %w", g.binary, workspace.ErrGitNotFound, err)
+	}
+	return "", fmt.Errorf("run git %s: %w", args[0], err)
+}
+
+// locate finds the repository of dir: its root and its git directories.
+func (g *gitCLI) locate(ctx context.Context, dir string) (workspace.State, error) {
+	info, err := os.Stat(dir)
+	if err != nil || !info.IsDir() {
+		return workspace.State{}, fmt.Errorf("%s: %w", dir, workspace.ErrDirectoryNotFound)
+	}
+	// git answers a folder outside any repository with the same failure as a repository it
+	// refuses (dubious ownership, corruption), in words that depend on the language: looking
+	// for .git as git does tells them apart, and leaves every failure of git an error.
+	if !underGit(dir) {
+		return workspace.State{}, workspace.ErrNotARepository
+	}
+	out, err := g.run(ctx, dir, "rev-parse", "--path-format=absolute", "--is-inside-work-tree", "--git-dir", "--git-common-dir")
+	if err != nil {
+		return workspace.State{}, err
+	}
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	if len(lines) != 3 {
+		return workspace.State{}, fmt.Errorf("read the repository of %s from %q", dir, out)
+	}
+	if lines[0] != "true" {
+		// Inside a git directory or a bare repository: no working tree.
+		return workspace.State{}, workspace.ErrNotARepository
+	}
+	root, err := g.run(ctx, dir, "rev-parse", "--show-toplevel")
+	if err != nil {
+		return workspace.State{}, err
+	}
+	st := workspace.State{
+		IsRepo:    true,
+		Root:      strings.TrimSpace(root),
+		GitDir:    filepath.Clean(lines[1]),
+		CommonDir: filepath.Clean(lines[2]),
+	}
+	if st.GitDir != st.CommonDir {
+		st.Worktree = filepath.Base(st.GitDir)
+	}
+	return st, nil
+}
+
+// underGit tells whether dir or one of its parents holds a .git, a folder or the file of a linked
+// worktree. Like git, it searches from the folder its links lead to, and does not look past the
+// file system that folder lives on.
+func underGit(dir string) bool {
+	dir, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return false
+	}
+	if dir, err = filepath.Abs(dir); err != nil {
+		return false
+	}
+	start, err := os.Stat(dir)
+	if err != nil {
+		return false
+	}
+	for {
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+			return true
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return false
+		}
+		info, err := os.Stat(parent)
+		if err != nil || !sameDevice(start, info) {
+			return false
+		}
+		dir = parent
+	}
+}
+
+// sameDevice tells whether two files live on the same file system.
+func sameDevice(a, b os.FileInfo) bool {
+	sa, okA := a.Sys().(*syscall.Stat_t)
+	sb, okB := b.Sys().(*syscall.Stat_t)
+	return okA && okB && sa.Dev == sb.Dev
+}
+
+func (g *gitCLI) State(ctx context.Context, dir string) (workspace.State, error) {
+	st, err := g.locate(ctx, dir)
+	if errors.Is(err, workspace.ErrNotARepository) {
+		return workspace.State{}, nil
+	}
+	if err != nil {
+		return workspace.State{}, err
+	}
+	steps := []func(context.Context, *workspace.State) error{g.status, g.diff, g.origin}
+	for _, step := range steps {
+		if err := step(ctx, &st); err != nil {
+			return workspace.State{}, err
+		}
+	}
+	if st.Upstream == "" && st.DefaultBranch != "" && st.Head != "" {
+		if st.Ahead, err = g.count(ctx, st.Root, "refs/remotes/origin/"+st.DefaultBranch+"..HEAD"); err != nil {
+			return workspace.State{}, err
+		}
+	}
+	return st, nil
+}
+
+// status reads the branch, HEAD, the upstream and the lines of the untracked files.
+func (g *gitCLI) status(ctx context.Context, st *workspace.State) error {
+	out, err := g.run(ctx, st.Root, "status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all")
+	if err != nil {
+		return err
+	}
+	parsed, err := parseStatus(out)
+	if err != nil {
+		return err
+	}
+	if parsed.oid != unbornOID && len(parsed.oid) >= 7 {
+		st.Head = parsed.oid[:7]
+	}
+	if parsed.branch == detachedHead {
+		st.Detached = true
+	} else {
+		st.Branch = parsed.branch
+	}
+	st.Upstream, st.Ahead, st.Behind = parsed.upstream, parsed.ahead, parsed.behind
+	ctx, cancel := context.WithTimeout(ctx, g.timeout)
+	defer cancel()
+	added, err := g.lines.count(ctx, st.Root, parsed.untracked)
+	if err != nil {
+		return err
+	}
+	st.Added += added
+	return nil
+}
+
+// diff adds the lines changed in the tracked files, staged or not.
+func (g *gitCLI) diff(ctx context.Context, st *workspace.State) error {
+	var outs []string
+	if st.Head != "" {
+		out, err := g.run(ctx, st.Root, "diff", "--numstat", "HEAD", "--")
+		if err != nil {
+			return err
+		}
+		outs = append(outs, out)
+	} else {
+		// Before the first commit there is no HEAD to compare with: the staged files compare
+		// with nothing, then the working tree with the index.
+		for _, args := range [][]string{{"diff", "--numstat", "--cached", "--"}, {"diff", "--numstat", "--"}} {
+			out, err := g.run(ctx, st.Root, args...)
+			if err != nil {
+				return err
+			}
+			outs = append(outs, out)
+		}
+	}
+	for _, out := range outs {
+		added, removed, err := parseNumstat(out)
+		if err != nil {
+			return err
+		}
+		st.Added += added
+		st.Removed += removed
+	}
+	return nil
+}
+
+// origin reads the URL and the default branch of origin.
+func (g *gitCLI) origin(ctx context.Context, st *workspace.State) error {
+	url, err := g.run(ctx, st.Root, "remote", "get-url", "origin")
+	switch {
+	case err == nil:
+		st.Remote = workspace.NormalizeRemoteURL(url, st.Root)
+	case exitCode(err) < 0:
+		return err
+	}
+	// origin/HEAD names the default branch after a clone; a remote added by hand has none,
+	// and then main or master stands for it.
+	refs, err := g.run(ctx, st.Root, "for-each-ref", "--format=%(refname)%00%(symref)",
+		"refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/master")
+	if err != nil {
+		return err
+	}
+	st.DefaultBranch = defaultBranch(refs)
+	return nil
+}
+
+func defaultBranch(refs string) string {
+	const prefix = "refs/remotes/origin/"
+	found := map[string]bool{}
+	for line := range strings.Lines(refs) {
+		name, symref, _ := strings.Cut(strings.TrimRight(line, "\n"), "\x00")
+		if name == prefix+"HEAD" && strings.HasPrefix(symref, prefix) {
+			return strings.TrimPrefix(symref, prefix)
+		}
+		found[strings.TrimPrefix(name, prefix)] = true
+	}
+	for _, name := range []string{"main", "master"} {
+		if found[name] {
+			return name
+		}
+	}
+	return ""
+}
+
+func (g *gitCLI) count(ctx context.Context, dir, revs string) (int, error) {
+	out, err := g.run(ctx, dir, "rev-list", "--count", revs, "--")
+	if err != nil {
+		return 0, err
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(out))
+	if err != nil {
+		return 0, fmt.Errorf("read the count of %s from %q: %w", revs, out, err)
+	}
+	return n, nil
+}
+
+// fieldSep and recordSep split the fields and the commits of git log: bytes a subject never holds.
+const (
+	fieldSep  = "\x1f"
+	recordSep = "\x1e"
+)
+
+func (g *gitCLI) Commits(ctx context.Context, dir, base string, limit int) ([]workspace.Commit, error) {
+	st, err := g.locate(ctx, dir)
+	if err != nil {
+		return nil, err
+	}
+	args := []string{"log", "--format=%H" + fieldSep + "%h" + fieldSep + "%ct" + fieldSep + "%s" + recordSep}
+	if limit > 0 {
+		args = append(args, "--max-count="+strconv.Itoa(limit))
+	}
+	// Before the first commit HEAD names nothing: there is no commit to list.
+	if _, err := g.run(ctx, st.Root, "rev-parse", "--verify", "--quiet", "HEAD"); exitCode(err) == 1 {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	revs := "HEAD"
+	if base != "" {
+		if err := g.verify(ctx, st.Root, base); err != nil {
+			return nil, err
+		}
+		revs = base + "..HEAD"
+	}
+	out, err := g.run(ctx, st.Root, append(args, "--end-of-options", revs, "--")...)
+	if err != nil {
+		return nil, err
+	}
+	return parseLog(out)
+}
+
+// verify checks that rev names a commit.
+func (g *gitCLI) verify(ctx context.Context, dir, rev string) error {
+	_, err := g.run(ctx, dir, "rev-parse", "--verify", "--quiet", "--end-of-options", rev+"^{commit}")
+	if exitCode(err) == 1 {
+		return fmt.Errorf("%s: %w", rev, workspace.ErrUnknownRevision)
+	}
+	return err
+}
+
+func parseLog(out string) ([]workspace.Commit, error) {
+	var commits []workspace.Commit
+	for record := range strings.SplitSeq(out, recordSep) {
+		record = strings.TrimLeft(record, "\n")
+		if record == "" {
+			continue
+		}
+		fields := strings.SplitN(record, fieldSep, 4)
+		if len(fields) != 4 {
+			return nil, fmt.Errorf("read the commit %q", record)
+		}
+		seconds, err := strconv.ParseInt(fields[2], 10, 64)
+		if err != nil {
+			return nil, fmt.Errorf("read the time of the commit %s: %w", fields[0], err)
+		}
+		commits = append(commits, workspace.Commit{
+			SHA:      fields[0],
+			ShortSHA: fields[1],
+			Time:     time.Unix(seconds, 0).UTC(),
+			Subject:  fields[3],
+		})
+	}
+	return commits, nil
+}
