@@ -25,8 +25,8 @@ import (
 	"github.com/hubloo/hubloo/internal/history"
 )
 
-// Module provides the history of the configured projects folder as the Source.
-var Module = fx.Module("history/claudecode", fx.Provide(NewSource))
+// Module provides the history of the configured projects folder as the Source and the Watcher.
+var Module = fx.Module("history/claudecode", fx.Provide(NewSource, NewWatcher))
 
 // extension is the extension of a conversation file.
 const extension = ".jsonl"
@@ -36,19 +36,38 @@ const (
 	// DefaultMaxLineSize bounds a line: a single entry holding a large tool result reaches several
 	// megabytes.
 	DefaultMaxLineSize = 64 << 20
+	// DefaultInterval is how often the watcher looks at the history: a stat of every file, cheap
+	// enough every few seconds even on a long history.
+	DefaultInterval   = 2 * time.Second
+	DefaultLiveWindow = 10 * time.Second
 )
 
-// Options tune the source; a zero field takes its default.
+// Options tune the source and the watcher; a zero field takes its default.
 type Options struct {
 	// Dir is the projects folder.
 	Dir string
 	// MaxLineSize is the longest line read; longer lines are skipped and counted as malformed.
 	MaxLineSize int
+	// Interval is how often the watcher looks for changes.
+	Interval time.Duration
+	// LiveWindow is how recently a conversation must have been written to be live.
+	LiveWindow time.Duration
+	// Now is the clock, time.Now by default.
+	Now func() time.Time
 }
 
 func (o Options) withDefaults() Options {
 	if o.MaxLineSize <= 0 {
 		o.MaxLineSize = DefaultMaxLineSize
+	}
+	if o.Interval <= 0 {
+		o.Interval = DefaultInterval
+	}
+	if o.LiveWindow <= 0 {
+		o.LiveWindow = DefaultLiveWindow
+	}
+	if o.Now == nil {
+		o.Now = time.Now
 	}
 	return o
 }
