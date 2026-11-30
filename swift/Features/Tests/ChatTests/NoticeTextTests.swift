@@ -24,6 +24,11 @@ import Testing
         #expect(NoticeText.line(of: notice(.questionLost)).contains("question est perdue"))
     }
 
+    @Test func aMissingConversationOrFolderSaysSo() {
+        #expect(NoticeText.line(of: notice(.conversationNotFound)).hasPrefix("Conversation introuvable"))
+        #expect(NoticeText.line(of: notice(.folderMissing)).contains("n’existe plus"))
+    }
+
     @Test func aFailureOfTheAPISaysWhatFailedAndNeverTheTextOfTheService() {
         let kinds = Hubloo_V1_ApiErrorKind.allCases
         let lines = kinds.map { kind in

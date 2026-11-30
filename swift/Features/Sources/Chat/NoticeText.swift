@@ -7,26 +7,54 @@ import Kit
 enum NoticeText {
     static func line(of notice: Hubloo_V1_Notice) -> String {
         switch notice.kind {
+        case .apiError:
+            apiErrorLine(of: notice.apiError)
+        case .claudeNotFound, .claudeTooOld, .startFailed, .conversationNotFound:
+            startLine(of: notice.kind)
+        case .resumedAfterCrash, .resumedAfterRestart, .questionLost, .failed, .lost, .folderMissing:
+            runLine(of: notice.kind)
+        case .unspecified, .UNRECOGNIZED:
+            notice.text
+        }
+    }
+
+    /// The line of an agent that could not start, and why.
+    private static func startLine(of kind: Hubloo_V1_NoticeKind) -> String {
+        switch kind {
+        case .claudeNotFound:
+            "Claude Code est introuvable sur cette machine : l’agent ne peut pas démarrer."
+        case .claudeTooOld:
+            "Claude Code est trop ancien sur cette machine : mets-le à jour pour démarrer l’agent."
+        case .conversationNotFound:
+            "Conversation introuvable : Claude Code ne retrouve pas son historique, l’agent ne peut pas reprendre cette session."
+        case .startFailed:
+            "L’agent n’a pas pu démarrer."
+        // line(of:) writes the others elsewhere.
+        case .resumedAfterCrash, .resumedAfterRestart, .questionLost, .failed, .lost, .folderMissing, .apiError,
+            .unspecified, .UNRECOGNIZED:
+            ""
+        }
+    }
+
+    /// The line of what happened to an agent that ran.
+    private static func runLine(of kind: Hubloo_V1_NoticeKind) -> String {
+        switch kind {
         case .resumedAfterCrash:
             "L’agent s’est arrêté de façon inattendue et a été relancé, mais son tour en cours a été interrompu sans reprendre."
         case .resumedAfterRestart:
             "Le service a redémarré pendant que l’agent travaillait : il a été relancé, mais son tour en cours a été interrompu sans reprendre."
         case .questionLost:
             "Le service a redémarré pendant que l’agent attendait ta réponse : sa question est perdue, renvoie ton message pour continuer."
-        case .claudeNotFound:
-            "Claude Code est introuvable sur cette machine : l’agent ne peut pas démarrer."
-        case .claudeTooOld:
-            "Claude Code est trop ancien sur cette machine : mets-le à jour pour démarrer l’agent."
-        case .startFailed:
-            "L’agent n’a pas pu démarrer."
-        case .failed:
-            "L’agent a échoué pendant son travail."
         case .lost:
             "L’agent s’est arrêté trop de fois de suite : il n’est plus relancé."
-        case .apiError:
-            apiErrorLine(of: notice.apiError)
-        case .unspecified, .UNRECOGNIZED:
-            notice.text
+        case .folderMissing:
+            "Le dossier de la session n’existe plus : l’agent tourne encore, mais ce qu’il y fait risque d’échouer."
+        case .failed:
+            "L’agent a échoué pendant son travail."
+        // line(of:) writes the others elsewhere.
+        case .claudeNotFound, .claudeTooOld, .startFailed, .conversationNotFound, .apiError, .unspecified,
+            .UNRECOGNIZED:
+            ""
         }
     }
 
