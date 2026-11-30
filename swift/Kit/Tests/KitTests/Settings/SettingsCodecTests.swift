@@ -170,6 +170,34 @@ func sampleSettings() -> AppSettings {
         #expect(pruned.pruned() == pruned)
     }
 
+    @Test func keepsTheLatestRelaunches() {
+        var order = ManualOrder()
+        let start = Date(timeIntervalSince1970: 1_000_000)
+        for index in 0...ManualOrder.maximumRelaunches {
+            order.relaunches["ses_\(index)"] = start.addingTimeInterval(Double(index))
+        }
+        let pruned = order.pruned()
+        #expect(pruned.relaunches.count == ManualOrder.maximumRelaunches)
+        #expect(pruned.relaunches["ses_0"] == nil)
+        #expect(pruned.relaunches["ses_\(ManualOrder.maximumRelaunches)"] != nil)
+    }
+
+    @Test func readsAnOrderWithoutRelaunches() throws {
+        var settings = AppSettings()
+        try SettingsCodec.decode(.order, from: blob(#"{"version":1,"value":{"sessions":["ses_1"]}}"#), into: &settings)
+        #expect(settings.order.sessions == ["ses_1"])
+        #expect(settings.order.projects.isEmpty)
+        #expect(settings.order.relaunches.isEmpty)
+    }
+
+    @Test func roundTripsTheRelaunches() throws {
+        var settings = AppSettings()
+        settings.order.relaunches = ["ses_1": Date(timeIntervalSince1970: 1_700_000_000)]
+        var read = AppSettings()
+        try SettingsCodec.decode(.order, from: SettingsCodec.encode(.order, of: settings), into: &read)
+        #expect(read.order == settings.order)
+    }
+
     @Test func migratesNothingFromTheCurrentSchema() {
         let value = SettingsCodec.migrated(["a": 1], of: .profile, from: AppSettings.schemaVersion)
         #expect((value as? [String: Int]) == ["a": 1])
