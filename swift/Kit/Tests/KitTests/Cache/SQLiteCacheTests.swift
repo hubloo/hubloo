@@ -56,6 +56,19 @@ private let oneMachine = CacheBatch(machines: [
                     $0.view = .with { $0.section = .with { $0.title = "module \(planted)" } }
                 }
             ]
+        ],
+        gitStates: [
+            "ses_1": .with {
+                $0.sessionID = "ses_1"
+                $0.branch = "branch \(planted)"
+            }
+        ],
+        projects: [
+            .with {
+                $0.id = "prj_1"
+                $0.name = "project \(planted)"
+                $0.remote = "github.com/hubloo/\(planted)"
+            }
         ])
 ])
 
@@ -89,6 +102,8 @@ private let oneMachine = CacheBatch(machines: [
         #expect(machine.sessions.first?.title == "title \(planted)")
         #expect(machine.items["ses_1"]?.first?.agentText.text == "text \(planted)")
         #expect(machine.modules["ses_1"]?.first?.view.section.title == "module \(planted)")
+        #expect(machine.gitStates["ses_1"]?.branch == "branch \(planted)")
+        #expect(machine.projects.first?.name == "project \(planted)")
     }
 
     @Test func neverWritesTheContentOfTheUserInClear() async throws {
@@ -100,6 +115,7 @@ private let oneMachine = CacheBatch(machines: [
 
         let bytes = try folder.databaseBytes()
         #expect(bytes.range(of: Data("ses_1".utf8)) != nil)
+        #expect(bytes.range(of: Data("prj_1".utf8)) != nil)
         #expect(bytes.range(of: Data(planted.utf8)) == nil)
     }
 
@@ -133,12 +149,15 @@ private let oneMachine = CacheBatch(machines: [
         "UPDATE session SET data = (SELECT data FROM session WHERE id = 'ses_1') WHERE id = 'ses_2'",
         "UPDATE session SET data = (SELECT data FROM session WHERE machine_id = 'm1' AND id = 'ses_1') WHERE machine_id = 'm2'",
         "UPDATE item SET position = 9",
+        "UPDATE git_state SET data = (SELECT data FROM git_state WHERE session_id = 'ses_1') WHERE session_id = 'ses_2'",
+        "UPDATE project SET id = 'prj_2'",
     ])
     func refusesARecordCopiedOntoAnotherRow(copy: String) async throws {
         let folder = try TemporaryFolder()
         defer { folder.remove() }
         var batch = oneMachine
         batch.machines["m1"]?.sessions.append(.with { $0.id = "ses_2" })
+        batch.machines["m1"]?.gitStates["ses_2"] = .with { $0.sessionID = "ses_2" }
         batch.machines["m2"] = .init(replaces: true, sessions: [.with { $0.id = "ses_1" }])
         try await SQLiteCache(path: folder.databasePath, keys: keys).write(batch)
         try SQLiteDatabase(path: folder.databasePath).execute(copy)

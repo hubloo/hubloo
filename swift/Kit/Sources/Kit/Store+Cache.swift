@@ -14,6 +14,10 @@ struct CacheDirt {
         /// The items added or changed per session, written into the page held.
         var changedItems: [String: Set<String>] = [:]
         var modules: Set<String> = []
+        /// The sessions whose git state changed.
+        var git: Set<String> = []
+        /// The projects added or changed.
+        var projects: Set<String> = []
     }
 
     var forgottenMachines: Set<String> = []
@@ -66,6 +70,7 @@ extension Store {
                 forget(sessionID)
             }
             cursors[machineID] = nil
+            projectsByMachine[machineID] = nil
             markReplaced(machineID)
         }
         markCache(machineID) { $0.identity = true }
@@ -78,6 +83,7 @@ extension Store {
             $0.items.remove(sessionID)
             $0.changedItems[sessionID] = nil
             $0.modules.remove(sessionID)
+            $0.git.remove(sessionID)
             $0.removedSessions.insert(sessionID)
         }
     }
@@ -159,6 +165,7 @@ extension Store {
                 guard let modules = modulesBySession[sessionID] else { continue }
                 changes.modules[sessionID] = Array(modules.values)
             }
+            addGit(of: machineID, dirt: dirt, sessionIDs: sessionIDs, to: &changes)
             let whole = dirt.replaces ? sessionIDs : dirt.items
             let amended = dirt.replaces ? [:] : dirt.changedItems.filter { !whole.contains($0.key) }
             for sessionID in whole.union(amended.keys) where owned(sessionID) {
@@ -175,6 +182,21 @@ extension Store {
         cacheDirt = waiting
         if !waiting.isEmpty { scheduleCacheWrite() }
         return batch
+    }
+
+    /// Adds to changes the git states of the sessions and the projects of the machine that changed,
+    /// all of them when the changes replace what the cache holds.
+    private func addGit(
+        of machineID: String, dirt: CacheDirt.Machine, sessionIDs: Set<String>,
+        to changes: inout CacheBatch.MachineChanges
+    ) {
+        for sessionID in dirt.replaces ? sessionIDs : dirt.git where machineOfSession[sessionID] == machineID {
+            guard let git = gitBySession[sessionID] else { continue }
+            changes.gitStates[sessionID] = git
+        }
+        let projects = projectsByMachine[machineID] ?? [:]
+        let projectIDs = dirt.replaces ? Set(projects.keys) : dirt.projects
+        changes.projects = projectIDs.compactMap { projects[$0] }
     }
 
     /// The page of the latest items of a session: whole, or only the changed items in it.
