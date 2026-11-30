@@ -20,6 +20,7 @@ import (
 	"github.com/hubloo/hubloo/internal/inspector"
 	"github.com/hubloo/hubloo/internal/item"
 	"github.com/hubloo/hubloo/internal/machine"
+	"github.com/hubloo/hubloo/internal/project"
 	"github.com/hubloo/hubloo/internal/session"
 	"github.com/hubloo/hubloo/internal/store"
 	"github.com/hubloo/hubloo/internal/user"
@@ -43,7 +44,9 @@ type service struct {
 	// watcher tells whether another process still writes the conversation of an imported session.
 	watcher   history.Watcher
 	inspector inspector.Inspector
-	log       zerolog.Logger
+	// tracker gives the last git state of each session, which the service only reads.
+	tracker project.Tracker
+	log     zerolog.Logger
 
 	// mu guards runs, resumes and closing; a run is added and removed under it.
 	mu      sync.Mutex
@@ -76,11 +79,11 @@ type service struct {
 func NewSessionService(
 	s store.Store, b bus.Bus, sessions session.SessionRepository, items item.ItemRepository,
 	users user.UserRepository, executors executor.Registry, machines machine.MachineService,
-	watcher history.Watcher, insp inspector.Inspector, log zerolog.Logger,
+	watcher history.Watcher, insp inspector.Inspector, tracker project.Tracker, log zerolog.Logger,
 ) SessionService {
 	svc := &service{
 		journal: journal{store: s, bus: b}, sessions: sessions, items: items, users: users,
-		executors: executors, machines: machines, watcher: watcher, inspector: insp, log: log,
+		executors: executors, machines: machines, watcher: watcher, inspector: insp, tracker: tracker, log: log,
 		runs: map[string]*liveRun{}, resumes: map[string]int{}, stopped: map[string]bool{}, exiting: map[string]bool{}, now: time.Now, every: every,
 	}
 	insp.OnMerged(svc.archiveMerged)
@@ -157,7 +160,16 @@ func (s *service) change(
 	if err != nil {
 		return nil, err
 	}
-	return session.Redact(out), nil
+	return s.present(userID, out), nil
+}
+
+// present returns a session as it leaves the service: redacted, with its last git state.
+func (s *service) present(userID string, sess *hubloov1.Session) *hubloov1.Session {
+	out := session.Redact(sess)
+	if git, ok := s.tracker.State(userID, sess.GetId()); ok {
+		out.Git = proto.CloneOf(git)
+	}
+	return out
 }
 
 // errLookedUp rolls back the unit of work that only looked a command up.
@@ -285,7 +297,7 @@ func (s *service) Get(ctx context.Context, userID, sessionID string) (*hubloov1.
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the error of the repository
 	}
-	return session.Redact(got), nil
+	return s.present(userID, got), nil
 }
 
 func (s *service) List(ctx context.Context, userID string, req *hubloov1.ListSessionsRequest) (*hubloov1.ListSessionsResponse, error) {
@@ -312,7 +324,7 @@ func (s *service) List(ctx context.Context, userID string, req *hubloov1.ListSes
 		}
 		resp.Cursor = cursor
 		for _, sess := range sessions {
-			resp.Sessions = append(resp.Sessions, session.Redact(sess))
+			resp.Sessions = append(resp.Sessions, s.present(userID, sess))
 		}
 		if more {
 			last := sessions[len(sessions)-1]
