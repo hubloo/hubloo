@@ -108,7 +108,7 @@ public struct ToolRow<Detail: View>: View {
             Button(action: action) {
                 HStack(spacing: Spacing.xs) {
                     Image(content.kind.symbol)
-                        .iconSize(.medium)
+                        .iconSlot(.medium)
                         .foregroundStyle(theme.textSecondary)
                     label
                     trailingResult

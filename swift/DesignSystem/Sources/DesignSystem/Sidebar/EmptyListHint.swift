@@ -18,7 +18,7 @@ public struct EmptyListHint: View {
     public var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Spacing.xs) {
             Image(symbol)
-                .iconSize(.small)
+                .iconSlot(.small)
                 .foregroundStyle(theme.textSecondary)
             Text(message)
                 .textStyle(.subtitle)
