@@ -529,7 +529,9 @@ type Send struct {
 	// The identifier the app gave the message, echoed by the agent in its answer.
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	// The text of the message.
-	Text          string `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
+	Text string `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
+	// Whether to give the message before those waiting, interrupting the turn under way if one is.
+	Now           bool `protobuf:"varint,3,opt,name=now,proto3" json:"now,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -576,6 +578,13 @@ func (x *Send) GetText() string {
 		return x.Text
 	}
 	return ""
+}
+
+func (x *Send) GetNow() bool {
+	if x != nil {
+		return x.Now
+	}
+	return false
 }
 
 // Interrupt stops what the agent is doing; the session stays open.
@@ -1677,7 +1686,8 @@ type Reply struct {
 	RequestId string `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	// What failed; empty on success.
 	Error string `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"`
-	// The result, on success.
+	// The result on success; on a failure, what was done before it, when anything was, such as the
+	// files a rewind brought back before the conversation could not be resumed.
 	//
 	// Types that are valid to be assigned to Result:
 	//
@@ -2259,10 +2269,11 @@ const file_hubloo_runner_v1_runner_proto_rawDesc = "" +
 	"\x0eToolDefinition\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12*\n" +
-	"\x11input_schema_json\x18\x03 \x01(\tR\x0finputSchemaJson\"*\n" +
+	"\x11input_schema_json\x18\x03 \x01(\tR\x0finputSchemaJson\"<\n" +
 	"\x04Send\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
-	"\x04text\x18\x02 \x01(\tR\x04text\"\v\n" +
+	"\x04text\x18\x02 \x01(\tR\x04text\x12\x10\n" +
+	"\x03now\x18\x03 \x01(\bR\x03now\"\v\n" +
 	"\tInterrupt\"{\n" +
 	"\x12PermissionDecision\x12\x1d\n" +
 	"\n" +
