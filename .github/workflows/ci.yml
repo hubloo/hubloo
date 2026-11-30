@@ -4,7 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
-  # Runs every job on a branch, and warms the caches only main and this save.
+  # Runs every job on a branch, from the caches of main.
   workflow_dispatch:
 
 concurrency:
@@ -21,8 +21,9 @@ permissions:
 #
 # The Go jobs keep a cache each rather than the one of setup-go: that one is keyed on go.sum alone,
 # shared by every Go job and saved by the first to finish, so it would never hold the race builds of
-# go (test), and a change of go.sum would start every job from nothing. A pull request restores the
-# closest cache of main; main and a manual run save theirs when it changed.
+# go (test), and a change of go.sum would start every job from nothing. A pull request or a manual
+# run restores the closest cache of main; only main saves its own when it changed, so that the
+# branches never fill the quota and evict the caches of main.
 
 jobs:
   # What a pull request changed, for the jobs it calls for. A push to main runs every job. A job
@@ -101,7 +102,7 @@ jobs:
             go-test-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-
             go-test-${{ runner.os }}-${{ steps.go.outputs.go-version }}-
       - run: scripts/coverage.sh
-      - if: ${{ github.event_name != 'pull_request' && steps.cache.outputs.cache-hit != 'true' }}
+      - if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
           path: |
@@ -147,7 +148,7 @@ jobs:
           key: golangci-lint-${{ runner.os }}-${{ hashFiles('go.sum', '.golangci.yml') }}
           restore-keys: golangci-lint-${{ runner.os }}-
       - run: make lint-go GOLANGCI_LINT=golangci-lint
-      - if: ${{ github.event_name != 'pull_request' && steps.cache.outputs.cache-hit != 'true' }}
+      - if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
           path: |
@@ -206,7 +207,7 @@ jobs:
       # moved since.
       - if: ${{ github.event_name == 'pull_request' }}
         run: buf breaking --against ".git#ref=$(git rev-parse HEAD^1)"
-      - if: ${{ github.event_name != 'pull_request' && steps.cache.outputs.cache-hit != 'true' }}
+      - if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
           path: |
@@ -295,8 +296,8 @@ jobs:
       - uses: actions/checkout@v5
       - run: scripts/ci-mtimes.sh
       # The builds of main, keyed on the package, then on its sources and those of the packages of
-      # swift/ it may build too: a pull request only restores the closest, main saves its own
-      # (cache-prune drops the older ones).
+      # swift/ it may build too: a pull request or a manual run only restores the closest, main saves
+      # its own (cache-prune drops the older ones).
       - id: cache
         uses: actions/cache/restore@v4
         with:
@@ -306,7 +307,7 @@ jobs:
             swift-test-${{ runner.os }}-${{ matrix.package }}-${{ hashFiles(format('{0}/Package.resolved', matrix.package), format('{0}/Package.swift', matrix.package)) }}-
             swift-test-${{ runner.os }}-${{ matrix.package }}-
       - run: make test-swift SWIFT_PACKAGES=${{ matrix.package }} SWIFT_TEST_FLAGS=--disable-index-store
-      - if: ${{ github.event_name == 'push' && steps.cache.outputs.cache-hit != 'true' }}
+      - if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
           path: ${{ matrix.package }}/.build
@@ -328,7 +329,8 @@ jobs:
       - run: scripts/ci-swift-tools.sh xcodegen swiftlint
       - run: make lint-swift
       # The derived data of the last build of main: the packages are not compiled again. A pull
-      # request only restores it, main saves its own (cache-prune drops the older ones).
+      # request or a manual run only restores it, main saves its own (cache-prune drops the older
+      # ones).
       - id: cache
         uses: actions/cache/restore@v4
         with:
@@ -345,7 +347,7 @@ jobs:
       - run: make mac XCODEBUILD_FLAGS=-skipPackageUpdates
         env:
           HUBLOO_PREBUILT_SERVICE: '1'
-      - if: ${{ github.event_name == 'push' && steps.cache.outputs.cache-hit != 'true' }}
+      - if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
           path: .build/mac
