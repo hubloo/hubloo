@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -59,7 +61,7 @@ func TestCreateStartsTheAgentWithTheFirstMessage(t *testing.T) {
 	assert.Equal(t, map[string]string{"ANTHROPIC_API_KEY": ""}, s.GetSettings().GetEnv())
 	assert.Equal(t, []sent{{id: "msg_1", text: "hello"}}, run.messages())
 	spec := e.exec.spec(0)
-	assert.Equal(t, "/work", spec.Cwd)
+	assert.Equal(t, work, spec.Cwd)
 	assert.Equal(t, s.GetId(), spec.SessionID)
 	assert.Equal(t, e.owner, spec.UserID)
 	assert.Equal(t, "sk-secret", spec.Settings.GetEnv()["ANTHROPIC_API_KEY"])
@@ -75,7 +77,7 @@ func TestCreateKeepsTheSecretsInsideTheService(t *testing.T) {
 		ClaudeSettingsJson: `{"env":{"X":"y"}}`,
 	}
 
-	s, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{Cwd: "/work", Settings: settings})
+	s, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{Cwd: work, Settings: settings})
 	require.NoError(t, err)
 	e.exec.next(t)
 	listed, err := e.service.List(t.Context(), e.owner, &hubloov1.ListSessionsRequest{})
@@ -103,7 +105,7 @@ func TestCreateTwiceWithTheSameMessageAnswersTheFirstSession(t *testing.T) {
 	first, _ := e.create(t)
 
 	again, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{
-		Cwd: "/work", Text: "hello", ClientMessageId: "msg_1",
+		Cwd: work, Text: "hello", ClientMessageId: "msg_1",
 	})
 
 	require.NoError(t, err)
@@ -116,24 +118,45 @@ func TestCreateTwiceWithTheSameMessageAnswersTheFirstSession(t *testing.T) {
 
 func TestCreateRefusesWhatTheAppGotWrong(t *testing.T) {
 	e := newEnv(t)
+	file := filepath.Join(t.TempDir(), "notes.txt")
+	require.NoError(t, os.WriteFile(file, nil, 0o600))
 	cases := map[string]*hubloov1.CreateSessionRequest{
 		"no folder":      {},
 		"relative":       {Cwd: "work"},
-		"unknown kind":   {Cwd: "/work", Kind: "codex"},
-		"unknown effort": {Cwd: "/work", Settings: &hubloov1.SessionSettings{Effort: "huge"}},
-		"unknown mode":   {Cwd: "/work", Settings: &hubloov1.SessionSettings{PermissionMode: "yolo"}},
+		"unknown kind":   {Cwd: work, Kind: "codex"},
+		"unknown effort": {Cwd: work, Settings: &hubloov1.SessionSettings{Effort: "huge"}},
+		"unknown mode":   {Cwd: work, Settings: &hubloov1.SessionSettings{PermissionMode: "yolo"}},
+		"unknown model":  {Cwd: work, Settings: &hubloov1.SessionSettings{Model: "nonexistent-model"}},
+		"missing folder": {Cwd: filepath.Join(t.TempDir(), "missing")},
+		"file":           {Cwd: file},
 	}
 	for name, req := range cases {
 		_, err := e.service.Create(t.Context(), e.owner, req)
 
 		require.ErrorIs(t, err, sessionservice.ErrInvalidArgument, name)
 	}
+	assert.Zero(t, e.exec.count())
+}
+
+func TestCreateTakesTheModelsOfEveryFamilyAndProvider(t *testing.T) {
+	e := newEnv(t)
+	for _, model := range []string{
+		"", "default", "opus", "sonnet[1m]", "opusplan", "claude-haiku-5-5", "claude-fable-5",
+		"us.anthropic.claude-sonnet-5-v1:0", "claude-opus-5@20261001",
+		"arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/abc",
+	} {
+		_, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{
+			Cwd: work, Settings: &hubloov1.SessionSettings{Model: model},
+		})
+		require.NoError(t, err, model)
+		e.exec.next(t)
+	}
 }
 
 func TestCreateFailsWhenTheMachineCannotBeRead(t *testing.T) {
 	e := newEnvWith(t, sqlitetest.Open(t), fakeMachine{err: errBoom})
 
-	_, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{Cwd: "/work"})
+	_, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{Cwd: work})
 
 	require.ErrorIs(t, err, errBoom)
 }
@@ -141,7 +164,7 @@ func TestCreateFailsWhenTheMachineCannotBeRead(t *testing.T) {
 func TestCreateFailsForAnUnknownUser(t *testing.T) {
 	e := newEnv(t)
 
-	_, err := e.service.Create(t.Context(), "usr_01jzzzzzzzzzzzzzzzzzzzzzzz", &hubloov1.CreateSessionRequest{Cwd: "/work"})
+	_, err := e.service.Create(t.Context(), "usr_01jzzzzzzzzzzzzzzzzzzzzzzz", &hubloov1.CreateSessionRequest{Cwd: work})
 
 	require.ErrorIs(t, err, user.ErrNotFound)
 }
@@ -163,7 +186,7 @@ func TestASessionWhoseAgentCannotStartFailsAndSaysWhy(t *testing.T) {
 		e := newEnv(t)
 		e.exec.failStarts(c.err)
 
-		s, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{Cwd: "/work", Text: "hi"})
+		s, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{Cwd: work, Text: "hi"})
 
 		require.NoError(t, err, name)
 		assert.Equal(t, failed, s.GetState(), name)
@@ -181,7 +204,7 @@ func TestASessionWhoseAgentCannotStartFailsAndSaysWhy(t *testing.T) {
 func TestAFailureIsDroppedOnceTheAgentWorksAgain(t *testing.T) {
 	e := newEnv(t)
 	e.exec.failStarts(errBoom)
-	s, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{Cwd: "/work"})
+	s, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{Cwd: work})
 	require.NoError(t, err)
 	require.NotNil(t, s.GetFailure())
 	e.exec.failStarts(nil)
@@ -414,7 +437,7 @@ const terminalPath = "/history/terminal-1.jsonl"
 // terminalPath.
 func (e *env) imported(t *testing.T, settings *hubloov1.SessionSettings) (*hubloov1.Session, history.ImportRepository) {
 	t.Helper()
-	s := &hubloov1.Session{Kind: sessionservice.DefaultKind, Cwd: "/work", Archived: true, Imported: true, Settings: settings}
+	s := &hubloov1.Session{Kind: sessionservice.DefaultKind, Cwd: work, Archived: true, Imported: true, Settings: settings}
 	require.NoError(t, e.sessions.Create(t.Context(), e.owner, s))
 	require.NoError(t, e.sessions.SetExecutorSessionID(t.Context(), e.owner, s.GetId(), "terminal-1"))
 	imports := historysqlite.New(e.db)
@@ -471,7 +494,7 @@ func TestSendKeepsTheSettingsAnImportedSessionHas(t *testing.T) {
 	imported, _ := e.imported(t, own)
 
 	require.NoError(t, e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{
-		SessionId: imported.GetId(), Text: "go on", Settings: &hubloov1.SessionSettings{Model: "other"},
+		SessionId: imported.GetId(), Text: "go on", Settings: &hubloov1.SessionSettings{Model: "claude-haiku"},
 	}))
 
 	e.exec.next(t)
@@ -487,7 +510,7 @@ func TestSendRefusesASessionItsTerminalStillWrites(t *testing.T) {
 
 	err := e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{
 		SessionId: imported.GetId(), Text: "go on", ClientMessageId: "msg_1",
-		Settings: &hubloov1.SessionSettings{Model: "other"},
+		Settings: &hubloov1.SessionSettings{Model: "claude-haiku"},
 	})
 
 	require.ErrorIs(t, err, sessionservice.ErrSessionLive)
@@ -620,10 +643,11 @@ func TestUpdateRenamesAndChangesTheSettingsOfTheAgent(t *testing.T) {
 func TestUpdateRefusesWhatTheAppGotWrong(t *testing.T) {
 	e := newEnv(t)
 	s, _ := e.create(t)
-	empty, bad := " ", "huge"
+	empty, bad, model := " ", "huge", "nonexistent-model"
 
 	for _, req := range []*hubloov1.UpdateSessionRequest{
 		{SessionId: s.GetId(), Title: &empty},
+		{SessionId: s.GetId(), Model: &model},
 		{SessionId: s.GetId(), Effort: &bad},
 		{SessionId: s.GetId(), PermissionMode: &bad},
 	} {
@@ -676,14 +700,59 @@ func TestTheToolsOfTheAgentRenameAndCompleteTheSession(t *testing.T) {
 	require.NoError(t, e.updater.SetTitle(t.Context(), e.owner, s.GetId(), "Fix the login"))
 	require.NoError(t, e.updater.SetTitle(t.Context(), e.owner, s.GetId(), "Fix the login"))
 	require.NoError(t, e.updater.Complete(t.Context(), e.owner, s.GetId(), "Fixed it"))
+	require.NoError(t, e.updater.Complete(t.Context(), e.owner, s.GetId(), "Fixed it"))
 
 	got, err := e.service.Get(t.Context(), e.owner, s.GetId())
 	require.NoError(t, err)
 	assert.Equal(t, "Fix the login", got.GetTitle())
-	assert.Equal(t, done, got.GetState())
+	assert.NotEqual(t, done, got.GetState(), "the session is done once the turn ends")
 	assert.Equal(t, "Fixed it", got.GetSummary())
 	require.ErrorIs(t, e.updater.SetTitle(t.Context(), e.owner, "ses_x", "a"), session.ErrNotFound)
 	require.ErrorIs(t, e.updater.Complete(t.Context(), e.owner, "ses_x", "a"), session.ErrNotFound)
+}
+
+func TestACompletionMarksTheSessionDoneOnceTheTurnEnds(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	run.emit(executor.StateChanged{State: working})
+	e.session(t, s.GetId(), inState(working))
+
+	require.NoError(t, e.updater.Complete(t.Context(), e.owner, s.GetId(), "Fixed it"))
+	run.emit(executor.ItemUpserted{Item: &hubloov1.Item{Id: "exec_text", Content: &hubloov1.Item_AgentText{
+		AgentText: &hubloov1.AgentText{Text: "All done."},
+	}}})
+	e.frame(t, isItem)
+	still, err := e.service.Get(t.Context(), e.owner, s.GetId())
+	require.NoError(t, err)
+	assert.Equal(t, working, still.GetState(), "the agent still speaks")
+
+	run.emit(executor.ItemUpserted{Item: &hubloov1.Item{Id: "exec_end", Content: &hubloov1.Item_TurnEnded{TurnEnded: &hubloov1.TurnEnded{}}}},
+		executor.TurnEnded{}, executor.StateChanged{State: waiting})
+	got := e.session(t, s.GetId(), inState(done))
+	assert.Equal(t, "Fixed it", got.GetSummary())
+
+	// The next turn opens the session again, and its summary speaks of an earlier one.
+	run.emit(executor.StateChanged{State: working})
+	reopened := e.session(t, s.GetId(), inState(working))
+	assert.Empty(t, reopened.GetSummary())
+	run.emit(executor.PermissionPending{Request: &hubloov1.PermissionRequest{RequestId: "per_1"}})
+	e.session(t, s.GetId(), inState(waiting))
+	run.emit(executor.PermissionResolved{Request: &hubloov1.PermissionRequest{RequestId: "per_1"}}, executor.StateChanged{State: working})
+	e.session(t, s.GetId(), inState(working))
+	run.emit(executor.TurnEnded{}, executor.StateChanged{State: waiting})
+	e.session(t, s.GetId(), inState(waiting))
+}
+
+func TestACompletionInATurnThatFailsLeavesTheSessionOpen(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	run.emit(executor.StateChanged{State: working})
+	e.session(t, s.GetId(), inState(working))
+	require.NoError(t, e.updater.Complete(t.Context(), e.owner, s.GetId(), "Fixed it"))
+
+	run.emit(executor.TurnEnded{Error: true}, executor.StateChanged{State: waiting})
+
+	e.session(t, s.GetId(), inState(waiting))
 }
 
 func TestArchiveEndsTheAgentAndSendBringsTheSessionBack(t *testing.T) {
@@ -726,7 +795,7 @@ func TestUnarchiveBringsTheSessionBack(t *testing.T) {
 func TestListPagesTheSessionsWithTheCursorOfTheStream(t *testing.T) {
 	e := newEnv(t)
 	for range 3 {
-		_, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{Cwd: "/work"})
+		_, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{Cwd: work})
 		require.NoError(t, err)
 		e.exec.next(t)
 	}
@@ -889,6 +958,53 @@ func TestResumeStartsAgainTheSessionsThatWereWorking(t *testing.T) {
 	dropped, err := after.service.Get(t.Context(), after.owner, asking.GetId())
 	require.NoError(t, err)
 	assert.Empty(t, dropped.GetPendingPermissions())
+	assert.Equal(t, waiting, dropped.GetState())
+	items, err := after.service.ListItems(t.Context(), after.owner, &hubloov1.ListItemsRequest{SessionId: asking.GetId()})
+	require.NoError(t, err)
+	notice := items.GetItems()[len(items.GetItems())-1].GetNotice()
+	assert.Equal(t, hubloov1.NoticeKind_NOTICE_KIND_QUESTION_LOST, notice.GetKind(), "the user learns the question is lost")
+}
+
+func TestAQuestionTheServiceStopsOnIsKeptForResumeToSayItIsLost(t *testing.T) {
+	db := sqlitetest.Open(t)
+	before := newEnvWith(t, db, fakeMachine{})
+	s, run := before.create(t)
+	question := &hubloov1.PermissionRequest{RequestId: "per_1"}
+	run.emit(executor.StateChanged{State: working}, executor.PermissionPending{Request: question})
+	before.session(t, s.GetId(), func(s *hubloov1.Session) bool { return len(s.GetPendingPermissions()) > 0 })
+	run.mu.Lock()
+	run.stopHangs = true
+	run.mu.Unlock()
+	ctx, cancel := context.WithTimeout(t.Context(), waitFor)
+	defer cancel()
+	stopped := make(chan error, 1)
+	go func() { stopped <- before.service.Shutdown(ctx) }()
+
+	// The agent drops its question as it stops with the service, as the executors do.
+	require.Eventually(t, func() bool {
+		run.mu.Lock()
+		defer run.mu.Unlock()
+		return run.stops > 0
+	}, waitFor, time.Millisecond)
+	run.emit(executor.PermissionResolved{Request: question})
+	run.exit(executor.ExitStopped)
+	require.NoError(t, <-stopped)
+	kept, err := before.service.Get(t.Context(), before.owner, s.GetId())
+	require.NoError(t, err)
+	assert.Len(t, kept.GetPendingPermissions(), 1)
+
+	after := newEnvWith(t, db, fakeMachine{})
+	require.NoError(t, after.service.Resume(t.Context()))
+
+	got, err := after.service.Get(t.Context(), after.owner, s.GetId())
+	require.NoError(t, err)
+	assert.Empty(t, got.GetPendingPermissions())
+	assert.Equal(t, waiting, got.GetState())
+	items, err := after.service.ListItems(t.Context(), after.owner, &hubloov1.ListItemsRequest{SessionId: s.GetId()})
+	require.NoError(t, err)
+	last := items.GetItems()[len(items.GetItems())-1]
+	assert.Equal(t, hubloov1.NoticeKind_NOTICE_KIND_QUESTION_LOST, last.GetNotice().GetKind())
+	assert.Zero(t, after.exec.count(), "a session waiting for the user is not started again")
 }
 
 func TestResumeFailsWhenTheUsersCannotBeListed(t *testing.T) {

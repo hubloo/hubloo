@@ -30,6 +30,9 @@ import (
 // waitFor bounds every wait of the tests: a test that waits that long has failed.
 const waitFor = 5 * time.Second
 
+// work is the folder the sessions of the tests run in: one that exists on every machine.
+const work = "/tmp"
+
 var errBoom = errors.New("boom")
 
 // fakeExecutor starts fakeRuns and keeps them, in the order they started.
@@ -151,6 +154,7 @@ type fakeRun struct {
 	commandErr error
 	stopErr    error
 	stopHangs  bool
+	stops      int
 	gate       chan struct{}
 	// capabilityErr is what the capabilities of the run answer; forkID is the session a fork gives.
 	capabilityErr error
@@ -221,6 +225,7 @@ func (r *fakeRun) SetPermissionMode(_ context.Context, mode string) error {
 // Stop ends the run as the executors do: an Exited, then the end of the updates.
 func (r *fakeRun) Stop(context.Context) error {
 	r.mu.Lock()
+	r.stops++
 	err, hangs := r.stopErr, r.stopHangs
 	r.mu.Unlock()
 	if err != nil || hangs {
@@ -475,7 +480,7 @@ func (e *env) create(t *testing.T) (*hubloov1.Session, *fakeRun) {
 		clientMessageID = fmt.Sprintf("msg_first_%d", e.created)
 	}
 	s, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{
-		Cwd: "/work", Text: "hello", ClientMessageId: clientMessageID,
+		Cwd: work, Text: "hello", ClientMessageId: clientMessageID,
 		Settings: &hubloov1.SessionSettings{Model: "opus", Env: map[string]string{"ANTHROPIC_API_KEY": "sk-secret"}},
 	})
 	require.NoError(t, err)

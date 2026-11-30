@@ -28,7 +28,7 @@ func TestAForkTakesOverTheSessionTheImportMadeOfItsConversation(t *testing.T) {
 	run.onFork = func(forkID string) {
 		require.NoError(t, storesqlite.New(e.db).WithTx(context.Background(), func(ctx context.Context, tx store.Tx) error {
 			imported := &hubloov1.Session{
-				MachineId: "mch_test", Kind: sessionservice.DefaultKind, Cwd: "/work", Title: "Imported",
+				MachineId: "mch_test", Kind: sessionservice.DefaultKind, Cwd: work, Title: "Imported",
 				Archived: true, Imported: true, State: hubloov1.SessionState_SESSION_STATE_WAITING,
 			}
 			if err := tx.Sessions().Create(ctx, e.owner, imported); err != nil {

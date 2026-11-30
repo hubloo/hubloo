@@ -5,7 +5,6 @@ import (
 
 	"github.com/hubloo/hubloo/internal/agenttools/builtin"
 	"github.com/hubloo/hubloo/internal/bus"
-	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/store"
 )
 
@@ -34,14 +33,17 @@ func (u *updater) SetTitle(ctx context.Context, userID, sessionID, title string)
 	})
 }
 
-// Complete marks the session done; the turn that ends afterwards leaves it so (see nextState).
+// Complete records the summary of what the agent did; the session is done once the turn ends
+// (see turnEnded), so that it never says so before the last words of the agent.
 func (u *updater) Complete(ctx context.Context, userID, sessionID, summary string) error {
 	return u.journal.run(ctx, userID, func(w *work) error {
 		s, err := w.get(sessionID)
 		if err != nil {
 			return err
 		}
-		s.State = hubloov1.SessionState_SESSION_STATE_DONE
+		if s.GetSummary() == summary {
+			return nil
+		}
 		s.Summary = summary
 		return w.update(s)
 	})

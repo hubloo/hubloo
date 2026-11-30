@@ -25,28 +25,33 @@ var (
 // probeStop bounds the stop of an agent started only to answer a question.
 const probeStop = 10 * time.Second
 
-// unarchived returns a session, refused when archived.
-func (s *service) unarchived(ctx context.Context, userID, sessionID string) (*hubloov1.Session, error) {
+// unarchived refuses a session that is archived, or not found.
+func (s *service) unarchived(ctx context.Context, userID, sessionID string) error {
 	sess, err := s.sessions.Get(ctx, userID, sessionID)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the error of the repository
+		return err //nolint:wrapcheck // the error of the repository
 	}
 	if sess.GetArchived() {
-		return nil, ErrArchived
+		return ErrArchived
 	}
-	return sess, nil
+	return nil
 }
 
 // asking returns the agent of a session as the capability C, to answer a question about it
 // without ever touching the session: the agent that runs for it, or, when none does, an agent
 // started aside for the question, resuming resume when not empty, which done stops. The session,
-// its state and its failure stay as they are whatever happens.
+// its state and its failure stay as they are whatever happens. An archived session answers what
+// does not need its conversation, such as its models and commands: its composer still sends, which
+// takes it out of the archive.
 func asking[C any](ctx context.Context, s *service, userID, sessionID, resume string) (C, func(), error) {
 	var none C
 	noop := func() {}
-	sess, err := s.unarchived(ctx, userID, sessionID)
+	sess, err := s.sessions.Get(ctx, userID, sessionID)
 	if err != nil {
-		return none, noop, err
+		return none, noop, err //nolint:wrapcheck // the error of the repository
+	}
+	if resume != "" && sess.GetArchived() {
+		return none, noop, ErrArchived
 	}
 	if lr := s.run(sessionID); lr != nil {
 		c, ok := lr.run.(C)
@@ -139,9 +144,10 @@ func menu[C any, R proto.Message](
 	ctx context.Context, s *service, userID, sessionID, name string, list func(context.Context, C) (R, error),
 ) (R, error) {
 	var none R
-	sess, err := s.unarchived(ctx, userID, sessionID)
+	// An archived session answers its menus too: they need no conversation (see asking).
+	sess, err := s.sessions.Get(ctx, userID, sessionID)
 	if err != nil {
-		return none, err
+		return none, err //nolint:wrapcheck // the error of the repository
 	}
 	key, keyed := s.menuKey(ctx, userID, name, sess)
 	if keyed && s.run(sessionID) == nil {
@@ -220,7 +226,7 @@ func (s *service) Rewind(ctx context.Context, userID string, req *hubloov1.Rewin
 	err := s.acted(ctx, userID, req.GetSessionId(), req.GetCommandId(), func() error {
 		// The conversation goes on in the agent of the session after the rewind: it is the agent
 		// that runs, started when none does.
-		if _, err := s.unarchived(ctx, userID, req.GetSessionId()); err != nil {
+		if err := s.unarchived(ctx, userID, req.GetSessionId()); err != nil {
 			return err
 		}
 		lr, err := s.ensureRun(ctx, userID, req.GetSessionId(), nil)
@@ -315,6 +321,7 @@ func (s *service) Fork(ctx context.Context, userID string, req *hubloov1.ForkSes
 	fork := &hubloov1.Session{
 		MachineId: source.GetMachineId(), Kind: source.GetKind(), Cwd: source.GetCwd(), Title: source.GetTitle(),
 		State: hubloov1.SessionState_SESSION_STATE_WAITING, Settings: proto.CloneOf(source.GetSettings()),
+		ParentSessionId: source.GetId(),
 	}
 	err = s.journal.run(ctx, userID, func(w *work) error {
 		adopted, err := w.imported(agentSessionID, started)
@@ -365,7 +372,7 @@ func (s *service) forkAgent(ctx context.Context, userID string, req *hubloov1.Fo
 		return "", err //nolint:wrapcheck // the error of the repository
 	}
 	if s.run(req.GetSessionId()) == nil && !started {
-		if _, err := s.unarchived(ctx, userID, req.GetSessionId()); err != nil {
+		if err := s.unarchived(ctx, userID, req.GetSessionId()); err != nil {
 			return "", err
 		}
 		return "", nil

@@ -34,7 +34,7 @@ func TestDuplicateStartsAnEmptySessionInTheSameFolderWithTheSameSettings(t *test
 
 	assert.NotEqual(t, s.GetId(), duplicate.GetId())
 	assert.Equal(t, duplicate.GetId(), again.GetId(), "a repeat answers the first duplicate")
-	assert.Equal(t, "/work", duplicate.GetCwd())
+	assert.Equal(t, work, duplicate.GetCwd())
 	assert.Equal(t, "Fix the login", duplicate.GetTitle())
 	assert.Equal(t, waiting, duplicate.GetState())
 	assert.Equal(t, "opus", duplicate.GetSettings().GetModel())
@@ -122,7 +122,7 @@ func TestTheImportLeavesTheConversationOfADeletedSessionAlone(t *testing.T) {
 		func(string, []*hubloov1.Event) {}, zerolog.Nop())
 
 	require.NoError(t, e.service.Delete(t.Context(), e.owner, &hubloov1.DeleteSessionRequest{SessionId: s.GetId()}))
-	err = sink.ImportConversation(t.Context(), e.owner, history.Conversation{ID: agentSession, Cwd: "/work"})
+	err = sink.ImportConversation(t.Context(), e.owner, history.Conversation{ID: agentSession, Cwd: work})
 
 	require.ErrorIs(t, err, history.ErrNotImported)
 	sessions, err := e.service.List(t.Context(), e.owner, &hubloov1.ListSessionsRequest{IncludeArchived: true})
@@ -133,7 +133,7 @@ func TestTheImportLeavesTheConversationOfADeletedSessionAlone(t *testing.T) {
 func TestASubAgentIsDeletedOnlyWithItsSession(t *testing.T) {
 	e := newEnv(t)
 	s, _ := e.create(t)
-	sub := &hubloov1.Session{Kind: "claude_code", Cwd: "/work", ParentSessionId: s.GetId()}
+	sub := &hubloov1.Session{Kind: "claude_code", Cwd: work, ParentSessionId: s.GetId()}
 	require.NoError(t, e.sessions.Create(t.Context(), e.owner, sub))
 
 	err := e.service.Delete(t.Context(), e.owner, &hubloov1.DeleteSessionRequest{SessionId: sub.GetId()})
