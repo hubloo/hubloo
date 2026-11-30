@@ -321,6 +321,143 @@ func (_c *SessionService_Create_Call) RunAndReturn(run func(ctx context.Context,
 	return _c
 }
 
+// Delete provides a mock function for the type SessionService
+func (_mock *SessionService) Delete(ctx context.Context, userID string, req *hubloov1.DeleteSessionRequest) error {
+	ret := _mock.Called(ctx, userID, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Delete")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, *hubloov1.DeleteSessionRequest) error); ok {
+		r0 = returnFunc(ctx, userID, req)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// SessionService_Delete_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Delete'
+type SessionService_Delete_Call struct {
+	*mock.Call
+}
+
+// Delete is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - req *hubloov1.DeleteSessionRequest
+func (_e *SessionService_Expecter) Delete(ctx any, userID any, req any) *SessionService_Delete_Call {
+	return &SessionService_Delete_Call{Call: _e.mock.On("Delete", ctx, userID, req)}
+}
+
+func (_c *SessionService_Delete_Call) Run(run func(ctx context.Context, userID string, req *hubloov1.DeleteSessionRequest)) *SessionService_Delete_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 *hubloov1.DeleteSessionRequest
+		if args[2] != nil {
+			arg2 = args[2].(*hubloov1.DeleteSessionRequest)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *SessionService_Delete_Call) Return(err error) *SessionService_Delete_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *SessionService_Delete_Call) RunAndReturn(run func(ctx context.Context, userID string, req *hubloov1.DeleteSessionRequest) error) *SessionService_Delete_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Duplicate provides a mock function for the type SessionService
+func (_mock *SessionService) Duplicate(ctx context.Context, userID string, req *hubloov1.DuplicateSessionRequest) (*hubloov1.Session, error) {
+	ret := _mock.Called(ctx, userID, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Duplicate")
+	}
+
+	var r0 *hubloov1.Session
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, *hubloov1.DuplicateSessionRequest) (*hubloov1.Session, error)); ok {
+		return returnFunc(ctx, userID, req)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, *hubloov1.DuplicateSessionRequest) *hubloov1.Session); ok {
+		r0 = returnFunc(ctx, userID, req)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*hubloov1.Session)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, *hubloov1.DuplicateSessionRequest) error); ok {
+		r1 = returnFunc(ctx, userID, req)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// SessionService_Duplicate_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Duplicate'
+type SessionService_Duplicate_Call struct {
+	*mock.Call
+}
+
+// Duplicate is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - req *hubloov1.DuplicateSessionRequest
+func (_e *SessionService_Expecter) Duplicate(ctx any, userID any, req any) *SessionService_Duplicate_Call {
+	return &SessionService_Duplicate_Call{Call: _e.mock.On("Duplicate", ctx, userID, req)}
+}
+
+func (_c *SessionService_Duplicate_Call) Run(run func(ctx context.Context, userID string, req *hubloov1.DuplicateSessionRequest)) *SessionService_Duplicate_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 *hubloov1.DuplicateSessionRequest
+		if args[2] != nil {
+			arg2 = args[2].(*hubloov1.DuplicateSessionRequest)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *SessionService_Duplicate_Call) Return(session *hubloov1.Session, err error) *SessionService_Duplicate_Call {
+	_c.Call.Return(session, err)
+	return _c
+}
+
+func (_c *SessionService_Duplicate_Call) RunAndReturn(run func(ctx context.Context, userID string, req *hubloov1.DuplicateSessionRequest) (*hubloov1.Session, error)) *SessionService_Duplicate_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Fork provides a mock function for the type SessionService
 func (_mock *SessionService) Fork(ctx context.Context, userID string, req *hubloov1.ForkSessionRequest) (*hubloov1.ForkSessionResponse, error) {
 	ret := _mock.Called(ctx, userID, req)
