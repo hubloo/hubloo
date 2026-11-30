@@ -15,6 +15,10 @@ public struct GitHubDeviceCode: Sendable, Equatable {
         self.userCode = userCode
         self.verificationURI = verificationURI
     }
+
+    /// opensInBrowser tells whether the app may open verificationURI by itself: a page of GitHub.
+    /// Any other address is only shown, for the user to judge.
+    public var opensInBrowser: Bool { GitHubDeviceFlow.isVerificationPage(verificationURI) }
 }
 
 /// GitHubConnector runs the device flow of GitHub, so the settings can be tested without network.
