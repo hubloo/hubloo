@@ -62,6 +62,7 @@ struct SearchView: View {
                         .onTapGesture { open(row) }
                         .sidebarRow()
                         .accessibilityAddTraits(.isButton)
+                        .accessibilityAction { open(row) }
                 }
             } header: {
                 SectionLabel(title)

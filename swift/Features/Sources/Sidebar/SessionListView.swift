@@ -82,6 +82,12 @@ struct SessionListView: View {
             }
         }
         .accessibilityAddTraits(.isButton)
+        .accessibilityAction { navigation.open(session.id) }
+        .accessibilityActions {
+            ForEach(SessionAction.available(for: session)) { action in
+                Button(action.title) { perform(action, on: session) }
+            }
+        }
     }
 
     private func tint(of action: SessionAction) -> Color {
