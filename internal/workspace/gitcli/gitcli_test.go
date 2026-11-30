@@ -1,6 +1,7 @@
 package gitcli_test
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"os/exec"
@@ -186,6 +187,34 @@ rev-list) echo 4 ;;`)
 	assert.Equal(t, "master", st.DefaultBranch)
 	assert.Empty(t, st.Remote)
 	assert.Equal(t, 4, st.Ahead)
+}
+
+func TestARepositoryWithoutOriginIsNotAFailure(t *testing.T) {
+	t.Parallel()
+	opts, dir := scripted(t, located+`
+status) printf '# branch.oid 0123456789\0# branch.head main\0' ;;
+remote) echo "error: No such remote 'origin'" >&2; exit 2 ;;
+for-each-ref) ;;`)
+	var logs bytes.Buffer
+	repo := gitcli.NewWithOptions(zerolog.New(&logs), opts)
+
+	st, err := repo.State(t.Context(), dir)
+
+	require.NoError(t, err)
+	assert.Empty(t, st.Remote)
+	assert.Empty(t, logs.String())
+}
+
+func TestAFailingGitIsLogged(t *testing.T) {
+	t.Parallel()
+	opts, dir := fakeGit(t, "echo broken >&2; exit 3")
+	var logs bytes.Buffer
+	repo := gitcli.NewWithOptions(zerolog.New(&logs), opts)
+
+	_, err := repo.State(t.Context(), dir)
+
+	require.Error(t, err)
+	assert.Contains(t, logs.String(), "git failed")
 }
 
 func TestCommitsRefusesWhatGitCannotSay(t *testing.T) {
