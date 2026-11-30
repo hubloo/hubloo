@@ -67,6 +67,22 @@ extension StoreTests {
         await store.disconnect(machine: "m1")
     }
 
+    @Test func sendsTheSettingsThatRelaunchAnImportedSession() async throws {
+        let store = await storeWithSession()
+        http.on("POST", "/v1/sessions/ses_1/messages", answer: Hubloo_V1_SendMessageResponse())
+        var settings = AppSettings()
+        settings.sessions.model = "claude-opus-5-5"
+        let snapshot = SessionSettingsBuilder.build(from: settings, secrets: SessionSecrets(anthropicAPIKey: "sk-test"))
+
+        try await store.sendMessage("ses_1", text: "again", now: false, snapshot: snapshot)
+        try await store.sendMessage("ses_1", text: "plain")
+
+        let sent = try http.requests.map { try Hubloo_V1_SendMessageRequest(serializedBytes: $0.body) }
+        #expect(sent.map(\.hasSettings) == [true, false])
+        #expect(sent.first?.settings.model == "claude-opus-5-5")
+        await store.disconnect(machine: "m1")
+    }
+
     @Test func readsALiveSessionAgainWhenAnImportRewritesIt() async {
         let store = await storeWithSession()
         store.apply(.reload(sessions: [liveSession("ses_1")], cursor: 4), from: "m1")
