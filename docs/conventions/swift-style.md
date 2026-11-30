@@ -85,7 +85,8 @@ The Markdown of the agent is read as GitHub reads it, by the parser of the desig
 than a package, so a text still being written renders as it will most likely end: a block keeps
 its kind and its place while it grows (an open fence is code, a first row of cells a table, an open
 emphasis is closed), and a view is updated rather than drawn again. Its tests feed it a document
-token by token.
+token by token. Each block keeps the text it was parsed from, which its view compares rather than
+the block, and the chat renders again only the chunk a token lands in.
 
 SwiftLint refuses a color, a font or a spacing written outside the design system. When a screen
 needs something new, it is added to the design system first. `DesignSystemGallery` shows every
