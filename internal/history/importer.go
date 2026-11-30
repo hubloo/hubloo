@@ -104,7 +104,7 @@ type memoryImporter struct {
 	running  sync.WaitGroup
 	jobs     map[string]*job
 	imported map[string]map[string]imported
-	locks    map[string]*sync.Mutex
+	slots    map[string]chan struct{}
 }
 
 // NewMemoryImporter returns an Importer that remembers in memory what it imported and where it
@@ -117,7 +117,7 @@ func NewMemoryImporter(source Source, sink Sink, log zerolog.Logger) Importer {
 		log:      log,
 		jobs:     map[string]*job{},
 		imported: map[string]map[string]imported{},
-		locks:    map[string]*sync.Mutex{},
+		slots:    map[string]chan struct{}{},
 	}
 }
 
@@ -212,18 +212,19 @@ func (m *memoryImporter) Import(ctx context.Context, userID, id string) error {
 	return err
 }
 
-// lock returns the lock of a conversation of a user, which every import of it holds: two
-// imports reading from the same cursor would store the same entries twice.
-func (m *memoryImporter) lock(userID, id string) *sync.Mutex {
+// slot returns the slot of a conversation of a user, which every import of it holds: two
+// imports reading from the same cursor would store the same entries twice. A channel rather than
+// a mutex lets a waiting import give up with its context.
+func (m *memoryImporter) slot(userID, id string) chan struct{} {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	key := userID + "\x00" + id
-	lock, ok := m.locks[key]
+	slot, ok := m.slots[key]
 	if !ok {
-		lock = &sync.Mutex{}
-		m.locks[key] = lock
+		slot = make(chan struct{}, 1)
+		m.slots[key] = slot
 	}
-	return lock
+	return slot
 }
 
 // last returns what the last import of the conversation saw: from memory, else from the sink.
@@ -243,11 +244,15 @@ func (m *memoryImporter) last(ctx context.Context, userID, id string) (imported,
 
 // importConversation hands the sink what was written in the conversation since its last import,
 // or all of it the first time, and tells whether anything changed. What was imported is looked
-// up once the lock is held, so an import that waited reads on from where the other stopped.
+// up once the slot is held, so an import that waited reads on from where the other stopped.
 func (m *memoryImporter) importConversation(ctx context.Context, userID string, conv Conversation) (bool, error) {
-	lock := m.lock(userID, conv.ID)
-	lock.Lock()
-	defer lock.Unlock()
+	slot := m.slot(userID, conv.ID)
+	select {
+	case slot <- struct{}{}:
+	case <-ctx.Done():
+		return false, fmt.Errorf("wait for the import of %s: %w", conv.ID, ctx.Err())
+	}
+	defer func() { <-slot }()
 	last, seen, err := m.last(ctx, userID, conv.ID)
 	if err != nil {
 		return false, err
