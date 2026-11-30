@@ -46,6 +46,7 @@ struct HomeView: View {
             }
         }
         .sheet(isPresented: approvalPresented) { ApprovalSheet() }
+        .onOpenURL { services.open($0) }
         .task(id: isRunning) {
             if isRunning { await services.connectLocalMachine() }
         }

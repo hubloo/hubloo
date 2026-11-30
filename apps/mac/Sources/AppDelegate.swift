@@ -3,8 +3,8 @@ import FeatureCore
 import Kit
 import ServiceSetup
 
-/// The delegate of the app: it installs and watches the service of this Mac from the launch, and
-/// keeps the app running when its window closes.
+/// The delegate of the app: it installs and watches the service of this Mac from the launch, sends
+/// the notifications of its sessions, and keeps the app running when its window closes.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The name of the LaunchAgent of the service, in Contents/Library/LaunchAgents.
@@ -27,6 +27,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var monitoring: Task<Void, Never>?
     private var observingSettings: Task<Void, Never>?
     private var keepingOrder: Task<Void, Never>?
+    private lazy var notifications = NotificationController(services: services)
+    private var notifying: Task<Void, Never>?
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        // Before the launch ends, so that a click on a notification that launched the app reaches it.
+        notifications.install()
+    }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         // Each window of the app is one of a kind: none is ever a tab, so no window draws a tab bar,
@@ -46,6 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         keepingOrder = Task { [services] in
             await ManualOrderKeeper.run(store: services.store, settings: services.settings)
         }
+        notifying = Task { [notifications] in await notifications.run() }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -61,6 +69,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         monitoring?.cancel()
         observingSettings?.cancel()
         keepingOrder?.cancel()
+        notifying?.cancel()
     }
 }
 

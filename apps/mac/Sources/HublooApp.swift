@@ -27,6 +27,8 @@ struct HublooApp: App {
                 CheckForUpdatesButton(updater: delegate.updater)
             }
         }
+        // A click on a notification opens the window through the link of its session.
+        .handlesExternalEvents(matching: ["session"])
 
         Settings {
             if let secrets = delegate.services.secrets {
