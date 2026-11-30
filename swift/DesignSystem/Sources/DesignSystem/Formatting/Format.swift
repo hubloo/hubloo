@@ -49,6 +49,25 @@ public enum Format {
         }
     }
 
+    /// A long running time to the minute, as the inspector writes how long a session has run:
+    /// "< 1 min", "12 min", "2 h 05", "3 j 4 h". It never shows seconds, so a view that redraws it
+    /// once a minute never shows a stale value.
+    public static func minutes(_ interval: TimeInterval) -> String {
+        let minutes = interval.isFinite ? max(0, Int(interval.rounded(.down))) / 60 : 0
+        switch minutes {
+        case 0:
+            return "<\(narrowSpace)1 min"
+        case ..<60:
+            return "\(minutes) min"
+        case ..<(60 * 24):
+            let rest = minutes % 60
+            return rest == 0 ? "\(minutes / 60) h" : "\(minutes / 60) h \(twoDigits(rest))"
+        default:
+            let hours = minutes / 60 % 24
+            return hours == 0 ? "\(minutes / (60 * 24)) j" : "\(minutes / (60 * 24)) j \(hours) h"
+        }
+    }
+
     /// The age of an activity in the compact form of the sidebar: "2m", "4h", "3j", "2 sem.".
     public static func age(of date: Date, now: Date = .now) -> String {
         let minutes = max(1, Int(now.timeIntervalSince(date) / 60))

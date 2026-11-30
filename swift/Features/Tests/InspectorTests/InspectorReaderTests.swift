@@ -74,11 +74,19 @@ import Testing
         var session = Hubloo_V1_Session()
         session.state = .working
         session.createTime.seconds = 1_000
-        let state = InspectorReader.state(
-            session: session, items: [], machineName: "MacBook Pro", now: Date(timeIntervalSince1970: 1_725))
+        let state = InspectorReader.state(session: session, items: [], machineName: "MacBook Pro")
         #expect(state.machineName == "MacBook Pro")
-        #expect(state.duration == 725)
+        #expect(state.runTime?.duration(at: Date(timeIntervalSince1970: 1_725)) == 725)
         #expect(InspectorReader.state(session: session, items: [], machineName: "").machineName == nil)
+    }
+
+    @Test func aRestingSessionStopsItsTimeAtItsLastChange() {
+        var session = Hubloo_V1_Session()
+        session.state = .done
+        session.createTime.seconds = 1_000
+        session.updateTime.seconds = 1_300
+        let runTime = InspectorReader.state(session: session, items: [], machineName: nil).runTime
+        #expect(runTime?.duration(at: Date(timeIntervalSince1970: 9_000)) == 300)
     }
 
     @Test func checksPutFailuresFirstAndGroupSuccesses() {
