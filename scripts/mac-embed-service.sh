@@ -24,11 +24,8 @@ done
 # temporary file next to the one it signs, which the sandbox of the phase refuses in the app.
 staging="$(mktemp -d)"
 trap 'rm -rf "$staging"' EXIT
-mkdir -p "$contents/Helpers" "$contents/Resources"
+mkdir -p "$contents/Helpers"
 cp -f "$bin/hubloo" "$bin/hubloo-runner" "$staging/"
-
-# The build of the service the app registers with launchd: it changes as soon as a binary does.
-cat "$bin/hubloo" "$bin/hubloo-runner" | shasum -a 256 | cut -d ' ' -f 1 >"$contents/Resources/service-build"
 
 if [[ "${CODE_SIGNING_ALLOWED:-YES}" == YES ]]; then
   identity="${EXPANDED_CODE_SIGN_IDENTITY:--}"
@@ -47,4 +44,9 @@ if [[ "${CODE_SIGNING_ALLOWED:-YES}" == YES ]]; then
     "$staging/hubloo-runner"
 fi
 
-cp -f "$staging/hubloo" "$staging/hubloo-runner" "$contents/Helpers/"
+# Each helper replaces the old one as a new file, never written over it: the kernel keeps the
+# signature of an executable it ran with its file, and kills a program whose file then holds another
+# one ("embedded signature doesn't match attached signature"), which launchd reports as
+# OS_REASON_CODESIGNING whatever the registration.
+rm -f "$contents/Helpers/hubloo" "$contents/Helpers/hubloo-runner"
+cp "$staging/hubloo" "$staging/hubloo-runner" "$contents/Helpers/"
