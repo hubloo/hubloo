@@ -8,7 +8,9 @@ final class RecordingCommands: SessionCommands {
     enum Command: Equatable {
         case send(String, now: Bool)
         case interrupt
-        case answer(requestID: String, allow: Bool, always: Bool, message: String)
+        case answer(requestID: String, allow: Bool, always: Bool)
+        case answerQuestions(requestID: String, answers: [Hubloo_V1_QuestionAnswer])
+        case planBack(requestID: String, feedback: String)
         case update(title: String?, model: String?, effort: String?, mode: String?)
     }
 
@@ -16,6 +18,8 @@ final class RecordingCommands: SessionCommands {
 
     private(set) var commands: [Command] = []
     var failsSending = false
+    /// Whether the service refuses the answers to questions, as while the agent restarts.
+    var failsAnswering = false
     /// The texts the service refuses.
     var refused: Set<String> = []
     /// The texts the service refuses for good, as a session it does not know.
@@ -37,10 +41,19 @@ final class RecordingCommands: SessionCommands {
         commands.append(.interrupt)
     }
 
-    func answerPermission(
-        _ sessionID: String, requestID: String, allow: Bool, always: Bool, message: String
-    ) async throws {
-        commands.append(.answer(requestID: requestID, allow: allow, always: always, message: message))
+    func answerPermission(_ sessionID: String, requestID: String, allow: Bool, always: Bool, message: String)
+        async throws
+    {
+        commands.append(.answer(requestID: requestID, allow: allow, always: always))
+    }
+
+    func answerQuestions(_ sessionID: String, requestID: String, answers: [Hubloo_V1_QuestionAnswer]) async throws {
+        if failsAnswering { throw Failure() }
+        commands.append(.answerQuestions(requestID: requestID, answers: answers))
+    }
+
+    func sendPlanBack(_ sessionID: String, requestID: String, feedback: String) async throws {
+        commands.append(.planBack(requestID: requestID, feedback: feedback))
     }
 
     func updateSession(

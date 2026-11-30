@@ -9,10 +9,14 @@ public protocol SessionCommands: AnyObject {
     func sendMessage(_ sessionID: String, text: String, now: Bool) async throws
     /// Stops what the agent does.
     func interrupt(_ sessionID: String) async throws
-    /// Answers the question requestID of the agent.
-    func answerPermission(
-        _ sessionID: String, requestID: String, allow: Bool, always: Bool, message: String
-    ) async throws
+    /// Answers a tool the agent asks to run: allow runs it, always allows it from now on, message
+    /// says why it is refused.
+    func answerPermission(_ sessionID: String, requestID: String, allow: Bool, always: Bool, message: String)
+        async throws
+    /// Answers the questions the agent asked.
+    func answerQuestions(_ sessionID: String, requestID: String, answers: [Hubloo_V1_QuestionAnswer]) async throws
+    /// Sends a plan back to the agent with what to change in it.
+    func sendPlanBack(_ sessionID: String, requestID: String, feedback: String) async throws
     /// Changes what is given of the title, the model, the effort and the permission mode.
     func updateSession(
         _ sessionID: String, title: String?, model: String?, effort: String?, permissionMode: String?

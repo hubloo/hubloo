@@ -30,6 +30,8 @@ final class NoCommands: SessionCommands {
     func answerPermission(_ sessionID: String, requestID: String, allow: Bool, always: Bool, message: String)
         async throws
     {}
+    func answerQuestions(_ sessionID: String, requestID: String, answers: [Hubloo_V1_QuestionAnswer]) async throws {}
+    func sendPlanBack(_ sessionID: String, requestID: String, feedback: String) async throws {}
     func updateSession(
         _ sessionID: String, title: String?, model: String?, effort: String?, permissionMode: String?
     ) async throws {

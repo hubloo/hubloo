@@ -1,3 +1,4 @@
+import DesignSystem
 import Foundation
 import Kit
 
@@ -10,9 +11,9 @@ public struct PermissionPrompt: Sendable, Equatable {
         case tool
         /// A plan to validate: Lancer, Modifier, Refuser.
         case plan
-        /// A question of the agent. Until the service carries the answers, it is allowed or
-        /// refused like a tool, without its options.
-        case question
+        /// Questions of the agent, answered with options chosen or in the user's own words, or
+        /// refused.
+        case questions([DockQuestion])
     }
 
     /// The request the answer goes to.
@@ -25,11 +26,21 @@ public struct PermissionPrompt: Sendable, Equatable {
     /// Whether the subject is code, set in the monospaced style.
     public let isCode: Bool
 
-    /// The prompt of the given request.
+    /// The prompt of the given request. A service that does not say what the request asks for is
+    /// read from the name of its tool.
     public init(_ request: Hubloo_V1_PermissionRequest) {
         requestID = request.requestID
         let input = ToolInput(request.inputJson)
-        let reading = Self.read(tool: request.toolName, input: input)
+        let reading: Reading
+        switch request.kind {
+        case .question:
+            let carried = request.questions.enumerated().map { DockQuestion(index: $0.offset, $0.element) }
+            reading = Self.questions(carried.isEmpty ? Self.questions(in: input) : carried)
+        case .plan:
+            reading = Self.plan(request.plan.isEmpty ? input.string("plan") ?? "" : request.plan)
+        case .tool, .unspecified, .UNRECOGNIZED:
+            reading = Self.read(tool: request.toolName, input: input)
+        }
         kind = reading.kind
         question = reading.question
         subject = reading.subject
@@ -48,7 +59,7 @@ public struct PermissionPrompt: Sendable, Equatable {
         case "ExitPlanMode":
             return plan(input.string("plan") ?? "")
         case "AskUserQuestion":
-            return question(input.objects("questions").first)
+            return questions(questions(in: input))
         case "Bash":
             return Reading(question: "Exécuter cette commande ?", subject: input.string("command"))
         case "Write":
@@ -74,10 +85,56 @@ public struct PermissionPrompt: Sendable, Equatable {
             kind: .plan, question: "Valider le plan ?", subject: subject.isEmpty ? nil : subject, isCode: false)
     }
 
-    private static func question(_ first: ToolInput?) -> Reading {
-        Reading(
-            kind: .question, question: first?.string("header") ?? "Question",
-            subject: first?.string("question"), isCode: false)
+    private static func questions(_ questions: [DockQuestion]) -> Reading {
+        Reading(kind: .questions(questions), question: "", subject: nil, isCode: false)
+    }
+
+    /// The questions of the input of AskUserQuestion, for a service that does not carry them.
+    private static func questions(in input: ToolInput) -> [DockQuestion] {
+        input.objects("questions").enumerated().map { index, question in
+            DockQuestion(
+                id: index, header: question.string("header") ?? "", question: question.string("question") ?? "",
+                options: question.objects("options").map {
+                    DockQuestion.Option(label: $0.string("label") ?? "", description: $0.string("description") ?? "")
+                },
+                isMultiSelect: question.bool("multiSelect") ?? false)
+        }
+    }
+}
+
+extension DockQuestion {
+    /// The question of the agent at index of its request.
+    init(index: Int, _ question: Hubloo_V1_Question) {
+        self.init(
+            id: index, header: question.header, question: question.question,
+            options: question.options.map { DockQuestion.Option(label: $0.label, description: $0.description_p) },
+            isMultiSelect: question.multiSelect)
+    }
+}
+
+/// QuestionAnswers turns what the user chose and wrote in the question dock into the answers of
+/// the service.
+public enum QuestionAnswers {
+    /// The answers, one per question in order: the labels of its options chosen, by their position,
+    /// and its text when written.
+    public static func answers(
+        to questions: [DockQuestion], choices: [Int: Set<Int>], texts: [Int: String]
+    ) -> [Hubloo_V1_QuestionAnswer] {
+        questions.map { question in
+            var answer = Hubloo_V1_QuestionAnswer()
+            answer.question = question.question
+            let chosen = choices[question.id, default: []]
+            answer.labels = question.options.enumerated().filter { chosen.contains($0.offset) }.map(\.element.label)
+            answer.text = texts[question.id, default: ""].trimmingCharacters(in: .whitespacesAndNewlines)
+            return answer
+        }
+    }
+
+    /// Whether every question has an answer: an option chosen or a text written.
+    public static func isComplete(_ questions: [DockQuestion], choices: [Int: Set<Int>], texts: [Int: String])
+        -> Bool
+    {
+        answers(to: questions, choices: choices, texts: texts).allSatisfy { !$0.labels.isEmpty || !$0.text.isEmpty }
     }
 }
 

@@ -21,6 +21,12 @@ public struct ToolInput: Sendable {
         return nil
     }
 
+    /// The boolean of key, nil when absent or not a boolean.
+    public func bool(_ key: String) -> Bool? {
+        if case .bool(let value) = values[key] { return value }
+        return nil
+    }
+
     /// The first text among keys, in their order.
     public func string(anyOf keys: [String]) -> String? {
         keys.lazy.compactMap { string($0) }.first
