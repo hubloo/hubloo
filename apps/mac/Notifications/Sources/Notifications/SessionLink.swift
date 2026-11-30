@@ -6,13 +6,14 @@ public enum SessionLink {
     static let scheme = "hubloo"
     static let host = "session"
 
-    /// The link that opens sessionID; without one, the link opens the app.
-    public static func url(for sessionID: String?) -> URL {
+    /// The link that opens sessionID; without one, or with an identifier no link may carry, the link
+    /// opens the app. nil only if the system cannot build it.
+    public static func url(for sessionID: String?) -> URL? {
         var components = URLComponents()
         components.scheme = scheme
         components.host = host
         if let sessionID, isValid(sessionID) { components.path = "/" + sessionID }
-        return components.url ?? URL(fileURLWithPath: "/")
+        return components.url
     }
 
     /// The session url opens: hubloo://session/ then exactly one identifier of 1 to 64 letters,

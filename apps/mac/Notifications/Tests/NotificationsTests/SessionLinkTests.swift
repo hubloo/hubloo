@@ -42,9 +42,9 @@ import Testing
     }
 
     @Test func writesTheLinkOfASession() {
-        #expect(SessionLink.url(for: "ses_01jd8x9k2m").absoluteString == "hubloo://session/ses_01jd8x9k2m")
-        #expect(SessionLink.url(for: nil).absoluteString == "hubloo://session")
-        #expect(SessionLink.url(for: "../etc").absoluteString == "hubloo://session")
-        #expect(sessionID(SessionLink.url(for: "ses_01jd8x9k2m").absoluteString) == "ses_01jd8x9k2m")
+        #expect(SessionLink.url(for: "ses_01jd8x9k2m")?.absoluteString == "hubloo://session/ses_01jd8x9k2m")
+        #expect(SessionLink.url(for: nil)?.absoluteString == "hubloo://session")
+        #expect(SessionLink.url(for: "../etc")?.absoluteString == "hubloo://session")
+        #expect(SessionLink.url(for: "ses_01jd8x9k2m").flatMap { sessionID($0.absoluteString) } == "ses_01jd8x9k2m")
     }
 }
