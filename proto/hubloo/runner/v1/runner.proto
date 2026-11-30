@@ -41,6 +41,9 @@ message Start {
   string system_prompt_append = 8;
   // The tools of the service the agent may call, without asking the user.
   repeated ToolDefinition tools = 9;
+  // The settings.json of Claude Code the user wrote in the app, a JSON object laid over the
+  // settings of the machine; empty for none. The runner refuses to start when it is not one.
+  string claude_settings_json = 10;
 }
 
 // ToolDefinition describes a tool of the service the agent may call.
