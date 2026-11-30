@@ -252,6 +252,36 @@ describe.concurrent('AgentSession', () => {
     );
   });
 
+  it('relays the retries of an unreachable API and the failure the turn ends on, then takes the next message', async ({
+    expect,
+  }) => {
+    const { session, events } = setup();
+    session.send(send('msg-1', 'unreachable'));
+    session.send(send('msg-2', 'again'));
+    session.stop();
+
+    await session.run(create(StartSchema));
+
+    const relayed = events.flatMap((event) =>
+      event.event.case === 'agentMessage'
+        ? [JSON.parse(event.event.value.json) as Record<string, unknown>]
+        : [],
+    );
+    expect(relayed.slice(0, 4)).toMatchObject([
+      // oxlint-disable-next-line unicorn/no-null -- no response came, the SDK says null
+      { type: 'system', subtype: 'api_retry', attempt: 1, max_retries: 10, error_status: null },
+      { type: 'system', subtype: 'api_retry', attempt: 2, max_retries: 10, error: 'unknown' },
+      { type: 'assistant', error: 'unknown' },
+      { type: 'result', is_error: true },
+    ]);
+    expect(relayed.slice(4)).toMatchObject([
+      { type: 'assistant', message: { content: [{ text: 'echo again' }] } },
+      { type: 'result', is_error: false },
+    ]);
+    const exited = events.at(-1)?.event;
+    expect(exited?.case === 'exited' && exited.value.reason).toBe('done');
+  });
+
   it('gives the agent the messages of the user with their identifier', async ({ expect }) => {
     const { session, agent } = setup();
     session.send(send('msg-7', 'hi'));
