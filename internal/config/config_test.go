@@ -34,6 +34,26 @@ func TestLoadDefaultsTheDataDir(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.NotEmpty(t, cfg.DataDir)
+	assert.Equal(t, "/home/someone/.claude/projects", cfg.ClaudeProjectsDir)
+}
+
+func TestLoadUsesTheGivenClaudeProjectsDir(t *testing.T) {
+	t.Setenv("HUBLOO_DATA_DIR", "/data")
+	t.Setenv("HUBLOO_CLAUDE_PROJECTS_DIR", "/elsewhere")
+
+	cfg, err := config.Load()
+
+	require.NoError(t, err)
+	assert.Equal(t, "/elsewhere", cfg.ClaudeProjectsDir)
+}
+
+func TestLoadFailsWithoutAHomeDirectory(t *testing.T) {
+	t.Setenv("HUBLOO_DATA_DIR", "")
+	t.Setenv("HOME", "")
+
+	_, err := config.Load()
+
+	require.ErrorContains(t, err, "home directory")
 }
 
 func TestLoadRefusesAMalformedValue(t *testing.T) {

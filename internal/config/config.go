@@ -25,6 +25,9 @@ type Config struct {
 	// RunnerPath is the runner executable: a path, or a name looked up in PATH. Empty, the service
 	// takes the hubloo-runner next to its own executable, then the one in PATH.
 	RunnerPath string `env:"HUBLOO_RUNNER_PATH"`
+	// ClaudeProjectsDir is the projects folder of the claudecode executor, one folder of
+	// conversations per working directory; the history is imported and watched from there.
+	ClaudeProjectsDir string `env:"HUBLOO_CLAUDE_PROJECTS_DIR"`
 }
 
 // SocketPath is the Unix socket the service listens on, inside the data directory.
@@ -49,14 +52,26 @@ func Load() (Config, error) {
 	if err != nil {
 		return cfg, fmt.Errorf("load the hubloo configuration: %w", err)
 	}
+	if cfg.DataDir != "" && cfg.ClaudeProjectsDir != "" {
+		return cfg, nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return cfg, fmt.Errorf("find the home directory: %w", err)
+	}
 	if cfg.DataDir == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return cfg, fmt.Errorf("find the home directory: %w", err)
-		}
 		cfg.DataDir = DefaultDataDir(runtime.GOOS, home)
 	}
+	if cfg.ClaudeProjectsDir == "" {
+		cfg.ClaudeProjectsDir = DefaultClaudeProjectsDir(home)
+	}
 	return cfg, nil
+}
+
+// DefaultClaudeProjectsDir is where the claudecode executor keeps its conversations, under the
+// home directory.
+func DefaultClaudeProjectsDir(home string) string {
+	return filepath.Join(home, ".claude", "projects")
 }
 
 // DefaultDataDir is where the service keeps its data on a platform, under the home directory.
