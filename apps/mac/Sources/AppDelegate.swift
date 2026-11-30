@@ -18,7 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         setup: ServiceSetup(
             installer: SMAppServiceInstaller.agent(plistName: agentPlist),
             record: UserDefaultsRegistrationRecord(),
-            build: Bundle.main.serviceBuild),
+            build: { Bundle.main.serviceBuild }),
         probe: { await MachineIdentity.localMachine() })
 
     /// The updates of the app.

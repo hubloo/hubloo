@@ -34,6 +34,9 @@ public final class ServiceMonitor {
     static let startupProbes = 3
     /// The probes a running service may miss before it counts as unreachable.
     static let missedProbes = 1
+    /// The probes a service that never answered gets before it is registered again: long enough
+    /// for a first start that macOS scans or that migrates a database.
+    static let repairProbes = 30
 
     /// What the app shows of the service.
     public private(set) var health: ServiceHealth = .installing
@@ -43,6 +46,8 @@ public final class ServiceMonitor {
     private let probe: @Sendable () async -> MachineIdentity?
     private let timeout: Duration
     private var silentProbes = 0
+    private var answered = false
+    private var registeredAgain = false
 
     /// A monitor installing the service through setup, asking it who it is with probe, which
     /// answers nil when the service is silent. A probe that takes longer than timeout counts as
@@ -70,6 +75,7 @@ public final class ServiceMonitor {
     public func check() async {
         if let machine = await Self.ask(probe, within: timeout) {
             silentProbes = 0
+            answered = true
             health = .running(machine)
             return
         }
@@ -83,13 +89,38 @@ public final class ServiceMonitor {
             health = .unreachable
         case .enabled:
             silentProbes += 1
-            if case .running = health {
-                if silentProbes > Self.missedProbes { health = .unreachable }
-            } else if silentProbes > Self.startupProbes {
-                health = .unreachable
-            } else if health != .unreachable {
-                health = .installing
-            }
+            await silent()
+        }
+    }
+
+    /// Weighs one more silent probe of an enabled service.
+    private func silent() async {
+        if case .running = health {
+            if silentProbes <= Self.missedProbes { return }
+        } else if silentProbes <= Self.startupProbes {
+            if health != .unreachable { health = .installing }
+            return
+        }
+        health = .unreachable
+        if setup.isRebuilt {
+            await registerAgain(install: true)
+        } else if !answered && !registeredAgain && silentProbes > Self.repairProbes {
+            registeredAgain = true
+            await registerAgain(install: false)
+        }
+    }
+
+    /// Registers the service again. A service that answered once this launch is only registered
+    /// again for a build rebuilt meanwhile: a stall must not stop its sessions. One that never
+    /// answered is registered again once, late: launchd may hold a job it will never start while
+    /// it says the job is enabled, such as one booted out by hand or one whose code it refused.
+    private func registerAgain(install: Bool) async {
+        silentProbes = 0
+        health = .installing
+        if install {
+            await setup.install()
+        } else {
+            await setup.registerAgain()
         }
     }
 

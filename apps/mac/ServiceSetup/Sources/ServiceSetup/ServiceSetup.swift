@@ -29,25 +29,51 @@ public final class ServiceSetup {
 
     private let installer: any ServiceInstaller
     private let record: any RegistrationRecord
-    private let build: String
+    private let build: @MainActor () -> String
     private var failure: String?
 
-    /// A setup registering, with installer, the build of the service embedded in the app.
-    public init(installer: any ServiceInstaller, record: any RegistrationRecord, build: String) {
+    /// A setup registering, with installer, the build of the service embedded in the app, which
+    /// build reads anew each time: the helpers may be rebuilt while the app runs.
+    public init(
+        installer: any ServiceInstaller, record: any RegistrationRecord,
+        build: @escaping @MainActor () -> String
+    ) {
         self.installer = installer
         self.record = record
         self.build = build
     }
 
+    /// A setup registering, with installer, a build that never changes.
+    public convenience init(installer: any ServiceInstaller, record: any RegistrationRecord, build: String) {
+        self.init(installer: installer, record: record) { build }
+    }
+
+    /// Whether the app embeds another build than the one registered.
+    public var isRebuilt: Bool {
+        record.registeredBuild(of: Self.label) != build()
+    }
+
     /// Registers the service unless the build embedded in the app is already registered.
     public func install() async {
+        await register(again: isRebuilt)
+    }
+
+    /// Registers the service again, whatever build is recorded: launchd may hold a job it will
+    /// never start, such as one booted out by hand, or one whose launch constraint it failed to
+    /// repair after refusing the code of the service, and only a new registration replaces it.
+    public func registerAgain() async {
+        await register(again: true)
+    }
+
+    private func register(again: Bool) async {
+        let build = build()
         state = .installing
         failure = nil
         var stale = false
         do {
             switch installer.status {
             case .enabled, .requiresApproval:
-                if record.registeredBuild(of: Self.label) != build {
+                if again {
                     stale = await !unregister()
                     if !stale { try installer.register() }
                 }
