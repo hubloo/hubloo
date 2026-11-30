@@ -52,6 +52,7 @@ var routes = []Route{
 	{Method: http.MethodPost, Path: "/v1/sessions/{session_id}/stop"},
 	{Method: http.MethodPost, Path: "/v1/sessions/{session_id}/complete"},
 	{Method: http.MethodGet, Path: "/v1/sessions/{session_id}/items"},
+	{Method: http.MethodGet, Path: "/v1/sessions/{session_id}/modules"},
 	{Method: http.MethodPost, Path: "/v1/sessions/{session_id}/modules/{module_id}/actions/{action_id}"},
 	{Method: http.MethodGet, Path: "/v1/search"},
 	{Method: http.MethodGet, Path: "/v1/projects"},
