@@ -9,14 +9,32 @@
 
 ## The design system
 
-Every screen is an assembly of components of `swift/DesignSystem`, built from its tokens:
+Every screen is an assembly of components of `swift/DesignSystem`, built from its tokens, and a
+view writes no number of its own:
 
-- five text styles only: title, heading, text, subtitle, mono (`.textStyle(_:)`);
-- colors named by role, read from the theme of the environment (`@Environment(\.theme)`);
-- the spacings (`Spacing`) and radii (`Radius`) of the scale.
+- five text styles only, in whole points: title 22, heading 12, text 13, subtitle 11, mono 11
+  (`.textStyle(_:)`), with a tone of the theme and a weight when a text needs one
+  (`.textStyle(_:tone:weight:)`);
+- colors named by role, read from the theme of the environment (`@Environment(\.theme)`); every
+  text reaches a contrast of 4.5 on the surfaces it is laid on, which a test checks;
+- the spacings of `Spacing`: hairline 1, xxxs 2, inset 3 (a well in its group, a segment in its
+  track), xxs 4, xs 6, s 8, sm 10 (the side padding of rows and chips), m 12, l 16, xl 24;
+- the radii of `Radius`: tight 6 (small buttons, tags), small 8, well 11 (a well, a track), card 14,
+  pill 20;
+- the fixed sizes of `Size` (avatar, controls, columns, folded contents), the opacities of
+  `Opacity`, the shadows of `.elevation(_:)` (card, raised, floating);
+- the three icon sizes (`.iconSize(_:)`), which spinners use too, and the SF Symbols of `Symbol`;
+- the three springs of `Motion` (quick, standard, ample), and its rotation for the spinner;
+- the surfaces (`.surface(_:)`): a card, a grey group, and the well a nested content sits in;
+- numbers, durations and ages written by `Format`.
+
+The design system defines no type of the domain: a component takes plain values, or options it
+draws without knowing what they mean. Parsing is pure and kept out of the views (`InlineMarkdown`,
+`FileDiff`, `CodeSnippet`), so the app runs it off the main thread and caches the result.
 
 SwiftLint refuses a color or a font written outside the design system. When a screen needs
-something new, it is added to the design system first.
+something new, it is added to the design system first. `DesignSystemGallery` shows every component,
+and each has previews in light and dark.
 
 ## Visual rules
 
