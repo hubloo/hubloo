@@ -68,6 +68,29 @@ service SessionService {
       body: "*"
     };
   }
+  // StopSession ends the agent of a session; the session waits for the user, and its next message
+  // starts the agent again where it stopped.
+  rpc StopSession(StopSessionRequest) returns (StopSessionResponse) {
+    option (google.api.http) = {
+      post: "/v1/sessions/{session_id}/stop"
+      body: "*"
+    };
+  }
+  // CompleteSession marks a session as done by hand, as the agent does when nothing is left to do;
+  // a new message reopens it.
+  rpc CompleteSession(CompleteSessionRequest) returns (CompleteSessionResponse) {
+    option (google.api.http) = {
+      post: "/v1/sessions/{session_id}/complete"
+      body: "*"
+    };
+  }
+  // UnarchiveSession brings an archived session back to the views.
+  rpc UnarchiveSession(UnarchiveSessionRequest) returns (UnarchiveSessionResponse) {
+    option (google.api.http) = {
+      post: "/v1/sessions/{session_id}/unarchive"
+      body: "*"
+    };
+  }
   // ListItems returns the items of a session in pages, oldest first.
   rpc ListItems(ListItemsRequest) returns (ListItemsResponse) {
     option (google.api.http) = {get: "/v1/sessions/{session_id}/items"};
@@ -122,6 +145,8 @@ message Session {
   // The questions the agent waits an answer for, oldest first: parallel tool calls can each ask
   // one.
   repeated PermissionRequest pending_permissions = 14;
+  // What the agent did, as it said when it completed the session.
+  string summary = 15;
 }
 
 // SessionSettings are the settings a session runs with: the app sends them all when it creates
@@ -169,7 +194,8 @@ message CreateSessionRequest {
   SessionSettings settings = 3;
   // The first message of the user.
   string text = 4;
-  // The identifier the app gave the first message.
+  // The identifier the app gave the first message, which also identifies the command: creating
+  // again with the same one answers the session created the first time.
   string client_message_id = 5;
 }
 
@@ -180,12 +206,20 @@ message CreateSessionResponse {
 message ListSessionsRequest {
   // Whether to include the archived sessions.
   bool include_archived = 1;
+  // The size of the page; 100 when 0, 500 at most.
+  int32 page_size = 2;
+  // The next_page_token of the previous page; empty for the first page.
+  string page_token = 3;
 }
 
 message ListSessionsResponse {
+  // The sessions, the most recently updated first.
   repeated Session sessions = 1;
-  // The sequence of the last event of the user: the stream resumes after it.
+  // The sequence of the last event of the user, read before the sessions: the stream resumes
+  // after it.
   int64 cursor = 2;
+  // The token of the next page; empty on the last page.
+  string next_page_token = 3;
 }
 
 message GetSessionRequest {
@@ -202,10 +236,15 @@ message UpdateSessionRequest {
   optional string model = 3;
   optional string effort = 4;
   optional string permission_mode = 5;
+  // The identifier the app gave the command: giving it again for the session changes nothing.
+  string command_id = 6;
 }
 
 message UpdateSessionResponse {
   Session session = 1;
+  // Whether the new effort waits for the next start of the agent: the agent works now, and takes
+  // it when it starts again. A waiting agent is started again with it at once.
+  bool effort_pending = 2;
 }
 
 message SendMessageRequest {
@@ -222,6 +261,8 @@ message SendMessageResponse {}
 
 message InterruptSessionRequest {
   string session_id = 1;
+  // The identifier the app gave the command: giving it again for the session changes nothing.
+  string command_id = 2;
 }
 
 message InterruptSessionResponse {}
@@ -235,21 +276,53 @@ message AnswerPermissionRequest {
   bool always = 4;
   // Why it is refused, or what to change in the plan, for the agent.
   string message = 5;
+  // The identifier the app gave the command: giving it again for the session changes nothing.
+  string command_id = 6;
 }
 
 message AnswerPermissionResponse {}
 
 message MarkReadRequest {
   string session_id = 1;
+  // The identifier the app gave the command: giving it again for the session changes nothing.
+  string command_id = 2;
 }
 
 message MarkReadResponse {}
 
 message ArchiveSessionRequest {
   string session_id = 1;
+  // The identifier the app gave the command: giving it again for the session changes nothing.
+  string command_id = 2;
 }
 
 message ArchiveSessionResponse {}
+
+message StopSessionRequest {
+  string session_id = 1;
+  // The identifier the app gave the command: giving it again for the session changes nothing.
+  string command_id = 2;
+}
+
+message StopSessionResponse {}
+
+message CompleteSessionRequest {
+  string session_id = 1;
+  // The identifier the app gave the command: giving it again for the session changes nothing.
+  string command_id = 2;
+}
+
+message CompleteSessionResponse {
+  Session session = 1;
+}
+
+message UnarchiveSessionRequest {
+  string session_id = 1;
+  // The identifier the app gave the command: giving it again for the session changes nothing.
+  string command_id = 2;
+}
+
+message UnarchiveSessionResponse {}
 
 message ListItemsRequest {
   string session_id = 1;
