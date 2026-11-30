@@ -106,4 +106,29 @@ describe.concurrent('dispatch', () => {
       expect(events.at(-1)?.event.case).toBe('exited');
     }
   });
+
+  it('fails the session when a command cannot be read', async ({ expect }) => {
+    for (const started of [true, false]) {
+      const { start, agent } = fakeQuery({ lingers: true });
+      const events: Event[] = [];
+      const session = new AgentSession(start, (event) => events.push(event), {});
+      async function* broken(): AsyncGenerator<Command> {
+        if (started) {
+          yield create(CommandSchema, { command: { case: 'start', value: {} } });
+        }
+        await Promise.resolve();
+        throw new RangeError('a frame of 99999999999 bytes exceeds the limit');
+      }
+
+      await dispatch(broken(), session);
+
+      const exits = events.filter((event) => event.event.case === 'exited');
+      expect(exits).toHaveLength(1);
+      expect(exits[0]?.event.value).toMatchObject({
+        reason: 'failed',
+        error: 'read a command: a frame of 99999999999 bytes exceeds the limit',
+      });
+      expect(agent.closes).toBe(started ? 1 : 0);
+    }
+  });
 });

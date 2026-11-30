@@ -69,6 +69,7 @@ export class AgentSession {
   private agent: Query | undefined;
   private running: Promise<void> | undefined;
   private stopped = false;
+  private exited = false;
   private mode = 'default';
   private requests = 0;
 
@@ -185,6 +186,14 @@ export class AgentSession {
         create(EventSchema, { event: { case: 'permissionCancelled', value: { requestId } } }),
       );
     }
+  }
+
+  /** Fails the session at once: says Exited with why, then closes the agent and waits for it. */
+  async fail(error: string): Promise<void> {
+    this.stop();
+    this.exit('failed', error);
+    this.agent?.close();
+    await this.running;
   }
 
   /**
@@ -313,6 +322,10 @@ export class AgentSession {
   }
 
   private exit(reason: string, error: string): void {
+    if (this.exited) {
+      return;
+    }
+    this.exited = true;
     this.emit(create(EventSchema, { event: { case: 'exited', value: { reason, error } } }));
   }
 }
