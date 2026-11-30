@@ -1425,3 +1425,56 @@ func (_c *Runner_Run_Call) RunAndReturn(run func(ctx context.Context, in module.
 	_c.Call.Return(run)
 	return _c
 }
+
+// States provides a mock function for the type Runner
+func (_mock *Runner) States(sessionID string) []*hubloov1.ModuleState {
+	ret := _mock.Called(sessionID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for States")
+	}
+
+	var r0 []*hubloov1.ModuleState
+	if returnFunc, ok := ret.Get(0).(func(string) []*hubloov1.ModuleState); ok {
+		r0 = returnFunc(sessionID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]*hubloov1.ModuleState)
+		}
+	}
+	return r0
+}
+
+// Runner_States_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'States'
+type Runner_States_Call struct {
+	*mock.Call
+}
+
+// States is a helper method to define mock.On call
+//   - sessionID string
+func (_e *Runner_Expecter) States(sessionID any) *Runner_States_Call {
+	return &Runner_States_Call{Call: _e.mock.On("States", sessionID)}
+}
+
+func (_c *Runner_States_Call) Run(run func(sessionID string)) *Runner_States_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 string
+		if args[0] != nil {
+			arg0 = args[0].(string)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *Runner_States_Call) Return(moduleStates []*hubloov1.ModuleState) *Runner_States_Call {
+	_c.Call.Return(moduleStates)
+	return _c
+}
+
+func (_c *Runner_States_Call) RunAndReturn(run func(sessionID string) []*hubloov1.ModuleState) *Runner_States_Call {
+	_c.Call.Return(run)
+	return _c
+}
