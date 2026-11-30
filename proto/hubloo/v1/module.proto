@@ -14,6 +14,14 @@ service ModuleService {
       body: "*"
     };
   }
+  // ViewSession tells whether the app shows a session, which quickens the refresh of its pull
+  // request while its checks run. The app says so when it opens the session and when it leaves it.
+  rpc ViewSession(ViewSessionRequest) returns (ViewSessionResponse) {
+    option (google.api.http) = {
+      post: "/v1/sessions/{session_id}/view"
+      body: "*"
+    };
+  }
 }
 
 // ModuleState is what a module shows for a session: a block of the inspector.
@@ -37,3 +45,11 @@ message RunModuleActionRequest {
 }
 
 message RunModuleActionResponse {}
+
+message ViewSessionRequest {
+  string session_id = 1;
+  // Whether the app shows the session now.
+  bool viewed = 2;
+}
+
+message ViewSessionResponse {}
