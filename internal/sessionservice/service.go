@@ -474,6 +474,13 @@ func (s *service) Send(ctx context.Context, userID string, req *hubloov1.SendMes
 	if strings.TrimSpace(req.GetText()) == "" {
 		return fmt.Errorf("%w: the message is empty", ErrInvalidArgument)
 	}
+	// The settings are refused before anything is done, as when a session is created: a relaunch
+	// would store them.
+	if req.GetSettings() != nil {
+		if err := validate(req.GetSettings()); err != nil {
+			return err
+		}
+	}
 	return s.acted(ctx, userID, req.GetSessionId(), req.GetClientMessageId(), func() error {
 		if err := s.relaunch(ctx, userID, req); err != nil {
 			return err

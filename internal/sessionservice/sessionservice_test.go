@@ -387,6 +387,27 @@ func TestSendTakesAnImportedSessionBackFromTheImport(t *testing.T) {
 	assert.True(t, proto.Equal(app, got.GetSettings()), "got %v", got.GetSettings())
 }
 
+func TestSendRefusesSettingsTheAgentCannotRunWith(t *testing.T) {
+	e := newEnv(t)
+	imported, imports := e.imported(t, nil)
+
+	for _, settings := range []*hubloov1.SessionSettings{{Effort: "huge"}, {PermissionMode: "anything"}} {
+		err := e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{
+			SessionId: imported.GetId(), Text: "go on", ClientMessageId: "msg_1", Settings: settings,
+		})
+
+		require.ErrorIs(t, err, sessionservice.ErrInvalidArgument)
+	}
+	assert.Zero(t, e.exec.count())
+	_, err := imports.Get(t.Context(), e.owner, imported.GetId())
+	require.NoError(t, err, "the import still owns the session")
+	got, err := e.sessions.Get(t.Context(), e.owner, imported.GetId())
+	require.NoError(t, err)
+	assert.True(t, got.GetArchived())
+	assert.Empty(t, got.GetSettings().GetEffort())
+	assert.Empty(t, got.GetSettings().GetPermissionMode())
+}
+
 func TestSendKeepsTheSettingsAnImportedSessionHas(t *testing.T) {
 	e := newEnv(t)
 	own := &hubloov1.SessionSettings{Model: "claude-sonnet"}
