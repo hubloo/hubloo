@@ -14,14 +14,14 @@ func TestTheInspectorFollowsASessionWithItsCredentials(t *testing.T) {
 	e := newEnv(t)
 
 	s, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{
-		Cwd: "/work", Settings: &hubloov1.SessionSettings{Credentials: map[string]string{"github": "gho_secret"}},
+		Cwd: work, Settings: &hubloov1.SessionSettings{Credentials: map[string]string{"github": "gho_secret"}},
 	})
 	require.NoError(t, err)
 	e.exec.next(t)
 
 	followed := e.inspector.session(s.GetId())
 	require.NotNil(t, followed)
-	assert.Equal(t, "/work", followed.GetCwd())
+	assert.Equal(t, work, followed.GetCwd())
 	assert.Equal(t, "gho_secret", followed.GetSettings().GetCredentials()["github"],
 		"the inspector reads the pull request with the credential of the session")
 }

@@ -293,18 +293,27 @@ func TestTheMenusOfAnIdleSessionComeFromAnAgentStartedAsideThatChangesNothing(t 
 	}
 }
 
-func TestTheMenusOfAnArchivedSessionAreRefused(t *testing.T) {
+func TestTheMenusOfAnArchivedSessionAnswerButItsConversationIsRefused(t *testing.T) {
 	e := newEnv(t)
-	s, _ := e.create(t)
+	s, run := e.create(t)
+	run.emit(executor.ExecutorSessionKnown{ExecutorSessionID: "claude-1"})
 	require.NoError(t, e.service.Archive(t.Context(), e.owner, &hubloov1.ArchiveSessionRequest{SessionId: s.GetId()}))
 
-	_, err := e.service.ListModels(t.Context(), e.owner, &hubloov1.ListModelsRequest{SessionId: s.GetId()})
-	require.ErrorIs(t, err, sessionservice.ErrArchived)
-	_, err = e.service.ListCommands(t.Context(), e.owner, &hubloov1.ListCommandsRequest{SessionId: s.GetId()})
-	require.ErrorIs(t, err, sessionservice.ErrArchived)
+	models, err := e.service.ListModels(t.Context(), e.owner, &hubloov1.ListModelsRequest{SessionId: s.GetId()})
+	require.NoError(t, err)
+	e.exec.next(t)
+	commands, err := e.service.ListCommands(t.Context(), e.owner, &hubloov1.ListCommandsRequest{SessionId: s.GetId()})
+	require.NoError(t, err)
+	e.exec.next(t)
+	assert.NotEmpty(t, models.GetModels())
+	assert.NotEmpty(t, commands.GetCommands())
+	assert.Empty(t, e.exec.spec(1).Resume, "the agent aside never resumes the archived conversation")
 	_, err = e.service.Fork(t.Context(), e.owner, &hubloov1.ForkSessionRequest{SessionId: s.GetId(), ClientMessageId: "msg_1"})
 	require.ErrorIs(t, err, sessionservice.ErrArchived)
-	assert.Equal(t, 1, e.exec.count(), "no agent starts for it")
+	assert.Equal(t, 3, e.exec.count(), "no agent starts for the fork")
+	got, err := e.service.Get(t.Context(), e.owner, s.GetId())
+	require.NoError(t, err)
+	assert.True(t, got.GetArchived())
 }
 
 func TestAnAgentAsideThatCannotStartChangesNothing(t *testing.T) {
@@ -453,7 +462,8 @@ func TestForkStartsANewSessionWithTheConversationBeforeTheMessage(t *testing.T) 
 	fork := forked.GetSession()
 	assert.NotEqual(t, s.GetId(), fork.GetId())
 	assert.Equal(t, fork.GetId(), again.GetSession().GetId(), "a repeat answers the first fork")
-	assert.Equal(t, "/work", fork.GetCwd())
+	assert.Equal(t, work, fork.GetCwd())
+	assert.Equal(t, s.GetId(), fork.GetParentSessionId())
 	assert.Equal(t, "opus", fork.GetSettings().GetModel())
 	assert.Equal(t, waiting, fork.GetState())
 	agentSession, started, err := e.sessions.ExecutorSessionID(t.Context(), e.owner, fork.GetId())

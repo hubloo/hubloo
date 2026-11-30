@@ -119,7 +119,7 @@ func TestCreateFailsWhenTheSessionOfTheAgentCannotBeNamed(t *testing.T) {
 	e := newEnv(t)
 	e.exec.newIDErr = errBoom
 
-	_, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{Cwd: "/work"})
+	_, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{Cwd: work})
 
 	require.ErrorIs(t, err, errBoom)
 }
@@ -159,11 +159,11 @@ func TestCreateKeepsTheFirstMessageTheAgentCannotTake(t *testing.T) {
 	e := newEnv(t)
 	e.exec.failStarts(errBoom)
 
-	failedStart, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{Cwd: "/work", Text: "hi", ClientMessageId: "msg_a"})
+	failedStart, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{Cwd: work, Text: "hi", ClientMessageId: "msg_a"})
 	require.NoError(t, err)
 	e.exec.failStarts(nil)
 	e.exec.sendErr = errBoom
-	failedSend, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{Cwd: "/work", Text: "hello", ClientMessageId: "msg_b"})
+	failedSend, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{Cwd: work, Text: "hello", ClientMessageId: "msg_b"})
 	require.NoError(t, err)
 
 	items, err := e.service.ListItems(t.Context(), e.owner, &hubloov1.ListItemsRequest{SessionId: failedStart.GetId()})
@@ -244,7 +244,7 @@ func TestARepeatSentWhileTheFirstRunsWaitsForIt(t *testing.T) {
 	e := newEnv(t)
 	gate := make(chan struct{})
 	e.exec.gate = gate
-	s, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{Cwd: "/work"})
+	s, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{Cwd: work})
 	require.NoError(t, err)
 	run := e.exec.next(t)
 	req := &hubloov1.SendMessageRequest{SessionId: s.GetId(), ClientMessageId: "msg_2", Text: "once"}
@@ -359,6 +359,49 @@ func helloItem() *hubloov1.Item {
 	return &hubloov1.Item{Id: "exec_hello", Content: &hubloov1.Item_UserMessage{UserMessage: &hubloov1.UserMessage{
 		ClientMessageId: "msg_1", Text: "hello",
 	}}}
+}
+
+func TestAQueuedMessageTakesItsPlaceWhenTheAgentTakesIt(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	run.emit(executor.ItemUpserted{Item: helloItem()}, executor.StateChanged{State: working})
+	e.session(t, s.GetId(), inState(working))
+	queued := &hubloov1.Item{Id: "exec_q", Content: &hubloov1.Item_UserMessage{UserMessage: &hubloov1.UserMessage{
+		ClientMessageId: "msg_q", Text: "later", Queued: true,
+	}}}
+	run.emit(executor.ItemUpserted{Item: queued})
+	first := e.frame(t, func(f *hubloov1.ServerFrame) bool { return f.GetEvent().GetItem().GetUserMessage().GetQueued() }).
+		GetEvent().GetItem()
+	answer := &hubloov1.Item{Id: "exec_a", Content: &hubloov1.Item_AgentText{AgentText: &hubloov1.AgentText{Text: "Hello."}}}
+	run.emit(executor.ItemUpserted{Item: answer}, executor.TurnEnded{}, executor.StateChanged{State: waiting})
+	e.session(t, s.GetId(), inState(waiting))
+
+	taken := &hubloov1.Item{Id: "exec_q", Content: &hubloov1.Item_UserMessage{UserMessage: &hubloov1.UserMessage{
+		ClientMessageId: "msg_q", Text: "later",
+	}}}
+	reply := &hubloov1.Item{Id: "exec_r", Content: &hubloov1.Item_AgentText{AgentText: &hubloov1.AgentText{Text: "Later."}}}
+	run.emit(executor.ItemUpserted{Item: taken}, executor.StateChanged{State: working}, executor.ItemUpserted{Item: reply})
+	e.frame(t, func(f *hubloov1.ServerFrame) bool { return f.GetEvent().GetItem().GetAgentText().GetText() == "Later." })
+
+	items, err := e.service.ListItems(t.Context(), e.owner, &hubloov1.ListItemsRequest{SessionId: s.GetId()})
+	require.NoError(t, err)
+	var order []string
+	for _, it := range items.GetItems() {
+		switch {
+		case it.GetId() == first.GetId():
+			assert.Nil(t, it.GetContent(), "the queued item is withdrawn")
+		case it.GetUserMessage() != nil:
+			assert.False(t, it.GetUserMessage().GetQueued())
+			order = append(order, it.GetUserMessage().GetText())
+		case it.GetAgentText() != nil:
+			order = append(order, it.GetAgentText().GetText())
+		}
+	}
+	assert.Equal(t, []string{"hello", "Hello.", "later", "Later."}, order)
+	// Later updates of the message change the item it took.
+	run.emit(executor.ItemUpserted{Item: taken})
+	again := e.frame(t, isItem).GetEvent().GetItem()
+	assert.Equal(t, items.GetItems()[len(items.GetItems())-2].GetId(), again.GetId())
 }
 
 func TestAPendingEffortWaitsForAMessageGivenButNotYetTaken(t *testing.T) {

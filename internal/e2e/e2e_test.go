@@ -93,7 +93,7 @@ func TestServiceRunsASessionEndToEnd(t *testing.T) {
 
 	// 3. A session, with secrets in its settings.
 	settings := &hubloov1.SessionSettings{
-		Model:              "claude-e2e",
+		Model:              "claude-opus-e2e",
 		PermissionMode:     "default",
 		Env:                map[string]string{"ANTHROPIC_API_KEY": envSecret},
 		Credentials:        map[string]string{"github": credentialSecret},
@@ -230,7 +230,7 @@ func TestServiceRunsASessionEndToEnd(t *testing.T) {
 	ran := starts(t, cwd)
 	require.Len(t, ran, 1)
 	assert.Equal(t, envSecret, ran[0].GetEnv()["ANTHROPIC_API_KEY"])
-	assert.Equal(t, "claude-e2e", ran[0].GetModel())
+	assert.Equal(t, "claude-opus-e2e", ran[0].GetModel())
 	assert.JSONEq(t, settings.GetClaudeSettingsJson(), ran[0].GetClaudeSettingsJson())
 	assert.Empty(t, ran[0].GetResume())
 	// The service claims the identifier of the session of the agent before the agent starts.

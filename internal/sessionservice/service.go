@@ -360,6 +360,11 @@ func decodePageToken(token string) (time.Time, string, error) {
 }
 
 func (s *service) Update(ctx context.Context, userID string, req *hubloov1.UpdateSessionRequest) (*hubloov1.UpdateSessionResponse, error) {
+	if req.Model != nil {
+		if err := validateModel(req.GetModel()); err != nil {
+			return nil, err
+		}
+	}
 	if req.Effort != nil {
 		if err := validateEffort(req.GetEffort()); err != nil {
 			return nil, err

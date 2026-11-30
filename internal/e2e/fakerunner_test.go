@@ -91,7 +91,7 @@ func (a *fakeAgent) turn(send *runnerv1.Send) {
 	a.turns++
 	if a.turns == 1 {
 		a.message(map[string]any{
-			"type": "system", "subtype": "init", "session_id": a.session, "model": "claude-e2e",
+			"type": "system", "subtype": "init", "session_id": a.session, "model": "claude-opus-e2e",
 		})
 	}
 	a.message(map[string]any{"type": "system", "subtype": "session_state_changed", "state": "running"})

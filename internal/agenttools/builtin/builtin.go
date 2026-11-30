@@ -31,7 +31,7 @@ const (
 type SessionUpdater interface {
 	// SetTitle renames the session.
 	SetTitle(ctx context.Context, userID, sessionID, title string) error
-	// Complete marks the session as complete, with what was done.
+	// Complete marks the session as complete, with what was done, once the turn of the agent ends.
 	Complete(ctx context.Context, userID, sessionID, summary string) error
 }
 

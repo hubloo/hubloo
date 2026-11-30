@@ -70,6 +70,9 @@ type liveRun struct {
 	// outcome of the withdrawal of the items the rewind dropped; guarded by rewindMu.
 	rewindMu  sync.Mutex
 	rewinding map[string]chan error
+	// inTurn tells whether the agent is in a turn, from the first time it works to the end of the
+	// turn, waits for answers included.
+	inTurn bool
 	// sends counts the messages given to the agent, all through give; applied counts the items of
 	// the user its loop applied. The agent is idle only when both agree: a message given but not
 	// yet applied is about to start a turn, and a restart then would drop it.
@@ -277,7 +280,7 @@ func (s *service) apply(ctx context.Context, lr *liveRun, update executor.Update
 		s.mu.Lock()
 		delete(s.resumes, lr.sessionID)
 		s.mu.Unlock()
-		return nil
+		return s.turnEnded(ctx, lr, u)
 	default:
 		// The tasks, the usage and the limits are for the inspector only.
 		return nil
@@ -294,11 +297,23 @@ func (s *service) upsert(ctx context.Context, lr *liveRun, it *hubloov1.Item) er
 	stored := proto.CloneOf(it)
 	stored.Id = lr.items[executorID]
 	stored.SessionId = lr.sessionID
+	// A message of the user leaving the queue takes its place in the conversation when the agent
+	// takes it, after what the agent wrote meanwhile: its item queued is withdrawn for a new one.
+	var left *hubloov1.Item
+	if lr.queued[executorID] && !stored.GetUserMessage().GetQueued() {
+		left = &hubloov1.Item{Id: stored.GetId(), SessionId: lr.sessionID, Content: stored.GetContent()}
+		stored.Id, stored.CreateTime = "", nil
+	}
 	if stored.GetId() == "" {
 		// The repository dates a new item itself, and positions it after the others.
 		stored.Position = 0
 	}
 	err := s.journal.run(ctx, lr.userID, func(w *work) error {
+		if left != nil {
+			if err := w.withdraw(left); err != nil {
+				return err
+			}
+		}
 		if err := w.tx.Items().Upsert(w.ctx, lr.userID, stored); err != nil {
 			return err //nolint:wrapcheck // the error of the repository
 		}
@@ -429,10 +444,19 @@ func (s *service) live(lr *liveRun, ev *hubloov1.LiveEvent) {
 // state records what the session does now. An agent that becomes idle with an effort waiting for
 // it is started again with it.
 func (s *service) state(ctx context.Context, lr *liveRun, state hubloov1.SessionState) error {
+	// The summary of a completion speaks of the turn it was given in: a new turn drops it.
+	starts := state == hubloov1.SessionState_SESSION_STATE_WORKING && !lr.inTurn
+	if starts {
+		lr.inTurn = true
+	}
 	sess, err := s.change(ctx, lr.userID, lr.sessionID, "", func(sess *hubloov1.Session) bool {
+		changed := false
+		if starts && sess.GetSummary() != "" {
+			sess.Summary, changed = "", true
+		}
 		next := nextState(sess.GetState(), state)
 		if next == sess.GetState() {
-			return false
+			return changed
 		}
 		sess.State = next
 		return true
@@ -446,6 +470,23 @@ func (s *service) state(ctx context.Context, lr *liveRun, state hubloov1.Session
 		s.restartLater(lr, lr.sends.Load())
 	}
 	return nil
+}
+
+// turnEnded marks done the session whose agent completed it during the turn that ends, as its
+// summary says, now that the agent said all it had to say.
+func (s *service) turnEnded(ctx context.Context, lr *liveRun, ended executor.TurnEnded) error {
+	lr.inTurn = false
+	if ended.Error {
+		return nil
+	}
+	_, err := s.change(ctx, lr.userID, lr.sessionID, "", func(sess *hubloov1.Session) bool {
+		if sess.GetSummary() == "" || sess.GetState() == hubloov1.SessionState_SESSION_STATE_DONE {
+			return false
+		}
+		sess.State = hubloov1.SessionState_SESSION_STATE_DONE
+		return true
+	})
+	return err
 }
 
 // restartLater starts the agent of a session again away from the loop of its run, which its stop
@@ -517,6 +558,14 @@ func (s *service) permissionResolved(ctx context.Context, lr *liveRun, request *
 			lr.pending = append(lr.pending[:i], lr.pending[i+1:]...)
 			break
 		}
+	}
+	s.mu.Lock()
+	shutdown := lr.stop == stopShutdown
+	s.mu.Unlock()
+	if shutdown {
+		// The agent drops its questions because the service stops: the session keeps them, for
+		// Resume to tell the user they are lost.
+		return nil
 	}
 	_, err := s.change(ctx, lr.userID, lr.sessionID, "", func(sess *hubloov1.Session) bool {
 		if samePending(sess.GetPendingPermissions(), lr.pending) {
@@ -836,7 +885,24 @@ func (s *service) recover(ctx context.Context, userID string, sess *hubloov1.Ses
 	if len(sess.GetPendingPermissions()) == 0 && !active(sess.GetState()) {
 		return
 	}
-	if _, err := s.change(ctx, userID, sess.GetId(), "", settle); err != nil {
+	err := s.journal.run(ctx, userID, func(w *work) error {
+		current, err := w.get(sess.GetId())
+		if err != nil {
+			return err
+		}
+		// The agent of the session waited for an answer the service can no longer give it: the
+		// user learns that the question and its turn are gone.
+		if len(current.GetPendingPermissions()) > 0 {
+			if err := w.notice(sess.GetId(), &hubloov1.Notice{Kind: hubloov1.NoticeKind_NOTICE_KIND_QUESTION_LOST}); err != nil {
+				return err
+			}
+		}
+		if !settle(current) {
+			return nil
+		}
+		return w.update(current)
+	})
+	if err != nil {
 		s.log.Error().Err(err).Str("session_id", sess.GetId()).Msg("drop the question of a stopped agent")
 	}
 }
