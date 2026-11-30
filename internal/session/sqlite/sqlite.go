@@ -26,7 +26,7 @@ import (
 var Module = fx.Module("session.sqlite", fx.Provide(New, NewReadCursors))
 
 const columns = `id, machine_id, kind, title, state, cwd, settings, archived,
-	parent_session_id, pending_permissions, summary, created_at, updated_at`
+	parent_session_id, pending_permissions, summary, failure, created_at, updated_at`
 
 // selected adds to the columns whether the session is unread, from the read cursor of its user.
 const selected = columns + `,
@@ -70,7 +70,7 @@ func (r *repository) Create(ctx context.Context, userID string, s *hubloov1.Sess
 	if s.GetSettings() == nil {
 		s.Settings = &hubloov1.SessionSettings{}
 	}
-	settings, pending, err := marshal(s)
+	settings, pending, failure, err := marshal(s)
 	if err != nil {
 		return err
 	}
@@ -88,9 +88,9 @@ func (r *repository) Create(ctx context.Context, userID string, s *hubloov1.Sess
 			}
 		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO sessions (user_id, `+columns+`)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			userID, sessionID, s.GetMachineId(), s.GetKind(), s.GetTitle(), int32(s.GetState()), s.GetCwd(),
-			settings, s.GetArchived(), nullable(s.GetParentSessionId()), pending, s.GetSummary(),
+			settings, s.GetArchived(), nullable(s.GetParentSessionId()), pending, s.GetSummary(), failure,
 			s.GetCreateTime().AsTime().UnixNano(), s.GetUpdateTime().AsTime().UnixNano())
 		if database.IsForeignKeyViolation(err) {
 			return fmt.Errorf("user %s: %w", userID, user.ErrNotFound)
@@ -194,15 +194,15 @@ func (r *repository) Update(ctx context.Context, userID string, s *hubloov1.Sess
 	if err := r.outside(ctx); err != nil {
 		return err
 	}
-	settings, pending, err := marshal(s)
+	settings, pending, failure, err := marshal(s)
 	if err != nil {
 		return err
 	}
 	updated := timestamppb.New(time.Now())
 	result, err := r.conn.ExecContext(ctx, `UPDATE sessions SET title = ?, state = ?, cwd = ?,
-		settings = ?, archived = ?, pending_permissions = ?, summary = ?, updated_at = ?
+		settings = ?, archived = ?, pending_permissions = ?, summary = ?, failure = ?, updated_at = ?
 		WHERE id = ? AND user_id = ?`,
-		s.GetTitle(), int32(s.GetState()), s.GetCwd(), settings, s.GetArchived(), pending, s.GetSummary(),
+		s.GetTitle(), int32(s.GetState()), s.GetCwd(), settings, s.GetArchived(), pending, s.GetSummary(), failure,
 		updated.AsTime().UnixNano(), s.GetId(), userID)
 	if err := affected(result, err, "update the session"); err != nil {
 		return err
@@ -255,10 +255,12 @@ func affected(result sql.Result, err error, doing string) error {
 	return nil
 }
 
-func marshal(s *hubloov1.Session) (settings, pending []byte, err error) {
+// marshal encodes the messages of a session: its settings, and its pending permission and failure,
+// nil when it has none.
+func marshal(s *hubloov1.Session) (settings, pending, failure []byte, err error) {
 	settings, err = proto.Marshal(s.GetSettings())
 	if err != nil {
-		return nil, nil, fmt.Errorf("encode the settings: %w", err)
+		return nil, nil, nil, fmt.Errorf("encode the settings: %w", err)
 	}
 	if settings == nil {
 		settings = []byte{}
@@ -268,11 +270,16 @@ func marshal(s *hubloov1.Session) (settings, pending []byte, err error) {
 	for _, request := range s.GetPendingPermissions() {
 		encoded, err := proto.Marshal(request)
 		if err != nil {
-			return nil, nil, fmt.Errorf("encode a pending permission: %w", err)
+			return nil, nil, nil, fmt.Errorf("encode a pending permission: %w", err)
 		}
 		pending = protowire.AppendBytes(pending, encoded)
 	}
-	return settings, pending, nil
+	if s.GetFailure() != nil {
+		if failure, err = proto.Marshal(s.GetFailure()); err != nil {
+			return nil, nil, nil, fmt.Errorf("encode the failure: %w", err)
+		}
+	}
+	return settings, pending, failure, nil
 }
 
 func unmarshalPending(data []byte) ([]*hubloov1.PermissionRequest, error) {
@@ -302,11 +309,12 @@ func scan(row func(dest ...any) error) (*hubloov1.Session, error) {
 		s                    hubloov1.Session
 		state                int32
 		settings, pending    []byte
+		failure              []byte
 		parent               sql.NullString
 		created, lastUpdated int64
 	)
 	err := row(&s.Id, &s.MachineId, &s.Kind, &s.Title, &state, &s.Cwd, &settings, &s.Archived,
-		&parent, &pending, &s.Summary, &created, &lastUpdated, &s.Unread)
+		&parent, &pending, &s.Summary, &failure, &created, &lastUpdated, &s.Unread)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, session.ErrNotFound
 	}
@@ -323,6 +331,12 @@ func scan(row func(dest ...any) error) (*hubloov1.Session, error) {
 	}
 	if s.PendingPermissions, err = unmarshalPending(pending); err != nil {
 		return nil, err
+	}
+	if len(failure) > 0 {
+		s.Failure = &hubloov1.SessionFailure{}
+		if err := proto.Unmarshal(failure, s.Failure); err != nil {
+			return nil, fmt.Errorf("decode the failure: %w", err)
+		}
 	}
 	return &s, nil
 }
