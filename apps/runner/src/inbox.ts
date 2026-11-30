@@ -21,6 +21,11 @@ export class Inbox<T> implements AsyncIterable<T> {
     resolve({ value: item, done: false });
   }
 
+  /** Whether the inbox has ended: its reader gets no new item. */
+  get hasEnded(): boolean {
+    return this.ended;
+  }
+
   /** Ends the inbox: the reader gets the items already queued, then the end. */
   end(): void {
     this.ended = true;

@@ -82,7 +82,12 @@ describe.concurrent('AgentSession', () => {
       permissionMode: 'auto',
       pathToClaudeCodeExecutable: '/bin/claude',
       includePartialMessages: true,
-      env: { PATH: '/bin', KEEP: 'session', ANTHROPIC_BASE_URL: 'https://proxy' },
+      env: {
+        PATH: '/bin',
+        KEEP: 'session',
+        ANTHROPIC_BASE_URL: 'https://proxy',
+        CLAUDE_CODE_ENABLE_TODO_TOOLS: '1',
+      },
       systemPrompt: { type: 'preset', preset: 'claude_code', append: 'Name the session.' },
     });
   });
@@ -504,17 +509,64 @@ describe.concurrent('AgentSession', () => {
     await refused;
   });
 
-  it('follows the mode the agent changes on its own', async ({ expect }) => {
+  it('follows and reports the mode the agent changes on its own', async ({ expect }) => {
     const { session, events } = setup();
-    session.send(send('msg-1', 'system:init:plan'));
-    session.send(send('msg-2', 'system:status:acceptEdits'));
-    session.send(send('msg-3', 'system:status'));
+    for (const [index, change] of [
+      'system:init:default',
+      'system:init:plan',
+      'system:status:acceptEdits',
+      'system:status',
+      'system:status:dontAsk',
+      'system:status:acceptEdits',
+    ].entries()) {
+      session.send(send(`msg-${String(index)}`, change));
+    }
     const running = session.run(create(StartSchema));
 
-    await waitFor(() => events.filter((event) => event.event.case === 'agentMessage').length === 9);
+    await waitFor(
+      () => events.filter((event) => event.event.case === 'agentMessage').length === 18,
+    );
     expect(await session.setPermissionMode('reckless')).toBe('acceptEdits');
     session.stop();
     await running;
+
+    expect(
+      events.flatMap((event) =>
+        event.event.case === 'permissionModeChanged' ? [event.event.value.mode] : [],
+      ),
+    ).toEqual(['plan', 'acceptEdits', 'acceptEdits']);
+  });
+
+  it('fails when the agent exits with an error after a turn it ended', async ({ expect }) => {
+    const { session, events } = setup({}, { exitsWithError: true });
+    session.send(send('msg-1', 'hi'));
+    const running = session.run(create(StartSchema));
+    await waitFor(() => events.some((event) => event.event.case === 'agentMessage'));
+
+    session.stop();
+    await running;
+
+    const exited = events.at(-1)?.event;
+    expect(exited?.case === 'exited' && exited.value).toMatchObject({
+      reason: 'failed',
+      error: 'Claude Code process exited with code 1',
+    });
+  });
+
+  it('ends well when the agent exits with an error after an interrupted turn', async ({
+    expect,
+  }) => {
+    const { session, events } = setup();
+    session.send(send('msg-1', 'tool:Bash'));
+    const running = session.run(create(StartSchema));
+    await waitFor(() => requestIds(events).length === 1);
+
+    await session.interrupt();
+    session.stop();
+    await running;
+
+    const exited = events.at(-1)?.event;
+    expect(exited?.case === 'exited' && exited.value).toMatchObject({ reason: 'done', error: '' });
   });
 
   it('reports the mode in effect before the agent starts', async ({ expect }) => {

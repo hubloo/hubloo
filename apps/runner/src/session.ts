@@ -10,6 +10,7 @@ import type {
   PermissionUpdate,
   Query,
   SDKMessage,
+  SDKSystemMessage,
   SDKUserMessage,
   Settings,
   SlashCommand,
@@ -82,9 +83,12 @@ export interface SessionTiming {
   toolTimeout?: number;
   /** How long the agent may take to stop once the service is gone, before it is closed. */
   closeGrace?: number;
+  /** How long an agent aside may take to announce the skills and the commands of the terminal. */
+  announceTimeout?: number;
 }
 
 const defaultCloseGrace = 5000;
+const defaultAnnounceTimeout = 30_000;
 
 /**
  * Reads the settings.json of Claude Code the user wrote in the app. The errors never quote it,
@@ -246,6 +250,7 @@ export class AgentSession {
   private readonly pending = new Map<string, PendingRequest>();
   private readonly tools: AgentTools;
   private readonly closeGrace: number;
+  private readonly announceTimeout: number;
   /** What the running agent reads; each agent reads its own, which it may wait on once over. */
   private inbox = new Inbox<SDKUserMessage>();
   /** The messages of the user waiting for their turn. */
@@ -269,8 +274,12 @@ export class AgentSession {
   private sessionId = '';
   /** The model asked for since the agent started, undefined when unchanged. */
   private model: string | undefined;
-  private skills = new Set<string>();
-  private terminalCommands = new Set<string>();
+  /** What the agent announced as its turn started; undefined until it did. */
+  private announced: Announced | undefined;
+  /** The agent aside asked what the agent announces, while it answers. */
+  private announcing: Promise<Announced> | undefined;
+  /** Whether the last turn of the agent ended as an interrupted one. */
+  private interruptedLast = false;
   private stopped = false;
   private exited = false;
   private mode = 'default';
@@ -286,6 +295,7 @@ export class AgentSession {
   ) {
     this.tools = new AgentTools(emit, timing.toolTimeout ?? defaultToolTimeout);
     this.closeGrace = timing.closeGrace ?? defaultCloseGrace;
+    this.announceTimeout = timing.announceTimeout ?? defaultAnnounceTimeout;
   }
 
   /** Starts the agent once and relays its messages until it stops. */
@@ -321,7 +331,8 @@ export class AgentSession {
    * initialization or says init; failing before, it fails the rewind, not the session.
    */
   private async runAgent(options: Options): Promise<void> {
-    const agent = this.sdk.query({ prompt: this.inbox, options });
+    const inbox = this.inbox;
+    const agent = this.sdk.query({ prompt: inbox, options });
     this.agent = agent;
     const starting = this.starting;
     if (starting !== undefined) {
@@ -341,6 +352,11 @@ export class AgentSession {
       this.notReady(new Error('the agent stopped before it was ready'));
     } catch (error: unknown) {
       if (this.starting === undefined) {
+        // Claude Code exits with an error once its input ends after a turn that was interrupted,
+        // as a rewind or a stop does: having handled all it was given, the agent ended well.
+        if (inbox.hasEnded && this.turn === undefined && this.interruptedLast) {
+          return;
+        }
         throw error;
       }
       this.notReady(error);
@@ -379,7 +395,7 @@ export class AgentSession {
    * The options of an agent that takes over, built as it starts: with the mode and the model then
    * in effect, resuming the session at an entry, or as it is, or a new session.
    */
-  private agentOptions(resume: { resume: string; at?: string } | undefined): Options {
+  private agentOptions(resume?: { resume: string; at?: string }): Options {
     const mode = this.mode;
     const options = this.options(this.start);
     this.mode = mode;
@@ -389,6 +405,9 @@ export class AgentSession {
     } else if (this.model !== undefined) {
       options.model = this.model;
     }
+    // The session the service named exists once the first agent ran: one that takes over resumes
+    // it, or starts a new one the agent names.
+    delete options.sessionId;
     delete options.resume;
     if (resume !== undefined) {
       options.resume = resume.resume;
@@ -506,12 +525,16 @@ export class AgentSession {
         // A refused mode leaves the one in effect, which the event below reports.
       }
     }
+    this.emitMode();
+    return this.mode;
+  }
+
+  private emitMode(): void {
     this.emit(
       create(EventSchema, {
         event: { case: 'permissionModeChanged', value: { mode: this.mode } },
       }),
     );
-    return this.mode;
   }
 
   /** Changes the model. */
@@ -528,15 +551,75 @@ export class AgentSession {
     });
   }
 
-  /** Replies with the slash commands and the skills the agent offers. */
+  /**
+   * Replies with the slash commands and the skills the agent offers, telling which are skills and
+   * which belong to the terminal from what an agent announces as a turn starts. An agent that has
+   * run no turn yet has announced nothing: an agent aside, of the same folder and settings, runs one
+   * to tell, so that the list is the same whether the agent has run a turn or not.
+   */
   async listCommands(requestId: string): Promise<void> {
     await this.reply(requestId, async () => {
       const commands = await this.startedAgent().supportedCommands();
+      const announced = this.announced ?? (await this.announceOnce());
       return {
         case: 'commands',
-        value: { commands: commands.map((command) => this.slashCommand(command)) },
+        value: { commands: commands.map((command) => slashCommand(command, announced)) },
       };
     });
+  }
+
+  /** Asks an agent aside what the agent announces, once for every request that waits meanwhile. */
+  private async announceOnce(): Promise<Announced> {
+    this.announcing ??= this.announce().finally(() => {
+      this.announcing = undefined;
+    });
+    return this.announcing;
+  }
+
+  /**
+   * Reads what an agent announces as a turn starts from an agent aside, of the same folder and
+   * settings, given a command Claude Code answers by itself: it calls no model and keeps nothing on
+   * disk, and the hooks of the user are turned off for it, those of the administrator of the
+   * machine aside. An agent aside that fails, or announces nothing in time, has neither skill nor
+   * command of the terminal to tell; the agent of the session tells them once it does.
+   */
+  private async announce(): Promise<Announced> {
+    const options = this.agentOptions();
+    delete options.mcpServers;
+    delete options.allowedTools;
+    delete options.canUseTool;
+    options.persistSession = false;
+    options.enableFileCheckpointing = false;
+    options.settings = { ...(options.settings as Settings | undefined), disableAllHooks: true };
+    const inbox = new Inbox<SDKUserMessage>();
+    inbox.push({
+      type: 'user',
+      message: { role: 'user', content: announcingCommand },
+      // oxlint-disable-next-line unicorn/no-null -- the SDK marks a message of the user with null
+      parent_tool_use_id: null,
+    });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<false>((resolve) => {
+      timer = setTimeout(() => {
+        resolve(false);
+      }, this.announceTimeout);
+    });
+    let agent: Query | undefined;
+    try {
+      agent = this.sdk.query({ prompt: inbox, options });
+      const announced = await Promise.race([announcement(agent).catch(() => false as const), late]);
+      if (announced !== false && announced !== undefined) {
+        this.announced ??= announced;
+        return this.announced;
+      }
+    } catch {
+      // An agent aside that cannot start tells nothing.
+    } finally {
+      clearTimeout(timer);
+      inbox.end();
+      agent?.close();
+    }
+    return { skills: new Set(), terminalCommands: new Set() };
   }
 
   /**
@@ -607,19 +690,28 @@ export class AgentSession {
     });
   }
 
-  /** Rewinds the files to the message of the user messageId, and says what changed. */
+  /**
+   * Rewinds the files to the message of the user messageId, and says what changed. Claude Code
+   * tells the files and the lines a rewind changes only when it previews it: the preview comes
+   * first, and says what the rewind changed unless the rewind says it itself.
+   */
   private async rewindFiles(
     agent: Query,
     messageId: string,
   ): Promise<MessageInitShape<typeof RewoundSchema>> {
+    const preview = await agent.rewindFiles(messageId, { dryRun: true });
+    if (!preview.canRewind) {
+      throw new Error(preview.error ?? 'the files cannot be rewound');
+    }
     const result = await agent.rewindFiles(messageId);
     if (!result.canRewind) {
       throw new Error(result.error ?? 'the files cannot be rewound');
     }
+    const told = result.filesChanged === undefined ? preview : result;
     return {
-      filesChanged: result.filesChanged ?? [],
-      insertions: result.insertions ?? 0,
-      deletions: result.deletions ?? 0,
+      filesChanged: told.filesChanged ?? [],
+      insertions: told.insertions ?? 0,
+      deletions: told.deletions ?? 0,
       skippedLinks: result.skippedLinks ?? 0,
     };
   }
@@ -692,7 +784,8 @@ export class AgentSession {
       cwd: start.cwd,
       includePartialMessages: true,
       pathToClaudeCodeExecutable: start.claudePath,
-      env: { ...this.environment, ...start.env },
+      // The tools of the tasks are what the service follows the tasks of the agent by.
+      env: { ...this.environment, CLAUDE_CODE_ENABLE_TODO_TOOLS: '1', ...start.env },
       systemPrompt: { type: 'preset', preset: 'claude_code', append: start.systemPromptAppend },
       // Questions and the tools that always ask still reach the user in bypass, and the session can
       // leave bypass or enter it at any time: the callback and the right to bypass are always given.
@@ -840,47 +933,38 @@ export class AgentSession {
     return messages[index - 1]?.uuid;
   }
 
-  private slashCommand(command: SlashCommand): MessageInitShape<typeof SlashCommandSchema> {
-    return {
-      name: command.name,
-      description: command.description,
-      argumentHint: command.argumentHint,
-      aliases: command.aliases ?? [],
-      builtin: command.builtin ?? false,
-      skill: this.skills.has(command.name),
-      terminalOnly: this.terminalCommands.has(command.name),
-    };
-  }
-
   private relay(message: SDKMessage): void {
     if ('session_id' in message && message.session_id !== '') {
       this.sessionId = message.session_id;
     }
     if (message.type === 'system' && message.subtype === 'init') {
-      this.skills = new Set(message.skills);
-      this.terminalCommands = new Set(message.terminal_slash_commands);
+      this.announced = announcedBy(message);
       if (this.starting !== undefined) {
         this.ready(this.starting);
       }
     }
     if (message.type === 'result') {
+      this.interruptedLast = message.subtype === 'error_during_execution';
       this.endTurn();
       this.release();
-    }
-    // The agent can change its mode on its own, such as when it leaves plan mode: the mode a
-    // change of mode reports must be the one in effect.
-    if (
-      message.type === 'system' &&
-      (message.subtype === 'init' || message.subtype === 'status') &&
-      message.permissionMode !== undefined
-    ) {
-      this.mode = message.permissionMode;
     }
     this.emit(
       create(EventSchema, {
         event: { case: 'agentMessage', value: { json: JSON.stringify(message) } },
       }),
     );
+    // The agent changes its mode on its own, as when it leaves plan mode or a permission allowed
+    // always switches it to accept the edits: the service must know the mode in effect.
+    if (
+      message.type === 'system' &&
+      (message.subtype === 'init' || message.subtype === 'status') &&
+      message.permissionMode !== undefined &&
+      modes.has(message.permissionMode) &&
+      message.permissionMode !== this.mode
+    ) {
+      this.mode = message.permissionMode;
+      this.emitMode();
+    }
   }
 
   private exit(reason: string, error: string): void {
@@ -890,6 +974,50 @@ export class AgentSession {
     this.exited = true;
     this.emit(create(EventSchema, { event: { case: 'exited', value: { reason, error } } }));
   }
+}
+
+/** What an agent announces as a turn starts that its list of commands does not tell. */
+interface Announced {
+  skills: Set<string>;
+  terminalCommands: Set<string>;
+}
+
+/** A command Claude Code answers by itself, without the model: its turn still announces. */
+const announcingCommand = '/cost';
+
+/** What an agent announces as its turn starts, undefined when the turn ends with nothing said. */
+async function announcement(agent: Query): Promise<Announced | undefined> {
+  for await (const message of agent) {
+    if (message.type === 'system' && message.subtype === 'init') {
+      return announcedBy(message);
+    }
+    if (message.type === 'result') {
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
+function announcedBy(message: SDKSystemMessage): Announced {
+  return {
+    skills: new Set(message.skills),
+    terminalCommands: new Set(message.terminal_slash_commands),
+  };
+}
+
+function slashCommand(
+  command: SlashCommand,
+  announced: Announced,
+): MessageInitShape<typeof SlashCommandSchema> {
+  return {
+    name: command.name,
+    description: command.description,
+    argumentHint: command.argumentHint,
+    aliases: command.aliases ?? [],
+    builtin: command.builtin ?? false,
+    skill: announced.skills.has(command.name),
+    terminalOnly: announced.terminalCommands.has(command.name),
+  };
 }
 
 function modelInfo(model: ModelInfo): MessageInitShape<typeof ModelInfoSchema> {

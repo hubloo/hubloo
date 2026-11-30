@@ -54,14 +54,17 @@ describe.concurrent('dispatch', () => {
     );
 
     expect(agent.options?.cwd).toBe('/work');
-    expect(agent.received).toHaveLength(1);
+    // The list of the commands asks an agent aside, with a command, what the agent announces.
+    expect(agent.received.map((message) => message.message.content)).toEqual(['hi', '/cost']);
     expect(agent.interrupts).toBe(1);
     expect(agent.modes).toEqual(['plan']);
     expect(agent.models).toEqual(['claude-haiku-5-5']);
+    // The requests run side by side: the list of the commands, which asks an agent aside, may come
+    // after the others.
     expect(
-      events.flatMap((event) =>
-        event.event.case === 'reply' ? [event.event.value.requestId] : [],
-      ),
+      events
+        .flatMap((event) => (event.event.case === 'reply' ? [event.event.value.requestId] : []))
+        .toSorted(),
     ).toEqual(['r1', 'r2', 'r3', 'r4']);
     expect(events.at(-1)?.event.case).toBe('exited');
   });
