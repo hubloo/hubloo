@@ -1,0 +1,413 @@
+package claudecode_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.uber.org/fx"
+	"go.uber.org/fx/fxtest"
+
+	"github.com/hubloo/hubloo/internal/agenttools"
+	"github.com/hubloo/hubloo/internal/executor"
+	"github.com/hubloo/hubloo/internal/executor/claudecode"
+	runnerv1 "github.com/hubloo/hubloo/internal/gen/hubloo/runner/v1"
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/pkg/kit/id"
+)
+
+// process is a runner the test plays.
+type process struct {
+	events  chan *runnerv1.Event
+	sendErr error
+	stopErr error
+	// closeOnStop closes the events when the runner is stopped, as a real one exits.
+	closeOnStop bool
+
+	mu       sync.Mutex
+	commands []*runnerv1.Command
+	closed   bool
+	stops    int
+}
+
+func newProcess() *process {
+	return &process{events: make(chan *runnerv1.Event, 16), closeOnStop: true}
+}
+
+func (p *process) Send(_ context.Context, command *runnerv1.Command) error {
+	if p.sendErr != nil {
+		return p.sendErr
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.commands = append(p.commands, command)
+	return nil
+}
+
+func (p *process) Events() <-chan *runnerv1.Event { return p.events }
+
+func (p *process) Stop(context.Context) error {
+	p.mu.Lock()
+	p.stops++
+	p.mu.Unlock()
+	if p.stopErr != nil {
+		return p.stopErr
+	}
+	if p.closeOnStop {
+		p.close()
+	}
+	return nil
+}
+
+func (p *process) close() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.closed {
+		p.closed = true
+		close(p.events)
+	}
+}
+
+func (p *process) sent() []*runnerv1.Command {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]*runnerv1.Command(nil), p.commands...)
+}
+
+// launcher hands out one process and records how it was started.
+type launcher struct {
+	process *process
+	err     error
+	start   *runnerv1.Start
+	ctx     context.Context
+}
+
+func (l *launcher) Launch(ctx context.Context, start *runnerv1.Start) (claudecode.Process, error) {
+	l.start, l.ctx = start, ctx
+	if l.err != nil {
+		return nil, l.err
+	}
+	return l.process, nil
+}
+
+type harness struct {
+	tools   agenttools.Registry
+	process *process
+	run     executor.Run
+	ticks   chan time.Time
+}
+
+const testTimeout = 5 * time.Second
+
+func startRun(t *testing.T) *harness {
+	t.Helper()
+	return startRunAs(t, executor.Spec{SessionID: "ses_1", Cwd: "/tmp"})
+}
+
+func startRunAs(t *testing.T, spec executor.Spec) *harness {
+	t.Helper()
+	h := &harness{process: newProcess(), ticks: make(chan time.Time), tools: newTools(t)}
+	n := 0
+	exec := claudecode.NewExecutorWithOptions(&launcher{process: h.process}, h.tools, claudecode.Options{
+		StallAfter: 30 * time.Second,
+		Now:        func() time.Time { return time.Unix(0, 0) },
+		Every:      func(time.Duration) (<-chan time.Time, func()) { return h.ticks, func() {} },
+		NewID:      func() string { n++; return fmt.Sprintf("itm_%d", n) },
+	})
+	run, err := exec.Start(t.Context(), spec)
+	require.NoError(t, err)
+	h.run = run
+	assert.Equal(t, executor.StateChanged{State: hubloov1.SessionState_SESSION_STATE_STARTING}, h.next(t))
+	return h
+}
+
+func (h *harness) next(t *testing.T) executor.Update {
+	t.Helper()
+	select {
+	case u, ok := <-h.run.Updates():
+		require.True(t, ok, "updates closed")
+		return u
+	case <-time.After(testTimeout):
+		require.FailNow(t, "no update")
+		return nil
+	}
+}
+
+func (h *harness) closed(t *testing.T) {
+	t.Helper()
+	select {
+	case u, ok := <-h.run.Updates():
+		require.False(t, ok, "unexpected update %v", u)
+	case <-time.After(testTimeout):
+		require.FailNow(t, "updates not closed")
+	}
+}
+
+func TestKindIsClaudeCode(t *testing.T) {
+	assert.Equal(t, "claude_code", claudecode.NewExecutor(&launcher{}, newTools(t)).Kind())
+}
+
+func TestStartGivesTheRunnerTheSpec(t *testing.T) {
+	l := &launcher{process: newProcess()}
+	exec := claudecode.NewExecutorWithOptions(l, newTools(t), claudecode.Options{ClaudePath: "/usr/local/bin/claude"})
+
+	run, err := exec.Start(t.Context(), executor.Spec{
+		SessionID: "ses_1", Cwd: "/code/api", Resume: "9d3c",
+		Settings: &hubloov1.SessionSettings{
+			Model: "claude-opus-5-5", Effort: "high", PermissionMode: "plan",
+			Env: map[string]string{"ANTHROPIC_BASE_URL": "https://gateway"},
+		},
+		SystemPromptAppend: "  Answer in French.  ",
+	})
+
+	require.NoError(t, err)
+	assert.Equal(t, "/code/api", l.start.GetCwd())
+	assert.Equal(t, "9d3c", l.start.GetResume())
+	assert.Equal(t, "claude-opus-5-5", l.start.GetModel())
+	assert.Equal(t, "high", l.start.GetEffort())
+	assert.Equal(t, "plan", l.start.GetPermissionMode())
+	assert.Equal(t, map[string]string{"ANTHROPIC_BASE_URL": "https://gateway"}, l.start.GetEnv())
+	assert.Equal(t, "/usr/local/bin/claude", l.start.GetClaudePath())
+	assert.True(t, strings.HasPrefix(l.start.GetSystemPromptAppend(), claudecode.SystemPrompt()))
+	assert.True(t, strings.HasSuffix(l.start.GetSystemPromptAppend(), "\nAnswer in French.\n"))
+	require.NoError(t, run.Stop(t.Context()))
+}
+
+func TestStartWithoutExtraPromptGivesTheOwnOnly(t *testing.T) {
+	l := &launcher{process: newProcess()}
+
+	run, err := claudecode.NewExecutor(l, newTools(t)).Start(t.Context(), executor.Spec{})
+
+	require.NoError(t, err)
+	assert.Equal(t, claudecode.SystemPrompt(), l.start.GetSystemPromptAppend())
+	assert.Empty(t, l.start.GetModel())
+	require.NoError(t, run.Stop(t.Context()))
+}
+
+func TestStartFailsWhenTheRunnerDoesNotLaunch(t *testing.T) {
+	_, err := claudecode.NewExecutor(&launcher{err: errors.New("no claude")}, newTools(t)).Start(t.Context(), executor.Spec{})
+
+	require.ErrorContains(t, err, "launch the runner: no claude")
+}
+
+func TestTheDefaultIdentifiersAreItemTypeIDs(t *testing.T) {
+	p := newProcess()
+	run, err := claudecode.NewExecutor(&launcher{process: p}, newTools(t)).Start(t.Context(), executor.Spec{})
+	require.NoError(t, err)
+	<-run.Updates()
+
+	require.NoError(t, run.Send(t.Context(), "c1", "hello", false))
+
+	up, ok := (<-run.Updates()).(executor.ItemUpserted)
+	require.True(t, ok)
+	assert.True(t, id.HasPrefix(up.Item.GetId(), "itm"))
+	require.NoError(t, run.Stop(t.Context()))
+}
+
+func TestSendGivesTheMessageAndAddsItsItem(t *testing.T) {
+	h := startRun(t)
+
+	require.NoError(t, h.run.Send(t.Context(), "c1", "Fix the login", false))
+	require.NoError(t, h.run.Send(t.Context(), "c1", "Fix the login", false))
+
+	up, ok := h.next(t).(executor.ItemUpserted)
+	require.True(t, ok)
+	assert.Equal(t, "Fix the login", up.Item.GetUserMessage().GetText())
+	assert.Equal(t, "ses_1", up.Item.GetSessionId())
+	assert.Equal(t, executor.StateChanged{State: hubloov1.SessionState_SESSION_STATE_WORKING}, h.next(t))
+	commands := h.process.sent()
+	require.Len(t, commands, 1)
+	assert.Equal(t, "c1", commands[0].GetSend().GetId())
+	assert.Equal(t, "Fix the login", commands[0].GetSend().GetText())
+}
+
+func TestSendNowInterruptsTheAgentAtWork(t *testing.T) {
+	h := startRun(t)
+	require.NoError(t, h.run.Send(t.Context(), "c1", "Fix the login", false))
+
+	require.NoError(t, h.run.Send(t.Context(), "c2", "Stop, do this instead", true))
+
+	commands := h.process.sent()
+	require.Len(t, commands, 3)
+	assert.Equal(t, "c2", commands[1].GetSend().GetId())
+	assert.NotNil(t, commands[2].GetInterrupt())
+}
+
+func TestSendNowLeavesAnIdleAgentAlone(t *testing.T) {
+	h := startRun(t)
+
+	require.NoError(t, h.run.Send(t.Context(), "c1", "Fix the login", true))
+
+	commands := h.process.sent()
+	require.Len(t, commands, 1)
+	assert.NotNil(t, commands[0].GetSend())
+}
+
+func TestSendFailsWhenTheRunnerDoesNotListen(t *testing.T) {
+	h := startRun(t)
+	h.process.sendErr = errors.New("broken pipe")
+
+	err := h.run.Send(t.Context(), "c1", "hello", false)
+
+	require.ErrorContains(t, err, "send a command to the runner: broken pipe")
+	h.process.sendErr = nil
+	require.NoError(t, h.run.Send(t.Context(), "c1", "hello", false))
+	up, ok := h.next(t).(executor.ItemUpserted)
+	require.True(t, ok)
+	assert.Equal(t, "hello", up.Item.GetUserMessage().GetText())
+}
+
+func TestCommandsReachTheRunner(t *testing.T) {
+	h := startRun(t)
+
+	require.NoError(t, h.run.Interrupt(t.Context()))
+	require.NoError(t, h.run.SetModel(t.Context(), "claude-sonnet-5"))
+	require.NoError(t, h.run.SetPermissionMode(t.Context(), "acceptEdits"))
+
+	commands := h.process.sent()
+	require.Len(t, commands, 3)
+	assert.NotNil(t, commands[0].GetInterrupt())
+	assert.Equal(t, "claude-sonnet-5", commands[1].GetSetModel().GetModel())
+	assert.Equal(t, "acceptEdits", commands[2].GetSetPermissionMode().GetMode())
+}
+
+func TestTheEffortCannotChangeWhileTheAgentRuns(t *testing.T) {
+	h := startRun(t)
+
+	require.ErrorIs(t, h.run.SetEffort(t.Context(), "max"), executor.ErrUnsupported)
+}
+
+func TestAnswerDecidesAPendingPermission(t *testing.T) {
+	h := startRun(t)
+	h.process.events <- &runnerv1.Event{Event: &runnerv1.Event_PermissionRequest{PermissionRequest: &runnerv1.PermissionRequest{
+		RequestId: "per_1", ToolName: "Bash", InputJson: `{"command":"ls"}`, ToolUseId: "toolu_1",
+	}}}
+	pending, ok := h.next(t).(executor.PermissionPending)
+	require.True(t, ok)
+	assert.Equal(t, "per_1", pending.Request.GetRequestId())
+	assert.Equal(t, executor.StateChanged{State: hubloov1.SessionState_SESSION_STATE_WAITING}, h.next(t))
+
+	require.ErrorIs(t, h.run.Answer(t.Context(), "per_2", true, false, ""), executor.ErrUnknownPermission)
+	require.NoError(t, h.run.Answer(t.Context(), "per_1", false, true, "not now"))
+
+	resolved, ok := h.next(t).(executor.PermissionResolved)
+	require.True(t, ok)
+	assert.False(t, resolved.Allowed)
+	decision := h.process.sent()[0].GetPermissionDecision()
+	assert.Equal(t, "per_1", decision.GetRequestId())
+	assert.False(t, decision.GetAllow())
+	assert.True(t, decision.GetAlways())
+	assert.Equal(t, "not now", decision.GetMessage())
+}
+
+func TestAnswerFailsWhenTheRunnerDoesNotListen(t *testing.T) {
+	h := startRun(t)
+	h.process.events <- &runnerv1.Event{Event: &runnerv1.Event_PermissionRequest{PermissionRequest: &runnerv1.PermissionRequest{RequestId: "per_1"}}}
+	h.next(t)
+	h.next(t)
+	h.process.sendErr = errors.New("broken pipe")
+
+	require.ErrorContains(t, h.run.Answer(t.Context(), "per_1", true, false, ""), "broken pipe")
+}
+
+func TestTheClockMakesTheAgentStall(t *testing.T) {
+	h := startRun(t)
+	require.NoError(t, h.run.Send(t.Context(), "c1", "hello", false))
+	h.next(t)
+	h.next(t)
+	h.next(t)
+
+	h.ticks <- time.Unix(60, 0)
+
+	live, ok := h.next(t).(executor.Live)
+	require.True(t, ok)
+	assert.Equal(t, hubloov1.ActivityPhase_ACTIVITY_PHASE_STALLED, live.Event.GetActivity().GetPhase())
+}
+
+func TestTheRunEndsWithExited(t *testing.T) {
+	h := startRun(t)
+	h.process.events <- &runnerv1.Event{Event: &runnerv1.Event_AgentMessage{AgentMessage: &runnerv1.AgentMessage{
+		Json: `{"type":"system","subtype":"init","session_id":"9d3c","model":"claude-opus-5-5"}`,
+	}}}
+	h.process.events <- &runnerv1.Event{Event: &runnerv1.Event_Exited{Exited: &runnerv1.Exited{Reason: "done"}}}
+	h.process.events <- &runnerv1.Event{Event: &runnerv1.Event_Ready{Ready: &runnerv1.Ready{}}}
+
+	assert.Equal(t, executor.ExecutorSessionKnown{ExecutorSessionID: "9d3c", Model: "claude-opus-5-5"}, h.next(t))
+	assert.Equal(t, executor.Exited{Reason: executor.ExitDone}, h.next(t))
+	h.closed(t)
+	require.ErrorIs(t, h.run.Send(t.Context(), "c1", "hello", false), executor.ErrStopped)
+	require.ErrorIs(t, h.run.Interrupt(t.Context()), executor.ErrStopped)
+	require.ErrorIs(t, h.run.Answer(t.Context(), "per_1", true, false, ""), executor.ErrStopped)
+	h.process.close()
+}
+
+func TestARunnerThatVanishesIsLost(t *testing.T) {
+	h := startRun(t)
+
+	h.process.close()
+
+	assert.Equal(t, executor.Exited{Reason: executor.ExitLost}, h.next(t))
+	h.closed(t)
+}
+
+func TestStopEndsTheRun(t *testing.T) {
+	h := startRun(t)
+
+	require.NoError(t, h.run.Stop(t.Context()))
+
+	assert.Equal(t, executor.Exited{Reason: executor.ExitStopped}, h.next(t))
+	h.closed(t)
+}
+
+func TestStopFailsWhenTheRunnerDoesNotStop(t *testing.T) {
+	h := startRun(t)
+	h.process.stopErr = errors.New("still running")
+
+	require.ErrorContains(t, h.run.Stop(t.Context()), "stop the runner: still running")
+	h.process.close()
+}
+
+func TestStopGivesUpWithTheContext(t *testing.T) {
+	h := startRun(t)
+	h.process.closeOnStop = false
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	require.ErrorIs(t, h.run.Stop(ctx), context.Canceled)
+	h.process.close()
+}
+
+func TestModuleContributesTheExecutor(t *testing.T) {
+	var registry executor.Registry
+	app := fxtest.New(t,
+		executor.Module,
+		claudecode.Module,
+		fx.Provide(func() claudecode.Launcher { return &launcher{} }),
+		fx.Provide(func() agenttools.Registry { return newTools(t) }),
+		fx.Populate(&registry),
+	)
+	app.RequireStart().RequireStop()
+
+	got, err := registry.Get(claudecode.Kind)
+
+	require.NoError(t, err)
+	assert.Equal(t, claudecode.Kind, got.Kind())
+}
+
+func TestTheRunOutlivesTheContextOfStart(t *testing.T) {
+	l := &launcher{process: newProcess()}
+	ctx, cancel := context.WithCancel(t.Context())
+
+	run, err := claudecode.NewExecutor(l, newTools(t)).Start(ctx, executor.Spec{})
+	cancel()
+
+	require.NoError(t, err)
+	require.NoError(t, l.ctx.Err())
+	require.NoError(t, run.Stop(t.Context()))
+}
