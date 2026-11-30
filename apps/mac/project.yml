@@ -11,6 +11,8 @@ packages:
     path: ../../swift/DesignSystem
   Kit:
     path: ../../swift/Kit
+  ServiceSetup:
+    path: ServiceSetup
 settings:
   base:
     SWIFT_VERSION: '6.0'
@@ -24,14 +26,36 @@ targets:
   Hubloo:
     type: application
     platform: macOS
-    sources: [Sources]
+    sources:
+      - Sources
+      - path: LaunchAgents/com.hubloo.service.plist
+        buildPhase:
+          copyFiles:
+            destination: wrapper
+            subpath: Contents/Library/LaunchAgents
     dependencies:
       - package: DesignSystem
       - package: Kit
+      - package: ServiceSetup
+    postCompileScripts:
+      # The service and the runner of bin/, signed inside the app (Contents/Helpers).
+      - name: Embed the service
+        script: '"$SRCROOT/../../scripts/mac-embed-service.sh"'
+        inputFiles:
+          - $(SRCROOT)/../../scripts/mac-embed-service.sh
+          - $(SRCROOT)/../../bin/hubloo
+          - $(SRCROOT)/../../bin/hubloo-runner
+          - $(SRCROOT)/Runner.entitlements
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Helpers/hubloo
+          - $(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Helpers/hubloo-runner
+          - $(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Resources/service-build
     info:
       path: Sources/Info.plist
       properties:
         CFBundleDisplayName: Hubloo
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.developer-tools
         NSHumanReadableCopyright: © Hubloo
     settings:
