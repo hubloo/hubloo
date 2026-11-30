@@ -14,9 +14,15 @@ import (
 	"github.com/hubloo/hubloo/internal/agenttools"
 	"github.com/hubloo/hubloo/internal/api"
 	"github.com/hubloo/hubloo/internal/config"
+	"github.com/hubloo/hubloo/internal/database/sqlite"
+	eventsqlite "github.com/hubloo/hubloo/internal/event/sqlite"
+	itemsqlite "github.com/hubloo/hubloo/internal/item/sqlite"
+	keystorefile "github.com/hubloo/hubloo/internal/keystore/file"
 	"github.com/hubloo/hubloo/internal/machine"
+	sessionsqlite "github.com/hubloo/hubloo/internal/session/sqlite"
 	"github.com/hubloo/hubloo/internal/transport"
 	"github.com/hubloo/hubloo/internal/transport/unixsocket"
+	usersqlite "github.com/hubloo/hubloo/internal/user/sqlite"
 	"github.com/hubloo/hubloo/pkg/kit/logger"
 )
 
@@ -25,6 +31,12 @@ func Modules(cfg config.Config, log zerolog.Logger) fx.Option {
 	return fx.Options(
 		fx.Supply(cfg, log),
 		fx.WithLogger(func() fxevent.Logger { return fxevent.NopLogger }),
+		keystorefile.Module,
+		sqlite.Module,
+		usersqlite.Module,
+		sessionsqlite.Module,
+		itemsqlite.Module,
+		eventsqlite.Module,
 		machine.Module,
 		agenttools.Module,
 		api.Module,

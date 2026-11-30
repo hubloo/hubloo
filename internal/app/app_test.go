@@ -53,6 +53,20 @@ func TestRunServesTheHealthUntilCancelled(t *testing.T) {
 	require.Eventually(t, func() bool { return get(t, cfg.SocketPath()) == http.StatusOK }, 5*time.Second, 20*time.Millisecond)
 	cancel()
 	require.NoError(t, <-done)
+	for _, path := range []string{cfg.KeyPath(), cfg.DatabasePath()} {
+		info, err := os.Stat(path)
+		require.NoError(t, err)
+		assert.Equal(t, os.FileMode(0o600), info.Mode().Perm(), path)
+	}
+}
+
+func TestRunFailsWhenTheDatabaseCannotBeRead(t *testing.T) {
+	cfg := config.Config{DataDir: dataDir(t)}
+	require.NoError(t, os.WriteFile(cfg.DatabasePath(), []byte("not a database"), 0o600))
+
+	err := app.Run(t.Context(), cfg, zerolog.Nop())
+
+	require.ErrorContains(t, err, "open the database")
 }
 
 func TestRunFailsWhenTheSocketCannotOpen(t *testing.T) {
