@@ -24,6 +24,7 @@ func TestLoadUsesTheGivenDataDir(t *testing.T) {
 	assert.Equal(t, filepath.Join(dir, "key"), cfg.KeyPath())
 	assert.Equal(t, filepath.Join(dir, "hubloo.lock"), cfg.LockPath())
 	assert.Equal(t, filepath.Join(dir, "hubloo.db"), cfg.DatabasePath())
+	assert.Equal(t, filepath.Join(dir, "runner-stderr.log"), cfg.RunnerStderrPath())
 	assert.Equal(t, "info", cfg.LogLevel)
 }
 
@@ -48,7 +49,7 @@ func TestLoadUsesTheGivenClaudeProjectsDir(t *testing.T) {
 	assert.Equal(t, "/elsewhere", cfg.ClaudeProjectsDir)
 }
 
-func TestLoadLogsTheStderrOfTheRunnersOnlyWhenAsked(t *testing.T) {
+func TestLoadKeepsTheStderrOfTheRunnersOnlyWhenAsked(t *testing.T) {
 	t.Setenv("HUBLOO_DATA_DIR", "/data")
 	t.Setenv("HUBLOO_DEBUG_RUNNER", "")
 	quiet, err := config.Load()

@@ -60,6 +60,7 @@ The strings the app shows are French for now.
 - Mention Claude or any AI in commits, PR titles, PR descriptions or code comments.
 - Commit anything under `docs/superpowers/` or `.superpowers/`.
 - Read the environment outside `pkg/kit/config`.
-- Log, store in clear or return a prompt, a response, a key or a token.
+- Log, store in clear or return a prompt, a response, a key or a token. The one exception is the
+  developer file of `HUBLOO_DEBUG_RUNNER`, outside the logs (docs/conventions/config.md).
 - Edit generated code by hand.
 - Write a color, a font or a spacing outside `swift/DesignSystem`.

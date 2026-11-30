@@ -14,10 +14,13 @@
 | `HUBLOO_CLAUDE_PROJECTS_DIR` | `~/.claude/projects`, the history the claudecode executor imports       |
 | `LOG_LEVEL`                  | `info`                                                                  |
 | `LOG_PRETTY`                 | `false`                                                                 |
-| `HUBLOO_DEBUG_RUNNER`        | `false`; developers only: logs the stderr of the runners, prompts too   |
+| `HUBLOO_DEBUG_RUNNER`        | `false`; developers only: keeps the stderr of the runners in a file     |
 
 The Mac app reads no environment: `HUBLOO_GITHUB_CLIENT_ID` is a build setting of it, set at build
 time and kept in its Info.plist (docs/connectors.md).
 
-`HUBLOO_DEBUG_RUNNER` is a switch for debugging hubloo itself: the stderr of a runner can hold a
-prompt, so by default the service logs only how many lines and bytes it wrote.
+`HUBLOO_DEBUG_RUNNER` is a switch for debugging hubloo itself. The stderr of a runner can hold a
+prompt, so the service logs only how many lines and bytes it wrote, never its text, switch on or
+off. With the switch on, the text goes to `runner-stderr.log` in the data directory, a file readable
+by its owner alone (`0600`), kept apart from the logs and moved aside to `runner-stderr.log.1` once
+past 1 MiB. It is the one place a prompt may be stored in clear: never turn it on for a user.

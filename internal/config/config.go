@@ -28,8 +28,9 @@ type Config struct {
 	// ClaudeProjectsDir is the projects folder of the claudecode executor, one folder of
 	// conversations per working directory; the history is imported and watched from there.
 	ClaudeProjectsDir string `env:"HUBLOO_CLAUDE_PROJECTS_DIR"`
-	// DebugRunner logs the text the runners write on stderr, which may hold a prompt, instead of
-	// its size alone. A switch for the developers of hubloo, never for a user.
+	// DebugRunner keeps the text the runners write on stderr, which may hold a prompt, in
+	// RunnerStderrPath, a file readable by its owner alone; the logs only ever hold its size. A
+	// switch for the developers of hubloo, never for a user.
 	DebugRunner bool `env:"HUBLOO_DEBUG_RUNNER"`
 }
 
@@ -46,6 +47,12 @@ func (c Config) LockPath() string {
 // KeyPath is the file holding the key of the service, inside the data directory.
 func (c Config) KeyPath() string {
 	return filepath.Join(c.DataDir, "key")
+}
+
+// RunnerStderrPath is the developer file holding the stderr of the runners when DebugRunner is
+// on, inside the data directory.
+func (c Config) RunnerStderrPath() string {
+	return filepath.Join(c.DataDir, "runner-stderr.log")
 }
 
 // DatabasePath is the database of the service, inside the data directory.
