@@ -246,6 +246,27 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/hubloo.v1.ArchiveSessionResponse'
+  /v1/sessions/{session_id}/commands:
+    get:
+      tags:
+        - SessionService
+      description: |-
+        ListCommands returns the slash commands and the skills the agent of a session offers. It
+         starts the agent when it is not running.
+      operationId: SessionService_ListCommands
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.ListCommandsResponse'
   /v1/sessions/{session_id}/complete:
     post:
       tags:
@@ -273,6 +294,65 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/hubloo.v1.CompleteSessionResponse'
+  /v1/sessions/{session_id}/files:
+    get:
+      tags:
+        - SessionService
+      description: |-
+        SuggestFiles returns the files and folders of the folder a session works in that match a
+         query, for the @ menu.
+      operationId: SessionService_SuggestFiles
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: query
+          in: query
+          description: What the user typed after the @; empty for the first files of the folder.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: The most suggestions to return; 50 when 0, 500 at most.
+          schema:
+            type: integer
+            format: int32
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.SuggestFilesResponse'
+  /v1/sessions/{session_id}/fork:
+    post:
+      tags:
+        - SessionService
+      description: |-
+        ForkSession starts a new session with the conversation of a session before a message of the
+         user; the session forked is left as it is.
+      operationId: SessionService_ForkSession
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/hubloo.v1.ForkSessionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.ForkSessionResponse'
   /v1/sessions/{session_id}/interrupt:
     post:
       tags:
@@ -355,6 +435,27 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/hubloo.v1.SendMessageResponse'
+  /v1/sessions/{session_id}/models:
+    get:
+      tags:
+        - SessionService
+      description: |-
+        ListModels returns the models the agent of a session can switch to, for the model menu. It
+         starts the agent when it is not running.
+      operationId: SessionService_ListModels
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.ListModelsResponse'
   /v1/sessions/{session_id}/modules:
     get:
       tags:
@@ -467,6 +568,33 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/hubloo.v1.MarkReadResponse'
+  /v1/sessions/{session_id}/rewind:
+    post:
+      tags:
+        - SessionService
+      description: |-
+        RewindSession takes a session back to just before a message of the user: the conversation,
+         the files the agent edited, or both. The items of the messages it drops are withdrawn.
+      operationId: SessionService_RewindSession
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/hubloo.v1.RewindSessionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.RewindSessionResponse'
   /v1/sessions/{session_id}/stop:
     post:
       tags:
@@ -652,6 +780,31 @@ components:
       description: |-
         CollapsibleList shows its first children and folds the others behind a line in the secondary
          color with a chevron.
+    hubloo.v1.Command:
+      type: object
+      properties:
+        name:
+          type: string
+          description: The name, without the slash.
+        description:
+          type: string
+          description: What it does.
+        argument_hint:
+          type: string
+          description: What it takes after its name, such as <file>; empty when it takes nothing.
+        aliases:
+          type: array
+          items:
+            type: string
+          description: The other names it answers to.
+        kind:
+          type: integer
+          description: Whether it is a command or a skill.
+          format: enum
+        builtin:
+          type: boolean
+          description: Whether the agent itself provides it, rather than the user, a project, a plugin or a server.
+      description: Command is what the user can type after a slash in the composer.
     hubloo.v1.CompleteSessionRequest:
       type: object
       properties:
@@ -710,6 +863,36 @@ components:
           type: string
           description: The text of the link; the URL when empty.
       description: ExternalLink opens a URL outside the app, marked ↗.
+    hubloo.v1.FileSuggestion:
+      type: object
+      properties:
+        path:
+          type: string
+          description: The path, relative to the folder of the session, with slashes.
+        directory:
+          type: boolean
+          description: Whether it is a folder.
+      description: FileSuggestion is a file or a folder of the folder of a session, for the @ menu.
+    hubloo.v1.ForkSessionRequest:
+      type: object
+      properties:
+        session_id:
+          type: string
+        client_message_id:
+          type: string
+          description: The message of the user the new session stops just before.
+        command_id:
+          type: string
+          description: |-
+            The identifier the app gave the command: giving it again answers the session forked the first
+             time.
+    hubloo.v1.ForkSessionResponse:
+      type: object
+      properties:
+        session:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.Session'
+          description: The new session.
     hubloo.v1.GetImportProgressResponse:
       type: object
       properties:
@@ -864,6 +1047,13 @@ components:
              spans give the passage, and those marked as a match are the words of the query to highlight.
              A cut is shown by an ellipsis (…) in the text of the first or last span.
       description: ItemHit is an item whose text matches.
+    hubloo.v1.ListCommandsResponse:
+      type: object
+      properties:
+        commands:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.Command'
     hubloo.v1.ListItemsResponse:
       type: object
       properties:
@@ -875,6 +1065,14 @@ components:
         has_more:
           type: boolean
           description: Whether older items remain.
+    hubloo.v1.ListModelsResponse:
+      type: object
+      properties:
+        models:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.Model'
+          description: The models, in the order of the menu.
     hubloo.v1.ListModulesResponse:
       type: object
       properties:
@@ -941,6 +1139,44 @@ components:
     hubloo.v1.MarkReadResponse:
       type: object
       properties: {}
+    hubloo.v1.Model:
+      type: object
+      properties:
+        id:
+          type: string
+          description: |-
+            The value to give the session as its model: an alias such as opus, or a full identifier
+             such as claude-opus-5-5.
+        resolved_id:
+          type: string
+          description: The full identifier the id stands for, when it is an alias the agent resolved.
+        display_name:
+          type: string
+          description: The name to show.
+        description:
+          type: string
+          description: What the model is good at.
+        provider:
+          type: string
+          description: 'Who serves the model: anthropic, bedrock, vertex or foundry; empty when unknown.'
+        family:
+          type: string
+          description: 'The family of the model: fable, opus, sonnet or haiku; empty when unknown.'
+        version:
+          type: string
+          description: The version within its family, such as 5.5; empty when unknown.
+        order:
+          type: integer
+          description: |-
+            The place of the model in the menu, from 0: by provider, then by family from the most to the
+             least capable, then by version from the newest.
+          format: int32
+        effort_levels:
+          type: array
+          items:
+            type: string
+          description: 'The efforts the model takes: low, medium, high, xhigh or max; none when it takes no effort.'
+      description: Model is a model the agent of a session can run, for the model menu.
     hubloo.v1.ModuleState:
       type: object
       properties:
@@ -1104,6 +1340,46 @@ components:
           type: string
           description: What choosing it means.
       description: QuestionOption is one of the options of a Question.
+    hubloo.v1.RewindSessionRequest:
+      type: object
+      properties:
+        session_id:
+          type: string
+        client_message_id:
+          type: string
+          description: The message of the user to go back to just before.
+        mode:
+          type: integer
+          description: What to take back; the conversation and the files when unspecified.
+          format: enum
+        command_id:
+          type: string
+          description: 'The identifier the app gave the command: giving it again for the session changes nothing.'
+    hubloo.v1.RewindSessionResponse:
+      type: object
+      properties:
+        files_changed:
+          type: array
+          items:
+            type: string
+          description: The files that got back their content, or were deleted.
+        insertions:
+          type: integer
+          description: The lines put back.
+          format: int32
+        deletions:
+          type: integer
+          description: The lines taken out.
+          format: int32
+        skipped_links:
+          type: integer
+          description: The files left as they are because a link, or a folder that moved, stands at their path.
+          format: int32
+        refused:
+          type: boolean
+          description: |-
+            Whether the agent refused the rewind once it had brought files back, which the counts say:
+             the conversation goes on as it was.
     hubloo.v1.Row:
       type: object
       properties:
@@ -1418,6 +1694,14 @@ components:
       type: object
       properties: {}
       description: 'StreamResponse is never sent: the stream answers with ServerFrames.'
+    hubloo.v1.SuggestFilesResponse:
+      type: object
+      properties:
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.FileSuggestion'
+          description: The suggestions, the best first.
     hubloo.v1.Tile:
       type: object
       properties:
