@@ -32,6 +32,11 @@ public final class ComposerModel {
     public private(set) var selectedSuggestionID: Suggestion.ID?
     /// Whether the composer is back, over a plan, to say what to change in it.
     public private(set) var isRevisingPlan = false
+    /// What the user chose and wrote in the question dock, for the request it answers. It is kept
+    /// until another request comes, so an answer that does not go through loses nothing.
+    private var draft = QuestionDraft()
+    /// The request whose last answer did not go through, for the dock to show it.
+    public private(set) var failedRequestID: String?
     /// What a double press of Escape does: the chat starts its rewind.
     @ObservationIgnored public var onRewind: (@MainActor () -> Void)?
 
@@ -139,7 +144,9 @@ public final class ComposerModel {
         text = ""
         if isRevisingPlan, let request = session?.pendingPermissions.first {
             isRevisingPlan = false
-            await answer(requestID: request.requestID, allow: false, message: message)
+            await update {
+                try await $0.sendPlanBack(self.sessionID, requestID: request.requestID, feedback: message)
+            }
         } else if isBusy {
             outbox.enqueue(message, in: sessionID)
             outbox.watch(sessionID, in: store, through: commands)
@@ -246,28 +253,84 @@ public final class ComposerModel {
 
     // MARK: - Answers
 
-    /// Answers the prompt of the dock.
+    /// The options chosen in the question dock of prompt.
+    public func choices(for prompt: PermissionPrompt) -> [Int: Set<Int>] {
+        draft.requestID == prompt.requestID ? draft.choices : [:]
+    }
+
+    /// The texts written in the question dock of prompt.
+    public func texts(for prompt: PermissionPrompt) -> [Int: String] {
+        draft.requestID == prompt.requestID ? draft.texts : [:]
+    }
+
+    /// Keeps the options chosen in the question dock of prompt.
+    public func setChoices(_ choices: [Int: Set<Int>], for prompt: PermissionPrompt) {
+        draft = QuestionDraft(requestID: prompt.requestID, choices: choices, texts: texts(for: prompt))
+    }
+
+    /// Keeps the texts written in the question dock of prompt.
+    public func setTexts(_ texts: [Int: String], for prompt: PermissionPrompt) {
+        draft = QuestionDraft(requestID: prompt.requestID, choices: choices(for: prompt), texts: texts)
+    }
+
+    /// Whether every question of prompt has an answer, so the dock may send them.
+    public func canAnswer(_ prompt: PermissionPrompt) -> Bool {
+        guard case .questions(let questions) = prompt.kind else { return true }
+        return QuestionAnswers.isComplete(questions, choices: choices(for: prompt), texts: texts(for: prompt))
+    }
+
+    /// Answers the prompt of the dock: the questions with what the user chose and wrote.
     public func answer(_ prompt: PermissionPrompt, with answer: PromptAnswer) async {
         switch answer {
-        case .allow: await self.answer(requestID: prompt.requestID, allow: true)
+        case .allow:
+            if case .questions(let questions) = prompt.kind {
+                guard canAnswer(prompt) else { return }
+                let answers = QuestionAnswers.answers(
+                    to: questions, choices: choices(for: prompt), texts: texts(for: prompt))
+                await send(for: prompt.requestID) {
+                    try await $0.answerQuestions(self.sessionID, requestID: prompt.requestID, answers: answers)
+                }
+            } else {
+                await self.answer(requestID: prompt.requestID, allow: true)
+            }
         case .always: await self.answer(requestID: prompt.requestID, allow: true, always: true)
         case .refuse: await self.answer(requestID: prompt.requestID, allow: false)
         case .revise: isRevisingPlan = true
         }
     }
 
-    private func answer(requestID: String, allow: Bool, always: Bool = false, message: String = "") async {
-        await update {
+    /// Whether the last answer to prompt did not go through.
+    public func isFailed(_ prompt: PermissionPrompt) -> Bool {
+        failedRequestID == prompt.requestID
+    }
+
+    private func answer(requestID: String, allow: Bool, always: Bool = false) async {
+        await send(for: requestID) {
             try await $0.answerPermission(
-                self.sessionID, requestID: requestID, allow: allow, always: always, message: message)
+                self.sessionID, requestID: requestID, allow: allow, always: always, message: "")
         }
     }
 
-    private func update(_ command: @MainActor (any SessionCommands) async throws -> Void) async {
+    /// Sends an answer to the request requestID, and keeps whether it went through.
+    private func send(for requestID: String, _ command: @MainActor (any SessionCommands) async throws -> Void) async {
+        failedRequestID = await update(command) ? nil : requestID
+    }
+
+    @discardableResult
+    private func update(_ command: @MainActor (any SessionCommands) async throws -> Void) async -> Bool {
         do {
             try await command(commands)
+            return true
         } catch {
             logger.error("send a command: \(error.localizedDescription, privacy: .public)")
+            return false
         }
     }
+}
+
+/// QuestionDraft is what the user chose and wrote in the question dock of one request.
+private struct QuestionDraft {
+    var requestID = ""
+    var choices: [Int: Set<Int>] = [:]
+    var texts: [Int: String] = [:]
 }

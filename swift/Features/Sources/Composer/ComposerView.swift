@@ -77,6 +77,12 @@ public struct ComposerView: View {
             }
             if let dock {
                 PermissionDock(dock.question, subject: dock.subject, isCode: false, actions: dock.actions)
+            } else if let prompt = model.prompt, case .questions(let questions) = prompt.kind {
+                QuestionDock(
+                    questions,
+                    choices: Binding(get: { model.choices(for: prompt) }, set: { model.setChoices($0, for: prompt) }),
+                    texts: Binding(get: { model.texts(for: prompt) }, set: { model.setTexts($0, for: prompt) }),
+                    isFailed: model.isFailed(prompt), actions: actions(for: prompt))
             } else if let prompt = model.prompt {
                 PermissionDock(
                     prompt.question, subject: prompt.subject, isCode: prompt.isCode, actions: actions(for: prompt))
@@ -162,9 +168,11 @@ public struct ComposerView: View {
                 DockAction(id: "revise", title: "Modifier", action: answer(.revise)),
                 DockAction(id: "refuse", title: "Refuser", key: .escape, action: answer(.refuse)),
             ]
-        case .question:
+        case .questions:
             return [
-                DockAction(id: "allow", title: "Autoriser", isPrimary: true, key: .return, action: answer(.allow)),
+                DockAction(
+                    id: "answer", title: "Répondre", isPrimary: model.canAnswer(prompt), key: .return,
+                    action: answer(.allow)),
                 DockAction(id: "refuse", title: "Refuser", key: .escape, action: answer(.refuse)),
             ]
         }

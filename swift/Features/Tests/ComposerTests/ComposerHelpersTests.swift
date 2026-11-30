@@ -28,13 +28,45 @@ import Testing
         #expect(prompt.subject == "Rate limit sur /login · 4 étapes")
     }
 
-    @Test func aQuestionIsAllowedOrRefusedWithoutItsOptions() {
+    @Test func questionsAreReadFromWhatTheServiceCarries() {
+        var request = Hubloo_V1_PermissionRequest()
+        request.kind = .question
+        request.questions = [
+            .with {
+                $0.header = "Base"
+                $0.question = "Quelle base ?"
+                $0.multiSelect = true
+                $0.options = [
+                    .with {
+                        $0.label = "SQLite"
+                        $0.description_p = "Un fichier"
+                    }
+                ]
+            }
+        ]
+        let expected = DockQuestion(
+            id: 0, header: "Base", question: "Quelle base ?",
+            options: [DockQuestion.Option(label: "SQLite", description: "Un fichier")], isMultiSelect: true)
+        #expect(PermissionPrompt(request).kind == .questions([expected]))
+    }
+
+    @Test func questionsAreReadFromTheInputOfAServiceThatDoesNotCarryThem() {
         let input =
-            #"{"questions":[{"header":"Base","question":"Quelle base ?","options":[{"label":"SQLite"},{"label":"Postgres"}]}]}"#
-        let prompt = prompt("AskUserQuestion", input)
-        #expect(prompt.kind == .question)
-        #expect(prompt.question == "Base")
-        #expect(prompt.subject == "Quelle base ?")
+            #"{"questions":[{"header":"Base","question":"Quelle base ?","multiSelect":true,"options":[{"label":"SQLite"},{"label":"Postgres"}]}]}"#
+        guard case .questions(let questions) = prompt("AskUserQuestion", input).kind else {
+            Issue.record("no questions")
+            return
+        }
+        #expect(questions.map(\.question) == ["Quelle base ?"])
+        #expect(questions.first?.options.map(\.label) == ["SQLite", "Postgres"])
+        #expect(questions.first?.isMultiSelect == true)
+    }
+
+    @Test func aPlanIsReadFromWhatTheServiceCarries() {
+        var request = Hubloo_V1_PermissionRequest()
+        request.kind = .plan
+        request.plan = "Cache\n1. a\n2. b"
+        #expect(PermissionPrompt(request).subject == "Cache · 2 étapes")
     }
 
     @Test func anMCPToolIsNamedWithItsServer() {

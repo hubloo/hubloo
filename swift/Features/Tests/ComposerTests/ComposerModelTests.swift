@@ -1,4 +1,5 @@
 import Composer
+import DesignSystem
 import Kit
 import Testing
 
@@ -112,7 +113,8 @@ import Testing
         let prompt = try? #require(model.prompt)
         #expect(prompt?.subject == "rm -rf build")
         if let prompt { await model.answer(prompt, with: .always) }
-        #expect(commands.commands == [.answer(requestID: "req_1", allow: true, always: true, message: "")])
+        #expect(
+            commands.commands == [.answer(requestID: "req_1", allow: true, always: true)])
     }
 
     @Test func modifyingAPlanSendsWhatToChangeAsTheRefusal() async {
@@ -128,8 +130,93 @@ import Testing
         await model.submit()
         #expect(
             commands.commands == [
-                .answer(requestID: "req_1", allow: false, always: false, message: "sans la migration")
+                .planBack(requestID: "req_1", feedback: "sans la migration")
             ])
+    }
+
+    @Test func theQuestionsAreAnsweredWithWhatWasChosenAndWritten() async {
+        var request = Hubloo_V1_PermissionRequest()
+        request.requestID = "req_q"
+        request.kind = .question
+        request.questions = [
+            .with {
+                $0.question = "Quelle base ?"
+                $0.options = [.with { $0.label = "SQLite" }, .with { $0.label = "Postgres" }]
+            },
+            .with {
+                $0.question = "Quels tests ?"
+                $0.multiSelect = true
+                $0.options = [.with { $0.label = "Unitaires" }, .with { $0.label = "E2E" }]
+            },
+        ]
+        var session = Sessions.session()
+        session.pendingPermissions = [request]
+        let (model, commands) = model(session)
+        guard let prompt = model.prompt else {
+            Issue.record("no prompt")
+            return
+        }
+        model.setChoices([0: [1]], for: prompt)
+        #expect(!model.canAnswer(prompt))
+        await model.answer(prompt, with: .allow)
+        #expect(commands.commands.isEmpty)
+        model.setChoices([0: [1], 1: [1, 0]], for: prompt)
+        model.setTexts([1: " et du fuzzing "], for: prompt)
+        await model.answer(prompt, with: .allow)
+        let answers: [Hubloo_V1_QuestionAnswer] = [
+            .with {
+                $0.question = "Quelle base ?"
+                $0.labels = ["Postgres"]
+            },
+            .with {
+                $0.question = "Quels tests ?"
+                $0.labels = ["Unitaires", "E2E"]
+                $0.text = "et du fuzzing"
+            },
+        ]
+        #expect(
+            commands.commands == [
+                .answerQuestions(requestID: "req_q", answers: answers)
+            ])
+        #expect(!model.isFailed(prompt))
+    }
+
+    @Test func answersThatDoNotGoThroughKeepWhatWasChosenAndShowTheFailure() async {
+        var request = Hubloo_V1_PermissionRequest()
+        request.requestID = "req_q"
+        request.kind = .question
+        request.questions = [
+            .with {
+                $0.question = "Quelle base ?"
+                $0.options = [.with { $0.label = "SQLite" }]
+            }
+        ]
+        var session = Sessions.session()
+        session.pendingPermissions = [request]
+        let (model, commands) = model(session)
+        guard let prompt = model.prompt else {
+            Issue.record("no prompt")
+            return
+        }
+        commands.failsAnswering = true
+        model.setChoices([0: [0]], for: prompt)
+        model.setTexts([0: "ou en mémoire"], for: prompt)
+        await model.answer(prompt, with: .allow)
+        #expect(model.isFailed(prompt))
+        #expect(model.choices(for: prompt) == [0: [0]])
+        #expect(model.texts(for: prompt) == [0: "ou en mémoire"])
+        commands.failsAnswering = false
+        await model.answer(prompt, with: .allow)
+        #expect(!model.isFailed(prompt))
+        #expect(commands.commands.count == 1)
+    }
+
+    @Test func twoOptionsOfTheSameLabelStayApart() {
+        let question = DockQuestion(
+            id: 0, header: "", question: "Lequel ?", options: [.init(label: "Oui"), .init(label: "Oui")],
+            isMultiSelect: true)
+        let answers = QuestionAnswers.answers(to: [question], choices: [0: [1]], texts: [:])
+        #expect(answers.first?.labels == ["Oui"])
     }
 
     @Test func atOpensTheFilesOfTheSessionAndCompletesTheWholePath() {
