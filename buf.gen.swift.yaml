@@ -1,6 +1,7 @@
-# The Swift code generated from proto/ for the Kit package (`make generate-swift`). The plugin runs
-# on the Buf Schema Registry, pinned to the version of SwiftProtobuf the package depends on: no local
-# protoc-gen-swift to build, on any platform.
+# The Swift code generated from proto/ for the Kit package (`make generate-swift`), by the
+# protoc-gen-swift of the version of SwiftProtobuf the package pins (SWIFT_PROTOBUF_VERSION in the
+# Makefile), built from its sources by `scripts/ci-swift-tools.sh protoc-gen-swift`. A local plugin
+# keeps generation off the rate limits of the Buf Schema Registry.
 version: v2
 managed:
   enabled: true
@@ -8,6 +9,6 @@ managed:
     - module: buf.build/googleapis/googleapis
 clean: true
 plugins:
-  - remote: buf.build/apple/swift:v1.41.0
+  - local: protoc-gen-swift
     out: swift/Kit/Sources/Kit/gen
     opt: [Visibility=Public, FileNaming=PathToUnderscores]

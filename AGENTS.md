@@ -45,6 +45,9 @@ scripts/            repository scripts
 `make help` lists them. The ones you need most: `make build`, `make lint`, `make test`,
 `make generate`, `make drift`, `make mac`.
 
+`make generate-swift` runs the `protoc-gen-swift` of the version of SwiftProtobuf the Kit package
+pins, which `scripts/ci-swift-tools.sh protoc-gen-swift` builds into `~/.local/opt`, as CI does.
+
 ## Language
 
 Everything in the repository is written in English: code, comments, docs, error messages and logs.

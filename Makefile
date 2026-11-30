@@ -13,6 +13,11 @@ MAC_DERIVED := .build/mac
 # The tools CI installs prebuilt replace the `go tool` builds of go.mod there.
 BUF ?= go tool buf
 GOLANGCI_LINT ?= go tool golangci-lint
+# The version of SwiftProtobuf the Kit package pins, which the protoc-gen-swift that generates its
+# code must match.
+SWIFT_PROTOBUF_VERSION := 1.41.0
+# Where scripts/ci-swift-tools.sh installs that protoc-gen-swift; it goes first on the PATH.
+PROTOC_GEN_SWIFT_DIR := $(HOME)/.local/opt/protoc-gen-swift
 
 .PHONY: help
 help: ## List targets
@@ -33,8 +38,10 @@ generate-proto: ## Lint proto/, then generate its Go, TypeScript and OpenAPI, an
 	go tool mockery
 
 .PHONY: generate-swift
-generate-swift: ## Generate the Swift code of proto/ (a remote plugin of the Buf Schema Registry)
-	$(BUF) generate --template buf.gen.swift.yaml --path proto/hubloo/v1
+generate-swift: ## Generate the Swift code of proto/ (protoc-gen-swift: scripts/ci-swift-tools.sh)
+	@version="$$(PATH="$(PROTOC_GEN_SWIFT_DIR):$$PATH" protoc-gen-swift --version 2>/dev/null)"; [ "$$version" = "protoc-gen-swift $(SWIFT_PROTOBUF_VERSION)" ] || { \
+		echo "protoc-gen-swift $(SWIFT_PROTOBUF_VERSION) is needed, found: $${version:-none} (scripts/ci-swift-tools.sh protoc-gen-swift)" >&2; exit 1; }
+	PATH="$(PROTOC_GEN_SWIFT_DIR):$$PATH" $(BUF) generate --template buf.gen.swift.yaml --path proto/hubloo/v1
 
 .PHONY: build
 build: runner hubloo ## Build the runner and the service into bin/
@@ -101,12 +108,20 @@ mac-project: ## Generate the Xcode project of the Mac app (XcodeGen)
 mac: mac-project ## Build the Mac app
 	xcodebuild -project apps/mac/Hubloo.xcodeproj -scheme Hubloo -configuration Debug -derivedDataPath $(MAC_DERIVED) build
 
-GENERATED := '**/mocks/**' internal/gen apps/runner/src/gen docs/api swift/Kit/Sources/Kit/gen
+GENERATED_PROTO := '**/mocks/**' internal/gen apps/runner/src/gen docs/api
+GENERATED_SWIFT := swift/Kit/Sources/Kit/gen
 
 .PHONY: drift
-drift: generate ## Fail when the generated code differs from what is committed
-	@$(call check-drift)
+drift: drift-proto drift-swift ## Fail when the generated code differs from what is committed
+
+.PHONY: drift-proto
+drift-proto: generate-proto ## Fail when the generated Go, TypeScript, OpenAPI or mocks drift
+	@$(call check-drift,$(GENERATED_PROTO))
+
+.PHONY: drift-swift
+drift-swift: generate-swift ## Fail when the generated Swift code drifts
+	@$(call check-drift,$(GENERATED_SWIFT))
 
 define check-drift
-	if [ -n "$$(git status --porcelain -- $(GENERATED))" ]; then git status --short -- $(GENERATED); echo "generated files drifted: run make generate and commit" >&2; exit 1; fi
+	if [ -n "$$(git status --porcelain -- $(1))" ]; then git status --short -- $(1); echo "generated files drifted: run make generate and commit" >&2; exit 1; fi
 endef

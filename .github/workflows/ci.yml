@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Runs every job on a branch, and warms the caches only main and this save.
+  workflow_dispatch:
 
 concurrency:
   # Each commit of main keeps its own run; a pull request keeps only its latest.
@@ -28,6 +30,7 @@ jobs:
       go: ${{ steps.changes.outputs.go }}
       runner: ${{ steps.changes.outputs.runner }}
       swift: ${{ steps.changes.outputs.swift }}
+      swift-generated: ${{ steps.changes.outputs.swift-generated }}
     steps:
       # A pull request checks out its merge commit: its first parent is the base it merges into.
       - uses: actions/checkout@v5
@@ -40,6 +43,7 @@ jobs:
           go=true
           runner=true
           swift=true
+          swift_generated=true
           if [[ "$EVENT" == pull_request ]]; then
             files="$(git diff --name-only HEAD^1 HEAD)"
             shared='^(Makefile|\.github/workflows/ci\.yml|scripts/ci-(swift-tools|mtimes)\.sh)$'
@@ -52,10 +56,14 @@ jobs:
             if ! grep -qE '^(apps/mac/|swift/|proto/|buf\.|\.swift-format$|\.swiftlint\.yml$)' <<<"$files" && ! grep -qE "$shared" <<<"$files"; then
               swift=false
             fi
+            if ! grep -qE '^(proto/|buf\.gen\.swift\.yaml$|scripts/ci-swift-tools\.sh$)' <<<"$files" && ! grep -qE "$shared" <<<"$files"; then
+              swift_generated=false
+            fi
           fi
           echo "go=$go" >> "$GITHUB_OUTPUT"
           echo "runner=$runner" >> "$GITHUB_OUTPUT"
           echo "swift=$swift" >> "$GITHUB_OUTPUT"
+          echo "swift-generated=$swift_generated" >> "$GITHUB_OUTPUT"
 
   go-test:
     name: go (test)
@@ -94,12 +102,12 @@ jobs:
           restore-keys: golangci-lint-${{ runner.os }}-
       - run: make lint-go GOLANGCI_LINT=golangci-lint
 
-  # The code generated from proto/ for Go, TypeScript, Swift and the OpenAPI document, and the
-  # mocks: regenerated, then compared with what is committed.
+  # The code generated from proto/ for Go, TypeScript and the OpenAPI document, and the mocks:
+  # regenerated, then compared with what is committed.
   generated:
     name: generated
     needs: changes
-    if: ${{ needs.changes.outputs.go == 'true' || needs.changes.outputs.runner == 'true' || needs.changes.outputs.swift == 'true' }}
+    if: ${{ needs.changes.outputs.go == 'true' || needs.changes.outputs.runner == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -120,7 +128,50 @@ jobs:
           path: ~/.cache/buf
           key: buf-${{ runner.os }}-${{ hashFiles('buf.lock') }}
       - run: pnpm install --frozen-lockfile
-      - run: make drift BUF=buf
+      - run: make drift-proto BUF=buf
+
+  # The Swift code generated from proto/, by a protoc-gen-swift built from the sources of the
+  # SwiftProtobuf the Makefile pins, on macOS where Swift builds. A pull request only restores the
+  # plugin; main and a manual run save it when they had to build it.
+  swift-generated:
+    name: generated (swift)
+    needs: changes
+    if: ${{ needs.changes.outputs.swift-generated == 'true' }}
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      # The plugin, the runtime the package pins and the runtime it resolved are one version.
+      - id: swift-protobuf
+        run: |
+          version="$(sed -n 's/^SWIFT_PROTOBUF_VERSION := //p' Makefile)"
+          pinned="$(sed -n 's|.*swift-protobuf\.git", exact: "\([^"]*\)").*|\1|p' swift/Kit/Package.swift)"
+          resolved="$(jq -r '.pins[] | select(.identity == "swift-protobuf") | .state.version' swift/Kit/Package.resolved)"
+          if [[ -z "$version" || "$version" != "$pinned" || "$version" != "$resolved" ]]; then
+            echo "::error::SwiftProtobuf disagrees: Makefile ${version:-?}, Package.swift ${pinned:-?}, Package.resolved ${resolved:-?}"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - id: plugin
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.local/opt/protoc-gen-swift
+          key: protoc-gen-swift-${{ runner.os }}-${{ runner.arch }}-${{ steps.swift-protobuf.outputs.version }}
+      - if: ${{ steps.plugin.outputs.cache-hit != 'true' }}
+        run: scripts/ci-swift-tools.sh protoc-gen-swift
+      - if: ${{ steps.plugin.outputs.cache-hit != 'true' && github.event_name != 'pull_request' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.local/opt/protoc-gen-swift
+          key: ${{ steps.plugin.outputs.cache-primary-key }}
+      - uses: bufbuild/buf-action@v1
+        with:
+          setup_only: true
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/buf
+          key: buf-${{ runner.os }}-${{ hashFiles('buf.lock') }}
+      - run: make drift-swift BUF=buf
 
   runner:
     name: runner
