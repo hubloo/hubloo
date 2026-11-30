@@ -280,17 +280,6 @@ jobs:
       - run: make test-runner
       - run: make runner && bin/hubloo-runner --version
 
-  swift-lint:
-    name: swift (lint)
-    needs: changes
-    if: ${{ needs.changes.outputs.swift == 'true' }}
-    runs-on: macos-26
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v5
-      - run: scripts/ci-swift-tools.sh swiftlint
-      - run: make lint-swift
-
   # One job per Swift package, side by side: each restores and saves the build of its own package.
   swift-test:
     name: swift (test, ${{ matrix.package }})
@@ -323,8 +312,10 @@ jobs:
           path: ${{ matrix.package }}/.build
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
+  # The lint of every Swift source rides along: one macOS job fewer to wait for, since GitHub runs
+  # only a few macOS jobs at once.
   mac:
-    name: mac (build)
+    name: mac (build, lint)
     needs: changes
     if: ${{ needs.changes.outputs.swift == 'true' }}
     runs-on: macos-26
@@ -334,7 +325,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: scripts/ci-mtimes.sh
-      - run: scripts/ci-swift-tools.sh xcodegen
+      - run: scripts/ci-swift-tools.sh xcodegen swiftlint
+      - run: make lint-swift
       # The derived data of the last build of main: the packages are not compiled again. A pull
       # request only restores it, main saves its own (cache-prune drops the older ones).
       - id: cache
