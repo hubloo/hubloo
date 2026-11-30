@@ -98,18 +98,37 @@ func Open(ctx context.Context, path string, key []byte) (*sql.DB, error) {
 	return db, nil
 }
 
-// prepare creates the directory of the database and the database itself for their owner only. The
-// files SQLite creates beside the database (its journal, its WAL) take the mode of the database.
+// prepare creates the directory of the database and the database itself for their owner only, and
+// takes back those an earlier start left wider. The journal and the WAL take the mode of the
+// database; the shared memory of the WAL does not, which restrict handles.
 func prepare(path string) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("create the directory of the database: %w", err)
+	}
+	if err := os.Chmod(dir, 0o700); err != nil { //nolint:gosec // a directory needs its x bit to be opened
+		return fmt.Errorf("restrict the directory of the database: %w", err)
 	}
 	f, err := os.OpenFile(filepath.Clean(path), os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {
 		return fmt.Errorf("create the database: %w", err)
 	}
+	if err := f.Chmod(0o600); err != nil {
+		_ = f.Close()
+		return fmt.Errorf("restrict the database: %w", err)
+	}
 	if err := f.Close(); err != nil {
 		return fmt.Errorf("create the database: %w", err)
+	}
+	return restrict(path)
+}
+
+// restrict gives the shared memory of the WAL to the owner of the database alone. SQLite creates it
+// with the default mode of the process rather than the mode of the database, and deletes it when
+// the last connection closes, so every new connection restricts it once it has opened it.
+func restrict(path string) error {
+	if err := os.Chmod(path+"-shm", 0o600); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("restrict the shared memory of the database: %w", err)
 	}
 	return nil
 }
@@ -145,6 +164,14 @@ func connect(path string, key []byte) (*sql.DB, error) {
 				"PRAGMA busy_timeout = %d; PRAGMA temp_store = MEMORY",
 			busyTimeout.Milliseconds())); err != nil {
 			return fmt.Errorf("set up the connection: %w", err)
+		}
+		// A read opens the WAL, and with it the shared memory, even on a database that has just
+		// switched to WAL.
+		if err := c.Exec("SELECT count(*) FROM sqlite_schema"); err != nil {
+			return fmt.Errorf("open the WAL: %w", err)
+		}
+		if err := restrict(path); err != nil {
+			return err
 		}
 		return fts5.Register(c) //nolint:wrapcheck // registers a module, only fails out of memory
 	})
