@@ -211,7 +211,8 @@ type Start struct {
 	Model string `protobuf:"bytes,3,opt,name=model,proto3" json:"model,omitempty"`
 	// The effort: low, medium, high, xhigh or max; empty for the default.
 	Effort string `protobuf:"bytes,4,opt,name=effort,proto3" json:"effort,omitempty"`
-	// The permission mode: default, acceptEdits, plan, auto or bypassPermissions.
+	// The permission mode: default, acceptEdits, plan, auto or bypassPermissions; empty for default.
+	// The runner refuses to start with any other.
 	PermissionMode string `protobuf:"bytes,5,opt,name=permission_mode,json=permissionMode,proto3" json:"permission_mode,omitempty"`
 	// The variables added to the environment of the agent, over those of the runner.
 	Env map[string]string `protobuf:"bytes,6,rep,name=env,proto3" json:"env,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
@@ -748,6 +749,8 @@ type Event struct {
 	//	*Event_PermissionRequest
 	//	*Event_Exited
 	//	*Event_ToolInvocation
+	//	*Event_PermissionCancelled
+	//	*Event_PermissionModeChanged
 	Event         isEvent_Event `protobuf_oneof:"event"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -835,6 +838,24 @@ func (x *Event) GetToolInvocation() *ToolInvocation {
 	return nil
 }
 
+func (x *Event) GetPermissionCancelled() *PermissionCancelled {
+	if x != nil {
+		if x, ok := x.Event.(*Event_PermissionCancelled); ok {
+			return x.PermissionCancelled
+		}
+	}
+	return nil
+}
+
+func (x *Event) GetPermissionModeChanged() *PermissionModeChanged {
+	if x != nil {
+		if x, ok := x.Event.(*Event_PermissionModeChanged); ok {
+			return x.PermissionModeChanged
+		}
+	}
+	return nil
+}
+
 type isEvent_Event interface {
 	isEvent_Event()
 }
@@ -859,6 +880,14 @@ type Event_ToolInvocation struct {
 	ToolInvocation *ToolInvocation `protobuf:"bytes,5,opt,name=tool_invocation,json=toolInvocation,proto3,oneof"`
 }
 
+type Event_PermissionCancelled struct {
+	PermissionCancelled *PermissionCancelled `protobuf:"bytes,6,opt,name=permission_cancelled,json=permissionCancelled,proto3,oneof"`
+}
+
+type Event_PermissionModeChanged struct {
+	PermissionModeChanged *PermissionModeChanged `protobuf:"bytes,7,opt,name=permission_mode_changed,json=permissionModeChanged,proto3,oneof"`
+}
+
 func (*Event_Ready) isEvent_Event() {}
 
 func (*Event_AgentMessage) isEvent_Event() {}
@@ -868,6 +897,10 @@ func (*Event_PermissionRequest) isEvent_Event() {}
 func (*Event_Exited) isEvent_Event() {}
 
 func (*Event_ToolInvocation) isEvent_Event() {}
+
+func (*Event_PermissionCancelled) isEvent_Event() {}
+
+func (*Event_PermissionModeChanged) isEvent_Event() {}
 
 // Ready says the runner runs, and which versions it holds.
 type Ready struct {
@@ -1052,6 +1085,98 @@ func (x *PermissionRequest) GetBlockedPath() string {
 	return ""
 }
 
+// PermissionCancelled says the agent no longer waits for the decision of a PermissionRequest.
+type PermissionCancelled struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The request it cancels.
+	RequestId     string `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PermissionCancelled) Reset() {
+	*x = PermissionCancelled{}
+	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PermissionCancelled) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PermissionCancelled) ProtoMessage() {}
+
+func (x *PermissionCancelled) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PermissionCancelled.ProtoReflect.Descriptor instead.
+func (*PermissionCancelled) Descriptor() ([]byte, []int) {
+	return file_hubloo_runner_v1_runner_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *PermissionCancelled) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
+	}
+	return ""
+}
+
+// PermissionModeChanged answers a SetPermissionMode with the mode now in effect, which is not
+// always the one asked for.
+type PermissionModeChanged struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Mode          string                 `protobuf:"bytes,1,opt,name=mode,proto3" json:"mode,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PermissionModeChanged) Reset() {
+	*x = PermissionModeChanged{}
+	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PermissionModeChanged) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PermissionModeChanged) ProtoMessage() {}
+
+func (x *PermissionModeChanged) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PermissionModeChanged.ProtoReflect.Descriptor instead.
+func (*PermissionModeChanged) Descriptor() ([]byte, []int) {
+	return file_hubloo_runner_v1_runner_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *PermissionModeChanged) GetMode() string {
+	if x != nil {
+		return x.Mode
+	}
+	return ""
+}
+
 // ToolInvocation asks the service to run one of the tools of Start; a ToolResult answers it.
 type ToolInvocation struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1067,7 +1192,7 @@ type ToolInvocation struct {
 
 func (x *ToolInvocation) Reset() {
 	*x = ToolInvocation{}
-	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[14]
+	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1079,7 +1204,7 @@ func (x *ToolInvocation) String() string {
 func (*ToolInvocation) ProtoMessage() {}
 
 func (x *ToolInvocation) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[14]
+	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1092,7 +1217,7 @@ func (x *ToolInvocation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolInvocation.ProtoReflect.Descriptor instead.
 func (*ToolInvocation) Descriptor() ([]byte, []int) {
-	return file_hubloo_runner_v1_runner_proto_rawDescGZIP(), []int{14}
+	return file_hubloo_runner_v1_runner_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ToolInvocation) GetInvocationId() string {
@@ -1116,7 +1241,9 @@ func (x *ToolInvocation) GetInputJson() string {
 	return ""
 }
 
-// Exited says the session ended and the runner is about to exit.
+// Exited says the session ended and the runner is about to exit; the last event of the runner. It
+// comes without Ready when the runner fails before the agent starts, such as on a command it
+// cannot read.
 type Exited struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Why: done, stopped or failed.
@@ -1129,7 +1256,7 @@ type Exited struct {
 
 func (x *Exited) Reset() {
 	*x = Exited{}
-	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[15]
+	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1141,7 +1268,7 @@ func (x *Exited) String() string {
 func (*Exited) ProtoMessage() {}
 
 func (x *Exited) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[15]
+	mi := &file_hubloo_runner_v1_runner_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1154,7 +1281,7 @@ func (x *Exited) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Exited.ProtoReflect.Descriptor instead.
 func (*Exited) Descriptor() ([]byte, []int) {
-	return file_hubloo_runner_v1_runner_proto_rawDescGZIP(), []int{15}
+	return file_hubloo_runner_v1_runner_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *Exited) GetReason() string {
@@ -1225,13 +1352,15 @@ const file_hubloo_runner_v1_runner_proto_rawDesc = "" +
 	"\rinvocation_id\x18\x01 \x01(\tR\finvocationId\x12\x1f\n" +
 	"\voutput_text\x18\x02 \x01(\tR\n" +
 	"outputText\x12\x19\n" +
-	"\bis_error\x18\x03 \x01(\bR\aisError\"\xdf\x02\n" +
+	"\bis_error\x18\x03 \x01(\bR\aisError\"\x9e\x04\n" +
 	"\x05Event\x12/\n" +
 	"\x05ready\x18\x01 \x01(\v2\x17.hubloo.runner.v1.ReadyH\x00R\x05ready\x12E\n" +
 	"\ragent_message\x18\x02 \x01(\v2\x1e.hubloo.runner.v1.AgentMessageH\x00R\fagentMessage\x12T\n" +
 	"\x12permission_request\x18\x03 \x01(\v2#.hubloo.runner.v1.PermissionRequestH\x00R\x11permissionRequest\x122\n" +
 	"\x06exited\x18\x04 \x01(\v2\x18.hubloo.runner.v1.ExitedH\x00R\x06exited\x12K\n" +
-	"\x0ftool_invocation\x18\x05 \x01(\v2 .hubloo.runner.v1.ToolInvocationH\x00R\x0etoolInvocationB\a\n" +
+	"\x0ftool_invocation\x18\x05 \x01(\v2 .hubloo.runner.v1.ToolInvocationH\x00R\x0etoolInvocation\x12Z\n" +
+	"\x14permission_cancelled\x18\x06 \x01(\v2%.hubloo.runner.v1.PermissionCancelledH\x00R\x13permissionCancelled\x12a\n" +
+	"\x17permission_mode_changed\x18\a \x01(\v2'.hubloo.runner.v1.PermissionModeChangedH\x00R\x15permissionModeChangedB\a\n" +
 	"\x05event\"^\n" +
 	"\x05Ready\x12%\n" +
 	"\x0erunner_version\x18\x01 \x01(\tR\rrunnerVersion\x12.\n" +
@@ -1245,7 +1374,12 @@ const file_hubloo_runner_v1_runner_proto_rawDesc = "" +
 	"\n" +
 	"input_json\x18\x03 \x01(\tR\tinputJson\x12\x1e\n" +
 	"\vtool_use_id\x18\x04 \x01(\tR\ttoolUseId\x12!\n" +
-	"\fblocked_path\x18\x05 \x01(\tR\vblockedPath\"h\n" +
+	"\fblocked_path\x18\x05 \x01(\tR\vblockedPath\"4\n" +
+	"\x13PermissionCancelled\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\"+\n" +
+	"\x15PermissionModeChanged\x12\x12\n" +
+	"\x04mode\x18\x01 \x01(\tR\x04mode\"h\n" +
 	"\x0eToolInvocation\x12#\n" +
 	"\rinvocation_id\x18\x01 \x01(\tR\finvocationId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1d\n" +
@@ -1268,25 +1402,27 @@ func file_hubloo_runner_v1_runner_proto_rawDescGZIP() []byte {
 	return file_hubloo_runner_v1_runner_proto_rawDescData
 }
 
-var file_hubloo_runner_v1_runner_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
+var file_hubloo_runner_v1_runner_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
 var file_hubloo_runner_v1_runner_proto_goTypes = []any{
-	(*Command)(nil),            // 0: hubloo.runner.v1.Command
-	(*Start)(nil),              // 1: hubloo.runner.v1.Start
-	(*ToolDefinition)(nil),     // 2: hubloo.runner.v1.ToolDefinition
-	(*Send)(nil),               // 3: hubloo.runner.v1.Send
-	(*Interrupt)(nil),          // 4: hubloo.runner.v1.Interrupt
-	(*PermissionDecision)(nil), // 5: hubloo.runner.v1.PermissionDecision
-	(*SetPermissionMode)(nil),  // 6: hubloo.runner.v1.SetPermissionMode
-	(*SetModel)(nil),           // 7: hubloo.runner.v1.SetModel
-	(*Stop)(nil),               // 8: hubloo.runner.v1.Stop
-	(*ToolResult)(nil),         // 9: hubloo.runner.v1.ToolResult
-	(*Event)(nil),              // 10: hubloo.runner.v1.Event
-	(*Ready)(nil),              // 11: hubloo.runner.v1.Ready
-	(*AgentMessage)(nil),       // 12: hubloo.runner.v1.AgentMessage
-	(*PermissionRequest)(nil),  // 13: hubloo.runner.v1.PermissionRequest
-	(*ToolInvocation)(nil),     // 14: hubloo.runner.v1.ToolInvocation
-	(*Exited)(nil),             // 15: hubloo.runner.v1.Exited
-	nil,                        // 16: hubloo.runner.v1.Start.EnvEntry
+	(*Command)(nil),               // 0: hubloo.runner.v1.Command
+	(*Start)(nil),                 // 1: hubloo.runner.v1.Start
+	(*ToolDefinition)(nil),        // 2: hubloo.runner.v1.ToolDefinition
+	(*Send)(nil),                  // 3: hubloo.runner.v1.Send
+	(*Interrupt)(nil),             // 4: hubloo.runner.v1.Interrupt
+	(*PermissionDecision)(nil),    // 5: hubloo.runner.v1.PermissionDecision
+	(*SetPermissionMode)(nil),     // 6: hubloo.runner.v1.SetPermissionMode
+	(*SetModel)(nil),              // 7: hubloo.runner.v1.SetModel
+	(*Stop)(nil),                  // 8: hubloo.runner.v1.Stop
+	(*ToolResult)(nil),            // 9: hubloo.runner.v1.ToolResult
+	(*Event)(nil),                 // 10: hubloo.runner.v1.Event
+	(*Ready)(nil),                 // 11: hubloo.runner.v1.Ready
+	(*AgentMessage)(nil),          // 12: hubloo.runner.v1.AgentMessage
+	(*PermissionRequest)(nil),     // 13: hubloo.runner.v1.PermissionRequest
+	(*PermissionCancelled)(nil),   // 14: hubloo.runner.v1.PermissionCancelled
+	(*PermissionModeChanged)(nil), // 15: hubloo.runner.v1.PermissionModeChanged
+	(*ToolInvocation)(nil),        // 16: hubloo.runner.v1.ToolInvocation
+	(*Exited)(nil),                // 17: hubloo.runner.v1.Exited
+	nil,                           // 18: hubloo.runner.v1.Start.EnvEntry
 }
 var file_hubloo_runner_v1_runner_proto_depIdxs = []int32{
 	1,  // 0: hubloo.runner.v1.Command.start:type_name -> hubloo.runner.v1.Start
@@ -1297,18 +1433,20 @@ var file_hubloo_runner_v1_runner_proto_depIdxs = []int32{
 	7,  // 5: hubloo.runner.v1.Command.set_model:type_name -> hubloo.runner.v1.SetModel
 	8,  // 6: hubloo.runner.v1.Command.stop:type_name -> hubloo.runner.v1.Stop
 	9,  // 7: hubloo.runner.v1.Command.tool_result:type_name -> hubloo.runner.v1.ToolResult
-	16, // 8: hubloo.runner.v1.Start.env:type_name -> hubloo.runner.v1.Start.EnvEntry
+	18, // 8: hubloo.runner.v1.Start.env:type_name -> hubloo.runner.v1.Start.EnvEntry
 	2,  // 9: hubloo.runner.v1.Start.tools:type_name -> hubloo.runner.v1.ToolDefinition
 	11, // 10: hubloo.runner.v1.Event.ready:type_name -> hubloo.runner.v1.Ready
 	12, // 11: hubloo.runner.v1.Event.agent_message:type_name -> hubloo.runner.v1.AgentMessage
 	13, // 12: hubloo.runner.v1.Event.permission_request:type_name -> hubloo.runner.v1.PermissionRequest
-	15, // 13: hubloo.runner.v1.Event.exited:type_name -> hubloo.runner.v1.Exited
-	14, // 14: hubloo.runner.v1.Event.tool_invocation:type_name -> hubloo.runner.v1.ToolInvocation
-	15, // [15:15] is the sub-list for method output_type
-	15, // [15:15] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	17, // 13: hubloo.runner.v1.Event.exited:type_name -> hubloo.runner.v1.Exited
+	16, // 14: hubloo.runner.v1.Event.tool_invocation:type_name -> hubloo.runner.v1.ToolInvocation
+	14, // 15: hubloo.runner.v1.Event.permission_cancelled:type_name -> hubloo.runner.v1.PermissionCancelled
+	15, // 16: hubloo.runner.v1.Event.permission_mode_changed:type_name -> hubloo.runner.v1.PermissionModeChanged
+	17, // [17:17] is the sub-list for method output_type
+	17, // [17:17] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_runner_v1_runner_proto_init() }
@@ -1332,6 +1470,8 @@ func file_hubloo_runner_v1_runner_proto_init() {
 		(*Event_PermissionRequest)(nil),
 		(*Event_Exited)(nil),
 		(*Event_ToolInvocation)(nil),
+		(*Event_PermissionCancelled)(nil),
+		(*Event_PermissionModeChanged)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -1339,7 +1479,7 @@ func file_hubloo_runner_v1_runner_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hubloo_runner_v1_runner_proto_rawDesc), len(file_hubloo_runner_v1_runner_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   17,
+			NumMessages:   19,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
