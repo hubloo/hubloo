@@ -138,7 +138,8 @@ private func respond(_ message: some SwiftProtobuf.Message) throws -> HTTPRespon
         await sleeper.fire(interval)
         await eventually("the end") { !store.isFollowingImport("m1") }
         #expect(store.importProgress(of: "m1")?.running == false)
-        #expect(store.importSettings(of: "m1")?.existingImportTime.seconds == 9)
+        // The poll lets go of the machine before it reads the settings a last time.
+        await eventually("the settings read again") { store.importSettings(of: "m1")?.existingImportTime.seconds == 9 }
         #expect(polls.withLock { $0 } == 3)
         await store.disconnect(machine: "m1")
     }
