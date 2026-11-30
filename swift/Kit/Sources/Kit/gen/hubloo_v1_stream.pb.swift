@@ -280,6 +280,24 @@ public nonisolated struct Hubloo_V1_Event: @unchecked Sendable {
     set {_uniqueStorage()._change = .module(newValue)}
   }
 
+  /// The git state of the folder of a session changed.
+  public var git: Hubloo_V1_GitState {
+    get {
+      if case .git(let v)? = _storage._change {return v}
+      return Hubloo_V1_GitState()
+    }
+    set {_uniqueStorage()._change = .git(newValue)}
+  }
+
+  /// A project was found or changed.
+  public var project: Hubloo_V1_Project {
+    get {
+      if case .project(let v)? = _storage._change {return v}
+      return Hubloo_V1_Project()
+    }
+    set {_uniqueStorage()._change = .project(newValue)}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public nonisolated enum OneOf_Change: Equatable, Sendable {
@@ -289,6 +307,10 @@ public nonisolated struct Hubloo_V1_Event: @unchecked Sendable {
     case item(Hubloo_V1_Item)
     /// What a module shows for a session changed.
     case module(Hubloo_V1_ModuleState)
+    /// The git state of the folder of a session changed.
+    case git(Hubloo_V1_GitState)
+    /// A project was found or changed.
+    case project(Hubloo_V1_Project)
 
   }
 
@@ -712,7 +734,7 @@ nonisolated extension Hubloo_V1_Hello: SwiftProtobuf.Message, SwiftProtobuf._Mes
 
 nonisolated extension Hubloo_V1_Event: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Event"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}seq\0\u{1}time\0\u{2}\u{8}session\0\u{1}item\0\u{1}module\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}seq\0\u{1}time\0\u{2}\u{8}session\0\u{1}item\0\u{1}module\0\u{1}git\0\u{1}project\0")
 
   fileprivate class _StorageClass {
     var _seq: Int64 = 0
@@ -790,6 +812,32 @@ nonisolated extension Hubloo_V1_Event: SwiftProtobuf.Message, SwiftProtobuf._Mes
             _storage._change = .module(v)
           }
         }()
+        case 13: try {
+          var v: Hubloo_V1_GitState?
+          var hadOneofValue = false
+          if let current = _storage._change {
+            hadOneofValue = true
+            if case .git(let m) = current {v = m}
+          }
+          try decoder.decodeSingularMessageField(value: &v)
+          if let v = v {
+            if hadOneofValue {try decoder.handleConflictingOneOf()}
+            _storage._change = .git(v)
+          }
+        }()
+        case 14: try {
+          var v: Hubloo_V1_Project?
+          var hadOneofValue = false
+          if let current = _storage._change {
+            hadOneofValue = true
+            if case .project(let m) = current {v = m}
+          }
+          try decoder.decodeSingularMessageField(value: &v)
+          if let v = v {
+            if hadOneofValue {try decoder.handleConflictingOneOf()}
+            _storage._change = .project(v)
+          }
+        }()
         default: break
         }
       }
@@ -820,6 +868,14 @@ nonisolated extension Hubloo_V1_Event: SwiftProtobuf.Message, SwiftProtobuf._Mes
       case .module?: try {
         guard case .module(let v)? = _storage._change else { preconditionFailure() }
         try visitor.visitSingularMessageField(value: v, fieldNumber: 12)
+      }()
+      case .git?: try {
+        guard case .git(let v)? = _storage._change else { preconditionFailure() }
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 13)
+      }()
+      case .project?: try {
+        guard case .project(let v)? = _storage._change else { preconditionFailure() }
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 14)
       }()
       case nil: break
       }
