@@ -10,6 +10,7 @@ import (
 
 	"github.com/hubloo/hubloo/internal/database/sqlite/sqlitetest"
 	itemsqlite "github.com/hubloo/hubloo/internal/item/sqlite"
+	projectsqlite "github.com/hubloo/hubloo/internal/project/sqlite"
 	"github.com/hubloo/hubloo/internal/search"
 	"github.com/hubloo/hubloo/internal/search/searchtest"
 	"github.com/hubloo/hubloo/internal/search/sqlite"
@@ -21,7 +22,8 @@ func TestContract(t *testing.T) {
 	searchtest.Run(t, func(t *testing.T) searchtest.Stores {
 		db := sqlitetest.Open(t)
 		return searchtest.Stores{
-			Users: usersqlite.New(db), Sessions: sessionsqlite.New(db), Items: itemsqlite.New(db), Index: sqlite.New(db),
+			Users: usersqlite.New(db), Sessions: sessionsqlite.New(db), Items: itemsqlite.New(db),
+			Projects: projectsqlite.New(db), Index: sqlite.New(db),
 		}
 	})
 }

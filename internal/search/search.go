@@ -1,6 +1,6 @@
-// Package search finds the sessions of a user by their title and the items of their conversations
-// by their text. The index follows the writes of the repositories on its own; this package only
-// reads it.
+// Package search finds the sessions of a user by their title, the files their agent touched and
+// their project, and the items of their conversations by their text. The index follows the
+// writes of the repositories on its own; this package only reads it.
 package search
 
 import (
@@ -32,13 +32,14 @@ var ErrQueryTooLong = errors.New("SEARCH_QUERY_TOO_LONG")
 // items of another user never match.
 type SearchIndex interface {
 	// Search returns, the best first, at most limit hits (DefaultLimit for 0 or less, MaxLimit at
-	// most) for the words of query: the sessions whose title holds them all and the items whose
-	// text does, accents and case aside. The last word also matches as the beginning of a word
-	// when it has MinPrefixLength characters or more, unless query ends with a space; shorter, it
-	// matches as a whole word. No character of query is an operator. The archived sessions,
-	// imported ones included, and their items match like the others: the search is the one place
-	// they appear. A query without a word has no hit; one longer than MaxQueryLength fails with
-	// ErrQueryTooLong.
+	// most) for the words of query: the sessions whose title, one of the files their agent read or
+	// changed, or the name of their project holds them all, each once, and the items whose text
+	// does, accents and case aside. A session belongs to a project when it works in its folder or
+	// below. The last word also matches as the beginning of a word when it has MinPrefixLength
+	// characters or more, unless query ends with a space; shorter, it matches as a whole word. No
+	// character of query is an operator. The archived sessions, imported ones included, and their
+	// items match like the others: the search is the one place they appear. A query without a word
+	// has no hit; one longer than MaxQueryLength fails with ErrQueryTooLong.
 	Search(ctx context.Context, userID, query string, limit int) ([]*hubloov1.SearchHit, error)
 }
 

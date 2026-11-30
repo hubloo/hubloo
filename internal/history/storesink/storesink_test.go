@@ -33,6 +33,7 @@ import (
 	itemsqlite "github.com/hubloo/hubloo/internal/item/sqlite"
 	"github.com/hubloo/hubloo/internal/machine"
 	machinemocks "github.com/hubloo/hubloo/internal/machine/mocks"
+	searchsqlite "github.com/hubloo/hubloo/internal/search/sqlite"
 	"github.com/hubloo/hubloo/internal/session"
 	sessionsqlite "github.com/hubloo/hubloo/internal/session/sqlite"
 	"github.com/hubloo/hubloo/internal/store"
@@ -244,6 +245,25 @@ func TestACallCompletesInALaterAppend(t *testing.T) {
 	state, err = f.imports.Get(t.Context(), owner, sessionID)
 	require.NoError(t, err)
 	assert.Empty(t, state.Open)
+}
+
+func TestTheSearchFindsAnImportedSessionByTheFilesItsAgentRead(t *testing.T) {
+	f := setUp(t)
+	index := searchsqlite.New(f.db)
+	require.NoError(t, f.sink.ImportConversation(t.Context(), owner, conv))
+	require.NoError(t, f.sink.AppendEntries(t.Context(), owner, conv,
+		[]history.Entry{entry(1, readCall), entry(2, readDone)}, history.Cursor{"": 2}))
+
+	hits, err := index.Search(t.Context(), owner, "cart.go", 0)
+
+	require.NoError(t, err)
+	require.Len(t, hits, 1)
+	assert.Equal(t, f.session(t, conv.ID).GetId(), hits[0].GetSession().GetSessionId())
+
+	require.NoError(t, f.sink.ImportConversation(t.Context(), owner, conv))
+	hits, err = index.Search(t.Context(), owner, "cart.go", 0)
+	require.NoError(t, err)
+	assert.Empty(t, hits, "importing again forgets the files until they are read again")
 }
 
 func TestAnOpenCallGoneSinceIsForgotten(t *testing.T) {

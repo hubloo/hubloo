@@ -12,6 +12,7 @@ import (
 
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/item"
+	"github.com/hubloo/hubloo/internal/project"
 	"github.com/hubloo/hubloo/internal/search"
 	"github.com/hubloo/hubloo/internal/session"
 	"github.com/hubloo/hubloo/internal/user"
@@ -22,6 +23,7 @@ type Stores struct {
 	Users    user.UserRepository
 	Sessions session.SessionRepository
 	Items    item.ItemRepository
+	Projects project.ProjectRepository
 	Index    search.SearchIndex
 }
 
@@ -237,6 +239,104 @@ func Run(t *testing.T, open func(t *testing.T) Stores) {
 		assert.Empty(t, nobody)
 	})
 
+	t.Run("finds a session by a file its agent read or changed, once", func(t *testing.T) {
+		f := setUp(t, open)
+		s := f.session("Checkout", false)
+		f.session("Other work", false)
+		f.call(s.GetId(), "Read", "/work/shop/internal/cart/redirect_handler.go")
+		f.call(s.GetId(), "Read", "/work/shop/internal/cart/redirect_handler.go")
+		f.call(s.GetId(), "NotebookEdit", "/work/shop/notes/redirect.ipynb")
+
+		for _, query := range []string{"redirect_handler.go", "redirect", "redir", "cart/redirect", "ipynb"} {
+			hits := f.search(query, 0)
+
+			require.Len(t, hits, 1, query)
+			assert.Equal(t, s.GetId(), hits[0].GetSession().GetSessionId(), query)
+			assert.Equal(t, "Checkout", hits[0].GetSession().GetTitle(), query)
+			assert.Positive(t, hits[0].GetScore(), query)
+		}
+		assert.Empty(t, f.search("redirect_handler.py", 0))
+	})
+
+	t.Run("finds a file inside the folder of its session by its path from there", func(t *testing.T) {
+		f := setUp(t, open)
+		s := f.sessionIn("Inside", "/home/someone/shop/")
+		f.call(s.GetId(), "Read", "/home/someone/shop/billing/cart.go")
+		f.call(s.GetId(), "Read", "/etc/hosts")
+
+		assert.Empty(t, f.search("someone", 0), "the folders above the session are not its files")
+		for _, query := range []string{"billing/cart.go", "cart", "etc/hosts"} {
+			assert.Equal(t, []string{s.GetId()}, sessionIDs(f.search(query, 0)), query)
+		}
+	})
+
+	t.Run("gives a session found by its title and its files one hit", func(t *testing.T) {
+		f := setUp(t, open)
+		s := f.session("Fix the invoice", false)
+		f.call(s.GetId(), "Read", "/work/shop/invoice.go")
+
+		hits := f.search("invoice", 0)
+
+		require.Len(t, hits, 1)
+		assert.Equal(t, s.GetId(), hits[0].GetSession().GetSessionId())
+	})
+
+	t.Run("indexes neither the output nor the other inputs of a tool", func(t *testing.T) {
+		f := setUp(t, open)
+		s := f.session("Tools", false)
+		it := &hubloov1.Item{SessionId: s.GetId(), Content: &hubloov1.Item_ToolCall{ToolCall: &hubloov1.ToolCall{
+			Name: "Grep", InputJson: `{"pattern":"needle","path":"/work/haystack"}`, Output: "/work/haystack/output.go",
+		}}}
+		require.NoError(t, f.Items.Upsert(t.Context(), f.owner, it))
+
+		assert.Empty(t, f.search("needle", 0))
+		assert.Empty(t, f.search("haystack", 0))
+		assert.Empty(t, f.search("output", 0))
+	})
+
+	t.Run("finds the sessions of a project by its name", func(t *testing.T) {
+		f := setUp(t, open)
+		_, err := f.Projects.Ensure(t.Context(), f.owner, &hubloov1.Project{Name: "storefront", Folder: "/work/shop"})
+		require.NoError(t, err)
+		root := f.sessionIn("Pricing", "/work/shop")
+		worktree := f.sessionIn("Taxes", "/work/shop/.worktrees/taxes")
+		f.sessionIn("Neighbour", "/work/shopping")
+		f.sessionIn("Copy", "/work/shop.bak")
+		f.sessionIn("Old", "/work/shop-old/src")
+		f.sessionIn("Elsewhere", "/work/blog")
+
+		assert.ElementsMatch(t, []string{root.GetId(), worktree.GetId()}, sessionIDs(f.search("storefront", 0)))
+		assert.ElementsMatch(t, []string{root.GetId(), worktree.GetId()}, sessionIDs(f.search("store", 0)))
+	})
+
+	t.Run("never finds the files or projects of another user", func(t *testing.T) {
+		f := setUp(t, open)
+		other, err := f.Users.Create(t.Context(), "other")
+		require.NoError(t, err)
+		theirs := &hubloov1.Session{Title: "Theirs", Cwd: "/work/secret"}
+		require.NoError(t, f.Sessions.Create(t.Context(), other.ID, theirs))
+		read := call(theirs.GetId(), "Read", "/work/secret/private.go")
+		require.NoError(t, f.Items.Upsert(t.Context(), other.ID, read))
+		_, err = f.Projects.Ensure(t.Context(), other.ID, &hubloov1.Project{Name: "secret", Folder: "/work/secret"})
+		require.NoError(t, err)
+		f.sessionIn("Mine", "/work/secret")
+
+		assert.Empty(t, f.search("private", 0))
+		assert.Empty(t, f.search("secret", 0))
+		hits, err := f.Index.Search(t.Context(), other.ID, "private", 0)
+		require.NoError(t, err)
+		assert.Equal(t, []string{theirs.GetId()}, sessionIDs(hits))
+	})
+
+	t.Run("forgets the files of the items cleared", func(t *testing.T) {
+		f := setUp(t, open)
+		s := f.session("Cleared", false)
+		f.call(s.GetId(), "Read", "/work/shop/forgotten.go")
+		require.NoError(t, f.Items.Clear(t.Context(), f.owner, s.GetId()))
+
+		assert.Empty(t, f.search("forgotten", 0))
+	})
+
 	t.Run("includes the archived sessions and their items", func(t *testing.T) {
 		f := setUp(t, open)
 		live := f.session("Archive test live", false)
@@ -320,6 +420,31 @@ func (f *fixture) item(sessionID, body string, created time.Time) *hubloov1.Item
 	}
 	require.NoError(f.t, f.Items.Upsert(f.t.Context(), f.owner, it))
 	return it
+}
+
+// sessionIn creates a session of the owner working in a folder.
+func (f *fixture) sessionIn(title, cwd string) *hubloov1.Session {
+	f.t.Helper()
+	s := &hubloov1.Session{Kind: "claude_code", Title: title, Cwd: cwd}
+	require.NoError(f.t, f.Sessions.Create(f.t.Context(), f.owner, s))
+	return s
+}
+
+// call adds to a session of the owner a call of a tool on a file.
+func (f *fixture) call(sessionID, tool, path string) {
+	f.t.Helper()
+	require.NoError(f.t, f.Items.Upsert(f.t.Context(), f.owner, call(sessionID, tool, path)))
+}
+
+func call(sessionID, tool, path string) *hubloov1.Item {
+	key := "file_path"
+	if tool == "NotebookEdit" {
+		key = "notebook_path"
+	}
+	return &hubloov1.Item{SessionId: sessionID, Content: &hubloov1.Item_ToolCall{ToolCall: &hubloov1.ToolCall{
+		Name: tool, InputJson: `{"` + key + `":"` + path + `"}`, Output: "the content of the file",
+		Status: hubloov1.ToolCallStatus_TOOL_CALL_STATUS_SUCCEEDED,
+	}}}
 }
 
 func (f *fixture) search(query string, limit int) []*hubloov1.SearchHit {
