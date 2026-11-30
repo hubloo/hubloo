@@ -1039,6 +1039,86 @@ func TestAQuestionTheServiceStopsOnIsKeptForResumeToSayItIsLost(t *testing.T) {
 	assert.Zero(t, after.exec.count(), "a session waiting for the user is not started again")
 }
 
+func TestTheMessagesQueuedBehindALostQuestionGoToTheAgentStartedAgain(t *testing.T) {
+	db := sqlitetest.Open(t)
+	before := newEnvWith(t, db, fakeMachine{})
+	s, run := before.create(t)
+	question := &hubloov1.PermissionRequest{RequestId: "per_1"}
+	queued := &hubloov1.Item{Id: "exec_q", Content: &hubloov1.Item_UserMessage{UserMessage: &hubloov1.UserMessage{
+		ClientMessageId: "msg_q", Text: "later", Queued: true,
+	}}}
+	run.emit(executor.ExecutorSessionKnown{ExecutorSessionID: "claude-1"}, executor.StateChanged{State: working},
+		executor.PermissionPending{Request: question}, executor.ItemUpserted{Item: queued})
+	stored := before.frame(t, isItem).GetEvent().GetItem()
+	before.session(t, s.GetId(), func(s *hubloov1.Session) bool { return len(s.GetPendingPermissions()) > 0 })
+	run.mu.Lock()
+	run.stopHangs = true
+	run.mu.Unlock()
+	ctx, cancel := context.WithTimeout(t.Context(), waitFor)
+	defer cancel()
+	stopped := make(chan error, 1)
+	go func() { stopped <- before.service.Shutdown(ctx) }()
+	require.Eventually(t, func() bool {
+		run.mu.Lock()
+		defer run.mu.Unlock()
+		return run.stops > 0
+	}, waitFor, time.Millisecond)
+	run.emit(executor.PermissionResolved{Request: question})
+	run.exit(executor.ExitStopped)
+	require.NoError(t, <-stopped)
+
+	after := newEnvWith(t, db, fakeMachine{})
+	require.NoError(t, after.service.Resume(t.Context()))
+
+	again := after.exec.next(t)
+	assert.Equal(t, "claude-1", after.exec.spec(0).Resume)
+	require.Eventually(t, func() bool { return len(again.messages()) == 1 }, waitFor, time.Millisecond)
+	assert.Equal(t, []sent{{id: "msg_q", text: "later"}}, again.messages())
+	got, err := after.service.Get(t.Context(), after.owner, s.GetId())
+	require.NoError(t, err)
+	assert.Empty(t, got.GetPendingPermissions())
+	items, err := after.service.ListItems(t.Context(), after.owner, &hubloov1.ListItemsRequest{SessionId: s.GetId()})
+	require.NoError(t, err)
+	var notices []hubloov1.NoticeKind
+	for _, it := range items.GetItems() {
+		if it.GetId() == stored.GetId() {
+			assert.Nil(t, it.GetContent(), "the queued item of the agent that stopped is withdrawn")
+		}
+		if n := it.GetNotice(); n != nil {
+			notices = append(notices, n.GetKind())
+		}
+	}
+	assert.Equal(t, []hubloov1.NoticeKind{hubloov1.NoticeKind_NOTICE_KIND_QUESTION_LOST}, notices)
+}
+
+func TestTheMessagesQueuedBehindALostQuestionAreKeptWhenTheAgentCannotStart(t *testing.T) {
+	db := sqlitetest.Open(t)
+	before := newEnvWith(t, db, fakeMachine{})
+	s, run := before.create(t)
+	queued := &hubloov1.Item{Id: "exec_q", Content: &hubloov1.Item_UserMessage{UserMessage: &hubloov1.UserMessage{
+		ClientMessageId: "msg_q", Text: "later", Queued: true,
+	}}}
+	run.emit(executor.StateChanged{State: working},
+		executor.PermissionPending{Request: &hubloov1.PermissionRequest{RequestId: "per_1"}}, executor.ItemUpserted{Item: queued})
+	before.frame(t, isItem)
+	before.session(t, s.GetId(), func(s *hubloov1.Session) bool { return len(s.GetPendingPermissions()) > 0 })
+	ctx, cancel := context.WithTimeout(t.Context(), waitFor)
+	defer cancel()
+	require.NoError(t, before.service.Shutdown(ctx))
+	_, err := db.ExecContext(t.Context(), "UPDATE sessions SET pending_permissions = x'070a057065725f31' WHERE id = ?", s.GetId())
+	require.NoError(t, err)
+
+	after := newEnvWith(t, db, fakeMachine{})
+	after.exec.failStarts(errBoom)
+	require.NoError(t, after.service.Resume(t.Context()))
+
+	items, err := after.service.ListItems(t.Context(), after.owner, &hubloov1.ListItemsRequest{SessionId: s.GetId()})
+	require.NoError(t, err)
+	last := items.GetItems()[len(items.GetItems())-1]
+	assert.Equal(t, "later", last.GetUserMessage().GetText(), "the user keeps the message the agent never got")
+	assert.False(t, last.GetUserMessage().GetQueued())
+}
+
 func TestResumeFailsWhenTheUsersCannotBeListed(t *testing.T) {
 	db := sqlitetest.Open(t)
 	e := newEnvWith(t, db, fakeMachine{})
