@@ -176,7 +176,18 @@ jobs:
           VERSION: ${{ steps.mode.outputs.version }}
           SIGN_IDENTITY: ${{ steps.keychain.outputs.identity || '-' }}
           SPARKLE_PUBLIC_ED_KEY: ${{ vars.SPARKLE_PUBLIC_ED_KEY }}
-        run: make release-app VERSION="$VERSION" SIGN_IDENTITY="$SIGN_IDENTITY" SPARKLE_PUBLIC_ED_KEY="$SPARKLE_PUBLIC_ED_KEY"
+          HUBLOO_GITHUB_CLIENT_ID: ${{ vars.HUBLOO_GITHUB_CLIENT_ID }}
+          SIGNED: ${{ steps.mode.outputs.signed }}
+        run: |
+          if [[ -z "$HUBLOO_GITHUB_CLIENT_ID" ]]; then
+            if [[ "$SIGNED" == true ]]; then
+              echo "::error::the variable HUBLOO_GITHUB_CLIENT_ID is missing: the app could not log in to GitHub (docs/connectors.md)"
+              exit 1
+            fi
+            echo "::warning::no HUBLOO_GITHUB_CLIENT_ID: this app cannot log in to GitHub"
+          fi
+          make release-app VERSION="$VERSION" SIGN_IDENTITY="$SIGN_IDENTITY" \
+            SPARKLE_PUBLIC_ED_KEY="$SPARKLE_PUBLIC_ED_KEY" HUBLOO_GITHUB_CLIENT_ID="$HUBLOO_GITHUB_CLIENT_ID"
 
       - name: notarize the app
         if: ${{ steps.mode.outputs.signed == 'true' }}
