@@ -20,7 +20,9 @@ import (
 func TestContract(t *testing.T) {
 	sessiontest.Run(t, func(t *testing.T) sessiontest.Repositories {
 		db := sqlitetest.Open(t)
-		return sessiontest.Repositories{Users: usersqlite.New(db), Sessions: sqlite.New(db)}
+		return sessiontest.Repositories{
+			Users: usersqlite.New(db), Sessions: sqlite.New(db), ReadCursors: sqlite.NewReadCursors(db),
+		}
 	})
 }
 
@@ -81,6 +83,8 @@ func TestACorruptRecordIsAnError(t *testing.T) {
 	require.ErrorContains(t, err, "decode the settings")
 	_, err = repo.List(t.Context(), owner, true)
 	require.ErrorContains(t, err, "decode the settings")
+	_, _, err = repo.ListPage(t.Context(), owner, session.Page{})
+	require.ErrorContains(t, err, "decode the settings")
 
 	for name, pending := range map[string]string{"truncated": "x'05'", "not a request": "x'01ff'"} {
 		t.Run(name, func(t *testing.T) {
@@ -119,6 +123,9 @@ func TestFailuresOfTheDatabaseAreReturned(t *testing.T) {
 	require.Error(t, repo.SetExecutorSessionID(t.Context(), owner, s.GetId(), "x"))
 	_, err = repo.ExecutorSessionID(t.Context(), owner, s.GetId())
 	require.Error(t, err)
+	_, _, err = repo.ListPage(t.Context(), owner, session.Page{})
+	require.Error(t, err)
+	require.ErrorContains(t, sqlite.NewReadCursors(db).Read(t.Context(), owner, s.GetId(), 1), "move the read cursor")
 }
 
 func TestCreateFailsWhenTheParentCannotBeRead(t *testing.T) {
@@ -141,7 +148,8 @@ func TestCreateFailsWithoutItsTable(t *testing.T) {
 
 func TestModuleProvidesTheRepository(t *testing.T) {
 	var repo session.SessionRepository
-	fxtest.New(t, fx.Supply(sqlitetest.Open(t)), sqlite.Module, fx.Populate(&repo)).RequireStart().RequireStop()
+	var cursors session.ReadCursorRepository
+	fxtest.New(t, fx.Supply(sqlitetest.Open(t)), sqlite.Module, fx.Populate(&repo, &cursors)).RequireStart().RequireStop()
 
 	assert.NotNil(t, repo)
 }
