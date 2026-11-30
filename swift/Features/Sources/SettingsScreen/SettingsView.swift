@@ -1,0 +1,113 @@
+import DesignSystem
+import FeatureCore
+import Kit
+import SwiftUI
+
+/// SettingsSectionID is a section of the settings, in the order of their list.
+public enum SettingsSectionID: String, CaseIterable, Sendable, Identifiable {
+    case profile, claude, sessions, integrations, machines, appearance, shortcuts
+
+    public var id: String { rawValue }
+
+    /// title is the name of the section.
+    public var title: String {
+        switch self {
+        case .profile: "Profil"
+        case .claude: "Claude"
+        case .sessions: "Sessions"
+        case .integrations: "Intégrations"
+        case .machines: "Machines"
+        case .appearance: "Apparence"
+        case .shortcuts: "Raccourcis"
+        }
+    }
+
+    /// symbol is the symbol of the section in the list.
+    public var symbol: Symbol {
+        switch self {
+        case .profile: .person
+        case .claude: .terminal
+        case .sessions: .sessions
+        case .integrations: .plug
+        case .machines: .laptop
+        case .appearance: .appearance
+        case .shortcuts: .keyboard
+        }
+    }
+
+    /// subtitle says what the section applies to.
+    public var subtitle: String {
+        switch self {
+        case .profile, .appearance, .integrations: "Synchronisé"
+        case .claude: "Synchronisé · s'applique à toutes les sessions, sur toutes les machines"
+        case .sessions: "Valeurs de départ de chaque nouvelle session"
+        case .machines: "Les machines où tes sessions peuvent tourner"
+        case .shortcuts: "Les raccourcis du terminal, et ceux de l'app"
+        }
+    }
+
+    /// isSynced tells whether the section is synced through iCloud, which its subtitle marks with a
+    /// cloud.
+    public var isSynced: Bool { self != .shortcuts }
+}
+
+/// SettingsView is the window of the settings: the list of the sections on the left, the card of the
+/// section shown on the right. Every change goes through the settings model, which saves and syncs it.
+public struct SettingsView: View {
+    let secrets: any SecretStore
+    let gitHubLogin: GitHubLogin?
+    @State private var section = SettingsSectionID.profile
+    @Environment(\.theme) private var theme
+
+    /// SettingsView keeps the API key in secrets, and connects GitHub through gitHubLogin when the app
+    /// can.
+    public init(secrets: any SecretStore, gitHubLogin: GitHubLogin?) {
+        self.secrets = secrets
+        self.gitHubLogin = gitHubLogin
+    }
+
+    public var body: some View {
+        HStack(spacing: 0) {
+            VStack(spacing: Spacing.xxxs) {
+                ForEach(SettingsSectionID.allCases) { item in
+                    SettingsNavItem(item.title, symbol: item.symbol, isSelected: item == section) {
+                        section = item
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.top, Size.titleBar + Spacing.l)
+            .padding(.horizontal, Spacing.sm)
+            .frame(width: Size.settingsList)
+            SettingsPage(
+                section.title, subtitle: section.subtitle, symbol: section.isSynced ? .cloud : nil
+            ) {
+                content
+            }
+            .padding([.vertical, .trailing], Spacing.s)
+        }
+        .frame(minWidth: Size.settingsWidth, minHeight: Size.settingsHeight)
+        .background(theme.background)
+        .ignoresSafeArea(.container, edges: .top)
+    }
+
+    @ViewBuilder private var content: some View {
+        switch section {
+        case .profile: ProfileSection()
+        case .claude: ClaudeSection(secrets: secrets)
+        case .sessions: SessionsSection()
+        case .integrations: IntegrationsSection(connector: gitHubLogin.map(GitHubLoginConnector.init))
+        case .machines: MachinesSection()
+        case .appearance: AppearanceSection()
+        case .shortcuts: ShortcutsSection()
+        }
+    }
+}
+
+#Preview("Light", traits: .fixedLayout(width: Size.settingsWidth, height: Size.settingsHeight)) {
+    SettingsView(secrets: InMemorySecretStore(), gitHubLogin: nil).previewEnvironment(.light)
+}
+
+#Preview("Dark", traits: .fixedLayout(width: Size.settingsWidth, height: Size.settingsHeight)) {
+    SettingsView(secrets: InMemorySecretStore(), gitHubLogin: nil).previewEnvironment(.dark)
+}
