@@ -290,6 +290,8 @@ export class AgentSession {
   /** Whether the last turn of the agent ended as an interrupted one. */
   private interruptedLast = false;
   private stopped = false;
+  /** Whether the service let go of the session: the messages held stay with it. */
+  private ending = false;
   private exited = false;
   private mode = 'default';
   private requests = 0;
@@ -450,8 +452,9 @@ export class AgentSession {
     if (this.turn !== undefined || this.rewinding) {
       return;
     }
-    const message = this.held.shift();
-    this.heldNow = Math.max(0, this.heldNow - 1);
+    // The messages held when the service lets go stay queued in the service, which gives them to
+    // the agent it starts next: given now, they would run a turn nobody waits for.
+    const message = this.ending ? undefined : this.held.shift();
     if (message === undefined) {
       // A stopped session ends once the agent has handled every message it was given.
       if (this.stopped) {
@@ -459,6 +462,7 @@ export class AgentSession {
       }
       return;
     }
+    this.heldNow = Math.max(0, this.heldNow - 1);
     this.turn = Promise.withResolvers<boolean>();
     this.inbox.push(message);
   }
@@ -780,13 +784,22 @@ export class AgentSession {
   }
 
   /**
-   * Ends the session when the service is gone: stops it, then closes the agent if it has not
-   * stopped within the grace, since nothing will ever command it again.
+   * Ends the session when the service is gone: stops it, interrupts the turn under way, which
+   * nobody waits for any more, and gives the agent none of the messages held, then closes the
+   * agent if it has not stopped within the grace, since nothing will ever command it again. An
+   * agent left to finish its turn would keep the runner, and whoever stops it, waiting for the
+   * whole grace.
    */
   async end(): Promise<void> {
+    this.ending = true;
     this.stop();
     if (this.running === undefined) {
       return;
+    }
+    if (this.turn !== undefined) {
+      this.agent?.interrupt().catch(() => {
+        // An agent that cannot be interrupted is closed once the grace is over.
+      });
     }
     let timer: ReturnType<typeof setTimeout> | undefined;
     const grace = new Promise<boolean>((resolve) => {

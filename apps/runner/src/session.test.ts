@@ -769,6 +769,54 @@ describe.concurrent('AgentSession', () => {
     expect(events.at(-1)?.event.case).toBe('exited');
   });
 
+  it('interrupts the turn under way once the service is gone, and ends at once', async ({
+    expect,
+  }) => {
+    const { session, agent, events } = setup({ closeGrace: 60_000 }, { worksOn: 'long' });
+    session.send(send('msg-1', 'long'));
+    const running = session.run(create(StartSchema));
+    await waitFor(() => agent.received.length === 1);
+
+    const started = performance.now();
+    await session.end();
+    await running;
+
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(agent.interrupts).toBe(1);
+    expect(agent.closes).toBe(0);
+    const exited = events.at(-1)?.event;
+    expect(exited?.case === 'exited' && exited.value).toMatchObject({ reason: 'done', error: '' });
+  });
+
+  it('gives none of the messages held once the service is gone', async ({ expect }) => {
+    const { session, agent, events } = setup({ closeGrace: 60_000 }, { worksOn: 'long' });
+    session.send(send('msg-1', 'long'));
+    session.send(send('msg-2', 'next'));
+    const running = session.run(create(StartSchema));
+    await waitFor(() => agent.received.length === 1);
+
+    await session.end();
+    await running;
+
+    expect(agent.received.map((message) => message.uuid)).toEqual(['msg-1']);
+    expect(agent.interrupts).toBe(1);
+    const exited = events.at(-1)?.event;
+    expect(exited?.case === 'exited' && exited.value).toMatchObject({ reason: 'done', error: '' });
+  });
+
+  it('closes an agent that cannot be interrupted once the grace is over', async ({ expect }) => {
+    const { session, agent } = setup({ closeGrace: 5 }, { worksOn: 'long', failControls: true });
+    session.send(send('msg-1', 'long'));
+    const running = session.run(create(StartSchema));
+    await waitFor(() => agent.received.length === 1);
+
+    await session.end();
+    await running;
+
+    expect(agent.interrupts).toBe(1);
+    expect(agent.closes).toBe(1);
+  });
+
   it('leaves an agent that stops within the grace', async ({ expect }) => {
     const { session, agent } = setup({ closeGrace: 1000 });
     void session.run(create(StartSchema));
