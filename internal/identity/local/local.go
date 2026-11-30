@@ -26,7 +26,7 @@ func New(defaultUser identity.DefaultUserID) identity.Identity {
 func (l *local) UserID(r *http.Request) (string, error) {
 	userID, err := l.defaultUser(r.Context())
 	if err != nil {
-		return "", fmt.Errorf("find the default user: %w: %w", identity.ErrUnauthenticated, err)
+		return "", fmt.Errorf("find the default user: %w", err)
 	}
 	if userID == "" {
 		return "", identity.ErrUnauthenticated

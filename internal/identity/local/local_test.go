@@ -32,12 +32,12 @@ func TestUserIDRefusesWhenThereIsNoUserYet(t *testing.T) {
 	require.ErrorIs(t, err, identity.ErrUnauthenticated)
 }
 
-func TestUserIDRefusesWhenTheDefaultUserCannotBeRead(t *testing.T) {
+func TestUserIDFailsWithoutRefusingWhenTheDefaultUserCannotBeRead(t *testing.T) {
 	disk := errors.New("disk")
 	broken := func(context.Context) (string, error) { return "", disk }
 
 	_, err := local.New(broken).UserID(request(t))
 
-	require.ErrorIs(t, err, identity.ErrUnauthenticated)
 	require.ErrorIs(t, err, disk)
+	require.NotErrorIs(t, err, identity.ErrUnauthenticated)
 }
