@@ -98,7 +98,8 @@ func (c *claudeCode) Start(ctx context.Context, spec executor.Spec) (executor.Ru
 	t := newTranslator(spec.SessionID, c.options.Now, c.options.NewID, c.options.StallAfter, c.hiddenTools())
 	ticks, stopTicks := c.options.Every(c.options.StallAfter / 4)
 	caller := toolCaller{registry: c.tools, userID: spec.UserID, sessionID: spec.SessionID}
-	return startRun(context.WithoutCancel(ctx), process, t, caller, ticks, stopTicks), nil
+	provider := providerOf(spec.Settings.GetEnv())
+	return startRun(context.WithoutCancel(ctx), process, t, caller, provider, ticks, stopTicks), nil
 }
 
 // hiddenTools are the names under which the agent calls the tools of hubloo, which act on the

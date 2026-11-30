@@ -307,17 +307,22 @@ func TestQueuedMessagesLeaveTheQueueWhenTheAgentTakesThem(t *testing.T) {
 	assert.False(t, items[2].GetUserMessage().GetQueued())
 }
 
-func TestTheNextTurnTakesTheMessagesLeftInTheQueue(t *testing.T) {
+func TestEachTurnTakesTheNextMessageLeftInTheQueue(t *testing.T) {
 	tr, _ := busy(t)
 	tr.userSent("c2", "c2", "And logout too")
+	tr.userSent("c3", "c3", "Then run the tests")
 	feed(t, tr, "result_error.jsonl")
 
 	updates := feed(t, tr, "thinking.jsonl")
 
-	items := upserts(updates)
-	require.NotEmpty(t, items)
-	assert.Equal(t, "c2", items[0].GetUserMessage().GetClientMessageId())
-	assert.False(t, items[0].GetUserMessage().GetQueued())
+	var taken []string
+	for _, item := range upserts(updates) {
+		if message := item.GetUserMessage(); message != nil {
+			assert.False(t, message.GetQueued())
+			taken = append(taken, message.GetClientMessageId())
+		}
+	}
+	assert.Equal(t, []string{"c2"}, taken)
 	assert.Equal(t, []hubloov1.SessionState{working}, states(updates))
 }
 

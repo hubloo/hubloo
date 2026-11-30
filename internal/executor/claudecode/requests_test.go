@@ -1,0 +1,262 @@
+package claudecode_test
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/hubloo/hubloo/internal/executor"
+	"github.com/hubloo/hubloo/internal/executor/executortest"
+	runnerv1 "github.com/hubloo/hubloo/internal/gen/hubloo/runner/v1"
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+)
+
+func TestTheRunPassesTheContractOfTheCapabilities(t *testing.T) {
+	executortest.Run(t, func(t *testing.T) executor.Run {
+		t.Helper()
+		return startRun(t).run
+	})
+}
+
+// requestOf returns the request id a command carries, empty for a command that carries none.
+func requestOf(command *runnerv1.Command) string {
+	switch c := command.GetCommand().(type) {
+	case *runnerv1.Command_ListModels:
+		return c.ListModels.GetRequestId()
+	case *runnerv1.Command_ListCommands:
+		return c.ListCommands.GetRequestId()
+	case *runnerv1.Command_Rewind:
+		return c.Rewind.GetRequestId()
+	case *runnerv1.Command_Fork:
+		return c.Fork.GetRequestId()
+	default:
+		return ""
+	}
+}
+
+// replyTo waits for the next request the run sends, and has the runner answer it with reply,
+// whose request id it fills; it returns the command of the request.
+func (h *harness) replyTo(t *testing.T, reply *runnerv1.Reply) *runnerv1.Command {
+	t.Helper()
+	command := h.awaitRequest(t)
+	reply.RequestId = requestOf(command)
+	h.process.events <- &runnerv1.Event{Event: &runnerv1.Event_Reply{Reply: reply}}
+	return command
+}
+
+// awaitRequest waits for the next command the run sends that carries a request id.
+func (h *harness) awaitRequest(t *testing.T) *runnerv1.Command {
+	t.Helper()
+	seen := 0
+	for _, command := range h.process.sent() {
+		if requestOf(command) != "" {
+			seen++
+		}
+	}
+	var found *runnerv1.Command
+	require.Eventually(t, func() bool {
+		n := 0
+		for _, command := range h.process.sent() {
+			if requestOf(command) != "" {
+				n++
+				found = command
+			}
+		}
+		return n > seen
+	}, testTimeout, time.Millisecond)
+	return found
+}
+
+// call runs f away from the test, which plays the runner meanwhile, and returns its error.
+func call(f func() error) <-chan error {
+	done := make(chan error, 1)
+	go func() { done <- f() }()
+	return done
+}
+
+func TestModelsComeInTheOrderOfTheMenu(t *testing.T) {
+	h := startRun(t)
+	lister, ok := h.run.(executor.ModelLister)
+	require.True(t, ok)
+	var models []*hubloov1.Model
+	done := call(func() (err error) { models, err = lister.Models(t.Context()); return err })
+
+	h.replyTo(t, &runnerv1.Reply{Result: &runnerv1.Reply_Models{Models: &runnerv1.ModelList{
+		Models: []*runnerv1.ModelInfo{
+			{Value: "claude-haiku-5-5", DisplayName: "Haiku 5.5", Description: "Fast"},
+			{Value: "sonnet", ResolvedModel: "claude-sonnet-5", DisplayName: "Sonnet"},
+			{Value: "opus", ResolvedModel: "claude-opus-5-5", DisplayName: "Opus", EffortLevels: []string{"high", "max"}},
+		},
+	}}})
+
+	require.NoError(t, <-done)
+	require.Len(t, models, 3)
+	assert.Equal(t, &hubloov1.Model{
+		Id: "opus", ResolvedId: "claude-opus-5-5", DisplayName: "Opus", Provider: "anthropic",
+		Family: "opus", Version: "5.5", Order: 0, EffortLevels: []string{"high", "max"},
+	}, models[0])
+	assert.Equal(t, []string{"opus", "sonnet", "claude-haiku-5-5"},
+		[]string{models[0].GetId(), models[1].GetId(), models[2].GetId()})
+	assert.Equal(t, []int32{0, 1, 2}, []int32{models[0].GetOrder(), models[1].GetOrder(), models[2].GetOrder()})
+}
+
+func TestModelsTakeTheProviderOfTheEnvironment(t *testing.T) {
+	h := startRunAs(t, executor.Spec{SessionID: "ses_1", Settings: &hubloov1.SessionSettings{
+		Env: map[string]string{"CLAUDE_CODE_USE_VERTEX": "1"},
+	}})
+	lister, ok := h.run.(executor.ModelLister)
+	require.True(t, ok)
+	var models []*hubloov1.Model
+	done := call(func() (err error) { models, err = lister.Models(t.Context()); return err })
+
+	h.replyTo(t, &runnerv1.Reply{Result: &runnerv1.Reply_Models{Models: &runnerv1.ModelList{
+		Models: []*runnerv1.ModelInfo{{Value: "claude-opus-5-5"}},
+	}}})
+
+	require.NoError(t, <-done)
+	require.Len(t, models, 1)
+	assert.Equal(t, "vertex", models[0].GetProvider())
+}
+
+func TestCommandsLeaveOutThoseOfTheTerminal(t *testing.T) {
+	h := startRun(t)
+	lister, ok := h.run.(executor.CommandLister)
+	require.True(t, ok)
+	var commands []*hubloov1.Command
+	done := call(func() (err error) { commands, err = lister.Commands(t.Context()); return err })
+
+	h.replyTo(t, &runnerv1.Reply{Result: &runnerv1.Reply_Commands{Commands: &runnerv1.CommandList{
+		Commands: []*runnerv1.SlashCommand{
+			{Name: "pdf", Description: "Reads a PDF", ArgumentHint: "<file>", Skill: true},
+			{Name: "usage", Description: "Shows the usage", Aliases: []string{"cost"}, Builtin: true},
+			{Name: "exit", Builtin: true, TerminalOnly: true},
+		},
+	}}})
+
+	require.NoError(t, <-done)
+	assert.Equal(t, []*hubloov1.Command{
+		{Name: "pdf", Description: "Reads a PDF", ArgumentHint: "<file>", Kind: hubloov1.CommandKind_COMMAND_KIND_SKILL},
+		{
+			Name: "usage", Description: "Shows the usage", Aliases: []string{"cost"},
+			Kind: hubloov1.CommandKind_COMMAND_KIND_COMMAND, Builtin: true,
+		},
+	}, commands)
+}
+
+func TestCommandsMayBeNone(t *testing.T) {
+	h := startRun(t)
+	lister, ok := h.run.(executor.CommandLister)
+	require.True(t, ok)
+	var commands []*hubloov1.Command
+	done := call(func() (err error) { commands, err = lister.Commands(t.Context()); return err })
+
+	h.replyTo(t, &runnerv1.Reply{Result: &runnerv1.Reply_Commands{Commands: &runnerv1.CommandList{}}})
+
+	require.NoError(t, <-done)
+	assert.Empty(t, commands)
+	assert.NotNil(t, commands)
+}
+
+func TestRewindAsksTheRunnerInItsMode(t *testing.T) {
+	modes := map[hubloov1.RewindMode]runnerv1.RewindMode{
+		hubloov1.RewindMode_REWIND_MODE_CONVERSATION_AND_CODE: runnerv1.RewindMode_REWIND_MODE_CONVERSATION_AND_CODE,
+		hubloov1.RewindMode_REWIND_MODE_CONVERSATION:          runnerv1.RewindMode_REWIND_MODE_CONVERSATION,
+		hubloov1.RewindMode_REWIND_MODE_CODE:                  runnerv1.RewindMode_REWIND_MODE_CODE,
+	}
+	for mode, want := range modes {
+		h := startRun(t)
+		rewinder, ok := h.run.(executor.Rewinder)
+		require.True(t, ok)
+		var result executor.RewindResult
+		done := call(func() (err error) { result, err = rewinder.Rewind(t.Context(), "c2", mode); return err })
+
+		command := h.replyTo(t, &runnerv1.Reply{Result: &runnerv1.Reply_Rewound{Rewound: &runnerv1.Rewound{
+			FilesChanged: []string{"src/a.go"}, Insertions: 3, Deletions: 1, SkippedLinks: 2,
+		}}})
+
+		require.NoError(t, <-done)
+		assert.Equal(t, "c2", command.GetRewind().GetMessageId())
+		assert.Equal(t, want, command.GetRewind().GetMode())
+		assert.Equal(t, executor.RewindResult{
+			FilesChanged: []string{"src/a.go"}, Insertions: 3, Deletions: 1, SkippedLinks: 2,
+		}, result)
+	}
+}
+
+func TestForkReturnsTheNewSessionOfTheAgent(t *testing.T) {
+	h := startRun(t)
+	forker, ok := h.run.(executor.Forker)
+	require.True(t, ok)
+	var sessionID string
+	done := call(func() (err error) { sessionID, err = forker.Fork(t.Context(), "c2"); return err })
+
+	command := h.replyTo(t, &runnerv1.Reply{Result: &runnerv1.Reply_Forked{Forked: &runnerv1.Forked{SessionId: "fork-1"}}})
+
+	require.NoError(t, <-done)
+	assert.Equal(t, "c2", command.GetFork().GetMessageId())
+	assert.Equal(t, "fork-1", sessionID)
+}
+
+func TestARequestTheRunnerRefusesSaysWhy(t *testing.T) {
+	h := startRun(t)
+	forker, ok := h.run.(executor.Forker)
+	require.True(t, ok)
+	done := call(func() error { _, err := forker.Fork(t.Context(), "c9"); return err })
+
+	h.replyTo(t, &runnerv1.Reply{Error: "no message c9 of the user in the session"})
+
+	err := <-done
+	require.ErrorIs(t, err, executor.ErrRefused)
+	assert.ErrorContains(t, err, "no message c9 of the user in the session")
+}
+
+func TestARequestEndsWhenTheRunnerExits(t *testing.T) {
+	for _, exit := range []func(h *harness){
+		func(h *harness) { h.process.close() },
+		func(h *harness) {
+			h.process.events <- &runnerv1.Event{Event: &runnerv1.Event_Exited{Exited: &runnerv1.Exited{Reason: "done"}}}
+		},
+	} {
+		h := startRun(t)
+		lister, ok := h.run.(executor.ModelLister)
+		require.True(t, ok)
+		done := call(func() error { _, err := lister.Models(t.Context()); return err })
+		h.awaitRequest(t)
+
+		exit(h)
+
+		require.ErrorIs(t, <-done, executor.ErrStopped)
+		h.process.close()
+	}
+}
+
+func TestARequestStopsWaitingWithItsContext(t *testing.T) {
+	h := startRun(t)
+	lister, ok := h.run.(executor.ModelLister)
+	require.True(t, ok)
+	ctx, cancel := context.WithCancel(t.Context())
+	done := call(func() error { _, err := lister.Models(ctx); return err })
+	command := h.awaitRequest(t)
+
+	cancel()
+
+	require.ErrorIs(t, <-done, context.Canceled)
+	// The reply that comes too late is dropped, and the run goes on.
+	h.process.events <- &runnerv1.Event{Event: &runnerv1.Event_Reply{Reply: &runnerv1.Reply{RequestId: requestOf(command)}}}
+	assert.Empty(t, h.settle(t, "after"))
+}
+
+func TestARequestTheRunnerCannotTakeFails(t *testing.T) {
+	h := startRun(t)
+	h.process.sendErr = errors.New("broken pipe")
+	lister, ok := h.run.(executor.CommandLister)
+	require.True(t, ok)
+
+	_, err := lister.Commands(t.Context())
+
+	require.ErrorContains(t, err, "broken pipe")
+}

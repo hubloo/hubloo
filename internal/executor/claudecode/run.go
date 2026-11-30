@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/hubloo/hubloo/internal/executor"
@@ -22,10 +23,19 @@ type run struct {
 	cancel context.CancelFunc
 	calls  sync.WaitGroup
 
-	// mu guards the translator and exited, and orders the commands with what they produce.
+	// provider serves the models of the agent, as the environment of the session says; empty
+	// when the identifiers of the models tell.
+	provider string
+
+	// mu guards the translator, exited and replies, and orders the commands with what they
+	// produce.
 	mu     sync.Mutex
 	t      *translator
 	exited bool
+	// replies wait for the Reply of each request sent, by request id; closed when the runner
+	// exits first.
+	replies  map[string]chan *runnerv1.Reply
+	requests atomic.Uint64
 
 	outMu   sync.Mutex
 	outbox  []executor.Update
@@ -37,7 +47,8 @@ type run struct {
 }
 
 func startRun(
-	ctx context.Context, process Process, t *translator, caller toolCaller, ticks <-chan time.Time, stopTicks func(),
+	ctx context.Context, process Process, t *translator, caller toolCaller, provider string,
+	ticks <-chan time.Time, stopTicks func(),
 ) *run {
 	ctx, cancel := context.WithCancel(ctx)
 	r := &run{
@@ -45,7 +56,9 @@ func startRun(
 		cancel:   cancel,
 		caller:   caller,
 		process:  process,
+		provider: provider,
 		t:        t,
+		replies:  map[string]chan *runnerv1.Reply{},
 		wake:     make(chan struct{}, 1),
 		updates:  make(chan executor.Update),
 		loopDone: make(chan struct{}),
@@ -70,6 +83,7 @@ func (r *run) loop(ticks <-chan time.Time, stopTicks func()) {
 				r.mu.Lock()
 				r.exited = true
 				r.post(r.t.lost())
+				r.abandonReplies()
 				r.mu.Unlock()
 				r.closeOutbox()
 				return
@@ -77,11 +91,18 @@ func (r *run) loop(ticks <-chan time.Time, stopTicks func()) {
 			if inv := ev.GetToolInvocation(); inv != nil {
 				r.callTool(inv)
 			}
+			if reply := ev.GetReply(); reply != nil {
+				r.resolve(reply)
+				continue
+			}
 			r.mu.Lock()
 			updates := r.t.event(ev)
 			_, exited := ev.GetEvent().(*runnerv1.Event_Exited)
 			r.exited = r.exited || exited
 			r.post(updates)
+			if exited {
+				r.abandonReplies()
+			}
 			r.mu.Unlock()
 			if exited {
 				r.closeOutbox()
@@ -184,7 +205,7 @@ func (r *run) Send(ctx context.Context, clientMessageID, text string, now bool) 
 	if !now || !busy {
 		return nil
 	}
-	// The message waits with the agent: interrupted, it takes it next.
+	// The message waits in the runner until the turn ends: interrupted, the agent takes it next.
 	return r.send(ctx, &runnerv1.Command{Command: &runnerv1.Command_Interrupt{Interrupt: &runnerv1.Interrupt{}}})
 }
 
