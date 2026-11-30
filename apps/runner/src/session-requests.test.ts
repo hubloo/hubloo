@@ -58,12 +58,12 @@ function waitFor(predicate: () => boolean): Promise<void> {
 }
 
 /** Starts a session in /work whose agent has answered the messages of texts, m1, m2… */
-async function conversation(texts: string[], behaviour?: FakeBehaviour) {
+async function conversation(texts: string[], behaviour?: FakeBehaviour, sessionId = '') {
   const context = setup(behaviour);
   for (const [index, text] of texts.entries()) {
     context.session.send(send(`m${String(index + 1)}`, text));
   }
-  const running = context.session.run(create(StartSchema, { cwd: '/work' }));
+  const running = context.session.run(create(StartSchema, { cwd: '/work', sessionId }));
   await waitFor(() => answers(context.events).length === texts.length);
   return { ...context, running };
 }
@@ -141,6 +141,134 @@ describe.concurrent('the requests of AgentSession', () => {
     ]);
   });
 
+  it('asks an agent aside what an agent that ran no turn has not announced', async ({ expect }) => {
+    const announcing: FakeBehaviour = {
+      announces: { skills: ['pdf'], terminal_slash_commands: ['exit'] },
+      commands: [
+        { name: 'pdf', description: 'Reads a PDF', argumentHint: '<file>' },
+        { name: 'exit', description: 'Leaves', argumentHint: '', builtin: true },
+      ],
+    };
+    const listed = [
+      { name: 'pdf', skill: true, terminalOnly: false },
+      { name: 'exit', skill: false, terminalOnly: true },
+    ];
+    const idle = setup(announcing);
+    const running = idle.session.run(
+      create(StartSchema, { cwd: '/work', sessionId: 'ses-1', tools: [{ name: 'set_title' }] }),
+    );
+
+    await idle.session.listCommands('req-1');
+    await idle.session.listCommands('req-2');
+    idle.session.send(send('m1', 'hello'));
+    await waitFor(() => answers(idle.events).length === 1);
+    idle.session.stop();
+    await running;
+
+    for (const requestId of ['req-1', 'req-2']) {
+      const answer = reply(idle.events, requestId);
+      expect(answer?.result.case === 'commands' && answer.result.value.commands).toMatchObject(
+        listed,
+      );
+    }
+    expect(idle.agent.starts).toHaveLength(2);
+    const aside = idle.agent.starts[1];
+    expect(aside).toMatchObject({ cwd: '/work', persistSession: false });
+    expect(aside).not.toHaveProperty('sessionId');
+    expect(aside).not.toHaveProperty('resume');
+    expect(aside).not.toHaveProperty('mcpServers');
+    expect(aside).not.toHaveProperty('canUseTool');
+    expect(idle.agent.closes).toBe(1);
+    expect(idle.agent.received.map((message) => message.message.content)).toEqual([
+      '/cost',
+      'hello',
+    ]);
+
+    const turned = await conversation(['hello'], announcing);
+    await turned.session.listCommands('req-3');
+    turned.session.stop();
+    await turned.running;
+
+    const answer = reply(turned.events, 'req-3');
+    expect(answer?.result.case === 'commands' && answer.result.value.commands).toMatchObject(
+      listed,
+    );
+    expect(turned.agent.starts).toHaveLength(1);
+  });
+
+  it('asks one agent aside for the requests that wait meanwhile, without the hooks', async ({
+    expect,
+  }) => {
+    const { session, agent, events } = setup({
+      announces: { skills: ['pdf'] },
+      commands: [{ name: 'pdf', description: 'Reads a PDF', argumentHint: '' }],
+    });
+    const running = session.run(
+      create(StartSchema, { cwd: '/work', claudeSettingsJson: '{"model":"opus"}' }),
+    );
+
+    await Promise.all([session.listCommands('req-1'), session.listCommands('req-2')]);
+    session.stop();
+    await running;
+
+    expect(agent.starts).toHaveLength(2);
+    expect(agent.starts[1]?.settings).toEqual({ model: 'opus', disableAllHooks: true });
+    for (const requestId of ['req-1', 'req-2']) {
+      const answer = reply(events, requestId);
+      expect(answer?.result.case === 'commands' && answer.result.value.commands).toMatchObject([
+        { name: 'pdf', skill: true },
+      ]);
+    }
+  });
+
+  it('lists the commands as they are when the agent aside fails or is late', async ({ expect }) => {
+    for (const behaviour of [{ failsOn: '/cost' }, { stallsOn: '/cost' }]) {
+      const { sdk, agent } = fakeQuery({
+        ...behaviour,
+        commands: [{ name: 'pdf', description: 'Reads a PDF', argumentHint: '' }],
+      });
+      const events: Event[] = [];
+      const session = new AgentSession(
+        sdk,
+        (event) => events.push(event),
+        {},
+        {
+          announceTimeout: 20,
+        },
+      );
+      const running = session.run(create(StartSchema, { cwd: '/work' }));
+
+      await session.listCommands('req-1');
+      session.stop();
+      await running;
+
+      const answer = reply(events, 'req-1');
+      expect(answer?.error).toBe('');
+      expect(answer?.result.case === 'commands' && answer.result.value.commands).toMatchObject([
+        { name: 'pdf', skill: false, terminalOnly: false },
+      ]);
+      expect(agent.closes).toBe(1);
+    }
+  });
+
+  it('lists the commands as they are when the agent aside announces nothing', async ({
+    expect,
+  }) => {
+    const { session, events } = setup({
+      commands: [{ name: 'pdf', description: 'Reads a PDF', argumentHint: '<file>' }],
+    });
+    const running = session.run(create(StartSchema, { cwd: '/work' }));
+
+    await session.listCommands('req-1');
+    session.stop();
+    await running;
+
+    const answer = reply(events, 'req-1');
+    expect(answer?.result.case === 'commands' && answer.result.value.commands).toMatchObject([
+      { name: 'pdf', skill: false, terminalOnly: false },
+    ]);
+  });
+
   it('replies with an error when the agent has not started or refuses', async ({ expect }) => {
     const idle = setup();
     await idle.session.listModels('req-1');
@@ -195,6 +323,38 @@ describe.concurrent('the requests of AgentSession', () => {
 
       expect(reply(events, 'req-1')?.error).toBe(error);
     }
+  });
+
+  it('says what the rewind changed, from its preview unless it tells itself', async ({
+    expect,
+  }) => {
+    const told = await conversation(['one'], {
+      applied: { canRewind: true, filesChanged: ['src/b.ts'], insertions: 2, skippedLinks: 1 },
+    });
+    await told.session.rewind(rewind('req-1', 'm1', RewindMode.CODE));
+    told.session.stop();
+    await told.running;
+    const answer = reply(told.events, 'req-1');
+    expect(answer?.result.case === 'rewound' && answer.result.value).toMatchObject({
+      filesChanged: ['src/b.ts'],
+      insertions: 2,
+      deletions: 0,
+      skippedLinks: 1,
+    });
+
+    const refused = await conversation(['one'], {
+      applied: { canRewind: false, error: 'a backup is missing' },
+    });
+    await refused.session.rewind(rewind('req-2', 'm1', RewindMode.CODE));
+    refused.session.stop();
+    await refused.running;
+    expect(reply(refused.events, 'req-2')?.error).toBe('a backup is missing');
+
+    const silent = await conversation(['one'], { applied: { canRewind: false } });
+    await silent.session.rewind(rewind('req-4', 'm1', RewindMode.CODE));
+    silent.session.stop();
+    await silent.running;
+    expect(reply(silent.events, 'req-4')?.error).toBe('the files cannot be rewound');
   });
 
   it('resumes the conversation before the message in a new agent', async ({ expect }) => {
@@ -269,6 +429,13 @@ describe.concurrent('the requests of AgentSession', () => {
 
     expect(agent.interrupts).toBe(1);
     expect(agent.permissions).toEqual([{ behavior: 'deny', message: 'cancelled by the agent' }]);
+    // The agent interrupted exits with an error once handed over: neither the rewind nor the
+    // session fails for it.
+    expect(reply(events, 'req-1')?.error).toBe('');
+    const exited = events
+      .filter((event) => event.event.case === 'exited')
+      .map((event) => event.event);
+    expect(exited).toMatchObject([{ value: { reason: 'done', error: '' } }]);
     expect(agent.starts).toHaveLength(2);
     expect(agent.received.map((message) => message.uuid)).toEqual(['m1', 'm2', 'm3']);
     expect(agent.transcripts.get('fake-1')?.map((message) => message.uuid)).toEqual([
@@ -478,7 +645,8 @@ describe.concurrent('the requests of AgentSession', () => {
 
   it('interrupts the turn under way before it rewinds the files', async ({ expect }) => {
     const { session, agent, events, running } = await conversation(['one'], {
-      rewind: { canRewind: true, filesChanged: ['src/b.ts'], skippedLinks: 2 },
+      rewind: { canRewind: true, filesChanged: ['src/b.ts'] },
+      applied: { canRewind: true, skippedLinks: 2 },
     });
     session.send(send('m2', 'tool:Bash'));
     await waitFor(() => events.some((event) => event.event.case === 'permissionRequest'));
@@ -511,6 +679,29 @@ describe.concurrent('the requests of AgentSession', () => {
 
     expect(reply(events, 'req-1')?.error).toBe('');
     expect(reply(events, 'req-2')?.error).toBe('a rewind is under way');
+  });
+
+  it('names no session for the agent that takes over a session the service named', async ({
+    expect,
+  }) => {
+    const { session, agent, events, running } = await conversation(['one', 'two'], {}, 'ses-1');
+
+    await session.rewind(rewind('req-1', 'm2', RewindMode.CONVERSATION));
+    await session.rewind(rewind('req-2', 'm1', RewindMode.CONVERSATION));
+    session.send(send('m3', 'afresh'));
+    await waitFor(() => answers(events).includes('echo afresh'));
+    session.stop();
+    await running;
+
+    expect(replies(events).map((answer) => answer.error)).toEqual(['', '']);
+    expect(agent.starts[0]).toMatchObject({ sessionId: 'ses-1' });
+    expect(agent.starts[1]).toMatchObject({ resume: 'ses-1', resumeSessionAt: 'ses-1-a1' });
+    expect(agent.starts[1]).not.toHaveProperty('sessionId');
+    expect(agent.starts[2]).not.toHaveProperty('sessionId');
+    expect(agent.starts[2]).not.toHaveProperty('resume');
+    expect(events.filter((event) => event.event.case === 'exited')).toMatchObject([
+      { event: { value: { reason: 'done' } } },
+    ]);
   });
 
   it('resumes the session as it was when the agent cannot take over', async ({ expect }) => {

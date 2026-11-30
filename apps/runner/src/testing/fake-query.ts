@@ -47,8 +47,16 @@ export interface FakeBehaviour {
   appliedMode?: string;
   /** Keeps running once the messages of the user have ended, until it is closed. */
   lingers?: boolean;
-  /** What rewindFiles answers; the files rewound by default. */
+  /** What rewindFiles answers to a preview; the files it would rewind by default. */
   rewind?: RewindFilesResult;
+  /** What rewindFiles answers to a rewind; as Claude Code, no file nor line by default. */
+  applied?: RewindFilesResult;
+  /** Fails when given this message, as an agent that crashes on it. */
+  failsOn?: string;
+  /** Answers nothing to this message until it is closed. */
+  stallsOn?: string;
+  /** Exits with an error once the messages of the user end, whatever its last turn. */
+  exitsWithError?: boolean;
   /** What supportedModels answers. */
   models?: ModelInfo[];
   /** What supportedCommands answers. */
@@ -57,11 +65,16 @@ export interface FakeBehaviour {
   refuseResumeAt?: boolean;
   /** The skills and the commands of the terminal the agent announces when it starts. */
   init?: { skills: string[]; terminal_slash_commands?: string[] };
+  /** The skills and the commands of the terminal the agent announces as each turn starts. */
+  announces?: { skills: string[]; terminal_slash_commands?: string[] };
   /** The permission updates a permission request suggests; a rule kept locally by default. */
   suggestions?: PermissionUpdate[];
 }
 
-/** What rewindFiles answers by default. */
+/** What rewindFiles answers to a rewind by default: Claude Code tells what changed only in a preview. */
+const applied: RewindFilesResult = { canRewind: true, skippedLinks: 0 };
+
+/** What rewindFiles answers to a preview by default. */
 const rewound: RewindFilesResult = {
   canRewind: true,
   filesChanged: ['src/a.ts'],
@@ -82,7 +95,9 @@ const defaultSuggestions: PermissionUpdate[] = [
  * "!", and aborted by an interrupt), or calls the tool of the hubloo server named by the message
  * when it reads "call:<name> <json input>", or emits a system message when it reads
  * "system:<subtype>:<permission mode>", then answers with an assistant message and ends the turn
- * with a result. It fails when told "fail", and stops when told "exit".
+ * with a result, an error when the turn was interrupted. It fails when told "fail", and stops when
+ * told "exit". As Claude Code does, it fails once the messages of the user end after a turn that
+ * was interrupted.
  */
 export function fakeQuery(behaviour: FakeBehaviour = {}): {
   sdk: AgentSdk;
@@ -106,9 +121,14 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
   const query: AgentSdk['query'] = ({ prompt, options }) => {
     agent.options = options;
     agent.starts.push(options);
-    const sessionId = options.resume ?? `fake-${String(agent.starts.length)}`;
+    const sessionId = options.resume ?? options.sessionId ?? `fake-${String(agent.starts.length)}`;
+    // As Claude Code, it refuses to name a session it resumes, or one that exists.
+    const named =
+      options.sessionId !== undefined &&
+      (options.resume !== undefined || agent.transcripts.has(options.sessionId));
     const transcript = agent.transcripts.get(sessionId) ?? [];
-    const refused = behaviour.refuseResumeAt === true && options.resumeSessionAt !== undefined;
+    const refused =
+      named || (behaviour.refuseResumeAt === true && options.resumeSessionAt !== undefined);
     if (options.resumeSessionAt !== undefined && !refused) {
       transcript.splice(
         transcript.findIndex((entry) => entry.uuid === options.resumeSessionAt) + 1,
@@ -136,6 +156,9 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
       read.end();
     })();
     let asking: AbortController | undefined;
+    let turning = false;
+    let interrupted = false;
+    let lastFailed = false;
     async function* run(): AsyncGenerator<SDKMessage, void> {
       if (refused) {
         throw new Error('resume refused');
@@ -149,11 +172,24 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
         } as unknown as SDKMessage;
       }
       for await (const message of read) {
+        turning = true;
         agent.received.push(message);
+        if (behaviour.announces !== undefined) {
+          yield {
+            type: 'system',
+            subtype: 'init',
+            session_id: sessionId,
+            ...behaviour.announces,
+          } as unknown as SDKMessage;
+        }
         record('user', message.uuid ?? '');
         const text = typeof message.message.content === 'string' ? message.message.content : '';
-        if (text === 'fail') {
+        if (text === 'fail' || text === behaviour.failsOn) {
           throw new Error('the agent failed');
+        }
+        if (text === behaviour.stallsOn) {
+          await closed;
+          return;
         }
         if (text === 'exit') {
           return;
@@ -210,11 +246,18 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
           session_id: sessionId,
           message: { content: [{ type: 'text', text: `echo ${text}` }] },
         } as unknown as SDKMessage;
+        lastFailed = interrupted;
+        interrupted = false;
+        turning = false;
         yield {
           type: 'result',
-          subtype: 'success',
+          subtype: lastFailed ? 'error_during_execution' : 'success',
+          is_error: lastFailed,
           session_id: sessionId,
         } as unknown as SDKMessage;
+      }
+      if (lastFailed || behaviour.exitsWithError === true) {
+        throw new Error('Claude Code process exited with code 1');
       }
       if (behaviour.lingers === true) {
         await closed;
@@ -226,6 +269,7 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
       interrupt: async () => {
         agent.interrupts += 1;
         await control(behaviour);
+        interrupted = turning;
         asking?.abort();
       },
       initializationResult: async () => {
@@ -257,10 +301,13 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
         await control(behaviour);
         return behaviour.commands ?? [];
       },
-      rewindFiles: async (userMessageId: string) => {
+      rewindFiles: async (userMessageId: string, options?: { dryRun?: boolean }) => {
         await control(behaviour);
+        if (options?.dryRun === true) {
+          return behaviour.rewind ?? rewound;
+        }
         agent.rewinds.push(userMessageId);
-        return behaviour.rewind ?? rewound;
+        return behaviour.applied ?? applied;
       },
     }) as unknown as Query;
   };
