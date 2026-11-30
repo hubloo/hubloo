@@ -48,13 +48,20 @@ image. `make help` lists every target.
 
 ## First launch
 
-1. **Onboarding**: a first name and a mascot for your profile.
-2. **The service**: the app registers the service as a LaunchAgent (`com.hubloo.service`), which
-   runs in the background, window closed or not. macOS asks you to allow it in System Settings →
-   General → Login Items & Extensions; the app opens that page for you.
-3. **History import**: the app offers to import the conversations Claude Code already holds on
-   this Mac (`~/.claude/projects`), and the new ones as you write them in the terminal, so they show
-   up in the search. You can change this later in Réglages → Machines.
+As soon as it launches, the app does two things at once:
+
+- **The service**: the app registers the service as a LaunchAgent (`com.hubloo.service`), which
+  runs in the background, window closed or not. macOS asks you to allow it: the app shows a sheet
+  explaining why, whose **Ouvrir les Réglages** button opens System Settings → General → Login
+  Items & Extensions, where you turn Hubloo on.
+- **Onboarding**: a first name and a mascot for your profile.
+
+The app also registers itself as a login item, once, so that it opens when you log in; you can turn
+it off in the same System Settings page.
+
+Then **history import**: the app offers to import the conversations Claude Code already holds on
+this Mac (`~/.claude/projects`), and the new ones as you write them in the terminal, so they show up
+in the search. You can change this later in Réglages → Machines.
 
 ## Features
 
@@ -92,9 +99,12 @@ image. `make help` lists every target.
 - No telemetry. Hubloo itself talks to no server of its own: only Claude Code reaches Anthropic,
   GitHub is reached once you connect it, and a release app checks the GitHub feed of its updates.
 - Your API key, your GitHub token and the environment of the sessions are kept in the iCloud
-  Keychain; the other settings sync through iCloud. The service gets a snapshot of them with each
-  session, and logs no prompt, response, key or token (`HUBLOO_DEBUG_RUNNER`, a switch for
-  debugging Hubloo itself, is the exception: see [Configuration](docs/conventions/config.md)).
+  Keychain; the other settings sync through iCloud. With each session, the app sends the service a
+  snapshot of them, which the service keeps with the session in its encrypted database: the
+  environment of the session with your API key, your connector tokens, and the `settings.json` of
+  Claude Code. The service logs no prompt, response, key or token; `HUBLOO_DEBUG_RUNNER`, a switch
+  for debugging Hubloo itself, keeps the stderr of the agents, prompts included, in a private file
+  outside the logs (see [Configuration](docs/conventions/config.md)).
 
 ## Troubleshooting
 
