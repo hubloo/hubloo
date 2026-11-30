@@ -121,13 +121,13 @@ import Testing
             SessionSettingsMenus.effortOptions(current: "xhigh").map(\.title) == [
                 "Low", "Medium", "High", "XHigh", "Max",
             ])
-        #expect(SessionSettingsMenus.mode("") == .auto)
+        #expect(SessionSettingsMenus.mode("") == .default, "the agent starts in Demander when given no mode")
     }
 
     @Test func shiftTabGoesRoundWithoutBypass() {
-        #expect(SessionSettingsMenus.mode(after: "auto") == .plan)
-        #expect(SessionSettingsMenus.mode(after: "default") == .auto)
-        #expect(SessionSettingsMenus.mode(after: "bypassPermissions") == .auto)
+        #expect(SessionSettingsMenus.mode(after: .auto) == .plan)
+        #expect(SessionSettingsMenus.mode(after: .default) == .auto)
+        #expect(SessionSettingsMenus.mode(after: .bypassPermissions) == .auto)
         #expect(
             SessionSettingsMenus.modeOptions.map(\.title) == [
                 "Auto", "Plan", "Accepter les modifs", "Demander", "Bypass permissions",
