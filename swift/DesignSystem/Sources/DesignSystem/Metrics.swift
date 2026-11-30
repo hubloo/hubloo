@@ -164,11 +164,27 @@ public enum IconSize: CaseIterable, Sendable {
         case .large: 15
         }
     }
+
+    /// The width of the column an icon of the size sits in, as wide as its widest symbol: the
+    /// labels after icons of different widths, one line under the other, start at the same place.
+    public var slot: CGFloat {
+        switch self {
+        case .small: 16
+        case .medium: 20
+        case .large: 24
+        }
+    }
 }
 
 extension View {
     /// Sets the size of the SF Symbols below to one of the icon sizes.
     public func iconSize(_ size: IconSize) -> some View {
         font(.system(size: size.points, weight: .medium))
+    }
+
+    /// Sets the size of the SF Symbol to one of the icon sizes and centres it in the column of that
+    /// size, for an icon leading a line among others.
+    public func iconSlot(_ size: IconSize) -> some View {
+        iconSize(size).frame(width: size.slot)
     }
 }

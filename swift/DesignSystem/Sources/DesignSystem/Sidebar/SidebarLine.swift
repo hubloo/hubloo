@@ -9,7 +9,7 @@ struct SidebarMetaLine: View {
     var body: some View {
         HStack(spacing: Spacing.xxs) {
             Image(symbol)
-                .iconSize(.small)
+                .iconSlot(.small)
                 .foregroundStyle(theme.textSecondary)
                 .accessibilityHidden(true)
             Text(text)
