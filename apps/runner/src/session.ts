@@ -572,8 +572,11 @@ export class AgentSession {
    */
   async listCommands(requestId: string): Promise<void> {
     await this.reply(requestId, async () => {
-      const commands = await this.startedAgent().supportedCommands();
-      const announced = this.announced ?? (await this.announceOnce());
+      // The agent aside takes seconds to start: it starts at once, beside the question.
+      const [commands, announced] = await Promise.all([
+        this.startedAgent().supportedCommands(),
+        this.announced ?? this.announceOnce(),
+      ]);
       return {
         case: 'commands',
         value: { commands: commands.map((command) => slashCommand(command, announced)) },
