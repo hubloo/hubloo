@@ -1,0 +1,39 @@
+syntax = "proto3";
+
+package hubloo.v1;
+
+import "google/api/annotations.proto";
+import "hubloo/v1/view.proto";
+
+// ModuleService runs the actions of the modules of a session: the buttons of their views.
+service ModuleService {
+  // RunModuleAction runs an action a module offered in its view.
+  rpc RunModuleAction(RunModuleActionRequest) returns (RunModuleActionResponse) {
+    option (google.api.http) = {
+      post: "/v1/sessions/{session_id}/modules/{module_id}/actions/{action_id}"
+      body: "*"
+    };
+  }
+}
+
+// ModuleState is what a module shows for a session: a block of the inspector.
+message ModuleState {
+  // The module, such as git or ci.
+  string module_id = 1;
+  string session_id = 2;
+  // The version of the state, increasing for the module and the session: the app keeps the
+  // highest.
+  int64 version = 3;
+  // What the module shows; empty when it has nothing to show, and the block disappears.
+  View view = 4;
+  // The place of the block in the inspector, the smallest first.
+  int32 order = 5;
+}
+
+message RunModuleActionRequest {
+  string session_id = 1;
+  string module_id = 2;
+  string action_id = 3;
+}
+
+message RunModuleActionResponse {}

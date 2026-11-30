@@ -1,0 +1,162 @@
+syntax = "proto3";
+
+package hubloo.v1;
+
+// The declarative view language: a tree of the components of the design system, which a module
+// computes on the service and the app renders as it is. Every property may be left empty; the app
+// then shows nothing for it.
+
+// View is one node of the tree: one component of the catalogue.
+message View {
+  // The version of the catalogue the component needs. An app that knows an older version, or does
+  // not know the component at all, hides the node rather than render it wrong.
+  int32 component_version = 1;
+  oneof component {
+    Section section = 10;
+    Row row = 11;
+    ProgressRow progress_row = 12;
+    CollapsibleList collapsible_list = 13;
+    StatusIcon status_icon = 14;
+    DiffStats diff_stats = 15;
+    Tile tile = 16;
+    ExternalLink external_link = 17;
+    ActionButton action_button = 18;
+    Stack stack = 19;
+    HStack h_stack = 20;
+  }
+}
+
+// Tone is the color role of a piece of a component, among those of the design system.
+enum Tone {
+  // The default color of the place it sits in.
+  TONE_UNSPECIFIED = 0;
+  TONE_SECONDARY = 1;
+  TONE_ACCENT = 2;
+  TONE_SUCCESS = 3;
+  TONE_WARNING = 4;
+  TONE_DANGER = 5;
+  TONE_MERGED = 6;
+}
+
+// StatusKind is a state the design system draws as an icon, never as a word.
+enum StatusKind {
+  STATUS_KIND_UNSPECIFIED = 0;
+  // Waiting to start.
+  STATUS_KIND_PENDING = 1;
+  // Running: the only state that moves, a rotation.
+  STATUS_KIND_RUNNING = 2;
+  STATUS_KIND_SUCCEEDED = 3;
+  STATUS_KIND_FAILED = 4;
+  STATUS_KIND_CANCELLED = 5;
+  STATUS_KIND_SKIPPED = 6;
+  // A task not started yet, drawn as an empty box.
+  STATUS_KIND_TASK_PENDING = 7;
+  // The task in progress.
+  STATUS_KIND_TASK_ACTIVE = 8;
+  // A task done, drawn as a checked box.
+  STATUS_KIND_TASK_DONE = 9;
+}
+
+// Section is a titled block of the inspector.
+message Section {
+  string title = 1;
+  // A short text right of the title, in the secondary color, such as a reset date.
+  string trailing_text = 2;
+  repeated View children = 3;
+}
+
+// Row is a line: an icon, a text and a value on the right.
+message Row {
+  // The name of an SF Symbol, or of a symbol of the design system, drawn before the text.
+  string symbol = 1;
+  string text = 2;
+  // Whether the text is set in the mono style, for a branch or a folder.
+  bool mono = 3;
+  // The value right of the line, such as ↑3, #142 or 2 min.
+  string trailing_value = 4;
+  Tone trailing_tone = 5;
+  // The URL the line opens when clicked.
+  string link = 6;
+  Tone symbol_tone = 7;
+  // A state drawn in place of the symbol.
+  StatusKind status = 8;
+  // A short identifier in the mono style before the text, such as the hash of a commit.
+  string code = 9;
+  // Added and removed lines right of the line, after the trailing value.
+  DiffStats trailing_diff = 10;
+  // Whether the line steps back in the secondary color, such as a task done.
+  bool muted = 11;
+}
+
+// ProgressRow is a thin bar between a label and its value.
+message ProgressRow {
+  string label = 1;
+  // How full the bar is, from 0 to 1.
+  double fraction = 2;
+  // The value right of the bar, such as 42 %.
+  string value_text = 3;
+}
+
+// CollapsibleList shows its first children and folds the others behind a line in the secondary
+// color with a chevron.
+message CollapsibleList {
+  // How many children show while folded.
+  int32 visible_count = 1;
+  repeated View children = 2;
+  // The text of the line that unfolds the list, such as voir plus or 9 de plus.
+  string more_label = 3;
+}
+
+// StatusIcon is a state on its own.
+message StatusIcon {
+  StatusKind kind = 1;
+}
+
+// DiffStats are added and removed lines, in their colors; a zero side is not shown.
+message DiffStats {
+  int32 added = 1;
+  int32 removed = 2;
+}
+
+// Tile is a labelled value, such as Durée 12 min.
+message Tile {
+  string label = 1;
+  string value = 2;
+  // The unit after the value.
+  string unit = 3;
+}
+
+// ExternalLink opens a URL outside the app, marked ↗.
+message ExternalLink {
+  string url = 1;
+  // The text of the link; the URL when empty.
+  string label = 2;
+}
+
+// ActionButtonStyle is the emphasis of an action button.
+enum ActionButtonStyle {
+  ACTION_BUTTON_STYLE_UNSPECIFIED = 0;
+  ACTION_BUTTON_STYLE_PRIMARY = 1;
+  ACTION_BUTTON_STYLE_SECONDARY = 2;
+  ACTION_BUTTON_STYLE_DESTRUCTIVE = 3;
+}
+
+// ActionButton runs an action of the module that holds it, through
+// POST /v1/sessions/{session_id}/modules/{module_id}/actions/{action_id}.
+message ActionButton {
+  string action_id = 1;
+  string label = 2;
+  ActionButtonStyle style = 3;
+}
+
+// Stack lays its children out from top to bottom.
+message Stack {
+  repeated View children = 1;
+}
+
+// HStack lays its children out from left to right.
+message HStack {
+  repeated View children = 1;
+  // Whether a thin separator stands between two children.
+  bool divided = 2;
+}
