@@ -392,6 +392,10 @@ func (s *service) Fork(ctx context.Context, userID string, req *hubloov1.ForkSes
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the error of the repository
 	}
+	// The fork may ask the agent of the session, which starts again first.
+	if err := s.recovered(ctx, userID, req.GetSessionId()); err != nil {
+		return nil, err
+	}
 	if req.GetCommandId() != "" {
 		unlock := s.inflight.lock(userID + "\x00" + req.GetSessionId() + "\x00" + req.GetCommandId())
 		defer unlock()

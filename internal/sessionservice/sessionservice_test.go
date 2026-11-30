@@ -1116,6 +1116,7 @@ func TestResumeStartsAgainTheSessionsThatWereWorking(t *testing.T) {
 
 	after := newEnvWith(t, db, fakeMachine{})
 	require.NoError(t, after.service.Resume(t.Context()))
+	sessionservice.WaitResumed(after.service)
 
 	resumed := after.exec.next(t)
 	assert.NotNil(t, resumed)
@@ -1169,6 +1170,7 @@ func TestAQuestionTheServiceStopsOnIsKeptForResumeToSayItIsLost(t *testing.T) {
 
 	after := newEnvWith(t, db, fakeMachine{})
 	require.NoError(t, after.service.Resume(t.Context()))
+	sessionservice.WaitResumed(after.service)
 
 	got, err := after.service.Get(t.Context(), after.owner, s.GetId())
 	require.NoError(t, err)
@@ -1211,6 +1213,7 @@ func TestTheMessagesQueuedBehindALostQuestionGoToTheAgentStartedAgain(t *testing
 
 	after := newEnvWith(t, db, fakeMachine{})
 	require.NoError(t, after.service.Resume(t.Context()))
+	sessionservice.WaitResumed(after.service)
 
 	again := after.exec.next(t)
 	assert.Equal(t, "claude-1", after.exec.spec(0).Resume)
@@ -1253,6 +1256,7 @@ func TestTheMessagesQueuedBehindALostQuestionAreKeptWhenTheAgentCannotStart(t *t
 	after := newEnvWith(t, db, fakeMachine{})
 	after.exec.failStarts(errBoom)
 	require.NoError(t, after.service.Resume(t.Context()))
+	sessionservice.WaitResumed(after.service)
 
 	items, err := after.service.ListItems(t.Context(), after.owner, &hubloov1.ListItemsRequest{SessionId: s.GetId()})
 	require.NoError(t, err)

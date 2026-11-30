@@ -20,6 +20,7 @@ import (
 	inspectormocks "github.com/hubloo/hubloo/internal/inspector/mocks"
 	itemsqlite "github.com/hubloo/hubloo/internal/item/sqlite"
 	"github.com/hubloo/hubloo/internal/project"
+	"github.com/hubloo/hubloo/internal/session"
 	sessionsqlite "github.com/hubloo/hubloo/internal/session/sqlite"
 	"github.com/hubloo/hubloo/internal/store"
 	storesqlite "github.com/hubloo/hubloo/internal/store/sqlite"
@@ -169,4 +170,74 @@ func TestAFolderThatTakesTooLongToCheckIsNotJudged(t *testing.T) {
 	if ok {
 		require.NoError(t, err, "a check that beats the timeout still judges")
 	}
+}
+
+func TestACommandWaitsForTheRecoveryOfItsSession(t *testing.T) {
+	s, _, _ := newService(t)
+	release := make(chan struct{})
+	ran := make(chan struct{})
+	r := &recovery{userID: "usr_1", sess: &hubloov1.Session{Id: "ses_1"}, done: make(chan struct{}), fn: func(context.Context) {
+		close(ran)
+		<-release
+	}}
+	s.recoveries["ses_1"] = r
+	cancelled, cancel := context.WithCancel(t.Context())
+
+	waited := make(chan error, 1)
+	go func() { waited <- s.recovered(cancelled, "usr_1", "ses_1") }()
+	<-ran
+	cancel()
+	require.ErrorIs(t, <-waited, context.Canceled, "a command gives up with its context")
+	s.claim(r)
+	close(release)
+
+	require.NoError(t, s.recovered(t.Context(), "usr_1", "ses_1"))
+	require.NoError(t, s.recovered(t.Context(), "usr_1", "ses_none"))
+	assert.Empty(t, s.recoveries)
+}
+
+func TestACommandIsRefusedOnceTheServiceStopsBeforeItsSessionRecovered(t *testing.T) {
+	s, _, _ := newService(t)
+	r := &recovery{userID: "usr_1", sess: &hubloov1.Session{Id: "ses_1"}, done: make(chan struct{}), fn: func(context.Context) {
+		t.Error("a recovery runs once the service stops")
+	}}
+	s.recoveries["ses_1"] = r
+	require.NoError(t, s.Shutdown(t.Context()))
+
+	require.ErrorIs(t, s.recovered(t.Context(), "usr_1", "ses_1"), ErrShuttingDown)
+	s.claim(r)
+}
+
+func TestASessionArchivedBeforeItsTurnToBeFollowedIsLeftAlone(t *testing.T) {
+	s, db, owner := newService(t)
+	sess := &hubloov1.Session{Kind: DefaultKind, Archived: true}
+	require.NoError(t, sessionsqlite.New(db).Create(t.Context(), owner, sess))
+
+	s.followLater(t.Context(), owner, sess.GetId())
+	s.followLater(t.Context(), owner, "ses_gone")
+
+	s.inspector.(*inspectormocks.Inspector).AssertNotCalled(t, "Follow", mock.Anything, mock.Anything, mock.Anything)
+}
+
+func TestACommandOnTheSessionOfAnotherUserRecoversNothing(t *testing.T) {
+	s, db, owner := newService(t)
+	sess := &hubloov1.Session{Kind: DefaultKind, State: hubloov1.SessionState_SESSION_STATE_INTERRUPTED}
+	require.NoError(t, sessionsqlite.New(db).Create(t.Context(), owner, sess))
+	s.recoveries[sess.GetId()] = &recovery{userID: owner, sess: sess, done: make(chan struct{}), fn: func(context.Context) {
+		t.Error("the session of a user recovers on the command of another")
+	}}
+	const other = "usr_other"
+	title := "x"
+
+	_, err := s.Update(t.Context(), other, &hubloov1.UpdateSessionRequest{SessionId: sess.GetId(), Title: &title})
+	require.ErrorIs(t, err, session.ErrNotFound)
+	_, err = s.Complete(t.Context(), other, &hubloov1.CompleteSessionRequest{SessionId: sess.GetId()})
+	require.ErrorIs(t, err, session.ErrNotFound)
+	require.ErrorIs(t, s.Unarchive(t.Context(), other, &hubloov1.UnarchiveSessionRequest{SessionId: sess.GetId()}), session.ErrNotFound)
+	require.ErrorIs(t, s.Send(t.Context(), other, &hubloov1.SendMessageRequest{SessionId: sess.GetId(), Text: "x"}), session.ErrNotFound)
+	require.ErrorIs(t, s.Delete(t.Context(), other, &hubloov1.DeleteSessionRequest{SessionId: sess.GetId()}), session.ErrNotFound)
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	assert.False(t, s.recoveries[sess.GetId()].started, "nothing recovered")
 }

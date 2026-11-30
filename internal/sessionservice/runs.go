@@ -125,11 +125,14 @@ func (s *service) ensureRunLocked(ctx context.Context, userID, sessionID string,
 	if closing {
 		return nil, ErrShuttingDown
 	}
-	return s.start(ctx, userID, sessionID, first)
+	return s.start(ctx, userID, sessionID, first, nil)
 }
 
-// start starts the agent of a session; the caller holds the lock of the session.
-func (s *service) start(ctx context.Context, userID, sessionID string, first *hubloov1.UserMessage) (*liveRun, error) {
+// start starts the agent of a session; the caller holds the lock of the session. onStart, when
+// not nil, runs once the agent started, before any of its updates is applied.
+func (s *service) start(
+	ctx context.Context, userID, sessionID string, first *hubloov1.UserMessage, onStart func(),
+) (*liveRun, error) {
 	sess, err := s.sessions.Get(ctx, userID, sessionID)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the error of the repository
@@ -170,6 +173,9 @@ func (s *service) start(ctx context.Context, userID, sessionID string, first *hu
 			s.runs[sessionID] = lr
 			s.loops.Add(1)
 			s.mu.Unlock()
+			if onStart != nil {
+				onStart()
+			}
 			s.follow(ctx, userID, sess)
 			go s.loop(lr) //nolint:gosec // the updates outlive the request that started the run
 			if sess.GetEffortPending() {
@@ -183,6 +189,15 @@ func (s *service) start(ctx context.Context, userID, sessionID string, first *hu
 			}
 			return lr, nil
 		}
+	}
+	s.mu.Lock()
+	closing := s.closing
+	s.mu.Unlock()
+	if closing && first == nil {
+		// The start was cut short by the stop of the service: the session stays as it is, for
+		// Resume to find.
+		log.Info().Err(err).Msg("agent not started, the service stops")
+		return nil, ErrShuttingDown
 	}
 	log.Warn().Err(err).Msg("start the agent")
 	s.fail(context.WithoutCancel(ctx), userID, sessionID, startFailure(err), first)
@@ -815,18 +830,52 @@ func (s *service) resume(ctx context.Context, userID, sessionID string, kind hub
 		}
 		return
 	}
+	s.startWithQueue(ctx, userID, sessionID, &hubloov1.Notice{Kind: kind})
+}
+
+// startWithQueue starts the agent of a session and gives it the messages that waited in the queue
+// of an agent that is gone; once it started, the conversation says so with notice, when not nil,
+// before anything the agent says. A start the stop of the service cuts short leaves the messages
+// queued, for the next start to give them. An agent that cannot start fails the session, and its
+// messages are kept in the conversation for the user. The caller holds the lock of the session.
+func (s *service) startWithQueue(ctx context.Context, userID, sessionID string, notice *hubloov1.Notice) {
+	log := s.log.With().Str("session_id", sessionID).Logger()
+	// What is written once the agent started or failed is written whatever the context of the
+	// start: the messages taken out of the queue would be lost otherwise.
+	written := context.WithoutCancel(ctx)
 	var queued []*hubloov1.UserMessage
-	if err := s.journal.run(ctx, userID, func(w *work) error {
-		var err error
-		if queued, err = w.withdrawQueued(sessionID); err != nil {
-			return err
+	take := func(notice *hubloov1.Notice) {
+		if err := s.journal.run(written, userID, func(w *work) error {
+			var err error
+			if queued, err = w.withdrawQueued(sessionID); err != nil {
+				return err
+			}
+			if notice == nil {
+				return nil
+			}
+			return w.notice(sessionID, notice)
+		}); err != nil {
+			queued = nil
+			log.Error().Err(err).Msg("take the queued messages for the agent started again")
 		}
-		return w.notice(sessionID, &hubloov1.Notice{Kind: kind})
-	}); err != nil {
-		log.Error().Err(err).Msg("say that the agent starts again")
 	}
-	lr, err := s.start(ctx, userID, sessionID, nil)
-	s.giveQueued(ctx, userID, sessionID, lr, err, queued)
+	lr := s.run(sessionID)
+	var err error
+	if lr != nil {
+		take(nil)
+	} else {
+		lr, err = s.start(ctx, userID, sessionID, nil, func() { take(notice) })
+	}
+	s.mu.Lock()
+	closing := s.closing
+	s.mu.Unlock()
+	if err != nil && (closing || errors.Is(err, ErrShuttingDown)) {
+		return
+	}
+	if err != nil {
+		take(nil)
+	}
+	s.giveQueued(written, userID, sessionID, lr, err, queued)
 }
 
 // giveQueued gives lr the messages that waited in the queue of an agent that is gone; err is the
@@ -834,6 +883,7 @@ func (s *service) resume(ctx context.Context, userID, sessionID string, kind hub
 func (s *service) giveQueued(
 	ctx context.Context, userID, sessionID string, lr *liveRun, err error, queued []*hubloov1.UserMessage,
 ) {
+	ctx = context.WithoutCancel(ctx)
 	log := s.log.With().Str("session_id", sessionID).Logger()
 	if err != nil {
 		log.Error().Err(err).Msg("start the agent again")
@@ -848,31 +898,6 @@ func (s *service) giveQueued(
 			s.keep(ctx, userID, sessionID, m)
 		}
 	}
-}
-
-// Resume starts again the agents of the sessions that were working when the service stopped, and
-// drops the questions of the others, whose agent no longer waits for them: such an agent is started
-// again only for the messages queued behind its question.
-func (s *service) Resume(ctx context.Context) error {
-	users, err := s.users.List(ctx)
-	if err != nil {
-		return fmt.Errorf("list the users to resume their sessions: %w", err)
-	}
-	for _, u := range users {
-		s.prune(ctx, u.ID)
-		sessions, err := s.sessions.List(ctx, u.ID, true)
-		if err != nil {
-			return fmt.Errorf("list the sessions to resume: %w", err)
-		}
-		for _, sess := range sessions {
-			if !sess.GetArchived() {
-				s.follow(ctx, u.ID, sess)
-			}
-			s.recover(ctx, u.ID, sess)
-		}
-	}
-	s.prunePeriodically()
-	return nil
 }
 
 // PruneInterval is how often the old commands are pruned while the service runs.
@@ -940,64 +965,12 @@ func active(state hubloov1.SessionState) bool {
 		state == hubloov1.SessionState_SESSION_STATE_INTERRUPTED
 }
 
-// recover puts a session found when the service starts back on its feet.
-func (s *service) recover(ctx context.Context, userID string, sess *hubloov1.Session) {
-	if active(sess.GetState()) && !sess.GetArchived() {
-		if _, err := s.change(ctx, userID, sess.GetId(), "", func(sess *hubloov1.Session) bool {
-			sess.State = hubloov1.SessionState_SESSION_STATE_INTERRUPTED
-			sess.PendingPermissions = nil
-			return true
-		}); err != nil {
-			s.log.Error().Err(err).Str("session_id", sess.GetId()).Msg("record that the session was interrupted")
-			return
-		}
-		s.resume(ctx, userID, sess.GetId(), hubloov1.NoticeKind_NOTICE_KIND_RESUMED_AFTER_RESTART)
-		return
-	}
-	if len(sess.GetPendingPermissions()) == 0 && !active(sess.GetState()) {
-		return
-	}
-	var queued []*hubloov1.UserMessage
-	err := s.journal.run(ctx, userID, func(w *work) error {
-		queued = nil
-		current, err := w.get(sess.GetId())
-		if err != nil {
-			return err
-		}
-		// The agent of the session waited for an answer the service can no longer give it: the
-		// user learns that the question and its turn are gone. The messages the user queued
-		// meanwhile still go to the agent, started again for them.
-		if len(current.GetPendingPermissions()) > 0 {
-			if err := w.notice(sess.GetId(), &hubloov1.Notice{Kind: hubloov1.NoticeKind_NOTICE_KIND_QUESTION_LOST}); err != nil {
-				return err
-			}
-			if !current.GetArchived() {
-				if queued, err = w.withdrawQueued(sess.GetId()); err != nil {
-					return err
-				}
-			}
-		}
-		if !settle(current) {
-			return nil
-		}
-		return w.update(current)
-	})
-	if err != nil {
-		s.log.Error().Err(err).Str("session_id", sess.GetId()).Msg("drop the question of a stopped agent")
-		return
-	}
-	if len(queued) > 0 {
-		unlock := s.starting.lock(sess.GetId())
-		defer unlock()
-		lr, err := s.ensureRunLocked(ctx, userID, sess.GetId(), nil)
-		s.giveQueued(ctx, userID, sess.GetId(), lr, err, queued)
-	}
-}
-
-// Shutdown stops every agent with the service and waits for their last updates.
+// Shutdown stops every agent with the service and waits for their last updates, and for the
+// background work of Resume, which it cancels.
 func (s *service) Shutdown(ctx context.Context) error {
 	s.mu.Lock()
 	s.closing = true
+	s.stopBackground()
 	if s.stopPruning != nil {
 		s.stopPruning()
 		s.stopPruning = func() {}
@@ -1021,6 +994,7 @@ func (s *service) Shutdown(ctx context.Context) error {
 	stopping.Wait()
 	done := make(chan struct{})
 	go func() {
+		s.background.Wait()
 		s.loops.Wait()
 		close(done)
 	}()

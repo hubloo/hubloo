@@ -19,7 +19,8 @@ import (
 )
 
 // Module provides the SessionService, which resumes the sessions that were running when the
-// service starts and stops their agents when it stops, and the SessionUpdater of the tools of the
+// service starts, in the background once their state is right, and stops their agents when it
+// stops, and the SessionUpdater of the tools of the
 // agent. It resolves once the folders of the sessions made before the service resolved them.
 var Module = fx.Module("sessionservice",
 	fx.Provide(NewSessionService, NewSessionUpdater, NewCompletions),
@@ -110,8 +111,10 @@ type SessionService interface {
 	// ListItems returns a page of the items of a session.
 	ListItems(ctx context.Context, userID string, req *hubloov1.ListItemsRequest) (*hubloov1.ListItemsResponse, error)
 	// Resume starts again the agents of the sessions that were working when the service stopped.
+	// It returns once their state is right; the following of the sessions and the start of their
+	// agents run in the background, a command on a session waiting for the recovery of its own.
 	Resume(ctx context.Context) error
 	// Shutdown stops every agent, leaving their sessions as they are so that Resume finds them, and
-	// waits for them until ctx is done.
+	// cancels the background work of Resume; it waits for both until ctx is done.
 	Shutdown(ctx context.Context) error
 }
