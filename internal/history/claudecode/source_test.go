@@ -292,20 +292,24 @@ func TestReadFailsOnAFolderItCannotRead(t *testing.T) {
 	require.ErrorContains(t, err, "open")
 }
 
-func TestModuleProvidesTheSource(t *testing.T) {
+func TestModuleProvidesTheSourceAndTheWatcher(t *testing.T) {
 	var source history.Source
+	var watcher history.Watcher
 	app := fx.New(
 		fx.NopLogger,
 		fx.Supply(config.Config{ClaudeProjectsDir: fixtures(t)}, zerolog.Nop()),
 		claudecode.Module,
-		fx.Populate(&source),
+		fx.Populate(&source, &watcher),
 	)
 	require.NoError(t, app.Err())
 
 	convs, err := source.List(t.Context())
-
 	require.NoError(t, err)
+	live, err := watcher.IsLive(t.Context(), shopID)
+	require.NoError(t, err)
+
 	assert.Len(t, convs, 4)
+	assert.True(t, live, "the fixtures were just copied")
 }
 
 func TestListInAFolderWhoseNameLooksLikeAPattern(t *testing.T) {
