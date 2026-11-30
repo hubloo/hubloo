@@ -22,7 +22,8 @@ message ClientFrame {
 // Subscribe asks for the events of the user after a sequence: those missed are sent first, then
 // the new ones as they happen.
 message Subscribe {
-  // The sequence of the last event the app has; 0 to start from now.
+  // The sequence of the last event the app has. The events of a user are numbered from 1, so 0
+  // replays from the first one; an app with no cache takes the cursor of ListSessions instead.
   int64 after = 1;
 }
 
