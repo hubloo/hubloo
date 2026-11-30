@@ -59,7 +59,7 @@ public nonisolated struct Hubloo_V1_SearchHit: Sendable {
 
   public var target: Hubloo_V1_SearchHit.OneOf_Target? = nil
 
-  /// A session whose title matches.
+  /// A session whose title, one of the files its agent touched or its project matches.
   public var session: Hubloo_V1_SessionHit {
     get {
       if case .session(let v)? = target {return v}
@@ -94,7 +94,7 @@ public nonisolated struct Hubloo_V1_SearchHit: Sendable {
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public nonisolated enum OneOf_Target: Equatable, Sendable {
-    /// A session whose title matches.
+    /// A session whose title, one of the files its agent touched or its project matches.
     case session(Hubloo_V1_SessionHit)
     /// An item whose text matches.
     case item(Hubloo_V1_ItemHit)
@@ -106,7 +106,8 @@ public nonisolated struct Hubloo_V1_SearchHit: Sendable {
   fileprivate var _time: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
 }
 
-/// SessionHit is a session whose title matches.
+/// SessionHit is a session whose title, one of the files its agent read or changed, or the name of
+/// its project matches, once whatever matched.
 public nonisolated struct Hubloo_V1_SessionHit: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for

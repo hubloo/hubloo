@@ -215,7 +215,7 @@ type isSearchHit_Target interface {
 }
 
 type SearchHit_Session struct {
-	// A session whose title matches.
+	// A session whose title, one of the files its agent touched or its project matches.
 	Session *SessionHit `protobuf:"bytes,1,opt,name=session,proto3,oneof"`
 }
 
@@ -228,7 +228,8 @@ func (*SearchHit_Session) isSearchHit_Target() {}
 
 func (*SearchHit_Item) isSearchHit_Target() {}
 
-// SessionHit is a session whose title matches.
+// SessionHit is a session whose title, one of the files its agent read or changed, or the name of
+// its project matches, once whatever matched.
 type SessionHit struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
