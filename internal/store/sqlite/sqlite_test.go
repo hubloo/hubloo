@@ -11,6 +11,7 @@ import (
 
 	"github.com/hubloo/hubloo/internal/database/sqlite/sqlitetest"
 	eventsqlite "github.com/hubloo/hubloo/internal/event/sqlite"
+	historysqlite "github.com/hubloo/hubloo/internal/history/sqlite"
 	itemsqlite "github.com/hubloo/hubloo/internal/item/sqlite"
 	sessionsqlite "github.com/hubloo/hubloo/internal/session/sqlite"
 	"github.com/hubloo/hubloo/internal/store"
@@ -24,7 +25,7 @@ func TestContract(t *testing.T) {
 		db := sqlitetest.Open(t)
 		return storetest.Repositories{
 			Users: usersqlite.New(db), Sessions: sessionsqlite.New(db), Items: itemsqlite.New(db),
-			Events: eventsqlite.New(db), Store: sqlite.New(db),
+			Events: eventsqlite.New(db), Imports: historysqlite.New(db), Store: sqlite.New(db),
 		}
 	})
 }

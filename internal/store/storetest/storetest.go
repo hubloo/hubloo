@@ -13,6 +13,7 @@ import (
 
 	"github.com/hubloo/hubloo/internal/event"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/history"
 	"github.com/hubloo/hubloo/internal/item"
 	"github.com/hubloo/hubloo/internal/item/itemtest"
 	"github.com/hubloo/hubloo/internal/session"
@@ -28,6 +29,7 @@ type Repositories struct {
 	Sessions session.SessionRepository
 	Items    item.ItemRepository
 	Events   event.EventLog
+	Imports  history.ImportRepository
 	Store    store.Store
 }
 
@@ -65,6 +67,42 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 
 		require.ErrorIs(t, err, errFailure)
 		assertNothingWritten(t, repos, owner, sessionID)
+	})
+
+	t.Run("keeps the state of an import with its items, or neither", func(t *testing.T) {
+		repos, owner, sessionID := setUp(t, open)
+		state := history.ImportState{SessionID: sessionID, Cursor: history.Cursor{"": 1}, Size: 1}
+		work := func(fail bool) error {
+			return repos.Store.WithTx(t.Context(), func(ctx context.Context, tx store.Tx) error {
+				if err := tx.Items().Clear(ctx, owner, sessionID); err != nil {
+					return err //nolint:wrapcheck // the contract checks the errors of the repositories
+				}
+				if err := tx.Items().Upsert(ctx, owner, itemtest.Text(sessionID, "imported")); err != nil {
+					return err //nolint:wrapcheck // the contract checks the errors of the repositories
+				}
+				if err := tx.Imports().Put(ctx, owner, state); err != nil {
+					return err //nolint:wrapcheck // the contract checks the errors of the repositories
+				}
+				if fail {
+					return errFailure
+				}
+				return nil
+			})
+		}
+
+		require.ErrorIs(t, work(true), errFailure)
+		_, err := repos.Imports.Get(t.Context(), owner, sessionID)
+		require.ErrorIs(t, err, history.ErrImportNotFound)
+		assertNothingWritten(t, repos, owner, sessionID)
+
+		require.NoError(t, work(false))
+		require.NoError(t, work(false))
+		got, err := repos.Imports.Get(t.Context(), owner, sessionID)
+		require.NoError(t, err)
+		assert.Equal(t, state, got)
+		page, _, err := repos.Items.ListPage(t.Context(), owner, sessionID, 0, 10)
+		require.NoError(t, err)
+		assert.Len(t, page, 1)
 	})
 
 	t.Run("undoes the item when the work panics", func(t *testing.T) {
@@ -161,6 +199,7 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 			require.ErrorIs(t, repos.Items.Upsert(ctx, owner, itemtest.Text(sessionID, "x")), store.ErrNested)
 			_, err = repos.Events.Append(ctx, owner, &hubloov1.Event{})
 			require.ErrorIs(t, err, store.ErrNested)
+			require.ErrorIs(t, repos.Imports.Put(ctx, owner, history.ImportState{SessionID: sessionID}), store.ErrNested)
 			return nil
 		})
 

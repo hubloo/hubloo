@@ -8,6 +8,7 @@ import (
 
 	"github.com/hubloo/hubloo/internal/command"
 	"github.com/hubloo/hubloo/internal/event"
+	"github.com/hubloo/hubloo/internal/history"
 	"github.com/hubloo/hubloo/internal/item"
 	"github.com/hubloo/hubloo/internal/session"
 )
@@ -24,6 +25,8 @@ type Tx interface {
 	ReadCursors() session.ReadCursorRepository
 	// Commands returns the commands of the unit of work.
 	Commands() command.CommandLog
+	// Imports returns the states of the imports of the history of the unit of work.
+	Imports() history.ImportRepository
 }
 
 // ErrNested is returned when a unit of work is asked for inside another one, or when a repository
