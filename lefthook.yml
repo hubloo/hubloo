@@ -20,7 +20,10 @@ pre-commit:
     - name: swift
       glob: '*.swift'
       exclude: '**/gen/**'
-      run: swift format --in-place {staged_files} && swiftlint lint --strict --quiet {staged_files}
+      # Given files, the tools look their configuration up from the folders above each one, which in
+      # a worktree under .worktrees/ reaches the one of the main checkout: naming the configurations
+      # of the repository, and applying its excluded paths, keeps the hook to `make lint-swift`.
+      run: swift format --in-place --configuration .swift-format {staged_files} && swiftlint lint --strict --quiet --config .swiftlint.yml --force-exclude {staged_files}
       stage_fixed: true
 
 commit-msg:
