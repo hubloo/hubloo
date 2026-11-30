@@ -102,6 +102,11 @@ test-runner: ## Run the tests of the runner with their coverage threshold
 test-swift: ## Run the tests of the Swift packages, side by side
 	@scripts/swift-test.sh $(SWIFT_PACKAGES)
 
+# The Swift packages, for CI to test each in a job of its own.
+.PHONY: print-swift-packages
+print-swift-packages:
+	@echo $(SWIFT_PACKAGES)
+
 .PHONY: mac-project
 mac-project: ## Generate the Xcode project of the Mac app (XcodeGen)
 	cd apps/mac && xcodegen generate
