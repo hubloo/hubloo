@@ -40,22 +40,47 @@ const (
 	stderrMaxDelay = time.Second
 )
 
+// Options tune the launcher; a zero field takes its default.
+type Options struct {
+	// Grace is how long Stop lets the agent finish what it was given before killing it.
+	Grace time.Duration
+	// StderrQuiet is how long stderr stays silent before the lines written until then are logged
+	// together.
+	StderrQuiet time.Duration
+	// StderrMaxDelay bounds how long a line of stderr waits to be logged when stderr never goes
+	// quiet.
+	StderrMaxDelay time.Duration
+}
+
+func (o Options) withDefaults() Options {
+	if o.Grace <= 0 {
+		o.Grace = stopGrace
+	}
+	if o.StderrQuiet <= 0 {
+		o.StderrQuiet = stderrQuiet
+	}
+	if o.StderrMaxDelay <= 0 {
+		o.StderrMaxDelay = stderrMaxDelay
+	}
+	return o
+}
+
 type processLauncher struct {
 	locator     Locator
 	log         zerolog.Logger
-	grace       time.Duration
+	opts        Options
 	debugStderr bool
 }
 
 // NewLauncher returns the Launcher running the runner the locator finds; the configuration tells
 // whether the text the runner writes on stderr may be logged.
 func NewLauncher(cfg config.Config, locator Locator, log zerolog.Logger) Launcher {
-	return NewLauncherWithGrace(cfg, locator, log, stopGrace)
+	return NewLauncherWithOptions(cfg, locator, log, Options{})
 }
 
-// NewLauncherWithGrace is NewLauncher with the time Stop waits before killing the runner.
-func NewLauncherWithGrace(cfg config.Config, locator Locator, log zerolog.Logger, grace time.Duration) Launcher {
-	return &processLauncher{locator: locator, log: log, grace: grace, debugStderr: cfg.DebugRunner}
+// NewLauncherWithOptions is NewLauncher tuned by opts.
+func NewLauncherWithOptions(cfg config.Config, locator Locator, log zerolog.Logger, opts Options) Launcher {
+	return &processLauncher{locator: locator, log: log, opts: opts.withDefaults(), debugStderr: cfg.DebugRunner}
 }
 
 func (l *processLauncher) Launch(ctx context.Context, start *runnerv1.Start) (Process, error) {
@@ -85,7 +110,9 @@ func (l *processLauncher) Launch(ctx context.Context, start *runnerv1.Start) (Pr
 		pid:         cmd.Process.Pid,
 		stdin:       pipes.stdinWrite,
 		log:         l.log.With().Int("pid", cmd.Process.Pid).Logger(),
-		grace:       l.grace,
+		grace:       l.opts.Grace,
+		stderrQuiet: l.opts.StderrQuiet,
+		stderrDelay: l.opts.StderrMaxDelay,
 		debugStderr: l.debugStderr,
 		events:      make(chan *runnerv1.Event, eventBuffer),
 		writing:     make(chan struct{}, 1),
@@ -122,6 +149,9 @@ type process struct {
 	pid   int
 	log   zerolog.Logger
 	grace time.Duration
+	// stderrQuiet and stderrDelay group the lines of stderr into bursts.
+	stderrQuiet time.Duration
+	stderrDelay time.Duration
 	// debugStderr logs the text of stderr, not only its size.
 	debugStderr bool
 
@@ -294,7 +324,7 @@ func (p *process) logStderr(stderr *os.File) {
 		readLines(stderr, lines)
 	}()
 	var block, last stderrBlock
-	flush := time.NewTimer(stderrQuiet)
+	flush := time.NewTimer(p.stderrQuiet)
 	flush.Stop()
 	for {
 		select {
@@ -313,7 +343,7 @@ func (p *process) logStderr(stderr *os.File) {
 				block.started = time.Now()
 			}
 			block.add(line, p.debugStderr)
-			flush.Reset(min(stderrQuiet, time.Until(block.started.Add(stderrMaxDelay))))
+			flush.Reset(min(p.stderrQuiet, time.Until(block.started.Add(p.stderrDelay))))
 		case <-flush.C:
 			p.logBlock(block, false)
 			last, block = block, stderrBlock{}

@@ -89,15 +89,22 @@ func (b *syncBuffer) String() string {
 	return b.buf.String()
 }
 
+// launch runs the fake runner with stderr logged only once it exits, as one burst: the entries a
+// test sees do not depend on how fast the runner exits.
 func launch(t *testing.T, model string, grace time.Duration) (runner.Process, *syncBuffer) {
 	t.Helper()
-	return launchWith(t, config.Config{}, model, grace)
+	return launchWith(t, config.Config{}, model, atExit(grace))
 }
 
-func launchWith(t *testing.T, cfg config.Config, model string, grace time.Duration) (runner.Process, *syncBuffer) {
+// atExit is the options that log stderr only once the runner exits.
+func atExit(grace time.Duration) runner.Options {
+	return runner.Options{Grace: grace, StderrQuiet: time.Hour, StderrMaxDelay: time.Hour}
+}
+
+func launchWith(t *testing.T, cfg config.Config, model string, opts runner.Options) (runner.Process, *syncBuffer) {
 	t.Helper()
 	logs := &syncBuffer{}
-	launcher := runner.NewLauncherWithGrace(cfg, path(fakeRunner), zerolog.New(logs), grace)
+	launcher := runner.NewLauncherWithOptions(cfg, path(fakeRunner), zerolog.New(logs), opts)
 	proc, err := launcher.Launch(t.Context(), &runnerv1.Start{Cwd: "/work", Model: model})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = proc.Stop(context.Background()) })
@@ -276,7 +283,7 @@ func TestTheStderrOfTheRunnerIsLoggedByItsSizeAsOneEntry(t *testing.T) {
 }
 
 func TestTheTextOfStderrIsLoggedWhenAsked(t *testing.T) {
-	proc, logs := launchWith(t, debug, "", time.Minute)
+	proc, logs := launchWith(t, debug, "", atExit(time.Minute))
 	started(t, proc)
 
 	require.NoError(t, proc.Send(t.Context(), send("stderr")))
@@ -291,7 +298,7 @@ func TestTheTextOfStderrIsLoggedWhenAsked(t *testing.T) {
 }
 
 func TestTheTextOfStderrStopsAtTheFirstLineOverTheBound(t *testing.T) {
-	proc, logs := launchWith(t, debug, "", time.Minute)
+	proc, logs := launchWith(t, debug, "", atExit(time.Minute))
 	started(t, proc)
 
 	require.NoError(t, proc.Send(t.Context(), send("flood")))
@@ -305,7 +312,7 @@ func TestTheTextOfStderrStopsAtTheFirstLineOverTheBound(t *testing.T) {
 }
 
 func TestBurstsOfStderrAreLoggedApart(t *testing.T) {
-	proc, logs := launch(t, "", time.Minute)
+	proc, logs := launchWith(t, config.Config{}, "", runner.Options{Grace: time.Minute})
 	started(t, proc)
 
 	require.NoError(t, proc.Send(t.Context(), send("stderr")))
@@ -330,10 +337,12 @@ func TestTheStderrOfACrashIsAWarning(t *testing.T) {
 }
 
 func TestTheStderrOfACrashIsAWarningEvenOnceLogged(t *testing.T) {
-	proc, logs := launch(t, "", time.Minute)
+	proc, logs := launchWith(t, config.Config{}, "", runner.Options{Grace: time.Minute})
 	started(t, proc)
-
 	require.NoError(t, proc.Send(t.Context(), send("late crash")))
+	require.Eventually(t, func() bool { return len(stderrEntries(t, logs)) == 1 }, 5*time.Second, 10*time.Millisecond)
+
+	require.NoError(t, proc.Send(t.Context(), send("now")))
 
 	drain(proc)
 	require.Error(t, proc.Wait())
@@ -342,7 +351,7 @@ func TestTheStderrOfACrashIsAWarningEvenOnceLogged(t *testing.T) {
 }
 
 func TestTheStderrOfARunnerKilledIsAWarning(t *testing.T) {
-	proc, logs := launch(t, "stubborn", 200*time.Millisecond)
+	proc, logs := launchWith(t, config.Config{}, "stubborn", runner.Options{Grace: 200 * time.Millisecond})
 	started(t, proc)
 
 	require.NoError(t, proc.Send(t.Context(), send("stderr")))
