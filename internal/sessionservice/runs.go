@@ -473,6 +473,11 @@ func (s *service) live(lr *liveRun, ev *hubloov1.LiveEvent) {
 // state records what the session does now. An agent that becomes idle with an effort waiting for
 // it is started again with it.
 func (s *service) state(ctx context.Context, lr *liveRun, state hubloov1.SessionState) error {
+	// The agent takes the next message of its queue once a turn ends: in between it does not wait
+	// for the user, who would otherwise be told so once per message queued.
+	if state == hubloov1.SessionState_SESSION_STATE_WAITING && len(lr.queued) > 0 && len(lr.pending) == 0 {
+		return nil
+	}
 	starts := state == hubloov1.SessionState_SESSION_STATE_WORKING && !lr.inTurn
 	if starts {
 		lr.inTurn = true

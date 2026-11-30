@@ -787,6 +787,34 @@ func TestACompletionInATurnThatFailsLeavesTheSessionOpen(t *testing.T) {
 	e.session(t, s.GetId(), inState(waiting))
 }
 
+func TestASessionKeepsWorkingBetweenTheTurnsOfItsQueue(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	queued := &hubloov1.Item{Id: "exec_q", Content: &hubloov1.Item_UserMessage{UserMessage: &hubloov1.UserMessage{
+		ClientMessageId: "msg_q", Text: "later", Queued: true,
+	}}}
+	marker := &hubloov1.Item{Id: "exec_m", Content: &hubloov1.Item_AgentText{AgentText: &hubloov1.AgentText{Text: "marker"}}}
+	run.emit(executor.StateChanged{State: working}, executor.ItemUpserted{Item: queued})
+	e.frame(t, isItem)
+
+	run.emit(executor.TurnEnded{}, executor.StateChanged{State: waiting}, executor.ItemUpserted{Item: marker})
+	e.frame(t, func(f *hubloov1.ServerFrame) bool { return f.GetEvent().GetItem().GetAgentText().GetText() == "marker" })
+	got, err := e.service.Get(t.Context(), e.owner, s.GetId())
+	require.NoError(t, err)
+	assert.Equal(t, working, got.GetState(), "a message still waits in the queue")
+
+	// A question of the agent waits for the user, queue or not.
+	run.emit(executor.PermissionPending{Request: &hubloov1.PermissionRequest{RequestId: "per_1"}})
+	e.session(t, s.GetId(), inState(waiting))
+	run.emit(executor.PermissionResolved{Request: &hubloov1.PermissionRequest{RequestId: "per_1"}}, executor.StateChanged{State: working})
+	e.session(t, s.GetId(), inState(working))
+
+	taken := proto.CloneOf(queued)
+	taken.GetUserMessage().Queued = false
+	run.emit(executor.ItemUpserted{Item: taken}, executor.TurnEnded{}, executor.StateChanged{State: waiting})
+	e.session(t, s.GetId(), inState(waiting))
+}
+
 func TestArchiveEndsTheAgentAndSendBringsTheSessionBack(t *testing.T) {
 	e := newEnv(t)
 	s, run := e.create(t)
