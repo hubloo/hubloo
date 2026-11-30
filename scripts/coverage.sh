@@ -14,6 +14,7 @@ suites=(
   event/eventtest
   store/storetest
   connector/connectortest
+  workspace/workspacetest
   database/sqlite/sqlitetest
 )
 excluded="$(IFS='|' && echo "${suites[*]}")"

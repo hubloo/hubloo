@@ -9,8 +9,8 @@
   `Run` takes a constructor.
 - Left out of the coverage, since the tests of the implementations run them, and listed one by one
   in `scripts/coverage.sh`: the contract suites `keystoretest`, `usertest`, `sessiontest`,
-  `itemtest`, `eventtest`, `storetest` and `connectortest` (under `internal/<domain>/`), and the
-  database of the SQLite tests, `internal/database/sqlite/sqlitetest`. A new suite is added to both
-  lists; any other test helper counts.
+  `itemtest`, `eventtest`, `storetest`, `connectortest` and `workspacetest` (under
+  `internal/<domain>/`), and the database of the SQLite tests, `internal/database/sqlite/sqlitetest`.
+  A new suite is added to both lists; any other test helper counts.
 - Swift: Swift Testing, in the packages of `swift/` (`make test-swift`).
 - Before pushing: `make lint` and `make test`.
