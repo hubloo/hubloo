@@ -2149,9 +2149,13 @@ type Rewound struct {
 	// The lines taken out.
 	Deletions int32 `protobuf:"varint,3,opt,name=deletions,proto3" json:"deletions,omitempty"`
 	// The files left as they are because a link, or a folder that moved, stands at their path.
-	SkippedLinks  int32 `protobuf:"varint,4,opt,name=skipped_links,json=skippedLinks,proto3" json:"skipped_links,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	SkippedLinks int32 `protobuf:"varint,4,opt,name=skipped_links,json=skippedLinks,proto3" json:"skipped_links,omitempty"`
+	// The messages of the user that waited for their turn when the Rewind came, by the id of their
+	// Send: they came after the message the conversation goes back before, so the agent that takes
+	// over never gets them. Those sent after the Rewind go to it.
+	DroppedMessageIds []string `protobuf:"bytes,5,rep,name=dropped_message_ids,json=droppedMessageIds,proto3" json:"dropped_message_ids,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *Rewound) Reset() {
@@ -2210,6 +2214,13 @@ func (x *Rewound) GetSkippedLinks() int32 {
 		return x.SkippedLinks
 	}
 	return 0
+}
+
+func (x *Rewound) GetDroppedMessageIds() []string {
+	if x != nil {
+		return x.DroppedMessageIds
+	}
+	return nil
 }
 
 // Forked answers Fork.
@@ -2410,14 +2421,15 @@ const file_hubloo_runner_v1_runner_proto_rawDesc = "" +
 	"\aaliases\x18\x04 \x03(\tR\aaliases\x12\x18\n" +
 	"\abuiltin\x18\x05 \x01(\bR\abuiltin\x12\x14\n" +
 	"\x05skill\x18\x06 \x01(\bR\x05skill\x12#\n" +
-	"\rterminal_only\x18\a \x01(\bR\fterminalOnly\"\x91\x01\n" +
+	"\rterminal_only\x18\a \x01(\bR\fterminalOnly\"\xc1\x01\n" +
 	"\aRewound\x12#\n" +
 	"\rfiles_changed\x18\x01 \x03(\tR\ffilesChanged\x12\x1e\n" +
 	"\n" +
 	"insertions\x18\x02 \x01(\x05R\n" +
 	"insertions\x12\x1c\n" +
 	"\tdeletions\x18\x03 \x01(\x05R\tdeletions\x12#\n" +
-	"\rskipped_links\x18\x04 \x01(\x05R\fskippedLinks\"'\n" +
+	"\rskipped_links\x18\x04 \x01(\x05R\fskippedLinks\x12.\n" +
+	"\x13dropped_message_ids\x18\x05 \x03(\tR\x11droppedMessageIds\"'\n" +
 	"\x06Forked\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId*\x84\x01\n" +

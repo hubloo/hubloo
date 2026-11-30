@@ -1540,6 +1540,14 @@ components:
           description: |-
             Whether the agent refused the rewind once it had brought files back, which the counts say:
              the conversation goes on as it was.
+        dropped:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.UserMessage'
+          description: |-
+            The messages of the user that waited in the queue when the rewind came: they followed the
+             message the conversation goes back before, so they left with it and the agent never gets them.
+             The app may offer them back. The messages sent after the rewind go to the agent.
     hubloo.v1.Row:
       type: object
       properties:
