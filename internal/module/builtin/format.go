@@ -19,41 +19,33 @@ func clamp(fraction float64) float64 {
 	return min(max(fraction, 0), 1)
 }
 
-// durationParts writes a duration as a value and its unit, to the minute past the first minute.
-func durationParts(d time.Duration) (value, unit string) {
+// The durations are written to the minute, never to the second: every change of a view is a
+// durable event, and a running agent or check would otherwise journal one each second. Under a
+// minute, nothing is written.
+
+// durationParts writes a duration as a value and its unit; ok is false under a minute.
+func durationParts(d time.Duration) (value, unit string, ok bool) {
 	switch {
 	case d < time.Minute:
-		return strconv.Itoa(int(d / time.Second)), "s"
+		return "", "", false
 	case d < time.Hour:
-		return strconv.Itoa(int(d / time.Minute)), "min"
+		return strconv.Itoa(int(d / time.Minute)), "min", true
 	default:
 		hours, minutes := int(d/time.Hour), int(d%time.Hour/time.Minute)
 		if minutes == 0 {
-			return strconv.Itoa(hours), "h"
+			return strconv.Itoa(hours), "h", true
 		}
-		return fmt.Sprintf("%d h %02d", hours, minutes), ""
+		return fmt.Sprintf("%d h %02d", hours, minutes), "", true
 	}
 }
 
-// duration writes a duration to the minute past the first minute, such as 48 s or 12 min.
+// duration writes a duration such as 12 min or 1 h 05; empty under a minute.
 func duration(d time.Duration) string {
-	value, unit := durationParts(d)
+	value, unit, _ := durationParts(d)
 	if unit == "" {
 		return value
 	}
 	return value + " " + unit
-}
-
-// elapsed writes a duration to the second below an hour, such as 1 min 12, for what runs now.
-func elapsed(d time.Duration) string {
-	if d < time.Minute || d >= time.Hour {
-		return duration(d)
-	}
-	minutes, seconds := int(d/time.Minute), int(d%time.Minute/time.Second)
-	if seconds == 0 {
-		return fmt.Sprintf("%d min", minutes)
-	}
-	return fmt.Sprintf("%d min %02d", minutes, seconds)
 }
 
 // age writes how long ago something happened, as short as in the sidebar: 2m, 3h, 4j.
