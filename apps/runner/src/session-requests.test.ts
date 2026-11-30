@@ -771,6 +771,86 @@ describe.concurrent('the requests of AgentSession', () => {
     expect(agent.starts).toHaveLength(1);
   });
 
+  it('finds the messages a fork copied by the identifiers they were sent with', async ({
+    expect,
+  }) => {
+    const { sdk, agent } = fakeQuery();
+    const resumed = (sessionId: string) => {
+      const events: Event[] = [];
+      const session = new AgentSession(sdk, (event) => events.push(event), { HOME: '/home' });
+      const running = session.run(
+        create(StartSchema, { cwd: '/work', resume: sessionId, env: { CLAUDE_CONFIG_DIR: '/cc' } }),
+      );
+      return { session, events, running };
+    };
+    const source = new AgentSession(sdk, () => {}, {});
+    for (const [index, text] of ['one', 'two', 'three'].entries()) {
+      source.send(send(`m${String(index + 1)}`, text));
+    }
+    const sourceRunning = source.run(create(StartSchema, { cwd: '/work' }));
+    await waitFor(() => (agent.transcripts.get('fake-1')?.length ?? 0) === 6);
+    await source.fork(create(ForkSchema, { requestId: 'req-1', messageId: 'm3' }));
+    source.stop();
+    await sourceRunning;
+
+    // The fork holds m1 and m2 under new identifiers: fork-of-fake-1-c0 and fork-of-fake-1-c2.
+    const fork = resumed('fork-of-fake-1');
+    await fork.session.rewind(rewind('req-2', 'm2', RewindMode.CODE));
+    await fork.session.fork(create(ForkSchema, { requestId: 'req-3', messageId: 'm2' }));
+    await fork.session.rewind(rewind('req-4', 'm3', RewindMode.CODE));
+    await fork.session.rewind(rewind('req-6', 'm2', RewindMode.CONVERSATION));
+    fork.session.stop();
+    await fork.running;
+
+    expect(reply(fork.events, 'req-6')?.error).toBe('');
+    expect(agent.starts.at(-1)).toMatchObject({
+      resume: 'fork-of-fake-1',
+      resumeSessionAt: 'fork-of-fake-1-c1',
+    });
+
+    expect(agent.rewinds).toEqual(['fork-of-fake-1-c2']);
+    expect(agent.forks.at(-1)).toEqual({
+      sessionId: 'fork-of-fake-1',
+      upToMessageId: 'fork-of-fake-1-c1',
+      dir: '/work',
+    });
+    expect(replies(fork.events)).toMatchObject([
+      { requestId: 'req-2', error: '' },
+      {
+        requestId: 'req-3',
+        result: { case: 'forked', value: { sessionId: 'fork-of-fork-of-fake-1' } },
+      },
+      { requestId: 'req-4', error: 'no message m3 of the user in the session' },
+      { requestId: 'req-6', error: '' },
+    ]);
+
+    // The fork of the fork links its copies to those of the fork, which link to the originals.
+    const second = resumed('fork-of-fork-of-fake-1');
+    await second.session.rewind(rewind('req-5', 'm1', RewindMode.CODE));
+    second.session.stop();
+    await second.running;
+
+    expect(reply(second.events, 'req-5')?.error).toBe('');
+    expect(agent.rewinds).toEqual(['fork-of-fake-1-c2', 'fork-of-fork-of-fake-1-c0']);
+    expect(new Set(agent.configDirectories)).toEqual(new Set(['/cc']));
+  });
+
+  it('reads the fork links from the configuration of Claude Code in the home folder', async ({
+    expect,
+  }) => {
+    const { sdk, agent } = fakeQuery();
+    const session = new AgentSession(sdk, () => {}, { HOME: '/home/me' });
+    const running = session.run(create(StartSchema, { cwd: '/work' }));
+    session.send(send('m1', 'one'));
+    await waitFor(() => (agent.transcripts.get('fake-1')?.length ?? 0) === 2);
+
+    await session.fork(create(ForkSchema, { requestId: 'req-1', messageId: 'm9' }));
+    session.stop();
+    await running;
+
+    expect(agent.configDirectories).toEqual(['/home/me/.claude']);
+  });
+
   it('forks the conversation before the message into a new session', async ({ expect }) => {
     const { session, agent, events, running } = await conversation(['one', 'two']);
 

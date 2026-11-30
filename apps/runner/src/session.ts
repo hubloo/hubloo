@@ -1,3 +1,6 @@
+import { homedir } from 'node:os';
+import path from 'node:path';
+
 import type {
   CanUseTool,
   EffortLevel,
@@ -35,6 +38,7 @@ import {
 } from './gen/hubloo/runner/v1/runner_pb.js';
 import { Inbox } from './inbox.js';
 import { AgentTools, defaultToolTimeout, qualifiedToolName } from './tools.js';
+import type { ForkLink, ForkLinkReader } from './transcripts.js';
 import { claudeCodeVersion, runnerVersion } from './version.js';
 
 /** Starts the agent: the query of the SDK, or a fake of it in the tests. */
@@ -51,7 +55,12 @@ export interface AgentSdk {
   getSessionMessages: typeof getSessionMessages;
   /** Copies a session of the agent into a new one. */
   forkSession: typeof forkSession;
+  /** Reads where the entries a fork copied into a session come from. */
+  forkLinks: ForkLinkReader;
 }
+
+/** How many forks back a message of the user is looked for. */
+const maxForkDepth = 32;
 
 /** The result a Reply carries. */
 type ReplyResult = NonNullable<MessageInitShape<typeof ReplySchema>['result']>;
@@ -655,7 +664,7 @@ export class AgentSession {
       }
       let handedOver = false;
       try {
-        const before = await this.messageBefore(rewind.messageId);
+        const { uuid, before } = await this.findMessage(rewind.messageId);
         if (this.turn !== undefined) {
           try {
             await agent.interrupt();
@@ -666,7 +675,7 @@ export class AgentSession {
         }
         let rewound = {};
         if (code) {
-          rewound = await this.rewindFiles(agent, rewind.messageId);
+          rewound = await this.rewindFiles(agent, uuid);
         }
         if (conversation) {
           const restart: Restart = { at: before, ready: Promise.withResolvers<boolean>() };
@@ -736,7 +745,7 @@ export class AgentSession {
    */
   async fork(fork: Fork): Promise<void> {
     await this.reply(fork.requestId, async () => {
-      const before = await this.messageBefore(fork.messageId);
+      const { before } = await this.findMessage(fork.messageId);
       if (before === undefined) {
         return { case: 'forked', value: {} };
       }
@@ -927,10 +936,14 @@ export class AgentSession {
   }
 
   /**
-   * Returns the identifier of the entry of the conversation right before the message of the user
-   * messageId, undefined when the message opens the conversation.
+   * Finds the message of the user messageId in the conversation: its identifier there, and the one
+   * of the entry right before it, undefined when the message opens the conversation. A message a
+   * fork copied, from the session forked or from one that session was forked from, goes by another
+   * identifier in the conversation than the one it was sent with.
    */
-  private async messageBefore(messageId: string): Promise<string | undefined> {
+  private async findMessage(
+    messageId: string,
+  ): Promise<{ uuid: string; before: string | undefined }> {
     if (this.sessionId === '') {
       throw new Error('the agent has no session yet');
     }
@@ -938,13 +951,50 @@ export class AgentSession {
       dir: this.start.cwd,
       includeSystemMessages: true,
     });
-    const index = messages.findIndex(
-      (message) => message.type === 'user' && message.uuid === messageId,
+    const users = messages.flatMap((message, index) =>
+      message.type === 'user' ? [{ uuid: message.uuid, index }] : [],
     );
-    if (index === -1) {
+    let found = users.find((user) => user.uuid === messageId);
+    if (found === undefined) {
+      const copied = await this.copiedFrom(messageId);
+      found = users.find((user) => copied.has(user.uuid));
+    }
+    if (found === undefined) {
       throw new Error(`no message ${messageId} of the user in the session`);
     }
-    return messages[index - 1]?.uuid;
+    return { uuid: found.uuid, before: messages[found.index - 1]?.uuid };
+  }
+
+  /**
+   * Returns the identifiers in the conversation of the entries forks copied from messageId, through
+   * the sessions forked one from another.
+   */
+  private async copiedFrom(messageId: string): Promise<Set<string>> {
+    const environment = { ...this.environment, ...this.start.env };
+    const configDirectory =
+      environment['CLAUDE_CONFIG_DIR'] ?? path.join(environment['HOME'] ?? homedir(), '.claude');
+    const read = new Map<string, Promise<Map<string, ForkLink>>>();
+    const linksOf = async (sessionId: string): Promise<Map<string, ForkLink>> => {
+      let links = read.get(sessionId);
+      if (links === undefined) {
+        links = this.sdk.forkLinks(sessionId, configDirectory, this.start.cwd);
+        read.set(sessionId, links);
+      }
+      return links;
+    };
+    const copies = new Set<string>();
+    for (const [uuid, first] of await linksOf(this.sessionId)) {
+      let link: ForkLink | undefined = first;
+      for (let depth = 0; link !== undefined && depth < maxForkDepth; depth++) {
+        if (link.messageUuid === messageId) {
+          copies.add(uuid);
+          break;
+        }
+        const links = await linksOf(link.sessionId);
+        link = links.get(link.messageUuid);
+      }
+    }
+    return copies;
   }
 
   private relay(message: SDKMessage): void {
