@@ -50,10 +50,16 @@ struct ChatContent: View {
             TranscriptList(model: model)
                 .safeAreaInset(edge: .bottom) {
                     if model.openedAgent == nil {
-                        ComposerView(model: model.composer, dock: rewindDock)
-                            .frame(maxWidth: Size.readableChat)
-                            .padding(.horizontal, Spacing.xl)
-                            .padding(.bottom, Spacing.l)
+                        if model.isReadOnly {
+                            ReadOnlyMark(help: SessionPresentation.readOnlyHelp)
+                                .frame(maxWidth: .infinity)
+                                .padding(.bottom, Spacing.l)
+                        } else {
+                            ComposerView(model: model.composer, dock: rewindDock)
+                                .frame(maxWidth: Size.readableChat)
+                                .padding(.horizontal, Spacing.xl)
+                                .padding(.bottom, Spacing.l)
+                        }
                     }
                 }
         }
@@ -64,6 +70,7 @@ struct ChatContent: View {
         .onKeyPress(keys: [.upArrow, .downArrow, .return, .escape], action: rewindKey)
         .onChange(of: model.rewind != nil) { _, isRewinding in isRewindFocused = isRewinding }
         .task { await model.load() }
+        .task(id: model.isReadOnly) { await model.followLiveness() }
     }
 
     @ViewBuilder private var header: some View {

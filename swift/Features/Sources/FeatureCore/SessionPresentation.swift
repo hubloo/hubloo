@@ -26,6 +26,17 @@ public enum SessionPresentation {
         }
     }
 
+    /// isReadOnly tells whether the app cannot write to the session sessionID: another process,
+    /// such as the agent in a terminal, still writes its conversation. The chat shows the read-only
+    /// mark in place of the composer meanwhile.
+    @MainActor
+    public static func isReadOnly(_ sessionID: String, in store: Store) -> Bool {
+        store.isLive(sessionID)
+    }
+
+    /// readOnlyHelp is what the read-only mark says on hover.
+    public static let readOnlyHelp = "Lecture seule : la conversation continue dans le terminal"
+
     /// title is the title of a session, or untitled while the agent has not named it.
     public static func title(of session: Hubloo_V1_Session) -> String {
         let title = session.title.trimmingCharacters(in: .whitespacesAndNewlines)
