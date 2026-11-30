@@ -149,6 +149,7 @@ private struct ExternalLinkView: View {
             ExternalLinkButton(url: link.url)
         }
         .contentShape(.rect)
+        .help(link.url.absoluteString)
         .onTapGesture { openURL(link.url) }
     }
 }
