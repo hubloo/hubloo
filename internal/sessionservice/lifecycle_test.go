@@ -61,8 +61,8 @@ func TestANewEffortWaitsForTheTurnOfAQuestionThenStartsTheAgentAgain(t *testing.
 	e := newEnv(t)
 	s, run := e.create(t)
 	question := &hubloov1.PermissionRequest{RequestId: "per_1"}
-	run.emit(executor.ExecutorSessionKnown{ExecutorSessionID: "claude-1"}, executor.StateChanged{State: working},
-		executor.PermissionPending{Request: question})
+	run.emit(executor.ExecutorSessionKnown{ExecutorSessionID: "claude-1"}, executor.ItemUpserted{Item: helloItem()},
+		executor.StateChanged{State: working}, executor.PermissionPending{Request: question})
 	e.session(t, s.GetId(), func(s *hubloov1.Session) bool { return len(s.GetPendingPermissions()) > 0 })
 	effort := "max"
 
@@ -319,7 +319,8 @@ func TestAnAgentThatCannotStartAgainFailsAndKeepsTheQueue(t *testing.T) {
 func TestAPendingEffortWaitsForTheMessagesQueuedDuringTheTurn(t *testing.T) {
 	e := newEnv(t)
 	s, run := e.create(t)
-	run.emit(executor.ExecutorSessionKnown{ExecutorSessionID: "claude-1"}, executor.StateChanged{State: working})
+	run.emit(executor.ExecutorSessionKnown{ExecutorSessionID: "claude-1"}, executor.ItemUpserted{Item: helloItem()},
+		executor.StateChanged{State: working})
 	e.session(t, s.GetId(), inState(working))
 	effort := "max"
 	resp, err := e.service.Update(t.Context(), e.owner, &hubloov1.UpdateSessionRequest{SessionId: s.GetId(), Effort: &effort})
@@ -351,4 +352,38 @@ func TestAPendingEffortWaitsForTheMessagesQueuedDuringTheTurn(t *testing.T) {
 	for _, it := range items.GetItems() {
 		assert.False(t, it.GetUserMessage().GetQueued(), "no message stays queued")
 	}
+}
+
+// helloItem is the item the agent makes of the first message of the session create gives it.
+func helloItem() *hubloov1.Item {
+	return &hubloov1.Item{Id: "exec_hello", Content: &hubloov1.Item_UserMessage{UserMessage: &hubloov1.UserMessage{
+		ClientMessageId: "msg_1", Text: "hello",
+	}}}
+}
+
+func TestAPendingEffortWaitsForAMessageGivenButNotYetTaken(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	run.emit(executor.ExecutorSessionKnown{ExecutorSessionID: "claude-1"}, executor.ItemUpserted{Item: helloItem()},
+		executor.StateChanged{State: working})
+	e.session(t, s.GetId(), inState(working))
+	effort := "max"
+	_, err := e.service.Update(t.Context(), e.owner, &hubloov1.UpdateSessionRequest{SessionId: s.GetId(), Effort: &effort})
+	require.NoError(t, err)
+	require.NoError(t, e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{
+		SessionId: s.GetId(), ClientMessageId: "msg_next", Text: "next",
+	}))
+
+	// The turn ends before the agent made an item of "next": the agent is about to take it, and is
+	// not idle.
+	run.emit(executor.StateChanged{State: waiting})
+	e.session(t, s.GetId(), inState(waiting))
+	next := &hubloov1.Item{Id: "exec_next", Content: &hubloov1.Item_UserMessage{UserMessage: &hubloov1.UserMessage{
+		ClientMessageId: "msg_next", Text: "next",
+	}}}
+	run.emit(executor.ItemUpserted{Item: next}, executor.StateChanged{State: working}, executor.StateChanged{State: waiting})
+
+	e.exec.next(t)
+	assert.Equal(t, 2, e.exec.count(), "one restart, once the agent took the message")
+	assert.Contains(t, run.messages(), sent{id: "msg_next", text: "next"})
 }

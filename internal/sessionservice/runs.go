@@ -63,9 +63,26 @@ type liveRun struct {
 	// queued holds the messages of the user that wait in the queue of the agent, by the identifier
 	// the executor gave their item.
 	queued map[string]bool
-	// sends counts the messages given to the agent, under the lock of the session: a restart
-	// decided before one of them is given up.
-	sends atomic.Int64
+	// sends counts the messages given to the agent, all through give; applied counts the items of
+	// the user its loop applied. The agent is idle only when both agree: a message given but not
+	// yet applied is about to start a turn, and a restart then would drop it.
+	sends   atomic.Int64
+	applied atomic.Int64
+}
+
+// give gives the agent of a run a message of the user, counted for the restarts.
+func (lr *liveRun) give(ctx context.Context, clientMessageID, text string, now bool) error {
+	lr.sends.Add(1)
+	if err := lr.run.Send(ctx, clientMessageID, text, now); err != nil {
+		lr.sends.Add(-1)
+		return err //nolint:wrapcheck // the error of the executor, which its callers wrap
+	}
+	return nil
+}
+
+// settled tells whether every message given to the agent of a run has come back as an item.
+func (lr *liveRun) settled() bool {
+	return lr.sends.Load() == lr.applied.Load()
 }
 
 // run returns the agent that runs for a session, nil when none does.
@@ -284,6 +301,9 @@ func (s *service) upsert(ctx context.Context, lr *liveRun, it *hubloov1.Item) er
 	if err != nil {
 		return err
 	}
+	if _, known := lr.items[executorID]; !known && stored.GetUserMessage() != nil {
+		lr.applied.Add(1)
+	}
 	lr.items[executorID] = stored.GetId()
 	if m := stored.GetUserMessage(); m != nil && m.GetQueued() {
 		lr.queued[executorID] = true
@@ -358,7 +378,7 @@ func (s *service) state(ctx context.Context, lr *liveRun, state hubloov1.Session
 	}
 	// The run decides here, in the order of its updates, that its agent is idle with nothing left in
 	// its queue; a message given afterwards cancels the restart.
-	if sess.GetEffortPending() && !busy(sess) && len(lr.queued) == 0 {
+	if sess.GetEffortPending() && !busy(sess) && len(lr.queued) == 0 && lr.settled() {
 		s.restartLater(lr, lr.sends.Load())
 	}
 	return nil
@@ -639,7 +659,7 @@ func (s *service) resume(ctx context.Context, userID, sessionID string, kind hub
 		return
 	}
 	for _, m := range queued {
-		if err := lr.run.Send(ctx, m.GetClientMessageId(), m.GetText(), false); err != nil {
+		if err := lr.give(ctx, m.GetClientMessageId(), m.GetText(), false); err != nil {
 			log.Warn().Err(err).Msg("give a queued message to the agent started again")
 			s.keep(ctx, userID, sessionID, m)
 		}
