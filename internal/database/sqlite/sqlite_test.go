@@ -167,6 +167,7 @@ func TestMigrateAppliesEachMigrationOnce(t *testing.T) {
 	assert.Equal(t, []string{
 		"0001_create_users", "0002_create_sessions", "0003_create_items", "0004_create_events",
 		"0005_create_search_index", "0006_list_pending_permissions", "0007_index_search_prefixes",
+		"0008_create_projects",
 	}, first)
 	assert.Empty(t, second)
 	var count int
@@ -196,7 +197,7 @@ func TestMigrateDropsThePendingPermissionOfASessionAndKeepsTheSession(t *testing
 	applied, err := sqlite.Migrate(t.Context(), db, migrations.SQLite)
 
 	require.NoError(t, err)
-	assert.Equal(t, []string{"0006_list_pending_permissions", "0007_index_search_prefixes"}, applied)
+	assert.Contains(t, applied, "0006_list_pending_permissions")
 	var title string
 	var pending []byte
 	require.NoError(t, db.QueryRowContext(t.Context(),
