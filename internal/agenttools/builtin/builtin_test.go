@@ -31,7 +31,8 @@ func TestModuleProvidesTheBuiltinTools(t *testing.T) {
 	)
 	app.RequireStart().RequireStop()
 
-	definitions := agenttools.Definitions(registry)
+	definitions, err := agenttools.Definitions(registry)
+	require.NoError(t, err)
 	require.Len(t, definitions, 2)
 	assert.Equal(t, "complete_session", definitions[0].GetName())
 	assert.Equal(t, "set_title", definitions[1].GetName())
