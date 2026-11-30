@@ -89,6 +89,26 @@ import Testing
         #expect(ModuleNode(view) == .row(expected))
     }
 
+    @Test func keepsTheTimeOfARunningRowGoing() throws {
+        let start = Date(timeIntervalSince1970: 1_000_000)
+        let view = ProtoView.row {
+            $0.text = "Sécurité"
+            $0.trailingValue = "2 min"
+            $0.trailingSince = .init(date: start)
+        }
+        guard case .row(let row) = try #require(ModuleNode(view)) else {
+            Issue.record("not a row")
+            return
+        }
+        #expect(row.trailingSince == start)
+        #expect(row.trailingText(at: start.addingTimeInterval(12 * 60 + 30)) == "12 min")
+    }
+
+    @Test func writesTheValueOfARowThatCountsNothing() {
+        let row = ModuleRow(text: "main", mono: false, muted: false, trailingValue: "↑3")
+        #expect(row.trailingText(at: .now) == "↑3")
+    }
+
     @Test func keepsARowOfACodeAlone() {
         let node = ModuleNode(ProtoView.row { $0.code = "a1b2c3d" })
         #expect(node == .row(ModuleRow(text: "", code: "a1b2c3d", mono: false, muted: false)))

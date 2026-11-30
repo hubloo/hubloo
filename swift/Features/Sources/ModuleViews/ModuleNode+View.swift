@@ -67,7 +67,7 @@ extension ModuleRow {
             text: row.text, code: code, mono: row.mono, muted: row.muted, leading: ModuleRowLeading(row),
             trailingValue: row.trailingValue.nonEmpty, trailingTone: ModuleTone(row.trailingTone),
             trailingDiff: row.hasTrailingDiff ? ModuleDiffStats(row.trailingDiff) : nil,
-            link: URL(webAddress: row.link))
+            link: URL(webAddress: row.link), trailingSince: row.hasTrailingSince ? row.trailingSince.date : nil)
     }
 }
 

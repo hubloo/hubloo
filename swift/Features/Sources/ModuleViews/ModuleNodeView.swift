@@ -125,14 +125,27 @@ private struct RowView: View {
             }
         } trailing: {
             HStack(spacing: Spacing.xxs) {
-                if let value = row.trailingValue {
-                    Text(value).textStyle(.subtitle, tone: row.trailingTone?.textTone ?? .secondary)
-                        .accessibilityLabel(ModuleRow.spoken(value))
+                if row.trailingSince != nil {
+                    // A time still running goes on between two views of the module.
+                    TimelineView(.everyMinute) { context in
+                        trailing(row.trailingText(at: context.date))
+                    }
+                } else {
+                    trailing(row.trailingValue)
                 }
                 if let diff = row.trailingDiff {
                     DiffStats(added: diff.added, removed: diff.removed)
                 }
             }
+        }
+    }
+}
+
+extension RowView {
+    @ViewBuilder fileprivate func trailing(_ value: String?) -> some View {
+        if let value {
+            Text(value).textStyle(.subtitle, tone: row.trailingTone?.textTone ?? .secondary)
+                .accessibilityLabel(ModuleRow.spoken(value))
         }
     }
 }

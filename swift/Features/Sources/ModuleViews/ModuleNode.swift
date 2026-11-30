@@ -68,6 +68,16 @@ public struct ModuleRow: Equatable, Sendable {
     public var trailingDiff: ModuleDiffStats?
     /// The page the row opens when clicked.
     public var link: URL?
+    /// When what the row counts started: the value on the right is then the time since, which the
+    /// view keeps going.
+    public var trailingSince: Date?
+
+    /// trailingText is the value on the right at now: the time since trailingSince to the minute,
+    /// else trailingValue.
+    public func trailingText(at now: Date) -> String? {
+        guard let trailingSince else { return trailingValue }
+        return Format.minutes(now.timeIntervalSince(trailingSince))
+    }
 }
 
 extension ModuleRow {
