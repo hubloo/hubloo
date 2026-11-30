@@ -48,6 +48,75 @@ func (_m *SessionRepository) EXPECT() *SessionRepository_Expecter {
 	return &SessionRepository_Expecter{mock: &_m.Mock}
 }
 
+// ClaimExecutorSessionID provides a mock function for the type SessionRepository
+func (_mock *SessionRepository) ClaimExecutorSessionID(ctx context.Context, userID string, sessionID string, executorSessionID string) error {
+	ret := _mock.Called(ctx, userID, sessionID, executorSessionID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ClaimExecutorSessionID")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) error); ok {
+		r0 = returnFunc(ctx, userID, sessionID, executorSessionID)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// SessionRepository_ClaimExecutorSessionID_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ClaimExecutorSessionID'
+type SessionRepository_ClaimExecutorSessionID_Call struct {
+	*mock.Call
+}
+
+// ClaimExecutorSessionID is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - sessionID string
+//   - executorSessionID string
+func (_e *SessionRepository_Expecter) ClaimExecutorSessionID(ctx any, userID any, sessionID any, executorSessionID any) *SessionRepository_ClaimExecutorSessionID_Call {
+	return &SessionRepository_ClaimExecutorSessionID_Call{Call: _e.mock.On("ClaimExecutorSessionID", ctx, userID, sessionID, executorSessionID)}
+}
+
+func (_c *SessionRepository_ClaimExecutorSessionID_Call) Run(run func(ctx context.Context, userID string, sessionID string, executorSessionID string)) *SessionRepository_ClaimExecutorSessionID_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *SessionRepository_ClaimExecutorSessionID_Call) Return(err error) *SessionRepository_ClaimExecutorSessionID_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *SessionRepository_ClaimExecutorSessionID_Call) RunAndReturn(run func(ctx context.Context, userID string, sessionID string, executorSessionID string) error) *SessionRepository_ClaimExecutorSessionID_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Create provides a mock function for the type SessionRepository
 func (_mock *SessionRepository) Create(ctx context.Context, userID string, s *hubloov1.Session) error {
 	ret := _mock.Called(ctx, userID, s)
@@ -112,7 +181,7 @@ func (_c *SessionRepository_Create_Call) RunAndReturn(run func(ctx context.Conte
 }
 
 // ExecutorSessionID provides a mock function for the type SessionRepository
-func (_mock *SessionRepository) ExecutorSessionID(ctx context.Context, userID string, sessionID string) (string, error) {
+func (_mock *SessionRepository) ExecutorSessionID(ctx context.Context, userID string, sessionID string) (string, bool, error) {
 	ret := _mock.Called(ctx, userID, sessionID)
 
 	if len(ret) == 0 {
@@ -120,8 +189,9 @@ func (_mock *SessionRepository) ExecutorSessionID(ctx context.Context, userID st
 	}
 
 	var r0 string
-	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (string, error)); ok {
+	var r1 bool
+	var r2 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (string, bool, error)); ok {
 		return returnFunc(ctx, userID, sessionID)
 	}
 	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) string); ok {
@@ -129,12 +199,17 @@ func (_mock *SessionRepository) ExecutorSessionID(ctx context.Context, userID st
 	} else {
 		r0 = ret.Get(0).(string)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) bool); ok {
 		r1 = returnFunc(ctx, userID, sessionID)
 	} else {
-		r1 = ret.Error(1)
+		r1 = ret.Get(1).(bool)
 	}
-	return r0, r1
+	if returnFunc, ok := ret.Get(2).(func(context.Context, string, string) error); ok {
+		r2 = returnFunc(ctx, userID, sessionID)
+	} else {
+		r2 = ret.Error(2)
+	}
+	return r0, r1, r2
 }
 
 // SessionRepository_ExecutorSessionID_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ExecutorSessionID'
@@ -173,12 +248,12 @@ func (_c *SessionRepository_ExecutorSessionID_Call) Run(run func(ctx context.Con
 	return _c
 }
 
-func (_c *SessionRepository_ExecutorSessionID_Call) Return(s string, err error) *SessionRepository_ExecutorSessionID_Call {
-	_c.Call.Return(s, err)
+func (_c *SessionRepository_ExecutorSessionID_Call) Return(s string, b bool, err error) *SessionRepository_ExecutorSessionID_Call {
+	_c.Call.Return(s, b, err)
 	return _c
 }
 
-func (_c *SessionRepository_ExecutorSessionID_Call) RunAndReturn(run func(ctx context.Context, userID string, sessionID string) (string, error)) *SessionRepository_ExecutorSessionID_Call {
+func (_c *SessionRepository_ExecutorSessionID_Call) RunAndReturn(run func(ctx context.Context, userID string, sessionID string) (string, bool, error)) *SessionRepository_ExecutorSessionID_Call {
 	_c.Call.Return(run)
 	return _c
 }
