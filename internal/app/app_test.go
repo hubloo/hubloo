@@ -130,6 +130,7 @@ func TestRunRefusesADataDirectoryAnotherServiceHolds(t *testing.T) {
 	err := app.Run(t.Context(), cfg, zerolog.Nop())
 
 	require.ErrorIs(t, err, datadir.ErrServiceRunning)
+	require.EqualError(t, err, "another hubloo service is running (SERVICE_RUNNING)", "nothing of the modules")
 	assert.Equal(t, http.StatusOK, get(t, cfg.SocketPath(), "/v1/health"), "the first service keeps serving")
 	cancel()
 	require.NoError(t, <-done)
@@ -146,6 +147,7 @@ func TestRunTouchesNothingInADataDirectoryAnotherProcessHolds(t *testing.T) {
 	err = app.Run(t.Context(), cfg, zerolog.Nop())
 
 	require.ErrorIs(t, err, datadir.ErrServiceRunning)
+	require.EqualError(t, err, "another hubloo service is running (SERVICE_RUNNING)")
 	entries, err := os.ReadDir(cfg.DataDir)
 	require.NoError(t, err)
 	require.Len(t, entries, 1, "no key, no database, no socket")
