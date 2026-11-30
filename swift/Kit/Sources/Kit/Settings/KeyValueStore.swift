@@ -3,8 +3,11 @@ import Synchronization
 
 /// KeyValueChange is what another device changed in a KeyValueStore.
 public enum KeyValueChange: Sendable, Equatable {
-    /// keys changed on another device, or arrived with the first sync.
+    /// keys changed on another device.
     case keys(Set<String>)
+    /// initialSync brought keys with the first download from iCloud, after a launch or an account
+    /// change: the store now holds what the other devices wrote.
+    case initialSync(Set<String>)
     /// everything may have changed: the account of the device changed.
     case all
     /// the store is full: the last write was refused.
@@ -15,6 +18,9 @@ public enum KeyValueChange: Sendable, Equatable {
 public protocol KeyValueStore: AnyObject, Sendable {
     /// isSyncing tells whether the store syncs with the other devices right now.
     var isSyncing: Bool { get }
+    /// isWaitingForFirstSync tells whether the store syncs, but has not yet met the values of the
+    /// other devices.
+    var isWaitingForFirstSync: Bool { get }
     /// data returns the blob of key, nil when there is none.
     func data(forKey key: String) -> Data?
     /// set stores data under key.
@@ -26,6 +32,10 @@ public protocol KeyValueStore: AnyObject, Sendable {
     /// onExternalChange calls handler each time another device changes the store, until the
     /// observation it returns is cancelled.
     func onExternalChange(_ handler: @escaping @Sendable (KeyValueChange) -> Void) -> KeyValueObservation
+}
+
+extension KeyValueStore {
+    public var isWaitingForFirstSync: Bool { false }
 }
 
 /// KeyValueObservation stops calling a handler of onExternalChange once cancelled.
@@ -105,6 +115,7 @@ public final class UbiquitousKeyValueStore: KeyValueStore {
         switch reason {
         case NSUbiquitousKeyValueStoreQuotaViolationChange: return .quotaViolation
         case NSUbiquitousKeyValueStoreAccountChange: return .all
+        case NSUbiquitousKeyValueStoreInitialSyncChange: return .initialSync(Set(keys))
         default: return .keys(Set(keys))
         }
     }
@@ -137,12 +148,16 @@ public final class LocalKeyValueStore: KeyValueStore {
 /// SyncedKeyValueStore syncs keys through iCloud when it is available and falls back to this device
 /// when it is not: it writes to both, and reads iCloud first.
 ///
-/// It remembers on the device whether iCloud was available. When iCloud comes back after an absence,
-/// at the next synchronize or with the account change that brings it, the values written meanwhile
-/// go up to iCloud, unless iCloud already holds a value for their key. When the account changes from
-/// one to another, the device drops the values of the previous account and keeps those of the new one.
+/// It remembers on the device whether its values have joined those of iCloud. When iCloud comes back
+/// after an absence, the values written meanwhile wait for the first change iCloud downloads, so they
+/// never go up before the values of the other devices are known; then they go up, unless iCloud
+/// already holds a value for their key. iCloud sends no change when no other device wrote anything,
+/// so a device still waiting at a later launch stops waiting and sends its values up the same way.
+/// Signing out of iCloud keeps the values on the device. When the account changes from one to
+/// another, the device drops the values of the previous account and keeps those of the new one.
 public final class SyncedKeyValueStore: KeyValueStore {
-    static let availabilityKey = "hubloo.sync.cloud-available"
+    static let joinedKey = "hubloo.sync.joined"
+    static let waitingKey = "hubloo.sync.waiting-since"
 
     private let cloud: any KeyValueStore
     private let local: any KeyValueStore
@@ -150,6 +165,8 @@ public final class SyncedKeyValueStore: KeyValueStore {
     private let isCloudAvailable: @Sendable () -> Bool
     private let handlers = ExternalChangeHandlers()
     private let lock = Mutex(())
+    /// waitingAtLaunch is the start of a wait for the first sync that began before this launch.
+    private let waitingAtLaunch: Data?
     // Written once, in init.
     private nonisolated(unsafe) var observation: KeyValueObservation?
 
@@ -162,6 +179,7 @@ public final class SyncedKeyValueStore: KeyValueStore {
         self.local = local
         self.keys = keys
         self.isCloudAvailable = isCloudAvailable
+        waitingAtLaunch = local.data(forKey: Self.waitingKey)
         observation = cloud.onExternalChange { [weak self] change in self?.receive(change) }
     }
 
@@ -176,6 +194,8 @@ public final class SyncedKeyValueStore: KeyValueStore {
         isCloudAvailable: { FileManager.default.ubiquityIdentityToken != nil })
 
     public var isSyncing: Bool { isCloudAvailable() }
+
+    public var isWaitingForFirstSync: Bool { isCloudAvailable() && lock.withLock { _ in !isJoined } }
 
     public func data(forKey key: String) -> Data? {
         if isCloudAvailable(), let data = cloud.data(forKey: key) { return data }
@@ -194,14 +214,19 @@ public final class SyncedKeyValueStore: KeyValueStore {
 
     public func synchronize() {
         guard isCloudAvailable() else {
-            remember(available: false)
+            lock.withLock { _ in leave() }
             return
         }
-        cloud.synchronize()
         lock.withLock { _ in
-            if !wasCloudAvailable { pushLocalValues() }
-            remember(available: true)
+            guard !isJoined else { return }
+            if let waitingAtLaunch, local.data(forKey: Self.waitingKey) == waitingAtLaunch {
+                pushLocalValues()
+                join()
+            } else {
+                startWaiting()
+            }
         }
+        cloud.synchronize()
     }
 
     public func onExternalChange(_ handler: @escaping @Sendable (KeyValueChange) -> Void) -> KeyValueObservation {
@@ -211,13 +236,25 @@ public final class SyncedKeyValueStore: KeyValueStore {
     private func receive(_ change: KeyValueChange) {
         lock.withLock { _ in
             switch change {
-            case .keys(let keys):
+            case .keys(let keys), .initialSync(let keys):
                 for key in keys {
                     if let data = cloud.data(forKey: key) { local.set(data, forKey: key) }
                 }
+                if isCloudAvailable(), !isJoined {
+                    pushLocalValues()
+                    join()
+                }
             case .all:
-                if wasCloudAvailable { pullCloudValues() } else { pushLocalValues() }
-                remember(available: isCloudAvailable())
+                if !isCloudAvailable() {
+                    leave()
+                } else if isJoined {
+                    pullCloudValues()
+                } else if local.data(forKey: Self.waitingKey) != nil {
+                    pullCloudValues()
+                    join()
+                } else {
+                    startWaiting()
+                }
             case .quotaViolation:
                 break
             }
@@ -225,10 +262,24 @@ public final class SyncedKeyValueStore: KeyValueStore {
         handlers.notify(change)
     }
 
-    private var wasCloudAvailable: Bool { local.data(forKey: Self.availabilityKey) == Data([1]) }
+    private var isJoined: Bool { local.data(forKey: Self.joinedKey) == Data([1]) }
 
-    private func remember(available: Bool) {
-        local.set(Data([available ? 1 : 0]), forKey: Self.availabilityKey)
+    /// join records that the values of the device have met those of iCloud.
+    private func join() {
+        local.set(Data([1]), forKey: Self.joinedKey)
+        local.remove(forKey: Self.waitingKey)
+    }
+
+    /// leave records that iCloud is gone; the values of the device stay.
+    private func leave() {
+        local.set(Data([0]), forKey: Self.joinedKey)
+        local.remove(forKey: Self.waitingKey)
+    }
+
+    /// startWaiting records when iCloud became available while the device had not joined it, once.
+    private func startWaiting() {
+        guard local.data(forKey: Self.waitingKey) == nil else { return }
+        local.set(Data(String(Date().timeIntervalSince1970).utf8), forKey: Self.waitingKey)
     }
 
     private func pushLocalValues() {

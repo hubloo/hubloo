@@ -145,6 +145,26 @@ private func nextChange(_ changes: AsyncStream<Void>) async -> Bool {
         #expect(KeyValueSettingsStore(store: InMemoryKeyValueStore(isSyncing: false)).syncStatus == .localOnly)
     }
 
+    @Test func reportsThatItWaitsForTheFirstSync() {
+        let cloud = InMemoryKeyValueStore()
+        let synced = SyncedKeyValueStore(cloud: cloud, local: InMemoryKeyValueStore(), keys: []) { true }
+        let store = KeyValueSettingsStore(store: synced)
+        #expect(store.syncStatus == .pending)
+        cloud.receive([:], change: .initialSync([]))
+        #expect(store.syncStatus == .synced)
+    }
+
+    @Test func readsTheFirstSyncOfAnotherDevice() async throws {
+        let backing = InMemoryKeyValueStore()
+        let store = KeyValueSettingsStore(store: backing)
+        let changes = store.changes()
+        backing.receive(
+            [SettingsSection.profile.key: try SettingsCodec.encode(.profile, of: sampleSettings())],
+            change: .initialSync([SettingsSection.profile.key]))
+        #expect(await nextChange(changes))
+        #expect(store.settings.profile == sampleSettings().profile)
+    }
+
     @Test func ignoresTheKeysOfOthers() async throws {
         let backing = InMemoryKeyValueStore()
         let store = KeyValueSettingsStore(store: backing)

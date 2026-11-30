@@ -6,6 +6,9 @@ import Synchronization
 public enum SyncStatus: Sendable, Equatable {
     /// synced: the settings sync through iCloud.
     case synced
+    /// pending: iCloud is available, but the settings of this device have not met those of the other
+    /// devices yet; they go up once they have.
+    case pending
     /// localOnly: iCloud is unavailable; the settings stay on this device until it comes back.
     case localOnly
     /// full: iCloud refused a write because the store is full; the settings stay on this device.
@@ -65,7 +68,8 @@ public final class KeyValueSettingsStore: SettingsStore {
     public var syncStatus: SyncStatus {
         let quotaExceeded = state.withLock { $0.quotaExceeded }
         if quotaExceeded { return .full }
-        return store.isSyncing ? .synced : .localOnly
+        guard store.isSyncing else { return .localOnly }
+        return store.isWaitingForFirstSync ? .pending : .synced
     }
 
     @discardableResult
@@ -114,7 +118,7 @@ public final class KeyValueSettingsStore: SettingsStore {
                 state.quotaExceeded = true
             case .all:
                 Self.read(SettingsSection.allCases, from: store, into: &state.settings, resettingMissing: true)
-            case .keys(let keys):
+            case .keys(let keys), .initialSync(let keys):
                 let sections = keys.compactMap(SettingsSection.init(key:))
                 guard !sections.isEmpty else { return }
                 state.quotaExceeded = false
