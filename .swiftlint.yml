@@ -1,0 +1,34 @@
+# The lint of every Swift file. Formatting belongs to swift-format; this keeps the rules it leaves.
+included:
+  - apps/mac/Sources
+  - swift
+excluded:
+  - swift/*/.build
+  - swift/*/Sources/*/gen
+disabled_rules:
+  - trailing_comma # swift-format decides
+  - opening_brace # swift-format decides
+  - line_length # swift-format decides
+opt_in_rules:
+  - empty_count
+  - first_where
+  - force_unwrapping
+  - implicitly_unwrapped_optional
+  - sorted_imports
+identifier_name:
+  excluded: [id, s, m, l, xs, xl, xxs]
+custom_rules:
+  # Every color, font and spacing comes from the design system (swift/DesignSystem), so a theme can
+  # change them all and no screen invents its own.
+  design_system_colors:
+    name: Design system colors
+    regex: '(Color\((red|white|hue|\.sRGB|nsColor|uiColor)|Color\.(red|blue|green|orange|yellow|pink|purple|gray|black|white)\b|NSColor\(|UIColor\()'
+    excluded: swift/DesignSystem/
+    message: Use a color of the theme (@Environment(\.theme))
+    severity: error
+  design_system_fonts:
+    name: Design system fonts
+    regex: '(\.font\(\.system|Font\.system|\.font\(\.(largeTitle|title|title2|title3|headline|subheadline|body|callout|footnote|caption|caption2)\))'
+    excluded: swift/DesignSystem/
+    message: Use a text style of the design system (.textStyle(_:))
+    severity: error
