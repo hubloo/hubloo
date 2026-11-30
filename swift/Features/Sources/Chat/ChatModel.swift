@@ -62,19 +62,19 @@ public final class ChatModel {
     @ObservationIgnored private var rowsCache: RowsCache?
     @ObservationIgnored private let logger = Logger(subsystem: "com.hubloo.app", category: "chat")
 
-    /// The chat of the session sessionID. The commands default to the Store, the outbox to the one
-    /// of the app; copy writes to the pasteboard; relaunch serves a message relaunching an imported
-    /// session.
+    /// The chat of the session sessionID. The commands and the history commands default to the
+    /// Store, the outbox to the one of the app; copy writes to the pasteboard; relaunch serves a
+    /// message relaunching an imported session.
     public init(
         sessionID: String, store: Store, outbox: ComposerOutbox, commands: (any SessionCommands)? = nil,
-        history: any HistoryCommands = UnavailableHistoryCommands(),
+        history: (any HistoryCommands)? = nil,
         copy: @escaping @MainActor (String) -> Void = Pasteboard.copy,
         relaunch: Relaunch? = nil
     ) {
         self.sessionID = sessionID
         self.store = store
         self.commands = commands ?? store
-        self.history = history
+        self.history = history ?? store
         self.copy = copy
         composer = ComposerModel(sessionID: sessionID, store: store, outbox: outbox, commands: commands)
         composer.onRewind = { [weak self] in self?.startRewind() }
@@ -178,6 +178,16 @@ public final class ChatModel {
         case .copy:
             copy(row.text)
         case .edit:
+            // The conversation goes back to just before the message, which comes back to the
+            // composer to edit and send again; the files stay as they are.
+            if let itemID = row.itemID {
+                do {
+                    try await history.rewind(sessionID, to: itemID, scope: .conversation)
+                } catch {
+                    logger.error("rewind to edit a message: \(error.localizedDescription, privacy: .public)")
+                    return
+                }
+            }
             composer.edit(row.text)
         case .rewind:
             guard var state = RewindState(candidates: rewindCandidates) else { return }
