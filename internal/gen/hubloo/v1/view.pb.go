@@ -9,6 +9,7 @@ package hubloov1
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -563,7 +564,11 @@ type Row struct {
 	// Added and removed lines right of the line, after the trailing value.
 	TrailingDiff *DiffStats `protobuf:"bytes,10,opt,name=trailing_diff,json=trailingDiff,proto3" json:"trailing_diff,omitempty"`
 	// Whether the line steps back in the secondary color, such as a task done.
-	Muted         bool `protobuf:"varint,11,opt,name=muted,proto3" json:"muted,omitempty"`
+	Muted bool `protobuf:"varint,11,opt,name=muted,proto3" json:"muted,omitempty"`
+	// When what the line counts started, such as a sub-agent still running: the app writes the time
+	// since, to the minute, and keeps it going between two views. trailing_value is what an app
+	// that does not read it shows.
+	TrailingSince *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=trailing_since,json=trailingSince,proto3" json:"trailing_since,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -673,6 +678,13 @@ func (x *Row) GetMuted() bool {
 		return x.Muted
 	}
 	return false
+}
+
+func (x *Row) GetTrailingSince() *timestamppb.Timestamp {
+	if x != nil {
+		return x.TrailingSince
+	}
+	return nil
 }
 
 // ProgressRow is a thin bar between a label and its value.
@@ -1219,7 +1231,7 @@ var File_hubloo_v1_view_proto protoreflect.FileDescriptor
 
 const file_hubloo_v1_view_proto_rawDesc = "" +
 	"\n" +
-	"\x14hubloo/v1/view.proto\x12\thubloo.v1\"\x8a\x05\n" +
+	"\x14hubloo/v1/view.proto\x12\thubloo.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x8a\x05\n" +
 	"\x04View\x12+\n" +
 	"\x11component_version\x18\x01 \x01(\x05R\x10componentVersion\x12.\n" +
 	"\asection\x18\n" +
@@ -1241,7 +1253,7 @@ const file_hubloo_v1_view_proto_rawDesc = "" +
 	"\x05title\x18\x01 \x01(\tR\x05title\x12#\n" +
 	"\rtrailing_text\x18\x02 \x01(\tR\ftrailingText\x12+\n" +
 	"\bchildren\x18\x03 \x03(\v2\x0f.hubloo.v1.ViewR\bchildren\x12\x12\n" +
-	"\x04link\x18\x04 \x01(\tR\x04link\"\xfc\x02\n" +
+	"\x04link\x18\x04 \x01(\tR\x04link\"\xbf\x03\n" +
 	"\x03Row\x12\x16\n" +
 	"\x06symbol\x18\x01 \x01(\tR\x06symbol\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12\x12\n" +
@@ -1255,7 +1267,8 @@ const file_hubloo_v1_view_proto_rawDesc = "" +
 	"\x04code\x18\t \x01(\tR\x04code\x129\n" +
 	"\rtrailing_diff\x18\n" +
 	" \x01(\v2\x14.hubloo.v1.DiffStatsR\ftrailingDiff\x12\x14\n" +
-	"\x05muted\x18\v \x01(\bR\x05muted\"\x83\x01\n" +
+	"\x05muted\x18\v \x01(\bR\x05muted\x12A\n" +
+	"\x0etrailing_since\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\rtrailingSince\"\x83\x01\n" +
 	"\vProgressRow\x12\x14\n" +
 	"\x05label\x18\x01 \x01(\tR\x05label\x12\x1a\n" +
 	"\bfraction\x18\x02 \x01(\x01R\bfraction\x12\x1d\n" +
@@ -1336,21 +1349,22 @@ func file_hubloo_v1_view_proto_rawDescGZIP() []byte {
 var file_hubloo_v1_view_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
 var file_hubloo_v1_view_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_hubloo_v1_view_proto_goTypes = []any{
-	(Tone)(0),               // 0: hubloo.v1.Tone
-	(StatusKind)(0),         // 1: hubloo.v1.StatusKind
-	(ActionButtonStyle)(0),  // 2: hubloo.v1.ActionButtonStyle
-	(*View)(nil),            // 3: hubloo.v1.View
-	(*Section)(nil),         // 4: hubloo.v1.Section
-	(*Row)(nil),             // 5: hubloo.v1.Row
-	(*ProgressRow)(nil),     // 6: hubloo.v1.ProgressRow
-	(*CollapsibleList)(nil), // 7: hubloo.v1.CollapsibleList
-	(*StatusIcon)(nil),      // 8: hubloo.v1.StatusIcon
-	(*DiffStats)(nil),       // 9: hubloo.v1.DiffStats
-	(*Tile)(nil),            // 10: hubloo.v1.Tile
-	(*ExternalLink)(nil),    // 11: hubloo.v1.ExternalLink
-	(*ActionButton)(nil),    // 12: hubloo.v1.ActionButton
-	(*Stack)(nil),           // 13: hubloo.v1.Stack
-	(*HStack)(nil),          // 14: hubloo.v1.HStack
+	(Tone)(0),                     // 0: hubloo.v1.Tone
+	(StatusKind)(0),               // 1: hubloo.v1.StatusKind
+	(ActionButtonStyle)(0),        // 2: hubloo.v1.ActionButtonStyle
+	(*View)(nil),                  // 3: hubloo.v1.View
+	(*Section)(nil),               // 4: hubloo.v1.Section
+	(*Row)(nil),                   // 5: hubloo.v1.Row
+	(*ProgressRow)(nil),           // 6: hubloo.v1.ProgressRow
+	(*CollapsibleList)(nil),       // 7: hubloo.v1.CollapsibleList
+	(*StatusIcon)(nil),            // 8: hubloo.v1.StatusIcon
+	(*DiffStats)(nil),             // 9: hubloo.v1.DiffStats
+	(*Tile)(nil),                  // 10: hubloo.v1.Tile
+	(*ExternalLink)(nil),          // 11: hubloo.v1.ExternalLink
+	(*ActionButton)(nil),          // 12: hubloo.v1.ActionButton
+	(*Stack)(nil),                 // 13: hubloo.v1.Stack
+	(*HStack)(nil),                // 14: hubloo.v1.HStack
+	(*timestamppb.Timestamp)(nil), // 15: google.protobuf.Timestamp
 }
 var file_hubloo_v1_view_proto_depIdxs = []int32{
 	4,  // 0: hubloo.v1.View.section:type_name -> hubloo.v1.Section
@@ -1369,17 +1383,18 @@ var file_hubloo_v1_view_proto_depIdxs = []int32{
 	0,  // 13: hubloo.v1.Row.symbol_tone:type_name -> hubloo.v1.Tone
 	1,  // 14: hubloo.v1.Row.status:type_name -> hubloo.v1.StatusKind
 	9,  // 15: hubloo.v1.Row.trailing_diff:type_name -> hubloo.v1.DiffStats
-	0,  // 16: hubloo.v1.ProgressRow.tone:type_name -> hubloo.v1.Tone
-	3,  // 17: hubloo.v1.CollapsibleList.children:type_name -> hubloo.v1.View
-	1,  // 18: hubloo.v1.StatusIcon.kind:type_name -> hubloo.v1.StatusKind
-	2,  // 19: hubloo.v1.ActionButton.style:type_name -> hubloo.v1.ActionButtonStyle
-	3,  // 20: hubloo.v1.Stack.children:type_name -> hubloo.v1.View
-	3,  // 21: hubloo.v1.HStack.children:type_name -> hubloo.v1.View
-	22, // [22:22] is the sub-list for method output_type
-	22, // [22:22] is the sub-list for method input_type
-	22, // [22:22] is the sub-list for extension type_name
-	22, // [22:22] is the sub-list for extension extendee
-	0,  // [0:22] is the sub-list for field type_name
+	15, // 16: hubloo.v1.Row.trailing_since:type_name -> google.protobuf.Timestamp
+	0,  // 17: hubloo.v1.ProgressRow.tone:type_name -> hubloo.v1.Tone
+	3,  // 18: hubloo.v1.CollapsibleList.children:type_name -> hubloo.v1.View
+	1,  // 19: hubloo.v1.StatusIcon.kind:type_name -> hubloo.v1.StatusKind
+	2,  // 20: hubloo.v1.ActionButton.style:type_name -> hubloo.v1.ActionButtonStyle
+	3,  // 21: hubloo.v1.Stack.children:type_name -> hubloo.v1.View
+	3,  // 22: hubloo.v1.HStack.children:type_name -> hubloo.v1.View
+	23, // [23:23] is the sub-list for method output_type
+	23, // [23:23] is the sub-list for method input_type
+	23, // [23:23] is the sub-list for extension type_name
+	23, // [23:23] is the sub-list for extension extendee
+	0,  // [0:23] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_v1_view_proto_init() }

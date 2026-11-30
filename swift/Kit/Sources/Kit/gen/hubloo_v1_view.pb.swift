@@ -402,11 +402,24 @@ public nonisolated struct Hubloo_V1_Row: Sendable {
   /// Whether the line steps back in the secondary color, such as a task done.
   public var muted: Bool = false
 
+  /// When what the line counts started, such as a sub-agent still running: the app writes the time
+  /// since, to the minute, and keeps it going between two views. trailing_value is what an app
+  /// that does not read it shows.
+  public var trailingSince: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_trailingSince ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_trailingSince = newValue}
+  }
+  /// Returns true if `trailingSince` has been explicitly set.
+  public var hasTrailingSince: Bool {self._trailingSince != nil}
+  /// Clears the value of `trailingSince`. Subsequent reads from it will return its default value.
+  public mutating func clearTrailingSince() {self._trailingSince = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
   fileprivate var _trailingDiff: Hubloo_V1_DiffStats? = nil
+  fileprivate var _trailingSince: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
 }
 
 /// ProgressRow is a thin bar between a label and its value.
@@ -868,7 +881,7 @@ nonisolated extension Hubloo_V1_Section: SwiftProtobuf.Message, SwiftProtobuf._M
 
 nonisolated extension Hubloo_V1_Row: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Row"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}symbol\0\u{1}text\0\u{1}mono\0\u{3}trailing_value\0\u{3}trailing_tone\0\u{1}link\0\u{3}symbol_tone\0\u{1}status\0\u{1}code\0\u{3}trailing_diff\0\u{1}muted\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}symbol\0\u{1}text\0\u{1}mono\0\u{3}trailing_value\0\u{3}trailing_tone\0\u{1}link\0\u{3}symbol_tone\0\u{1}status\0\u{1}code\0\u{3}trailing_diff\0\u{1}muted\0\u{3}trailing_since\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -887,6 +900,7 @@ nonisolated extension Hubloo_V1_Row: SwiftProtobuf.Message, SwiftProtobuf._Messa
       case 9: try { try decoder.decodeSingularStringField(value: &self.code) }()
       case 10: try { try decoder.decodeSingularMessageField(value: &self._trailingDiff) }()
       case 11: try { try decoder.decodeSingularBoolField(value: &self.muted) }()
+      case 12: try { try decoder.decodeSingularMessageField(value: &self._trailingSince) }()
       default: break
       }
     }
@@ -930,6 +944,9 @@ nonisolated extension Hubloo_V1_Row: SwiftProtobuf.Message, SwiftProtobuf._Messa
     if self.muted != false {
       try visitor.visitSingularBoolField(value: self.muted, fieldNumber: 11)
     }
+    try { if let v = self._trailingSince {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 12)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -945,6 +962,7 @@ nonisolated extension Hubloo_V1_Row: SwiftProtobuf.Message, SwiftProtobuf._Messa
     if lhs.code != rhs.code {return false}
     if lhs._trailingDiff != rhs._trailingDiff {return false}
     if lhs.muted != rhs.muted {return false}
+    if lhs._trailingSince != rhs._trailingSince {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
