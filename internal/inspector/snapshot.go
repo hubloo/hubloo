@@ -1,0 +1,143 @@
+package inspector
+
+import (
+	"context"
+	"path/filepath"
+	"time"
+
+	"github.com/hubloo/hubloo/internal/connector"
+	"github.com/hubloo/hubloo/internal/executor"
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/module"
+)
+
+// snapshot is what the modules of a session read for one run, copied out of the session so that
+// they compute without its lock. It is every source of module.Input.
+type snapshot struct {
+	now     time.Time
+	usage   executor.Usage
+	worked  time.Duration
+	limits  []executor.Limit
+	agents  []module.Agent
+	tasks   []executor.Task
+	git     *hubloov1.GitState
+	project *hubloov1.Project
+	pr      *connector.PullRequest
+	summary connector.CheckSummary
+}
+
+// limitNames are the names the inspector gives the limits Claude Code reports; another limit
+// keeps the name of its kind.
+var limitNames = map[string]string{
+	"five_hour":                  "Session",
+	"seven_day":                  "Semaine",
+	"seven_day_opus":             "Semaine · Opus",
+	"seven_day_sonnet":           "Semaine · Sonnet",
+	"seven_day_overage_included": "Semaine · dépassement",
+	"overage":                    "Dépassement",
+}
+
+func (s *snapshot) Usage(context.Context, string) (module.Usage, error) {
+	usage := module.Usage{Duration: s.worked}
+	if s.usage.ContextWindow > 0 {
+		usage.ContextFraction = float64(s.usage.ContextTokens) / float64(s.usage.ContextWindow)
+	}
+	return usage, nil
+}
+
+// Limits returns the limits, with the soonest reset still to come.
+func (s *snapshot) Limits(context.Context, string) (module.Limits, error) {
+	var limits module.Limits
+	for _, l := range s.limits {
+		name := limitNames[l.Kind]
+		if name == "" {
+			name = l.Kind
+		}
+		limits.Items = append(limits.Items, module.Limit{Name: name, Fraction: l.Fraction})
+		if l.Reset.After(s.now) && (limits.Reset.IsZero() || l.Reset.Before(limits.Reset)) {
+			limits.Reset = l.Reset
+		}
+	}
+	return limits, nil
+}
+
+func (s *snapshot) Agents(context.Context, string) ([]module.Agent, error) {
+	return s.agents, nil
+}
+
+// taskStatuses are the statuses of the tasks of the agent as the modules name them.
+var taskStatuses = map[string]module.TaskStatus{
+	"pending":     module.TaskPending,
+	"in_progress": module.TaskActive,
+	"completed":   module.TaskDone,
+}
+
+// Tasks returns the tasks, each named by what the agent does while it is in progress.
+func (s *snapshot) Tasks(context.Context, string) ([]module.Task, error) {
+	tasks := make([]module.Task, 0, len(s.tasks))
+	for _, t := range s.tasks {
+		status := taskStatuses[t.Status]
+		text := t.Subject
+		if status == module.TaskActive && t.ActiveForm != "" {
+			text = t.ActiveForm
+		}
+		tasks = append(tasks, module.Task{Text: text, Status: status})
+	}
+	return tasks, nil
+}
+
+// Git returns the git state; the folder of the project is its name, else the top of the working
+// tree.
+func (s *snapshot) Git(context.Context, string) (module.GitState, error) {
+	g := s.git
+	if !g.GetIsRepo() {
+		return module.GitState{}, nil
+	}
+	state := module.GitState{
+		Branch: g.GetBranch(), Ahead: int(g.GetAhead()), Worktree: g.GetWorktree(),
+		ProjectFolder: s.project.GetName(), Added: int(g.GetAdded()), Removed: int(g.GetRemoved()),
+	}
+	if state.ProjectFolder == "" {
+		state.ProjectFolder = filepath.Base(g.GetRoot())
+	}
+	for _, c := range g.GetCommits() {
+		state.Commits = append(state.Commits, module.Commit{
+			Hash: c.GetSha(), Subject: c.GetSubject(), Time: c.GetTime().AsTime(),
+		})
+	}
+	return state, nil
+}
+
+var pullRequestStates = map[connector.PullRequestState]module.PullRequestState{
+	connector.PullRequestOpen:   module.PullRequestOpen,
+	connector.PullRequestMerged: module.PullRequestMerged,
+	connector.PullRequestClosed: module.PullRequestClosed,
+}
+
+func (s *snapshot) PullRequest(context.Context, string) (*module.PullRequest, error) {
+	if s.pr == nil {
+		return nil, nil
+	}
+	return &module.PullRequest{
+		Number: s.pr.Number, Title: s.pr.Title, URL: s.pr.URL, State: pullRequestStates[s.pr.State],
+	}, nil
+}
+
+var checkStatuses = map[connector.CheckStatus]module.CheckStatus{
+	connector.CheckQueued:    module.CheckPending,
+	connector.CheckRunning:   module.CheckRunning,
+	connector.CheckSuccess:   module.CheckSucceeded,
+	connector.CheckFailure:   module.CheckFailed,
+	connector.CheckCancelled: module.CheckCancelled,
+	connector.CheckSkipped:   module.CheckSkipped,
+}
+
+func (s *snapshot) Checks(context.Context, string) (module.Checks, error) {
+	checks := module.Checks{Provider: s.summary.Provider}
+	for _, c := range s.summary.Checks {
+		checks.Items = append(checks.Items, module.Check{
+			Name: c.Name, Status: checkStatuses[c.Status], Duration: c.Duration, URL: c.URL,
+		})
+	}
+	return checks, nil
+}

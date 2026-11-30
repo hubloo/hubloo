@@ -64,6 +64,19 @@ credential) and publishes an `Update` only when something changed:
 `Poke` refreshes at once, even a stopped target: after an agent pushes or opens a pull request. An
 `Update` carries the problem of the last refresh, so that the app can offer to log in again.
 
+## The inspector
+
+The inspector (`internal/inspector`) watches the branch each session works on, once its remote has
+a connector and the settings of the session a credential for it; the default branch is not watched.
+The sessions of one branch share one watch, quick while the app shows one of them
+(`POST /v1/sessions/{id}/view`). A shell command of the agent that may change the pull request (a
+push, `gh pr create`, `gh pr merge`) pokes it.
+
+A session whose settings archive it on merge is archived when its pull request is seen going from
+open to merged, once the turn of its agent ends. A branch left while its pull request was open, as
+after `gh pr merge --delete-branch`, has its pull request read one last time, since the watch of
+the next branch would never see the merge.
+
 ## Not yet
 
 - One query per target: the branches of one repository are not grouped into one query yet.

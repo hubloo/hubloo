@@ -1,0 +1,844 @@
+package inspector_test
+
+import (
+	"context"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	"github.com/hubloo/hubloo/internal/connector"
+	"github.com/hubloo/hubloo/internal/executor"
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/inspector"
+	"github.com/hubloo/hubloo/internal/module"
+	"github.com/hubloo/hubloo/internal/project"
+)
+
+const (
+	ses   = "ses_1"
+	token = "gho_secret"
+)
+
+var (
+	withToken = &hubloov1.SessionSettings{Credentials: map[string]string{"github": token}}
+	feature   = connector.Target{
+		Repo:   connector.RepoRef{Host: "github.com", Owner: "hubloo", Name: "api"},
+		Branch: "feat/login", Credential: connector.NewCredential(token),
+	}
+	api = &hubloov1.Project{Id: "prj_1", Remote: "github.com/hubloo/api", Name: "api", Folder: "/work"}
+)
+
+// gitOn is a git state of the session on branch, in the repository of api.
+func gitOn(sessionID, branch string) project.Update {
+	return project.Update{
+		SessionID: sessionID,
+		Git: &hubloov1.GitState{
+			SessionId: sessionID, Cwd: "/work", ProjectId: api.GetId(), IsRepo: true, Root: "/work",
+			Branch: branch, DefaultBranch: "main", Ahead: 2, Added: 3, Removed: 1,
+			Commits: []*hubloov1.GitCommit{{
+				Sha: "abcdef1234", ShortSha: "abcdef1", Subject: "fix the login", Time: timestamppb.New(epoch.Add(-time.Hour)),
+			}},
+		},
+		Project: api,
+	}
+}
+
+func toolCall(id, name, input string, status hubloov1.ToolCallStatus) executor.ItemUpserted {
+	return executor.ItemUpserted{Item: &hubloov1.Item{
+		Id: "itm_" + id, SessionId: ses, CreateTime: timestamppb.New(epoch),
+		Content: &hubloov1.Item_ToolCall{ToolCall: &hubloov1.ToolCall{
+			ToolUseId: id, Name: name, InputJson: input, Status: status,
+		}},
+	}}
+}
+
+const (
+	running   = hubloov1.ToolCallStatus_TOOL_CALL_STATUS_RUNNING
+	succeeded = hubloov1.ToolCallStatus_TOOL_CALL_STATUS_SUCCEEDED
+	failed    = hubloov1.ToolCallStatus_TOOL_CALL_STATUS_FAILED
+)
+
+func TestWhatTheAgentReportsFeedsItsModules(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.follow(t, ses, nil)
+
+	e.inspector.Apply(t.Context(), e.owner, ses, executor.Usage{ContextTokens: 50000, ContextWindow: 200000})
+	e.inspector.Apply(t.Context(), e.owner, ses, executor.ItemUpserted{Item: &hubloov1.Item{
+		Content: &hubloov1.Item_TurnEnded{TurnEnded: &hubloov1.TurnEnded{DurationMs: 125000}},
+	}})
+	e.inspector.Apply(t.Context(), e.owner, ses, executor.Limits{Limits: []executor.Limit{
+		{Kind: "five_hour", Fraction: 0.5, Reset: epoch.Add(2 * time.Hour)},
+		{Kind: "seven_day", Fraction: 0.25, Reset: epoch.Add(-time.Hour)},
+		{Kind: "a_new_one", Fraction: 0.1},
+	}})
+	e.inspector.Apply(t.Context(), e.owner, ses, executor.Tasks{Tasks: []executor.Task{
+		{ID: "1", Subject: "Read the code", Status: "completed"},
+		{ID: "2", Subject: "Fix the login", ActiveForm: "Fixing the login", Status: "in_progress"},
+		{ID: "3", Subject: "Test it", Status: "pending"},
+	}})
+
+	assert.Contains(t, e.shown(t, ses, "context"), "fraction:0.25")
+	assert.Contains(t, e.shown(t, ses, "context"), `value:"2"`)
+	limits := e.shown(t, ses, "limits")
+	assert.Contains(t, limits, `label:"Session"`)
+	assert.Contains(t, limits, `label:"Semaine"`)
+	assert.Contains(t, limits, `label:"a_new_one"`)
+	assert.Contains(t, limits, "trailing_text:", "the reset still to come titles the limits")
+	tasks := e.shown(t, ses, "tasks")
+	assert.Contains(t, tasks, "Read the code")
+	assert.Contains(t, tasks, "Fixing the login")
+	assert.Contains(t, tasks, "Test it")
+	assert.NotEmpty(t, e.published(), "the states are published once journaled")
+}
+
+func TestTheModulesOfASessionNotFollowedStayStill(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+
+	e.inspector.Apply(t.Context(), e.owner, ses, executor.Tasks{Tasks: []executor.Task{{Subject: "a", Status: "pending"}}})
+	e.tracker.send(gitOn(ses, "feat/login"))
+	e.inspector.View(ses, true)
+
+	assert.Empty(t, e.journal(t))
+}
+
+func TestTheUpdatesTheModulesDoNotReadChangeNothing(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.follow(t, ses, nil)
+
+	e.inspector.Apply(t.Context(), e.owner, ses, executor.StateChanged{})
+	e.inspector.Apply(t.Context(), e.owner, ses, executor.ItemUpserted{Item: &hubloov1.Item{
+		Content: &hubloov1.Item_AgentText{AgentText: &hubloov1.AgentText{Text: "hi"}},
+	}})
+	e.inspector.Apply(t.Context(), e.owner, ses, executor.ItemUpserted{Item: &hubloov1.Item{
+		AgentId: "toolu_9",
+		Content: &hubloov1.Item_TurnEnded{TurnEnded: &hubloov1.TurnEnded{DurationMs: 1}},
+	}})
+
+	assert.Empty(t, e.journal(t))
+}
+
+func TestSubAgentsShowWhileOneRuns(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.follow(t, ses, nil)
+
+	e.inspector.Apply(t.Context(), e.owner, ses, toolCall("t1", "Agent", `{"description":"Explore the code"}`, running))
+	e.inspector.Apply(t.Context(), e.owner, ses, toolCall("t2", "Task", `{"subagent_type":"reviewer"}`, running))
+	e.inspector.Apply(t.Context(), e.owner, ses, toolCall("t2", "Task", `{"subagent_type":"reviewer"}`, running))
+	e.advance(90 * time.Second)
+	e.inspector.Apply(t.Context(), e.owner, ses, toolCall("t1", "Agent", `{"description":"Explore the code"}`, succeeded))
+
+	shown := e.shown(t, ses, "agents")
+	assert.Contains(t, shown, "Explore the code")
+	assert.Contains(t, shown, "reviewer")
+	assert.Contains(t, shown, `trailing_value:"1 min"`)
+
+	e.inspector.Apply(t.Context(), e.owner, ses, toolCall("t2", "Task", `{}`, failed))
+	assert.Empty(t, e.shown(t, ses, "agents"), "the block goes once none runs")
+
+	e.inspector.Apply(t.Context(), e.owner, ses, toolCall("t3", "Agent", `{}`, running))
+	shown = e.shown(t, ses, "agents")
+	assert.Contains(t, shown, `text:"Agent"`)
+	assert.NotContains(t, shown, "Explore the code", "a new batch starts empty")
+}
+
+func TestWhatTheAgentRanReadsTheGitStateAndThePullRequestAgain(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.follow(t, ses, withToken)
+	e.tracker.send(gitOn(ses, "feat/login"))
+	e.tracker.reaction = project.Reaction{Git: true, PullRequest: true}
+
+	e.inspector.Apply(t.Context(), e.owner, ses, toolCall("b1", "Bash", `{"command":"git push"}`, running))
+	e.inspector.Apply(t.Context(), e.owner, ses, toolCall("b1", "Bash", `{"command":"git push"}`, succeeded))
+	e.inspector.Apply(t.Context(), e.owner, ses, toolCall("b1", "Bash", `{"command":"git push"}`, succeeded))
+
+	pokes, observed := e.tracker.snapshot()
+	assert.Equal(t, []string{"git push"}, observed, "a command is observed once, once it ran")
+	assert.Empty(t, pokes, "the tracker reads git again itself after a git command")
+	_, _, _, pullPokes := e.poller.state()
+	assert.Equal(t, 1, pullPokes)
+
+	e.tracker.reaction = project.Reaction{}
+	e.inspector.Apply(t.Context(), e.owner, ses, toolCall("b2", "Bash", `{"command":"rm -rf build"}`, failed))
+	e.inspector.Apply(t.Context(), e.owner, ses, toolCall("b3", "Bash", `not json`, succeeded))
+	e.inspector.Apply(t.Context(), e.owner, ses, executor.ItemUpserted{Item: &hubloov1.Item{
+		Content: &hubloov1.Item_ToolCall{ToolCall: &hubloov1.ToolCall{
+			ToolUseId: "e1", Name: "Edit", FilePath: "/work/main.go", Status: succeeded,
+		}},
+	}})
+	e.inspector.Apply(t.Context(), e.owner, ses, toolCall("r1", "Read", `{}`, succeeded))
+	e.inspector.Apply(t.Context(), e.owner, ses, executor.TurnEnded{})
+
+	pokes, observed = e.tracker.snapshot()
+	assert.Equal(t, []string{"git push", "rm -rf build"}, observed)
+	assert.Equal(t, []string{ses, ses, ses, ses}, pokes)
+	_, _, _, pullPokes = e.poller.state()
+	assert.Equal(t, 1, pullPokes, "a command that changes no pull request reads none")
+}
+
+func TestAToolCallSeenAgainAfterItsTurnIsObservedAgain(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.follow(t, ses, nil)
+
+	e.inspector.Apply(t.Context(), e.owner, ses, toolCall("b1", "Bash", `{"command":"make"}`, succeeded))
+	e.inspector.Apply(t.Context(), e.owner, ses, executor.TurnEnded{})
+	e.inspector.Apply(t.Context(), e.owner, ses, toolCall("b1", "Bash", `{"command":"make"}`, succeeded))
+
+	_, observed := e.tracker.snapshot()
+	assert.Equal(t, []string{"make", "make"}, observed)
+}
+
+func TestTheGitStateIsJournaledWithTheModulesItChanges(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.follow(t, ses, nil)
+
+	e.tracker.send(gitOn(ses, "feat/login"))
+
+	journal := e.journal(t)
+	require.GreaterOrEqual(t, len(journal), 2)
+	assert.Equal(t, "prj_1", journal[0].GetProject().GetId(), "the project comes before the state that names it")
+	assert.Equal(t, "feat/login", journal[1].GetGit().GetBranch())
+	git := e.shown(t, ses, "git")
+	assert.Contains(t, git, "feat/login")
+	assert.Contains(t, git, `trailing_value:"↑2"`)
+	assert.Contains(t, git, `text:"api"`)
+	assert.Contains(t, e.shown(t, ses, "commits"), "fix the login")
+	assert.Empty(t, e.shown(t, ses, "ci"), "no pull request is read without a credential")
+}
+
+func TestTheProjectOfAGitStateIsReadWhenTheUpdateDoesNotBringIt(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.projects.projects["prj_1"] = api
+	e.follow(t, ses, nil)
+	u := gitOn(ses, "feat/login")
+	u.Project = nil
+
+	e.tracker.send(u)
+	e.tracker.send(gitOn(ses, "feat/other"))
+	u.Git.Branch = "feat/third"
+	e.tracker.send(u)
+
+	assert.Equal(t, 1, e.projects.gets, "a known project is not read again")
+	assert.Contains(t, e.shown(t, ses, "git"), `text:"api"`)
+}
+
+func TestAProjectThatCannotBeReadLeavesTheFolderOfTheRepository(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.follow(t, ses, withToken)
+	u := gitOn(ses, "feat/login")
+	u.Project = nil
+	u.Git.Root = "/src/web"
+
+	e.tracker.send(u)
+
+	assert.Contains(t, e.shown(t, ses, "git"), `text:"web"`)
+	watched, _, _, _ := e.poller.state()
+	assert.Empty(t, watched, "without its remote, no pull request is watched")
+}
+
+func TestOutsideARepositoryNothingOfGitShows(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.follow(t, ses, nil)
+
+	e.tracker.send(project.Update{SessionID: ses, Git: &hubloov1.GitState{SessionId: ses, Cwd: "/work"}})
+
+	assert.Empty(t, e.shown(t, ses, "git"))
+	assert.Equal(t, "/work", e.journal(t)[0].GetGit().GetCwd())
+}
+
+func TestThePullRequestOfTheBranchIsWatchedWithTheCredentialOfTheSession(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.follow(t, ses, withToken)
+
+	e.tracker.send(gitOn(ses, "feat/login"))
+	e.tracker.send(gitOn(ses, "feat/login"))
+
+	watched, watches, _, _ := e.poller.state()
+	assert.Equal(t, []connector.Target{feature}, watched)
+	assert.Equal(t, 1, watches, "a branch is watched once")
+}
+
+func TestTheWatchFollowsTheBranch(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.follow(t, ses, withToken)
+	e.tracker.send(gitOn(ses, "feat/login"))
+
+	e.tracker.send(gitOn(ses, "feat/signup"))
+	moved, _, unwatched, _ := e.poller.state()
+	e.tracker.send(gitOn(ses, "main"))
+	onMain, _, unwatchedOnMain, _ := e.poller.state()
+
+	next := feature
+	next.Branch = "feat/signup"
+	assert.Equal(t, []connector.Target{next}, moved)
+	assert.Equal(t, 1, unwatched)
+	assert.Empty(t, onMain, "the default branch has no pull request of its own")
+	assert.Equal(t, 2, unwatchedOnMain)
+}
+
+func TestNoPullRequestIsWatchedWithoutAConnectorOrACredential(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		settings *hubloov1.SessionSettings
+		remote   string
+		branch   string
+	}{
+		"no credential":   {nil, "github.com/hubloo/api", "feat/login"},
+		"no remote":       {withToken, "", "feat/login"},
+		"a bad remote":    {withToken, "github.com", "feat/login"},
+		"no connector":    {withToken, "example.com/hubloo/api", "feat/login"},
+		"no pull request": {&hubloov1.SessionSettings{Credentials: map[string]string{"gitlab": token}}, "gitlab.com/hubloo/api", "feat/login"},
+		"detached":        {withToken, "github.com/hubloo/api", ""},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			e.follow(t, ses, c.settings)
+			u := gitOn(ses, c.branch)
+			u.Project = &hubloov1.Project{Id: "prj_1", Remote: c.remote, Name: "api"}
+
+			e.tracker.send(u)
+
+			watched, _, _, _ := e.poller.state()
+			assert.Empty(t, watched)
+		})
+	}
+}
+
+func TestAWatchThePollerRefusesIsTriedAgain(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.follow(t, ses, withToken)
+	e.poller.watchErr = connector.ErrClosed
+	e.tracker.send(gitOn(ses, "feat/login"))
+
+	e.poller.watchErr = nil
+	e.tracker.send(gitOn(ses, "feat/login"))
+
+	watched, _, _, _ := e.poller.state()
+	assert.Equal(t, []connector.Target{feature}, watched)
+}
+
+func TestTheSessionsOfABranchShareItsWatch(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.follow(t, "ses_1", withToken)
+	e.follow(t, "ses_2", withToken)
+	e.tracker.send(gitOn("ses_1", "feat/login"))
+	e.poller.send(connector.Update{Target: feature, PullRequest: &connector.PullRequest{
+		Number: 7, Title: "Fix the login", State: connector.PullRequestOpen,
+	}})
+
+	e.tracker.send(gitOn("ses_2", "feat/login"))
+	_, watches, _, _ := e.poller.state()
+	e.inspector.Unfollow("ses_1")
+	stillWatched, _, _, _ := e.poller.state()
+	e.inspector.Unfollow("ses_2")
+	watched, _, _, _ := e.poller.state()
+
+	assert.Equal(t, 1, watches)
+	assert.Contains(t, e.shown(t, "ses_2", "git"), "#7", "a session joining a watch gets what was read")
+	assert.Equal(t, []connector.Target{feature}, stillWatched)
+	assert.Empty(t, watched)
+}
+
+func TestTheWatchIsQuickWhileTheAppShowsOneOfItsSessions(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.follow(t, "ses_1", withToken)
+	e.follow(t, "ses_2", withToken)
+	e.tracker.send(gitOn("ses_1", "feat/login"))
+	e.tracker.send(gitOn("ses_2", "feat/login"))
+
+	e.inspector.View("ses_1", true)
+	viewed := e.poller.focused(feature)
+	e.inspector.View("ses_2", true)
+	e.inspector.View("ses_1", false)
+	stillViewed := e.poller.focused(feature)
+	e.inspector.Unfollow("ses_2")
+	afterUnfollow := e.poller.focused(feature)
+	e.inspector.View("ses_1", false)
+
+	assert.True(t, viewed)
+	assert.True(t, stillViewed)
+	assert.False(t, afterUnfollow)
+	assert.False(t, e.poller.focused(feature))
+}
+
+func TestAViewedSessionIsQuickOnceItsBranchIsWatched(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.follow(t, ses, withToken)
+	e.inspector.View(ses, true)
+
+	e.tracker.send(gitOn(ses, "feat/login"))
+
+	assert.True(t, e.poller.focused(feature))
+}
+
+func TestThePullRequestAndItsChecksFeedGitAndTheCI(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.follow(t, ses, withToken)
+	e.tracker.send(gitOn(ses, "feat/login"))
+
+	e.poller.send(connector.Update{
+		Target: feature,
+		PullRequest: &connector.PullRequest{
+			Number: 142, Title: "Fix the login", URL: "https://github.com/hubloo/api/pull/142",
+			State: connector.PullRequestOpen, HeadSHA: "abc",
+		},
+		Checks: connector.CheckSummary{Provider: "GitHub Actions", Total: 3, Checks: []connector.Check{
+			{Name: "lint", Status: connector.CheckFailure, URL: "https://ci/lint"},
+			{Name: "test", Status: connector.CheckRunning},
+			{Name: "build", Status: connector.CheckSuccess, Duration: time.Minute},
+		}},
+	})
+	e.poller.send(connector.Update{Target: connector.Target{Branch: "elsewhere"}})
+
+	git := e.shown(t, ses, "git")
+	assert.Contains(t, git, "Fix the login")
+	assert.Contains(t, git, "#142")
+	ci := e.shown(t, ses, "ci")
+	assert.Contains(t, ci, "GitHub Actions")
+	assert.Contains(t, ci, "lint")
+	assert.Contains(t, ci, "test")
+	assert.Contains(t, ci, "1 vérification réussie")
+}
+
+func TestEveryStateOfAPullRequestShows(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.follow(t, ses, withToken)
+	e.tracker.send(gitOn(ses, "feat/login"))
+
+	for _, state := range []connector.PullRequestState{connector.PullRequestMerged, connector.PullRequestClosed} {
+		e.poller.send(connector.Update{Target: feature, PullRequest: &connector.PullRequest{Number: 1, State: state}})
+		assert.Contains(t, e.shown(t, ses, "git"), "#1")
+	}
+	e.poller.send(connector.Update{Target: feature, Checks: connector.CheckSummary{Checks: []connector.Check{
+		{Name: "queued", Status: connector.CheckQueued},
+		{Name: "gone", Status: connector.CheckCancelled},
+		{Name: "skipped", Status: connector.CheckSkipped},
+	}}})
+	ci := e.shown(t, ses, "ci")
+	assert.Contains(t, ci, "queued")
+	assert.Contains(t, ci, "gone")
+	assert.NotContains(t, e.shown(t, ses, "git"), "#1")
+}
+
+// merges records the sessions OnMerged names.
+type merges struct {
+	mu    sync.Mutex
+	names []string
+}
+
+func (m *merges) record(userID, sessionID string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.names = append(m.names, userID+"/"+sessionID)
+}
+
+func (m *merges) got() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]string(nil), m.names...)
+}
+
+func TestASessionThatArchivesOnMergeIsArchivedWhenItsPullRequestMerges(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	m := &merges{}
+	e.inspector.OnMerged(m.record)
+	e.follow(t, ses, &hubloov1.SessionSettings{Credentials: withToken.GetCredentials(), ArchiveOnMerge: true})
+	e.tracker.send(gitOn(ses, "feat/login"))
+	open := &connector.PullRequest{Number: 7, State: connector.PullRequestOpen}
+	merged := &connector.PullRequest{Number: 7, State: connector.PullRequestMerged}
+
+	e.poller.send(connector.Update{Target: feature, PullRequest: open})
+	e.poller.send(connector.Update{Target: feature, PullRequest: merged})
+	e.poller.send(connector.Update{Target: feature, PullRequest: merged, Problem: connector.ErrUnavailable})
+
+	assert.Eventually(t, func() bool { return len(m.got()) == 1 }, time.Second, time.Millisecond)
+	e.inspector.Close()
+	assert.Equal(t, []string{e.owner + "/" + ses}, m.got(), "a merge archives once")
+}
+
+func TestASessionIsArchivedOnlyWhenItsSettingsSaySoAndTheMergeIsSeen(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		archive bool
+		first   connector.PullRequestState
+	}{
+		"not asked":          {false, connector.PullRequestOpen},
+		"merged already":     {true, connector.PullRequestMerged},
+		"closed, not merged": {true, connector.PullRequestClosed},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			m := &merges{}
+			e.inspector.OnMerged(m.record)
+			e.follow(t, ses, &hubloov1.SessionSettings{Credentials: withToken.GetCredentials(), ArchiveOnMerge: c.archive})
+			e.tracker.send(gitOn(ses, "feat/login"))
+
+			e.poller.send(connector.Update{Target: feature, PullRequest: &connector.PullRequest{Number: 7, State: c.first}})
+			e.poller.send(connector.Update{Target: feature, PullRequest: &connector.PullRequest{Number: 7, State: connector.PullRequestMerged, Title: "x"}})
+
+			e.inspector.Close()
+			assert.Empty(t, m.got())
+		})
+	}
+}
+
+// archivingOnMerge is a session followed with a credential and archive_on_merge, its pull request
+// open on feat/login, whose merges m records.
+func archivingOnMerge(t *testing.T, e *env, m *merges) {
+	t.Helper()
+	e.inspector.OnMerged(m.record)
+	e.follow(t, ses, &hubloov1.SessionSettings{Credentials: withToken.GetCredentials(), ArchiveOnMerge: true})
+	e.tracker.send(gitOn(ses, "feat/login"))
+	e.poller.send(connector.Update{Target: feature, PullRequest: &connector.PullRequest{Number: 7, State: connector.PullRequestOpen}})
+}
+
+func TestABranchLeftAfterItsMergeArchivesTheSession(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	m := &merges{}
+	archivingOnMerge(t, e, m)
+	e.github.answer(&connector.PullRequest{Number: 7, State: connector.PullRequestMerged}, nil)
+
+	// gh pr merge --delete-branch: the branch moves to main before the poller sees the merge.
+	e.tracker.send(gitOn(ses, "main"))
+	e.poller.send(connector.Update{Target: feature, PullRequest: &connector.PullRequest{Number: 7, State: connector.PullRequestMerged}})
+
+	assert.Eventually(t, func() bool { return len(m.got()) == 1 }, time.Second, time.Millisecond)
+	e.inspector.Close()
+	assert.Equal(t, []string{e.owner + "/" + ses}, m.got())
+	assert.Equal(t, 1, e.github.looks())
+}
+
+func TestABranchLeftWhileItsPullRequestStaysOpenArchivesNothing(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		pr  *connector.PullRequest
+		err error
+	}{
+		"still open": {&connector.PullRequest{State: connector.PullRequestOpen}, nil},
+		"none":       {nil, nil},
+		"unreadable": {nil, errBoom},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := newEnv(t)
+			m := &merges{}
+			archivingOnMerge(t, e, m)
+			e.github.answer(c.pr, c.err)
+
+			e.tracker.send(gitOn(ses, "feat/other"))
+
+			assert.Eventually(t, func() bool { return e.github.looks() == 1 }, time.Second, time.Millisecond)
+			e.inspector.Close()
+			assert.Empty(t, m.got())
+		})
+	}
+}
+
+func TestOnlyASessionThatArchivesOnMergeLooksAtTheBranchItLeft(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.follow(t, ses, withToken)
+	e.tracker.send(gitOn(ses, "feat/login"))
+	e.poller.send(connector.Update{Target: feature, PullRequest: &connector.PullRequest{State: connector.PullRequestOpen}})
+
+	e.tracker.send(gitOn(ses, "main"))
+	e.inspector.Close()
+
+	assert.Zero(t, e.github.looks())
+}
+
+func TestTheArchiveOnMergeWaitsForTheTurnToEnd(t *testing.T) {
+	t.Parallel()
+	for name, end := range map[string]executor.Update{
+		"turn ended": executor.TurnEnded{},
+		"waiting":    executor.StateChanged{State: hubloov1.SessionState_SESSION_STATE_WAITING},
+		"exited":     executor.Exited{Reason: executor.ExitDone},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := newEnv(t)
+			m := &merges{}
+			archivingOnMerge(t, e, m)
+			e.inspector.Apply(t.Context(), e.owner, ses, executor.StateChanged{State: hubloov1.SessionState_SESSION_STATE_WORKING})
+
+			e.poller.send(connector.Update{Target: feature, PullRequest: &connector.PullRequest{Number: 7, State: connector.PullRequestMerged}})
+			e.inspector.Apply(t.Context(), e.owner, ses, toolCall("b1", "Bash", `{"command":"ls"}`, succeeded))
+			during := len(m.got())
+			e.inspector.Apply(t.Context(), e.owner, ses, end)
+			e.inspector.Apply(t.Context(), e.owner, ses, executor.TurnEnded{})
+
+			assert.Eventually(t, func() bool { return len(m.got()) == 1 }, time.Second, time.Millisecond)
+			e.inspector.Close()
+			assert.Zero(t, during, "the agent at work is not cut off")
+			assert.Len(t, m.got(), 1)
+		})
+	}
+}
+
+func TestAnAgentWaitingForAnAnswerIsNotCutOffByTheArchive(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	m := &merges{}
+	archivingOnMerge(t, e, m)
+	question := &hubloov1.PermissionRequest{RequestId: "per_1"}
+	e.inspector.Apply(t.Context(), e.owner, ses, executor.StateChanged{State: hubloov1.SessionState_SESSION_STATE_WORKING})
+	e.inspector.Apply(t.Context(), e.owner, ses, executor.PermissionPending{Request: question})
+	e.inspector.Apply(t.Context(), e.owner, ses, executor.StateChanged{State: hubloov1.SessionState_SESSION_STATE_WAITING})
+
+	e.poller.send(connector.Update{Target: feature, PullRequest: &connector.PullRequest{Number: 7, State: connector.PullRequestMerged}})
+	e.inspector.Apply(t.Context(), e.owner, ses, executor.PermissionResolved{Request: question})
+	e.inspector.Apply(t.Context(), e.owner, ses, executor.PermissionResolved{Request: question})
+	asked := len(m.got())
+	e.inspector.Apply(t.Context(), e.owner, ses, executor.StateChanged{State: hubloov1.SessionState_SESSION_STATE_WAITING})
+
+	assert.Eventually(t, func() bool { return len(m.got()) == 1 }, time.Second, time.Millisecond)
+	e.inspector.Close()
+	assert.Zero(t, asked)
+}
+
+func TestNoMergeIsReportedOnceClosed(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	m := &merges{}
+	e.inspector.OnMerged(m.record)
+	e.follow(t, ses, &hubloov1.SessionSettings{Credentials: withToken.GetCredentials(), ArchiveOnMerge: true})
+	e.tracker.send(gitOn(ses, "feat/login"))
+	e.poller.send(connector.Update{Target: feature, PullRequest: &connector.PullRequest{State: connector.PullRequestOpen}})
+	pullChanged := e.poller.fn
+
+	e.inspector.Close()
+	pullChanged(connector.Update{Target: feature, PullRequest: &connector.PullRequest{State: connector.PullRequestMerged}})
+
+	assert.Empty(t, m.got())
+	assert.ErrorIs(t, e.inspector.Follow(t.Context(), e.owner, &hubloov1.Session{Id: "ses_2"}), inspector.ErrClosed)
+}
+
+func TestFollowingWatchesTheFolderOfTheSessionOnce(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+
+	e.follow(t, ses, nil)
+	e.follow(t, ses, nil)
+	require.NoError(t, e.inspector.Follow(t.Context(), e.owner, &hubloov1.Session{Id: ses, Cwd: "/elsewhere"}))
+	require.NoError(t, e.inspector.Follow(t.Context(), e.owner, &hubloov1.Session{Id: "ses_2"}))
+
+	assert.Equal(t, 1, e.tracker.tracks)
+	assert.Equal(t, map[string]string{ses: "/work"}, e.tracker.tracked,
+		"following again keeps the folder the agent moved to")
+}
+
+func TestTheFolderFollowsTheAgent(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.follow(t, ses, nil)
+
+	e.inspector.Apply(t.Context(), e.owner, ses, executor.CwdChanged{Cwd: "/work/.worktrees/login"})
+	e.inspector.Apply(t.Context(), e.owner, ses, executor.CwdChanged{Cwd: "/work/.worktrees/login"})
+	e.inspector.Apply(t.Context(), e.owner, "ses_other", executor.CwdChanged{Cwd: "/other"})
+	e.tracker.trackErr = errBoom
+	e.inspector.Apply(t.Context(), e.owner, ses, executor.CwdChanged{Cwd: "/gone"})
+
+	assert.Equal(t, 2, e.tracker.tracks)
+	assert.Equal(t, map[string]string{ses: "/work/.worktrees/login"}, e.tracker.tracked)
+}
+
+func TestAFolderThatCannotBeWatchedStillFollowsTheAgent(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.tracker.trackErr = errBoom
+
+	err := e.inspector.Follow(t.Context(), e.owner, &hubloov1.Session{Id: ses, Cwd: "/gone"})
+	e.inspector.Apply(t.Context(), e.owner, ses, executor.Usage{ContextTokens: 1, ContextWindow: 2})
+
+	require.ErrorIs(t, err, errBoom)
+	assert.Contains(t, e.shown(t, ses, "context"), "fraction:0.5")
+}
+
+func TestUnfollowingStopsTheGitStateAndThePullRequest(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.follow(t, ses, withToken)
+	e.tracker.send(gitOn(ses, "feat/login"))
+
+	e.inspector.Unfollow(ses)
+	e.inspector.Unfollow(ses)
+	e.tracker.send(gitOn(ses, "feat/other"))
+
+	assert.Equal(t, []string{ses}, e.tracker.untracked)
+	watched, watches, _, _ := e.poller.state()
+	assert.Empty(t, watched)
+	assert.Equal(t, 1, watches)
+}
+
+func TestTheActionsGoToTheirModule(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.follow(t, ses, nil)
+
+	require.NoError(t, e.inspector.Action(t.Context(), e.owner, ses, "actor", "push"))
+
+	assert.Equal(t, 1, e.actor.pushes)
+	assert.NotNil(t, e.module(t, ses, "actor").GetView(), "the modules run again after an action")
+}
+
+func TestAnActionNobodyOffersIsNotFound(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.follow(t, ses, nil)
+
+	require.ErrorIs(t, e.inspector.Action(t.Context(), e.owner, ses, "nope", "push"), module.ErrModuleNotFound)
+	require.ErrorIs(t, e.inspector.Action(t.Context(), e.owner, ses, "git", "push"), module.ErrModuleNotFound,
+		"git is not active outside a repository")
+	require.ErrorIs(t, e.inspector.Action(t.Context(), e.owner, ses, "context", "push"), module.ErrActionNotFound)
+	require.ErrorIs(t, e.inspector.Action(t.Context(), e.owner, ses, "actor", "pull"), module.ErrActionNotFound)
+	require.ErrorIs(t, e.inspector.Action(t.Context(), e.owner, "ses_other", "context", "x"), module.ErrModuleNotFound,
+		"a session not followed has no module active")
+}
+
+func TestAJournalThatFailsSendsEveryStateAgainNextTime(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.follow(t, ses, nil)
+	e.store.setFail(true)
+	e.inspector.Apply(t.Context(), e.owner, ses, executor.Usage{ContextTokens: 1, ContextWindow: 4})
+
+	e.store.setFail(false)
+	e.inspector.Apply(t.Context(), e.owner, ses, executor.Tasks{Tasks: []executor.Task{{Subject: "a", Status: "pending"}}})
+
+	assert.Contains(t, e.shown(t, ses, "context"), "fraction:0.25")
+	assert.Contains(t, e.shown(t, ses, "tasks"), `text:"a"`)
+}
+
+func TestASessionUnfollowedWhileItsFolderIsTrackedIsUntracked(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.tracker.onTrack = func() { e.inspector.Unfollow(ses) }
+
+	e.follow(t, ses, nil)
+
+	assert.Empty(t, e.tracker.tracked, "the Track that ran after the Unfollow is undone")
+}
+
+// closeReturns calls Close on a goroutine of its own and returns the channel closed once Close
+// returns.
+func closeReturns(e *env) <-chan struct{} {
+	done := make(chan struct{})
+	go func() {
+		e.inspector.Close()
+		close(done)
+	}()
+	return done
+}
+
+func TestCloseWaitsForAGitStateBeingTaken(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.follow(t, ses, nil)
+	e.projects.block = newBlocker()
+	u := gitOn(ses, "feat/login")
+	u.Project = nil
+	taken := make(chan struct{})
+	go func() {
+		e.tracker.send(u)
+		close(taken)
+	}()
+	e.projects.block.reached(t)
+
+	done := closeReturns(e)
+
+	assertWaits(t, done)
+	close(e.projects.block.release)
+	<-taken
+	<-done
+}
+
+func TestCloseWaitsForAPullRequestBeingTaken(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.follow(t, ses, withToken)
+	e.tracker.send(gitOn(ses, "feat/login"))
+	e.actor.block = newBlocker()
+	taken := make(chan struct{})
+	go func() {
+		e.poller.send(connector.Update{Target: feature, PullRequest: &connector.PullRequest{State: connector.PullRequestOpen}})
+		close(taken)
+	}()
+	e.actor.block.reached(t)
+
+	done := closeReturns(e)
+
+	assertWaits(t, done)
+	close(e.actor.block.release)
+	<-taken
+	<-done
+}
+
+func TestCloseWaitsForTheLastLookAtABranch(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	archivingOnMerge(t, e, &merges{})
+	e.github.block = newBlocker()
+	e.tracker.send(gitOn(ses, "main"))
+	e.github.block.reached(t)
+
+	done := closeReturns(e)
+
+	assertWaits(t, done)
+	close(e.github.block.release)
+	<-done
+}
+
+// assertWaits checks that done stays open a while.
+func assertWaits(t *testing.T, done <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-done:
+		t.Fatal("Close returned while an update was being taken")
+	case <-time.After(50 * time.Millisecond):
+	}
+}
+
+func TestASessionUnfollowedWhileItsModulesRunJournalsNothing(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.follow(t, ses, nil)
+	e.actor.block = newBlocker()
+	applied := make(chan struct{})
+	go func() {
+		e.inspector.Apply(context.Background(), e.owner, ses, executor.Usage{ContextTokens: 1, ContextWindow: 4})
+		close(applied)
+	}()
+	e.actor.block.reached(t)
+
+	e.inspector.Unfollow(ses)
+	close(e.actor.block.release)
+	<-applied
+
+	assert.Empty(t, e.journal(t))
+}
