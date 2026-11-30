@@ -1,0 +1,93 @@
+{
+  "data": {
+    "repository": {
+      "open": {
+        "nodes": [
+          {
+            "number": 46,
+            "title": "Ours, older than the forks",
+            "url": "https://github.com/hubloo/hubloo/pull/46",
+            "state": "OPEN",
+            "baseRefName": "main",
+            "headRefOid": "ffffffffffffffffffffffffffffffffffffffff",
+            "isCrossRepository": false,
+            "commits": {
+              "nodes": [
+                {
+                  "commit": {
+                    "oid": "ffffffffffffffffffffffffffffffffffffffff",
+                    "statusCheckRollup": null
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "newest": {
+        "nodes": [
+          {
+            "number": 50,
+            "title": "Fork 0",
+            "url": "https://github.com/hubloo/hubloo/pull/50",
+            "state": "CLOSED",
+            "baseRefName": "main",
+            "headRefOid": "0000000000000000000000000000000000000000",
+            "isCrossRepository": true,
+            "commits": {
+              "nodes": []
+            }
+          },
+          {
+            "number": 51,
+            "title": "Fork 1",
+            "url": "https://github.com/hubloo/hubloo/pull/51",
+            "state": "CLOSED",
+            "baseRefName": "main",
+            "headRefOid": "1111111111111111111111111111111111111111",
+            "isCrossRepository": true,
+            "commits": {
+              "nodes": []
+            }
+          },
+          {
+            "number": 52,
+            "title": "Fork 2",
+            "url": "https://github.com/hubloo/hubloo/pull/52",
+            "state": "CLOSED",
+            "baseRefName": "main",
+            "headRefOid": "2222222222222222222222222222222222222222",
+            "isCrossRepository": true,
+            "commits": {
+              "nodes": []
+            }
+          },
+          {
+            "number": 53,
+            "title": "Fork 3",
+            "url": "https://github.com/hubloo/hubloo/pull/53",
+            "state": "CLOSED",
+            "baseRefName": "main",
+            "headRefOid": "3333333333333333333333333333333333333333",
+            "isCrossRepository": true,
+            "commits": {
+              "nodes": []
+            }
+          },
+          {
+            "number": 54,
+            "title": "Fork 4",
+            "url": "https://github.com/hubloo/hubloo/pull/54",
+            "state": "CLOSED",
+            "baseRefName": "main",
+            "headRefOid": "4444444444444444444444444444444444444444",
+            "isCrossRepository": true,
+            "commits": {
+              "nodes": []
+            }
+          }
+        ]
+      }
+    }
+  }
+}

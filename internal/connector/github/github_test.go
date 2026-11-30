@@ -452,3 +452,27 @@ func TestModuleProvidesGitHubToTheRegistry(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, github.ID, c.ID())
 }
+
+func TestForBranchPrefersAnOpenPullRequestToANewerClosedOne(t *testing.T) {
+	conn := newConnector(t, newServer(t, fixture("pr_reopened.json")), newClock())
+
+	pr, err := conn.ForBranch(t.Context(), tok, repo, "feat/x")
+
+	require.NoError(t, err)
+	require.NotNil(t, pr)
+	assert.Equal(t, 44, pr.Number)
+	assert.Equal(t, connector.PullRequestOpen, pr.State)
+}
+
+func TestForBranchFindsTheOpenPullRequestBehindNewerOnesOfForks(t *testing.T) {
+	s := newServer(t, fixture("pr_crowded.json"))
+	conn := newConnector(t, s, newClock())
+
+	pr, err := conn.ForBranch(t.Context(), tok, repo, "feat/x")
+
+	require.NoError(t, err)
+	require.NotNil(t, pr)
+	assert.Equal(t, 46, pr.Number)
+	assert.Contains(t, s.last().Query, "states: [OPEN]")
+	assert.Contains(t, s.last().Query, "isCrossRepository")
+}

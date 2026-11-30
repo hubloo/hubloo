@@ -157,15 +157,18 @@ func (g *github) ForBranch(ctx context.Context, cred connector.Credential, repo 
 	if data.Repository == nil {
 		return nil, nil
 	}
-	for _, node := range data.Repository.PullRequests.Nodes {
-		// headRefName matches the branches of forks too: only a branch of repo is the one watched.
-		if node.HeadRepository == nil || !strings.EqualFold(node.HeadRepository.NameWithOwner, repo.Owner+"/"+repo.Name) {
-			continue
+	// An open pull request is the one the branch works on; otherwise the newest tells how it ended.
+	for _, nodes := range []pullRequestNodes{data.Repository.Open, data.Repository.Newest} {
+		for _, node := range nodes.Nodes {
+			// headRefName matches the branches of forks too: only a branch of repo is the one watched.
+			if node.IsCrossRepository {
+				continue
+			}
+			if commits := node.Commits.Nodes; len(commits) == 1 && commits[0].Commit.OID == node.HeadRefOID {
+				g.keep(cred, repo, node.HeadRefOID, summarize(commits[0].Commit.StatusCheckRollup))
+			}
+			return node.pullRequest(), nil
 		}
-		if commits := node.Commits.Nodes; len(commits) == 1 && commits[0].Commit.OID == node.HeadRefOID {
-			g.keep(cred, repo, node.HeadRefOID, summarize(commits[0].Commit.StatusCheckRollup))
-		}
-		return node.pullRequest(), nil
 	}
 	return nil, nil
 }

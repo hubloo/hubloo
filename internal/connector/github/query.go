@@ -21,24 +21,31 @@ fragment Rollup on Commit {
   }
 }`
 
-// pullRequestQuery reads the newest pull requests of a head branch, with the checks of their head
-// commit. It asks for a few because forks may have a branch of the same name.
+// pullRequestQuery reads the open pull requests of a head branch and its newest ones, with the
+// checks of their head commit, in one request. Forks may have a branch of the same name: the open
+// ones are read apart so that the pull requests of forks cannot push an open one of the repository
+// out of the newest.
 const pullRequestQuery = `
 query PullRequestForBranch($owner: String!, $name: String!, $branch: String!) {
   repository(owner: $owner, name: $name) {
-    pullRequests(headRefName: $branch, first: 5, orderBy: {field: CREATED_AT, direction: DESC}) {
-      nodes {
-        number
-        title
-        url
-        state
-        baseRefName
-        headRefOid
-        headRepository { nameWithOwner }
-        commits(last: 1) { nodes { commit { oid ...Rollup } } }
-      }
+    open: pullRequests(headRefName: $branch, states: [OPEN], first: 5, orderBy: {field: CREATED_AT, direction: DESC}) {
+      nodes { ...PullRequest }
+    }
+    newest: pullRequests(headRefName: $branch, first: 5, orderBy: {field: CREATED_AT, direction: DESC}) {
+      nodes { ...PullRequest }
     }
   }
+}
+
+fragment PullRequest on PullRequest {
+  number
+  title
+  url
+  state
+  baseRefName
+  headRefOid
+  isCrossRepository
+  commits(last: 1) { nodes { commit { oid ...Rollup } } }
 }` + rollupFragment
 
 // commitQuery reads the checks of a commit.
@@ -51,23 +58,25 @@ query ChecksForCommit($owner: String!, $name: String!, $sha: GitObjectID!) {
 
 type pullRequestsData struct {
 	Repository *struct {
-		PullRequests struct {
-			Nodes []pullRequestNode `json:"nodes"`
-		} `json:"pullRequests"`
+		Open   pullRequestNodes `json:"open"`
+		Newest pullRequestNodes `json:"newest"`
 	} `json:"repository"`
 }
 
+type pullRequestNodes struct {
+	Nodes []pullRequestNode `json:"nodes"`
+}
+
 type pullRequestNode struct {
-	Number         int    `json:"number"`
-	Title          string `json:"title"`
-	URL            string `json:"url"`
-	State          string `json:"state"`
-	BaseRefName    string `json:"baseRefName"`
-	HeadRefOID     string `json:"headRefOid"`
-	HeadRepository *struct {
-		NameWithOwner string `json:"nameWithOwner"`
-	} `json:"headRepository"`
-	Commits struct {
+	Number      int    `json:"number"`
+	Title       string `json:"title"`
+	URL         string `json:"url"`
+	State       string `json:"state"`
+	BaseRefName string `json:"baseRefName"`
+	HeadRefOID  string `json:"headRefOid"`
+	// IsCrossRepository marks a pull request from a fork, whatever became of the fork since.
+	IsCrossRepository bool `json:"isCrossRepository"`
+	Commits           struct {
 		Nodes []struct {
 			Commit commitNode `json:"commit"`
 		} `json:"nodes"`
