@@ -151,6 +151,32 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 			assert.Equal(t, "ses_mine", e.GetSession().GetId())
 		}
 	})
+
+	t.Run("numbers the interleaved events of two users from one each", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+		other, err := repos.Users.Create(t.Context(), "other")
+		require.NoError(t, err)
+		for _, userID := range []string{owner, other.ID, owner, other.ID, other.ID, owner, other.ID} {
+			_, err := repos.Events.Append(t.Context(), userID, SessionChanged("ses_1"))
+			require.NoError(t, err)
+		}
+
+		mine, err := repos.Events.After(t.Context(), owner, 0, 10)
+		require.NoError(t, err)
+		theirs, err := repos.Events.After(t.Context(), other.ID, 0, 10)
+		require.NoError(t, err)
+
+		assert.Equal(t, []int64{1, 2, 3}, seqs(mine))
+		assert.Equal(t, []int64{1, 2, 3, 4}, seqs(theirs))
+	})
+}
+
+func seqs(events []*hubloov1.Event) []int64 {
+	out := make([]int64, 0, len(events))
+	for _, e := range events {
+		out = append(out, e.GetSeq())
+	}
+	return out
 }
 
 // SessionChanged returns a new event of a change of a session.
