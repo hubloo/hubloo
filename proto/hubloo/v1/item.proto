@@ -133,6 +133,12 @@ enum NoticeKind {
   // The turn ended on a failure of the API the app can explain; the user sends again once the
   // cause is gone. A failure the app cannot explain stays the text of the agent.
   NOTICE_KIND_API_ERROR = 9;
+  // The conversation the agent was to resume cannot be found where the executor keeps it: the
+  // agent cannot start.
+  NOTICE_KIND_CONVERSATION_NOT_FOUND = 10;
+  // The folder of the session is gone while its agent still runs there: what the agent does in it
+  // may fail.
+  NOTICE_KIND_FOLDER_MISSING = 11;
 }
 
 // ApiErrorKind is what failed when the agent called the API of the model.
