@@ -51,18 +51,22 @@ public struct SegmentedPicker<Value: Hashable & Sendable>: View {
 public struct OptionMenuButton<Value: Hashable & Sendable>: View {
     let options: [MenuOption<Value>]
     @Binding var selection: Value
+    let onOpen: (() -> Void)?
     @State private var isPresented = false
     @Environment(\.theme) private var theme
 
-    /// OptionMenuButton picks among options, bound to the selected value.
-    public init(_ options: [MenuOption<Value>], selection: Binding<Value>) {
+    /// OptionMenuButton picks among options, bound to the selected value. onOpen runs each time the
+    /// menu opens, for an owner that fetches its options then.
+    public init(_ options: [MenuOption<Value>], selection: Binding<Value>, onOpen: (() -> Void)? = nil) {
         self.options = options
         _selection = selection
+        self.onOpen = onOpen
     }
 
     public var body: some View {
         Button {
             isPresented.toggle()
+            if isPresented { onOpen?() }
         } label: {
             HStack(spacing: Spacing.xs) {
                 Text(options.first { $0.id == selection }?.title ?? "")
