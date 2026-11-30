@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// The long output of a command, inside the detail of its row: the command in full, then only the
-/// last lines under a fade, and "Voir les N lignes" in grey when everything can be read: every line
+/// last lines under a fade, and "Voir les N lignes" in grey under a chevron when everything can be
+/// read, which shows them at once: every line
 /// was received, or the owner can fetch them. An output still empty draws no well, and while the
 /// command runs, a running line stands under what came so far.
 public struct LongOutput: View {
@@ -39,20 +40,15 @@ public struct LongOutput: View {
                 output
             }
             if isFolded, Self.canShowAll(lineCount: lines.count, totalCount: totalCount, canFetch: onShowAll != nil) {
-                Button {
+                FoldFooter(title: "Voir les \(Format.lines(totalCount))", isExpanded: false) {
                     if let onShowAll {
                         onShowAll()
                     } else {
                         isExpanded = true
                     }
-                } label: {
-                    Text("Voir les \(Format.lines(totalCount))")
-                        .textStyle(.subtitle)
-                        .padding(.horizontal, Spacing.sm)
-                        .padding(.vertical, Spacing.xxs)
-                        .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .padding(.horizontal, Spacing.sm)
+                .padding(.bottom, Spacing.xxs)
             }
             if isRunning {
                 RunningLine()

@@ -78,7 +78,7 @@ public struct CodeSnippet: Hashable, Sendable {
 
 /// A block of code in the conversation: its language and "Copier" on top, the code in a well, its
 /// long lines scrolling sideways. A long block lays out only its first lines, under a fade, with
-/// "Afficher les N lignes" to unfold.
+/// "Afficher les N lignes" under a grey chevron, which unfolds it at once.
 public struct CodeBlock: View {
     let snippet: CodeSnippet
     @State private var isExpanded = false
@@ -125,9 +125,12 @@ public struct CodeBlock: View {
                     }
                 }
                 if snippet.isFoldable {
-                    FoldButton(title: isExpanded ? "Réduire" : "Afficher les \(Format.lines(snippet.lineCount))") {
-                        withAnimation(Motion.standard) { isExpanded.toggle() }
-                    }
+                    // The whole block shows at once: nothing slides open.
+                    FoldFooter(
+                        title: ContentFold.title(lineCount: snippet.lineCount, isExpanded: isExpanded),
+                        isExpanded: isExpanded
+                    ) { isExpanded.toggle() }
+                    .padding(.top, Spacing.xxxs)
                 }
             }
             .padding(.vertical, Spacing.s)
@@ -179,19 +182,12 @@ public struct CodeBlock: View {
     }
 }
 
-/// The grey line that unfolds a cut content.
-private struct FoldButton: View {
-    let title: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .textStyle(.subtitle)
-                .padding(.top, Spacing.xs)
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
+/// ContentFold writes the grey line under a long content of the chat cut to its first lines: a
+/// block of code, a diff.
+enum ContentFold {
+    /// "Afficher les N lignes" while the content is cut, "Réduire" once it shows whole.
+    static func title(lineCount: Int, isExpanded: Bool) -> String {
+        isExpanded ? "Réduire" : "Afficher les \(Format.lines(lineCount))"
     }
 }
 

@@ -40,6 +40,11 @@ import Testing
         #expect(FileCard.shownLineCount(3, showsAll: false) == 3)
     }
 
+    @Test func aCutContentOffersItsLinesThenToFoldAgain() {
+        #expect(ContentFold.title(lineCount: 42, isExpanded: false) == "Afficher les 42 lignes")
+        #expect(ContentFold.title(lineCount: 42, isExpanded: true) == "Réduire")
+    }
+
     @Test func invalidMarkdownIsKeptAsWritten() {
         #expect(String(InlineMarkdown.parse("a `code` b").characters) == "a code b")
         #expect(String(InlineMarkdown.parse("a [b").characters) == "a [b")
