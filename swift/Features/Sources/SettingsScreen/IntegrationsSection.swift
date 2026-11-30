@@ -61,7 +61,16 @@ struct IntegrationsSection: View {
                         StatusIcon(.working)
                     }
                 }
-                .onAppear { openURL(code.verificationURI) }
+                .onAppear {
+                    if code.opensInBrowser { openURL(code.verificationURI) }
+                }
+                if !code.opensInBrowser {
+                    SettingsRow("Page de connexion") {
+                        Text(code.verificationURI.absoluteString)
+                            .textStyle(.mono)
+                            .textSelection(.enabled)
+                    }
+                }
             }
         }
     }

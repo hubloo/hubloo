@@ -176,6 +176,17 @@ private final class FakeConnector: GitHubConnector {
     }
 }
 
+@Suite struct GitHubDeviceCodeTests {
+    @Test func opensOnlyAPageOfGitHub() throws {
+        let gitHub = GitHubDeviceCode(
+            userCode: "A", verificationURI: try #require(URL(string: "https://github.com/login/device")))
+        let other = GitHubDeviceCode(
+            userCode: "A", verificationURI: try #require(URL(string: "https://github.example/login/device")))
+        #expect(gitHub.opensInBrowser)
+        #expect(!other.opensInBrowser)
+    }
+}
+
 @Suite struct SettingsJSONTests {
     @Test(arguments: [("", true), ("  \n", true), ("{\"a\": 1}", true), ("[1]", false), ("{", false), ("1", false)])
     func acceptsAnObjectOrNothing(text: String, valid: Bool) {
