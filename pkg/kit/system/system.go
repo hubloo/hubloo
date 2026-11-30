@@ -1,0 +1,79 @@
+// Package system finds and runs the executables of the machine. The packages that look for an
+// executable depend on System so that their tests replace the machine with a fake.
+package system
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+)
+
+// System is the part of the operating system the service asks about executables.
+type System interface {
+	// LookPath finds an executable named file in the directories of PATH.
+	LookPath(file string) (string, error)
+	// IsExecutable tells whether path is a regular file its owner may run.
+	IsExecutable(path string) bool
+	// EvalSymlinks returns path with every symbolic link resolved.
+	EvalSymlinks(path string) (string, error)
+	// Output runs the executable at path with args and returns what it wrote on stdout.
+	Output(ctx context.Context, path string, args ...string) ([]byte, error)
+	// Executable returns the path of the running program.
+	Executable() (string, error)
+	// HomeDir returns the home directory of the user.
+	HomeDir() (string, error)
+}
+
+type host struct{}
+
+// New returns the System of the machine the process runs on.
+func New() System {
+	return host{}
+}
+
+func (host) LookPath(file string) (string, error) {
+	path, err := exec.LookPath(file)
+	if err != nil {
+		return "", fmt.Errorf("look for %s in PATH: %w", file, err)
+	}
+	return path, nil
+}
+
+func (host) IsExecutable(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0o100 != 0
+}
+
+func (host) EvalSymlinks(path string) (string, error) {
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", fmt.Errorf("resolve the links of %s: %w", path, err)
+	}
+	return resolved, nil
+}
+
+func (host) Output(ctx context.Context, path string, args ...string) ([]byte, error) {
+	out, err := exec.CommandContext(ctx, path, args...).Output() //nolint:gosec // running what it is given is its purpose
+	if err != nil {
+		return out, fmt.Errorf("run %s: %w", path, err)
+	}
+	return out, nil
+}
+
+func (host) Executable() (string, error) {
+	path, err := os.Executable()
+	if err != nil {
+		return "", fmt.Errorf("find the running program: %w", err)
+	}
+	return path, nil
+}
+
+func (host) HomeDir() (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("find the home directory: %w", err)
+	}
+	return home, nil
+}
