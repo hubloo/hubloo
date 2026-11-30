@@ -8,6 +8,8 @@ import (
 
 	"go.uber.org/fx"
 
+	"github.com/hubloo/hubloo/internal/command"
+	commandsqlite "github.com/hubloo/hubloo/internal/command/sqlite"
 	"github.com/hubloo/hubloo/internal/event"
 	eventsqlite "github.com/hubloo/hubloo/internal/event/sqlite"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
@@ -33,10 +35,20 @@ func New(db *sql.DB) store.Store {
 // WithTx rolls the transaction back when fn fails or panics, the deferred rollback running before
 // the panic goes on, and then puts back what the repositories set in the records of fn.
 func (s *transactions) WithTx(ctx context.Context, fn func(ctx context.Context, tx store.Tx) error) error {
+	return s.run(ctx, nil, fn)
+}
+
+// Read begins a deferred transaction, which takes no lock until it reads, and holds it read-only.
+func (s *transactions) Read(ctx context.Context, fn func(ctx context.Context, tx store.Tx) error) error {
+	return s.run(ctx, &sql.TxOptions{ReadOnly: true}, fn)
+}
+
+// run runs fn in a transaction begun with opts.
+func (s *transactions) run(ctx context.Context, opts *sql.TxOptions, fn func(ctx context.Context, tx store.Tx) error) error {
 	if store.InTx(ctx) {
 		return store.ErrNested
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.db.BeginTx(ctx, opts)
 	if err != nil {
 		return fmt.Errorf("begin a unit of work: %w", err)
 	}
@@ -44,6 +56,8 @@ func (s *transactions) WithTx(ctx context.Context, fn func(ctx context.Context, 
 		sessions: sessionsqlite.NewTx(tx),
 		items:    itemsqlite.NewTx(tx),
 		events:   eventsqlite.NewTx(tx),
+		cursors:  sessionsqlite.NewReadCursorsTx(tx),
+		commands: commandsqlite.NewTx(tx),
 	}
 	committed := false
 	defer func() {
@@ -68,6 +82,8 @@ type unit struct {
 	sessions session.SessionRepository
 	items    item.ItemRepository
 	events   event.EventLog
+	cursors  session.ReadCursorRepository
+	commands command.CommandLog
 	undo     []func()
 }
 
@@ -76,6 +92,11 @@ func (u *unit) Sessions() session.SessionRepository { return &sessions{u.session
 func (u *unit) Items() item.ItemRepository { return &items{u.items, u} }
 
 func (u *unit) Events() event.EventLog { return &events{u.events, u} }
+
+// ReadCursors and Commands set nothing in the records of the caller: nothing to put back.
+func (u *unit) ReadCursors() session.ReadCursorRepository { return u.cursors }
+
+func (u *unit) Commands() command.CommandLog { return u.commands }
 
 // restore undoes the changes to the records, the last one first.
 func (u *unit) restore() {
