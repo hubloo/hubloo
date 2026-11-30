@@ -50,9 +50,10 @@ public struct OnboardingView: View {
                 label("Mascotte")
                 HStack(spacing: Spacing.m) {
                     ForEach(MascotColor.allCases, id: \.self) { color in
-                        ColorSwatch(color.color, label: color.title, isSelected: color == model.avatar.color) {
-                            model.pick(color: color)
-                        }
+                        ColorSwatch(
+                            color.color, label: color.title, isSelected: color == model.avatar.color,
+                            isEnabled: model.canPick(color: color)
+                        ) { model.pick(color: color) }
                     }
                 }
                 .padding(.bottom, Spacing.xl)

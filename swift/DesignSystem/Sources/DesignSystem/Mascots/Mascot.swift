@@ -101,6 +101,15 @@ public struct MascotStyle: Hashable, Sendable, Codable {
         return style
     }
 
+    /// The avatar drawn in color, unless color would melt into the background: the avatar then keeps
+    /// its own.
+    public func colored(_ color: MascotColor) -> MascotStyle {
+        guard Self.isLegible(color, on: background) else { return self }
+        var style = self
+        style.color = color
+        return style
+    }
+
     /// The color of the mascot proposed with a background: white or ink, whichever stands out more.
     public static func suggestedColor(on background: MascotBackground) -> MascotColor {
         let ground = RGBA(rgb: background.rgb)

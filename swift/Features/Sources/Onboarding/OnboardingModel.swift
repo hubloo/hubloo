@@ -32,9 +32,14 @@ public final class OnboardingModel {
         avatar = avatar.on(background)
     }
 
-    /// pick selects the color of the mascot.
+    /// pick selects the color of the mascot, unless it would melt into the background.
     public func pick(color: MascotColor) {
-        avatar.color = color
+        avatar = avatar.colored(color)
+    }
+
+    /// canPick tells whether color stands out from the background enough to be picked.
+    public func canPick(color: MascotColor) -> Bool {
+        MascotStyle.isLegible(color, on: avatar.background)
     }
 
     /// start saves the first name and the avatar into the profile of settings.

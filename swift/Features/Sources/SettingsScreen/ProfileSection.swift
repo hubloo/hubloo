@@ -38,9 +38,10 @@ struct ProfileSection: View {
             SettingsRow("Mascotte (couleur)") {
                 HStack(spacing: Spacing.s) {
                     ForEach(MascotColor.allCases, id: \.self) { color in
-                        ColorSwatch(color.color, label: color.title, isSelected: color == avatar.wrappedValue.color) {
-                            avatar.wrappedValue.color = color
-                        }
+                        ColorSwatch(
+                            color.color, label: color.title, isSelected: color == avatar.wrappedValue.color,
+                            isEnabled: MascotStyle.isLegible(color, on: avatar.wrappedValue.background)
+                        ) { avatar.wrappedValue = avatar.wrappedValue.colored(color) }
                     }
                 }
             }
