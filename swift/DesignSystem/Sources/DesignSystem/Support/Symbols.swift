@@ -55,6 +55,8 @@ public enum Symbol: String, CaseIterable, Sendable {
     case person
     case archive = "archivebox"
     case markRead = "envelope.open"
+    case duplicate = "plus.square.on.square"
+    case trash
     case browse = "folder.badge.plus"
     case path = "arrow.turn.down.right"
     case alert = "exclamationmark.circle"
