@@ -203,6 +203,28 @@ func sampleSettings() -> AppSettings {
         #expect((value as? [String: Int]) == ["a": 1])
     }
 
+    @Test func readsTheSectionsOfAnOlderSchemaThroughTheMigration() throws {
+        var settings = AppSettings()
+        try SettingsCodec.decode(
+            .appearance, from: blob(#"{"version":0,"value":{"theme":"dark"}}"#), into: &settings)
+        try SettingsCodec.decode(
+            .machines,
+            from: blob(
+                #"{"version":0,"value":[{"id":"mch_1","name":"Mac","transport":{"localSocket":{"path":"/s"}}}]}"#),
+            into: &settings)
+        #expect(settings.appearance.theme == .dark)
+        #expect(settings.machines.map(\.id) == ["mch_1"])
+    }
+
+    @Test func readsAnEnvelopeWithoutVersionAsTheFirstSchema() throws {
+        var settings = AppSettings()
+        try SettingsCodec.decode(.sessions, from: blob(#"{"value":{"model":"claude-sonnet-5"}}"#), into: &settings)
+        #expect(settings.sessions.model == "claude-sonnet-5")
+        #expect(throws: (any Error).self, "an envelope without value") {
+            try SettingsCodec.decode(.profile, from: blob(#"{"version":1}"#), into: &settings)
+        }
+    }
+
     @Test func overlaysObjectsKeyByKey() {
         let merged = SettingsCodec.overlay(
             ["a": ["b": 2], "list": [3]], on: ["a": ["b": 1, "c": 1], "list": [1, 2]])
