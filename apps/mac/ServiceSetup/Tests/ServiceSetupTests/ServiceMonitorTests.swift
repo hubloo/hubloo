@@ -116,6 +116,71 @@ struct ServiceMonitorTests {
         #expect(monitor.health == .unreachable)
     }
 
+    @Test func neverRestartsARunningServiceThatStalls() async {
+        let installer = FakeInstaller(status: .notRegistered)
+        let probe = FakeProbe()
+        probe.answer(mac)
+        let monitor = monitor(installer, probe)
+        await monitor.setup.install()
+        await monitor.check()
+
+        probe.answer(nil)
+        for _ in 0...ServiceMonitor.repairProbes + 1 {
+            await monitor.check()
+        }
+        #expect(monitor.health == .unreachable)
+        probe.answer(mac)
+        await monitor.check()
+
+        #expect(installer.calls == [.register])
+        #expect(monitor.health == .running(mac))
+    }
+
+    @Test func registersAgainAServiceRebuiltWhileTheAppRuns() async {
+        let installer = FakeInstaller(status: .notRegistered)
+        let probe = FakeProbe()
+        probe.answer(mac)
+        var build = "1.0 (1) aa"
+        let setup = ServiceSetup(installer: installer, record: FakeRecord()) { build }
+        let monitor = ServiceMonitor(setup: setup) { probe() }
+        await setup.install()
+        await monitor.check()
+
+        build = "1.0 (1) bb"
+        probe.answer(nil)
+        for _ in 0...ServiceMonitor.missedProbes {
+            await monitor.check()
+        }
+
+        #expect(installer.calls == [.register, .unregister, .register])
+        #expect(monitor.health == .installing)
+        #expect(!setup.isRebuilt)
+    }
+
+    @Test func registersAgainOnceAServiceThatNeverAnswers() async {
+        let installer = FakeInstaller(status: .enabled)
+        let record = FakeRecord([ServiceSetup.label: "1.0 (1)"])
+        let monitor = ServiceMonitor(setup: ServiceSetup(installer: installer, record: record, build: "1.0 (1)")) {
+            nil
+        }
+        await monitor.setup.install()
+
+        for _ in 0..<ServiceMonitor.repairProbes {
+            await monitor.check()
+        }
+        #expect(installer.calls.isEmpty)
+        await monitor.check()
+        #expect(installer.calls == [.unregister, .register])
+        #expect(monitor.health == .installing)
+
+        for _ in 0...ServiceMonitor.repairProbes + 1 {
+            await monitor.check()
+        }
+
+        #expect(installer.calls == [.unregister, .register])
+        #expect(monitor.health == .unreachable)
+    }
+
     @Test func runsAgainOnceAnUnreachableServiceAnswers() async {
         let probe = FakeProbe()
         let monitor = await runningMonitor(probe)

@@ -37,13 +37,14 @@ reports both failures as `OS_REASON_CODESIGNING` (`launchctl print gui/$UID/com.
 `Launch Constraint Violation` for a job not registered again, `embedded signature doesn't match
 attached signature` for a helper written over.
 
-An app built before the helpers were written as new files repairs with:
-
-```
-rm -rf .build/mac/Build/Products/Debug/Hubloo.app/Contents/Helpers
-make mac
-open .build/mac/Build/Products/Debug/Hubloo.app
-```
+Once launchd has refused the code of a job, it tries to repair the pin at each start, which never
+works for ad hoc signed code: the job fails with `last exit code = 78: EX_CONFIG` (`Requesting
+repair LWCR update`, then `Invalid or missing Program/ProgramArguments`), whatever is done to the
+helper. A job booted out by hand (`launchctl bootout`) stays enabled for ServiceManagement but is
+never started either. Only a new registration replaces such a job. The app registers the service
+again (`ServiceMonitor`) when it goes silent and the helpers differ from the build registered, and
+once per launch when a service it never heard from stays silent for about a minute; a service that
+answered once and stalls is left alone, its sessions with it.
 
 ## Signing
 

@@ -42,6 +42,18 @@ struct ServiceSetupTests {
         #expect(record.registeredBuild(of: label) == "1.1 (2)")
     }
 
+    @Test func registersAgainOnDemandWhateverTheRecordedBuild() async {
+        let installer = FakeInstaller(status: .enabled)
+        let record = FakeRecord([label: "1.0 (1)"])
+        let setup = ServiceSetup(installer: installer, record: record, build: "1.0 (1)")
+
+        await setup.registerAgain()
+
+        #expect(installer.calls == [.unregister, .register])
+        #expect(setup.state == .enabled)
+        #expect(record.registeredBuild(of: label) == "1.0 (1)")
+    }
+
     @Test func registersAgainEvenWhenTheOldJobIsGone() async {
         let installer = FakeInstaller(status: .enabled)
         installer.unregisterError = FakeError()
