@@ -1,53 +1,99 @@
 package workspace
 
 import (
+	"net/netip"
 	"net/url"
 	"path"
+	"regexp"
 	"strings"
+	"unicode"
 )
 
 // caseInsensitiveHosts are the hosts whose owners and repositories ignore case: Owner/Repo and
 // owner/repo there are one project.
 var caseInsensitiveHosts = map[string]bool{"github.com": true, "gitlab.com": true}
 
-// NormalizeRemoteURL turns the URL of a git remote into the identity of its project, the same
-// for its ssh and https forms: host/owner/repo, the host lowercased, without user, password,
-// port, scheme or .git suffix, and the whole lowercased on the hosts that ignore case. A local
-// path stays a path, cleaned the same way, a relative one resolved against root, the top of the
-// working tree git resolves it from. An empty URL stays empty.
-func NormalizeRemoteURL(raw, root string) string {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return ""
-	}
-	if strings.Contains(raw, "://") {
-		return normalizeURL(raw)
-	}
-	if host, repoPath, ok := scpLike(raw); ok {
-		return join(host, repoPath)
-	}
-	if !path.IsAbs(raw) && root != "" {
-		raw = path.Join(root, raw)
-	}
-	return trimRepo(path.Clean(raw))
+// hostingSchemes are the schemes of the URLs git reaches a hosting server with.
+var hostingSchemes = map[string]bool{
+	"https": true, "http": true, "ssh": true, "git": true, "git+ssh": true, "ssh+git": true,
 }
 
-// normalizeURL handles the scheme forms: ssh://, https://, git://, file://.
-func normalizeURL(raw string) string {
+// remoteHelper is the <transport>::<address> form git hands to a remote helper, such as ext::,
+// which runs a command rather than naming a server.
+var remoteHelper = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9+.-]*::`)
+
+// hostName is a DNS name, or the single label of a host of the local network or of an ssh alias,
+// which may hold underscores.
+var hostName = regexp.MustCompile(`^[A-Za-z0-9_]([A-Za-z0-9_-]*[A-Za-z0-9_])?(\.[A-Za-z0-9_]([A-Za-z0-9_-]*[A-Za-z0-9_])?)*$`)
+
+// NormalizeRemoteURL turns the URL of a git remote on a hosting server into the identity of its
+// project, the same for its ssh and https forms: host/owner/repo, the host lowercased, without
+// user, password, port, scheme or .git suffix, and the whole lowercased on the hosts that ignore
+// case. The forms that name a server are a URL of scheme https, http, ssh, git, git+ssh or
+// ssh+git, and the [user@]host:path form of ssh; the host is a DNS name, a single label (an ssh
+// alias, underscores allowed) or an IPv6 address in brackets, kept in its brackets.
+//
+// Anything else gives "": a local path, a file:// URL, a remote helper such as ext::, another
+// scheme, a host of other characters, a URL without a repository path, or a path that holds a
+// space or a control character. The URL is text whoever wrote the configuration of the repository
+// chose, so only the forms that name a server and a repository name a project; the others leave
+// the repository local, known by its folder.
+func NormalizeRemoteURL(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || remoteHelper.MatchString(raw) {
+		return ""
+	}
+	var host, repoPath string
+	if scheme, _, ok := strings.Cut(raw, "://"); ok {
+		if !hostingSchemes[strings.ToLower(scheme)] {
+			return ""
+		}
+		host, repoPath = splitURL(raw)
+	} else if host, repoPath, ok = scpLike(raw); !ok {
+		return ""
+	}
+	if ip, ok := strings.CutPrefix(host, "["); ok {
+		if ip, ok = strings.CutSuffix(ip, "]"); !ok || !isIPv6(ip) {
+			return ""
+		}
+	} else if !hostName.MatchString(host) {
+		return ""
+	}
+	return join(host, repoPath)
+}
+
+// isIPv6 tells whether s is an IPv6 address, without a zone.
+func isIPv6(s string) bool {
+	addr, err := netip.ParseAddr(s)
+	return err == nil && addr.Is6() && addr.Zone() == ""
+}
+
+// splitURL returns the host and the path of a URL with a scheme.
+func splitURL(raw string) (host, repoPath string) {
 	u, err := url.Parse(raw)
 	if err != nil {
 		// The credentials of a URL git accepts but net/url refuses never reach the identity.
 		return stripUserinfo(raw)
 	}
-	if u.Scheme == "file" {
-		return trimRepo(path.Clean(u.Path))
+	host = u.Hostname()
+	if strings.Contains(host, ":") {
+		host = "[" + host + "]"
 	}
-	return join(u.Hostname(), u.Path)
+	return host, u.Path
 }
 
 // scpLike splits the [user@]host:path form ssh accepts, which git tells apart from a local path
 // by a colon before any slash.
 func scpLike(raw string) (host, repoPath string, ok bool) {
+	// An IPv6 host is in brackets, its colons inside them.
+	if open := strings.Index(raw, "["); open >= 0 && !strings.Contains(raw[:open], "/") &&
+		!strings.Contains(raw[:open], ":") {
+		end := strings.Index(raw, "]:")
+		if end < open {
+			return "", "", false
+		}
+		return raw[open : end+1], raw[end+2:], true
+	}
 	colon := strings.Index(raw, ":")
 	if colon <= 0 {
 		return "", "", false
@@ -62,15 +108,19 @@ func scpLike(raw string) (host, repoPath string, ok bool) {
 	return host, raw[colon+1:], host != ""
 }
 
+// join makes the identity of a repository at repoPath on host, or "" for a path that names no
+// repository.
 func join(host, repoPath string) string {
 	repoPath = trimRepo(path.Clean("/" + repoPath))
 	repoPath = strings.TrimPrefix(repoPath, "/")
+	if repoPath == "" || strings.ContainsFunc(repoPath, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.IsControl(r)
+	}) {
+		return ""
+	}
 	host = strings.ToLower(host)
 	if caseInsensitiveHosts[host] {
 		repoPath = strings.ToLower(repoPath)
-	}
-	if repoPath == "" {
-		return host
 	}
 	return host + "/" + repoPath
 }
@@ -80,12 +130,12 @@ func trimRepo(p string) string {
 	return strings.TrimSuffix(p, ".git")
 }
 
-func stripUserinfo(raw string) string {
+func stripUserinfo(raw string) (host, repoPath string) {
 	_, rest, _ := strings.Cut(raw, "://")
 	authority, tail, _ := strings.Cut(rest, "/")
 	if at := strings.LastIndex(authority, "@"); at >= 0 {
 		authority = authority[at+1:]
 	}
-	host, _, _ := strings.Cut(authority, ":")
-	return join(host, tail)
+	host, _, _ = strings.Cut(authority, ":")
+	return host, tail
 }

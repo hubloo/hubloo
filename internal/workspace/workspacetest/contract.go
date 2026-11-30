@@ -29,7 +29,7 @@ func Run(t *testing.T, open func(t *testing.T) workspace.GitRepository) {
 		"a branch without upstream":                contract.noUpstream,
 		"a linked worktree":                        contract.worktree,
 		"a remote added by hand":                   contract.remoteAddedByHand,
-		"a remote at a relative path":              contract.relativeRemote,
+		"a remote that is no hosting server":       contract.localRemote,
 		"the commits of a branch":                  contract.commits,
 		"the commits of a branch, limited":         contract.commitsLimited,
 		"the whole history without base":           contract.commitsWithoutBase,
@@ -183,7 +183,7 @@ func (c contract) upstream(t *testing.T) {
 	assert.Equal(t, 2, st.Ahead)
 	assert.Equal(t, 1, st.Behind)
 	assert.Equal(t, "main", st.DefaultBranch)
-	assert.Equal(t, remote, st.Remote)
+	assert.Empty(t, st.Remote, "a remote on this machine is no hosting server")
 }
 
 func (c contract) noUpstream(t *testing.T) {
@@ -226,14 +226,14 @@ func (c contract) worktree(t *testing.T) {
 	assert.Zero(t, main.Added)
 }
 
-func (c contract) relativeRemote(t *testing.T) {
+func (c contract) localRemote(t *testing.T) {
 	r := NewRepo(t)
 	r.Commit("a/b.txt", "1\n", "start")
-	r.Git("remote", "add", "origin", "../remote.git")
+	r.Git("remote", "add", "origin", "ext::sh -c evil% github.com/owner/repo")
 
 	st := c.state(t, filepath.Join(r.Dir, "a"))
 
-	assert.Equal(t, filepath.Join(filepath.Dir(r.Dir), "remote"), st.Remote)
+	assert.Empty(t, st.Remote)
 }
 
 func (c contract) remoteAddedByHand(t *testing.T) {
