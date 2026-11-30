@@ -32,31 +32,48 @@ type shown struct {
 	unsure bool
 }
 
+// session is what the runner remembers of one session. Its lock serializes the runs of the
+// session, so its states go out in the order of their versions, without holding up the others.
+type session struct {
+	mu sync.Mutex
+	// blocks holds, per block, the last state sent.
+	blocks map[string]shown
+}
+
 type runner struct {
 	registry Registry
+	// mu guards the map of the sessions only: no block computes under it.
 	mu       sync.Mutex
-	// sessions holds, per session then per block, the last state sent.
-	sessions map[string]map[string]shown
+	sessions map[string]*session
 }
 
 // NewRunner returns a runner over the blocks of the registry.
 func NewRunner(registry Registry) Runner {
-	return &runner{registry: registry, sessions: map[string]map[string]shown{}}
+	return &runner{registry: registry, sessions: map[string]*session{}}
 }
 
-func (r *runner) Run(ctx context.Context, in Input) ([]*hubloov1.ModuleState, error) {
+// session returns what the runner remembers of the session, met for the first time when nothing.
+func (r *runner) session(sessionID string) *session {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	last := r.sessions[in.SessionID]
-	if last == nil {
-		last = map[string]shown{}
-		r.sessions[in.SessionID] = last
+	s := r.sessions[sessionID]
+	if s == nil {
+		s = &session{blocks: map[string]shown{}}
 		// What the app holds of a session the runner meets for the first time, after a restart or
 		// Forget, is unknown: every block is sent once, a removal for those that show nothing.
 		for _, b := range r.registry.Blocks() {
-			last[b.ID()] = shown{unsure: true}
+			s.blocks[b.ID()] = shown{unsure: true}
 		}
+		r.sessions[sessionID] = s
 	}
+	return s
+}
+
+func (r *runner) Run(ctx context.Context, in Input) ([]*hubloov1.ModuleState, error) {
+	s := r.session(in.SessionID)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	last := s.blocks
 	var (
 		changed []*hubloov1.ModuleState
 		errs    []error
