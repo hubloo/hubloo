@@ -6,6 +6,7 @@ package mocks
 
 import (
 	"context"
+	"time"
 
 	"github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/session"
@@ -834,6 +835,75 @@ func (_c *SessionRepository_Update_Call) Return(err error) *SessionRepository_Up
 }
 
 func (_c *SessionRepository_Update_Call) RunAndReturn(run func(ctx context.Context, userID string, s *hubloov1.Session) error) *SessionRepository_Update_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// UpdateAt provides a mock function for the type SessionRepository
+func (_mock *SessionRepository) UpdateAt(ctx context.Context, userID string, s *hubloov1.Session, at time.Time) error {
+	ret := _mock.Called(ctx, userID, s, at)
+
+	if len(ret) == 0 {
+		panic("no return value specified for UpdateAt")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, *hubloov1.Session, time.Time) error); ok {
+		r0 = returnFunc(ctx, userID, s, at)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// SessionRepository_UpdateAt_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UpdateAt'
+type SessionRepository_UpdateAt_Call struct {
+	*mock.Call
+}
+
+// UpdateAt is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - s *hubloov1.Session
+//   - at time.Time
+func (_e *SessionRepository_Expecter) UpdateAt(ctx any, userID any, s any, at any) *SessionRepository_UpdateAt_Call {
+	return &SessionRepository_UpdateAt_Call{Call: _e.mock.On("UpdateAt", ctx, userID, s, at)}
+}
+
+func (_c *SessionRepository_UpdateAt_Call) Run(run func(ctx context.Context, userID string, s *hubloov1.Session, at time.Time)) *SessionRepository_UpdateAt_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 *hubloov1.Session
+		if args[2] != nil {
+			arg2 = args[2].(*hubloov1.Session)
+		}
+		var arg3 time.Time
+		if args[3] != nil {
+			arg3 = args[3].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *SessionRepository_UpdateAt_Call) Return(err error) *SessionRepository_UpdateAt_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *SessionRepository_UpdateAt_Call) RunAndReturn(run func(ctx context.Context, userID string, s *hubloov1.Session, at time.Time) error) *SessionRepository_UpdateAt_Call {
 	_c.Call.Return(run)
 	return _c
 }
