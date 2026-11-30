@@ -127,8 +127,12 @@ func connect(path string, key []byte) (*sql.DB, error) {
 	}
 	// The key goes through a pragma rather than the URI, which the VFS would let any code read.
 	keyPragma := "PRAGMA hexkey = '" + hex.EncodeToString(key) + "'"
+	// _txlock=immediate makes every transaction take the write lock when it begins: a transaction
+	// that reads then writes (a position, a sequence) never sees another writer commit in between.
 	// SQLite decodes %20 in a URI, not the + of a form.
-	query := strings.ReplaceAll(url.Values{"vfs": {"adiantum"}, "modeof": {path}}.Encode(), "+", "%20")
+	query := strings.ReplaceAll(url.Values{
+		"vfs": {"adiantum"}, "modeof": {path}, "_txlock": {"immediate"},
+	}.Encode(), "+", "%20")
 	dsn := (&url.URL{Scheme: "file", OmitHost: true, Path: path, RawQuery: query}).String()
 	db, err := driver.Open(dsn, func(c *sqlite3.Conn) error {
 		if err := c.Exec(keyPragma); err != nil {

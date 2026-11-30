@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
@@ -56,6 +57,22 @@ func TestOpenSetsUpEachConnection(t *testing.T) {
 	assert.Equal(t, "5000", pragma(t, db, "busy_timeout"))
 	_, err := db.ExecContext(t.Context(), "CREATE VIRTUAL TABLE probe USING fts5 (text)")
 	require.NoError(t, err)
+}
+
+func TestATransactionTakesTheWriteLockWhenItBegins(t *testing.T) {
+	db := open(t, filepath.Join(t.TempDir(), "hubloo.db"), newKey(t))
+	first, err := db.BeginTx(t.Context(), nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = first.Rollback() })
+
+	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer cancel()
+	second, err := db.BeginTx(ctx, nil)
+	if err == nil {
+		_ = second.Rollback()
+	}
+
+	require.Error(t, err)
 }
 
 func TestOpenAcceptsAPathWithSpaces(t *testing.T) {
