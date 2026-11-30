@@ -1,5 +1,6 @@
 // Package doctor checks that the service of this machine can run sessions: the service answers,
-// claude is found and compatible, the runner is found, and the data directory is private.
+// claude is found and compatible, the runner is found, and the data directory is private. It also
+// reads the versions of the runner and of claude that `hubloo version` prints.
 package doctor
 
 import (
