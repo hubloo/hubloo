@@ -107,6 +107,21 @@ func (l *log) After(ctx context.Context, userID string, after int64, limit int) 
 	return events, nil
 }
 
+func (l *log) Erase(ctx context.Context, userID, sessionID string) error {
+	if err := l.outside(ctx); err != nil {
+		return err
+	}
+	encoded, err := proto.Marshal(event.Deleted(sessionID))
+	if err != nil {
+		return fmt.Errorf("encode the event: %w", err)
+	}
+	if _, err := l.conn.ExecContext(ctx, "UPDATE events SET payload = ? WHERE user_id = ? AND session_id = ?",
+		encoded, userID, sessionID); err != nil {
+		return fmt.Errorf("erase the events of the session: %w", err)
+	}
+	return nil
+}
+
 func (l *log) Cursor(ctx context.Context, userID string) (int64, error) {
 	if err := l.outside(ctx); err != nil {
 		return 0, err
