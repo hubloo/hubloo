@@ -130,7 +130,7 @@ import Testing
         await eventually("the second subscription") { second.subscriptions == [40] }
         #expect(first.closed)
         #expect(await recorder.reloads == [40])
-        #expect(http.requests.map(\.path) == ["/v1/sessions?include_archived=true"])
+        #expect(http.requests.map(\.path) == ["/v1/sessions?include_archived=true&page_size=500"])
         await machine.stop()
     }
 

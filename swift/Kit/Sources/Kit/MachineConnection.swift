@@ -266,7 +266,7 @@ public actor MachineConnection {
 
     /// Reloads the sessions; the stream then resumes after their cursor.
     private func reload(_ generation: Int) async throws {
-        let response = try await client.listSessions(includeArchived: true)
+        let response = try await client.listAllSessions(includeArchived: true)
         try await deliver(.reload(sessions: response.sessions, cursor: response.cursor), generation)
         lastSeq = response.cursor
         needsReload = false

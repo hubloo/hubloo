@@ -50,6 +50,62 @@ import Testing
         #expect(transport.requests[0].headers["Content-Type"] == nil)
     }
 
+    @Test func listsEverySessionPageAfterPageWithTheCursorOfTheFirst() async throws {
+        transport.on("GET", "/v1/sessions") { request in
+            var answer = Hubloo_V1_ListSessionsResponse()
+            if request.path.contains("page_token=a%2Bb%3D") {
+                answer.sessions = [session("ses_2")]
+                answer.cursor = 50
+            } else {
+                answer.sessions = [session("ses_1")]
+                answer.cursor = 42
+                answer.nextPageToken = "a+b="
+            }
+            return HTTPResponse(status: 200, headers: [:], body: try answer.serializedData())
+        }
+
+        let listed = try await client.listAllSessions(includeArchived: true)
+
+        #expect(listed.sessions.map(\.id) == ["ses_1", "ses_2"])
+        #expect(listed.cursor == 42)
+        #expect(listed.nextPageToken.isEmpty)
+        #expect(
+            transport.requests.map(\.path) == [
+                "/v1/sessions?include_archived=true&page_size=500",
+                "/v1/sessions?include_archived=true&page_size=500&page_token=a%2Bb%3D",
+            ])
+    }
+
+    /// Answers the first page with ses_1 and token "next", and the page of "next" with sessions and
+    /// nextToken.
+    func answerPages(next sessions: [Hubloo_V1_Session], nextToken: String) {
+        transport.on("GET", "/v1/sessions") { request in
+            var answer = Hubloo_V1_ListSessionsResponse()
+            let first = !request.path.contains("page_token")
+            answer.sessions = first ? [session("ses_1")] : sessions
+            answer.nextPageToken = first ? "next" : nextToken
+            return HTTPResponse(status: 200, headers: [:], body: try answer.serializedData())
+        }
+    }
+
+    @Test func stopsPagingOnATokenSeenBefore() async throws {
+        answerPages(next: [session("ses_2")], nextToken: "next")
+
+        let listed = try await client.listAllSessions()
+
+        #expect(listed.sessions.map(\.id) == ["ses_1", "ses_2"])
+        #expect(transport.requests.count == 2)
+    }
+
+    @Test func stopsPagingOnAnEmptyPage() async throws {
+        answerPages(next: [], nextToken: "more")
+
+        let listed = try await client.listAllSessions()
+
+        #expect(listed.sessions.map(\.id) == ["ses_1"])
+        #expect(transport.requests.count == 2)
+    }
+
     @Test func getsASession() async throws {
         var answer = Hubloo_V1_GetSessionResponse()
         answer.session = session("ses_1")
