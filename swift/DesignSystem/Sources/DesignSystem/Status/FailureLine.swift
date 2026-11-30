@@ -1,0 +1,50 @@
+import SwiftUI
+
+/// FailureLine says, in a short grey line behind a red sign, that something the user asked for
+/// failed, with the button that tries it again when there is one: a message not sent above the
+/// composer, a conversation that did not load.
+public struct FailureLine: View {
+    let text: String
+    let retry: (() -> Void)?
+    @Environment(\.theme) private var theme
+
+    /// The line saying text, with a "Réessayer" button running retry when given.
+    public init(_ text: String, retry: (() -> Void)? = nil) {
+        self.text = text
+        self.retry = retry
+    }
+
+    public var body: some View {
+        HStack(spacing: Spacing.xs) {
+            HStack(spacing: Spacing.xs) {
+                Image(.alert)
+                    .iconSize(.small)
+                    .foregroundStyle(theme.danger)
+                    .accessibilityHidden(true)
+                Text(text)
+                    .textStyle(.heading, tone: .secondary, weight: .regular)
+                    .lineLimit(1)
+            }
+            .accessibilityElement(children: .combine)
+            if let retry {
+                ActionButton("Réessayer", action: retry)
+            }
+        }
+    }
+}
+
+#Preview("Light") {
+    VStack(alignment: .leading, spacing: Spacing.m) {
+        FailureLine("Message non envoyé", retry: {})
+        FailureLine("Conversation non chargée")
+    }
+    .previewSurface(.light)
+}
+
+#Preview("Dark") {
+    VStack(alignment: .leading, spacing: Spacing.m) {
+        FailureLine("Message non envoyé", retry: {})
+        FailureLine("Conversation non chargée")
+    }
+    .previewSurface(.dark)
+}
