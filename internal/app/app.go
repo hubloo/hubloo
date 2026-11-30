@@ -21,6 +21,7 @@ import (
 	"github.com/hubloo/hubloo/internal/database/sqlite"
 	"github.com/hubloo/hubloo/internal/event"
 	eventsqlite "github.com/hubloo/hubloo/internal/event/sqlite"
+	"github.com/hubloo/hubloo/internal/history/claudecode"
 	"github.com/hubloo/hubloo/internal/identity"
 	"github.com/hubloo/hubloo/internal/identity/local"
 	itemsqlite "github.com/hubloo/hubloo/internal/item/sqlite"
@@ -64,6 +65,7 @@ func Modules(cfg config.Config, log zerolog.Logger) fx.Option {
 		memory.Module,
 		fx.Provide(func(events event.EventLog) stream.EventSource { return events }),
 		stream.Module,
+		claudecode.Module,
 		api.Module,
 		unixsocket.Module,
 		transport.Module,

@@ -23,6 +23,7 @@ import (
 	"github.com/hubloo/hubloo/internal/compat"
 	"github.com/hubloo/hubloo/internal/config"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/history"
 	"github.com/hubloo/hubloo/internal/runner"
 	"github.com/hubloo/hubloo/internal/user"
 	usermocks "github.com/hubloo/hubloo/internal/user/mocks"
@@ -181,6 +182,16 @@ func TestModulesProvideTheWorkspaces(t *testing.T) {
 
 	err := fx.ValidateApp(app.Modules(config.Config{DataDir: dataDir(t)}, zerolog.Nop()),
 		fx.Populate(&repo, &watcher))
+
+	require.NoError(t, err)
+}
+
+func TestModulesProvideTheHistory(t *testing.T) {
+	var source history.Source
+	var watcher history.Watcher
+	cfg := config.Config{DataDir: dataDir(t), ClaudeProjectsDir: t.TempDir()}
+
+	err := fx.ValidateApp(app.Modules(cfg, zerolog.Nop()), fx.Populate(&source, &watcher))
 
 	require.NoError(t, err)
 }
