@@ -239,9 +239,10 @@ jobs:
           path: |
             swift/DesignSystem/.build
             swift/Kit/.build
-          key: swift-test-${{ runner.os }}-${{ hashFiles('swift/*/Package.resolved', 'swift/*/Package.swift') }}-${{ hashFiles('swift/*/Sources/**', 'swift/*/Tests/**') }}
+            apps/mac/ServiceSetup/.build
+          key: swift-test-${{ runner.os }}-${{ hashFiles('swift/*/Package.resolved', 'swift/*/Package.swift', 'apps/mac/ServiceSetup/Package.swift') }}-${{ hashFiles('swift/*/Sources/**', 'swift/*/Tests/**', 'apps/mac/ServiceSetup/Sources/**', 'apps/mac/ServiceSetup/Tests/**') }}
           restore-keys: |
-            swift-test-${{ runner.os }}-${{ hashFiles('swift/*/Package.resolved', 'swift/*/Package.swift') }}-
+            swift-test-${{ runner.os }}-${{ hashFiles('swift/*/Package.resolved', 'swift/*/Package.swift', 'apps/mac/ServiceSetup/Package.swift') }}-
             swift-test-${{ runner.os }}-
       - run: make test-swift
       - if: ${{ github.event_name == 'push' && steps.cache.outputs.cache-hit != 'true' }}
@@ -250,6 +251,7 @@ jobs:
           path: |
             swift/DesignSystem/.build
             swift/Kit/.build
+            apps/mac/ServiceSetup/.build
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
   mac:

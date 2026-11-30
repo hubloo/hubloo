@@ -1,9 +1,11 @@
 # The lint of every Swift file. Formatting belongs to swift-format; this keeps the rules it leaves.
 included:
   - apps/mac/Sources
+  - apps/mac/ServiceSetup
   - swift
 excluded:
   - swift/*/.build
+  - apps/mac/ServiceSetup/.build
   - swift/*/Sources/*/gen
 disabled_rules:
   - trailing_comma # swift-format decides
