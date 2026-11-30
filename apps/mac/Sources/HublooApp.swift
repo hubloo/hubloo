@@ -1,8 +1,11 @@
+import DesignSystem
 import ServiceSetup
+import SettingsScreen
+import Shell
 import SwiftUI
 
-/// The app: one window, and a small menu in the menu bar that keeps the app reachable once the
-/// window is closed.
+/// The app: the main window, the settings window, and a small menu in the menu bar that keeps the
+/// app reachable once the window is closed.
 @main
 struct HublooApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
@@ -11,7 +14,25 @@ struct HublooApp: App {
         Window("Hubloo", id: HomeView.windowID) {
             HomeView()
                 .environment(delegate.monitor)
+                .environment(delegate.services)
+                .environment(delegate.services.store)
+                .environment(delegate.services.settings)
+                .environment(delegate.services.navigation)
         }
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: Size.windowWidth, height: Size.windowHeight)
+        .commands { ShellCommands(navigation: delegate.services.navigation) }
+
+        Settings {
+            if let secrets = delegate.services.secrets {
+                SettingsView(secrets: secrets.store, gitHubLogin: secrets.gitHubLogin)
+                    .environment(delegate.services.store)
+                    .environment(delegate.services.settings)
+                    .appearance(of: delegate.services.settings.settings)
+            }
+        }
+        .windowStyle(.hiddenTitleBar)
+
         MenuBarExtra("Hubloo", systemImage: "point.3.connected.trianglepath.dotted") {
             StatusMenu()
                 .environment(delegate.monitor)

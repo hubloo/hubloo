@@ -9,6 +9,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The name of the LaunchAgent of the service, in Contents/Library/LaunchAgents.
     static let agentPlist = "com.hubloo.service.plist"
 
+    /// The store, the settings, the secrets and the session in focus, one for the whole app.
+    let services = AppServices()
+
     /// The service of this Mac, as the window and the menu show it.
     let monitor = ServiceMonitor(
         setup: ServiceSetup(
@@ -18,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         probe: { await MachineIdentity.localMachine() })
 
     private var monitoring: Task<Void, Never>?
+    private var observingSettings: Task<Void, Never>?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         LoginItem(
@@ -26,6 +30,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         .enableOnce()
         monitoring = Task { [monitor] in await monitor.run() }
+        Task { [services] in await services.prepare() }
+        observingSettings = Task { [services] in await services.settings.observe() }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -39,6 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         monitoring?.cancel()
+        observingSettings?.cancel()
     }
 }
 

@@ -1,0 +1,74 @@
+import FeatureCore
+import Foundation
+import Kit
+import Observation
+
+/// AppServices holds what the windows share, created once for the app by its delegate: the store of
+/// the sessions, the settings, the secrets, and the navigation, which is the SessionFocus of the app.
+/// It connects the store to the service of this Mac.
+@MainActor @Observable
+final class AppServices {
+    /// Secrets are what the screens that read or write secrets need, built once the secret store is
+    /// resolved, so none of them holds a store the app gave up.
+    struct Secrets {
+        let store: any SecretStore
+        let gitHubLogin: GitHubLogin?
+    }
+
+    let store = Store()
+    let navigation = Navigation()
+    let settings: SettingsModel
+    /// secrets is nil until prepare() has chosen the secret store.
+    private(set) var secrets: Secrets?
+
+    @ObservationIgnored private let settingsStore: KeyValueSettingsStore
+
+    init() {
+        settingsStore = KeyValueSettingsStore()
+        settings = SettingsModel(store: settingsStore)
+    }
+
+    /// focus is the session the user looks at, while the window is in front.
+    var focus: any SessionFocus { navigation }
+
+    /// prepare chooses the secret store, then builds what depends on it. The keychain refuses an app
+    /// signed without its entitlement: the secrets are then kept in memory for this launch, so a
+    /// session can still start.
+    func prepare() async {
+        guard secrets == nil else { return }
+        let keychain = KeychainSecretStore()
+        let store: any SecretStore
+        do {
+            _ = try await keychain.secret(.anthropicAPIKey)
+            store = keychain
+        } catch SecretStoreError.keychain(errSecMissingEntitlement) {
+            store = InMemorySecretStore()
+        } catch {
+            store = keychain
+        }
+        let gitHubLogin = Self.gitHubClientID.map { clientID in
+            GitHubLogin(flow: GitHubDeviceFlow(clientID: clientID), secrets: store, settings: settingsStore)
+        }
+        secrets = Secrets(store: store, gitHubLogin: gitHubLogin)
+    }
+
+    /// The client id of the GitHub App, from the Info.plist; without one, the app cannot log in to
+    /// GitHub and offers no button for it.
+    private static var gitHubClientID: String? {
+        let clientID = Bundle.main.object(forInfoDictionaryKey: "HublooGitHubClientID") as? String
+        return clientID?.isEmpty == false ? clientID : nil
+    }
+
+    /// connectLocalMachine follows the service of this Mac, asking again until it answers.
+    func connectLocalMachine() async {
+        let client = ServiceClient(transport: UnixSocketTransport.localMachine)
+        while !Task.isCancelled {
+            if let machine = try? await client.machine() {
+                await store.connect(
+                    machine: machine.id, client: client, transport: UnixSocketStreamTransport.localMachine)
+                return
+            }
+            try? await Task.sleep(for: .seconds(2))
+        }
+    }
+}
