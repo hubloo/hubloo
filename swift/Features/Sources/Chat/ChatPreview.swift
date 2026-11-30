@@ -67,9 +67,11 @@ struct ItemBuilder {
         items.append(item)
     }
 
-    mutating func user(_ text: String) {
+    /// user writes a message of the user; an imported one has no identifier of the app.
+    mutating func user(_ text: String, imported: Bool = false) {
         var message = Hubloo_V1_UserMessage()
         message.text = text
+        if !imported { message.clientMessageID = "msg_\(items.count + 1)" }
         append(.userMessage(message))
     }
 

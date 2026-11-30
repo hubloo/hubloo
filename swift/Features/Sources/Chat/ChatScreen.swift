@@ -76,6 +76,9 @@ struct ChatContent: View {
         .focusEffectDisabled()
         .onKeyPress(keys: [.upArrow, .downArrow, .return, .escape], action: rewindKey)
         .onChange(of: model.rewind != nil) { _, isRewinding in isRewindFocused = isRewinding }
+        .alert(model.failure ?? "", isPresented: isFailing) {
+            Button("OK", role: .cancel) { model.dismissFailure() }
+        }
         .task { await model.load() }
         .task(id: model.isReadOnly) { await model.followLiveness() }
     }
@@ -101,6 +104,11 @@ struct ChatContent: View {
         return DockContent(
             question: "Revenir à « \(rewind.selected.text.prefix(80)) »",
             actions: scopes + [DockAction(id: "cancel", title: "Annuler", key: .escape) { model.cancelRewind() }])
+    }
+
+    /// isFailing shows the alert of a refused action while the model holds one.
+    private var isFailing: Binding<Bool> {
+        Binding(get: { model.failure != nil }, set: { if !$0 { model.dismissFailure() } })
     }
 
     private func rewindKey(_ press: KeyPress) -> KeyPress.Result {

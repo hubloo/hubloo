@@ -114,10 +114,10 @@ private struct UserMessageRow: View {
         let pasted = PastedText(row.text, lineLimit: ChatMetrics.pastedLineLimit)
         VStack(alignment: .trailing, spacing: Spacing.xs) {
             if let lineCount = pasted.pastedLineCount, !isExpanded {
-                if !pasted.lead.isEmpty { UserBubble(pasted.lead, onAction: actions) }
+                if !pasted.lead.isEmpty { UserBubble(pasted.lead, actions: row.actions, onAction: actions) }
                 PastedTextPill(lineCount: lineCount) { withAnimation(Motion.standard) { isExpanded = true } }
             } else {
-                UserBubble(row.text, onAction: actions)
+                UserBubble(row.text, actions: row.actions, onAction: actions)
             }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)

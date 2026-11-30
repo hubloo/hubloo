@@ -49,6 +49,9 @@ public final class ChatModel {
     /// The tool rows whose detail is open, by the id of their entry. The model keeps them rather than
     /// the rows, so a row rebuilt as its call runs, or dropped by the lazy list, stays as it was.
     public private(set) var openDetails: Set<String> = []
+    /// failure says, in the words of the user, why the last action on a message was refused; nil
+    /// once the user dismissed it.
+    public private(set) var failure: String?
     /// What opens a session forked from a message.
     @ObservationIgnored public var onFork: (@MainActor (String) -> Void)?
     /// What the list does just before a detail opens or closes: it holds its rows where they are, so
@@ -181,23 +184,24 @@ public final class ChatModel {
             // The conversation goes back to just before the message, which comes back to the
             // composer to edit and send again; the files stay as they are.
             if let itemID = row.itemID {
+                guard row.canGoBack else { return }
                 do {
                     try await history.rewind(sessionID, to: itemID, scope: .conversation)
                 } catch {
-                    logger.error("rewind to edit a message: \(error.localizedDescription, privacy: .public)")
+                    refused(error, Self.editRefused)
                     return
                 }
             }
             composer.edit(row.text)
         case .rewind:
-            guard var state = RewindState(candidates: rewindCandidates) else { return }
+            guard row.canGoBack, var state = RewindState(candidates: rewindCandidates) else { return }
             state.move(
                 by: (state.candidates.firstIndex { $0.id == row.id } ?? state.selectedIndex) - state.selectedIndex)
             state.isConfirming = true
             rewind = state
         case .fork:
-            guard let itemID = row.itemID else { return }
-            await run {
+            guard row.canGoBack, let itemID = row.itemID else { return }
+            await run(refusal: Self.forkRefused) {
                 let forked = try await self.history.fork(self.sessionID, from: itemID)
                 self.onFork?(forked)
             }
@@ -228,7 +232,7 @@ public final class ChatModel {
 
     private var rewindCandidates: [UserRow] {
         rows.compactMap { row in
-            if case .user(let user) = row, user.isConfirmed { return user }
+            if case .user(let user) = row, user.canGoBack { return user }
             return nil
         }
     }
@@ -258,15 +262,37 @@ public final class ChatModel {
     public func performRewind(_ scope: RewindScope) async {
         guard let target = rewind?.selected, let itemID = target.itemID else { return }
         rewind = nil
-        await run { try await self.history.rewind(self.sessionID, to: itemID, scope: scope) }
+        await run(refusal: Self.rewindRefused) {
+            try await self.history.rewind(self.sessionID, to: itemID, scope: scope)
+        }
     }
 
-    private func run(_ command: @MainActor () async throws -> Void) async {
+    /// Dismisses the failure shown.
+    public func dismissFailure() {
+        failure = nil
+    }
+
+    static let editRefused = "Impossible de revenir à ce message pour le modifier."
+    static let forkRefused = "Impossible de repartir de ce message."
+    static let rewindRefused = "Impossible de revenir à ce message."
+
+    /// run runs a command; when given, refusal is the failure shown if it fails.
+    private func run(refusal: String? = nil, _ command: @MainActor () async throws -> Void) async {
         do {
             try await command()
         } catch {
-            logger.error("run a chat command: \(error.localizedDescription, privacy: .public)")
+            if let refusal {
+                refused(error, refusal)
+            } else {
+                logger.error("run a chat command: \(error.localizedDescription, privacy: .public)")
+            }
         }
+    }
+
+    /// refused shows message for a command that failed with error.
+    private func refused(_ error: any Error, _ message: String) {
+        logger.error("run a chat command: \(error.localizedDescription, privacy: .public)")
+        failure = message
     }
 }
 
