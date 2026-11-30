@@ -7,6 +7,7 @@ import "google/protobuf/timestamp.proto";
 import "hubloo/v1/composer.proto";
 import "hubloo/v1/item.proto";
 import "hubloo/v1/module.proto";
+import "hubloo/v1/project.proto";
 
 // SessionService creates and drives the agent sessions of the user on this machine. Every call is
 // scoped to the user who makes it.
@@ -196,6 +197,9 @@ message Session {
   // Whether another process, such as the executor in a terminal, still writes its conversation:
   // the app shows it read-only meanwhile.
   bool is_live = 21;
+  // The last git state of the folder its agent works in, in the answers of the service only: the
+  // stream carries its changes as git events. Absent until the service has read it.
+  GitState git = 18;
 }
 
 // SessionFailure says why a session failed, for the app to explain it in the language of the user.
