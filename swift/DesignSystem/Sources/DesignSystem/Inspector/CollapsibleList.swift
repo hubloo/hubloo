@@ -6,6 +6,8 @@ public enum FoldLabel: Sendable {
     case count
     /// "voir plus": the limits, the checks of the CI.
     case more
+    /// A label written elsewhere, such as by a module.
+    case text(String)
 
     func title(hiddenCount: Int, isExpanded: Bool) -> String {
         if isExpanded {
@@ -14,6 +16,7 @@ public enum FoldLabel: Sendable {
         switch self {
         case .count: return "\(Format.count(hiddenCount)) de plus"
         case .more: return "voir plus"
+        case .text(let text): return text
         }
     }
 }

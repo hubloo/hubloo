@@ -42,4 +42,19 @@ import Testing
         #expect(FoldLabel.more.title(hiddenCount: 9, isExpanded: false) == "voir plus")
         #expect(FoldLabel.count.title(hiddenCount: 0, isExpanded: true) == "Réduire")
     }
+
+    @Test func theFooterSaysTheTextItIsGivenUntilUnfolded() {
+        #expect(FoldLabel.text("3 de plus").title(hiddenCount: 9, isExpanded: false) == "3 de plus")
+        #expect(FoldLabel.text("voir les checks").title(hiddenCount: 1, isExpanded: true) == "Réduire")
+    }
+}
+
+@Suite struct ProgressRowTests {
+    @Test func showsTheValueItIsGiven() {
+        #expect(ProgressRow("Tâches", fraction: 0.3, value: "3/10").valueText == "3/10")
+    }
+
+    @Test func writesThePercentageWithoutValue() {
+        #expect(ProgressRow("Semaine", fraction: 0.38).valueText == Format.percent(0.38))
+    }
 }
