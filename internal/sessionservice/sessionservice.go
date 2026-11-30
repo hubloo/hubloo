@@ -31,6 +31,9 @@ var (
 	ErrUnavailable = errors.New("EXECUTOR_UNAVAILABLE")
 	// ErrShuttingDown is returned for a command that needs an agent while the service stops.
 	ErrShuttingDown = errors.New("SHUTTING_DOWN")
+	// ErrSessionLive is returned for a message to an imported session whose conversation another
+	// process, such as the executor in a terminal, still writes: two agents would write it at once.
+	ErrSessionLive = errors.New("SESSION_LIVE")
 )
 
 // SessionService creates and drives the sessions of the users. A command that carries the
@@ -49,7 +52,9 @@ type SessionService interface {
 	Update(ctx context.Context, userID string, req *hubloov1.UpdateSessionRequest) (*hubloov1.UpdateSessionResponse, error)
 	// Send gives the agent a message, starting it again when it is not running; the message waits
 	// in the queue while the agent works. It brings an archived session back and reopens a done
-	// one.
+	// one. It takes an imported session back from the import, with the settings of the request
+	// when it has none, and refuses it with ErrSessionLive while another process writes its
+	// conversation.
 	Send(ctx context.Context, userID string, req *hubloov1.SendMessageRequest) error
 	// Interrupt stops what the agent does; the messages in the queue go to it afterwards.
 	Interrupt(ctx context.Context, userID string, req *hubloov1.InterruptSessionRequest) error

@@ -11,10 +11,12 @@ import (
 	"time"
 
 	"github.com/rs/zerolog"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/hubloo/hubloo/internal/bus"
 	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/history"
 	"github.com/hubloo/hubloo/internal/item"
 	"github.com/hubloo/hubloo/internal/machine"
 	"github.com/hubloo/hubloo/internal/session"
@@ -37,7 +39,9 @@ type service struct {
 	users     user.UserRepository
 	executors executor.Registry
 	machines  machine.MachineService
-	log       zerolog.Logger
+	// watcher tells whether another process still writes the conversation of an imported session.
+	watcher history.Watcher
+	log     zerolog.Logger
 
 	// mu guards runs, resumes and closing; a run is added and removed under it.
 	mu      sync.Mutex
@@ -64,15 +68,16 @@ type service struct {
 }
 
 // NewSessionService returns the SessionService that keeps the sessions in s, publishes their events
-// on b and runs their agents on the executors.
+// on b and runs their agents on the executors. watcher tells whether another process still writes
+// the conversation of an imported session.
 func NewSessionService(
 	s store.Store, b bus.Bus, sessions session.SessionRepository, items item.ItemRepository,
 	users user.UserRepository, executors executor.Registry, machines machine.MachineService,
-	log zerolog.Logger,
+	watcher history.Watcher, log zerolog.Logger,
 ) SessionService {
 	return &service{
 		journal: journal{store: s, bus: b}, sessions: sessions, items: items, users: users,
-		executors: executors, machines: machines, log: log,
+		executors: executors, machines: machines, watcher: watcher, log: log,
 		runs: map[string]*liveRun{}, resumes: map[string]int{}, stopped: map[string]bool{}, exiting: map[string]bool{}, now: time.Now, every: every,
 	}
 }
@@ -470,14 +475,7 @@ func (s *service) Send(ctx context.Context, userID string, req *hubloov1.SendMes
 		return fmt.Errorf("%w: the message is empty", ErrInvalidArgument)
 	}
 	return s.acted(ctx, userID, req.GetSessionId(), req.GetClientMessageId(), func() error {
-		// Writing in an archived session brings it back.
-		if _, err := s.change(ctx, userID, req.GetSessionId(), "", func(sess *hubloov1.Session) bool {
-			if !sess.GetArchived() {
-				return false
-			}
-			sess.Archived = false
-			return true
-		}); err != nil {
+		if err := s.relaunch(ctx, userID, req); err != nil {
 			return err
 		}
 		s.forgetResumes(req.GetSessionId())
@@ -495,6 +493,55 @@ func (s *service) Send(ctx context.Context, userID string, req *hubloov1.SendMes
 		}
 		return nil
 	})
+}
+
+// relaunch takes back the session a message is written in: out of the archive, and out of the
+// import of the history, which owns an imported session until the service runs it. An imported
+// session whose conversation another process still writes is refused, changing nothing. All of it
+// lands in one unit of work, so that no import writes into the session once its agent may run.
+func (s *service) relaunch(ctx context.Context, userID string, req *hubloov1.SendMessageRequest) error {
+	return s.journal.run(ctx, userID, func(w *work) error {
+		sess, err := w.get(req.GetSessionId())
+		if err != nil {
+			return err
+		}
+		changed := false
+		if sess.GetImported() {
+			if changed, err = s.release(w, sess, req.GetSettings()); err != nil {
+				return err
+			}
+		}
+		if sess.GetArchived() {
+			sess.Archived, changed = false, true
+		}
+		if !changed {
+			return nil
+		}
+		return w.update(sess)
+	})
+}
+
+// release takes an imported session back from the import, unless another process still writes
+// its conversation, and gives it settings when it has none. It tells whether the session changed.
+func (s *service) release(w *work, sess *hubloov1.Session, settings *hubloov1.SessionSettings) (bool, error) {
+	state, err := w.tx.Imports().Get(w.ctx, w.userID, sess.GetId())
+	if errors.Is(err, history.ErrImportNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("find the import of the session: %w", err)
+	}
+	if live, err := s.watcher.IsLive(w.ctx, history.Conversation{Path: state.Path}); err == nil && live {
+		return false, ErrSessionLive
+	}
+	if err := w.tx.Imports().Delete(w.ctx, w.userID, sess.GetId()); err != nil {
+		return false, fmt.Errorf("take the session back from the import: %w", err)
+	}
+	if settings == nil || proto.Size(sess.GetSettings()) > 0 {
+		return false, nil
+	}
+	sess.Settings = proto.CloneOf(settings)
+	return true, nil
 }
 
 func (s *service) Interrupt(ctx context.Context, userID string, req *hubloov1.InterruptSessionRequest) error {

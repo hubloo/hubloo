@@ -14,6 +14,7 @@ import (
 	"github.com/hubloo/hubloo/internal/database/sqlite/sqlitetest"
 	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/history"
 	itemsqlite "github.com/hubloo/hubloo/internal/item/sqlite"
 	sessionsqlite "github.com/hubloo/hubloo/internal/session/sqlite"
 	"github.com/hubloo/hubloo/internal/store"
@@ -27,6 +28,13 @@ func (oneMachine) Get(context.Context) (*hubloov1.Machine, error) {
 	return &hubloov1.Machine{Id: "mch_1"}, nil
 }
 
+// quietHistory is a history nobody writes in.
+type quietHistory struct{}
+
+func (quietHistory) Watch(context.Context) (<-chan history.Change, error) { return nil, nil }
+
+func (quietHistory) IsLive(context.Context, history.Conversation) (bool, error) { return false, nil }
+
 // newService returns the service over a database of its own, without executors, its database and
 // its user.
 func newService(t *testing.T) (*service, *sql.DB, string) {
@@ -36,7 +44,7 @@ func newService(t *testing.T) (*service, *sql.DB, string) {
 	owner, err := users.EnsureDefault(t.Context())
 	require.NoError(t, err)
 	svc := NewSessionService(storesqlite.New(db), memory.New(memory.Buffer), sessionsqlite.New(db), itemsqlite.New(db),
-		users, executor.NewRegistry(nil), oneMachine{}, zerolog.Nop())
+		users, executor.NewRegistry(nil), oneMachine{}, quietHistory{}, zerolog.Nop())
 	s, ok := svc.(*service)
 	require.True(t, ok)
 	t.Cleanup(func() { _ = s.Shutdown(context.Background()) })
