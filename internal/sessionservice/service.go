@@ -232,6 +232,7 @@ func (s *service) Create(ctx context.Context, userID string, req *hubloov1.Creat
 	if err := validateCwd(req.GetCwd()); err != nil {
 		return nil, err
 	}
+	cwd := resolveFolder(req.GetCwd())
 	if err := validate(req.GetSettings()); err != nil {
 		return nil, err
 	}
@@ -254,7 +255,7 @@ func (s *service) Create(ctx context.Context, userID string, req *hubloov1.Creat
 		return nil, fmt.Errorf("read the machine: %w", err)
 	}
 	created := &hubloov1.Session{
-		MachineId: m.GetId(), Kind: kind, Cwd: req.GetCwd(),
+		MachineId: m.GetId(), Kind: kind, Cwd: cwd,
 		State:    hubloov1.SessionState_SESSION_STATE_STARTING,
 		Settings: req.GetSettings(),
 	}
@@ -266,7 +267,7 @@ func (s *service) Create(ctx context.Context, userID string, req *hubloov1.Creat
 			return err
 		}
 		// A repeat answers the session it made, even once its folder is gone.
-		if err := checkFolder(req.GetCwd()); err != nil {
+		if err := checkFolder(cwd); err != nil {
 			return err
 		}
 		if err := w.tx.Sessions().ClaimExecutorSessionID(w.ctx, userID, created.GetId(), agentSessionID); err != nil {
@@ -763,7 +764,7 @@ func (s *service) Duplicate(ctx context.Context, userID string, req *hubloov1.Du
 		return nil, fmt.Errorf("name the session of the agent: %w", err)
 	}
 	duplicate := &hubloov1.Session{
-		MachineId: source.GetMachineId(), Kind: source.GetKind(), Cwd: source.GetCwd(), Title: source.GetTitle(),
+		MachineId: source.GetMachineId(), Kind: source.GetKind(), Cwd: resolveFolder(source.GetCwd()), Title: source.GetTitle(),
 		State: hubloov1.SessionState_SESSION_STATE_WAITING, Settings: proto.CloneOf(source.GetSettings()),
 	}
 	err = s.journal.run(ctx, userID, func(w *work) error {

@@ -1,13 +1,17 @@
 package sessionservice_test
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/hubloo/hubloo/internal/database/sqlite/sqlitetest"
 	"github.com/hubloo/hubloo/internal/event"
 	eventsqlite "github.com/hubloo/hubloo/internal/event/sqlite"
 	"github.com/hubloo/hubloo/internal/executor"
@@ -144,4 +148,72 @@ func TestASubAgentIsDeletedOnlyWithItsSession(t *testing.T) {
 	require.NoError(t, e.service.Delete(t.Context(), e.owner, &hubloov1.DeleteSessionRequest{SessionId: s.GetId()}))
 	_, err = e.service.Get(t.Context(), e.owner, sub.GetId())
 	require.ErrorIs(t, err, session.ErrNotFound)
+}
+
+func TestASessionRunsInTheFolderItsLinkLeadsTo(t *testing.T) {
+	target, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	link := filepath.Join(t.TempDir(), "link")
+	require.NoError(t, os.Symlink(target, link))
+	db := sqlitetest.Open(t)
+	before := newEnvWith(t, db, fakeMachine{})
+
+	s, err := before.service.Create(t.Context(), before.owner, &hubloov1.CreateSessionRequest{Cwd: link + "/"})
+	require.NoError(t, err)
+	assert.Equal(t, target, s.GetCwd())
+	assert.Equal(t, target, before.exec.spec(0).Cwd)
+
+	// A session given the link before the service resolved it.
+	_, err = db.ExecContext(t.Context(), "UPDATE sessions SET cwd = ? WHERE id = ?", link, s.GetId())
+	require.NoError(t, err)
+	duplicate, err := before.service.Duplicate(t.Context(), before.owner, &hubloov1.DuplicateSessionRequest{SessionId: s.GetId()})
+	require.NoError(t, err)
+	assert.Equal(t, target, duplicate.GetCwd())
+	forked, err := before.service.Fork(t.Context(), before.owner, &hubloov1.ForkSessionRequest{SessionId: s.GetId(), ClientMessageId: "msg_none"})
+	require.NoError(t, err)
+	assert.Equal(t, target, forked.GetSession().GetCwd())
+}
+
+func TestTheFolderResolverMovesTheOlderSessionsOnce(t *testing.T) {
+	target, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	link := filepath.Join(t.TempDir(), "link")
+	require.NoError(t, os.Symlink(target, link))
+	e := newEnv(t)
+	linked, _ := e.create(t)
+	archived, _ := e.create(t)
+	require.NoError(t, e.service.Archive(t.Context(), e.owner, &hubloov1.ArchiveSessionRequest{SessionId: archived.GetId()}))
+	_, err = e.db.ExecContext(t.Context(), "UPDATE sessions SET cwd = ?", link)
+	require.NoError(t, err)
+	dir := t.TempDir()
+	resolver := func(timeout time.Duration) *sessionservice.FolderResolver {
+		return sessionservice.NewFolderResolver(storesqlite.New(e.db), e.bus, e.sessions, e.users, dir, timeout, zerolog.Nop())
+	}
+
+	// A folder that cannot answer in time leaves the work to the next start.
+	require.NoError(t, resolver(0).Run(t.Context()))
+	assert.NoFileExists(t, filepath.Join(dir, "folders-resolved"))
+
+	r := resolver(time.Minute)
+	require.NoError(t, r.Start(t.Context()))
+	require.Eventually(t, func() bool {
+		_, err := os.Stat(filepath.Join(dir, "folders-resolved"))
+		return err == nil
+	}, waitFor, time.Millisecond)
+	require.NoError(t, r.Stop(t.Context()))
+	got, err := e.service.Get(t.Context(), e.owner, linked.GetId())
+	require.NoError(t, err)
+	assert.Equal(t, target, got.GetCwd(), "the folder of an older session is resolved")
+	untouched, err := e.service.Get(t.Context(), e.owner, archived.GetId())
+	require.NoError(t, err)
+	assert.Equal(t, link, untouched.GetCwd(), "an archived session is left as it is")
+
+	_, err = e.db.ExecContext(t.Context(), "UPDATE sessions SET cwd = ? WHERE id = ?", link, linked.GetId())
+	require.NoError(t, err)
+	again := resolver(time.Minute)
+	require.NoError(t, again.Start(t.Context()))
+	require.NoError(t, again.Stop(t.Context()))
+	kept, err := e.service.Get(t.Context(), e.owner, linked.GetId())
+	require.NoError(t, err)
+	assert.Equal(t, link, kept.GetCwd(), "the resolution runs once")
 }

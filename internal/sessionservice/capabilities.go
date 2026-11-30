@@ -321,7 +321,7 @@ func (s *service) Fork(ctx context.Context, userID string, req *hubloov1.ForkSes
 		}
 	}
 	fork := &hubloov1.Session{
-		MachineId: source.GetMachineId(), Kind: source.GetKind(), Cwd: source.GetCwd(), Title: source.GetTitle(),
+		MachineId: source.GetMachineId(), Kind: source.GetKind(), Cwd: resolveFolder(source.GetCwd()), Title: source.GetTitle(),
 		State: hubloov1.SessionState_SESSION_STATE_WAITING, Settings: proto.CloneOf(source.GetSettings()),
 		ForkedFromSessionId: source.GetId(),
 	}

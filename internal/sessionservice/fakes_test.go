@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -30,8 +31,15 @@ import (
 // waitFor bounds every wait of the tests: a test that waits that long has failed.
 const waitFor = 5 * time.Second
 
-// work is the folder the sessions of the tests run in: one that exists on every machine.
-const work = "/tmp"
+// work is the folder the sessions of the tests run in: one that exists on every machine, named as
+// the service names it, through its symbolic links.
+var work = func() string {
+	dir, err := filepath.EvalSymlinks("/tmp")
+	if err != nil {
+		panic(err)
+	}
+	return dir
+}()
 
 var errBoom = errors.New("boom")
 

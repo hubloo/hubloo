@@ -22,6 +22,7 @@ import (
 	"github.com/hubloo/hubloo/internal/bus/memory"
 	"github.com/hubloo/hubloo/internal/compat"
 	"github.com/hubloo/hubloo/internal/database/sqlite/sqlitetest"
+	"github.com/hubloo/hubloo/internal/datadir"
 	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/history"
@@ -1181,7 +1182,7 @@ func TestModuleProvidesTheServiceAndTheUpdater(t *testing.T) {
 		updater builtin.SessionUpdater
 	)
 	fxtest.New(t,
-		fx.Supply(db, zerolog.Nop()),
+		fx.Supply(db, zerolog.Nop(), datadir.Lock{Dir: t.TempDir()}),
 		fx.Provide(
 			func() store.Store { return storesqlite.New(db) },
 			func() session.SessionRepository { return sessionsqlite.New(db) },

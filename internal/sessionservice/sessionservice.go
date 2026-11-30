@@ -7,18 +7,31 @@ import (
 	"context"
 	"errors"
 
+	"github.com/rs/zerolog"
 	"go.uber.org/fx"
 
+	"github.com/hubloo/hubloo/internal/bus"
+	"github.com/hubloo/hubloo/internal/datadir"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/session"
+	"github.com/hubloo/hubloo/internal/store"
+	"github.com/hubloo/hubloo/internal/user"
 )
 
 // Module provides the SessionService, which resumes the sessions that were running when the
 // service starts and stops their agents when it stops, and the SessionUpdater of the tools of the
-// agent.
+// agent. It resolves once the folders of the sessions made before the service resolved them.
 var Module = fx.Module("sessionservice",
 	fx.Provide(NewSessionService, NewSessionUpdater, NewCompletions),
 	fx.Invoke(func(lc fx.Lifecycle, s SessionService) {
 		lc.Append(fx.Hook{OnStart: s.Resume, OnStop: s.Shutdown})
+	}),
+	fx.Invoke(func(
+		lc fx.Lifecycle, st store.Store, b bus.Bus, sessions session.SessionRepository, users user.UserRepository,
+		dir datadir.Lock, log zerolog.Logger,
+	) {
+		r := NewFolderResolver(st, b, sessions, users, dir.Dir, FolderTimeout, log)
+		lc.Append(fx.Hook{OnStart: r.Start, OnStop: r.Stop})
 	}),
 )
 
