@@ -128,6 +128,20 @@ public final class ChatModel {
         } catch {
             logger.error("load a session: \(error.localizedDescription, privacy: .public)")
         }
+        if store.session(sessionID)?.imported == true || isReadOnly { try? await store.refreshSession(sessionID) }
+    }
+
+    /// Whether another process, such as the agent in a terminal, still writes the conversation: the
+    /// chat shows the read-only mark in place of the composer.
+    public var isReadOnly: Bool { SessionPresentation.isReadOnly(sessionID, in: store) }
+
+    /// followLiveness reads the session again every interval while it is read-only, so the composer
+    /// comes back once the other process lets go of it: the service says so only when it is asked.
+    public func followLiveness(every interval: Duration = .seconds(5)) async {
+        while isReadOnly, !Task.isCancelled {
+            do { try await Task.sleep(for: interval) } catch { return }
+            try? await store.refreshSession(sessionID)
+        }
     }
 
     /// Loads the page before the oldest row, when the list reaches it.
