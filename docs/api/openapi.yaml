@@ -94,6 +94,17 @@ paths:
           description: Whether to include the archived sessions.
           schema:
             type: boolean
+        - name: page_size
+          in: query
+          description: The size of the page; 100 when 0, 500 at most.
+          schema:
+            type: integer
+            format: int32
+        - name: page_token
+          in: query
+          description: The next_page_token of the previous page; empty for the first page.
+          schema:
+            type: string
       responses:
         '200':
           description: OK
@@ -189,6 +200,33 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/hubloo.v1.ArchiveSessionResponse'
+  /v1/sessions/{session_id}/complete:
+    post:
+      tags:
+        - SessionService
+      description: |-
+        CompleteSession marks a session as done by hand, as the agent does when nothing is left to do;
+         a new message reopens it.
+      operationId: SessionService_CompleteSession
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/hubloo.v1.CompleteSessionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.CompleteSessionResponse'
   /v1/sessions/{session_id}/interrupt:
     post:
       tags:
@@ -361,6 +399,58 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/hubloo.v1.MarkReadResponse'
+  /v1/sessions/{session_id}/stop:
+    post:
+      tags:
+        - SessionService
+      description: |-
+        StopSession ends the agent of a session; the session waits for the user, and its next message
+         starts the agent again where it stopped.
+      operationId: SessionService_StopSession
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/hubloo.v1.StopSessionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.StopSessionResponse'
+  /v1/sessions/{session_id}/unarchive:
+    post:
+      tags:
+        - SessionService
+      description: UnarchiveSession brings an archived session back to the views.
+      operationId: SessionService_UnarchiveSession
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/hubloo.v1.UnarchiveSessionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.UnarchiveSessionResponse'
   /v1/stream:
     get:
       tags:
@@ -400,6 +490,9 @@ components:
         message:
           type: string
           description: Why it is refused, or what to change in the plan, for the agent.
+        command_id:
+          type: string
+          description: 'The identifier the app gave the command: giving it again for the session changes nothing.'
     hubloo.v1.AnswerPermissionResponse:
       type: object
       properties: {}
@@ -408,9 +501,25 @@ components:
       properties:
         session_id:
           type: string
+        command_id:
+          type: string
+          description: 'The identifier the app gave the command: giving it again for the session changes nothing.'
     hubloo.v1.ArchiveSessionResponse:
       type: object
       properties: {}
+    hubloo.v1.CompleteSessionRequest:
+      type: object
+      properties:
+        session_id:
+          type: string
+        command_id:
+          type: string
+          description: 'The identifier the app gave the command: giving it again for the session changes nothing.'
+    hubloo.v1.CompleteSessionResponse:
+      type: object
+      properties:
+        session:
+          $ref: '#/components/schemas/hubloo.v1.Session'
     hubloo.v1.CreateSessionRequest:
       type: object
       properties:
@@ -429,7 +538,9 @@ components:
           description: The first message of the user.
         client_message_id:
           type: string
-          description: The identifier the app gave the first message.
+          description: |-
+            The identifier the app gave the first message, which also identifies the command: creating
+             again with the same one answers the session created the first time.
     hubloo.v1.CreateSessionResponse:
       type: object
       properties:
@@ -458,6 +569,9 @@ components:
       properties:
         session_id:
           type: string
+        command_id:
+          type: string
+          description: 'The identifier the app gave the command: giving it again for the session changes nothing.'
     hubloo.v1.InterruptSessionResponse:
       type: object
       properties: {}
@@ -540,9 +654,15 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/hubloo.v1.Session'
+          description: The sessions, the most recently updated first.
         cursor:
           type: string
-          description: 'The sequence of the last event of the user: the stream resumes after it.'
+          description: |-
+            The sequence of the last event of the user, read before the sessions: the stream resumes
+             after it.
+        next_page_token:
+          type: string
+          description: The token of the next page; empty on the last page.
     hubloo.v1.Machine:
       type: object
       properties:
@@ -572,6 +692,9 @@ components:
       properties:
         session_id:
           type: string
+        command_id:
+          type: string
+          description: 'The identifier the app gave the command: giving it again for the session changes nothing.'
     hubloo.v1.MarkReadResponse:
       type: object
       properties: {}
@@ -739,6 +862,9 @@ components:
           description: |-
             The questions the agent waits an answer for, oldest first: parallel tool calls can each ask
              one.
+        summary:
+          type: string
+          description: What the agent did, as it said when it completed the session.
       description: Session is an agent session of the user on this machine.
     hubloo.v1.SessionHit:
       type: object
@@ -798,6 +924,17 @@ components:
           type: boolean
           description: Whether it is a word of the query.
       description: SnippetSpan is a piece of a snippet, highlighted or not.
+    hubloo.v1.StopSessionRequest:
+      type: object
+      properties:
+        session_id:
+          type: string
+        command_id:
+          type: string
+          description: 'The identifier the app gave the command: giving it again for the session changes nothing.'
+    hubloo.v1.StopSessionResponse:
+      type: object
+      properties: {}
     hubloo.v1.StreamResponse:
       type: object
       properties: {}
@@ -854,6 +991,17 @@ components:
           type: boolean
           description: Whether the turn ended on an error.
       description: TurnEnded closes a turn of the agent with what it cost.
+    hubloo.v1.UnarchiveSessionRequest:
+      type: object
+      properties:
+        session_id:
+          type: string
+        command_id:
+          type: string
+          description: 'The identifier the app gave the command: giving it again for the session changes nothing.'
+    hubloo.v1.UnarchiveSessionResponse:
+      type: object
+      properties: {}
     hubloo.v1.UpdateSessionRequest:
       type: object
       properties:
@@ -867,11 +1015,19 @@ components:
           type: string
         permission_mode:
           type: string
+        command_id:
+          type: string
+          description: 'The identifier the app gave the command: giving it again for the session changes nothing.'
     hubloo.v1.UpdateSessionResponse:
       type: object
       properties:
         session:
           $ref: '#/components/schemas/hubloo.v1.Session'
+        effort_pending:
+          type: boolean
+          description: |-
+            Whether the new effort waits for the next start of the agent: the agent works now, and takes
+             it when it starts again. A waiting agent is started again with it at once.
     hubloo.v1.UserMessage:
       type: object
       properties:
