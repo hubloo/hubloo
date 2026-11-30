@@ -48,6 +48,11 @@ public final class Store {
     @ObservationIgnored var cacheTask: Task<Void, Never>?
     @ObservationIgnored var lastCacheWrite: Task<Void, Never>?
     @ObservationIgnored var openedAt: [String: Date] = [:]
+    /// The cursor of the Hello of each machine: the events after it happen now, those up to it are
+    /// replayed.
+    @ObservationIgnored var liveAfter: [String: Int64] = [:]
+    @ObservationIgnored var changeObservers: [Int: AsyncStream<SessionChange>.Continuation] = [:]
+    @ObservationIgnored var lastObserver = 0
 
     /// Creates a store holding snapshot, writing what changes to cache at most every
     /// cacheInterval. The live text is shown at most every flushInterval, a frame of the display;
@@ -117,6 +122,7 @@ public final class Store {
         cursors[machineID] = nil
         identities[machineID] = nil
         projectsByMachine[machineID] = nil
+        liveAfter[machineID] = nil
         for (sessionID, owner) in machineOfSession where owner == machineID {
             forget(sessionID)
         }
@@ -193,6 +199,7 @@ public final class Store {
         case .state(let state):
             connectionStates[machineID] = state
         case .hello(let hello):
+            liveAfter[machineID] = hello.cursor
             guard hello.hasMachine else { return }
             machineInfo[machineID] = hello.machine
             noteIdentity(hello.machine.id, of: machineID)
@@ -211,7 +218,7 @@ public final class Store {
             forget(sessionID)
         }
         for session in sessions {
-            apply(session, from: machineID)
+            apply(session, from: machineID, live: false)
         }
         cursors[machineID] = cursor
         markReplaced(machineID)
@@ -221,7 +228,8 @@ public final class Store {
         }
     }
 
-    func apply(_ session: Hubloo_V1_Session, from machineID: String) {
+    func apply(_ session: Hubloo_V1_Session, from machineID: String, live: Bool) {
+        let previous = sessionsByID[session.id]
         sessionsByID[session.id] = session
         machineOfSession[session.id] = machineID
         markCache(machineID) { $0.sessions.insert(session.id) }
@@ -229,6 +237,7 @@ public final class Store {
             bufferedActivity[session.id] = nil
             if liveSessions[session.id]?.state.activity != nil { liveSessions[session.id]?.state.activity = nil }
         }
+        publish(SessionChange(machineID: machineID, previous: previous, current: session, live: live))
     }
 
     func apply(_ item: Hubloo_V1_Item) {
@@ -248,21 +257,10 @@ public final class Store {
         }
     }
 
-    /// Drops the pending message an item of the user reflects.
-    func reconcile(_ item: Hubloo_V1_Item) {
-        guard case .userMessage(let message) = item.content, !message.clientMessageID.isEmpty else { return }
-        removePending(message.clientMessageID, in: item.sessionID)
-    }
-
-    func removePending(_ clientMessageID: String, in sessionID: String) {
-        guard let index = pending[sessionID]?.firstIndex(where: { $0.clientMessageID == clientMessageID }) else {
-            return
-        }
-        pending[sessionID]?.remove(at: index)
-        if pending[sessionID]?.isEmpty == true { pending[sessionID] = nil }
-    }
-
     func forget(_ sessionID: String) {
+        if let previous = sessionsByID[sessionID], let machineID = machineOfSession[sessionID] {
+            publish(SessionChange(machineID: machineID, previous: previous, current: nil, live: false))
+        }
         markRemoved(sessionID)
         openedAt[sessionID] = nil
         sessionsByID[sessionID] = nil
