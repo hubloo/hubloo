@@ -1,0 +1,314 @@
+package runner
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/rs/zerolog"
+	"google.golang.org/protobuf/proto"
+
+	runnerv1 "github.com/hubloo/hubloo/internal/gen/hubloo/runner/v1"
+	"github.com/hubloo/hubloo/pkg/kit/frame"
+)
+
+const (
+	// stopGrace is how long Stop lets the agent finish what it was given before killing it.
+	stopGrace = 10 * time.Second
+	// eventBuffer lets the runner write a burst of events while the session catches up.
+	eventBuffer = 64
+	// maxStderrLine bounds a line of stderr in the logs.
+	maxStderrLine = 4096
+)
+
+type processLauncher struct {
+	locator Locator
+	log     zerolog.Logger
+	grace   time.Duration
+}
+
+// NewLauncher returns the Launcher running the runner the locator finds.
+func NewLauncher(locator Locator, log zerolog.Logger) Launcher {
+	return &processLauncher{locator: locator, log: log, grace: stopGrace}
+}
+
+// NewLauncherWithGrace is NewLauncher with the time Stop waits before killing the runner.
+func NewLauncherWithGrace(locator Locator, log zerolog.Logger, grace time.Duration) Launcher {
+	return &processLauncher{locator: locator, log: log, grace: grace}
+}
+
+func (l *processLauncher) Launch(ctx context.Context, start *runnerv1.Start) (Process, error) {
+	path, err := l.locator.Locate(ctx)
+	if err != nil {
+		return nil, err
+	}
+	first, err := encode(&runnerv1.Command{Command: &runnerv1.Command_Start{Start: start}})
+	if err != nil {
+		return nil, err
+	}
+	pipes, err := openPipes()
+	if err != nil {
+		return nil, err
+	}
+	defer pipes.closeChildEnds()
+
+	cmd := exec.CommandContext(ctx, path) //nolint:gosec // the runner the locator found
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = pipes.stdinRead, pipes.stdoutWrite, pipes.stderrWrite
+	// Its own process group, so that killing the group also kills the agent it spawned.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := cmd.Start(); err != nil {
+		pipes.closeParentEnds()
+		return nil, fmt.Errorf("start the runner %s: %w", path, err)
+	}
+	p := &process{
+		pid:    cmd.Process.Pid,
+		stdin:  pipes.stdinWrite,
+		log:    l.log.With().Int("pid", cmd.Process.Pid).Logger(),
+		grace:  l.grace,
+		events: make(chan *runnerv1.Event, eventBuffer),
+		exited: make(chan struct{}),
+		done:   make(chan struct{}),
+	}
+	// exec.CommandContext only kills the runner itself when ctx is done; its children go too.
+	stopKilling := context.AfterFunc(ctx, p.kill)
+	var readers sync.WaitGroup
+	readers.Go(func() { p.readEvents(pipes.stdoutRead) })
+	readers.Go(func() { p.logStderr(pipes.stderrRead) })
+	go func() {
+		p.waitErr = cmd.Wait()
+		stopKilling()
+		// The runner is gone: whatever it left behind in its group would hold the pipes open.
+		p.kill()
+		close(p.exited)
+		p.closeStdin()
+		readers.Wait()
+		close(p.done)
+	}()
+	if err := p.write(ctx, first); err != nil {
+		p.kill()
+		return nil, fmt.Errorf("give the runner its start: %w", err)
+	}
+	p.log.Debug().Str("path", path).Msg("runner started")
+	return p, nil
+}
+
+type process struct {
+	pid   int
+	log   zerolog.Logger
+	grace time.Duration
+
+	writing   sync.Mutex
+	stdin     *os.File
+	closeOnce sync.Once
+
+	events  chan *runnerv1.Event
+	exited  chan struct{}
+	done    chan struct{}
+	waitErr error
+}
+
+func (p *process) Events() <-chan *runnerv1.Event { return p.events }
+
+func (p *process) Done() <-chan struct{} { return p.done }
+
+func (p *process) Wait() error {
+	<-p.done
+	if p.waitErr != nil {
+		return fmt.Errorf("the runner exited: %w", p.waitErr)
+	}
+	return nil
+}
+
+func (p *process) Send(ctx context.Context, cmd *runnerv1.Command) error {
+	data, err := encode(cmd)
+	if err != nil {
+		return err
+	}
+	return p.write(ctx, data)
+}
+
+func (p *process) Stop(ctx context.Context) error {
+	if err := p.Send(ctx, &runnerv1.Command{Command: &runnerv1.Command_Stop{Stop: &runnerv1.Stop{}}}); err != nil &&
+		!errors.Is(err, ErrExited) {
+		p.log.Warn().Err(err).Msg("ask the runner to stop")
+	}
+	// The runner reads its commands until stdin ends: closing it lets the runner exit once the
+	// agent has stopped.
+	p.closeStdin()
+	grace := time.NewTimer(p.grace)
+	defer grace.Stop()
+	select {
+	case <-p.exited:
+		return nil
+	case <-grace.C:
+		p.log.Warn().Msg("the runner did not stop in time: killing it")
+	case <-ctx.Done():
+		p.log.Warn().Msg("stopping the runner was cancelled: killing it")
+	}
+	p.kill()
+	<-p.exited
+	return nil
+}
+
+// write writes a whole frame to stdin, or nothing when ctx is done before the runner reads it.
+func (p *process) write(ctx context.Context, data []byte) error {
+	p.writing.Lock()
+	defer p.writing.Unlock()
+	select {
+	case <-p.exited:
+		return ErrExited
+	default:
+	}
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("write a command to the runner: %w", err)
+	}
+	// A deadline in the past wakes up the blocked write when ctx is done.
+	expired := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		_ = p.stdin.SetWriteDeadline(time.Unix(1, 0))
+		close(expired)
+	})
+	n, err := p.stdin.Write(data)
+	if !stop() {
+		<-expired
+		_ = p.stdin.SetWriteDeadline(time.Time{})
+	}
+	if err == nil {
+		return nil
+	}
+	if n > 0 {
+		// Half a frame leaves the runner unable to find the next one: it cannot be used anymore.
+		p.log.Warn().Msg("a command was cut short: killing the runner")
+		p.kill()
+	}
+	if ctx.Err() != nil {
+		return fmt.Errorf("write a command to the runner: %w", ctx.Err())
+	}
+	if errors.Is(err, syscall.EPIPE) || errors.Is(err, os.ErrClosed) {
+		return fmt.Errorf("write a command to the runner: %w", ErrExited)
+	}
+	return fmt.Errorf("write a command to the runner: %w", err)
+}
+
+func (p *process) closeStdin() {
+	p.closeOnce.Do(func() {
+		p.writing.Lock()
+		defer p.writing.Unlock()
+		_ = p.stdin.Close()
+	})
+}
+
+// kill kills the process group of the runner: the runner and the agent it spawned.
+func (p *process) kill() {
+	if err := syscall.Kill(-p.pid, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
+		p.log.Warn().Err(err).Msg("kill the runner")
+	}
+}
+
+func (p *process) readEvents(stdout *os.File) {
+	defer close(p.events)
+	defer func() { _ = stdout.Close() }()
+	for {
+		payload, err := frame.Read(stdout)
+		if errors.Is(err, io.EOF) {
+			return
+		}
+		if err != nil {
+			p.protocolError(err)
+			return
+		}
+		event := &runnerv1.Event{}
+		if err := proto.Unmarshal(payload, event); err != nil {
+			p.protocolError(err)
+			return
+		}
+		p.events <- event
+	}
+}
+
+// protocolError kills a runner that wrote something the service cannot read: it speaks another
+// protocol, and nothing it says next can be trusted.
+func (p *process) protocolError(err error) {
+	p.log.Error().Err(fmt.Errorf("%w: %w", ErrProtocol, err)).Msg("read the events of the runner")
+	p.kill()
+}
+
+// logStderr logs each line the runner writes on stderr, cut to a bounded length.
+func (p *process) logStderr(stderr *os.File) {
+	defer func() { _ = stderr.Close() }()
+	reader := bufio.NewReaderSize(stderr, maxStderrLine)
+	skipping := false
+	for {
+		line, err := reader.ReadSlice('\n')
+		if text := bytes.TrimRight(line, "\r\n"); len(text) > 0 && !skipping {
+			p.log.Warn().Str("stderr", string(text)).Msg("runner")
+		}
+		// The rest of a line longer than the buffer is dropped.
+		skipping = errors.Is(err, bufio.ErrBufferFull)
+		if err != nil && !skipping {
+			return
+		}
+	}
+}
+
+func encode(cmd *runnerv1.Command) ([]byte, error) {
+	payload, err := proto.Marshal(cmd)
+	if err != nil {
+		return nil, fmt.Errorf("encode a command for the runner: %w", err)
+	}
+	return frame.Encode(payload) //nolint:wrapcheck // already says what failed
+}
+
+// pipes are the stdin, stdout and stderr of a runner. They are os.Pipe rather than the pipes of
+// exec.Cmd so that waiting for the runner never closes a pipe still being read, and so that a
+// write to stdin can be given up through a deadline.
+type pipes struct {
+	stdinRead, stdinWrite   *os.File
+	stdoutRead, stdoutWrite *os.File
+	stderrRead, stderrWrite *os.File
+}
+
+func openPipes() (*pipes, error) {
+	var p pipes
+	var err error
+	if p.stdinRead, p.stdinWrite, err = os.Pipe(); err != nil {
+		return nil, fmt.Errorf("open the stdin of the runner: %w", err)
+	}
+	if p.stdoutRead, p.stdoutWrite, err = os.Pipe(); err != nil {
+		p.closeChildEnds()
+		p.closeParentEnds()
+		return nil, fmt.Errorf("open the stdout of the runner: %w", err)
+	}
+	if p.stderrRead, p.stderrWrite, err = os.Pipe(); err != nil {
+		p.closeChildEnds()
+		p.closeParentEnds()
+		return nil, fmt.Errorf("open the stderr of the runner: %w", err)
+	}
+	return &p, nil
+}
+
+// closeChildEnds closes the ends the runner holds; the service keeps none open, so that it sees
+// the end of stdout and stderr when the runner exits.
+func (p *pipes) closeChildEnds() {
+	closeAll(p.stdinRead, p.stdoutWrite, p.stderrWrite)
+}
+
+func (p *pipes) closeParentEnds() {
+	closeAll(p.stdinWrite, p.stdoutRead, p.stderrRead)
+}
+
+func closeAll(files ...*os.File) {
+	for _, f := range files {
+		if f != nil {
+			_ = f.Close()
+		}
+	}
+}
