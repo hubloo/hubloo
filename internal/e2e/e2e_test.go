@@ -251,16 +251,19 @@ func TestServiceRunsASessionEndToEnd(t *testing.T) {
 	h.call(http.MethodGet, "/v1/sessions/"+sessionID, nil, &got)
 	assert.Equal(t, title, got.GetSession().GetTitle())
 	assert.Equal(t, hubloov1.SessionState_SESSION_STATE_WAITING, got.GetSession().GetState())
+	// The modules journal again in the background once the service restarts: subscribed once, a
+	// stream gets each of their events once, whether replayed or live.
 	resumed, hello := h.dial()
 	assert.GreaterOrEqual(t, hello.GetCursor(), cursor)
-	assert.Empty(t, describeAll(resumed.subscribe(cursor)), "nothing happened to the session since the cursor")
-	replayed := conversation(events(resumed.subscribe(0)))
+	caughtUp := resumed.subscribe(cursor)
+	assert.Empty(t, describeAll(caughtUp), "nothing happened to the session since the cursor")
+	replay, _ := h.dial()
+	replayed := conversation(events(replay.subscribe(0)))
 	sent := conversation(journaled)
 	require.Len(t, replayed, len(sent))
 	for i := range replayed {
 		assert.True(t, proto.Equal(sent[i], replayed[i]), "event %d replays as it was sent", i+1)
 	}
-	caughtUp := resumed.subscribe(cursor)
 
 	// The next message starts the agent again where it stopped.
 	h.call(http.MethodPost, "/v1/sessions/"+sessionID+"/messages",
