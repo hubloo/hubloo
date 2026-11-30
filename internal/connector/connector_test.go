@@ -68,11 +68,11 @@ func (w *testWriter) Write(p []byte) (int, error) { w.data = append(w.data, p...
 func (w *testWriter) String() string              { return string(w.data) }
 
 func TestCredentialFromReadsTheKeyOfTheMethod(t *testing.T) {
-	flow := connector.DeviceFlow{Key: "HUBLOO_GITHUB_TOKEN"}
+	flow := connector.DeviceFlow{Key: "github"}
 
 	assert.Equal(t, connector.AuthDeviceFlow, flow.Kind())
-	assert.Equal(t, "tok", connector.CredentialFrom(map[string]string{"HUBLOO_GITHUB_TOKEN": "tok"}, flow).Secret())
-	assert.True(t, connector.CredentialFrom(map[string]string{"OTHER": "tok"}, flow).IsZero())
+	assert.Equal(t, "tok", connector.CredentialFrom(map[string]string{"github": "tok"}, flow).Secret())
+	assert.True(t, connector.CredentialFrom(map[string]string{"other": "tok"}, flow).IsZero())
 }
 
 func TestSortChecksPutsFailuresFirstThenRunningThenSuccesses(t *testing.T) {

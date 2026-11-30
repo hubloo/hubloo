@@ -33,8 +33,9 @@ var Module = fx.Module("github", fx.Provide(
 const (
 	// ID identifies the connector.
 	ID connector.ID = "github"
-	// CredentialKey is the key of the settings snapshot holding the token of the user.
-	CredentialKey = "HUBLOO_GITHUB_TOKEN" //nolint:gosec // the name of a key, not a credential
+	// CredentialKey is the key of the credentials of the settings snapshot holding the token of the
+	// user.
+	CredentialKey = "github" //nolint:gosec // the name of a key, not a credential
 	// Provider titles the checks in the inspector. The checks mix the jobs of Actions, the check runs
 	// of other GitHub Apps and commit statuses, so the title names GitHub rather than Actions.
 	Provider = "GitHub"

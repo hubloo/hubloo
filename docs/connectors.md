@@ -9,8 +9,9 @@ of its git remote. GitHub (`internal/connector/github`) is the only connector to
 
 - The service never logs in. The app drives the login the `AuthMethod` describes (for GitHub, the
   device flow of the Hubloo GitHub App, client id `HUBLOO_GITHUB_CLIENT_ID`, tokens that do not
-  expire), keeps the token with the settings of the user, and sends it in the settings snapshot of
-  each session (`HUBLOO_GITHUB_TOKEN` for GitHub).
+  expire), keeps the token in the iCloud Keychain, and sends it in the credentials of the settings
+  snapshot of each session (`github` for GitHub). The credentials stay in the service: they never
+  reach the runner or the agent.
 - A `Credential` is opaque: it prints as a placeholder and only the connector reads its secret. The
   caches and rate limits of a token are keyed by a hash of it.
 

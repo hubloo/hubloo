@@ -10,12 +10,13 @@ const (
 )
 
 // AuthMethod describes how the app obtains a credential for a connector. The app drives the login,
-// keeps the credential with the settings of the user and sends it in the settings snapshot of each
-// session, under CredentialKey; the service never logs in itself.
+// keeps the credential with the secrets of the user and sends it in the credentials of the settings
+// snapshot of each session, under CredentialKey; the service never logs in itself, and never passes
+// a credential to the runner or the agent.
 type AuthMethod interface {
 	// Kind is the way to authenticate; the concrete type of the method matches it.
 	Kind() AuthKind
-	// CredentialKey is the key of the settings snapshot holding the credential.
+	// CredentialKey is the key of the credentials of the settings snapshot holding the credential.
 	CredentialKey() string
 }
 
@@ -34,7 +35,7 @@ type DeviceFlow struct {
 	// Permissions are those the application is granted, in the words of the service, for the app to
 	// show what the user authorizes.
 	Permissions []string
-	// Key is the key of the settings snapshot holding the token.
+	// Key is the key of the credentials of the settings snapshot holding the token.
 	Key string
 }
 
@@ -55,10 +56,10 @@ func NewCredential(secret string) Credential {
 	return Credential{secret: secret}
 }
 
-// CredentialFrom returns the credential of auth found in env, the environment of a settings
+// CredentialFrom returns the credential of auth found in credentials, those of a settings
 // snapshot; a zero Credential when there is none.
-func CredentialFrom(env map[string]string, auth AuthMethod) Credential {
-	return Credential{secret: env[auth.CredentialKey()]}
+func CredentialFrom(credentials map[string]string, auth AuthMethod) Credential {
+	return Credential{secret: credentials[auth.CredentialKey()]}
 }
 
 // Secret reveals the secret, for the connector sending it to its service.
