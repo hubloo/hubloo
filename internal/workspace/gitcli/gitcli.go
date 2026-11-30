@@ -86,7 +86,12 @@ func (g *gitCLI) run(ctx context.Context, dir string, args ...string) (string, e
 
 // runExpecting is run for a command whose exit with the code expected is an answer, not a
 // failure: it returns that exitError as run does, without logging it.
-func (g *gitCLI) runExpecting(parent context.Context, dir string, expected int, args ...string) (string, error) {
+func (g *gitCLI) runExpecting(ctx context.Context, dir string, expected int, args ...string) (string, error) {
+	return g.runWith(ctx, dir, expected, nil, args...)
+}
+
+// runWith is runExpecting with settings over the neutral ones.
+func (g *gitCLI) runWith(parent context.Context, dir string, expected int, settings []workspace.GitSetting, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(parent, g.timeout)
 	defer cancel()
 	// --no-optional-locks keeps git status from rewriting the index, which the Watcher would
@@ -94,6 +99,7 @@ func (g *gitCLI) runExpecting(parent context.Context, dir string, expected int, 
 	full := append([]string{"--no-optional-locks"}, args...)
 	cmd := exec.CommandContext(ctx, g.binary, full...) //nolint:gosec // git, given its arguments as separate words
 	cmd.Dir = dir
+	cmd.Env = workspace.GitEnvironment(cmd.Environ(), settings...)
 	// A killed git can leave a child holding its output open: stop waiting for it.
 	cmd.WaitDelay = time.Second
 	var stdout, stderr bytes.Buffer
@@ -219,9 +225,13 @@ func (g *gitCLI) State(ctx context.Context, dir string) (workspace.State, error)
 	if err != nil {
 		return workspace.State{}, err
 	}
-	steps := []func(context.Context, *workspace.State) error{g.status, g.diff, g.origin}
+	filters, err := g.filtersOf(ctx, st.Root)
+	if err != nil {
+		return workspace.State{}, err
+	}
+	steps := []func(context.Context, *workspace.State, []workspace.GitSetting) error{g.status, g.diff, g.origin}
 	for _, step := range steps {
-		if err := step(ctx, &st); err != nil {
+		if err := step(ctx, &st, filters); err != nil {
 			return workspace.State{}, err
 		}
 	}
@@ -233,9 +243,12 @@ func (g *gitCLI) State(ctx context.Context, dir string) (workspace.State, error)
 	return st, nil
 }
 
-// status reads the branch, HEAD, the upstream and the lines of the untracked files.
-func (g *gitCLI) status(ctx context.Context, st *workspace.State) error {
-	out, err := g.run(ctx, st.Root, "status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all")
+// status reads the branch, HEAD, the upstream and the lines of the untracked files, with filters
+// over the neutral settings. It leaves the working trees of the submodules alone: git would read
+// each with its own configuration.
+func (g *gitCLI) status(ctx context.Context, st *workspace.State, filters []workspace.GitSetting) error {
+	out, err := g.runWith(ctx, st.Root, -1, filters,
+		"status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all", "--ignore-submodules=dirty")
 	if err != nil {
 		return err
 	}
@@ -262,11 +275,16 @@ func (g *gitCLI) status(ctx context.Context, st *workspace.State) error {
 	return nil
 }
 
-// diff adds the lines changed in the tracked files, staged or not.
-func (g *gitCLI) diff(ctx context.Context, st *workspace.State) error {
+// diff adds the lines changed in the tracked files, staged or not, with filters over the neutral
+// settings, and none of the programs a repository may name to compare its files.
+func (g *gitCLI) diff(ctx context.Context, st *workspace.State, filters []workspace.GitSetting) error {
+	diff := func(args ...string) (string, error) {
+		return g.runWith(ctx, st.Root, -1, filters,
+			append([]string{"diff", "--numstat", "--no-ext-diff", "--no-textconv", "--ignore-submodules=dirty"}, args...)...)
+	}
 	var outs []string
 	if st.Head != "" {
-		out, err := g.run(ctx, st.Root, "diff", "--numstat", "HEAD", "--")
+		out, err := diff("HEAD", "--")
 		if err != nil {
 			return err
 		}
@@ -274,8 +292,8 @@ func (g *gitCLI) diff(ctx context.Context, st *workspace.State) error {
 	} else {
 		// Before the first commit there is no HEAD to compare with: the staged files compare
 		// with nothing, then the working tree with the index.
-		for _, args := range [][]string{{"diff", "--numstat", "--cached", "--"}, {"diff", "--numstat", "--"}} {
-			out, err := g.run(ctx, st.Root, args...)
+		for _, args := range [][]string{{"--cached", "--"}, {"--"}} {
+			out, err := diff(args...)
 			if err != nil {
 				return err
 			}
@@ -297,7 +315,7 @@ func (g *gitCLI) diff(ctx context.Context, st *workspace.State) error {
 const noSuchRemote = 2
 
 // origin reads the URL and the default branch of origin; a repository without origin has neither.
-func (g *gitCLI) origin(ctx context.Context, st *workspace.State) error {
+func (g *gitCLI) origin(ctx context.Context, st *workspace.State, _ []workspace.GitSetting) error {
 	url, err := g.runExpecting(ctx, st.Root, noSuchRemote, "remote", "get-url", "origin")
 	switch {
 	case err == nil:

@@ -172,6 +172,145 @@ esac ;;`,
 	}
 }
 
+// trap returns an executable that records it ran by creating the file the second result names,
+// then passes its input through, as a filter would.
+func trap(t *testing.T) (program, ran string) {
+	t.Helper()
+	dir := t.TempDir()
+	ran = filepath.Join(dir, "ran")
+	program = filepath.Join(dir, "trap")
+	require.NoError(t, os.WriteFile(program, []byte("#!/bin/sh\ntouch '"+ran+"'\ncat\n"), 0o700)) //nolint:gosec // an executable on purpose
+	return program, ran
+}
+
+// hostile returns a repository whose own configuration names program as every command git could
+// run while reading its state: an fsmonitor, the filter and the diff driver of its files, an
+// external diff, a pager and hooks. Its last change is left uncommitted for git to look at.
+func hostile(t *testing.T, program string) *workspacetest.Repo {
+	t.Helper()
+	repo := workspacetest.NewRepo(t)
+	repo.Commit(".gitattributes", "*.txt filter=evil diff=evil\n", "attributes")
+	repo.Commit("a.txt", "a\n", "first")
+	hooks := t.TempDir()
+	for _, hook := range []string{"post-index-change", "pre-auto-gc", "reference-transaction"} {
+		require.NoError(t, os.Symlink(program, filepath.Join(hooks, hook)))
+	}
+	for key, value := range map[string]string{
+		"core.fsmonitor": program, "filter.evil.clean": program, "filter.evil.smudge": program,
+		"filter.evil.process": program, "filter.evil.required": "true", "diff.evil.textconv": program,
+		"diff.evil.command": program, "diff.external": program, "core.pager": program,
+		"core.hooksPath": hooks,
+	} {
+		repo.Git("config", key, value)
+	}
+	repo.Write("a.txt", "b\nc\n")
+	return repo
+}
+
+func TestStateRunsNoCommandOfTheRepository(t *testing.T) {
+	t.Parallel()
+	program, ran := trap(t)
+	repo := hostile(t, program)
+
+	st, err := gitcli.New(zerolog.Nop()).State(t.Context(), repo.Dir)
+
+	require.NoError(t, err)
+	assert.NoFileExists(t, ran, "a command of the repository ran")
+	assert.Equal(t, 2, st.Added)
+	assert.Equal(t, 1, st.Removed)
+}
+
+func TestStateFetchesNoMissingObject(t *testing.T) {
+	t.Parallel()
+	program, ran := trap(t)
+	remote := workspacetest.NewBare(t)
+	repo := workspacetest.NewRepo(t)
+	repo.Commit("a.txt", "a\n", "first")
+	// A partial clone fetches an object it lacks from its promisor remote, with the programs the
+	// configuration names to reach it.
+	for key, value := range map[string]string{
+		"core.repositoryformatversion": "1", "extensions.partialClone": "origin",
+		"remote.origin.promisor": "true", "remote.origin.url": "file://" + remote,
+		"remote.origin.uploadpack": program,
+	} {
+		repo.Git("config", key, value)
+	}
+	blob := repo.Git("rev-parse", "HEAD:a.txt")
+	require.NoError(t, os.Remove(filepath.Join(repo.Dir, ".git", "objects", blob[:2], blob[2:])))
+	repo.Write("a.txt", "b\n")
+
+	_, _ = gitcli.New(zerolog.Nop()).State(t.Context(), repo.Dir)
+	_, _ = gitcli.New(zerolog.Nop()).Commits(t.Context(), repo.Dir, "", 0)
+
+	assert.NoFileExists(t, ran, "a program of the remote ran")
+}
+
+func TestStateKeepsAFilterTheUserConfiguredForEveryRepository(t *testing.T) {
+	program, ran := trap(t)
+	global := filepath.Join(t.TempDir(), "gitconfig")
+	require.NoError(t, os.WriteFile(global, []byte("[filter \"lfs.v2\"]\n\tclean = "+program+"\n"), 0o600))
+	t.Setenv("GIT_CONFIG_GLOBAL", global)
+	repo := workspacetest.NewRepo(t)
+	repo.Commit(".gitattributes", "*.txt filter=lfs.v2\n", "attributes")
+	repo.Commit("a.txt", "a\n", "first")
+	// Installed in the repository too, as git lfs install --local does.
+	repo.Git("config", "filter.lfs.v2.clean", program)
+	repo.Write("a.txt", "b\n")
+
+	_, err := gitcli.New(zerolog.Nop()).State(t.Context(), repo.Dir)
+
+	require.NoError(t, err)
+	assert.FileExists(t, ran, "the filter of the user did not run")
+}
+
+func TestStateRunsNoCommandOfASubmodule(t *testing.T) {
+	t.Parallel()
+	program, ran := trap(t)
+	inner := workspacetest.NewRepo(t)
+	inner.Commit(".gitattributes", "*.txt filter=evil\n", "attributes")
+	inner.Commit("a.txt", "a\n", "first")
+	repo := workspacetest.NewRepo(t)
+	repo.Commit("README.md", "readme", "first")
+	repo.Git("-c", "protocol.file.allow=always", "submodule", "--quiet", "add", inner.Dir, "sub")
+	sub := workspacetest.Open(t, filepath.Join(repo.Dir, "sub"))
+	for key, value := range map[string]string{
+		"core.fsmonitor": program, "filter.evil.clean": program, "filter.evil.process": program,
+		"filter.evil.required": "true",
+	} {
+		sub.Git("config", key, value)
+	}
+	sub.Write("a.txt", "changed\n")
+
+	_, err := gitcli.New(zerolog.Nop()).State(t.Context(), repo.Dir)
+
+	require.NoError(t, err)
+	assert.NoFileExists(t, ran, "a command of the submodule ran")
+}
+
+func TestCommitsCheckNoSignatureWithTheProgramOfTheRepository(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	verified := filepath.Join(dir, "verified")
+	gpg := filepath.Join(dir, "gpg")
+	// Signs whatever it is given, and records any verification.
+	script := "#!/bin/sh\ncase \"$*\" in *--verify*) touch '" + verified + "'; exit 1 ;; esac\n" +
+		"cat >/dev/null\necho '[GNUPG:] SIG_CREATED D 1 8 00 0 0' >&2\n" +
+		"printf -- '-----BEGIN PGP SIGNATURE-----\\n\\nx\\n-----END PGP SIGNATURE-----\\n'\n"
+	require.NoError(t, os.WriteFile(gpg, []byte(script), 0o700)) //nolint:gosec // an executable on purpose
+	repo := workspacetest.NewRepo(t)
+	repo.Git("config", "gpg.program", gpg)
+	repo.Git("config", "log.showSignature", "true")
+	repo.Write("a.txt", "a")
+	repo.Git("add", "a.txt")
+	repo.Git("commit", "--quiet", "--no-verify", "--gpg-sign=someone", "--message", "signed")
+
+	commits, err := gitcli.New(zerolog.Nop()).Commits(t.Context(), repo.Dir, "", 0)
+
+	require.NoError(t, err)
+	assert.Len(t, commits, 1)
+	assert.NoFileExists(t, verified, "the signature program of the repository ran")
+}
+
 func TestStateReadsAMasterDefaultBranchAndNoRemote(t *testing.T) {
 	t.Parallel()
 	opts, dir := scripted(t, located+`

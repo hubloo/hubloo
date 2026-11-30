@@ -69,11 +69,11 @@ func SuggestFiles(ctx context.Context, dir, query string, limit int) ([]*hubloov
 // gitFiles lists the files of dir that git tracks or would track, relative to dir; an error when
 // dir is in no repository or git is missing.
 func gitFiles(ctx context.Context, dir string) ([]string, error) {
-	// An fsmonitor hook or daemon of the repository would run code of its own, and could hold the
-	// output open past the end of git.
-	cmd := exec.CommandContext(ctx, "git", "-c", "core.fsmonitor=false",
-		"ls-files", "--cached", "--others", "--exclude-standard", "-z")
+	cmd := exec.CommandContext(ctx, "git", "ls-files", "--cached", "--others", "--exclude-standard", "-z")
 	cmd.Dir = dir
+	// The settings of the repository could make git run a program of its own, or hold the output
+	// open past the end of git.
+	cmd.Env = GitEnvironment(cmd.Environ())
 	cmd.WaitDelay = gitWaitDelay
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
