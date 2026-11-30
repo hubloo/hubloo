@@ -177,15 +177,12 @@ public nonisolated struct Hubloo_V1_Session: @unchecked Sendable {
   /// Clears the value of `updateTime`. Subsequent reads from it will return its default value.
   public mutating func clearUpdateTime() {_uniqueStorage()._updateTime = nil}
 
-  /// The question the agent waits an answer for, when it waits for one.
-  public var pendingPermission: Hubloo_V1_PermissionRequest {
-    get {_storage._pendingPermission ?? Hubloo_V1_PermissionRequest()}
-    set {_uniqueStorage()._pendingPermission = newValue}
+  /// The questions the agent waits an answer for, oldest first: parallel tool calls can each ask
+  /// one.
+  public var pendingPermissions: [Hubloo_V1_PermissionRequest] {
+    get {_storage._pendingPermissions}
+    set {_uniqueStorage()._pendingPermissions = newValue}
   }
-  /// Returns true if `pendingPermission` has been explicitly set.
-  public var hasPendingPermission: Bool {_storage._pendingPermission != nil}
-  /// Clears the value of `pendingPermission`. Subsequent reads from it will return its default value.
-  public mutating func clearPendingPermission() {_uniqueStorage()._pendingPermission = nil}
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -211,18 +208,22 @@ public nonisolated struct Hubloo_V1_SessionSettings: Sendable {
   public var permissionMode: String = String()
 
   /// The variables added to the environment of the agent: ANTHROPIC_BASE_URL, the API key, and any
-  /// override of the configuration of Claude Code.
+  /// override of the configuration of Claude Code. The values are write-only: they hold secrets, so
+  /// a session the service answers or emits carries the names of the variables with empty values
+  /// (session.Redact, called by the service before a session leaves it).
   public var env: Dictionary<String,String> = [:]
 
   /// Whether the session archives itself once its pull request is merged.
   public var archiveOnMerge: Bool = false
 
   /// The tokens of the connectors of the service, by connector, such as github. They stay in the
-  /// service: never passed to the runner or the agent.
+  /// service: never passed to the runner or the agent. Write-only, as env: a session the service
+  /// answers or emits carries the connectors with empty tokens.
   public var credentials: Dictionary<String,String> = [:]
 
   /// The settings.json of Claude Code the user wrote in the app, laid over the one of the machine;
-  /// empty for none.
+  /// empty for none. Write-only, since it may hold keys: a session the service answers or emits
+  /// carries it empty.
   public var claudeSettingsJson: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -614,7 +615,7 @@ nonisolated extension Hubloo_V1_SessionState: SwiftProtobuf._ProtoNameProviding 
 
 nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Session"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}machine_id\0\u{1}kind\0\u{1}title\0\u{1}state\0\u{1}cwd\0\u{1}settings\0\u{1}unread\0\u{1}archived\0\u{3}parent_session_id\0\u{3}create_time\0\u{3}update_time\0\u{3}pending_permission\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}machine_id\0\u{1}kind\0\u{1}title\0\u{1}state\0\u{1}cwd\0\u{1}settings\0\u{1}unread\0\u{1}archived\0\u{3}parent_session_id\0\u{3}create_time\0\u{3}update_time\0\u{4}\u{2}pending_permissions\0\u{b}pending_permission\0\u{c}\u{d}\u{1}")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -629,7 +630,7 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
     var _parentSessionID: String = String()
     var _createTime: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
     var _updateTime: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
-    var _pendingPermission: Hubloo_V1_PermissionRequest? = nil
+    var _pendingPermissions: [Hubloo_V1_PermissionRequest] = []
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -652,7 +653,7 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
       _parentSessionID = source._parentSessionID
       _createTime = source._createTime
       _updateTime = source._updateTime
-      _pendingPermission = source._pendingPermission
+      _pendingPermissions = source._pendingPermissions
     }
   }
 
@@ -683,7 +684,7 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
         case 10: try { try decoder.decodeSingularStringField(value: &_storage._parentSessionID) }()
         case 11: try { try decoder.decodeSingularMessageField(value: &_storage._createTime) }()
         case 12: try { try decoder.decodeSingularMessageField(value: &_storage._updateTime) }()
-        case 13: try { try decoder.decodeSingularMessageField(value: &_storage._pendingPermission) }()
+        case 14: try { try decoder.decodeRepeatedMessageField(value: &_storage._pendingPermissions) }()
         default: break
         }
       }
@@ -732,9 +733,9 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
       try { if let v = _storage._updateTime {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 12)
       } }()
-      try { if let v = _storage._pendingPermission {
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 13)
-      } }()
+      if !_storage._pendingPermissions.isEmpty {
+        try visitor.visitRepeatedMessageField(value: _storage._pendingPermissions, fieldNumber: 14)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -756,7 +757,7 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
         if _storage._parentSessionID != rhs_storage._parentSessionID {return false}
         if _storage._createTime != rhs_storage._createTime {return false}
         if _storage._updateTime != rhs_storage._updateTime {return false}
-        if _storage._pendingPermission != rhs_storage._pendingPermission {return false}
+        if _storage._pendingPermissions != rhs_storage._pendingPermissions {return false}
         return true
       }
       if !storagesAreEqual {return false}
