@@ -796,6 +796,15 @@ func (s *service) resume(ctx context.Context, userID, sessionID string, kind hub
 		log.Error().Err(err).Msg("say that the agent starts again")
 	}
 	lr, err := s.start(ctx, userID, sessionID, nil)
+	s.giveQueued(ctx, userID, sessionID, lr, err, queued)
+}
+
+// giveQueued gives lr the messages that waited in the queue of an agent that is gone; err is the
+// error of starting lr. A message the agent cannot take is kept in the conversation for the user.
+func (s *service) giveQueued(
+	ctx context.Context, userID, sessionID string, lr *liveRun, err error, queued []*hubloov1.UserMessage,
+) {
+	log := s.log.With().Str("session_id", sessionID).Logger()
 	if err != nil {
 		log.Error().Err(err).Msg("start the agent again")
 		for _, m := range queued {
@@ -812,7 +821,8 @@ func (s *service) resume(ctx context.Context, userID, sessionID string, kind hub
 }
 
 // Resume starts again the agents of the sessions that were working when the service stopped, and
-// drops the questions of the others, whose agent no longer waits for them.
+// drops the questions of the others, whose agent no longer waits for them: such an agent is started
+// again only for the messages queued behind its question.
 func (s *service) Resume(ctx context.Context) error {
 	users, err := s.users.List(ctx)
 	if err != nil {
@@ -917,16 +927,24 @@ func (s *service) recover(ctx context.Context, userID string, sess *hubloov1.Ses
 	if len(sess.GetPendingPermissions()) == 0 && !active(sess.GetState()) {
 		return
 	}
+	var queued []*hubloov1.UserMessage
 	err := s.journal.run(ctx, userID, func(w *work) error {
+		queued = nil
 		current, err := w.get(sess.GetId())
 		if err != nil {
 			return err
 		}
 		// The agent of the session waited for an answer the service can no longer give it: the
-		// user learns that the question and its turn are gone.
+		// user learns that the question and its turn are gone. The messages the user queued
+		// meanwhile still go to the agent, started again for them.
 		if len(current.GetPendingPermissions()) > 0 {
 			if err := w.notice(sess.GetId(), &hubloov1.Notice{Kind: hubloov1.NoticeKind_NOTICE_KIND_QUESTION_LOST}); err != nil {
 				return err
+			}
+			if !current.GetArchived() {
+				if queued, err = w.withdrawQueued(sess.GetId()); err != nil {
+					return err
+				}
 			}
 		}
 		if !settle(current) {
@@ -936,6 +954,13 @@ func (s *service) recover(ctx context.Context, userID string, sess *hubloov1.Ses
 	})
 	if err != nil {
 		s.log.Error().Err(err).Str("session_id", sess.GetId()).Msg("drop the question of a stopped agent")
+		return
+	}
+	if len(queued) > 0 {
+		unlock := s.starting.lock(sess.GetId())
+		defer unlock()
+		lr, err := s.ensureRunLocked(ctx, userID, sess.GetId(), nil)
+		s.giveQueued(ctx, userID, sess.GetId(), lr, err, queued)
 	}
 }
 
