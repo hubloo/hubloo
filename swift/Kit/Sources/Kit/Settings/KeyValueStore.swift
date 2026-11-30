@@ -226,7 +226,7 @@ public final class SyncedKeyValueStore: KeyValueStore {
         lock.withLock { _ in
             guard !isJoined else { return }
             if let waitingAtLaunch, local.data(forKey: Self.waitingKey) == waitingAtLaunch,
-                let since = Self.date(from: waitingAtLaunch), now().timeIntervalSince(since) >= Self.minimumWait
+                hasWaitedLongEnough(since: waitingAtLaunch)
             {
                 pushLocalValues()
                 join()
@@ -288,6 +288,13 @@ public final class SyncedKeyValueStore: KeyValueStore {
     private func startWaiting() {
         guard local.data(forKey: Self.waitingKey) == nil else { return }
         local.set(Data(String(now().timeIntervalSince1970).utf8), forKey: Self.waitingKey)
+    }
+
+    /// hasWaitedLongEnough tells whether the wait marker records a start minimumWait ago or more. A
+    /// marker it cannot read counts as expired, so it never holds the device back for good.
+    private func hasWaitedLongEnough(since marker: Data) -> Bool {
+        guard let since = Self.date(from: marker) else { return true }
+        return now().timeIntervalSince(since) >= Self.minimumWait
     }
 
     private static func date(from marker: Data) -> Date? {

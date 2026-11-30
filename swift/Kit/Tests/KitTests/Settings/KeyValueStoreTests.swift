@@ -183,6 +183,19 @@ private func synced(
         #expect(local.data(forKey: SyncedKeyValueStore.waitingKey) == nil)
     }
 
+    @Test func syncedTreatsAnUnreadableWaitAsExpired() {
+        let cloud = InMemoryKeyValueStore()
+        let local = InMemoryKeyValueStore()
+        local.set(Data("offline".utf8), forKey: "k")
+        local.set(Data("not a date".utf8), forKey: SyncedKeyValueStore.waitingKey)
+
+        let store = synced(cloud: cloud, local: local)
+        store.synchronize()
+        #expect(!store.isWaitingForFirstSync)
+        #expect(cloud.data(forKey: "k") == Data("offline".utf8))
+        #expect(local.data(forKey: SyncedKeyValueStore.waitingKey) == nil)
+    }
+
     @Test func syncedDropsThePreviousAccountWhileWaiting() {
         let cloud = InMemoryKeyValueStore()
         let local = InMemoryKeyValueStore()
