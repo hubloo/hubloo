@@ -59,6 +59,11 @@ struct ChatContent: View {
                 .padding(.bottom, Spacing.m)
                 .frame(maxWidth: .infinity, alignment: .leading)
             TranscriptList(model: model)
+                // The composer reads Escape while it has the focus; anywhere else in the
+                // conversation, as in a selected text, Escape still stops the agent. A sheet, a
+                // popover or the title being edited keep their own.
+                .onKeyPress(.escape) { model.escapeInConversation() ? .handled : .ignored }
+                .focusedValue(\.chatKeyCommands, stopCommand)
                 .safeAreaInset(edge: .bottom) {
                     if model.openedAgent == nil {
                         if model.isReadOnly {
@@ -112,6 +117,13 @@ struct ChatContent: View {
         return DockContent(
             question: "Revenir à « \(rewind.selected.text.prefix(80)) »",
             actions: scopes + [DockAction(id: "cancel", title: "Annuler", key: .escape) { model.cancelRewind() }])
+    }
+
+    /// The command the menu bar runs while the focus is in the conversation, out of the composer.
+    private var stopCommand: ChatKeyCommands? {
+        guard model.stopsOnEscape else { return nil }
+        let model = model
+        return ChatKeyCommands(stop: { model.escapeInConversation() })
     }
 
     /// isFailing shows the alert of a refused action while the model holds one.

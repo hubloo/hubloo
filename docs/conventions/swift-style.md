@@ -30,7 +30,9 @@
   shortcut of the window holds ⌘ and the menu binds it. A key of the chat (Escape, Return, ⇧Tab)
   is listed only (`isListedOnly`): the menu shows its command without a key equivalent, enabled
   while the chat in front can run it (`ChatKeyCommands`), and the view with the focus reads the
-  key, so another window (a confirmation, a popover, a file panel) keeps its own.
+  key, so another window (a confirmation, a popover, a file panel) keeps its own. Escape stops the
+  agent wherever the focus is in the conversation: the composer reads it while it has the focus,
+  the conversation (a selected text, say) otherwise.
 - A control or a state drawn as an icon alone carries a French accessibility label; a decorative
   symbol beside a text is hidden from VoiceOver. A block that packs several signs (a block of the
   sidebar, a tool row, a diff, the context) is one element whose sentence `AccessibilityText`
