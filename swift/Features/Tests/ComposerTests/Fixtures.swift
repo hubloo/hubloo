@@ -1,0 +1,87 @@
+import Composer
+import FeatureCore
+import Kit
+
+/// RecordingCommands records the commands a screen sends, in order, and fails them when told.
+@MainActor
+final class RecordingCommands: SessionCommands {
+    enum Command: Equatable {
+        case send(String, now: Bool)
+        case interrupt
+        case answer(requestID: String, allow: Bool, always: Bool, message: String)
+        case update(title: String?, model: String?, effort: String?, mode: String?)
+    }
+
+    struct Failure: Error {}
+
+    private(set) var commands: [Command] = []
+    var failsSending = false
+    /// The texts the service refuses.
+    var refused: Set<String> = []
+
+    func sendMessage(_ sessionID: String, text: String, now: Bool) async throws {
+        if failsSending || refused.contains(text) { throw Failure() }
+        commands.append(.send(text, now: now))
+    }
+
+    func interrupt(_ sessionID: String) async throws {
+        commands.append(.interrupt)
+    }
+
+    func answerPermission(
+        _ sessionID: String, requestID: String, allow: Bool, always: Bool, message: String
+    ) async throws {
+        commands.append(.answer(requestID: requestID, allow: allow, always: always, message: message))
+    }
+
+    func updateSession(
+        _ sessionID: String, title: String?, model: String?, effort: String?, permissionMode: String?
+    ) async throws {
+        commands.append(.update(title: title, model: model, effort: effort, mode: permissionMode))
+    }
+}
+
+/// Sessions builds the sessions and stores of the tests.
+@MainActor
+enum Sessions {
+    static let id = "ses_1"
+
+    static func session(
+        state: Hubloo_V1_SessionState = .waiting, mode: String = "auto",
+        permission: (tool: String, input: String)? = nil
+    ) -> Hubloo_V1_Session {
+        var session = PreviewFixtures.session(id, "Auth en middleware", cwd: "/repo", state: state)
+        session.settings.permissionMode = mode
+        session.settings.model = "claude-opus-5-5"
+        if let permission {
+            var request = Hubloo_V1_PermissionRequest()
+            request.requestID = "req_1"
+            request.toolName = permission.tool
+            request.inputJson = permission.input
+            session.pendingPermissions = [request]
+        }
+        return session
+    }
+
+    static func store(_ session: Hubloo_V1_Session, items: [Hubloo_V1_Item] = []) -> Store {
+        Store(
+            snapshot: StoreSnapshot(machines: [
+                PreviewFixtures.machineID: .init(sessions: [session], items: [id: items])
+            ]))
+    }
+
+    static func toolCall(_ name: String, input: String = "{}", filePath: String = "", position: Int64 = 1)
+        -> Hubloo_V1_Item
+    {
+        var item = Hubloo_V1_Item()
+        item.id = "itm_\(position)"
+        item.sessionID = id
+        item.position = position
+        var call = Hubloo_V1_ToolCall()
+        call.name = name
+        call.inputJson = input
+        call.filePath = filePath
+        item.content = .toolCall(call)
+        return item
+    }
+}
