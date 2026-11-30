@@ -117,8 +117,11 @@ message Session {
   google.protobuf.Timestamp create_time = 11;
   // When it last changed.
   google.protobuf.Timestamp update_time = 12;
-  // The question the agent waits an answer for, when it waits for one.
-  PermissionRequest pending_permission = 13;
+  reserved 13;
+  reserved "pending_permission";
+  // The questions the agent waits an answer for, oldest first: parallel tool calls can each ask
+  // one.
+  repeated PermissionRequest pending_permissions = 14;
 }
 
 // SessionSettings are the settings a session runs with: the app sends them all when it creates
@@ -131,15 +134,19 @@ message SessionSettings {
   // The permission mode: default, acceptEdits, plan, auto or bypassPermissions.
   string permission_mode = 3;
   // The variables added to the environment of the agent: ANTHROPIC_BASE_URL, the API key, and any
-  // override of the configuration of Claude Code.
+  // override of the configuration of Claude Code. The values are write-only: they hold secrets, so
+  // a session the service answers or emits carries the names of the variables with empty values
+  // (session.Redact, called by the service before a session leaves it).
   map<string, string> env = 4;
   // Whether the session archives itself once its pull request is merged.
   bool archive_on_merge = 5;
   // The tokens of the connectors of the service, by connector, such as github. They stay in the
-  // service: never passed to the runner or the agent.
+  // service: never passed to the runner or the agent. Write-only, as env: a session the service
+  // answers or emits carries the connectors with empty tokens.
   map<string, string> credentials = 6;
   // The settings.json of Claude Code the user wrote in the app, laid over the one of the machine;
-  // empty for none.
+  // empty for none. Write-only, since it may hold keys: a session the service answers or emits
+  // carries it empty.
   string claude_settings_json = 7;
 }
 
