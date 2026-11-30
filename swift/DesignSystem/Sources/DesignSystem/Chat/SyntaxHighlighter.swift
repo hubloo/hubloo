@@ -1,3 +1,4 @@
+import OSLog
 import SwiftUI
 
 /// The kind of a piece of code, which the theme colors.
@@ -75,6 +76,9 @@ public enum LineState: Sendable, Hashable {
 /// state the line before left, so code that grows is colored again from its last line only. It
 /// never fails: an unknown language gets nothing colored. It is pure, and runs on any thread.
 public enum SyntaxHighlighter {
+    /// Measures the coloring in Instruments and the performance tests.
+    static let signposter = OSSignposter(subsystem: "com.hubloo.app", category: "rendering")
+
     /// The colored runs of the code.
     public static func spans(in code: String, language: String?) -> [SyntaxSpan] {
         CodeSnippet(code, language: language).spans
