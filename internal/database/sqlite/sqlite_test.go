@@ -166,7 +166,7 @@ func TestMigrateAppliesEachMigrationOnce(t *testing.T) {
 
 	assert.Equal(t, []string{
 		"0001_create_users", "0002_create_sessions", "0003_create_items", "0004_create_events",
-		"0005_create_search_index", "0006_list_pending_permissions",
+		"0005_create_search_index", "0006_list_pending_permissions", "0007_index_search_prefixes",
 	}, first)
 	assert.Empty(t, second)
 	var count int
@@ -196,7 +196,7 @@ func TestMigrateDropsThePendingPermissionOfASessionAndKeepsTheSession(t *testing
 	applied, err := sqlite.Migrate(t.Context(), db, migrations.SQLite)
 
 	require.NoError(t, err)
-	assert.Equal(t, []string{"0006_list_pending_permissions"}, applied)
+	assert.Equal(t, []string{"0006_list_pending_permissions", "0007_index_search_prefixes"}, applied)
 	var title string
 	var pending []byte
 	require.NoError(t, db.QueryRowContext(t.Context(),
@@ -229,6 +229,37 @@ func TestMigrateRefusesADatabaseANewerBuildMigrated(t *testing.T) {
 	assert.Empty(t, applied)
 	_, err = db.ExecContext(t.Context(), "SELECT * FROM c")
 	require.Error(t, err, "nothing was applied")
+}
+
+func TestTheSearchIndexesKeepTheirRowsWhenTheyIndexThePrefixes(t *testing.T) {
+	db := open(t, filepath.Join(t.TempDir(), "hubloo.db"), newKey(t))
+	before := fstest.MapFS{}
+	for _, name := range []string{"0001_create_users", "0002_create_sessions", "0003_create_items", "0005_create_search_index"} {
+		data, err := fs.ReadFile(migrations.SQLite, "sqlite/"+name+".sql")
+		require.NoError(t, err)
+		before["sqlite/"+name+".sql"] = &fstest.MapFile{Data: data}
+	}
+	_, err := sqlite.Migrate(t.Context(), db, before)
+	require.NoError(t, err)
+	_, err = db.ExecContext(t.Context(), `INSERT INTO users (id, name, created_at) VALUES ('usr_1', 'me', 0);
+		INSERT INTO sessions (id, user_id, machine_id, kind, title, state, cwd, settings, unread, archived,
+			created_at, updated_at) VALUES ('ses_1', 'usr_1', '', '', 'Prefixes kept', 0, '', x'', 0, 0, 0, 0);
+		INSERT INTO items (id, session_id, user_id, position, content, text, created_at, updated_at)
+			VALUES ('itm_1', 'ses_1', 'usr_1', 1, x'', 'the rebuilt index', 0, 0)`)
+	require.NoError(t, err)
+
+	applied, err := sqlite.Migrate(t.Context(), db, migrations.SQLite)
+
+	require.NoError(t, err)
+	assert.Contains(t, applied, "0007_index_search_prefixes")
+	for table, query := range map[string]string{"sessions_search": "pr*", "items_search": "re*"} {
+		var count int
+		require.NoError(t, db.QueryRowContext(t.Context(),
+			"SELECT count(*) FROM "+table+" WHERE "+table+" MATCH ?", query).Scan(&count))
+		assert.Equal(t, 1, count, table)
+		_, err := db.ExecContext(t.Context(), "INSERT INTO "+table+" ("+table+", rank) VALUES ('integrity-check', 1)")
+		require.NoError(t, err, table)
+	}
 }
 
 func TestMigrateStopsAtABrokenMigration(t *testing.T) {
