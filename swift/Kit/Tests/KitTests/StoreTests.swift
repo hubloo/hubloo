@@ -102,6 +102,25 @@ func itemEvent(_ seq: Int64, _ item: Hubloo_V1_Item) -> SyncUpdate {
         #expect(store.sessions().first?.id == "ses_old")
     }
 
+    @Test func forgetsADeletedSessionOfItsOwnMachineOnly() async throws {
+        let store = await storeWithSession()
+        store.apply(sessionEvent(2, session("ses_2")), from: "m2")
+        let deleted = Hubloo_V1_Session.with {
+            $0.id = "ses_1"
+            $0.deleted = true
+        }
+
+        store.apply(sessionEvent(3, deleted), from: "m2")
+        #expect(store.session("ses_1") != nil, "another machine does not delete it")
+        store.apply(sessionEvent(4, deleted), from: "m1")
+        store.apply(sessionEvent(5, deleted), from: "m1")
+
+        #expect(store.session("ses_1") == nil)
+        #expect(store.machine(of: "ses_1") == nil)
+        #expect(store.sessions().map(\.id) == ["ses_2"])
+        await store.disconnect(machine: "m1")
+    }
+
     @Test func holdsTheItemsOfALoadedSessionByPosition() async throws {
         let store = await storeWithSession()
         http.on("GET", "/v1/sessions/ses_1/items", answer: page([item("itm_2", at: 2), item("itm_4", at: 4)]))

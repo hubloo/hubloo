@@ -25,6 +25,9 @@ extension Store {
         cursors[machineID] = event.seq
         markCache(machineID) { $0.cursor = true }
         switch event.change {
+        case .session(let session) where session.deleted:
+            // The same id under another machine names another session.
+            if machineOfSession[session.id] == machineID { forget(session.id) }
         case .session(let session):
             apply(session, from: machineID, live: liveAfter[machineID].map { event.seq > $0 } ?? false)
             if event.itemsReset { itemsWereReset(in: session.id) }

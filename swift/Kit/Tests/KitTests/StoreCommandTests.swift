@@ -33,6 +33,40 @@ extension StoreTests {
         await store.disconnect(machine: "m2")
     }
 
+    @Test func duplicatesDeletesRewindsAndForksASession() async throws {
+        let store = await storeWithSession()
+        http.on(
+            "POST", "/v1/sessions/ses_1/duplicate",
+            answer: Hubloo_V1_DuplicateSessionResponse.with { $0.session = session("ses_dup") })
+        http.on(
+            "POST", "/v1/sessions/ses_1/fork",
+            answer: Hubloo_V1_ForkSessionResponse.with { $0.session = session("ses_fork") })
+        http.on("POST", "/v1/sessions/ses_1/rewind", answer: Hubloo_V1_RewindSessionResponse())
+        http.on("POST", "/v1/sessions/ses_1/delete", answer: Hubloo_V1_DeleteSessionResponse())
+
+        let duplicated = try await store.duplicate("ses_1")
+        let forked = try await store.fork("ses_1", fromMessage: "msg_a")
+        try await store.rewind("ses_1", toMessage: "msg_b", mode: .conversation)
+        try await store.delete("ses_1")
+
+        #expect(duplicated == "ses_dup")
+        #expect(forked == "ses_fork")
+        #expect(
+            http.requests.map(\.path) == [
+                "/v1/sessions/ses_1/duplicate", "/v1/sessions/ses_1/fork", "/v1/sessions/ses_1/rewind",
+                "/v1/sessions/ses_1/delete",
+            ])
+        let bodies = http.requests.map(\.body)
+        #expect(try Hubloo_V1_DuplicateSessionRequest(serializedBytes: bodies[0]).commandID == "msg_1")
+        #expect(try Hubloo_V1_ForkSessionRequest(serializedBytes: bodies[1]).clientMessageID == "msg_a")
+        let rewind = try Hubloo_V1_RewindSessionRequest(serializedBytes: bodies[2])
+        #expect(rewind.clientMessageID == "msg_b")
+        #expect(rewind.mode == .conversation)
+        #expect(try Hubloo_V1_DeleteSessionRequest(serializedBytes: bodies[3]).commandID == "msg_1")
+        #expect(store.session("ses_1") != nil, "the session leaves once its event arrives")
+        await store.disconnect(machine: "m1")
+    }
+
     @Test func tellsTheMachineOfASessionWhetherTheAppShowsIt() async throws {
         let other = FakeHTTPTransport()
         let store = await storeWithSession()
