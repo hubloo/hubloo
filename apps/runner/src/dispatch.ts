@@ -29,6 +29,10 @@ export async function dispatch(
         session.decide(command.value);
         break;
       }
+      case 'toolResult': {
+        session.answer(command.value);
+        break;
+      }
       case 'setPermissionMode': {
         await session.setPermissionMode(command.value.mode);
         break;
