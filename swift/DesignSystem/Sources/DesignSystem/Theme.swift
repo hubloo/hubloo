@@ -57,6 +57,16 @@ public struct Theme: Sendable {
     public var shadow: Color
     /// The shadow of a card: very light in the light appearance, none in the dark.
     public var cardShadow: Color
+    /// The keywords of code.
+    public var syntaxKeyword: Color
+    /// The strings of code.
+    public var syntaxString: Color
+    /// The numbers of code.
+    public var syntaxNumber: Color
+    /// The comments of code.
+    public var syntaxComment: Color
+    /// The type names of code.
+    public var syntaxType: Color
 
     /// The theme of the app: light and dark values adapt to the appearance of the Mac.
     public static let standard = Theme(palette: .standard)
@@ -89,6 +99,22 @@ public struct Theme: Sendable {
         onAccent = Color(palette.onAccent)
         shadow = Color(palette.shadow)
         cardShadow = Color(palette.cardShadow)
+        syntaxKeyword = Color(palette.syntaxKeyword)
+        syntaxString = Color(palette.syntaxString)
+        syntaxNumber = Color(palette.syntaxNumber)
+        syntaxComment = Color(palette.syntaxComment)
+        syntaxType = Color(palette.syntaxType)
+    }
+
+    /// The color of code of the given kind.
+    public func syntaxColor(_ kind: SyntaxKind) -> Color {
+        switch kind {
+        case .keyword: syntaxKeyword
+        case .string: syntaxString
+        case .number: syntaxNumber
+        case .comment: syntaxComment
+        case .type: syntaxType
+        }
     }
 }
 
