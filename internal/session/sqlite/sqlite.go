@@ -1,0 +1,244 @@
+// Package sqlite stores the sessions in the SQLite database of the service. The search index of
+// their titles follows each write through the triggers of the schema.
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+
+	"go.uber.org/fx"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	database "github.com/hubloo/hubloo/internal/database/sqlite"
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/session"
+	"github.com/hubloo/hubloo/internal/user"
+	"github.com/hubloo/hubloo/pkg/kit/id"
+)
+
+// Module provides the SessionRepository of the database.
+var Module = fx.Module("session.sqlite", fx.Provide(New))
+
+const columns = `id, machine_id, kind, title, state, cwd, settings, unread, archived,
+	parent_session_id, pending_permission, created_at, updated_at`
+
+// selected adds to the columns whether a permission is pending: the driver reads an empty blob,
+// the encoding of an empty request, as NULL.
+const selected = columns + ", pending_permission IS NOT NULL"
+
+type repository struct {
+	db *sql.DB
+}
+
+// New returns the SessionRepository stored in db.
+func New(db *sql.DB) session.SessionRepository {
+	return &repository{db: db}
+}
+
+func (r *repository) Create(ctx context.Context, userID string, s *hubloov1.Session) error {
+	if s.GetId() == "" {
+		sessionID, err := id.New("ses")
+		if err != nil {
+			return err //nolint:wrapcheck // already says what failed
+		}
+		s.Id = sessionID
+	}
+	now := timestamppb.New(time.Now())
+	if s.GetCreateTime() == nil {
+		s.CreateTime = now
+	}
+	if s.GetUpdateTime() == nil {
+		s.UpdateTime = s.GetCreateTime()
+	}
+	if s.GetSettings() == nil {
+		s.Settings = &hubloov1.SessionSettings{}
+	}
+	settings, pending, err := marshal(s)
+	if err != nil {
+		return err
+	}
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	// The foreign key would refuse a parent of another user too, but not say which row is missing.
+	if parent := s.GetParentSessionId(); parent != "" {
+		var found int
+		err := tx.QueryRowContext(ctx, "SELECT 1 FROM sessions WHERE id = ? AND user_id = ?", parent, userID).Scan(&found)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("parent session %s: %w", parent, session.ErrNotFound)
+		}
+		if err != nil {
+			return fmt.Errorf("find the parent session: %w", err)
+		}
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO sessions (user_id, `+columns+`)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		userID, s.GetId(), s.GetMachineId(), s.GetKind(), s.GetTitle(), int32(s.GetState()), s.GetCwd(),
+		settings, s.GetUnread(), s.GetArchived(), nullable(s.GetParentSessionId()), pending,
+		s.GetCreateTime().AsTime().UnixNano(), s.GetUpdateTime().AsTime().UnixNano())
+	switch {
+	case database.IsUniqueViolation(err):
+		return fmt.Errorf("session %s: %w", s.GetId(), session.ErrExists)
+	case database.IsForeignKeyViolation(err):
+		return fmt.Errorf("user %s: %w", userID, user.ErrNotFound)
+	case err != nil:
+		return fmt.Errorf("create a session: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("create a session: %w", err)
+	}
+	return nil
+}
+
+func (r *repository) Get(ctx context.Context, userID, sessionID string) (*hubloov1.Session, error) {
+	return scan(r.db.QueryRowContext(ctx,
+		"SELECT "+selected+" FROM sessions WHERE id = ? AND user_id = ?", sessionID, userID).Scan)
+}
+
+func (r *repository) GetByExecutorSessionID(ctx context.Context, userID, executorSessionID string) (*hubloov1.Session, error) {
+	return scan(r.db.QueryRowContext(ctx,
+		"SELECT "+selected+" FROM sessions WHERE executor_session_id = ? AND user_id = ?", executorSessionID, userID).Scan)
+}
+
+func (r *repository) List(ctx context.Context, userID string, includeArchived bool) ([]*hubloov1.Session, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT `+selected+` FROM sessions
+		WHERE user_id = ? AND (archived = 0 OR ?) ORDER BY updated_at DESC, rid DESC`,
+		userID, includeArchived)
+	if err != nil {
+		return nil, fmt.Errorf("list the sessions: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var sessions []*hubloov1.Session
+	for rows.Next() {
+		s, err := scan(rows.Scan)
+		if err != nil {
+			return nil, err
+		}
+		sessions = append(sessions, s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list the sessions: %w", err)
+	}
+	return sessions, nil
+}
+
+func (r *repository) Update(ctx context.Context, userID string, s *hubloov1.Session) error {
+	settings, pending, err := marshal(s)
+	if err != nil {
+		return err
+	}
+	updated := timestamppb.New(time.Now())
+	result, err := r.db.ExecContext(ctx, `UPDATE sessions SET title = ?, state = ?, cwd = ?,
+		settings = ?, unread = ?, archived = ?, pending_permission = ?, updated_at = ?
+		WHERE id = ? AND user_id = ?`,
+		s.GetTitle(), int32(s.GetState()), s.GetCwd(), settings, s.GetUnread(), s.GetArchived(), pending,
+		updated.AsTime().UnixNano(), s.GetId(), userID)
+	if err := affected(result, err, "update the session"); err != nil {
+		return err
+	}
+	s.UpdateTime = updated
+	return nil
+}
+
+func (r *repository) SetExecutorSessionID(ctx context.Context, userID, sessionID, executorSessionID string) error {
+	result, err := r.db.ExecContext(ctx,
+		"UPDATE sessions SET executor_session_id = ? WHERE id = ? AND user_id = ?",
+		nullable(executorSessionID), sessionID, userID)
+	if database.IsUniqueViolation(err) {
+		return fmt.Errorf("executor session %s: %w", executorSessionID, session.ErrExists)
+	}
+	return affected(result, err, "record the executor session")
+}
+
+func (r *repository) ExecutorSessionID(ctx context.Context, userID, sessionID string) (string, error) {
+	var executorSessionID sql.NullString
+	err := r.db.QueryRowContext(ctx, "SELECT executor_session_id FROM sessions WHERE id = ? AND user_id = ?",
+		sessionID, userID).Scan(&executorSessionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", session.ErrNotFound
+	}
+	if err != nil {
+		return "", fmt.Errorf("read the executor session: %w", err)
+	}
+	return executorSessionID.String, nil
+}
+
+// affected turns an update that matched no row into ErrNotFound.
+func affected(result sql.Result, err error, doing string) error {
+	if err != nil {
+		return fmt.Errorf("%s: %w", doing, err)
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("%s: %w", doing, err)
+	}
+	if n == 0 {
+		return session.ErrNotFound
+	}
+	return nil
+}
+
+func marshal(s *hubloov1.Session) (settings, pending []byte, err error) {
+	settings, err = proto.Marshal(s.GetSettings())
+	if err != nil {
+		return nil, nil, fmt.Errorf("encode the settings: %w", err)
+	}
+	if settings == nil {
+		settings = []byte{}
+	}
+	if s.GetPendingPermission() != nil {
+		pending, err = proto.Marshal(s.GetPendingPermission())
+		if err != nil {
+			return nil, nil, fmt.Errorf("encode the pending permission: %w", err)
+		}
+		if pending == nil {
+			pending = []byte{}
+		}
+	}
+	return settings, pending, nil
+}
+
+func nullable(s string) sql.NullString {
+	return sql.NullString{String: s, Valid: s != ""}
+}
+
+// scan reads a row through the Scan of a *sql.Row or a *sql.Rows.
+func scan(row func(dest ...any) error) (*hubloov1.Session, error) {
+	var (
+		s                    hubloov1.Session
+		state                int32
+		settings, pending    []byte
+		parent               sql.NullString
+		created, lastUpdated int64
+		hasPending           bool
+	)
+	err := row(&s.Id, &s.MachineId, &s.Kind, &s.Title, &state, &s.Cwd, &settings, &s.Unread,
+		&s.Archived, &parent, &pending, &created, &lastUpdated, &hasPending)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, session.ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read a session: %w", err)
+	}
+	s.State = hubloov1.SessionState(state)
+	s.ParentSessionId = parent.String
+	s.CreateTime = timestamppb.New(time.Unix(0, created))
+	s.UpdateTime = timestamppb.New(time.Unix(0, lastUpdated))
+	s.Settings = &hubloov1.SessionSettings{}
+	if err := proto.Unmarshal(settings, s.Settings); err != nil {
+		return nil, fmt.Errorf("decode the settings: %w", err)
+	}
+	if hasPending {
+		s.PendingPermission = &hubloov1.PermissionRequest{}
+		if err := proto.Unmarshal(pending, s.PendingPermission); err != nil {
+			return nil, fmt.Errorf("decode the pending permission: %w", err)
+		}
+	}
+	return &s, nil
+}
