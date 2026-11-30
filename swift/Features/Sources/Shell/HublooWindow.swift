@@ -35,7 +35,7 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
     }
 
     public var body: some View {
-        Group {
+        WindowFrame(minWidth: ColumnLayout.minimumWidth, minHeight: ShellLayout.minimumHeight) {
             if !settings.settings.profile.onboarded {
                 OnboardingView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -49,7 +49,6 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
                     inspector: navigation.selectedSessionID.map { id in { inspector(id) } })
             }
         }
-        .frame(minWidth: ColumnLayout.minimumWidth, minHeight: ShellLayout.minimumHeight)
         .background(theme.background)
         .ignoresSafeArea(.container, edges: .top)
         .appearance(of: settings.settings)
