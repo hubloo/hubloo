@@ -891,3 +891,178 @@ func TestADroppedPermissionIsNotARefusal(t *testing.T) {
 	require.Len(t, result, 1)
 	assert.Equal(t, failed, result[0].GetToolCall().GetStatus(), "dropped is not refused by the user")
 }
+
+func TestTheRetriesOfAnUnreachableAPIShowInTheActivityThenEndInANotice(t *testing.T) {
+	tr, _ := busy(t)
+
+	updates := feed(t, tr, "api_unreachable.jsonl")
+
+	network := hubloov1.ApiErrorKind_API_ERROR_KIND_NETWORK
+	var retries []*hubloov1.ApiRetry
+	for _, a := range activities(updates) {
+		retries = append(retries, a.GetRetry())
+	}
+	assert.Equal(t, []*hubloov1.ApiRetry{
+		{Attempt: 1, MaxRetries: 10, Kind: network},
+		{Attempt: 2, MaxRetries: 10, Kind: network},
+		{Attempt: 3, MaxRetries: 10, Kind: network},
+		nil,
+	}, retries)
+	assert.Equal(t, idle, activities(updates)[3].GetPhase())
+	items := upserts(updates)
+	require.Len(t, items, 2)
+	assert.Equal(t, &hubloov1.Notice{
+		Kind: hubloov1.NoticeKind_NOTICE_KIND_API_ERROR, ApiError: network, Code: "UNKNOWN",
+	}, items[0].GetNotice())
+	assert.True(t, items[1].GetTurnEnded().GetError())
+	for _, item := range items {
+		assert.Nil(t, item.GetAgentText(), "the text of the failure stays out of the conversation")
+	}
+	assert.Equal(t, []hubloov1.SessionState{waiting}, states(updates))
+}
+
+func TestTheModelAnsweringEndsTheRetry(t *testing.T) {
+	tr, _ := busy(t)
+	tr.event(agentEvent(`{"type":"system","subtype":"api_retry","attempt":1,"max_retries":10,"error_status":529,"error":"overloaded"}`))
+
+	updates := feed(t, tr, "thinking.jsonl")
+
+	acts := activities(updates)
+	require.NotEmpty(t, acts)
+	assert.Nil(t, acts[0].GetRetry())
+}
+
+func TestARetryBeforeAnythingElseStartsTheTurn(t *testing.T) {
+	tr, _ := newTestTranslator()
+	tr.started()
+
+	updates := tr.event(agentEvent(`{"type":"system","subtype":"api_retry","attempt":1,"max_retries":10,"error_status":null,"error":"unknown"}`))
+
+	assert.Equal(t, []hubloov1.SessionState{working}, states(updates))
+	acts := activities(updates)
+	require.Len(t, acts, 1)
+	assert.Equal(t, &hubloov1.ApiRetry{Attempt: 1, MaxRetries: 10, Kind: hubloov1.ApiErrorKind_API_ERROR_KIND_NETWORK}, acts[0].GetRetry())
+}
+
+func TestARetryWithoutAttemptChangesNothing(t *testing.T) {
+	tr, _ := busy(t)
+	assert.Empty(t, activities(tr.event(agentEvent(`{"type":"system","subtype":"api_retry","attempt":0}`))))
+}
+
+// failing is the message the agent writes for a failure of the API it names.
+func failing(name, text string) *runnerv1.Event {
+	return agentEvent(`{"type":"assistant","error":"` + name + `","message":{"id":"m1","model":"<synthetic>","content":[{"type":"text","text":"` + text + `"}]}}`)
+}
+
+func TestAFailureTheAppCannotExplainKeepsTheTextOfTheAgent(t *testing.T) {
+	for _, c := range []struct{ name, text string }{
+		{"invalid_request", "API Error: 400 PDF too large"},
+		{"unknown", "API Error: something odd"},
+	} {
+		tr, _ := busy(t)
+
+		items := upserts(tr.event(failing(c.name, c.text)))
+
+		require.Len(t, items, 1, c.name)
+		assert.Equal(t, c.text, items[0].GetAgentText().GetText(), c.name)
+	}
+}
+
+func TestEachFailureTheAppExplainsIsANoticeOfItsKind(t *testing.T) {
+	for _, c := range []struct {
+		name, text string
+		want       hubloov1.ApiErrorKind
+	}{
+		{"invalid_request", "Prompt is too long", hubloov1.ApiErrorKind_API_ERROR_KIND_PROMPT_TOO_LONG},
+		{"billing_error", "Credit balance is too low", hubloov1.ApiErrorKind_API_ERROR_KIND_BILLING},
+		{"model_not_found", "There's an issue with the selected model", hubloov1.ApiErrorKind_API_ERROR_KIND_MODEL_NOT_FOUND},
+		{"authentication_failed", "Invalid API key", hubloov1.ApiErrorKind_API_ERROR_KIND_AUTHENTICATION},
+		{"overloaded", "API Error: 529", hubloov1.ApiErrorKind_API_ERROR_KIND_OVERLOADED},
+		{"server_error", "API Error: 500", hubloov1.ApiErrorKind_API_ERROR_KIND_SERVER},
+	} {
+		tr, _ := busy(t)
+
+		items := upserts(tr.event(failing(c.name, c.text)))
+
+		require.Len(t, items, 1, c.name)
+		assert.Equal(t, c.want, items[0].GetNotice().GetApiError(), c.name)
+		assert.Nil(t, items[0].GetAgentText(), c.name)
+	}
+}
+
+func TestAServerErrorAfterCallsThatCouldNotReachTheAPIIsTheNetwork(t *testing.T) {
+	tr, _ := busy(t)
+	tr.event(agentEvent(`{"type":"system","subtype":"api_retry","attempt":1,"max_retries":10,"error_status":null,"error":"unknown"}`))
+
+	items := upserts(tr.event(failing("server_error", "API Error: 500")))
+
+	require.Len(t, items, 1)
+	assert.Equal(t, hubloov1.ApiErrorKind_API_ERROR_KIND_NETWORK, items[0].GetNotice().GetApiError())
+}
+
+func TestARetryThatWentThroughQualifiesNoLaterFailure(t *testing.T) {
+	tr, _ := busy(t)
+	tr.event(agentEvent(`{"type":"system","subtype":"api_retry","attempt":1,"max_retries":10,"error_status":null,"error":"unknown"}`))
+	tr.event(agentEvent(`{"type":"stream_event","event":{"type":"message_start","message":{"id":"m0"}}}`))
+
+	items := upserts(tr.event(failing("unknown", "API Error: something odd")))
+
+	require.Len(t, items, 1)
+	assert.Equal(t, "API Error: something odd", items[0].GetAgentText().GetText())
+}
+
+func TestAFailureNamedByTheAgentKeepsItsKind(t *testing.T) {
+	tr, _ := busy(t)
+	tr.event(agentEvent(`{"type":"system","subtype":"api_retry","attempt":1,"max_retries":10,"error_status":null,"error":"unknown"}`))
+
+	updates := tr.event(agentEvent(`{"type":"assistant","error":"rate_limit","message":{"id":"m1","content":[{"type":"text","text":"API Error: 429"}]}}`))
+
+	items := upserts(updates)
+	require.Len(t, items, 1)
+	assert.Equal(t, hubloov1.ApiErrorKind_API_ERROR_KIND_RATE_LIMIT, items[0].GetNotice().GetApiError())
+	assert.Equal(t, "RATE_LIMIT", items[0].GetNotice().GetCode())
+}
+
+func TestATextCutAtTheLimitOfOutputStaysAText(t *testing.T) {
+	tr, _ := busy(t)
+
+	updates := tr.event(agentEvent(`{"type":"assistant","error":"max_output_tokens","message":{"id":"m1","content":[{"type":"text","text":"Half an answer"}]}}`))
+
+	items := upserts(updates)
+	require.Len(t, items, 1)
+	assert.Equal(t, "Half an answer", items[0].GetAgentText().GetText())
+}
+
+func TestAnErrorOfAnotherShapeIsNoFailureOfTheAPI(t *testing.T) {
+	tr, _ := busy(t)
+
+	updates := tr.event(agentEvent(`{"type":"assistant","error":{"message":"odd"},"message":{"id":"m1","content":[{"type":"text","text":"Fine"}]}}`))
+
+	assert.Equal(t, "Fine", upserts(updates)[0].GetAgentText().GetText())
+}
+
+func TestTheKindOfAFailureOfTheAPI(t *testing.T) {
+	status := func(code int) *int { return &code }
+	for _, c := range []struct {
+		name   string
+		status *int
+		want   hubloov1.ApiErrorKind
+	}{
+		{"authentication_failed", status(401), hubloov1.ApiErrorKind_API_ERROR_KIND_AUTHENTICATION},
+		{"unknown", nil, hubloov1.ApiErrorKind_API_ERROR_KIND_NETWORK},
+		{"unknown", status(403), hubloov1.ApiErrorKind_API_ERROR_KIND_AUTHENTICATION},
+		{"unknown", status(429), hubloov1.ApiErrorKind_API_ERROR_KIND_RATE_LIMIT},
+		{"unknown", status(529), hubloov1.ApiErrorKind_API_ERROR_KIND_OVERLOADED},
+		{"unknown", status(502), hubloov1.ApiErrorKind_API_ERROR_KIND_SERVER},
+		{"invalid_request", status(400), hubloov1.ApiErrorKind_API_ERROR_KIND_UNSPECIFIED},
+	} {
+		assert.Equal(t, c.want, apiErrorKind(c.name, c.status), "%s %v", c.name, c.status)
+	}
+}
+
+func TestTheCodeOfAFailureOfTheAPIIsAShortIdentifier(t *testing.T) {
+	assert.Equal(t, "OVERLOADED", apiErrorCode("overloaded"))
+	assert.Empty(t, apiErrorCode(""))
+	assert.Empty(t, apiErrorCode("Connection refused"))
+	assert.Empty(t, apiErrorCode(strings.Repeat("a", 41)))
+}

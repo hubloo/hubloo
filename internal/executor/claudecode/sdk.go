@@ -43,6 +43,30 @@ type sdkMessage struct {
 	// system permission_denied, tool_progress
 	ToolName  string `json:"tool_name"`
 	ToolUseID string `json:"tool_use_id"`
+
+	// Error is what failed, on an assistant message the agent wrote for a failure of the API and on
+	// system api_retry. Raw, since another message may carry an error of another shape.
+	Error json.RawMessage `json:"error"`
+	// system api_retry
+	Attempt    int32 `json:"attempt"`
+	MaxRetries int32 `json:"max_retries"`
+	// ErrorStatus is the HTTP status of the failed call, null when no response came.
+	ErrorStatus *int `json:"error_status"`
+}
+
+// failed tells whether an assistant message is the one the agent wrote for a failure of the API.
+func (m *sdkMessage) failed() bool {
+	name := m.apiError()
+	return m.Type == "assistant" && name != "" && name != notAPIFailure
+}
+
+// apiError is the failure of the API a message names, empty when none or not a name.
+func (m *sdkMessage) apiError() string {
+	var name string
+	if json.Unmarshal(m.Error, &name) != nil {
+		return ""
+	}
+	return name
 }
 
 // stamps are the client identifiers of the messages of the user the agent has taken.
