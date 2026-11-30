@@ -15,6 +15,25 @@ final class HungProbe: @unchecked Sendable {
     }
 }
 
+/// A service that accepts a connection for each probe and never answers, the way the transport of
+/// the app behaves against a hung service: the connection stays open until its task is cancelled.
+final class HangingConnections: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+
+    /// The connections still open.
+    var open: Int {
+        lock.withLock { count }
+    }
+
+    func callAsFunction() async -> MachineIdentity? {
+        lock.withLock { count += 1 }
+        defer { lock.withLock { count -= 1 } }
+        try? await Task.sleep(for: .seconds(3600))
+        return nil
+    }
+}
+
 /// The answers of a service in memory.
 final class FakeProbe: @unchecked Sendable {
     private let lock = NSLock()
@@ -123,6 +142,24 @@ struct ServiceMonitorTests {
         }
 
         #expect(monitor.health == .unreachable)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func closesTheConnectionsOfAbandonedProbes() async throws {
+        let connections = HangingConnections()
+        let setup = ServiceSetup(
+            installer: FakeInstaller(status: .notRegistered), record: FakeRecord(), build: "1.0 (1)")
+        let monitor = ServiceMonitor(setup: setup, timeout: .milliseconds(20)) { await connections() }
+        await setup.install()
+
+        for _ in 0..<10 {
+            await monitor.check()
+        }
+        while connections.open > 0 {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+
+        #expect(connections.open == 0)
     }
 
     @Test func waitsForTheApproval() async {
