@@ -87,10 +87,8 @@ func (r *repository) Create(ctx context.Context, userID string, s *hubloov1.Sess
 				return fmt.Errorf("find the parent session: %w", err)
 			}
 		}
-		// The unread column is not the flag, which the read cursors give: it is filled for its
-		// constraint only.
-		_, err := tx.ExecContext(ctx, `INSERT INTO sessions (user_id, unread, `+columns+`)
-			VALUES (?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		_, err := tx.ExecContext(ctx, `INSERT INTO sessions (user_id, `+columns+`)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			userID, sessionID, s.GetMachineId(), s.GetKind(), s.GetTitle(), int32(s.GetState()), s.GetCwd(),
 			settings, s.GetArchived(), nullable(s.GetParentSessionId()), pending, s.GetSummary(),
 			s.GetCreateTime().AsTime().UnixNano(), s.GetUpdateTime().AsTime().UnixNano())

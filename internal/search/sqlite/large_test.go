@@ -39,9 +39,9 @@ func TestSearchStaysFastOnALargeIndex(t *testing.T) {
 	tx, err := db.BeginTx(t.Context(), nil)
 	require.NoError(t, err)
 	_, err = tx.ExecContext(t.Context(), `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
-		INSERT INTO sessions (id, user_id, machine_id, kind, title, state, cwd, settings, unread, archived,
+		INSERT INTO sessions (id, user_id, machine_id, kind, title, state, cwd, settings, archived,
 			created_at, updated_at)
-		SELECT 'ses_' || i, ?, '', 'claude_code', 'session ' || i || ' on w' || (i % 50), 0, '', x'', 0, i % 3 = 0,
+		SELECT 'ses_' || i, ?, '', 'claude_code', 'session ' || i || ' on w' || (i % 50), 0, '', x'', i % 3 = 0,
 			i * 1000000000, i * 1000000000 FROM n`, largeSessions, owner.ID)
 	require.NoError(t, err)
 	_, err = tx.ExecContext(t.Context(), `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
