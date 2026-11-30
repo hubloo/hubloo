@@ -6,6 +6,7 @@ package mocks
 
 import (
 	"context"
+	"time"
 
 	"github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/history"
@@ -454,144 +455,6 @@ func (_m *Sink) EXPECT() *Sink_Expecter {
 	return &Sink_Expecter{mock: &_m.Mock}
 }
 
-// AppendEntries provides a mock function for the type Sink
-func (_mock *Sink) AppendEntries(ctx context.Context, userID string, conv history.Conversation, entries []history.Entry, cursor history.Cursor) error {
-	ret := _mock.Called(ctx, userID, conv, entries, cursor)
-
-	if len(ret) == 0 {
-		panic("no return value specified for AppendEntries")
-	}
-
-	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, history.Conversation, []history.Entry, history.Cursor) error); ok {
-		r0 = returnFunc(ctx, userID, conv, entries, cursor)
-	} else {
-		r0 = ret.Error(0)
-	}
-	return r0
-}
-
-// Sink_AppendEntries_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'AppendEntries'
-type Sink_AppendEntries_Call struct {
-	*mock.Call
-}
-
-// AppendEntries is a helper method to define mock.On call
-//   - ctx context.Context
-//   - userID string
-//   - conv history.Conversation
-//   - entries []history.Entry
-//   - cursor history.Cursor
-func (_e *Sink_Expecter) AppendEntries(ctx any, userID any, conv any, entries any, cursor any) *Sink_AppendEntries_Call {
-	return &Sink_AppendEntries_Call{Call: _e.mock.On("AppendEntries", ctx, userID, conv, entries, cursor)}
-}
-
-func (_c *Sink_AppendEntries_Call) Run(run func(ctx context.Context, userID string, conv history.Conversation, entries []history.Entry, cursor history.Cursor)) *Sink_AppendEntries_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		var arg1 string
-		if args[1] != nil {
-			arg1 = args[1].(string)
-		}
-		var arg2 history.Conversation
-		if args[2] != nil {
-			arg2 = args[2].(history.Conversation)
-		}
-		var arg3 []history.Entry
-		if args[3] != nil {
-			arg3 = args[3].([]history.Entry)
-		}
-		var arg4 history.Cursor
-		if args[4] != nil {
-			arg4 = args[4].(history.Cursor)
-		}
-		run(
-			arg0,
-			arg1,
-			arg2,
-			arg3,
-			arg4,
-		)
-	})
-	return _c
-}
-
-func (_c *Sink_AppendEntries_Call) Return(err error) *Sink_AppendEntries_Call {
-	_c.Call.Return(err)
-	return _c
-}
-
-func (_c *Sink_AppendEntries_Call) RunAndReturn(run func(ctx context.Context, userID string, conv history.Conversation, entries []history.Entry, cursor history.Cursor) error) *Sink_AppendEntries_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// ImportConversation provides a mock function for the type Sink
-func (_mock *Sink) ImportConversation(ctx context.Context, userID string, conv history.Conversation) error {
-	ret := _mock.Called(ctx, userID, conv)
-
-	if len(ret) == 0 {
-		panic("no return value specified for ImportConversation")
-	}
-
-	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, history.Conversation) error); ok {
-		r0 = returnFunc(ctx, userID, conv)
-	} else {
-		r0 = ret.Error(0)
-	}
-	return r0
-}
-
-// Sink_ImportConversation_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ImportConversation'
-type Sink_ImportConversation_Call struct {
-	*mock.Call
-}
-
-// ImportConversation is a helper method to define mock.On call
-//   - ctx context.Context
-//   - userID string
-//   - conv history.Conversation
-func (_e *Sink_Expecter) ImportConversation(ctx any, userID any, conv any) *Sink_ImportConversation_Call {
-	return &Sink_ImportConversation_Call{Call: _e.mock.On("ImportConversation", ctx, userID, conv)}
-}
-
-func (_c *Sink_ImportConversation_Call) Run(run func(ctx context.Context, userID string, conv history.Conversation)) *Sink_ImportConversation_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		var arg1 string
-		if args[1] != nil {
-			arg1 = args[1].(string)
-		}
-		var arg2 history.Conversation
-		if args[2] != nil {
-			arg2 = args[2].(history.Conversation)
-		}
-		run(
-			arg0,
-			arg1,
-			arg2,
-		)
-	})
-	return _c
-}
-
-func (_c *Sink_ImportConversation_Call) Return(err error) *Sink_ImportConversation_Call {
-	_c.Call.Return(err)
-	return _c
-}
-
-func (_c *Sink_ImportConversation_Call) RunAndReturn(run func(ctx context.Context, userID string, conv history.Conversation) error) *Sink_ImportConversation_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
 // Imported provides a mock function for the type Sink
 func (_mock *Sink) Imported(ctx context.Context, userID string, id string) (history.Imported, bool, error) {
 	ret := _mock.Called(ctx, userID, id)
@@ -666,6 +529,69 @@ func (_c *Sink_Imported_Call) Return(imported history.Imported, b bool, err erro
 }
 
 func (_c *Sink_Imported_Call) RunAndReturn(run func(ctx context.Context, userID string, id string) (history.Imported, bool, error)) *Sink_Imported_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Write provides a mock function for the type Sink
+func (_mock *Sink) Write(ctx context.Context, userID string, w history.Write) error {
+	ret := _mock.Called(ctx, userID, w)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Write")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, history.Write) error); ok {
+		r0 = returnFunc(ctx, userID, w)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// Sink_Write_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Write'
+type Sink_Write_Call struct {
+	*mock.Call
+}
+
+// Write is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - w history.Write
+func (_e *Sink_Expecter) Write(ctx any, userID any, w any) *Sink_Write_Call {
+	return &Sink_Write_Call{Call: _e.mock.On("Write", ctx, userID, w)}
+}
+
+func (_c *Sink_Write_Call) Run(run func(ctx context.Context, userID string, w history.Write)) *Sink_Write_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 history.Write
+		if args[2] != nil {
+			arg2 = args[2].(history.Write)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *Sink_Write_Call) Return(err error) *Sink_Write_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *Sink_Write_Call) RunAndReturn(run func(ctx context.Context, userID string, w history.Write) error) *Sink_Write_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -907,6 +833,69 @@ type Importer_Expecter struct {
 
 func (_m *Importer) EXPECT() *Importer_Expecter {
 	return &Importer_Expecter{mock: &_m.Mock}
+}
+
+// CatchUp provides a mock function for the type Importer
+func (_mock *Importer) CatchUp(ctx context.Context, userID string, since time.Time) error {
+	ret := _mock.Called(ctx, userID, since)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CatchUp")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, time.Time) error); ok {
+		r0 = returnFunc(ctx, userID, since)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// Importer_CatchUp_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CatchUp'
+type Importer_CatchUp_Call struct {
+	*mock.Call
+}
+
+// CatchUp is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - since time.Time
+func (_e *Importer_Expecter) CatchUp(ctx any, userID any, since any) *Importer_CatchUp_Call {
+	return &Importer_CatchUp_Call{Call: _e.mock.On("CatchUp", ctx, userID, since)}
+}
+
+func (_c *Importer_CatchUp_Call) Run(run func(ctx context.Context, userID string, since time.Time)) *Importer_CatchUp_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 time.Time
+		if args[2] != nil {
+			arg2 = args[2].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *Importer_CatchUp_Call) Return(err error) *Importer_CatchUp_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *Importer_CatchUp_Call) RunAndReturn(run func(ctx context.Context, userID string, since time.Time) error) *Importer_CatchUp_Call {
+	_c.Call.Return(run)
+	return _c
 }
 
 // Close provides a mock function for the type Importer
