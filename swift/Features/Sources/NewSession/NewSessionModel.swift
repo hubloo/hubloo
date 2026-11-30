@@ -1,0 +1,134 @@
+import FeatureCore
+import Foundation
+import Kit
+import Observation
+
+/// NewSessionModel holds what the user prepares in the empty session of ⌘N, and sends it. The
+/// session appears in the store once the service announces it; until then the model keeps the sent
+/// message, which the screen shows rising into place.
+@MainActor @Observable
+public final class NewSessionModel {
+    /// Phase is where the new session stands.
+    public enum Phase: Equatable, Sendable {
+        /// The user writes the first message.
+        case composing
+        /// The message left; the service has not answered yet.
+        case sending
+        /// The service created the session of the given id; the store will show it.
+        case created(String)
+        /// The service refused; the message is back in the field.
+        case failed
+    }
+
+    /// text is the first message.
+    public var text = ""
+    /// machineID is the machine the session will run on.
+    public var machineID: String?
+    /// folder is the folder the session will work in.
+    public var folder: String?
+    /// model, effort and permissionMode override the defaults of the settings for this session; nil
+    /// keeps the default.
+    public var model: String?
+    public var effort: String?
+    public var permissionMode: String?
+    /// phase is where the session stands.
+    public private(set) var phase = Phase.composing
+    /// sentText is the message sent, shown while the session is being created.
+    public private(set) var sentText: String?
+    /// sentAt is when the message left, for the time of the activity line.
+    public private(set) var sentAt: Date?
+
+    @ObservationIgnored private let now: @Sendable () -> Date
+    @ObservationIgnored private let timeout: Duration
+
+    /// NewSessionModel starts empty; now tells the time of the sending, and a service that has not
+    /// answered after timeout counts as a refusal.
+    public init(timeout: Duration = .seconds(30), now: @escaping @Sendable () -> Date = { .now }) {
+        self.timeout = timeout
+        self.now = now
+    }
+
+    /// appearanceTimeout is how long the window waits for a created session to appear in the store
+    /// before it opens it anyway.
+    public static let appearanceTimeout = Duration.seconds(5)
+
+    /// isSent says the message left, so the welcome makes way for the conversation.
+    public var isSent: Bool {
+        switch phase {
+        case .sending, .created: true
+        case .composing, .failed: false
+        }
+    }
+
+    /// createdSessionID is the session the service created, nil before.
+    public var createdSessionID: String? {
+        if case .created(let id) = phase { return id }
+        return nil
+    }
+
+    /// canSend says there is a message, a machine and a folder, and nothing is on its way.
+    public var canSend: Bool {
+        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && machineID != nil && folder != nil && !isSent
+    }
+
+    /// settings are the settings of the user with the choices of this session laid over them.
+    public func settings(over base: AppSettings) -> AppSettings {
+        var settings = base
+        if let model { settings.sessions.model = model }
+        if let effort { settings.sessions.effort = Kit.Effort(rawValue: effort) }
+        if let permissionMode, let mode = Kit.PermissionMode(rawValue: permissionMode) {
+            settings.sessions.permissionMode = mode
+        }
+        return settings
+    }
+
+    /// send creates the session on the chosen machine and folder with the first message and the
+    /// snapshot of the settings. A refusal puts the message back in the field.
+    public func send(in store: Store, settings: AppSettings, builder: SessionSettingsBuilder) async {
+        guard canSend, let machineID, let folder else { return }
+        let message = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        sentText = message
+        sentAt = now()
+        text = ""
+        phase = .sending
+        do {
+            let snapshot = try await builder.build(from: self.settings(over: settings))
+            let timeout = timeout
+            let id = try await withThrowingTaskGroup(of: String.self) { group in
+                group.addTask {
+                    try await store.createSession(on: machineID, cwd: folder, snapshot: snapshot, text: message)
+                }
+                group.addTask {
+                    try await Task.sleep(for: timeout)
+                    throw NewSessionError.timedOut
+                }
+                defer { group.cancelAll() }
+                guard let id = try await group.next() else { throw NewSessionError.timedOut }
+                return id
+            }
+            phase = .created(id)
+        } catch {
+            text = message
+            sentText = nil
+            sentAt = nil
+            phase = .failed
+        }
+    }
+
+    /// reset empties the model for the next new session, keeping the machine and the folder.
+    public func reset() {
+        text = ""
+        model = nil
+        effort = nil
+        permissionMode = nil
+        sentText = nil
+        sentAt = nil
+        phase = .composing
+    }
+}
+
+/// NewSessionError is why a new session did not start.
+public enum NewSessionError: Error, Equatable {
+    /// timedOut says the service did not answer in time.
+    case timedOut
+}
