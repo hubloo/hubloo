@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/rs/zerolog"
 	"golang.org/x/sync/singleflight"
@@ -389,8 +390,13 @@ func (s *service) Update(ctx context.Context, userID string, req *hubloov1.Updat
 			return nil, err
 		}
 	}
-	if req.Title != nil && strings.TrimSpace(req.GetTitle()) == "" {
-		return nil, fmt.Errorf("%w: the title is empty", ErrInvalidArgument)
+	if req.Title != nil {
+		switch n := utf8.RuneCountInString(strings.TrimSpace(req.GetTitle())); {
+		case n == 0:
+			return nil, fmt.Errorf("%w: the title is empty", ErrInvalidArgument)
+		case n > MaxTitleLength:
+			return nil, fmt.Errorf("%w: the title has more than %d characters", ErrInvalidArgument, MaxTitleLength)
+		}
 	}
 	changed := false
 	updated, err := s.change(ctx, userID, req.GetSessionId(), req.GetCommandId(), func(sess *hubloov1.Session) bool {

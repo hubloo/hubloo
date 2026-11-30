@@ -8,6 +8,9 @@ import (
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 )
 
+// MaxTitleLength is the most characters a title the user gives a session holds.
+const MaxTitleLength = 200
+
 // fallbackTitleLength bounds, in characters, the title a session is given from its first message.
 const fallbackTitleLength = 60
 
