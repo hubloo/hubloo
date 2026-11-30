@@ -451,8 +451,10 @@ type UserMessage struct {
 	Text            string `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
 	// Whether it still waits in the queue for the agent.
 	Queued bool `protobuf:"varint,3,opt,name=queued,proto3" json:"queued,omitempty"`
-	// Whether it was given to the agent, which has not said yet that it took it: an agent that
-	// stops before then never had it, and the next agent of the session is given it again.
+	// Whether it was given to the agent, which has not said yet that it took it: the next agent a
+	// recovery starts is given it again. The agent says so only once it answers, while it writes the
+	// message in its conversation first: an agent that stops in between is given it twice. A
+	// message given to an agent but not yet kept by the service, when the service is killed, is lost.
 	Unacknowledged bool `protobuf:"varint,4,opt,name=unacknowledged,proto3" json:"unacknowledged,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
