@@ -53,9 +53,11 @@ type liveRun struct {
 	// stop says why the service stops the run; guarded by the mu of the service.
 	stop int
 	// folderNoticed tells whether the conversation says, or is about to say, that the folder of
-	// the run is gone, and folderNotice that the notice waits for the next message of the user the
-	// loop keeps; both guarded by the mu of the service.
+	// the run is gone, folderNotice that the notice waits for the message of the user
+	// folderNoticeFor, the next one the loop keeps when that is empty; guarded by the mu of the
+	// service.
 	folderNoticed, folderNotice bool
+	folderNoticeFor             string
 
 	// items maps the identifiers the executor gives its items to those the repository gave them.
 	items map[string]string
@@ -359,7 +361,7 @@ func (s *service) upsert(ctx context.Context, lr *liveRun, it *hubloov1.Item) er
 	}
 	if _, known := lr.items[executorID]; !known && stored.GetUserMessage() != nil {
 		lr.applied.Add(1)
-		defer s.writeFolderNotice(ctx, lr)
+		defer s.writeFolderNotice(ctx, lr, stored.GetUserMessage().GetClientMessageId())
 	}
 	lr.items[executorID] = stored.GetId()
 	if m := stored.GetUserMessage(); m != nil && m.GetQueued() {

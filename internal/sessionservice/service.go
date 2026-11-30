@@ -587,7 +587,7 @@ func (s *service) Send(ctx context.Context, userID string, req *hubloov1.SendMes
 			return err
 		}
 		if gone {
-			s.noticeFolderMissing(lr)
+			s.noticeFolderMissing(lr, req.GetClientMessageId())
 		}
 		if err := lr.give(ctx, req.GetClientMessageId(), req.GetText(), req.GetNow()); err != nil {
 			s.forgetFolderNotice(lr)
@@ -621,13 +621,14 @@ func (s *service) folderGone(ctx context.Context, userID, sessionID string) (boo
 }
 
 // noticeFolderMissing has the conversation of a session say that its folder is gone while its
-// agent still works there, once for the run: the loop of the run writes the notice after the next
-// message of the user it keeps, the one about to be given.
-func (s *service) noticeFolderMissing(lr *liveRun) {
+// agent still works there, once for the run: the loop of the run writes the notice after the
+// message of the user clientMessageID, about to be given, once it keeps it; after the next message
+// it keeps when the message has no identifier.
+func (s *service) noticeFolderMissing(lr *liveRun, clientMessageID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !lr.folderNoticed {
-		lr.folderNoticed, lr.folderNotice = true, true
+		lr.folderNoticed, lr.folderNotice, lr.folderNoticeFor = true, true, clientMessageID
 	}
 }
 
@@ -637,16 +638,18 @@ func (s *service) forgetFolderNotice(lr *liveRun) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if lr.folderNotice {
-		lr.folderNoticed, lr.folderNotice = false, false
+		lr.folderNoticed, lr.folderNotice, lr.folderNoticeFor = false, false, ""
 	}
 }
 
-// writeFolderNotice writes the notice noticeFolderMissing asked for, if any, once a message of the
-// user is kept.
-func (s *service) writeFolderNotice(ctx context.Context, lr *liveRun) {
+// writeFolderNotice writes the notice noticeFolderMissing asked for, if it waits for the message
+// of the user clientMessageID the loop just kept.
+func (s *service) writeFolderNotice(ctx context.Context, lr *liveRun, clientMessageID string) {
 	s.mu.Lock()
-	due := lr.folderNotice
-	lr.folderNotice = false
+	due := lr.folderNotice && (lr.folderNoticeFor == "" || lr.folderNoticeFor == clientMessageID)
+	if due {
+		lr.folderNotice, lr.folderNoticeFor = false, ""
+	}
 	s.mu.Unlock()
 	if !due {
 		return

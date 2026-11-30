@@ -655,6 +655,42 @@ func TestSendToAnAgentWorkingInAFolderThatIsGoneSaysSoOnce(t *testing.T) {
 	assert.Equal(t, []string{"one", "NOTICE_KIND_FOLDER_MISSING", "two"}, order, "said once, after the message")
 }
 
+// conversationOrder returns the texts of the messages of the user of a session and the kinds of
+// its notices, in order.
+func conversationOrder(t *testing.T, e *env, sessionID string) []string {
+	t.Helper()
+	items, err := e.service.ListItems(t.Context(), e.owner, &hubloov1.ListItemsRequest{SessionId: sessionID})
+	require.NoError(t, err)
+	var order []string
+	for _, it := range items.GetItems() {
+		if it.GetNotice() != nil {
+			order = append(order, it.GetNotice().GetKind().String())
+		} else if m := it.GetUserMessage(); m != nil {
+			order = append(order, m.GetText())
+		}
+	}
+	return order
+}
+
+func TestTheFolderNoticeFollowsTheMessageItAnswersWhateverComesFirst(t *testing.T) {
+	e := newEnv(t)
+	s, run, dir := e.createIn(t)
+	require.NoError(t, os.RemoveAll(dir))
+	require.NoError(t, e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{
+		SessionId: s.GetId(), Text: "one", ClientMessageId: "msg_one",
+	}))
+
+	// The item of the first message comes late, after the message the notice answers was sent.
+	run.emit(executor.ItemUpserted{Item: &hubloov1.Item{Id: "exec_hello", Content: &hubloov1.Item_UserMessage{
+		UserMessage: &hubloov1.UserMessage{ClientMessageId: "msg_hello", Text: "hello"},
+	}}}, executor.ItemUpserted{Item: &hubloov1.Item{Id: "exec_one", Content: &hubloov1.Item_UserMessage{
+		UserMessage: &hubloov1.UserMessage{ClientMessageId: "msg_one", Text: "one"},
+	}}})
+
+	e.frame(t, isNotice)
+	assert.Equal(t, []string{"hello", "one", "NOTICE_KIND_FOLDER_MISSING"}, conversationOrder(t, e, s.GetId()))
+}
+
 func TestSendToAnImportedSessionWhoseConversationIsGoneKeepsTheMessage(t *testing.T) {
 	e := newEnv(t)
 	imported, _ := e.imported(t, nil)
