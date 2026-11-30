@@ -154,8 +154,14 @@ func connect(path string, key []byte) (*sql.DB, error) {
 	return db, nil
 }
 
+// ErrUnknownMigration is returned by Migrate when the database recorded a migration the build does
+// not have: a newer service migrated it, and this one would misread its schema.
+var ErrUnknownMigration = errors.New("UNKNOWN_MIGRATION")
+
 // Migrate applies, in the order of their names, the *.sql files of the sqlite folder of fsys that
-// the database has not recorded yet, each in its own transaction, and returns those it applied.
+// the database has not recorded yet, each in its own transaction, and returns those it applied. It
+// applies nothing and fails with ErrUnknownMigration when the database recorded a migration fsys
+// does not hold.
 func Migrate(ctx context.Context, db *sql.DB, fsys fs.FS) ([]string, error) {
 	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
 		version TEXT NOT NULL PRIMARY KEY,
@@ -168,6 +174,13 @@ func Migrate(ctx context.Context, db *sql.DB, fsys fs.FS) ([]string, error) {
 		return nil, fmt.Errorf("list the migrations: %w", err)
 	}
 	slices.Sort(names)
+	versions := make([]string, len(names))
+	for i, name := range names {
+		versions[i] = strings.TrimSuffix(path.Base(name), ".sql")
+	}
+	if err := refuseUnknown(ctx, db, versions); err != nil {
+		return nil, err
+	}
 	var applied []string
 	for _, name := range names {
 		version := strings.TrimSuffix(path.Base(name), ".sql")
@@ -212,4 +225,26 @@ func migrate(ctx context.Context, db *sql.DB, fsys fs.FS, name, version string) 
 		return false, fmt.Errorf("commit: %w", err)
 	}
 	return true, nil
+}
+
+// refuseUnknown fails when the database recorded a migration missing from versions.
+func refuseUnknown(ctx context.Context, db *sql.DB, versions []string) error {
+	rows, err := db.QueryContext(ctx, "SELECT version FROM schema_migrations ORDER BY version")
+	if err != nil {
+		return fmt.Errorf("list the applied migrations: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var version string
+		if err := rows.Scan(&version); err != nil {
+			return fmt.Errorf("list the applied migrations: %w", err)
+		}
+		if !slices.Contains(versions, version) {
+			return fmt.Errorf("the database holds the migration %s, which this build does not know: %w", version, ErrUnknownMigration)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("list the applied migrations: %w", err)
+	}
+	return nil
 }

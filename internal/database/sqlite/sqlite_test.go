@@ -209,6 +209,28 @@ func TestMigrateDropsThePendingPermissionOfASessionAndKeepsTheSession(t *testing
 	assert.Equal(t, 1, found, "the search index still finds the session")
 }
 
+func TestMigrateRefusesADatabaseANewerBuildMigrated(t *testing.T) {
+	db := open(t, filepath.Join(t.TempDir(), "hubloo.db"), newKey(t))
+	newer := fstest.MapFS{
+		"sqlite/0001_fine.sql":  {Data: []byte("CREATE TABLE a (id TEXT)")},
+		"sqlite/0002_later.sql": {Data: []byte("CREATE TABLE b (id TEXT)")},
+	}
+	_, err := sqlite.Migrate(t.Context(), db, newer)
+	require.NoError(t, err)
+	older := fstest.MapFS{
+		"sqlite/0001_fine.sql":      newer["sqlite/0001_fine.sql"],
+		"sqlite/0002_different.sql": {Data: []byte("CREATE TABLE c (id TEXT)")},
+	}
+
+	applied, err := sqlite.Migrate(t.Context(), db, older)
+
+	require.ErrorIs(t, err, sqlite.ErrUnknownMigration)
+	require.ErrorContains(t, err, "0002_later")
+	assert.Empty(t, applied)
+	_, err = db.ExecContext(t.Context(), "SELECT * FROM c")
+	require.Error(t, err, "nothing was applied")
+}
+
 func TestMigrateStopsAtABrokenMigration(t *testing.T) {
 	db := open(t, filepath.Join(t.TempDir(), "hubloo.db"), newKey(t))
 	fsys := fstest.MapFS{
