@@ -16,6 +16,7 @@ message Command {
     SetPermissionMode set_permission_mode = 5;
     SetModel set_model = 6;
     Stop stop = 7;
+    ToolResult tool_result = 8;
   }
 }
 
@@ -37,6 +38,18 @@ message Start {
   string claude_path = 7;
   // The text appended to the system prompt of the agent.
   string system_prompt_append = 8;
+  // The tools of the service the agent may call, without asking the user.
+  repeated ToolDefinition tools = 9;
+}
+
+// ToolDefinition describes a tool of the service the agent may call.
+message ToolDefinition {
+  // The name of the tool, such as set_title.
+  string name = 1;
+  // What the tool does and when to call it, for the agent.
+  string description = 2;
+  // The JSON schema of the input of the tool, an object.
+  string input_schema_json = 3;
 }
 
 // Send gives the agent a message of the user.
@@ -75,6 +88,16 @@ message SetModel {
 // Stop ends the session: the runner exits once the agent has stopped.
 message Stop {}
 
+// ToolResult answers a ToolInvocation.
+message ToolResult {
+  // The invocation it answers.
+  string invocation_id = 1;
+  // The output of the tool, for the agent.
+  string output_text = 2;
+  // Whether the tool failed; output_text then says why.
+  bool is_error = 3;
+}
+
 // Event is a frame the runner writes to the service.
 message Event {
   oneof event {
@@ -82,6 +105,7 @@ message Event {
     AgentMessage agent_message = 2;
     PermissionRequest permission_request = 3;
     Exited exited = 4;
+    ToolInvocation tool_invocation = 5;
   }
 }
 
@@ -111,6 +135,16 @@ message PermissionRequest {
   string tool_use_id = 4;
   // The path that triggered the request, when there is one.
   string blocked_path = 5;
+}
+
+// ToolInvocation asks the service to run one of the tools of Start; a ToolResult answers it.
+message ToolInvocation {
+  // The identifier of the invocation.
+  string invocation_id = 1;
+  // The name of the tool.
+  string name = 2;
+  // The input of the tool, in JSON.
+  string input_json = 3;
 }
 
 // Exited says the session ended and the runner is about to exit.
