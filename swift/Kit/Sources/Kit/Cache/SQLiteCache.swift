@@ -2,8 +2,9 @@ import CryptoKit
 import Foundation
 import SwiftProtobuf
 
-/// A SQLiteCache keeps the cache in a file of the system SQLite. The sessions, the items and the
-/// module states are stored as their protobuf encoding sealed with AES-GCM under the key of a
+/// A SQLiteCache keeps the cache in a file of the system SQLite. The sessions, the items, the module
+/// states, the git states and the projects are stored as their protobuf encoding sealed with
+/// AES-GCM under the key of a
 /// CacheKeyStore: titles and texts are the user's, and never written in clear. Only what the
 /// queries need stays readable: identifiers, positions, cursors, the identity of each service, and
 /// the state of each page (held, older items left, last opened).
@@ -14,11 +15,11 @@ import SwiftProtobuf
 public actor SQLiteCache: Cache {
     /// The version of the schema, kept in the header of the file. A cache rebuilds faster than it
     /// migrates: any other version is dropped and the schema created again.
-    static let schemaVersion: Int64 = 1
+    static let schemaVersion: Int64 = 2
 
     private let queue = DispatchSerialQueue(label: "hubloo.cache")
-    private let database: SQLiteDatabase
-    private let seal: CacheSeal
+    let database: SQLiteDatabase
+    let seal: CacheSeal
     private let pageLimit: Int
 
     public nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
@@ -108,6 +109,16 @@ public actor SQLiteCache: Cache {
                 Hubloo_V1_ModuleState.self, row.blob(3), ["module", machineID, sessionID, moduleID])
             snapshot.machines[machineID]?.modules[sessionID, default: []].append(module)
         }
+        try database.query("SELECT machine_id, session_id, data FROM git_state") { row in
+            let (machineID, sessionID) = (row.text(0), row.text(1))
+            let git = try seal.open(Hubloo_V1_GitState.self, row.blob(2), ["git", machineID, sessionID])
+            snapshot.machines[machineID]?.gitStates[sessionID] = git
+        }
+        try database.query("SELECT machine_id, id, data FROM project") { row in
+            let (machineID, projectID) = (row.text(0), row.text(1))
+            let project = try seal.open(Hubloo_V1_Project.self, row.blob(2), ["project", machineID, projectID])
+            snapshot.machines[machineID]?.projects.append(project)
+        }
         return snapshot
     }
 
@@ -146,6 +157,7 @@ public actor SQLiteCache: Cache {
         for (sessionID, modules) in changes.modules {
             try replaceModules(modules, of: sessionID, on: machineID)
         }
+        try writeGit(changes, of: machineID)
     }
 
     private func dropPage(of sessionID: String, on machineID: String) throws {
@@ -291,8 +303,9 @@ extension SQLiteCache {
               PRIMARY KEY (machine_id, session_id, module_id),
               FOREIGN KEY (machine_id, session_id) REFERENCES session(machine_id, id) ON DELETE CASCADE
             );
-            PRAGMA user_version = \(schemaVersion);
             """)
+        try createGitTables(database)
+        try database.execute("PRAGMA user_version = \(schemaVersion)")
     }
 
     /// Erases what the cache holds when the key is not the one it was sealed with: a key lost and

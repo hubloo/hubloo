@@ -27,6 +27,20 @@ private func module(_ id: String, of sessionID: String = "ses_1") -> Hubloo_V1_M
     }
 }
 
+private func git(_ branch: String, of sessionID: String = "ses_1") -> Hubloo_V1_GitState {
+    .with {
+        $0.sessionID = sessionID
+        $0.branch = branch
+    }
+}
+
+private func project(_ id: String, name: String) -> Hubloo_V1_Project {
+    .with {
+        $0.id = id
+        $0.name = name
+    }
+}
+
 /// CacheContract is what every Cache does; the tests of each implementation run it with their
 /// constructor, each check on a cache of its own.
 struct CacheContract {
@@ -37,7 +51,7 @@ struct CacheContract {
             startsEmpty, holdsAMachineFromAReplacement, neverHoldsTheSettingsOfASession, appliesAnAmendment,
             dropsAnAmendmentOfAMachineItDoesNotHold, dropsAPageOfASessionItDoesNotHold,
             replacesWhatItHeldOfAMachine, forgetsAMachine, wipesEverything, keepsThePagesOpenedMostRecently,
-            amendsThePageItHolds, dropsAPage, keepsTheSessionsOfEachMachineApart,
+            amendsThePageItHolds, dropsAPage, keepsTheSessionsOfEachMachineApart, holdsTheGitStatesAndTheProjects,
         ]
         for check in checks {
             try await check(make())
@@ -246,6 +260,35 @@ struct CacheContract {
         #expect(machines["m1"]?.sessions.map(\.id) == ["ses_2"])
         #expect(machines["m2"]?.sessions.first?.title == "other")
         #expect(machines["m2"]?.items["ses_1"]?.map(\.id) == ["itm_7"])
+    }
+
+    private func holdsTheGitStatesAndTheProjects(_ cache: any Cache) async throws {
+        var batch = replacement()
+        batch.machines["m1"]?.gitStates = ["ses_1": git("feat"), "ses_2": git("main", of: "ses_2")]
+        batch.machines["m1"]?.projects = [project("prj_1", name: "api")]
+        try await cache.write(batch)
+
+        let held = try #require(await cache.load().machines["m1"])
+        #expect(held.gitStates["ses_1"]?.branch == "feat")
+        #expect(held.gitStates["ses_2"]?.branch == "main")
+        #expect(held.projects.map(\.name) == ["api"])
+
+        try await cache.write(
+            CacheBatch(machines: [
+                "m1": .init(
+                    removedSessions: ["ses_2"], gitStates: ["ses_1": git("fix"), "ses_9": git("x", of: "ses_9")],
+                    projects: [project("prj_1", name: "api-renamed"), project("prj_2", name: "web")])
+            ]))
+
+        let amended = try #require(await cache.load().machines["m1"])
+        #expect(amended.gitStates.mapValues(\.branch) == ["ses_1": "fix"])
+        #expect(Set(amended.projects.map(\.name)) == ["api-renamed", "web"])
+
+        try await cache.write(CacheBatch(machines: ["m1": .init(replaces: true, sessions: [session("ses_1")])]))
+
+        let replaced = try #require(await cache.load().machines["m1"])
+        #expect(replaced.gitStates.isEmpty)
+        #expect(replaced.projects.isEmpty)
     }
 
     private func wipesEverything(_ cache: any Cache) async throws {

@@ -43,10 +43,14 @@ extension Store {
     /// Keeps the git state of a session: the events come in order, so the last is the latest.
     func apply(_ git: Hubloo_V1_GitState) {
         gitBySession[git.sessionID] = git
+        if let machineID = machineOfSession[git.sessionID] {
+            markCache(machineID) { $0.git.insert(git.sessionID) }
+        }
     }
 
     /// Keeps a project of the machine machineID.
     func apply(_ project: Hubloo_V1_Project, from machineID: String) {
         projectsByMachine[machineID, default: [:]][project.id] = project
+        markCache(machineID) { $0.projects.insert(project.id) }
     }
 }

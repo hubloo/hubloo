@@ -20,6 +20,28 @@ private func item(_ position: Int64) -> Hubloo_V1_Item {
     }
 }
 
+private func gitEvent(_ seq: Int64, _ sessionID: String, branch: String) -> SyncUpdate {
+    .event(
+        .with {
+            $0.seq = seq
+            $0.git = .with {
+                $0.sessionID = sessionID
+                $0.branch = branch
+            }
+        })
+}
+
+private func projectEvent(_ seq: Int64, _ id: String, name: String) -> SyncUpdate {
+    .event(
+        .with {
+            $0.seq = seq
+            $0.project = .with {
+                $0.id = id
+                $0.name = name
+            }
+        })
+}
+
 private func hello(_ identity: String) -> SyncUpdate {
     .hello(.with { $0.machine = .with { $0.id = identity } })
 }
@@ -134,6 +156,50 @@ private actor FailingCache: Cache {
         #expect(machine.sessions.isEmpty)
         #expect(machine.cursor == 0)
         #expect(machine.identity == "mch_2")
+    }
+
+    @Test func writesAndRestoresTheGitStatesAndTheProjects() async throws {
+        await fillCache()
+        let store = await makeStore()
+
+        store.apply(projectEvent(34, "prj_1", name: "api"), from: "m1")
+        store.apply(gitEvent(35, "ses_1", branch: "feat"), from: "m1")
+        await store.flushCache()
+
+        let machine = try #require(await cache.load().machines["m1"])
+        #expect(machine.cursor == 35)
+        #expect(machine.gitStates["ses_1"]?.branch == "feat")
+        #expect(machine.projects.map(\.id) == ["prj_1"])
+        let restored = await makeStore()
+        #expect(restored.gitState(for: "ses_1")?.branch == "feat")
+        #expect(restored.project("prj_1", of: "m1")?.name == "api")
+        #expect(restored.snapshot().machines["m1"]?.projects.map(\.id) == ["prj_1"])
+
+        restored.apply(hello("mch_2"), from: "m1")
+        await restored.flushCache()
+
+        #expect(restored.projects(of: "m1").isEmpty)
+        #expect(restored.gitState(for: "ses_1") == nil)
+        let replaced = try #require(await cache.load().machines["m1"])
+        #expect(replaced.projects.isEmpty)
+        #expect(replaced.gitStates.isEmpty)
+    }
+
+    @Test func aReloadWritesTheGitStatesAndTheProjectsItKeeps() async throws {
+        let store = await makeStore()
+        store.apply(.reload(sessions: [session("ses_1"), session("ses_2")], cursor: 10), from: "m1")
+        store.apply(gitEvent(11, "ses_1", branch: "feat"), from: "m1")
+        store.apply(gitEvent(12, "ses_2", branch: "main"), from: "m1")
+        store.apply(projectEvent(13, "prj_1", name: "api"), from: "m1")
+        await store.flushCache()
+
+        store.apply(.reload(sessions: [session("ses_1")], cursor: 20), from: "m1")
+        await store.flushCache()
+
+        let machine = try #require(await cache.load().machines["m1"])
+        #expect(await cache.batches.last?.machines["m1"]?.replaces == true)
+        #expect(machine.gitStates.mapValues(\.branch) == ["ses_1": "feat"])
+        #expect(machine.projects.map(\.id) == ["prj_1"])
     }
 
     @Test func theSameServiceKeepsWhatTheMachineHeld() async throws {

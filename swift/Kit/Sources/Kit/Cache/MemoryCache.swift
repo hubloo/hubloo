@@ -8,6 +8,8 @@ public actor MemoryCache: Cache {
         var sessions: [String: Hubloo_V1_Session] = [:]
         var pages: [String: CacheBatch.ItemPage] = [:]
         var modules: [String: [Hubloo_V1_ModuleState]] = [:]
+        var gitStates: [String: Hubloo_V1_GitState] = [:]
+        var projects: [String: Hubloo_V1_Project] = [:]
     }
 
     private var machines: [String: Machine] = [:]
@@ -28,7 +30,8 @@ public actor MemoryCache: Cache {
             snapshot.machines[machineID] = StoreSnapshot.MachineSnapshot(
                 sessions: Array(machine.sessions.values), items: machine.pages.mapValues(\.items),
                 sessionsWithOlderItems: Set(machine.pages.filter(\.value.hasOlder).keys), modules: machine.modules,
-                cursor: machine.cursor, identity: machine.identity, openedAt: machine.pages.mapValues(\.openedAt))
+                cursor: machine.cursor, identity: machine.identity, openedAt: machine.pages.mapValues(\.openedAt),
+                gitStates: machine.gitStates, projects: Array(machine.projects.values))
         }
         return snapshot
     }
@@ -56,6 +59,7 @@ public actor MemoryCache: Cache {
             machine.sessions[sessionID] = nil
             machine.pages[sessionID] = nil
             machine.modules[sessionID] = nil
+            machine.gitStates[sessionID] = nil
         }
         for session in changes.sessions {
             machine.sessions[session.id] = session.cacheable
@@ -68,6 +72,12 @@ public actor MemoryCache: Cache {
         }
         for (sessionID, modules) in changes.modules where machine.sessions[sessionID] != nil {
             machine.modules[sessionID] = modules.isEmpty ? nil : modules
+        }
+        for (sessionID, git) in changes.gitStates where machine.sessions[sessionID] != nil {
+            machine.gitStates[sessionID] = git
+        }
+        for project in changes.projects {
+            machine.projects[project.id] = project
         }
     }
 

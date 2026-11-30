@@ -5,9 +5,10 @@ import Foundation
 /// services say replaces what it holds.
 ///
 /// A cache holds, per machine, the identity the service gave itself, the cursor of the last event
-/// applied, the session summaries, the states of their modules, and the latest page of items of the
-/// sessions opened most recently, a bounded number of them across every machine. It never holds the
-/// settings of a session: they carry keys and tokens.
+/// applied, the session summaries, the states of their modules, the git state of each session, the
+/// projects of the machine, and the latest page of items of the sessions opened most recently, a
+/// bounded number of them across every machine. It never holds the settings of a session: they
+/// carry keys and tokens.
 ///
 /// A batch either replaces all a cache holds of a machine, or amends it. An amendment of a machine
 /// the cache does not hold is dropped, and so is a page of items of a session it does not hold, and
@@ -70,11 +71,16 @@ public struct CacheBatch: Sendable, Equatable {
         public var itemPages: [String: ItemPage]
         /// The states of the modules per session id, replacing those held.
         public var modules: [String: [Hubloo_V1_ModuleState]]
+        /// The git state per session id, replacing the one held.
+        public var gitStates: [String: Hubloo_V1_GitState]
+        /// The projects added or changed.
+        public var projects: [Hubloo_V1_Project]
 
         public init(
             replaces: Bool = false, identity: String? = nil, cursor: Int64? = nil, sessions: [Hubloo_V1_Session] = [],
             removedSessions: Set<String> = [], droppedPages: Set<String> = [], itemPages: [String: ItemPage] = [:],
-            modules: [String: [Hubloo_V1_ModuleState]] = [:]
+            modules: [String: [Hubloo_V1_ModuleState]] = [:], gitStates: [String: Hubloo_V1_GitState] = [:],
+            projects: [Hubloo_V1_Project] = []
         ) {
             self.replaces = replaces
             self.identity = identity
@@ -84,6 +90,8 @@ public struct CacheBatch: Sendable, Equatable {
             self.droppedPages = droppedPages
             self.itemPages = itemPages
             self.modules = modules
+            self.gitStates = gitStates
+            self.projects = projects
         }
     }
 

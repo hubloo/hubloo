@@ -37,6 +37,10 @@ public struct StoreSnapshot: Sendable {
         public var sessionsWithOlderItems: Set<String>
         /// The states of the modules per session id.
         public var modules: [String: [Hubloo_V1_ModuleState]]
+        /// The git state per session id.
+        public var gitStates: [String: Hubloo_V1_GitState]
+        /// The projects the machine found.
+        public var projects: [Hubloo_V1_Project]
         /// When the user last opened each session whose items are loaded, by session id.
         public var openedAt: [String: Date]
         /// The sequence of the last event applied: the stream resumes after it.
@@ -47,8 +51,11 @@ public struct StoreSnapshot: Sendable {
         public init(
             sessions: [Hubloo_V1_Session] = [], items: [String: [Hubloo_V1_Item]] = [:],
             sessionsWithOlderItems: Set<String> = [], modules: [String: [Hubloo_V1_ModuleState]] = [:],
-            cursor: Int64 = 0, identity: String = "", openedAt: [String: Date] = [:]
+            cursor: Int64 = 0, identity: String = "", openedAt: [String: Date] = [:],
+            gitStates: [String: Hubloo_V1_GitState] = [:], projects: [Hubloo_V1_Project] = []
         ) {
+            self.gitStates = gitStates
+            self.projects = projects
             self.sessions = sessions
             self.items = items
             self.sessionsWithOlderItems = sessionsWithOlderItems
@@ -92,6 +99,12 @@ extension Store {
                 modulesBySession[sessionID] = Dictionary(
                     modules.map { ($0.moduleID, $0) }, uniquingKeysWith: { $0.version >= $1.version ? $0 : $1 })
             }
+            for (sessionID, git) in machine.gitStates where sessionsByID[sessionID] != nil {
+                gitBySession[sessionID] = git
+            }
+            if !machine.projects.isEmpty {
+                projectsByMachine[machineID] = Dictionary(machine.projects.map { ($0.id, $0) }) { $1 }
+            }
         }
     }
 
@@ -114,6 +127,12 @@ extension Store {
             if let modules = modulesBySession[sessionID] {
                 snapshot.machines[machineID]?.modules[sessionID] = Array(modules.values)
             }
+            if let git = gitBySession[sessionID] {
+                snapshot.machines[machineID]?.gitStates[sessionID] = git
+            }
+        }
+        for (machineID, projects) in projectsByMachine where !projects.isEmpty {
+            snapshot.machines[machineID, default: StoreSnapshot.MachineSnapshot()].projects = Array(projects.values)
         }
         return snapshot
     }
