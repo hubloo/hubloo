@@ -673,7 +673,7 @@ func (t *translator) result(m *sdkMessage) {
 }
 
 // beginTurn starts a turn when the agent starts working. An agent that does not stamp the
-// messages it takes takes those waiting in the queue.
+// messages it takes takes the first waiting in the queue: the runner gives it one per turn.
 func (t *translator) beginTurn() {
 	if t.working {
 		return
@@ -682,8 +682,8 @@ func (t *translator) beginTurn() {
 	t.lastFrame = t.now()
 	t.activity = activity{phase: hubloov1.ActivityPhase_ACTIVITY_PHASE_SENDING, since: t.now()}
 	t.messageOutput = 0
-	if !t.stamps {
-		t.take(slices.Clone(t.queued))
+	if !t.stamps && len(t.queued) > 0 {
+		t.take(t.queued[:1:1])
 	}
 	if len(t.permissions) == 0 {
 		t.setState(hubloov1.SessionState_SESSION_STATE_WORKING)
