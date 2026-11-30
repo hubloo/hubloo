@@ -15,7 +15,11 @@ func percent(fraction float64) string {
 	return strconv.Itoa(int(math.Round(clamp(fraction)*100))) + " %"
 }
 
+// clamp keeps a share between 0 and 1; NaN, which min and max let through, reads as 0.
 func clamp(fraction float64) float64 {
+	if math.IsNaN(fraction) {
+		return 0
+	}
 	return min(max(fraction, 0), 1)
 }
 

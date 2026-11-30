@@ -3,6 +3,7 @@ package builtin_test
 import (
 	"context"
 	"errors"
+	"math"
 	"testing"
 	"time"
 
@@ -126,11 +127,12 @@ func TestLimits(t *testing.T) {
 	runCases(t, builtin.NewLimits(), []viewCase{
 		{"no subscription", &source{}, nil},
 		{"the limits as given", &source{limits: module.Limits{Reset: reset, Items: []module.Limit{
-			{Name: "Semaine", Fraction: 0.38}, {Name: "Fable", Fraction: 0.714}, {Name: "Sonnet", Fraction: -0.1},
+			{Name: "Semaine", Fraction: 0.38}, {Name: "Fable", Fraction: 0.714}, {Name: "Sonnet", Fraction: -0.1}, {Name: "Haiku", Fraction: math.NaN()},
 		}}}, view.Section("Limites", "reset lun. 9 h",
 			view.ProgressRow("Semaine", 0.38, "38 %"),
 			view.ProgressRow("Fable", 0.714, "71 %"),
 			view.ProgressRow("Sonnet", 0, "0 %"),
+			view.ProgressRow("Haiku", 0, "0 %"),
 		)},
 		{"a reset at half past", &source{limits: module.Limits{
 			Reset: time.Date(2026, 12, 6, 14, 30, 0, 0, time.Local), Items: many[:1],
