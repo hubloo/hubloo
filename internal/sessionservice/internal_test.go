@@ -149,3 +149,24 @@ func TestFallbackTitle(t *testing.T) {
 		assert.LessOrEqual(t, kittext.Length(got), fallbackTitleLength, text)
 	}
 }
+
+func TestAFolderThatTakesTooLongToCheckIsNotJudged(t *testing.T) {
+	dir := t.TempDir()
+	ok, err := checkFolderWithin(t.Context(), dir, time.Minute)
+	assert.True(t, ok)
+	require.NoError(t, err)
+	ok, err = checkFolderWithin(t.Context(), dir+"/gone", time.Minute)
+	assert.True(t, ok)
+	require.ErrorIs(t, err, ErrInvalidArgument)
+
+	cancelled, cancel := context.WithCancel(t.Context())
+	cancel()
+	ok, err = checkFolderWithin(cancelled, dir, time.Minute)
+	assert.False(t, ok)
+	require.NoError(t, err)
+
+	ok, err = checkFolderWithin(t.Context(), dir, time.Nanosecond)
+	if ok {
+		require.NoError(t, err, "a check that beats the timeout still judges")
+	}
+}

@@ -1,13 +1,16 @@
 package sessionservice
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 	"unicode"
 
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/session"
 )
 
 // efforts and permissionModes are the values the agents accept; empty takes the default.
@@ -93,4 +96,25 @@ func checkFolder(cwd string) error {
 		return fmt.Errorf("%w: the folder is not a directory", ErrInvalidArgument)
 	}
 	return nil
+}
+
+// checkFolderWithin is checkFolder of the folder of a session resolved through its symbolic links,
+// bounded by timeout and ctx, for a caller that must not stall on a sleeping mount: past either, it
+// tells the folder was not judged, with ok false.
+func checkFolderWithin(ctx context.Context, cwd string, timeout time.Duration) (ok bool, err error) {
+	if ctx.Err() != nil {
+		return false, nil
+	}
+	checked := make(chan error, 1)
+	go func() { checked <- checkFolder(session.ResolveFolder(cwd)) }()
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case err := <-checked:
+		return true, err
+	case <-timer.C:
+		return false, nil
+	case <-ctx.Done():
+		return false, nil
+	}
 }

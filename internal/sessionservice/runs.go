@@ -52,6 +52,9 @@ type liveRun struct {
 	done chan struct{}
 	// stop says why the service stops the run; guarded by the mu of the service.
 	stop int
+	// folderNoticed tells whether the conversation says the folder of the run is gone; guarded by
+	// the mu of the service.
+	folderNoticed bool
 
 	// items maps the identifiers the executor gives its items to those the repository gave them.
 	items map[string]string
