@@ -9,7 +9,7 @@ LDFLAGS = -s -w -X github.com/hubloo/hubloo/pkg/version.Version=$(VERSION) -X gi
 RUNNER := apps/runner
 # The version of Claude Code the SDK of the runner was built and tested with.
 CLAUDE_CODE_VERSION = $(shell node -p "require('./$(RUNNER)/node_modules/@anthropic-ai/claude-agent-sdk/package.json').claudeCodeVersion" 2>/dev/null || echo unknown)
-SWIFT_PACKAGES := swift/DesignSystem swift/Kit swift/Features apps/mac/ServiceSetup
+SWIFT_PACKAGES := swift/DesignSystem swift/Kit swift/Features apps/mac/ServiceSetup apps/mac/Notifications
 # The Swift sources written by hand: never the code generated from proto/ (gen/).
 SWIFT_SOURCES = $(shell find apps/mac/Sources $(SWIFT_PACKAGES) -name '*.swift' -not -path '*/gen/*' -not -path '*/.build/*')
 MAC_DERIVED := .build/mac

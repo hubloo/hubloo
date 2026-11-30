@@ -2,10 +2,12 @@
 included:
   - apps/mac/Sources
   - apps/mac/ServiceSetup
+  - apps/mac/Notifications
   - swift
 excluded:
   - swift/*/.build
   - apps/mac/ServiceSetup/.build
+  - apps/mac/Notifications/.build
   - swift/*/Sources/*/gen
 disabled_rules:
   - trailing_comma # swift-format decides
