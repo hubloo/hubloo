@@ -168,6 +168,9 @@ public final class Store {
         liveSession(sessionID).state
     }
 
+    /// The number of sessions whose live state is held, for the tests.
+    var liveSessionCount: Int { liveSessions.count }
+
     /// The box of the live state of a session, made when first read so a view observes it before
     /// anything streams.
     private func liveSession(_ sessionID: String) -> LiveSession {
@@ -266,7 +269,9 @@ public final class Store {
         machineOfSession[sessionID] = nil
         itemsBySession[sessionID] = nil
         sessionsWithOlderItems.remove(sessionID)
+        // The views of a session forgotten are gone with it: its box goes too, rather than stay empty.
         liveSessions[sessionID]?.state = LiveState()
+        liveSessions[sessionID] = nil
         pending[sessionID] = nil
         modulesBySession[sessionID] = nil
         gitBySession[sessionID] = nil
