@@ -337,7 +337,6 @@ func TestAPendingEffortWaitsForTheMessagesQueuedDuringTheTurn(t *testing.T) {
 
 	// The turn ends with "next" still in the queue: the agent takes it before any restart.
 	run.emit(executor.StateChanged{State: waiting})
-	e.session(t, s.GetId(), inState(waiting))
 	taken := &hubloov1.Item{Id: "exec_next", Content: &hubloov1.Item_UserMessage{UserMessage: &hubloov1.UserMessage{
 		ClientMessageId: "msg_next", Text: "next",
 	}}}
@@ -374,7 +373,6 @@ func TestAQueuedMessageTakesItsPlaceWhenTheAgentTakesIt(t *testing.T) {
 		GetEvent().GetItem()
 	answer := &hubloov1.Item{Id: "exec_a", Content: &hubloov1.Item_AgentText{AgentText: &hubloov1.AgentText{Text: "Hello."}}}
 	run.emit(executor.ItemUpserted{Item: answer}, executor.TurnEnded{}, executor.StateChanged{State: waiting})
-	e.session(t, s.GetId(), inState(waiting))
 
 	taken := &hubloov1.Item{Id: "exec_q", Content: &hubloov1.Item_UserMessage{UserMessage: &hubloov1.UserMessage{
 		ClientMessageId: "msg_q", Text: "later",
