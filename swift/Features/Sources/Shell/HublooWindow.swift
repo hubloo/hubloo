@@ -55,7 +55,7 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
         }
         .task(id: readTrigger) {
             guard let id = readTrigger.sessionID, readTrigger.needsMarking else { return }
-            try? await store.markRead(id)
+            await ReadTracking.markRead { try await store.markRead(id) }
         }
     }
 
@@ -101,6 +101,28 @@ public enum ReadTracking {
         /// needsMarking says the open session has something unread that the user sees.
         public var needsMarking: Bool {
             sessionID != nil && isUnread && isWindowActive
+        }
+    }
+
+    /// retryDelays are the waits between the attempts to mark a session read: a service that blinks
+    /// would otherwise leave the dot on a session the user has seen.
+    public static let retryDelays: [Duration] = [.milliseconds(500), .seconds(1), .seconds(2)]
+
+    /// markRead runs mark, and again after each of delays while it fails, until it succeeds or the
+    /// task is cancelled: the window cancels it when the session or its state changes.
+    public static func markRead(
+        isolation: isolated (any Actor)? = #isolation, delays: [Duration] = retryDelays,
+        sleep: @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        mark: () async throws -> Void
+    ) async {
+        for delay in [Duration.zero] + delays {
+            do {
+                if delay > .zero { try await sleep(delay) }
+                try await mark()
+                return
+            } catch {
+                if Task.isCancelled { return }
+            }
         }
     }
 }
