@@ -202,6 +202,10 @@ func TestASessionWhoseAgentCannotStartFailsAndSaysWhy(t *testing.T) {
 		"claude missing": {fmt.Errorf("check claude: %w", compat.ErrClaudeNotFound), hubloov1.NoticeKind_NOTICE_KIND_CLAUDE_NOT_FOUND, "CLAUDE_NOT_FOUND"},
 		"claude too old": {fmt.Errorf("check claude: %w", compat.ErrClaudeTooOld), hubloov1.NoticeKind_NOTICE_KIND_CLAUDE_TOO_OLD, "CLAUDE_TOO_OLD"},
 		"anything else":  {errBoom, hubloov1.NoticeKind_NOTICE_KIND_START_FAILED, sessionservice.CodeStartFailed},
+		"conversation missing": {
+			fmt.Errorf("resume: %w", executor.ErrConversationNotFound),
+			hubloov1.NoticeKind_NOTICE_KIND_CONVERSATION_NOT_FOUND, "CONVERSATION_NOT_FOUND",
+		},
 	}
 	for name, c := range cases {
 		e := newEnv(t)
