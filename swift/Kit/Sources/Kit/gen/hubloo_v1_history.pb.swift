@@ -62,7 +62,7 @@ public nonisolated struct Hubloo_V1_ImportProgress: Sendable {
   /// The conversations the import goes through; 0 until they are listed.
   public var total: Int32 = 0
 
-  /// The conversations gone through: imported, already up to date or failed.
+  /// The conversations gone through: imported, already up to date, skipped or failed.
   public var done: Int32 = 0
 
   /// The conversations imported.
@@ -73,6 +73,9 @@ public nonisolated struct Hubloo_V1_ImportProgress: Sendable {
 
   /// Why the last import stopped early, as a stable code such as CANCELLED; empty when it did not.
   public var error: String = String()
+
+  /// The conversations a session of the service holds, left alone: the service runs them.
+  public var skipped: Int32 = 0
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -246,7 +249,7 @@ nonisolated extension Hubloo_V1_ImportSettings: SwiftProtobuf.Message, SwiftProt
 
 nonisolated extension Hubloo_V1_ImportProgress: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ImportProgress"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}running\0\u{1}total\0\u{1}done\0\u{1}imported\0\u{1}failed\0\u{1}error\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}running\0\u{1}total\0\u{1}done\0\u{1}imported\0\u{1}failed\0\u{1}error\0\u{1}skipped\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -260,6 +263,7 @@ nonisolated extension Hubloo_V1_ImportProgress: SwiftProtobuf.Message, SwiftProt
       case 4: try { try decoder.decodeSingularInt32Field(value: &self.imported) }()
       case 5: try { try decoder.decodeSingularInt32Field(value: &self.failed) }()
       case 6: try { try decoder.decodeSingularStringField(value: &self.error) }()
+      case 7: try { try decoder.decodeSingularInt32Field(value: &self.skipped) }()
       default: break
       }
     }
@@ -284,6 +288,9 @@ nonisolated extension Hubloo_V1_ImportProgress: SwiftProtobuf.Message, SwiftProt
     if !self.error.isEmpty {
       try visitor.visitSingularStringField(value: self.error, fieldNumber: 6)
     }
+    if self.skipped != 0 {
+      try visitor.visitSingularInt32Field(value: self.skipped, fieldNumber: 7)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -294,6 +301,7 @@ nonisolated extension Hubloo_V1_ImportProgress: SwiftProtobuf.Message, SwiftProt
     if lhs.imported != rhs.imported {return false}
     if lhs.failed != rhs.failed {return false}
     if lhs.error != rhs.error {return false}
+    if lhs.skipped != rhs.skipped {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
