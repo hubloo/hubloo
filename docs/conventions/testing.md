@@ -16,6 +16,12 @@
   (under `internal/<domain>/`), and the database of the SQLite tests,
   `internal/database/sqlite/sqlitetest`. A new suite is added to both lists; any other test helper
   counts.
+- `internal/e2e` runs the whole service end to end, as `make test-go` does with every package: the
+  real modules, a SQLite database in a temporary data directory and the real Unix socket, with the
+  test binary standing in for `hubloo-runner` and `claude`, as the tests of `internal/runner` do. It
+  drives a session through the API and the stream as the app does, and restarts the service on the
+  same data. It never calls a model nor the network, and stays within a few seconds under the race
+  detector.
 - Swift: Swift Testing, in the packages of `swift/` and `apps/mac/` (`make test-swift`), with fakes
   for what touches macOS (`ServiceInstaller`).
 - Before pushing: `make lint` and `make test`.
