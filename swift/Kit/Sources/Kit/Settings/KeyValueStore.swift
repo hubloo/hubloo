@@ -1,0 +1,245 @@
+import Foundation
+import Synchronization
+
+/// KeyValueChange is what another device changed in a KeyValueStore.
+public enum KeyValueChange: Sendable, Equatable {
+    /// keys changed on another device, or arrived with the first sync.
+    case keys(Set<String>)
+    /// everything may have changed: the account of the device changed.
+    case all
+    /// the store is full: the last write was refused.
+    case quotaViolation
+}
+
+/// KeyValueStore is a small store of blobs by key, possibly synced across the devices of the user.
+public protocol KeyValueStore: AnyObject, Sendable {
+    /// isSyncing tells whether the store syncs with the other devices right now.
+    var isSyncing: Bool { get }
+    /// data returns the blob of key, nil when there is none.
+    func data(forKey key: String) -> Data?
+    /// set stores data under key.
+    func set(_ data: Data, forKey key: String)
+    /// remove forgets the blob of key.
+    func remove(forKey key: String)
+    /// synchronize asks the store to exchange its changes with the other devices.
+    func synchronize()
+    /// onExternalChange calls handler each time another device changes the store, until the
+    /// observation it returns is cancelled.
+    func onExternalChange(_ handler: @escaping @Sendable (KeyValueChange) -> Void) -> KeyValueObservation
+}
+
+/// KeyValueObservation stops calling a handler of onExternalChange once cancelled.
+public final class KeyValueObservation: Sendable {
+    private let cancellation: Mutex<(@Sendable () -> Void)?>
+
+    public init(cancel: @escaping @Sendable () -> Void) {
+        cancellation = Mutex(cancel)
+    }
+
+    /// cancel stops the observation; cancelling twice does nothing.
+    public func cancel() {
+        cancellation.withLock { cancel in
+            let action = cancel
+            cancel = nil
+            return action
+        }?()
+    }
+}
+
+/// ExternalChangeHandlers keeps the handlers of onExternalChange of a store.
+final class ExternalChangeHandlers: Sendable {
+    private let handlers = Mutex<[UUID: @Sendable (KeyValueChange) -> Void]>([:])
+
+    func add(_ handler: @escaping @Sendable (KeyValueChange) -> Void) -> KeyValueObservation {
+        let id = UUID()
+        handlers.withLock { $0[id] = handler }
+        return KeyValueObservation { [weak self] in
+            _ = self?.handlers.withLock { $0.removeValue(forKey: id) }
+        }
+    }
+
+    func notify(_ change: KeyValueChange) {
+        for handler in handlers.withLock({ Array($0.values) }) { handler(change) }
+    }
+}
+
+/// UbiquitousKeyValueStore is the iCloud key-value store, synced across the devices of the user. The
+/// app needs the com.apple.developer.ubiquity-kvstore-identifier entitlement.
+public final class UbiquitousKeyValueStore: KeyValueStore {
+    // NSUbiquitousKeyValueStore is documented as thread-safe.
+    private nonisolated(unsafe) let store: NSUbiquitousKeyValueStore
+    private let handlers = ExternalChangeHandlers()
+    // Written once, in init.
+    private nonisolated(unsafe) var observer: (any NSObjectProtocol)?
+
+    public init(store: NSUbiquitousKeyValueStore = .default) {
+        self.store = store
+        observer = NotificationCenter.default.addObserver(
+            forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification, object: store, queue: nil
+        ) { [handlers] notification in
+            handlers.notify(Self.change(from: notification.userInfo ?? [:]))
+        }
+    }
+
+    deinit {
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+    }
+
+    public var isSyncing: Bool { true }
+
+    public func data(forKey key: String) -> Data? { store.data(forKey: key) }
+
+    public func set(_ data: Data, forKey key: String) { store.set(data, forKey: key) }
+
+    public func remove(forKey key: String) { store.removeObject(forKey: key) }
+
+    public func synchronize() { store.synchronize() }
+
+    public func onExternalChange(_ handler: @escaping @Sendable (KeyValueChange) -> Void) -> KeyValueObservation {
+        handlers.add(handler)
+    }
+
+    static func change(from userInfo: [AnyHashable: Any]) -> KeyValueChange {
+        let reason = userInfo[NSUbiquitousKeyValueStoreChangeReasonKey] as? Int
+        let keys = userInfo[NSUbiquitousKeyValueStoreChangedKeysKey] as? [String] ?? []
+        switch reason {
+        case NSUbiquitousKeyValueStoreQuotaViolationChange: return .quotaViolation
+        case NSUbiquitousKeyValueStoreAccountChange: return .all
+        default: return .keys(Set(keys))
+        }
+    }
+}
+
+/// LocalKeyValueStore keeps the blobs in the user defaults of this device only.
+public final class LocalKeyValueStore: KeyValueStore {
+    // UserDefaults is documented as thread-safe.
+    private nonisolated(unsafe) let defaults: UserDefaults
+
+    public init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    public var isSyncing: Bool { false }
+
+    public func data(forKey key: String) -> Data? { defaults.data(forKey: key) }
+
+    public func set(_ data: Data, forKey key: String) { defaults.set(data, forKey: key) }
+
+    public func remove(forKey key: String) { defaults.removeObject(forKey: key) }
+
+    public func synchronize() {}
+
+    public func onExternalChange(_ handler: @escaping @Sendable (KeyValueChange) -> Void) -> KeyValueObservation {
+        KeyValueObservation {}
+    }
+}
+
+/// SyncedKeyValueStore syncs keys through iCloud when it is available and falls back to this device
+/// when it is not: it writes to both, and reads iCloud first.
+///
+/// It remembers on the device whether iCloud was available. When iCloud comes back after an absence,
+/// at the next synchronize or with the account change that brings it, the values written meanwhile
+/// go up to iCloud, unless iCloud already holds a value for their key. When the account changes from
+/// one to another, the device drops the values of the previous account and keeps those of the new one.
+public final class SyncedKeyValueStore: KeyValueStore {
+    static let availabilityKey = "hubloo.sync.cloud-available"
+
+    private let cloud: any KeyValueStore
+    private let local: any KeyValueStore
+    private let keys: [String]
+    private let isCloudAvailable: @Sendable () -> Bool
+    private let handlers = ExternalChangeHandlers()
+    private let lock = Mutex(())
+    // Written once, in init.
+    private nonisolated(unsafe) var observation: KeyValueObservation?
+
+    /// init syncs keys through cloud while isCloudAvailable answers true.
+    public init(
+        cloud: any KeyValueStore, local: any KeyValueStore, keys: [String],
+        isCloudAvailable: @escaping @Sendable () -> Bool
+    ) {
+        self.cloud = cloud
+        self.local = local
+        self.keys = keys
+        self.isCloudAvailable = isCloudAvailable
+        observation = cloud.onExternalChange { [weak self] change in self?.receive(change) }
+    }
+
+    deinit {
+        observation?.cancel()
+    }
+
+    /// standard syncs the settings through the iCloud account of the device, with the user defaults as
+    /// the fallback.
+    public static let standard = SyncedKeyValueStore(
+        cloud: UbiquitousKeyValueStore(), local: LocalKeyValueStore(), keys: SettingsSection.allCases.map(\.key),
+        isCloudAvailable: { FileManager.default.ubiquityIdentityToken != nil })
+
+    public var isSyncing: Bool { isCloudAvailable() }
+
+    public func data(forKey key: String) -> Data? {
+        if isCloudAvailable(), let data = cloud.data(forKey: key) { return data }
+        return local.data(forKey: key)
+    }
+
+    public func set(_ data: Data, forKey key: String) {
+        local.set(data, forKey: key)
+        if isCloudAvailable() { cloud.set(data, forKey: key) }
+    }
+
+    public func remove(forKey key: String) {
+        local.remove(forKey: key)
+        if isCloudAvailable() { cloud.remove(forKey: key) }
+    }
+
+    public func synchronize() {
+        guard isCloudAvailable() else {
+            remember(available: false)
+            return
+        }
+        cloud.synchronize()
+        lock.withLock { _ in
+            if !wasCloudAvailable { pushLocalValues() }
+            remember(available: true)
+        }
+    }
+
+    public func onExternalChange(_ handler: @escaping @Sendable (KeyValueChange) -> Void) -> KeyValueObservation {
+        handlers.add(handler)
+    }
+
+    private func receive(_ change: KeyValueChange) {
+        lock.withLock { _ in
+            switch change {
+            case .keys(let keys):
+                for key in keys {
+                    if let data = cloud.data(forKey: key) { local.set(data, forKey: key) }
+                }
+            case .all:
+                if wasCloudAvailable { pullCloudValues() } else { pushLocalValues() }
+                remember(available: isCloudAvailable())
+            case .quotaViolation:
+                break
+            }
+        }
+        handlers.notify(change)
+    }
+
+    private var wasCloudAvailable: Bool { local.data(forKey: Self.availabilityKey) == Data([1]) }
+
+    private func remember(available: Bool) {
+        local.set(Data([available ? 1 : 0]), forKey: Self.availabilityKey)
+    }
+
+    private func pushLocalValues() {
+        for key in keys where cloud.data(forKey: key) == nil {
+            if let data = local.data(forKey: key) { cloud.set(data, forKey: key) }
+        }
+    }
+
+    private func pullCloudValues() {
+        for key in keys {
+            if let data = cloud.data(forKey: key) { local.set(data, forKey: key) } else { local.remove(forKey: key) }
+        }
+    }
+}
