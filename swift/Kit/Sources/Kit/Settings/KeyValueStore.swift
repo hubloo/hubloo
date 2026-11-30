@@ -152,17 +152,21 @@ public final class LocalKeyValueStore: KeyValueStore {
 /// after an absence, the values written meanwhile wait for the first change iCloud downloads, so they
 /// never go up before the values of the other devices are known; then they go up, unless iCloud
 /// already holds a value for their key. iCloud sends no change when no other device wrote anything,
-/// so a device still waiting at a later launch stops waiting and sends its values up the same way.
+/// so a device still waiting at a later launch, an hour or more after the wait began, stops waiting and
+/// sends its values up the same way.
 /// Signing out of iCloud keeps the values on the device. When the account changes from one to
 /// another, the device drops the values of the previous account and keeps those of the new one.
 public final class SyncedKeyValueStore: KeyValueStore {
     static let joinedKey = "hubloo.sync.joined"
     static let waitingKey = "hubloo.sync.waiting-since"
+    /// minimumWait is how long a device waits for the first sync before it sends its values up anyway.
+    static let minimumWait: TimeInterval = 60 * 60
 
     private let cloud: any KeyValueStore
     private let local: any KeyValueStore
     private let keys: [String]
     private let isCloudAvailable: @Sendable () -> Bool
+    private let now: @Sendable () -> Date
     private let handlers = ExternalChangeHandlers()
     private let lock = Mutex(())
     /// waitingAtLaunch is the start of a wait for the first sync that began before this launch.
@@ -170,11 +174,13 @@ public final class SyncedKeyValueStore: KeyValueStore {
     // Written once, in init.
     private nonisolated(unsafe) var observation: KeyValueObservation?
 
-    /// init syncs keys through cloud while isCloudAvailable answers true.
+    /// init syncs keys through cloud while isCloudAvailable answers true; now tells the time.
     public init(
         cloud: any KeyValueStore, local: any KeyValueStore, keys: [String],
+        now: @escaping @Sendable () -> Date = Date.init,
         isCloudAvailable: @escaping @Sendable () -> Bool
     ) {
+        self.now = now
         self.cloud = cloud
         self.local = local
         self.keys = keys
@@ -219,7 +225,9 @@ public final class SyncedKeyValueStore: KeyValueStore {
         }
         lock.withLock { _ in
             guard !isJoined else { return }
-            if let waitingAtLaunch, local.data(forKey: Self.waitingKey) == waitingAtLaunch {
+            if let waitingAtLaunch, local.data(forKey: Self.waitingKey) == waitingAtLaunch,
+                let since = Self.date(from: waitingAtLaunch), now().timeIntervalSince(since) >= Self.minimumWait
+            {
                 pushLocalValues()
                 join()
             } else {
@@ -279,7 +287,11 @@ public final class SyncedKeyValueStore: KeyValueStore {
     /// startWaiting records when iCloud became available while the device had not joined it, once.
     private func startWaiting() {
         guard local.data(forKey: Self.waitingKey) == nil else { return }
-        local.set(Data(String(Date().timeIntervalSince1970).utf8), forKey: Self.waitingKey)
+        local.set(Data(String(now().timeIntervalSince1970).utf8), forKey: Self.waitingKey)
+    }
+
+    private static func date(from marker: Data) -> Date? {
+        String(bytes: marker, encoding: .utf8).flatMap(TimeInterval.init).map(Date.init(timeIntervalSince1970:))
     }
 
     private func pushLocalValues() {
