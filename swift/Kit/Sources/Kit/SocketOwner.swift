@@ -10,6 +10,15 @@ public enum UntrustedSocketError: Error, Equatable, Sendable {
     case foreignOwner
     /// The folder of the socket is not the user's alone, so another account could have put it there.
     case openFolder
+
+    /// reason says, in words for the user, why the app does not talk to the service.
+    public var reason: String {
+        switch self {
+        case .notASocket: "Le chemin du service ne mène pas à un socket"
+        case .foreignOwner: "Le socket du service appartient à un autre compte"
+        case .openFolder: "Le dossier du service est ouvert à d’autres comptes"
+        }
+    }
 }
 
 /// SocketOwner checks that a Unix socket is the user's own before the app connects to it.
