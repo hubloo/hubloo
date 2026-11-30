@@ -282,6 +282,9 @@ message SendMessageRequest {
   string text = 3;
   // Whether to interrupt the agent and give it the message now, rather than after its step.
   bool now = 4;
+  // The settings of the app now, for a session that has none: one imported from the history,
+  // which takes them when a message relaunches it. Ignored for a session that has settings.
+  SessionSettings settings = 5;
 }
 
 message SendMessageResponse {}
