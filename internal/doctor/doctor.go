@@ -79,6 +79,7 @@ func (d *doctor) Run(ctx context.Context, w io.Writer) error {
 		{"claude", d.checkClaude},
 		{"runner", d.checkRunner},
 		{"data", d.checkDataDir},
+		// The database and the key of the service get their checks with the bricks that bring them.
 	}
 	failures := 0
 	for _, check := range checks {
