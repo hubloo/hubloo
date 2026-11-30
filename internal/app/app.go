@@ -11,6 +11,7 @@ import (
 	"go.uber.org/fx"
 	"go.uber.org/fx/fxevent"
 
+	"github.com/hubloo/hubloo/internal/agenttools"
 	"github.com/hubloo/hubloo/internal/api"
 	"github.com/hubloo/hubloo/internal/config"
 	"github.com/hubloo/hubloo/internal/machine"
@@ -25,6 +26,7 @@ func Modules(cfg config.Config, log zerolog.Logger) fx.Option {
 		fx.Supply(cfg, log),
 		fx.WithLogger(func() fxevent.Logger { return fxevent.NopLogger }),
 		machine.Module,
+		agenttools.Module,
 		api.Module,
 		unixsocket.Module,
 		transport.Module,
