@@ -3,6 +3,7 @@ package app_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net"
 	"net/http"
 	"os"
@@ -10,15 +11,21 @@ import (
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/fx"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/hubloo/hubloo/internal/app"
 	"github.com/hubloo/hubloo/internal/compat"
 	"github.com/hubloo/hubloo/internal/config"
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/runner"
+	"github.com/hubloo/hubloo/internal/user"
+	usermocks "github.com/hubloo/hubloo/internal/user/mocks"
 )
 
 func dataDir(t *testing.T) string {
@@ -72,6 +79,34 @@ func TestRunFailsWhenTheDatabaseCannotBeRead(t *testing.T) {
 	require.ErrorContains(t, err, "open the database")
 }
 
+func TestRunServesTheStream(t *testing.T) {
+	cfg := config.Config{DataDir: dataDir(t), LogLevel: "info"}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- app.Run(ctx, cfg, zerolog.Nop()) }()
+	require.Eventually(t, func() bool { return get(t, cfg.SocketPath()) == http.StatusOK }, 5*time.Second, 20*time.Millisecond)
+	client := &http.Client{Transport: &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, "unix", cfg.SocketPath())
+		},
+	}}
+
+	ws, _, err := websocket.Dial(t.Context(), "ws://hubloo/v1/stream", &websocket.DialOptions{HTTPClient: client})
+	require.NoError(t, err)
+	typ, data, err := ws.Read(t.Context())
+	require.NoError(t, err)
+	var frame hubloov1.ServerFrame
+	require.NoError(t, proto.Unmarshal(data, &frame))
+
+	assert.Equal(t, websocket.MessageBinary, typ)
+	assert.NotEmpty(t, frame.GetHello().GetMachine().GetId())
+	// Reading in the background lets the client answer the close of the service as it stops.
+	closed := ws.CloseRead(context.WithoutCancel(t.Context()))
+	cancel()
+	require.NoError(t, <-done)
+	<-closed.Done()
+}
+
 func TestRunFailsWhenTheSocketCannotOpen(t *testing.T) {
 	dir := dataDir(t)
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "hubloo.sock"), nil, 0o600))
@@ -118,4 +153,23 @@ func TestModulesProvideTheCheckerAndTheLauncher(t *testing.T) {
 		fx.Populate(&checker, &launcher))
 
 	require.NoError(t, err)
+}
+
+func TestDefaultUserAnswersTheDefaultUserOfTheRepository(t *testing.T) {
+	users := usermocks.NewUserRepository(t)
+	users.EXPECT().EnsureDefault(mock.Anything).Return(&user.User{ID: "usr_01"}, nil)
+
+	got, err := app.DefaultUser(users)(t.Context())
+
+	require.NoError(t, err)
+	assert.Equal(t, "usr_01", got)
+}
+
+func TestDefaultUserFailsWhenTheRepositoryFails(t *testing.T) {
+	users := usermocks.NewUserRepository(t)
+	users.EXPECT().EnsureDefault(mock.Anything).Return(nil, errors.New("disk"))
+
+	_, err := app.DefaultUser(users)(t.Context())
+
+	require.ErrorContains(t, err, "default user")
 }
