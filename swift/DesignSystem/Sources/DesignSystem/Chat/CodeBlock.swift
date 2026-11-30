@@ -22,9 +22,10 @@ public struct CodeSnippet: Hashable, Sendable {
     public let foldedCode: String
     /// The colored runs of the code, by its language.
     public let spans: [SyntaxSpan]
-    /// Where the last line starts, in scalars, the state it starts in and the runs before it: what a
-    /// longer version of the code keeps rather than colors again.
+    /// Where the last line starts, in scalars and in bytes, the state it starts in and the runs
+    /// before it: what a longer version of the code keeps rather than reads and colors again.
     private let tailOffset: Int
+    private let tailByteOffset: Int
     private let tailState: LineState
     private let tailSpanCount: Int
 
@@ -38,38 +39,62 @@ public struct CodeSnippet: Hashable, Sendable {
     public init(_ code: String, language: String?, extending previous: CodeSnippet?) {
         self.code = code
         self.language = language
-        let lines = code.split(separator: "\n", omittingEmptySubsequences: false)
-        lineCount = lines.count
-        foldedCode = lines.prefix(Self.visibleLineCount + 1).joined(separator: "\n")
+        foldedCode = code.split(separator: "\n", maxSplits: Self.visibleLineCount + 1, omittingEmptySubsequences: false)
+            .prefix(Self.visibleLineCount + 1).joined(separator: "\n")
 
         let signpost = SyntaxHighlighter.signposter.beginInterval("Highlight", "\(code.utf8.count) bytes")
         defer { SyntaxHighlighter.signposter.endInterval("Highlight", signpost) }
         let grammar = Grammar(language: language)
         var spans: [SyntaxSpan] = []
         var state = LineState.code
+        // Where the line read starts, in scalars and in bytes, and its number.
         var start = 0
+        var byteStart = 0
+        var line = 0
         if let previous, previous.language == language,
-            code.unicodeScalars.starts(with: previous.code.unicodeScalars.prefix(previous.tailOffset))
+            Self.starts(code, with: previous.code, count: previous.tailByteOffset)
         {
             spans = Array(previous.spans.prefix(previous.tailSpanCount))
             state = previous.tailState
             start = previous.tailOffset
+            byteStart = previous.tailByteOffset
+            line = previous.lineCount - 1
         }
-        let scalars = Array(code.unicodeScalars)
-        var tail = (offset: start, state: state, spanCount: spans.count)
+        // Only the code from the last line of the previous version on is read.
+        let scalars = Array(code.unicodeScalars[code.utf8.index(code.startIndex, offsetBy: byteStart)...])
+        var tail = (offset: start, byteOffset: byteStart, state: state, spanCount: spans.count)
+        var index = 0
         while true {
-            let end = scalars[start...].firstIndex(of: "\n") ?? scalars.count
-            tail = (start, state, spans.count)
-            let colored = SyntaxHighlighter.colorLine(Array(scalars[start..<end]), from: state, grammar: grammar)
+            let end = scalars[index...].firstIndex(of: "\n") ?? scalars.count
+            tail = (start, byteStart, state, spans.count)
+            let colored = SyntaxHighlighter.colorLine(Array(scalars[index..<end]), from: state, grammar: grammar)
             spans += colored.spans.map { $0.shifted(by: start) }
             state = colored.end
             guard end < scalars.count else { break }
-            start = end + 1
+            byteStart += scalars[index...end].reduce(0) { $0 + UTF8.width($1) }
+            start += end + 1 - index
+            index = end + 1
+            line += 1
         }
+        lineCount = line + 1
         self.spans = spans
         tailOffset = tail.offset
+        tailByteOffset = tail.byteOffset
         tailState = tail.state
         tailSpanCount = tail.spanCount
+    }
+
+    /// Whether the first count bytes of code are those of prefix, compared as memory.
+    private static func starts(_ code: String, with prefix: String, count: Int) -> Bool {
+        var code = code
+        var prefix = prefix
+        return code.withUTF8 { code in
+            prefix.withUTF8 { prefix in
+                guard count <= code.count, count <= prefix.count else { return false }
+                guard count > 0, let left = code.baseAddress, let right = prefix.baseAddress else { return true }
+                return memcmp(left, right, count) == 0
+            }
+        }
     }
 
     /// Whether the block is cut until it is unfolded.
