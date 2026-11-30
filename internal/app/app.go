@@ -30,9 +30,14 @@ import (
 	eventsqlite "github.com/hubloo/hubloo/internal/event/sqlite"
 	"github.com/hubloo/hubloo/internal/executor"
 	"github.com/hubloo/hubloo/internal/executor/claudecode"
+	"github.com/hubloo/hubloo/internal/history"
 	historyclaudecode "github.com/hubloo/hubloo/internal/history/claudecode"
+	historysqlite "github.com/hubloo/hubloo/internal/history/sqlite"
+	"github.com/hubloo/hubloo/internal/history/storesink"
 	"github.com/hubloo/hubloo/internal/identity"
 	"github.com/hubloo/hubloo/internal/identity/local"
+	"github.com/hubloo/hubloo/internal/importer"
+	importersqlite "github.com/hubloo/hubloo/internal/importer/sqlite"
 	itemsqlite "github.com/hubloo/hubloo/internal/item/sqlite"
 	keystorefile "github.com/hubloo/hubloo/internal/keystore/file"
 	"github.com/hubloo/hubloo/internal/machine"
@@ -93,6 +98,11 @@ func Modules(cfg config.Config, log zerolog.Logger) fx.Option {
 		fx.Provide(func(events event.EventLog) stream.EventSource { return events }),
 		stream.Module,
 		historyclaudecode.Module,
+		historysqlite.Module,
+		storesink.Module,
+		history.Module,
+		importersqlite.Module,
+		importer.Module,
 		api.Module,
 		unixsocket.Module,
 		transport.Module,
