@@ -1,0 +1,143 @@
+import Foundation
+import Testing
+
+@testable import Kit
+
+@Suite struct SessionClientTests {
+    private let transport = FakeHTTPTransport()
+    private var client: ServiceClient { ServiceClient(transport: transport) }
+
+    private func session(_ id: String) -> Hubloo_V1_Session {
+        var session = Hubloo_V1_Session()
+        session.id = id
+        return session
+    }
+
+    @Test func createsASessionWithTheIdentifierOfItsFirstMessage() async throws {
+        var answer = Hubloo_V1_CreateSessionResponse()
+        answer.session = session("ses_1")
+        transport.on("POST", "/v1/sessions", answer: answer)
+        var settings = Hubloo_V1_SessionSettings()
+        settings.model = "opus"
+
+        let created = try await client.createSession(
+            cwd: "/src", settings: settings, text: "hello", clientMessageID: "msg_1")
+
+        #expect(created.id == "ses_1")
+        let request = try #require(transport.requests.first)
+        #expect(request.headers["Content-Type"] == "application/x-protobuf")
+        #expect(request.headers["Accept"] == "application/x-protobuf")
+        let body = try Hubloo_V1_CreateSessionRequest(serializedBytes: request.body)
+        #expect(body.cwd == "/src")
+        #expect(body.text == "hello")
+        #expect(body.clientMessageID == "msg_1")
+        #expect(body.settings.model == "opus")
+    }
+
+    @Test func listsTheSessionsWithTheirCursor() async throws {
+        var answer = Hubloo_V1_ListSessionsResponse()
+        answer.sessions = [session("ses_1")]
+        answer.cursor = 42
+        transport.on("GET", "/v1/sessions", answer: answer)
+
+        let listed = try await client.listSessions()
+        _ = try await client.listSessions(includeArchived: true)
+
+        #expect(listed.cursor == 42)
+        #expect(listed.sessions.map(\.id) == ["ses_1"])
+        #expect(transport.requests.map(\.path) == ["/v1/sessions", "/v1/sessions?include_archived=true"])
+        #expect(transport.requests[0].body.isEmpty)
+        #expect(transport.requests[0].headers["Content-Type"] == nil)
+    }
+
+    @Test func getsASession() async throws {
+        var answer = Hubloo_V1_GetSessionResponse()
+        answer.session = session("ses_1")
+        transport.on("GET", "/v1/sessions/ses_1", answer: answer)
+
+        #expect(try await client.getSession("ses_1").id == "ses_1")
+    }
+
+    @Test func updatesOnlyWhatIsGiven() async throws {
+        var answer = Hubloo_V1_UpdateSessionResponse()
+        answer.session = session("ses_1")
+        transport.on("PATCH", "/v1/sessions/ses_1", answer: answer)
+
+        _ = try await client.updateSession("ses_1", model: "sonnet")
+
+        let body = try Hubloo_V1_UpdateSessionRequest(serializedBytes: try #require(transport.requests.first).body)
+        #expect(body.sessionID == "ses_1")
+        #expect(body.hasModel && body.model == "sonnet")
+        #expect(!body.hasTitle && !body.hasEffort && !body.hasPermissionMode)
+    }
+
+    @Test func sendsAMessageWithItsIdentifier() async throws {
+        transport.on("POST", "/v1/sessions/ses_1/messages", answer: Hubloo_V1_SendMessageResponse())
+
+        try await client.sendMessage("ses_1", text: "go", clientMessageID: "msg_2", now: true)
+
+        let body = try Hubloo_V1_SendMessageRequest(serializedBytes: try #require(transport.requests.first).body)
+        #expect(body.sessionID == "ses_1")
+        #expect(body.clientMessageID == "msg_2")
+        #expect(body.text == "go")
+        #expect(body.now)
+    }
+
+    @Test func answersAPermission() async throws {
+        transport.on("POST", "/v1/sessions/ses_1/permissions/req_1", answer: Hubloo_V1_AnswerPermissionResponse())
+
+        try await client.answerPermission("ses_1", requestID: "req_1", allow: false, message: "no")
+
+        let body = try Hubloo_V1_AnswerPermissionRequest(serializedBytes: try #require(transport.requests.first).body)
+        #expect(body.requestID == "req_1")
+        #expect(!body.allow)
+        #expect(body.message == "no")
+    }
+
+    @Test func postsTheCommandsWithoutAnswer() async throws {
+        transport.on("POST", "/v1/sessions/ses_1/interrupt", answer: Hubloo_V1_InterruptSessionResponse())
+        transport.on("POST", "/v1/sessions/ses_1/read", answer: Hubloo_V1_MarkReadResponse())
+        transport.on("POST", "/v1/sessions/ses_1/archive", answer: Hubloo_V1_ArchiveSessionResponse())
+
+        try await client.interrupt("ses_1")
+        try await client.markRead("ses_1")
+        try await client.archive("ses_1")
+
+        #expect(
+            transport.requests.map(\.path) == [
+                "/v1/sessions/ses_1/interrupt", "/v1/sessions/ses_1/read", "/v1/sessions/ses_1/archive",
+            ])
+        #expect(transport.requests.allSatisfy { $0.method == "POST" })
+    }
+
+    @Test func pagesTheItems() async throws {
+        var answer = Hubloo_V1_ListItemsResponse()
+        answer.hasMore_p = true
+        transport.on("GET", "/v1/sessions/ses_1/items", answer: answer)
+
+        let first = try await client.listItems("ses_1")
+        _ = try await client.listItems("ses_1", before: 10, limit: 50)
+
+        #expect(first.hasMore_p)
+        #expect(
+            transport.requests.map(\.path) == [
+                "/v1/sessions/ses_1/items", "/v1/sessions/ses_1/items?before=10&limit=50",
+            ])
+    }
+
+    @Test func escapesTheIdentifiersInThePath() {
+        #expect(ServiceClient.sessionPath("a/b c", "items") == "/v1/sessions/a%2Fb%20c/items")
+    }
+
+    @Test func throwsTheErrorEnvelopeOfACommand() async throws {
+        var envelope = Hubloo_V1_Error()
+        envelope.code = "NOT_FOUND"
+        envelope.message = "no session"
+        let body = try envelope.serializedData()
+        transport.on("POST", "/v1/sessions/ses_9/read") { _ in HTTPResponse(status: 404, headers: [:], body: body) }
+
+        await #expect(throws: APIError(status: 404, code: "NOT_FOUND", message: "no session")) {
+            try await client.markRead("ses_9")
+        }
+    }
+}
