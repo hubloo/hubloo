@@ -9,6 +9,7 @@ import (
 
 	"github.com/hubloo/hubloo/internal/command"
 	"github.com/hubloo/hubloo/internal/event"
+	"github.com/hubloo/hubloo/internal/history"
 	"github.com/hubloo/hubloo/internal/item"
 	"github.com/hubloo/hubloo/internal/session"
 	"github.com/hubloo/hubloo/internal/store"
@@ -139,6 +140,52 @@ func (_c *Tx_Events_Call) Return(eventLog event.EventLog) *Tx_Events_Call {
 }
 
 func (_c *Tx_Events_Call) RunAndReturn(run func() event.EventLog) *Tx_Events_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Imports provides a mock function for the type Tx
+func (_mock *Tx) Imports() history.ImportRepository {
+	ret := _mock.Called()
+
+	if len(ret) == 0 {
+		panic("no return value specified for Imports")
+	}
+
+	var r0 history.ImportRepository
+	if returnFunc, ok := ret.Get(0).(func() history.ImportRepository); ok {
+		r0 = returnFunc()
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(history.ImportRepository)
+		}
+	}
+	return r0
+}
+
+// Tx_Imports_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Imports'
+type Tx_Imports_Call struct {
+	*mock.Call
+}
+
+// Imports is a helper method to define mock.On call
+func (_e *Tx_Expecter) Imports() *Tx_Imports_Call {
+	return &Tx_Imports_Call{Call: _e.mock.On("Imports")}
+}
+
+func (_c *Tx_Imports_Call) Run(run func()) *Tx_Imports_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run()
+	})
+	return _c
+}
+
+func (_c *Tx_Imports_Call) Return(importRepository history.ImportRepository) *Tx_Imports_Call {
+	_c.Call.Return(importRepository)
+	return _c
+}
+
+func (_c *Tx_Imports_Call) RunAndReturn(run func() history.ImportRepository) *Tx_Imports_Call {
 	_c.Call.Return(run)
 	return _c
 }
