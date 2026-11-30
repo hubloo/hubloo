@@ -122,6 +122,18 @@ message Activity {
   int64 output_tokens = 4;
   // The tool that runs, for the tool phase.
   string tool = 5;
+  // The call to the API the agent retries after it failed; unset when none.
+  ApiRetry retry = 6;
+}
+
+// ApiRetry is a call to the API that failed and that the agent tries again after a delay.
+message ApiRetry {
+  // The retry about to be made, from 1.
+  int32 attempt = 1;
+  // How many times the agent retries at most before it gives up.
+  int32 max_retries = 2;
+  // Why the last attempt failed.
+  ApiErrorKind kind = 3;
 }
 
 // Resync tells the app its cursor is too old to replay: it reloads the sessions, then subscribes

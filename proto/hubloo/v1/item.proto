@@ -104,6 +104,8 @@ message Notice {
   NoticeKind kind = 2;
   // The stable code of the error behind the notice, such as CLAUDE_NOT_FOUND; empty when none.
   string code = 3;
+  // What kind of failure of the API the turn ended on, for NOTICE_KIND_API_ERROR.
+  ApiErrorKind api_error = 4;
 }
 
 // NoticeKind is what a notice says happened to the agent of a session.
@@ -128,4 +130,29 @@ enum NoticeKind {
   // The service restarted while the agent waited for an answer to a question or a permission: the
   // question is gone with the turn it was asked in, the user asks again.
   NOTICE_KIND_QUESTION_LOST = 8;
+  // The turn ended on a failure of the API the app can explain; the user sends again once the
+  // cause is gone. A failure the app cannot explain stays the text of the agent.
+  NOTICE_KIND_API_ERROR = 9;
+}
+
+// ApiErrorKind is what failed when the agent called the API of the model.
+enum ApiErrorKind {
+  // Another failure, or one the agent did not qualify.
+  API_ERROR_KIND_UNSPECIFIED = 0;
+  // The API could not be reached: no connection, a timeout, a refused connection.
+  API_ERROR_KIND_NETWORK = 1;
+  // The API refused the credentials, the account or the organization.
+  API_ERROR_KIND_AUTHENTICATION = 2;
+  // The account sent too many requests.
+  API_ERROR_KIND_RATE_LIMIT = 3;
+  // The API is overloaded.
+  API_ERROR_KIND_OVERLOADED = 4;
+  // The API failed on its side.
+  API_ERROR_KIND_SERVER = 5;
+  // The conversation no longer fits the context of the model: it must be compacted.
+  API_ERROR_KIND_PROMPT_TOO_LONG = 6;
+  // The account has no credit left, or its billing failed.
+  API_ERROR_KIND_BILLING = 7;
+  // The model the session runs does not exist, or the account may not use it.
+  API_ERROR_KIND_MODEL_NOT_FOUND = 8;
 }
