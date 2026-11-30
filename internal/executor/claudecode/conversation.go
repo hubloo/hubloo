@@ -134,9 +134,10 @@ func recordedIn(paths []string, resolved string) string {
 }
 
 // linkConversation makes the conversation in path, and the folder of its sub-agents, readable from
-// the project folder dir through symbolic links. The original is never moved nor changed, and what
-// dir already holds under those names is left alone. It does its best: an agent that still misses
-// the conversation fails to resume it, which the session says.
+// the project folder dir through symbolic links. The original is never moved nor changed; a link
+// dir holds under those names to anything else is replaced, and any other file is left alone. It
+// does its best: an agent that still misses the conversation fails to resume it, which the session
+// says.
 func linkConversation(path, dir string) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return
@@ -148,12 +149,29 @@ func linkConversation(path, dir string) {
 	}
 }
 
-// link creates a symbolic link at name to target, unless something is there already.
+// link creates a symbolic link at name to target. A link there already, dangling or to another
+// file, is replaced at once; a file or a folder there is left alone.
 func link(target, name string) {
-	if _, err := os.Lstat(name); !errors.Is(err, fs.ErrNotExist) {
+	info, err := os.Lstat(name)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		_ = os.Symlink(target, name)
+		return
+	case err != nil || info.Mode()&fs.ModeSymlink == 0:
 		return
 	}
-	_ = os.Symlink(target, name)
+	if current, err := os.Readlink(name); err != nil || current == target {
+		return
+	}
+	// The new link takes the place of the old one in a rename, so the name never goes missing.
+	staged := name + ".hubloo-link"
+	_ = os.Remove(staged)
+	if os.Symlink(target, staged) != nil {
+		return
+	}
+	if os.Rename(staged, name) != nil {
+		_ = os.Remove(staged)
+	}
 }
 
 // findConversation looks for the file of the conversation id in the projects folder: first in the
@@ -168,8 +186,9 @@ func findConversation(projects, cwd, id string) (paths []string, inCwd, known bo
 		return nil, false, true
 	}
 	name := id + ".jsonl"
-	// The conversation in the project folder of cwd may be a link to one recorded elsewhere.
-	if info, err := os.Stat(filepath.Join(projects, projectFolder(cwd), name)); cwd != "" && err == nil && info.Mode().IsRegular() {
+	// A link there to one recorded elsewhere is looked for again, to be replaced when it no longer
+	// leads to it.
+	if cwd != "" && isFile(filepath.Join(projects, projectFolder(cwd), name)) {
 		return nil, true, true
 	}
 	entries, err := os.ReadDir(projects)
