@@ -22,15 +22,17 @@
   drives a session through the API and the stream as the app does, and restarts the service on the
   same data. It never calls a model nor the network, and stays within a few seconds under the race
   detector.
-- Swift: Swift Testing, in the packages of `swift/` (`DesignSystem`, `Kit`, `Features`) and of
-  `apps/mac/` (`ServiceSetup`, `Notifications`), every one listed in `SWIFT_PACKAGES`
-  (`make test-swift`). What touches macOS sits behind a protocol the tests replace with a fake:
-  `ServiceInstaller` for launchd, `NotificationCenterClient` for the notification center.
+- Swift: Swift Testing, in the packages of `swift/` (`DesignSystem`, `Kit`, `Features`,
+  `ChatPerformance`) and of `apps/mac/` (`ServiceSetup`, `Notifications`), every one listed in
+  `SWIFT_PACKAGES` (`make test-swift`). What touches macOS sits behind a protocol the tests replace
+  with a fake: `ServiceInstaller` for launchd, `NotificationCenterClient` for the notification
+  center.
 - Before pushing: `make lint` and `make test`.
 
 ## Performance of the chat
 
-- `ChatPerformanceTests` (`swift/Features`) open a synthetic session of 2,000 items
+- `ChatPerformanceTests`, in a package of their own (`swift/ChatPerformance`) so that their release
+  build compiles the chat alone, open a synthetic session of 2,000 items
   (`SyntheticSession`, in `FeatureTesting`) in a window, scroll it, stream an answer into it at the
   pace of a model (`LiveTextScript`, through `ScriptedStreamTransport`, so the text crosses the
   stream and the store as in the app), type in its composer, open and close the details of its tool
@@ -39,9 +41,10 @@
 - They are XCTest, for its metrics (clock, CPU, signposts), and built in release: a debug build
   skips the measurements. `make perf-swift` runs them all and prints a `PERF` line per scenario;
   `make perf-swift PERF_FILTER=testStreamIntoLongSession` runs one.
-- `make perf-swift-budget` runs the few that hold the chat to its budgets: `ChatBudgetTests` fail
-  past them, about three times what an Apple silicon Mac measures, and `TranscriptListTests` check
-  what the list of the conversation holds and where it scrolls (those run in debug too).
+- CI runs `make perf-swift-budget` in a job of its own, `swift (perf)`: `ChatBudgetTests` fail
+  past their budgets, about three times what an Apple silicon Mac measures, and
+  `TranscriptListTests` check what the list of the conversation holds and where it scrolls (those
+  run in debug too).
 - The window of the harness is borderless and lies off every screen: a test never shows a window
   nor takes the focus.
 - The work behind a frame carries signposts of the subsystem `com.hubloo.app`, which Instruments
