@@ -627,8 +627,9 @@ export class AgentSession {
    * the files. The turn under way is interrupted and its end awaited; the files get back their
    * content from the checkpoints the agent keeps, which cover the edits of its tools but not what
    * its commands changed; the conversation resumes in a new agent at the entry before the message,
-   * and the reply waits until that agent is ready. Meanwhile the messages of the user wait for the
-   * new agent, and another rewind is refused.
+   * and the reply waits until that agent is ready. The messages of the user that waited for their
+   * turn when the rewind came are dropped with the conversation, and the reply names them; those
+   * sent meanwhile wait for the new agent. Another rewind is refused.
    */
   async rewind(rewind: Rewind): Promise<void> {
     await this.reply(rewind.requestId, async () => {
@@ -645,6 +646,9 @@ export class AgentSession {
         throw new Error('no rewind mode');
       }
       this.rewinding = true;
+      // The messages waiting when the rewind comes followed the message it goes back before: the
+      // conversation they were written in is dropped with them, once the agent takes over.
+      const waiting = conversation ? [...this.held] : [];
       const old = this.inbox;
       if (conversation) {
         this.inbox = new Inbox();
@@ -678,6 +682,7 @@ export class AgentSession {
               value: rewound,
             });
           });
+          rewound = { ...rewound, droppedMessageIds: this.drop(waiting) };
         }
         return { case: 'rewound', value: rewound };
       } finally {
@@ -688,6 +693,15 @@ export class AgentSession {
         this.release();
       }
     });
+  }
+
+  /** Takes the messages given out of those held, and returns their ids. */
+  private drop(messages: SDKUserMessage[]): string[] {
+    const dropping = new Set(messages);
+    this.heldNow = this.held.slice(0, this.heldNow).filter((m) => !dropping.has(m)).length;
+    const kept = this.held.filter((m) => !dropping.has(m));
+    this.held.splice(0, this.held.length, ...kept);
+    return messages.flatMap((m) => (m.uuid === undefined ? [] : [m.uuid]));
   }
 
   /**
