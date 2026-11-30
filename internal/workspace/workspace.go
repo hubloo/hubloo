@@ -58,7 +58,7 @@ type State struct {
 	// DefaultBranch is the default branch of origin (main), empty when unknown.
 	DefaultBranch string
 	// Remote is the normalized URL of origin (github.com/owner/repo): the identity of the
-	// project. Empty without origin.
+	// project. Empty without origin, or when origin is no hosting server (NormalizeRemoteURL).
 	Remote string
 }
 
