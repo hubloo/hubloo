@@ -13,6 +13,8 @@ packages:
     path: ../../swift/Kit
   ServiceSetup:
     path: ServiceSetup
+  Notifications:
+    path: Notifications
   Features:
     path: ../../swift/Features
   # The updates of the app. A binary package: nothing of it is compiled.
@@ -48,6 +50,7 @@ targets:
       - package: DesignSystem
       - package: Kit
       - package: ServiceSetup
+      - package: Notifications
       - package: Features
         product: FeatureCore
       - package: Features
@@ -90,6 +93,10 @@ targets:
         SUEnableAutomaticChecks: true
         # The feed is signed with the key of the updates too: a feed someone else wrote is refused.
         SURequireSignedFeed: true
+        # The link a click on a notification opens: hubloo://session/<id>.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.hubloo.app
+            CFBundleURLSchemes: [hubloo]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.hubloo.app
