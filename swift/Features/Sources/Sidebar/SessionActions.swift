@@ -6,7 +6,10 @@ import Kit
 /// SessionAction is a command the swipe and the right-click menu of a session send.
 public enum SessionAction: String, CaseIterable, Sendable, Identifiable {
     case markRead
+    case complete
+    case duplicate
     case archive
+    case delete
 
     public var id: String { rawValue }
 
@@ -14,7 +17,10 @@ public enum SessionAction: String, CaseIterable, Sendable, Identifiable {
     public var title: String {
         switch self {
         case .markRead: "Marquer comme lu"
+        case .complete: "Marquer comme terminée"
+        case .duplicate: "Dupliquer"
         case .archive: "Archiver"
+        case .delete: "Supprimer"
         }
     }
 
@@ -22,23 +28,44 @@ public enum SessionAction: String, CaseIterable, Sendable, Identifiable {
     public var symbol: Symbol {
         switch self {
         case .markRead: .markRead
+        case .complete: .done
+        case .duplicate: .duplicate
         case .archive: .archive
+        case .delete: .trash
         }
     }
 
+    /// isDestructive tells an action that cannot be undone: the list asks before it sends it.
+    public var isDestructive: Bool { self == .delete }
+
     /// available are the actions that apply to session, in the order of the menu.
     public static func available(for session: Hubloo_V1_Session) -> [SessionAction] {
-        session.unread ? [.markRead, .archive] : [.archive]
+        allCases.filter { action in
+            switch action {
+            case .markRead: session.unread
+            case .complete: session.state != .done
+            case .duplicate, .archive, .delete: true
+            }
+        }
+    }
+
+    /// swiped are the actions a swipe shows, in the order of the menu: the others stay in the menu,
+    /// so the buttons fit the width of the sidebar.
+    public static func swiped(for session: Hubloo_V1_Session) -> [SessionAction] {
+        available(for: session).filter { [.markRead, .archive, .delete].contains($0) }
     }
 
     /// perform sends the command of the action on sessionID through store. The store changes only
-    /// once the service reflects it; the ManualOrderKeeper then drops an archived session from the
-    /// manual order.
+    /// once the service reflects it: a deleted session leaves, a duplicate appears with its event, and
+    /// the ManualOrderKeeper drops an archived session from the manual order.
     @MainActor
     public func perform(on sessionID: String, in store: Store) async throws {
         switch self {
         case .markRead: try await store.markRead(sessionID)
+        case .complete: try await store.complete(sessionID)
+        case .duplicate: _ = try await store.duplicate(sessionID)
         case .archive: try await store.archive(sessionID)
+        case .delete: try await store.delete(sessionID)
         }
     }
 }

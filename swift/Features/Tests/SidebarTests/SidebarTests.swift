@@ -117,22 +117,46 @@ private func order(sessions: [String] = [], projects: [String] = []) -> ManualOr
 }
 
 @MainActor @Suite struct SessionActionTests {
-    @Test func offersToMarkAnUnreadSessionAsRead() {
-        #expect(SessionAction.available(for: session("a", unread: true)) == [.markRead, .archive])
-        #expect(SessionAction.available(for: session("a")) == [.archive])
+    @Test func offersTheActionsThatApplyToTheSession() {
+        #expect(
+            SessionAction.available(for: session("a", unread: true)) == [.markRead, .duplicate, .archive, .delete])
+        #expect(SessionAction.available(for: session("a")) == [.duplicate, .archive, .delete])
+        var working = session("a")
+        working.state = .working
+        #expect(SessionAction.available(for: working) == [.complete, .duplicate, .archive, .delete])
         #expect(SessionAction.allCases.allSatisfy { !$0.title.isEmpty && !$0.symbol.rawValue.isEmpty })
+    }
+
+    @Test func swipesToTheActionsThatFitTheSidebar() {
+        var working = session("a", unread: true)
+        working.state = .working
+        #expect(SessionAction.swiped(for: working) == [.markRead, .archive, .delete])
+        #expect(SessionAction.swiped(for: session("a")) == [.archive, .delete])
+    }
+
+    @Test func asksBeforeDeletingOnly() {
+        #expect(SessionAction.allCases.filter(\.isDestructive) == [.delete])
     }
 
     @Test func sendsTheCommandToTheService() async throws {
         let transport = FakeTransport()
-        transport.on("POST", "/v1/sessions/a/archive", answer: Hubloo_V1_ArchiveSessionResponse())
-        transport.on("POST", "/v1/sessions/a/read", answer: Hubloo_V1_MarkReadResponse())
+        for path in ["read", "complete", "archive", "delete"] {
+            transport.on("POST", "/v1/sessions/a/\(path)", answer: Hubloo_V1_ArchiveSessionResponse())
+        }
+        transport.on(
+            "POST", "/v1/sessions/a/duplicate",
+            answer: Hubloo_V1_DuplicateSessionResponse.with { $0.session = session("b") })
         let store = await Store.connected(machine: "m", transport: transport, sessions: [session("a")])
 
-        try await SessionAction.markRead.perform(on: "a", in: store)
-        try await SessionAction.archive.perform(on: "a", in: store)
+        for action in SessionAction.allCases {
+            try await action.perform(on: "a", in: store)
+        }
 
-        #expect(transport.requests.map(\.path) == ["/v1/sessions/a/read", "/v1/sessions/a/archive"])
+        #expect(
+            transport.requests.map(\.path) == [
+                "/v1/sessions/a/read", "/v1/sessions/a/complete", "/v1/sessions/a/duplicate", "/v1/sessions/a/archive",
+                "/v1/sessions/a/delete",
+            ])
         #expect(store.session("a")?.archived == false)
         await store.disconnect(machine: "m")
     }
