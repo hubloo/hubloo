@@ -24,6 +24,7 @@ import (
 	"github.com/hubloo/hubloo/internal/machine"
 	"github.com/hubloo/hubloo/internal/runner"
 	sessionsqlite "github.com/hubloo/hubloo/internal/session/sqlite"
+	storesqlite "github.com/hubloo/hubloo/internal/store/sqlite"
 	"github.com/hubloo/hubloo/internal/transport"
 	"github.com/hubloo/hubloo/internal/transport/unixsocket"
 	usersqlite "github.com/hubloo/hubloo/internal/user/sqlite"
@@ -42,6 +43,7 @@ func Modules(cfg config.Config, log zerolog.Logger) fx.Option {
 		sessionsqlite.Module,
 		itemsqlite.Module,
 		eventsqlite.Module,
+		storesqlite.Module,
 		machine.Module,
 		agenttools.Module,
 		connector.Module,
