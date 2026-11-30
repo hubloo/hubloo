@@ -319,4 +319,33 @@ describe.concurrent('AgentSession', () => {
       },
     ]);
   });
+
+  it('stops waiting for a permission the agent cancels', async ({ expect }) => {
+    const { session, agent, events } = setup();
+    session.send(send('msg-1', 'tool:Bash'));
+    const running = session.run(create(StartSchema));
+
+    await waitFor(() => agent.aborts.length === 1);
+    agent.aborts[0]?.abort();
+    session.stop();
+    await running;
+
+    const requestId = events.flatMap((event) =>
+      event.event.case === 'permissionRequest' ? [event.event.value.requestId] : [],
+    )[0];
+    const cancelled = events.find((event) => event.event.case === 'permissionCancelled')?.event;
+    expect(cancelled?.case === 'permissionCancelled' && cancelled.value.requestId).toBe(requestId);
+    expect(agent.permissions).toEqual([{ behavior: 'deny', message: 'cancelled by the agent' }]);
+  });
+
+  it('asks nothing for a request the agent already cancelled', async ({ expect }) => {
+    const { session, agent, events } = setup();
+    session.send(send('msg-1', 'tool:Bash!'));
+    session.stop();
+
+    await session.run(create(StartSchema));
+
+    expect(events.map((event) => event.event.case)).not.toContain('permissionRequest');
+    expect(agent.permissions).toEqual([{ behavior: 'deny', message: 'cancelled by the agent' }]);
+  });
 });
