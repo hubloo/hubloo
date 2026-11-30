@@ -227,6 +227,58 @@ func TestRunKeepsTheSessionsApart(t *testing.T) {
 	assert.Len(t, states, 1, "a forgotten session starts over")
 }
 
+// slow blocks while it computes for one session, as a git or a connector that hangs.
+type slow struct {
+	block
+	session string
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (s *slow) Compute(ctx context.Context, in module.Input) (*hubloov1.View, error) {
+	if in.SessionID == s.session {
+		close(s.entered)
+		<-s.release
+	}
+	return s.block.Compute(ctx, in)
+}
+
+func TestASlowSessionHoldsUpNoOther(t *testing.T) {
+	b := &slow{
+		block:   block{id: "git", view: view.Section("Git", "")},
+		session: "ses_A",
+		entered: make(chan struct{}),
+		release: make(chan struct{}),
+	}
+	r := newRunner(t, b)
+	slowDone := make(chan error)
+	go func() {
+		in := input()
+		in.SessionID = "ses_A"
+		_, err := r.Run(t.Context(), in)
+		slowDone <- err
+	}()
+	<-b.entered
+
+	otherDone := make(chan []*hubloov1.ModuleState)
+	go func() {
+		in := input()
+		in.SessionID = "ses_B"
+		states, _ := r.Run(t.Context(), in)
+		otherDone <- states
+	}()
+	select {
+	case states := <-otherDone:
+		assert.Len(t, states, 1)
+	case <-time.After(5 * time.Second):
+		t.Fatal("the run of another session waited for the slow one")
+	}
+	r.Forget("ses_B")
+
+	close(b.release)
+	require.NoError(t, <-slowDone)
+}
+
 func TestActionRunsTheActionOfAnActiveBlock(t *testing.T) {
 	a := &actor{block: block{id: "ci", requires: []module.Capability{module.CapabilityChecks}}}
 	plain := &block{id: "git"}
