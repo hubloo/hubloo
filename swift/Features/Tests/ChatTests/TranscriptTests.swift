@@ -336,13 +336,22 @@ import Testing
                 == .pinToBottom)
     }
 
-    @Test func aToggleWaitsForTheChangeOfTheContent() {
+    @Test func aDetailClosedAtTheBottomAsksForNoOffsetOutOfRange() {
+        var follow = ScrollFollow()
+        follow.didToggle()
+        #expect(
+            follow.scrolled(from: metrics(offset: 800, content: 1_300), to: metrics(offset: 500, content: 1_000))
+                == .none)
+        #expect(follow.isPinned)
+    }
+
+    @Test func aToggleThatChangesNoHeightEndsAtTheNextChange() {
         var follow = ScrollFollow()
         follow.didToggle()
         _ = follow.scrolled(from: metrics(offset: 500, content: 1_000), to: metrics(offset: 500, content: 1_000))
         #expect(
-            follow.scrolled(from: metrics(offset: 500, content: 1_000), to: metrics(offset: 800, content: 1_300))
-                == .moveTo(500))
+            follow.scrolled(from: metrics(offset: 500, content: 1_000), to: metrics(offset: 500, content: 1_200))
+                == .pinToBottom)
     }
 
     @Test func scrollingBackToTheBottomPinsAgain() {
