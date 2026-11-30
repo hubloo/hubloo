@@ -324,6 +324,23 @@ func TestAReleasedSessionIsNoLongerImported(t *testing.T) {
 	require.ErrorIs(t, f.sink.ImportConversation(t.Context(), owner, conv), history.ErrNotImported)
 }
 
+func TestADeletedConversationIsNeverImportedAgain(t *testing.T) {
+	f := setUp(t)
+	require.NoError(t, f.sink.ImportConversation(t.Context(), owner, conv))
+	_, err := f.sessions.Delete(t.Context(), owner, f.session(t, conv.ID).GetId())
+	require.NoError(t, err)
+	before := len(f.published.all())
+
+	_, _, err = f.sink.Imported(t.Context(), owner, conv.ID)
+	require.ErrorIs(t, err, history.ErrNotImported)
+	require.ErrorIs(t, f.sink.ImportConversation(t.Context(), owner, conv), history.ErrNotImported)
+	require.ErrorIs(t, f.sink.AppendEntries(t.Context(), owner, conv, nil, history.Cursor{"": 1}), history.ErrNotImported)
+
+	_, err = f.sessions.GetByExecutorSessionID(t.Context(), owner, conv.ID)
+	require.ErrorIs(t, err, session.ErrNotFound)
+	assert.Len(t, f.published.all(), before)
+}
+
 func TestAConversationTheWatcherDoesNotKnowIsNotLive(t *testing.T) {
 	f := setUp(t)
 	unknown := conv
