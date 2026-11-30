@@ -6,6 +6,52 @@ info:
   title: Hubloo
   version: 0.0.1
 paths:
+  /v1/history/progress:
+    get:
+      tags:
+        - HistoryService
+      description: GetImportProgress returns how far the import of the existing conversations went.
+      operationId: HistoryService_GetImportProgress
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.GetImportProgressResponse'
+  /v1/history/settings:
+    get:
+      tags:
+        - HistoryService
+      description: GetImportSettings returns how the history of this machine is imported for the user.
+      operationId: HistoryService_GetImportSettings
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.GetImportSettingsResponse'
+    patch:
+      tags:
+        - HistoryService
+      description: |-
+        UpdateImportSettings changes how the history is imported. Asking for the existing
+         conversations starts their import in the background; no longer asking for them stops it.
+      operationId: HistoryService_UpdateImportSettings
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/hubloo.v1.UpdateImportSettingsRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.UpdateImportSettingsResponse'
   /v1/machine:
     get:
       tags:
@@ -625,6 +671,20 @@ components:
           type: string
           description: The text of the link; the URL when empty.
       description: ExternalLink opens a URL outside the app, marked ↗.
+    hubloo.v1.GetImportProgressResponse:
+      type: object
+      properties:
+        progress:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.ImportProgress'
+          description: |-
+            The progress of the running import, else of the last one since the service started; empty
+             when none ran.
+    hubloo.v1.GetImportSettingsResponse:
+      type: object
+      properties:
+        settings:
+          $ref: '#/components/schemas/hubloo.v1.ImportSettings'
     hubloo.v1.GetMachineResponse:
       type: object
       properties:
@@ -654,6 +714,48 @@ components:
           type: boolean
           description: Whether a thin separator stands between two children.
       description: HStack lays its children out from left to right.
+    hubloo.v1.ImportProgress:
+      type: object
+      properties:
+        running:
+          type: boolean
+          description: Whether the import runs now.
+        total:
+          type: integer
+          description: The conversations the import goes through; 0 until they are listed.
+          format: int32
+        done:
+          type: integer
+          description: 'The conversations gone through: imported, already up to date or failed.'
+          format: int32
+        imported:
+          type: integer
+          description: The conversations imported.
+          format: int32
+        failed:
+          type: integer
+          description: The conversations that could not be read or stored.
+          format: int32
+        error:
+          type: string
+          description: Why the last import stopped early, as a stable code such as CANCELLED; empty when it did not.
+      description: ImportProgress is how far the import of the existing conversations went.
+    hubloo.v1.ImportSettings:
+      type: object
+      properties:
+        import_existing:
+          type: boolean
+          description: Whether the conversations already in the history are imported; off until the user asks.
+        auto_import:
+          type: boolean
+          description: |-
+            Whether the new conversations held outside the app are imported as they are written; on
+             unless the user turns it off.
+        existing_import_time:
+          type: string
+          description: When an import of the existing conversations last went through to the end; unset for never.
+          format: date-time
+      description: ImportSettings say how the history of the machine is imported for the user.
     hubloo.v1.InterruptSessionRequest:
       type: object
       properties:
@@ -1098,6 +1200,14 @@ components:
           description: |-
             Whether a new effort waits for its agent: the effort applies only when the agent starts, and
              the agent working when it changed is started again with it once it waits for the user.
+        imported:
+          type: boolean
+          description: Whether it was imported from the history the executor keeps outside the service.
+        is_live:
+          type: boolean
+          description: |-
+            Whether another process, such as the executor in a terminal, still writes its conversation:
+             the app shows it read-only meanwhile.
       description: Session is an agent session of the user on this machine.
     hubloo.v1.SessionFailure:
       type: object
@@ -1276,6 +1386,19 @@ components:
     hubloo.v1.UnarchiveSessionResponse:
       type: object
       properties: {}
+    hubloo.v1.UpdateImportSettingsRequest:
+      type: object
+      properties:
+        import_existing:
+          type: boolean
+          description: The settings to change; an unset one stays as it is.
+        auto_import:
+          type: boolean
+    hubloo.v1.UpdateImportSettingsResponse:
+      type: object
+      properties:
+        settings:
+          $ref: '#/components/schemas/hubloo.v1.ImportSettings'
     hubloo.v1.UpdateSessionRequest:
       type: object
       properties:
@@ -1347,6 +1470,10 @@ components:
           $ref: '#/components/schemas/hubloo.v1.HStack'
       description: 'View is one node of the tree: one component of the catalogue.'
 tags:
+  - name: HistoryService
+    description: |-
+      HistoryService imports into the service the conversations the executors of this machine kept
+       outside it, as archived sessions of the user. Every call is scoped to the user who makes it.
   - name: MachineService
     description: MachineService describes the machine whose service answers.
   - name: ModuleService

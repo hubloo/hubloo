@@ -459,7 +459,11 @@ type Event struct {
 	//	*Event_Module
 	//	*Event_Git
 	//	*Event_Project
-	Change        isEvent_Change `protobuf_oneof:"change"`
+	Change isEvent_Change `protobuf_oneof:"change"`
+	// Set on a session event when the items of the session changed in bulk, as an import writes
+	// them, without an event per item: a client holding items of the session reloads its latest
+	// page.
+	ItemsReset    bool `protobuf:"varint,3,opt,name=items_reset,json=itemsReset,proto3" json:"items_reset,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -558,6 +562,13 @@ func (x *Event) GetProject() *Project {
 		}
 	}
 	return nil
+}
+
+func (x *Event) GetItemsReset() bool {
+	if x != nil {
+		return x.ItemsReset
+	}
+	return false
 }
 
 type isEvent_Change interface {
@@ -951,7 +962,7 @@ const file_hubloo_v1_stream_proto_rawDesc = "" +
 	"\x05frame\"M\n" +
 	"\x05Hello\x12,\n" +
 	"\amachine\x18\x01 \x01(\v2\x12.hubloo.v1.MachineR\amachine\x12\x16\n" +
-	"\x06cursor\x18\x02 \x01(\x03R\x06cursor\"\xb5\x02\n" +
+	"\x06cursor\x18\x02 \x01(\x03R\x06cursor\"\xd6\x02\n" +
 	"\x05Event\x12\x10\n" +
 	"\x03seq\x18\x01 \x01(\x03R\x03seq\x12.\n" +
 	"\x04time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12.\n" +
@@ -960,7 +971,9 @@ const file_hubloo_v1_stream_proto_rawDesc = "" +
 	"\x04item\x18\v \x01(\v2\x0f.hubloo.v1.ItemH\x00R\x04item\x120\n" +
 	"\x06module\x18\f \x01(\v2\x16.hubloo.v1.ModuleStateH\x00R\x06module\x12'\n" +
 	"\x03git\x18\r \x01(\v2\x13.hubloo.v1.GitStateH\x00R\x03git\x12.\n" +
-	"\aproject\x18\x0e \x01(\v2\x12.hubloo.v1.ProjectH\x00R\aprojectB\b\n" +
+	"\aproject\x18\x0e \x01(\v2\x12.hubloo.v1.ProjectH\x00R\aproject\x12\x1f\n" +
+	"\vitems_reset\x18\x03 \x01(\bR\n" +
+	"itemsResetB\b\n" +
 	"\x06change\"\x9e\x01\n" +
 	"\tLiveEvent\x12\x1d\n" +
 	"\n" +
