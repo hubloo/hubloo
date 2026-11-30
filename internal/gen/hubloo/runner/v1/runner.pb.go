@@ -221,9 +221,12 @@ type Start struct {
 	// The text appended to the system prompt of the agent.
 	SystemPromptAppend string `protobuf:"bytes,8,opt,name=system_prompt_append,json=systemPromptAppend,proto3" json:"system_prompt_append,omitempty"`
 	// The tools of the service the agent may call, without asking the user.
-	Tools         []*ToolDefinition `protobuf:"bytes,9,rep,name=tools,proto3" json:"tools,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Tools []*ToolDefinition `protobuf:"bytes,9,rep,name=tools,proto3" json:"tools,omitempty"`
+	// The settings.json of Claude Code the user wrote in the app, a JSON object laid over the
+	// settings of the machine; empty for none. The runner refuses to start when it is not one.
+	ClaudeSettingsJson string `protobuf:"bytes,10,opt,name=claude_settings_json,json=claudeSettingsJson,proto3" json:"claude_settings_json,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *Start) Reset() {
@@ -317,6 +320,13 @@ func (x *Start) GetTools() []*ToolDefinition {
 		return x.Tools
 	}
 	return nil
+}
+
+func (x *Start) GetClaudeSettingsJson() string {
+	if x != nil {
+		return x.ClaudeSettingsJson
+	}
+	return ""
 }
 
 // ToolDefinition describes a tool of the service the agent may call.
@@ -1313,7 +1323,7 @@ const file_hubloo_runner_v1_runner_proto_rawDesc = "" +
 	"\x04stop\x18\a \x01(\v2\x16.hubloo.runner.v1.StopH\x00R\x04stop\x12?\n" +
 	"\vtool_result\x18\b \x01(\v2\x1c.hubloo.runner.v1.ToolResultH\x00R\n" +
 	"toolResultB\t\n" +
-	"\acommand\"\xff\x02\n" +
+	"\acommand\"\xb1\x03\n" +
 	"\x05Start\x12\x10\n" +
 	"\x03cwd\x18\x01 \x01(\tR\x03cwd\x12\x16\n" +
 	"\x06resume\x18\x02 \x01(\tR\x06resume\x12\x14\n" +
@@ -1324,7 +1334,9 @@ const file_hubloo_runner_v1_runner_proto_rawDesc = "" +
 	"\vclaude_path\x18\a \x01(\tR\n" +
 	"claudePath\x120\n" +
 	"\x14system_prompt_append\x18\b \x01(\tR\x12systemPromptAppend\x126\n" +
-	"\x05tools\x18\t \x03(\v2 .hubloo.runner.v1.ToolDefinitionR\x05tools\x1a6\n" +
+	"\x05tools\x18\t \x03(\v2 .hubloo.runner.v1.ToolDefinitionR\x05tools\x120\n" +
+	"\x14claude_settings_json\x18\n" +
+	" \x01(\tR\x12claudeSettingsJson\x1a6\n" +
 	"\bEnvEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"r\n" +
