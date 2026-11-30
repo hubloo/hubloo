@@ -15,13 +15,29 @@ struct SessionListView: View {
     @Environment(Store.self) private var store
     @Environment(Navigation.self) private var navigation
     @Environment(\.theme) private var theme
+    /// The session whose deletion waits for the user to confirm it.
+    @State private var deleting: Hubloo_V1_Session?
 
     var body: some View {
         if sessions.isEmpty, let hint {
             hint.view.frame(maxHeight: .infinity, alignment: .top)
         } else {
             list
+                .confirmationDialog(
+                    "Supprimer la session ?", isPresented: isDeleting, titleVisibility: .visible, presenting: deleting
+                ) { session in
+                    Button(SessionAction.delete.title, role: .destructive) {
+                        run(.delete, on: session.id)
+                    }
+                    Button("Annuler", role: .cancel) {}
+                } message: { _ in
+                    Text("La conversation sera supprimée définitivement.")
+                }
         }
+    }
+
+    private var isDeleting: Binding<Bool> {
+        Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })
     }
 
     private var list: some View {
@@ -45,19 +61,20 @@ struct SessionListView: View {
         .onTapGesture { navigation.open(session.id) }
         .sidebarRow()
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            ForEach(SessionAction.available(for: session).reversed()) { action in
+            ForEach(SessionAction.swiped(for: session).reversed()) { action in
                 Button {
-                    perform(action, on: session.id)
+                    perform(action, on: session)
                 } label: {
                     Label(action.title, systemImage: action.symbol.rawValue)
                 }
-                .tint(action == .archive ? theme.textSecondary : theme.attention)
+                .tint(tint(of: action))
             }
         }
         .contextMenu {
             ForEach(SessionAction.available(for: session)) { action in
-                Button {
-                    perform(action, on: session.id)
+                if action.isDestructive { Divider() }
+                Button(role: action.isDestructive ? .destructive : nil) {
+                    perform(action, on: session)
                 } label: {
                     Label(action.title, systemImage: action.symbol.rawValue)
                 }
@@ -66,7 +83,24 @@ struct SessionListView: View {
         .accessibilityAddTraits(.isButton)
     }
 
-    private func perform(_ action: SessionAction, on sessionID: String) {
+    private func tint(of action: SessionAction) -> Color {
+        switch action {
+        case .delete: theme.danger
+        case .markRead: theme.attention
+        case .complete, .duplicate, .archive: theme.textSecondary
+        }
+    }
+
+    /// perform runs an action, once the user confirmed it when it cannot be undone.
+    private func perform(_ action: SessionAction, on session: Hubloo_V1_Session) {
+        if action.isDestructive {
+            deleting = session
+        } else {
+            run(action, on: session.id)
+        }
+    }
+
+    private func run(_ action: SessionAction, on sessionID: String) {
         // The store shows the change once the service reflects it; a refused command leaves the
         // session as it is, which is what the list keeps showing.
         Task { try? await action.perform(on: sessionID, in: store) }
