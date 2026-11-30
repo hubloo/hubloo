@@ -939,7 +939,7 @@ func TestAFailedAgentFailsItsSessionWithoutShowingItsError(t *testing.T) {
 	e := newEnvLogged(t, sqlitetest.Open(t), fakeMachine{}, zerolog.New(&logs))
 	s, run := e.create(t)
 
-	run.exitWith(executor.Exited{Reason: executor.ExitFailed, Error: "Native CLI binary not found " + strings.Repeat("x", 600)})
+	run.exitWith(executor.Exited{Reason: executor.ExitFailed, Error: "Native CLI binary not found"})
 
 	notice := e.frame(t, isNotice).GetEvent().GetItem().GetNotice()
 	assert.Equal(t, hubloov1.NoticeKind_NOTICE_KIND_FAILED, notice.GetKind())
@@ -952,8 +952,8 @@ func TestAFailedAgentFailsItsSessionWithoutShowingItsError(t *testing.T) {
 	assert.NotContains(t, fmt.Sprint(items.GetItems()), "Native CLI")
 	logged := logs.String()
 	assert.Contains(t, logged, `"level":"warn"`)
-	assert.Contains(t, logged, "Native CLI binary not found")
-	assert.NotContains(t, logged, strings.Repeat("x", 600), "the error is cut short in the logs")
+	assert.Contains(t, logged, `"code":"AGENT_FAILED"`)
+	assert.NotContains(t, logged, "Native CLI", "the error may quote the conversation: it is never logged")
 }
 
 // syncBuffer is a buffer the logger of the service and the test share.

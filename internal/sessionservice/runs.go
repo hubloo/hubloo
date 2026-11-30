@@ -28,8 +28,8 @@ const (
 	CodeAgentLost = "AGENT_LOST"
 )
 
-// maxLoggedError bounds the error of an agent in the logs: a message of its SDK, which says what
-// failed and never holds a prompt, but may be long.
+// maxLoggedError bounds the error of a lost agent in the logs: how its process ended, which never
+// holds a prompt, but may be long.
 const maxLoggedError = 500
 
 // Why a run is stopped by the service rather than ending by itself.
@@ -675,7 +675,9 @@ func (s *service) exited(ctx context.Context, lr *liveRun, exited executor.Exite
 	}
 	switch {
 	case exited.Reason == executor.ExitFailed:
-		log.Warn().Str("error", truncate(exited.Error, maxLoggedError)).Msg("agent failed")
+		// What failed comes from the agent, as the text of an error result, and may quote the
+		// conversation: only that it failed is logged.
+		log.Warn().Str("code", CodeAgentFailed).Msg("agent failed")
 		s.fail(ctx, lr.userID, lr.sessionID, &hubloov1.SessionFailure{
 			Kind: hubloov1.NoticeKind_NOTICE_KIND_FAILED, Code: CodeAgentFailed,
 		}, nil)
