@@ -330,6 +330,10 @@ public nonisolated struct Hubloo_V1_Section: Sendable {
 
   public var children: [Hubloo_V1_View] = []
 
+  /// The http or https URL of a page about the whole block, such as the checks of a commit, opened
+  /// by a ↗ right of the title. Any other URL is not shown.
+  public var link: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -341,7 +345,27 @@ public nonisolated struct Hubloo_V1_Row: Sendable {
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  /// The name of an SF Symbol, or of a symbol of the design system, drawn before the text.
+  /// The symbol drawn before the text: the name of the SF Symbol of one of the symbols of the design
+  /// system that a row may draw. Any other name draws nothing, and the text keeps its place.
+  ///   folder                     a folder
+  ///   arrow.triangle.branch      a branch
+  ///   arrow.triangle.pull        a pull request
+  ///   arrow.triangle.merge       a merged pull request
+  ///   folder.badge.gearshape     a worktree, a folder holding a branch
+  ///   smallcircle.filled.circle  a commit
+  ///   checkmark                  a check mark
+  ///   doc                        a document
+  ///   eye                        a read
+  ///   terminal                   a command
+  ///   globe                      a web page
+  ///   powerplug                  a plugin or an MCP server
+  ///   book.closed                a skill or a manual
+  ///   photo                      an image
+  ///   person.2                   agents
+  ///   list.bullet                a plan
+  ///   clock                      a time
+  ///   magnifyingglass            a search
+  ///   bubble.left                a session
   public var symbol: String = String()
 
   public var text: String = String()
@@ -396,8 +420,12 @@ public nonisolated struct Hubloo_V1_ProgressRow: Sendable {
   /// How full the bar is, from 0 to 1.
   public var fraction: Double = 0
 
-  /// The value right of the bar, such as 42 %.
+  /// The value right of the bar when it is not the fraction, such as 3/10. Empty, the app writes the
+  /// fraction as a percentage in the format of its language: a percentage is never sent as text.
   public var valueText: String = String()
+
+  /// The color of the bar; the accent when unspecified.
+  public var tone: Hubloo_V1_Tone = .unspecified
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -465,9 +493,21 @@ public nonisolated struct Hubloo_V1_Tile: Sendable {
   /// The unit after the value.
   public var unit: String = String()
 
+  /// How full the thin bar under the value is, from 0 to 1; no bar when unset.
+  public var fraction: Double {
+    get {_fraction ?? 0}
+    set {_fraction = newValue}
+  }
+  /// Returns true if `fraction` has been explicitly set.
+  public var hasFraction: Bool {self._fraction != nil}
+  /// Clears the value of `fraction`. Subsequent reads from it will return its default value.
+  public mutating func clearFraction() {self._fraction = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
+
+  fileprivate var _fraction: Double? = nil
 }
 
 /// ExternalLink opens a URL outside the app, marked ↗.
@@ -498,6 +538,13 @@ public nonisolated struct Hubloo_V1_ActionButton: Sendable {
   public var label: String = String()
 
   public var style: Hubloo_V1_ActionButtonStyle = .unspecified
+
+  /// Whether the button is shown but does not answer, such as a push with nothing to push.
+  public var disabled: Bool = false
+
+  /// The question the app asks before running the action, such as Supprimer le worktree ?; the
+  /// action runs at once when empty.
+  public var confirm: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -776,7 +823,7 @@ nonisolated extension Hubloo_V1_View: SwiftProtobuf.Message, SwiftProtobuf._Mess
 
 nonisolated extension Hubloo_V1_Section: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Section"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}title\0\u{3}trailing_text\0\u{1}children\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}title\0\u{3}trailing_text\0\u{1}children\0\u{1}link\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -787,6 +834,7 @@ nonisolated extension Hubloo_V1_Section: SwiftProtobuf.Message, SwiftProtobuf._M
       case 1: try { try decoder.decodeSingularStringField(value: &self.title) }()
       case 2: try { try decoder.decodeSingularStringField(value: &self.trailingText) }()
       case 3: try { try decoder.decodeRepeatedMessageField(value: &self.children) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.link) }()
       default: break
       }
     }
@@ -802,6 +850,9 @@ nonisolated extension Hubloo_V1_Section: SwiftProtobuf.Message, SwiftProtobuf._M
     if !self.children.isEmpty {
       try visitor.visitRepeatedMessageField(value: self.children, fieldNumber: 3)
     }
+    if !self.link.isEmpty {
+      try visitor.visitSingularStringField(value: self.link, fieldNumber: 4)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -809,6 +860,7 @@ nonisolated extension Hubloo_V1_Section: SwiftProtobuf.Message, SwiftProtobuf._M
     if lhs.title != rhs.title {return false}
     if lhs.trailingText != rhs.trailingText {return false}
     if lhs.children != rhs.children {return false}
+    if lhs.link != rhs.link {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -900,7 +952,7 @@ nonisolated extension Hubloo_V1_Row: SwiftProtobuf.Message, SwiftProtobuf._Messa
 
 nonisolated extension Hubloo_V1_ProgressRow: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ProgressRow"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}label\0\u{1}fraction\0\u{3}value_text\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}label\0\u{1}fraction\0\u{3}value_text\0\u{1}tone\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -911,6 +963,7 @@ nonisolated extension Hubloo_V1_ProgressRow: SwiftProtobuf.Message, SwiftProtobu
       case 1: try { try decoder.decodeSingularStringField(value: &self.label) }()
       case 2: try { try decoder.decodeSingularDoubleField(value: &self.fraction) }()
       case 3: try { try decoder.decodeSingularStringField(value: &self.valueText) }()
+      case 4: try { try decoder.decodeSingularEnumField(value: &self.tone) }()
       default: break
       }
     }
@@ -926,6 +979,9 @@ nonisolated extension Hubloo_V1_ProgressRow: SwiftProtobuf.Message, SwiftProtobu
     if !self.valueText.isEmpty {
       try visitor.visitSingularStringField(value: self.valueText, fieldNumber: 3)
     }
+    if self.tone != .unspecified {
+      try visitor.visitSingularEnumField(value: self.tone, fieldNumber: 4)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -933,6 +989,7 @@ nonisolated extension Hubloo_V1_ProgressRow: SwiftProtobuf.Message, SwiftProtobu
     if lhs.label != rhs.label {return false}
     if lhs.fraction != rhs.fraction {return false}
     if lhs.valueText != rhs.valueText {return false}
+    if lhs.tone != rhs.tone {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -1045,7 +1102,7 @@ nonisolated extension Hubloo_V1_DiffStats: SwiftProtobuf.Message, SwiftProtobuf.
 
 nonisolated extension Hubloo_V1_Tile: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Tile"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}label\0\u{1}value\0\u{1}unit\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}label\0\u{1}value\0\u{1}unit\0\u{1}fraction\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1056,12 +1113,17 @@ nonisolated extension Hubloo_V1_Tile: SwiftProtobuf.Message, SwiftProtobuf._Mess
       case 1: try { try decoder.decodeSingularStringField(value: &self.label) }()
       case 2: try { try decoder.decodeSingularStringField(value: &self.value) }()
       case 3: try { try decoder.decodeSingularStringField(value: &self.unit) }()
+      case 4: try { try decoder.decodeSingularDoubleField(value: &self._fraction) }()
       default: break
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
     if !self.label.isEmpty {
       try visitor.visitSingularStringField(value: self.label, fieldNumber: 1)
     }
@@ -1071,6 +1133,9 @@ nonisolated extension Hubloo_V1_Tile: SwiftProtobuf.Message, SwiftProtobuf._Mess
     if !self.unit.isEmpty {
       try visitor.visitSingularStringField(value: self.unit, fieldNumber: 3)
     }
+    try { if let v = self._fraction {
+      try visitor.visitSingularDoubleField(value: v, fieldNumber: 4)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -1078,6 +1143,7 @@ nonisolated extension Hubloo_V1_Tile: SwiftProtobuf.Message, SwiftProtobuf._Mess
     if lhs.label != rhs.label {return false}
     if lhs.value != rhs.value {return false}
     if lhs.unit != rhs.unit {return false}
+    if lhs._fraction != rhs._fraction {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -1120,7 +1186,7 @@ nonisolated extension Hubloo_V1_ExternalLink: SwiftProtobuf.Message, SwiftProtob
 
 nonisolated extension Hubloo_V1_ActionButton: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ActionButton"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}action_id\0\u{1}label\0\u{1}style\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}action_id\0\u{1}label\0\u{1}style\0\u{1}disabled\0\u{1}confirm\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1131,6 +1197,8 @@ nonisolated extension Hubloo_V1_ActionButton: SwiftProtobuf.Message, SwiftProtob
       case 1: try { try decoder.decodeSingularStringField(value: &self.actionID) }()
       case 2: try { try decoder.decodeSingularStringField(value: &self.label) }()
       case 3: try { try decoder.decodeSingularEnumField(value: &self.style) }()
+      case 4: try { try decoder.decodeSingularBoolField(value: &self.disabled) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.confirm) }()
       default: break
       }
     }
@@ -1146,6 +1214,12 @@ nonisolated extension Hubloo_V1_ActionButton: SwiftProtobuf.Message, SwiftProtob
     if self.style != .unspecified {
       try visitor.visitSingularEnumField(value: self.style, fieldNumber: 3)
     }
+    if self.disabled != false {
+      try visitor.visitSingularBoolField(value: self.disabled, fieldNumber: 4)
+    }
+    if !self.confirm.isEmpty {
+      try visitor.visitSingularStringField(value: self.confirm, fieldNumber: 5)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -1153,6 +1227,8 @@ nonisolated extension Hubloo_V1_ActionButton: SwiftProtobuf.Message, SwiftProtob
     if lhs.actionID != rhs.actionID {return false}
     if lhs.label != rhs.label {return false}
     if lhs.style != rhs.style {return false}
+    if lhs.disabled != rhs.disabled {return false}
+    if lhs.confirm != rhs.confirm {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
