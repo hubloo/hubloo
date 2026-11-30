@@ -2,7 +2,10 @@
 SHELL := /bin/bash
 
 SHA ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo dev)
-LDFLAGS := -s -w -X github.com/hubloo/hubloo/pkg/version.Version=$(SHA) -X github.com/hubloo/hubloo/pkg/version.Commit=$(SHA)
+# The version of the binaries: X.Y.Z for a release (make release-app VERSION=1.2.0), the short
+# commit otherwise.
+VERSION ?= $(SHA)
+LDFLAGS = -s -w -X github.com/hubloo/hubloo/pkg/version.Version=$(VERSION) -X github.com/hubloo/hubloo/pkg/version.Commit=$(SHA)
 RUNNER := apps/runner
 # The version of Claude Code the SDK of the runner was built and tested with.
 CLAUDE_CODE_VERSION = $(shell node -p "require('./$(RUNNER)/node_modules/@anthropic-ai/claude-agent-sdk/package.json').claudeCodeVersion" 2>/dev/null || echo unknown)
@@ -15,6 +18,13 @@ XCODEBUILD_FLAGS ?=
 # More flags for swift test: CI builds no index, which only an editor reads.
 SWIFT_TEST_FLAGS ?=
 MAC_RESOLVED := apps/mac/Hubloo.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
+RELEASE_DERIVED := .build/release
+# The version the app shows and Sparkle compares: the release, 0.0.0 for a development build.
+APP_VERSION = $(if $(shell [[ "$(VERSION)" =~ ^[0-9]+\.[0-9]+\.[0-9]+$$ ]] && echo release),$(VERSION),0.0.0)
+# The identity the release is signed with: a Developer ID in the release workflow, ad hoc here.
+SIGN_IDENTITY ?= -
+# The public EdDSA key of the Sparkle updates; without it the app never checks for updates.
+SPARKLE_PUBLIC_ED_KEY ?=
 # The tools CI installs prebuilt replace the `go tool` builds of go.mod there.
 BUF ?= go tool buf
 GOLANGCI_LINT ?= go tool golangci-lint
@@ -54,7 +64,7 @@ build: runner hubloo ## Build the runner and the service into bin/
 .PHONY: runner
 runner: ## Compile the runner into a standalone executable (bin/hubloo-runner)
 	cd $(RUNNER) && bun build src/main.ts --compile --minify \
-		--define 'process.env.HUBLOO_RUNNER_VERSION="$(SHA)"' \
+		--define 'process.env.HUBLOO_RUNNER_VERSION="$(VERSION)"' \
 		--define 'process.env.HUBLOO_CLAUDE_CODE_VERSION="$(CLAUDE_CODE_VERSION)"' \
 		--outfile ../../bin/hubloo-runner
 	@# bun build leaves the temporary file of the executable in the folder it ran from.
@@ -128,6 +138,23 @@ mac: mac-project $(if $(HUBLOO_PREBUILT_SERVICE),,mac-service) ## Build the Mac 
 mac-service:
 	@for tool in go bun node; do command -v $$tool >/dev/null || { echo "$$tool is missing: the app embeds the service and the runner built with it" >&2; exit 1; }; done
 	@$(MAKE) --no-print-directory build
+
+.PHONY: release-app
+release-app: mac-project ## Build the release app into dist/ (VERSION, SIGN_IDENTITY: ad hoc by default)
+	@for tool in go bun node; do command -v $$tool >/dev/null || { echo "$$tool is missing: the app embeds the service and the runner built with it" >&2; exit 1; }; done
+	GOOS=darwin GOARCH=arm64 $(MAKE) --no-print-directory build
+	xcodebuild -project apps/mac/Hubloo.xcodeproj -scheme Hubloo -configuration Release \
+		-derivedDataPath $(RELEASE_DERIVED) -destination 'generic/platform=macOS' \
+		MARKETING_VERSION=$(APP_VERSION) CURRENT_PROJECT_VERSION=$(APP_VERSION) \
+		SPARKLE_PUBLIC_ED_KEY='$(SPARKLE_PUBLIC_ED_KEY)' build
+	rm -rf dist/Hubloo.app
+	mkdir -p dist
+	ditto $(RELEASE_DERIVED)/Build/Products/Release/Hubloo.app dist/Hubloo.app
+	scripts/release-sign.sh dist/Hubloo.app '$(SIGN_IDENTITY)'
+
+.PHONY: dmg
+dmg: release-app ## Build the release app, then its disk image dist/Hubloo-<version>.dmg
+	scripts/release-dmg.sh dist/Hubloo.app dist/Hubloo-$(APP_VERSION).dmg '$(SIGN_IDENTITY)'
 
 GENERATED_PROTO := '**/mocks/**' internal/gen apps/runner/src/gen docs/api
 GENERATED_SWIFT := swift/Kit/Sources/Kit/gen
