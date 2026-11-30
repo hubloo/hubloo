@@ -14,12 +14,14 @@ import (
 	"go.uber.org/fx"
 
 	"github.com/hubloo/hubloo/internal/config"
+	"github.com/hubloo/hubloo/internal/datadir"
 	"github.com/hubloo/hubloo/internal/keystore"
 )
 
-// Module provides the key file of the data directory as the KeyStore.
+// Module provides the key file of the data directory as the KeyStore, once the service holds the
+// directory.
 var Module = fx.Module("keystore", fx.Provide(
-	func(cfg config.Config) keystore.KeyStore { return New(cfg.KeyPath()) },
+	func(cfg config.Config, _ datadir.Lock) keystore.KeyStore { return New(cfg.KeyPath()) },
 ))
 
 type file struct {

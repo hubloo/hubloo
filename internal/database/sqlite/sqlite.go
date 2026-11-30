@@ -26,6 +26,7 @@ import (
 
 	"github.com/hubloo/hubloo/internal/config"
 	"github.com/hubloo/hubloo/internal/database/migrations"
+	"github.com/hubloo/hubloo/internal/datadir"
 	"github.com/hubloo/hubloo/internal/keystore"
 )
 
@@ -42,8 +43,9 @@ var Module = fx.Module("database",
 const busyTimeout = 5 * time.Second
 
 // NewDatabase returns the database of the data directory, encrypted with the key of keys. The
-// connection opens when the service starts, which also applies the migrations.
-func NewDatabase(lc fx.Lifecycle, cfg config.Config, keys keystore.KeyStore, log zerolog.Logger) (*sql.DB, error) {
+// connection opens when the service starts, which also applies the migrations; the Lock keeps a
+// second service from migrating the database under the first.
+func NewDatabase(lc fx.Lifecycle, cfg config.Config, _ datadir.Lock, keys keystore.KeyStore, log zerolog.Logger) (*sql.DB, error) {
 	// Fx gives constructors no context; reading a key is fast and local.
 	key, err := keys.Key(context.Background())
 	if err != nil {

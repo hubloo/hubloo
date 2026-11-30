@@ -14,6 +14,7 @@ import (
 	"go.uber.org/fx/fxtest"
 
 	"github.com/hubloo/hubloo/internal/config"
+	"github.com/hubloo/hubloo/internal/datadir"
 	"github.com/hubloo/hubloo/internal/keystore"
 	"github.com/hubloo/hubloo/internal/keystore/file"
 	"github.com/hubloo/hubloo/internal/keystore/keystoretest"
@@ -136,7 +137,7 @@ func TestKeyFailsWhenTheDirectoryIsReadOnly(t *testing.T) {
 func TestModuleProvidesTheKeyOfTheDataDirectory(t *testing.T) {
 	cfg := config.Config{DataDir: t.TempDir()}
 	var store keystore.KeyStore
-	fxtest.New(t, fx.Supply(cfg), file.Module, fx.Populate(&store)).RequireStart().RequireStop()
+	fxtest.New(t, fx.Supply(cfg, datadir.Lock{Dir: cfg.DataDir}), file.Module, fx.Populate(&store)).RequireStart().RequireStop()
 
 	key, err := store.Key(t.Context())
 

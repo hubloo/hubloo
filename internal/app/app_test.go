@@ -17,11 +17,13 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/fx"
+	"go.uber.org/fx/fxtest"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/hubloo/hubloo/internal/app"
 	"github.com/hubloo/hubloo/internal/compat"
 	"github.com/hubloo/hubloo/internal/config"
+	"github.com/hubloo/hubloo/internal/datadir"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/history"
 	"github.com/hubloo/hubloo/internal/runner"
@@ -108,6 +110,38 @@ func TestRunServesTheStream(t *testing.T) {
 	cancel()
 	require.NoError(t, <-done)
 	<-closed.Done()
+}
+
+func TestRunRefusesADataDirectoryAnotherServiceHolds(t *testing.T) {
+	cfg := config.Config{DataDir: dataDir(t)}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- app.Run(ctx, cfg, zerolog.Nop()) }()
+	require.Eventually(t, func() bool { return get(t, cfg.SocketPath()) == http.StatusOK }, 5*time.Second, 20*time.Millisecond)
+
+	err := app.Run(t.Context(), cfg, zerolog.Nop())
+
+	require.ErrorIs(t, err, datadir.ErrServiceRunning)
+	assert.Equal(t, http.StatusOK, get(t, cfg.SocketPath()), "the first service keeps serving")
+	cancel()
+	require.NoError(t, <-done)
+}
+
+func TestRunTouchesNothingInADataDirectoryAnotherProcessHolds(t *testing.T) {
+	cfg := config.Config{DataDir: dataDir(t)}
+	lc := fxtest.NewLifecycle(t)
+	_, err := datadir.New(lc, cfg)
+	require.NoError(t, err)
+	lc.RequireStart()
+	defer lc.RequireStop()
+
+	err = app.Run(t.Context(), cfg, zerolog.Nop())
+
+	require.ErrorIs(t, err, datadir.ErrServiceRunning)
+	entries, err := os.ReadDir(cfg.DataDir)
+	require.NoError(t, err)
+	require.Len(t, entries, 1, "no key, no database, no socket")
+	assert.Equal(t, filepath.Base(cfg.LockPath()), entries[0].Name())
 }
 
 func TestRunFailsWhenTheSocketCannotOpen(t *testing.T) {

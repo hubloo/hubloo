@@ -20,6 +20,7 @@ import (
 	"github.com/hubloo/hubloo/internal/connector"
 	"github.com/hubloo/hubloo/internal/connector/github"
 	"github.com/hubloo/hubloo/internal/database/sqlite"
+	"github.com/hubloo/hubloo/internal/datadir"
 	"github.com/hubloo/hubloo/internal/event"
 	eventsqlite "github.com/hubloo/hubloo/internal/event/sqlite"
 	"github.com/hubloo/hubloo/internal/history/claudecode"
@@ -50,6 +51,7 @@ func Modules(cfg config.Config, log zerolog.Logger) fx.Option {
 	return fx.Options(
 		fx.Supply(cfg, log),
 		fx.WithLogger(func() fxevent.Logger { return fxevent.NopLogger }),
+		datadir.Module,
 		keystorefile.Module,
 		sqlite.Module,
 		usersqlite.Module,
