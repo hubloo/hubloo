@@ -1,0 +1,304 @@
+// Package sessiontest is the contract every SessionRepository passes.
+package sessiontest
+
+import (
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/session"
+	"github.com/hubloo/hubloo/internal/user"
+	"github.com/hubloo/hubloo/pkg/kit/id"
+)
+
+// Repositories are the repositories the contract runs against, sharing one store.
+type Repositories struct {
+	Users    user.UserRepository
+	Sessions session.SessionRepository
+}
+
+// Run runs the contract against the repositories open returns, each set new and empty.
+func Run(t *testing.T, open func(t *testing.T) Repositories) {
+	t.Helper()
+
+	t.Run("creates a session and gets it back", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+		s := Full()
+
+		require.NoError(t, repos.Sessions.Create(t.Context(), owner, s))
+		got, err := repos.Sessions.Get(t.Context(), owner, s.GetId())
+
+		require.NoError(t, err)
+		assert.True(t, id.HasPrefix(s.GetId(), "ses"))
+		assert.WithinDuration(t, time.Now(), s.GetCreateTime().AsTime(), time.Minute)
+		assert.Equal(t, s.GetCreateTime().AsTime(), s.GetUpdateTime().AsTime())
+		Equal(t, s, got)
+	})
+
+	t.Run("keeps what the session already has", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+		created := timestamppb.New(time.Date(2026, 1, 2, 3, 4, 5, 6, time.UTC))
+		s := &hubloov1.Session{Id: mustID(t), CreateTime: created, Kind: "claude_code"}
+
+		require.NoError(t, repos.Sessions.Create(t.Context(), owner, s))
+		got, err := repos.Sessions.Get(t.Context(), owner, s.GetId())
+
+		require.NoError(t, err)
+		Equal(t, s, got)
+		assert.Equal(t, created.AsTime(), got.GetUpdateTime().AsTime())
+		assert.NotNil(t, got.GetSettings())
+		assert.Nil(t, got.GetPendingPermission())
+	})
+
+	t.Run("refuses a second session with the same identifier", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+		s := Full()
+		require.NoError(t, repos.Sessions.Create(t.Context(), owner, s))
+
+		err := repos.Sessions.Create(t.Context(), owner, &hubloov1.Session{Id: s.GetId()})
+
+		require.ErrorIs(t, err, session.ErrExists)
+	})
+
+	t.Run("refuses a session of an unknown user", func(t *testing.T) {
+		repos, _ := setUp(t, open)
+
+		err := repos.Sessions.Create(t.Context(), "usr_01jzzzzzzzzzzzzzzzzzzzzzzz", Full())
+
+		require.ErrorIs(t, err, user.ErrNotFound)
+	})
+
+	t.Run("links a sub-agent to its parent", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+		parent := Full()
+		require.NoError(t, repos.Sessions.Create(t.Context(), owner, parent))
+		child := Full()
+		child.ParentSessionId = parent.GetId()
+
+		require.NoError(t, repos.Sessions.Create(t.Context(), owner, child))
+		got, err := repos.Sessions.Get(t.Context(), owner, child.GetId())
+
+		require.NoError(t, err)
+		assert.Equal(t, parent.GetId(), got.GetParentSessionId())
+	})
+
+	t.Run("refuses an unknown parent", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+		child := Full()
+		child.ParentSessionId = mustID(t)
+
+		err := repos.Sessions.Create(t.Context(), owner, child)
+
+		require.ErrorIs(t, err, session.ErrNotFound)
+	})
+
+	t.Run("does not find an unknown session", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+
+		_, err := repos.Sessions.Get(t.Context(), owner, mustID(t))
+
+		require.ErrorIs(t, err, session.ErrNotFound)
+	})
+
+	t.Run("lists the sessions most recently updated first, the archived ones when asked", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+		older, archived, newer := Full(), Full(), Full()
+		older.UpdateTime = timestamppb.New(time.Now().Add(-2 * time.Hour))
+		archived.Archived = true
+		archived.UpdateTime = timestamppb.New(time.Now().Add(-time.Hour))
+		for _, s := range []*hubloov1.Session{older, archived, newer} {
+			require.NoError(t, repos.Sessions.Create(t.Context(), owner, s))
+		}
+
+		active, err := repos.Sessions.List(t.Context(), owner, false)
+		require.NoError(t, err)
+		all, err := repos.Sessions.List(t.Context(), owner, true)
+		require.NoError(t, err)
+
+		assert.Equal(t, []string{newer.GetId(), older.GetId()}, ids(active))
+		assert.Equal(t, []string{newer.GetId(), archived.GetId(), older.GetId()}, ids(all))
+		Equal(t, newer, active[0])
+	})
+
+	t.Run("lists nothing for a user without sessions", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+
+		got, err := repos.Sessions.List(t.Context(), owner, true)
+
+		require.NoError(t, err)
+		assert.Empty(t, got)
+	})
+
+	t.Run("updates what may change and nothing else", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+		s := Full()
+		s.CreateTime = timestamppb.New(time.Now().Add(-time.Hour))
+		require.NoError(t, repos.Sessions.Create(t.Context(), owner, s))
+		changed := proto.CloneOf(s)
+		changed.Title = "Renamed"
+		changed.State = hubloov1.SessionState_SESSION_STATE_DONE
+		changed.Cwd = "/elsewhere"
+		changed.Settings = &hubloov1.SessionSettings{Model: "other"}
+		changed.Unread = false
+		changed.Archived = true
+		changed.PendingPermission = nil
+		changed.MachineId = "mch_other"
+		changed.Kind = "codex"
+
+		require.NoError(t, repos.Sessions.Update(t.Context(), owner, changed))
+		got, err := repos.Sessions.Get(t.Context(), owner, s.GetId())
+
+		require.NoError(t, err)
+		assert.True(t, changed.GetUpdateTime().AsTime().After(s.GetUpdateTime().AsTime()))
+		changed.MachineId = s.GetMachineId()
+		changed.Kind = s.GetKind()
+		Equal(t, changed, got)
+	})
+
+	t.Run("does not update an unknown session", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+
+		err := repos.Sessions.Update(t.Context(), owner, &hubloov1.Session{Id: mustID(t)})
+
+		require.ErrorIs(t, err, session.ErrNotFound)
+	})
+
+	t.Run("records the executor session", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+		s := Full()
+		require.NoError(t, repos.Sessions.Create(t.Context(), owner, s))
+
+		none, err := repos.Sessions.ExecutorSessionID(t.Context(), owner, s.GetId())
+		require.NoError(t, err)
+		require.NoError(t, repos.Sessions.SetExecutorSessionID(t.Context(), owner, s.GetId(), "claude-1"))
+		recorded, err := repos.Sessions.ExecutorSessionID(t.Context(), owner, s.GetId())
+		require.NoError(t, err)
+		found, err := repos.Sessions.GetByExecutorSessionID(t.Context(), owner, "claude-1")
+		require.NoError(t, err)
+
+		assert.Empty(t, none)
+		assert.Equal(t, "claude-1", recorded)
+		Equal(t, s, found)
+	})
+
+	t.Run("forgets the executor session", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+		s := Full()
+		require.NoError(t, repos.Sessions.Create(t.Context(), owner, s))
+		require.NoError(t, repos.Sessions.SetExecutorSessionID(t.Context(), owner, s.GetId(), "claude-1"))
+
+		require.NoError(t, repos.Sessions.SetExecutorSessionID(t.Context(), owner, s.GetId(), ""))
+		recorded, err := repos.Sessions.ExecutorSessionID(t.Context(), owner, s.GetId())
+		require.NoError(t, err)
+		_, err = repos.Sessions.GetByExecutorSessionID(t.Context(), owner, "claude-1")
+
+		assert.Empty(t, recorded)
+		require.ErrorIs(t, err, session.ErrNotFound)
+	})
+
+	t.Run("refuses an executor session two sessions share", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+		first, second := Full(), Full()
+		require.NoError(t, repos.Sessions.Create(t.Context(), owner, first))
+		require.NoError(t, repos.Sessions.Create(t.Context(), owner, second))
+		require.NoError(t, repos.Sessions.SetExecutorSessionID(t.Context(), owner, first.GetId(), "claude-1"))
+
+		err := repos.Sessions.SetExecutorSessionID(t.Context(), owner, second.GetId(), "claude-1")
+
+		require.ErrorIs(t, err, session.ErrExists)
+	})
+
+	t.Run("does not record the executor session of an unknown session", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+
+		err := repos.Sessions.SetExecutorSessionID(t.Context(), owner, mustID(t), "claude-1")
+		require.ErrorIs(t, err, session.ErrNotFound)
+		_, err = repos.Sessions.ExecutorSessionID(t.Context(), owner, mustID(t))
+		require.ErrorIs(t, err, session.ErrNotFound)
+	})
+
+	t.Run("never shows a user the sessions of another", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+		other, err := repos.Users.Create(t.Context(), "other")
+		require.NoError(t, err)
+		s := Full()
+		require.NoError(t, repos.Sessions.Create(t.Context(), owner, s))
+		require.NoError(t, repos.Sessions.SetExecutorSessionID(t.Context(), owner, s.GetId(), "claude-1"))
+
+		_, err = repos.Sessions.Get(t.Context(), other.ID, s.GetId())
+		require.ErrorIs(t, err, session.ErrNotFound)
+		listed, err := repos.Sessions.List(t.Context(), other.ID, true)
+		require.NoError(t, err)
+		assert.Empty(t, listed)
+		require.ErrorIs(t, repos.Sessions.Update(t.Context(), other.ID, proto.CloneOf(s)), session.ErrNotFound)
+		require.ErrorIs(t, repos.Sessions.SetExecutorSessionID(t.Context(), other.ID, s.GetId(), "x"), session.ErrNotFound)
+		_, err = repos.Sessions.ExecutorSessionID(t.Context(), other.ID, s.GetId())
+		require.ErrorIs(t, err, session.ErrNotFound)
+		_, err = repos.Sessions.GetByExecutorSessionID(t.Context(), other.ID, "claude-1")
+		require.ErrorIs(t, err, session.ErrNotFound)
+		child := Full()
+		child.ParentSessionId = s.GetId()
+		require.ErrorIs(t, repos.Sessions.Create(t.Context(), other.ID, child), session.ErrNotFound)
+
+		// The executor of another user may use the same identifier.
+		theirs := Full()
+		require.NoError(t, repos.Sessions.Create(t.Context(), other.ID, theirs))
+		require.NoError(t, repos.Sessions.SetExecutorSessionID(t.Context(), other.ID, theirs.GetId(), "claude-1"))
+		got, err := repos.Sessions.Get(t.Context(), owner, s.GetId())
+		require.NoError(t, err)
+		Equal(t, s, got)
+	})
+}
+
+// Full returns a new session with every field filled but its identifier and times.
+func Full() *hubloov1.Session {
+	return &hubloov1.Session{
+		MachineId: "mch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+		Kind:      "claude_code",
+		Title:     "Fix the login",
+		State:     hubloov1.SessionState_SESSION_STATE_WAITING,
+		Cwd:       "/Users/me/code/app",
+		Settings: &hubloov1.SessionSettings{
+			Model: "claude-opus-5-5", Effort: "high", PermissionMode: "plan",
+			Env: map[string]string{"ANTHROPIC_BASE_URL": "https://example.com"}, ArchiveOnMerge: true,
+		},
+		Unread: true,
+		PendingPermission: &hubloov1.PermissionRequest{
+			RequestId: "req_1", ToolName: "Bash", InputJson: `{"command":"ls"}`,
+		},
+	}
+}
+
+// Equal fails the test when two sessions differ.
+func Equal(t *testing.T, want, got *hubloov1.Session) {
+	t.Helper()
+	assert.True(t, proto.Equal(want, got), "want %v\ngot  %v", want, got)
+}
+
+func setUp(t *testing.T, open func(t *testing.T) Repositories) (Repositories, string) {
+	t.Helper()
+	repos := open(t)
+	owner, err := repos.Users.EnsureDefault(t.Context())
+	require.NoError(t, err)
+	return repos, owner.ID
+}
+
+func mustID(t *testing.T) string {
+	t.Helper()
+	sessionID, err := id.New("ses")
+	require.NoError(t, err)
+	return sessionID
+}
+
+func ids(sessions []*hubloov1.Session) []string {
+	out := make([]string, 0, len(sessions))
+	for _, s := range sessions {
+		out = append(out, s.GetId())
+	}
+	return out
+}
