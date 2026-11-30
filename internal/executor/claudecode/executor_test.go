@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/fx"
 	"go.uber.org/fx/fxtest"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/hubloo/hubloo/internal/agenttools"
 	"github.com/hubloo/hubloo/internal/executor"
@@ -161,7 +162,8 @@ func TestStartGivesTheRunnerTheSpec(t *testing.T) {
 		SessionID: "ses_1", Cwd: "/code/api", Resume: "9d3c",
 		Settings: &hubloov1.SessionSettings{
 			Model: "claude-opus-5-5", Effort: "high", PermissionMode: "plan",
-			Env: map[string]string{"ANTHROPIC_BASE_URL": "https://gateway"},
+			Env:                map[string]string{"ANTHROPIC_BASE_URL": "https://gateway"},
+			ClaudeSettingsJson: `{"permissions":{"allow":["Bash(npm test)"]}}`,
 		},
 		SystemPromptAppend: "  Answer in French.  ",
 	})
@@ -176,6 +178,26 @@ func TestStartGivesTheRunnerTheSpec(t *testing.T) {
 	assert.Equal(t, "/usr/local/bin/claude", l.start.GetClaudePath())
 	assert.True(t, strings.HasPrefix(l.start.GetSystemPromptAppend(), claudecode.SystemPrompt()))
 	assert.True(t, strings.HasSuffix(l.start.GetSystemPromptAppend(), "\nAnswer in French.\n"))
+	assert.JSONEq(t, `{"permissions":{"allow":["Bash(npm test)"]}}`, l.start.GetClaudeSettingsJson())
+	require.NoError(t, run.Stop(t.Context()))
+}
+
+func TestStartNeverGivesTheRunnerTheCredentials(t *testing.T) {
+	l := &launcher{process: newProcess()}
+
+	run, err := claudecode.NewExecutor(l, newTools(t)).Start(t.Context(), executor.Spec{
+		Settings: &hubloov1.SessionSettings{
+			Model:              "claude-opus-5-5",
+			Env:                map[string]string{"ANTHROPIC_BASE_URL": "https://gateway"},
+			Credentials:        map[string]string{"github": "ghp_never-in-the-runner"},
+			ClaudeSettingsJson: `{"model":"claude-opus-5-5"}`,
+		},
+	})
+
+	require.NoError(t, err)
+	encoded, err := proto.Marshal(l.start)
+	require.NoError(t, err)
+	assert.NotContains(t, string(encoded), "ghp_never-in-the-runner")
 	require.NoError(t, run.Stop(t.Context()))
 }
 
