@@ -1,0 +1,124 @@
+import Chat
+import FeatureTesting
+import Kit
+import XCTest
+
+/// The full measurement of the chat, on a long session of 2,000 items and on a short one ending on
+/// a long answer: what opening, scrolling, streaming and typing cost the main thread, and the
+/// signposts of the work behind them. Each test prints a line starting with PERF; none fails on a
+/// number, which ChatBudgetTests does for a few of them. Built in release: make perf-swift.
+@MainActor
+final class ChatPerformanceTests: XCTestCase {
+    override func setUpWithError() throws {
+        try ChatHarness.skipInDebug()
+    }
+
+    override func tearDown() async throws {
+        await MainActor.run { ChatHarness.closeAll() }
+    }
+
+    func testOpenLongSession() {
+        report("open long", work: (0..<3).map { _ in ChatHarness().open() })
+    }
+
+    func testOpenShortSession() {
+        report("open short", work: (0..<5).map { _ in ChatHarness(itemCount: 30, endsWithLongAnswer: true).open() })
+    }
+
+    func testScrollLongSession() {
+        let harness = ChatHarness()
+        harness.open()
+        harness.settle()
+        report("scroll long", frames: harness.scroll(by: -40, frames: 300))
+    }
+
+    func testScrollShortSession() {
+        let harness = ChatHarness(itemCount: 30, endsWithLongAnswer: true)
+        harness.open()
+        harness.settle()
+        report("scroll short", frames: harness.scroll(by: -20, frames: 120))
+    }
+
+    func testStreamIntoLongSession() throws {
+        let harness = ChatHarness(streaming: true)
+        harness.open()
+        harness.settle()
+        report("stream long", frames: try XCTUnwrap(harness.stream(LiveTextScript())))
+    }
+
+    func testStreamIntoShortSession() throws {
+        let harness = ChatHarness(itemCount: 30, endsWithLongAnswer: true, streaming: true)
+        harness.open()
+        harness.settle()
+        report("stream short", frames: try XCTUnwrap(harness.stream(LiveTextScript())))
+    }
+
+    func testTypeInShortSession() throws {
+        let harness = ChatHarness(itemCount: 30, endsWithLongAnswer: true)
+        harness.open()
+        harness.settle()
+        report("type short", frames: try XCTUnwrap(harness.type(ChatHarness.typedMessage)))
+    }
+
+    // MARK: - Metrics
+
+    /// Opening the long session: its time, its CPU, and the building of its rows.
+    func testOpenMetrics() {
+        let metrics: [XCTMetric] = [XCTClockMetric(), XCTCPUMetric(), ChatSignpost.buildTranscript]
+        measure(metrics: metrics) {
+            let harness = ChatHarness()
+            harness.open()
+            harness.close()
+        }
+    }
+
+    /// Streaming an answer into the long session: its time, its CPU, the store showing the text and
+    /// the Markdown rendered.
+    func testStreamMetrics() {
+        let script = LiveTextScript(tokenCount: 600)
+        let metrics: [XCTMetric] = [
+            XCTClockMetric(), XCTCPUMetric(), ChatSignpost.applyLiveText, ChatSignpost.renderMarkdown,
+            ChatSignpost.highlight,
+        ]
+        measure(metrics: metrics) {
+            let harness = ChatHarness(streaming: true)
+            harness.open()
+            _ = harness.stream(script)
+            harness.close()
+        }
+    }
+
+    /// Rendering the Markdown of every message of the long session, its code colored.
+    func testRenderMetrics() {
+        let texts = SyntheticSession().items.compactMap { item -> String? in
+            if case .agentText(let text) = item.content { text.text } else { nil }
+        }
+        measure(metrics: [XCTClockMetric(), XCTCPUMetric(), ChatSignpost.renderMarkdown, ChatSignpost.highlight]) {
+            let cache = RenderCache()
+            for (index, text) in texts.enumerated() {
+                _ = cache.markdown(text, id: "\(index)")
+            }
+        }
+    }
+
+    private func report(_ name: String, work: [Duration]) {
+        let milliseconds = work.map { Int($0 / .milliseconds(1)) }.sorted()
+        print("PERF \(name) median=\(milliseconds[milliseconds.count / 2])ms runs=\(milliseconds)")
+    }
+
+    private func report(_ name: String, frames: [Duration]) {
+        print("PERF \(name) \(FrameStats(frames))")
+    }
+}
+
+/// The signposts of the chat, as metrics.
+enum ChatSignpost {
+    static var buildTranscript: XCTOSSignpostMetric { metric("chat", "BuildTranscript") }
+    static var renderMarkdown: XCTOSSignpostMetric { metric("chat", "RenderMarkdown") }
+    static var applyLiveText: XCTOSSignpostMetric { metric("store", "ApplyLiveText") }
+    static var highlight: XCTOSSignpostMetric { metric("rendering", "Highlight") }
+
+    private static func metric(_ category: String, _ name: String) -> XCTOSSignpostMetric {
+        XCTOSSignpostMetric(subsystem: "com.hubloo.app", category: category, name: name)
+    }
+}
