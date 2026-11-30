@@ -1,0 +1,38 @@
+syntax = "proto3";
+
+package hubloo.v1;
+
+import "google/api/annotations.proto";
+
+// MachineService describes the machine whose service answers.
+service MachineService {
+  // GetMachine returns the identity and the capabilities of the machine.
+  rpc GetMachine(GetMachineRequest) returns (GetMachineResponse) {
+    option (google.api.http) = {get: "/v1/machine"};
+  }
+}
+
+// Machine is the identity of the service of a machine and what it can do.
+message Machine {
+  // The identifier of the machine, a TypeID with the prefix mch.
+  string id = 1;
+  // The name of the machine, as its owner sees it.
+  string name = 2;
+  // The operating system: darwin or linux.
+  string os = 3;
+  // The architecture: arm64 or amd64.
+  string arch = 4;
+  // The version of the service.
+  string version = 5;
+  // The versions of the API the service serves, such as v1.
+  repeated string api_versions = 6;
+}
+
+// GetMachineRequest asks for the machine.
+message GetMachineRequest {}
+
+// GetMachineResponse carries the machine.
+message GetMachineResponse {
+  // The machine.
+  Machine machine = 1;
+}
