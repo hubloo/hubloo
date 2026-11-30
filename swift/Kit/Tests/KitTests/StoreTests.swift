@@ -262,30 +262,6 @@ func itemEvent(_ seq: Int64, _ item: Hubloo_V1_Item) -> SyncUpdate {
         await store.disconnect(machine: "m1")
     }
 
-    @Test func sendsTheCommandsToTheMachineOfTheSession() async throws {
-        let other = FakeHTTPTransport()
-        let store = await storeWithSession()
-        await store.connect(machine: "m2", client: ServiceClient(transport: other), transport: FakeStreamTransport())
-        store.apply(sessionEvent(1, session("ses_2")), from: "m2")
-        for path in ["interrupt", "read", "archive", "permissions/req_1"] {
-            other.on("POST", "/v1/sessions/ses_2/\(path)", answer: Hubloo_V1_MarkReadResponse())
-        }
-        other.on("PATCH", "/v1/sessions/ses_2", answer: Hubloo_V1_UpdateSessionResponse())
-
-        try await store.interrupt("ses_2")
-        try await store.markRead("ses_2")
-        try await store.archive("ses_2")
-        try await store.answerPermission("ses_2", requestID: "req_1", allow: true)
-        try await store.updateSession("ses_2", title: "new")
-
-        #expect(other.requests.count == 5)
-        #expect(http.requests.isEmpty)
-        #expect(store.session("ses_2")?.title == "")
-        await #expect(throws: StoreError.unknownSession("ses_9")) { try await store.markRead("ses_9") }
-        await store.disconnect(machine: "m1")
-        await store.disconnect(machine: "m2")
-    }
-
     @Test func createsASessionWithoutShowingItBeforeItsEvent() async throws {
         let store = makeStore()
         await store.connect(machine: "m1", client: ServiceClient(transport: http), transport: FakeStreamTransport())

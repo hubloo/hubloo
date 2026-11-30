@@ -63,12 +63,13 @@ import Testing
         answer.session = session("ses_1")
         transport.on("PATCH", "/v1/sessions/ses_1", answer: answer)
 
-        _ = try await client.updateSession("ses_1", model: "sonnet")
+        _ = try await client.updateSession("ses_1", model: "sonnet", commandID: "cmd_1")
 
         let body = try Hubloo_V1_UpdateSessionRequest(serializedBytes: try #require(transport.requests.first).body)
         #expect(body.sessionID == "ses_1")
         #expect(body.hasModel && body.model == "sonnet")
         #expect(!body.hasTitle && !body.hasEffort && !body.hasPermissionMode)
+        #expect(body.commandID == "cmd_1")
     }
 
     @Test func sendsAMessageWithItsIdentifier() async throws {
@@ -86,12 +87,13 @@ import Testing
     @Test func answersAPermission() async throws {
         transport.on("POST", "/v1/sessions/ses_1/permissions/req_1", answer: Hubloo_V1_AnswerPermissionResponse())
 
-        try await client.answerPermission("ses_1", requestID: "req_1", allow: false, message: "no")
+        try await client.answerPermission("ses_1", requestID: "req_1", allow: false, message: "no", commandID: "cmd_1")
 
         let body = try Hubloo_V1_AnswerPermissionRequest(serializedBytes: try #require(transport.requests.first).body)
         #expect(body.requestID == "req_1")
         #expect(!body.allow)
         #expect(body.message == "no")
+        #expect(body.commandID == "cmd_1")
     }
 
     @Test func answersTheQuestionsAndThePlansOfTheAgent() async throws {
@@ -103,8 +105,10 @@ import Testing
             $0.text = "v3"
         }
 
-        try await client.answerPermission("ses_1", requestID: "req_1", allow: true, answers: [answer])
-        try await client.answerPermission("ses_1", requestID: "req_2", allow: false, feedback: "Test it first.")
+        try await client.answerPermission(
+            "ses_1", requestID: "req_1", allow: true, answers: [answer], commandID: "cmd_1")
+        try await client.answerPermission(
+            "ses_1", requestID: "req_2", allow: false, feedback: "Test it first.", commandID: "cmd_2")
 
         let answered = try Hubloo_V1_AnswerPermissionRequest(
             serializedBytes: try #require(transport.requests.first).body)
@@ -118,20 +122,40 @@ import Testing
         #expect(sentBack.feedback == "Test it first.")
     }
 
-    @Test func postsTheCommandsWithoutAnswer() async throws {
+    @Test func postsTheCommandsWithTheirIdentifier() async throws {
         transport.on("POST", "/v1/sessions/ses_1/interrupt", answer: Hubloo_V1_InterruptSessionResponse())
         transport.on("POST", "/v1/sessions/ses_1/read", answer: Hubloo_V1_MarkReadResponse())
         transport.on("POST", "/v1/sessions/ses_1/archive", answer: Hubloo_V1_ArchiveSessionResponse())
+        transport.on("POST", "/v1/sessions/ses_1/unarchive", answer: Hubloo_V1_UnarchiveSessionResponse())
+        transport.on("POST", "/v1/sessions/ses_1/stop", answer: Hubloo_V1_StopSessionResponse())
+        transport.on(
+            "POST", "/v1/sessions/ses_1/complete",
+            answer: Hubloo_V1_CompleteSessionResponse.with { $0.session = session("ses_1") })
 
-        try await client.interrupt("ses_1")
-        try await client.markRead("ses_1")
-        try await client.archive("ses_1")
+        try await client.interrupt("ses_1", commandID: "cmd_1")
+        try await client.markRead("ses_1", commandID: "cmd_2")
+        try await client.archive("ses_1", commandID: "cmd_3")
+        try await client.unarchive("ses_1", commandID: "cmd_4")
+        try await client.stop("ses_1", commandID: "cmd_5")
+        let completed = try await client.complete("ses_1", commandID: "cmd_6")
 
+        #expect(completed.id == "ses_1")
         #expect(
             transport.requests.map(\.path) == [
                 "/v1/sessions/ses_1/interrupt", "/v1/sessions/ses_1/read", "/v1/sessions/ses_1/archive",
+                "/v1/sessions/ses_1/unarchive", "/v1/sessions/ses_1/stop", "/v1/sessions/ses_1/complete",
             ])
         #expect(transport.requests.allSatisfy { $0.method == "POST" })
+        let bodies = transport.requests.map(\.body)
+        let ids = [
+            try Hubloo_V1_InterruptSessionRequest(serializedBytes: bodies[0]).commandID,
+            try Hubloo_V1_MarkReadRequest(serializedBytes: bodies[1]).commandID,
+            try Hubloo_V1_ArchiveSessionRequest(serializedBytes: bodies[2]).commandID,
+            try Hubloo_V1_UnarchiveSessionRequest(serializedBytes: bodies[3]).commandID,
+            try Hubloo_V1_StopSessionRequest(serializedBytes: bodies[4]).commandID,
+            try Hubloo_V1_CompleteSessionRequest(serializedBytes: bodies[5]).commandID,
+        ]
+        #expect(ids == ["cmd_1", "cmd_2", "cmd_3", "cmd_4", "cmd_5", "cmd_6"])
     }
 
     @Test func pagesTheItems() async throws {
@@ -161,7 +185,7 @@ import Testing
         transport.on("POST", "/v1/sessions/ses_9/read") { _ in HTTPResponse(status: 404, headers: [:], body: body) }
 
         await #expect(throws: APIError(status: 404, code: "NOT_FOUND", message: "no session")) {
-            try await client.markRead("ses_9")
+            try await client.markRead("ses_9", commandID: "cmd_1")
         }
     }
 }

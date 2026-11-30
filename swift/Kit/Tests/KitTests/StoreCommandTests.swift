@@ -1,10 +1,38 @@
 import Foundation
 import SwiftProtobuf
+import Synchronization
 import Testing
 
 @testable import Kit
 
 extension StoreTests {
+    @Test func sendsTheCommandsToTheMachineOfTheSession() async throws {
+        let other = FakeHTTPTransport()
+        let store = await storeWithSession()
+        await store.connect(machine: "m2", client: ServiceClient(transport: other), transport: FakeStreamTransport())
+        store.apply(sessionEvent(1, session("ses_2")), from: "m2")
+        for path in ["interrupt", "read", "archive", "unarchive", "stop", "complete", "permissions/req_1"] {
+            other.on("POST", "/v1/sessions/ses_2/\(path)", answer: Hubloo_V1_MarkReadResponse())
+        }
+        other.on("PATCH", "/v1/sessions/ses_2", answer: Hubloo_V1_UpdateSessionResponse())
+
+        try await store.interrupt("ses_2")
+        try await store.markRead("ses_2")
+        try await store.archive("ses_2")
+        try await store.unarchive("ses_2")
+        try await store.stop("ses_2")
+        try await store.complete("ses_2")
+        try await store.answerPermission("ses_2", requestID: "req_1", allow: true)
+        try await store.updateSession("ses_2", title: "new")
+
+        #expect(other.requests.count == 8)
+        #expect(http.requests.isEmpty)
+        #expect(store.session("ses_2")?.title == "")
+        await #expect(throws: StoreError.unknownSession("ses_9")) { try await store.markRead("ses_9") }
+        await store.disconnect(machine: "m1")
+        await store.disconnect(machine: "m2")
+    }
+
     @Test func answersTheQuestionsAndThePlansOfTheAgent() async throws {
         let store = await storeWithSession()
         http.on("POST", "/v1/sessions/ses_1/permissions/req_1", answer: Hubloo_V1_AnswerPermissionResponse())
@@ -26,6 +54,52 @@ extension StoreTests {
         #expect(sentBack.requestID == "req_2")
         #expect(!sentBack.allow)
         #expect(sentBack.feedback == "Test it first.")
+        await store.disconnect(machine: "m1")
+    }
+
+    @Test func sendsACommandAgainUnderTheSameIdentifierWhenItsAnswerIsLost() async throws {
+        let ids = Mutex(0)
+        let slept = Mutex<[Duration]>([])
+        let store = Store(
+            // The waits of the retries pass at once; those of the stream, which never opens, never end.
+            sleep: { duration in
+                guard [.milliseconds(250), .milliseconds(500)].contains(duration) else {
+                    try await Task.sleep(for: .seconds(3600))
+                    return
+                }
+                slept.withLock { $0.append(duration) }
+            },
+            makeID: {
+                ids.withLock {
+                    $0 += 1; return "cmd_\($0)"
+                }
+            })
+        await store.connect(machine: "m1", client: ServiceClient(transport: http), transport: FakeStreamTransport())
+        store.apply(sessionEvent(1, session("ses_1")), from: "m1")
+        let attempts = Mutex(0)
+        http.on("POST", "/v1/sessions/ses_1/interrupt") { _ in
+            guard
+                attempts.withLock({
+                    $0 += 1; return $0
+                }) > 2
+            else { throw URLError(.networkConnectionLost) }
+            return HTTPResponse(status: 200, headers: [:], body: Data())
+        }
+        http.on("POST", "/v1/sessions/ses_1/stop") { _ in throw URLError(.timedOut) }
+
+        try await store.interrupt("ses_1")
+        await #expect(throws: URLError.self) { try await store.stop("ses_1") }
+        await #expect(throws: APIError.self) { try await store.archive("ses_1") }
+
+        let sent = try http.requests.map {
+            ($0.path, try Hubloo_V1_InterruptSessionRequest(serializedBytes: $0.body).commandID)
+        }
+        #expect(
+            sent.map(\.0) == Array(repeating: "/v1/sessions/ses_1/interrupt", count: 3)
+                + Array(repeating: "/v1/sessions/ses_1/stop", count: 3) + ["/v1/sessions/ses_1/archive"])
+        #expect(sent.map(\.1) == ["cmd_1", "cmd_1", "cmd_1", "cmd_2", "cmd_2", "cmd_2", "cmd_3"])
+        #expect(
+            slept.withLock { $0 } == [.milliseconds(250), .milliseconds(500), .milliseconds(250), .milliseconds(500)])
         await store.disconnect(machine: "m1")
     }
 }
