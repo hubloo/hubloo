@@ -217,7 +217,7 @@ jobs:
 
   # The Swift code generated from proto/, by a protoc-gen-swift built from the sources of the
   # SwiftProtobuf the Makefile pins, on macOS where Swift builds. A pull request only restores the
-  # plugin; main and a manual run save it when they had to build it.
+  # plugin; only main saves it, when it had to build it.
   swift-generated:
     name: generated (swift)
     needs: changes
@@ -244,7 +244,7 @@ jobs:
           key: protoc-gen-swift-${{ runner.os }}-${{ runner.arch }}-${{ steps.swift-protobuf.outputs.version }}
       - if: ${{ steps.plugin.outputs.cache-hit != 'true' }}
         run: scripts/ci-swift-tools.sh protoc-gen-swift
-      - if: ${{ steps.plugin.outputs.cache-hit != 'true' && github.event_name != 'pull_request' }}
+      - if: ${{ github.ref == 'refs/heads/main' && steps.plugin.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
           path: ~/.local/opt/protoc-gen-swift
