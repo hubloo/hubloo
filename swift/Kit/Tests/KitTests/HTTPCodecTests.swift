@@ -44,6 +44,7 @@ import Testing
         "HTTP/1.1 200 OK\r\nno colon\r\n\r\n",
         "HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nshort",
         "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n",
+        "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n-1\r\nabc\r\n0\r\n\r\n",
     ])
     func refusesAMalformedAnswer(raw: String) {
         #expect(throws: HTTPError.malformedResponse) { try HTTPCodec.decode(Data(raw.utf8)) }
