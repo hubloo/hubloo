@@ -69,6 +69,8 @@ message Send {
   string id = 1;
   // The text of the message.
   string text = 2;
+  // Whether to give the message before those waiting, interrupting the turn under way if one is.
+  bool now = 3;
 }
 
 // Interrupt stops what the agent is doing; the session stays open.
@@ -235,7 +237,8 @@ message Reply {
   string request_id = 1;
   // What failed; empty on success.
   string error = 2;
-  // The result, on success.
+  // The result on success; on a failure, what was done before it, when anything was, such as the
+  // files a rewind brought back before the conversation could not be resumed.
   oneof result {
     ModelList models = 3;
     CommandList commands = 4;
