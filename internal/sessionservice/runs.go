@@ -92,16 +92,22 @@ func (s *service) start(ctx context.Context, userID, sessionID string, first *hu
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the error of the repository
 	}
-	resume, _, err := s.sessions.ExecutorSessionID(ctx, userID, sessionID)
+	agentSessionID, started, err := s.sessions.ExecutorSessionID(ctx, userID, sessionID)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the error of the repository
+	}
+	// The agent resumes the session it started; one it never started, it starts with the
+	// identifier the session claimed.
+	resume := ""
+	if started {
+		resume = agentSessionID
 	}
 	log := s.log.With().Str("session_id", sessionID).Logger()
 	exec, err := s.executors.Get(sess.GetKind())
 	if err == nil {
 		var run executor.Run
 		run, err = exec.Start(ctx, executor.Spec{
-			UserID: userID, SessionID: sessionID, Cwd: sess.GetCwd(), Resume: resume,
+			UserID: userID, SessionID: sessionID, Cwd: sess.GetCwd(), Resume: resume, AgentSessionID: agentSessionID,
 			Settings: ExecutorSettings(sess.GetSettings()),
 		})
 		if err == nil {

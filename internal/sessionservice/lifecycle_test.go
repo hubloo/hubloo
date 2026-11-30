@@ -31,6 +31,44 @@ func TestAnIdleAgentThatDiesIsOnlyForgotten(t *testing.T) {
 	}
 }
 
+func TestTheSessionOfTheAgentIsClaimedBeforeItStarts(t *testing.T) {
+	e := newEnv(t)
+	s, _ := e.create(t)
+
+	claimed, started, err := e.sessions.ExecutorSessionID(t.Context(), e.owner, s.GetId())
+	require.NoError(t, err)
+	spec := e.exec.spec(0)
+	assert.Equal(t, claimed, spec.AgentSessionID, "the agent takes the identifier the session claimed")
+	assert.Empty(t, spec.Resume)
+	assert.False(t, started)
+	found, err := e.sessions.GetByExecutorSessionID(t.Context(), e.owner, claimed)
+	require.NoError(t, err)
+	assert.Equal(t, s.GetId(), found.GetId())
+
+	// Stopped before it ever started, the agent starts the claimed session again rather than resume
+	// one that does not exist; once it started, it resumes it.
+	require.NoError(t, e.service.Stop(t.Context(), e.owner, &hubloov1.StopSessionRequest{SessionId: s.GetId()}))
+	require.NoError(t, e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{SessionId: s.GetId(), Text: "go"}))
+	run := e.exec.next(t)
+	assert.Empty(t, e.exec.spec(1).Resume)
+	assert.Equal(t, claimed, e.exec.spec(1).AgentSessionID)
+	run.emit(executor.ExecutorSessionKnown{ExecutorSessionID: claimed}, executor.StateChanged{State: waiting})
+	e.session(t, s.GetId(), inState(waiting))
+	require.NoError(t, e.service.Stop(t.Context(), e.owner, &hubloov1.StopSessionRequest{SessionId: s.GetId()}))
+	require.NoError(t, e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{SessionId: s.GetId(), Text: "more"}))
+	e.exec.next(t)
+	assert.Equal(t, claimed, e.exec.spec(2).Resume)
+}
+
+func TestCreateFailsWhenTheSessionOfTheAgentCannotBeNamed(t *testing.T) {
+	e := newEnv(t)
+	e.exec.newIDErr = errBoom
+
+	_, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{Cwd: "/work"})
+
+	require.ErrorIs(t, err, errBoom)
+}
+
 func TestTheAgentChangingItsModeChangesTheSettings(t *testing.T) {
 	e := newEnv(t)
 	s, run := e.create(t)
