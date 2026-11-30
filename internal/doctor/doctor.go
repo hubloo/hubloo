@@ -110,6 +110,11 @@ func (d *doctor) checkService(ctx context.Context) result {
 
 func (d *doctor) checkClaude(ctx context.Context) result {
 	report, err := d.checker.Check(ctx)
+	if err != nil && report.ClaudeVersion != "" && runnerFault(err) {
+		// The runner line reports what is wrong with the runner; claude itself was found.
+		return passed("%s at %s, not compared: the runner cannot tell its tested version",
+			report.ClaudeVersion, report.ClaudePath)
+	}
 	if err != nil && report.ClaudeVersion != "" {
 		return failed("%s at %s cannot be compared: %v", report.ClaudeVersion, report.ClaudePath, err)
 	}
@@ -129,6 +134,11 @@ func (d *doctor) checkClaude(ctx context.Context) result {
 	}
 	return passed("%s at %s (minimum %s, tested %s)",
 		report.ClaudeVersion, report.ClaudePath, report.MinimumVersion, report.TestedVersion)
+}
+
+// runnerFault tells whether a check of claude failed because of the runner.
+func runnerFault(err error) bool {
+	return errors.Is(err, runner.ErrNotFound) || errors.Is(err, runner.ErrVersionUnreadable)
 }
 
 func (d *doctor) checkRunner(ctx context.Context) result {
