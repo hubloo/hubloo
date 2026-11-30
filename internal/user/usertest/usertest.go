@@ -2,6 +2,8 @@
 package usertest
 
 import (
+	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -28,6 +30,23 @@ func Run(t *testing.T, open func(t *testing.T) user.UserRepository) {
 		assert.Equal(t, user.DefaultName, first.Name)
 		assert.WithinDuration(t, time.Now(), first.CreateTime, time.Minute)
 		assert.Equal(t, first, second)
+	})
+
+	t.Run("creates one default user when callers race", func(t *testing.T) {
+		repo := open(t)
+		const callers = 16
+		users := make([]*user.User, callers)
+		errs := make([]error, callers)
+		var wg sync.WaitGroup
+		for i := range callers {
+			wg.Go(func() { users[i], errs[i] = repo.EnsureDefault(t.Context()) })
+		}
+		wg.Wait()
+
+		require.NoError(t, errors.Join(errs...))
+		for _, got := range users[1:] {
+			assert.Equal(t, users[0], got)
+		}
 	})
 
 	t.Run("keeps the first user as the default one", func(t *testing.T) {
