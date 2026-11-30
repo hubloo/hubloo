@@ -22,6 +22,9 @@ var (
 	// ErrInvalidAnswer is returned for an answer that does not fit its permission request, such as
 	// answers to a request that asks no question, or an option the question does not propose.
 	ErrInvalidAnswer = errors.New("EXECUTOR_INVALID_ANSWER")
+	// ErrConversationNotFound is returned by Start when the conversation of the session to resume
+	// is nowhere the agent keeps its conversations: it would fail to start.
+	ErrConversationNotFound = errors.New("CONVERSATION_NOT_FOUND")
 )
 
 // Spec is what an agent starts with.
@@ -71,7 +74,8 @@ type Executor interface {
 	// takes, for Spec.AgentSessionID.
 	NewSessionID() (string, error)
 	// Start starts an agent; its Updates are produced until it exits. ctx carries the values of
-	// the call but not its lifetime: the agent runs until Stop or until it exits by itself.
+	// the call but not its lifetime: the agent runs until Stop or until it exits by itself. It
+	// fails with ErrConversationNotFound when the conversation to resume is missing.
 	Start(ctx context.Context, spec Spec) (Run, error)
 }
 

@@ -447,7 +447,7 @@ func resolve(dir string, conv history.Conversation) (string, error) {
 // locate returns the file of the conversation with this identifier; when several project folders
 // hold one, the most recently written.
 func locate(dir, id string) (string, error) {
-	if id == "" || strings.ContainsAny(id, `/\*?[]`) || id == "." || id == ".." {
+	if !executor.ValidConversationID(id) {
 		return "", fmt.Errorf("find %q: %w", id, history.ErrConversationNotFound)
 	}
 	paths, err := filepath.Glob(filepath.Join(globEscape(dir), "*", id+extension))

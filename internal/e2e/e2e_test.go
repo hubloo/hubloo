@@ -245,6 +245,12 @@ func TestServiceRunsASessionEndToEnd(t *testing.T) {
 	}
 	assert.Contains(t, tools, "set_title")
 
+	// The fake agent keeps no conversation: one stands where Claude Code would keep it, for the
+	// agent to resume.
+	kept := filepath.Join(h.cfg.ClaudeProjectsDir, "-work")
+	require.NoError(t, os.MkdirAll(kept, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(kept, agentSessionID+".jsonl"), nil, 0o600))
+
 	// 8. The service restarts on the same data: the session is there, and the stream resumes.
 	h.stop()
 	live.closed()
