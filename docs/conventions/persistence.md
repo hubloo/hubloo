@@ -40,10 +40,13 @@ A PostgreSQL implementation brings its own SQL and migrations, and passes the sa
   engine whose writers run side by side, such as PostgreSQL, keeps a counter row per user and locks
   it (`SELECT … FOR UPDATE`) in the transaction of the append.
 - A deleted session leaves nothing of the user behind: its row goes with its sub-agents, and their
-  items, read cursors and import states with them (`ON DELETE CASCADE`, and the search index by
-  its triggers). Its events cannot go, or the numbering would have a gap: each is replaced with the
+  items, touched paths, read cursors and import states with them (`ON DELETE CASCADE`, and the
+  search indexes by their triggers). Its events cannot go, or the numbering would have a gap: each is replaced with the
   session event marked `deleted`, keeping its sequence and time, and one more such event is
-  appended. A client replaying them forgets the session and reads nothing of it.
+  appended. A client replaying them forgets the session and reads nothing of it. The executor
+  keeps the conversation in its own history: `deleted_conversations` keeps only the identifier the
+  executor knows it by, and the import of the history refuses it from then on. `secure_delete`,
+  on the connection and on the search indexes, overwrites what the deletion frees.
 
 ## The cache of the app
 
