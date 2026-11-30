@@ -224,11 +224,10 @@ func (g *github) query(ctx context.Context, cred connector.Credential, query str
 		return connector.ErrUnauthorized
 	case resp.StatusCode == http.StatusNotFound:
 		return errNotFound
-	case resp.StatusCode == http.StatusTooManyRequests,
-		resp.StatusCode == http.StatusForbidden && isRateLimited(resp.Header):
+	case resp.StatusCode == http.StatusTooManyRequests, resp.StatusCode == http.StatusForbidden:
+		// GraphQL answers a missing permission with a 200 and a FORBIDDEN error: a 403 is a rate
+		// limit, often a secondary one that says neither Retry-After nor a spent quota.
 		return g.rateLimited(key, resp.Header)
-	case resp.StatusCode == http.StatusForbidden:
-		return connector.ErrForbidden
 	case resp.StatusCode < 200 || resp.StatusCode > 299:
 		return fmt.Errorf("github answered %d", resp.StatusCode)
 	}
@@ -262,11 +261,6 @@ func (g *github) query(ctx context.Context, cred connector.Credential, query str
 	return nil
 }
 
-// isRateLimited tells a 403 of the rate limit from one of the permissions.
-func isRateLimited(h http.Header) bool {
-	return h.Get("X-RateLimit-Remaining") == "0" || h.Get("Retry-After") != ""
-}
-
 // watchLimit waits for the reset once fewer than MinRemaining requests are left.
 func (g *github) watchLimit(key string, h http.Header) {
 	remaining, err := strconv.Atoi(h.Get("X-RateLimit-Remaining"))
@@ -278,13 +272,14 @@ func (g *github) watchLimit(key string, h http.Header) {
 	}
 }
 
-// rateLimited records a refusal of the rate limit: until Retry-After for a secondary limit, the
-// reset of the window for the primary one, a minute when GitHub says neither.
+// rateLimited records a refusal of the rate limit: until Retry-After when GitHub says it, the reset
+// of the window once its quota is spent, a minute otherwise. The reset alone does not count: it is
+// sent with every answer, and a secondary limit lifts long before it.
 func (g *github) rateLimited(key string, h http.Header) error {
 	until := g.opts.Clock.Now().Add(time.Minute)
 	if seconds, err := strconv.Atoi(h.Get("Retry-After")); err == nil {
 		until = g.opts.Clock.Now().Add(time.Duration(seconds) * time.Second)
-	} else if reset, ok := resetOf(h); ok {
+	} else if reset, ok := resetOf(h); ok && h.Get("X-RateLimit-Remaining") == "0" {
 		until = reset
 	}
 	g.limit(key, until)
