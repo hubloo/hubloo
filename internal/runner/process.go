@@ -69,13 +69,14 @@ func (l *processLauncher) Launch(ctx context.Context, start *runnerv1.Start) (Pr
 		return nil, fmt.Errorf("start the runner %s: %w", path, err)
 	}
 	p := &process{
-		pid:    cmd.Process.Pid,
-		stdin:  pipes.stdinWrite,
-		log:    l.log.With().Int("pid", cmd.Process.Pid).Logger(),
-		grace:  l.grace,
-		events: make(chan *runnerv1.Event, eventBuffer),
-		exited: make(chan struct{}),
-		done:   make(chan struct{}),
+		pid:     cmd.Process.Pid,
+		stdin:   pipes.stdinWrite,
+		log:     l.log.With().Int("pid", cmd.Process.Pid).Logger(),
+		grace:   l.grace,
+		events:  make(chan *runnerv1.Event, eventBuffer),
+		writing: make(chan struct{}, 1),
+		exited:  make(chan struct{}),
+		done:    make(chan struct{}),
 	}
 	// exec.CommandContext only kills the runner itself when ctx is done; its children go too.
 	stopKilling := context.AfterFunc(ctx, p.kill)
@@ -105,7 +106,8 @@ type process struct {
 	log   zerolog.Logger
 	grace time.Duration
 
-	writing   sync.Mutex
+	// writing holds one token: the writer that took it writes the next frame.
+	writing   chan struct{}
 	stdin     *os.File
 	closeOnce sync.Once
 
@@ -136,32 +138,48 @@ func (p *process) Send(ctx context.Context, cmd *runnerv1.Command) error {
 }
 
 func (p *process) Stop(ctx context.Context) error {
-	if err := p.Send(ctx, &runnerv1.Command{Command: &runnerv1.Command_Stop{Stop: &runnerv1.Stop{}}}); err != nil &&
-		!errors.Is(err, ErrExited) {
+	// The deadline is armed before anything that can block, so that a runner that reads nothing
+	// more is killed all the same.
+	go p.killUnlessExited(ctx)
+	sendCtx, cancel := context.WithTimeout(ctx, p.grace)
+	err := p.Send(sendCtx, &runnerv1.Command{Command: &runnerv1.Command_Stop{Stop: &runnerv1.Stop{}}})
+	cancel()
+	if err != nil && !errors.Is(err, ErrExited) {
 		p.log.Warn().Err(err).Msg("ask the runner to stop")
 	}
 	// The runner reads its commands until stdin ends: closing it lets the runner exit once the
 	// agent has stopped.
 	p.closeStdin()
+	<-p.exited
+	return nil
+}
+
+// killUnlessExited kills the runner when it has not exited after the grace period or once ctx is
+// done.
+func (p *process) killUnlessExited(ctx context.Context) {
 	grace := time.NewTimer(p.grace)
 	defer grace.Stop()
 	select {
 	case <-p.exited:
-		return nil
+		return
 	case <-grace.C:
 		p.log.Warn().Msg("the runner did not stop in time: killing it")
 	case <-ctx.Done():
 		p.log.Warn().Msg("stopping the runner was cancelled: killing it")
 	}
 	p.kill()
-	<-p.exited
-	return nil
 }
 
 // write writes a whole frame to stdin, or nothing when ctx is done before the runner reads it.
 func (p *process) write(ctx context.Context, data []byte) error {
-	p.writing.Lock()
-	defer p.writing.Unlock()
+	select {
+	case p.writing <- struct{}{}:
+	case <-p.exited:
+		return ErrExited
+	case <-ctx.Done():
+		return fmt.Errorf("write a command to the runner: %w", ctx.Err())
+	}
+	defer func() { <-p.writing }()
 	select {
 	case <-p.exited:
 		return ErrExited
@@ -198,12 +216,10 @@ func (p *process) write(ctx context.Context, data []byte) error {
 	return fmt.Errorf("write a command to the runner: %w", err)
 }
 
+// closeStdin closes stdin without waiting for the writer: closing the file wakes up a write
+// blocked on a runner that reads nothing more.
 func (p *process) closeStdin() {
-	p.closeOnce.Do(func() {
-		p.writing.Lock()
-		defer p.writing.Unlock()
-		_ = p.stdin.Close()
-	})
+	p.closeOnce.Do(func() { _ = p.stdin.Close() })
 }
 
 // kill kills the process group of the runner: the runner and the agent it spawned.
