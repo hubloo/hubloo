@@ -104,6 +104,29 @@ struct ServiceMonitorTests {
         #expect(monitor.health == .unreachable)
     }
 
+    @Test func saysWhyTheServiceIsUnreachableWhenItCanTell() async {
+        let probe = FakeProbe()
+        probe.answer(mac)
+        let setup = ServiceSetup(
+            installer: FakeInstaller(status: .notRegistered), record: FakeRecord(), build: "1.0 (1)")
+        let monitor = ServiceMonitor(
+            setup: setup, diagnose: { "Le socket n’appartient pas à ce compte" }, probe: { probe() })
+        await setup.install()
+        await monitor.check()
+        #expect(monitor.unreachableReason == nil)
+
+        probe.answer(nil)
+        for _ in 0...ServiceMonitor.missedProbes {
+            await monitor.check()
+        }
+        #expect(monitor.health == .unreachable)
+        #expect(monitor.unreachableReason == "Le socket n’appartient pas à ce compte")
+        probe.answer(mac)
+        await monitor.check()
+
+        #expect(monitor.unreachableReason == nil)
+    }
+
     @Test func toleratesOneMissedProbe() async {
         let probe = FakeProbe()
         let monitor = await runningMonitor(probe)
