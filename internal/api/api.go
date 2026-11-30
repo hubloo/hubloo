@@ -12,8 +12,10 @@ import (
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/identity"
 	"github.com/hubloo/hubloo/internal/machine"
+	"github.com/hubloo/hubloo/internal/module"
 	"github.com/hubloo/hubloo/internal/project"
 	"github.com/hubloo/hubloo/internal/search"
+	"github.com/hubloo/hubloo/internal/sessionservice"
 	"github.com/hubloo/hubloo/internal/stream"
 	"github.com/hubloo/hubloo/pkg/version"
 )
@@ -66,7 +68,11 @@ func Routes() []Route {
 
 // NewHandler returns the handler serving every route of the API. The routes of a user act for the
 // one users resolves.
-func NewHandler(machines machine.MachineService, events stream.Stream, index search.SearchIndex, users identity.Identity, projects project.ProjectRepository, log zerolog.Logger) http.Handler {
+func NewHandler(
+	machines machine.MachineService, events stream.Stream, index search.SearchIndex, users identity.Identity,
+	projects project.ProjectRepository, sessions sessionservice.SessionService, modules module.Runner,
+	log zerolog.Logger,
+) http.Handler {
 	enc := encoder{log: log}
 	mux := http.NewServeMux()
 	// The health answers before anything else, for the process managers and `hubloo doctor`: plain
@@ -93,6 +99,10 @@ func NewHandler(machines machine.MachineService, events stream.Stream, index sea
 	served := map[string]bool{
 		"GET /v1/machine": true, "GET /v1/stream": true, "GET /v1/search": true,
 		"GET /v1/projects": true, "GET /v1/projects/{project_id}": true,
+	}
+	for pattern, handler := range (sessionRoutes{enc: enc, identity: users, sessions: sessions, modules: modules}).handlers() {
+		mux.HandleFunc(pattern, handler)
+		served[pattern] = true
 	}
 	for _, route := range routes {
 		pattern := route.Method + " " + route.Path
