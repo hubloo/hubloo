@@ -16,8 +16,13 @@ permissions:
   contents: read
 
 # Every job stays under two minutes: the jobs run side by side, each with only the tools it needs,
-# the toolchains and caches restored (setup-go keeps the modules and the build cache, setup-node
-# the pnpm store), and the Swift tools come from their release archives rather than Homebrew.
+# the toolchains and caches restored (each Go job its modules and build cache, setup-node the pnpm
+# store), and the Swift tools come from their release archives rather than Homebrew.
+#
+# The Go jobs keep a cache each rather than the one of setup-go: that one is keyed on go.sum alone,
+# shared by every Go job and saved by the first to finish, so it would never hold the race builds of
+# go (test), and a change of go.sum would start every job from nothing. A pull request restores the
+# closest cache of main; main and a manual run save theirs when it changed.
 
 jobs:
   # What a pull request changed, for the jobs it calls for. A push to main runs every job. A job
@@ -71,13 +76,35 @@ jobs:
     if: ${{ needs.changes.outputs.go == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      cache: ${{ steps.cache.outputs.cache-primary-key }}
     steps:
       - uses: actions/checkout@v5
       - run: scripts/ci-mtimes.sh
-      - uses: actions/setup-go@v6
+      - id: go
+        uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
+          cache: false
+      # The builds with the race detector and the results of the tests whose files did not change.
+      - id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-test-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ hashFiles('**/*.go', '**/testdata/**') }}
+          restore-keys: |
+            go-test-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-
+            go-test-${{ runner.os }}-${{ steps.go.outputs.go-version }}-
       - run: scripts/coverage.sh
+      - if: ${{ github.event_name != 'pull_request' && steps.cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: ${{ steps.cache.outputs.cache-primary-key }}
 
   go-lint:
     name: go (lint)
@@ -85,11 +112,24 @@ jobs:
     if: ${{ needs.changes.outputs.go == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      cache: ${{ steps.cache.outputs.cache-primary-key }}
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
+      - id: go
+        uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
+          cache: false
+      # The modules the packages load: golangci-lint keeps its own cache below.
+      - id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-lint-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
+          restore-keys: go-lint-${{ runner.os }}-${{ steps.go.outputs.go-version }}-
       # The prebuilt golangci-lint of the version go.mod pins, rather than a build of it.
       - id: golangci-lint
         run: echo "version=$(go list -m -f '{{.Version}}' github.com/golangci/golangci-lint/v2)" >> "$GITHUB_OUTPUT"
@@ -103,6 +143,13 @@ jobs:
           key: golangci-lint-${{ runner.os }}-${{ hashFiles('go.sum', '.golangci.yml') }}
           restore-keys: golangci-lint-${{ runner.os }}-
       - run: make lint-go GOLANGCI_LINT=golangci-lint
+      - if: ${{ github.event_name != 'pull_request' && steps.cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: ${{ steps.cache.outputs.cache-primary-key }}
 
   # The code generated from proto/ for Go, TypeScript and the OpenAPI document, and the mocks:
   # regenerated, then compared with what is committed.
@@ -112,13 +159,26 @@ jobs:
     if: ${{ needs.changes.outputs.go == 'true' || needs.changes.outputs.runner == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      cache: ${{ steps.cache.outputs.cache-primary-key }}
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 2
-      - uses: actions/setup-go@v6
+      - id: go
+        uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
+          cache: false
+      # The builds of the go tools that generate (protoc-gen-go, protoc-gen-openapi, mockery).
+      - id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-generated-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}
+          restore-keys: go-generated-${{ runner.os }}-${{ steps.go.outputs.go-version }}-
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
         with:
@@ -142,6 +202,13 @@ jobs:
       # moved since.
       - if: ${{ github.event_name == 'pull_request' }}
         run: buf breaking --against ".git#ref=$(git rev-parse HEAD^1)"
+      - if: ${{ github.event_name != 'pull_request' && steps.cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: ${{ steps.cache.outputs.cache-primary-key }}
 
   # The Swift code generated from proto/, by a protoc-gen-swift built from the sources of the
   # SwiftProtobuf the Makefile pins, on macOS where Swift builds. A pull request only restores the
@@ -290,12 +357,12 @@ jobs:
           path: .build/mac
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-  # Main keeps one entry per build cache: once swift (test) and mac (build) saved theirs, the older
-  # entries of the same caches go, so they never push the other caches out of the quota. Only the
-  # entries created before the one kept are deleted, and nothing when it was not saved.
+  # Main keeps one entry per build cache: once the Go jobs, swift (test) and mac (build) saved theirs,
+  # the older entries of the same caches go, so they never push the other caches out of the quota.
+  # Only the entries created before the one kept are deleted, and nothing when it was not saved.
   cache-prune:
     name: cache (prune)
-    needs: [swift-test, mac]
+    needs: [go-test, go-lint, generated, swift-test, mac]
     if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -303,6 +370,9 @@ jobs:
       actions: write
     env:
       GH_TOKEN: ${{ github.token }}
+      GO_TEST: ${{ needs.go-test.outputs.cache }}
+      GO_LINT: ${{ needs.go-lint.outputs.cache }}
+      GENERATED: ${{ needs.generated.outputs.cache }}
       SWIFT_TEST: ${{ needs.swift-test.outputs.cache }}
       MAC: ${{ needs.mac.outputs.cache }}
     steps:
@@ -322,6 +392,9 @@ jobs:
                 gh cache delete --repo "$GITHUB_REPOSITORY" "$id"
               done
           }
+          prune go-test- "$GO_TEST"
+          prune go-lint- "$GO_LINT"
+          prune go-generated- "$GENERATED"
           prune swift-test- "$SWIFT_TEST"
           prune mac-derived- "$MAC"
 
