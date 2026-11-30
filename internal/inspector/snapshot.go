@@ -3,6 +3,7 @@ package inspector
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/hubloo/hubloo/internal/connector"
@@ -16,6 +17,7 @@ import (
 type snapshot struct {
 	now     time.Time
 	usage   executor.Usage
+	model   string
 	worked  time.Duration
 	limits  []executor.Limit
 	agents  []module.Agent
@@ -43,12 +45,25 @@ var limitLevels = map[executor.LimitStatus]module.LimitLevel{
 	executor.LimitReached: module.LimitReached,
 }
 
+// Usage returns the context and the time worked; a window the agent did not say is guessed from
+// the name of the model.
 func (s *snapshot) Usage(context.Context, string) (module.Usage, error) {
-	usage := module.Usage{Duration: s.worked}
-	if s.usage.ContextWindow > 0 {
-		usage.ContextFraction = float64(s.usage.ContextTokens) / float64(s.usage.ContextWindow)
+	window := s.usage.ContextWindow
+	if window <= 0 {
+		window = contextWindow(s.model)
 	}
-	return usage, nil
+	return module.Usage{
+		Duration: s.worked, ContextFraction: float64(s.usage.ContextTokens) / float64(window),
+	}, nil
+}
+
+// contextWindow guesses the context window of a model from its name: a million tokens for the
+// models named with [1m], else 200 000.
+func contextWindow(model string) int64 {
+	if strings.Contains(strings.ToLower(model), "[1m]") {
+		return 1_000_000
+	}
+	return 200_000
 }
 
 // Limits returns the limits, with the soonest reset still to come.

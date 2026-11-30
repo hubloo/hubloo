@@ -77,6 +77,8 @@ const (
 type Agent struct {
 	Name   string
 	Status AgentStatus
+	// Started is when it started; zero when unknown.
+	Started time.Time
 	// Duration is how long it ran, or has been running.
 	Duration time.Duration
 }

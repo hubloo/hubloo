@@ -16,13 +16,20 @@ var agentTools = map[string]bool{"Agent": true, "Task": true}
 // shellTool is the tool through which the agent runs a shell command.
 const shellTool = "Bash"
 
-// reported is what the agent of a session reported, for the modules.
+// reported is what the agent of a session reported, for the modules. The service keeps it in
+// memory only: after a restart, a block whose source has said nothing yet is left as the app holds
+// it, and the context and the time worked are read back from the conversation once the app shows
+// the session.
 type reported struct {
 	usage executor.Usage
 	// worked is how long the agent worked, the sum of its turns.
 	worked time.Duration
 	limits []executor.Limit
 	tasks  []executor.Task
+	// usageKnown, limitsKnown and tasksKnown tell that the usage, the limits and the tasks were
+	// reported, or read back, since the service started; restoring tells that the usage is being
+	// read back.
+	usageKnown, limitsKnown, tasksKnown, restoring bool
 	// subAgents are the sub-agents of the current batch, in the order they started.
 	subAgents []*subAgent
 	// finished holds the tool calls of the turn seen finished, so that each is observed once.
@@ -43,6 +50,21 @@ func newReported() reported {
 	return reported{finished: map[string]bool{}}
 }
 
+// unknown are the capabilities of the reports the modules cannot read yet.
+func (r *reported) unknown() []module.Capability {
+	var unknown []module.Capability
+	if !r.usageKnown {
+		unknown = append(unknown, module.CapabilityContext)
+	}
+	if !r.limitsKnown {
+		unknown = append(unknown, module.CapabilityLimits)
+	}
+	if !r.tasksKnown {
+		unknown = append(unknown, module.CapabilityTasks)
+	}
+	return unknown
+}
+
 // agents returns the sub-agents as the modules read them at now.
 func (r *reported) agents(now time.Time) []module.Agent {
 	out := make([]module.Agent, 0, len(r.subAgents))
@@ -51,7 +73,9 @@ func (r *reported) agents(now time.Time) []module.Agent {
 		if end.IsZero() {
 			end = now
 		}
-		out = append(out, module.Agent{Name: a.name, Status: a.status, Duration: max(end.Sub(a.started), 0)})
+		out = append(out, module.Agent{
+			Name: a.name, Status: a.status, Started: a.started, Duration: max(end.Sub(a.started), 0),
+		})
 	}
 	return out
 }
@@ -98,13 +122,13 @@ func (i *inspector) Apply(ctx context.Context, _, sessionID string, update execu
 func (f *followed) apply(update executor.Update, now time.Time) (bool, effects) {
 	switch u := update.(type) {
 	case executor.Usage:
-		f.usage = u
+		f.usage, f.usageKnown = u, true
 		return true, effects{}
 	case executor.Limits:
-		f.limits = u.Limits
+		f.limits, f.limitsKnown = u.Limits, true
 		return true, effects{}
 	case executor.Tasks:
-		f.tasks = u.Tasks
+		f.tasks, f.tasksKnown = u.Tasks, true
 		return true, effects{}
 	case executor.ItemUpserted:
 		return f.item(u.Item, now)

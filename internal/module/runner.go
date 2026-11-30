@@ -19,7 +19,8 @@ type Runner interface {
 	// Run computes every block active for the session and returns the states that changed since
 	// the last run: a block that has nothing to show any more comes with an empty view, once. The
 	// first run of a session sends every block, the empty ones as removals. A block that fails
-	// keeps its last state; its error is joined to the others.
+	// keeps its last state; its error is joined to the others. A block that needs a capability
+	// the input does not know yet is skipped: it keeps the state the app holds until it is known.
 	Run(ctx context.Context, in Input) ([]*hubloov1.ModuleState, error)
 	// Action runs an action of a block active for the session.
 	Action(ctx context.Context, in Input, moduleID, actionID string) error
@@ -86,6 +87,9 @@ func (r *runner) Run(ctx context.Context, in Input) ([]*hubloov1.ModuleState, er
 		errs    []error
 	)
 	for _, b := range r.registry.Blocks() {
+		if !in.Knows(b.Requires()...) {
+			continue
+		}
 		var view *hubloov1.View
 		if in.Has(b.Requires()...) {
 			computed, err := b.Compute(ctx, in)

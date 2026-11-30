@@ -141,6 +141,7 @@ func TestSubAgentsShowWhileOneRuns(t *testing.T) {
 	assert.Contains(t, shown, "Explore the code")
 	assert.Contains(t, shown, "reviewer")
 	assert.Contains(t, shown, `trailing_value:"1 min"`)
+	assert.Contains(t, shown, "trailing_since:", "the app keeps the time of the running one going")
 
 	e.inspector.Apply(t.Context(), e.owner, ses, toolCall("t2", "Task", `{}`, failed))
 	assert.Empty(t, e.shown(t, ses, "agents"), "the block goes once none runs")
