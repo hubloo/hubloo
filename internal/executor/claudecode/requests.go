@@ -3,8 +3,10 @@ package claudecode
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/hubloo/hubloo/internal/executor"
 	runnerv1 "github.com/hubloo/hubloo/internal/gen/hubloo/runner/v1"
@@ -80,10 +82,10 @@ func (r *run) Rewind(
 ) (executor.RewindResult, error) {
 	runnerMode, ok := rewindModes[mode]
 	if !ok {
-		return executor.RewindResult{}, fmt.Errorf("%w: no rewind mode", executor.ErrRefused)
+		return executor.RewindResult{}, &executor.RefusalError{Reason: "no rewind mode"}
 	}
 	if clientMessageID == "" {
-		return executor.RewindResult{}, fmt.Errorf("%w: no message to rewind to", executor.ErrRefused)
+		return executor.RewindResult{}, &executor.RefusalError{Reason: "no message to rewind to"}
 	}
 	// A refused rewind may still have brought the files back: its reply says so. A rewind of the
 	// conversation posts Rewound once its reply comes, in the order of the events of the runner:
@@ -107,7 +109,7 @@ func (r *run) Rewind(
 
 func (r *run) Fork(ctx context.Context, clientMessageID string) (string, error) {
 	if clientMessageID == "" {
-		return "", fmt.Errorf("%w: no message to fork from", executor.ErrRefused)
+		return "", &executor.RefusalError{Reason: "no message to fork from"}
 	}
 	reply, err := r.request(ctx, func(requestID string) *runnerv1.Command {
 		return &runnerv1.Command{Command: &runnerv1.Command_Fork{Fork: &runnerv1.Fork{
@@ -147,7 +149,7 @@ func (r *run) request(ctx context.Context, build func(requestID string) *runnerv
 			return nil, executor.ErrStopped
 		}
 		if reply.GetError() != "" {
-			return reply, fmt.Errorf("%w: %s", executor.ErrRefused, reply.GetError())
+			return reply, &executor.RefusalError{Reason: refusalReason(reply.GetError())}
 		}
 		return reply, nil
 	case <-ctx.Done():
@@ -182,4 +184,28 @@ func (r *run) abandonReplies() {
 		delete(r.replies, requestID)
 		close(answered)
 	}
+}
+
+// maxReason bounds the reason of a refusal, in runes.
+const maxReason = 300
+
+var (
+	// quoted matches a text between quotes, which may be anything the agent read.
+	quoted = regexp.MustCompile("\"[^\"]*\"|`[^`]*`")
+	// pathLike matches a word holding a path separator.
+	pathLike = regexp.MustCompile(`\S*[/\\]\S*`)
+)
+
+// refusalReason keeps of what the runner says of a refusal what names the request, such as the
+// identifier of a message: its quotes and paths are taken out, it is kept on one line and bounded.
+func refusalReason(said string) string {
+	reason := quoted.ReplaceAllString(said, "…")
+	reason = pathLike.ReplaceAllString(reason, "<path>")
+	reason = strings.Join(strings.FieldsFunc(reason, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.IsControl(r)
+	}), " ")
+	if runes := []rune(reason); len(runes) > maxReason {
+		reason = string(runes[:maxReason]) + "…"
+	}
+	return reason
 }
