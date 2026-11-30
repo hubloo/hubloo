@@ -37,19 +37,25 @@ public struct StoreSnapshot: Sendable {
         public var sessionsWithOlderItems: Set<String>
         /// The states of the modules per session id.
         public var modules: [String: [Hubloo_V1_ModuleState]]
+        /// When the user last opened each session whose items are loaded, by session id.
+        public var openedAt: [String: Date]
         /// The sequence of the last event applied: the stream resumes after it.
         public var cursor: Int64
+        /// The identity the service gave itself in Hello; the cursor is only valid with it.
+        public var identity: String
 
         public init(
             sessions: [Hubloo_V1_Session] = [], items: [String: [Hubloo_V1_Item]] = [:],
             sessionsWithOlderItems: Set<String> = [], modules: [String: [Hubloo_V1_ModuleState]] = [:],
-            cursor: Int64 = 0
+            cursor: Int64 = 0, identity: String = "", openedAt: [String: Date] = [:]
         ) {
             self.sessions = sessions
             self.items = items
             self.sessionsWithOlderItems = sessionsWithOlderItems
             self.modules = modules
             self.cursor = cursor
+            self.identity = identity
+            self.openedAt = openedAt
         }
     }
 
