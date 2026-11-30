@@ -14,6 +14,14 @@ extension Store {
         return session.id
     }
 
+    /// Starts a session on the machine machineID with the snapshot of the settings of the user, the
+    /// one form of the settings the interface holds, and returns its id.
+    public func createSession(
+        on machineID: String, cwd: String, kind: String = "", snapshot: SessionSnapshot, text: String
+    ) async throws -> String {
+        try await createSession(on: machineID, cwd: cwd, kind: kind, settings: snapshot.message, text: text)
+    }
+
     /// Changes what is given of the title, the model, the effort and the permission mode of a session.
     public func updateSession(
         _ sessionID: String, title: String? = nil, model: String? = nil, effort: String? = nil,
