@@ -345,6 +345,20 @@ func TestTheToolsOfHublooAndTheTasksAreHidden(t *testing.T) {
 	assert.Empty(t, phases(updates))
 }
 
+func TestASearchThatOnlyLoadsTheToolsOfHublooIsHidden(t *testing.T) {
+	tr, _ := busy(t)
+
+	updates := feed(t, tr, "toolsearch.jsonl")
+
+	var shown []string
+	for _, it := range upserts(updates) {
+		shown = append(shown, it.GetToolCall().GetToolUseId())
+	}
+	assert.NotContains(t, shown, "toolu_01Load")
+	assert.Contains(t, shown, "toolu_01Mixed")
+	assert.Contains(t, shown, "toolu_01Search")
+}
+
 func TestToolsDeniedWithoutAskingAreRefused(t *testing.T) {
 	tr, _ := busy(t)
 
