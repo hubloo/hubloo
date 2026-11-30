@@ -1,0 +1,187 @@
+import Foundation
+import Synchronization
+import Testing
+
+@testable import Kit
+
+/// runKeyValueStoreContract checks what every KeyValueStore must do.
+func runKeyValueStoreContract(_ store: some KeyValueStore) {
+    #expect(store.data(forKey: "contract.missing") == nil)
+    store.set(Data("one".utf8), forKey: "contract.key")
+    #expect(store.data(forKey: "contract.key") == Data("one".utf8))
+    store.set(Data("two".utf8), forKey: "contract.key")
+    #expect(store.data(forKey: "contract.key") == Data("two".utf8))
+    store.remove(forKey: "contract.key")
+    #expect(store.data(forKey: "contract.key") == nil)
+    store.remove(forKey: "contract.key")
+    store.synchronize()
+    store.onExternalChange { _ in }.cancel()
+}
+
+private func temporaryDefaults() throws -> UserDefaults {
+    try #require(UserDefaults(suiteName: "com.hubloo.tests.\(UUID().uuidString)"))
+}
+
+private let keys = ["k", "other"]
+
+private final class Availability: Sendable {
+    private let value: Mutex<Bool>
+    init(_ isAvailable: Bool) { value = Mutex(isAvailable) }
+    var isAvailable: Bool {
+        get { value.withLock { $0 } }
+        set { value.withLock { $0 = newValue } }
+    }
+}
+
+private final class Received: Sendable {
+    private let changes = Mutex<[KeyValueChange]>([])
+    var all: [KeyValueChange] { changes.withLock { $0 } }
+    func append(_ change: KeyValueChange) { changes.withLock { $0.append(change) } }
+}
+
+private func synced(
+    cloud: InMemoryKeyValueStore, local: InMemoryKeyValueStore, availability: Availability = Availability(true)
+) -> SyncedKeyValueStore {
+    SyncedKeyValueStore(cloud: cloud, local: local, keys: keys) { availability.isAvailable }
+}
+
+@Suite struct KeyValueStoreTests {
+    @Test func inMemoryKeepsTheContract() {
+        runKeyValueStoreContract(InMemoryKeyValueStore())
+    }
+
+    @Test func localKeepsTheContract() throws {
+        let store = LocalKeyValueStore(defaults: try temporaryDefaults())
+        runKeyValueStoreContract(store)
+        #expect(!store.isSyncing)
+    }
+
+    @Test func syncedKeepsTheContract() {
+        runKeyValueStoreContract(synced(cloud: InMemoryKeyValueStore(), local: InMemoryKeyValueStore()))
+        runKeyValueStoreContract(
+            synced(cloud: InMemoryKeyValueStore(), local: InMemoryKeyValueStore(), availability: Availability(false)))
+    }
+
+    @Test func syncedWritesBothWhileTheCloudIsAvailable() {
+        let cloud = InMemoryKeyValueStore()
+        let local = InMemoryKeyValueStore()
+        let store = synced(cloud: cloud, local: local)
+        store.set(Data("v".utf8), forKey: "k")
+        #expect(cloud.data(forKey: "k") == Data("v".utf8))
+        #expect(local.data(forKey: "k") == Data("v".utf8))
+        #expect(store.isSyncing)
+    }
+
+    @Test func syncedFallsBackToTheDeviceWithoutTheCloud() {
+        let cloud = InMemoryKeyValueStore()
+        let local = InMemoryKeyValueStore()
+        let availability = Availability(false)
+        let store = synced(cloud: cloud, local: local, availability: availability)
+
+        store.set(Data("offline".utf8), forKey: "k")
+        store.synchronize()
+        #expect(!store.isSyncing)
+        #expect(cloud.data(forKey: "k") == nil)
+        #expect(cloud.synchronizeCount == 0)
+        #expect(store.data(forKey: "k") == Data("offline".utf8))
+    }
+
+    @Test func syncedPushesTheValuesOfTheDeviceWhenTheCloudComesBack() {
+        let cloud = InMemoryKeyValueStore()
+        let local = InMemoryKeyValueStore()
+        let availability = Availability(false)
+        let store = synced(cloud: cloud, local: local, availability: availability)
+        store.synchronize()
+        store.set(Data("offline".utf8), forKey: "k")
+        store.set(Data("mine".utf8), forKey: "other")
+        cloud.set(Data("theirs".utf8), forKey: "other")
+
+        availability.isAvailable = true
+        store.synchronize()
+        #expect(cloud.data(forKey: "k") == Data("offline".utf8))
+        #expect(cloud.data(forKey: "other") == Data("theirs".utf8))
+        #expect(store.data(forKey: "other") == Data("theirs".utf8))
+    }
+
+    @Test func syncedPushesTheValuesOfTheDeviceWhenAnAccountArrives() {
+        let cloud = InMemoryKeyValueStore()
+        let local = InMemoryKeyValueStore()
+        let availability = Availability(false)
+        let store = synced(cloud: cloud, local: local, availability: availability)
+        store.synchronize()
+        store.set(Data("offline".utf8), forKey: "k")
+
+        availability.isAvailable = true
+        cloud.switchAccount(to: [:])
+        #expect(cloud.data(forKey: "k") == Data("offline".utf8))
+    }
+
+    @Test func syncedDropsTheValuesOfThePreviousAccount() {
+        let cloud = InMemoryKeyValueStore()
+        let local = InMemoryKeyValueStore()
+        let store = synced(cloud: cloud, local: local)
+        store.synchronize()
+        store.set(Data("first".utf8), forKey: "k")
+        store.set(Data("first".utf8), forKey: "other")
+
+        cloud.switchAccount(to: ["other": Data("second".utf8)])
+        #expect(store.data(forKey: "k") == nil)
+        #expect(local.data(forKey: "k") == nil)
+        #expect(store.data(forKey: "other") == Data("second".utf8))
+    }
+
+    @Test func syncedKeepsTheChangesOfOtherDevicesOnTheDevice() {
+        let cloud = InMemoryKeyValueStore()
+        let local = InMemoryKeyValueStore()
+        let store = synced(cloud: cloud, local: local)
+        let received = Received()
+        let observation = store.onExternalChange { received.append($0) }
+
+        cloud.receive(["k": Data("remote".utf8)])
+        cloud.receive([:], change: .quotaViolation)
+        observation.cancel()
+        cloud.receive(["k": Data("unseen".utf8)])
+
+        #expect(local.data(forKey: "k") == Data("unseen".utf8))
+        #expect(received.all == [.keys(["k"]), .quotaViolation])
+    }
+
+    @Test func syncedIsReleasedWhileTheCloudLives() {
+        let cloud = InMemoryKeyValueStore()
+        var store: SyncedKeyValueStore? = synced(cloud: cloud, local: InMemoryKeyValueStore())
+        weak let released = store
+        store = nil
+        #expect(store == nil)
+        #expect(released == nil)
+        cloud.receive(["k": Data("v".utf8)])
+    }
+
+    @Test func readsTheReasonOfAnExternalChange() {
+        #expect(
+            UbiquitousKeyValueStore.change(from: [
+                NSUbiquitousKeyValueStoreChangeReasonKey: NSUbiquitousKeyValueStoreServerChange,
+                NSUbiquitousKeyValueStoreChangedKeysKey: ["a", "b"],
+            ]) == .keys(["a", "b"]))
+        #expect(
+            UbiquitousKeyValueStore.change(from: [
+                NSUbiquitousKeyValueStoreChangeReasonKey: NSUbiquitousKeyValueStoreInitialSyncChange,
+                NSUbiquitousKeyValueStoreChangedKeysKey: ["a"],
+            ]) == .keys(["a"]))
+        #expect(
+            UbiquitousKeyValueStore.change(from: [
+                NSUbiquitousKeyValueStoreChangeReasonKey: NSUbiquitousKeyValueStoreAccountChange
+            ]) == .all)
+        #expect(
+            UbiquitousKeyValueStore.change(from: [
+                NSUbiquitousKeyValueStoreChangeReasonKey: NSUbiquitousKeyValueStoreQuotaViolationChange
+            ]) == .quotaViolation)
+    }
+
+    @Test func cancelsAnObservationOnce() {
+        let received = Received()
+        let observation = KeyValueObservation { received.append(.all) }
+        observation.cancel()
+        observation.cancel()
+        #expect(received.all == [.all])
+    }
+}
