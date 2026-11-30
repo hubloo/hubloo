@@ -330,12 +330,15 @@ type failingStore struct {
 	store.Store
 	mu   sync.Mutex
 	fail bool
+	// block holds the units of work until released.
+	block *blocker
 }
 
 func (s *failingStore) WithTx(ctx context.Context, fn func(ctx context.Context, tx store.Tx) error) error {
 	s.mu.Lock()
-	fail := s.fail
+	fail, block := s.fail, s.block
 	s.mu.Unlock()
+	block.hold()
 	if fail {
 		return errBoom
 	}

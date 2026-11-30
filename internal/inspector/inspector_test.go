@@ -844,3 +844,38 @@ func TestASessionUnfollowedWhileItsModulesRunJournalsNothing(t *testing.T) {
 
 	assert.Empty(t, e.journal(t))
 }
+
+func TestUnfollowWaitsForTheStatesBeingJournaled(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.follow(t, ses, nil)
+	block := newBlocker()
+	e.store.mu.Lock()
+	e.store.block = block
+	e.store.mu.Unlock()
+	applied := make(chan struct{})
+	go func() {
+		e.inspector.Apply(context.Background(), e.owner, ses, executor.Usage{ContextTokens: 1, ContextWindow: 4})
+		close(applied)
+	}()
+	block.reached(t)
+
+	unfollowed := make(chan struct{})
+	go func() {
+		e.inspector.Unfollow(ses)
+		close(unfollowed)
+	}()
+	select {
+	case <-unfollowed:
+		t.Fatal("Unfollow returned while the states of the session were being journaled")
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(block.release)
+	<-unfollowed
+	<-applied
+
+	journaled := len(e.journal(t))
+	assert.NotZero(t, journaled)
+	e.inspector.Apply(context.Background(), e.owner, ses, executor.Usage{ContextTokens: 2, ContextWindow: 4})
+	assert.Len(t, e.journal(t), journaled, "nothing of the session is journaled once unfollowed")
+}

@@ -69,6 +69,10 @@ type followed struct {
 	// run serializes the runs of the modules of the session and the journal of their states, so
 	// that the states go out in the order of their versions.
 	run sync.Mutex
+	// journaling guards gone, and is held while the states of a refresh are journaled: Unfollow
+	// takes it to mark the session gone, so no state of the session is journaled once it returns.
+	journaling sync.Mutex
+	gone       bool
 
 	// cwd is the folder the git state is followed in; guarded by the mu of the inspector.
 	cwd string
@@ -149,6 +153,9 @@ func (i *inspector) Unfollow(sessionID string) {
 	i.mu.Unlock()
 	if f != nil {
 		i.tracker.Untrack(f.userID, sessionID)
+		f.journaling.Lock()
+		f.gone = true
+		f.journaling.Unlock()
 	}
 }
 
@@ -280,6 +287,11 @@ func (i *inspector) refresh(ctx context.Context, f *followed, events []*hubloov1
 		events = append(events, &hubloov1.Event{Change: &hubloov1.Event_Module{Module: state}})
 	}
 	if len(events) == 0 {
+		return
+	}
+	f.journaling.Lock()
+	defer f.journaling.Unlock()
+	if f.gone {
 		return
 	}
 	if err := i.journal(ctx, f.userID, events); err != nil {
