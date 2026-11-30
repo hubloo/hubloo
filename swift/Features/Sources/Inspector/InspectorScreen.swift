@@ -83,7 +83,7 @@ struct InspectorBlocks: View {
     var body: some View {
         VStack(spacing: Spacing.s) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Session").textStyle(.heading)
+                Text("Session").textStyle(.heading).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: Spacing.s)
                 if let machine = state.machineName {
                     Text(machine).textStyle(.subtitle).lineLimit(1)
@@ -144,7 +144,13 @@ struct GitBlock: View {
     var body: some View {
         InspectorSection("Git") {
             if let branch = git.branch {
-                Row(branch, symbol: .branch, value: git.ahead > 0 ? "↑\(git.ahead)" : nil, mono: true)
+                Row(branch, mono: true) {
+                    RowIcon(.branch)
+                } trailing: {
+                    if git.ahead > 0 {
+                        Text("↑\(git.ahead)").accessibilityLabel(GitBlock.aheadLabel(git.ahead))
+                    }
+                }
             }
             if let folder = git.worktree ?? git.project {
                 Row(folder, mono: true) {
@@ -161,6 +167,12 @@ struct GitBlock: View {
         } accessory: {
             if let url = git.url { ExternalLinkButton(url: url) }
         }
+    }
+
+    /// aheadLabel says the commits the branch has that its remote lacks, which the row shows as an
+    /// arrow.
+    static func aheadLabel(_ ahead: Int) -> String {
+        "\(Format.count(ahead)) \(ahead > 1 ? "commits" : "commit") à pousser"
     }
 }
 

@@ -70,14 +70,26 @@ public enum AppearanceScheme {
 
 extension View {
     /// appearance makes a window follow the theme and the size of the text of the chat of settings,
-    /// and drops every animation, implicit or explicit, when the user turned them off.
+    /// and drops every animation, implicit or explicit, when the user turned them off or the Mac asks
+    /// to reduce the motion.
     public func appearance(of settings: AppSettings) -> some View {
-        preferredColorScheme(AppearanceScheme.colorScheme(for: settings.appearance.theme))
-            .environment(\.readingSize, AppearanceScheme.readingSize(for: settings.appearance.chatTextSize))
+        modifier(AppearanceModifier(appearance: settings.appearance))
+    }
+}
+
+private struct AppearanceModifier: ViewModifier {
+    let appearance: Appearance
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        let animates = appearance.animates(reduceMotion: reduceMotion)
+        content
+            .preferredColorScheme(AppearanceScheme.colorScheme(for: appearance.theme))
+            .environment(\.readingSize, AppearanceScheme.readingSize(for: appearance.chatTextSize))
             .transaction { transaction in
                 // Both, so the explicit withAnimation of a view stops too, not only the implicit
                 // animations.
-                if !settings.appearance.animations {
+                if !animates {
                     transaction.disablesAnimations = true
                     transaction.animation = nil
                 }

@@ -63,6 +63,9 @@ private struct ProjectList: View {
                         }
                         .sidebarRow()
                         .accessibilityAddTraits(.isButton)
+                        .accessibilityAction {
+                            withAnimation(Motion.standard) { navigation.openProject = project.id }
+                        }
                 }
                 .onMove { offsets, destination in
                     let order = ManualOrdering.moving(

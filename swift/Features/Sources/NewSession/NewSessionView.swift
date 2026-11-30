@@ -23,6 +23,7 @@ public struct NewSessionView: View {
     @Environment(SettingsModel.self) private var settings
     @Environment(Navigation.self) private var navigation
     @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// NewSessionView sends the secrets of secrets with the settings of a new session.
     public init(secrets: any SecretStore) {
@@ -77,9 +78,9 @@ public struct NewSessionView: View {
         }
     }
 
-    /// animated says the settings let the screen move.
+    /// animated says the settings and the Mac let the screen move.
     private var animated: Bool {
-        settings.settings.appearance.animations
+        settings.settings.appearance.animates(reduceMotion: reduceMotion)
     }
 
     /// play walks the stages of the movement, each in its own animation; a new sending or a refusal
@@ -160,17 +161,17 @@ public struct NewSessionView: View {
             HStack(spacing: Spacing.xs) {
                 SettingChip(
                     SettingChoices.modelOptions(keeping: modelID),
-                    selection: Binding(get: { modelID }, set: { model.model = $0 }))
+                    selection: Binding(get: { modelID }, set: { model.model = $0 }), title: "Modèle")
                 SettingChip(
                     SettingChoices.effortOptions,
                     selection: Binding(
                         get: { model.effort ?? settings.settings.sessions.effort?.rawValue ?? "" },
-                        set: { model.effort = $0 }))
+                        set: { model.effort = $0 }), title: "Effort")
                 SettingChip(
                     SettingChoices.modeOptions,
                     selection: Binding(
                         get: { model.permissionMode ?? settings.settings.sessions.permissionMode.rawValue },
-                        set: { model.permissionMode = $0 }))
+                        set: { model.permissionMode = $0 }), title: "Mode")
                 Spacer(minLength: Spacing.s)
                 if model.phase == .failed {
                     Image(.alert)

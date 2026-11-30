@@ -14,6 +14,14 @@ extension MascotStyle {
     }
 }
 
+extension Appearance {
+    /// animates tells whether the screens move: only while the Animations setting is on and the Mac
+    /// does not ask to reduce the motion.
+    public func animates(reduceMotion: Bool) -> Bool {
+        animations && !reduceMotion
+    }
+}
+
 extension Profile {
     /// avatar is the avatar of the profile; setting it stores the names of its parts.
     public var avatar: MascotStyle {

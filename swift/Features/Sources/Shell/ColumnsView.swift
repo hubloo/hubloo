@@ -14,6 +14,7 @@ struct ColumnsView<Sidebar: View, Center: View, Inspector: View>: View {
     @AppStorage("hubloo.window.inspectorWidth") private var inspectorWidth = Double(ColumnLayout.inspectorDefault)
     @State private var dragStart: CGFloat?
     @Environment(SettingsModel.self) private var settings
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { geometry in
@@ -23,7 +24,9 @@ struct ColumnsView<Sidebar: View, Center: View, Inspector: View>: View {
             HStack(spacing: 0) {
                 sidebar()
                     .frame(width: widths.sidebar)
+                    .column(.sidebar)
                 center()
+                    .column(.center)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .surface(.card)
                     .padding(.vertical, ShellLayout.gutter)
@@ -41,6 +44,7 @@ struct ColumnsView<Sidebar: View, Center: View, Inspector: View>: View {
                     }
                 if let inspector {
                     inspector()
+                        .column(.inspector)
                         .frame(width: widths.inspector)
                         .frame(maxHeight: .infinity, alignment: .top)
                         .overlay(alignment: .leading) {
@@ -56,7 +60,9 @@ struct ColumnsView<Sidebar: View, Center: View, Inspector: View>: View {
                         .transition(.move(edge: .trailing).combined(with: .opacity))
                 }
             }
-            .animation(settings.settings.appearance.animations ? Motion.ample : nil, value: inspector == nil)
+            .animation(
+                settings.settings.appearance.animates(reduceMotion: reduceMotion) ? Motion.ample : nil,
+                value: inspector == nil)
         }
     }
 
@@ -77,5 +83,31 @@ struct ColumnsView<Sidebar: View, Center: View, Inspector: View>: View {
                     .onEnded { _ in dragStart = nil }
             )
             .accessibilityHidden(true)
+    }
+}
+
+/// ShellColumn is a column of the window, a group VoiceOver names and the keyboard moves across.
+enum ShellColumn: CaseIterable {
+    case sidebar
+    case center
+    case inspector
+
+    /// title is what VoiceOver calls the column.
+    var title: String {
+        switch self {
+        case .sidebar: "Barre latérale"
+        case .center: "Conversation"
+        case .inspector: "Inspecteur"
+        }
+    }
+}
+
+extension View {
+    /// column makes the view a column of the window: one group for VoiceOver, and one section the
+    /// focus moves into and out of as a whole, in the order the columns are laid.
+    fileprivate func column(_ column: ShellColumn) -> some View {
+        accessibilityElement(children: .contain)
+            .accessibilityLabel(column.title)
+            .focusSection()
     }
 }

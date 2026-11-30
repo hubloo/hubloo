@@ -143,14 +143,14 @@ public struct ComposerView: View {
                 PlainIconButton(.paperclip, help: "Joindre") { isImporting = true }
                 SettingChip(
                     SessionSettingsMenus.modelOptions(model.models, current: model.model),
-                    selection: selection(model.model) { await model.selectModel($0) },
+                    selection: selection(model.model) { await model.selectModel($0) }, title: "Modèle",
                     onOpen: { Task { await model.loadModels() } })
                 SettingChip(
                     SessionSettingsMenus.effortOptions(current: model.effort, levels: model.efforts),
-                    selection: selection(model.effort) { await model.selectEffort($0) })
+                    selection: selection(model.effort) { await model.selectEffort($0) }, title: "Effort")
                 SettingChip(
                     SessionSettingsMenus.modeOptions,
-                    selection: selection(model.mode.rawValue) { await model.selectMode($0) })
+                    selection: selection(model.mode.rawValue) { await model.selectMode($0) }, title: "Mode")
                 Spacer()
                 SendButton(isRunning: model.showsStop, isEnabled: model.canSend) {
                     Task { await model.pressRoundButton() }
