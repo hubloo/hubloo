@@ -46,15 +46,18 @@ extension ServiceClient {
     }
 
     /// Gives the agent of a session a message identified by clientMessageID; now interrupts the agent
-    /// to give it right away.
-    public func sendMessage(_ sessionID: String, text: String, clientMessageID: String, now: Bool = false)
-        async throws
-    {
+    /// to give it right away. settings are the settings of the app, which a session imported from
+    /// the history takes when the message relaunches it.
+    public func sendMessage(
+        _ sessionID: String, text: String, clientMessageID: String, now: Bool = false,
+        settings: Hubloo_V1_SessionSettings? = nil
+    ) async throws {
         var request = Hubloo_V1_SendMessageRequest()
         request.sessionID = sessionID
         request.text = text
         request.clientMessageID = clientMessageID
         request.now = now
+        if let settings { request.settings = settings }
         let _: Hubloo_V1_SendMessageResponse = try await call(
             "POST", Self.sessionPath(sessionID, "messages"), body: request)
     }

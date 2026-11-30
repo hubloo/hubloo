@@ -49,14 +49,21 @@ extension Store {
     }
 
     /// Sends a message to the agent of a session; it shows as pending until the service reflects it.
-    /// A refusal because another process still writes the session marks it live.
     public func sendMessage(_ sessionID: String, text: String, now: Bool = false) async throws {
+        try await sendMessage(sessionID, text: text, now: now, snapshot: nil)
+    }
+
+    /// Sends a message to the agent of a session with the snapshot of the settings of the user, which
+    /// a session imported from the history, which has none, takes when the message relaunches it. A
+    /// refusal because another process still writes the session marks it live.
+    public func sendMessage(_ sessionID: String, text: String, now: Bool, snapshot: SessionSnapshot?) async throws {
         let client = try client(for: sessionID)
         let message = PendingMessage(clientMessageID: makeID(), sessionID: sessionID, text: text)
         pending[sessionID, default: []].append(message)
         do {
             try await retrying(message.clientMessageID) { id in
-                try await client.sendMessage(sessionID, text: text, clientMessageID: id, now: now)
+                try await client.sendMessage(
+                    sessionID, text: text, clientMessageID: id, now: now, settings: snapshot?.message)
             }
         } catch {
             removePending(message.clientMessageID, in: sessionID)
