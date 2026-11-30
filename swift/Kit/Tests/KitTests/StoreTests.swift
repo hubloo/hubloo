@@ -210,6 +210,16 @@ func itemEvent(_ seq: Int64, _ item: Hubloo_V1_Item) -> SyncUpdate {
         await store.disconnect(machine: "m1")
     }
 
+    @Test func aForgottenSessionLeavesNoLiveState() async {
+        let store = await storeWithSession()
+        store.apply(delta("Hel"), from: "m1")
+        store.flushLive()
+        #expect(store.liveSessionCount == 1)
+        await store.disconnect(machine: "m1")
+        #expect(store.liveSessionCount == 0)
+        #expect(store.liveState(for: "ses_1").text.isEmpty)
+    }
+
     @Test func showsTheActivityWhileTheAgentWorks() async {
         let store = await storeWithSession()
         store.apply(
