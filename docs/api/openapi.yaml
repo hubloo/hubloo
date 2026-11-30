@@ -23,7 +23,7 @@ paths:
     get:
       tags:
         - ProjectService
-      description: ListProjects returns the projects of the user, the most recently changed first.
+      description: ListProjects returns the projects of the user by their update time, the most recent first.
       operationId: ProjectService_ListProjects
       responses:
         '200':
@@ -894,7 +894,9 @@ components:
           format: date-time
         update_time:
           type: string
-          description: When its name or folder last changed.
+          description: |-
+            When it was last changed. A project keeps the folder and the name it was created with, so
+             this is when it was created.
           format: date-time
       description: |-
         Project groups the sessions that work in one git repository. A repository with a remote is known

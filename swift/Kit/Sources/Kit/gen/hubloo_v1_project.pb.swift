@@ -51,7 +51,8 @@ public nonisolated struct Hubloo_V1_Project: Sendable {
   /// Clears the value of `createTime`. Subsequent reads from it will return its default value.
   public mutating func clearCreateTime() {self._createTime = nil}
 
-  /// When its name or folder last changed.
+  /// When it was last changed. A project keeps the folder and the name it was created with, so
+  /// this is when it was created.
   public var updateTime: SwiftProtobuf.Google_Protobuf_Timestamp {
     get {_updateTime ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
     set {_updateTime = newValue}

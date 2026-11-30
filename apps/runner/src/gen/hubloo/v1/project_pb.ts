@@ -60,7 +60,8 @@ export type Project = Message<"hubloo.v1.Project"> & {
   createTime?: Timestamp | undefined;
 
   /**
-   * When its name or folder last changed.
+   * When it was last changed. A project keeps the folder and the name it was created with, so
+   * this is when it was created.
    *
    * @generated from field: google.protobuf.Timestamp update_time = 6;
    */
@@ -316,7 +317,7 @@ export const GetProjectResponseSchema: GenMessage<GetProjectResponse> = /*@__PUR
  */
 export const ProjectService: GenService<{
   /**
-   * ListProjects returns the projects of the user, the most recently changed first.
+   * ListProjects returns the projects of the user by their update time, the most recent first.
    *
    * @generated from rpc hubloo.v1.ProjectService.ListProjects
    */
