@@ -45,6 +45,21 @@ public enum Symbol: String, CaseIterable, Sendable {
     case sessions = "bubble.left"
     case worktree = "folder.badge.gearshape"
     case commit = "smallcircle.filled.circle"
+    case chevronLeft = "chevron.left"
+    case clear = "xmark.circle.fill"
+    case hide = "eye.slash"
+    case cloud = "icloud"
+    case laptop = "laptopcomputer"
+    case person
+    case archive = "archivebox"
+    case markRead = "envelope.open"
+    case browse = "folder.badge.plus"
+    case path = "arrow.turn.down.right"
+    case alert = "exclamationmark.circle"
+    case warning = "exclamationmark.triangle"
+    case appearance = "circle.lefthalf.filled"
+    case keyboard
+    case remove = "minus.circle"
 }
 
 extension Image {
