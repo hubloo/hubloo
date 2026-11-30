@@ -95,9 +95,10 @@ type translator struct {
 	// streamed holds, by message of the API, the text items streamed but not yet completed.
 	streamed    map[string][]*hubloov1.Item
 	permissions map[string]permission
-	// contextTokens are the tokens the last call of the agent itself read and wrote; usage is the
-	// usage last reported.
+	// contextTokens are the tokens the last call of the agent itself read and wrote, and
+	// contextModel its model; usage is the usage last reported.
 	contextTokens int64
+	contextModel  string
 	usage         executor.Usage
 	// limits are the limits of the subscription, by kind.
 	limits map[string]executor.Limit
@@ -412,8 +413,8 @@ func (t *translator) assistant(m *sdkMessage) {
 	if json.Unmarshal(m.Message, &msg) != nil {
 		return
 	}
-	if m.ParentToolUseID == "" && msg.Usage.input() > 0 {
-		t.contextTokens = msg.Usage.input() + msg.Usage.OutputTokens
+	if m.ParentToolUseID == "" {
+		t.request(msg)
 	}
 	for _, block := range msg.blocks() {
 		var item *hubloov1.Item
@@ -709,6 +710,34 @@ func (t *translator) streamEvent(m *sdkMessage) {
 	}
 }
 
+// request records a call of the agent itself: what it read and wrote is the context it fills. A
+// call without usage, as the synthetic messages of the agent, says nothing of the context.
+func (t *translator) request(msg apiMessage) {
+	input := msg.Usage.input()
+	if input == 0 {
+		return
+	}
+	t.contextTokens = input + msg.Usage.OutputTokens
+	if msg.Model != "" {
+		t.contextModel = msg.Model
+	}
+}
+
+// contextWindow is the context window of the agent, as the result reports it: that of the model of
+// its last call, else of the model of the session, else the largest of the models the turn used.
+func (t *translator) contextWindow(models map[string]sdkModelUsage) int64 {
+	for _, model := range []string{t.contextModel, t.model} {
+		if u, ok := models[model]; ok && model != "" && u.ContextWindow > 0 {
+			return u.ContextWindow
+		}
+	}
+	var window int64
+	for _, m := range models {
+		window = max(window, m.ContextWindow)
+	}
+	return window
+}
+
 func (t *translator) setMainPhase(main bool, phase hubloov1.ActivityPhase) {
 	if main {
 		t.setPhase(phase, "")
@@ -727,6 +756,8 @@ func (t *translator) result(m *sdkMessage) {
 		CacheWriteTokens: m.Usage.CacheCreationInputTokens,
 		DurationMs:       int64(m.DurationMS),
 		Error:            m.IsError,
+		ContextTokens:    t.contextTokens,
+		ContextWindow:    t.contextWindow(m.ModelUsage),
 	}}
 	t.upsert(item)
 	t.reportUsage(m.ModelUsage)
@@ -735,19 +766,12 @@ func (t *translator) result(m *sdkMessage) {
 	t.endTurn(m.StartupFailureReason != "")
 }
 
-// reportUsage reports how much of its context window the agent fills, when it changed. The window
-// is the one of the model of the session, else the largest of the models the turn used.
+// reportUsage reports how much of its context window the agent fills, when it changed.
 func (t *translator) reportUsage(models map[string]sdkModelUsage) {
 	if t.contextTokens == 0 {
 		return
 	}
-	window := models[t.model].ContextWindow
-	if window == 0 {
-		for _, m := range models {
-			window = max(window, m.ContextWindow)
-		}
-	}
-	usage := executor.Usage{ContextTokens: t.contextTokens, ContextWindow: window}
+	usage := executor.Usage{ContextTokens: t.contextTokens, ContextWindow: t.contextWindow(models)}
 	if usage == t.usage {
 		return
 	}

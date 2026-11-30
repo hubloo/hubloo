@@ -87,6 +87,7 @@ type sdkRateLimit struct {
 // whose content is a string or a list of blocks.
 type apiMessage struct {
 	ID      string          `json:"id"`
+	Model   string          `json:"model"`
 	Content json.RawMessage `json:"content"`
 	Usage   sdkUsage        `json:"usage"`
 }
