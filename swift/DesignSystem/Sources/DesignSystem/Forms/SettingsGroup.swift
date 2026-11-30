@@ -142,11 +142,13 @@ public struct AddRowButton: View {
 /// KeyCap writes a keyboard shortcut, "⌘N" or "Échap Échap", on a small card.
 public struct KeyCap: View {
     let keys: String
+    let spoken: String?
     @Environment(\.theme) private var theme
 
-    /// KeyCap shows keys.
-    public init(_ keys: String) {
+    /// KeyCap shows keys; spoken says them in words for VoiceOver, which reads the symbols poorly.
+    public init(_ keys: String, spoken: String? = nil) {
         self.keys = keys
+        self.spoken = spoken
     }
 
     public var body: some View {
@@ -155,6 +157,7 @@ public struct KeyCap: View {
             .padding(.vertical, Spacing.inset)
             .padding(.horizontal, Spacing.s)
             .background(theme.surface, in: .rect(cornerRadius: Radius.tight))
+            .accessibilityLabel(spoken ?? keys)
     }
 }
 

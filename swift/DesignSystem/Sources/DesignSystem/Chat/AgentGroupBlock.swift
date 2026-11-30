@@ -41,6 +41,7 @@ public struct AgentGroupBlock: View {
                 Image(.agents)
                     .iconSize(.medium)
                     .foregroundStyle(theme.textSecondary)
+                    .accessibilityHidden(true)
                 Text(title).textStyle(.heading, tone: .secondary, weight: .regular)
             }
             ForEach(agents) { agent in
@@ -50,6 +51,8 @@ public struct AgentGroupBlock: View {
                     AgentLine(agent: agent)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(AccessibilityText.agent(agent))
+                .accessibilityHint("Ouvre le chat de l'agent")
             }
         }
         .padding(.vertical, Spacing.s)

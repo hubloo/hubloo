@@ -11,6 +11,7 @@ struct SidebarMetaLine: View {
             Image(symbol)
                 .iconSize(.small)
                 .foregroundStyle(theme.textSecondary)
+                .accessibilityHidden(true)
             Text(text)
                 .textStyle(.subtitle)
                 .lineLimit(1)

@@ -29,4 +29,11 @@ import Testing
         #expect(ActivityDetail.sent(41_000).label == "↑ 41\u{202F}k tokens")
         #expect(ActivityDetail.text("npm test").label == "npm test")
     }
+
+    @Test func returnAnswersOnlyThePrimaryAnswer() {
+        #expect(DockAction(id: "a", title: "A", isPrimary: true, key: .return) {}.boundKey == .return)
+        #expect(DockAction(id: "a", title: "A", key: .return) {}.boundKey == nil)
+        #expect(DockAction(id: "r", title: "R", key: .escape) {}.boundKey == .escape)
+        #expect(DockAction(id: "t", title: "T") {}.boundKey == nil)
+    }
 }

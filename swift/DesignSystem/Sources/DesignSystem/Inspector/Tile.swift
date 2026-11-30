@@ -32,6 +32,7 @@ public struct Tile: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .surface(.group)
         .clipShape(.rect(cornerRadius: Radius.small))
+        .accessibilityElement(children: .combine)
     }
 }
 

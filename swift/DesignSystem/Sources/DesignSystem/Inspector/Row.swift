@@ -44,6 +44,7 @@ public struct Row<Leading: View, Trailing: View>: View {
                 .layoutPriority(1)
         }
         .padding(.vertical, Spacing.inset)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -65,6 +66,7 @@ public struct RowIcon: View {
             Image(symbol)
                 .iconSize(.medium)
                 .foregroundStyle(tint ?? theme.textSecondary)
+                .accessibilityHidden(true)
         }
     }
 }

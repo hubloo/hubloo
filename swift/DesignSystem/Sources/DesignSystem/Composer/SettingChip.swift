@@ -6,17 +6,23 @@ import SwiftUI
 public struct SettingChip<Value: Hashable & Sendable>: View {
     let sections: [MenuSection<Value>]
     let options: [MenuOption<Value>]
+    let title: String?
     @Binding var selection: Value
     let onOpen: (() -> Void)?
     @State private var isPresented = false
     @State private var hoveredID: Value?
     @Environment(\.theme) private var theme
 
-    /// A chip showing the label of the selected entry, with a menu of the given entries in order.
-    /// onOpen runs each time the menu opens, for an owner that fetches its entries then: the menu
-    /// shows the new entries as they come.
-    public init(_ options: [MenuOption<Value>], selection: Binding<Value>, onOpen: (() -> Void)? = nil) {
+    /// A chip showing the label of the selected entry, with a menu of the given entries in order;
+    /// title names what it picks for VoiceOver, which reads the entry as its value. onOpen runs each
+    /// time the menu opens, for an owner that fetches its entries then: the menu shows the new
+    /// entries as they come.
+    public init(
+        _ options: [MenuOption<Value>], selection: Binding<Value>, title: String? = nil,
+        onOpen: (() -> Void)? = nil
+    ) {
         self.options = options
+        self.title = title
         sections = MenuSection.sections(of: options)
         _selection = selection
         self.onOpen = onOpen
@@ -28,10 +34,11 @@ public struct SettingChip<Value: Hashable & Sendable>: View {
             if isPresented { onOpen?() }
         } label: {
             HStack(spacing: Spacing.xxs) {
-                Text(options.first { $0.id == selection }?.title ?? "").textStyle(.subtitle, tone: .primary)
+                Text(selectedTitle).textStyle(.subtitle, tone: .primary)
                 Image(.chevronDown)
                     .iconSize(.small)
                     .foregroundStyle(theme.textSecondary)
+                    .accessibilityHidden(true)
             }
             .padding(.vertical, Spacing.xxs)
             .padding(.horizontal, Spacing.s)
@@ -39,11 +46,17 @@ public struct SettingChip<Value: Hashable & Sendable>: View {
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(title ?? selectedTitle)
+        .accessibilityValue(title == nil ? "" : selectedTitle)
         // The arrow on the bottom edge puts the menu above the chip, over the conversation, where
         // the "/" and "@" lists also open.
         .popover(isPresented: $isPresented, arrowEdge: .bottom) {
             menu
         }
+    }
+
+    private var selectedTitle: String {
+        options.first { $0.id == selection }?.title ?? ""
     }
 
     private var menu: some View {
@@ -64,6 +77,7 @@ public struct SettingChip<Value: Hashable & Sendable>: View {
                     }
                     .buttonStyle(.plain)
                     .onHover { hoveredID = $0 ? option.id : nil }
+                    .accessibilityAddTraits(option.id == selection ? .isSelected : [])
                 }
             }
         }

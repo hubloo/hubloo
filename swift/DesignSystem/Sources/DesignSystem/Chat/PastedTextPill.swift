@@ -20,6 +20,7 @@ public struct PastedTextPill: View {
                 Image(.document)
                     .iconSize(.medium)
                     .foregroundStyle(theme.textSecondary)
+                    .accessibilityHidden(true)
                 Text("Texte collé · \(Format.lines(lineCount))").textStyle(.heading, tone: .primary, weight: .regular)
             }
             .padding(.vertical, Spacing.xs)

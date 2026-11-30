@@ -74,6 +74,9 @@ public struct ProjectBlock: View {
             .fixedSize()
         }
         .modifier(SidebarSelection(isSelected: isSelected))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(AccessibilityText.project(project))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     @ViewBuilder private var counts: some View {

@@ -27,12 +27,14 @@ public struct QueuedMessageBubble: View {
                 if isRefused {
                     StatusIcon(.failed, size: .medium)
                         .help("Refusé")
+                        .accessibilityLabel("Refusé")
                 }
                 Group {
                     if !isRefused {
                         Image(.clock)
                             .iconSize(.medium)
                             .foregroundStyle(theme.textSecondary)
+                            .accessibilityLabel("En attente")
                     }
                     Text(text).textStyle(.text).lineLimit(3)
                 }
