@@ -1,0 +1,47 @@
+import Foundation
+
+/// ManualOrdering keeps the order the user gave by dragging, so a list never moves by itself: an
+/// item keeps its place whatever happens to it, and a new item comes on top, the newest first, until
+/// the user drags something.
+public enum ManualOrdering {
+    /// ordered lays out items in the manual order: first the items order does not know, the most
+    /// recently created first, then the others in the order of order.
+    public static func ordered<Item>(
+        _ items: [Item], order: [String], id: (Item) -> String, created: (Item) -> Date
+    ) -> [Item] {
+        let rank = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        let (known, unknown) = items.reduce(into: ([Item](), [Item]())) { parts, item in
+            if rank[id(item)] != nil { parts.0.append(item) } else { parts.1.append(item) }
+        }
+        let newest = unknown.sorted { lhs, rhs in
+            let left = created(lhs)
+            let right = created(rhs)
+            return left != right ? left > right : id(lhs) < id(rhs)
+        }
+        return newest + known.sorted { (rank[id($0)] ?? 0) < (rank[id($1)] ?? 0) }
+    }
+
+    /// moving returns the order once the items at offsets of displayed move before destination, as
+    /// a drag and drop gives them. The ids of order that displayed lacks, those of a machine offline,
+    /// keep their place after the displayed ones.
+    public static func moving(
+        _ displayed: [String], fromOffsets offsets: IndexSet, toOffset destination: Int, order: [String]
+    ) -> [String] {
+        var moved = displayed
+        moved.move(fromOffsets: offsets, toOffset: destination)
+        let shown = Set(displayed)
+        return moved + order.filter { !shown.contains($0) }
+    }
+}
+
+extension Array {
+    /// move moves the elements at offsets before the element at destination, as List.onMove does.
+    mutating func move(fromOffsets offsets: IndexSet, toOffset destination: Int) {
+        let moving = offsets.filter { $0 < count }.map { self[$0] }
+        let before = offsets.filter { $0 < destination }.count
+        for offset in offsets.sorted(by: >) where offset < count {
+            remove(at: offset)
+        }
+        insert(contentsOf: moving, at: Swift.min(Swift.max(destination - before, 0), count))
+    }
+}

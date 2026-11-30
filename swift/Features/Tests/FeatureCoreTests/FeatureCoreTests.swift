@@ -1,0 +1,213 @@
+import DesignSystem
+import Foundation
+import Kit
+import Testing
+
+@testable import FeatureCore
+
+private let now = Date(timeIntervalSince1970: 1_000_000)
+
+private func session(
+    _ id: String, cwd: String = "/dev/api", state: Hubloo_V1_SessionState = .done, unread: Bool = false,
+    minutesAgo: Double = 0, createdMinutesAgo: Double? = nil
+) -> Hubloo_V1_Session {
+    PreviewFixtures.session(
+        id, "Title \(id)", cwd: cwd, state: state, unread: unread, minutesAgo: minutesAgo,
+        createdMinutesAgo: createdMinutesAgo, now: now)
+}
+
+@MainActor @Suite struct NavigationTests {
+    @Test func stepsThroughTheSessionsOfTheSidebar() {
+        let navigation = Navigation()
+        navigation.visibleSessionIDs = ["a", "b", "c"]
+
+        navigation.step(.next)
+        #expect(navigation.selection == .session("a"))
+        navigation.step(.next)
+        navigation.step(.next)
+        navigation.step(.next)
+        #expect(navigation.selection == .session("c"))
+        navigation.step(.previous)
+        #expect(navigation.selection == .session("b"))
+    }
+
+    @Test func startsFromTheEndWhenTheOpenSessionIsNotListed() {
+        #expect(Navigation.adjacent(to: nil, in: ["a", "b"], .previous) == "b")
+        #expect(Navigation.adjacent(to: "z", in: ["a", "b"], .next) == "a")
+        #expect(Navigation.adjacent(to: "a", in: [], .next) == nil)
+    }
+
+    @Test func staysOnTheNewSessionWithoutSessions() {
+        let navigation = Navigation()
+        navigation.step(.next)
+        #expect(navigation.selection == .newSession)
+    }
+
+    @Test func focusingTheSearchOpensItsView() {
+        let navigation = Navigation()
+        navigation.focusSearch()
+        navigation.focusSearch()
+        #expect(navigation.sidebarMode == .search)
+        #expect(navigation.searchFocusRequest == 2)
+    }
+
+    @Test func tellsTheOpenSession() {
+        let navigation = Navigation()
+        #expect(navigation.selectedSessionID == nil)
+        navigation.open("a")
+        #expect(navigation.selectedSessionID == "a")
+        navigation.startNewSession()
+        #expect(navigation.selection == .newSession)
+    }
+}
+
+@Suite struct SessionPresentationTests {
+    @Test(arguments: [
+        (Hubloo_V1_SessionState.working, false, ActivityStatus?.some(.working)),
+        (.starting, true, .working),
+        (.waiting, true, .unread),
+        (.done, true, .unread),
+        (.done, false, .done),
+        (.failed, false, .failed),
+        (.interrupted, false, nil),
+        (.waiting, false, nil),
+    ])
+    func showsTheStateAsAnIcon(state: Hubloo_V1_SessionState, unread: Bool, expected: ActivityStatus?) {
+        #expect(SessionPresentation.status(of: session("s", state: state, unread: unread)) == expected)
+    }
+
+    @Test func aQuestionOfTheAgentWaitsToBeRead() {
+        var waiting = session("s", state: .waiting)
+        waiting.pendingPermissions = [.with { $0.requestID = "r" }]
+        #expect(SessionPresentation.status(of: waiting) == .unread)
+    }
+
+    @Test func namesAnUntitledSession() {
+        var untitled = session("s")
+        untitled.title = "  "
+        #expect(SessionPresentation.title(of: untitled) == "Nouvelle session")
+    }
+
+    @Test func summarizesASession() {
+        let summary = SessionPresentation.summary(of: session("s", minutesAgo: 14), now: now)
+        #expect(summary.project == "api")
+        #expect(summary.title == "Title s")
+        #expect(summary.age == "14m")
+        #expect(summary.status == .done)
+    }
+
+    @Test func aSessionWithoutFolderHasNoProject() {
+        #expect(SessionPresentation.summary(of: session("s", cwd: ""), now: now).project == nil)
+    }
+}
+
+@Suite struct ManualOrderingTests {
+    private func ordered(_ sessions: [Hubloo_V1_Session], _ order: [String]) -> [String] {
+        ManualOrdering.ordered(sessions, order: order, id: \.id, created: \.creation).map(\.id)
+    }
+
+    @Test func putsTheNewItemsOnTopTheNewestFirst() {
+        let sessions = [
+            session("old", createdMinutesAgo: 60), session("a", createdMinutesAgo: 30),
+            session("new", createdMinutesAgo: 1), session("b", createdMinutesAgo: 90),
+        ]
+        #expect(ordered(sessions, ["b", "a"]) == ["new", "old", "b", "a"])
+    }
+
+    @Test func neverMovesAnItemThatChanges() {
+        let before = [session("a", minutesAgo: 30), session("b", minutesAgo: 20)]
+        let after = [session("a", minutesAgo: 0), session("b", minutesAgo: 20)]
+        #expect(ordered(before, ["b", "a"]) == ordered(after, ["b", "a"]))
+    }
+
+    @Test func movesWhatTheUserDrags() {
+        let order = ManualOrdering.moving(
+            ["a", "b", "c"], fromOffsets: IndexSet(integer: 2), toOffset: 0, order: ["b", "offline", "a"])
+        #expect(order == ["c", "a", "b", "offline"])
+    }
+
+    @Test(arguments: [
+        (IndexSet(integer: 0), 2, ["b", "a", "c"]),
+        (IndexSet(integer: 0), 3, ["b", "c", "a"]),
+        (IndexSet([0, 1]), 3, ["c", "a", "b"]),
+        (IndexSet(integer: 1), 1, ["a", "b", "c"]),
+    ])
+    func movesLikeAList(offsets: IndexSet, destination: Int, expected: [String]) {
+        var items = ["a", "b", "c"]
+        items.move(fromOffsets: offsets, toOffset: destination)
+        #expect(items == expected)
+    }
+}
+
+@Suite struct ProjectIndexTests {
+    @Test func groupsTheSessionsByFolder() {
+        let projects = ProjectIndex.projects(from: [
+            session("a", cwd: "/dev/api", minutesAgo: 30),
+            session("b", cwd: "/dev/api/", minutesAgo: 5),
+            session("c", cwd: "/dev/landing", minutesAgo: 10),
+            session("d", cwd: ""),
+        ])
+        #expect(projects.map(\.name) == ["api", "landing"])
+        #expect(projects[0].sessions.map(\.id) == ["b", "a"])
+        #expect(projects[0].id == "/dev/api")
+    }
+
+    @Test func showsTheMostImportantState() {
+        let project = ProjectGroup(
+            id: "/dev/api", name: "api",
+            sessions: [session("a", state: .working), session("b", state: .failed), session("c")])
+        #expect(project.status == .failed)
+        #expect(project.summary(now: now).remote == nil)
+        #expect(project.summary(now: now).sessionCount == 3)
+    }
+
+    @Test func namesTheFolder() {
+        #expect(ProjectIndex.name(ofFolder: "/") == "/")
+        #expect(ProjectIndex.name(ofFolder: "") == nil)
+        #expect(ProjectIndex.name(ofFolder: "/a/b/") == "b")
+    }
+
+    @Test func abbreviatesTheHomeFolder() {
+        #expect(PathDisplay.abbreviated("/Users/me/dev", home: "/Users/me") == "~/dev")
+        #expect(PathDisplay.abbreviated("/Users/me", home: "/Users/me") == "~")
+        #expect(PathDisplay.abbreviated("/Users/meta", home: "/Users/me") == "/Users/meta")
+        #expect(PathDisplay.parent(of: "/Users/me/dev/api", home: "/Users/me") == "~/dev")
+    }
+}
+
+@MainActor @Suite struct SettingsSupportTests {
+    @Test func readsTheAvatarOfAProfile() {
+        var profile = Profile()
+        profile.avatar = MascotStyle(mascot: .robot, background: .blue, color: .yellow)
+        #expect(profile.mascotID == "robot")
+        #expect(profile.backgroundColorID == "blue")
+        #expect(profile.mascotColorID == "yellow")
+        profile.mascotID = "unknown"
+        #expect(profile.avatar.mascot == MascotStyle.standard.mascot)
+    }
+
+    @Test func bindsASettingToTheModel() {
+        let model = PreviewFixtures.settingsModel(firstName: "")
+        let binding = model.binding(\.appearance.animations)
+        binding.wrappedValue = false
+        #expect(model.settings.appearance.animations == false)
+    }
+
+    @Test func listsTheModelsTheMostCapableFirst() {
+        let options = SettingChoices.modelOptions()
+        #expect(options.first?.title == "Par défaut")
+        #expect(options.dropFirst().prefix(3).map(\.title) == ["Fable 5", "Opus 5.5", "Opus 5"])
+        #expect(options[1].section == "Claude")
+        #expect(options[1].group == "Fable")
+        #expect(SettingChoices.modelTitle("") == "Par défaut")
+        #expect(SettingChoices.modelOptions(keeping: "custom").map(\.id).prefix(2) == ["", "custom"])
+        #expect(SettingChoices.modelOptions(keeping: "claude-opus-5").count == options.count)
+        #expect(SettingChoices.modelTitle("custom") == "custom")
+    }
+
+    @Test func listsTheModesAutoFirst() {
+        #expect(SettingChoices.modeOptions.map(\.title).first == "Auto")
+        #expect(SettingChoices.modeOptions.count == Kit.PermissionMode.allCases.count)
+        #expect(SettingChoices.effortOptions.map(\.title) == ["Par défaut", "Low", "Medium", "High", "XHigh", "Max"])
+    }
+}
