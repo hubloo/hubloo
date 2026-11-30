@@ -362,6 +362,10 @@ public nonisolated struct Hubloo_V1_UserMessage: Sendable {
   /// Whether it still waits in the queue for the agent.
   public var queued: Bool = false
 
+  /// Whether it was given to the agent, which has not said yet that it took it: an agent that
+  /// stops before then never had it, and the next agent of the session is given it again.
+  public var unacknowledged: Bool = false
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -665,7 +669,7 @@ nonisolated extension Hubloo_V1_Item: SwiftProtobuf.Message, SwiftProtobuf._Mess
 
 nonisolated extension Hubloo_V1_UserMessage: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".UserMessage"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}client_message_id\0\u{1}text\0\u{1}queued\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}client_message_id\0\u{1}text\0\u{1}queued\0\u{1}unacknowledged\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -676,6 +680,7 @@ nonisolated extension Hubloo_V1_UserMessage: SwiftProtobuf.Message, SwiftProtobu
       case 1: try { try decoder.decodeSingularStringField(value: &self.clientMessageID) }()
       case 2: try { try decoder.decodeSingularStringField(value: &self.text) }()
       case 3: try { try decoder.decodeSingularBoolField(value: &self.queued) }()
+      case 4: try { try decoder.decodeSingularBoolField(value: &self.unacknowledged) }()
       default: break
       }
     }
@@ -691,6 +696,9 @@ nonisolated extension Hubloo_V1_UserMessage: SwiftProtobuf.Message, SwiftProtobu
     if self.queued != false {
       try visitor.visitSingularBoolField(value: self.queued, fieldNumber: 3)
     }
+    if self.unacknowledged != false {
+      try visitor.visitSingularBoolField(value: self.unacknowledged, fieldNumber: 4)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -698,6 +706,7 @@ nonisolated extension Hubloo_V1_UserMessage: SwiftProtobuf.Message, SwiftProtobu
     if lhs.clientMessageID != rhs.clientMessageID {return false}
     if lhs.text != rhs.text {return false}
     if lhs.queued != rhs.queued {return false}
+    if lhs.unacknowledged != rhs.unacknowledged {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
