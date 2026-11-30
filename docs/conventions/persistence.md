@@ -39,6 +39,11 @@ A PostgreSQL implementation brings its own SQL and migrations, and passes the sa
   on SQLite by the write lock every transaction takes when it begins (`_txlock=immediate`). An
   engine whose writers run side by side, such as PostgreSQL, keeps a counter row per user and locks
   it (`SELECT … FOR UPDATE`) in the transaction of the append.
+- A deleted session leaves nothing of the user behind: its row goes with its sub-agents, and their
+  items, read cursors and import states with them (`ON DELETE CASCADE`, and the search index by
+  its triggers). Its events cannot go, or the numbering would have a gap: each is replaced with the
+  session event marked `deleted`, keeping its sequence and time, and one more such event is
+  appended. A client replaying them forgets the session and reads nothing of it.
 
 ## The cache of the app
 
