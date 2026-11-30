@@ -17,6 +17,7 @@ suites=(
   connector/connectortest
   workspace/workspacetest
   search/searchtest
+  identity/identitytest
   database/sqlite/sqlitetest
 )
 excluded="$(IFS='|' && echo "${suites[*]}")"
