@@ -18,10 +18,13 @@ final class RecordingCommands: SessionCommands {
     var failsSending = false
     /// The texts the service refuses.
     var refused: Set<String> = []
+    /// The texts the service refuses for good, as a session it does not know.
+    var rejected: Set<String> = []
     /// The texts the service refuses a number of times before it takes them.
     var refusals: [String: Int] = [:]
 
     func sendMessage(_ sessionID: String, text: String, now: Bool) async throws {
+        if rejected.contains(text) { throw StoreError.unknownSession(sessionID) }
         if failsSending || refused.contains(text) { throw Failure() }
         if let left = refusals[text], left > 0 {
             refusals[text] = left - 1
@@ -89,5 +92,15 @@ enum Sessions {
         call.filePath = filePath
         item.content = .toolCall(call)
         return item
+    }
+}
+
+/// StateBox holds a session state a test changes while an outbox reads it.
+@MainActor
+final class StateBox {
+    var value: Hubloo_V1_SessionState?
+
+    init(_ value: Hubloo_V1_SessionState?) {
+        self.value = value
     }
 }

@@ -162,9 +162,9 @@ import Testing
         let commands = RecordingCommands()
         outbox.enqueue("un", in: "s")
         outbox.enqueue("deux", in: "s")
-        await outbox.sessionChanged("s", to: .working, through: commands)
+        await outbox.sessionChanged("s", to: .working, through: commands) { .working }
         #expect(commands.commands.isEmpty)
-        await outbox.sessionChanged("s", to: .waiting, through: commands)
+        await outbox.sessionChanged("s", to: .waiting, through: commands) { .waiting }
         #expect(commands.commands == [.send("un", now: false), .send("deux", now: false)])
         #expect(outbox.messages(in: "s").isEmpty)
     }
@@ -185,7 +185,7 @@ import Testing
         let commands = RecordingCommands()
         outbox.enqueue("un", in: "s")
         outbox.cancel(outbox.messages(in: "s")[0].id, in: "s")
-        await outbox.flush("s", through: commands)
+        await outbox.flush("s", through: commands) { .waiting }
         #expect(commands.commands.isEmpty)
     }
 
@@ -194,7 +194,7 @@ import Testing
         let commands = RecordingCommands()
         commands.refused = ["deux"]
         for text in ["un", "deux", "trois"] { outbox.enqueue(text, in: "s") }
-        await outbox.flush("s", through: commands)
+        await outbox.flush("s", through: commands) { .waiting }
         #expect(commands.commands == [.send("un", now: false)])
         #expect(outbox.messages(in: "s").map(\.text) == ["deux", "trois"])
     }
@@ -205,11 +205,55 @@ import Testing
         commands.refusals = ["un": 2]
         outbox.enqueue("un", in: "s")
         outbox.enqueue("deux", in: "s")
-        await outbox.flush("s", through: commands)
+        await outbox.flush("s", through: commands) { .waiting }
         for _ in 0..<1_000 where outbox.isRetrying("s") { await Task.yield() }
         #expect(!outbox.isRetrying("s"))
         #expect(commands.commands == [.send("un", now: false), .send("deux", now: false)])
         #expect(outbox.messages(in: "s").isEmpty)
+    }
+
+    @Test func aRefusalThatCannotPassEndsTheRetries() async {
+        let outbox = ComposerOutbox { _ in await Task.yield() }
+        let commands = RecordingCommands()
+        commands.rejected = ["un"]
+        outbox.enqueue("un", in: "s")
+        await outbox.flush("s", through: commands) { .waiting }
+        #expect(!outbox.isRetrying("s"))
+        #expect(outbox.messages(in: "s").map(\.text) == ["un"])
+    }
+
+    @Test func theRetriesEndWithTheSessionAndItsMessages() async {
+        let outbox = ComposerOutbox { _ in await Task.yield() }
+        let commands = RecordingCommands()
+        commands.refused = ["un"]
+        outbox.enqueue("un", in: "s")
+        await outbox.flush("s", through: commands) { nil }
+        for _ in 0..<1_000 where outbox.isRetrying("s") { await Task.yield() }
+        #expect(!outbox.isRetrying("s"))
+        #expect(outbox.messages(in: "s").isEmpty)
+    }
+
+    @Test func aRetryWaitsForTheSessionToBeIdle() async {
+        let outbox = ComposerOutbox { _ in await Task.yield() }
+        let commands = RecordingCommands()
+        commands.refusals = ["un": 1]
+        let state = StateBox(.working)
+        outbox.enqueue("un", in: "s")
+        await outbox.flush("s", through: commands) { state.value }
+        for _ in 0..<50 { await Task.yield() }
+        #expect(commands.commands.isEmpty)
+        state.value = .waiting
+        for _ in 0..<1_000 where outbox.isRetrying("s") { await Task.yield() }
+        #expect(commands.commands == [.send("un", now: false)])
+    }
+
+    @Test func onlyErrorsThatStayEndTheRetries() {
+        #expect(ComposerOutbox.isPermanent(StoreError.unknownSession("s")))
+        #expect(ComposerOutbox.isPermanent(HTTPError.unexpectedStatus(404)))
+        #expect(!ComposerOutbox.isPermanent(HTTPError.unexpectedStatus(429)))
+        #expect(!ComposerOutbox.isPermanent(HTTPError.unexpectedStatus(503)))
+        #expect(!ComposerOutbox.isPermanent(StoreError.unknownMachine("m")))
+        #expect(!ComposerOutbox.isPermanent(RecordingCommands.Failure()))
     }
 
     @Test func aMessageRefusedNowGoesBackToTheFront() async {
