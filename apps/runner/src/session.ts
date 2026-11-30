@@ -55,6 +55,16 @@ export interface AgentSdk {
 /** The result a Reply carries. */
 type ReplyResult = NonNullable<MessageInitShape<typeof ReplySchema>['result']>;
 
+/** A request that failed after doing part of its work: done says what. */
+class PartlyDone extends Error {
+  constructor(
+    message: string,
+    readonly done: ReplyResult,
+  ) {
+    super(message);
+  }
+}
+
 const efforts = new Set<string>(['low', 'medium', 'high', 'xhigh', 'max']);
 const modes = new Set<string>(['default', 'acceptEdits', 'bypassPermissions', 'plan', 'auto']);
 
@@ -124,6 +134,8 @@ export class AgentSession {
   private inbox = new Inbox<SDKUserMessage>();
   /** The messages of the user waiting for their turn. */
   private readonly held: SDKUserMessage[] = [];
+  /** How many of the messages held, at their head, were sent now: they keep the order they came in. */
+  private heldNow = 0;
   /** The turn of the message last given to the agent, until its result. */
   private turn: PromiseWithResolvers<boolean> | undefined;
   private agent: Query | undefined;
@@ -295,6 +307,7 @@ export class AgentSession {
       return;
     }
     const message = this.held.shift();
+    this.heldNow = Math.max(0, this.heldNow - 1);
     if (message === undefined) {
       // A stopped session ends once the agent has handled every message it was given.
       if (this.stopped) {
@@ -312,7 +325,15 @@ export class AgentSession {
     turn?.resolve(true);
   }
 
-  /** Gives the agent a message of the user, once the turn under way has ended. */
+  /**
+   * Gives the agent a message of the user, once the turn under way has ended. A message sent now
+   * goes before those waiting, after the others sent now, and interrupts the turn under way so
+   * that it comes next.
+   *
+   * The interrupt lands on whichever turn runs when the message arrives. When the turn the sender
+   * saw has just ended and the runner has handed the next message waiting over, that message's
+   * turn is the one interrupted: it ends early, and the message sent now comes right after it.
+   */
   send(send: Send): void {
     const message: SDKUserMessage = {
       type: 'user',
@@ -323,8 +344,20 @@ export class AgentSession {
     if (send.id !== '') {
       message.uuid = send.id as NonNullable<SDKUserMessage['uuid']>;
     }
-    this.held.push(message);
-    this.release();
+    if (!send.now) {
+      this.held.push(message);
+      this.release();
+      return;
+    }
+    this.held.splice(this.heldNow, 0, message);
+    this.heldNow += 1;
+    if (this.turn === undefined) {
+      this.release();
+      return;
+    }
+    this.agent?.interrupt().catch(() => {
+      // An agent that cannot be interrupted gives the message the end of its turn.
+    });
   }
 
   /** Stops what the agent is doing. */
@@ -451,7 +484,11 @@ export class AgentSession {
           old.end();
           await restart.ready.promise.catch((error: unknown) => {
             const why = error instanceof Error ? error.message : String(error);
-            throw new Error(`the conversation goes on as it was: ${why}`);
+            // The files rewound stay so: the caller must know what changed.
+            throw new PartlyDone(`the conversation goes on as it was: ${why}`, {
+              case: 'rewound',
+              value: rewound,
+            });
           });
         }
         return { case: 'rewound', value: rewound };
@@ -658,6 +695,9 @@ export class AgentSession {
       result = await work();
     } catch (error: unknown) {
       failed = error instanceof Error ? error.message : String(error);
+      if (error instanceof PartlyDone) {
+        result = error.done;
+      }
     }
     const reply = create(ReplySchema, { requestId, error: failed, result });
     this.emit(create(EventSchema, { event: { case: 'reply', value: reply } }));

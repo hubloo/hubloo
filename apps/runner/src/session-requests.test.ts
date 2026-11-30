@@ -352,6 +352,109 @@ describe.concurrent('the requests of AgentSession', () => {
     ]);
   });
 
+  it('gives a message sent now before those waiting, interrupting the turn', async ({ expect }) => {
+    const { session, agent, events, running } = await conversation([]);
+    session.send(send('m1', 'tool:Bash'));
+    await waitFor(() => events.some((event) => event.event.case === 'permissionRequest'));
+    session.send(send('m2', 'waiting'));
+
+    session.send(create(SendSchema, { id: 'm3', text: 'now', now: true }));
+    await waitFor(() => answers(events).includes('echo waiting'));
+    session.stop();
+    await running;
+
+    expect(agent.interrupts).toBe(1);
+    expect(agent.permissions).toEqual([{ behavior: 'deny', message: 'cancelled by the agent' }]);
+    expect(agent.received.map((message) => message.uuid)).toEqual(['m1', 'm3', 'm2']);
+  });
+
+  it('gives the messages sent now in the order they came', async ({ expect }) => {
+    const { session, agent, events, running } = await conversation([]);
+    session.send(send('m1', 'tool:Bash'));
+    await waitFor(() => events.some((event) => event.event.case === 'permissionRequest'));
+    session.send(send('m2', 'waiting'));
+
+    session.send(create(SendSchema, { id: 'm3', text: 'first now', now: true }));
+    session.send(create(SendSchema, { id: 'm4', text: 'second now', now: true }));
+    await waitFor(() => answers(events).includes('echo waiting'));
+    session.stop();
+    await running;
+
+    expect(agent.received.map((message) => message.uuid)).toEqual(['m1', 'm3', 'm4', 'm2']);
+  });
+
+  it('interrupts the turn of the message handed over just before one sent now', async ({
+    expect,
+  }) => {
+    const { session, agent, events, running } = await conversation([]);
+    session.send(send('m1', 'tool:Edit'));
+    session.send(send('m2', 'tool:Bash'));
+    await waitFor(() => events.some((event) => event.event.case === 'permissionRequest'));
+    const first = events.find((event) => event.event.case === 'permissionRequest')?.event;
+    const requestId = first?.case === 'permissionRequest' ? first.value.requestId : '';
+    // The turn the sender saw ends, and the message waiting is handed over at once.
+    session.decide(create(PermissionDecisionSchema, { requestId, allow: true }));
+    await waitFor(() => agent.received.length === 2);
+
+    session.send(create(SendSchema, { id: 'm3', text: 'now', now: true }));
+    await waitFor(() => answers(events).includes('echo now'));
+    session.stop();
+    await running;
+
+    expect(agent.interrupts).toBe(1);
+    expect(agent.permissions).toEqual([
+      { behavior: 'allow' },
+      { behavior: 'deny', message: 'cancelled by the agent' },
+    ]);
+    expect(agent.received.map((message) => message.uuid)).toEqual(['m1', 'm2', 'm3']);
+  });
+
+  it('gives a message sent now at once to an agent without a turn', async ({ expect }) => {
+    const { session, agent, events, running } = await conversation(['one']);
+
+    session.send(create(SendSchema, { id: 'm2', text: 'now', now: true }));
+    await waitFor(() => answers(events).includes('echo now'));
+    session.stop();
+    await running;
+
+    expect(agent.interrupts).toBe(0);
+  });
+
+  it('gives a message sent now after the turn of an agent that cannot be interrupted', async ({
+    expect,
+  }) => {
+    const { session, agent, events, running } = await conversation([], { failControls: true });
+    session.send(send('m1', 'tool:Bash'));
+    await waitFor(() => events.some((event) => event.event.case === 'permissionRequest'));
+    session.send(send('m2', 'waiting'));
+
+    session.send(create(SendSchema, { id: 'm3', text: 'now', now: true }));
+    await waitFor(() => agent.interrupts === 1);
+    const request = events.find((event) => event.event.case === 'permissionRequest')?.event;
+    const requestId = request?.case === 'permissionRequest' ? request.value.requestId : '';
+    session.decide(create(PermissionDecisionSchema, { requestId, allow: false }));
+    await waitFor(() => answers(events).includes('echo waiting'));
+    session.stop();
+    await running;
+
+    expect(agent.received.map((message) => message.uuid)).toEqual(['m1', 'm3', 'm2']);
+  });
+
+  it('says which files it rewound when the conversation cannot be', async ({ expect }) => {
+    const { session, events, running } = await conversation(['one', 'two'], {
+      refuseResumeAt: true,
+    });
+
+    await session.rewind(rewind('req-1', 'm2', RewindMode.CONVERSATION_AND_CODE));
+    session.stop();
+    await running;
+
+    expect(reply(events, 'req-1')).toMatchObject({
+      error: 'the conversation goes on as it was: resume refused',
+      result: { case: 'rewound', value: { filesChanged: ['src/a.ts'], insertions: 3 } },
+    });
+  });
+
   it('gives a message sent right after a rewind to the agent that takes over', async ({
     expect,
   }) => {
