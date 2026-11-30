@@ -65,6 +65,8 @@ public final class ChatModel {
     @ObservationIgnored let history: any HistoryCommands
     @ObservationIgnored let copy: @MainActor (String) -> Void
     @ObservationIgnored private var rowsCache: RowsCache?
+    /// The presses of Escape in the conversation, out of the composer, which keeps its own.
+    @ObservationIgnored private var escapes = EscapeTracker()
     /// Whether the detail of each tool row is open, one slot a row, which only that row observes.
     @ObservationIgnored private var details: [String: DetailSlot] = [:]
     @ObservationIgnored private let logger = Logger(subsystem: "com.hubloo.app", category: "chat")
@@ -124,14 +126,19 @@ public final class ChatModel {
         openedAgent == nil && rewind == nil && !isReadOnly && composer.stopsOnEscape
     }
 
-    /// Takes an Escape pressed in the conversation, out of the composer: it stops the agent as the
-    /// composer would, a second press starting the rewind. It returns whether it took the key, which
-    /// is left to the views above otherwise.
+    /// Takes an Escape pressed in the conversation, out of the composer: a single press stops the
+    /// agent as the composer would, a double press starts the rewind, even once the stop has landed.
+    /// It returns whether it took the key, which is left to the views above otherwise.
     @discardableResult
     public func escapeInConversation(at instant: ContinuousClock.Instant = .now) -> Bool {
-        guard stopsOnEscape else { return false }
+        guard openedAgent == nil, rewind == nil, !isReadOnly else { return false }
+        if escapes.press(at: instant) == .double {
+            startRewind()
+            return rewind != nil
+        }
+        guard composer.stopsOnEscape else { return false }
         let composer = composer
-        Task { await composer.escape(at: instant) }
+        Task { await composer.stop() }
         return true
     }
 
