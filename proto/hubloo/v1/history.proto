@@ -43,7 +43,7 @@ message ImportProgress {
   bool running = 1;
   // The conversations the import goes through; 0 until they are listed.
   int32 total = 2;
-  // The conversations gone through: imported, already up to date or failed.
+  // The conversations gone through: imported, already up to date, skipped or failed.
   int32 done = 3;
   // The conversations imported.
   int32 imported = 4;
@@ -51,6 +51,8 @@ message ImportProgress {
   int32 failed = 5;
   // Why the last import stopped early, as a stable code such as CANCELLED; empty when it did not.
   string error = 6;
+  // The conversations a session of the service holds, left alone: the service runs them.
+  int32 skipped = 7;
 }
 
 message GetImportSettingsRequest {}
