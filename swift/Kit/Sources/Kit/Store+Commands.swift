@@ -144,13 +144,16 @@ extension Store {
     }
 
     /// Takes a session back to just before the message of the user clientMessageID, restoring what
-    /// mode says; the items it drops are withdrawn by their events.
+    /// mode says; the items it drops are withdrawn by their events. It returns the messages of the
+    /// user that waited in the queue of the agent and left with the conversation, which the agent
+    /// never gets.
+    @discardableResult
     public func rewind(_ sessionID: String, toMessage clientMessageID: String, mode: Hubloo_V1_RewindMode)
-        async throws
+        async throws -> [Hubloo_V1_UserMessage]
     {
-        _ = try await command(sessionID) { client, id in
+        try await command(sessionID) { client, id in
             try await client.rewind(sessionID, toMessage: clientMessageID, mode: mode, commandID: id)
-        }
+        }.dropped
     }
 
     /// Starts a new session with the conversation of a session before the message of the user

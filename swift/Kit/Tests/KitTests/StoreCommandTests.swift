@@ -41,16 +41,19 @@ extension StoreTests {
         http.on(
             "POST", "/v1/sessions/ses_1/fork",
             answer: Hubloo_V1_ForkSessionResponse.with { $0.session = session("ses_fork") })
-        http.on("POST", "/v1/sessions/ses_1/rewind", answer: Hubloo_V1_RewindSessionResponse())
+        http.on(
+            "POST", "/v1/sessions/ses_1/rewind",
+            answer: Hubloo_V1_RewindSessionResponse.with { $0.dropped = [.with { $0.text = "plus tard" }] })
         http.on("POST", "/v1/sessions/ses_1/delete", answer: Hubloo_V1_DeleteSessionResponse())
 
         let duplicated = try await store.duplicate("ses_1")
         let forked = try await store.fork("ses_1", fromMessage: "msg_a")
-        try await store.rewind("ses_1", toMessage: "msg_b", mode: .conversation)
+        let dropped = try await store.rewind("ses_1", toMessage: "msg_b", mode: .conversation)
         try await store.delete("ses_1")
 
         #expect(duplicated == "ses_dup")
         #expect(forked == "ses_fork")
+        #expect(dropped.map(\.text) == ["plus tard"], "the rewind gives back the queued messages it dropped")
         #expect(
             http.requests.map(\.path) == [
                 "/v1/sessions/ses_1/duplicate", "/v1/sessions/ses_1/fork", "/v1/sessions/ses_1/rewind",
