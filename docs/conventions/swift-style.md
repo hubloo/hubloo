@@ -36,6 +36,9 @@ view writes no number of its own:
 - five text styles only, in whole points: title 22, heading 12, text 13, subtitle 11, mono 11
   (`.textStyle(_:)`), with a tone of the theme and a weight when a text needs one
   (`.textStyle(_:tone:weight:)`);
+- the messages of the conversation alone are read at the size the reader chose in the settings
+  (S, M, L): their text, code and Markdown headings take `.readingStyle(_:)`, which scales the
+  text and mono styles by the `readingSize` of the environment;
 - colors named by role, read from the theme of the environment (`@Environment(\.theme)`); every
   text reaches a contrast of 4.5 on the surfaces it is laid on, which a test checks, but for the
   phase of the activity line, which takes the very color of the spinner beside it;
@@ -51,8 +54,15 @@ view writes no number of its own:
 - numbers, durations and ages written by `Format`.
 
 The design system defines no type of the domain: a component takes plain values, or options it
-draws without knowing what they mean. Parsing is pure and kept out of the views (`InlineMarkdown`,
-`FileDiff`, `CodeSnippet`), so the app runs it off the main thread and caches the result.
+draws without knowing what they mean. Parsing is pure and kept out of the views (`RenderedMarkdown`,
+`InlineMarkdown`, `FileDiff`, `CodeSnippet`), so the app runs it off the main thread and caches the
+result.
+
+The Markdown of the agent is read as GitHub reads it, by the parser of the design system rather
+than a package, so a text still being written renders as it will most likely end: a block keeps
+its kind and its place while it grows (an open fence is code, a first row of cells a table, an open
+emphasis is closed), and a view is updated rather than drawn again. Its tests feed it a document
+token by token.
 
 SwiftLint refuses a color, a font or a spacing written outside the design system. When a screen
 needs something new, it is added to the design system first. `DesignSystemGallery` shows every
