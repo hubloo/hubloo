@@ -18,6 +18,7 @@ import (
 	"github.com/hubloo/hubloo/internal/config"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/pkg/kit/id"
+	"github.com/hubloo/hubloo/pkg/kit/system"
 	"github.com/hubloo/hubloo/pkg/version"
 )
 
@@ -33,7 +34,7 @@ type MachineService interface {
 	Get(ctx context.Context) (*hubloov1.Machine, error)
 }
 
-// Hostname returns the name of the machine; os.Hostname outside the tests.
+// Hostname returns the name of the machine; SystemName outside the tests.
 type Hostname func() (string, error)
 
 type machineService struct {
@@ -46,9 +47,10 @@ type machineService struct {
 	machineID string
 }
 
-// NewMachineService returns the service of the machine whose identity lives in the data directory.
-func NewMachineService(cfg config.Config) MachineService {
-	return &machineService{idPath: filepath.Join(cfg.DataDir, "machine-id"), hostname: os.Hostname}
+// NewMachineService returns the service of the machine whose identity lives in the data directory
+// and whose name sys reads.
+func NewMachineService(cfg config.Config, sys system.System) MachineService {
+	return &machineService{idPath: filepath.Join(cfg.DataDir, "machine-id"), hostname: SystemName(sys)}
 }
 
 // NewMachineServiceWithHostname is NewMachineService with the name of the machine read from
