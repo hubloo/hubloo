@@ -95,14 +95,16 @@ type ImportProgress struct {
 	Running bool `protobuf:"varint,1,opt,name=running,proto3" json:"running,omitempty"`
 	// The conversations the import goes through; 0 until they are listed.
 	Total int32 `protobuf:"varint,2,opt,name=total,proto3" json:"total,omitempty"`
-	// The conversations gone through: imported, already up to date or failed.
+	// The conversations gone through: imported, already up to date, skipped or failed.
 	Done int32 `protobuf:"varint,3,opt,name=done,proto3" json:"done,omitempty"`
 	// The conversations imported.
 	Imported int32 `protobuf:"varint,4,opt,name=imported,proto3" json:"imported,omitempty"`
 	// The conversations that could not be read or stored.
 	Failed int32 `protobuf:"varint,5,opt,name=failed,proto3" json:"failed,omitempty"`
 	// Why the last import stopped early, as a stable code such as CANCELLED; empty when it did not.
-	Error         string `protobuf:"bytes,6,opt,name=error,proto3" json:"error,omitempty"`
+	Error string `protobuf:"bytes,6,opt,name=error,proto3" json:"error,omitempty"`
+	// The conversations a session of the service holds, left alone: the service runs them.
+	Skipped       int32 `protobuf:"varint,7,opt,name=skipped,proto3" json:"skipped,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -177,6 +179,13 @@ func (x *ImportProgress) GetError() string {
 		return x.Error
 	}
 	return ""
+}
+
+func (x *ImportProgress) GetSkipped() int32 {
+	if x != nil {
+		return x.Skipped
+	}
+	return 0
 }
 
 type GetImportSettingsRequest struct {
@@ -447,14 +456,15 @@ const file_hubloo_v1_history_proto_rawDesc = "" +
 	"\x0fimport_existing\x18\x01 \x01(\bR\x0eimportExisting\x12\x1f\n" +
 	"\vauto_import\x18\x02 \x01(\bR\n" +
 	"autoImport\x12L\n" +
-	"\x14existing_import_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x12existingImportTime\"\x9e\x01\n" +
+	"\x14existing_import_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x12existingImportTime\"\xb8\x01\n" +
 	"\x0eImportProgress\x12\x18\n" +
 	"\arunning\x18\x01 \x01(\bR\arunning\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\x05R\x05total\x12\x12\n" +
 	"\x04done\x18\x03 \x01(\x05R\x04done\x12\x1a\n" +
 	"\bimported\x18\x04 \x01(\x05R\bimported\x12\x16\n" +
 	"\x06failed\x18\x05 \x01(\x05R\x06failed\x12\x14\n" +
-	"\x05error\x18\x06 \x01(\tR\x05error\"\x1a\n" +
+	"\x05error\x18\x06 \x01(\tR\x05error\x12\x18\n" +
+	"\askipped\x18\a \x01(\x05R\askipped\"\x1a\n" +
 	"\x18GetImportSettingsRequest\"R\n" +
 	"\x19GetImportSettingsResponse\x125\n" +
 	"\bsettings\x18\x01 \x01(\v2\x19.hubloo.v1.ImportSettingsR\bsettings\"\x95\x01\n" +

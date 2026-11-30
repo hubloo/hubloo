@@ -726,7 +726,7 @@ components:
           format: int32
         done:
           type: integer
-          description: 'The conversations gone through: imported, already up to date or failed.'
+          description: 'The conversations gone through: imported, already up to date, skipped or failed.'
           format: int32
         imported:
           type: integer
@@ -739,6 +739,10 @@ components:
         error:
           type: string
           description: Why the last import stopped early, as a stable code such as CANCELLED; empty when it did not.
+        skipped:
+          type: integer
+          description: 'The conversations a session of the service holds, left alone: the service runs them.'
+          format: int32
       description: ImportProgress is how far the import of the existing conversations went.
     hubloo.v1.ImportSettings:
       type: object
