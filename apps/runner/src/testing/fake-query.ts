@@ -22,13 +22,22 @@ export interface FakeAgent {
   toolResults: unknown[];
 }
 
+/** How a fake agent behaves. */
+export interface FakeBehaviour {
+  /** Rejects every control: interrupt, setPermissionMode and setModel. */
+  failControls?: boolean;
+}
+
 /**
  * A fake of the SDK's query: for each message of the user it reads, it asks to run the tool named
  * by the message when it starts with "tool:", or calls the tool of the hubloo server named by the
  * message when it reads "call:<name> <json input>", then answers with an assistant message. It
  * fails when told "fail".
  */
-export function fakeQuery(): { start: QueryFunction; agent: FakeAgent } {
+export function fakeQuery(behaviour: FakeBehaviour = {}): {
+  start: QueryFunction;
+  agent: FakeAgent;
+} {
   const agent: FakeAgent = {
     options: undefined,
     received: [],
@@ -77,19 +86,27 @@ export function fakeQuery(): { start: QueryFunction; agent: FakeAgent } {
     return Object.assign(generator, {
       interrupt: async () => {
         agent.interrupts += 1;
-        await Promise.resolve();
+        await control(behaviour);
       },
       setPermissionMode: async (mode: string) => {
         agent.modes.push(mode);
-        await Promise.resolve();
+        await control(behaviour);
       },
       setModel: async (model?: string) => {
         agent.models.push(model);
-        await Promise.resolve();
+        await control(behaviour);
       },
     }) as unknown as Query;
   };
   return { start, agent };
+}
+
+/** Answers a control of the agent, or rejects it as an agent that has exited would. */
+async function control(behaviour: FakeBehaviour): Promise<void> {
+  await Promise.resolve();
+  if (behaviour.failControls === true) {
+    throw new Error('the agent has exited');
+  }
 }
 
 /** The clients connected to the servers of the tests: a server connects only once. */
