@@ -38,6 +38,11 @@ const invocations = (events: Event[]) =>
 
 const send = (id: string, text: string) => create(SendSchema, { id, text });
 
+const requestIds = (events: Event[]) =>
+  events.flatMap((event) =>
+    event.event.case === 'permissionRequest' ? [event.event.value.requestId] : [],
+  );
+
 function waitFor(predicate: () => boolean): Promise<void> {
   return new Promise((resolve) => {
     const check = (): void => {
@@ -271,6 +276,9 @@ describe.concurrent('AgentSession', () => {
       toolName: 'Bash',
       inputJson: '{"command":"ls"}',
       toolUseId: 'toolu_1',
+      suggestionsJson: JSON.stringify([
+        { type: 'addRules', rules: [], behavior: 'allow', destination: 'localSettings' },
+      ]),
     });
     const requestId = request?.case === 'permissionRequest' ? request.value.requestId : '';
     session.decide(create(PermissionDecisionSchema, { requestId, allow: true, always: true }));
@@ -313,6 +321,132 @@ describe.concurrent('AgentSession', () => {
       { behavior: 'allow' },
       { behavior: 'deny', message: 'refused by the user' },
     ]);
+  });
+
+  it('gives no suggestions when the agent suggests none', async ({ expect }) => {
+    const { session, agent, events } = setup({}, { suggestions: [] });
+    session.send(send('msg-1', 'tool:Bash'));
+    const running = session.run(create(StartSchema));
+
+    await waitFor(() => requestIds(events).length === 1);
+    const request = events.find((event) => event.event.case === 'permissionRequest')?.event;
+    expect(request?.case === 'permissionRequest' && request.value.suggestionsJson).toBe('');
+    session.decide(
+      create(PermissionDecisionSchema, {
+        requestId: requestIds(events)[0] ?? '',
+        allow: true,
+        always: true,
+      }),
+    );
+    session.stop();
+    await running;
+
+    expect(agent.permissions).toEqual([{ behavior: 'allow', updatedPermissions: [] }]);
+  });
+
+  it('runs the tool with the input and the permission updates of the decision', async ({
+    expect,
+  }) => {
+    const { session, agent, events } = setup();
+    session.send(send('msg-1', 'tool:AskUserQuestion'));
+    session.send(send('msg-2', 'tool:Bash'));
+    const running = session.run(create(StartSchema));
+
+    const answered = { questions: [], answers: { 'Which library?': 'date-fns' } };
+    const updates = [
+      {
+        type: 'addRules',
+        rules: [{ toolName: 'Bash', ruleContent: 'npm test' }, { toolName: 'Read' }],
+        behavior: 'allow',
+        destination: 'localSettings',
+      },
+      { type: 'setMode', mode: 'acceptEdits', destination: 'session' },
+      { type: 'addDirectories', directories: ['/tmp/build'], destination: 'session' },
+    ];
+    await waitFor(() => requestIds(events).length === 1);
+    session.decide(
+      create(PermissionDecisionSchema, {
+        requestId: requestIds(events)[0] ?? '',
+        allow: true,
+        updatedInputJson: JSON.stringify(answered),
+      }),
+    );
+    await waitFor(() => requestIds(events).length === 2);
+    session.decide(
+      create(PermissionDecisionSchema, {
+        requestId: requestIds(events)[1] ?? '',
+        allow: true,
+        always: true,
+        updatedPermissionsJson: JSON.stringify(updates),
+      }),
+    );
+    session.stop();
+    await running;
+
+    expect(agent.permissions).toEqual([
+      { behavior: 'allow', updatedInput: answered },
+      { behavior: 'allow', updatedPermissions: updates },
+    ]);
+  });
+
+  it('refuses the tool when the decision cannot be read', async ({ expect }) => {
+    const unreadable = [
+      { updatedInputJson: '{"answers":' },
+      { updatedInputJson: '["date-fns"]' },
+      { updatedInputJson: 'null' },
+      { updatedPermissionsJson: '{"type":"addRules"}' },
+      { updatedPermissionsJson: '[null]' },
+      { updatedPermissionsJson: '[{"type":"addRules"}]' },
+      { updatedPermissionsJson: '[{"type":1,"destination":"localSettings"}]' },
+      { updatedPermissionsJson: '[{"type":"setMode","mode":"plan","destination":"elsewhere"}]' },
+      { updatedPermissionsJson: '[{"type":"forget","destination":"session"}]' },
+      {
+        updatedPermissionsJson: '[{"type":"addRules","behavior":"allow","destination":"session"}]',
+      },
+      {
+        updatedPermissionsJson:
+          '[{"type":"addRules","rules":[{}],"behavior":"allow","destination":"session"}]',
+      },
+      {
+        updatedPermissionsJson:
+          '[{"type":"addRules","rules":[{"toolName":"Bash","ruleContent":1}],"behavior":"allow","destination":"session"}]',
+      },
+      {
+        updatedPermissionsJson:
+          '[{"type":"removeRules","rules":[],"behavior":"always","destination":"session"}]',
+      },
+      { updatedPermissionsJson: '[{"type":"setMode","mode":"reckless","destination":"session"}]' },
+      {
+        updatedPermissionsJson:
+          '[{"type":"addDirectories","directories":[1],"destination":"session"}]',
+      },
+      { updatedPermissionsJson: '[{"type":"removeDirectories","destination":"session"}]' },
+    ];
+    const { session, agent, events } = setup();
+    for (const [index] of unreadable.entries()) {
+      session.send(send(`msg-${String(index)}`, 'tool:Bash'));
+    }
+    const running = session.run(create(StartSchema));
+
+    for (const [index, decision] of unreadable.entries()) {
+      await waitFor(() => requestIds(events).length === index + 1);
+      session.decide(
+        create(PermissionDecisionSchema, {
+          requestId: requestIds(events)[index] ?? '',
+          allow: true,
+          ...decision,
+        }),
+      );
+    }
+    session.stop();
+    await running;
+
+    expect(agent.permissions).toEqual(
+      unreadable.map(() => ({
+        behavior: 'deny',
+        message: 'the answer of the user could not be read',
+      })),
+    );
   });
 
   it('interrupts, changes the mode and the model of the running agent', async ({ expect }) => {
