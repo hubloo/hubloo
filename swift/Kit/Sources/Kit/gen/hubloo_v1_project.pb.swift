@@ -178,6 +178,13 @@ public nonisolated struct Hubloo_V1_GitState: @unchecked Sendable {
     set {_uniqueStorage()._commitCount = newValue}
   }
 
+  /// Whether the branch has more commits than the service counts: commit_count is then a lower
+  /// bound.
+  public var commitCountTruncated: Bool {
+    get {_storage._commitCountTruncated}
+    set {_uniqueStorage()._commitCountTruncated = newValue}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -335,7 +342,7 @@ nonisolated extension Hubloo_V1_Project: SwiftProtobuf.Message, SwiftProtobuf._M
 
 nonisolated extension Hubloo_V1_GitState: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".GitState"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{1}cwd\0\u{3}project_id\0\u{3}is_repo\0\u{1}root\0\u{1}branch\0\u{1}detached\0\u{1}head\0\u{1}worktree\0\u{1}upstream\0\u{1}ahead\0\u{1}behind\0\u{1}added\0\u{1}removed\0\u{3}default_branch\0\u{1}commits\0\u{3}commit_count\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{1}cwd\0\u{3}project_id\0\u{3}is_repo\0\u{1}root\0\u{1}branch\0\u{1}detached\0\u{1}head\0\u{1}worktree\0\u{1}upstream\0\u{1}ahead\0\u{1}behind\0\u{1}added\0\u{1}removed\0\u{3}default_branch\0\u{1}commits\0\u{3}commit_count\0\u{3}commit_count_truncated\0")
 
   fileprivate class _StorageClass {
     var _sessionID: String = String()
@@ -355,6 +362,7 @@ nonisolated extension Hubloo_V1_GitState: SwiftProtobuf.Message, SwiftProtobuf._
     var _defaultBranch: String = String()
     var _commits: [Hubloo_V1_GitCommit] = []
     var _commitCount: Int32 = 0
+    var _commitCountTruncated: Bool = false
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -382,6 +390,7 @@ nonisolated extension Hubloo_V1_GitState: SwiftProtobuf.Message, SwiftProtobuf._
       _defaultBranch = source._defaultBranch
       _commits = source._commits
       _commitCount = source._commitCount
+      _commitCountTruncated = source._commitCountTruncated
     }
   }
 
@@ -417,6 +426,7 @@ nonisolated extension Hubloo_V1_GitState: SwiftProtobuf.Message, SwiftProtobuf._
         case 15: try { try decoder.decodeSingularStringField(value: &_storage._defaultBranch) }()
         case 16: try { try decoder.decodeRepeatedMessageField(value: &_storage._commits) }()
         case 17: try { try decoder.decodeSingularInt32Field(value: &_storage._commitCount) }()
+        case 18: try { try decoder.decodeSingularBoolField(value: &_storage._commitCountTruncated) }()
         default: break
         }
       }
@@ -476,6 +486,9 @@ nonisolated extension Hubloo_V1_GitState: SwiftProtobuf.Message, SwiftProtobuf._
       if _storage._commitCount != 0 {
         try visitor.visitSingularInt32Field(value: _storage._commitCount, fieldNumber: 17)
       }
+      if _storage._commitCountTruncated != false {
+        try visitor.visitSingularBoolField(value: _storage._commitCountTruncated, fieldNumber: 18)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -502,6 +515,7 @@ nonisolated extension Hubloo_V1_GitState: SwiftProtobuf.Message, SwiftProtobuf._
         if _storage._defaultBranch != rhs_storage._defaultBranch {return false}
         if _storage._commits != rhs_storage._commits {return false}
         if _storage._commitCount != rhs_storage._commitCount {return false}
+        if _storage._commitCountTruncated != rhs_storage._commitCountTruncated {return false}
         return true
       }
       if !storagesAreEqual {return false}

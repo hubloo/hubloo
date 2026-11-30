@@ -1082,6 +1082,11 @@ components:
           type: integer
           description: How many commits the branch has beyond its default branch; commits holds only the newest.
           format: int32
+        commit_count_truncated:
+          type: boolean
+          description: |-
+            Whether the branch has more commits than the service counts: commit_count is then a lower
+             bound.
       description: |-
         GitState is the git state of the folder a session works in, as the inspector and the sidebar
          show it. Outside a git repository only the session and its folder are set.
