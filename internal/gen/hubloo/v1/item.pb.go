@@ -627,7 +627,13 @@ type TurnEnded struct {
 	// The duration of the turn.
 	DurationMs int64 `protobuf:"varint,5,opt,name=duration_ms,json=durationMs,proto3" json:"duration_ms,omitempty"`
 	// Whether the turn ended on an error.
-	Error         bool `protobuf:"varint,6,opt,name=error,proto3" json:"error,omitempty"`
+	Error bool `protobuf:"varint,6,opt,name=error,proto3" json:"error,omitempty"`
+	// The context the turn left filled: what the last call of the agent read, from the cache or not,
+	// and wrote. The tokens above sum every call of the turn, which reads the context again each
+	// time. Zero when unknown.
+	ContextTokens int64 `protobuf:"varint,7,opt,name=context_tokens,json=contextTokens,proto3" json:"context_tokens,omitempty"`
+	// The context window of the model of the agent, in tokens. Zero when unknown.
+	ContextWindow int64 `protobuf:"varint,8,opt,name=context_window,json=contextWindow,proto3" json:"context_window,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -702,6 +708,20 @@ func (x *TurnEnded) GetError() bool {
 		return x.Error
 	}
 	return false
+}
+
+func (x *TurnEnded) GetContextTokens() int64 {
+	if x != nil {
+		return x.ContextTokens
+	}
+	return 0
+}
+
+func (x *TurnEnded) GetContextWindow() int64 {
+	if x != nil {
+		return x.ContextWindow
+	}
+	return 0
 }
 
 // Notice is a line of the service in the conversation: the session resumed, the agent restarted.
@@ -810,7 +830,7 @@ const file_hubloo_v1_item_proto_rawDesc = "" +
 	"\rlines_removed\x18\b \x01(\x05R\flinesRemoved\x12\x12\n" +
 	"\x04diff\x18\t \x01(\tR\x04diff\"\x1a\n" +
 	"\x04Plan\x12\x12\n" +
-	"\x04text\x18\x01 \x01(\tR\x04text\"\xe4\x01\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\"\xb2\x02\n" +
 	"\tTurnEnded\x12!\n" +
 	"\finput_tokens\x18\x01 \x01(\x03R\vinputTokens\x12#\n" +
 	"\routput_tokens\x18\x02 \x01(\x03R\foutputTokens\x12*\n" +
@@ -818,7 +838,9 @@ const file_hubloo_v1_item_proto_rawDesc = "" +
 	"\x12cache_write_tokens\x18\x04 \x01(\x03R\x10cacheWriteTokens\x12\x1f\n" +
 	"\vduration_ms\x18\x05 \x01(\x03R\n" +
 	"durationMs\x12\x14\n" +
-	"\x05error\x18\x06 \x01(\bR\x05error\"[\n" +
+	"\x05error\x18\x06 \x01(\bR\x05error\x12%\n" +
+	"\x0econtext_tokens\x18\a \x01(\x03R\rcontextTokens\x12%\n" +
+	"\x0econtext_window\x18\b \x01(\x03R\rcontextWindow\"[\n" +
 	"\x06Notice\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12)\n" +
 	"\x04kind\x18\x02 \x01(\x0e2\x15.hubloo.v1.NoticeKindR\x04kind\x12\x12\n" +
