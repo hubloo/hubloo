@@ -321,7 +321,7 @@ func (s *service) Fork(ctx context.Context, userID string, req *hubloov1.ForkSes
 	fork := &hubloov1.Session{
 		MachineId: source.GetMachineId(), Kind: source.GetKind(), Cwd: source.GetCwd(), Title: source.GetTitle(),
 		State: hubloov1.SessionState_SESSION_STATE_WAITING, Settings: proto.CloneOf(source.GetSettings()),
-		ParentSessionId: source.GetId(),
+		ForkedFromSessionId: source.GetId(),
 	}
 	err = s.journal.run(ctx, userID, func(w *work) error {
 		adopted, err := w.imported(agentSessionID, started)
@@ -424,6 +424,7 @@ func (w *work) adopt(req *hubloov1.ForkSessionRequest, source, fork *hubloov1.Se
 		return err
 	}
 	fork.Archived = false
+	fork.ForkedFromSessionId = source.GetId()
 	fork.State = hubloov1.SessionState_SESSION_STATE_WAITING
 	fork.Title = source.GetTitle()
 	fork.Settings = proto.CloneOf(source.GetSettings())
