@@ -17,6 +17,7 @@ import (
 	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/history"
+	"github.com/hubloo/hubloo/internal/inspector"
 	"github.com/hubloo/hubloo/internal/item"
 	"github.com/hubloo/hubloo/internal/machine"
 	"github.com/hubloo/hubloo/internal/session"
@@ -40,8 +41,9 @@ type service struct {
 	executors executor.Registry
 	machines  machine.MachineService
 	// watcher tells whether another process still writes the conversation of an imported session.
-	watcher history.Watcher
-	log     zerolog.Logger
+	watcher   history.Watcher
+	inspector inspector.Inspector
+	log       zerolog.Logger
 
 	// mu guards runs, resumes and closing; a run is added and removed under it.
 	mu      sync.Mutex
@@ -68,17 +70,37 @@ type service struct {
 }
 
 // NewSessionService returns the SessionService that keeps the sessions in s, publishes their events
-// on b and runs their agents on the executors. watcher tells whether another process still writes
-// the conversation of an imported session.
+// on b, runs their agents on the executors and has insp follow their inspector. watcher tells
+// whether another process still writes the conversation of an imported session. A session whose
+// settings ask for it is archived when insp sees its pull request merge.
 func NewSessionService(
 	s store.Store, b bus.Bus, sessions session.SessionRepository, items item.ItemRepository,
 	users user.UserRepository, executors executor.Registry, machines machine.MachineService,
-	watcher history.Watcher, log zerolog.Logger,
+	watcher history.Watcher, insp inspector.Inspector, log zerolog.Logger,
 ) SessionService {
-	return &service{
+	svc := &service{
 		journal: journal{store: s, bus: b}, sessions: sessions, items: items, users: users,
-		executors: executors, machines: machines, watcher: watcher, log: log,
+		executors: executors, machines: machines, watcher: watcher, inspector: insp, log: log,
 		runs: map[string]*liveRun{}, resumes: map[string]int{}, stopped: map[string]bool{}, exiting: map[string]bool{}, now: time.Now, every: every,
+	}
+	insp.OnMerged(svc.archiveMerged)
+	return svc
+}
+
+// archiveMerged archives a session whose pull request merged.
+func (s *service) archiveMerged(userID, sessionID string) {
+	err := s.Archive(context.Background(), userID, &hubloov1.ArchiveSessionRequest{SessionId: sessionID})
+	if err != nil {
+		s.log.Error().Err(err).Str("session_id", sessionID).Msg("archive a session whose pull request merged")
+		return
+	}
+	s.log.Info().Str("session_id", sessionID).Msg("archived a session whose pull request merged")
+}
+
+// follow has the inspector follow a session, as kept in the repository with its credentials.
+func (s *service) follow(ctx context.Context, userID string, sess *hubloov1.Session) {
+	if err := s.inspector.Follow(ctx, userID, sess); err != nil {
+		s.log.Warn().Err(err).Str("session_id", sess.GetId()).Msg("follow the inspector of a session")
 	}
 }
 
@@ -673,7 +695,11 @@ func (s *service) Archive(ctx context.Context, userID string, req *hubloov1.Arch
 			}
 			return changed
 		})
-		return err
+		if err != nil {
+			return err
+		}
+		s.inspector.Unfollow(req.GetSessionId())
+		return nil
 	})
 }
 
@@ -685,7 +711,15 @@ func (s *service) Unarchive(ctx context.Context, userID string, req *hubloov1.Un
 		sess.Archived = false
 		return true
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	sess, err := s.sessions.Get(ctx, userID, req.GetSessionId())
+	if err != nil {
+		return err //nolint:wrapcheck // the error of the repository
+	}
+	s.follow(ctx, userID, sess)
+	return nil
 }
 
 func (s *service) ListItems(ctx context.Context, userID string, req *hubloov1.ListItemsRequest) (*hubloov1.ListItemsResponse, error) {

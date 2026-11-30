@@ -24,6 +24,7 @@ import (
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/history"
 	historysqlite "github.com/hubloo/hubloo/internal/history/sqlite"
+	"github.com/hubloo/hubloo/internal/inspector"
 	itemsqlite "github.com/hubloo/hubloo/internal/item/sqlite"
 	"github.com/hubloo/hubloo/internal/machine"
 	"github.com/hubloo/hubloo/internal/session"
@@ -882,6 +883,8 @@ func TestResumeStartsAgainTheSessionsThatWereWorking(t *testing.T) {
 	settled, err := after.service.Get(t.Context(), after.owner, archived.GetId())
 	require.NoError(t, err)
 	assert.Equal(t, waiting, settled.GetState())
+	assert.NotNil(t, after.inspector.session(idle.GetId()), "the inspector follows the sessions not archived")
+	assert.Nil(t, after.inspector.session(archived.GetId()))
 	dropped, err := after.service.Get(t.Context(), after.owner, asking.GetId())
 	require.NoError(t, err)
 	assert.Empty(t, dropped.GetPendingPermissions())
@@ -929,6 +932,7 @@ func TestModuleProvidesTheServiceAndTheUpdater(t *testing.T) {
 			func() executor.Registry { return executor.NewRegistry(nil) },
 			func() machine.MachineService { return fakeMachine{} },
 			func() history.Watcher { return &fakeWatcher{live: map[string]bool{}} },
+			func() inspector.Inspector { return newFakeInspector() },
 		),
 		memory.Module,
 		sessionservice.Module,
