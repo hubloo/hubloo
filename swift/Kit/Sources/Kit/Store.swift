@@ -35,37 +35,36 @@ public final class Store {
     @ObservationIgnored var loadingLatest: [String: Set<String>] = [:]
     @ObservationIgnored var loadingOlder: Set<String> = []
     @ObservationIgnored private let flushInterval: Duration
-    @ObservationIgnored private let sleep: MachineConnection.Sleep
+    @ObservationIgnored let sleep: MachineConnection.Sleep
     @ObservationIgnored let makeID: @Sendable () -> String
+    @ObservationIgnored let cache: (any Cache)?
+    @ObservationIgnored let cacheInterval: Duration
+    @ObservationIgnored var identities: [String: String] = [:]
+    @ObservationIgnored var cacheDirt = CacheDirt()
+    @ObservationIgnored var cacheTask: Task<Void, Never>?
+    @ObservationIgnored var lastCacheWrite: Task<Void, Never>?
+    @ObservationIgnored var openedAt: [String: Date] = [:]
 
-    /// Creates a store holding snapshot. The live text is shown at most every flushInterval, a frame
-    /// of the display; sleep and makeID are replaced by the tests.
+    /// Creates a store holding snapshot, writing what changes to cache at most every
+    /// cacheInterval. The live text is shown at most every flushInterval, a frame of the display;
+    /// sleep and makeID are replaced by the tests.
     public init(
-        snapshot: StoreSnapshot = StoreSnapshot(), flushInterval: Duration = .milliseconds(16),
+        snapshot: StoreSnapshot = StoreSnapshot(), cache: (any Cache)? = nil, cacheInterval: Duration = .seconds(1),
+        flushInterval: Duration = .milliseconds(16),
         sleep: @escaping MachineConnection.Sleep = { try await Task.sleep(for: $0) },
         makeID: @escaping @Sendable () -> String = { UUID().uuidString.lowercased() }
     ) {
+        self.cache = cache
+        self.cacheInterval = cacheInterval
         self.flushInterval = flushInterval
         self.sleep = sleep
         self.makeID = makeID
-        for (machineID, machine) in snapshot.machines {
-            cursors[machineID] = machine.cursor
-            for session in machine.sessions {
-                sessionsByID[session.id] = session
-                machineOfSession[session.id] = machineID
-            }
-            for (sessionID, items) in machine.items where sessionsByID[sessionID] != nil {
-                itemsBySession[sessionID] = items.sorted { $0.position < $1.position }
-            }
-            sessionsWithOlderItems.formUnion(machine.sessionsWithOlderItems)
-            for (sessionID, modules) in machine.modules where sessionsByID[sessionID] != nil {
-                for module in modules { apply(module) }
-            }
-        }
+        hold(snapshot)
     }
 
     /// Keeps the store in sync with the machine machineID, reached through client and transport,
-    /// from the cursor of the snapshot.
+    /// from the cursor of the snapshot, or from a reload when the service is not the one of the
+    /// snapshot.
     public func connect(
         machine machineID: String, client: ServiceClient, transport: any StreamTransport,
         policy: SyncPolicy = SyncPolicy()
@@ -74,7 +73,8 @@ public final class Store {
         lastToken += 1
         let token = lastToken
         let connection = MachineConnection(
-            client: client, transport: transport, lastSeq: cursors[machineID] ?? 0, policy: policy, sleep: sleep
+            client: client, transport: transport, lastSeq: cursors[machineID] ?? 0,
+            identity: identities[machineID] ?? "", policy: policy, sleep: sleep
         ) { [weak self] update in
             await self?.apply(update, from: machineID, token: token)
         }
@@ -82,7 +82,7 @@ public final class Store {
         await connection.start()
     }
 
-    /// Stops following the machine machineID and forgets what it showed.
+    /// Stops following the machine machineID and forgets what it showed, in the cache too.
     public func disconnect(machine machineID: String) async {
         await disconnect(machine: machineID, keepingState: false)
     }
@@ -111,9 +111,11 @@ public final class Store {
         connectionStates[machineID] = nil
         machineInfo[machineID] = nil
         cursors[machineID] = nil
+        identities[machineID] = nil
         for (sessionID, owner) in machineOfSession where owner == machineID {
             forget(sessionID)
         }
+        markForgotten(machineID)
     }
 
     /// The sessions of every machine, the most recently changed first; the archived ones only when
@@ -174,11 +176,14 @@ public final class Store {
         case .state(let state):
             connectionStates[machineID] = state
         case .hello(let hello):
-            if hello.hasMachine { machineInfo[machineID] = hello.machine }
+            guard hello.hasMachine else { return }
+            machineInfo[machineID] = hello.machine
+            noteIdentity(hello.machine.id, of: machineID)
         case .reload(let sessions, let cursor):
             reload(sessions, cursor: cursor, from: machineID)
         case .event(let event):
             cursors[machineID] = event.seq
+            markCache(machineID) { $0.cursor = true }
             switch event.change {
             case .session(let session):
                 apply(session, from: machineID)
@@ -203,15 +208,17 @@ public final class Store {
             apply(session, from: machineID)
         }
         cursors[machineID] = cursor
+        markReplaced(machineID)
         // The events missed may have changed the items held: their latest page is read again.
         for sessionID in itemsBySession.keys where kept.contains(sessionID) {
-            Task { try? await self.loadItems(for: sessionID) }
+            Task { try? await self.loadLatestItems(for: sessionID) }
         }
     }
 
     private func apply(_ session: Hubloo_V1_Session, from machineID: String) {
         sessionsByID[session.id] = session
         machineOfSession[session.id] = machineID
+        markCache(machineID) { $0.sessions.insert(session.id) }
         if session.state != .working && session.state != .starting {
             bufferedActivity[session.id] = nil
             liveStates[session.id]?.activity = nil
@@ -224,6 +231,7 @@ public final class Store {
         guard itemsBySession[item.sessionID] != nil else { return }
         loadingLatest[item.sessionID]?.insert(item.id)
         itemsBySession[item.sessionID, default: []].upsert(item)
+        markItem(item)
     }
 
     /// Drops the live text of item: the durable item holds the text streamed so far.
@@ -246,7 +254,9 @@ public final class Store {
         if pending[sessionID]?.isEmpty == true { pending[sessionID] = nil }
     }
 
-    private func forget(_ sessionID: String) {
+    func forget(_ sessionID: String) {
+        markRemoved(sessionID)
+        openedAt[sessionID] = nil
         sessionsByID[sessionID] = nil
         machineOfSession[sessionID] = nil
         itemsBySession[sessionID] = nil
