@@ -8,11 +8,11 @@ import (
 	"fmt"
 	"strings"
 	"unicode"
-	"unicode/utf8"
 
 	"go.uber.org/fx"
 
 	"github.com/hubloo/hubloo/internal/agenttools"
+	"github.com/hubloo/hubloo/pkg/kit/text"
 )
 
 // Module provides the built-in tools in the group of agenttools; it needs a SessionUpdater.
@@ -116,17 +116,16 @@ func (t *completeSession) Call(ctx context.Context, inv agenttools.Invocation) (
 
 // cut shortens value to maxLength characters, the last one an ellipsis, when it holds more.
 func cut(value string, maxLength int) string {
-	runes := []rune(value)
-	if len(runes) <= maxLength {
+	if text.Length(value) <= maxLength {
 		return value
 	}
-	return strings.TrimRightFunc(string(runes[:maxLength-1]), unicode.IsSpace) + "…"
+	return strings.TrimRightFunc(text.Head(value, maxLength-1), unicode.IsSpace) + "…"
 }
 
 // bounded trims value and checks it holds 1 to maxLength characters.
 func bounded(field, value string, maxLength int) (string, error) {
 	trimmed := strings.TrimSpace(value)
-	switch n := utf8.RuneCountInString(trimmed); {
+	switch n := text.Length(trimmed); {
 	case n == 0:
 		return "", fmt.Errorf("%w: the %s is empty", agenttools.ErrInvalidInput, field)
 	case n > maxLength:

@@ -9,7 +9,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/rs/zerolog"
 	"golang.org/x/sync/singleflight"
@@ -27,6 +26,7 @@ import (
 	"github.com/hubloo/hubloo/internal/session"
 	"github.com/hubloo/hubloo/internal/store"
 	"github.com/hubloo/hubloo/internal/user"
+	"github.com/hubloo/hubloo/pkg/kit/text"
 )
 
 // DefaultKind is the kind of a session created without one.
@@ -391,7 +391,7 @@ func (s *service) Update(ctx context.Context, userID string, req *hubloov1.Updat
 		}
 	}
 	if req.Title != nil {
-		switch n := utf8.RuneCountInString(strings.TrimSpace(req.GetTitle())); {
+		switch n := text.Length(strings.TrimSpace(req.GetTitle())); {
 		case n == 0:
 			return nil, fmt.Errorf("%w: the title is empty", ErrInvalidArgument)
 		case n > MaxTitleLength:

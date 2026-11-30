@@ -89,6 +89,22 @@ func TestSetTitleCutsATitleTooLong(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// family is one character of seven code points.
+const family = "\U0001F468\u200D\U0001F469\u200D\U0001F467\u200D\U0001F466"
+
+func TestSetTitleCountsAndCutsTheCharactersAReaderSees(t *testing.T) {
+	fits := strings.Repeat(family, builtin.MaxTitleLength)
+	long := "ab" + strings.Repeat(family, builtin.MaxTitleLength)
+	updater := mocks.NewSessionUpdater(t)
+	updater.EXPECT().SetTitle(mock.Anything, "usr_1", "ses_1", fits).Return(nil).Once()
+	updater.EXPECT().SetTitle(mock.Anything, "usr_1", "ses_1", "ab"+strings.Repeat(family, builtin.MaxTitleLength-3)+"…").Return(nil).Once()
+
+	_, err := builtin.NewSetTitle(updater).Call(t.Context(), invocation(`{"title":"`+fits+`"}`))
+	require.NoError(t, err)
+	_, err = builtin.NewSetTitle(updater).Call(t.Context(), invocation(`{"title":"`+long+`"}`))
+	require.NoError(t, err)
+}
+
 func TestSetTitleFailsWhenTheUpdaterFails(t *testing.T) {
 	updater := mocks.NewSessionUpdater(t)
 	updater.EXPECT().SetTitle(mock.Anything, "usr_1", "ses_1", "Title").Return(errors.New("locked"))

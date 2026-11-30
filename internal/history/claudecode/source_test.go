@@ -140,6 +140,16 @@ func TestListCutsAPromptWithoutSpaces(t *testing.T) {
 	assert.Equal(t, strings.Repeat("é", 80)+"…", title)
 }
 
+func TestListNeverCutsACharacterOfThePromptInHalf(t *testing.T) {
+	dir := t.TempDir()
+	family := "\U0001F468\u200D\U0001F469\u200D\U0001F467\u200D\U0001F466"
+	writeFile(t, dir, "-w", "a.jsonl", `{"type":"user","message":{"role":"user","content":"`+strings.Repeat(family, 100)+`"},"uuid":"u1"}`+"\n")
+
+	title := listed(t, newSource(dir))["a"].Title
+
+	assert.Equal(t, strings.Repeat(family, 80)+"…", title)
+}
+
 func TestListFollowsTheFiles(t *testing.T) {
 	dir := fixtures(t)
 	source := newSource(dir)

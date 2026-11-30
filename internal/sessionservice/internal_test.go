@@ -24,6 +24,7 @@ import (
 	"github.com/hubloo/hubloo/internal/store"
 	storesqlite "github.com/hubloo/hubloo/internal/store/sqlite"
 	usersqlite "github.com/hubloo/hubloo/internal/user/sqlite"
+	kittext "github.com/hubloo/hubloo/pkg/kit/text"
 )
 
 type oneMachine struct{}
@@ -139,11 +140,12 @@ func TestFallbackTitle(t *testing.T) {
 		"\n \n  Fix\tthe   login  \nmore": "Fix the login",
 		long:                              "Refactor the authentication middleware so that every route…",
 		strings.Repeat("é", 70):           strings.Repeat("é", 59) + "…",
-		"Pourquoi ça plante, vraiment, dans ce module de synchronisation ?": "Pourquoi ça plante, vraiment, dans ce module de…",
+		strings.Repeat("\U0001F468\u200D\U0001F469\u200D\U0001F467\u200D\U0001F466", 70): strings.Repeat("\U0001F468\u200D\U0001F469\u200D\U0001F467\u200D\U0001F466", 59) + "…",
+		"Pourquoi ça plante, vraiment, dans ce module de synchronisation ?":              "Pourquoi ça plante, vraiment, dans ce module de…",
 	}
 	for text, want := range cases {
 		got := fallbackTitle(text)
 		assert.Equal(t, want, got, text)
-		assert.LessOrEqual(t, len([]rune(got)), fallbackTitleLength, text)
+		assert.LessOrEqual(t, kittext.Length(got), fallbackTitleLength, text)
 	}
 }
