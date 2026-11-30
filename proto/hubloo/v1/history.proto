@@ -1,0 +1,78 @@
+syntax = "proto3";
+
+package hubloo.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+
+// HistoryService imports into the service the conversations the executors of this machine kept
+// outside it, as archived sessions of the user. Every call is scoped to the user who makes it.
+service HistoryService {
+  // GetImportSettings returns how the history of this machine is imported for the user.
+  rpc GetImportSettings(GetImportSettingsRequest) returns (GetImportSettingsResponse) {
+    option (google.api.http) = {get: "/v1/history/settings"};
+  }
+  // UpdateImportSettings changes how the history is imported. Asking for the existing
+  // conversations starts their import in the background; no longer asking for them stops it.
+  rpc UpdateImportSettings(UpdateImportSettingsRequest) returns (UpdateImportSettingsResponse) {
+    option (google.api.http) = {
+      patch: "/v1/history/settings"
+      body: "*"
+    };
+  }
+  // GetImportProgress returns how far the import of the existing conversations went.
+  rpc GetImportProgress(GetImportProgressRequest) returns (GetImportProgressResponse) {
+    option (google.api.http) = {get: "/v1/history/progress"};
+  }
+}
+
+// ImportSettings say how the history of the machine is imported for the user.
+message ImportSettings {
+  // Whether the conversations already in the history are imported; off until the user asks.
+  bool import_existing = 1;
+  // Whether the new conversations held outside the app are imported as they are written; on
+  // unless the user turns it off.
+  bool auto_import = 2;
+  // When an import of the existing conversations last went through to the end; unset for never.
+  google.protobuf.Timestamp existing_import_time = 3;
+}
+
+// ImportProgress is how far the import of the existing conversations went.
+message ImportProgress {
+  // Whether the import runs now.
+  bool running = 1;
+  // The conversations the import goes through; 0 until they are listed.
+  int32 total = 2;
+  // The conversations gone through: imported, already up to date or failed.
+  int32 done = 3;
+  // The conversations imported.
+  int32 imported = 4;
+  // The conversations that could not be read or stored.
+  int32 failed = 5;
+  // Why the last import stopped early, as a stable code such as CANCELLED; empty when it did not.
+  string error = 6;
+}
+
+message GetImportSettingsRequest {}
+
+message GetImportSettingsResponse {
+  ImportSettings settings = 1;
+}
+
+message UpdateImportSettingsRequest {
+  // The settings to change; an unset one stays as it is.
+  optional bool import_existing = 1;
+  optional bool auto_import = 2;
+}
+
+message UpdateImportSettingsResponse {
+  ImportSettings settings = 1;
+}
+
+message GetImportProgressRequest {}
+
+message GetImportProgressResponse {
+  // The progress of the running import, else of the last one since the service started; empty
+  // when none ran.
+  ImportProgress progress = 1;
+}

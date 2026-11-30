@@ -69,6 +69,10 @@ message Event {
     // A project was found or changed.
     Project project = 14;
   }
+  // Set on a session event when the items of the session changed in bulk, as an import writes
+  // them, without an event per item: a client holding items of the session reloads its latest
+  // page.
+  bool items_reset = 3;
 }
 
 // LiveEvent is a passing state, never journaled: the text the agent writes word by word, what it
