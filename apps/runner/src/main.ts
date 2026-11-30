@@ -1,17 +1,21 @@
 import process from 'node:process';
 
-import { encodeFrame, FrameDecoder } from './framing.js';
-import { runnerVersion } from './version.js';
+import { query } from '@anthropic-ai/claude-agent-sdk';
 
-// The runner of one agent session. The service starts it and talks to it in frames on stdin and
-// stdout; until the session protocol lands, it answers each frame with the same bytes.
+import { eventFrame, readCommands } from './channel.js';
+import { dispatch } from './dispatch.js';
+import { AgentSession } from './session.js';
+import { claudeCodeVersion, runnerVersion } from './version.js';
+
+// The runner of one agent session: the service starts it, writes its commands on stdin and reads
+// its events on stdout, in length-prefixed protobuf frames.
 if (process.argv.includes('--version')) {
-  process.stdout.write(`hubloo-runner ${runnerVersion}\n`);
+  process.stdout.write(`hubloo-runner ${runnerVersion} (claude code ${claudeCodeVersion})\n`);
 } else {
-  const decoder = new FrameDecoder();
-  for await (const chunk of process.stdin) {
-    for (const payload of decoder.push(chunk as Uint8Array)) {
-      process.stdout.write(encodeFrame(payload));
-    }
-  }
+  const session = new AgentSession(
+    query,
+    (event) => process.stdout.write(eventFrame(event)),
+    process.env,
+  );
+  await dispatch(readCommands(process.stdin as AsyncIterable<Uint8Array>), session);
 }
