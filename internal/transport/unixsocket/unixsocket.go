@@ -41,7 +41,8 @@ func (s *socket) Address() string {
 }
 
 // Listen creates the directory of the socket for its owner only, replaces a socket left by a
-// previous run and opens the socket for its owner only.
+// previous run and opens the socket for its owner only. The listener only hands out the
+// connections of processes of the same user.
 func (s *socket) Listen(ctx context.Context) (net.Listener, error) {
 	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
 		return nil, fmt.Errorf("create the directory of the socket: %w", err)
@@ -57,7 +58,7 @@ func (s *socket) Listen(ctx context.Context) (net.Listener, error) {
 		_ = ln.Close()
 		return nil, fmt.Errorf("restrict the socket to its owner: %w", err)
 	}
-	return ln, nil
+	return &listener{Listener: ln, uid: os.Getuid(), peer: peerUID}, nil
 }
 
 // removeStale removes the socket a previous run left behind, and refuses to remove anything else
@@ -84,4 +85,27 @@ func removeStale(ctx context.Context, path string) error {
 		return fmt.Errorf("remove the previous socket: %w", err)
 	}
 	return nil
+}
+
+// listener hands out only the connections of the user uid, whose peer it reads with peer.
+type listener struct {
+	net.Listener
+	uid  int
+	peer func(net.Conn) (int, error)
+}
+
+// Accept returns the next connection of the user and closes those of anyone else, or whose peer
+// cannot be read. The mode of the socket already keeps others out; the check holds even when that
+// mode is loosened.
+func (l *listener) Accept() (net.Conn, error) {
+	for {
+		conn, err := l.Listener.Accept()
+		if err != nil {
+			return nil, err //nolint:wrapcheck // http.Server inspects the error of the listener
+		}
+		if uid, err := l.peer(conn); err == nil && uid == l.uid {
+			return conn, nil
+		}
+		_ = conn.Close()
+	}
 }

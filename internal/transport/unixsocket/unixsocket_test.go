@@ -1,6 +1,8 @@
 package unixsocket_test
 
 import (
+	"errors"
+	"io"
 	"io/fs"
 	"net"
 	"os"
@@ -81,6 +83,104 @@ func TestListenTakesOverOnceTheFirstServiceStops(t *testing.T) {
 
 	require.NoError(t, err)
 	_ = second.Close()
+}
+
+// serve accepts the connections of ln until it closes and hands them to accepted.
+func serve(t *testing.T, ln net.Listener) <-chan net.Conn {
+	t.Helper()
+	accepted := make(chan net.Conn, 1)
+	go func() {
+		defer close(accepted)
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			accepted <- conn
+		}
+	}()
+	t.Cleanup(func() { _ = ln.Close() })
+	return accepted
+}
+
+func dial(t *testing.T, path string) net.Conn {
+	t.Helper()
+	client, err := (&net.Dialer{}).DialContext(t.Context(), "unix", path)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = client.Close() })
+	return client
+}
+
+func TestAcceptHandsOutTheConnectionsOfTheSameUser(t *testing.T) {
+	path := filepath.Join(shortDir(t), "h.sock")
+	ln, err := unixsocket.New(path).Listen(t.Context())
+	require.NoError(t, err)
+	accepted := serve(t, ln)
+
+	dial(t, path)
+
+	select {
+	case conn := <-accepted:
+		uid, err := unixsocket.PeerUID(conn)
+		require.NoError(t, err)
+		assert.Equal(t, os.Getuid(), uid)
+		_ = conn.Close()
+	case <-t.Context().Done():
+		t.Fatal("the connection was never accepted")
+	}
+}
+
+// requireRefused fails unless the service closes the connection of client without handing it out.
+func requireRefused(t *testing.T, client net.Conn, accepted <-chan net.Conn) {
+	t.Helper()
+	_, err := client.Read(make([]byte, 1))
+	require.ErrorIs(t, err, io.EOF)
+	select {
+	case conn := <-accepted:
+		t.Fatalf("the connection was handed out: %v", conn.RemoteAddr())
+	default:
+	}
+}
+
+func TestAcceptClosesTheConnectionsOfAnotherUser(t *testing.T) {
+	path := filepath.Join(shortDir(t), "h.sock")
+	ln, err := unixsocket.New(path).Listen(t.Context())
+	require.NoError(t, err)
+	accepted := serve(t, unixsocket.WithPeer(ln, os.Getuid()+1, unixsocket.PeerUID))
+
+	requireRefused(t, dial(t, path), accepted)
+}
+
+func TestAcceptClosesAConnectionWhosePeerCannotBeRead(t *testing.T) {
+	path := filepath.Join(shortDir(t), "h.sock")
+	ln, err := unixsocket.New(path).Listen(t.Context())
+	require.NoError(t, err)
+	unreadable := func(net.Conn) (int, error) { return 0, errors.New("unreadable") }
+	accepted := serve(t, unixsocket.WithPeer(ln, os.Getuid(), unreadable))
+
+	requireRefused(t, dial(t, path), accepted)
+}
+
+func TestPeerUIDRefusesAConnectionOtherThanUnix(t *testing.T) {
+	client, server := net.Pipe()
+	t.Cleanup(func() { _ = client.Close(); _ = server.Close() })
+
+	_, err := unixsocket.PeerUID(server)
+
+	require.Error(t, err)
+}
+
+func TestPeerUIDFailsOnAClosedConnection(t *testing.T) {
+	path := filepath.Join(shortDir(t), "h.sock")
+	ln, err := unixsocket.New(path).Listen(t.Context())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = ln.Close() })
+	conn := dial(t, path)
+	require.NoError(t, conn.Close())
+
+	_, err = unixsocket.PeerUID(conn)
+
+	require.ErrorContains(t, err, "reach the socket of the connection")
 }
 
 func TestListenRefusesToRemoveAFile(t *testing.T) {
