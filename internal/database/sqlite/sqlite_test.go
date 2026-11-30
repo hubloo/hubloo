@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -223,7 +224,7 @@ func TestMigrateAppliesEachMigrationOnce(t *testing.T) {
 		"0008_create_projects", "0009_create_read_cursors", "0010_drop_sessions_unread", "0011_add_sessions_agent_columns", "0012_create_commands", "0013_create_history_imports", "0014_create_machine_user_settings",
 		"0015_index_touched_paths",
 		"0016_create_deleted_conversations", "0017_index_events_by_session", "0018_secure_delete_search",
-		"0019_add_sessions_forked_from",
+		"0019_add_sessions_forked_from", "0020_localize_projects_of_local_remotes",
 	}, first)
 	assert.Empty(t, second)
 	var count int
@@ -372,6 +373,61 @@ func TestTheTouchedPathsWaitForTheirBackfillAndTheProjectsAreIndexed(t *testing.
 	var left int
 	require.NoError(t, db.QueryRowContext(t.Context(), "SELECT count(*) FROM projects_search").Scan(&left))
 	assert.Zero(t, left, "the index follows the projects")
+}
+
+func TestTheProjectsOfALocalRemoteBecomeTheProjectsOfTheirFolder(t *testing.T) {
+	db := open(t, filepath.Join(t.TempDir(), "hubloo.db"), newKey(t))
+	before := fstest.MapFS{}
+	entries, err := fs.ReadDir(migrations.SQLite, "sqlite")
+	require.NoError(t, err)
+	for _, entry := range entries {
+		if entry.Name() >= "0020" {
+			break
+		}
+		data, err := fs.ReadFile(migrations.SQLite, "sqlite/"+entry.Name())
+		require.NoError(t, err)
+		before["sqlite/"+entry.Name()] = &fstest.MapFile{Data: data}
+	}
+	_, err = sqlite.Migrate(t.Context(), db, before)
+	require.NoError(t, err)
+	_, err = db.ExecContext(t.Context(), `INSERT INTO users (id, name, created_at) VALUES ('usr_1', 'me', 0), ('usr_2', 'other', 0);
+		INSERT INTO projects (id, user_id, name, remote, folder, created_at, updated_at) VALUES
+			('prj_path', 'usr_1', 'api', '/srv/git/api', '/code/api-local', 0, 0),
+			('prj_hosted', 'usr_1', 'repo', 'github.com/owner/repo', '/code/repo', 0, 0),
+			('prj_web', 'usr_1', 'web', '', '/code/web', 0, 0),
+			('prj_web_file', 'usr_1', 'web', '/srv/git/web', '/code/web', 0, 0),
+			('prj_helper', 'usr_1', 'x', 'ext/:sh -c x', '/code/tool', 0, 0),
+			('prj_old', 'usr_1', 'a', '/srv/a', '/code/dup', 0, 1),
+			('prj_new', 'usr_1', 'b', '/srv/b', '/code/dup', 0, 2),
+			('prj_other', 'usr_2', 'web', '/srv/git/web', '/code/web', 0, 0)`)
+	require.NoError(t, err)
+
+	applied, err := sqlite.Migrate(t.Context(), db, migrations.SQLite)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"0020_localize_projects_of_local_remotes"}, applied)
+	rows, err := db.QueryContext(t.Context(), "SELECT id, name, remote, folder FROM projects ORDER BY id")
+	require.NoError(t, err)
+	defer func() { _ = rows.Close() }()
+	var got []string
+	for rows.Next() {
+		var id, name, remote, folder string
+		require.NoError(t, rows.Scan(&id, &name, &remote, &folder))
+		got = append(got, strings.Join([]string{id, name, remote, folder}, "|"))
+	}
+	require.NoError(t, rows.Err())
+	assert.Equal(t, []string{
+		"prj_helper|tool||/code/tool",
+		"prj_hosted|repo|github.com/owner/repo|/code/repo",
+		"prj_new|dup||/code/dup",
+		"prj_other|web||/code/web",
+		"prj_path|api-local||/code/api-local",
+		"prj_web|web||/code/web",
+	}, got, "a folder keeps one local project, of each user; a hosted remote stays")
+	var indexed int
+	require.NoError(t, db.QueryRowContext(t.Context(),
+		"SELECT count(*) FROM projects_search WHERE projects_search MATCH 'tool'").Scan(&indexed))
+	assert.Equal(t, 1, indexed, "the search finds the new names")
 }
 
 func TestMigrateStopsAtABrokenMigration(t *testing.T) {
