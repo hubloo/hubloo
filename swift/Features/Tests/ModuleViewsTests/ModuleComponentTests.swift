@@ -163,6 +163,24 @@ import Testing
                 == .externalLink(ModuleExternalLink(url: url, label: url.absoluteString)))
     }
 
+    @Test(arguments: [
+        ("Exécutions", "Exécutions"),
+        ("  ", "https://github.com/hubloo/api/actions"),
+        ("v1.2", "v1.2"),
+        ("github.com/hubloo/api", "github.com/hubloo/api"),
+        ("https://GitHub.com/other", "https://GitHub.com/other"),
+        ("https://evil.example/hubloo", "github.com"),
+        ("evil.example/hubloo/api", "github.com"),
+        ("github.com.evil.example", "github.com"),
+        ("http://", "github.com"),
+    ])
+    func showsTheHostOfALinkLabelledWithAnotherAddress(label: String, shown: String) throws {
+        let url = try #require(URL(string: "https://github.com/hubloo/api/actions"))
+        #expect(
+            ModuleNode(ProtoView.link(url.absoluteString, label: label))
+                == .externalLink(ModuleExternalLink(url: url, label: shown)))
+    }
+
     @Test func hidesALinkThatIsNotAWebPage() {
         #expect(ModuleNode(ProtoView.link("file:///tmp/x", label: "Fichier")) == nil)
     }
