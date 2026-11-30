@@ -6,6 +6,8 @@
 - Swift 6 with complete concurrency checking. Tests use Swift Testing.
 - Code shared by the Mac and iOS apps lives in the packages of `swift/`: `DesignSystem` (tokens,
   themes, components) and `Kit` (protocol, transport, client, sync, cache, store).
+- The logic of the Mac shell that deserves tests lives in packages next to it, in `apps/mac/`:
+  `ServiceSetup` registers the service with launchd. `apps/mac/Sources` keeps the scenes and views.
 
 ## The design system
 
