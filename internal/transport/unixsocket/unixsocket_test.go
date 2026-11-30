@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/hubloo/hubloo/internal/datadir"
 	"github.com/hubloo/hubloo/internal/transport/unixsocket"
 )
 
@@ -53,6 +54,33 @@ func TestListenReplacesAStaleSocket(t *testing.T) {
 
 	require.NoError(t, err)
 	_ = ln.Close()
+}
+
+func TestListenRefusesToRemoveASocketThatAnswers(t *testing.T) {
+	path := filepath.Join(shortDir(t), "h.sock")
+	first, err := unixsocket.New(path).Listen(t.Context())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = first.Close() })
+
+	_, err = unixsocket.New(path).Listen(t.Context())
+
+	require.ErrorIs(t, err, datadir.ErrServiceRunning)
+	require.ErrorContains(t, err, "another hubloo service answers")
+	conn, err := (&net.Dialer{}).DialContext(t.Context(), "unix", path)
+	require.NoError(t, err, "the first keeps its socket")
+	_ = conn.Close()
+}
+
+func TestListenTakesOverOnceTheFirstServiceStops(t *testing.T) {
+	path := filepath.Join(shortDir(t), "h.sock")
+	first, err := unixsocket.New(path).Listen(t.Context())
+	require.NoError(t, err)
+	require.NoError(t, first.Close())
+
+	second, err := unixsocket.New(path).Listen(t.Context())
+
+	require.NoError(t, err)
+	_ = second.Close()
 }
 
 func TestListenRefusesToRemoveAFile(t *testing.T) {
