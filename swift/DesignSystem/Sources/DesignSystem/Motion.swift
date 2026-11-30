@@ -10,6 +10,18 @@ public enum Motion {
     /// The large moves of a whole screen: a sent message that rises, an inspector that slides in.
     public static let ample: Animation = .spring(duration: 0.55, bounce: 0.2)
 
+    /// The gap between two steps of a chained movement: short enough that the chain reads as one
+    /// gesture, long enough that each step is seen to follow the one before.
+    public static let stagger: Duration = .milliseconds(140)
+
+    /// The fade of a screen handing over to the one drawn under it: it waits two staggers, so the
+    /// screen under it has drawn its content before it shows.
+    public static let handOff: Animation = standard.delay(seconds(stagger * 2))
+
+    private static func seconds(_ duration: Duration) -> Double {
+        Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
+    }
+
     /// The steady turn of a spinner, the one animation that loops.
     public static let rotation: Animation = .linear(duration: 0.9).repeatForever(autoreverses: false)
 }
