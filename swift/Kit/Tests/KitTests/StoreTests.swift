@@ -1,5 +1,7 @@
 import Foundation
+import Observation
 import SwiftProtobuf
+import Synchronization
 import Testing
 
 @testable import Kit
@@ -183,6 +185,28 @@ func itemEvent(_ seq: Int64, _ item: Hubloo_V1_Item) -> SyncUpdate {
         store.flushLive()
 
         #expect(store.liveState(for: "ses_1").text["itm_1"] == nil)
+        await store.disconnect(machine: "m1")
+    }
+
+    @Test func theLiveTextOfASessionRedrawsOnlyWhatReadsThatSession() async {
+        let store = await storeWithSession()
+        store.apply(sessionEvent(2, session("ses_2")), from: "m1")
+        let otherChanged = Mutex(false)
+        withObservationTracking {
+            _ = store.liveState(for: "ses_2")
+        } onChange: {
+            otherChanged.withLock { $0 = true }
+        }
+        let ownChanged = Mutex(false)
+        withObservationTracking {
+            _ = store.liveState(for: "ses_1")
+        } onChange: {
+            ownChanged.withLock { $0 = true }
+        }
+        store.apply(delta("Hel"), from: "m1")
+        store.flushLive()
+        #expect(ownChanged.withLock { $0 })
+        #expect(!otherChanged.withLock { $0 })
         await store.disconnect(machine: "m1")
     }
 
