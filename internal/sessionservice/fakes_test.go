@@ -146,8 +146,10 @@ type fakeRun struct {
 	rewindRestoresNothing bool
 	// rewindExits ends the run instead of saying the rewind is done.
 	rewindExits bool
-	updates     chan executor.Update
-	closeOnce   sync.Once
+	// onFork runs while the agent forks, before the fork is answered.
+	onFork    func(forkID string)
+	updates   chan executor.Update
+	closeOnce sync.Once
 }
 
 func (r *fakeRun) Send(_ context.Context, id, text string, now bool) error {
@@ -278,6 +280,12 @@ func (r *fakeRun) Rewind(_ context.Context, clientMessageID string, mode hubloov
 }
 
 func (r *fakeRun) Fork(context.Context, string) (string, error) {
+	r.mu.Lock()
+	onFork := r.onFork
+	r.mu.Unlock()
+	if onFork != nil {
+		onFork(r.forkID)
+	}
 	return r.forkID, r.capabilityErr
 }
 
