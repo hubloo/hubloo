@@ -28,13 +28,16 @@ export interface FakeAgent {
 export interface FakeBehaviour {
   /** Rejects every control: interrupt, setPermissionMode and setModel. */
   failControls?: boolean;
+  /** The mode setPermissionMode answers it applied; none by default, as some hosts answer. */
+  appliedMode?: string;
 }
 
 /**
  * A fake of the SDK's query: for each message of the user it reads, it asks to run the tool named
  * by the message when it starts with "tool:" (with the request already aborted when the name ends
  * with "!"), or calls the tool of the hubloo server named by the
- * message when it reads "call:<name> <json input>", then answers with an assistant message. It
+ * message when it reads "call:<name> <json input>", or emits a system message when it reads
+ * "system:<subtype>:<permission mode>", then answers with an assistant message. It
  * fails when told "fail".
  */
 export function fakeQuery(behaviour: FakeBehaviour = {}): {
@@ -86,6 +89,10 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
         if (text.startsWith('call:')) {
           agent.toolResults.push(await callTool(options, text.slice('call:'.length)));
         }
+        if (text.startsWith('system:')) {
+          const [subtype, permissionMode] = text.slice('system:'.length).split(':');
+          yield { type: 'system', subtype, permissionMode } as unknown as SDKMessage;
+        }
         yield {
           type: 'assistant',
           message: { content: [{ type: 'text', text: `echo ${text}` }] },
@@ -101,6 +108,7 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
       setPermissionMode: async (mode: string) => {
         agent.modes.push(mode);
         await control(behaviour);
+        return behaviour.appliedMode === undefined ? undefined : { mode: behaviour.appliedMode };
       },
       setModel: async (model?: string) => {
         agent.models.push(model);

@@ -9,10 +9,10 @@ import {
   ToolResultSchema,
 } from './gen/hubloo/runner/v1/runner_pb.js';
 import { AgentSession } from './session.js';
-import { fakeQuery } from './testing/fake-query.js';
+import { type FakeBehaviour, fakeQuery } from './testing/fake-query.js';
 
-function setup(toolTimeout?: number) {
-  const { start, agent } = fakeQuery();
+function setup(toolTimeout?: number, behaviour?: FakeBehaviour) {
+  const { start, agent } = fakeQuery(behaviour);
   const events: Event[] = [];
   const session = new AgentSession(
     start,
@@ -98,12 +98,26 @@ describe.concurrent('AgentSession', () => {
     const { session, agent } = setup();
     session.stop();
 
-    await session.run(create(StartSchema, { effort: 'loud', permissionMode: 'reckless' }));
+    await session.run(create(StartSchema, { effort: 'loud' }));
 
     expect(agent.options).not.toHaveProperty('resume');
     expect(agent.options).not.toHaveProperty('model');
     expect(agent.options).not.toHaveProperty('effort');
-    expect(agent.options).not.toHaveProperty('permissionMode');
+    expect(agent.options).toMatchObject({ permissionMode: 'default' });
+  });
+
+  it('refuses to start with an unknown permission mode', async ({ expect }) => {
+    const { session, agent, events } = setup();
+    session.stop();
+
+    await session.run(create(StartSchema, { permissionMode: 'reckless' }));
+
+    expect(agent.options).toBeUndefined();
+    const exited = events.at(-1)?.event;
+    expect(exited?.case === 'exited' && exited.value).toMatchObject({
+      reason: 'failed',
+      error: 'unknown permission mode reckless',
+    });
   });
 
   it('says ready, relays the messages of the agent, then says it is done', async ({ expect }) => {
@@ -202,20 +216,59 @@ describe.concurrent('AgentSession', () => {
   });
 
   it('interrupts, changes the mode and the model of the running agent', async ({ expect }) => {
-    const { session, agent } = setup();
-    const running = session.run(create(StartSchema));
+    const { session, agent, events } = setup();
+    const running = session.run(create(StartSchema, { permissionMode: 'acceptEdits' }));
 
     await session.interrupt();
-    await session.setPermissionMode('plan');
-    await session.setPermissionMode('reckless');
+    expect(await session.setPermissionMode('plan')).toBe('plan');
+    expect(await session.setPermissionMode('reckless')).toBe('plan');
+    expect(await session.setPermissionMode('')).toBe('default');
     await session.setModel('claude-sonnet-5-5');
     await session.setModel('');
     session.stop();
     await running;
 
     expect(agent.interrupts).toBe(1);
-    expect(agent.modes).toEqual(['plan']);
+    expect(agent.modes).toEqual(['plan', 'default']);
     expect(agent.models).toEqual(['claude-sonnet-5-5', undefined]);
+    expect(
+      events.flatMap((event) =>
+        event.event.case === 'permissionModeChanged' ? [event.event.value.mode] : [],
+      ),
+    ).toEqual(['plan', 'plan', 'default']);
+  });
+
+  it('reports the mode the agent applies, or keeps it when refused', async ({ expect }) => {
+    const applying = setup(undefined, { appliedMode: 'default' });
+    const running = applying.session.run(create(StartSchema, { permissionMode: 'plan' }));
+    expect(await applying.session.setPermissionMode('bypassPermissions')).toBe('default');
+    applying.session.stop();
+    await running;
+
+    const refusing = setup(undefined, { failControls: true });
+    const refused = refusing.session.run(create(StartSchema, { permissionMode: 'plan' }));
+    expect(await refusing.session.setPermissionMode('auto')).toBe('plan');
+    refusing.session.stop();
+    await refused;
+  });
+
+  it('follows the mode the agent changes on its own', async ({ expect }) => {
+    const { session, events } = setup();
+    session.send(send('msg-1', 'system:init:plan'));
+    session.send(send('msg-2', 'system:status:acceptEdits'));
+    session.send(send('msg-3', 'system:status'));
+    const running = session.run(create(StartSchema));
+
+    await waitFor(() => events.filter((event) => event.event.case === 'agentMessage').length === 6);
+    expect(await session.setPermissionMode('reckless')).toBe('acceptEdits');
+    session.stop();
+    await running;
+  });
+
+  it('reports the mode in effect before the agent starts', async ({ expect }) => {
+    const { session } = setup();
+
+    expect(await session.setPermissionMode('plan')).toBe('default');
   });
 
   it('offers the tools of the service, allowed without asking', async ({ expect }) => {

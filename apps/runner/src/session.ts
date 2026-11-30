@@ -50,6 +50,7 @@ export class AgentSession {
   private readonly pending = new Map<string, PendingRequest>();
   private readonly tools: AgentTools;
   private agent: Query | undefined;
+  private mode = 'default';
   private requests = 0;
 
   constructor(
@@ -120,11 +121,26 @@ export class AgentSession {
     this.tools.answer(result);
   }
 
-  /** Changes the permission mode. */
-  async setPermissionMode(mode: string): Promise<void> {
-    if (modes.has(mode)) {
-      await this.agent?.setPermissionMode(mode as PermissionMode);
+  /**
+   * Changes the permission mode, and reports the mode now in effect: the agent may apply another
+   * one, or refuse it, and an unknown mode changes nothing.
+   */
+  async setPermissionMode(mode: string): Promise<string> {
+    const asked = mode === '' ? 'default' : mode;
+    if (modes.has(asked) && this.agent !== undefined) {
+      try {
+        const applied = await this.agent.setPermissionMode(asked as PermissionMode);
+        this.mode = applied?.mode ?? asked;
+      } catch {
+        // A refused mode leaves the one in effect, which the event below reports.
+      }
     }
+    this.emit(
+      create(EventSchema, {
+        event: { case: 'permissionModeChanged', value: { mode: this.mode } },
+      }),
+    );
+    return this.mode;
   }
 
   /** Changes the model. */
@@ -158,9 +174,13 @@ export class AgentSession {
     if (efforts.has(start.effort)) {
       options.effort = start.effort as EffortLevel;
     }
-    if (modes.has(start.permissionMode)) {
-      options.permissionMode = start.permissionMode as PermissionMode;
+    // An unknown mode must not fall back to a default that may allow more than was asked.
+    const mode = start.permissionMode || 'default';
+    if (!modes.has(mode)) {
+      throw new Error(`unknown permission mode ${mode}`);
     }
+    this.mode = mode;
+    options.permissionMode = mode as PermissionMode;
     if (start.tools.length > 0) {
       options.mcpServers = { hubloo: this.tools.server(start.tools) };
       // The tools of the service act only on the session: the user is never asked about them.
@@ -216,6 +236,15 @@ export class AgentSession {
   };
 
   private relay(message: SDKMessage): void {
+    // The agent can change its mode on its own, such as when it leaves plan mode: the mode a
+    // change of mode reports must be the one in effect.
+    if (
+      message.type === 'system' &&
+      (message.subtype === 'init' || message.subtype === 'status') &&
+      message.permissionMode !== undefined
+    ) {
+      this.mode = message.permissionMode;
+    }
     this.emit(
       create(EventSchema, {
         event: { case: 'agentMessage', value: { json: JSON.stringify(message) } },
