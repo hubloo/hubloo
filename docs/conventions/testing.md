@@ -4,6 +4,8 @@
   (`make test-go`, `make test-runner`); the entry points and generated code are left out.
 - Go: testify, the race detector, `t.Context()`, temporary directories (`t.TempDir()`, or
   `os.MkdirTemp("/tmp", …)` when a Unix socket needs a short path).
+- A test that measures speed is built without the race detector (`//go:build !race`), which slows
+  SQLite down tens of times; `scripts/coverage.sh` runs it apart, by its name.
 - Each interface has a contract suite that every implementation runs: a package
   `internal/<domain>/<domain>test` next to the interface (`internal/session/sessiontest`) whose
   `Run` takes a constructor.
