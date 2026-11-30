@@ -22,21 +22,39 @@ import Testing
         return item
     }
 
-    private func turn(input: Int64, cacheRead: Int64, position: Int64) -> Hubloo_V1_Item {
+    private func turn(
+        input: Int64, cacheRead: Int64, context: Int64 = 0, window: Int64 = 0, position: Int64
+    ) -> Hubloo_V1_Item {
         var item = Hubloo_V1_Item()
         item.position = position
         var turn = Hubloo_V1_TurnEnded()
         turn.inputTokens = input
         turn.cacheReadTokens = cacheRead
+        turn.contextTokens = context
+        turn.contextWindow = window
         item.content = .turnEnded(turn)
         return item
     }
 
-    @Test func theContextIsWhatTheLastTurnRead() {
+    @Test func theContextIsWhatTheLastRequestOfTheLastTurnRead() {
+        let items = [
+            turn(input: 1, cacheRead: 1, position: 1),
+            turn(input: 30, cacheRead: 900_000, context: 250_000, window: 1_000_000, position: 2),
+        ]
+        #expect(InspectorReader.contextFraction(items, model: "") == 0.25)
+    }
+
+    @Test func theContextFallsBackOnTheSumAndTheNameOfTheModel() {
         let items = [turn(input: 1, cacheRead: 1, position: 1), turn(input: 20_000, cacheRead: 64_000, position: 2)]
-        #expect(InspectorReader.contextFraction(items, window: 200_000) == 0.42)
-        #expect(InspectorReader.contextFraction([], window: 200_000) == nil)
+        #expect(InspectorReader.contextFraction(items, model: "") == 0.42)
+        #expect(InspectorReader.contextFraction(items, model: "claude-opus-5-5[1m]") == 0.084)
+        #expect(InspectorReader.contextFraction([], model: "") == nil)
         #expect(InspectorReader.contextWindow(of: "claude-opus-5-5[1m]") == 1_000_000)
+    }
+
+    @Test func theContextIsFullAtMost() {
+        let items = [turn(input: 0, cacheRead: 0, context: 300_000, window: 200_000, position: 1)]
+        #expect(InspectorReader.contextFraction(items, model: "") == 1)
     }
 
     @Test func tasksFollowTheLastTodoList() {

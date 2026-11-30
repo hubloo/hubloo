@@ -57,7 +57,8 @@ public struct AgentTask: Identifiable, Equatable, Sendable {
 
 /// InspectorReader reads the state of the inspector from the items of a session. It is pure.
 public enum InspectorReader {
-    /// The context of a model, in tokens: a million for the models named with [1m], else 200 000.
+    /// The context of a model guessed from its name, for a turn that does not say its window: a
+    /// million for the models named with [1m], else 200 000.
     public static func contextWindow(of model: String) -> Int64 {
         model.lowercased().contains("[1m]") ? 1_000_000 : 200_000
     }
@@ -68,7 +69,7 @@ public enum InspectorReader {
     ) -> InspectorState {
         var state = InspectorState()
         state.machineName = machineName.flatMap { $0.isEmpty ? nil : $0 }
-        state.contextFraction = contextFraction(items, window: contextWindow(of: session.settings.model))
+        state.contextFraction = contextFraction(items, model: session.settings.model)
         if session.hasCreateTime {
             let isBusy = session.state == .working || session.state == .starting
             let end = isBusy || !session.hasUpdateTime ? nil : session.updateTime.date
@@ -79,14 +80,19 @@ public enum InspectorReader {
         return state
     }
 
-    /// The context the last turn filled: what it read, from the cache or not, over the window.
-    static func contextFraction(_ items: [Hubloo_V1_Item], window: Int64) -> Double? {
+    /// The context the last turn left filled, over the window of the model. A turn that does not
+    /// say what its last request read counts all it read, which overstates a turn of several
+    /// requests; one that does not say its window falls back to the name of the model.
+    static func contextFraction(_ items: [Hubloo_V1_Item], model: String) -> Double? {
         let last = items.last { item in
             if case .turnEnded = item.content, item.agentID.isEmpty { return true }
             return false
         }
         guard case .turnEnded(let turn) = last?.content else { return nil }
-        let used = turn.inputTokens + turn.cacheReadTokens + turn.cacheWriteTokens
+        let used =
+            turn.contextTokens > 0
+            ? turn.contextTokens : turn.inputTokens + turn.cacheReadTokens + turn.cacheWriteTokens
+        let window = turn.contextWindow > 0 ? turn.contextWindow : contextWindow(of: model)
         return min(Double(used) / Double(window), 1)
     }
 
