@@ -763,6 +763,18 @@ func TestACompletionMarksTheSessionDoneOnceTheTurnEnds(t *testing.T) {
 	e.session(t, s.GetId(), inState(waiting))
 }
 
+func TestACompletionAheadOfTheStartOfItsTurnStands(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+
+	// The tool runs as the agent works, while the service may not have applied its start yet.
+	require.NoError(t, e.updater.Complete(t.Context(), e.owner, s.GetId(), "Fixed it"))
+	run.emit(executor.StateChanged{State: working}, executor.TurnEnded{}, executor.StateChanged{State: waiting})
+
+	got := e.session(t, s.GetId(), inState(done))
+	assert.Equal(t, "Fixed it", got.GetSummary())
+}
+
 func TestACompletionInATurnThatFailsLeavesTheSessionOpen(t *testing.T) {
 	e := newEnv(t)
 	s, run := e.create(t)

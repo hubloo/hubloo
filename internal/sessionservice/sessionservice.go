@@ -16,7 +16,7 @@ import (
 // service starts and stops their agents when it stops, and the SessionUpdater of the tools of the
 // agent.
 var Module = fx.Module("sessionservice",
-	fx.Provide(NewSessionService, NewSessionUpdater),
+	fx.Provide(NewSessionService, NewSessionUpdater, NewCompletions),
 	fx.Invoke(func(lc fx.Lifecycle, s SessionService) {
 		lc.Append(fx.Hook{OnStart: s.Resume, OnStop: s.Shutdown})
 	}),

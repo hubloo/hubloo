@@ -457,15 +457,16 @@ func newEnvLogged(t *testing.T, db *sql.DB, m fakeMachine, log zerolog.Logger) *
 	tracker := newFakeTracker()
 	s := storesqlite.New(db)
 	insp := newFakeInspector()
+	completions := sessionservice.NewCompletions()
 	svc := sessionservice.NewSessionService(s, b, sessionsqlite.New(db), itemsqlite.New(db), users,
-		executor.NewRegistry([]executor.Executor{exec}), m, watcher, insp, tracker, log)
+		executor.NewRegistry([]executor.Executor{exec}), m, watcher, insp, tracker, completions, log)
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), waitFor)
 		defer cancel()
 		_ = svc.Shutdown(ctx)
 	})
 	return &env{
-		db: db, service: svc, updater: sessionservice.NewSessionUpdater(s, b), exec: exec, inspector: insp, tracker: tracker,
+		db: db, service: svc, updater: sessionservice.NewSessionUpdater(s, b, completions), exec: exec, inspector: insp, tracker: tracker,
 		bus: b, sub: sub,
 		sessions: sessionsqlite.New(db), users: users, owner: owner.ID, watcher: watcher,
 	}
