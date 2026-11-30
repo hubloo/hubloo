@@ -30,6 +30,16 @@ extension Store {
         try await loadLatestItems(for: sessionID)
     }
 
+    /// Drops the items held of a session whose items changed in bulk, and reads their latest page
+    /// again: positions held may no longer match those of the service.
+    func reloadItems(of sessionID: String) {
+        guard itemsBySession[sessionID] != nil else { return }
+        itemsBySession[sessionID] = nil
+        sessionsWithOlderItems.remove(sessionID)
+        markItems(of: sessionID)
+        Task { try? await self.loadLatestItems(for: sessionID) }
+    }
+
     /// Loads the most recent page of the items of a session, without counting it as opened.
     func loadLatestItems(for sessionID: String) async throws {
         let client = try client(for: sessionID)
