@@ -282,7 +282,7 @@ func (m *memoryImporter) importConversation(ctx context.Context, userID string, 
 // cursor and of the description whenever either changed, even without entries.
 func (m *memoryImporter) stream(ctx context.Context, userID string, conv Conversation, last imported) (Cursor, bool, error) {
 	var sent Cursor
-	result, err := m.source.Read(ctx, conv.ID, last.cursor, func(batch Batch) error {
+	result, err := m.source.Read(ctx, conv, last.cursor, func(batch Batch) error {
 		if err := m.sink.AppendEntries(ctx, userID, conv, batch.Entries, batch.Cursor); err != nil {
 			return fmt.Errorf("store %s: %w", conv.ID, err)
 		}

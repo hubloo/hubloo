@@ -121,7 +121,7 @@ func (s *MemorySource) Get(_ context.Context, id string) (history.Conversation, 
 }
 
 // Read hands the entries after from to handle, batchSize at a time.
-func (s *MemorySource) Read(ctx context.Context, id string, from history.Cursor, handle func(history.Batch) error) (history.ReadResult, error) {
+func (s *MemorySource) Read(ctx context.Context, conv history.Conversation, from history.Cursor, handle func(history.Batch) error) (history.ReadResult, error) {
 	s.mu.Lock()
 	gate := s.gate
 	s.mu.Unlock()
@@ -140,6 +140,7 @@ func (s *MemorySource) Read(ctx context.Context, id string, from history.Cursor,
 			return history.ReadResult{}, fmt.Errorf("wait for the gate: %w", ctx.Err())
 		}
 	}
+	id := conv.ID
 	s.mu.Lock()
 	err := s.readErr[id]
 	entries, ok := s.entries[id]
