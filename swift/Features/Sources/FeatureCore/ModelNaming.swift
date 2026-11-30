@@ -120,3 +120,32 @@ public enum ModelNaming {
         return false
     }
 }
+
+/// MachineModels asks a machine for the models its sessions may run. The service lists them for a
+/// session, the agent of which answers: the menus that set the model before any session, those of
+/// the settings and of a new session, ask through a session of the machine.
+public enum MachineModels {
+    /// session is the session whose agent answers for machineID, any machine when nil: the latest
+    /// one changed, an archived or imported one only when there is no other, never a sub-agent.
+    public static func session(on machineID: String?, among sessions: [Hubloo_V1_Session]) -> String? {
+        sessions
+            .filter { $0.parentSessionID.isEmpty && (machineID == nil || $0.machineID == machineID) }
+            .max { lhs, rhs in
+                let lhsRank = (lhs.archived || lhs.imported) ? 0 : 1
+                let rhsRank = (rhs.archived || rhs.imported) ? 0 : 1
+                if lhsRank != rhsRank { return lhsRank < rhsRank }
+                return lhs.updateTime.date < rhs.updateTime.date
+            }?
+            .id
+    }
+
+    /// load returns the models of machineID, any machine when nil, as the service lists them; empty
+    /// when it has no session or cannot answer, for the menu to fall back to its own list.
+    @MainActor
+    public static func load(on machineID: String?, from store: Store) async -> [ModelChoice] {
+        guard let sessionID = session(on: machineID, among: store.sessions(includeArchived: true)),
+            let models = try? await store.models(for: sessionID)
+        else { return [] }
+        return models.map(ModelNaming.choice(for:))
+    }
+}

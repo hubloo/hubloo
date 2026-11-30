@@ -113,14 +113,28 @@ public enum SettingChoices {
     ]
 
     /// modelOptions are the entries of the menu of the model: the default of the machine, then each
-    /// provider and its families. A model the catalog does not know, chosen elsewhere, is kept.
-    public static func modelOptions(keeping current: String = machineDefault) -> [MenuOption<String>] {
+    /// provider and its families. The models the machine served come in its order, an alias standing
+    /// for current checked as current; without them, the list of the app. A model neither knows,
+    /// chosen elsewhere, is kept.
+    public static func modelOptions(
+        keeping current: String = machineDefault, served: [FeatureCore.ModelChoice] = []
+    ) -> [MenuOption<String>] {
         var options = [MenuOption(machineDefault, title: machineDefaultTitle)]
-        if current != machineDefault, !models.contains(where: { $0.id == current }) {
+        guard !served.isEmpty else {
+            if current != machineDefault, !models.contains(where: { $0.id == current }) {
+                options.append(MenuOption(current, title: current))
+            }
+            return options + models.map { MenuOption($0.id, title: $0.title, section: $0.provider, group: $0.family) }
+        }
+        if current != machineDefault, !served.contains(where: { $0.matches(current) }) {
             options.append(MenuOption(current, title: current))
         }
+        let checksAlias = current != machineDefault && !served.contains { $0.id == current }
         return options
-            + models.map { MenuOption($0.id, title: $0.title, section: $0.provider, group: $0.family) }
+            + ModelNaming.ordered(served).map { model in
+                let id = checksAlias && model.matches(current) ? current : model.id
+                return MenuOption(id, title: model.title, section: model.provider, group: model.family)
+            }
     }
 
     /// modelTitle is the label of the model id.

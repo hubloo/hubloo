@@ -6,13 +6,18 @@ import SwiftUI
 /// SessionsSection edits the values every new session starts with.
 struct SessionsSection: View {
     @Environment(SettingsModel.self) private var settings
+    @Environment(Store.self) private var store
+    /// The models the machines serve, once one answered; the list of the app until then.
+    @State private var served: [ModelChoice] = []
 
     var body: some View {
         SettingsGroup("Par défaut") {
             SettingsRow("Modèle") {
                 OptionMenuButton(
-                    SettingChoices.modelOptions(keeping: settings.settings.sessions.model),
-                    selection: settings.binding(\.sessions.model))
+                    SettingChoices.modelOptions(keeping: settings.settings.sessions.model, served: served),
+                    selection: settings.binding(\.sessions.model)
+                )
+                .task { served = await MachineModels.load(on: nil, from: store) }
             }
             SettingsRow("Effort") {
                 OptionMenuButton(
