@@ -1,9 +1,11 @@
 package system_test
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -67,6 +69,18 @@ func TestOutputReturnsTheStdoutOfTheExecutable(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, "the out\n", string(got))
+}
+
+func TestOutputGivesUpOnAChildHoldingStdoutOnceItsContextIsDone(t *testing.T) {
+	path := script(t, t.TempDir(), "sleep 30 & exec sleep 30")
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	began := time.Now()
+
+	_, err := system.New().Output(ctx, path)
+
+	require.Error(t, err)
+	assert.Less(t, time.Since(began), 10*time.Second)
 }
 
 func TestOutputReportsAFailure(t *testing.T) {

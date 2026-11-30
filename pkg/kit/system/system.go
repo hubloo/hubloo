@@ -8,7 +8,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"time"
 )
+
+// outputWaitDelay is how long Output waits for the stdout of an executable once ctx is done.
+const outputWaitDelay = time.Second
 
 // System is the part of the operating system the service asks about executables.
 type System interface {
@@ -55,7 +59,10 @@ func (host) EvalSymlinks(path string) (string, error) {
 }
 
 func (host) Output(ctx context.Context, path string, args ...string) ([]byte, error) {
-	out, err := exec.CommandContext(ctx, path, args...).Output() //nolint:gosec // running what it is given is its purpose
+	cmd := exec.CommandContext(ctx, path, args...) //nolint:gosec // running what it is given is its purpose
+	// A child of the executable that keeps its stdout open would otherwise hold Output past ctx.
+	cmd.WaitDelay = outputWaitDelay
+	out, err := cmd.Output()
 	if err != nil {
 		return out, fmt.Errorf("run %s: %w", path, err)
 	}
