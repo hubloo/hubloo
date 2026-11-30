@@ -1,9 +1,11 @@
 package file_test
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -52,6 +54,26 @@ func TestKeyReadsTheExistingKey(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, first, second)
+}
+
+func TestStoresRacingToCreateTheKeyAgreeOnIt(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "data", "key")
+	const stores = 16
+	keys := make([][]byte, stores)
+	errs := make([]error, stores)
+	var wg sync.WaitGroup
+	for i := range stores {
+		wg.Go(func() { keys[i], errs[i] = file.New(path).Key(t.Context()) })
+	}
+	wg.Wait()
+
+	require.NoError(t, errors.Join(errs...))
+	for _, key := range keys[1:] {
+		assert.Equal(t, keys[0], key)
+	}
+	leftovers, err := filepath.Glob(filepath.Join(filepath.Dir(path), ".key-*"))
+	require.NoError(t, err)
+	assert.Empty(t, leftovers)
 }
 
 func TestKeyRefusesAKeyOfTheWrongSize(t *testing.T) {
