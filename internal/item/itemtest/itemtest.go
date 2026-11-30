@@ -216,6 +216,43 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		require.ErrorIs(t, err, session.ErrNotFound)
 	})
 
+	t.Run("clears the items of a session and numbers the next from the start", func(t *testing.T) {
+		f := setUp(t, open)
+		other := newSession(t, f.Repositories, f.owner)
+		gone := Text(f.session, "gone")
+		require.NoError(t, f.Items.Upsert(t.Context(), f.owner, gone))
+		require.NoError(t, f.Items.Upsert(t.Context(), f.owner, Text(f.session, "gone too")))
+		kept := Text(other, "kept")
+		require.NoError(t, f.Items.Upsert(t.Context(), f.owner, kept))
+
+		require.NoError(t, f.Items.Clear(t.Context(), f.owner, f.session))
+		next := Text(f.session, "next")
+		require.NoError(t, f.Items.Upsert(t.Context(), f.owner, next))
+
+		page, _, err := f.Items.ListPage(t.Context(), f.owner, f.session, 0, 10)
+		require.NoError(t, err)
+		assert.Equal(t, []string{next.GetId()}, ids(page))
+		assert.Equal(t, int64(1), next.GetPosition())
+		_, err = f.Items.Get(t.Context(), f.owner, gone.GetId())
+		require.ErrorIs(t, err, item.ErrNotFound)
+		_, err = f.Items.Get(t.Context(), f.owner, kept.GetId())
+		require.NoError(t, err)
+	})
+
+	t.Run("clears nothing of another user", func(t *testing.T) {
+		f := setUp(t, open)
+		other, err := f.Users.Create(t.Context(), "other")
+		require.NoError(t, err)
+		it := Text(f.session, "mine")
+		require.NoError(t, f.Items.Upsert(t.Context(), f.owner, it))
+
+		require.ErrorIs(t, f.Items.Clear(t.Context(), other.ID, f.session), session.ErrNotFound)
+		require.ErrorIs(t, f.Items.Clear(t.Context(), f.owner, "ses_01jzzzzzzzzzzzzzzzzzzzzzzz"), session.ErrNotFound)
+
+		_, err = f.Items.Get(t.Context(), f.owner, it.GetId())
+		require.NoError(t, err)
+	})
+
 	t.Run("never shows a user the items of another", func(t *testing.T) {
 		f := setUp(t, open)
 		other, err := f.Users.Create(t.Context(), "other")

@@ -180,6 +180,28 @@ func (r *repository) ListPage(ctx context.Context, userID, sessionID string, bef
 	return items, more, nil
 }
 
+// Clear looks the session up first, in the transaction of the delete: a session of another user
+// has no items to remove but must not look like an empty one.
+func (r *repository) Clear(ctx context.Context, userID, sessionID string) error {
+	if err := r.outside(ctx); err != nil {
+		return err
+	}
+	return database.InTx(ctx, r.conn, func(tx database.Conn) error {
+		var found int
+		err := tx.QueryRowContext(ctx, "SELECT 1 FROM sessions WHERE id = ? AND user_id = ?", sessionID, userID).Scan(&found)
+		if errors.Is(err, sql.ErrNoRows) {
+			return session.ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("find the session: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM items WHERE session_id = ? AND user_id = ?", sessionID, userID); err != nil {
+			return fmt.Errorf("clear the items: %w", err)
+		}
+		return nil
+	})
+}
+
 // marshal encodes the item without its identity, which the columns hold.
 func marshal(it *hubloov1.Item) ([]byte, error) {
 	content := proto.CloneOf(it)

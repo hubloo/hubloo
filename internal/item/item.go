@@ -36,6 +36,9 @@ type ItemRepository interface {
 	// for 0), at most limit (DefaultPageLimit for 0, MaxPageLimit at most), and whether older ones
 	// remain. It fails with session.ErrNotFound when the session is not the user's.
 	ListPage(ctx context.Context, userID, sessionID string, before int64, limit int) ([]*hubloov1.Item, bool, error)
+	// Clear removes every item of a session, whose next item takes the first position again. It
+	// fails with session.ErrNotFound when the session is not the user's.
+	Clear(ctx context.Context, userID, sessionID string) error
 }
 
 // SearchText returns what the search indexes of an item: the text of the user and of the agent,
