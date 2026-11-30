@@ -22,21 +22,21 @@ struct HomeView: View {
 /// Whether the service of a machine answers, and its build.
 enum ServiceState: Equatable {
     case checking
-    case running(version: String)
+    case running(machine: String, version: String)
     case unreachable
 
     var label: String {
         switch self {
         case .checking: "Connexion au service…"
-        case .running(let version): "Service \(version)"
+        case .running(let machine, let version): "\(machine) · service \(version)"
         case .unreachable: "Le service de ce Mac ne répond pas"
         }
     }
 
     static func check(_ transport: UnixSocketTransport) async -> ServiceState {
         do {
-            let health = try await ServiceClient(transport: transport).health()
-            return .running(version: health.version)
+            let machine = try await ServiceClient(transport: transport).machine()
+            return .running(machine: machine.name, version: machine.version)
         } catch {
             return .unreachable
         }
