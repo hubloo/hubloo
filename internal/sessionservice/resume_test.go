@@ -418,3 +418,32 @@ func TestAnAgentThatEndsLeavesNoMessageToGiveAgain(t *testing.T) {
 		}, waitFor, time.Millisecond, name)
 	}
 }
+
+func TestAnAgentStartedOutsideARecoverySettlesTheMessagesOfThePreviousOne(t *testing.T) {
+	db := sqlitetest.Open(t)
+	before := newEnvWith(t, db, fakeMachine{})
+	s, run := before.create(t)
+	// The agent ended its turn but was stopped with the service before it said it took the message.
+	run.emit(executor.ItemUpserted{Item: given("exec_1", "msg_old", "old", false)}, executor.StateChanged{State: waiting})
+	require.Eventually(t, func() bool { return slices.Equal(untaken(t, before, s.GetId()), []string{"old"}) },
+		waitFor, time.Millisecond)
+	before.session(t, s.GetId(), inState(waiting))
+	stopBefore(t, before)
+	after := newEnvWith(t, db, fakeMachine{})
+	require.NoError(t, after.service.Resume(t.Context()))
+	sessionservice.WaitResumed(after.service)
+
+	require.NoError(t, after.service.Send(t.Context(), after.owner, &hubloov1.SendMessageRequest{
+		SessionId: s.GetId(), Text: "new", ClientMessageId: "msg_new",
+	}))
+	first := after.exec.next(t)
+
+	assert.Empty(t, untaken(t, after, s.GetId()), "the message of the agent before is settled")
+	first.emit(executor.StateChanged{State: working})
+	after.session(t, s.GetId(), inState(working))
+	first.exit(executor.ExitLost)
+	again := after.exec.next(t)
+	after.session(t, s.GetId(), inState(hubloov1.SessionState_SESSION_STATE_INTERRUPTED))
+	assert.Never(t, func() bool { return len(again.messages()) > 0 }, 100*time.Millisecond, time.Millisecond,
+		"a recovery never gives a message of an agent before the one it replaces")
+}

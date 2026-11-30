@@ -130,7 +130,10 @@ func (s *service) ensureRunLocked(ctx context.Context, userID, sessionID string,
 }
 
 // start starts the agent of a session; the caller holds the lock of the session. onStart, when
-// not nil, runs once the agent started, before any of its updates is applied.
+// not nil, runs once the agent started, before any of its updates is applied. Without one, the
+// messages an agent that is gone never said it took are settled first: only a recovery, through
+// startWithQueue, gives them again, and a later one must not give them to an agent that never
+// lost them.
 func (s *service) start(
 	ctx context.Context, userID, sessionID string, first *hubloov1.UserMessage, onStart func(),
 ) (*liveRun, error) {
@@ -176,6 +179,10 @@ func (s *service) start(
 			s.mu.Unlock()
 			if onStart != nil {
 				onStart()
+			} else if err := s.journal.run(context.WithoutCancel(ctx), userID, func(w *work) error {
+				return w.settleGiven(sessionID)
+			}); err != nil {
+				log.Error().Err(err).Msg("settle the messages a previous agent never took")
 			}
 			s.follow(ctx, userID, sess)
 			go s.loop(lr) //nolint:gosec // the updates outlive the request that started the run
