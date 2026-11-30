@@ -5,6 +5,13 @@ import Testing
 
 func blob(_ json: String) -> Data { Data(json.utf8) }
 
+/// machineIDs returns the identifiers of the machines of a blob in order, "-" for an entry without one.
+private func machineIDs(_ data: Data) throws -> [String] {
+    let envelope = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+    let entries = envelope?["value"] as? [Any] ?? []
+    return entries.map { ($0 as? [String: Any])?["id"] as? String ?? "-" }
+}
+
 func sampleSettings() -> AppSettings {
     var settings = AppSettings()
     settings.profile.firstName = "Alex"
@@ -105,18 +112,15 @@ func sampleSettings() -> AppSettings {
                 MachineEntry(id: "mch_1", name: "Studio", transport: .localSocket(path: "/tmp/a.sock")),
                 MachineEntry(id: "mch_3", name: "Mini", transport: .localSocket(path: "/tmp/b.sock"), autoImport: true),
             ])
-        #expect(settings.unreadableMachines.count == 2)
+        #expect(settings.unreadableMachines.map(\.position) == [1, 2])
+        #expect(try machineIDs(SettingsCodec.encode(.machines, of: settings)) == ["mch_1", "mch_2", "-", "mch_3"])
 
         settings.machines.removeFirst()
         var read = AppSettings()
         try SettingsCodec.decode(.machines, from: SettingsCodec.encode(.machines, of: settings), into: &read)
         #expect(read.machines.map(\.id) == ["mch_3"])
         #expect(read.unreadableMachines == settings.unreadableMachines)
-        let written = try JSONSerialization.jsonObject(with: SettingsCodec.encode(.machines, of: settings))
-        let entries = (written as? [String: Any])?["value"] as? [Any]
-        #expect(entries?.count == 3)
-        #expect(entries?.contains { $0 as? String == "not a machine" } == true)
-        #expect(entries?.contains { ($0 as? [String: Any])?["id"] as? String == "mch_2" } == true)
+        #expect(try machineIDs(SettingsCodec.encode(.machines, of: settings)) == ["mch_3", "mch_2", "-"])
 
         SettingsCodec.reset(.machines, in: &settings)
         #expect(settings.unreadableMachines.isEmpty)

@@ -113,13 +113,16 @@ enum SettingsCodec {
             withJSONObject: ["version": AppSettings.schemaVersion, "value": object], options: .sortedKeys)
     }
 
-    /// encodeMachines writes the machines this app reads, then, as they were, those it cannot.
+    /// encodeMachines writes the machines this app reads, and puts back those it cannot, as they were,
+    /// at their place in the list, or at its end when the list got shorter.
     private static func encodeMachines(of settings: AppSettings) throws -> Data {
         var entries = try object(of: settings.machines) as? [Any] ?? []
-        for raw in settings.unreadableMachines {
-            if let entry = try? JSONSerialization.jsonObject(with: Data(raw.utf8), options: .fragmentsAllowed) {
-                entries.append(entry)
-            }
+        for machine in settings.unreadableMachines.sorted(by: { $0.position < $1.position }) {
+            guard
+                let entry = try? JSONSerialization.jsonObject(
+                    with: Data(machine.json.utf8), options: .fragmentsAllowed)
+            else { continue }
+            entries.insert(entry, at: min(max(machine.position, 0), entries.count))
         }
         return try envelope(entries)
     }
@@ -149,8 +152,8 @@ enum SettingsCodec {
             throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "machines are not a list"))
         }
         var machines: [MachineEntry] = []
-        var unreadable: [String] = []
-        for entry in entries {
+        var unreadable: [UnreadableMachine] = []
+        for (position, entry) in entries.enumerated() {
             guard
                 let json = try? JSONSerialization.data(
                     withJSONObject: entry, options: [.fragmentsAllowed, .sortedKeys])
@@ -158,7 +161,7 @@ enum SettingsCodec {
             if let machine = try? JSONDecoder().decode(MachineEntry.self, from: json) {
                 machines.append(machine)
             } else if let raw = String(bytes: json, encoding: .utf8) {
-                unreadable.append(raw)
+                unreadable.append(UnreadableMachine(position: position, json: raw))
             }
         }
         if !unreadable.isEmpty {

@@ -13,9 +13,9 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public var sessions = SessionDefaults()
     public var appearance = Appearance()
     public var machines: [MachineEntry] = []
-    /// unreadableMachines keeps, as JSON, the machines this version cannot read, such as those a newer
-    /// app reaches through a transport it does not know, so writing the machines never deletes them.
-    var unreadableMachines: [String] = []
+    /// unreadableMachines keeps the machines this version cannot read, such as those a newer app reaches
+    /// through a transport it does not know, so writing the machines never deletes them.
+    var unreadableMachines: [UnreadableMachine] = []
     public var order = ManualOrder()
     public var integrations = Integrations()
 
@@ -179,6 +179,13 @@ public struct MachineEntry: Codable, Sendable, Equatable, Identifiable {
             try container.decodeIfPresent(Bool.self, forKey: .importExistingConversations) ?? false
         autoImport = try container.decodeIfPresent(Bool.self, forKey: .autoImport) ?? false
     }
+}
+
+/// UnreadableMachine is a machine this version cannot read, kept as JSON with its place in the list.
+struct UnreadableMachine: Codable, Sendable, Equatable {
+    /// position is its index among all the machines when it was read.
+    var position: Int
+    var json: String
 }
 
 /// MachineTransport is how the app reaches a machine.
