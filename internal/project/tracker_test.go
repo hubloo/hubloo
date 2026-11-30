@@ -268,6 +268,21 @@ func TestAnotherCloneOfTheRemoteKeepsTheProject(t *testing.T) {
 	assert.Equal(t, api, stored.GetFolder())
 }
 
+func TestAProjectNamedInLowerCaseIsSentAgainWithTheCaseOfItsName(t *testing.T) {
+	h := newHarness(t, nil)
+	old := &hubloov1.Project{Name: "api", Remote: "github.com/hubloo/api", Folder: api}
+	_, err := h.projects.Ensure(t.Context(), h.owner, old)
+	require.NoError(t, err)
+	h.repo.updateAPI(func(st *workspace.State) { st.RemoteName = "API" })
+
+	h.track(t, "ses_1", api)
+	u := h.next(t)
+
+	require.NotNil(t, u.Project)
+	assert.Equal(t, old.GetId(), u.Project.GetId())
+	assert.Equal(t, "API", u.Project.GetName())
+}
+
 func TestAProjectChangedByARemoteIsSent(t *testing.T) {
 	h := newHarness(t, nil)
 	h.repo.updateAPI(func(st *workspace.State) { st.Remote = "" })
