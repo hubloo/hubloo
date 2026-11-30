@@ -15,28 +15,81 @@ public struct Theme: Sendable {
     public var textSecondary: Color
     /// The accent of selections and primary actions.
     public var accent: Color
+    /// The accent behind white text: the highlighted row of a menu or a suggestion list.
+    public var accentFill: Color
     /// Success: a check that passed, a finished session.
     public var success: Color
     /// Attention: an unread session.
     public var attention: Color
+    /// Attention as text, darker than the dot so it reads on light surfaces.
+    public var attentionText: Color
     /// Danger: a failure.
     public var danger: Color
     /// A merged pull request.
     public var merged: Color
+    /// The added lines of a diff as text, and success written in words.
+    public var addition: Color
+    /// The removed lines of a diff as text, and danger written in words.
+    public var removal: Color
+    /// The background of an added line in a diff.
+    public var additionBackground: Color
+    /// The background of a removed line in a diff.
+    public var removalBackground: Color
+    /// The well of card color a nested content sits in, inside a grey surface.
+    public var surfaceWell: Color
+    /// The light fill of a selected row, a hovered or open control, the track of a segmented control.
+    public var fill: Color
+    /// The selected segment of a segmented control, raised above its track.
+    public var segmentSelected: Color
+    /// The track of a progress bar and the thin separators.
+    public var separator: Color
+    /// The floating lists laid over the conversation: the "/" and "@" suggestions.
+    public var menu: Color
+    /// The bubble of a message of the user.
+    public var userBubble: Color
+    /// The tint laid on the Liquid Glass of the composer and the floating elements.
+    public var glass: Color
+    /// The highlight of the matched words of a search.
+    public var highlight: Color
+    /// Text and icons laid on the accent fill.
+    public var onAccent: Color
+    /// The shadow of a raised element: a selected segment, a menu, a dragged block.
+    public var shadow: Color
+    /// The shadow of a card: very light in the light appearance, none in the dark.
+    public var cardShadow: Color
 
     /// The theme of the app: light and dark values adapt to the appearance of the Mac.
-    public static let standard = Theme(
-        background: Color(light: 0xF2F2F5, dark: 0x18181B),
-        surface: Color(light: 0xFFFFFF, dark: 0x1E1E21),
-        surfaceSecondary: Color(light: 0xF3F3F5, dark: 0x2A2A2E),
-        textPrimary: Color(light: 0x1D1D1F, dark: 0xECECEE),
-        textSecondary: Color(light: 0x86868B, dark: 0x8E8E93),
-        accent: Color(light: 0x0A84FF, dark: 0x5E9EFF),
-        success: Color(light: 0x30A14E, dark: 0x30D158),
-        attention: Color(light: 0xFF9F0A, dark: 0xFF9F0A),
-        danger: Color(light: 0xE5484D, dark: 0xF85149),
-        merged: Color(light: 0x8250DF, dark: 0xA371F7)
-    )
+    public static let standard = Theme(palette: .standard)
+
+    init(palette: Palette) {
+        background = Color(palette.background)
+        surface = Color(palette.surface)
+        surfaceSecondary = Color(palette.surfaceSecondary)
+        textPrimary = Color(palette.textPrimary)
+        textSecondary = Color(palette.textSecondary)
+        accent = Color(palette.accent)
+        accentFill = Color(palette.accentFill)
+        success = Color(palette.success)
+        attention = Color(palette.attention)
+        attentionText = Color(palette.attentionText)
+        danger = Color(palette.danger)
+        merged = Color(palette.merged)
+        addition = Color(palette.addition)
+        removal = Color(palette.removal)
+        additionBackground = Color(palette.additionBackground)
+        removalBackground = Color(palette.removalBackground)
+        surfaceWell = Color(palette.surfaceWell)
+        fill = Color(palette.fill)
+        segmentSelected = Color(palette.segmentSelected)
+        separator = Color(palette.separator)
+        menu = Color(palette.menu)
+        userBubble = Color(palette.userBubble)
+        glass = Color(palette.glass)
+        highlight = Color(palette.highlight)
+        onAccent = Color(palette.onAccent)
+        shadow = Color(palette.shadow)
+        cardShadow = Color(palette.cardShadow)
+    }
 }
 
 extension EnvironmentValues {
@@ -45,9 +98,58 @@ extension EnvironmentValues {
 }
 
 extension Color {
-    /// A color with a value for the light appearance and one for the dark, as 0xRRGGBB.
-    init(light: UInt32, dark: UInt32) {
-        self.init(nsLight: light, dark: dark)
+    /// A color with a value for the light appearance and one for the dark.
+    init(_ swatch: Swatch) {
+        self.init(platformLight: swatch.light, dark: swatch.dark)
+    }
+
+    /// A color that stays the same in both appearances, as 0xRRGGBB.
+    init(rgb: UInt32) {
+        let rgba = RGBA(rgb: rgb)
+        self.init(.sRGB, red: rgba.red, green: rgba.green, blue: rgba.blue)
+    }
+}
+
+/// The components of a color written as 0xRRGGBB, between 0 and 1.
+struct RGBA: Sendable, Equatable {
+    var red: Double
+    var green: Double
+    var blue: Double
+    var opacity: Double
+
+    init(red: Double, green: Double, blue: Double, opacity: Double) {
+        self.red = red
+        self.green = green
+        self.blue = blue
+        self.opacity = opacity
+    }
+
+    init(rgb: UInt32, opacity: Double = 1) {
+        red = Double((rgb >> 16) & 0xFF) / 255
+        green = Double((rgb >> 8) & 0xFF) / 255
+        blue = Double(rgb & 0xFF) / 255
+        self.opacity = opacity
+    }
+
+    /// The relative luminance of WCAG, from 0 (black) to 1 (white).
+    var luminance: Double {
+        func linear(_ channel: Double) -> Double {
+            channel <= 0.039_28 ? channel / 12.92 : pow((channel + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+    }
+
+    /// This color laid over an opaque one, as the eye sees it: a translucent fill on a surface.
+    func composited(over base: RGBA) -> RGBA {
+        func mix(_ top: Double, _ bottom: Double) -> Double { top * opacity + bottom * (1 - opacity) }
+        return RGBA(red: mix(red, base.red), green: mix(green, base.green), blue: mix(blue, base.blue), opacity: 1)
+    }
+
+    /// The contrast ratio of WCAG between two colors, from 1 (none) to 21 (black on white).
+    func contrast(with other: RGBA) -> Double {
+        let lighter = max(luminance, other.luminance)
+        let darker = min(luminance, other.luminance)
+        return (lighter + 0.05) / (darker + 0.05)
     }
 }
 
@@ -55,43 +157,35 @@ extension Color {
     import AppKit
 
     extension Color {
-        fileprivate init(nsLight light: UInt32, dark: UInt32) {
+        fileprivate init(platformLight light: RGBA, dark: RGBA) {
             self.init(
                 nsColor: NSColor(name: nil) { appearance in
                     let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                    return NSColor(rgb: isDark ? dark : light)
+                    return NSColor(rgba: isDark ? dark : light)
                 })
         }
     }
 
     extension NSColor {
-        fileprivate convenience init(rgb: UInt32) {
-            self.init(
-                srgbRed: CGFloat((rgb >> 16) & 0xFF) / 255,
-                green: CGFloat((rgb >> 8) & 0xFF) / 255,
-                blue: CGFloat(rgb & 0xFF) / 255,
-                alpha: 1)
+        fileprivate convenience init(rgba: RGBA) {
+            self.init(srgbRed: rgba.red, green: rgba.green, blue: rgba.blue, alpha: rgba.opacity)
         }
     }
 #else
     import UIKit
 
     extension Color {
-        fileprivate init(nsLight light: UInt32, dark: UInt32) {
+        fileprivate init(platformLight light: RGBA, dark: RGBA) {
             self.init(
                 uiColor: UIColor { traits in
-                    UIColor(rgb: traits.userInterfaceStyle == .dark ? dark : light)
+                    UIColor(rgba: traits.userInterfaceStyle == .dark ? dark : light)
                 })
         }
     }
 
     extension UIColor {
-        fileprivate convenience init(rgb: UInt32) {
-            self.init(
-                red: CGFloat((rgb >> 16) & 0xFF) / 255,
-                green: CGFloat((rgb >> 8) & 0xFF) / 255,
-                blue: CGFloat(rgb & 0xFF) / 255,
-                alpha: 1)
+        fileprivate convenience init(rgba: RGBA) {
+            self.init(red: rgba.red, green: rgba.green, blue: rgba.blue, alpha: rgba.opacity)
         }
     }
 #endif

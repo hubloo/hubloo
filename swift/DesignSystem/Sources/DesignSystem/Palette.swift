@@ -1,0 +1,72 @@
+/// A value for each appearance, kept as raw components so a test can measure the contrasts.
+struct Swatch: Sendable, Equatable {
+    let light: RGBA
+    let dark: RGBA
+
+    init(light: UInt32, lightOpacity: Double = 1, dark: UInt32, darkOpacity: Double = 1) {
+        self.light = RGBA(rgb: light, opacity: lightOpacity)
+        self.dark = RGBA(rgb: dark, opacity: darkOpacity)
+    }
+}
+
+/// The raw values of the roles of a theme. The texts reach a contrast of 4.5 on every surface they
+/// are laid on, selected rows included; the greys stay close to the ones of macOS.
+struct Palette: Sendable {
+    var background: Swatch
+    var surface: Swatch
+    var surfaceSecondary: Swatch
+    var textPrimary: Swatch
+    var textSecondary: Swatch
+    var accent: Swatch
+    var accentFill: Swatch
+    var success: Swatch
+    var attention: Swatch
+    var attentionText: Swatch
+    var danger: Swatch
+    var merged: Swatch
+    var addition: Swatch
+    var removal: Swatch
+    var additionBackground: Swatch
+    var removalBackground: Swatch
+    var surfaceWell: Swatch
+    var fill: Swatch
+    var segmentSelected: Swatch
+    var separator: Swatch
+    var menu: Swatch
+    var userBubble: Swatch
+    var glass: Swatch
+    var highlight: Swatch
+    var onAccent: Swatch
+    var shadow: Swatch
+    var cardShadow: Swatch
+
+    static let standard = Palette(
+        background: Swatch(light: 0xF2F2F5, dark: 0x18181B),
+        surface: Swatch(light: 0xFFFFFF, dark: 0x1E1E21),
+        surfaceSecondary: Swatch(light: 0xF3F3F5, dark: 0x2A2A2E),
+        textPrimary: Swatch(light: 0x1D1D1F, dark: 0xECECEE),
+        textSecondary: Swatch(light: 0x636366, dark: 0x98989D),
+        accent: Swatch(light: 0x0A84FF, dark: 0x5E9EFF),
+        accentFill: Swatch(light: 0x0064D2, dark: 0x2563D9),
+        success: Swatch(light: 0x30A14E, dark: 0x30D158),
+        attention: Swatch(light: 0xFF9F0A, dark: 0xFF9F0A),
+        attentionText: Swatch(light: 0xA84E00, dark: 0xFF9F0A),
+        danger: Swatch(light: 0xE5484D, dark: 0xF85149),
+        merged: Swatch(light: 0x8250DF, dark: 0xA371F7),
+        addition: Swatch(light: 0x16702F, dark: 0x3FB950),
+        removal: Swatch(light: 0xB42318, dark: 0xFF6B61),
+        additionBackground: Swatch(light: 0xE8F7EC, dark: 0x3FB950, darkOpacity: 0.13),
+        removalBackground: Swatch(light: 0xFDECEC, dark: 0xF85149, darkOpacity: 0.13),
+        surfaceWell: Swatch(light: 0xFFFFFF, dark: 0x1E1E21),
+        fill: Swatch(light: 0x000000, lightOpacity: 0.07, dark: 0xFFFFFF, darkOpacity: 0.08),
+        segmentSelected: Swatch(light: 0xFFFFFF, dark: 0x3A3A3E),
+        separator: Swatch(light: 0xECECEF, dark: 0x2C2C30),
+        menu: Swatch(light: 0xFFFFFF, dark: 0x2A2A2E),
+        userBubble: Swatch(light: 0xF2F2F5, dark: 0x2A2A2F),
+        glass: Swatch(light: 0xFFFFFF, lightOpacity: 0.35, dark: 0x323237, darkOpacity: 0.35),
+        highlight: Swatch(light: 0xFFCC00, lightOpacity: 0.35, dark: 0xFFCC00, darkOpacity: 0.35),
+        onAccent: Swatch(light: 0xFFFFFF, dark: 0xFFFFFF),
+        shadow: Swatch(light: 0x000000, lightOpacity: 0.12, dark: 0x000000, darkOpacity: 0.35),
+        cardShadow: Swatch(light: 0x000000, lightOpacity: 0.04, dark: 0x000000, darkOpacity: 0)
+    )
+}
