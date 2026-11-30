@@ -42,12 +42,19 @@ public struct GitHubLogin: Sendable {
         return try await read(token: token)
     }
 
-    /// Forgets the token and the login. The grant itself stays on GitHub: the user revokes it from
-    /// the settings of their account (Settings › Applications › Authorized GitHub Apps), which
-    /// invalidates the token everywhere it was copied.
+    /// Forgets the login, then the token; when the token cannot be forgotten, the login comes back, so
+    /// the app never shows as disconnected an account it still holds the token of. The grant itself
+    /// stays on GitHub: the user revokes it from the settings of their account (Settings ›
+    /// Applications › Authorized GitHub Apps), which invalidates the token everywhere it was copied.
     public func disconnect() async throws {
-        try await secrets.setSecret(nil, for: .gitHubToken)
+        let login = settings.settings.integrations.gitHubLogin
         try settings.update { $0.integrations.gitHubLogin = nil }
+        do {
+            try await secrets.setSecret(nil, for: .gitHubToken)
+        } catch {
+            _ = try? settings.update { $0.integrations.gitHubLogin = login }
+            throw error
+        }
     }
 
     private func read(token: String) async throws -> GitHubAccount {
