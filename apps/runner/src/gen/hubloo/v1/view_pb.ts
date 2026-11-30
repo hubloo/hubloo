@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file hubloo/v1/view.proto.
  */
 export const file_hubloo_v1_view: GenFile = /*@__PURE__*/
-  fileDesc("ChRodWJsb28vdjEvdmlldy5wcm90bxIJaHVibG9vLnYxIoQECgRWaWV3EhkKEWNvbXBvbmVudF92ZXJzaW9uGAEgASgFEiUKB3NlY3Rpb24YCiABKAsyEi5odWJsb28udjEuU2VjdGlvbkgAEh0KA3JvdxgLIAEoCzIOLmh1Ymxvby52MS5Sb3dIABIuCgxwcm9ncmVzc19yb3cYDCABKAsyFi5odWJsb28udjEuUHJvZ3Jlc3NSb3dIABI2ChBjb2xsYXBzaWJsZV9saXN0GA0gASgLMhouaHVibG9vLnYxLkNvbGxhcHNpYmxlTGlzdEgAEiwKC3N0YXR1c19pY29uGA4gASgLMhUuaHVibG9vLnYxLlN0YXR1c0ljb25IABIqCgpkaWZmX3N0YXRzGA8gASgLMhQuaHVibG9vLnYxLkRpZmZTdGF0c0gAEh8KBHRpbGUYECABKAsyDy5odWJsb28udjEuVGlsZUgAEjAKDWV4dGVybmFsX2xpbmsYESABKAsyFy5odWJsb28udjEuRXh0ZXJuYWxMaW5rSAASMAoNYWN0aW9uX2J1dHRvbhgSIAEoCzIXLmh1Ymxvby52MS5BY3Rpb25CdXR0b25IABIhCgVzdGFjaxgTIAEoCzIQLmh1Ymxvby52MS5TdGFja0gAEiQKB2hfc3RhY2sYFCABKAsyES5odWJsb28udjEuSFN0YWNrSABCCwoJY29tcG9uZW50IlIKB1NlY3Rpb24SDQoFdGl0bGUYASABKAkSFQoNdHJhaWxpbmdfdGV4dBgCIAEoCRIhCghjaGlsZHJlbhgDIAMoCzIPLmh1Ymxvby52MS5WaWV3IpYCCgNSb3cSDgoGc3ltYm9sGAEgASgJEgwKBHRleHQYAiABKAkSDAoEbW9ubxgDIAEoCBIWCg50cmFpbGluZ192YWx1ZRgEIAEoCRImCg10cmFpbGluZ190b25lGAUgASgOMg8uaHVibG9vLnYxLlRvbmUSDAoEbGluaxgGIAEoCRIkCgtzeW1ib2xfdG9uZRgHIAEoDjIPLmh1Ymxvby52MS5Ub25lEiUKBnN0YXR1cxgIIAEoDjIVLmh1Ymxvby52MS5TdGF0dXNLaW5kEgwKBGNvZGUYCSABKAkSKwoNdHJhaWxpbmdfZGlmZhgKIAEoCzIULmh1Ymxvby52MS5EaWZmU3RhdHMSDQoFbXV0ZWQYCyABKAgiQgoLUHJvZ3Jlc3NSb3cSDQoFbGFiZWwYASABKAkSEAoIZnJhY3Rpb24YAiABKAESEgoKdmFsdWVfdGV4dBgDIAEoCSJfCg9Db2xsYXBzaWJsZUxpc3QSFQoNdmlzaWJsZV9jb3VudBgBIAEoBRIhCghjaGlsZHJlbhgCIAMoCzIPLmh1Ymxvby52MS5WaWV3EhIKCm1vcmVfbGFiZWwYAyABKAkiMQoKU3RhdHVzSWNvbhIjCgRraW5kGAEgASgOMhUuaHVibG9vLnYxLlN0YXR1c0tpbmQiKwoJRGlmZlN0YXRzEg0KBWFkZGVkGAEgASgFEg8KB3JlbW92ZWQYAiABKAUiMgoEVGlsZRINCgVsYWJlbBgBIAEoCRINCgV2YWx1ZRgCIAEoCRIMCgR1bml0GAMgASgJIioKDEV4dGVybmFsTGluaxILCgN1cmwYASABKAkSDQoFbGFiZWwYAiABKAkiXQoMQWN0aW9uQnV0dG9uEhEKCWFjdGlvbl9pZBgBIAEoCRINCgVsYWJlbBgCIAEoCRIrCgVzdHlsZRgDIAEoDjIcLmh1Ymxvby52MS5BY3Rpb25CdXR0b25TdHlsZSIqCgVTdGFjaxIhCghjaGlsZHJlbhgBIAMoCzIPLmh1Ymxvby52MS5WaWV3IjwKBkhTdGFjaxIhCghjaGlsZHJlbhgBIAMoCzIPLmh1Ymxvby52MS5WaWV3Eg8KB2RpdmlkZWQYAiABKAgqhwEKBFRvbmUSFAoQVE9ORV9VTlNQRUNJRklFRBAAEhIKDlRPTkVfU0VDT05EQVJZEAESDwoLVE9ORV9BQ0NFTlQQAhIQCgxUT05FX1NVQ0NFU1MQAxIQCgxUT05FX1dBUk5JTkcQBBIPCgtUT05FX0RBTkdFUhAFEg8KC1RPTkVfTUVSR0VEEAYqmAIKClN0YXR1c0tpbmQSGwoXU1RBVFVTX0tJTkRfVU5TUEVDSUZJRUQQABIXChNTVEFUVVNfS0lORF9QRU5ESU5HEAESFwoTU1RBVFVTX0tJTkRfUlVOTklORxACEhkKFVNUQVRVU19LSU5EX1NVQ0NFRURFRBADEhYKElNUQVRVU19LSU5EX0ZBSUxFRBAEEhkKFVNUQVRVU19LSU5EX0NBTkNFTExFRBAFEhcKE1NUQVRVU19LSU5EX1NLSVBQRUQQBhIcChhTVEFUVVNfS0lORF9UQVNLX1BFTkRJTkcQBxIbChdTVEFUVVNfS0lORF9UQVNLX0FDVElWRRAIEhkKFVNUQVRVU19LSU5EX1RBU0tfRE9ORRAJKqEBChFBY3Rpb25CdXR0b25TdHlsZRIjCh9BQ1RJT05fQlVUVE9OX1NUWUxFX1VOU1BFQ0lGSUVEEAASHwobQUNUSU9OX0JVVFRPTl9TVFlMRV9QUklNQVJZEAESIQodQUNUSU9OX0JVVFRPTl9TVFlMRV9TRUNPTkRBUlkQAhIjCh9BQ1RJT05fQlVUVE9OX1NUWUxFX0RFU1RSVUNUSVZFEANCmQEKDWNvbS5odWJsb28udjFCCVZpZXdQcm90b1ABWjhnaXRodWIuY29tL2h1Ymxvby9odWJsb28vaW50ZXJuYWwvZ2VuL2h1Ymxvby92MTtodWJsb292MaICA0hYWKoCCUh1Ymxvby5WMcoCCUh1Ymxvb1xWMeICFUh1Ymxvb1xWMVxHUEJNZXRhZGF0YeoCCkh1Ymxvbzo6VjFiBnByb3RvMw");
+  fileDesc("ChRodWJsb28vdjEvdmlldy5wcm90bxIJaHVibG9vLnYxIoQECgRWaWV3EhkKEWNvbXBvbmVudF92ZXJzaW9uGAEgASgFEiUKB3NlY3Rpb24YCiABKAsyEi5odWJsb28udjEuU2VjdGlvbkgAEh0KA3JvdxgLIAEoCzIOLmh1Ymxvby52MS5Sb3dIABIuCgxwcm9ncmVzc19yb3cYDCABKAsyFi5odWJsb28udjEuUHJvZ3Jlc3NSb3dIABI2ChBjb2xsYXBzaWJsZV9saXN0GA0gASgLMhouaHVibG9vLnYxLkNvbGxhcHNpYmxlTGlzdEgAEiwKC3N0YXR1c19pY29uGA4gASgLMhUuaHVibG9vLnYxLlN0YXR1c0ljb25IABIqCgpkaWZmX3N0YXRzGA8gASgLMhQuaHVibG9vLnYxLkRpZmZTdGF0c0gAEh8KBHRpbGUYECABKAsyDy5odWJsb28udjEuVGlsZUgAEjAKDWV4dGVybmFsX2xpbmsYESABKAsyFy5odWJsb28udjEuRXh0ZXJuYWxMaW5rSAASMAoNYWN0aW9uX2J1dHRvbhgSIAEoCzIXLmh1Ymxvby52MS5BY3Rpb25CdXR0b25IABIhCgVzdGFjaxgTIAEoCzIQLmh1Ymxvby52MS5TdGFja0gAEiQKB2hfc3RhY2sYFCABKAsyES5odWJsb28udjEuSFN0YWNrSABCCwoJY29tcG9uZW50ImAKB1NlY3Rpb24SDQoFdGl0bGUYASABKAkSFQoNdHJhaWxpbmdfdGV4dBgCIAEoCRIhCghjaGlsZHJlbhgDIAMoCzIPLmh1Ymxvby52MS5WaWV3EgwKBGxpbmsYBCABKAkilgIKA1JvdxIOCgZzeW1ib2wYASABKAkSDAoEdGV4dBgCIAEoCRIMCgRtb25vGAMgASgIEhYKDnRyYWlsaW5nX3ZhbHVlGAQgASgJEiYKDXRyYWlsaW5nX3RvbmUYBSABKA4yDy5odWJsb28udjEuVG9uZRIMCgRsaW5rGAYgASgJEiQKC3N5bWJvbF90b25lGAcgASgOMg8uaHVibG9vLnYxLlRvbmUSJQoGc3RhdHVzGAggASgOMhUuaHVibG9vLnYxLlN0YXR1c0tpbmQSDAoEY29kZRgJIAEoCRIrCg10cmFpbGluZ19kaWZmGAogASgLMhQuaHVibG9vLnYxLkRpZmZTdGF0cxINCgVtdXRlZBgLIAEoCCJhCgtQcm9ncmVzc1JvdxINCgVsYWJlbBgBIAEoCRIQCghmcmFjdGlvbhgCIAEoARISCgp2YWx1ZV90ZXh0GAMgASgJEh0KBHRvbmUYBCABKA4yDy5odWJsb28udjEuVG9uZSJfCg9Db2xsYXBzaWJsZUxpc3QSFQoNdmlzaWJsZV9jb3VudBgBIAEoBRIhCghjaGlsZHJlbhgCIAMoCzIPLmh1Ymxvby52MS5WaWV3EhIKCm1vcmVfbGFiZWwYAyABKAkiMQoKU3RhdHVzSWNvbhIjCgRraW5kGAEgASgOMhUuaHVibG9vLnYxLlN0YXR1c0tpbmQiKwoJRGlmZlN0YXRzEg0KBWFkZGVkGAEgASgFEg8KB3JlbW92ZWQYAiABKAUiVgoEVGlsZRINCgVsYWJlbBgBIAEoCRINCgV2YWx1ZRgCIAEoCRIMCgR1bml0GAMgASgJEhUKCGZyYWN0aW9uGAQgASgBSACIAQFCCwoJX2ZyYWN0aW9uIioKDEV4dGVybmFsTGluaxILCgN1cmwYASABKAkSDQoFbGFiZWwYAiABKAkigAEKDEFjdGlvbkJ1dHRvbhIRCglhY3Rpb25faWQYASABKAkSDQoFbGFiZWwYAiABKAkSKwoFc3R5bGUYAyABKA4yHC5odWJsb28udjEuQWN0aW9uQnV0dG9uU3R5bGUSEAoIZGlzYWJsZWQYBCABKAgSDwoHY29uZmlybRgFIAEoCSIqCgVTdGFjaxIhCghjaGlsZHJlbhgBIAMoCzIPLmh1Ymxvby52MS5WaWV3IjwKBkhTdGFjaxIhCghjaGlsZHJlbhgBIAMoCzIPLmh1Ymxvby52MS5WaWV3Eg8KB2RpdmlkZWQYAiABKAgqhwEKBFRvbmUSFAoQVE9ORV9VTlNQRUNJRklFRBAAEhIKDlRPTkVfU0VDT05EQVJZEAESDwoLVE9ORV9BQ0NFTlQQAhIQCgxUT05FX1NVQ0NFU1MQAxIQCgxUT05FX1dBUk5JTkcQBBIPCgtUT05FX0RBTkdFUhAFEg8KC1RPTkVfTUVSR0VEEAYqmAIKClN0YXR1c0tpbmQSGwoXU1RBVFVTX0tJTkRfVU5TUEVDSUZJRUQQABIXChNTVEFUVVNfS0lORF9QRU5ESU5HEAESFwoTU1RBVFVTX0tJTkRfUlVOTklORxACEhkKFVNUQVRVU19LSU5EX1NVQ0NFRURFRBADEhYKElNUQVRVU19LSU5EX0ZBSUxFRBAEEhkKFVNUQVRVU19LSU5EX0NBTkNFTExFRBAFEhcKE1NUQVRVU19LSU5EX1NLSVBQRUQQBhIcChhTVEFUVVNfS0lORF9UQVNLX1BFTkRJTkcQBxIbChdTVEFUVVNfS0lORF9UQVNLX0FDVElWRRAIEhkKFVNUQVRVU19LSU5EX1RBU0tfRE9ORRAJKqEBChFBY3Rpb25CdXR0b25TdHlsZRIjCh9BQ1RJT05fQlVUVE9OX1NUWUxFX1VOU1BFQ0lGSUVEEAASHwobQUNUSU9OX0JVVFRPTl9TVFlMRV9QUklNQVJZEAESIQodQUNUSU9OX0JVVFRPTl9TVFlMRV9TRUNPTkRBUlkQAhIjCh9BQ1RJT05fQlVUVE9OX1NUWUxFX0RFU1RSVUNUSVZFEANCmQEKDWNvbS5odWJsb28udjFCCVZpZXdQcm90b1ABWjhnaXRodWIuY29tL2h1Ymxvby9odWJsb28vaW50ZXJuYWwvZ2VuL2h1Ymxvby92MTtodWJsb292MaICA0hYWKoCCUh1Ymxvby5WMcoCCUh1Ymxvb1xWMeICFUh1Ymxvb1xWMVxHUEJNZXRhZGF0YeoCCkh1Ymxvbzo6VjFiBnByb3RvMw");
 
 /**
  * View is one node of the tree: one component of the catalogue.
@@ -127,6 +127,14 @@ export type Section = Message<"hubloo.v1.Section"> & {
    * @generated from field: repeated hubloo.v1.View children = 3;
    */
   children: View[];
+
+  /**
+   * The http or https URL of a page about the whole block, such as the checks of a commit, opened
+   * by a ↗ right of the title. Any other URL is not shown.
+   *
+   * @generated from field: string link = 4;
+   */
+  link: string;
 };
 
 /**
@@ -143,7 +151,27 @@ export const SectionSchema: GenMessage<Section> = /*@__PURE__*/
  */
 export type Row = Message<"hubloo.v1.Row"> & {
   /**
-   * The name of an SF Symbol, or of a symbol of the design system, drawn before the text.
+   * The symbol drawn before the text: the name of the SF Symbol of one of the symbols of the design
+   * system that a row may draw. Any other name draws nothing, and the text keeps its place.
+   *   folder                     a folder
+   *   arrow.triangle.branch      a branch
+   *   arrow.triangle.pull        a pull request
+   *   arrow.triangle.merge       a merged pull request
+   *   folder.badge.gearshape     a worktree, a folder holding a branch
+   *   smallcircle.filled.circle  a commit
+   *   checkmark                  a check mark
+   *   doc                        a document
+   *   eye                        a read
+   *   terminal                   a command
+   *   globe                      a web page
+   *   powerplug                  a plugin or an MCP server
+   *   book.closed                a skill or a manual
+   *   photo                      an image
+   *   person.2                   agents
+   *   list.bullet                a plan
+   *   clock                      a time
+   *   magnifyingglass            a search
+   *   bubble.left                a session
    *
    * @generated from field: string symbol = 1;
    */
@@ -240,11 +268,19 @@ export type ProgressRow = Message<"hubloo.v1.ProgressRow"> & {
   fraction: number;
 
   /**
-   * The value right of the bar, such as 42 %.
+   * The value right of the bar when it is not the fraction, such as 3/10. Empty, the app writes the
+   * fraction as a percentage in the format of its language: a percentage is never sent as text.
    *
    * @generated from field: string value_text = 3;
    */
   valueText: string;
+
+  /**
+   * The color of the bar; the accent when unspecified.
+   *
+   * @generated from field: hubloo.v1.Tone tone = 4;
+   */
+  tone: Tone;
 };
 
 /**
@@ -353,6 +389,13 @@ export type Tile = Message<"hubloo.v1.Tile"> & {
    * @generated from field: string unit = 3;
    */
   unit: string;
+
+  /**
+   * How full the thin bar under the value is, from 0 to 1; no bar when unset.
+   *
+   * @generated from field: optional double fraction = 4;
+   */
+  fraction?: number | undefined;
 };
 
 /**
@@ -409,6 +452,21 @@ export type ActionButton = Message<"hubloo.v1.ActionButton"> & {
    * @generated from field: hubloo.v1.ActionButtonStyle style = 3;
    */
   style: ActionButtonStyle;
+
+  /**
+   * Whether the button is shown but does not answer, such as a push with nothing to push.
+   *
+   * @generated from field: bool disabled = 4;
+   */
+  disabled: boolean;
+
+  /**
+   * The question the app asks before running the action, such as Supprimer le worktree ?; the
+   * action runs at once when empty.
+   *
+   * @generated from field: string confirm = 5;
+   */
+  confirm: string;
 };
 
 /**

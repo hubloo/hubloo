@@ -455,8 +455,11 @@ type Section struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Title string                 `protobuf:"bytes,1,opt,name=title,proto3" json:"title,omitempty"`
 	// A short text right of the title, in the secondary color, such as a reset date.
-	TrailingText  string  `protobuf:"bytes,2,opt,name=trailing_text,json=trailingText,proto3" json:"trailing_text,omitempty"`
-	Children      []*View `protobuf:"bytes,3,rep,name=children,proto3" json:"children,omitempty"`
+	TrailingText string  `protobuf:"bytes,2,opt,name=trailing_text,json=trailingText,proto3" json:"trailing_text,omitempty"`
+	Children     []*View `protobuf:"bytes,3,rep,name=children,proto3" json:"children,omitempty"`
+	// The http or https URL of a page about the whole block, such as the checks of a commit, opened
+	// by a ↗ right of the title. Any other URL is not shown.
+	Link          string `protobuf:"bytes,4,opt,name=link,proto3" json:"link,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -512,10 +515,37 @@ func (x *Section) GetChildren() []*View {
 	return nil
 }
 
+func (x *Section) GetLink() string {
+	if x != nil {
+		return x.Link
+	}
+	return ""
+}
+
 // Row is a line: an icon, a text and a value on the right.
 type Row struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The name of an SF Symbol, or of a symbol of the design system, drawn before the text.
+	// The symbol drawn before the text: the name of the SF Symbol of one of the symbols of the design
+	// system that a row may draw. Any other name draws nothing, and the text keeps its place.
+	//   folder                     a folder
+	//   arrow.triangle.branch      a branch
+	//   arrow.triangle.pull        a pull request
+	//   arrow.triangle.merge       a merged pull request
+	//   folder.badge.gearshape     a worktree, a folder holding a branch
+	//   smallcircle.filled.circle  a commit
+	//   checkmark                  a check mark
+	//   doc                        a document
+	//   eye                        a read
+	//   terminal                   a command
+	//   globe                      a web page
+	//   powerplug                  a plugin or an MCP server
+	//   book.closed                a skill or a manual
+	//   photo                      an image
+	//   person.2                   agents
+	//   list.bullet                a plan
+	//   clock                      a time
+	//   magnifyingglass            a search
+	//   bubble.left                a session
 	Symbol string `protobuf:"bytes,1,opt,name=symbol,proto3" json:"symbol,omitempty"`
 	Text   string `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
 	// Whether the text is set in the mono style, for a branch or a folder.
@@ -651,8 +681,11 @@ type ProgressRow struct {
 	Label string                 `protobuf:"bytes,1,opt,name=label,proto3" json:"label,omitempty"`
 	// How full the bar is, from 0 to 1.
 	Fraction float64 `protobuf:"fixed64,2,opt,name=fraction,proto3" json:"fraction,omitempty"`
-	// The value right of the bar, such as 42 %.
-	ValueText     string `protobuf:"bytes,3,opt,name=value_text,json=valueText,proto3" json:"value_text,omitempty"`
+	// The value right of the bar when it is not the fraction, such as 3/10. Empty, the app writes the
+	// fraction as a percentage in the format of its language: a percentage is never sent as text.
+	ValueText string `protobuf:"bytes,3,opt,name=value_text,json=valueText,proto3" json:"value_text,omitempty"`
+	// The color of the bar; the accent when unspecified.
+	Tone          Tone `protobuf:"varint,4,opt,name=tone,proto3,enum=hubloo.v1.Tone" json:"tone,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -706,6 +739,13 @@ func (x *ProgressRow) GetValueText() string {
 		return x.ValueText
 	}
 	return ""
+}
+
+func (x *ProgressRow) GetTone() Tone {
+	if x != nil {
+		return x.Tone
+	}
+	return Tone_TONE_UNSPECIFIED
 }
 
 // CollapsibleList shows its first children and folds the others behind a line in the secondary
@@ -876,7 +916,9 @@ type Tile struct {
 	Label string                 `protobuf:"bytes,1,opt,name=label,proto3" json:"label,omitempty"`
 	Value string                 `protobuf:"bytes,2,opt,name=value,proto3" json:"value,omitempty"`
 	// The unit after the value.
-	Unit          string `protobuf:"bytes,3,opt,name=unit,proto3" json:"unit,omitempty"`
+	Unit string `protobuf:"bytes,3,opt,name=unit,proto3" json:"unit,omitempty"`
+	// How full the thin bar under the value is, from 0 to 1; no bar when unset.
+	Fraction      *float64 `protobuf:"fixed64,4,opt,name=fraction,proto3,oneof" json:"fraction,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -930,6 +972,13 @@ func (x *Tile) GetUnit() string {
 		return x.Unit
 	}
 	return ""
+}
+
+func (x *Tile) GetFraction() float64 {
+	if x != nil && x.Fraction != nil {
+		return *x.Fraction
+	}
+	return 0
 }
 
 // ExternalLink opens a URL outside the app, marked ↗.
@@ -989,10 +1038,15 @@ func (x *ExternalLink) GetLabel() string {
 // ActionButton runs an action of the module that holds it, through
 // POST /v1/sessions/{session_id}/modules/{module_id}/actions/{action_id}.
 type ActionButton struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ActionId      string                 `protobuf:"bytes,1,opt,name=action_id,json=actionId,proto3" json:"action_id,omitempty"`
-	Label         string                 `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
-	Style         ActionButtonStyle      `protobuf:"varint,3,opt,name=style,proto3,enum=hubloo.v1.ActionButtonStyle" json:"style,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	ActionId string                 `protobuf:"bytes,1,opt,name=action_id,json=actionId,proto3" json:"action_id,omitempty"`
+	Label    string                 `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
+	Style    ActionButtonStyle      `protobuf:"varint,3,opt,name=style,proto3,enum=hubloo.v1.ActionButtonStyle" json:"style,omitempty"`
+	// Whether the button is shown but does not answer, such as a push with nothing to push.
+	Disabled bool `protobuf:"varint,4,opt,name=disabled,proto3" json:"disabled,omitempty"`
+	// The question the app asks before running the action, such as Supprimer le worktree ?; the
+	// action runs at once when empty.
+	Confirm       string `protobuf:"bytes,5,opt,name=confirm,proto3" json:"confirm,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1046,6 +1100,20 @@ func (x *ActionButton) GetStyle() ActionButtonStyle {
 		return x.Style
 	}
 	return ActionButtonStyle_ACTION_BUTTON_STYLE_UNSPECIFIED
+}
+
+func (x *ActionButton) GetDisabled() bool {
+	if x != nil {
+		return x.Disabled
+	}
+	return false
+}
+
+func (x *ActionButton) GetConfirm() string {
+	if x != nil {
+		return x.Confirm
+	}
+	return ""
 }
 
 // Stack lays its children out from top to bottom.
@@ -1168,11 +1236,12 @@ const file_hubloo_v1_view_proto_rawDesc = "" +
 	"\raction_button\x18\x12 \x01(\v2\x17.hubloo.v1.ActionButtonH\x00R\factionButton\x12(\n" +
 	"\x05stack\x18\x13 \x01(\v2\x10.hubloo.v1.StackH\x00R\x05stack\x12,\n" +
 	"\ah_stack\x18\x14 \x01(\v2\x11.hubloo.v1.HStackH\x00R\x06hStackB\v\n" +
-	"\tcomponent\"q\n" +
+	"\tcomponent\"\x85\x01\n" +
 	"\aSection\x12\x14\n" +
 	"\x05title\x18\x01 \x01(\tR\x05title\x12#\n" +
 	"\rtrailing_text\x18\x02 \x01(\tR\ftrailingText\x12+\n" +
-	"\bchildren\x18\x03 \x03(\v2\x0f.hubloo.v1.ViewR\bchildren\"\xfc\x02\n" +
+	"\bchildren\x18\x03 \x03(\v2\x0f.hubloo.v1.ViewR\bchildren\x12\x12\n" +
+	"\x04link\x18\x04 \x01(\tR\x04link\"\xfc\x02\n" +
 	"\x03Row\x12\x16\n" +
 	"\x06symbol\x18\x01 \x01(\tR\x06symbol\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12\x12\n" +
@@ -1186,12 +1255,13 @@ const file_hubloo_v1_view_proto_rawDesc = "" +
 	"\x04code\x18\t \x01(\tR\x04code\x129\n" +
 	"\rtrailing_diff\x18\n" +
 	" \x01(\v2\x14.hubloo.v1.DiffStatsR\ftrailingDiff\x12\x14\n" +
-	"\x05muted\x18\v \x01(\bR\x05muted\"^\n" +
+	"\x05muted\x18\v \x01(\bR\x05muted\"\x83\x01\n" +
 	"\vProgressRow\x12\x14\n" +
 	"\x05label\x18\x01 \x01(\tR\x05label\x12\x1a\n" +
 	"\bfraction\x18\x02 \x01(\x01R\bfraction\x12\x1d\n" +
 	"\n" +
-	"value_text\x18\x03 \x01(\tR\tvalueText\"\x82\x01\n" +
+	"value_text\x18\x03 \x01(\tR\tvalueText\x12#\n" +
+	"\x04tone\x18\x04 \x01(\x0e2\x0f.hubloo.v1.ToneR\x04tone\"\x82\x01\n" +
 	"\x0fCollapsibleList\x12#\n" +
 	"\rvisible_count\x18\x01 \x01(\x05R\fvisibleCount\x12+\n" +
 	"\bchildren\x18\x02 \x03(\v2\x0f.hubloo.v1.ViewR\bchildren\x12\x1d\n" +
@@ -1202,18 +1272,22 @@ const file_hubloo_v1_view_proto_rawDesc = "" +
 	"\x04kind\x18\x01 \x01(\x0e2\x15.hubloo.v1.StatusKindR\x04kind\";\n" +
 	"\tDiffStats\x12\x14\n" +
 	"\x05added\x18\x01 \x01(\x05R\x05added\x12\x18\n" +
-	"\aremoved\x18\x02 \x01(\x05R\aremoved\"F\n" +
+	"\aremoved\x18\x02 \x01(\x05R\aremoved\"t\n" +
 	"\x04Tile\x12\x14\n" +
 	"\x05label\x18\x01 \x01(\tR\x05label\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value\x12\x12\n" +
-	"\x04unit\x18\x03 \x01(\tR\x04unit\"6\n" +
+	"\x04unit\x18\x03 \x01(\tR\x04unit\x12\x1f\n" +
+	"\bfraction\x18\x04 \x01(\x01H\x00R\bfraction\x88\x01\x01B\v\n" +
+	"\t_fraction\"6\n" +
 	"\fExternalLink\x12\x10\n" +
 	"\x03url\x18\x01 \x01(\tR\x03url\x12\x14\n" +
-	"\x05label\x18\x02 \x01(\tR\x05label\"u\n" +
+	"\x05label\x18\x02 \x01(\tR\x05label\"\xab\x01\n" +
 	"\fActionButton\x12\x1b\n" +
 	"\taction_id\x18\x01 \x01(\tR\bactionId\x12\x14\n" +
 	"\x05label\x18\x02 \x01(\tR\x05label\x122\n" +
-	"\x05style\x18\x03 \x01(\x0e2\x1c.hubloo.v1.ActionButtonStyleR\x05style\"4\n" +
+	"\x05style\x18\x03 \x01(\x0e2\x1c.hubloo.v1.ActionButtonStyleR\x05style\x12\x1a\n" +
+	"\bdisabled\x18\x04 \x01(\bR\bdisabled\x12\x18\n" +
+	"\aconfirm\x18\x05 \x01(\tR\aconfirm\"4\n" +
 	"\x05Stack\x12+\n" +
 	"\bchildren\x18\x01 \x03(\v2\x0f.hubloo.v1.ViewR\bchildren\"O\n" +
 	"\x06HStack\x12+\n" +
@@ -1295,16 +1369,17 @@ var file_hubloo_v1_view_proto_depIdxs = []int32{
 	0,  // 13: hubloo.v1.Row.symbol_tone:type_name -> hubloo.v1.Tone
 	1,  // 14: hubloo.v1.Row.status:type_name -> hubloo.v1.StatusKind
 	9,  // 15: hubloo.v1.Row.trailing_diff:type_name -> hubloo.v1.DiffStats
-	3,  // 16: hubloo.v1.CollapsibleList.children:type_name -> hubloo.v1.View
-	1,  // 17: hubloo.v1.StatusIcon.kind:type_name -> hubloo.v1.StatusKind
-	2,  // 18: hubloo.v1.ActionButton.style:type_name -> hubloo.v1.ActionButtonStyle
-	3,  // 19: hubloo.v1.Stack.children:type_name -> hubloo.v1.View
-	3,  // 20: hubloo.v1.HStack.children:type_name -> hubloo.v1.View
-	21, // [21:21] is the sub-list for method output_type
-	21, // [21:21] is the sub-list for method input_type
-	21, // [21:21] is the sub-list for extension type_name
-	21, // [21:21] is the sub-list for extension extendee
-	0,  // [0:21] is the sub-list for field type_name
+	0,  // 16: hubloo.v1.ProgressRow.tone:type_name -> hubloo.v1.Tone
+	3,  // 17: hubloo.v1.CollapsibleList.children:type_name -> hubloo.v1.View
+	1,  // 18: hubloo.v1.StatusIcon.kind:type_name -> hubloo.v1.StatusKind
+	2,  // 19: hubloo.v1.ActionButton.style:type_name -> hubloo.v1.ActionButtonStyle
+	3,  // 20: hubloo.v1.Stack.children:type_name -> hubloo.v1.View
+	3,  // 21: hubloo.v1.HStack.children:type_name -> hubloo.v1.View
+	22, // [22:22] is the sub-list for method output_type
+	22, // [22:22] is the sub-list for method input_type
+	22, // [22:22] is the sub-list for extension type_name
+	22, // [22:22] is the sub-list for extension extendee
+	0,  // [0:22] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_v1_view_proto_init() }
@@ -1325,6 +1400,7 @@ func file_hubloo_v1_view_proto_init() {
 		(*View_Stack)(nil),
 		(*View_HStack)(nil),
 	}
+	file_hubloo_v1_view_proto_msgTypes[7].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
