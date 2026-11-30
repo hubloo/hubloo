@@ -67,7 +67,8 @@ message Event {
 }
 
 // LiveEvent is a passing state, never journaled: the text the agent writes word by word, what it
-// is doing right now. The durable event follows.
+// is doing right now. The durable events of the item follow, while it is in progress and once it is
+// complete, and the live events of an item may arrive after one of them.
 message LiveEvent {
   string session_id = 1;
   oneof change {
@@ -76,10 +77,17 @@ message LiveEvent {
   }
 }
 
-// TextDelta is text the agent just wrote, appended to an item.
+// TextDelta is text the agent just wrote, appended to the text of an item (of an AgentText or a
+// Plan). The offset places it, so that a delta already contained in a durable event of the item is
+// recognised: given the length L of the text it has, a receiver drops a delta when offset + len(text)
+// <= L, appends text[L - offset:] when offset <= L, and waits for the next durable event of the item
+// otherwise. The service applies this rule to each connection with the durable events it has sent,
+// and trims the deltas that overlap them; the app applies it to the items it holds.
 message TextDelta {
   string item_id = 1;
   string text = 2;
+  // The length of the text of the item before this delta, in bytes of UTF-8, as len(text).
+  int64 offset = 3;
 }
 
 // ActivityPhase is what the agent does right now.
