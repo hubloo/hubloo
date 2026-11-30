@@ -36,6 +36,7 @@ jobs:
       runner: ${{ steps.changes.outputs.runner }}
       swift: ${{ steps.changes.outputs.swift }}
       swift-generated: ${{ steps.changes.outputs.swift-generated }}
+      swift-packages: ${{ steps.changes.outputs.swift-packages }}
     steps:
       # A pull request checks out its merge commit: its first parent is the base it merges into.
       - uses: actions/checkout@v5
@@ -69,6 +70,8 @@ jobs:
           echo "runner=$runner" >> "$GITHUB_OUTPUT"
           echo "swift=$swift" >> "$GITHUB_OUTPUT"
           echo "swift-generated=$swift_generated" >> "$GITHUB_OUTPUT"
+          # The Swift packages of the Makefile, one swift (test) job each.
+          echo "swift-packages=$(make -s print-swift-packages | jq -Rc 'split(" ")')" >> "$GITHUB_OUTPUT"
 
   go-test:
     name: go (test)
@@ -288,38 +291,36 @@ jobs:
       - run: scripts/ci-swift-tools.sh swiftlint
       - run: make lint-swift
 
+  # One job per Swift package, side by side: each restores and saves the build of its own package.
   swift-test:
-    name: swift (test)
+    name: swift (test, ${{ matrix.package }})
     needs: changes
     if: ${{ needs.changes.outputs.swift == 'true' }}
     runs-on: macos-26
     timeout-minutes: 10
-    outputs:
-      cache: ${{ steps.cache.outputs.cache-primary-key }}
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(needs.changes.outputs.swift-packages) }}
     steps:
       - uses: actions/checkout@v5
       - run: scripts/ci-mtimes.sh
-      # The builds of main, keyed on the packages then the sources: a pull request only restores
-      # the closest, main saves its own (cache-prune drops the older ones).
+      # The builds of main, keyed on the package, then on its sources and those of the packages of
+      # swift/ it may build too: a pull request only restores the closest, main saves its own
+      # (cache-prune drops the older ones).
       - id: cache
         uses: actions/cache/restore@v4
         with:
-          path: |
-            swift/DesignSystem/.build
-            swift/Kit/.build
-            apps/mac/ServiceSetup/.build
-          key: swift-test-${{ runner.os }}-${{ hashFiles('swift/*/Package.resolved', 'swift/*/Package.swift', 'apps/mac/ServiceSetup/Package.swift') }}-${{ hashFiles('swift/*/Sources/**', 'swift/*/Tests/**', 'apps/mac/ServiceSetup/Sources/**', 'apps/mac/ServiceSetup/Tests/**') }}
+          path: ${{ matrix.package }}/.build
+          key: swift-test-${{ runner.os }}-${{ matrix.package }}-${{ hashFiles(format('{0}/Package.resolved', matrix.package), format('{0}/Package.swift', matrix.package)) }}-${{ hashFiles(format('{0}/Sources/**', matrix.package), format('{0}/Tests/**', matrix.package), 'swift/*/Package.swift', 'swift/*/Sources/**') }}
           restore-keys: |
-            swift-test-${{ runner.os }}-${{ hashFiles('swift/*/Package.resolved', 'swift/*/Package.swift', 'apps/mac/ServiceSetup/Package.swift') }}-
-            swift-test-${{ runner.os }}-
-      - run: make test-swift
+            swift-test-${{ runner.os }}-${{ matrix.package }}-${{ hashFiles(format('{0}/Package.resolved', matrix.package), format('{0}/Package.swift', matrix.package)) }}-
+            swift-test-${{ runner.os }}-${{ matrix.package }}-
+      - run: make test-swift SWIFT_PACKAGES=${{ matrix.package }}
       - if: ${{ github.event_name == 'push' && steps.cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
-          path: |
-            swift/DesignSystem/.build
-            swift/Kit/.build
-            apps/mac/ServiceSetup/.build
+          path: ${{ matrix.package }}/.build
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
   mac:
@@ -363,7 +364,7 @@ jobs:
   # Only the entries created before the one kept are deleted, and nothing when it was not saved.
   cache-prune:
     name: cache (prune)
-    needs: [go-test, go-lint, generated, swift-test, mac]
+    needs: [changes, go-test, go-lint, generated, swift-test, mac]
     if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -374,7 +375,7 @@ jobs:
       GO_TEST: ${{ needs.go-test.outputs.cache }}
       GO_LINT: ${{ needs.go-lint.outputs.cache }}
       GENERATED: ${{ needs.generated.outputs.cache }}
-      SWIFT_TEST: ${{ needs.swift-test.outputs.cache }}
+      SWIFT_PACKAGES: ${{ needs.changes.outputs.swift-packages }}
       MAC: ${{ needs.mac.outputs.cache }}
     steps:
       - run: |
@@ -396,7 +397,14 @@ jobs:
           prune go-test- "$GO_TEST"
           prune go-lint- "$GO_LINT"
           prune go-generated- "$GENERATED"
-          prune swift-test- "$SWIFT_TEST"
+          # The jobs of a matrix give no output each: the entry of each package kept is its newest,
+          # which this run saved or found.
+          for package in $(jq -r '.[]' <<<"$SWIFT_PACKAGES"); do
+            prefix="swift-test-macOS-$package-"
+            newest="$(gh cache list --repo "$GITHUB_REPOSITORY" --ref refs/heads/main --key "$prefix" \
+              --limit 100 --json key,createdAt --jq 'max_by(.createdAt) | .key // empty')"
+            prune "$prefix" "$newest"
+          done
           prune mac-derived- "$MAC"
 
   repo:
