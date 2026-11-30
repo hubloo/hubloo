@@ -210,6 +210,54 @@ message PermissionRequest {
   string tool_name = 2;
   // The input of the tool, in JSON: the command, the file, the plan.
   string input_json = 3;
+  // What the agent asks for, which decides how the app answers it.
+  PermissionKind kind = 4;
+  // The questions to answer, for a question.
+  repeated Question questions = 5;
+  // The plan to approve, in Markdown, for a plan.
+  string plan = 6;
+}
+
+// PermissionKind is what a PermissionRequest asks for.
+enum PermissionKind {
+  PERMISSION_KIND_UNSPECIFIED = 0;
+  // A tool to allow: allowed once, always, or refused.
+  PERMISSION_KIND_TOOL = 1;
+  // Questions to answer: the answers are given, or the questions refused.
+  PERMISSION_KIND_QUESTION = 2;
+  // A plan to approve: approved, sent back with what to change, or refused.
+  PERMISSION_KIND_PLAN = 3;
+}
+
+// Question is a question the agent asks the user, with the options it proposes; the user may
+// also answer in their own words.
+message Question {
+  // The question, in full.
+  string question = 1;
+  // A very short label of the question, such as Library.
+  string header = 2;
+  // The options proposed.
+  repeated QuestionOption options = 3;
+  // Whether several options may be chosen.
+  bool multi_select = 4;
+}
+
+// QuestionOption is one of the options of a Question.
+message QuestionOption {
+  // The text of the option, which the answer gives back.
+  string label = 1;
+  // What choosing it means.
+  string description = 2;
+}
+
+// QuestionAnswer is the answer of the user to one Question.
+message QuestionAnswer {
+  // The question it answers, as the Question says it.
+  string question = 1;
+  // The labels of the options chosen.
+  repeated string labels = 2;
+  // What the user wrote in their own words; empty when they only chose options.
+  string text = 3;
 }
 
 message CreateSessionRequest {
@@ -300,14 +348,20 @@ message InterruptSessionResponse {}
 message AnswerPermissionRequest {
   string session_id = 1;
   string request_id = 2;
-  // Whether the tool may run, or the plan is approved.
+  // Whether the tool may run, the questions are answered, or the plan is approved.
   bool allow = 3;
-  // Whether to allow it from now on.
+  // Whether to allow the tool from now on, kept where the agent suggests, usually the project's
+  // local settings.
   bool always = 4;
-  // Why it is refused, or what to change in the plan, for the agent.
+  // Why it is refused, for the agent.
   string message = 5;
   // The identifier the app gave the command: giving it again for the session changes nothing.
   string command_id = 6;
+  // The answers to the questions, exactly one per question, required with allow for a question.
+  repeated QuestionAnswer answers = 7;
+  // What to change, without allow: the agent is refused the tool and goes on with it, such as a
+  // plan to rework.
+  string feedback = 8;
 }
 
 message AnswerPermissionResponse {}
