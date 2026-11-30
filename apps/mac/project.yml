@@ -15,6 +15,10 @@ packages:
     path: ServiceSetup
   Features:
     path: ../../swift/Features
+  # The updates of the app. A binary package: nothing of it is compiled.
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.10.1
 settings:
   base:
     SWIFT_VERSION: '6.0'
@@ -24,6 +28,11 @@ settings:
     CODE_SIGN_STYLE: Manual
     ENABLE_HARDENED_RUNTIME: YES
     SWIFT_STRICT_CONCURRENCY: complete
+    # Apple Silicon only.
+    ARCHS: arm64
+    # The public EdDSA key the updates are signed with, given by the release workflow: a build
+    # without it never checks for updates.
+    SPARKLE_PUBLIC_ED_KEY: ''
 targets:
   Hubloo:
     type: application
@@ -51,6 +60,7 @@ targets:
         product: Composer
       - package: Features
         product: Inspector
+      - package: Sparkle
     postCompileScripts:
       # The service and the runner of bin/, signed inside the app (Contents/Helpers).
       - name: Embed the service
@@ -72,6 +82,12 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.developer-tools
         NSHumanReadableCopyright: © Hubloo
+        # The feed of the latest release, checked once a day.
+        SUFeedURL: https://github.com/hubloo/hubloo/releases/latest/download/appcast.xml
+        SUPublicEDKey: $(SPARKLE_PUBLIC_ED_KEY)
+        SUEnableAutomaticChecks: true
+        # The feed is signed with the key of the updates too: a feed someone else wrote is refused.
+        SURequireSignedFeed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.hubloo.app

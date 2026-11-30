@@ -2,8 +2,9 @@ import AppKit
 import ServiceSetup
 import SwiftUI
 
-/// The menu of the menu bar: open the window, see the service, quit.
+/// The menu of the menu bar: open the window, see the service, check for updates, quit.
 struct StatusMenu: View {
+    let updater: Updater
     @Environment(ServiceMonitor.self) private var monitor
     @Environment(\.openWindow) private var openWindow
 
@@ -18,6 +19,7 @@ struct StatusMenu: View {
             Button("Autoriser le service…") { SMAppServiceInstaller.openSystemSettings() }
         }
         Divider()
+        CheckForUpdatesButton(updater: updater)
         Button("Quitter Hubloo") { NSApp.terminate(nil) }
             .keyboardShortcut("q")
     }
