@@ -52,11 +52,9 @@ func (ciBlock) Compute(ctx context.Context, in module.Input) (*hubloov1.View, er
 			if c.Status != rank.status {
 				continue
 			}
-			row := &hubloov1.Row{Status: rank.kind, Text: c.Name, Link: c.URL}
-			if c.Duration > 0 {
-				row.TrailingValue = duration(c.Duration)
-			}
-			rows = append(rows, view.Row(row))
+			rows = append(rows, view.Row(&hubloov1.Row{
+				Status: rank.kind, Text: c.Name, Link: c.URL, TrailingValue: duration(c.Duration),
+			}))
 		}
 	}
 	if succeeded := countChecks(checks.Items, module.CheckSucceeded); succeeded > 0 {

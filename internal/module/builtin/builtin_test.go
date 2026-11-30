@@ -110,10 +110,7 @@ func TestContext(t *testing.T) {
 			"whole hours", &source{usage: module.Usage{Duration: 2 * time.Hour}},
 			view.HStack(true, view.Tile("Durée", "2", "h")),
 		},
-		{
-			"seconds", &source{usage: module.Usage{Duration: 48 * time.Second}},
-			view.HStack(true, view.Tile("Durée", "48", "s")),
-		},
+		{"under a minute", &source{usage: module.Usage{Duration: 48 * time.Second}}, nil},
 	})
 }
 
@@ -156,9 +153,9 @@ func TestAgents(t *testing.T) {
 			{Name: "Tests", Status: module.AgentFailed},
 			{Name: "Long", Status: module.AgentRunning, Duration: 90 * time.Minute},
 		}}, view.Section("Agents", "",
-			row(&hubloov1.Row{Status: hubloov1.StatusKind_STATUS_KIND_RUNNING, Text: "Sécurité", TrailingValue: "1 min 12"}),
+			row(&hubloov1.Row{Status: hubloov1.StatusKind_STATUS_KIND_RUNNING, Text: "Sécurité", TrailingValue: "1 min"}),
 			row(&hubloov1.Row{Status: hubloov1.StatusKind_STATUS_KIND_RUNNING, Text: "Perf", TrailingValue: "2 min"}),
-			row(&hubloov1.Row{Status: hubloov1.StatusKind_STATUS_KIND_SUCCEEDED, Text: "Doc", TrailingValue: "22 s"}),
+			row(&hubloov1.Row{Status: hubloov1.StatusKind_STATUS_KIND_SUCCEEDED, Text: "Doc"}),
 			row(&hubloov1.Row{Status: hubloov1.StatusKind_STATUS_KIND_FAILED, Text: "Tests"}),
 			row(&hubloov1.Row{Status: hubloov1.StatusKind_STATUS_KIND_RUNNING, Text: "Long", TrailingValue: "1 h 30"}),
 		)},

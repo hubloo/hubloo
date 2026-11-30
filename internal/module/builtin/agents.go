@@ -44,11 +44,11 @@ func (agentsBlock) Compute(ctx context.Context, in module.Input) (*hubloov1.View
 	}
 	rows := make([]*hubloov1.View, 0, len(agents))
 	for _, a := range agents {
-		row := &hubloov1.Row{Status: agentStatuses[a.Status], Text: a.Name}
-		if a.Duration > 0 {
-			row.TrailingValue = elapsed(a.Duration)
-		}
-		rows = append(rows, view.Row(row))
+		rows = append(rows, view.Row(&hubloov1.Row{
+			Status:        agentStatuses[a.Status],
+			Text:          a.Name,
+			TrailingValue: duration(a.Duration),
+		}))
 	}
 	return view.Section("Agents", "", rows...), nil
 }
