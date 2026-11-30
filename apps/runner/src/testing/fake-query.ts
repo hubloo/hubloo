@@ -3,6 +3,7 @@ import type {
   ModelInfo,
   Options,
   PermissionResult,
+  PermissionUpdate,
   Query,
   RewindFilesResult,
   SDKMessage,
@@ -56,6 +57,8 @@ export interface FakeBehaviour {
   refuseResumeAt?: boolean;
   /** The skills and the commands of the terminal the agent announces when it starts. */
   init?: { skills: string[]; terminal_slash_commands?: string[] };
+  /** The permission updates a permission request suggests; a rule kept locally by default. */
+  suggestions?: PermissionUpdate[];
 }
 
 /** What rewindFiles answers by default. */
@@ -65,6 +68,10 @@ const rewound: RewindFilesResult = {
   insertions: 3,
   deletions: 1,
 };
+
+const defaultSuggestions: PermissionUpdate[] = [
+  { type: 'addRules', rules: [], behavior: 'allow', destination: 'localSettings' },
+];
 
 /**
  * A fake of the SDK's query, with the transcripts of its sessions: each agent runs the session it
@@ -166,9 +173,7 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
               signal: abort.signal,
               toolUseID: 'toolu_1',
               requestId: 'req_1',
-              suggestions: [
-                { type: 'addRules', rules: [], behavior: 'allow', destination: 'localSettings' },
-              ],
+              suggestions: behaviour.suggestions ?? defaultSuggestions,
             },
           );
           asking = undefined;

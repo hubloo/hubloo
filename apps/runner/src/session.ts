@@ -111,6 +111,122 @@ interface Restart {
   ready: PromiseWithResolvers<boolean>;
 }
 
+const unreadable: PermissionResult = {
+  behavior: 'deny',
+  message: 'the answer of the user could not be read',
+};
+
+/** Reads the JSON of a decision: undefined when it is not JSON. */
+function parseJson(json: string): unknown {
+  try {
+    return JSON.parse(json);
+  } catch {
+    return undefined;
+  }
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+const destinations = new Set<string>([
+  'userSettings',
+  'projectSettings',
+  'localSettings',
+  'session',
+  'cliArg',
+]);
+const behaviours = new Set<string>(['allow', 'deny', 'ask']);
+
+const isString = (value: unknown): value is string => typeof value === 'string';
+
+/** Whether value is a rule of a permission update: a tool, and the content it is limited to. */
+function isRule(value: unknown): boolean {
+  return (
+    isObject(value) &&
+    isString(value['toolName']) &&
+    (value['ruleContent'] === undefined || isString(value['ruleContent']))
+  );
+}
+
+/** Whether value is a PermissionUpdate of the SDK, with every field its type requires. */
+function isPermissionUpdate(value: unknown): value is PermissionUpdate {
+  if (
+    !isObject(value) ||
+    !isString(value['destination']) ||
+    !destinations.has(value['destination'])
+  ) {
+    return false;
+  }
+  switch (value['type']) {
+    case 'addRules':
+    case 'replaceRules':
+    case 'removeRules': {
+      const rules = value['rules'];
+      const behavior = value['behavior'];
+      return (
+        Array.isArray(rules) &&
+        rules.every((rule) => isRule(rule)) &&
+        isString(behavior) &&
+        behaviours.has(behavior)
+      );
+    }
+    case 'setMode': {
+      const mode = value['mode'];
+      return isString(mode) && modes.has(mode);
+    }
+    case 'addDirectories':
+    case 'removeDirectories': {
+      const directories = value['directories'];
+      return Array.isArray(directories) && directories.every((directory) => isString(directory));
+    }
+    default: {
+      return false;
+    }
+  }
+}
+
+/** Reads the permission updates of a decision, or undefined when they are not an array of them. */
+function permissionUpdates(json: string): PermissionUpdate[] | undefined {
+  const updates = parseJson(json);
+  return Array.isArray(updates) && updates.every((update) => isPermissionUpdate(update))
+    ? updates
+    : undefined;
+}
+
+/**
+ * The result a decision gives the agent: an allowed tool runs with the input and the permission
+ * updates of the decision, or with the suggestions of the request when it is allowed always. A
+ * decision whose input or updates cannot be read refuses the tool, rather than run it with an
+ * input or keep rules the user did not choose.
+ */
+function permissionResult(
+  decision: PermissionDecision,
+  suggestions: PermissionUpdate[],
+): PermissionResult {
+  if (!decision.allow) {
+    return { behavior: 'deny', message: decision.message || 'refused by the user' };
+  }
+  const result: PermissionResult = { behavior: 'allow' };
+  if (decision.updatedInputJson !== '') {
+    const input = parseJson(decision.updatedInputJson);
+    if (!isObject(input)) {
+      return unreadable;
+    }
+    result.updatedInput = input;
+  }
+  if (decision.updatedPermissionsJson !== '') {
+    const updates = permissionUpdates(decision.updatedPermissionsJson);
+    if (updates === undefined) {
+      return unreadable;
+    }
+    result.updatedPermissions = updates;
+  } else if (decision.always) {
+    result.updatedPermissions = suggestions;
+  }
+  return result;
+}
+
 /** A permission request waiting for the decision of the user. */
 interface PendingRequest {
   resolve: (result: PermissionResult) => void;
@@ -368,18 +484,7 @@ export class AgentSession {
   /** Answers a permission request. */
   decide(decision: PermissionDecision): void {
     const request = this.pending.get(decision.requestId);
-    if (request === undefined) {
-      return;
-    }
-    if (!decision.allow) {
-      request.resolve({ behavior: 'deny', message: decision.message || 'refused by the user' });
-      return;
-    }
-    request.resolve(
-      decision.always
-        ? { behavior: 'allow', updatedPermissions: request.suggestions }
-        : { behavior: 'allow' },
-    );
+    request?.resolve(permissionResult(decision, request.suggestions));
   }
 
   /** Answers a call of a tool of the service. */
@@ -680,6 +785,10 @@ export class AgentSession {
             inputJson: JSON.stringify(input),
             toolUseId: toolUseID,
             blockedPath: blockedPath ?? '',
+            suggestionsJson:
+              suggestions === undefined || suggestions.length === 0
+                ? ''
+                : JSON.stringify(suggestions),
           },
         },
       }),
