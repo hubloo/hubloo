@@ -10,7 +10,8 @@ let common: [Target.Dependency] = ["DesignSystem", "Kit", protobuf]
 
 // The screens of a session, slotted in the window: the chat, its composer and the inspector.
 let sessionScreens: [(name: String, dependencies: [Target.Dependency])] = [
-    ("Composer", [])
+    ("Composer", []),
+    ("Chat", ["Composer"]),
 ]
 let sessionProducts: [Product] = sessionScreens.map { .library(name: $0.name, targets: [$0.name]) }
 let sessionTargets: [Target] = sessionScreens.flatMap { screen -> [Target] in
