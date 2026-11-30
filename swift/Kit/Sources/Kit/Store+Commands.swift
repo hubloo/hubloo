@@ -54,12 +54,28 @@ extension Store {
         try await client(for: sessionID).interrupt(sessionID)
     }
 
-    /// Answers the question requestID of the agent of a session.
+    /// Answers the question requestID of the agent of a session: allow runs the tool or approves the
+    /// plan; always allows the tool from now on; message says why it is refused.
     public func answerPermission(
         _ sessionID: String, requestID: String, allow: Bool, always: Bool = false, message: String = ""
     ) async throws {
         try await client(for: sessionID).answerPermission(
             sessionID, requestID: requestID, allow: allow, always: always, message: message)
+    }
+
+    /// Answers the questions requestID of the agent of a session, with one answer per question.
+    public func answerQuestions(
+        _ sessionID: String, requestID: String, answers: [Hubloo_V1_QuestionAnswer]
+    ) async throws {
+        try await client(for: sessionID).answerPermission(
+            sessionID, requestID: requestID, allow: true, answers: answers)
+    }
+
+    /// Sends the plan requestID of the agent of a session back with feedback, what to change: the
+    /// agent reworks it.
+    public func sendPlanBack(_ sessionID: String, requestID: String, feedback: String) async throws {
+        try await client(for: sessionID).answerPermission(
+            sessionID, requestID: requestID, allow: false, feedback: feedback)
     }
 
     /// Records that the user has seen a session.

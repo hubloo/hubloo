@@ -66,9 +66,12 @@ extension ServiceClient {
             "POST", Self.sessionPath(sessionID, "interrupt"), body: request)
     }
 
-    /// Answers the question requestID of the agent of a session.
+    /// Answers the question requestID of the agent of a session: allow runs the tool, takes the
+    /// answers to the questions or approves the plan; always allows the tool from now on; message
+    /// says why it is refused; feedback, without allow, sends the plan back with what to change.
     public func answerPermission(
-        _ sessionID: String, requestID: String, allow: Bool, always: Bool = false, message: String = ""
+        _ sessionID: String, requestID: String, allow: Bool, always: Bool = false, message: String = "",
+        answers: [Hubloo_V1_QuestionAnswer] = [], feedback: String = ""
     ) async throws {
         var request = Hubloo_V1_AnswerPermissionRequest()
         request.sessionID = sessionID
@@ -76,6 +79,8 @@ extension ServiceClient {
         request.allow = allow
         request.always = always
         request.message = message
+        request.answers = answers
+        request.feedback = feedback
         let _: Hubloo_V1_AnswerPermissionResponse = try await call(
             "POST", Self.sessionPath(sessionID, "permissions", requestID), body: request)
     }
