@@ -201,7 +201,8 @@ message Session {
   // The questions the agent waits an answer for, oldest first: parallel tool calls can each ask
   // one.
   repeated PermissionRequest pending_permissions = 14;
-  // What the agent did, as it said when it completed the session.
+  // What the agent did, as it said when it completed the session during its last turn; empty once
+  // a new turn starts.
   string summary = 15;
   // Why the session failed, while it is failed.
   SessionFailure failure = 16;
