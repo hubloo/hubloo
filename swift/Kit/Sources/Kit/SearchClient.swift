@@ -1,0 +1,80 @@
+import Foundation
+
+/// The calls of the SearchService of a machine.
+extension ServiceClient {
+    /// search returns the hits of query on the machine, the best first: limit of them (0 for the
+    /// default of the service). The archived and imported sessions are always among them: the search
+    /// is the one place they appear.
+    public func search(_ query: String, limit: Int32 = 0) async throws -> [Hubloo_V1_SearchHit] {
+        var parameters = ["query=" + Self.escapeQueryValue(query)]
+        if limit > 0 { parameters.append("limit=\(limit)") }
+        let response: Hubloo_V1_SearchResponse = try await call(
+            "GET", "/v1/search?" + parameters.joined(separator: "&"))
+        return response.hits
+    }
+
+    /// escapeQueryValue escapes value for the query of a URL, where "&", "=", "+" and "#" mean
+    /// something.
+    static func escapeQueryValue(_ value: String) -> String {
+        value.addingPercentEncoding(withAllowedCharacters: .urlQueryValueAllowed) ?? value
+    }
+}
+
+extension CharacterSet {
+    /// The characters a value of a query keeps as they are.
+    fileprivate static let urlQueryValueAllowed = CharacterSet.urlQueryAllowed.subtracting(
+        CharacterSet(charactersIn: "&=+#?"))
+}
+
+/// SearchResult is a hit of a search, with the machine that found it.
+public struct SearchResult: Sendable, Equatable {
+    /// machineID is the machine whose service found the hit.
+    public let machineID: String
+    /// hit is what the service found.
+    public let hit: Hubloo_V1_SearchHit
+
+    public init(machineID: String, hit: Hubloo_V1_SearchHit) {
+        self.machineID = machineID
+        self.hit = hit
+    }
+}
+
+/// The search across the machines. It reads the services and changes nothing in the store.
+extension Store {
+    /// search asks every machine for the hits of query at once and merges them, the best score
+    /// first, keeping limit of them (0 for the default of the services). A machine that fails is left
+    /// out; the search throws only when every machine fails.
+    public func search(_ query: String, limit: Int32 = 0) async throws -> [SearchResult] {
+        let clients = machines.mapValues(\.client)
+        guard !clients.isEmpty else { return [] }
+        var results: [SearchResult] = []
+        var failure: (any Error)?
+        var answered = 0
+        await withTaskGroup(of: (String, Result<[Hubloo_V1_SearchHit], any Error>).self) { group in
+            for (machineID, client) in clients {
+                group.addTask {
+                    do {
+                        return (machineID, .success(try await client.search(query, limit: limit)))
+                    } catch {
+                        return (machineID, .failure(error))
+                    }
+                }
+            }
+            for await (machineID, result) in group {
+                switch result {
+                case .success(let hits):
+                    answered += 1
+                    results += hits.map { SearchResult(machineID: machineID, hit: $0) }
+                case .failure(let error):
+                    failure = error
+                }
+            }
+        }
+        if answered == 0, let failure { throw failure }
+        results.sort { lhs, rhs in
+            lhs.hit.score != rhs.hit.score ? lhs.hit.score > rhs.hit.score : lhs.machineID < rhs.machineID
+        }
+        if limit > 0, results.count > Int(limit) { results.removeLast(results.count - Int(limit)) }
+        return results
+    }
+}
