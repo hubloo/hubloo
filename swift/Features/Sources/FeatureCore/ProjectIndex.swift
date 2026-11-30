@@ -4,8 +4,8 @@ import Kit
 
 /// ProjectGroup is a project and the sessions working in it.
 public struct ProjectGroup: Identifiable, Sendable, Equatable {
-    /// id is the key of the project: its remote, the same on every machine, or the folder of a local
-    /// one.
+    /// id is the key of the project: its remote, the same on every machine, or the machine and the
+    /// folder of a local one.
     public let id: String
     /// name is the name of the project.
     public let name: String
@@ -110,7 +110,9 @@ public struct ProjectLookup: Sendable {
         guard let git = gitStates[session.id] else {
             guard !session.cwd.isEmpty, let name = ProjectIndex.name(ofFolder: session.cwd) else { return nil }
             let folder = ProjectIndex.key(ofFolder: session.cwd)
-            return ProjectPlace(key: folder, name: name, folder: folder, remote: nil, branch: nil)
+            return ProjectPlace(
+                key: ProjectIndex.key(machineID: session.machineID, folder: folder), name: name, folder: folder,
+                remote: nil, branch: nil)
         }
         guard git.isRepo else { return nil }
         let project = projects[Self.projectKey(machineID: session.machineID, projectID: git.projectID)]
@@ -121,7 +123,9 @@ public struct ProjectLookup: Sendable {
         let name = project.map(\.name).flatMap { $0.isEmpty ? nil : $0 } ?? folderName
         let branch = git.worktree.isEmpty && !git.branch.isEmpty ? git.branch : nil
         return ProjectPlace(
-            key: remote ?? folder, name: name, folder: folder, remote: remote.map(ProjectIndex.ownerAndRepository),
+            key: remote.map(ProjectIndex.key(remote:))
+                ?? ProjectIndex.key(machineID: session.machineID, folder: folder),
+            name: name, folder: folder, remote: remote.map(ProjectIndex.ownerAndRepository),
             branch: branch)
     }
 }
@@ -147,7 +151,17 @@ public enum ProjectIndex {
             }
     }
 
-    /// key is the key of the project of the folder path: the path without its trailing slash.
+    /// key is the key of a project with a remote: the same on every machine.
+    public static func key(remote: String) -> String {
+        "remote:\(remote)"
+    }
+
+    /// key is the key of a local project, known by its folder on its machine.
+    public static func key(machineID: String, folder: String) -> String {
+        "folder:\(machineID):\(key(ofFolder: folder))"
+    }
+
+    /// key is the folder path without its trailing slash.
     public static func key(ofFolder path: String) -> String {
         var key = path
         while key.count > 1 && key.hasSuffix("/") { key.removeLast() }

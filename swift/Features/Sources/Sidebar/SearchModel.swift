@@ -75,7 +75,8 @@ public struct SearchResults: Equatable, Sendable {
             }
         }
         let words = normalized(query).split(separator: " ").map(String.init)
-        results.projects = ProjectIndex.projects(from: sessions.filter { !$0.archived }, lookup: lookup)
+        let listed = sessions.filter { !$0.archived && $0.parentSessionID.isEmpty }
+        results.projects = ProjectIndex.projects(from: listed, lookup: lookup)
             .filter { project in
                 let haystack = normalized(project.name + " " + relativePath(project.folder, home: home))
                 return !words.isEmpty && words.allSatisfy { haystack.contains($0) }
