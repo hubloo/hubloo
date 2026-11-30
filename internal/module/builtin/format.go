@@ -65,12 +65,13 @@ var weekdays = [...]string{"dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam.
 
 // resetLabel writes when a limit resets, such as reset lun. 9 h, in the local time of the
 // machine: the times the executors report are in UTC. The view carries text, so a user away from
-// the machine reads its time zone; sending the time for the app to format would fix that.
+// the machine reads its time zone; sending the time for the app to format would fix that. The time
+// rounds to the nearest minute: a reset at 22:59:59.9 reads 23 h.
 func resetLabel(t time.Time) string {
 	if t.IsZero() {
 		return ""
 	}
-	t = t.Local()
+	t = t.Round(time.Minute).Local()
 	label := fmt.Sprintf("reset %s %d h", weekdays[t.Weekday()], t.Hour())
 	if t.Minute() != 0 {
 		label += fmt.Sprintf(" %02d", t.Minute())

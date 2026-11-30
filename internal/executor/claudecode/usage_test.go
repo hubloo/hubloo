@@ -150,3 +150,14 @@ func TestAResetInMillisecondsIsRead(t *testing.T) {
 
 	assert.Equal(t, time.Unix(1796137200, 0).UTC(), ofType[executor.Limits](updates)[0].Limits[0].Reset)
 }
+
+func TestAResetWithAFractionRoundsToTheNearestSecond(t *testing.T) {
+	for _, at := range []string{"1796137199.9", "1796137200.2", "1796137199999.6"} {
+		tr, _ := busy(t)
+
+		updates := tr.event(agentEvent(`{"type":"rate_limit_event","rate_limit_info":{"status":"allowed",` +
+			`"rateLimitType":"seven_day","utilization":0.4,"resetsAt":` + at + `}}`))
+
+		assert.Equal(t, time.Unix(1796137200, 0).UTC(), ofType[executor.Limits](updates)[0].Limits[0].Reset, at)
+	}
+}

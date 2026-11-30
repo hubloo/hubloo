@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"maps"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -832,15 +833,16 @@ func (t *translator) rateLimit(info *sdkRateLimit) {
 }
 
 // resetTime reads when a window resets, sent in seconds since the epoch, or in milliseconds by an
-// agent that would send them so; zero when unknown.
+// agent that would send them so; zero when unknown. A fraction rounds to the nearest second, so a
+// reset sent a hair before the hour stays on the hour.
 func resetTime(at float64) time.Time {
 	switch {
 	case at <= 0:
 		return time.Time{}
 	case at > 1e12:
-		return time.UnixMilli(int64(at)).UTC()
+		return time.UnixMilli(int64(math.Round(at))).Round(time.Second).UTC()
 	default:
-		return time.Unix(int64(at), 0).UTC()
+		return time.Unix(int64(math.Round(at)), 0).UTC()
 	}
 }
 
