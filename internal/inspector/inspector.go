@@ -46,7 +46,8 @@ type Inspector interface {
 	// where it works. It fails when the folder cannot be watched; what the agent reports is
 	// followed all the same.
 	Follow(ctx context.Context, userID string, s *hubloov1.Session) error
-	// Unfollow stops following a session, once it is archived.
+	// Unfollow stops following a session, once it is archived or deleted: no state of the session
+	// is journaled once it returns, those of a refresh under way being journaled first.
 	Unfollow(sessionID string)
 	// Apply feeds what the agent of a followed session produced: its reports for the modules, the
 	// folder it moves to, the commands that may change its git state or its pull request.
