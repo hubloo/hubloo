@@ -1,5 +1,6 @@
-// Package sqlite stores the items of the sessions in the SQLite database of the service. The
-// search index of their text follows each write through the triggers of the schema.
+// Package sqlite stores the items of the sessions in the SQLite database of the service, with the
+// files their tool calls touched. The search indexes of their text and of those paths follow each
+// write through the triggers of the schema.
 package sqlite
 
 import (
@@ -22,8 +23,9 @@ import (
 	"github.com/hubloo/hubloo/pkg/kit/id"
 )
 
-// Module provides the ItemRepository of the database.
-var Module = fx.Module("item.sqlite", fx.Provide(New))
+// Module provides the ItemRepository of the database, and backfills the touched paths of the
+// sessions stored before they were kept.
+var Module = fx.Module("item.sqlite", fx.Provide(New), fx.Invoke(backfillInBackground))
 
 type repository struct {
 	conn database.Conn
@@ -59,7 +61,7 @@ func (r *repository) Upsert(ctx context.Context, userID string, it *hubloov1.Ite
 	if err != nil {
 		return err
 	}
-	text := item.SearchText(it)
+	text, touched := item.SearchText(it), item.TouchedPath(it)
 	now := time.Now().UnixNano()
 	var position, created int64
 	err = database.InTx(ctx, r.conn, func(tx database.Conn) error {
@@ -73,7 +75,10 @@ func (r *repository) Upsert(ctx context.Context, userID string, it *hubloov1.Ite
 		} else {
 			position, created, err = update(ctx, tx, userID, it, content, text, now)
 		}
-		return err
+		if err != nil {
+			return err
+		}
+		return addPath(ctx, tx, userID, it.GetSessionId(), touched)
 	})
 	if err != nil {
 		return err
@@ -121,6 +126,27 @@ func update(ctx context.Context, tx database.Conn, userID string, it *hubloov1.I
 		return 0, 0, fmt.Errorf("update the item: %w", err)
 	}
 	return position, created, nil
+}
+
+// addPath keeps a file the agent of a session touched, once per session. A file inside the folder
+// of the session is kept relative to it: the folders above it, the same for every path of the
+// user, would otherwise make words such as their user name match every path.
+func addPath(ctx context.Context, tx database.Conn, userID, sessionID, path string) error {
+	if path == "" {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO session_paths (session_id, user_id, path)
+		SELECT s.id, s.user_id, CASE
+			WHEN rtrim(s.cwd, '/') <> '' AND length(:path) > length(rtrim(s.cwd, '/')) + 1
+				AND substr(:path, 1, length(rtrim(s.cwd, '/')) + 1) = rtrim(s.cwd, '/') || '/'
+			THEN substr(:path, length(rtrim(s.cwd, '/')) + 2)
+			ELSE :path END
+		FROM sessions s WHERE s.id = :session AND s.user_id = :user
+		ON CONFLICT (session_id, path) DO NOTHING`,
+		sql.Named("path", path), sql.Named("session", sessionID), sql.Named("user", userID)); err != nil {
+		return fmt.Errorf("keep the path of the item: %w", err)
+	}
+	return nil
 }
 
 func (r *repository) Get(ctx context.Context, userID, itemID string) (*hubloov1.Item, error) {
@@ -195,8 +221,11 @@ func (r *repository) Clear(ctx context.Context, userID, sessionID string) error 
 		if err != nil {
 			return fmt.Errorf("find the session: %w", err)
 		}
-		if _, err := tx.ExecContext(ctx, "DELETE FROM items WHERE session_id = ? AND user_id = ?", sessionID, userID); err != nil {
-			return fmt.Errorf("clear the items: %w", err)
+		// The paths go with the items they came from.
+		for _, table := range []string{"items", "session_paths", "session_paths_pending"} {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE session_id = ? AND user_id = ?", sessionID, userID); err != nil {
+				return fmt.Errorf("clear the %s of the session: %w", table, err)
+			}
 		}
 		return nil
 	})

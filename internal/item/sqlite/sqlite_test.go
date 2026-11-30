@@ -7,6 +7,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/fx"
@@ -175,7 +176,7 @@ func TestFailuresOfTheReadsAreReturned(t *testing.T) {
 
 func TestModuleProvidesTheRepository(t *testing.T) {
 	var repo item.ItemRepository
-	fxtest.New(t, fx.Supply(sqlitetest.Open(t)), sqlite.Module, fx.Populate(&repo)).RequireStart().RequireStop()
+	fxtest.New(t, fx.Supply(sqlitetest.Open(t), zerolog.Nop()), sqlite.Module, fx.Populate(&repo)).RequireStart().RequireStop()
 
 	assert.NotNil(t, repo)
 }
