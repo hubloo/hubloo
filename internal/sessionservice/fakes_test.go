@@ -112,18 +112,11 @@ type sent struct {
 	now      bool
 }
 
-// answer is an answer a fakeRun was given.
-type answer struct {
-	requestID     string
-	allow, always bool
-	message       string
-}
-
 // fakeRun records the commands it gets; the test produces its updates.
 type fakeRun struct {
 	mu         sync.Mutex
 	sends      []sent
-	answers    []answer
+	answers    []executor.Answer
 	interrupts int
 	models     []string
 	efforts    []string
@@ -158,13 +151,13 @@ func (r *fakeRun) Interrupt(context.Context) error {
 	return r.commandErr
 }
 
-func (r *fakeRun) Answer(_ context.Context, requestID string, allow, always bool, message string) error {
+func (r *fakeRun) Answer(_ context.Context, answer executor.Answer) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.answerErr != nil {
 		return r.answerErr
 	}
-	r.answers = append(r.answers, answer{requestID: requestID, allow: allow, always: always, message: message})
+	r.answers = append(r.answers, answer)
 	return nil
 }
 

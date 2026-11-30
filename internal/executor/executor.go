@@ -19,6 +19,9 @@ var (
 	ErrUnknownPermission = errors.New("EXECUTOR_UNKNOWN_PERMISSION")
 	// ErrUnknownKind is returned when no executor runs the kind of agent asked for.
 	ErrUnknownKind = errors.New("EXECUTOR_UNKNOWN_KIND")
+	// ErrInvalidAnswer is returned for an answer that does not fit its permission request, such as
+	// answers to a request that asks no question, or an option the question does not propose.
+	ErrInvalidAnswer = errors.New("EXECUTOR_INVALID_ANSWER")
 )
 
 // Spec is what an agent starts with.
@@ -41,6 +44,25 @@ type Spec struct {
 	SystemPromptAppend string
 }
 
+// Answer is the answer of the user to a permission request of the agent.
+type Answer struct {
+	// RequestID is the request it answers.
+	RequestID string
+	// Allow runs the tool, gives the agent the answers to its questions, or approves its plan.
+	Allow bool
+	// Always allows the tool from now on, kept where the agent suggests, usually the project's local
+	// settings.
+	Always bool
+	// Message tells the agent why it was refused.
+	Message string
+	// Answers are the answers to the questions of the request, exactly one per question, required
+	// with Allow.
+	Answers []*hubloov1.QuestionAnswer
+	// Feedback refuses the tool, without Allow, with what to change: the agent reads it and goes
+	// on, such as with a plan to rework.
+	Feedback string
+}
+
 // Executor starts agents of one kind.
 type Executor interface {
 	// Kind is the kind of agent it runs, as stored on the session, such as claude_code.
@@ -60,9 +82,8 @@ type Run interface {
 	Send(ctx context.Context, clientMessageID, text string, now bool) error
 	// Interrupt stops what the agent does; the messages in the queue are given to it afterwards.
 	Interrupt(ctx context.Context) error
-	// Answer answers a pending permission request: allow runs the tool or approves the plan,
-	// always allows it from now on, message tells the agent why it was refused.
-	Answer(ctx context.Context, requestID string, allow, always bool, message string) error
+	// Answer answers a pending permission request: a tool, questions or a plan.
+	Answer(ctx context.Context, answer Answer) error
 	// SetModel changes the model; empty for the default of the machine.
 	SetModel(ctx context.Context, model string) error
 	// SetEffort changes the effort; ErrUnsupported when it only applies to the next start.

@@ -241,23 +241,24 @@ func (r *run) Interrupt(ctx context.Context) error {
 	return r.command(ctx, &runnerv1.Command{Command: &runnerv1.Command_Interrupt{Interrupt: &runnerv1.Interrupt{}}})
 }
 
-func (r *run) Answer(ctx context.Context, requestID string, allow, always bool, message string) error {
+func (r *run) Answer(ctx context.Context, answer executor.Answer) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.exited {
 		return executor.ErrStopped
 	}
-	if !r.t.hasPermission(requestID) {
-		return fmt.Errorf("%w: %q", executor.ErrUnknownPermission, requestID)
+	p, ok := r.t.pendingPermission(answer.RequestID)
+	if !ok {
+		return fmt.Errorf("%w: %q", executor.ErrUnknownPermission, answer.RequestID)
 	}
-	if err := r.send(ctx, &runnerv1.Command{Command: &runnerv1.Command_PermissionDecision{
-		PermissionDecision: &runnerv1.PermissionDecision{
-			RequestId: requestID, Allow: allow, Always: always, Message: message,
-		},
-	}}); err != nil {
+	d, err := decision(p, answer)
+	if err != nil {
 		return err
 	}
-	r.post(r.t.answered(requestID, allow))
+	if err := r.send(ctx, &runnerv1.Command{Command: &runnerv1.Command_PermissionDecision{PermissionDecision: d}}); err != nil {
+		return err
+	}
+	r.post(r.t.answered(answer.RequestID, answer.Allow))
 	return nil
 }
 

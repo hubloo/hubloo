@@ -277,7 +277,7 @@ func TestAQuestionOfTheAgentWaitsForItsAnswer(t *testing.T) {
 	e.session(t, s.GetId(), func(s *hubloov1.Session) bool { return len(s.GetPendingPermissions()) == 0 })
 
 	run.mu.Lock()
-	assert.Equal(t, []answer{{requestID: "per_1", allow: true, always: true, message: "ok"}}, run.answers)
+	assert.Equal(t, []executor.Answer{{RequestID: "per_1", Allow: true, Always: true, Message: "ok"}}, run.answers)
 	run.mu.Unlock()
 }
 

@@ -108,10 +108,12 @@ type stream struct {
 	texts     map[int]*hubloov1.Item
 }
 
-// permission is a pending permission request and the tool call it belongs to.
+// permission is a pending permission request, the tool call it belongs to and the permission
+// updates the agent suggests to allow it from now on, in JSON.
 type permission struct {
-	request   *hubloov1.PermissionRequest
-	toolUseID string
+	request         *hubloov1.PermissionRequest
+	toolUseID       string
+	suggestionsJSON string
 }
 
 func newTranslator(
@@ -183,10 +185,10 @@ func (t *translator) knows(clientMessageID string) bool {
 	return ok
 }
 
-// hasPermission tells whether a permission request waits for its answer.
-func (t *translator) hasPermission(requestID string) bool {
-	_, ok := t.permissions[requestID]
-	return ok
+// pendingPermission returns the permission request that waits for its answer under requestID.
+func (t *translator) pendingPermission(requestID string) (permission, bool) {
+	p, ok := t.permissions[requestID]
+	return p, ok
 }
 
 // answered records the answer of the user to a permission request.
@@ -290,10 +292,10 @@ func (t *translator) permissionRequested(p *runnerv1.PermissionRequest) {
 	if p.GetRequestId() == "" {
 		return
 	}
-	request := &hubloov1.PermissionRequest{
-		RequestId: p.GetRequestId(), ToolName: p.GetToolName(), InputJson: p.GetInputJson(),
+	request := permissionRequest(p)
+	t.permissions[p.GetRequestId()] = permission{
+		request: request, toolUseID: p.GetToolUseId(), suggestionsJSON: p.GetSuggestionsJson(),
 	}
-	t.permissions[p.GetRequestId()] = permission{request: request, toolUseID: p.GetToolUseId()}
 	t.out = append(t.out, executor.PermissionPending{Request: proto.CloneOf(request)})
 	t.setState(hubloov1.SessionState_SESSION_STATE_WAITING)
 }

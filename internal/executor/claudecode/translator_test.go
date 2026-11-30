@@ -431,11 +431,14 @@ func TestAPermissionWaitsForTheUserThenResumes(t *testing.T) {
 
 	pending := tr.event(permissionEvent("per_1", "toolu_P"))
 
-	want := &hubloov1.PermissionRequest{RequestId: "per_1", ToolName: "Bash", InputJson: `{"command":"rm -rf build"}`}
+	want := &hubloov1.PermissionRequest{
+		RequestId: "per_1", ToolName: "Bash", InputJson: `{"command":"rm -rf build"}`, Kind: hubloov1.PermissionKind_PERMISSION_KIND_TOOL,
+	}
 	require.Len(t, ofType[executor.PermissionPending](pending), 1)
 	assert.Equal(t, want.String(), ofType[executor.PermissionPending](pending)[0].Request.String())
 	assert.Equal(t, []hubloov1.SessionState{waiting}, states(pending))
-	assert.True(t, tr.hasPermission("per_1"))
+	_, waits := tr.pendingPermission("per_1")
+	assert.True(t, waits)
 	c.advance(time.Hour)
 	assert.Empty(t, tr.tick(c.now()))
 
@@ -446,7 +449,8 @@ func TestAPermissionWaitsForTheUserThenResumes(t *testing.T) {
 	assert.False(t, resolved[0].Allowed)
 	assert.Equal(t, "per_1", resolved[0].Request.GetRequestId())
 	assert.Equal(t, []hubloov1.SessionState{working}, states(answered))
-	assert.False(t, tr.hasPermission("per_1"))
+	_, waits = tr.pendingPermission("per_1")
+	assert.False(t, waits)
 	result := upserts(tr.event(agentEvent(rmToolResult)))
 	assert.Equal(t, refused, result[0].GetToolCall().GetStatus())
 }
@@ -617,7 +621,8 @@ func TestAnInterruptedTurnDropsItsPendingPermissions(t *testing.T) {
 	require.Len(t, resolved, 1)
 	assert.Equal(t, "per_1", resolved[0].Request.GetRequestId())
 	assert.False(t, resolved[0].Allowed)
-	assert.False(t, tr.hasPermission("per_1"))
+	_, waits := tr.pendingPermission("per_1")
+	assert.False(t, waits)
 	next, ok := tr.userSent("c2", "c2", "Do something else")
 	require.True(t, ok)
 	assert.Equal(t, []hubloov1.SessionState{working}, states(next))
@@ -775,7 +780,8 @@ func TestACancelledPermissionNoLongerWaits(t *testing.T) {
 	assert.Equal(t, "per_1", resolved[0].Request.GetRequestId())
 	assert.False(t, resolved[0].Allowed)
 	assert.Equal(t, []hubloov1.SessionState{working}, states(updates))
-	assert.False(t, tr.hasPermission("per_1"))
+	_, waits := tr.pendingPermission("per_1")
+	assert.False(t, waits)
 	assert.Empty(t, tr.event(&runnerv1.Event{Event: &runnerv1.Event_PermissionCancelled{
 		PermissionCancelled: &runnerv1.PermissionCancelled{RequestId: "per_1"},
 	}}))
