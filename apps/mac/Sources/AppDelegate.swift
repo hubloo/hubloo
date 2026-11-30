@@ -1,0 +1,72 @@
+import AppKit
+import Kit
+import ServiceSetup
+
+/// The delegate of the app: it installs and watches the service of this Mac from the launch, and
+/// keeps the app running when its window closes.
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// The name of the LaunchAgent of the service, in Contents/Library/LaunchAgents.
+    static let agentPlist = "com.hubloo.service.plist"
+
+    /// The service of this Mac, as the window and the menu show it.
+    let monitor = ServiceMonitor(
+        setup: ServiceSetup(
+            installer: SMAppServiceInstaller.agent(plistName: agentPlist),
+            record: UserDefaultsRegistrationRecord(),
+            build: Bundle.main.serviceBuild),
+        probe: { await MachineIdentity.localMachine() })
+
+    private var monitoring: Task<Void, Never>?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        LoginItem(
+            installer: SMAppServiceInstaller.mainApp, record: UserDefaultsRegistrationRecord(),
+            build: Bundle.main.appBuild
+        )
+        .enableOnce()
+        monitoring = Task { [monitor] in await monitor.run() }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        false
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        // The user comes back from System Settings, where the service may have been allowed.
+        monitor.setup.refresh()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        monitoring?.cancel()
+    }
+}
+
+extension MachineIdentity {
+    /// The identity the service of this Mac gives, or nil while it does not answer.
+    static func localMachine() async -> MachineIdentity? {
+        guard let machine = try? await ServiceClient(transport: UnixSocketTransport.localMachine).machine() else {
+            return nil
+        }
+        return MachineIdentity(name: machine.name, version: machine.version)
+    }
+}
+
+extension Bundle {
+    /// The version of the app, such as "0.1.0 (1)".
+    var appBuild: String {
+        let version = object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        let build = object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
+        return "\(version) (\(build))"
+    }
+
+    /// The build of the service embedded in the app: where the app lies, since the LaunchAgent
+    /// starts the service from there, its version, and the digest of the binaries the embedding
+    /// phase wrote, so that a rebuilt service counts as another build.
+    var serviceBuild: String {
+        let digest = url(forResource: "service-build", withExtension: nil)
+            .flatMap { try? String(contentsOf: $0, encoding: .utf8) }
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        return [bundlePath, appBuild, digest].compactMap(\.self).joined(separator: " ")
+    }
+}
