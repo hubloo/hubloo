@@ -1,5 +1,6 @@
-// Package streamtest holds what the tests of the stream share: an in-memory journal of events. The
-// contract of the journal of the service is that of its EventLog (internal/event/eventtest).
+// Package streamtest holds what the tests of the stream share: an in-memory journal of events, with
+// the sessions it fingerprints. The contract of the journal of the service is that of its EventLog
+// (internal/event/eventtest).
 package streamtest
 
 import (
@@ -11,21 +12,72 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/stream"
 )
 
-// Source is an in-memory journal of the events of each user.
+// Source is an in-memory journal of the events of each user, and the StateSource of their
+// sessions.
 type Source struct {
-	mu        sync.Mutex
-	events    map[string][]*hubloov1.Event
-	last      map[string]int64
-	afterErr  error
-	cursorErr error
-	delay     time.Duration
+	mu              sync.Mutex
+	events          map[string][]*hubloov1.Event
+	last            map[string]int64
+	sessions        map[string][]*hubloov1.Session
+	afterErr        error
+	cursorErr       error
+	fingerprintErr  error
+	fingerprintGate chan struct{}
+	delay           time.Duration
 }
 
 // NewSource returns an empty journal.
 func NewSource() *Source {
-	return &Source{events: map[string][]*hubloov1.Event{}, last: map[string]int64{}}
+	return &Source{
+		events: map[string][]*hubloov1.Event{}, last: map[string]int64{}, sessions: map[string][]*hubloov1.Session{},
+	}
+}
+
+// SetSessions makes sessions those of the user that Fingerprint sums up.
+func (s *Source) SetSessions(userID string, sessions ...*hubloov1.Session) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sessions[userID] = sessions
+}
+
+// FailFingerprint makes Fingerprint answer err.
+func (s *Source) FailFingerprint(err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.fingerprintErr = err
+}
+
+// HoldFingerprint makes Fingerprint wait until release is called, as a slow read; a cancelled ctx
+// ends the wait with its error.
+func (s *Source) HoldFingerprint() (release func()) {
+	gate := make(chan struct{})
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.fingerprintGate = gate
+	return sync.OnceFunc(func() { close(gate) })
+}
+
+// Fingerprint returns the cursor of the user with the digest of its sessions.
+func (s *Source) Fingerprint(ctx context.Context, userID string) (*hubloov1.StateFingerprint, error) {
+	s.mu.Lock()
+	gate := s.fingerprintGate
+	s.mu.Unlock()
+	if gate != nil {
+		select {
+		case <-gate:
+		case <-ctx.Done():
+			return nil, fmt.Errorf("wait for the fingerprint: %w", ctx.Err())
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.fingerprintErr != nil {
+		return nil, s.fingerprintErr
+	}
+	return &hubloov1.StateFingerprint{Cursor: s.last[userID], Sessions: stream.SessionsDigest(s.sessions[userID])}, nil
 }
 
 // Append journals the next event of the user and returns it.

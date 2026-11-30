@@ -42,7 +42,8 @@ const (
 )
 
 // Module provides the Stream and closes its connections when the service stops. The EventSource
-// comes from the module that journals the events.
+// comes from the module that journals the events, the StateSource from the one that stores the
+// state.
 var Module = fx.Module("stream",
 	fx.Provide(NewStream),
 	fx.Invoke(func(lc fx.Lifecycle, s Stream) { lc.Append(fx.StopHook(s.Shutdown)) }),
@@ -96,6 +97,7 @@ type stream struct {
 	identity identity.Identity
 	bus      bus.Bus
 	source   EventSource
+	state    StateSource
 	machines machine.MachineService
 	log      zerolog.Logger
 	opts     Options
@@ -111,15 +113,15 @@ type stream struct {
 }
 
 // NewStream returns the stream of the service with DefaultOptions.
-func NewStream(id identity.Identity, b bus.Bus, source EventSource, machines machine.MachineService, log zerolog.Logger) Stream {
-	return NewStreamWithOptions(id, b, source, machines, log, DefaultOptions())
+func NewStream(id identity.Identity, b bus.Bus, source EventSource, state StateSource, machines machine.MachineService, log zerolog.Logger) Stream {
+	return NewStreamWithOptions(id, b, source, state, machines, log, DefaultOptions())
 }
 
 // NewStreamWithOptions is NewStream tuned by opts.
-func NewStreamWithOptions(id identity.Identity, b bus.Bus, source EventSource, machines machine.MachineService, log zerolog.Logger, opts Options) Stream {
+func NewStreamWithOptions(id identity.Identity, b bus.Bus, source EventSource, state StateSource, machines machine.MachineService, log zerolog.Logger, opts Options) Stream {
 	stopped, stop := context.WithCancel(context.Background())
 	return &stream{
-		identity: id, bus: b, source: source, machines: machines, log: log, opts: opts,
+		identity: id, bus: b, source: source, state: state, machines: machines, log: log, opts: opts,
 		stopped: stopped, stop: stop,
 	}
 }
@@ -147,7 +149,10 @@ func (s *stream) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.log.Debug().Err(err).Msg("refuse a websocket handshake")
 		return
 	}
-	c := &connection{stream: s, ws: ws, userID: userID, log: s.log.With().Str("user_id", userID).Logger()}
+	c := &connection{
+		stream: s, ws: ws, userID: userID, log: s.log.With().Str("user_id", userID).Logger(),
+		fingerprints: make(chan fingerprinted, 1),
+	}
 	c.serve(r.Context())
 }
 

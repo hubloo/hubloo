@@ -38,8 +38,8 @@ var (
 // client sends a Subscribe and a Ping now and then; more than this waiting is a client gone wrong.
 const incomingFrames = 16
 
-// connection is the stream of one client. Only its serving goroutine writes frames and touches sub
-// and lastSent.
+// connection is the stream of one client. Only its serving goroutine writes frames and touches sub,
+// lastSent and fingerprinting.
 type connection struct {
 	stream *stream
 	ws     *websocket.Conn
@@ -54,6 +54,17 @@ type connection struct {
 	// known holds the length of the text of the items in the last durable event the client has of
 	// each, to drop or trim the text deltas it already holds.
 	known textLengths
+	// fingerprinting is set while a fingerprint is read for a ping, off the serving goroutine,
+	// which fingerprints receives once read.
+	fingerprinting bool
+	fingerprints   chan fingerprinted
+}
+
+// fingerprinted is a fingerprint read for the ping of nonce, or why it could not be.
+type fingerprinted struct {
+	nonce       int64
+	fingerprint *hubloov1.StateFingerprint
+	err         error
 }
 
 // serve runs the connection until the client leaves, dies, breaks the protocol or the service
@@ -98,6 +109,10 @@ func (c *connection) run(ctx context.Context, incoming <-chan *hubloov1.ClientFr
 			if err := c.handle(ctx, frame); err != nil {
 				return err
 			}
+		case read := <-c.fingerprints:
+			if err := c.answerFingerprint(ctx, read); err != nil {
+				return err
+			}
 		case frame, open := <-frames:
 			if !open {
 				c.log.Warn().Err(c.sub.Err()).Msg("drop a client that fell behind")
@@ -115,14 +130,57 @@ func (c *connection) run(ctx context.Context, incoming <-chan *hubloov1.ClientFr
 func (c *connection) handle(ctx context.Context, frame *hubloov1.ClientFrame) error {
 	switch f := frame.GetFrame().(type) {
 	case *hubloov1.ClientFrame_Ping:
-		return c.send(ctx, &hubloov1.ServerFrame{Frame: &hubloov1.ServerFrame_Pong{
-			Pong: &hubloov1.Pong{Nonce: f.Ping.GetNonce()},
-		}})
+		return c.pong(ctx, f.Ping)
 	case *hubloov1.ClientFrame_Subscribe:
 		return c.subscribe(ctx, f.Subscribe.GetAfter())
 	default:
 		return nil
 	}
+}
+
+// pong answers a ping. One that asks for the fingerprint of the state gets only the cursor when the
+// client is not there yet, since it compares nothing then; at its cursor, the fingerprint is read
+// off the serving goroutine, which keeps forwarding frames meanwhile, and answered once read. A ping
+// that asks while a fingerprint is read gets none.
+func (c *connection) pong(ctx context.Context, ping *hubloov1.Ping) error {
+	pong := &hubloov1.Pong{Nonce: ping.GetNonce()}
+	if !ping.GetFingerprint() || c.fingerprinting {
+		return c.sendPong(ctx, pong)
+	}
+	cursor, err := c.stream.source.Cursor(ctx, c.userID)
+	if err != nil {
+		return c.answerFingerprint(ctx, fingerprinted{nonce: ping.GetNonce(), err: err})
+	}
+	if cursor != c.lastSent {
+		pong.Fingerprint = &hubloov1.StateFingerprint{Cursor: cursor}
+		return c.sendPong(ctx, pong)
+	}
+	c.fingerprinting = true
+	go func() {
+		fingerprint, err := c.stream.state.Fingerprint(ctx, c.userID)
+		c.fingerprints <- fingerprinted{nonce: ping.GetNonce(), fingerprint: fingerprint, err: err}
+	}()
+	return nil
+}
+
+// answerFingerprint answers the ping of read with its fingerprint. A fingerprint that cannot be
+// read is left out rather than ending the connection: the app checks again at a later ping.
+func (c *connection) answerFingerprint(ctx context.Context, read fingerprinted) error {
+	c.fingerprinting = false
+	pong := &hubloov1.Pong{Nonce: read.nonce}
+	switch {
+	case read.err == nil:
+		pong.Fingerprint = read.fingerprint
+	case ctx.Err() != nil:
+		return context.Cause(ctx) //nolint:wrapcheck // the cause is a reason of this package, or the end of the request
+	default:
+		c.log.Error().Err(read.err).Msg("read the fingerprint of the state")
+	}
+	return c.sendPong(ctx, pong)
+}
+
+func (c *connection) sendPong(ctx context.Context, pong *hubloov1.Pong) error {
+	return c.send(ctx, &hubloov1.ServerFrame{Frame: &hubloov1.ServerFrame_Pong{Pong: pong}})
 }
 
 // subscribe listens to the bus before reading the journal, so that an event journaled during the
