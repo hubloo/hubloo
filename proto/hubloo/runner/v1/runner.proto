@@ -48,6 +48,9 @@ message Start {
   // The settings.json of Claude Code the user wrote in the app, a JSON object laid over the
   // settings of the machine; empty for none. The runner refuses to start when it is not one.
   string claude_settings_json = 10;
+  // The identifier a new session of the agent takes, a UUID the service gave it before the agent
+  // starts; empty lets the agent choose one. Ignored when resume is set.
+  string session_id = 11;
 }
 
 // ToolDefinition describes a tool of the service the agent may call.
