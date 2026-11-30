@@ -35,16 +35,20 @@ public struct StoreSnapshot: Sendable {
         public var items: [String: [Hubloo_V1_Item]]
         /// The session ids whose older items remain on the service.
         public var sessionsWithOlderItems: Set<String>
+        /// The states of the modules per session id.
+        public var modules: [String: [Hubloo_V1_ModuleState]]
         /// The sequence of the last event applied: the stream resumes after it.
         public var cursor: Int64
 
         public init(
             sessions: [Hubloo_V1_Session] = [], items: [String: [Hubloo_V1_Item]] = [:],
-            sessionsWithOlderItems: Set<String> = [], cursor: Int64 = 0
+            sessionsWithOlderItems: Set<String> = [], modules: [String: [Hubloo_V1_ModuleState]] = [:],
+            cursor: Int64 = 0
         ) {
             self.sessions = sessions
             self.items = items
             self.sessionsWithOlderItems = sessionsWithOlderItems
+            self.modules = modules
             self.cursor = cursor
         }
     }
@@ -78,6 +82,9 @@ extension Store {
             }
             if sessionsWithOlderItems.contains(sessionID) {
                 snapshot.machines[machineID]?.sessionsWithOlderItems.insert(sessionID)
+            }
+            if let modules = modulesBySession[sessionID] {
+                snapshot.machines[machineID]?.modules[sessionID] = Array(modules.values)
             }
         }
         return snapshot
