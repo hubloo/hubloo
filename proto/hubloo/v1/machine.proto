@@ -10,6 +10,11 @@ service MachineService {
   rpc GetMachine(GetMachineRequest) returns (GetMachineResponse) {
     option (google.api.http) = {get: "/v1/machine"};
   }
+  // Stream upgrades to the WebSocket of the events (see stream.proto); its frames are not this
+  // call's messages.
+  rpc Stream(StreamRequest) returns (StreamResponse) {
+    option (google.api.http) = {get: "/v1/stream"};
+  }
 }
 
 // Machine is the identity of the service of a machine and what it can do.
@@ -36,3 +41,9 @@ message GetMachineResponse {
   // The machine.
   Machine machine = 1;
 }
+
+// StreamRequest opens the stream; its frames follow on the WebSocket.
+message StreamRequest {}
+
+// StreamResponse is never sent: the stream answers with ServerFrames.
+message StreamResponse {}

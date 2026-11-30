@@ -1,0 +1,254 @@
+syntax = "proto3";
+
+package hubloo.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+import "hubloo/v1/item.proto";
+
+// SessionService creates and drives the agent sessions of the user on this machine. Every call is
+// scoped to the user who makes it.
+service SessionService {
+  // CreateSession starts a session in a folder with the settings the app sends, and its first
+  // message.
+  rpc CreateSession(CreateSessionRequest) returns (CreateSessionResponse) {
+    option (google.api.http) = {
+      post: "/v1/sessions"
+      body: "*"
+    };
+  }
+  // ListSessions returns the sessions of the user, the archived ones only when asked.
+  rpc ListSessions(ListSessionsRequest) returns (ListSessionsResponse) {
+    option (google.api.http) = {get: "/v1/sessions"};
+  }
+  // GetSession returns one session.
+  rpc GetSession(GetSessionRequest) returns (GetSessionResponse) {
+    option (google.api.http) = {get: "/v1/sessions/{session_id}"};
+  }
+  // UpdateSession changes the title, the model, the effort or the permission mode of a session.
+  rpc UpdateSession(UpdateSessionRequest) returns (UpdateSessionResponse) {
+    option (google.api.http) = {
+      patch: "/v1/sessions/{session_id}"
+      body: "*"
+    };
+  }
+  // SendMessage gives the agent of a session a message of the user; while the agent works, the
+  // message waits in the queue.
+  rpc SendMessage(SendMessageRequest) returns (SendMessageResponse) {
+    option (google.api.http) = {
+      post: "/v1/sessions/{session_id}/messages"
+      body: "*"
+    };
+  }
+  // InterruptSession stops what the agent does and sends the messages waiting in the queue.
+  rpc InterruptSession(InterruptSessionRequest) returns (InterruptSessionResponse) {
+    option (google.api.http) = {
+      post: "/v1/sessions/{session_id}/interrupt"
+      body: "*"
+    };
+  }
+  // AnswerPermission answers a question the agent asked: a tool to allow, a plan to approve.
+  rpc AnswerPermission(AnswerPermissionRequest) returns (AnswerPermissionResponse) {
+    option (google.api.http) = {
+      post: "/v1/sessions/{session_id}/permissions/{request_id}"
+      body: "*"
+    };
+  }
+  // MarkRead records that the user has seen the session up to now.
+  rpc MarkRead(MarkReadRequest) returns (MarkReadResponse) {
+    option (google.api.http) = {
+      post: "/v1/sessions/{session_id}/read"
+      body: "*"
+    };
+  }
+  // ArchiveSession archives a session: it leaves every view but the search.
+  rpc ArchiveSession(ArchiveSessionRequest) returns (ArchiveSessionResponse) {
+    option (google.api.http) = {
+      post: "/v1/sessions/{session_id}/archive"
+      body: "*"
+    };
+  }
+  // ListItems returns the items of a session in pages, oldest first.
+  rpc ListItems(ListItemsRequest) returns (ListItemsResponse) {
+    option (google.api.http) = {get: "/v1/sessions/{session_id}/items"};
+  }
+}
+
+// SessionState is what a session is doing.
+enum SessionState {
+  SESSION_STATE_UNSPECIFIED = 0;
+  // The agent is starting.
+  SESSION_STATE_STARTING = 1;
+  // The agent works.
+  SESSION_STATE_WORKING = 2;
+  // The agent waits for the user: it answered, asked a question or a permission.
+  SESSION_STATE_WAITING = 3;
+  // The agent stopped unexpectedly (a crash, a restart); the service resumes it.
+  SESSION_STATE_INTERRUPTED = 4;
+  // The agent declared the work done.
+  SESSION_STATE_DONE = 5;
+  // The agent failed and cannot go on.
+  SESSION_STATE_FAILED = 6;
+}
+
+// Session is an agent session of the user on this machine.
+message Session {
+  // The identifier, a TypeID with the prefix ses.
+  string id = 1;
+  // The machine it runs on.
+  string machine_id = 2;
+  // The kind of agent, such as claude_code.
+  string kind = 3;
+  // The title, given by the agent; empty until it names the session.
+  string title = 4;
+  // What it is doing.
+  SessionState state = 5;
+  // The folder it works in.
+  string cwd = 6;
+  // The settings it runs with.
+  SessionSettings settings = 7;
+  // Whether the agent wrote something the user has not seen.
+  bool unread = 8;
+  // Whether it is archived.
+  bool archived = 9;
+  // The session it belongs to, for a sub-agent.
+  string parent_session_id = 10;
+  // When it was created.
+  google.protobuf.Timestamp create_time = 11;
+  // When it last changed.
+  google.protobuf.Timestamp update_time = 12;
+  // The question the agent waits an answer for, when it waits for one.
+  PermissionRequest pending_permission = 13;
+}
+
+// SessionSettings are the settings a session runs with: the app sends them all when it creates
+// the session, and the service keeps them, never synced afterwards.
+message SessionSettings {
+  // The model, such as claude-opus-5-5; empty for the default of the machine.
+  string model = 1;
+  // The effort: low, medium, high, xhigh or max; empty for the default.
+  string effort = 2;
+  // The permission mode: default, acceptEdits, plan, auto or bypassPermissions.
+  string permission_mode = 3;
+  // The variables added to the environment of the agent: ANTHROPIC_BASE_URL, the key or the token,
+  // and any override of the configuration of Claude Code.
+  map<string, string> env = 4;
+  // Whether the session archives itself once its pull request is merged.
+  bool archive_on_merge = 5;
+}
+
+// PermissionRequest is a question of the agent: a tool it wants to run, or a plan to approve.
+message PermissionRequest {
+  // The identifier of the request.
+  string request_id = 1;
+  // The tool, such as Bash, Edit or ExitPlanMode.
+  string tool_name = 2;
+  // The input of the tool, in JSON: the command, the file, the plan.
+  string input_json = 3;
+}
+
+message CreateSessionRequest {
+  // The folder the agent works in.
+  string cwd = 1;
+  // The kind of agent; claude_code when empty.
+  string kind = 2;
+  // The settings of the session.
+  SessionSettings settings = 3;
+  // The first message of the user.
+  string text = 4;
+  // The identifier the app gave the first message.
+  string client_message_id = 5;
+}
+
+message CreateSessionResponse {
+  Session session = 1;
+}
+
+message ListSessionsRequest {
+  // Whether to include the archived sessions.
+  bool include_archived = 1;
+}
+
+message ListSessionsResponse {
+  repeated Session sessions = 1;
+  // The sequence of the last event of the user: the stream resumes after it.
+  int64 cursor = 2;
+}
+
+message GetSessionRequest {
+  string session_id = 1;
+}
+
+message GetSessionResponse {
+  Session session = 1;
+}
+
+message UpdateSessionRequest {
+  string session_id = 1;
+  optional string title = 2;
+  optional string model = 3;
+  optional string effort = 4;
+  optional string permission_mode = 5;
+}
+
+message UpdateSessionResponse {
+  Session session = 1;
+}
+
+message SendMessageRequest {
+  string session_id = 1;
+  // The identifier the app gave the message: sending it again changes nothing.
+  string client_message_id = 2;
+  // The text of the message.
+  string text = 3;
+  // Whether to interrupt the agent and give it the message now, rather than after its step.
+  bool now = 4;
+}
+
+message SendMessageResponse {}
+
+message InterruptSessionRequest {
+  string session_id = 1;
+}
+
+message InterruptSessionResponse {}
+
+message AnswerPermissionRequest {
+  string session_id = 1;
+  string request_id = 2;
+  // Whether the tool may run, or the plan is approved.
+  bool allow = 3;
+  // Whether to allow it from now on.
+  bool always = 4;
+  // Why it is refused, or what to change in the plan, for the agent.
+  string message = 5;
+}
+
+message AnswerPermissionResponse {}
+
+message MarkReadRequest {
+  string session_id = 1;
+}
+
+message MarkReadResponse {}
+
+message ArchiveSessionRequest {
+  string session_id = 1;
+}
+
+message ArchiveSessionResponse {}
+
+message ListItemsRequest {
+  string session_id = 1;
+  // The page ends before this position; 0 for the most recent page.
+  int64 before = 2;
+  // The size of the page; 100 when 0, 500 at most.
+  int32 limit = 3;
+}
+
+message ListItemsResponse {
+  // The items, oldest first.
+  repeated Item items = 1;
+  // Whether older items remain.
+  bool has_more = 2;
+}

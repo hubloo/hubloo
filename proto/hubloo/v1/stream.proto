@@ -1,0 +1,112 @@
+syntax = "proto3";
+
+package hubloo.v1;
+
+import "google/protobuf/timestamp.proto";
+import "hubloo/v1/item.proto";
+import "hubloo/v1/machine.proto";
+import "hubloo/v1/session.proto";
+
+// The stream of a machine, over a WebSocket at GET /v1/stream: the client writes ClientFrames, the
+// service writes ServerFrames, each a binary WebSocket message holding one protobuf message.
+
+// ClientFrame is a frame the app writes.
+message ClientFrame {
+  oneof frame {
+    Subscribe subscribe = 1;
+    Ping ping = 2;
+  }
+}
+
+// Subscribe asks for the events of the user after a sequence: those missed are sent first, then
+// the new ones as they happen.
+message Subscribe {
+  // The sequence of the last event the app has; 0 to start from now.
+  int64 after = 1;
+}
+
+// Ping keeps the connection alive; the service answers Pong.
+message Ping {
+  int64 nonce = 1;
+}
+
+// ServerFrame is a frame the service writes.
+message ServerFrame {
+  oneof frame {
+    Hello hello = 1;
+    Event event = 2;
+    LiveEvent live = 3;
+    Resync resync = 4;
+    Pong pong = 5;
+  }
+}
+
+// Hello opens the stream.
+message Hello {
+  Machine machine = 1;
+  // The sequence of the last event of the user now.
+  int64 cursor = 2;
+}
+
+// Event is a durable change, numbered in the order it happened for the user. The app applies the
+// events in order; a gap in the sequences means one was missed.
+message Event {
+  // The sequence of the event, increasing for the user.
+  int64 seq = 1;
+  google.protobuf.Timestamp time = 2;
+  oneof change {
+    // A session was created or changed.
+    Session session = 10;
+    // An item was added or changed.
+    Item item = 11;
+  }
+}
+
+// LiveEvent is a passing state, never journaled: the text the agent writes word by word, what it
+// is doing right now. The durable event follows.
+message LiveEvent {
+  string session_id = 1;
+  oneof change {
+    TextDelta text_delta = 10;
+    Activity activity = 11;
+  }
+}
+
+// TextDelta is text the agent just wrote, appended to an item.
+message TextDelta {
+  string item_id = 1;
+  string text = 2;
+}
+
+// ActivityPhase is what the agent does right now.
+enum ActivityPhase {
+  ACTIVITY_PHASE_UNSPECIFIED = 0;
+  ACTIVITY_PHASE_THINKING = 1;
+  ACTIVITY_PHASE_RECEIVING = 2;
+  ACTIVITY_PHASE_SENDING = 3;
+  ACTIVITY_PHASE_TOOL = 4;
+  ACTIVITY_PHASE_STALLED = 5;
+  ACTIVITY_PHASE_IDLE = 6;
+}
+
+// Activity is the line above the composer: what the agent does, since when, how many tokens.
+message Activity {
+  ActivityPhase phase = 1;
+  // When the turn started.
+  google.protobuf.Timestamp since = 2;
+  int64 input_tokens = 3;
+  int64 output_tokens = 4;
+  // The tool that runs, for the tool phase.
+  string tool = 5;
+}
+
+// Resync tells the app its cursor is too old to replay: it reloads the sessions, then subscribes
+// again from their cursor.
+message Resync {
+  string reason = 1;
+}
+
+// Pong answers a Ping.
+message Pong {
+  int64 nonce = 1;
+}
