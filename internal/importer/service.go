@@ -264,7 +264,8 @@ func (s *service) announce(ctx context.Context, conv conversation) error {
 		if !ses.GetImported() {
 			return nil
 		}
-		e := &hubloov1.Event{Change: &hubloov1.Event_Session{Session: ses}}
+		// The user may have taken the session back since, giving it settings that hold keys.
+		e := &hubloov1.Event{Change: &hubloov1.Event_Session{Session: session.Redact(ses)}}
 		if _, err := tx.Events().Append(ctx, conv.userID, e); err != nil {
 			return fmt.Errorf("journal the session: %w", err)
 		}
