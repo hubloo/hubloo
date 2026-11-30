@@ -74,3 +74,26 @@ func TestAFolderTheInspectorCannotFollowStillStartsTheAgent(t *testing.T) {
 	assert.NotNil(t, run)
 	assert.NotNil(t, e.inspector.session(s.GetId()))
 }
+
+func TestTheInspectorFollowsADuplicateAndAForkBeforeTheirAgentStarts(t *testing.T) {
+	e := newEnv(t)
+	s, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{
+		Cwd: work, Settings: &hubloov1.SessionSettings{Credentials: map[string]string{"github": "gho_secret"}},
+	})
+	require.NoError(t, err)
+	e.exec.next(t)
+	require.NoError(t, e.service.Stop(t.Context(), e.owner, &hubloov1.StopSessionRequest{SessionId: s.GetId()}))
+
+	duplicate, err := e.service.Duplicate(t.Context(), e.owner, &hubloov1.DuplicateSessionRequest{SessionId: s.GetId()})
+	require.NoError(t, err)
+	forked, err := e.service.Fork(t.Context(), e.owner, &hubloov1.ForkSessionRequest{SessionId: s.GetId(), ClientMessageId: "msg_1"})
+	require.NoError(t, err)
+
+	assert.Equal(t, 1, e.exec.count(), "neither starts an agent")
+	for _, id := range []string{duplicate.GetId(), forked.GetSession().GetId()} {
+		followed := e.inspector.session(id)
+		require.NotNil(t, followed, "the inspector follows %s", id)
+		assert.Equal(t, work, followed.GetCwd())
+		assert.Equal(t, "gho_secret", followed.GetSettings().GetCredentials()["github"])
+	}
+}

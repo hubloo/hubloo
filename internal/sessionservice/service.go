@@ -793,6 +793,8 @@ func (s *service) Duplicate(ctx context.Context, userID string, req *hubloov1.Du
 	if err != nil {
 		return nil, fmt.Errorf("duplicate the session: %w", err)
 	}
+	// The duplicate shows the state of its folder and its pull request before its agent starts.
+	s.follow(ctx, userID, duplicate)
 	return s.Get(ctx, userID, duplicate.GetId())
 }
 
