@@ -96,6 +96,8 @@ targets:
         SUEnableAutomaticChecks: true
         # The feed is signed with the key of the updates too: a feed someone else wrote is refused.
         SURequireSignedFeed: true
+        # The signature of an update is checked before its archive is unpacked, not after.
+        SUVerifyUpdateBeforeExtraction: true
         # The public client id of the GitHub App the app logs in to (Hubloo.xcconfig).
         HublooGitHubClientID: $(HUBLOO_GITHUB_CLIENT_ID)
         # The link a click on a notification opens: hubloo://session/<id>.
