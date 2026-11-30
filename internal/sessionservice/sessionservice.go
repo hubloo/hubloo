@@ -75,7 +75,8 @@ type SessionService interface {
 	Duplicate(ctx context.Context, userID string, req *hubloov1.DuplicateSessionRequest) (*hubloov1.Session, error)
 	// Delete ends the agent of a session and deletes the session for good, with its sub-agents,
 	// their items and what the journal kept of them; a session event marked deleted tells the
-	// clients to forget each.
+	// clients to forget each. A sub-agent alone is refused with ErrInvalidArgument. The import of
+	// the history leaves the conversations of the sessions deleted alone from then on.
 	Delete(ctx context.Context, userID string, req *hubloov1.DeleteSessionRequest) error
 	// Unarchive brings an archived session back.
 	Unarchive(ctx context.Context, userID string, req *hubloov1.UnarchiveSessionRequest) error
