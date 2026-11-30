@@ -16,6 +16,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 
 import { Inbox } from '../inbox.js';
 import type { AgentSdk } from '../session.js';
+import type { ForkLink } from '../transcripts.js';
 
 /** What a fake agent saw and did, for the assertions of a test. */
 export interface FakeAgent {
@@ -37,6 +38,10 @@ export interface FakeAgent {
   rewinds: string[];
   /** The sessions forked, with the message the copy ends at. */
   forks: { sessionId: string; upToMessageId: string | undefined; dir: string | undefined }[];
+  /** Where the entries forks copied come from, by session and by their identifier there. */
+  links: Map<string, Map<string, ForkLink>>;
+  /** The configuration folders the fork links were read from. */
+  configDirectories: string[];
 }
 
 /** How a fake agent behaves. */
@@ -117,6 +122,8 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
     transcripts: new Map(),
     rewinds: [],
     forks: [],
+    links: new Map(),
+    configDirectories: [],
   };
   const query: AgentSdk['query'] = ({ prompt, options }) => {
     agent.options = options;
@@ -315,12 +322,33 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
     await Promise.resolve();
     return [...(agent.transcripts.get(sessionId) ?? [])];
   };
+  // As Claude Code, a fork copies the entries up to the message given under new identifiers, and
+  // keeps the original of each in its fork link.
   const forkSession: AgentSdk['forkSession'] = async (sessionId, options) => {
     await Promise.resolve();
     agent.forks.push({ sessionId, upToMessageId: options?.upToMessageId, dir: options?.dir });
-    return { sessionId: `fork-of-${sessionId}` };
+    let forkId = `fork-of-${sessionId}`;
+    if (agent.transcripts.has(forkId)) {
+      forkId = `${forkId}-${String(agent.forks.length)}`;
+    }
+    const source = agent.transcripts.get(sessionId) ?? [];
+    const end = source.findIndex((entry) => entry.uuid === options?.upToMessageId);
+    const links = new Map<string, ForkLink>();
+    const copied = source.slice(0, end + 1).map((entry, index) => {
+      const uuid = `${forkId}-c${String(index)}`;
+      links.set(uuid, { sessionId, messageUuid: entry.uuid });
+      return { ...entry, uuid, session_id: forkId };
+    });
+    agent.transcripts.set(forkId, copied);
+    agent.links.set(forkId, links);
+    return { sessionId: forkId };
   };
-  return { sdk: { query, getSessionMessages, forkSession }, agent };
+  const forkLinks: AgentSdk['forkLinks'] = async (sessionId, configDirectory) => {
+    await Promise.resolve();
+    agent.configDirectories.push(configDirectory);
+    return new Map(agent.links.get(sessionId));
+  };
+  return { sdk: { query, getSessionMessages, forkSession, forkLinks }, agent };
 }
 
 /** Answers a control of the agent, or rejects it as an agent that has exited would. */

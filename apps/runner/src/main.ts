@@ -6,6 +6,7 @@ import { readCommands } from './channel.js';
 import { dispatch } from './dispatch.js';
 import { EventWriter } from './output.js';
 import { AgentSession } from './session.js';
+import { readForkLinks } from './transcripts.js';
 import { claudeCodeVersion, runnerVersion } from './version.js';
 import { dropWarnings, shadowedCallbackWarning, type WarningEmitter } from './warnings.js';
 
@@ -17,7 +18,7 @@ if (process.argv.includes('--version')) {
   dropWarnings(process as unknown as WarningEmitter, [shadowedCallbackWarning]);
   const writer = new EventWriter(process.stdout);
   const session = new AgentSession(
-    { query, getSessionMessages, forkSession },
+    { query, getSessionMessages, forkSession, forkLinks: readForkLinks },
     (event) => {
       void writer.write(event);
     },
