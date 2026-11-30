@@ -1535,7 +1535,7 @@ components:
         session:
           allOf:
             - $ref: '#/components/schemas/hubloo.v1.SessionHit'
-          description: A session whose title matches.
+          description: A session whose title, one of the files its agent touched or its project matches.
         item:
           allOf:
             - $ref: '#/components/schemas/hubloo.v1.ItemHit'
@@ -1695,7 +1695,9 @@ components:
           type: string
         title:
           type: string
-      description: SessionHit is a session whose title matches.
+      description: |-
+        SessionHit is a session whose title, one of the files its agent read or changed, or the name of
+         its project matches, once whatever matched.
     hubloo.v1.SessionSettings:
       type: object
       properties:
@@ -1982,8 +1984,9 @@ tags:
        work in. Every call is scoped to the user who makes it.
   - name: SearchService
     description: |-
-      SearchService finds the sessions of the user by their title and the items of their
-       conversations by their text. It is the one place the archived and imported sessions appear.
+      SearchService finds the sessions of the user by their title, the files their agent read or
+       changed and their project, and the items of their conversations by their text. It is the one
+       place the archived and imported sessions appear.
   - name: SessionService
     description: |-
       SessionService creates and drives the agent sessions of the user on this machine. Every call is

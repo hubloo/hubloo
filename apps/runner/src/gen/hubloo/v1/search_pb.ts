@@ -74,7 +74,7 @@ export type SearchHit = Message<"hubloo.v1.SearchHit"> & {
    */
   target: {
     /**
-     * A session whose title matches.
+     * A session whose title, one of the files its agent touched or its project matches.
      *
      * @generated from field: hubloo.v1.SessionHit session = 1;
      */
@@ -114,7 +114,8 @@ export const SearchHitSchema: GenMessage<SearchHit> = /*@__PURE__*/
   messageDesc(file_hubloo_v1_search, 2);
 
 /**
- * SessionHit is a session whose title matches.
+ * SessionHit is a session whose title, one of the files its agent read or changed, or the name of
+ * its project matches, once whatever matched.
  *
  * @generated from message hubloo.v1.SessionHit
  */
@@ -204,8 +205,9 @@ export const SnippetSpanSchema: GenMessage<SnippetSpan> = /*@__PURE__*/
   messageDesc(file_hubloo_v1_search, 5);
 
 /**
- * SearchService finds the sessions of the user by their title and the items of their
- * conversations by their text. It is the one place the archived and imported sessions appear.
+ * SearchService finds the sessions of the user by their title, the files their agent read or
+ * changed and their project, and the items of their conversations by their text. It is the one
+ * place the archived and imported sessions appear.
  *
  * @generated from service hubloo.v1.SearchService
  */
