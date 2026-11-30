@@ -19,6 +19,37 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/hubloo.v1.GetMachineResponse'
+  /v1/search:
+    get:
+      tags:
+        - SearchService
+      description: |-
+        Search returns the best hits of a query, the best first. The words of the query must all
+         appear, in any order, accents and case aside; the last one also matches as the beginning of a
+         word when it has at least 2 characters, so the results follow the user as they type, unless
+         the query ends with a space.
+      operationId: SearchService_Search
+      parameters:
+        - name: query
+          in: query
+          description: |-
+            The text the user typed, taken as words: no character in it is an operator. At most 256
+             characters.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: The number of hits; 30 when 0, 100 at most, never negative.
+          schema:
+            type: integer
+            format: int32
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.SearchResponse'
   /v1/sessions:
     get:
       tags:
@@ -428,6 +459,25 @@ components:
         Item is one element of the conversation of a session, as the app shows it: a message, an action
          of the agent, a plan. Its content may change while it is in progress (a command that runs, a
          message that streams); its id and position never do.
+    hubloo.v1.ItemHit:
+      type: object
+      properties:
+        session_id:
+          type: string
+        session_title:
+          type: string
+          description: The title of the session, to show the hit without reading the session.
+        item_id:
+          type: string
+        snippet:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.SnippetSpan'
+          description: |-
+            The passage of the text around the words found, cut to a few words, in order: joined, the
+             spans give the passage, and those marked as a match are the words of the query to highlight.
+             A cut is shown by an ellipsis (…) in the text of the first or last span.
+      description: ItemHit is an item whose text matches.
     hubloo.v1.ListItemsResponse:
       type: object
       properties:
@@ -519,6 +569,36 @@ components:
     hubloo.v1.RunModuleActionResponse:
       type: object
       properties: {}
+    hubloo.v1.SearchHit:
+      type: object
+      properties:
+        session:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.SessionHit'
+          description: A session whose title matches.
+        item:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.ItemHit'
+          description: An item whose text matches.
+        score:
+          type: number
+          description: |-
+            How well it matches, higher is better: the relevance of the text among the hits of its kind,
+             raised for a recent hit. Only the order of the scores of one answer means something.
+          format: double
+        time:
+          type: string
+          description: When the session last changed, or when the item was created.
+          format: date-time
+      description: SearchHit is a session or an item that matches a query.
+    hubloo.v1.SearchResponse:
+      type: object
+      properties:
+        hits:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.SearchHit'
+      description: SearchResponse carries the hits, the best first.
     hubloo.v1.SendMessageRequest:
       type: object
       properties:
@@ -587,6 +667,14 @@ components:
             The questions the agent waits an answer for, oldest first: parallel tool calls can each ask
              one.
       description: Session is an agent session of the user on this machine.
+    hubloo.v1.SessionHit:
+      type: object
+      properties:
+        session_id:
+          type: string
+        title:
+          type: string
+      description: SessionHit is a session whose title matches.
     hubloo.v1.SessionSettings:
       type: object
       properties:
@@ -628,6 +716,15 @@ components:
       description: |-
         SessionSettings are the settings a session runs with: the app sends them all when it creates
          the session, and the service keeps them, never synced afterwards.
+    hubloo.v1.SnippetSpan:
+      type: object
+      properties:
+        text:
+          type: string
+        match:
+          type: boolean
+          description: Whether it is a word of the query.
+      description: SnippetSpan is a piece of a snippet, highlighted or not.
     hubloo.v1.StreamResponse:
       type: object
       properties: {}
@@ -719,6 +816,10 @@ tags:
     description: MachineService describes the machine whose service answers.
   - name: ModuleService
     description: 'ModuleService runs the actions of the modules of a session: the buttons of their views.'
+  - name: SearchService
+    description: |-
+      SearchService finds the sessions of the user by their title and the items of their
+       conversations by their text. It is the one place the archived and imported sessions appear.
   - name: SessionService
     description: |-
       SessionService creates and drives the agent sessions of the user on this machine. Every call is
