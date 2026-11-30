@@ -6,7 +6,7 @@ import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2"
 import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
-import type { Item } from "./item_pb.js";
+import type { ApiErrorKind, Item } from "./item_pb.js";
 import { file_hubloo_v1_item } from "./item_pb.js";
 import type { Machine } from "./machine_pb.js";
 import { file_hubloo_v1_machine } from "./machine_pb.js";
@@ -22,7 +22,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file hubloo/v1/stream.proto.
  */
 export const file_hubloo_v1_stream: GenFile = /*@__PURE__*/
-  fileDesc("ChZodWJsb28vdjEvc3RyZWFtLnByb3RvEglodWJsb28udjEiYgoLQ2xpZW50RnJhbWUSKQoJc3Vic2NyaWJlGAEgASgLMhQuaHVibG9vLnYxLlN1YnNjcmliZUgAEh8KBHBpbmcYAiABKAsyDy5odWJsb28udjEuUGluZ0gAQgcKBWZyYW1lIhoKCVN1YnNjcmliZRINCgVhZnRlchgBIAEoAyIqCgRQaW5nEg0KBW5vbmNlGAEgASgDEhMKC2ZpbmdlcnByaW50GAIgASgIIsgBCgtTZXJ2ZXJGcmFtZRIhCgVoZWxsbxgBIAEoCzIQLmh1Ymxvby52MS5IZWxsb0gAEiEKBWV2ZW50GAIgASgLMhAuaHVibG9vLnYxLkV2ZW50SAASJAoEbGl2ZRgDIAEoCzIULmh1Ymxvby52MS5MaXZlRXZlbnRIABIjCgZyZXN5bmMYBCABKAsyES5odWJsb28udjEuUmVzeW5jSAASHwoEcG9uZxgFIAEoCzIPLmh1Ymxvby52MS5Qb25nSABCBwoFZnJhbWUiPAoFSGVsbG8SIwoHbWFjaGluZRgBIAEoCzISLmh1Ymxvby52MS5NYWNoaW5lEg4KBmN1cnNvchgCIAEoAyKaAgoFRXZlbnQSCwoDc2VxGAEgASgDEigKBHRpbWUYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiUKB3Nlc3Npb24YCiABKAsyEi5odWJsb28udjEuU2Vzc2lvbkgAEh8KBGl0ZW0YCyABKAsyDy5odWJsb28udjEuSXRlbUgAEigKBm1vZHVsZRgMIAEoCzIWLmh1Ymxvby52MS5Nb2R1bGVTdGF0ZUgAEiIKA2dpdBgNIAEoCzITLmh1Ymxvby52MS5HaXRTdGF0ZUgAEiUKB3Byb2plY3QYDiABKAsyEi5odWJsb28udjEuUHJvamVjdEgAEhMKC2l0ZW1zX3Jlc2V0GAMgASgIQggKBmNoYW5nZSJ+CglMaXZlRXZlbnQSEgoKc2Vzc2lvbl9pZBgBIAEoCRIqCgp0ZXh0X2RlbHRhGAogASgLMhQuaHVibG9vLnYxLlRleHREZWx0YUgAEicKCGFjdGl2aXR5GAsgASgLMhMuaHVibG9vLnYxLkFjdGl2aXR5SABCCAoGY2hhbmdlIjoKCVRleHREZWx0YRIPCgdpdGVtX2lkGAEgASgJEgwKBHRleHQYAiABKAkSDgoGb2Zmc2V0GAMgASgDIpkBCghBY3Rpdml0eRInCgVwaGFzZRgBIAEoDjIYLmh1Ymxvby52MS5BY3Rpdml0eVBoYXNlEikKBXNpbmNlGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIUCgxpbnB1dF90b2tlbnMYAyABKAMSFQoNb3V0cHV0X3Rva2VucxgEIAEoAxIMCgR0b29sGAUgASgJIhgKBlJlc3luYxIOCgZyZWFzb24YASABKAkiRwoEUG9uZxINCgVub25jZRgBIAEoAxIwCgtmaW5nZXJwcmludBgCIAEoCzIbLmh1Ymxvby52MS5TdGF0ZUZpbmdlcnByaW50IjQKEFN0YXRlRmluZ2VycHJpbnQSDgoGY3Vyc29yGAEgASgDEhAKCHNlc3Npb25zGAIgASgMKtQBCg1BY3Rpdml0eVBoYXNlEh4KGkFDVElWSVRZX1BIQVNFX1VOU1BFQ0lGSUVEEAASGwoXQUNUSVZJVFlfUEhBU0VfVEhJTktJTkcQARIcChhBQ1RJVklUWV9QSEFTRV9SRUNFSVZJTkcQAhIaChZBQ1RJVklUWV9QSEFTRV9TRU5ESU5HEAMSFwoTQUNUSVZJVFlfUEhBU0VfVE9PTBAEEhoKFkFDVElWSVRZX1BIQVNFX1NUQUxMRUQQBRIXChNBQ1RJVklUWV9QSEFTRV9JRExFEAZCmwEKDWNvbS5odWJsb28udjFCC1N0cmVhbVByb3RvUAFaOGdpdGh1Yi5jb20vaHVibG9vL2h1Ymxvby9pbnRlcm5hbC9nZW4vaHVibG9vL3YxO2h1Ymxvb3YxogIDSFhYqgIJSHVibG9vLlYxygIJSHVibG9vXFYx4gIVSHVibG9vXFYxXEdQQk1ldGFkYXRh6gIKSHVibG9vOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp, file_hubloo_v1_item, file_hubloo_v1_machine, file_hubloo_v1_module, file_hubloo_v1_project, file_hubloo_v1_session]);
+  fileDesc("ChZodWJsb28vdjEvc3RyZWFtLnByb3RvEglodWJsb28udjEiYgoLQ2xpZW50RnJhbWUSKQoJc3Vic2NyaWJlGAEgASgLMhQuaHVibG9vLnYxLlN1YnNjcmliZUgAEh8KBHBpbmcYAiABKAsyDy5odWJsb28udjEuUGluZ0gAQgcKBWZyYW1lIhoKCVN1YnNjcmliZRINCgVhZnRlchgBIAEoAyIqCgRQaW5nEg0KBW5vbmNlGAEgASgDEhMKC2ZpbmdlcnByaW50GAIgASgIIsgBCgtTZXJ2ZXJGcmFtZRIhCgVoZWxsbxgBIAEoCzIQLmh1Ymxvby52MS5IZWxsb0gAEiEKBWV2ZW50GAIgASgLMhAuaHVibG9vLnYxLkV2ZW50SAASJAoEbGl2ZRgDIAEoCzIULmh1Ymxvby52MS5MaXZlRXZlbnRIABIjCgZyZXN5bmMYBCABKAsyES5odWJsb28udjEuUmVzeW5jSAASHwoEcG9uZxgFIAEoCzIPLmh1Ymxvby52MS5Qb25nSABCBwoFZnJhbWUiPAoFSGVsbG8SIwoHbWFjaGluZRgBIAEoCzISLmh1Ymxvby52MS5NYWNoaW5lEg4KBmN1cnNvchgCIAEoAyKaAgoFRXZlbnQSCwoDc2VxGAEgASgDEigKBHRpbWUYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiUKB3Nlc3Npb24YCiABKAsyEi5odWJsb28udjEuU2Vzc2lvbkgAEh8KBGl0ZW0YCyABKAsyDy5odWJsb28udjEuSXRlbUgAEigKBm1vZHVsZRgMIAEoCzIWLmh1Ymxvby52MS5Nb2R1bGVTdGF0ZUgAEiIKA2dpdBgNIAEoCzITLmh1Ymxvby52MS5HaXRTdGF0ZUgAEiUKB3Byb2plY3QYDiABKAsyEi5odWJsb28udjEuUHJvamVjdEgAEhMKC2l0ZW1zX3Jlc2V0GAMgASgIQggKBmNoYW5nZSJ+CglMaXZlRXZlbnQSEgoKc2Vzc2lvbl9pZBgBIAEoCRIqCgp0ZXh0X2RlbHRhGAogASgLMhQuaHVibG9vLnYxLlRleHREZWx0YUgAEicKCGFjdGl2aXR5GAsgASgLMhMuaHVibG9vLnYxLkFjdGl2aXR5SABCCAoGY2hhbmdlIjoKCVRleHREZWx0YRIPCgdpdGVtX2lkGAEgASgJEgwKBHRleHQYAiABKAkSDgoGb2Zmc2V0GAMgASgDIr0BCghBY3Rpdml0eRInCgVwaGFzZRgBIAEoDjIYLmh1Ymxvby52MS5BY3Rpdml0eVBoYXNlEikKBXNpbmNlGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIUCgxpbnB1dF90b2tlbnMYAyABKAMSFQoNb3V0cHV0X3Rva2VucxgEIAEoAxIMCgR0b29sGAUgASgJEiIKBXJldHJ5GAYgASgLMhMuaHVibG9vLnYxLkFwaVJldHJ5IlcKCEFwaVJldHJ5Eg8KB2F0dGVtcHQYASABKAUSEwoLbWF4X3JldHJpZXMYAiABKAUSJQoEa2luZBgDIAEoDjIXLmh1Ymxvby52MS5BcGlFcnJvcktpbmQiGAoGUmVzeW5jEg4KBnJlYXNvbhgBIAEoCSJHCgRQb25nEg0KBW5vbmNlGAEgASgDEjAKC2ZpbmdlcnByaW50GAIgASgLMhsuaHVibG9vLnYxLlN0YXRlRmluZ2VycHJpbnQiNAoQU3RhdGVGaW5nZXJwcmludBIOCgZjdXJzb3IYASABKAMSEAoIc2Vzc2lvbnMYAiABKAwq1AEKDUFjdGl2aXR5UGhhc2USHgoaQUNUSVZJVFlfUEhBU0VfVU5TUEVDSUZJRUQQABIbChdBQ1RJVklUWV9QSEFTRV9USElOS0lORxABEhwKGEFDVElWSVRZX1BIQVNFX1JFQ0VJVklORxACEhoKFkFDVElWSVRZX1BIQVNFX1NFTkRJTkcQAxIXChNBQ1RJVklUWV9QSEFTRV9UT09MEAQSGgoWQUNUSVZJVFlfUEhBU0VfU1RBTExFRBAFEhcKE0FDVElWSVRZX1BIQVNFX0lETEUQBkKbAQoNY29tLmh1Ymxvby52MUILU3RyZWFtUHJvdG9QAVo4Z2l0aHViLmNvbS9odWJsb28vaHVibG9vL2ludGVybmFsL2dlbi9odWJsb28vdjE7aHVibG9vdjGiAgNIWFiqAglIdWJsb28uVjHKAglIdWJsb29cVjHiAhVIdWJsb29cVjFcR1BCTWV0YWRhdGHqAgpIdWJsb286OlYxYgZwcm90bzM", [file_google_protobuf_timestamp, file_hubloo_v1_item, file_hubloo_v1_machine, file_hubloo_v1_module, file_hubloo_v1_project, file_hubloo_v1_session]);
 
 /**
  * ClientFrame is a frame the app writes.
@@ -369,6 +369,13 @@ export type Activity = Message<"hubloo.v1.Activity"> & {
    * @generated from field: string tool = 5;
    */
   tool: string;
+
+  /**
+   * The call to the API the agent retries after it failed; unset when none.
+   *
+   * @generated from field: hubloo.v1.ApiRetry retry = 6;
+   */
+  retry?: ApiRetry | undefined;
 };
 
 /**
@@ -377,6 +384,41 @@ export type Activity = Message<"hubloo.v1.Activity"> & {
  */
 export const ActivitySchema: GenMessage<Activity> = /*@__PURE__*/
   messageDesc(file_hubloo_v1_stream, 8);
+
+/**
+ * ApiRetry is a call to the API that failed and that the agent tries again after a delay.
+ *
+ * @generated from message hubloo.v1.ApiRetry
+ */
+export type ApiRetry = Message<"hubloo.v1.ApiRetry"> & {
+  /**
+   * The retry about to be made, from 1.
+   *
+   * @generated from field: int32 attempt = 1;
+   */
+  attempt: number;
+
+  /**
+   * How many times the agent retries at most before it gives up.
+   *
+   * @generated from field: int32 max_retries = 2;
+   */
+  maxRetries: number;
+
+  /**
+   * Why the last attempt failed.
+   *
+   * @generated from field: hubloo.v1.ApiErrorKind kind = 3;
+   */
+  kind: ApiErrorKind;
+};
+
+/**
+ * Describes the message hubloo.v1.ApiRetry.
+ * Use `create(ApiRetrySchema)` to create a new message.
+ */
+export const ApiRetrySchema: GenMessage<ApiRetry> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_stream, 9);
 
 /**
  * Resync tells the app its cursor is too old to replay: it reloads the sessions, then subscribes
@@ -396,7 +438,7 @@ export type Resync = Message<"hubloo.v1.Resync"> & {
  * Use `create(ResyncSchema)` to create a new message.
  */
 export const ResyncSchema: GenMessage<Resync> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_stream, 9);
+  messageDesc(file_hubloo_v1_stream, 10);
 
 /**
  * Pong answers a Ping.
@@ -423,7 +465,7 @@ export type Pong = Message<"hubloo.v1.Pong"> & {
  * Use `create(PongSchema)` to create a new message.
  */
 export const PongSchema: GenMessage<Pong> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_stream, 10);
+  messageDesc(file_hubloo_v1_stream, 11);
 
 /**
  * StateFingerprint sums up the state of a user the app holds, as it stood after one event. An app
@@ -456,7 +498,7 @@ export type StateFingerprint = Message<"hubloo.v1.StateFingerprint"> & {
  * Use `create(StateFingerprintSchema)` to create a new message.
  */
 export const StateFingerprintSchema: GenMessage<StateFingerprint> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_stream, 11);
+  messageDesc(file_hubloo_v1_stream, 12);
 
 /**
  * ActivityPhase is what the agent does right now.

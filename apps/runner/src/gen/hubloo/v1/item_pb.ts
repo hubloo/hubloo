@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file hubloo/v1/item.proto.
  */
 export const file_hubloo_v1_item: GenFile = /*@__PURE__*/
-  fileDesc("ChRodWJsb28vdjEvaXRlbS5wcm90bxIJaHVibG9vLnYxIv4CCgRJdGVtEgoKAmlkGAEgASgJEhIKCnNlc3Npb25faWQYAiABKAkSEAoIcG9zaXRpb24YAyABKAMSLwoLY3JlYXRlX3RpbWUYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhAKCGFnZW50X2lkGAUgASgJEi4KDHVzZXJfbWVzc2FnZRgKIAEoCzIWLmh1Ymxvby52MS5Vc2VyTWVzc2FnZUgAEioKCmFnZW50X3RleHQYCyABKAsyFC5odWJsb28udjEuQWdlbnRUZXh0SAASKAoJdG9vbF9jYWxsGAwgASgLMhMuaHVibG9vLnYxLlRvb2xDYWxsSAASHwoEcGxhbhgNIAEoCzIPLmh1Ymxvby52MS5QbGFuSAASKgoKdHVybl9lbmRlZBgOIAEoCzIULmh1Ymxvby52MS5UdXJuRW5kZWRIABIjCgZub3RpY2UYDyABKAsyES5odWJsb28udjEuTm90aWNlSABCCQoHY29udGVudCJGCgtVc2VyTWVzc2FnZRIZChFjbGllbnRfbWVzc2FnZV9pZBgBIAEoCRIMCgR0ZXh0GAIgASgJEg4KBnF1ZXVlZBgDIAEoCCIZCglBZ2VudFRleHQSDAoEdGV4dBgBIAEoCSLJAQoIVG9vbENhbGwSEwoLdG9vbF91c2VfaWQYASABKAkSDAoEbmFtZRgCIAEoCRISCgppbnB1dF9qc29uGAMgASgJEikKBnN0YXR1cxgEIAEoDjIZLmh1Ymxvby52MS5Ub29sQ2FsbFN0YXR1cxIOCgZvdXRwdXQYBSABKAkSEQoJZmlsZV9wYXRoGAYgASgJEhMKC2xpbmVzX2FkZGVkGAcgASgFEhUKDWxpbmVzX3JlbW92ZWQYCCABKAUSDAoEZGlmZhgJIAEoCSIUCgRQbGFuEgwKBHRleHQYASABKAkiwwEKCVR1cm5FbmRlZBIUCgxpbnB1dF90b2tlbnMYASABKAMSFQoNb3V0cHV0X3Rva2VucxgCIAEoAxIZChFjYWNoZV9yZWFkX3Rva2VucxgDIAEoAxIaChJjYWNoZV93cml0ZV90b2tlbnMYBCABKAMSEwoLZHVyYXRpb25fbXMYBSABKAMSDQoFZXJyb3IYBiABKAgSFgoOY29udGV4dF90b2tlbnMYByABKAMSFgoOY29udGV4dF93aW5kb3cYCCABKAMiSQoGTm90aWNlEgwKBHRleHQYASABKAkSIwoEa2luZBgCIAEoDjIVLmh1Ymxvby52MS5Ob3RpY2VLaW5kEgwKBGNvZGUYAyABKAkqqwEKDlRvb2xDYWxsU3RhdHVzEiAKHFRPT0xfQ0FMTF9TVEFUVVNfVU5TUEVDSUZJRUQQABIcChhUT09MX0NBTExfU1RBVFVTX1JVTk5JTkcQARIeChpUT09MX0NBTExfU1RBVFVTX1NVQ0NFRURFRBACEhsKF1RPT0xfQ0FMTF9TVEFUVVNfRkFJTEVEEAMSHAoYVE9PTF9DQUxMX1NUQVRVU19SRUZVU0VEEAQqogIKCk5vdGljZUtpbmQSGwoXTk9USUNFX0tJTkRfVU5TUEVDSUZJRUQQABIjCh9OT1RJQ0VfS0lORF9SRVNVTUVEX0FGVEVSX0NSQVNIEAESJQohTk9USUNFX0tJTkRfUkVTVU1FRF9BRlRFUl9SRVNUQVJUEAISIAocTk9USUNFX0tJTkRfQ0xBVURFX05PVF9GT1VORBADEh4KGk5PVElDRV9LSU5EX0NMQVVERV9UT09fT0xEEAQSHAoYTk9USUNFX0tJTkRfU1RBUlRfRkFJTEVEEAUSFgoSTk9USUNFX0tJTkRfRkFJTEVEEAYSFAoQTk9USUNFX0tJTkRfTE9TVBAHEh0KGU5PVElDRV9LSU5EX1FVRVNUSU9OX0xPU1QQCEKZAQoNY29tLmh1Ymxvby52MUIJSXRlbVByb3RvUAFaOGdpdGh1Yi5jb20vaHVibG9vL2h1Ymxvby9pbnRlcm5hbC9nZW4vaHVibG9vL3YxO2h1Ymxvb3YxogIDSFhYqgIJSHVibG9vLlYxygIJSHVibG9vXFYx4gIVSHVibG9vXFYxXEdQQk1ldGFkYXRh6gIKSHVibG9vOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp]);
+  fileDesc("ChRodWJsb28vdjEvaXRlbS5wcm90bxIJaHVibG9vLnYxIv4CCgRJdGVtEgoKAmlkGAEgASgJEhIKCnNlc3Npb25faWQYAiABKAkSEAoIcG9zaXRpb24YAyABKAMSLwoLY3JlYXRlX3RpbWUYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhAKCGFnZW50X2lkGAUgASgJEi4KDHVzZXJfbWVzc2FnZRgKIAEoCzIWLmh1Ymxvby52MS5Vc2VyTWVzc2FnZUgAEioKCmFnZW50X3RleHQYCyABKAsyFC5odWJsb28udjEuQWdlbnRUZXh0SAASKAoJdG9vbF9jYWxsGAwgASgLMhMuaHVibG9vLnYxLlRvb2xDYWxsSAASHwoEcGxhbhgNIAEoCzIPLmh1Ymxvby52MS5QbGFuSAASKgoKdHVybl9lbmRlZBgOIAEoCzIULmh1Ymxvby52MS5UdXJuRW5kZWRIABIjCgZub3RpY2UYDyABKAsyES5odWJsb28udjEuTm90aWNlSABCCQoHY29udGVudCJGCgtVc2VyTWVzc2FnZRIZChFjbGllbnRfbWVzc2FnZV9pZBgBIAEoCRIMCgR0ZXh0GAIgASgJEg4KBnF1ZXVlZBgDIAEoCCIZCglBZ2VudFRleHQSDAoEdGV4dBgBIAEoCSLJAQoIVG9vbENhbGwSEwoLdG9vbF91c2VfaWQYASABKAkSDAoEbmFtZRgCIAEoCRISCgppbnB1dF9qc29uGAMgASgJEikKBnN0YXR1cxgEIAEoDjIZLmh1Ymxvby52MS5Ub29sQ2FsbFN0YXR1cxIOCgZvdXRwdXQYBSABKAkSEQoJZmlsZV9wYXRoGAYgASgJEhMKC2xpbmVzX2FkZGVkGAcgASgFEhUKDWxpbmVzX3JlbW92ZWQYCCABKAUSDAoEZGlmZhgJIAEoCSIUCgRQbGFuEgwKBHRleHQYASABKAkiwwEKCVR1cm5FbmRlZBIUCgxpbnB1dF90b2tlbnMYASABKAMSFQoNb3V0cHV0X3Rva2VucxgCIAEoAxIZChFjYWNoZV9yZWFkX3Rva2VucxgDIAEoAxIaChJjYWNoZV93cml0ZV90b2tlbnMYBCABKAMSEwoLZHVyYXRpb25fbXMYBSABKAMSDQoFZXJyb3IYBiABKAgSFgoOY29udGV4dF90b2tlbnMYByABKAMSFgoOY29udGV4dF93aW5kb3cYCCABKAMidQoGTm90aWNlEgwKBHRleHQYASABKAkSIwoEa2luZBgCIAEoDjIVLmh1Ymxvby52MS5Ob3RpY2VLaW5kEgwKBGNvZGUYAyABKAkSKgoJYXBpX2Vycm9yGAQgASgOMhcuaHVibG9vLnYxLkFwaUVycm9yS2luZCqrAQoOVG9vbENhbGxTdGF0dXMSIAocVE9PTF9DQUxMX1NUQVRVU19VTlNQRUNJRklFRBAAEhwKGFRPT0xfQ0FMTF9TVEFUVVNfUlVOTklORxABEh4KGlRPT0xfQ0FMTF9TVEFUVVNfU1VDQ0VFREVEEAISGwoXVE9PTF9DQUxMX1NUQVRVU19GQUlMRUQQAxIcChhUT09MX0NBTExfU1RBVFVTX1JFRlVTRUQQBCq9AgoKTm90aWNlS2luZBIbChdOT1RJQ0VfS0lORF9VTlNQRUNJRklFRBAAEiMKH05PVElDRV9LSU5EX1JFU1VNRURfQUZURVJfQ1JBU0gQARIlCiFOT1RJQ0VfS0lORF9SRVNVTUVEX0FGVEVSX1JFU1RBUlQQAhIgChxOT1RJQ0VfS0lORF9DTEFVREVfTk9UX0ZPVU5EEAMSHgoaTk9USUNFX0tJTkRfQ0xBVURFX1RPT19PTEQQBBIcChhOT1RJQ0VfS0lORF9TVEFSVF9GQUlMRUQQBRIWChJOT1RJQ0VfS0lORF9GQUlMRUQQBhIUChBOT1RJQ0VfS0lORF9MT1NUEAcSHQoZTk9USUNFX0tJTkRfUVVFU1RJT05fTE9TVBAIEhkKFU5PVElDRV9LSU5EX0FQSV9FUlJPUhAJKqoCCgxBcGlFcnJvcktpbmQSHgoaQVBJX0VSUk9SX0tJTkRfVU5TUEVDSUZJRUQQABIaChZBUElfRVJST1JfS0lORF9ORVRXT1JLEAESIQodQVBJX0VSUk9SX0tJTkRfQVVUSEVOVElDQVRJT04QAhIdChlBUElfRVJST1JfS0lORF9SQVRFX0xJTUlUEAMSHQoZQVBJX0VSUk9SX0tJTkRfT1ZFUkxPQURFRBAEEhkKFUFQSV9FUlJPUl9LSU5EX1NFUlZFUhAFEiIKHkFQSV9FUlJPUl9LSU5EX1BST01QVF9UT09fTE9ORxAGEhoKFkFQSV9FUlJPUl9LSU5EX0JJTExJTkcQBxIiCh5BUElfRVJST1JfS0lORF9NT0RFTF9OT1RfRk9VTkQQCEKZAQoNY29tLmh1Ymxvby52MUIJSXRlbVByb3RvUAFaOGdpdGh1Yi5jb20vaHVibG9vL2h1Ymxvby9pbnRlcm5hbC9nZW4vaHVibG9vL3YxO2h1Ymxvb3YxogIDSFhYqgIJSHVibG9vLlYxygIJSHVibG9vXFYx4gIVSHVibG9vXFYxXEdQQk1ldGFkYXRh6gIKSHVibG9vOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp]);
 
 /**
  * Item is one element of the conversation of a session, as the app shows it: a message, an action
@@ -343,6 +343,13 @@ export type Notice = Message<"hubloo.v1.Notice"> & {
    * @generated from field: string code = 3;
    */
   code: string;
+
+  /**
+   * What kind of failure of the API the turn ended on, for NOTICE_KIND_API_ERROR.
+   *
+   * @generated from field: hubloo.v1.ApiErrorKind api_error = 4;
+   */
+  apiError: ApiErrorKind;
 };
 
 /**
@@ -459,6 +466,14 @@ export enum NoticeKind {
    * @generated from enum value: NOTICE_KIND_QUESTION_LOST = 8;
    */
   QUESTION_LOST = 8,
+
+  /**
+   * The turn ended on a failure of the API the app can explain; the user sends again once the
+   * cause is gone. A failure the app cannot explain stays the text of the agent.
+   *
+   * @generated from enum value: NOTICE_KIND_API_ERROR = 9;
+   */
+  API_ERROR = 9,
 }
 
 /**
@@ -466,4 +481,80 @@ export enum NoticeKind {
  */
 export const NoticeKindSchema: GenEnum<NoticeKind> = /*@__PURE__*/
   enumDesc(file_hubloo_v1_item, 1);
+
+/**
+ * ApiErrorKind is what failed when the agent called the API of the model.
+ *
+ * @generated from enum hubloo.v1.ApiErrorKind
+ */
+export enum ApiErrorKind {
+  /**
+   * Another failure, or one the agent did not qualify.
+   *
+   * @generated from enum value: API_ERROR_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * The API could not be reached: no connection, a timeout, a refused connection.
+   *
+   * @generated from enum value: API_ERROR_KIND_NETWORK = 1;
+   */
+  NETWORK = 1,
+
+  /**
+   * The API refused the credentials, the account or the organization.
+   *
+   * @generated from enum value: API_ERROR_KIND_AUTHENTICATION = 2;
+   */
+  AUTHENTICATION = 2,
+
+  /**
+   * The account sent too many requests.
+   *
+   * @generated from enum value: API_ERROR_KIND_RATE_LIMIT = 3;
+   */
+  RATE_LIMIT = 3,
+
+  /**
+   * The API is overloaded.
+   *
+   * @generated from enum value: API_ERROR_KIND_OVERLOADED = 4;
+   */
+  OVERLOADED = 4,
+
+  /**
+   * The API failed on its side.
+   *
+   * @generated from enum value: API_ERROR_KIND_SERVER = 5;
+   */
+  SERVER = 5,
+
+  /**
+   * The conversation no longer fits the context of the model: it must be compacted.
+   *
+   * @generated from enum value: API_ERROR_KIND_PROMPT_TOO_LONG = 6;
+   */
+  PROMPT_TOO_LONG = 6,
+
+  /**
+   * The account has no credit left, or its billing failed.
+   *
+   * @generated from enum value: API_ERROR_KIND_BILLING = 7;
+   */
+  BILLING = 7,
+
+  /**
+   * The model the session runs does not exist, or the account may not use it.
+   *
+   * @generated from enum value: API_ERROR_KIND_MODEL_NOT_FOUND = 8;
+   */
+  MODEL_NOT_FOUND = 8,
+}
+
+/**
+ * Describes the enum hubloo.v1.ApiErrorKind.
+ */
+export const ApiErrorKindSchema: GenEnum<ApiErrorKind> = /*@__PURE__*/
+  enumDesc(file_hubloo_v1_item, 2);
 

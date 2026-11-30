@@ -98,6 +98,10 @@ public nonisolated enum Hubloo_V1_NoticeKind: SwiftProtobuf.Enum, Swift.CaseIter
   /// The service restarted while the agent waited for an answer to a question or a permission: the
   /// question is gone with the turn it was asked in, the user asks again.
   case questionLost // = 8
+
+  /// The turn ended on a failure of the API the app can explain; the user sends again once the
+  /// cause is gone. A failure the app cannot explain stays the text of the agent.
+  case apiError // = 9
   case UNRECOGNIZED(Int)
 
   public init() {
@@ -115,6 +119,7 @@ public nonisolated enum Hubloo_V1_NoticeKind: SwiftProtobuf.Enum, Swift.CaseIter
     case 6: self = .failed
     case 7: self = .lost
     case 8: self = .questionLost
+    case 9: self = .apiError
     default: self = .UNRECOGNIZED(rawValue)
     }
   }
@@ -130,6 +135,7 @@ public nonisolated enum Hubloo_V1_NoticeKind: SwiftProtobuf.Enum, Swift.CaseIter
     case .failed: return 6
     case .lost: return 7
     case .questionLost: return 8
+    case .apiError: return 9
     case .UNRECOGNIZED(let i): return i
     }
   }
@@ -145,6 +151,88 @@ public nonisolated enum Hubloo_V1_NoticeKind: SwiftProtobuf.Enum, Swift.CaseIter
     .failed,
     .lost,
     .questionLost,
+    .apiError,
+  ]
+
+}
+
+/// ApiErrorKind is what failed when the agent called the API of the model.
+public nonisolated enum Hubloo_V1_ApiErrorKind: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+
+  /// Another failure, or one the agent did not qualify.
+  case unspecified // = 0
+
+  /// The API could not be reached: no connection, a timeout, a refused connection.
+  case network // = 1
+
+  /// The API refused the credentials, the account or the organization.
+  case authentication // = 2
+
+  /// The account sent too many requests.
+  case rateLimit // = 3
+
+  /// The API is overloaded.
+  case overloaded // = 4
+
+  /// The API failed on its side.
+  case server // = 5
+
+  /// The conversation no longer fits the context of the model: it must be compacted.
+  case promptTooLong // = 6
+
+  /// The account has no credit left, or its billing failed.
+  case billing // = 7
+
+  /// The model the session runs does not exist, or the account may not use it.
+  case modelNotFound // = 8
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .network
+    case 2: self = .authentication
+    case 3: self = .rateLimit
+    case 4: self = .overloaded
+    case 5: self = .server
+    case 6: self = .promptTooLong
+    case 7: self = .billing
+    case 8: self = .modelNotFound
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .network: return 1
+    case .authentication: return 2
+    case .rateLimit: return 3
+    case .overloaded: return 4
+    case .server: return 5
+    case .promptTooLong: return 6
+    case .billing: return 7
+    case .modelNotFound: return 8
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Hubloo_V1_ApiErrorKind] = [
+    .unspecified,
+    .network,
+    .authentication,
+    .rateLimit,
+    .overloaded,
+    .server,
+    .promptTooLong,
+    .billing,
+    .modelNotFound,
   ]
 
 }
@@ -377,6 +465,9 @@ public nonisolated struct Hubloo_V1_Notice: Sendable {
   /// The stable code of the error behind the notice, such as CLAUDE_NOT_FOUND; empty when none.
   public var code: String = String()
 
+  /// What kind of failure of the API the turn ended on, for NOTICE_KIND_API_ERROR.
+  public var apiError: Hubloo_V1_ApiErrorKind = .unspecified
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -391,7 +482,11 @@ nonisolated extension Hubloo_V1_ToolCallStatus: SwiftProtobuf._ProtoNameProvidin
 }
 
 nonisolated extension Hubloo_V1_NoticeKind: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0NOTICE_KIND_UNSPECIFIED\0\u{1}NOTICE_KIND_RESUMED_AFTER_CRASH\0\u{1}NOTICE_KIND_RESUMED_AFTER_RESTART\0\u{1}NOTICE_KIND_CLAUDE_NOT_FOUND\0\u{1}NOTICE_KIND_CLAUDE_TOO_OLD\0\u{1}NOTICE_KIND_START_FAILED\0\u{1}NOTICE_KIND_FAILED\0\u{1}NOTICE_KIND_LOST\0\u{1}NOTICE_KIND_QUESTION_LOST\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0NOTICE_KIND_UNSPECIFIED\0\u{1}NOTICE_KIND_RESUMED_AFTER_CRASH\0\u{1}NOTICE_KIND_RESUMED_AFTER_RESTART\0\u{1}NOTICE_KIND_CLAUDE_NOT_FOUND\0\u{1}NOTICE_KIND_CLAUDE_TOO_OLD\0\u{1}NOTICE_KIND_START_FAILED\0\u{1}NOTICE_KIND_FAILED\0\u{1}NOTICE_KIND_LOST\0\u{1}NOTICE_KIND_QUESTION_LOST\0\u{1}NOTICE_KIND_API_ERROR\0")
+}
+
+nonisolated extension Hubloo_V1_ApiErrorKind: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0API_ERROR_KIND_UNSPECIFIED\0\u{1}API_ERROR_KIND_NETWORK\0\u{1}API_ERROR_KIND_AUTHENTICATION\0\u{1}API_ERROR_KIND_RATE_LIMIT\0\u{1}API_ERROR_KIND_OVERLOADED\0\u{1}API_ERROR_KIND_SERVER\0\u{1}API_ERROR_KIND_PROMPT_TOO_LONG\0\u{1}API_ERROR_KIND_BILLING\0\u{1}API_ERROR_KIND_MODEL_NOT_FOUND\0")
 }
 
 nonisolated extension Hubloo_V1_Item: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
@@ -791,7 +886,7 @@ nonisolated extension Hubloo_V1_TurnEnded: SwiftProtobuf.Message, SwiftProtobuf.
 
 nonisolated extension Hubloo_V1_Notice: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Notice"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}text\0\u{1}kind\0\u{1}code\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}text\0\u{1}kind\0\u{1}code\0\u{3}api_error\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -802,6 +897,7 @@ nonisolated extension Hubloo_V1_Notice: SwiftProtobuf.Message, SwiftProtobuf._Me
       case 1: try { try decoder.decodeSingularStringField(value: &self.text) }()
       case 2: try { try decoder.decodeSingularEnumField(value: &self.kind) }()
       case 3: try { try decoder.decodeSingularStringField(value: &self.code) }()
+      case 4: try { try decoder.decodeSingularEnumField(value: &self.apiError) }()
       default: break
       }
     }
@@ -817,6 +913,9 @@ nonisolated extension Hubloo_V1_Notice: SwiftProtobuf.Message, SwiftProtobuf._Me
     if !self.code.isEmpty {
       try visitor.visitSingularStringField(value: self.code, fieldNumber: 3)
     }
+    if self.apiError != .unspecified {
+      try visitor.visitSingularEnumField(value: self.apiError, fieldNumber: 4)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -824,6 +923,7 @@ nonisolated extension Hubloo_V1_Notice: SwiftProtobuf.Message, SwiftProtobuf._Me
     if lhs.text != rhs.text {return false}
     if lhs.kind != rhs.kind {return false}
     if lhs.code != rhs.code {return false}
+    if lhs.apiError != rhs.apiError {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

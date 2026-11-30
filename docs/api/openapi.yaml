@@ -1383,6 +1383,10 @@ components:
         code:
           type: string
           description: The stable code of the error behind the notice, such as CLAUDE_NOT_FOUND; empty when none.
+        api_error:
+          type: integer
+          description: What kind of failure of the API the turn ended on, for NOTICE_KIND_API_ERROR.
+          format: enum
       description: 'Notice is a line of the service in the conversation: the session resumed, the agent restarted.'
     hubloo.v1.PermissionRequest:
       type: object

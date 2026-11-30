@@ -423,11 +423,42 @@ public nonisolated struct Hubloo_V1_Activity: Sendable {
   /// The tool that runs, for the tool phase.
   public var tool: String = String()
 
+  /// The call to the API the agent retries after it failed; unset when none.
+  public var retry: Hubloo_V1_ApiRetry {
+    get {_retry ?? Hubloo_V1_ApiRetry()}
+    set {_retry = newValue}
+  }
+  /// Returns true if `retry` has been explicitly set.
+  public var hasRetry: Bool {self._retry != nil}
+  /// Clears the value of `retry`. Subsequent reads from it will return its default value.
+  public mutating func clearRetry() {self._retry = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
   fileprivate var _since: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+  fileprivate var _retry: Hubloo_V1_ApiRetry? = nil
+}
+
+/// ApiRetry is a call to the API that failed and that the agent tries again after a delay.
+public nonisolated struct Hubloo_V1_ApiRetry: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The retry about to be made, from 1.
+  public var attempt: Int32 = 0
+
+  /// How many times the agent retries at most before it gives up.
+  public var maxRetries: Int32 = 0
+
+  /// Why the last attempt failed.
+  public var kind: Hubloo_V1_ApiErrorKind = .unspecified
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
 }
 
 /// Resync tells the app its cursor is too old to replay: it reloads the sessions, then subscribes
@@ -1078,7 +1109,7 @@ nonisolated extension Hubloo_V1_TextDelta: SwiftProtobuf.Message, SwiftProtobuf.
 
 nonisolated extension Hubloo_V1_Activity: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Activity"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}phase\0\u{1}since\0\u{3}input_tokens\0\u{3}output_tokens\0\u{1}tool\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}phase\0\u{1}since\0\u{3}input_tokens\0\u{3}output_tokens\0\u{1}tool\0\u{1}retry\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1091,6 +1122,7 @@ nonisolated extension Hubloo_V1_Activity: SwiftProtobuf.Message, SwiftProtobuf._
       case 3: try { try decoder.decodeSingularInt64Field(value: &self.inputTokens) }()
       case 4: try { try decoder.decodeSingularInt64Field(value: &self.outputTokens) }()
       case 5: try { try decoder.decodeSingularStringField(value: &self.tool) }()
+      case 6: try { try decoder.decodeSingularMessageField(value: &self._retry) }()
       default: break
       }
     }
@@ -1116,6 +1148,9 @@ nonisolated extension Hubloo_V1_Activity: SwiftProtobuf.Message, SwiftProtobuf._
     if !self.tool.isEmpty {
       try visitor.visitSingularStringField(value: self.tool, fieldNumber: 5)
     }
+    try { if let v = self._retry {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -1125,6 +1160,47 @@ nonisolated extension Hubloo_V1_Activity: SwiftProtobuf.Message, SwiftProtobuf._
     if lhs.inputTokens != rhs.inputTokens {return false}
     if lhs.outputTokens != rhs.outputTokens {return false}
     if lhs.tool != rhs.tool {return false}
+    if lhs._retry != rhs._retry {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_ApiRetry: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ApiRetry"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}attempt\0\u{3}max_retries\0\u{1}kind\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularInt32Field(value: &self.attempt) }()
+      case 2: try { try decoder.decodeSingularInt32Field(value: &self.maxRetries) }()
+      case 3: try { try decoder.decodeSingularEnumField(value: &self.kind) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.attempt != 0 {
+      try visitor.visitSingularInt32Field(value: self.attempt, fieldNumber: 1)
+    }
+    if self.maxRetries != 0 {
+      try visitor.visitSingularInt32Field(value: self.maxRetries, fieldNumber: 2)
+    }
+    if self.kind != .unspecified {
+      try visitor.visitSingularEnumField(value: self.kind, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_ApiRetry, rhs: Hubloo_V1_ApiRetry) -> Bool {
+    if lhs.attempt != rhs.attempt {return false}
+    if lhs.maxRetries != rhs.maxRetries {return false}
+    if lhs.kind != rhs.kind {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
