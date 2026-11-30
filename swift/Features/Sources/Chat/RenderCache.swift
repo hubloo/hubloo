@@ -17,12 +17,18 @@ enum ChatSignposts {
 public final class RenderCache {
     /// The size, in bytes, above which a text renders away from the main thread.
     static let inlineLimit = 2_000
+    /// The most messages being written whose memo is kept: one is written at a time, and the
+    /// memo of one that stopped without completing is dropped with the others.
+    static let memoLimit = 4
 
     private var slots: [String: RenderSlot] = [:]
     private var messages: [String: (source: String, rendered: RenderedMarkdown)] = [:]
     /// The rendered chunks of each message, by message id then by the text of the chunk: a message
     /// drops its own chunks only, even those another message holds too.
     private var chunks: [String: [String: RenderedMarkdown]] = [:]
+    /// What the last render of the chunk being written of each message parsed, which the next
+    /// render of the chunk, a few words longer, reuses.
+    private var memos: [String: MarkdownMemo] = [:]
     private var waiting: [String: Set<String>] = [:]
     private var diffs: [String: (source: String, file: FileDiff)] = [:]
     private var inFlight: Set<String> = []
@@ -35,9 +41,10 @@ public final class RenderCache {
     /// The rendered Markdown of a text, or nil while a large part of it renders.
     ///
     /// The text is cut into its paragraphs and fenced blocks, each rendered once and kept by its
-    /// content. While the agent writes, the last chunk keeps growing: it is drawn plainly, its code
-    /// uncolored and a long one without its Markdown, and never kept; it renders fully once the text
-    /// is complete. The chunks a message no longer holds are dropped.
+    /// content. While the agent writes, the last chunk keeps growing: it is rendered as it will most
+    /// likely end, on the spot, reusing what its previous render parsed so only its last line is
+    /// parsed again, and never kept; it is kept once the text is complete. The chunks a message no
+    /// longer holds are dropped.
     public func markdown(_ text: String, id: String, isStreaming: Bool = false) -> RenderedMarkdown? {
         _ = slot(id).version
         if !isStreaming, let cached = messages[id], cached.source == text { return cached.rendered }
@@ -51,10 +58,16 @@ public final class RenderCache {
             blocks += rendered.blocks
         }
         if let growing {
-            blocks += Self.plain(growing).blocks
+            if memos[id] == nil, memos.count >= Self.memoLimit { memos.removeAll() }
+            var memo = memos[id] ?? MarkdownMemo()
+            blocks += Self.render(growing, memo: &memo).blocks
+            memos[id] = memo
         }
         let rendered = RenderedMarkdown(blocks: blocks)
-        if !isStreaming { messages[id] = (text, rendered) }
+        if !isStreaming {
+            messages[id] = (text, rendered)
+            memos[id] = nil
+        }
         return rendered
     }
 
@@ -77,16 +90,19 @@ public final class RenderCache {
         return diffs[id]?.file ?? FileDiff(path: path, lines: [], tag: tag)
     }
 
-    /// A complete chunk, rendered on the spot when small, away from the main thread when large.
+    /// A complete chunk, rendered on the spot when small or when it just stopped growing, away from
+    /// the main thread when large.
     private func rendered(_ chunk: String, for id: String) -> RenderedMarkdown? {
         if let rendered = chunks[id]?[chunk] { return rendered }
-        if chunk.utf8.count <= Self.inlineLimit {
-            let rendered = Self.render(chunk)
+        if chunk.utf8.count <= Self.inlineLimit || memos[id] != nil {
+            var memo = memos[id] ?? MarkdownMemo()
+            let rendered = Self.render(chunk, isComplete: true, memo: &memo)
             chunks[id, default: [:]][chunk] = rendered
             return rendered
         }
         schedule(key: "md:\(id)\u{0}\(chunk)", for: id) {
-            Self.render(chunk)
+            var memo = MarkdownMemo()
+            return Self.render(chunk, isComplete: true, memo: &memo)
         } store: { cache, rendered in
             cache.chunks[id, default: [:]][chunk] = rendered
         }
@@ -106,18 +122,12 @@ public final class RenderCache {
         return slot
     }
 
-    /// The chunk being written, drawn without the work that waits for it to be complete.
-    private static func plain(_ chunk: String) -> RenderedMarkdown {
-        if chunk.utf8.count > inlineLimit, !chunk.hasPrefix("```") {
-            return RenderedMarkdown(blocks: [.text(AttributedString(chunk))])
-        }
-        return RenderedMarkdown.render(chunk, isComplete: false)
-    }
-
-    private nonisolated static func render(_ text: String) -> RenderedMarkdown {
+    private nonisolated static func render(
+        _ text: String, isComplete: Bool = false, memo: inout MarkdownMemo
+    ) -> RenderedMarkdown {
         let state = ChatSignposts.signposter.beginInterval("RenderMarkdown", "\(text.utf8.count) bytes")
         defer { ChatSignposts.signposter.endInterval("RenderMarkdown", state) }
-        return RenderedMarkdown.render(text)
+        return RenderedMarkdown.render(text, isComplete: isComplete, memo: &memo)
     }
 
     private nonisolated static func parse(_ unified: String, path: String, tag: String?) -> FileDiff {
@@ -155,20 +165,39 @@ final class RenderSlot {
     var version = 0
 }
 
-/// MarkdownChunks cuts Markdown into its paragraphs and fenced blocks: the blank lines outside a
-/// fence end a chunk, and a fence stays whole, its blank lines included.
+/// MarkdownChunks cuts Markdown into its blocks at the blank lines outside fences, so each chunk
+/// renders alone: a fence stays whole, its blank lines included, and a blank line followed by an
+/// indented one does not cut, since the indented line carries on the item of a list above it.
 enum MarkdownChunks {
     static func split(_ text: String) -> [String] {
         var chunks: [String] = []
         var current: [Substring] = []
-        var inFence = false
+        var blanks: [Substring] = []
+        var fence: (character: Character, count: Int)?
         for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
-            if line.drop(while: { $0 == " " }).hasPrefix("```") {
-                inFence.toggle()
-            } else if !inFence, line.allSatisfy(\.isWhitespace) {
-                if !current.isEmpty { chunks.append(current.joined(separator: "\n")) }
-                current = []
+            let trimmed = line.drop { $0 == " " }
+            if let open = fence {
+                current.append(line)
+                let run = trimmed.prefix { $0 == open.character }.count
+                if run >= open.count, trimmed.dropFirst(run).allSatisfy(\.isWhitespace) { fence = nil }
                 continue
+            }
+            if line.allSatisfy(\.isWhitespace) {
+                if !current.isEmpty { blanks.append(line) }
+                continue
+            }
+            if !blanks.isEmpty {
+                if line.first == " " || line.first == "\t" {
+                    current += blanks
+                } else {
+                    chunks.append(current.joined(separator: "\n"))
+                    current = []
+                }
+                blanks = []
+            }
+            if let first = trimmed.first, first == "`" || first == "~" {
+                let run = trimmed.prefix { $0 == first }.count
+                if run >= 3 { fence = (first, run) }
             }
             current.append(line)
         }

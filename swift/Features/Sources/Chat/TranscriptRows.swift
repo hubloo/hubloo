@@ -34,7 +34,11 @@ struct TranscriptRowView: View {
                 agents: entries.map { SubagentSummary(id: $0.id, name: $0.name, task: $0.task, status: $0.status) }
             ) { model.openAgent($0) }
         case .plan(let id, let text, let followsLive):
-            PlanRow(text: followsLive ? text + model.liveText(of: id) : text)
+            if followsLive {
+                LivePlanRow(id: id, text: text, model: model)
+            } else {
+                PlanRow(id: id, text: text, isStreaming: false, cache: model.renderCache)
+            }
         case .notice(_, let text):
             Text(text).textStyle(.subtitle).frame(maxWidth: .infinity)
         case .queued(let message):
@@ -74,12 +78,28 @@ private struct StreamingRows: View {
     }
 }
 
-/// A plan, its steps read from its Markdown.
-private struct PlanRow: View {
+/// The last plan of the conversation, with the text streamed since its item.
+private struct LivePlanRow: View {
+    let id: String
     let text: String
+    let model: ChatModel
 
     var body: some View {
-        PlanCard(PlanOutline(markdown: text).steps.map(InlineMarkdown.parse))
+        PlanRow(id: id, text: text + model.liveText(of: id), isStreaming: model.isBusy, cache: model.renderCache)
+    }
+}
+
+/// A plan, its Markdown rendered once and kept; its plain text shows while a long one renders.
+private struct PlanRow: View {
+    let id: String
+    let text: String
+    let isStreaming: Bool
+    let cache: RenderCache
+
+    var body: some View {
+        PlanCard(
+            cache.markdown(text, id: id, isStreaming: isStreaming)
+                ?? RenderedMarkdown(blocks: [.paragraph(AttributedString(text))]))
     }
 }
 

@@ -203,6 +203,11 @@ import Testing
     @Test func markdownIsCutAtTheBlankLinesOutsideFences() {
         let chunks = MarkdownChunks.split("a\nb\n\nc\n```\nx\n\ny\n```\n\n")
         #expect(chunks == ["a\nb", "c\n```\nx\n\ny\n```"])
+        #expect(MarkdownChunks.split("~~~~\n```\n\n~~~~\n\nb") == ["~~~~\n```\n\n~~~~", "b"])
+    }
+
+    @Test func anIndentedLineAfterABlankOneCarriesOnItsChunk() {
+        #expect(MarkdownChunks.split("- a\n\n  suite de a\n\nb") == ["- a\n\n  suite de a", "b"])
     }
 
     @MainActor
@@ -215,19 +220,28 @@ import Testing
     }
 
     @MainActor
-    @Test func aChunkBeingWrittenIsDrawnPlainAndNeverKept() {
+    @Test func aChunkBeingWrittenIsColoredAndNeverKept() {
         let cache = RenderCache()
         let streaming = cache.markdown("Fait.\n\n```swift\nlet a", id: "i", isStreaming: true)
         guard case .code(let snippet) = streaming?.blocks.last else {
             Issue.record("no code")
             return
         }
-        #expect(snippet.spans.isEmpty)
+        #expect(snippet.spans.map(\.kind) == [.keyword])
         #expect(cache.chunkCount == 1)
         let complete = cache.markdown("Fait.\n\n```swift\nlet a = 1\n```", id: "i")
         guard case .code(let colored) = complete?.blocks.last else { return }
-        #expect(!colored.spans.isEmpty)
+        #expect(colored.spans.map(\.kind) == [.keyword, .number])
         #expect(cache.chunkCount == 2)
+    }
+
+    @MainActor
+    @Test func aLargeTextBeingWrittenRendersOnTheSpotUntilComplete() {
+        let cache = RenderCache()
+        let large = String(repeating: "mot ", count: 1_000)
+        #expect(cache.markdown(large + "**gr", id: "big", isStreaming: true)?.blocks.count == 1)
+        #expect(cache.markdown(large + "**gras**", id: "big", isStreaming: true)?.blocks.count == 1)
+        #expect(cache.markdown(large + "**gras**", id: "big")?.blocks.count == 1)
     }
 
     @MainActor
