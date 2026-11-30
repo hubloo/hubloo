@@ -25,3 +25,21 @@ type DefaultUserID func(ctx context.Context) (string, error)
 func FixedUser(userID string) DefaultUserID {
 	return func(context.Context) (string, error) { return userID, nil }
 }
+
+// userKey is the key of the user in the context of a request.
+type userKey struct{}
+
+// WithUser returns ctx carrying the user a request acts for, once resolved, so that the handlers
+// read it without resolving it again.
+func WithUser(ctx context.Context, userID string) context.Context {
+	return context.WithValue(ctx, userKey{}, userID)
+}
+
+// UserFrom returns the user WithUser put in ctx, or ErrUnauthenticated when there is none.
+func UserFrom(ctx context.Context) (string, error) {
+	userID, _ := ctx.Value(userKey{}).(string)
+	if userID == "" {
+		return "", ErrUnauthenticated
+	}
+	return userID, nil
+}
