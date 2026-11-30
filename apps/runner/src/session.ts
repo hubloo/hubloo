@@ -1,0 +1,192 @@
+import type {
+  CanUseTool,
+  EffortLevel,
+  Options,
+  PermissionMode,
+  PermissionResult,
+  PermissionUpdate,
+  Query,
+  SDKMessage,
+  SDKUserMessage,
+} from '@anthropic-ai/claude-agent-sdk';
+import { create } from '@bufbuild/protobuf';
+
+import {
+  type Event,
+  EventSchema,
+  type PermissionDecision,
+  type Send,
+  type Start,
+} from './gen/hubloo/runner/v1/runner_pb.js';
+import { Inbox } from './inbox.js';
+import { claudeCodeVersion, runnerVersion } from './version.js';
+
+/** Starts the agent: the query of the SDK, or a fake of it in the tests. */
+export type QueryFunction = (parameters: {
+  prompt: AsyncIterable<SDKUserMessage>;
+  options: Options;
+}) => Query;
+
+const efforts = new Set<string>(['low', 'medium', 'high', 'xhigh', 'max']);
+const modes = new Set<string>(['default', 'acceptEdits', 'bypassPermissions', 'plan', 'auto']);
+
+/** A permission request waiting for the decision of the user. */
+interface PendingRequest {
+  resolve: (result: PermissionResult) => void;
+  suggestions: PermissionUpdate[];
+}
+
+/**
+ * One agent session: it starts the agent with the settings of Start, gives it the messages of the
+ * user, relays every message it emits and asks the service whether a tool may run.
+ */
+export class AgentSession {
+  private readonly inbox = new Inbox<SDKUserMessage>();
+  private readonly pending = new Map<string, PendingRequest>();
+  private agent: Query | undefined;
+  private requests = 0;
+
+  constructor(
+    private readonly startQuery: QueryFunction,
+    private readonly emit: (event: Event) => void,
+    private readonly environment: Record<string, string | undefined>,
+  ) {}
+
+  /** Starts the agent and relays its messages until it stops. */
+  async run(start: Start): Promise<void> {
+    this.emit(
+      create(EventSchema, {
+        event: { case: 'ready', value: { runnerVersion, claudeCodeVersion } },
+      }),
+    );
+    try {
+      this.agent = this.startQuery({ prompt: this.inbox, options: this.options(start) });
+      for await (const message of this.agent) {
+        this.relay(message);
+      }
+      this.exit('done', '');
+    } catch (error: unknown) {
+      this.exit('failed', error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  /** Gives the agent a message of the user. */
+  send(send: Send): void {
+    const message: SDKUserMessage = {
+      type: 'user',
+      message: { role: 'user', content: send.text },
+      // oxlint-disable-next-line unicorn/no-null -- the SDK marks a message of the user with null
+      parent_tool_use_id: null,
+    };
+    if (send.id !== '') {
+      message.uuid = send.id as NonNullable<SDKUserMessage['uuid']>;
+    }
+    this.inbox.push(message);
+  }
+
+  /** Stops what the agent is doing. */
+  async interrupt(): Promise<void> {
+    await this.agent?.interrupt();
+  }
+
+  /** Answers a permission request. */
+  decide(decision: PermissionDecision): void {
+    const request = this.pending.get(decision.requestId);
+    if (request === undefined) {
+      return;
+    }
+    this.pending.delete(decision.requestId);
+    if (!decision.allow) {
+      request.resolve({ behavior: 'deny', message: decision.message || 'refused by the user' });
+      return;
+    }
+    request.resolve(
+      decision.always
+        ? { behavior: 'allow', updatedPermissions: request.suggestions }
+        : { behavior: 'allow' },
+    );
+  }
+
+  /** Changes the permission mode. */
+  async setPermissionMode(mode: string): Promise<void> {
+    if (modes.has(mode)) {
+      await this.agent?.setPermissionMode(mode as PermissionMode);
+    }
+  }
+
+  /** Changes the model. */
+  async setModel(model: string): Promise<void> {
+    await this.agent?.setModel(model === '' ? undefined : model);
+  }
+
+  /** Ends the session once the agent has handled what it was given. */
+  stop(): void {
+    this.inbox.end();
+  }
+
+  private options(start: Start): Options {
+    const options: Options = {
+      cwd: start.cwd,
+      includePartialMessages: true,
+      pathToClaudeCodeExecutable: start.claudePath,
+      env: { ...this.environment, ...start.env },
+      systemPrompt: { type: 'preset', preset: 'claude_code', append: start.systemPromptAppend },
+    };
+    if (start.resume !== '') {
+      options.resume = start.resume;
+    }
+    if (start.model !== '') {
+      options.model = start.model;
+    }
+    if (efforts.has(start.effort)) {
+      options.effort = start.effort as EffortLevel;
+    }
+    if (modes.has(start.permissionMode)) {
+      options.permissionMode = start.permissionMode as PermissionMode;
+    }
+    // Bypass approves every tool before asking: the callback would never be consulted.
+    if (options.permissionMode !== 'bypassPermissions') {
+      options.canUseTool = this.canUseTool;
+    }
+    return options;
+  }
+
+  private readonly canUseTool: CanUseTool = async (
+    toolName,
+    input,
+    { toolUseID, blockedPath, suggestions },
+  ) => {
+    this.requests += 1;
+    const requestId = `per_${String(this.requests)}`;
+    const answer = new Promise<PermissionResult>((resolve) => {
+      this.pending.set(requestId, { resolve, suggestions: suggestions ?? [] });
+    });
+    this.emit(
+      create(EventSchema, {
+        event: {
+          case: 'permissionRequest',
+          value: {
+            requestId,
+            toolName,
+            inputJson: JSON.stringify(input),
+            toolUseId: toolUseID,
+            blockedPath: blockedPath ?? '',
+          },
+        },
+      }),
+    );
+    return answer;
+  };
+
+  private relay(message: SDKMessage): void {
+    this.emit(
+      create(EventSchema, {
+        event: { case: 'agentMessage', value: { json: JSON.stringify(message) } },
+      }),
+    );
+  }
+
+  private exit(reason: string, error: string): void {
+    this.emit(create(EventSchema, { event: { case: 'exited', value: { reason, error } } }));
+  }
+}
