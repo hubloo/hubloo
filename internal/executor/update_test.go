@@ -19,8 +19,10 @@ func TestEveryUpdateIsAnUpdate(t *testing.T) {
 		executor.ModeChanged{},
 		executor.TurnEnded{},
 		executor.Tasks{},
+		executor.Usage{},
+		executor.Limits{},
 		executor.Exited{},
 	}
 
-	assert.Len(t, updates, 10)
+	assert.Len(t, updates, 12)
 }
