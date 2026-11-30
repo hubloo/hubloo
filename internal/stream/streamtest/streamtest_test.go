@@ -13,14 +13,25 @@ import (
 	"github.com/hubloo/hubloo/internal/stream/streamtest"
 )
 
-func TestSourcePassesTheContract(t *testing.T) {
-	streamtest.RunEventSource(t, func(_ *testing.T, journal []string) stream.EventSource {
-		source := streamtest.NewSource()
-		for _, userID := range journal {
-			source.Append(userID)
-		}
-		return source
-	})
+func TestSourceNumbersTheEventsOfEachUserAndPagesThem(t *testing.T) {
+	source := streamtest.NewSource()
+	var _ stream.EventSource = source
+	for _, userID := range []string{"usr_a", "usr_b", "usr_a", "usr_a"} {
+		source.Append(userID)
+	}
+
+	first, err := source.After(t.Context(), "usr_a", 0, 2)
+	require.NoError(t, err)
+	rest, err := source.After(t.Context(), "usr_a", 2, 10)
+	require.NoError(t, err)
+	cursor, err := source.Cursor(t.Context(), "usr_b")
+	require.NoError(t, err)
+
+	require.Len(t, first, 2)
+	assert.Equal(t, []int64{1, 2}, []int64{first[0].GetSeq(), first[1].GetSeq()})
+	require.Len(t, rest, 1)
+	assert.Equal(t, int64(3), rest[0].GetSeq())
+	assert.Equal(t, int64(1), cursor)
 }
 
 func TestSourceForgetsThePrunedEventsButKeepsItsCursor(t *testing.T) {
