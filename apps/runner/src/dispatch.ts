@@ -5,7 +5,7 @@ import type { AgentSession } from './session.js';
  * Hands each command of the service to the session: the first must be Start, which runs the agent
  * in the background; the others drive it. Returns once the agent has stopped: when the run ends,
  * the session has said Exited and no command matters any more; when the commands end, the service
- * is gone, and the session is ended.
+ * is gone, and the session is ended; when they cannot be read, the session fails.
  */
 export async function dispatch(
   commands: AsyncIterable<Command>,
@@ -15,7 +15,16 @@ export async function dispatch(
   let exited: Promise<'exited'> | undefined;
   for (;;) {
     const next = iterator.next();
-    const result = await (exited === undefined ? next : Promise.race([next, exited]));
+    let result: IteratorResult<Command> | 'exited';
+    try {
+      result = await (exited === undefined ? next : Promise.race([next, exited]));
+    } catch (error: unknown) {
+      // A frame that cannot be read leaves the commands out of step: the session cannot go on.
+      await session.fail(
+        `read a command: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return;
+    }
     if (result === 'exited') {
       return;
     }
