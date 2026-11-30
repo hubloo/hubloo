@@ -79,6 +79,47 @@ public enum Size {
     public static let chat: CGFloat = 560
     /// The width of a page of the gallery.
     public static let gallery: CGFloat = 640
+    /// The narrowest sidebar, inspector and chat: the chat never goes under its own.
+    public static let sidebarMinimum: CGFloat = 220
+    public static let inspectorMinimum: CGFloat = 240
+    public static let chatMinimum: CGFloat = 440
+    /// The shortest window.
+    public static let windowMinimumHeight: CGFloat = 520
+    /// The size of the window on the first launch.
+    public static let windowWidth: CGFloat = 1180
+    public static let windowHeight: CGFloat = 760
+    /// The height of the line of the traffic lights, which the sidebar and the inspector align on.
+    public static let titleBar: CGFloat = 28
+    /// The lowest row of a settings group.
+    public static let settingsRow: CGFloat = 40
+    /// The line of the "+ Ajouter…" button at the end of a settings group.
+    public static let addRow: CGFloat = 36
+    /// A text field in a settings row.
+    public static let field: CGFloat = 240
+    /// A value field beside a name field in a settings row.
+    public static let shortField: CGFloat = 180
+    /// The list of the sections of the settings.
+    public static let settingsList: CGFloat = 200
+    /// The smallest settings window.
+    public static let settingsWidth: CGFloat = 760
+    public static let settingsHeight: CGFloat = 520
+    /// The editor of a settings file.
+    public static let editorWidth: CGFloat = 520
+    public static let editorHeight: CGFloat = 400
+    /// The card of the onboarding.
+    public static let onboarding: CGFloat = 520
+    /// The avatar at the top of the onboarding.
+    public static let welcomeAvatar: CGFloat = 84
+    /// A mascot drawn in a tile of the picker.
+    public static let mascotInTile: CGFloat = 36
+    /// A color swatch of the avatar pickers.
+    public static let pickerSwatch: CGFloat = 26
+    /// The menu of the folders of a new session.
+    public static let folderMenu: CGFloat = 300
+    /// The menu of the machines of a new session.
+    public static let machineMenu: CGFloat = 200
+    /// The menu of a popup of the settings.
+    public static let popupMenu: CGFloat = 170
 }
 
 /// The opacities of the app, for what fades rather than changes color.
