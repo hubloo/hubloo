@@ -117,10 +117,14 @@ func TestRunFailsOnEveryBlockingProblem(t *testing.T) {
 		},
 		"unreadable claude": {check: compat.ErrVersionUnreadable, want: "✗ claude   cannot be checked: VERSION_UNREADABLE"},
 		"incomparable claude": {
-			claude: compat.Report{ClaudePath: "/opt/claude", ClaudeVersion: "2.1.332"}, check: runner.ErrNotFound,
-			want: "✗ claude   2.1.332 at /opt/claude cannot be compared: RUNNER_NOT_FOUND",
+			claude: compat.Report{ClaudePath: "/opt/claude", ClaudeVersion: "2.1.332"}, check: compat.ErrVersionUnreadable,
+			want: "✗ claude   2.1.332 at /opt/claude cannot be compared: VERSION_UNREADABLE",
 		},
-		"no runner":     {runner: runner.ErrNotFound, want: "✗ runner   RUNNER_NOT_FOUND"},
+		"no runner": {
+			claude: compat.Report{ClaudePath: "/opt/claude", ClaudeVersion: "2.1.332"}, check: runner.ErrNotFound,
+			runner: runner.ErrNotFound,
+			want:   "✓ claude   2.1.332 at /opt/claude, not compared: the runner cannot tell its tested version\n✗ runner   RUNNER_NOT_FOUND",
+		},
 		"no data dir":   {dataDir: filepath.Join(t.TempDir(), "missing"), want: "does not exist: start the service"},
 		"data file":     {dataDir: file, want: "is not a directory"},
 		"open data dir": {dataDir: open, want: "is open to other users (0755)"},
