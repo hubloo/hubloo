@@ -55,6 +55,42 @@ public actor GitHubLoginConnector: GitHubConnector {
     }
 }
 
+/// GitHubRowContent is what the GitHub row of the integrations offers.
+enum GitHubRowContent: Equatable {
+    /// notConfigured says this build was made without the client id of the GitHub App, so it cannot
+    /// log in to GitHub.
+    case notConfigured
+    /// connected shows the login of the account, with a button to disconnect it when this build
+    /// can log in again.
+    case connected(login: String, canDisconnect: Bool)
+    /// connecting offers to give up the device flow under way.
+    case connecting
+    /// disconnected offers to connect an account.
+    case disconnected
+
+    /// notConfiguredTitle is what the row says in place of a button when the build cannot log in.
+    static let notConfiguredTitle = "Non configuré dans cette version"
+    /// notConfiguredDetail says what is missing and what does not work without it.
+    static let notConfiguredDetail =
+        "Cette version de Hubloo a été compilée sans l'identifiant de son app GitHub : "
+        + "la connexion à GitHub, le suivi des pull requests et des checks, et l'archivage "
+        + "à la fusion sont indisponibles."
+
+    /// GitHubRowContent is what the row offers for the login of the settings and the phase of the
+    /// connection; phase is nil when the build has no client id.
+    init(login: String?, phase: GitHubConnectionModel.Phase?) {
+        if let login {
+            self = .connected(login: login, canDisconnect: phase != nil)
+            return
+        }
+        switch phase {
+        case nil: self = .notConfigured
+        case .starting, .waiting: self = .connecting
+        case .idle, .failed: self = .disconnected
+        }
+    }
+}
+
 /// GitHubConnectionModel connects and disconnects the GitHub account of the user, and records its
 /// login in the settings.
 @MainActor @Observable

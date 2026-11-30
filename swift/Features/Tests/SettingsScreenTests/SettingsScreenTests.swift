@@ -228,6 +228,27 @@ private final class FakeConnector: GitHubConnector {
     }
 }
 
+@Suite struct GitHubRowContentTests {
+    @Test func saysTheBuildIsNotConfiguredWithoutAClientID() {
+        #expect(GitHubRowContent(login: nil, phase: nil) == .notConfigured)
+        #expect(GitHubRowContent.notConfiguredTitle == "Non configuré dans cette version")
+        #expect(GitHubRowContent.notConfiguredDetail.contains("pull requests"))
+    }
+
+    @Test func showsALoginOfAnotherDeviceWithoutOfferingToDisconnectIt() {
+        #expect(GitHubRowContent(login: "octocat", phase: nil) == .connected(login: "octocat", canDisconnect: false))
+    }
+
+    @Test func offersEachStepOfTheDeviceFlowWithAClientID() {
+        let code = GitHubDeviceCode(userCode: "ABCD-1234", verificationURI: URL(fileURLWithPath: "/device"))
+        #expect(GitHubRowContent(login: "octocat", phase: .idle) == .connected(login: "octocat", canDisconnect: true))
+        #expect(GitHubRowContent(login: nil, phase: .idle) == .disconnected)
+        #expect(GitHubRowContent(login: nil, phase: .failed) == .disconnected)
+        #expect(GitHubRowContent(login: nil, phase: .starting) == .connecting)
+        #expect(GitHubRowContent(login: nil, phase: .waiting(code)) == .connecting)
+    }
+}
+
 @Suite struct MachineListTests {
     private func machine(_ id: String, _ name: String, versions: [String] = ["v1"]) -> Hubloo_V1_Machine {
         .with {
