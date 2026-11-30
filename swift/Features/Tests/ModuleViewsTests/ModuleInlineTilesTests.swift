@@ -28,4 +28,26 @@ import Testing
         }
         #expect(!stack.drawsTilesInline)
     }
+
+    @Test func drawsATileInlineBesideARow() throws {
+        let stack = try #require(
+            ModuleNode(
+                ProtoView.hStack([ProtoView.row { $0.text = "main" }, ProtoView.tile("Durée", "12", unit: "min")])))
+        guard case .hStack(let stack) = stack else {
+            Issue.record("not a stack: \(stack)")
+            return
+        }
+        #expect(stack.drawsTilesInline)
+    }
+
+    @Test func drawsNothingInlineWithoutATileOrAProgressRow() throws {
+        let rows = try #require(
+            ModuleNode(
+                ProtoView.hStack(divided: true, [ProtoView.row { $0.text = "main" }, ProtoView.status(.running)])))
+        guard case .hStack(let stack) = rows else {
+            Issue.record("not a stack: \(rows)")
+            return
+        }
+        #expect(!stack.drawsTilesInline)
+    }
 }

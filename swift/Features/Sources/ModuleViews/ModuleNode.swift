@@ -182,11 +182,18 @@ public struct ModuleHStack: Equatable, Sendable {
     /// Whether its tiles and progress rows are drawn as labelled values on one line, as the context
     /// of a session is: beside anything but a tile, a tile in its own box would squeeze the bar of
     /// a progress row out and stand taller than the line. A stack of tiles alone draws them as boxes
-    /// side by side.
+    /// side by side, and a stack with neither a tile nor a progress row has nothing to draw so.
     public var drawsTilesInline: Bool {
-        children.contains {
+        let hasValue = children.contains {
+            switch $0 {
+            case .tile, .progressRow: true
+            default: false
+            }
+        }
+        let hasOther = children.contains {
             if case .tile = $0 { return false }
             return true
         }
+        return hasValue && hasOther
     }
 }
