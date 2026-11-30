@@ -144,8 +144,10 @@ type fakeRun struct {
 	// rewindTail are the items the interrupted turn still gives before a rewind is done.
 	rewindTail            []*hubloov1.Item
 	rewindRestoresNothing bool
-	updates               chan executor.Update
-	closeOnce             sync.Once
+	// rewindExits ends the run instead of saying the rewind is done.
+	rewindExits bool
+	updates     chan executor.Update
+	closeOnce   sync.Once
 }
 
 func (r *fakeRun) Send(_ context.Context, id, text string, now bool) error {
@@ -259,6 +261,13 @@ func (r *fakeRun) Rewind(_ context.Context, clientMessageID string, mode hubloov
 	}
 	// The executor says the conversation went back after the tail of the turn the rewind
 	// interrupted, which the test gives first.
+	if r.rewindExits {
+		r.closeOnce.Do(func() {
+			r.updates <- executor.Exited{Reason: executor.ExitLost}
+			close(r.updates)
+		})
+		return result, nil
+	}
 	if mode != hubloov1.RewindMode_REWIND_MODE_CODE {
 		for _, tail := range r.rewindTail {
 			r.updates <- executor.ItemUpserted{Item: tail}

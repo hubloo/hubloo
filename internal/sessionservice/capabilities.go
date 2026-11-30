@@ -185,7 +185,8 @@ func (s *service) Rewind(ctx context.Context, userID string, req *hubloov1.Rewin
 		}
 		// The loop of the run withdraws the dropped items when the agent says the rewind is done,
 		// after the tail of the turn the rewind interrupted.
-		withdrawn := lr.awaitRewind(req.GetClientMessageId())
+		withdrawn, forget := lr.awaitRewind(req.GetClientMessageId())
+		defer forget()
 		result, err := rewinder.Rewind(ctx, req.GetClientMessageId(), mode)
 		resp = &hubloov1.RewindSessionResponse{
 			FilesChanged: result.FilesChanged, Insertions: int32(result.Insertions), //nolint:gosec // counts of lines
@@ -201,11 +202,23 @@ func (s *service) Rewind(ctx context.Context, userID string, req *hubloov1.Rewin
 		case mode == hubloov1.RewindMode_REWIND_MODE_CODE:
 			return nil
 		}
+		// The command is recorded only once the dropped items are withdrawn: an agent that stops
+		// first, or a withdrawal that fails, lets the app give it again.
 		select {
-		case <-withdrawn:
+		case err := <-withdrawn:
+			if err != nil {
+				return fmt.Errorf("withdraw the items the rewind dropped: %w", err)
+			}
 			return nil
 		case <-lr.done:
-			return nil
+			select {
+			case err := <-withdrawn:
+				if err == nil {
+					return nil
+				}
+			default:
+			}
+			return fmt.Errorf("%w: the agent stopped before the rewind was applied", ErrUnavailable)
 		case <-ctx.Done():
 			return fmt.Errorf("wait for the rewind: %w", ctx.Err())
 		}
