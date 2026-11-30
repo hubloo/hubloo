@@ -190,11 +190,38 @@ public nonisolated struct Hubloo_V1_Session: @unchecked Sendable {
     set {_uniqueStorage()._summary = newValue}
   }
 
+  /// Why the session failed, while it is failed.
+  public var failure: Hubloo_V1_SessionFailure {
+    get {_storage._failure ?? Hubloo_V1_SessionFailure()}
+    set {_uniqueStorage()._failure = newValue}
+  }
+  /// Returns true if `failure` has been explicitly set.
+  public var hasFailure: Bool {_storage._failure != nil}
+  /// Clears the value of `failure`. Subsequent reads from it will return its default value.
+  public mutating func clearFailure() {_uniqueStorage()._failure = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
   fileprivate var _storage = _StorageClass.defaultInstance
+}
+
+/// SessionFailure says why a session failed, for the app to explain it in the language of the user.
+public nonisolated struct Hubloo_V1_SessionFailure: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// What happened, as the notice journaled in the conversation says.
+  public var kind: Hubloo_V1_NoticeKind = .unspecified
+
+  /// The stable code of the error, such as CLAUDE_NOT_FOUND; empty when none.
+  public var code: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
 }
 
 /// SessionSettings are the settings a session runs with: the app sends them all when it creates
@@ -738,7 +765,7 @@ nonisolated extension Hubloo_V1_SessionState: SwiftProtobuf._ProtoNameProviding 
 
 nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Session"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}machine_id\0\u{1}kind\0\u{1}title\0\u{1}state\0\u{1}cwd\0\u{1}settings\0\u{1}unread\0\u{1}archived\0\u{3}parent_session_id\0\u{3}create_time\0\u{3}update_time\0\u{4}\u{2}pending_permissions\0\u{1}summary\0\u{b}pending_permission\0\u{c}\u{d}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}machine_id\0\u{1}kind\0\u{1}title\0\u{1}state\0\u{1}cwd\0\u{1}settings\0\u{1}unread\0\u{1}archived\0\u{3}parent_session_id\0\u{3}create_time\0\u{3}update_time\0\u{4}\u{2}pending_permissions\0\u{1}summary\0\u{1}failure\0\u{b}pending_permission\0\u{c}\u{d}\u{1}")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -755,6 +782,7 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
     var _updateTime: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
     var _pendingPermissions: [Hubloo_V1_PermissionRequest] = []
     var _summary: String = String()
+    var _failure: Hubloo_V1_SessionFailure? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -779,6 +807,7 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
       _updateTime = source._updateTime
       _pendingPermissions = source._pendingPermissions
       _summary = source._summary
+      _failure = source._failure
     }
   }
 
@@ -811,6 +840,7 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
         case 12: try { try decoder.decodeSingularMessageField(value: &_storage._updateTime) }()
         case 14: try { try decoder.decodeRepeatedMessageField(value: &_storage._pendingPermissions) }()
         case 15: try { try decoder.decodeSingularStringField(value: &_storage._summary) }()
+        case 16: try { try decoder.decodeSingularMessageField(value: &_storage._failure) }()
         default: break
         }
       }
@@ -865,6 +895,9 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
       if !_storage._summary.isEmpty {
         try visitor.visitSingularStringField(value: _storage._summary, fieldNumber: 15)
       }
+      try { if let v = _storage._failure {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 16)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -888,10 +921,46 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
         if _storage._updateTime != rhs_storage._updateTime {return false}
         if _storage._pendingPermissions != rhs_storage._pendingPermissions {return false}
         if _storage._summary != rhs_storage._summary {return false}
+        if _storage._failure != rhs_storage._failure {return false}
         return true
       }
       if !storagesAreEqual {return false}
     }
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_SessionFailure: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SessionFailure"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}kind\0\u{1}code\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularEnumField(value: &self.kind) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.code) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.kind != .unspecified {
+      try visitor.visitSingularEnumField(value: self.kind, fieldNumber: 1)
+    }
+    if !self.code.isEmpty {
+      try visitor.visitSingularStringField(value: self.code, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_SessionFailure, rhs: Hubloo_V1_SessionFailure) -> Bool {
+    if lhs.kind != rhs.kind {return false}
+    if lhs.code != rhs.code {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
