@@ -38,13 +38,16 @@ public enum MachineList {
     }
 
     /// missingEntries are the entries of the connected machines the settings lack, reached through
-    /// the socket of this Mac, the only machine the app can add.
+    /// the socket of this Mac, the only machine the app can add. Their import options show right
+    /// under them in the settings, which counts as offering them.
     public static func missingEntries(entries: [MachineEntry], info: [String: Hubloo_V1_Machine], socketPath: String)
         -> [MachineEntry]
     {
         rows(entries: entries, info: info)
             .filter { $0.entry == nil }
-            .map { MachineEntry(id: $0.id, name: $0.name, transport: .localSocket(path: socketPath)) }
+            .map {
+                MachineEntry(id: $0.id, name: $0.name, transport: .localSocket(path: socketPath), importOffered: true)
+            }
     }
 
     static func isCompatible(_ machine: Hubloo_V1_Machine) -> Bool {
@@ -52,8 +55,10 @@ public enum MachineList {
     }
 }
 
-/// MachinesSection lists the machines the sessions may run on, with their import options.
+/// MachinesSection lists the machines the sessions may run on, with the import options of those
+/// connected: their services keep them for the user.
 struct MachinesSection: View {
+    @State private var imports = HistoryImportModel()
     @Environment(SettingsModel.self) private var settings
     @Environment(Store.self) private var store
     @Environment(\.theme) private var theme
@@ -71,6 +76,13 @@ struct MachinesSection: View {
                     }
                 } control: {
                     HStack(spacing: Spacing.s) {
+                        if let failure = imports.failures[row.id] {
+                            Image(.alert)
+                                .iconSize(.small)
+                                .foregroundStyle(theme.danger)
+                                .help(failure.message)
+                                .accessibilityLabel(failure.message)
+                        }
                         if !row.isCompatible {
                             Image(.warning)
                                 .iconSize(.small)
@@ -81,16 +93,13 @@ struct MachinesSection: View {
                         connectionIcon(of: row.id)
                     }
                 }
-                if row.entry != nil {
-                    SettingsRow("Importer les conversations existantes") {
-                        SettingsToggle(
-                            "Importer les conversations existantes",
-                            isOn: entryBinding(row.id, \.importExistingConversations))
-                    }
-                    SettingsRow("Importer automatiquement les nouvelles") {
-                        SettingsToggle("Importer automatiquement", isOn: entryBinding(row.id, \.autoImport))
-                    }
+                if let options = store.importSettings(of: row.id) {
+                    importRows(of: row.id, options)
                 }
+            }
+            .task(id: store.connectionState(of: row.id) == .live) {
+                guard store.connectionState(of: row.id) == .live else { return }
+                await imports.load(row.id, in: store)
             }
         }
         let missing = MachineList.missingEntries(
@@ -103,23 +112,36 @@ struct MachinesSection: View {
         }
     }
 
+    @ViewBuilder private func importRows(of machineID: String, _ options: Hubloo_V1_ImportSettings) -> some View {
+        SettingsRow("Importer les conversations existantes") {
+            HStack(spacing: Spacing.s) {
+                if let line = imports.line(of: machineID, in: store) {
+                    JobProgressLine(status: line.status, done: line.done, total: line.total, failed: line.failed)
+                }
+                SettingsToggle(
+                    "Importer les conversations existantes",
+                    isOn: Binding(
+                        get: { options.importExisting },
+                        set: { isOn in
+                            Task { await imports.setImportExisting(isOn, on: machineID, in: store) }
+                        }))
+            }
+        }
+        SettingsRow("Importer automatiquement les nouvelles conversations") {
+            SettingsToggle(
+                "Importer automatiquement les nouvelles conversations",
+                isOn: Binding(
+                    get: { options.autoImport },
+                    set: { isOn in Task { await imports.setAutoImport(isOn, on: machineID, in: store) } }))
+        }
+    }
+
     @ViewBuilder private func connectionIcon(of machineID: String) -> some View {
         switch store.connectionState(of: machineID) {
         case .live: StatusIcon(.done, size: .medium)
         case .connecting, .reconnecting: StatusIcon(.working, size: .medium)
         case .offline: EmptyView()
         }
-    }
-
-    private func entryBinding(_ id: String, _ option: WritableKeyPath<MachineEntry, Bool>) -> Binding<Bool> {
-        Binding(
-            get: { settings.settings.machines.first { $0.id == id }?[keyPath: option] ?? false },
-            set: { value in
-                try? settings.update { settings in
-                    guard let index = settings.machines.firstIndex(where: { $0.id == id }) else { return }
-                    settings.machines[index][keyPath: option] = value
-                }
-            })
     }
 }
 

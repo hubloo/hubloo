@@ -259,7 +259,11 @@ private final class FakeConnector: GitHubConnector {
     @Test func offersToAddTheConnectedMachines() {
         let missing = MachineList.missingEntries(
             entries: [], info: ["a": machine("a", "MacBook")], socketPath: "/tmp/hubloo.sock")
-        #expect(missing == [MachineEntry(id: "a", name: "MacBook", transport: .localSocket(path: "/tmp/hubloo.sock"))])
+        #expect(
+            missing == [
+                MachineEntry(
+                    id: "a", name: "MacBook", transport: .localSocket(path: "/tmp/hubloo.sock"), importOffered: true)
+            ])
         #expect(
             MachineList.missingEntries(
                 entries: missing, info: ["a": machine("a", "MacBook")], socketPath: "/tmp/hubloo.sock"

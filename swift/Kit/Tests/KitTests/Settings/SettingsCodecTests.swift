@@ -26,7 +26,7 @@ func sampleSettings() -> AppSettings {
     settings.appearance.chatTextSize = .large
     settings.machines = [
         MachineEntry(
-            id: "mch_01", name: "MacBook Pro", transport: .localSocket(path: "/tmp/hubloo.sock"), autoImport: true)
+            id: "mch_01", name: "MacBook Pro", transport: .localSocket(path: "/tmp/hubloo.sock"), importOffered: true)
     ]
     settings.order.sessions = ["ses_2", "ses_1"]
     settings.order.projects = ["prj_1"]
@@ -96,6 +96,17 @@ func sampleSettings() -> AppSettings {
         #expect(settings.sessions.model == "claude-next")
     }
 
+    @Test func readsAMachineNeverOfferedTheImportAsOneToOffer() throws {
+        var settings = AppSettings()
+        let json = #"""
+            {"version":2,"value":[
+              {"id":"mch_1","name":"Studio","transport":{"localSocket":{"path":"/tmp/a.sock"}},"autoImport":true}
+            ]}
+            """#
+        try SettingsCodec.decode(.machines, from: blob(json), into: &settings)
+        #expect(settings.machines.map(\.importOffered) == [false])
+    }
+
     @Test func keepsTheMachinesItCannotRead() throws {
         var settings = AppSettings()
         let json = #"""
@@ -103,14 +114,15 @@ func sampleSettings() -> AppSettings {
               {"id":"mch_1","name":"Studio","transport":{"localSocket":{"path":"/tmp/a.sock"}}},
               {"id":"mch_2","name":"VPS","transport":{"tls":{"host":"vps.example"}},"autoImport":true},
               "not a machine",
-              {"id":"mch_3","name":"Mini","transport":{"localSocket":{"path":"/tmp/b.sock"}},"autoImport":true}
+              {"id":"mch_3","name":"Mini","transport":{"localSocket":{"path":"/tmp/b.sock"}},"importOffered":true}
             ]}
             """#
         try SettingsCodec.decode(.machines, from: blob(json), into: &settings)
         #expect(
             settings.machines == [
                 MachineEntry(id: "mch_1", name: "Studio", transport: .localSocket(path: "/tmp/a.sock")),
-                MachineEntry(id: "mch_3", name: "Mini", transport: .localSocket(path: "/tmp/b.sock"), autoImport: true),
+                MachineEntry(
+                    id: "mch_3", name: "Mini", transport: .localSocket(path: "/tmp/b.sock"), importOffered: true),
             ])
         #expect(settings.unreadableMachines.map(\.position) == [1, 2])
         #expect(try machineIDs(SettingsCodec.encode(.machines, of: settings)) == ["mch_1", "mch_2", "-", "mch_3"])
