@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 
 	"go.uber.org/fx"
 
@@ -38,6 +39,11 @@ type Hostname func() (string, error)
 type machineService struct {
 	idPath   string
 	hostname Hostname
+
+	// mu guards machineID, the identifier once read or created: concurrent first calls must agree
+	// on one identifier.
+	mu        sync.Mutex
+	machineID string
 }
 
 // NewMachineService returns the service of the machine whose identity lives in the data directory.
@@ -70,28 +76,74 @@ func (s *machineService) Get(context.Context) (*hubloov1.Machine, error) {
 	}, nil
 }
 
-// identifier returns the identifier of the machine, created on the first call.
+// identifier returns the identifier of the machine, read or created by the first call that
+// succeeds and kept for the life of the service.
 func (s *machineService) identifier() (string, error) {
-	data, err := os.ReadFile(s.idPath)
-	if err == nil {
-		existing := strings.TrimSpace(string(data))
-		if !id.HasPrefix(existing, "mch") {
-			return "", fmt.Errorf("%s holds no machine identifier", s.idPath)
-		}
-		return existing, nil
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.machineID != "" {
+		return s.machineID, nil
 	}
+	machineID, err := s.loadOrCreate()
+	if err != nil {
+		return "", err
+	}
+	s.machineID = machineID
+	return machineID, nil
+}
+
+func (s *machineService) loadOrCreate() (string, error) {
+	machineID, err := s.load()
 	if !errors.Is(err, fs.ErrNotExist) {
+		return machineID, err
+	}
+	if err := s.create(); err != nil {
+		return "", err
+	}
+	// Whoever created the file first, this process or another, decided the identifier.
+	return s.load()
+}
+
+func (s *machineService) load() (string, error) {
+	data, err := os.ReadFile(s.idPath)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", err //nolint:wrapcheck // loadOrCreate checks it
+	}
+	if err != nil {
 		return "", fmt.Errorf("read the identifier of the machine: %w", err)
 	}
+	existing := strings.TrimSpace(string(data))
+	if !id.HasPrefix(existing, "mch") {
+		return "", fmt.Errorf("%s holds no machine identifier", s.idPath)
+	}
+	return existing, nil
+}
+
+// create writes a new identifier to a temporary file, then links it to its path: the link appears
+// complete or not at all, and fails when another process linked its own first, which then wins.
+func (s *machineService) create() error {
 	created, err := id.New("mch")
 	if err != nil {
-		return "", err //nolint:wrapcheck // already says what failed
+		return err //nolint:wrapcheck // already says what failed
 	}
-	if err := os.MkdirAll(filepath.Dir(s.idPath), 0o700); err != nil {
-		return "", fmt.Errorf("create the data directory: %w", err)
+	dir := filepath.Dir(s.idPath)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return fmt.Errorf("create the data directory: %w", err)
 	}
-	if err := os.WriteFile(s.idPath, []byte(created+"\n"), 0o600); err != nil {
-		return "", fmt.Errorf("write the identifier of the machine: %w", err)
+	tmp, err := os.CreateTemp(dir, ".machine-id-*")
+	if err != nil {
+		return fmt.Errorf("write the identifier of the machine: %w", err)
 	}
-	return created, nil
+	defer func() { _ = os.Remove(tmp.Name()) }()
+	_, err = tmp.WriteString(created + "\n")
+	if closeErr := tmp.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return fmt.Errorf("write the identifier of the machine: %w", err)
+	}
+	if err := os.Link(tmp.Name(), s.idPath); err != nil && !errors.Is(err, fs.ErrExist) {
+		return fmt.Errorf("write the identifier of the machine: %w", err)
+	}
+	return nil
 }
