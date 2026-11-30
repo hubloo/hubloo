@@ -1,0 +1,419 @@
+package sessionservice
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"google.golang.org/protobuf/proto"
+
+	"github.com/hubloo/hubloo/internal/executor"
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/item"
+	"github.com/hubloo/hubloo/internal/workspace"
+)
+
+var (
+	// ErrUnsupported is returned when the agent of a session cannot do what is asked.
+	ErrUnsupported = errors.New("EXECUTOR_UNSUPPORTED")
+	// ErrArchived is returned for what needs the agent of an archived session, which runs none.
+	ErrArchived = errors.New("SESSION_ARCHIVED")
+)
+
+// probeStop bounds the stop of an agent started only to answer a question.
+const probeStop = 10 * time.Second
+
+// unarchived returns a session, refused when archived.
+func (s *service) unarchived(ctx context.Context, userID, sessionID string) (*hubloov1.Session, error) {
+	sess, err := s.sessions.Get(ctx, userID, sessionID)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the error of the repository
+	}
+	if sess.GetArchived() {
+		return nil, ErrArchived
+	}
+	return sess, nil
+}
+
+// asking returns the agent of a session as the capability C, to answer a question about it
+// without ever touching the session: the agent that runs for it, or, when none does, an agent
+// started aside for the question, resuming resume when not empty, which done stops. The session,
+// its state and its failure stay as they are whatever happens.
+func asking[C any](ctx context.Context, s *service, userID, sessionID, resume string) (C, func(), error) {
+	var none C
+	noop := func() {}
+	sess, err := s.unarchived(ctx, userID, sessionID)
+	if err != nil {
+		return none, noop, err
+	}
+	if lr := s.run(sessionID); lr != nil {
+		c, ok := lr.run.(C)
+		if !ok {
+			return none, noop, ErrUnsupported
+		}
+		return c, noop, nil
+	}
+	run, err := s.probe(ctx, userID, sess, resume)
+	if err != nil {
+		return none, noop, err
+	}
+	done := func() {
+		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), probeStop)
+		defer cancel()
+		if err := run.Stop(stopCtx); err != nil {
+			s.log.Warn().Err(err).Str("session_id", sessionID).Msg("stop an agent started to answer a question")
+		}
+	}
+	c, ok := run.(C)
+	if !ok {
+		done()
+		return none, noop, ErrUnsupported
+	}
+	return c, done, nil
+}
+
+// probe starts an agent aside for a session, given no message and kept out of its runs: its
+// updates are drained, never applied.
+func (s *service) probe(ctx context.Context, userID string, sess *hubloov1.Session, resume string) (executor.Run, error) {
+	s.mu.Lock()
+	closing := s.closing
+	s.mu.Unlock()
+	if closing {
+		return nil, ErrShuttingDown
+	}
+	exec, err := s.executors.Get(sess.GetKind())
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
+	}
+	run, err := exec.Start(ctx, executor.Spec{
+		UserID: userID, SessionID: sess.GetId(), Cwd: s.folder(userID, sess), Resume: resume,
+		Settings: ExecutorSettings(sess.GetSettings()),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
+	}
+	s.loops.Go(func() {
+		for range run.Updates() { //nolint:revive // drained on purpose
+		}
+	})
+	return run, nil
+}
+
+// agentError says what an error of the agent means to the app: a refusal of the agent is its own,
+// anything else means the agent cannot answer.
+func agentError(err error, doing string) error {
+	if errors.Is(err, executor.ErrRefused) {
+		return fmt.Errorf("%s: %w", doing, err)
+	}
+	return fmt.Errorf("%s: %w: %w", doing, ErrUnavailable, err)
+}
+
+func (s *service) ListModels(ctx context.Context, userID string, req *hubloov1.ListModelsRequest) (*hubloov1.ListModelsResponse, error) {
+	lister, done, err := asking[executor.ModelLister](ctx, s, userID, req.GetSessionId(), "")
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	models, err := lister.Models(ctx)
+	if err != nil {
+		return nil, agentError(err, "list the models")
+	}
+	return &hubloov1.ListModelsResponse{Models: models}, nil
+}
+
+func (s *service) ListCommands(ctx context.Context, userID string, req *hubloov1.ListCommandsRequest) (*hubloov1.ListCommandsResponse, error) {
+	lister, done, err := asking[executor.CommandLister](ctx, s, userID, req.GetSessionId(), "")
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	commands, err := lister.Commands(ctx)
+	if err != nil {
+		return nil, agentError(err, "list the commands")
+	}
+	return &hubloov1.ListCommandsResponse{Commands: commands}, nil
+}
+
+func (s *service) SuggestFiles(ctx context.Context, userID string, req *hubloov1.SuggestFilesRequest) (*hubloov1.SuggestFilesResponse, error) {
+	sess, err := s.sessions.Get(ctx, userID, req.GetSessionId())
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the error of the repository
+	}
+	files, err := workspace.SuggestFiles(ctx, s.folder(userID, sess), req.GetQuery(), int(req.GetLimit()))
+	if errors.Is(err, workspace.ErrNotAFolder) {
+		// A folder that went away has no file to suggest.
+		return &hubloov1.SuggestFilesResponse{}, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("suggest the files: %w", err)
+	}
+	return &hubloov1.SuggestFilesResponse{Files: files}, nil
+}
+
+// folder is the folder the agent of a session works in now: the one its git state follows, as
+// when it moved into a worktree, else the folder of the session.
+func (s *service) folder(userID string, sess *hubloov1.Session) string {
+	if git, ok := s.tracker.State(userID, sess.GetId()); ok && git.GetCwd() != "" {
+		return git.GetCwd()
+	}
+	return sess.GetCwd()
+}
+
+func (s *service) Rewind(ctx context.Context, userID string, req *hubloov1.RewindSessionRequest) (*hubloov1.RewindSessionResponse, error) {
+	if req.GetClientMessageId() == "" {
+		return nil, fmt.Errorf("%w: the message to go back to is missing", ErrInvalidArgument)
+	}
+	mode := req.GetMode()
+	if mode == hubloov1.RewindMode_REWIND_MODE_UNSPECIFIED {
+		mode = hubloov1.RewindMode_REWIND_MODE_CONVERSATION_AND_CODE
+	}
+	resp := &hubloov1.RewindSessionResponse{}
+	err := s.acted(ctx, userID, req.GetSessionId(), req.GetCommandId(), func() error {
+		// The conversation goes on in the agent of the session after the rewind: it is the agent
+		// that runs, started when none does.
+		if _, err := s.unarchived(ctx, userID, req.GetSessionId()); err != nil {
+			return err
+		}
+		lr, err := s.ensureRun(ctx, userID, req.GetSessionId(), nil)
+		if err != nil {
+			return err
+		}
+		rewinder, ok := lr.run.(executor.Rewinder)
+		if !ok {
+			return ErrUnsupported
+		}
+		// The loop of the run withdraws the dropped items when the agent says the rewind is done,
+		// after the tail of the turn the rewind interrupted.
+		withdrawn := lr.awaitRewind(req.GetClientMessageId())
+		result, err := rewinder.Rewind(ctx, req.GetClientMessageId(), mode)
+		resp = &hubloov1.RewindSessionResponse{
+			FilesChanged: result.FilesChanged, Insertions: int32(result.Insertions), //nolint:gosec // counts of lines
+			Deletions: int32(result.Deletions), SkippedLinks: int32(result.SkippedLinks), //nolint:gosec // counts of lines
+		}
+		switch {
+		case errors.Is(err, executor.ErrRefused) && restored(result):
+			// The files came back before the agent refused: the app says what came back.
+			resp.Refused = true
+			return nil
+		case err != nil:
+			return agentError(err, "rewind the session")
+		case mode == hubloov1.RewindMode_REWIND_MODE_CODE:
+			return nil
+		}
+		select {
+		case <-withdrawn:
+			return nil
+		case <-lr.done:
+			return nil
+		case <-ctx.Done():
+			return fmt.Errorf("wait for the rewind: %w", ctx.Err())
+		}
+	})
+	if err != nil {
+		return nil, err
+	}
+	return resp, nil
+}
+
+// restored tells whether a rewind changed files.
+func restored(result executor.RewindResult) bool {
+	return len(result.FilesChanged) > 0 || result.Insertions > 0 || result.Deletions > 0
+}
+
+func (s *service) Fork(ctx context.Context, userID string, req *hubloov1.ForkSessionRequest) (*hubloov1.ForkSessionResponse, error) {
+	if req.GetClientMessageId() == "" {
+		return nil, fmt.Errorf("%w: the message to stop before is missing", ErrInvalidArgument)
+	}
+	source, err := s.sessions.Get(ctx, userID, req.GetSessionId())
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the error of the repository
+	}
+	if req.GetCommandId() != "" {
+		unlock := s.inflight.lock(userID + "\x00" + req.GetSessionId() + "\x00" + req.GetCommandId())
+		defer unlock()
+	}
+	if earlier, ok, err := s.forked(ctx, userID, req); err != nil || ok {
+		return earlier, err
+	}
+	agentSessionID, err := s.forkAgent(ctx, userID, req)
+	if err != nil {
+		return nil, err
+	}
+	started := agentSessionID != ""
+	if !started {
+		// Nothing came before the message: the new session starts afresh, under a name of its own.
+		exec, err := s.executors.Get(source.GetKind())
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", ErrInvalidArgument, err)
+		}
+		if agentSessionID, err = exec.NewSessionID(); err != nil {
+			return nil, fmt.Errorf("name the session of the agent: %w", err)
+		}
+	}
+	fork := &hubloov1.Session{
+		MachineId: source.GetMachineId(), Kind: source.GetKind(), Cwd: source.GetCwd(), Title: source.GetTitle(),
+		State: hubloov1.SessionState_SESSION_STATE_WAITING, Settings: proto.CloneOf(source.GetSettings()),
+	}
+	err = s.journal.run(ctx, userID, func(w *work) error {
+		if err := w.tx.Sessions().Create(w.ctx, userID, fork); err != nil {
+			return err //nolint:wrapcheck // the error of the repository
+		}
+		if err := w.once(req.GetSessionId(), req.GetCommandId(), fork.GetId()); err != nil {
+			return err
+		}
+		record := w.tx.Sessions().ClaimExecutorSessionID
+		if started {
+			record = w.tx.Sessions().SetExecutorSessionID
+		}
+		if err := record(w.ctx, userID, fork.GetId(), agentSessionID); err != nil {
+			return err //nolint:wrapcheck // the error of the repository
+		}
+		if _, err := w.session(fork); err != nil {
+			return err
+		}
+		return w.copyBefore(req.GetSessionId(), req.GetClientMessageId(), fork.GetId())
+	})
+	if err != nil {
+		return nil, fmt.Errorf("fork the session: %w", err)
+	}
+	got, err := s.Get(ctx, userID, fork.GetId())
+	if err != nil {
+		return nil, err
+	}
+	return &hubloov1.ForkSessionResponse{Session: got}, nil
+}
+
+// forkAgent copies the conversation of the agent of a session before a message into a new session
+// of the agent, and returns its identifier: empty when the agent has no conversation yet, or none
+// before the message. The agent that runs is asked; when none does, an agent resuming the
+// conversation is started aside, the session left as it is.
+func (s *service) forkAgent(ctx context.Context, userID string, req *hubloov1.ForkSessionRequest) (string, error) {
+	resume, started, err := s.sessions.ExecutorSessionID(ctx, userID, req.GetSessionId())
+	if err != nil {
+		return "", err //nolint:wrapcheck // the error of the repository
+	}
+	if s.run(req.GetSessionId()) == nil && !started {
+		if _, err := s.unarchived(ctx, userID, req.GetSessionId()); err != nil {
+			return "", err
+		}
+		return "", nil
+	}
+	if !started {
+		resume = ""
+	}
+	forker, done, err := asking[executor.Forker](ctx, s, userID, req.GetSessionId(), resume)
+	if err != nil {
+		return "", err
+	}
+	defer done()
+	forked, err := forker.Fork(ctx, req.GetClientMessageId())
+	if err != nil {
+		return "", agentError(err, "fork the session")
+	}
+	return forked, nil
+}
+
+// forked returns the session a fork command made the first time, when it was given already.
+func (s *service) forked(ctx context.Context, userID string, req *hubloov1.ForkSessionRequest) (*hubloov1.ForkSessionResponse, bool, error) {
+	if req.GetCommandId() == "" {
+		return nil, false, nil
+	}
+	var earlier string
+	err := s.journal.run(ctx, userID, func(w *work) error {
+		fresh, result, err := w.tx.Commands().Record(w.ctx, userID, req.GetSessionId(), req.GetCommandId(), "")
+		if err != nil {
+			return err //nolint:wrapcheck // the error of the command log
+		}
+		if !fresh {
+			earlier = result
+		}
+		return errLookedUp
+	})
+	if err != nil && !errors.Is(err, errLookedUp) {
+		return nil, false, err
+	}
+	if earlier == "" {
+		return nil, false, nil
+	}
+	got, err := s.Get(ctx, userID, earlier)
+	if err != nil {
+		return nil, false, err
+	}
+	return &hubloov1.ForkSessionResponse{Session: got}, true, nil
+}
+
+// conversation reads every item of a session, oldest first.
+func (w *work) conversation(sessionID string) ([]*hubloov1.Item, error) {
+	var items []*hubloov1.Item
+	before := int64(0)
+	for {
+		page, more, err := w.tx.Items().ListPage(w.ctx, w.userID, sessionID, before, item.MaxPageLimit)
+		if err != nil {
+			return nil, err //nolint:wrapcheck // the error of the repository
+		}
+		items = append(page, items...)
+		if !more || len(page) == 0 {
+			return items, nil
+		}
+		before = page[0].GetPosition()
+	}
+}
+
+// split returns the items of a session before the message of the user clientMessageID and those
+// from it on; every item is before when the message is not found.
+func (w *work) split(sessionID, clientMessageID string) (before, from []*hubloov1.Item, err error) {
+	items, err := w.conversation(sessionID)
+	if err != nil {
+		return nil, nil, err
+	}
+	for i, it := range items {
+		if it.GetUserMessage().GetClientMessageId() == clientMessageID {
+			return items[:i], items[i:], nil
+		}
+	}
+	return items, nil, nil
+}
+
+// from returns the items of a session from the message of the user clientMessageID on.
+func (w *work) from(sessionID, clientMessageID string) ([]*hubloov1.Item, error) {
+	_, from, err := w.split(sessionID, clientMessageID)
+	return from, err
+}
+
+// withdraw takes an item out of the conversation and journals it: the app no longer shows it.
+func (w *work) withdraw(it *hubloov1.Item) error {
+	if it.GetContent() == nil {
+		return nil
+	}
+	withdrawn := &hubloov1.Item{Id: it.GetId(), SessionId: it.GetSessionId()}
+	if err := w.tx.Items().Upsert(w.ctx, w.userID, withdrawn); err != nil {
+		return err //nolint:wrapcheck // the error of the repository
+	}
+	_, err := w.item(withdrawn)
+	return err
+}
+
+// copyBefore copies the items of a session before the message of the user clientMessageID into
+// another session, which shows the conversation it forked from.
+func (w *work) copyBefore(sessionID, clientMessageID, intoID string) error {
+	before, _, err := w.split(sessionID, clientMessageID)
+	if err != nil {
+		return err
+	}
+	for _, it := range before {
+		// A message still in the queue never reached the conversation the fork copies.
+		if it.GetContent() == nil || it.GetUserMessage().GetQueued() {
+			continue
+		}
+		copied := proto.CloneOf(it)
+		copied.Id, copied.SessionId, copied.Position = "", intoID, 0
+		if err := w.tx.Items().Upsert(w.ctx, w.userID, copied); err != nil {
+			return err //nolint:wrapcheck // the error of the repository
+		}
+		if _, err := w.item(copied); err != nil {
+			return err
+		}
+	}
+	return nil
+}

@@ -39,7 +39,11 @@ type fakeExecutor struct {
 	specs    []executor.Spec
 	startErr error
 	newIDErr error
-	ids      int
+	// bare starts runs with none of the capabilities.
+	bare bool
+	// forkID is the session the forks of the next runs give.
+	forkID string
+	ids    int
 	// sendErr is the error the next runs answer every message with.
 	sendErr error
 	// gate, when set, holds every message of the next runs until it is closed.
@@ -69,10 +73,13 @@ func (e *fakeExecutor) Start(_ context.Context, spec executor.Spec) (executor.Ru
 	if e.startErr != nil {
 		return nil, e.startErr
 	}
-	r := &fakeRun{updates: make(chan executor.Update, 64), sendErr: e.sendErr, gate: e.gate}
+	r := &fakeRun{updates: make(chan executor.Update, 64), sendErr: e.sendErr, gate: e.gate, forkID: e.forkID}
 	e.runs = append(e.runs, r)
 	e.specs = append(e.specs, spec)
 	e.started <- r
+	if e.bare {
+		return bareRun{r}, nil
+	}
 	return r, nil
 }
 
@@ -106,6 +113,9 @@ func (e *fakeExecutor) next(t *testing.T) *fakeRun {
 	}
 }
 
+// bareRun is a run with none of the capabilities.
+type bareRun struct{ executor.Run }
+
 // sent is a message a fakeRun was given.
 type sent struct {
 	id, text string
@@ -127,8 +137,15 @@ type fakeRun struct {
 	stopErr    error
 	stopHangs  bool
 	gate       chan struct{}
-	updates    chan executor.Update
-	closeOnce  sync.Once
+	// capabilityErr is what the capabilities of the run answer; forkID is the session a fork gives.
+	capabilityErr error
+	forkID        string
+	rewinds       []string
+	// rewindTail are the items the interrupted turn still gives before a rewind is done.
+	rewindTail            []*hubloov1.Item
+	rewindRestoresNothing bool
+	updates               chan executor.Update
+	closeOnce             sync.Once
 }
 
 func (r *fakeRun) Send(_ context.Context, id, text string, now bool) error {
@@ -220,6 +237,40 @@ func (r *fakeRun) vanish() {
 }
 
 func (r *fakeRun) Updates() <-chan executor.Update { return r.updates }
+
+func (r *fakeRun) Models(context.Context) ([]*hubloov1.Model, error) {
+	return []*hubloov1.Model{{Id: "opus"}, {Id: "sonnet"}}, r.capabilityErr
+}
+
+func (r *fakeRun) Commands(context.Context) ([]*hubloov1.Command, error) {
+	return []*hubloov1.Command{{Name: "review"}}, r.capabilityErr
+}
+
+func (r *fakeRun) Rewind(_ context.Context, clientMessageID string, mode hubloov1.RewindMode) (executor.RewindResult, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.rewinds = append(r.rewinds, clientMessageID+"/"+mode.String())
+	result := executor.RewindResult{FilesChanged: []string{"main.go"}, Insertions: 3, Deletions: 1}
+	if r.rewindRestoresNothing {
+		result = executor.RewindResult{}
+	}
+	if r.capabilityErr != nil {
+		return result, r.capabilityErr
+	}
+	// The executor says the conversation went back after the tail of the turn the rewind
+	// interrupted, which the test gives first.
+	if mode != hubloov1.RewindMode_REWIND_MODE_CODE {
+		for _, tail := range r.rewindTail {
+			r.updates <- executor.ItemUpserted{Item: tail}
+		}
+		r.updates <- executor.Rewound{ClientMessageID: clientMessageID}
+	}
+	return result, nil
+}
+
+func (r *fakeRun) Fork(context.Context, string) (string, error) {
+	return r.forkID, r.capabilityErr
+}
 
 func (r *fakeRun) messages() []sent {
 	r.mu.Lock()

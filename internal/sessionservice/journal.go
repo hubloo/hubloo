@@ -108,11 +108,7 @@ func (w *work) withdrawQueued(sessionID string) ([]*hubloov1.UserMessage, error)
 			continue
 		}
 		queued = append(queued, m)
-		withdrawn := &hubloov1.Item{Id: it.GetId(), SessionId: sessionID}
-		if err := w.tx.Items().Upsert(w.ctx, w.userID, withdrawn); err != nil {
-			return nil, err //nolint:wrapcheck // the error of the repository
-		}
-		if _, err := w.item(withdrawn); err != nil {
+		if err := w.withdraw(it); err != nil {
 			return nil, err
 		}
 	}
