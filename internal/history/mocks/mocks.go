@@ -176,8 +176,8 @@ func (_c *Source_List_Call) RunAndReturn(run func(ctx context.Context) ([]histor
 }
 
 // Read provides a mock function for the type Source
-func (_mock *Source) Read(ctx context.Context, id string, from history.Cursor, handle func(history.Batch) error) (history.ReadResult, error) {
-	ret := _mock.Called(ctx, id, from, handle)
+func (_mock *Source) Read(ctx context.Context, conv history.Conversation, from history.Cursor, handle func(history.Batch) error) (history.ReadResult, error) {
+	ret := _mock.Called(ctx, conv, from, handle)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Read")
@@ -185,16 +185,16 @@ func (_mock *Source) Read(ctx context.Context, id string, from history.Cursor, h
 
 	var r0 history.ReadResult
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, history.Cursor, func(history.Batch) error) (history.ReadResult, error)); ok {
-		return returnFunc(ctx, id, from, handle)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, history.Conversation, history.Cursor, func(history.Batch) error) (history.ReadResult, error)); ok {
+		return returnFunc(ctx, conv, from, handle)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, history.Cursor, func(history.Batch) error) history.ReadResult); ok {
-		r0 = returnFunc(ctx, id, from, handle)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, history.Conversation, history.Cursor, func(history.Batch) error) history.ReadResult); ok {
+		r0 = returnFunc(ctx, conv, from, handle)
 	} else {
 		r0 = ret.Get(0).(history.ReadResult)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, history.Cursor, func(history.Batch) error) error); ok {
-		r1 = returnFunc(ctx, id, from, handle)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, history.Conversation, history.Cursor, func(history.Batch) error) error); ok {
+		r1 = returnFunc(ctx, conv, from, handle)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -208,22 +208,22 @@ type Source_Read_Call struct {
 
 // Read is a helper method to define mock.On call
 //   - ctx context.Context
-//   - id string
+//   - conv history.Conversation
 //   - from history.Cursor
 //   - handle func(history.Batch) error
-func (_e *Source_Expecter) Read(ctx any, id any, from any, handle any) *Source_Read_Call {
-	return &Source_Read_Call{Call: _e.mock.On("Read", ctx, id, from, handle)}
+func (_e *Source_Expecter) Read(ctx any, conv any, from any, handle any) *Source_Read_Call {
+	return &Source_Read_Call{Call: _e.mock.On("Read", ctx, conv, from, handle)}
 }
 
-func (_c *Source_Read_Call) Run(run func(ctx context.Context, id string, from history.Cursor, handle func(history.Batch) error)) *Source_Read_Call {
+func (_c *Source_Read_Call) Run(run func(ctx context.Context, conv history.Conversation, from history.Cursor, handle func(history.Batch) error)) *Source_Read_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
 			arg0 = args[0].(context.Context)
 		}
-		var arg1 string
+		var arg1 history.Conversation
 		if args[1] != nil {
-			arg1 = args[1].(string)
+			arg1 = args[1].(history.Conversation)
 		}
 		var arg2 history.Cursor
 		if args[2] != nil {
@@ -248,7 +248,7 @@ func (_c *Source_Read_Call) Return(readResult history.ReadResult, err error) *So
 	return _c
 }
 
-func (_c *Source_Read_Call) RunAndReturn(run func(ctx context.Context, id string, from history.Cursor, handle func(history.Batch) error) (history.ReadResult, error)) *Source_Read_Call {
+func (_c *Source_Read_Call) RunAndReturn(run func(ctx context.Context, conv history.Conversation, from history.Cursor, handle func(history.Batch) error) (history.ReadResult, error)) *Source_Read_Call {
 	_c.Call.Return(run)
 	return _c
 }
