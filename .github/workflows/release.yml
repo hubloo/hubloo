@@ -1,0 +1,261 @@
+name: release
+
+# A tag vX.Y.Z on main publishes the release of that version: the runner, the service and the app,
+# signed with the Developer ID and notarized, in a disk image, with the Sparkle feed and the
+# changelog. A manual run is a dry run of the same steps that never publishes.
+#
+# The signing secrets live in the environment `release`, which only v* tags may use: a run without
+# them (a manual run, a fork) signs ad hoc and skips notarization, the Sparkle signatures and
+# publishing, and keeps what it built as an artifact. The build runs with a read-only token; only
+# the publish job, which runs no code of the repository nor of its dependencies, may write.
+# docs/release.md lists the secrets.
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version of the dry run (X.Y.Z)
+        required: true
+        default: 0.0.0
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: release
+    runs-on: macos-26
+    timeout-minutes: 60
+    environment: ${{ github.event_name == 'push' && github.ref_type == 'tag' && 'release' || '' }}
+    outputs:
+      version: ${{ steps.mode.outputs.version }}
+      publish: ${{ steps.mode.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # The whole history, for the changelog since the previous tag and the check of main.
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The version, and whether the run signs and publishes. Either every signing secret is set, or
+      # none is: a release half configured fails rather than going out unsigned. A tag releases only
+      # a commit of main.
+      - name: mode
+        id: mode
+        env:
+          EVENT: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MACOS_KEYCHAIN_PASSWORD: ${{ secrets.MACOS_KEYCHAIN_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_KEY_P8: ${{ secrets.APP_STORE_CONNECT_KEY_P8 }}
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+          SPARKLE_PUBLIC_ED_KEY: ${{ vars.SPARKLE_PUBLIC_ED_KEY }}
+        run: |
+          tag=false
+          if [[ "$EVENT" == push && "$REF_TYPE" == tag ]]; then
+            tag=true
+            version="${REF_NAME#v}"
+            if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+              echo "::error::$REF_NAME is not on main: only a commit of main is released"
+              exit 1
+            fi
+          else
+            version="${INPUT_VERSION:-0.0.0}"
+          fi
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::the version must be X.Y.Z, not $version"
+            exit 1
+          fi
+
+          names=(MACOS_CERTIFICATE_P12 MACOS_CERTIFICATE_PASSWORD MACOS_KEYCHAIN_PASSWORD APPLE_TEAM_ID
+            APP_STORE_CONNECT_KEY_ID APP_STORE_CONNECT_ISSUER_ID APP_STORE_CONNECT_KEY_P8
+            SPARKLE_ED_PRIVATE_KEY SPARKLE_PUBLIC_ED_KEY)
+          missing=()
+          for name in "${names[@]}"; do
+            [[ -n "${!name}" ]] || missing+=("$name")
+          done
+          if (( ${#missing[@]} == ${#names[@]} )); then
+            signed=false
+          elif (( ${#missing[@]} > 0 )); then
+            echo "::error::the signing secrets are incomplete, missing: ${missing[*]} (docs/release.md)"
+            exit 1
+          else
+            signed=true
+          fi
+          publish=false
+          if [[ "$signed" == true && "$tag" == true ]]; then
+            publish=true
+          fi
+
+          {
+            echo "version=$version"
+            echo "signed=$signed"
+            echo "publish=$publish"
+          } >>"$GITHUB_OUTPUT"
+          {
+            echo "## Hubloo $version"
+            if [[ "$signed" == true ]]; then
+              echo "Signed with the Developer ID, notarized, the update and the feed signed for Sparkle."
+            else
+              echo "**Dry run: no signing secrets.** The app is signed ad hoc; notarization, the Sparkle signatures and publishing are skipped."
+            fi
+            if [[ "$publish" == true ]]; then
+              echo "Published as the GitHub release v$version."
+            else
+              echo "Not published: the disk image, the feed and the changelog are kept as the artifact of this run."
+            fi
+          } >>"$GITHUB_STEP_SUMMARY"
+          if [[ "$signed" == false ]]; then
+            echo "::warning::dry run: no signing secrets, so the app is signed ad hoc and notarization, the Sparkle signatures and publishing are skipped"
+          fi
+
+      - name: check the sparkle keys
+        if: ${{ steps.mode.outputs.signed == 'true' }}
+        env:
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+          SPARKLE_PUBLIC_ED_KEY: ${{ vars.SPARKLE_PUBLIC_ED_KEY }}
+        run: scripts/release-sparkle-key.sh
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: pnpm install --frozen-lockfile
+      - run: scripts/release-tools.sh xcodegen git-cliff sparkle developer-id-ca
+
+      # A keychain of the run only, holding the Developer ID certificate and the intermediate
+      # certificate of its chain; codesign finds the identity there by the team.
+      - name: keychain
+        id: keychain
+        if: ${{ steps.mode.outputs.signed == 'true' }}
+        env:
+          MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MACOS_KEYCHAIN_PASSWORD: ${{ secrets.MACOS_KEYCHAIN_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          keychain="$RUNNER_TEMP/release.keychain-db"
+          certificate="$RUNNER_TEMP/certificate.p12"
+          trap 'rm -f "$certificate"' EXIT
+          security create-keychain -p "$MACOS_KEYCHAIN_PASSWORD" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$MACOS_KEYCHAIN_PASSWORD" "$keychain"
+          (umask 077 && printf '%s' "$MACOS_CERTIFICATE_P12" | base64 --decode >"$certificate")
+          security import "$certificate" -k "$keychain" -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security import "$HOME/.local/share/hubloo/DeveloperIDG2CA.cer" -k "$keychain"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$MACOS_KEYCHAIN_PASSWORD" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          identity="$(security find-identity -v -p codesigning "$keychain" \
+            | grep "Developer ID Application: .*($APPLE_TEAM_ID)" | head -n 1 | awk '{print $2}')"
+          if [[ -z "$identity" ]]; then
+            echo "::error::no Developer ID Application identity of team $APPLE_TEAM_ID in MACOS_CERTIFICATE_P12"
+            exit 1
+          fi
+          echo "identity=$identity" >>"$GITHUB_OUTPUT"
+
+      - name: build and sign the app
+        env:
+          VERSION: ${{ steps.mode.outputs.version }}
+          SIGN_IDENTITY: ${{ steps.keychain.outputs.identity || '-' }}
+          SPARKLE_PUBLIC_ED_KEY: ${{ vars.SPARKLE_PUBLIC_ED_KEY }}
+        run: make release-app VERSION="$VERSION" SIGN_IDENTITY="$SIGN_IDENTITY" SPARKLE_PUBLIC_ED_KEY="$SPARKLE_PUBLIC_ED_KEY"
+
+      - name: notarize the app
+        if: ${{ steps.mode.outputs.signed == 'true' }}
+        env:
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_KEY_P8: ${{ secrets.APP_STORE_CONNECT_KEY_P8 }}
+        run: |
+          scripts/release-notarize.sh dist/Hubloo.app
+          spctl --assess --type execute --verbose=2 dist/Hubloo.app
+
+      - name: disk image
+        env:
+          VERSION: ${{ steps.mode.outputs.version }}
+          SIGN_IDENTITY: ${{ steps.keychain.outputs.identity || '-' }}
+        run: scripts/release-dmg.sh dist/Hubloo.app "dist/Hubloo-$VERSION.dmg" "$SIGN_IDENTITY"
+
+      - name: notarize the disk image
+        if: ${{ steps.mode.outputs.signed == 'true' }}
+        env:
+          VERSION: ${{ steps.mode.outputs.version }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_KEY_P8: ${{ secrets.APP_STORE_CONNECT_KEY_P8 }}
+        run: |
+          scripts/release-notarize.sh "dist/Hubloo-$VERSION.dmg"
+          spctl --assess --type open --context context:primary-signature --verbose=2 "dist/Hubloo-$VERSION.dmg"
+
+      # The commits since the previous tag; a dry run lists those since the last tag.
+      - name: changelog
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          VERSION: ${{ steps.mode.outputs.version }}
+        run: |
+          if [[ "$REF_TYPE" == tag ]]; then
+            git-cliff --current --strip all --output dist/CHANGELOG.md
+          else
+            git-cliff --unreleased --tag "v$VERSION" --strip all --output dist/CHANGELOG.md
+          fi
+          cat dist/CHANGELOG.md >>"$GITHUB_STEP_SUMMARY"
+
+      - name: sparkle feed
+        env:
+          VERSION: ${{ steps.mode.outputs.version }}
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+        run: scripts/release-appcast.sh "dist/Hubloo-$VERSION.dmg" "$VERSION" dist/CHANGELOG.md dist/appcast.xml
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hubloo-${{ steps.mode.outputs.version }}
+          path: |
+            dist/*.dmg
+            dist/appcast.xml
+            dist/CHANGELOG.md
+          retention-days: 14
+          # The disk image is compressed already.
+          compression-level: 0
+
+      - name: remove the keychain
+        if: ${{ always() && steps.keychain.outcome != 'skipped' }}
+        run: security delete-keychain "$RUNNER_TEMP/release.keychain-db" || true
+
+  # The only job that may write: it runs no code of the repository, only gh on what release built.
+  publish:
+    name: publish
+    needs: release
+    if: ${{ needs.release.outputs.publish == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: hubloo-${{ needs.release.outputs.version }}
+          path: dist
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Hubloo $VERSION" \
+            --notes-file dist/CHANGELOG.md "dist/Hubloo-$VERSION.dmg" dist/appcast.xml
