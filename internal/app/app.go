@@ -6,11 +6,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/rs/zerolog"
 	"github.com/spf13/cobra"
 	"go.uber.org/fx"
 	"go.uber.org/fx/fxevent"
+	"golang.org/x/sys/unix"
 
 	"github.com/hubloo/hubloo/internal/agenttools"
 	"github.com/hubloo/hubloo/internal/api"
@@ -119,13 +123,31 @@ func Run(ctx context.Context, cfg config.Config, log zerolog.Logger, opts ...fx.
 	return nil
 }
 
-// ServeCommand is `hubloo serve`: it runs the service until interrupted, logging to logs.
+// ServeCommand is `hubloo serve`: it runs the service until interrupted, logging to logs, or to the
+// file --log-file names. launchd expands nothing in the paths of a LaunchAgent, so the flag takes a
+// leading ~/ for the home directory. When logs is a file, the stderr of the process, the log file
+// takes its place, so that a panic lands there too.
 func ServeCommand(logs io.Writer) *cobra.Command {
-	return &cobra.Command{
+	var logFile string
+	cmd := &cobra.Command{
 		Use:   "serve",
 		Short: "Run the hubloo service",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if logFile != "" {
+				file, err := openLogFile(logFile)
+				if err != nil {
+					return err
+				}
+				defer func() { _ = file.Close() }()
+				if stderr, ok := logs.(*os.File); ok {
+					if err := unix.Dup2(int(file.Fd()), int(stderr.Fd())); err != nil {
+						return fmt.Errorf("send stderr to the log file: %w", err)
+					}
+				} else {
+					logs = file
+				}
+			}
 			cfg, err := config.Load()
 			if err != nil {
 				return err //nolint:wrapcheck // already says what failed
@@ -137,4 +159,39 @@ func ServeCommand(logs io.Writer) *cobra.Command {
 			return Run(cmd.Context(), cfg, log)
 		},
 	}
+	cmd.Flags().StringVar(&logFile, "log-file", "", "append the logs to this file (~/ is the home directory)")
+	return cmd
+}
+
+// MaxLogSize is the size past which the log file is moved to <file>.1 when the service starts.
+const MaxLogSize = 10 << 20
+
+// openLogFile opens path for appending, creating it and its directory readable by this account only.
+// A file past MaxLogSize is moved to path.1 first, replacing the one before.
+func openLogFile(path string) (*os.File, error) {
+	if rest, ok := strings.CutPrefix(path, "~/"); ok {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return nil, fmt.Errorf("find the home directory: %w", err)
+		}
+		path = filepath.Join(home, rest)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, fmt.Errorf("create the directory of the log file: %w", err)
+	}
+	if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && info.Size() > MaxLogSize {
+		if err := os.Rename(path, path+".1"); err != nil {
+			return nil, fmt.Errorf("rotate the log file: %w", err)
+		}
+	}
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600) //nolint:gosec // the path is the flag of the user
+	if err != nil {
+		return nil, fmt.Errorf("open the log file: %w", err)
+	}
+	// The mode of OpenFile applies only to a file it creates.
+	if err := file.Chmod(0o600); err != nil {
+		_ = file.Close()
+		return nil, fmt.Errorf("restrict the log file: %w", err)
+	}
+	return file, nil
 }

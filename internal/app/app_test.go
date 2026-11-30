@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -250,4 +251,129 @@ func TestModulesProvideTheHistory(t *testing.T) {
 	err := fx.ValidateApp(app.Modules(cfg, zerolog.Nop()), fx.Populate(&source, &watcher))
 
 	require.NoError(t, err)
+}
+
+func TestServeCommandAppendsTheLogsToTheLogFile(t *testing.T) {
+	t.Setenv("HUBLOO_DATA_DIR", dataDir(t))
+	home := dataDir(t)
+	t.Setenv("HOME", home)
+	path := filepath.Join(home, "Logs", "Hubloo", "hubloo.log")
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+	require.NoError(t, os.WriteFile(path, []byte("earlier\n"), 0o644))
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	var stderr bytes.Buffer
+	cmd := app.ServeCommand(&stderr)
+	cmd.SetContext(ctx)
+	require.NoError(t, cmd.Flags().Set("log-file", "~/Logs/Hubloo/hubloo.log"))
+
+	require.NoError(t, cmd.RunE(cmd, nil))
+
+	dir, err := os.Stat(filepath.Dir(path))
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o700), dir.Mode().Perm())
+	file, err := os.Stat(path)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), file.Mode().Perm())
+	content, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.True(t, strings.HasPrefix(string(content), "earlier\n"), "the earlier logs are kept")
+	assert.Contains(t, string(content), "stopped")
+	assert.Empty(t, stderr.String())
+}
+
+func TestServeCommandSendsStderrToTheLogFile(t *testing.T) {
+	t.Setenv("HUBLOO_DATA_DIR", dataDir(t))
+	dir := dataDir(t)
+	stderr, err := os.Create(filepath.Join(dir, "stderr"))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = stderr.Close() })
+	path := filepath.Join(dir, "hubloo.log")
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	cmd := app.ServeCommand(stderr)
+	cmd.SetContext(ctx)
+	require.NoError(t, cmd.Flags().Set("log-file", path))
+
+	require.NoError(t, cmd.RunE(cmd, nil))
+	_, err = stderr.WriteString("panic: after the start\n")
+	require.NoError(t, err)
+
+	content, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Contains(t, string(content), "stopped")
+	assert.Contains(t, string(content), "panic: after the start")
+	before, err := os.ReadFile(filepath.Join(dir, "stderr"))
+	require.NoError(t, err)
+	assert.Empty(t, before)
+}
+
+func TestServeCommandRotatesALargeLogFile(t *testing.T) {
+	t.Setenv("HUBLOO_DATA_DIR", dataDir(t))
+	path := filepath.Join(dataDir(t), "hubloo.log")
+	require.NoError(t, os.WriteFile(path, make([]byte, app.MaxLogSize+1), 0o600))
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	cmd := app.ServeCommand(&bytes.Buffer{})
+	cmd.SetContext(ctx)
+	require.NoError(t, cmd.Flags().Set("log-file", path))
+
+	require.NoError(t, cmd.RunE(cmd, nil))
+
+	old, err := os.Stat(path + ".1")
+	require.NoError(t, err)
+	assert.Equal(t, int64(app.MaxLogSize+1), old.Size())
+	current, err := os.Stat(path)
+	require.NoError(t, err)
+	assert.Less(t, current.Size(), int64(app.MaxLogSize))
+}
+
+func TestServeCommandFailsWhenTheLogFileCannotRotate(t *testing.T) {
+	t.Setenv("HUBLOO_DATA_DIR", dataDir(t))
+	path := filepath.Join(dataDir(t), "hubloo.log")
+	require.NoError(t, os.WriteFile(path, make([]byte, app.MaxLogSize+1), 0o600))
+	require.NoError(t, os.MkdirAll(filepath.Join(path+".1", "taken"), 0o700))
+	cmd := app.ServeCommand(&bytes.Buffer{})
+	cmd.SetContext(t.Context())
+	require.NoError(t, cmd.Flags().Set("log-file", path))
+
+	err := cmd.RunE(cmd, nil)
+
+	assert.ErrorContains(t, err, "rotate the log file")
+}
+
+func TestServeCommandFailsWhenTheLogFileCannotOpen(t *testing.T) {
+	t.Setenv("HUBLOO_DATA_DIR", dataDir(t))
+	blocker := filepath.Join(dataDir(t), "file")
+	require.NoError(t, os.WriteFile(blocker, nil, 0o600))
+	cmd := app.ServeCommand(&bytes.Buffer{})
+	cmd.SetContext(t.Context())
+	require.NoError(t, cmd.Flags().Set("log-file", filepath.Join(blocker, "hubloo.log")))
+
+	err := cmd.RunE(cmd, nil)
+
+	assert.ErrorContains(t, err, "create the directory of the log file")
+}
+
+func TestServeCommandFailsWithoutAHomeForTheLogFile(t *testing.T) {
+	t.Setenv("HUBLOO_DATA_DIR", dataDir(t))
+	t.Setenv("HOME", "")
+	cmd := app.ServeCommand(&bytes.Buffer{})
+	cmd.SetContext(t.Context())
+	require.NoError(t, cmd.Flags().Set("log-file", "~/hubloo.log"))
+
+	err := cmd.RunE(cmd, nil)
+
+	assert.ErrorContains(t, err, "find the home directory")
+}
+
+func TestServeCommandFailsWhenTheLogFileIsADirectory(t *testing.T) {
+	t.Setenv("HUBLOO_DATA_DIR", dataDir(t))
+	cmd := app.ServeCommand(&bytes.Buffer{})
+	cmd.SetContext(t.Context())
+	require.NoError(t, cmd.Flags().Set("log-file", dataDir(t)))
+
+	err := cmd.RunE(cmd, nil)
+
+	assert.ErrorContains(t, err, "open the log file")
 }
