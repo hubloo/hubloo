@@ -129,8 +129,11 @@ func (g *gitCLI) failure(parent, ctx context.Context, dir string, args []string,
 	if errors.As(err, &exit) {
 		return &exitError{args: args, code: exit.ExitCode(), stderr: stderr}
 	}
+	// A folder deleted while the command starts fails the start as a missing binary would: macOS
+	// reports the chdir of the child as a fork/exec of the binary. Looking at the folder tells
+	// them apart.
 	var path *fs.PathError
-	if errors.As(err, &path) && path.Op == "chdir" {
+	if errors.As(err, &path) && path.Op == "chdir" || !isDir(dir) {
 		return fmt.Errorf("%s: %w", dir, workspace.ErrDirectoryNotFound)
 	}
 	if errors.Is(err, exec.ErrNotFound) || errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) {
@@ -139,10 +142,15 @@ func (g *gitCLI) failure(parent, ctx context.Context, dir string, args []string,
 	return fmt.Errorf("run git %s: %w", args[0], err)
 }
 
+// isDir tells whether dir is a folder.
+func isDir(dir string) bool {
+	info, err := os.Stat(dir)
+	return err == nil && info.IsDir()
+}
+
 // locate finds the repository of dir: its root and its git directories.
 func (g *gitCLI) locate(ctx context.Context, dir string) (workspace.State, error) {
-	info, err := os.Stat(dir)
-	if err != nil || !info.IsDir() {
+	if !isDir(dir) {
 		return workspace.State{}, fmt.Errorf("%s: %w", dir, workspace.ErrDirectoryNotFound)
 	}
 	// git answers a folder outside any repository with the same failure as a repository it
