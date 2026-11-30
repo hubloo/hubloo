@@ -1,0 +1,135 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  # Each commit of main keeps its own run; a pull request keeps only its latest.
+  group: ci-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # What a pull request changed, for the jobs it calls for. A push to main runs every job. A job
+  # skipped by its condition reports success, so it never holds a pull request.
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      go: ${{ steps.changes.outputs.go }}
+      runner: ${{ steps.changes.outputs.runner }}
+      swift: ${{ steps.changes.outputs.swift }}
+    steps:
+      # A pull request checks out its merge commit: its first parent is the base it merges into.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          go=true
+          runner=true
+          swift=true
+          if [[ "$EVENT" == pull_request ]]; then
+            files="$(git diff --name-only HEAD^1 HEAD)"
+            shared='^(Makefile|\.github/workflows/ci\.yml)$'
+            if ! grep -qE '\.go$|^(go\.mod|go\.sum|\.golangci\.yml|\.mockery\.yml|scripts/coverage\.sh)$' <<<"$files" && ! grep -qE "$shared" <<<"$files"; then
+              go=false
+            fi
+            if ! grep -qE '^(apps/runner/|oxlint\.base\.mts$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.nvmrc$)' <<<"$files" && ! grep -qE "$shared" <<<"$files"; then
+              runner=false
+            fi
+            if ! grep -qE '^(apps/mac/|swift/|\.swift-format$|\.swiftlint\.yml$)' <<<"$files" && ! grep -qE "$shared" <<<"$files"; then
+              swift=false
+            fi
+          fi
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+          echo "runner=$runner" >> "$GITHUB_OUTPUT"
+          echo "swift=$swift" >> "$GITHUB_OUTPUT"
+
+  go-test:
+    name: go (test)
+    needs: changes
+    if: ${{ needs.changes.outputs.go == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - run: scripts/coverage.sh
+
+  go-lint:
+    name: go (lint)
+    needs: changes
+    if: ${{ needs.changes.outputs.go == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - run: make lint-go
+      - run: make drift
+
+  runner:
+    name: runner
+    needs: changes
+    if: ${{ needs.changes.outputs.runner == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: oven-sh/setup-bun@v2
+      - run: pnpm install --frozen-lockfile
+      - run: make lint-runner
+      - run: make test-runner
+      - run: make runner && bin/hubloo-runner --version
+
+  swift:
+    name: swift
+    needs: changes
+    if: ${{ needs.changes.outputs.swift == 'true' }}
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: brew install xcodegen swiftlint
+      - run: make lint-swift
+      - run: make test-swift
+      - run: make mac
+
+  repo:
+    name: repo
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec oxfmt --check
+      - name: commitlint
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: pnpm exec commitlint --from "$BASE" --to "$HEAD"
