@@ -1141,6 +1141,12 @@ components:
         now:
           type: boolean
           description: Whether to interrupt the agent and give it the message now, rather than after its step.
+        settings:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.SessionSettings'
+          description: |-
+            The settings of the app now, for a session that has none: one imported from the history,
+             which takes them when a message relaunches it. Ignored for a session that has settings.
     hubloo.v1.SendMessageResponse:
       type: object
       properties: {}

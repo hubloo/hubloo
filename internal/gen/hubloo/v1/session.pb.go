@@ -1010,7 +1010,10 @@ type SendMessageRequest struct {
 	// The text of the message.
 	Text string `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
 	// Whether to interrupt the agent and give it the message now, rather than after its step.
-	Now           bool `protobuf:"varint,4,opt,name=now,proto3" json:"now,omitempty"`
+	Now bool `protobuf:"varint,4,opt,name=now,proto3" json:"now,omitempty"`
+	// The settings of the app now, for a session that has none: one imported from the history,
+	// which takes them when a message relaunches it. Ignored for a session that has settings.
+	Settings      *SessionSettings `protobuf:"bytes,5,opt,name=settings,proto3" json:"settings,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1071,6 +1074,13 @@ func (x *SendMessageRequest) GetNow() bool {
 		return x.Now
 	}
 	return false
+}
+
+func (x *SendMessageRequest) GetSettings() *SessionSettings {
+	if x != nil {
+		return x.Settings
+	}
+	return nil
 }
 
 type SendMessageResponse struct {
@@ -2068,13 +2078,14 @@ const file_hubloo_v1_session_proto_rawDesc = "" +
 	"\x10_permission_mode\"l\n" +
 	"\x15UpdateSessionResponse\x12,\n" +
 	"\asession\x18\x01 \x01(\v2\x12.hubloo.v1.SessionR\asession\x12%\n" +
-	"\x0eeffort_pending\x18\x02 \x01(\bR\reffortPending\"\x85\x01\n" +
+	"\x0eeffort_pending\x18\x02 \x01(\bR\reffortPending\"\xbd\x01\n" +
 	"\x12SendMessageRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12*\n" +
 	"\x11client_message_id\x18\x02 \x01(\tR\x0fclientMessageId\x12\x12\n" +
 	"\x04text\x18\x03 \x01(\tR\x04text\x12\x10\n" +
-	"\x03now\x18\x04 \x01(\bR\x03now\"\x15\n" +
+	"\x03now\x18\x04 \x01(\bR\x03now\x126\n" +
+	"\bsettings\x18\x05 \x01(\v2\x1a.hubloo.v1.SessionSettingsR\bsettings\"\x15\n" +
 	"\x13SendMessageResponse\"W\n" +
 	"\x17InterruptSessionRequest\x12\x1d\n" +
 	"\n" +
@@ -2234,42 +2245,43 @@ var file_hubloo_v1_session_proto_depIdxs = []int32{
 	1,  // 11: hubloo.v1.ListSessionsResponse.sessions:type_name -> hubloo.v1.Session
 	1,  // 12: hubloo.v1.GetSessionResponse.session:type_name -> hubloo.v1.Session
 	1,  // 13: hubloo.v1.UpdateSessionResponse.session:type_name -> hubloo.v1.Session
-	1,  // 14: hubloo.v1.CompleteSessionResponse.session:type_name -> hubloo.v1.Session
-	37, // 15: hubloo.v1.ListItemsResponse.items:type_name -> hubloo.v1.Item
-	38, // 16: hubloo.v1.ListModulesResponse.modules:type_name -> hubloo.v1.ModuleState
-	5,  // 17: hubloo.v1.SessionService.CreateSession:input_type -> hubloo.v1.CreateSessionRequest
-	7,  // 18: hubloo.v1.SessionService.ListSessions:input_type -> hubloo.v1.ListSessionsRequest
-	9,  // 19: hubloo.v1.SessionService.GetSession:input_type -> hubloo.v1.GetSessionRequest
-	11, // 20: hubloo.v1.SessionService.UpdateSession:input_type -> hubloo.v1.UpdateSessionRequest
-	13, // 21: hubloo.v1.SessionService.SendMessage:input_type -> hubloo.v1.SendMessageRequest
-	15, // 22: hubloo.v1.SessionService.InterruptSession:input_type -> hubloo.v1.InterruptSessionRequest
-	17, // 23: hubloo.v1.SessionService.AnswerPermission:input_type -> hubloo.v1.AnswerPermissionRequest
-	19, // 24: hubloo.v1.SessionService.MarkRead:input_type -> hubloo.v1.MarkReadRequest
-	21, // 25: hubloo.v1.SessionService.ArchiveSession:input_type -> hubloo.v1.ArchiveSessionRequest
-	23, // 26: hubloo.v1.SessionService.StopSession:input_type -> hubloo.v1.StopSessionRequest
-	25, // 27: hubloo.v1.SessionService.CompleteSession:input_type -> hubloo.v1.CompleteSessionRequest
-	27, // 28: hubloo.v1.SessionService.UnarchiveSession:input_type -> hubloo.v1.UnarchiveSessionRequest
-	31, // 29: hubloo.v1.SessionService.ListModules:input_type -> hubloo.v1.ListModulesRequest
-	29, // 30: hubloo.v1.SessionService.ListItems:input_type -> hubloo.v1.ListItemsRequest
-	6,  // 31: hubloo.v1.SessionService.CreateSession:output_type -> hubloo.v1.CreateSessionResponse
-	8,  // 32: hubloo.v1.SessionService.ListSessions:output_type -> hubloo.v1.ListSessionsResponse
-	10, // 33: hubloo.v1.SessionService.GetSession:output_type -> hubloo.v1.GetSessionResponse
-	12, // 34: hubloo.v1.SessionService.UpdateSession:output_type -> hubloo.v1.UpdateSessionResponse
-	14, // 35: hubloo.v1.SessionService.SendMessage:output_type -> hubloo.v1.SendMessageResponse
-	16, // 36: hubloo.v1.SessionService.InterruptSession:output_type -> hubloo.v1.InterruptSessionResponse
-	18, // 37: hubloo.v1.SessionService.AnswerPermission:output_type -> hubloo.v1.AnswerPermissionResponse
-	20, // 38: hubloo.v1.SessionService.MarkRead:output_type -> hubloo.v1.MarkReadResponse
-	22, // 39: hubloo.v1.SessionService.ArchiveSession:output_type -> hubloo.v1.ArchiveSessionResponse
-	24, // 40: hubloo.v1.SessionService.StopSession:output_type -> hubloo.v1.StopSessionResponse
-	26, // 41: hubloo.v1.SessionService.CompleteSession:output_type -> hubloo.v1.CompleteSessionResponse
-	28, // 42: hubloo.v1.SessionService.UnarchiveSession:output_type -> hubloo.v1.UnarchiveSessionResponse
-	32, // 43: hubloo.v1.SessionService.ListModules:output_type -> hubloo.v1.ListModulesResponse
-	30, // 44: hubloo.v1.SessionService.ListItems:output_type -> hubloo.v1.ListItemsResponse
-	31, // [31:45] is the sub-list for method output_type
-	17, // [17:31] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	3,  // 14: hubloo.v1.SendMessageRequest.settings:type_name -> hubloo.v1.SessionSettings
+	1,  // 15: hubloo.v1.CompleteSessionResponse.session:type_name -> hubloo.v1.Session
+	37, // 16: hubloo.v1.ListItemsResponse.items:type_name -> hubloo.v1.Item
+	38, // 17: hubloo.v1.ListModulesResponse.modules:type_name -> hubloo.v1.ModuleState
+	5,  // 18: hubloo.v1.SessionService.CreateSession:input_type -> hubloo.v1.CreateSessionRequest
+	7,  // 19: hubloo.v1.SessionService.ListSessions:input_type -> hubloo.v1.ListSessionsRequest
+	9,  // 20: hubloo.v1.SessionService.GetSession:input_type -> hubloo.v1.GetSessionRequest
+	11, // 21: hubloo.v1.SessionService.UpdateSession:input_type -> hubloo.v1.UpdateSessionRequest
+	13, // 22: hubloo.v1.SessionService.SendMessage:input_type -> hubloo.v1.SendMessageRequest
+	15, // 23: hubloo.v1.SessionService.InterruptSession:input_type -> hubloo.v1.InterruptSessionRequest
+	17, // 24: hubloo.v1.SessionService.AnswerPermission:input_type -> hubloo.v1.AnswerPermissionRequest
+	19, // 25: hubloo.v1.SessionService.MarkRead:input_type -> hubloo.v1.MarkReadRequest
+	21, // 26: hubloo.v1.SessionService.ArchiveSession:input_type -> hubloo.v1.ArchiveSessionRequest
+	23, // 27: hubloo.v1.SessionService.StopSession:input_type -> hubloo.v1.StopSessionRequest
+	25, // 28: hubloo.v1.SessionService.CompleteSession:input_type -> hubloo.v1.CompleteSessionRequest
+	27, // 29: hubloo.v1.SessionService.UnarchiveSession:input_type -> hubloo.v1.UnarchiveSessionRequest
+	31, // 30: hubloo.v1.SessionService.ListModules:input_type -> hubloo.v1.ListModulesRequest
+	29, // 31: hubloo.v1.SessionService.ListItems:input_type -> hubloo.v1.ListItemsRequest
+	6,  // 32: hubloo.v1.SessionService.CreateSession:output_type -> hubloo.v1.CreateSessionResponse
+	8,  // 33: hubloo.v1.SessionService.ListSessions:output_type -> hubloo.v1.ListSessionsResponse
+	10, // 34: hubloo.v1.SessionService.GetSession:output_type -> hubloo.v1.GetSessionResponse
+	12, // 35: hubloo.v1.SessionService.UpdateSession:output_type -> hubloo.v1.UpdateSessionResponse
+	14, // 36: hubloo.v1.SessionService.SendMessage:output_type -> hubloo.v1.SendMessageResponse
+	16, // 37: hubloo.v1.SessionService.InterruptSession:output_type -> hubloo.v1.InterruptSessionResponse
+	18, // 38: hubloo.v1.SessionService.AnswerPermission:output_type -> hubloo.v1.AnswerPermissionResponse
+	20, // 39: hubloo.v1.SessionService.MarkRead:output_type -> hubloo.v1.MarkReadResponse
+	22, // 40: hubloo.v1.SessionService.ArchiveSession:output_type -> hubloo.v1.ArchiveSessionResponse
+	24, // 41: hubloo.v1.SessionService.StopSession:output_type -> hubloo.v1.StopSessionResponse
+	26, // 42: hubloo.v1.SessionService.CompleteSession:output_type -> hubloo.v1.CompleteSessionResponse
+	28, // 43: hubloo.v1.SessionService.UnarchiveSession:output_type -> hubloo.v1.UnarchiveSessionResponse
+	32, // 44: hubloo.v1.SessionService.ListModules:output_type -> hubloo.v1.ListModulesResponse
+	30, // 45: hubloo.v1.SessionService.ListItems:output_type -> hubloo.v1.ListItemsResponse
+	32, // [32:46] is the sub-list for method output_type
+	18, // [18:32] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_v1_session_proto_init() }

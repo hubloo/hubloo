@@ -531,9 +531,22 @@ public nonisolated struct Hubloo_V1_SendMessageRequest: Sendable {
   /// Whether to interrupt the agent and give it the message now, rather than after its step.
   public var now: Bool = false
 
+  /// The settings of the app now, for a session that has none: one imported from the history,
+  /// which takes them when a message relaunches it. Ignored for a session that has settings.
+  public var settings: Hubloo_V1_SessionSettings {
+    get {_settings ?? Hubloo_V1_SessionSettings()}
+    set {_settings = newValue}
+  }
+  /// Returns true if `settings` has been explicitly set.
+  public var hasSettings: Bool {self._settings != nil}
+  /// Clears the value of `settings`. Subsequent reads from it will return its default value.
+  public mutating func clearSettings() {self._settings = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
+
+  fileprivate var _settings: Hubloo_V1_SessionSettings? = nil
 }
 
 public nonisolated struct Hubloo_V1_SendMessageResponse: Sendable {
@@ -1466,7 +1479,7 @@ nonisolated extension Hubloo_V1_UpdateSessionResponse: SwiftProtobuf.Message, Sw
 
 nonisolated extension Hubloo_V1_SendMessageRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".SendMessageRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{3}client_message_id\0\u{1}text\0\u{1}now\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{3}client_message_id\0\u{1}text\0\u{1}now\0\u{1}settings\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1478,12 +1491,17 @@ nonisolated extension Hubloo_V1_SendMessageRequest: SwiftProtobuf.Message, Swift
       case 2: try { try decoder.decodeSingularStringField(value: &self.clientMessageID) }()
       case 3: try { try decoder.decodeSingularStringField(value: &self.text) }()
       case 4: try { try decoder.decodeSingularBoolField(value: &self.now) }()
+      case 5: try { try decoder.decodeSingularMessageField(value: &self._settings) }()
       default: break
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
     if !self.sessionID.isEmpty {
       try visitor.visitSingularStringField(value: self.sessionID, fieldNumber: 1)
     }
@@ -1496,6 +1514,9 @@ nonisolated extension Hubloo_V1_SendMessageRequest: SwiftProtobuf.Message, Swift
     if self.now != false {
       try visitor.visitSingularBoolField(value: self.now, fieldNumber: 4)
     }
+    try { if let v = self._settings {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -1504,6 +1525,7 @@ nonisolated extension Hubloo_V1_SendMessageRequest: SwiftProtobuf.Message, Swift
     if lhs.clientMessageID != rhs.clientMessageID {return false}
     if lhs.text != rhs.text {return false}
     if lhs.now != rhs.now {return false}
+    if lhs._settings != rhs._settings {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
