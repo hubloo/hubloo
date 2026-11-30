@@ -9,8 +9,9 @@ package e2e_test
 // check what reached the runner. It names a new session with the identifier the service claimed for
 // it. The first turn of a new session streams a text, names the session with set_title, then runs
 // Bash once the user allows it; every other turn answers with a text that tells whether the agent
-// was resumed. Stop, or the end of stdin, ends the session as the runner does once the agent has
-// stopped.
+// was resumed, but for two: "Complete" completes the session with complete_session before its last
+// words, and "Ask" asks a question it waits an answer for until it stops. Stop, or the end of
+// stdin, ends the session as the runner does once the agent has stopped.
 
 import (
 	"encoding/json"
@@ -33,6 +34,13 @@ import (
 const (
 	bashCommand = "ls"
 	bashOutput  = "README.md"
+)
+
+// The messages of the user that change the script of a turn, and the summary of a completion.
+const (
+	completeText = "Complete"
+	askText      = "Ask"
+	summary      = "Completed by the fake agent."
 )
 
 // deltas are the pieces of the text the first turn streams.
@@ -95,9 +103,14 @@ func (a *fakeAgent) turn(send *runnerv1.Send) {
 		})
 	}
 	a.message(map[string]any{"type": "system", "subtype": "session_state_changed", "state": "running"})
-	if a.turns == 1 && a.start.GetResume() == "" {
+	switch {
+	case send.GetText() == completeText:
+		a.completeTurn(send)
+	case send.GetText() == askText:
+		a.askTurn()
+	case a.turns == 1 && a.start.GetResume() == "":
 		a.firstTurn(send)
-	} else {
+	default:
 		text := fmt.Sprintf("Answer %d.", a.turns)
 		if a.start.GetResume() != "" {
 			text += " Resumed " + a.start.GetResume() + "."
@@ -139,6 +152,33 @@ func (a *fakeAgent) firstTurn(send *runnerv1.Send) {
 	} else {
 		a.toolResult("toolu_bash", "refused by the user", true)
 	}
+}
+
+// completeTurn completes the session, then says its last words.
+func (a *fakeAgent) completeTurn(send *runnerv1.Send) {
+	a.assistant(send.GetId(), map[string]any{
+		"type": "tool_use", "id": "toolu_complete", "name": "mcp__hubloo__complete_session",
+		"input": map[string]any{"summary": summary},
+	})
+	input, _ := json.Marshal(map[string]any{"summary": summary})
+	fakeEmit(&runnerv1.Event{Event: &runnerv1.Event_ToolInvocation{ToolInvocation: &runnerv1.ToolInvocation{
+		InvocationId: "inv_complete", Name: "complete_session", InputJson: string(input),
+	}}})
+	result := a.await(func(cmd *runnerv1.Command) bool { return cmd.GetToolResult().GetInvocationId() == "inv_complete" })
+	a.toolResult("toolu_complete", result.GetToolResult().GetOutputText(), result.GetToolResult().GetIsError())
+	a.assistant("", map[string]any{"type": "text", "text": "Done."})
+}
+
+// askTurn asks to run Bash and waits for an answer that never comes: only a stop ends it.
+func (a *fakeAgent) askTurn() {
+	a.assistant("", map[string]any{
+		"type": "tool_use", "id": "toolu_ask", "name": "Bash", "input": map[string]any{"command": bashCommand},
+	})
+	input, _ := json.Marshal(map[string]any{"command": bashCommand})
+	fakeEmit(&runnerv1.Event{Event: &runnerv1.Event_PermissionRequest{PermissionRequest: &runnerv1.PermissionRequest{
+		RequestId: "per_ask", ToolName: "Bash", InputJson: string(input), ToolUseId: "toolu_ask",
+	}}})
+	a.await(func(*runnerv1.Command) bool { return false })
 }
 
 // await waits for the command match accepts, ignoring the others.

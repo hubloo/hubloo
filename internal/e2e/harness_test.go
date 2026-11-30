@@ -379,7 +379,8 @@ func describe(frame *hubloov1.ServerFrame) string {
 	case *hubloov1.Item_TurnEnded:
 		return "item turn_ended"
 	case *hubloov1.Item_Notice:
-		return fmt.Sprintf("item notice %q", content.Notice.GetText())
+		return fmt.Sprintf("item notice %s %q", strings.TrimPrefix(content.Notice.GetKind().String(), "NOTICE_KIND_"),
+			content.Notice.GetText())
 	default:
 		return fmt.Sprintf("item %T", content)
 	}

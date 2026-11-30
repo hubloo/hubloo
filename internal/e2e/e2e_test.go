@@ -327,3 +327,56 @@ func TestServiceRunsASessionEndToEnd(t *testing.T) {
 	}
 	assert.NotContains(t, string(h.logs.Bytes()), `"level":"error"`)
 }
+
+func TestASessionIsDoneOnceItsTurnEndsAndAQuestionARestartDropsIsTold(t *testing.T) {
+	h := newHarness(t)
+	cwd := t.TempDir()
+	h.start()
+	live, _ := h.dial()
+	live.subscribe(0)
+	create := &hubloov1.CreateSessionRequest{
+		Cwd: cwd, Text: completeText, ClientMessageId: "44444444-4444-4444-8444-444444444444",
+		Settings: &hubloov1.SessionSettings{PermissionMode: "default"},
+	}
+	var created hubloov1.CreateSessionResponse
+	h.call(http.MethodPost, "/v1/sessions", create, &created)
+	sessionID := created.GetSession().GetId()
+
+	// complete_session: the session is done after the last words of the agent and its turn.
+	completed := live.until(isSession(func(s *hubloov1.Session) bool {
+		return s.GetState() == hubloov1.SessionState_SESSION_STATE_DONE
+	}))
+	requireInOrder(t, completed,
+		`item user_message "Complete"`,
+		"session WORKING",
+		`item agent_text "Done."`,
+		"item turn_ended",
+		"session DONE",
+	)
+	for _, line := range describeAll(completed[:len(completed)-1]) {
+		assert.NotContains(t, line, "session DONE", "done before the turn ends")
+	}
+	var got hubloov1.GetSessionResponse
+	h.call(http.MethodGet, "/v1/sessions/"+sessionID, nil, &got)
+	assert.Equal(t, summary, got.GetSession().GetSummary())
+
+	// A question the agent waits for when the service stops: the restart says it is lost.
+	h.call(http.MethodPost, "/v1/sessions/"+sessionID+"/messages",
+		&hubloov1.SendMessageRequest{ClientMessageId: "55555555-5555-4555-8555-555555555555", Text: askText}, nil)
+	asked := live.until(isSession(func(s *hubloov1.Session) bool { return len(s.GetPendingPermissions()) > 0 }))
+	requireInOrder(t, asked, `item user_message "Ask"`, "session WORKING", "session WAITING pending=per_ask")
+	h.stop()
+	live.closed()
+	h.start()
+
+	h.call(http.MethodGet, "/v1/sessions/"+sessionID, nil, &got)
+	assert.Equal(t, hubloov1.SessionState_SESSION_STATE_WAITING, got.GetSession().GetState())
+	assert.Empty(t, got.GetSession().GetPendingPermissions())
+	assert.Empty(t, got.GetSession().GetSummary(), "the summary spoke of an earlier turn")
+	var items hubloov1.ListItemsResponse
+	h.call(http.MethodGet, "/v1/sessions/"+sessionID+"/items", nil, &items)
+	last := items.GetItems()[len(items.GetItems())-1]
+	assert.Equal(t, hubloov1.NoticeKind_NOTICE_KIND_QUESTION_LOST, last.GetNotice().GetKind())
+	h.stop()
+	assert.NotContains(t, string(h.logs.Bytes()), `"level":"error"`)
+}
