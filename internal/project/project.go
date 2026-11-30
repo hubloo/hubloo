@@ -53,7 +53,12 @@ func Of(st workspace.State) (*hubloov1.Project, bool) {
 	}
 	p := &hubloov1.Project{Remote: st.Remote, Folder: folder, Name: filepath.Base(folder)}
 	if st.Remote != "" {
-		p.Name = path.Base(st.Remote)
+		// The identity may be lowercased to match the clones of the repository however their
+		// URL writes it; the name keeps the case the user knows.
+		p.Name = st.RemoteName
+		if p.Name == "" {
+			p.Name = path.Base(st.Remote)
+		}
 	}
 	return p, true
 }

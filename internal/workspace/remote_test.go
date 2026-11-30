@@ -74,3 +74,18 @@ func TestNormalizeRemoteURL(t *testing.T) {
 		})
 	}
 }
+
+func TestRemoteNameKeepsTheCaseOfTheURL(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct{ raw, want string }{
+		"scp form":     {"git@github.com:Acme/RepoA.git", "RepoA"},
+		"https":        {"https://GitHub.com/Acme/RepoA/", "RepoA"},
+		"nested group": {"https://gitlab.com/Group/Sub/MyRepo.git", "MyRepo"},
+		"other host":   {"ssh://git@git.example.com:22/Team/Tool", "Tool"},
+		"local path":   {"/srv/RepoA.git", ""},
+		"empty":        {"", ""},
+	}
+	for name, tc := range cases {
+		assert.Equal(t, tc.want, workspace.RemoteName(tc.raw), name)
+	}
+}
