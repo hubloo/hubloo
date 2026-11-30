@@ -333,7 +333,14 @@ export class AgentSession {
       }
       this.exit('done', '');
     } catch (error: unknown) {
-      this.exit('failed', error instanceof Error ? error.message : String(error));
+      const why = error instanceof Error ? error.message : String(error);
+      // A stop asked for ends as stopped, even when the agent fails on its way out, as Claude Code
+      // does when its input ends after a turn that failed; why it failed still goes with it.
+      if (this.stopped && this.agent !== undefined) {
+        this.exit('stopped', why);
+        return;
+      }
+      this.exit('failed', why);
     }
   }
 

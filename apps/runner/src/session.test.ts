@@ -567,7 +567,7 @@ describe.concurrent('AgentSession', () => {
     ).toEqual(['plan', 'acceptEdits', 'acceptEdits']);
   });
 
-  it('fails when the agent exits with an error after a turn it ended', async ({ expect }) => {
+  it('says it stopped when the agent exits with an error once stopped', async ({ expect }) => {
     const { session, events } = setup({}, { exitsWithError: true });
     session.send(send('msg-1', 'hi'));
     const running = session.run(create(StartSchema));
@@ -578,7 +578,7 @@ describe.concurrent('AgentSession', () => {
 
     const exited = events.at(-1)?.event;
     expect(exited?.case === 'exited' && exited.value).toMatchObject({
-      reason: 'failed',
+      reason: 'stopped',
       error: 'Claude Code process exited with code 1',
     });
   });
