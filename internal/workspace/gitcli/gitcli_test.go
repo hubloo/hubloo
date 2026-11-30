@@ -3,6 +3,7 @@ package gitcli_test
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
@@ -24,7 +25,7 @@ func TestGitCLIPassesTheContract(t *testing.T) {
 }
 
 // fakeBinary stands for git: it runs the fake.sh of the folder it runs in. One executable serves
-// every test, since macOS inspects each new executable for a while on its first run.
+// every test, since macOS inspects each new executable on its first run.
 var fakeBinary string
 
 func TestMain(m *testing.M) {
@@ -34,6 +35,17 @@ func TestMain(m *testing.M) {
 	}
 	fakeBinary = filepath.Join(dir, "git")
 	if err := os.WriteFile(fakeBinary, []byte("#!/bin/sh\n. \"$PWD/fake.sh\"\n"), 0o700); err != nil { //nolint:gosec // an executable on purpose
+		panic(err)
+	}
+	// macOS inspects new executables one at a time, the test binaries of the other packages
+	// included, so the first run can wait for seconds: it happens here, before any command runs
+	// against a timeout.
+	if err := os.WriteFile(filepath.Join(dir, "fake.sh"), nil, 0o600); err != nil {
+		panic(err)
+	}
+	warm := exec.CommandContext(context.Background(), fakeBinary)
+	warm.Dir = dir
+	if err := warm.Run(); err != nil {
 		panic(err)
 	}
 	code := m.Run()
