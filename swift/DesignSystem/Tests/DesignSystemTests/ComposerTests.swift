@@ -36,4 +36,10 @@ import Testing
         #expect(DockAction(id: "r", title: "R", key: .escape) {}.boundKey == .escape)
         #expect(DockAction(id: "t", title: "T") {}.boundKey == nil)
     }
+
+    @Test func theActivityLineCountsWholeMinutes() {
+        #expect(ActivityLine.timing(elapsed: 59, detail: nil) == "<\u{202F}1 min")
+        #expect(ActivityLine.timing(elapsed: 60, detail: nil) == "1 min")
+        #expect(ActivityLine.timing(elapsed: 179, detail: .received(684)) == "2 min · ↓ 684 tokens")
+    }
 }
