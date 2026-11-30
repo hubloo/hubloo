@@ -17,10 +17,10 @@ public enum TextStyle: CaseIterable, Sendable {
     public var size: CGFloat {
         switch self {
         case .title: 22
-        case .heading: 12.5
+        case .heading: 12
         case .text: 13
         case .subtitle: 11
-        case .mono: 11.5
+        case .mono: 11
         }
     }
 
@@ -42,20 +42,63 @@ public enum TextStyle: CaseIterable, Sendable {
     }
 }
 
+/// The role of the color of a text, read from the theme.
+public enum TextTone: Sendable {
+    /// The main text.
+    case primary
+    /// The grey, secondary text.
+    case secondary
+    /// Text laid on the accent fill.
+    case onAccent
+    /// Text on the inverse fill of a primary button.
+    case inverse
+    /// Success, in the darker green of text.
+    case success
+    /// Attention, in the darker orange of text.
+    case attention
+    /// Danger, in the darker red of text.
+    case danger
+    /// The added lines of a diff.
+    case addition
+    /// The removed lines of a diff.
+    case removal
+
+    func color(in theme: Theme) -> Color {
+        switch self {
+        case .primary: theme.textPrimary
+        case .secondary: theme.textSecondary
+        case .onAccent: theme.onAccent
+        case .inverse: theme.surface
+        case .success, .addition: theme.addition
+        case .attention: theme.attentionText
+        case .danger, .removal: theme.removal
+        }
+    }
+}
+
 extension View {
     /// Sets the font of the given text style, with the color of its role in the theme.
     public func textStyle(_ style: TextStyle) -> some View {
-        modifier(TextStyleModifier(style: style))
+        modifier(TextStyleModifier(style: style, tone: nil, weight: nil))
+    }
+
+    /// Sets the font of the given text style with another tone, and optionally another weight of
+    /// the same size: a grey value beside a title, a title emphasized while unread.
+    public func textStyle(_ style: TextStyle, tone: TextTone, weight: Font.Weight? = nil) -> some View {
+        modifier(TextStyleModifier(style: style, tone: tone, weight: weight))
     }
 }
 
 private struct TextStyleModifier: ViewModifier {
     let style: TextStyle
+    let tone: TextTone?
+    let weight: Font.Weight?
     @Environment(\.theme) private var theme
 
     func body(content: Content) -> some View {
         content
-            .font(style.font)
-            .foregroundStyle(style == .subtitle ? theme.textSecondary : theme.textPrimary)
+            .font(style.font.weight(weight ?? style.weight))
+            .monospacedDigit()
+            .foregroundStyle((tone ?? (style == .subtitle ? .secondary : .primary)).color(in: theme))
     }
 }
