@@ -134,6 +134,16 @@ func TestUpdateImportSettingsRefusesAMalformedBody(t *testing.T) {
 	assert.Equal(t, "INVALID_ARGUMENT", decodeJSON(t, rec, &hubloov1.Error{}).GetCode())
 }
 
+func TestUpdateImportSettingsRefusesAFieldItDoesNotKnow(t *testing.T) {
+	for _, body := range []string{`{"settings":{"auto_import":true}}`, `{"auto_import":true,"autoImport2":false}`} {
+		rec := serveHistory(t, importermocks.NewService(t), theUser(t),
+			request(t, http.MethodPatch, "/v1/history/settings", "application/json", []byte(body)))
+
+		assert.Equal(t, http.StatusBadRequest, rec.Code, body)
+		assert.Equal(t, "INVALID_ARGUMENT", decodeJSON(t, rec, &hubloov1.Error{}).GetCode(), body)
+	}
+}
+
 func TestTheFailuresOfTheSettingsAnswerInternal(t *testing.T) {
 	imports := importermocks.NewService(t)
 	imports.EXPECT().Settings(mock.Anything, "usr_1").Return(importer.Settings{}, errors.New("disk"))

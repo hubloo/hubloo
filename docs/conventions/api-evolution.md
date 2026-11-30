@@ -9,6 +9,10 @@ service, and a service to an older app. Every change keeps both readable.
   empty string, a zero or an unspecified enum value is the sensible default, never a new behavior.
 - A new enum value is ignored by an older peer, which falls back to the unspecified value.
 - A field whose absence differs from its zero value is `optional` (presence is tracked).
+- A JSON field a request does not have is ignored by the session routes (`/v1/sessions/…`), so
+  that a newer client still reaches an older service, and refused (`INVALID_ARGUMENT`) by
+  `PATCH /v1/history/settings`, where it would answer that settings changed while none did.
+  Binary protobuf ignores unknown fields everywhere.
 
 ## Never delete
 
