@@ -3,6 +3,7 @@ package historytest
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -152,6 +153,20 @@ func ImporterContract(t *testing.T, newImporter NewImporter) {
 		require.NoError(t, job.Err())
 		assert.Equal(t, history.Progress{Total: 3, Done: 3, Imported: 1, Failed: 2}, job.Progress())
 		assert.Equal(t, []string{"3"}, sink.Stored("usr_1", "c"))
+	})
+
+	t.Run("skips the conversations a session of the service holds", func(t *testing.T) {
+		source, sink := NewMemorySource(), NewRecordingSink()
+		source.Put(conversation("a", at), entries("1")...)
+		source.Put(conversation("b", at), entries("2")...)
+		sink.Fail("a", fmt.Errorf("session ses_1: %w", history.ErrNotImported))
+
+		job := newImporter(t, source, sink).Start(t.Context(), "usr_1")
+		finish(t, job)
+
+		require.NoError(t, job.Err())
+		assert.Equal(t, history.Progress{Total: 2, Done: 2, Imported: 1, Skipped: 1}, job.Progress())
+		assert.Empty(t, sink.Stored("usr_1", "a"))
 	})
 
 	t.Run("resumes after the last batch stored when an import fails halfway", func(t *testing.T) {

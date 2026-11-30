@@ -58,12 +58,15 @@ type Sink interface {
 type Progress struct {
 	// Total is the number of conversations the job goes through; zero until they are listed.
 	Total int
-	// Done counts the conversations gone through: imported, already up to date or failed.
+	// Done counts the conversations gone through: imported, already up to date, skipped or failed.
 	Done int
 	// Imported counts the conversations handed to the sink.
 	Imported int
 	// Failed counts the conversations that could not be read or stored.
 	Failed int
+	// Skipped counts the conversations a session of the service holds: it runs them, the import
+	// leaves them alone.
+	Skipped int
 }
 
 // Job is an import running in the background.
@@ -172,14 +175,21 @@ func (m *memoryImporter) run(ctx context.Context, userID string, j *job) {
 			j.fail(ctxErr)
 			return
 		}
-		if err != nil {
+		claimed := errors.Is(err, ErrNotImported)
+		switch {
+		case claimed:
+			m.log.Debug().Str("conversation", conv.ID).Msg("leave a conversation the service runs")
+		case err != nil:
 			m.log.Warn().Err(err).Str("conversation", conv.ID).Msg("import a conversation")
 		}
 		j.update(func(p *Progress) {
 			p.Done++
-			if err != nil {
+			switch {
+			case claimed:
+				p.Skipped++
+			case err != nil:
 				p.Failed++
-			} else if sent {
+			case sent:
 				p.Imported++
 			}
 		})
