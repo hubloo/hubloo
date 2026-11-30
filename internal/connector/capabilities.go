@@ -68,20 +68,34 @@ type Check struct {
 type CheckSummary struct {
 	// Provider is the name the inspector titles the checks with, such as "GitHub Actions".
 	Provider string
-	Checks   []Check
+	// Checks are those the service listed, which may be fewer than Total.
+	Checks []Check
+	// Total is the number of checks of the commit, listed or not.
+	Total int
+	// Overall is the status of every check as the service sums them up, listed or not; empty when
+	// the service does not say.
+	Overall CheckStatus
 }
+
+// Truncated reports whether some checks were left out of Checks.
+func (s CheckSummary) Truncated() bool { return s.Total > len(s.Checks) }
 
 // Running reports whether a check is still queued or running.
 func (s CheckSummary) Running() bool {
+	if s.Overall != "" {
+		return s.Overall == CheckQueued || s.Overall == CheckRunning
+	}
 	return slices.ContainsFunc(s.Checks, func(c Check) bool {
 		return c.Status == CheckQueued || c.Status == CheckRunning
 	})
 }
 
-// Status sums the checks up: failure when one failed, running while one has not finished, success
-// otherwise; empty when there is no check.
+// Status sums the checks up: Overall when the service says it, otherwise failure when one failed,
+// running while one has not finished, success otherwise; empty when there is no check.
 func (s CheckSummary) Status() CheckStatus {
 	switch {
+	case s.Overall != "":
+		return s.Overall
 	case len(s.Checks) == 0:
 		return ""
 	case slices.ContainsFunc(s.Checks, func(c Check) bool { return c.Status == CheckFailure }):

@@ -111,6 +111,13 @@ func TestCheckSummaryStatus(t *testing.T) {
 	assert.Equal(t, connector.CheckRunning, summary(connector.CheckSuccess, connector.CheckQueued).Status())
 	assert.True(t, summary(connector.CheckSuccess, connector.CheckQueued).Running())
 	assert.Equal(t, connector.CheckSuccess, summary(connector.CheckSuccess, connector.CheckSkipped).Status())
+
+	overall := summary(connector.CheckSuccess)
+	overall.Total, overall.Overall = 2, connector.CheckQueued
+	assert.Equal(t, connector.CheckQueued, overall.Status())
+	assert.True(t, overall.Running())
+	assert.True(t, overall.Truncated())
+	assert.False(t, summary(connector.CheckSuccess).Truncated())
 }
 
 func TestRateLimitErrorIsErrRateLimited(t *testing.T) {

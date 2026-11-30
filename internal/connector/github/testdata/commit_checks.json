@@ -4,7 +4,9 @@
       "object": {
         "oid": "c0ffee0000000000000000000000000000000000",
         "statusCheckRollup": {
+          "state": "PENDING",
           "contexts": {
+            "totalCount": 2,
             "nodes": [
               {
                 "__typename": "CheckRun",

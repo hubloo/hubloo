@@ -11,7 +11,9 @@ import (
 const rollupFragment = `
 fragment Rollup on Commit {
   statusCheckRollup {
+    state
     contexts(first: 100) {
+      totalCount
       nodes {
         __typename
         ... on CheckRun { name status conclusion startedAt completedAt detailsUrl }
@@ -94,9 +96,12 @@ type commitNode struct {
 	StatusCheckRollup *rollup `json:"statusCheckRollup"`
 }
 
+// rollup lists at most 100 checks; its state and its count cover them all.
 type rollup struct {
+	State    string `json:"state"`
 	Contexts struct {
-		Nodes []contextNode `json:"nodes"`
+		TotalCount int           `json:"totalCount"`
+		Nodes      []contextNode `json:"nodes"`
 	} `json:"contexts"`
 }
 
@@ -147,7 +152,24 @@ func summarize(r *rollup) connector.CheckSummary {
 		}
 	}
 	connector.SortChecks(summary.Checks)
+	summary.Total = max(r.Contexts.TotalCount, len(summary.Checks))
+	summary.Overall = rollupStatus(r.State)
 	return summary
+}
+
+func rollupStatus(state string) connector.CheckStatus {
+	switch state {
+	case "SUCCESS":
+		return connector.CheckSuccess
+	case "PENDING":
+		return connector.CheckRunning
+	case "EXPECTED":
+		return connector.CheckQueued
+	case "ERROR", "FAILURE":
+		return connector.CheckFailure
+	default:
+		return ""
+	}
 }
 
 func (n contextNode) checkRun() connector.Check {
