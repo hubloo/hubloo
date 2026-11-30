@@ -21,6 +21,7 @@ import (
 	"github.com/hubloo/hubloo/internal/api"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/machine/mocks"
+	projectmocks "github.com/hubloo/hubloo/internal/project/mocks"
 	searchmocks "github.com/hubloo/hubloo/internal/search/mocks"
 	streammocks "github.com/hubloo/hubloo/internal/stream/mocks"
 )
@@ -29,12 +30,18 @@ var studio = &hubloov1.Machine{Id: "mch_01", Name: "studio", Os: "darwin", Arch:
 
 func get(t *testing.T, machines *mocks.MachineService, path, accept string) *httptest.ResponseRecorder {
 	t.Helper()
+	return serve(t, api.NewHandler(machines, streammocks.NewStream(t), searchmocks.NewSearchIndex(t), defaultUser,
+		projectmocks.NewProjectRepository(t), zerolog.Nop()), path, accept)
+}
+
+func serve(t *testing.T, handler http.Handler, path, accept string) *httptest.ResponseRecorder {
+	t.Helper()
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
 	if accept != "" {
 		req.Header.Set("Accept", accept)
 	}
 	rec := httptest.NewRecorder()
-	api.NewHandler(machines, streammocks.NewStream(t), searchmocks.NewSearchIndex(t), defaultUser, zerolog.Nop()).ServeHTTP(rec, req)
+	handler.ServeHTTP(rec, req)
 	return rec
 }
 
@@ -111,7 +118,8 @@ func TestStreamIsServedByTheStream(t *testing.T) {
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/stream", nil)
 	rec := httptest.NewRecorder()
 
-	api.NewHandler(mocks.NewMachineService(t), events, searchmocks.NewSearchIndex(t), defaultUser, zerolog.Nop()).ServeHTTP(rec, req)
+	api.NewHandler(mocks.NewMachineService(t), events, searchmocks.NewSearchIndex(t), defaultUser,
+		projectmocks.NewProjectRepository(t), zerolog.Nop()).ServeHTTP(rec, req)
 
 	assert.Equal(t, http.StatusSwitchingProtocols, rec.Code)
 }
