@@ -175,6 +175,26 @@ func TestStopKillsTheChildrenOfTheRunner(t *testing.T) {
 		5*time.Second, 20*time.Millisecond)
 }
 
+func TestACleanStopKillsTheChildrenThatHoldNoPipe(t *testing.T) {
+	// The child of the fake runner has /dev/null for stdio: nothing holds the pipes once the
+	// runner exits, and the child must go all the same. A few rounds, since the order in which
+	// the runner exits and its pipes close varies.
+	for range 3 {
+		proc, _ := launch(t, "", time.Minute)
+		started(t, proc)
+		require.NoError(t, proc.Send(t.Context(), send("spawn")))
+		child, err := strconv.Atoi(next(t, proc).GetAgentMessage().GetJson())
+		require.NoError(t, err)
+
+		require.NoError(t, proc.Stop(t.Context()))
+
+		drain(proc)
+		require.NoError(t, proc.Wait())
+		assert.Eventually(t, func() bool { return errors.Is(syscall.Kill(child, 0), syscall.ESRCH) },
+			5*time.Second, 20*time.Millisecond)
+	}
+}
+
 func TestACrashEndsTheEventsAndRefusesCommands(t *testing.T) {
 	proc, _ := launch(t, "", time.Minute)
 	started(t, proc)

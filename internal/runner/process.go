@@ -83,26 +83,17 @@ func (l *processLauncher) Launch(ctx context.Context, start *runnerv1.Start) (Pr
 	var readers sync.WaitGroup
 	readers.Go(func() { p.readEvents(pipes.stdoutRead) })
 	readers.Go(func() { p.logStderr(pipes.stderrRead) })
-	pipesClosed := make(chan struct{})
-	go func() {
-		readers.Wait()
-		close(pipesClosed)
-	}()
 	go func() {
 		p.waitErr = cmd.Wait()
 		stopKilling()
-		select {
-		case <-pipesClosed:
-			// Nothing of the group holds the pipes anymore: there is nothing left to kill.
-		default:
-			// Whatever the runner left behind in its group holds the pipes open. The group ID
-			// cannot be reused while one of its members lives; once the group is empty, a new
-			// process taking that ID in the instant before the kill is a risk accepted here.
-			p.kill()
-		}
+		// Whatever the runner left behind in its group goes with it, whether it holds the pipes
+		// or not. The group ID cannot be reused while one of its members lives; once the group is
+		// empty, a new process taking that ID in the instant before the kill is a risk accepted
+		// here: waiting for the exit without reaping (waitid with WNOWAIT) is unreliable on macOS.
+		p.kill()
 		close(p.exited)
 		p.closeStdin()
-		<-pipesClosed
+		readers.Wait()
 		close(p.done)
 	}()
 	if err := p.write(ctx, first); err != nil {
