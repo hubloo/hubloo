@@ -2,7 +2,8 @@ import SwiftUI
 
 /// The card of a file the agent created or changed: a header with a chevron, the path and the size
 /// of the change, and below it the unified diff. The diff is folded until the header is clicked,
-/// and a long diff shows its first lines until "Afficher les N lignes", then "Réduire".
+/// and a long diff shows its first lines until "Afficher les N lignes", then "Réduire", under a
+/// grey chevron. Both open at once: nothing slides open.
 public struct FileCard: View {
     let file: FileDiff
     @State private var isExpanded: Bool
@@ -23,7 +24,6 @@ public struct FileCard: View {
             header
             if isExpanded {
                 diff
-                    .transition(.opacity)
             }
         }
         .padding(Spacing.inset)
@@ -36,16 +36,12 @@ public struct FileCard: View {
                 DiffLineView(line: line)
             }
             if file.lines.count > Self.visibleLineCount {
-                Button {
-                    withAnimation(Motion.standard) { showsAllLines.toggle() }
-                } label: {
-                    Text(showsAllLines ? "Réduire" : "Afficher les \(Format.lines(file.lines.count))")
-                        .textStyle(.subtitle)
-                        .padding(.horizontal, Spacing.m)
-                        .padding(.top, Spacing.xs)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
+                FoldFooter(
+                    title: ContentFold.title(lineCount: file.lines.count, isExpanded: showsAllLines),
+                    isExpanded: showsAllLines
+                ) { showsAllLines.toggle() }
+                .padding(.horizontal, Spacing.m)
+                .padding(.top, Spacing.xxxs)
             }
         }
         .padding(.vertical, Spacing.xs)
@@ -55,7 +51,7 @@ public struct FileCard: View {
 
     private var header: some View {
         Button {
-            withAnimation(Motion.standard) { isExpanded.toggle() }
+            isExpanded.toggle()
         } label: {
             HStack(spacing: Spacing.s) {
                 Image(.chevronDown)
