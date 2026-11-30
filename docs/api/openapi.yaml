@@ -1484,6 +1484,15 @@ components:
         error:
           type: boolean
           description: Whether the turn ended on an error.
+        context_tokens:
+          type: string
+          description: |-
+            The context the turn left filled: what the last call of the agent read, from the cache or not,
+             and wrote. The tokens above sum every call of the turn, which reads the context again each
+             time. Zero when unknown.
+        context_window:
+          type: string
+          description: The context window of the model of the agent, in tokens. Zero when unknown.
       description: TurnEnded closes a turn of the agent with what it cost.
     hubloo.v1.UnarchiveSessionRequest:
       type: object

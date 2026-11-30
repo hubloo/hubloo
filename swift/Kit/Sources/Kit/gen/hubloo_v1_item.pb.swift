@@ -342,6 +342,14 @@ public nonisolated struct Hubloo_V1_TurnEnded: Sendable {
   /// Whether the turn ended on an error.
   public var error: Bool = false
 
+  /// The context the turn left filled: what the last call of the agent read, from the cache or not,
+  /// and wrote. The tokens above sum every call of the turn, which reads the context again each
+  /// time. Zero when unknown.
+  public var contextTokens: Int64 = 0
+
+  /// The context window of the model of the agent, in tokens. Zero when unknown.
+  public var contextWindow: Int64 = 0
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -711,7 +719,7 @@ nonisolated extension Hubloo_V1_Plan: SwiftProtobuf.Message, SwiftProtobuf._Mess
 
 nonisolated extension Hubloo_V1_TurnEnded: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".TurnEnded"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}input_tokens\0\u{3}output_tokens\0\u{3}cache_read_tokens\0\u{3}cache_write_tokens\0\u{3}duration_ms\0\u{1}error\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}input_tokens\0\u{3}output_tokens\0\u{3}cache_read_tokens\0\u{3}cache_write_tokens\0\u{3}duration_ms\0\u{1}error\0\u{3}context_tokens\0\u{3}context_window\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -725,6 +733,8 @@ nonisolated extension Hubloo_V1_TurnEnded: SwiftProtobuf.Message, SwiftProtobuf.
       case 4: try { try decoder.decodeSingularInt64Field(value: &self.cacheWriteTokens) }()
       case 5: try { try decoder.decodeSingularInt64Field(value: &self.durationMs) }()
       case 6: try { try decoder.decodeSingularBoolField(value: &self.error) }()
+      case 7: try { try decoder.decodeSingularInt64Field(value: &self.contextTokens) }()
+      case 8: try { try decoder.decodeSingularInt64Field(value: &self.contextWindow) }()
       default: break
       }
     }
@@ -749,6 +759,12 @@ nonisolated extension Hubloo_V1_TurnEnded: SwiftProtobuf.Message, SwiftProtobuf.
     if self.error != false {
       try visitor.visitSingularBoolField(value: self.error, fieldNumber: 6)
     }
+    if self.contextTokens != 0 {
+      try visitor.visitSingularInt64Field(value: self.contextTokens, fieldNumber: 7)
+    }
+    if self.contextWindow != 0 {
+      try visitor.visitSingularInt64Field(value: self.contextWindow, fieldNumber: 8)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -759,6 +775,8 @@ nonisolated extension Hubloo_V1_TurnEnded: SwiftProtobuf.Message, SwiftProtobuf.
     if lhs.cacheWriteTokens != rhs.cacheWriteTokens {return false}
     if lhs.durationMs != rhs.durationMs {return false}
     if lhs.error != rhs.error {return false}
+    if lhs.contextTokens != rhs.contextTokens {return false}
+    if lhs.contextWindow != rhs.contextWindow {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
