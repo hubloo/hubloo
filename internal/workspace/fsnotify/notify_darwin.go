@@ -3,6 +3,7 @@ package fsnotify
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"sync"
 
 	"github.com/rs/zerolog"
@@ -25,9 +26,12 @@ type notifier struct {
 	// finished is closed once run has returned.
 	finished chan struct{}
 
-	mu    sync.Mutex
-	fds   map[string]int
-	paths map[int]string
+	// mu guards the maps and closed, and is held while a watch is added to the kqueue, so
+	// that none is added once close has closed it.
+	mu     sync.Mutex
+	fds    map[string]int
+	paths  map[int]string
+	closed bool
 }
 
 // noteFlags are the changes a watched path reports: an entry added, removed or renamed in a
@@ -60,7 +64,8 @@ func newNotifier(log zerolog.Logger) (*notifier, error) {
 	return n, nil
 }
 
-// add watches path; adding a path already watched does nothing.
+// add watches path; adding a path already watched does nothing. It fails once the notifier is
+// closed: an open that hung may end after close.
 func (n *notifier) add(path string) error {
 	n.mu.Lock()
 	_, ok := n.fds[path]
@@ -72,19 +77,23 @@ func (n *notifier) add(path string) error {
 	if err != nil {
 		return fmt.Errorf("open %s: %w", path, err)
 	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.closed {
+		_ = unix.Close(fd)
+		return fmt.Errorf("watch %s: %w", path, fs.ErrClosed)
+	}
+	if _, ok := n.fds[path]; ok {
+		// Added meanwhile by another call.
+		_ = unix.Close(fd)
+		return nil
+	}
 	var ev unix.Kevent_t
 	unix.SetKevent(&ev, fd, unix.EVFILT_VNODE, unix.EV_ADD|unix.EV_CLEAR|unix.EV_ENABLE)
 	ev.Fflags = noteFlags
 	if _, err := unix.Kevent(n.kq, []unix.Kevent_t{ev}, nil, nil); err != nil {
 		_ = unix.Close(fd)
 		return fmt.Errorf("watch %s: %w", path, err)
-	}
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	if _, ok := n.fds[path]; ok {
-		// Added meanwhile by another call.
-		_ = unix.Close(fd)
-		return nil
 	}
 	n.fds[path], n.paths[fd] = fd, path
 	return nil
@@ -94,8 +103,10 @@ func (n *notifier) add(path string) error {
 func (n *notifier) remove(path string) {
 	n.mu.Lock()
 	fd, ok := n.fds[path]
-	delete(n.fds, path)
-	delete(n.paths, fd)
+	if ok {
+		delete(n.fds, path)
+		delete(n.paths, fd)
+	}
 	n.mu.Unlock()
 	if ok {
 		// Closing the file drops its watch from the kqueue.
@@ -127,15 +138,29 @@ func (n *notifier) run() {
 			if fd == n.wake[0] {
 				return
 			}
-			n.mu.Lock()
-			path, ok := n.paths[fd]
-			n.mu.Unlock()
+			gone := ev.Fflags&(unix.NOTE_DELETE|unix.NOTE_RENAME|unix.NOTE_REVOKE) != 0
+			path, ok := n.watched(fd, gone)
 			if !ok {
 				continue
 			}
-			n.out <- event{path: path, gone: ev.Fflags&(unix.NOTE_DELETE|unix.NOTE_RENAME|unix.NOTE_REVOKE) != 0}
+			n.out <- event{path: path, gone: gone}
 		}
 	}
+}
+
+// watched returns the path fd watches. A path gone is no longer watched: its descriptor follows
+// what was removed or renamed, so the next add of the path watches what holds its name then, even
+// when no folder held it, after an add that ended too late for one.
+func (n *notifier) watched(fd int, gone bool) (string, bool) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	path, ok := n.paths[fd]
+	if ok && gone {
+		delete(n.paths, fd)
+		delete(n.fds, path)
+		_ = unix.Close(fd)
+	}
+	return path, ok
 }
 
 // close stops watching every path, once run has returned.
@@ -143,6 +168,7 @@ func (n *notifier) close() {
 	_ = unix.Close(n.wake[1])
 	<-n.finished
 	n.mu.Lock()
+	n.closed = true
 	for _, fd := range n.fds {
 		_ = unix.Close(fd)
 	}
