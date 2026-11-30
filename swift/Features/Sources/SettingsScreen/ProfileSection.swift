@@ -3,9 +3,12 @@ import FeatureCore
 import Kit
 import SwiftUI
 
-/// ProfileSection edits the first name and the avatar of the user.
+/// ProfileSection edits the first name and the avatar of the user. The onboarding asks for a first
+/// name, so a blank one is never saved: the field keeps what is typed, and gives the saved name back
+/// once the user submits it blank or leaves.
 struct ProfileSection: View {
     @Environment(SettingsModel.self) private var settings
+    @State private var firstName: String?
 
     var body: some View {
         let avatar = settings.binding(\.profile.avatar)
@@ -16,7 +19,10 @@ struct ProfileSection: View {
         }
         SettingsGroup {
             SettingsRow("Prénom") {
-                InputField("Prénom", text: settings.binding(\.profile.firstName)).frame(width: Size.field)
+                InputField("Prénom", text: firstNameField)
+                    .frame(width: Size.field)
+                    .onSubmit { firstName = nil }
+                    .onDisappear { firstName = nil }
             }
             SettingsRow("Mascotte") {
                 OptionMenuButton(
@@ -46,6 +52,27 @@ struct ProfileSection: View {
                 }
             }
         }
+    }
+
+    /// firstNameField shows what is typed, the saved name until then, and saves every name that is
+    /// not blank.
+    private var firstNameField: Binding<String> {
+        Binding(
+            get: { firstName ?? settings.settings.profile.firstName },
+            set: { typed in
+                firstName = typed
+                settings.saveFirstName(typed)
+            })
+    }
+}
+
+extension SettingsModel {
+    /// saveFirstName saves typed as the first name, trimmed; a blank one is left unsaved. A name the
+    /// store refuses leaves the profile as it was.
+    func saveFirstName(_ typed: String) {
+        let name = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name != settings.profile.firstName else { return }
+        try? update { $0.profile.firstName = name }
     }
 }
 
