@@ -98,7 +98,8 @@ describe.concurrent('dispatch', () => {
       session,
     );
 
-    expect(agent.interrupts).toBe(1);
+    // The commands end in the turn of m1, which the end of the session interrupts too.
+    expect(agent.interrupts).toBe(2);
     expect(agent.received).toHaveLength(1);
     const exited = events.at(-1)?.event;
     expect(exited?.case === 'exited' && exited.value.reason).toBe('done');

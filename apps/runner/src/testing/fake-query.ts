@@ -60,6 +60,8 @@ export interface FakeBehaviour {
   failsOn?: string;
   /** Answers nothing to this message until it is closed. */
   stallsOn?: string;
+  /** Works on this message until it is interrupted, as a long turn of a model. */
+  worksOn?: string;
   /** Exits with an error once the messages of the user end, whatever its last turn. */
   exitsWithError?: boolean;
   /** What supportedModels answers. */
@@ -163,6 +165,7 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
       read.end();
     })();
     let asking: AbortController | undefined;
+    const interruption = Promise.withResolvers<boolean>();
     let turning = false;
     let interrupted = false;
     let lastFailed = false;
@@ -197,6 +200,9 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
         if (text === behaviour.stallsOn) {
           await closed;
           return;
+        }
+        if (text === behaviour.worksOn) {
+          await Promise.race([interruption.promise, closed]);
         }
         if (text === 'exit') {
           return;
@@ -278,6 +284,7 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
         await control(behaviour);
         interrupted = turning;
         asking?.abort();
+        interruption.resolve(true);
       },
       initializationResult: async () => {
         // The answer comes after the messages the agent emits as it starts, such as init.
