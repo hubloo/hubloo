@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             installer: SMAppServiceInstaller.agent(plistName: agentPlist),
             record: UserDefaultsRegistrationRecord(),
             build: { Bundle.main.serviceBuild }),
+        diagnose: { UnixSocketTransport.localMachine.untrustedReason },
         probe: { await MachineIdentity.localMachine() })
 
     /// The updates of the app.

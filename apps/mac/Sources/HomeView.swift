@@ -44,11 +44,13 @@ struct HomeView: View {
         }
         .overlay(alignment: .bottomTrailing) {
             if !isRunning {
-                ServiceIndicator(health: monitor.health) { approvalDismissed = false }
-                    .padding(.vertical, Spacing.xs)
-                    .padding(.horizontal, Spacing.sm)
-                    .surface(.card)
-                    .padding(Spacing.l)
+                ServiceIndicator(health: monitor.health, reason: monitor.unreachableReason) {
+                    approvalDismissed = false
+                }
+                .padding(.vertical, Spacing.xs)
+                .padding(.horizontal, Spacing.sm)
+                .surface(.card)
+                .padding(Spacing.l)
             }
         }
         .sheet(isPresented: approvalPresented) { ApprovalSheet() }
@@ -84,6 +86,8 @@ struct HomeView: View {
 /// The state of the service as an icon, with the machine it runs on once it answers.
 struct ServiceIndicator: View {
     let health: ServiceHealth
+    /// Why the service is unreachable, when the app can tell.
+    let reason: String?
     let approve: () -> Void
 
     @Environment(\.theme) private var theme
@@ -102,7 +106,10 @@ struct ServiceIndicator: View {
                 icon("checkmark.circle.fill", theme.success, label: "Le service de ce Mac répond")
                 Text("\(machine.name) · \(machine.version)").textStyle(.subtitle)
             case .unreachable:
-                icon("xmark.circle.fill", theme.danger, label: "Le service de ce Mac ne répond pas")
+                icon("xmark.circle.fill", theme.danger, label: reason ?? "Le service de ce Mac ne répond pas")
+                if let reason {
+                    Text(reason).textStyle(.subtitle, tone: .secondary)
+                }
             }
         }
     }

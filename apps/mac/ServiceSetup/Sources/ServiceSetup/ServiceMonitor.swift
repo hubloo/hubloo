@@ -39,11 +39,16 @@ public final class ServiceMonitor {
     static let repairProbes = 30
 
     /// What the app shows of the service.
-    public private(set) var health: ServiceHealth = .installing
+    public private(set) var health: ServiceHealth = .installing {
+        didSet { if health != .unreachable { unreachableReason = nil } }
+    }
+    /// Why the service is unreachable, in words for the user, when the app knows: nil otherwise.
+    public private(set) var unreachableReason: String?
     /// The registration of the service with launchd.
     public let setup: ServiceSetup
 
     private let probe: @Sendable () async -> MachineIdentity?
+    private let diagnose: @Sendable () -> String?
     private let timeout: Duration
     private var silentProbes = 0
     private var answered = false
@@ -51,14 +56,22 @@ public final class ServiceMonitor {
 
     /// A monitor installing the service through setup, asking it who it is with probe, which
     /// answers nil when the service is silent. A probe that takes longer than timeout counts as
-    /// silence.
+    /// silence. diagnose says why a service is unreachable, when it can tell.
     public init(
         setup: ServiceSetup, timeout: Duration = .seconds(1),
+        diagnose: @escaping @Sendable () -> String? = { nil },
         probe: @escaping @Sendable () async -> MachineIdentity?
     ) {
         self.setup = setup
         self.timeout = timeout
+        self.diagnose = diagnose
         self.probe = probe
+    }
+
+    /// Shows the service unreachable, with the reason diagnose gives.
+    private func unreachable() {
+        health = .unreachable
+        unreachableReason = diagnose()
     }
 
     /// Installs the service, then checks it every interval until cancelled.
@@ -86,7 +99,7 @@ public final class ServiceMonitor {
             silentProbes = 0
             health = .requiresApproval
         case .failed:
-            health = .unreachable
+            unreachable()
         case .enabled:
             silentProbes += 1
             await silent()
@@ -101,7 +114,7 @@ public final class ServiceMonitor {
             if health != .unreachable { health = .installing }
             return
         }
-        health = .unreachable
+        unreachable()
         if setup.isRebuilt {
             await registerAgain(install: true)
         } else if !answered && !registeredAgain && silentProbes > Self.repairProbes {
