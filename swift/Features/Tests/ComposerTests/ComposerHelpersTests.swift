@@ -77,6 +77,23 @@ import Testing
     @Test func aMalformedInputAsksWithoutSubject() {
         #expect(prompt("Bash", "not json").subject == nil)
     }
+
+    @Test func eachToolOfFilesAndOfTheWebAsksWithItsSubject() {
+        let write = prompt("Write", #"{"path":"/repo/new.ts"}"#)
+        #expect(write.question == "Créer ce fichier ?")
+        #expect(write.subject == "/repo/new.ts")
+        let edit = prompt("NotebookEdit", #"{"notebook_path":"/repo/a.ipynb"}"#)
+        #expect(edit.question == "Modifier ce fichier ?")
+        #expect(edit.subject == "/repo/a.ipynb")
+        #expect(prompt("MultiEdit", #"{"file_path":"/repo/b.ts"}"#).subject == "/repo/b.ts")
+        let fetch = prompt("WebFetch", #"{"url":"https://example.com"}"#)
+        #expect(fetch.question == "Ouvrir cette page ?")
+        #expect(fetch.isCode)
+        let search = prompt("WebSearch", #"{"query":"swift testing"}"#)
+        #expect(search.question == "Chercher sur le web ?")
+        #expect(search.subject == "swift testing")
+        #expect(!search.isCode, "a query reads as text")
+    }
 }
 
 @Suite struct PlanOutlineTests {
@@ -172,6 +189,34 @@ import Testing
         #expect(ActivityReading(activity)?.phase == .waiting)
         activity.phase = .idle
         #expect(ActivityReading(activity) == nil)
+    }
+
+    @Test func eachPhaseOfTheAgentReadsWithItsDetail() {
+        var activity = Hubloo_V1_Activity()
+        activity.phase = .thinking
+        activity.outputTokens = 12
+        #expect(ActivityReading(activity)?.phase == .thinking)
+        #expect(ActivityReading(activity)?.detail == nil)
+        activity.phase = .sending
+        #expect(ActivityReading(activity)?.detail == nil, "nothing sent yet")
+        activity.inputTokens = 3_200
+        #expect(ActivityReading(activity)?.detail == .sent(3_200))
+        activity.phase = .tool
+        #expect(ActivityReading(activity)?.detail == nil, "a tool not named yet")
+        activity.tool = "Bash"
+        #expect(ActivityReading(activity)?.phase == .tool)
+        #expect(ActivityReading(activity)?.detail == .text("Bash"))
+        #expect(ActivityReading(activity)?.isStalled == false)
+        activity.phase = .unspecified
+        #expect(ActivityReading(activity) == nil)
+    }
+
+    @Test func onlyAStartingOrWorkingAgentIsBusy() {
+        #expect(SessionActivity.isBusy(.working))
+        #expect(SessionActivity.isBusy(.starting))
+        for state in [Hubloo_V1_SessionState.waiting, .done, .failed, .interrupted, .unspecified] {
+            #expect(!SessionActivity.isBusy(state))
+        }
     }
 
     @Test func attachmentsAreMentionedAfterTheText() {
