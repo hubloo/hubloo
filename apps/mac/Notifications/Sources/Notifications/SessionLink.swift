@@ -19,6 +19,13 @@ public enum SessionLink {
     /// The session url opens: hubloo://session/ then exactly one identifier of 1 to 64 letters,
     /// digits, - or _, of a session isKnown knows. nil for any other link.
     public static func sessionID(from url: URL, isKnown: (String) -> Bool) -> String? {
+        guard let sessionID = sessionID(from: url), isKnown(sessionID) else { return nil }
+        return sessionID
+    }
+
+    /// The session url names: hubloo://session/ then exactly one identifier of 1 to 64 letters,
+    /// digits, - or _, whether or not the app holds that session yet. nil for any other link.
+    public static func sessionID(from url: URL) -> String? {
         guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
             components.scheme == scheme, components.host == host,
             components.user == nil, components.password == nil, components.port == nil,
@@ -27,7 +34,7 @@ public enum SessionLink {
         let parts = components.percentEncodedPath.split(separator: "/", omittingEmptySubsequences: false)
         guard parts.count == 2, parts[0].isEmpty else { return nil }
         let sessionID = String(parts[1])
-        guard isValid(sessionID), isKnown(sessionID) else { return nil }
+        guard isValid(sessionID) else { return nil }
         return sessionID
     }
 
