@@ -279,8 +279,8 @@ func (f *files) Read(ctx context.Context, desc history.Conversation, from histor
 	if err := f.readFile(ctx, path, mainFile, &result, handle); err != nil {
 		return history.ReadResult{}, err
 	}
-	for _, agentID := range conv.agentIDs() {
-		if err := f.readFile(ctx, conv.paths[agentID], agentID, &result, handle); err != nil {
+	for _, key := range conv.agentKeys() {
+		if err := f.readFile(ctx, conv.paths[key], key, &result, handle); err != nil {
 			return history.ReadResult{}, err
 		}
 	}
@@ -308,7 +308,7 @@ func (f *files) readFile(ctx context.Context, path, key string, result *history.
 			return nil
 		}
 		if key != mainFile {
-			entry.Subagent, entry.AgentID = true, key
+			entry.Subagent, entry.AgentID = true, agentID(key)
 		}
 		entries = append(entries, entry)
 		size += len(line)
