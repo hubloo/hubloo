@@ -19,7 +19,7 @@ func full() *hubloov1.Session {
 		Id: "ses_1", MachineId: "mch_1", Kind: "claude_code", Title: "Fix", Cwd: "/work",
 		State:  hubloov1.SessionState_SESSION_STATE_FAILED,
 		Unread: true, Archived: true, ParentSessionId: "ses_0", Summary: "Done", EffortPending: true,
-		Imported: true, IsLive: true,
+		Imported: true, IsLive: true, Deleted: true,
 		Git:        &hubloov1.GitState{SessionId: "ses_1", Branch: "fix"},
 		CreateTime: timestamppb.Now(), UpdateTime: timestamppb.Now(),
 		PendingPermissions: []*hubloov1.PermissionRequest{{RequestId: "per_1", ToolName: "Bash"}},

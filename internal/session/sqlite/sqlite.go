@@ -240,6 +240,45 @@ func (r *repository) Update(ctx context.Context, userID string, s *hubloov1.Sess
 	return nil
 }
 
+func (r *repository) Delete(ctx context.Context, userID, sessionID string) ([]string, error) {
+	if err := r.outside(ctx); err != nil {
+		return nil, err
+	}
+	var deleted []string
+	err := database.InTx(ctx, r.conn, func(tx database.Conn) error {
+		// The session and its sub-agents, at any depth, go in one statement: the foreign key of a
+		// sub-agent on its parent is checked once the statement ends, when both are gone.
+		rows, err := tx.QueryContext(ctx, `WITH RECURSIVE tree (id) AS (
+				SELECT id FROM sessions WHERE id = ? AND user_id = ?
+				UNION SELECT s.id FROM sessions s JOIN tree ON s.parent_session_id = tree.id AND s.user_id = ?
+			)
+			DELETE FROM sessions WHERE user_id = ? AND id IN (SELECT id FROM tree) RETURNING id`,
+			sessionID, userID, userID, userID)
+		if err != nil {
+			return fmt.Errorf("delete the session: %w", err)
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				return fmt.Errorf("delete the session: %w", err)
+			}
+			deleted = append(deleted, id)
+		}
+		if err := rows.Err(); err != nil {
+			return fmt.Errorf("delete the session: %w", err)
+		}
+		if len(deleted) == 0 {
+			return session.ErrNotFound
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return deleted, nil
+}
+
 func (r *repository) SetExecutorSessionID(ctx context.Context, userID, sessionID, executorSessionID string) error {
 	return r.recordExecutorSession(ctx, userID, sessionID, executorSessionID, true)
 }
