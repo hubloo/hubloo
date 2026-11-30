@@ -6,6 +6,7 @@ import "google/protobuf/timestamp.proto";
 import "hubloo/v1/item.proto";
 import "hubloo/v1/machine.proto";
 import "hubloo/v1/module.proto";
+import "hubloo/v1/project.proto";
 import "hubloo/v1/session.proto";
 
 // The stream of a machine, over a WebSocket at GET /v1/stream: the client writes ClientFrames, the
@@ -63,6 +64,10 @@ message Event {
     Item item = 11;
     // What a module shows for a session changed.
     ModuleState module = 12;
+    // The git state of the folder of a session changed.
+    GitState git = 13;
+    // A project was found or changed.
+    Project project = 14;
   }
 }
 

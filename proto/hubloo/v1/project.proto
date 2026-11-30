@@ -1,0 +1,100 @@
+syntax = "proto3";
+
+package hubloo.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+
+// ProjectService lists the projects of the user on this machine: the git repositories its sessions
+// work in. Every call is scoped to the user who makes it.
+service ProjectService {
+  // ListProjects returns the projects of the user, the most recently changed first.
+  rpc ListProjects(ListProjectsRequest) returns (ListProjectsResponse) {
+    option (google.api.http) = {get: "/v1/projects"};
+  }
+  // GetProject returns one project.
+  rpc GetProject(GetProjectRequest) returns (GetProjectResponse) {
+    option (google.api.http) = {get: "/v1/projects/{project_id}"};
+  }
+}
+
+// Project groups the sessions that work in one git repository. A repository with a remote is known
+// by its normalized remote, the same on every machine, so the app merges the projects of its
+// machines by remote; a repository without one is local, known by its folder.
+message Project {
+  // The identifier, a TypeID with the prefix prj.
+  string id = 1;
+  // The name shown: the repository of the remote, or the name of the folder.
+  string name = 2;
+  // The normalized remote, such as github.com/owner/repo, without any credential; empty for a
+  // local project.
+  string remote = 3;
+  // The folder of the main working tree, where a new session of the project starts.
+  string folder = 4;
+  // When it was first seen.
+  google.protobuf.Timestamp create_time = 5;
+  // When its name or folder last changed.
+  google.protobuf.Timestamp update_time = 6;
+}
+
+// GitState is the git state of the folder a session works in, as the inspector and the sidebar
+// show it. Outside a git repository only the session and its folder are set.
+message GitState {
+  string session_id = 1;
+  // The folder the agent works in now, which changes when it moves into a worktree.
+  string cwd = 2;
+  // The project of the repository; empty outside a repository.
+  string project_id = 3;
+  // Whether cwd is inside the working tree of a git repository.
+  bool is_repo = 4;
+  // The top of the working tree.
+  string root = 5;
+  // The current branch; empty when HEAD is detached.
+  string branch = 6;
+  // Whether HEAD points at a commit rather than a branch.
+  bool detached = 7;
+  // The short sha of HEAD; empty before the first commit.
+  string head = 8;
+  // The name of the linked worktree; empty in the main working tree.
+  string worktree = 9;
+  // The branch the current branch tracks, such as origin/feat; empty without one.
+  string upstream = 10;
+  // The commits still to push.
+  int32 ahead = 11;
+  // The commits of the upstream not in HEAD.
+  int32 behind = 12;
+  // The lines added and not committed, the new files included.
+  int32 added = 13;
+  // The lines removed and not committed.
+  int32 removed = 14;
+  // The default branch of the remote, such as main; empty when unknown.
+  string default_branch = 15;
+  // The newest commits of the branch that are not in its default branch, newest first.
+  repeated GitCommit commits = 16;
+  // How many commits the branch has beyond its default branch; commits holds only the newest.
+  int32 commit_count = 17;
+}
+
+// GitCommit is a commit of a branch.
+message GitCommit {
+  string sha = 1;
+  string short_sha = 2;
+  // The first line of its message.
+  string subject = 3;
+  // When it was committed.
+  google.protobuf.Timestamp time = 4;
+}
+
+message ListProjectsRequest {}
+
+message ListProjectsResponse {
+  repeated Project projects = 1;
+}
+
+message GetProjectRequest {
+  string project_id = 1;
+}
+
+message GetProjectResponse {
+  Project project = 1;
+}
