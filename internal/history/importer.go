@@ -35,7 +35,9 @@ type Sink interface {
 	// entries and the cursor stored for it before.
 	ImportConversation(ctx context.Context, userID string, conv Conversation) error
 	// AppendEntries adds entries to an imported conversation, updates its description, and keeps
-	// the cursor right after them; entries may be empty when only the description or the cursor
+	// the cursor right after them, all at once: the entries, the cursor and the description are
+	// stored together or not at all, so that an import resumed from the stored cursor neither
+	// skips nor repeats an entry. Entries may be empty when only the description or the cursor
 	// changed.
 	AppendEntries(ctx context.Context, userID string, conv Conversation, entries []Entry, cursor Cursor) error
 	// Imported returns what was kept of the conversation of the user, and whether it was ever
@@ -228,6 +230,8 @@ func (m *memoryImporter) slot(userID, id string) chan struct{} {
 }
 
 // last returns what the last import of the conversation saw: from memory, else from the sink.
+// What the sink kept is up to date when its size and title are the listed ones: the importer
+// stores the real size only once every entry is stored.
 func (m *memoryImporter) last(ctx context.Context, userID, id string) (imported, bool, error) {
 	m.mu.Lock()
 	last, seen := m.imported[userID][id]
@@ -239,7 +243,7 @@ func (m *memoryImporter) last(ctx context.Context, userID, id string) (imported,
 	if err != nil {
 		return imported{}, false, fmt.Errorf("look up %s: %w", id, err)
 	}
-	return imported{size: kept.Size, title: kept.Title, cursor: kept.Cursor}, found, nil
+	return imported{complete: true, size: kept.Size, title: kept.Title, cursor: kept.Cursor}, found, nil
 }
 
 // importConversation hands the sink what was written in the conversation since its last import,
@@ -261,15 +265,16 @@ func (m *memoryImporter) importConversation(ctx context.Context, userID string, 
 		return false, nil
 	}
 	if !seen {
-		if err := m.sink.ImportConversation(ctx, userID, conv); err != nil {
-			return false, fmt.Errorf("store %s: %w", conv.ID, err)
+		if err := m.restart(ctx, userID, conv); err != nil {
+			return false, err
 		}
+		last = imported{}
 	}
 	cursor, changed, err := m.stream(ctx, userID, conv, last)
 	if seen && errors.Is(err, ErrConversationRewritten) {
 		m.log.Info().Str("conversation", conv.ID).Msg("import a rewritten conversation again")
-		if err := m.sink.ImportConversation(ctx, userID, conv); err != nil {
-			return false, fmt.Errorf("store %s: %w", conv.ID, err)
+		if err := m.restart(ctx, userID, conv); err != nil {
+			return false, err
 		}
 		cursor, _, err = m.stream(ctx, userID, conv, imported{})
 		changed = true
@@ -281,28 +286,38 @@ func (m *memoryImporter) importConversation(ctx context.Context, userID string, 
 	return changed || !seen, nil
 }
 
+// restart creates or replaces the conversation in the sink, without entries. Its size is left
+// out until its entries are stored, so that an import cut short is not taken for a complete one.
+func (m *memoryImporter) restart(ctx context.Context, userID string, conv Conversation) error {
+	empty := conv
+	empty.Size = 0
+	if err := m.sink.ImportConversation(ctx, userID, empty); err != nil {
+		return fmt.Errorf("store %s: %w", conv.ID, err)
+	}
+	return nil
+}
+
 // stream appends the entries written after the last cursor, batch by batch, and returns where it
 // stopped and whether anything changed. Each stored batch is remembered at once, so an import
-// that fails halfway resumes after it rather than storing it twice. The sink hears of the last
-// cursor and of the description whenever either changed, even without entries.
+// that fails halfway resumes after it rather than storing it twice. The batches carry the size
+// of the last import, and the current title so that it stays shown: the sink gets the new size
+// with the last cursor, once every entry is stored, whenever anything changed.
 func (m *memoryImporter) stream(ctx context.Context, userID string, conv Conversation, last imported) (Cursor, bool, error) {
-	var sent Cursor
+	partial := conv
+	partial.Size = last.size
+	sent := false
 	result, err := m.source.Read(ctx, conv, last.cursor, func(batch Batch) error {
-		if err := m.sink.AppendEntries(ctx, userID, conv, batch.Entries, batch.Cursor); err != nil {
+		if err := m.sink.AppendEntries(ctx, userID, partial, batch.Entries, batch.Cursor); err != nil {
 			return fmt.Errorf("store %s: %w", conv.ID, err)
 		}
-		sent = batch.Cursor
-		m.remember(userID, conv.ID, imported{cursor: batch.Cursor})
+		sent = true
+		m.remember(userID, conv.ID, imported{size: last.size, title: last.title, cursor: batch.Cursor})
 		return nil
 	})
 	if err != nil {
 		return nil, false, fmt.Errorf("read %s: %w", conv.ID, err)
 	}
-	described := last.size == conv.Size && last.title == conv.Title
-	if sent != nil && maps.Equal(sent, result.Cursor) {
-		return result.Cursor, true, nil
-	}
-	if sent == nil && described && maps.Equal(last.cursor, result.Cursor) {
+	if !sent && last.size == conv.Size && last.title == conv.Title && maps.Equal(last.cursor, result.Cursor) {
 		return result.Cursor, false, nil
 	}
 	if err := m.sink.AppendEntries(ctx, userID, conv, nil, result.Cursor); err != nil {
