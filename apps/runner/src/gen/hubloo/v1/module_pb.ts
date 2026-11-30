@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file hubloo/v1/module.proto.
  */
 export const file_hubloo_v1_module: GenFile = /*@__PURE__*/
-  fileDesc("ChZodWJsb28vdjEvbW9kdWxlLnByb3RvEglodWJsb28udjEicwoLTW9kdWxlU3RhdGUSEQoJbW9kdWxlX2lkGAEgASgJEhIKCnNlc3Npb25faWQYAiABKAkSDwoHdmVyc2lvbhgDIAEoAxIdCgR2aWV3GAQgASgLMg8uaHVibG9vLnYxLlZpZXcSDQoFb3JkZXIYBSABKAUiUgoWUnVuTW9kdWxlQWN0aW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEhEKCW1vZHVsZV9pZBgCIAEoCRIRCglhY3Rpb25faWQYAyABKAkiGQoXUnVuTW9kdWxlQWN0aW9uUmVzcG9uc2UyuAEKDU1vZHVsZVNlcnZpY2USpgEKD1J1bk1vZHVsZUFjdGlvbhIhLmh1Ymxvby52MS5SdW5Nb2R1bGVBY3Rpb25SZXF1ZXN0GiIuaHVibG9vLnYxLlJ1bk1vZHVsZUFjdGlvblJlc3BvbnNlIkyC0+STAkY6ASoiQS92MS9zZXNzaW9ucy97c2Vzc2lvbl9pZH0vbW9kdWxlcy97bW9kdWxlX2lkfS9hY3Rpb25zL3thY3Rpb25faWR9QpsBCg1jb20uaHVibG9vLnYxQgtNb2R1bGVQcm90b1ABWjhnaXRodWIuY29tL2h1Ymxvby9odWJsb28vaW50ZXJuYWwvZ2VuL2h1Ymxvby92MTtodWJsb292MaICA0hYWKoCCUh1Ymxvby5WMcoCCUh1Ymxvb1xWMeICFUh1Ymxvb1xWMVxHUEJNZXRhZGF0YeoCCkh1Ymxvbzo6VjFiBnByb3RvMw", [file_google_api_annotations, file_hubloo_v1_view]);
+  fileDesc("ChZodWJsb28vdjEvbW9kdWxlLnByb3RvEglodWJsb28udjEicwoLTW9kdWxlU3RhdGUSEQoJbW9kdWxlX2lkGAEgASgJEhIKCnNlc3Npb25faWQYAiABKAkSDwoHdmVyc2lvbhgDIAEoAxIdCgR2aWV3GAQgASgLMg8uaHVibG9vLnYxLlZpZXcSDQoFb3JkZXIYBSABKAUiUgoWUnVuTW9kdWxlQWN0aW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEhEKCW1vZHVsZV9pZBgCIAEoCRIRCglhY3Rpb25faWQYAyABKAkiGQoXUnVuTW9kdWxlQWN0aW9uUmVzcG9uc2UiOAoSVmlld1Nlc3Npb25SZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSDgoGdmlld2VkGAIgASgIIhUKE1ZpZXdTZXNzaW9uUmVzcG9uc2UysQIKDU1vZHVsZVNlcnZpY2USpgEKD1J1bk1vZHVsZUFjdGlvbhIhLmh1Ymxvby52MS5SdW5Nb2R1bGVBY3Rpb25SZXF1ZXN0GiIuaHVibG9vLnYxLlJ1bk1vZHVsZUFjdGlvblJlc3BvbnNlIkyC0+STAkY6ASoiQS92MS9zZXNzaW9ucy97c2Vzc2lvbl9pZH0vbW9kdWxlcy97bW9kdWxlX2lkfS9hY3Rpb25zL3thY3Rpb25faWR9EncKC1ZpZXdTZXNzaW9uEh0uaHVibG9vLnYxLlZpZXdTZXNzaW9uUmVxdWVzdBoeLmh1Ymxvby52MS5WaWV3U2Vzc2lvblJlc3BvbnNlIimC0+STAiM6ASoiHi92MS9zZXNzaW9ucy97c2Vzc2lvbl9pZH0vdmlld0KbAQoNY29tLmh1Ymxvby52MUILTW9kdWxlUHJvdG9QAVo4Z2l0aHViLmNvbS9odWJsb28vaHVibG9vL2ludGVybmFsL2dlbi9odWJsb28vdjE7aHVibG9vdjGiAgNIWFiqAglIdWJsb28uVjHKAglIdWJsb29cVjHiAhVIdWJsb29cVjFcR1BCTWV0YWRhdGHqAgpIdWJsb286OlYxYgZwcm90bzM", [file_google_api_annotations, file_hubloo_v1_view]);
 
 /**
  * ModuleState is what a module shows for a session: a block of the inspector.
@@ -104,6 +104,43 @@ export const RunModuleActionResponseSchema: GenMessage<RunModuleActionResponse> 
   messageDesc(file_hubloo_v1_module, 2);
 
 /**
+ * @generated from message hubloo.v1.ViewSessionRequest
+ */
+export type ViewSessionRequest = Message<"hubloo.v1.ViewSessionRequest"> & {
+  /**
+   * @generated from field: string session_id = 1;
+   */
+  sessionId: string;
+
+  /**
+   * Whether the app shows the session now.
+   *
+   * @generated from field: bool viewed = 2;
+   */
+  viewed: boolean;
+};
+
+/**
+ * Describes the message hubloo.v1.ViewSessionRequest.
+ * Use `create(ViewSessionRequestSchema)` to create a new message.
+ */
+export const ViewSessionRequestSchema: GenMessage<ViewSessionRequest> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_module, 3);
+
+/**
+ * @generated from message hubloo.v1.ViewSessionResponse
+ */
+export type ViewSessionResponse = Message<"hubloo.v1.ViewSessionResponse"> & {
+};
+
+/**
+ * Describes the message hubloo.v1.ViewSessionResponse.
+ * Use `create(ViewSessionResponseSchema)` to create a new message.
+ */
+export const ViewSessionResponseSchema: GenMessage<ViewSessionResponse> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_module, 4);
+
+/**
  * ModuleService runs the actions of the modules of a session: the buttons of their views.
  *
  * @generated from service hubloo.v1.ModuleService
@@ -118,6 +155,17 @@ export const ModuleService: GenService<{
     methodKind: "unary";
     input: typeof RunModuleActionRequestSchema;
     output: typeof RunModuleActionResponseSchema;
+  },
+  /**
+   * ViewSession tells whether the app shows a session, which quickens the refresh of its pull
+   * request while its checks run. The app says so when it opens the session and when it leaves it.
+   *
+   * @generated from rpc hubloo.v1.ModuleService.ViewSession
+   */
+  viewSession: {
+    methodKind: "unary";
+    input: typeof ViewSessionRequestSchema;
+    output: typeof ViewSessionResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_hubloo_v1_module, 0);
