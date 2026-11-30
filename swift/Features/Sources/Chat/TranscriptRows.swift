@@ -104,7 +104,7 @@ private struct PlanRow: View {
 }
 
 /// A message of the user: its bubble with the actions under the pointer, a pasted text as a pill
-/// that opens it.
+/// that opens it at once.
 private struct UserMessageRow: View {
     let row: UserRow
     let model: ChatModel
@@ -115,7 +115,7 @@ private struct UserMessageRow: View {
         VStack(alignment: .trailing, spacing: Spacing.xs) {
             if let lineCount = pasted.pastedLineCount, !isExpanded {
                 if !pasted.lead.isEmpty { UserBubble(pasted.lead, actions: row.actions, onAction: actions) }
-                PastedTextPill(lineCount: lineCount) { withAnimation(Motion.standard) { isExpanded = true } }
+                PastedTextPill(lineCount: lineCount) { isExpanded = true }
             } else {
                 UserBubble(row.text, actions: row.actions, onAction: actions)
             }
