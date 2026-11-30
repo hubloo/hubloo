@@ -48,3 +48,12 @@ func TestDefaultDataDirPerPlatform(t *testing.T) {
 	assert.Equal(t, "/Users/me/Library/Application Support/Hubloo", config.DefaultDataDir("darwin", "/Users/me"))
 	assert.Equal(t, "/home/me/.local/share/hubloo", config.DefaultDataDir("linux", "/home/me"))
 }
+
+func TestLoadReadsTheRunnerPath(t *testing.T) {
+	t.Setenv("HUBLOO_RUNNER_PATH", "/opt/hubloo/hubloo-runner")
+
+	cfg, err := config.Load()
+
+	require.NoError(t, err)
+	assert.Equal(t, "/opt/hubloo/hubloo-runner", cfg.RunnerPath)
+}

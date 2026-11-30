@@ -22,6 +22,9 @@ type Config struct {
 	// GitHubClientID is the public client identifier of the GitHub App the app logs in to with the
 	// device flow. Without it, the app cannot offer the GitHub login.
 	GitHubClientID string `env:"HUBLOO_GITHUB_CLIENT_ID"`
+	// RunnerPath is the runner executable: a path, or a name looked up in PATH. Empty, the service
+	// takes the hubloo-runner next to its own executable, then the one in PATH.
+	RunnerPath string `env:"HUBLOO_RUNNER_PATH"`
 }
 
 // SocketPath is the Unix socket the service listens on, inside the data directory.
