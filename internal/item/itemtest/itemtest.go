@@ -239,6 +239,25 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		require.NoError(t, err)
 	})
 
+	t.Run("deletes the items of a session deleted", func(t *testing.T) {
+		f := setUp(t, open)
+		other := newSession(t, f.Repositories, f.owner)
+		gone := Text(f.session, "gone")
+		require.NoError(t, f.Items.Upsert(t.Context(), f.owner, gone))
+		kept := Text(other, "kept")
+		require.NoError(t, f.Items.Upsert(t.Context(), f.owner, kept))
+
+		_, err := f.Sessions.Delete(t.Context(), f.owner, f.session)
+		require.NoError(t, err)
+
+		_, err = f.Items.Get(t.Context(), f.owner, gone.GetId())
+		require.ErrorIs(t, err, item.ErrNotFound)
+		_, _, err = f.Items.ListPage(t.Context(), f.owner, f.session, 0, 10)
+		require.ErrorIs(t, err, session.ErrNotFound)
+		_, err = f.Items.Get(t.Context(), f.owner, kept.GetId())
+		require.NoError(t, err)
+	})
+
 	t.Run("clears nothing of another user", func(t *testing.T) {
 		f := setUp(t, open)
 		other, err := f.Users.Create(t.Context(), "other")

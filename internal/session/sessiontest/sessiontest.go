@@ -110,6 +110,47 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		require.ErrorIs(t, err, session.ErrNotFound)
 	})
 
+	t.Run("deletes a session with its sub-agents and read cursor", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+		parent, kept := Full(), Full()
+		require.NoError(t, repos.Sessions.Create(t.Context(), owner, parent))
+		require.NoError(t, repos.Sessions.Create(t.Context(), owner, kept))
+		child, grandchild := Full(), Full()
+		child.ParentSessionId = parent.GetId()
+		require.NoError(t, repos.Sessions.Create(t.Context(), owner, child))
+		grandchild.ParentSessionId = child.GetId()
+		require.NoError(t, repos.Sessions.Create(t.Context(), owner, grandchild))
+		require.NoError(t, repos.ReadCursors.Wrote(t.Context(), owner, parent.GetId(), 3))
+
+		deleted, err := repos.Sessions.Delete(t.Context(), owner, parent.GetId())
+
+		require.NoError(t, err)
+		assert.ElementsMatch(t, []string{parent.GetId(), child.GetId(), grandchild.GetId()}, deleted)
+		for _, id := range deleted {
+			_, err := repos.Sessions.Get(t.Context(), owner, id)
+			require.ErrorIs(t, err, session.ErrNotFound)
+		}
+		require.ErrorIs(t, repos.ReadCursors.Wrote(t.Context(), owner, parent.GetId(), 4), session.ErrNotFound)
+		_, err = repos.Sessions.Get(t.Context(), owner, kept.GetId())
+		require.NoError(t, err)
+		_, err = repos.Sessions.Delete(t.Context(), owner, parent.GetId())
+		require.ErrorIs(t, err, session.ErrNotFound)
+	})
+
+	t.Run("deletes no session of another user", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+		other, err := repos.Users.Create(t.Context(), "other")
+		require.NoError(t, err)
+		s := Full()
+		require.NoError(t, repos.Sessions.Create(t.Context(), owner, s))
+
+		_, err = repos.Sessions.Delete(t.Context(), other.ID, s.GetId())
+
+		require.ErrorIs(t, err, session.ErrNotFound)
+		_, err = repos.Sessions.Get(t.Context(), owner, s.GetId())
+		require.NoError(t, err)
+	})
+
 	t.Run("does not find an unknown session", func(t *testing.T) {
 		repos, owner := setUp(t, open)
 
