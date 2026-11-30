@@ -14,7 +14,6 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	database "github.com/hubloo/hubloo/internal/database/sqlite"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/item"
 	"github.com/hubloo/hubloo/internal/session"
@@ -33,15 +32,16 @@ func New(db *sql.DB) item.ItemRepository {
 	return &repository{db: db}
 }
 
-// Upsert reads the item and writes it in one transaction, whose write lock keeps two items of a
-// session from taking the same position.
+// Upsert reads and writes in one transaction, whose write lock keeps two items of a session from
+// taking the same position.
 func (r *repository) Upsert(ctx context.Context, userID string, it *hubloov1.Item) error {
-	if it.GetId() == "" {
-		itemID, err := id.New("itm")
+	itemID := it.GetId()
+	if itemID == "" {
+		generated, err := id.New("itm")
 		if err != nil {
 			return err //nolint:wrapcheck // already says what failed
 		}
-		it.Id = itemID
+		itemID = generated
 	}
 	content, err := marshal(it)
 	if err != nil {
@@ -54,37 +54,23 @@ func (r *repository) Upsert(ctx context.Context, userID string, it *hubloov1.Ite
 		return fmt.Errorf("begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	var (
-		sessionID string
-		position  int64
-		created   int64
-	)
-	err = tx.QueryRowContext(ctx, "SELECT session_id, position, created_at FROM items WHERE id = ? AND user_id = ?",
-		it.GetId(), userID).Scan(&sessionID, &position, &created)
-	switch {
-	case err == nil:
-		if sessionID != it.GetSessionId() {
-			return fmt.Errorf("item %s: %w", it.GetId(), item.ErrNotFound)
-		}
-		if _, err := tx.ExecContext(ctx, "UPDATE items SET content = ?, text = ?, updated_at = ? WHERE id = ? AND user_id = ?",
-			content, text, now, it.GetId(), userID); err != nil {
-			return fmt.Errorf("update the item: %w", err)
-		}
-	case errors.Is(err, sql.ErrNoRows):
+	var position, created int64
+	if it.GetId() == "" {
 		created = now
 		if it.GetCreateTime() != nil {
 			created = it.GetCreateTime().AsTime().UnixNano()
 		}
-		position, err = insert(ctx, tx, userID, it, content, text, created, now)
-		if err != nil {
-			return err
-		}
-	default:
-		return fmt.Errorf("find the item: %w", err)
+		position, err = insert(ctx, tx, userID, itemID, it.GetSessionId(), content, text, created, now)
+	} else {
+		position, created, err = update(ctx, tx, userID, it, content, text, now)
+	}
+	if err != nil {
+		return err
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("store the item: %w", err)
 	}
+	it.Id = itemID
 	it.Position = position
 	it.CreateTime = timestamppb.New(time.Unix(0, created))
 	return nil
@@ -92,7 +78,7 @@ func (r *repository) Upsert(ctx context.Context, userID string, it *hubloov1.Ite
 
 // insert adds an item after the last one of its session, which it reads through the session of
 // the user: no row comes out when the session is not the user's.
-func insert(ctx context.Context, tx *sql.Tx, userID string, it *hubloov1.Item, content []byte, text string, created, now int64) (int64, error) {
+func insert(ctx context.Context, tx *sql.Tx, userID, itemID, sessionID string, content []byte, text string, created, now int64) (int64, error) {
 	var position int64
 	err := tx.QueryRowContext(ctx, `INSERT INTO items
 		(id, session_id, user_id, position, content, text, created_at, updated_at)
@@ -100,17 +86,33 @@ func insert(ctx context.Context, tx *sql.Tx, userID string, it *hubloov1.Item, c
 			COALESCE((SELECT MAX(position) FROM items WHERE session_id = s.id), 0) + 1, ?, ?, ?, ?
 		FROM sessions s WHERE s.id = ? AND s.user_id = ?
 		RETURNING position`,
-		it.GetId(), content, text, created, now, it.GetSessionId(), userID).Scan(&position)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		return 0, fmt.Errorf("session %s: %w", it.GetSessionId(), session.ErrNotFound)
-	case database.IsUniqueViolation(err):
-		// The identifier is taken by an item of another user.
-		return 0, fmt.Errorf("item %s: %w", it.GetId(), item.ErrNotFound)
-	case err != nil:
+		itemID, content, text, created, now, sessionID, userID).Scan(&position)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, fmt.Errorf("session %s: %w", sessionID, session.ErrNotFound)
+	}
+	if err != nil {
 		return 0, fmt.Errorf("add the item: %w", err)
 	}
 	return position, nil
+}
+
+// update changes the content of an item of the user in its session and returns its position and
+// creation time. An item that is not the user's, or not in that session, does not exist.
+func update(ctx context.Context, tx *sql.Tx, userID string, it *hubloov1.Item, content []byte, text string, now int64) (position, created int64, err error) {
+	var sessionID string
+	err = tx.QueryRowContext(ctx, "SELECT session_id, position, created_at FROM items WHERE id = ? AND user_id = ?",
+		it.GetId(), userID).Scan(&sessionID, &position, &created)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && sessionID != it.GetSessionId()) {
+		return 0, 0, fmt.Errorf("item %s: %w", it.GetId(), item.ErrNotFound)
+	}
+	if err != nil {
+		return 0, 0, fmt.Errorf("find the item: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE items SET content = ?, text = ?, updated_at = ? WHERE id = ? AND user_id = ?",
+		content, text, now, it.GetId(), userID); err != nil {
+		return 0, 0, fmt.Errorf("update the item: %w", err)
+	}
+	return position, created, nil
 }
 
 func (r *repository) Get(ctx context.Context, userID, itemID string) (*hubloov1.Item, error) {

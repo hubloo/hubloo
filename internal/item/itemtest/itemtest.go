@@ -64,10 +64,9 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		assert.Equal(t, int64(1), it.GetPosition())
 	})
 
-	t.Run("keeps the identifier and creation time it is given", func(t *testing.T) {
+	t.Run("keeps the creation time it is given", func(t *testing.T) {
 		f := setUp(t, open)
 		it := Text(f.session, "imported")
-		it.Id = mustID(t)
 		it.CreateTime = timestamppb.New(time.Date(2026, 1, 2, 3, 4, 5, 6, time.UTC))
 		it.AgentId = "agent-1"
 
@@ -76,6 +75,25 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 
 		require.NoError(t, err)
 		Equal(t, it, got)
+	})
+
+	t.Run("answers the same for a free identifier and one of another user", func(t *testing.T) {
+		f := setUp(t, open)
+		other, err := f.Users.Create(t.Context(), "other")
+		require.NoError(t, err)
+		theirs := Text(newSession(t, f.Repositories, other.ID), "theirs")
+		require.NoError(t, f.Items.Upsert(t.Context(), other.ID, theirs))
+
+		taken := Text(f.session, "x")
+		taken.Id = theirs.GetId()
+		free := Text(f.session, "x")
+		free.Id = mustID(t)
+
+		require.ErrorIs(t, f.Items.Upsert(t.Context(), f.owner, taken), item.ErrNotFound)
+		require.ErrorIs(t, f.Items.Upsert(t.Context(), f.owner, free), item.ErrNotFound)
+		page, _, err := f.Items.ListPage(t.Context(), f.owner, f.session, 0, 10)
+		require.NoError(t, err)
+		assert.Empty(t, page)
 	})
 
 	t.Run("changes the content of a known item and keeps the rest", func(t *testing.T) {
@@ -213,7 +231,7 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		require.ErrorIs(t, f.Items.Upsert(t.Context(), other.ID, Text(f.session, "intrusion")), session.ErrNotFound)
 		overwrite := proto.CloneOf(it)
 		overwrite.Content = &hubloov1.Item_AgentText{AgentText: &hubloov1.AgentText{Text: "overwritten"}}
-		require.ErrorIs(t, f.Items.Upsert(t.Context(), other.ID, overwrite), session.ErrNotFound)
+		require.ErrorIs(t, f.Items.Upsert(t.Context(), other.ID, overwrite), item.ErrNotFound)
 		overwrite.SessionId = theirSession
 		require.ErrorIs(t, f.Items.Upsert(t.Context(), other.ID, overwrite), item.ErrNotFound)
 
