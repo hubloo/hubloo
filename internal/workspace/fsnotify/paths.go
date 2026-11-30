@@ -1,33 +1,41 @@
 package fsnotify
 
 import (
+	"context"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	notify "github.com/fsnotify/fsnotify"
 	"github.com/rs/zerolog"
 )
 
-// paths is the one notify watcher of a Watcher: a path is watched once however many folders need
-// it (the worktrees of a repository share its common git directory), and its events go to every
+// event is a change of a watched path.
+type event struct {
+	// path is the watched path, or an entry of a watched folder.
+	path string
+	// gone tells that the path was removed or renamed: its watch is dropped.
+	gone bool
+}
+
+// paths is the one notifier of a Watcher: a path is watched once however many folders need it
+// (the worktrees of a repository share its common git directory), and its events go to every
 // folder that needs it.
 type paths struct {
 	log zerolog.Logger
 
 	// mu orders the changes of the watched paths; the events never wait for it.
-	mu     sync.Mutex
-	fsw    *notify.Watcher
-	done   chan struct{}
-	owners map[string]map[*folder]bool
-	closed bool
+	mu       sync.Mutex
+	notifier *notifier
+	done     chan struct{}
+	owners   map[string]map[*folder]bool
+	closed   bool
 
-	// routes is a copy of owners the events read without locking: fsnotify may hold its own
-	// lock while it waits for its events to be read, and Add needs that lock.
+	// routes is a copy of owners the events read without locking.
 	routes atomic.Pointer[map[string][]*folder]
 
 	// gone holds the watched paths removed or renamed: the system dropped their watch, so a
@@ -42,14 +50,18 @@ func newPaths(log zerolog.Logger) *paths {
 	return p
 }
 
-// set makes f need exactly the paths of want, and returns the paths it now holds.
-func (p *paths) set(f *folder, held, want map[string]bool) map[string]bool {
+// set makes f need exactly the paths of want, and returns the paths it now holds. A path f does
+// not hold yet is watched only when probed says it can be; adding its watch is bounded as the
+// probe is, so the lock is never held long.
+func (p *paths) set(ctx context.Context, f *folder, held, want, probed map[string]bool) map[string]bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.goneMu.Lock()
 	for path := range p.gone {
 		delete(p.owners, path)
-		_ = p.fsw.Remove(path)
+		if p.notifier != nil {
+			p.notifier.remove(path)
+		}
 	}
 	clear(p.gone)
 	p.goneMu.Unlock()
@@ -62,7 +74,7 @@ func (p *paths) set(f *folder, held, want map[string]bool) map[string]bool {
 		p.release(f, path)
 	}
 	for path := range want {
-		if !next[path] && p.hold(f, path) {
+		if !next[path] && p.hold(ctx, f, path, probed[path]) {
 			next[path] = true
 		}
 	}
@@ -70,7 +82,7 @@ func (p *paths) set(f *folder, held, want map[string]bool) map[string]bool {
 	return next
 }
 
-func (p *paths) hold(f *folder, path string) bool {
+func (p *paths) hold(ctx context.Context, f *folder, path string, watchable bool) bool {
 	if p.closed {
 		return false
 	}
@@ -78,19 +90,24 @@ func (p *paths) hold(f *folder, path string) bool {
 		owners[f] = true
 		return true
 	}
-	if !watchable(path) {
+	if !watchable {
 		return false
 	}
-	if p.fsw == nil {
-		fsw, err := notify.NewWatcher()
+	if p.notifier == nil {
+		n, err := newNotifier(p.log)
 		if err != nil {
 			p.log.Warn().Err(err).Msg("watch the files")
 			return false
 		}
-		p.fsw, p.done = fsw, make(chan struct{})
-		go p.run(fsw, p.done)
+		p.notifier, p.done = n, make(chan struct{})
+		go p.run(n, p.done)
 	}
-	if err := p.fsw.Add(path); err != nil {
+	n := p.notifier
+	err, ok := bounded(ctx, "add", path, func() error { return n.add(path) })
+	if !ok {
+		return false
+	}
+	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
 			p.log.Warn().Err(err).Str("path", path).Msg("watch a folder")
 		}
@@ -111,7 +128,7 @@ func (p *paths) release(f *folder, path string) {
 	}
 	delete(p.owners, path)
 	// The path may be gone already, and its watch with it.
-	_ = p.fsw.Remove(path)
+	p.notifier.remove(path)
 }
 
 func (p *paths) publish() {
@@ -125,38 +142,22 @@ func (p *paths) publish() {
 }
 
 // run hands each event to the folders watching the path or its parent.
-func (p *paths) run(fsw *notify.Watcher, done chan struct{}) {
+func (p *paths) run(n *notifier, done chan struct{}) {
 	defer close(done)
-	for {
-		select {
-		case ev, ok := <-fsw.Events:
-			if !ok {
-				return
+	for ev := range n.events() {
+		routes := *p.routes.Load()
+		if ev.gone {
+			if _, watched := routes[ev.path]; watched {
+				p.goneMu.Lock()
+				p.gone[ev.path] = true
+				p.goneMu.Unlock()
 			}
-			// Reading a file can change its attributes, and git reads the index each time
-			// the state is read: following them would read the state forever.
-			if ev.Op == notify.Chmod {
-				continue
-			}
-			routes := *p.routes.Load()
-			if ev.Has(notify.Remove) || ev.Has(notify.Rename) {
-				if _, watched := routes[ev.Name]; watched {
-					p.goneMu.Lock()
-					p.gone[ev.Name] = true
-					p.goneMu.Unlock()
-				}
-			}
-			for _, f := range routes[ev.Name] {
-				f.touch()
-			}
-			for _, f := range routes[filepath.Dir(ev.Name)] {
-				f.touch()
-			}
-		case err, ok := <-fsw.Errors:
-			if !ok {
-				return
-			}
-			p.log.Warn().Err(err).Msg("watch the files")
+		}
+		for _, f := range routes[ev.path] {
+			f.touch()
+		}
+		for _, f := range routes[filepath.Dir(ev.path)] {
+			f.touch()
 		}
 	}
 }
@@ -165,73 +166,145 @@ func (p *paths) run(fsw *notify.Watcher, done chan struct{}) {
 func (p *paths) close() {
 	p.mu.Lock()
 	p.closed = true
-	fsw, done := p.fsw, p.done
+	n, done := p.notifier, p.done
 	p.mu.Unlock()
-	if fsw == nil {
+	if n == nil {
 		return
 	}
-	_ = fsw.Close()
+	n.close()
 	<-done
 }
 
-// What bounds the probe of a path; variables, for the tests to shorten.
+// What bounds the file-system calls of the watcher; variables, for the tests to shorten and hang.
 var (
-	// probeTimeout bounds how long a path may take to open before it is left unwatched: a folder
-	// macOS guards behind a permission the service lacks, or a mount that sleeps, may hold an
-	// open for good.
+	// probeTimeout bounds how long a file-system call on a path may take before the path is left
+	// alone: a folder macOS guards behind a permission the service lacks, or a mount that sleeps,
+	// may hold a call for good.
 	probeTimeout = 2 * time.Second
-	// probeRetry is how long a path that did not open in time stays unwatched once its probe has
-	// ended: a mount that slept may have woken.
+	// probeRetry is how long a path whose call did not return in time stays alone once that call
+	// has returned: a mount that slept may have woken.
 	probeRetry = 5 * time.Minute
-	// opens says whether path opens the way the notify watcher opens it.
+	// opens says whether path opens the way the notifier opens it.
 	opens = openPath
+	// stat and lstat read the attributes of a path.
+	stat  = os.Stat
+	lstat = os.Lstat
 )
 
-// stuckProbe is the probe of a path that did not open in time.
-type stuckProbe struct {
-	// done is closed once the open returned, if ever.
-	done chan struct{}
-	// at is when the probe gave up.
-	at time.Time
+// callKey names a file-system call: what it does, and on which path.
+type callKey struct {
+	op, path string
 }
 
-// stuck holds, by path, the probes that did not open their path in time. A path stays unwatched
-// while its open hangs, so that no two opens of it ever pile up, and for probeRetry after.
-var stuck sync.Map
+// fsCall is a file-system call running, or that did not return in time.
+type fsCall struct {
+	// done is closed once the call returned, if ever, result set.
+	done   chan struct{}
+	result any
+	// gaveUp is when a wait for the call gave up for its timeout, in Unix nanoseconds; zero
+	// while none did.
+	gaveUp atomic.Int64
+}
 
-// watchable says whether path is a folder or a regular file that opens in time: opening anything
-// else to watch it, a named pipe above all, may block for good.
-func watchable(path string) bool {
-	if v, ok := stuck.Load(path); ok {
-		probe := v.(*stuckProbe)
-		select {
-		case <-probe.done:
-			if time.Since(probe.at) < probeRetry {
-				return false
-			}
-			stuck.CompareAndDelete(path, probe)
-		default:
-			return false
+// calls holds the file-system calls running, and those that did not return in time for
+// probeRetry after they returned. A call on a path joins the same call running, so that no two
+// ever pile up, and is not made while the same call hangs or hung lately.
+var calls sync.Map
+
+// bounded makes call, the file-system call op on path, and returns its result, or false when the
+// same call hangs or hung lately, when it takes longer than probeTimeout, or once ctx is done. A
+// call runs on in the background until it returns: no lock is ever held across it.
+func bounded[T any](ctx context.Context, op, path string, call func() T) (T, bool) {
+	var zero T
+	key := callKey{op, path}
+	c := &fsCall{done: make(chan struct{})}
+	for {
+		if ctx.Err() != nil {
+			return zero, false
 		}
+		v, running := calls.LoadOrStore(key, c)
+		if !running {
+			go func() {
+				c.result = call()
+				close(c.done)
+				if c.gaveUp.Load() == 0 {
+					calls.CompareAndDelete(key, c)
+				}
+			}()
+			break
+		}
+		other := v.(*fsCall)
+		gaveUp := other.gaveUp.Load()
+		select {
+		case <-other.done:
+			if gaveUp != 0 && time.Since(time.Unix(0, gaveUp)) < probeRetry {
+				return zero, false
+			}
+			calls.CompareAndDelete(key, other)
+			continue
+		default:
+		}
+		if gaveUp != 0 {
+			return zero, false
+		}
+		c = other
+		break
 	}
-	info, err := os.Stat(path)
-	if err != nil || (!info.IsDir() && !info.Mode().IsRegular()) {
-		return false
-	}
-	opened := make(chan bool, 1)
-	done := make(chan struct{})
-	open := opens
-	go func() {
-		defer close(done)
-		opened <- open(path)
-	}()
 	timer := time.NewTimer(probeTimeout)
 	defer timer.Stop()
 	select {
-	case ok := <-opened:
-		return ok
+	case <-c.done:
+		// A nil interface, a nil error for one, holds no T.
+		v, _ := c.result.(T)
+		return v, true
 	case <-timer.C:
-		stuck.Store(path, &stuckProbe{done: done, at: time.Now()})
+		c.gaveUp.CompareAndSwap(0, time.Now().UnixNano())
+	case <-ctx.Done():
+	}
+	return zero, false
+}
+
+// statResult is what a stat of a path answered.
+type statResult struct {
+	mode fs.FileMode
+	err  error
+}
+
+// statOf stats path within the bounds of bounded.
+func statOf(ctx context.Context, path string) (statResult, bool) {
+	stat := stat
+	return bounded(ctx, "stat", path, func() statResult {
+		info, err := stat(path)
+		if err != nil {
+			return statResult{err: err}
+		}
+		return statResult{mode: info.Mode()}
+	})
+}
+
+// watchable says whether path is a folder or a regular file that opens in time: opening anything
+// else to watch it, a named pipe above all, may block for good.
+func watchable(ctx context.Context, path string) bool {
+	st, ok := statOf(ctx, path)
+	if !ok || st.err != nil || (!st.mode.IsDir() && !st.mode.IsRegular()) {
 		return false
 	}
+	open := opens
+	opened, ok := bounded(ctx, "open", path, func() bool { return open(path) })
+	return ok && opened
+}
+
+// probe says, for each path of want that f does not hold, or holds but saw removed, whether it can
+// be watched. It runs without the lock of p, for set to take its answers.
+func (p *paths) probe(ctx context.Context, held, want map[string]bool) map[string]bool {
+	p.goneMu.Lock()
+	gone := maps.Clone(p.gone)
+	p.goneMu.Unlock()
+	probed := map[string]bool{}
+	for path := range want {
+		if !held[path] || gone[path] {
+			probed[path] = watchable(ctx, path)
+		}
+	}
+	return probed
 }

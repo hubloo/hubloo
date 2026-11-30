@@ -3,6 +3,7 @@ package fsnotify
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -27,7 +28,7 @@ func TestOnlyFoldersAndRegularFilesAreWatched(t *testing.T) {
 	}
 	cases := map[string]bool{dir: true, file: true, pipe: false, link: true, filepath.Join(dir, "gone"): false}
 	for path, want := range cases {
-		if got := watchable(path); got != want {
+		if got := watchable(t.Context(), path); got != want {
 			t.Errorf("watchable(%q) = %v, want %v", filepath.Base(path), got, want)
 		}
 	}
@@ -55,48 +56,66 @@ func hangOpens(t *testing.T) (*atomic.Int32, func()) {
 	return &calls, unblock
 }
 
+// forget drops every call remembered on a path under dir.
+func forget(dir string) {
+	calls.Range(func(k, _ any) bool {
+		if strings.HasPrefix(k.(callKey).path, dir) {
+			calls.Delete(k)
+		}
+		return true
+	})
+}
+
+// stuckOn returns the call op remembered on path, nil when there is none.
+func stuckOn(op, path string) *fsCall {
+	v, ok := calls.Load(callKey{op, path})
+	if !ok {
+		return nil
+	}
+	return v.(*fsCall)
+}
+
 func TestAPathThatDoesNotOpenInTimeIsRemembered(t *testing.T) {
 	dir := t.TempDir()
-	t.Cleanup(func() { stuck.Delete(dir) })
-	calls, _ := hangOpens(t)
+	t.Cleanup(func() { forget(dir) })
+	opened, _ := hangOpens(t)
 
-	if watchable(dir) {
+	if watchable(t.Context(), dir) {
 		t.Fatal("a path whose open hangs is watched")
 	}
-	if _, ok := stuck.Load(dir); !ok {
+	if stuckOn("open", dir) == nil {
 		t.Fatal("the path whose open hangs is not remembered")
 	}
 	probeRetry = 0
-	if watchable(dir) {
+	if watchable(t.Context(), dir) {
 		t.Error("a path whose open still hangs is watched")
 	}
-	if got := calls.Load(); got != 1 {
+	if got := opened.Load(); got != 1 {
 		t.Errorf("opened %d times, want once while the first open hangs", got)
 	}
 }
 
 func TestAPathThatStuckIsProbedAgainOnceItsOpenEndedAndTimePassed(t *testing.T) {
 	dir := t.TempDir()
-	t.Cleanup(func() { stuck.Delete(dir) })
-	calls, unblock := hangOpens(t)
-	if watchable(dir) {
+	t.Cleanup(func() { forget(dir) })
+	opened, unblock := hangOpens(t)
+	if watchable(t.Context(), dir) {
 		t.Fatal("a path whose open hangs is watched")
 	}
 	unblock()
-	v, _ := stuck.Load(dir)
-	<-v.(*stuckProbe).done
+	<-stuckOn("open", dir).done
 
-	if watchable(dir) {
+	if watchable(t.Context(), dir) {
 		t.Error("a path that stuck is probed again before its retry")
 	}
 	probeRetry = 0
-	if !watchable(dir) {
+	if !watchable(t.Context(), dir) {
 		t.Error("a path that stuck is not probed again after its retry")
 	}
-	if got := calls.Load(); got != 2 {
+	if got := opened.Load(); got != 2 {
 		t.Errorf("opened %d times, want twice", got)
 	}
-	if _, ok := stuck.Load(dir); ok {
+	if stuckOn("open", dir) != nil {
 		t.Error("a path that opened is still remembered as stuck")
 	}
 }

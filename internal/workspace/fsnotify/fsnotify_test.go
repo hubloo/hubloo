@@ -304,6 +304,20 @@ func TestAFailedReadAfterAChangeIsTriedOnceMore(t *testing.T) {
 	assert.Equal(t, "b", next(t, w).State.Branch)
 }
 
+func TestAStateThatKeepsFailingIsReadLessAndLessOften(t *testing.T) {
+	t.Parallel()
+	repo := &counting{GitRepository: &scripted{err: errors.New("broken for good")}}
+	w := start(t, repo, fsnotify.Options{Debounce: 20 * time.Millisecond, Refresh: 5 * time.Millisecond})
+	dir := t.TempDir()
+	_, err := w.Watch(t.Context(), dir)
+	require.Error(t, err)
+
+	time.Sleep(400 * time.Millisecond)
+
+	// 20, 40, 80 and 160 ms apart: the periodic refresh waits for the retry.
+	assert.LessOrEqual(t, repo.calls.Load(), int64(8))
+}
+
 func TestWatchFollowsAFolderWhoseStateCannotBeReadYet(t *testing.T) {
 	t.Parallel()
 	w := start(t, gitcli.New(zerolog.Nop()), fast)

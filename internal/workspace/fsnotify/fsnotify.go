@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"sync"
 	"time"
@@ -104,7 +103,7 @@ func (w *watcher) Watch(ctx context.Context, dir string) (workspace.State, error
 	}
 	// The folder is watched before it is read, so that a change made meanwhile, a repository
 	// being created in it for one, is read again.
-	f.follow(workspace.State{}, false)
+	f.follow(ctx, workspace.State{}, false)
 	// git runs without the lock, so that a slow repository holds back no other folder.
 	st, readErr := w.repo.State(ctx, dir)
 	if readErr != nil {
@@ -112,10 +111,13 @@ func (w *watcher) Watch(ctx context.Context, dir string) (workspace.State, error
 		st = workspace.State{}
 		readErr = fmt.Errorf("read the state of %s: %w", dir, readErr)
 	}
+	// The files are looked at before the lock, so that a slow file system holds back no Watch,
+	// Unwatch, Poke or Close.
+	f.follow(ctx, st, readErr != nil)
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if other, ok := w.folders[dir]; ok || w.closed {
-		f.watched = w.paths.set(f, f.watched, nil)
+		f.watched = w.paths.set(ctx, f, f.watched, nil, nil)
 		cancel()
 		if w.closed {
 			return workspace.State{}, workspace.ErrWatcherClosed
@@ -125,9 +127,10 @@ func (w *watcher) Watch(ctx context.Context, dir string) (workspace.State, error
 		return other.current(), readErr
 	}
 	f.state = st
-	f.follow(st, readErr != nil)
 	w.folders[dir] = f
-	w.wg.Go(func() { f.loop(loopCtx, readErr != nil) })
+	// Cut short by ctx, the state or the paths were not all read: the loop reads them soon.
+	unread := readErr != nil || ctx.Err() != nil
+	w.wg.Go(func() { f.loop(loopCtx, unread) })
 	return st, readErr
 }
 
@@ -230,7 +233,7 @@ func (f *folder) touch() {
 // loop follows the folder until its last Unwatch; unread, its state is read again after a quiet
 // moment.
 func (f *folder) loop(ctx context.Context, unread bool) {
-	defer func() { f.watched = f.w.paths.set(f, f.watched, nil) }()
+	defer func() { f.watched = f.w.paths.set(context.WithoutCancel(ctx), f, f.watched, nil, nil) }()
 	debounce := time.NewTimer(time.Hour)
 	debounce.Stop()
 	defer debounce.Stop()
@@ -238,7 +241,7 @@ func (f *folder) loop(ctx context.Context, unread bool) {
 	defer refresh.Stop()
 	// git can fail on files caught in the middle of a change, a repository being created for
 	// one, or on a repository broken for good: a failed read is tried again, less and less
-	// often.
+	// often, and the periodic refresh waits for that retry.
 	backoff := f.w.opts.Debounce
 	failures := 0
 	if unread {
@@ -253,10 +256,13 @@ func (f *folder) loop(ctx context.Context, unread bool) {
 			continue
 		case <-debounce.C:
 		case <-refresh.C:
+			if failures > 0 {
+				continue
+			}
 		case <-f.poke:
 		}
-		ok, grew := f.refresh(ctx, failures == 0)
-		if ok {
+		grew, err := f.refresh(ctx, failures == 0)
+		if err == nil {
 			backoff, failures = f.w.opts.Debounce, 0
 			if grew {
 				// What changed between the read and the new watches went unseen: read
@@ -267,18 +273,26 @@ func (f *folder) loop(ctx context.Context, unread bool) {
 		}
 		failures++
 		debounce.Reset(backoff)
-		backoff = min(2*backoff, max(f.w.opts.Debounce, min(maxBackoff, f.w.opts.Refresh)))
+		// A git that timed out is held back by the GitRepository, which answers at once
+		// meanwhile: asking every refresh keeps the state late by no more than one once git
+		// answers again.
+		ceiling := maxBackoff
+		if errors.Is(err, workspace.ErrGitTimeout) {
+			ceiling = min(ceiling, f.w.opts.Refresh)
+		}
+		backoff = min(2*backoff, max(f.w.opts.Debounce, ceiling))
 	}
 }
 
-// maxBackoff is the longest wait between two reads of a state git keeps failing to read.
-const maxBackoff = 5 * time.Second
+// maxBackoff is the longest wait between two reads of a state git keeps failing to read, unless a
+// file changes or the folder is poked.
+const maxBackoff = 5 * time.Minute
 
-// refresh reads the state again and delivers it when it changed; it tells whether the state
-// could be read and whether new paths are watched since, and warns of a failure when told to. A
-// deleted folder has the state of a folder outside any repository, and is followed until it
-// comes back.
-func (f *folder) refresh(ctx context.Context, warn bool) (ok, grew bool) {
+// refresh reads the state again and delivers it when it changed; it tells whether new paths are
+// watched since and returns why the state could not be read, and warns of a failure when told
+// to. A deleted folder has the state of a folder outside any repository, and is followed until
+// it comes back.
+func (f *folder) refresh(ctx context.Context, warn bool) (grew bool, failure error) {
 	st, err := f.w.repo.State(ctx, f.dir)
 	if errors.Is(err, workspace.ErrDirectoryNotFound) {
 		st, err = workspace.State{}, nil
@@ -291,10 +305,10 @@ func (f *folder) refresh(ctx context.Context, warn bool) (ok, grew bool) {
 			}
 			event.Err(err).Msg("read the git state")
 		}
-		return false, f.follow(f.current(), true)
+		return f.follow(ctx, f.current(), true), err
 	}
 	// A branch named feat/x lives in a folder of refs/heads created with it.
-	grew = f.follow(st, false)
+	grew = f.follow(ctx, st, false)
 	previous := f.current()
 	if st != previous {
 		f.stateMu.Lock()
@@ -305,22 +319,32 @@ func (f *folder) refresh(ctx context.Context, warn bool) (ok, grew bool) {
 		case <-ctx.Done():
 		}
 	}
-	return true, grew
+	return grew, nil
 }
 
 // follow watches what changes the state of st: the top of the working tree, for files created
 // or removed there; the git directory of the worktree, for HEAD and the index; the common git
-// directory, for packed-refs and FETCH_HEAD, which a fetch rewrites; and the folders of the local
-// branches. The remote branches are left to the periodic refresh and to Poke, since a repository
+// directory, for packed-refs, which a fetch rewrites, and FETCH_HEAD; and the folders of the
+// local branches. A folder tells only of its entries added, removed or renamed, the way git
+// writes, not of the files written in it: an edit in the working tree is left to the periodic
+// refresh and to Poke. The remote branches are left to the periodic refresh and to Poke, since a repository
 // can hold thousands of them. The folder itself is watched even outside a repository, to see one
 // appear, and while it does not exist its nearest existing parent is, to see it come back. A
 // .git that holds no readable repository yet, or failed to read, is watched too: git creates it
-// first, then fills it. It tells whether paths were added.
-func (f *folder) follow(st workspace.State, failed bool) bool {
-	want := map[string]bool{existing(f.dir): true}
+// first, then fills it. Every file-system call is bounded, and a path whose call does not return
+// in time is left out. It tells whether paths were added.
+func (f *folder) follow(ctx context.Context, st workspace.State, failed bool) bool {
+	want := map[string]bool{}
+	if top, ok := existing(ctx, f.dir); ok {
+		want[top] = true
+	}
 	if !st.IsRepo || failed {
 		dotGit := filepath.Join(f.dir, ".git")
-		if _, err := os.Lstat(dotGit); err == nil {
+		lstat := lstat
+		if found, ok := bounded(ctx, "lstat", dotGit, func() bool {
+			_, err := lstat(dotGit)
+			return err == nil
+		}); ok && found {
 			want[dotGit] = true
 		}
 	}
@@ -328,15 +352,26 @@ func (f *folder) follow(st workspace.State, failed bool) bool {
 		want[st.Root] = true
 		want[st.GitDir] = true
 		want[st.CommonDir] = true
-		_ = filepath.WalkDir(filepath.Join(st.CommonDir, "refs", "heads"), func(path string, d fs.DirEntry, err error) error {
-			if err == nil && d.IsDir() {
-				want[path] = true
-			}
-			return nil
+		// A fetch writes FETCH_HEAD in place: no entry of the folder is added or removed.
+		want[filepath.Join(st.CommonDir, "FETCH_HEAD")] = true
+		heads := filepath.Join(st.CommonDir, "refs", "heads")
+		folders, _ := bounded(ctx, "walk", heads, func() []string {
+			var folders []string
+			_ = filepath.WalkDir(heads, func(path string, d fs.DirEntry, err error) error {
+				if err == nil && d.IsDir() {
+					folders = append(folders, path)
+				}
+				return nil
+			})
+			return folders
 		})
+		for _, path := range folders {
+			want[path] = true
+		}
 	}
 	previous := f.watched
-	f.watched = f.w.paths.set(f, previous, want)
+	probed := f.w.paths.probe(ctx, previous, want)
+	f.watched = f.w.paths.set(ctx, f, previous, want, probed)
 	for path := range f.watched {
 		if !previous[path] {
 			return true
@@ -345,15 +380,19 @@ func (f *folder) follow(st workspace.State, failed bool) bool {
 	return false
 }
 
-// existing returns dir, or its nearest parent that exists when it does not.
-func existing(dir string) string {
+// existing returns dir, or its nearest parent that exists when it does not; a path whose stat
+// does not answer in time counts as missing. It fails only once ctx is done.
+func existing(ctx context.Context, dir string) (string, bool) {
 	for {
-		if _, err := os.Stat(dir); err == nil {
-			return dir
+		if st, ok := statOf(ctx, dir); ok && st.err == nil {
+			return dir, true
+		}
+		if ctx.Err() != nil {
+			return "", false
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
-			return dir
+			return dir, true
 		}
 		dir = parent
 	}
