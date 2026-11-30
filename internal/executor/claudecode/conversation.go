@@ -4,7 +4,9 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -92,34 +94,66 @@ func unplaced(spec executor.Spec) placement {
 // when its agent started it but the service never heard of it, is resumed: Claude Code refuses to
 // start a session again under an identifier in use.
 //
-// Claude Code looks a conversation up in the project folder of its working directory only, while
-// the session keeps its folder resolved through its symbolic links: a conversation recorded under
-// /tmp/x lies in -tmp-x, which an agent started in /private/tmp/x misses. Its agent is then
-// started in the folder the conversation was recorded in, the same folder under another name. A
-// conversation to resume found nowhere in a projects folder that could be read fails with
-// ErrConversationNotFound, since the agent would fail to resume it.
+// Claude Code resolves its working directory through its symbolic links and looks a conversation
+// up in the project folder of that path only, whatever folder it is started in: a conversation
+// recorded under /tmp/x lies in -tmp-x, which an agent working in /private/tmp/x misses. Such a
+// conversation is linked into the project folder Claude Code looks in, and the agent resumes it
+// from the resolved folder. A conversation to resume found nowhere in a projects folder that could
+// be read fails with ErrConversationNotFound, since the agent would fail to resume it.
 func (c *claudeCode) place(spec executor.Spec) placement {
 	id := spec.Resume
 	if id == "" {
 		id = spec.AgentSessionID
 	}
-	paths, inCwd, known := findConversation(c.projectsDir(spec), spec.Cwd, id)
+	projects := c.projectsDir(spec)
+	resolved := session.ResolveFolder(spec.Cwd)
+	paths, inCwd, known := findConversation(projects, resolved, id)
 	switch {
 	case inCwd:
-		return placement{resume: id, cwd: spec.Cwd}
+		return placement{resume: id, cwd: resolved}
 	case len(paths) == 0 && spec.Resume == "":
 		return placement{newID: id, cwd: spec.Cwd}
 	case len(paths) == 0 && known:
 		return placement{err: fmt.Errorf("resume %s: %w", id, executor.ErrConversationNotFound)}
+	case len(paths) == 0:
+		return placement{resume: id, cwd: spec.Cwd}
 	}
-	resolved := session.ResolveFolder(spec.Cwd)
+	linkConversation(recordedIn(paths, resolved), filepath.Join(projects, projectFolder(resolved)))
+	return placement{resume: id, cwd: resolved}
+}
+
+// recordedIn returns, among the files of one conversation, the one recorded in a folder that
+// resolves to resolved, else the first.
+func recordedIn(paths []string, resolved string) string {
 	for _, path := range paths {
-		recorded := recordedCwd(path)
-		if recorded != "" && recorded != spec.Cwd && session.ResolveFolder(recorded) == resolved {
-			return placement{resume: id, cwd: recorded}
+		if recorded := recordedCwd(path); recorded != "" && session.ResolveFolder(recorded) == resolved {
+			return path
 		}
 	}
-	return placement{resume: id, cwd: spec.Cwd}
+	return paths[0]
+}
+
+// linkConversation makes the conversation in path, and the folder of its sub-agents, readable from
+// the project folder dir through symbolic links. The original is never moved nor changed, and what
+// dir already holds under those names is left alone. It does its best: an agent that still misses
+// the conversation fails to resume it, which the session says.
+func linkConversation(path, dir string) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return
+	}
+	link(path, filepath.Join(dir, filepath.Base(path)))
+	agents := strings.TrimSuffix(path, ".jsonl")
+	if info, err := os.Stat(agents); err == nil && info.IsDir() {
+		link(agents, filepath.Join(dir, filepath.Base(agents)))
+	}
+}
+
+// link creates a symbolic link at name to target, unless something is there already.
+func link(target, name string) {
+	if _, err := os.Lstat(name); !errors.Is(err, fs.ErrNotExist) {
+		return
+	}
+	_ = os.Symlink(target, name)
 }
 
 // findConversation looks for the file of the conversation id in the projects folder: first in the
@@ -134,7 +168,8 @@ func findConversation(projects, cwd, id string) (paths []string, inCwd, known bo
 		return nil, false, true
 	}
 	name := id + ".jsonl"
-	if cwd != "" && isFile(filepath.Join(projects, projectFolder(cwd), name)) {
+	// The conversation in the project folder of cwd may be a link to one recorded elsewhere.
+	if info, err := os.Stat(filepath.Join(projects, projectFolder(cwd), name)); cwd != "" && err == nil && info.Mode().IsRegular() {
 		return nil, true, true
 	}
 	entries, err := os.ReadDir(projects)
@@ -149,7 +184,7 @@ func findConversation(projects, cwd, id string) (paths []string, inCwd, known bo
 	return paths, false, true
 }
 
-// isFile tells whether path is a regular file.
+// isFile tells whether path is a regular file, not a link to one.
 func isFile(path string) bool {
 	info, err := os.Lstat(path)
 	return err == nil && info.Mode().IsRegular()
