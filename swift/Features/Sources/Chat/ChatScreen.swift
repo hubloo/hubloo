@@ -141,7 +141,8 @@ struct TranscriptList: View {
             }
             .frame(maxWidth: Size.readableChat)
             .padding(.horizontal, Spacing.xl)
-            .padding(.vertical, Spacing.l)
+            .padding(.top, Spacing.xl)
+            .padding(.bottom, Spacing.l)
             .frame(maxWidth: .infinity)
         }
         .defaultScrollAnchor(.bottom)
