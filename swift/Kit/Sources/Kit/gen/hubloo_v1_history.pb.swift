@@ -62,7 +62,8 @@ public nonisolated struct Hubloo_V1_ImportProgress: Sendable {
   /// The conversations the import goes through; 0 until they are listed.
   public var total: Int32 = 0
 
-  /// The conversations gone through: imported, already up to date, skipped or failed.
+  /// The conversations gone through: imported, already up to date, skipped, failed, or deleted
+  /// by the user, which are counted nowhere else.
   public var done: Int32 = 0
 
   /// The conversations imported.
@@ -74,7 +75,8 @@ public nonisolated struct Hubloo_V1_ImportProgress: Sendable {
   /// Why the last import stopped early, as a stable code such as CANCELLED; empty when it did not.
   public var error: String = String()
 
-  /// The conversations a session of the service holds, left alone: the service runs them.
+  /// The conversations left alone: those a session of the service holds, which it runs, and
+  /// those without any message yet.
   public var skipped: Int32 = 0
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
