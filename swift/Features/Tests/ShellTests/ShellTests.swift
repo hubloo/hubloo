@@ -2,6 +2,7 @@ import FeatureCore
 import Foundation
 import Kit
 import SwiftUI
+import Synchronization
 import Testing
 
 @testable import Shell
@@ -67,5 +68,53 @@ import Testing
         #expect(AppearanceScheme.colorScheme(for: .light) == .light)
         #expect(AppearanceScheme.colorScheme(for: .dark) == .dark)
         #expect(AppearanceScheme.colorScheme(for: .auto) == nil)
+    }
+}
+
+@Suite struct MarkReadRetryTests {
+    private struct Refused: Error {}
+
+    @Test func triesAgainWithABackoffUntilTheServiceAccepts() async {
+        let attempts = Mutex(0)
+        let waits = Mutex<[Duration]>([])
+
+        await ReadTracking.markRead(
+            sleep: { delay in waits.withLock { $0.append(delay) } },
+            mark: {
+                let attempt = attempts.withLock { count in
+                    count += 1
+                    return count
+                }
+                if attempt < 3 { throw Refused() }
+            })
+
+        #expect(attempts.withLock { $0 } == 3)
+        #expect(waits.withLock { $0 } == [.milliseconds(500), .seconds(1)])
+    }
+
+    @Test func givesUpAfterTheLastDelay() async {
+        let attempts = Mutex(0)
+        await ReadTracking.markRead(
+            delays: [.zero, .zero], sleep: { _ in },
+            mark: {
+                attempts.withLock { $0 += 1 }
+                throw Refused()
+            })
+        #expect(attempts.withLock { $0 } == 3)
+    }
+
+    @Test func stopsOnceCancelled() async {
+        let attempts = Mutex(0)
+        let task = Task {
+            await ReadTracking.markRead(
+                sleep: { try await Task.sleep(for: $0) },
+                mark: {
+                    attempts.withLock { $0 += 1 }
+                    throw Refused()
+                })
+        }
+        task.cancel()
+        await task.value
+        #expect(attempts.withLock { $0 } <= 1)
     }
 }
