@@ -26,6 +26,11 @@ public enum Format {
         return (value < 0 ? "-" : "") + groups.joined(separator: narrowSpace)
     }
 
+    /// How far a job went through its items: "12 / 1 240".
+    public static func progress(done: Int, total: Int) -> String {
+        "\(count(done))\(narrowSpace)/\(narrowSpace)\(count(total))"
+    }
+
     /// A number of lines: "1 ligne", "240 lignes".
     public static func lines(_ count: Int) -> String {
         "\(Format.count(count)) \(count > 1 ? "lignes" : "ligne")"

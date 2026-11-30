@@ -61,6 +61,8 @@ public enum Symbol: String, CaseIterable, Sendable {
     case keyboard
     case remove = "minus.circle"
     case tool = "wrench.and.screwdriver"
+    case readOnly = "lock"
+    case history = "clock.arrow.circlepath"
 }
 
 extension Image {
