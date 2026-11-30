@@ -16,11 +16,13 @@ import (
 
 // fakeRepo answers the git states and commits the test sets.
 type fakeRepo struct {
-	// gate, when set, holds each read of a state until the test sends on it: the test knows a
-	// read has started, and so that the one before it has ended.
-	gate chan struct{}
+	// gate, when set, holds each read of a state until the test sends on it the outcome of that
+	// read: the test knows a read has started, and so that the one before it has ended.
+	gate chan read
 
-	mu         sync.Mutex
+	mu sync.Mutex
+	// gated is the failure of the commits the last gated read was given.
+	gated      error
 	states     map[string]workspace.State
 	stateErr   error
 	commits    []workspace.Commit
@@ -74,7 +76,13 @@ func (r *fakeRepo) basesAsked() []string {
 func (r *fakeRepo) State(ctx context.Context, dir string) (workspace.State, error) {
 	if r.gate != nil {
 		select {
-		case <-r.gate:
+		case outcome := <-r.gate:
+			if outcome.stateErr != nil {
+				return workspace.State{}, outcome.stateErr
+			}
+			r.mu.Lock()
+			r.gated = outcome.commitsErr
+			r.mu.Unlock()
 		case <-ctx.Done():
 			return workspace.State{}, ctx.Err()
 		}
@@ -91,6 +99,10 @@ func (r *fakeRepo) Commits(_ context.Context, _, base string, limit int) ([]work
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.bases = append(r.bases, base)
+	if err := r.gated; err != nil {
+		r.gated = nil
+		return nil, err
+	}
 	if err := r.commitsErr[base]; err != nil {
 		return nil, err
 	}
@@ -196,3 +208,9 @@ func (t *fakeTicker) C() <-chan time.Time { return t.c }
 func (t *fakeTicker) Stop() { t.once.Do(func() { close(t.stopped) }) }
 
 var errBoom = errors.New("boom")
+
+// read is the outcome of a gated read: its state, or its commits, fail with their error when set.
+type read struct {
+	stateErr   error
+	commitsErr error
+}
