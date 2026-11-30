@@ -81,7 +81,7 @@ lint-swift: ## Check the formatting and lint the Swift sources
 
 .PHONY: fmt
 fmt: ## Format everything
-	go tool golangci-lint fmt ./...
+	$(GOLANGCI_LINT) fmt ./...
 	pnpm exec oxfmt
 	swift format --in-place $(SWIFT_SOURCES)
 
