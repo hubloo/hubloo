@@ -320,13 +320,27 @@ func (r *repository) recordExecutorSession(ctx context.Context, userID, sessionI
 	if err := r.outside(ctx); err != nil {
 		return err
 	}
-	result, err := r.conn.ExecContext(ctx,
-		"UPDATE sessions SET executor_session_id = ?, executor_session_started = ? WHERE id = ? AND user_id = ?",
-		nullable(executorSessionID), started, sessionID, userID)
-	if database.IsUniqueViolation(err) {
-		return fmt.Errorf("executor session %s: %w", executorSessionID, session.ErrExists)
-	}
-	return affected(result, err, "record the executor session")
+	return database.InTx(ctx, r.conn, func(tx database.Conn) error {
+		// A session that takes up another identifier drops the conversation of the one it had, as
+		// when a rewind to its first message starts its agent afresh: the conversation is
+		// remembered as deleted, so that the import never brings it back.
+		if executorSessionID != "" {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO deleted_conversations (user_id, executor_session_id, deleted_at)
+				SELECT user_id, executor_session_id, ? FROM sessions
+				WHERE id = ? AND user_id = ? AND executor_session_id IS NOT NULL AND executor_session_id <> ?
+				ON CONFLICT DO NOTHING`,
+				time.Now().UnixNano(), sessionID, userID, executorSessionID); err != nil {
+				return fmt.Errorf("remember the conversation given up: %w", err)
+			}
+		}
+		result, err := tx.ExecContext(ctx,
+			"UPDATE sessions SET executor_session_id = ?, executor_session_started = ? WHERE id = ? AND user_id = ?",
+			nullable(executorSessionID), started, sessionID, userID)
+		if database.IsUniqueViolation(err) {
+			return fmt.Errorf("executor session %s: %w", executorSessionID, session.ErrExists)
+		}
+		return affected(result, err, "record the executor session")
+	})
 }
 
 func (r *repository) ExecutorSessionID(ctx context.Context, userID, sessionID string) (string, bool, error) {

@@ -76,11 +76,13 @@ type SessionRepository interface {
 	// is not the user's.
 	Delete(ctx context.Context, userID, sessionID string) ([]string, error)
 	// ConversationDeleted tells whether the user deleted the session the executor knows by
-	// executorSessionID: the import of the history leaves its conversation alone.
+	// executorSessionID, or a session gave that conversation up for another: the import of the
+	// history leaves it alone.
 	ConversationDeleted(ctx context.Context, userID, executorSessionID string) (bool, error)
 	// SetExecutorSessionID records the identifier of the session of an agent that started, to
-	// resume it; an empty one forgets it. It fails with ErrExists when another session of the user
-	// has it.
+	// resume it; an empty one forgets it. One that replaces another gives up the conversation of
+	// the one replaced, which ConversationDeleted then tells. It fails with ErrExists when another
+	// session of the user has it.
 	SetExecutorSessionID(ctx context.Context, userID, sessionID, executorSessionID string) error
 	// ClaimExecutorSessionID records the identifier the service gives the agent of the session for
 	// its first start, before it runs: the session is known by it at once, yet its agent starts a new
