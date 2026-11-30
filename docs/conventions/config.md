@@ -16,5 +16,8 @@
 | `LOG_PRETTY`                 | `false`                                                                 |
 | `HUBLOO_DEBUG_RUNNER`        | `false`; developers only: logs the stderr of the runners, prompts too   |
 
+The Mac app reads no environment: `HUBLOO_GITHUB_CLIENT_ID` is a build setting of it, set at build
+time and kept in its Info.plist (docs/connectors.md).
+
 `HUBLOO_DEBUG_RUNNER` is a switch for debugging hubloo itself: the stderr of a runner can hold a
 prompt, so by default the service logs only how many lines and bytes it wrote.
