@@ -130,6 +130,12 @@ func TestTheSessionRoutesCallTheService(t *testing.T) {
 	a.sessions.EXPECT().Unarchive(mock.Anything, owner, mock.MatchedBy(func(r *hubloov1.UnarchiveSessionRequest) bool { return id(r) })).Return(nil)
 	a.sessions.EXPECT().Stop(mock.Anything, owner, mock.MatchedBy(func(r *hubloov1.StopSessionRequest) bool { return id(r) })).Return(nil)
 	a.sessions.EXPECT().Complete(mock.Anything, owner, mock.MatchedBy(func(r *hubloov1.CompleteSessionRequest) bool { return id(r) })).Return(demo, nil)
+	a.sessions.EXPECT().Duplicate(mock.Anything, owner, mock.MatchedBy(func(r *hubloov1.DuplicateSessionRequest) bool {
+		return id(r) && r.GetCommandId() == "cmd_2"
+	})).Return(demo, nil)
+	a.sessions.EXPECT().Delete(mock.Anything, owner, mock.MatchedBy(func(r *hubloov1.DeleteSessionRequest) bool {
+		return id(r) && r.GetCommandId() == "cmd_3"
+	})).Return(nil)
 
 	for _, c := range []struct{ method, path, body string }{
 		{http.MethodGet, "/v1/sessions/ses_1", ""},
@@ -141,6 +147,8 @@ func TestTheSessionRoutesCallTheService(t *testing.T) {
 		{http.MethodPost, "/v1/sessions/ses_1/unarchive", ""},
 		{http.MethodPost, "/v1/sessions/ses_1/stop", ""},
 		{http.MethodPost, "/v1/sessions/ses_1/complete", ""},
+		{http.MethodPost, "/v1/sessions/ses_1/duplicate", `{"command_id":"cmd_2"}`},
+		{http.MethodPost, "/v1/sessions/ses_1/delete", `{"command_id":"cmd_3"}`},
 	} {
 		rec := a.do(t, c.method, c.path, c.body)
 
@@ -345,6 +353,7 @@ func TestABodyThatIsNotAMessageIsRefused(t *testing.T) {
 		"/v1/sessions", "/v1/sessions/ses_1/messages", "/v1/sessions/ses_1/interrupt",
 		"/v1/sessions/ses_1/permissions/per_1", "/v1/sessions/ses_1/read", "/v1/sessions/ses_1/archive",
 		"/v1/sessions/ses_1/unarchive", "/v1/sessions/ses_1/stop", "/v1/sessions/ses_1/complete",
+		"/v1/sessions/ses_1/duplicate", "/v1/sessions/ses_1/delete",
 	} {
 		rec := a.do(t, http.MethodPost, path, "{not json")
 

@@ -148,6 +148,23 @@ func (s sessionRoutes) handlers() map[string]http.HandlerFunc {
 			completed, err := s.sessions.Complete(r.Context(), userID, req)
 			return &hubloov1.CompleteSessionResponse{Session: completed}, err
 		}),
+		"POST /v1/sessions/{session_id}/duplicate": s.serve(func(r *http.Request, userID string) (proto.Message, error) {
+			req := &hubloov1.DuplicateSessionRequest{}
+			if err := s.decode(r, req); err != nil {
+				return nil, err
+			}
+			req.SessionId = r.PathValue("session_id")
+			duplicated, err := s.sessions.Duplicate(r.Context(), userID, req)
+			return &hubloov1.DuplicateSessionResponse{Session: duplicated}, err
+		}),
+		"POST /v1/sessions/{session_id}/delete": s.serve(func(r *http.Request, userID string) (proto.Message, error) {
+			req := &hubloov1.DeleteSessionRequest{}
+			if err := s.decode(r, req); err != nil {
+				return nil, err
+			}
+			req.SessionId = r.PathValue("session_id")
+			return &hubloov1.DeleteSessionResponse{}, s.sessions.Delete(r.Context(), userID, req)
+		}),
 		"GET /v1/sessions/{session_id}/items": s.serve(func(r *http.Request, userID string) (proto.Message, error) {
 			query := r.URL.Query()
 			before, err := strconv.ParseInt(cmp.Or(query.Get("before"), "0"), 10, 64)
