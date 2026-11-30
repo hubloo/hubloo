@@ -34,6 +34,7 @@ public struct UnixSocketStreamTransport: StreamTransport {
     }
 
     public func connect() async throws -> any StreamConnection {
+        try SocketOwner.check(path)
         let connection = NWConnection(to: .unix(path: path), using: .tcp)
         do {
             try await connection.ready()
