@@ -25,6 +25,8 @@ public final class Store {
     private var liveStates: [String: LiveState] = [:]
     var pending: [String: [PendingMessage]] = [:]
     var modulesBySession: [String: [String: Hubloo_V1_ModuleState]] = [:]
+    var gitBySession: [String: Hubloo_V1_GitState] = [:]
+    var projectsByMachine: [String: [String: Hubloo_V1_Project]] = [:]
 
     @ObservationIgnored var machines: [String: Machine] = [:]
     @ObservationIgnored private var lastToken = 0
@@ -112,6 +114,7 @@ public final class Store {
         machineInfo[machineID] = nil
         cursors[machineID] = nil
         identities[machineID] = nil
+        projectsByMachine[machineID] = nil
         for (sessionID, owner) in machineOfSession where owner == machineID {
             forget(sessionID)
         }
@@ -182,18 +185,7 @@ public final class Store {
         case .reload(let sessions, let cursor):
             reload(sessions, cursor: cursor, from: machineID)
         case .event(let event):
-            cursors[machineID] = event.seq
-            markCache(machineID) { $0.cursor = true }
-            switch event.change {
-            case .session(let session):
-                apply(session, from: machineID)
-            case .item(let item):
-                apply(item)
-            case .module(let module):
-                apply(module)
-            case nil:
-                break
-            }
+            apply(event, from: machineID)
         case .live(let live):
             apply(live)
         }
@@ -215,7 +207,7 @@ public final class Store {
         }
     }
 
-    private func apply(_ session: Hubloo_V1_Session, from machineID: String) {
+    func apply(_ session: Hubloo_V1_Session, from machineID: String) {
         sessionsByID[session.id] = session
         machineOfSession[session.id] = machineID
         markCache(machineID) { $0.sessions.insert(session.id) }
@@ -225,7 +217,7 @@ public final class Store {
         }
     }
 
-    private func apply(_ item: Hubloo_V1_Item) {
+    func apply(_ item: Hubloo_V1_Item) {
         dropLiveText(of: item)
         reconcile(item)
         guard itemsBySession[item.sessionID] != nil else { return }
@@ -264,6 +256,7 @@ public final class Store {
         liveStates[sessionID] = nil
         pending[sessionID] = nil
         modulesBySession[sessionID] = nil
+        gitBySession[sessionID] = nil
         bufferedText[sessionID] = nil
         bufferedActivity[sessionID] = nil
     }
