@@ -40,7 +40,10 @@ public struct SidebarView: View {
             .clipped()
             ProfileBar(
                 name: settings.settings.profile.firstName, avatar: MascotStyle(profile: settings.settings.profile),
-                onProfile: onOpenSettings, onSettings: onOpenSettings)
+                onProfile: onOpenSettings, onSettings: onOpenSettings
+            )
+            // On the edge of the switcher above it.
+            .padding(.horizontal, Spacing.xxxs)
         }
         .padding(.top, Spacing.m)
         .padding(.horizontal, Spacing.sm)
