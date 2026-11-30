@@ -282,6 +282,8 @@ func (s *service) apply(ctx context.Context, lr *liveRun, update executor.Update
 		return s.sessions.SetExecutorSessionID(ctx, lr.userID, lr.sessionID, u.ExecutorSessionID)
 	case executor.ItemUpserted:
 		return s.upsert(ctx, lr, u.Item)
+	case executor.Taken:
+		return s.taken(ctx, lr, u.ItemIDs)
 	case executor.Live:
 		s.live(lr, u.Event)
 		return nil
@@ -362,6 +364,27 @@ func (s *service) upsert(ctx context.Context, lr *liveRun, it *hubloov1.Item) er
 		lr.lengths[stored.GetId()] = int64(len(text))
 	}
 	return nil
+}
+
+// taken records that the agent took the messages of the user of the items the executor
+// identifies as executorIDs, so that no agent is given them again.
+func (s *service) taken(ctx context.Context, lr *liveRun, executorIDs []string) error {
+	return s.journal.run(ctx, lr.userID, func(w *work) error {
+		for _, executorID := range executorIDs {
+			id := lr.items[executorID]
+			if id == "" || lr.withdrawn[id] {
+				continue
+			}
+			it, err := w.tx.Items().Get(w.ctx, lr.userID, id)
+			if err != nil {
+				return err //nolint:wrapcheck // the error of the repository
+			}
+			if err := w.acknowledge(it); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // awaitRewind returns the channel that gets the outcome of the withdrawal of the items of a rewind
@@ -722,6 +745,12 @@ func (s *service) exited(ctx context.Context, lr *liveRun, exited executor.Exite
 		if _, err := s.change(ctx, lr.userID, lr.sessionID, "", settle); err != nil {
 			log.Error().Err(err).Msg("record that the agent ended")
 		}
+		// An agent that ends while the service stops leaves what it never took for the next.
+		if !closing {
+			if err := s.journal.run(ctx, lr.userID, func(w *work) error { return w.settleGiven(lr.sessionID) }); err != nil {
+				log.Error().Err(err).Msg("record that the agent is done with its messages")
+			}
+		}
 	}
 }
 
@@ -792,6 +821,10 @@ func (s *service) fail(
 		if err := w.notice(sessionID, notice); err != nil {
 			return err
 		}
+		// The user sends again what the failed agent never took.
+		if err := w.settleGiven(sessionID); err != nil {
+			return err
+		}
 		sess.State = hubloov1.SessionState_SESSION_STATE_FAILED
 		sess.Failure = failure
 		sess.PendingPermissions = nil
@@ -820,8 +853,8 @@ func truncate(text string, n int) string {
 }
 
 // resume starts again the agent of an interrupted session where its session stood, says so in its
-// conversation with a notice of kind, and gives it again the messages that waited in the queue of
-// the agent that died. The turn the agent was in is not continued: the user asks again. A session
+// conversation with a notice of kind, and gives it again the messages the agent that died never
+// took: those it was given but never said it took, then those that waited in its queue. The turn the agent was in is not continued: the user asks again. A session
 // whose agent the user stopped meanwhile is left waiting.
 func (s *service) resume(ctx context.Context, userID, sessionID string, kind hubloov1.NoticeKind) {
 	log := s.log.With().Str("session_id", sessionID).Logger()
@@ -843,9 +876,10 @@ func (s *service) resume(ctx context.Context, userID, sessionID string, kind hub
 	s.startWithQueue(ctx, userID, sessionID, &hubloov1.Notice{Kind: kind})
 }
 
-// startWithQueue starts the agent of a session and gives it the messages that waited in the queue
-// of an agent that is gone; once it started, the conversation says so with notice, when not nil,
-// before anything the agent says. A start the stop of the service cuts short leaves the messages
+// startWithQueue starts the agent of a session and gives it the messages an agent that is gone
+// never took: those it was given but never said it took, then those queued; an agent that already
+// runs is given only those queued, the others being its own. Once it started, the conversation
+// says so with notice, when not nil, before anything the agent says. A start the stop of the service cuts short leaves the messages
 // queued, for the next start to give them. An agent that cannot start fails the session, and its
 // messages are kept in the conversation for the user. The caller holds the lock of the session.
 func (s *service) startWithQueue(ctx context.Context, userID, sessionID string, notice *hubloov1.Notice) {
@@ -854,10 +888,10 @@ func (s *service) startWithQueue(ctx context.Context, userID, sessionID string, 
 	// start: the messages taken out of the queue would be lost otherwise.
 	written := context.WithoutCancel(ctx)
 	var queued []*hubloov1.UserMessage
-	take := func(notice *hubloov1.Notice) {
+	take := func(notice *hubloov1.Notice, given bool) {
 		if err := s.journal.run(written, userID, func(w *work) error {
 			var err error
-			if queued, err = w.withdrawQueued(sessionID); err != nil {
+			if queued, err = w.withdrawUntaken(sessionID, given); err != nil {
 				return err
 			}
 			if notice == nil {
@@ -872,9 +906,9 @@ func (s *service) startWithQueue(ctx context.Context, userID, sessionID string, 
 	lr := s.run(sessionID)
 	var err error
 	if lr != nil {
-		take(nil)
+		take(nil, false)
 	} else {
-		lr, err = s.start(ctx, userID, sessionID, nil, func() { take(notice) })
+		lr, err = s.start(ctx, userID, sessionID, nil, func() { take(notice, true) })
 	}
 	s.mu.Lock()
 	closing := s.closing
@@ -883,7 +917,7 @@ func (s *service) startWithQueue(ctx context.Context, userID, sessionID string, 
 		return
 	}
 	if err != nil {
-		take(nil)
+		take(nil, false)
 	}
 	s.giveQueued(written, userID, sessionID, lr, err, queued)
 }

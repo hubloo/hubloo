@@ -3,6 +3,7 @@ package sessionservice_test
 import (
 	"context"
 	"database/sql"
+	"slices"
 	"testing"
 	"time"
 
@@ -294,4 +295,111 @@ func userMessages(t *testing.T, e *env, sessionID string) []queuedText {
 		}
 	}
 	return messages
+}
+
+// given is the item of a message of the user an agent was given, as the executor says it.
+func given(id, clientMessageID, text string, queued bool) *hubloov1.Item {
+	return &hubloov1.Item{Id: id, Content: &hubloov1.Item_UserMessage{UserMessage: &hubloov1.UserMessage{
+		ClientMessageId: clientMessageID, Text: text, Queued: queued, Unacknowledged: true,
+	}}}
+}
+
+// untaken returns the texts of the messages of the user of a session no agent said it took.
+func untaken(t *testing.T, e *env, sessionID string) []string {
+	t.Helper()
+	items, err := e.service.ListItems(t.Context(), e.owner, &hubloov1.ListItemsRequest{SessionId: sessionID})
+	require.NoError(t, err)
+	var texts []string
+	for _, it := range items.GetItems() {
+		if m := it.GetUserMessage(); m.GetUnacknowledged() {
+			texts = append(texts, m.GetText())
+		}
+	}
+	return texts
+}
+
+// stoppedWhileGiven leaves in db a session whose agent was at work when the service stopped, with
+// a message it took, one it was given but had not taken yet, then one queued, and returns it.
+func stoppedWhileGiven(t *testing.T, db *sql.DB) *hubloov1.Session {
+	t.Helper()
+	before := newEnvWith(t, db, fakeMachine{})
+	s, run := before.create(t)
+	run.emit(executor.ExecutorSessionKnown{ExecutorSessionID: "claude-1"},
+		executor.ItemUpserted{Item: given("exec_0", "msg_1", "hello", false)}, executor.StateChanged{State: working},
+		executor.Taken{ItemIDs: []string{"exec_0"}},
+		executor.ItemUpserted{Item: given("exec_1", "msg_given", "in flight", false)},
+		executor.ItemUpserted{Item: given("exec_q", "msg_q", "later", true)})
+	require.Eventually(t, func() bool {
+		return len(userMessages(t, before, s.GetId())) == 3 && len(untaken(t, before, s.GetId())) == 2
+	}, waitFor, time.Millisecond)
+	before.session(t, s.GetId(), inState(working))
+	stopBefore(t, before)
+	return s
+}
+
+func TestAMessageTheAgentNeverTookIsGivenAgainAfterARestartBeforeTheQueue(t *testing.T) {
+	db := sqlitetest.Open(t)
+	s := stoppedWhileGiven(t, db)
+	after := newEnvWith(t, db, fakeMachine{})
+
+	require.NoError(t, after.service.Resume(t.Context()))
+	sessionservice.WaitResumed(after.service)
+
+	run := after.exec.next(t)
+	require.Eventually(t, func() bool { return len(run.messages()) == 2 }, waitFor, time.Millisecond)
+	assert.Equal(t, []sent{{id: "msg_given", text: "in flight"}, {id: "msg_q", text: "later"}}, run.messages(),
+		"the message the agent never took first, then the queue, the one it took never")
+	assert.Equal(t, []queuedText{{text: "hello"}}, userMessages(t, after, s.GetId()),
+		"the items of the messages given again make way for those of the new agent")
+	assert.Equal(t, []hubloov1.NoticeKind{hubloov1.NoticeKind_NOTICE_KIND_RESUMED_AFTER_RESTART}, notices(t, after, s.GetId()))
+
+	// The new agent says it was given them, takes the first, then the service stops again.
+	run.emit(executor.ItemUpserted{Item: given("exec_a", "msg_given", "in flight", false)},
+		executor.ItemUpserted{Item: given("exec_b", "msg_q", "later", true)},
+		executor.Taken{ItemIDs: []string{"exec_a"}})
+	require.Eventually(t, func() bool { return len(untaken(t, after, s.GetId())) == 1 }, waitFor, time.Millisecond)
+	stopBefore(t, after)
+	again := newEnvWith(t, db, fakeMachine{})
+
+	require.NoError(t, again.service.Resume(t.Context()))
+	sessionservice.WaitResumed(again.service)
+
+	next := again.exec.next(t)
+	require.Eventually(t, func() bool { return len(next.messages()) == 1 }, waitFor, time.Millisecond)
+	assert.Equal(t, []sent{{id: "msg_q", text: "later"}}, next.messages(), "a message taken is given once")
+	assert.Equal(t, []queuedText{{text: "hello"}, {text: "in flight"}}, userMessages(t, again, s.GetId()))
+}
+
+func TestAMessageTheAgentNeverTookIsGivenAgainWhenTheAgentIsLost(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	run.emit(executor.ItemUpserted{Item: given("exec_1", "msg_1", "hello", false)}, executor.StateChanged{State: working})
+	e.session(t, s.GetId(), inState(working))
+
+	run.exit(executor.ExitLost)
+
+	again := e.exec.next(t)
+	require.Eventually(t, func() bool { return len(again.messages()) == 1 }, waitFor, time.Millisecond)
+	assert.Equal(t, []sent{{id: "msg_1", text: "hello"}}, again.messages())
+}
+
+func TestAnAgentThatEndsLeavesNoMessageToGiveAgain(t *testing.T) {
+	for name, end := range map[string]func(*env, *hubloov1.Session, *fakeRun){
+		"stopped": func(e *env, s *hubloov1.Session, _ *fakeRun) {
+			require.NoError(t, e.service.Stop(t.Context(), e.owner, &hubloov1.StopSessionRequest{SessionId: s.GetId()}))
+		},
+		"failed": func(_ *env, _ *hubloov1.Session, run *fakeRun) { run.exit(executor.ExitFailed) },
+	} {
+		e := newEnv(t)
+		s, run := e.create(t)
+		run.emit(executor.ItemUpserted{Item: given("exec_1", "msg_1", "hello", false)},
+			executor.ItemUpserted{Item: given("exec_q", "msg_q", "later", true)})
+		require.Eventually(t, func() bool { return len(untaken(t, e, s.GetId())) == 2 }, waitFor, time.Millisecond, name)
+
+		end(e, s, run)
+
+		require.Eventually(t, func() bool {
+			return slices.Equal(untaken(t, e, s.GetId()), []string{"later"})
+		}, waitFor, time.Millisecond, name)
+	}
 }

@@ -76,11 +76,11 @@ func (w *work) notice(sessionID string, notice *hubloov1.Notice) error {
 	return err
 }
 
-// message adds a message of the user to the conversation of a session, out of the queue, and
-// journals it.
+// message adds a message of the user to the conversation of a session, out of the queue and
+// given to no agent, and journals it.
 func (w *work) message(sessionID string, message *hubloov1.UserMessage) error {
 	m := proto.CloneOf(message)
-	m.Queued = false
+	m.Queued, m.Unacknowledged = false, false
 	it := &hubloov1.Item{SessionId: sessionID, Content: &hubloov1.Item_UserMessage{UserMessage: m}}
 	if err := w.tx.Items().Upsert(w.ctx, w.userID, it); err != nil {
 		return err //nolint:wrapcheck // the error of the repository
@@ -93,26 +93,63 @@ func (w *work) message(sessionID string, message *hubloov1.UserMessage) error {
 // more than a few.
 const recentItems = 100
 
-// withdrawQueued withdraws the messages of the user still in the queue of a session, those an
-// agent that died never took, and returns them, the oldest first: they are given again to the
-// next agent, whose items replace them.
-func (w *work) withdrawQueued(sessionID string) ([]*hubloov1.UserMessage, error) {
+// withdrawUntaken withdraws the messages of the user an agent that is gone never took, and returns
+// them: first those it was given but never said it took, when given, then those still in its
+// queue, each the oldest first. They are given again to the next agent, whose items replace them.
+func (w *work) withdrawUntaken(sessionID string, given bool) ([]*hubloov1.UserMessage, error) {
 	items, _, err := w.tx.Items().ListPage(w.ctx, w.userID, sessionID, 0, recentItems)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the error of the repository
 	}
-	var queued []*hubloov1.UserMessage
+	var untaken, queued []*hubloov1.UserMessage
 	for _, it := range items {
 		m := it.GetUserMessage()
-		if !m.GetQueued() {
+		switch {
+		case m.GetQueued():
+			queued = append(queued, m)
+		case given && m.GetUnacknowledged():
+			untaken = append(untaken, m)
+		default:
 			continue
 		}
-		queued = append(queued, m)
 		if err := w.withdraw(it); err != nil {
 			return nil, err
 		}
 	}
-	return queued, nil
+	return append(untaken, queued...), nil
+}
+
+// settleGiven records that the agent of a session that ended has done with the messages it was
+// given, taken or not: none is given again to the next.
+func (w *work) settleGiven(sessionID string) error {
+	items, _, err := w.tx.Items().ListPage(w.ctx, w.userID, sessionID, 0, recentItems)
+	if err != nil {
+		return err //nolint:wrapcheck // the error of the repository
+	}
+	for _, it := range items {
+		if it.GetUserMessage().GetQueued() {
+			continue
+		}
+		if err := w.acknowledge(it); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// acknowledge records that a message of the user was taken by its agent, and journals it; any
+// other item is left as it is.
+func (w *work) acknowledge(it *hubloov1.Item) error {
+	m := it.GetUserMessage()
+	if !m.GetUnacknowledged() {
+		return nil
+	}
+	m.Unacknowledged = false
+	if err := w.tx.Items().Upsert(w.ctx, w.userID, it); err != nil {
+		return err //nolint:wrapcheck // the error of the repository
+	}
+	_, err := w.item(it)
+	return err
 }
 
 // update writes s and journals its change. A session that is not failed has no failure: it is
