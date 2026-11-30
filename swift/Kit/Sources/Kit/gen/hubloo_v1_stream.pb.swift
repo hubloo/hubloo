@@ -8,6 +8,11 @@
 // For information on using the generated types, please see the documentation:
 //   https://github.com/apple/swift-protobuf/
 
+#if canImport(FoundationEssentials)
+import FoundationEssentials
+#else
+import Foundation
+#endif
 import SwiftProtobuf
 
 // If the compiler emits an error on this type, it is because this file
@@ -133,6 +138,10 @@ public nonisolated struct Hubloo_V1_Ping: Sendable {
   // methods supported on all messages.
 
   public var nonce: Int64 = 0
+
+  /// Asks for the fingerprint of the state of the user in the Pong, which the app compares with
+  /// its own now and then: a change it missed while the sequences stayed whole shows there.
+  public var fingerprint: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -443,6 +452,41 @@ public nonisolated struct Hubloo_V1_Pong: Sendable {
 
   public var nonce: Int64 = 0
 
+  /// The fingerprint of the state of the user, when the Ping asked for it: only its cursor while the
+  /// events sent on the stream have not reached it, and unset when the service could not read it.
+  public var fingerprint: Hubloo_V1_StateFingerprint {
+    get {_fingerprint ?? Hubloo_V1_StateFingerprint()}
+    set {_fingerprint = newValue}
+  }
+  /// Returns true if `fingerprint` has been explicitly set.
+  public var hasFingerprint: Bool {self._fingerprint != nil}
+  /// Clears the value of `fingerprint`. Subsequent reads from it will return its default value.
+  public mutating func clearFingerprint() {self._fingerprint = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _fingerprint: Hubloo_V1_StateFingerprint? = nil
+}
+
+/// StateFingerprint sums up the state of a user the app holds, as it stood after one event. An app
+/// that has applied every event up to cursor and computes another sessions digest from what it
+/// holds missed a change: it reloads its sessions.
+public nonisolated struct Hubloo_V1_StateFingerprint: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The sequence of the last event of the user when the state was read. An app at another
+  /// sequence compares nothing: the events in between explain the difference.
+  public var cursor: Int64 = 0
+
+  /// The SHA-256 of the sessions of the user, the archived ones included: for each session in the
+  /// increasing order of its id, compared byte by byte in UTF-8, its id, a line feed, its
+  /// update_time as nanoseconds since the Unix epoch in decimal, and a line feed.
+  public var sessions: Data = Data()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -555,7 +599,7 @@ nonisolated extension Hubloo_V1_Subscribe: SwiftProtobuf.Message, SwiftProtobuf.
 
 nonisolated extension Hubloo_V1_Ping: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Ping"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}nonce\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}nonce\0\u{1}fingerprint\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -564,6 +608,7 @@ nonisolated extension Hubloo_V1_Ping: SwiftProtobuf.Message, SwiftProtobuf._Mess
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularInt64Field(value: &self.nonce) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.fingerprint) }()
       default: break
       }
     }
@@ -573,11 +618,15 @@ nonisolated extension Hubloo_V1_Ping: SwiftProtobuf.Message, SwiftProtobuf._Mess
     if self.nonce != 0 {
       try visitor.visitSingularInt64Field(value: self.nonce, fieldNumber: 1)
     }
+    if self.fingerprint != false {
+      try visitor.visitSingularBoolField(value: self.fingerprint, fieldNumber: 2)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Hubloo_V1_Ping, rhs: Hubloo_V1_Ping) -> Bool {
     if lhs.nonce != rhs.nonce {return false}
+    if lhs.fingerprint != rhs.fingerprint {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -1113,7 +1162,7 @@ nonisolated extension Hubloo_V1_Resync: SwiftProtobuf.Message, SwiftProtobuf._Me
 
 nonisolated extension Hubloo_V1_Pong: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Pong"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}nonce\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}nonce\0\u{1}fingerprint\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1122,20 +1171,64 @@ nonisolated extension Hubloo_V1_Pong: SwiftProtobuf.Message, SwiftProtobuf._Mess
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularInt64Field(value: &self.nonce) }()
+      case 2: try { try decoder.decodeSingularMessageField(value: &self._fingerprint) }()
       default: break
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
     if self.nonce != 0 {
       try visitor.visitSingularInt64Field(value: self.nonce, fieldNumber: 1)
     }
+    try { if let v = self._fingerprint {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Hubloo_V1_Pong, rhs: Hubloo_V1_Pong) -> Bool {
     if lhs.nonce != rhs.nonce {return false}
+    if lhs._fingerprint != rhs._fingerprint {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_StateFingerprint: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".StateFingerprint"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}cursor\0\u{1}sessions\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularInt64Field(value: &self.cursor) }()
+      case 2: try { try decoder.decodeSingularBytesField(value: &self.sessions) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.cursor != 0 {
+      try visitor.visitSingularInt64Field(value: self.cursor, fieldNumber: 1)
+    }
+    if !self.sessions.isEmpty {
+      try visitor.visitSingularBytesField(value: self.sessions, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_StateFingerprint, rhs: Hubloo_V1_StateFingerprint) -> Bool {
+    if lhs.cursor != rhs.cursor {return false}
+    if lhs.sessions != rhs.sessions {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

@@ -217,8 +217,11 @@ func (x *Subscribe) GetAfter() int64 {
 
 // Ping keeps the connection alive; the service answers Pong.
 type Ping struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Nonce         int64                  `protobuf:"varint,1,opt,name=nonce,proto3" json:"nonce,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Nonce int64                  `protobuf:"varint,1,opt,name=nonce,proto3" json:"nonce,omitempty"`
+	// Asks for the fingerprint of the state of the user in the Pong, which the app compares with
+	// its own now and then: a change it missed while the sequences stayed whole shows there.
+	Fingerprint   bool `protobuf:"varint,2,opt,name=fingerprint,proto3" json:"fingerprint,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -258,6 +261,13 @@ func (x *Ping) GetNonce() int64 {
 		return x.Nonce
 	}
 	return 0
+}
+
+func (x *Ping) GetFingerprint() bool {
+	if x != nil {
+		return x.Fingerprint
+	}
+	return false
 }
 
 // ServerFrame is a frame the service writes.
@@ -897,8 +907,11 @@ func (x *Resync) GetReason() string {
 
 // Pong answers a Ping.
 type Pong struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Nonce         int64                  `protobuf:"varint,1,opt,name=nonce,proto3" json:"nonce,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Nonce int64                  `protobuf:"varint,1,opt,name=nonce,proto3" json:"nonce,omitempty"`
+	// The fingerprint of the state of the user, when the Ping asked for it: only its cursor while the
+	// events sent on the stream have not reached it, and unset when the service could not read it.
+	Fingerprint   *StateFingerprint `protobuf:"bytes,2,opt,name=fingerprint,proto3" json:"fingerprint,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -940,6 +953,73 @@ func (x *Pong) GetNonce() int64 {
 	return 0
 }
 
+func (x *Pong) GetFingerprint() *StateFingerprint {
+	if x != nil {
+		return x.Fingerprint
+	}
+	return nil
+}
+
+// StateFingerprint sums up the state of a user the app holds, as it stood after one event. An app
+// that has applied every event up to cursor and computes another sessions digest from what it
+// holds missed a change: it reloads its sessions.
+type StateFingerprint struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The sequence of the last event of the user when the state was read. An app at another
+	// sequence compares nothing: the events in between explain the difference.
+	Cursor int64 `protobuf:"varint,1,opt,name=cursor,proto3" json:"cursor,omitempty"`
+	// The SHA-256 of the sessions of the user, the archived ones included: for each session in the
+	// increasing order of its id, compared byte by byte in UTF-8, its id, a line feed, its
+	// update_time as nanoseconds since the Unix epoch in decimal, and a line feed.
+	Sessions      []byte `protobuf:"bytes,2,opt,name=sessions,proto3" json:"sessions,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StateFingerprint) Reset() {
+	*x = StateFingerprint{}
+	mi := &file_hubloo_v1_stream_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StateFingerprint) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StateFingerprint) ProtoMessage() {}
+
+func (x *StateFingerprint) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_stream_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StateFingerprint.ProtoReflect.Descriptor instead.
+func (*StateFingerprint) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_stream_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *StateFingerprint) GetCursor() int64 {
+	if x != nil {
+		return x.Cursor
+	}
+	return 0
+}
+
+func (x *StateFingerprint) GetSessions() []byte {
+	if x != nil {
+		return x.Sessions
+	}
+	return nil
+}
+
 var File_hubloo_v1_stream_proto protoreflect.FileDescriptor
 
 const file_hubloo_v1_stream_proto_rawDesc = "" +
@@ -950,9 +1030,10 @@ const file_hubloo_v1_stream_proto_rawDesc = "" +
 	"\x04ping\x18\x02 \x01(\v2\x0f.hubloo.v1.PingH\x00R\x04pingB\a\n" +
 	"\x05frame\"!\n" +
 	"\tSubscribe\x12\x14\n" +
-	"\x05after\x18\x01 \x01(\x03R\x05after\"\x1c\n" +
+	"\x05after\x18\x01 \x01(\x03R\x05after\">\n" +
 	"\x04Ping\x12\x14\n" +
-	"\x05nonce\x18\x01 \x01(\x03R\x05nonce\"\xea\x01\n" +
+	"\x05nonce\x18\x01 \x01(\x03R\x05nonce\x12 \n" +
+	"\vfingerprint\x18\x02 \x01(\bR\vfingerprint\"\xea\x01\n" +
 	"\vServerFrame\x12(\n" +
 	"\x05hello\x18\x01 \x01(\v2\x10.hubloo.v1.HelloH\x00R\x05hello\x12(\n" +
 	"\x05event\x18\x02 \x01(\v2\x10.hubloo.v1.EventH\x00R\x05event\x12*\n" +
@@ -994,9 +1075,13 @@ const file_hubloo_v1_stream_proto_rawDesc = "" +
 	"\routput_tokens\x18\x04 \x01(\x03R\foutputTokens\x12\x12\n" +
 	"\x04tool\x18\x05 \x01(\tR\x04tool\" \n" +
 	"\x06Resync\x12\x16\n" +
-	"\x06reason\x18\x01 \x01(\tR\x06reason\"\x1c\n" +
+	"\x06reason\x18\x01 \x01(\tR\x06reason\"[\n" +
 	"\x04Pong\x12\x14\n" +
-	"\x05nonce\x18\x01 \x01(\x03R\x05nonce*\xd4\x01\n" +
+	"\x05nonce\x18\x01 \x01(\x03R\x05nonce\x12=\n" +
+	"\vfingerprint\x18\x02 \x01(\v2\x1b.hubloo.v1.StateFingerprintR\vfingerprint\"F\n" +
+	"\x10StateFingerprint\x12\x16\n" +
+	"\x06cursor\x18\x01 \x01(\x03R\x06cursor\x12\x1a\n" +
+	"\bsessions\x18\x02 \x01(\fR\bsessions*\xd4\x01\n" +
 	"\rActivityPhase\x12\x1e\n" +
 	"\x1aACTIVITY_PHASE_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17ACTIVITY_PHASE_THINKING\x10\x01\x12\x1c\n" +
@@ -1021,7 +1106,7 @@ func file_hubloo_v1_stream_proto_rawDescGZIP() []byte {
 }
 
 var file_hubloo_v1_stream_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_hubloo_v1_stream_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_hubloo_v1_stream_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_hubloo_v1_stream_proto_goTypes = []any{
 	(ActivityPhase)(0),            // 0: hubloo.v1.ActivityPhase
 	(*ClientFrame)(nil),           // 1: hubloo.v1.ClientFrame
@@ -1035,13 +1120,14 @@ var file_hubloo_v1_stream_proto_goTypes = []any{
 	(*Activity)(nil),              // 9: hubloo.v1.Activity
 	(*Resync)(nil),                // 10: hubloo.v1.Resync
 	(*Pong)(nil),                  // 11: hubloo.v1.Pong
-	(*Machine)(nil),               // 12: hubloo.v1.Machine
-	(*timestamppb.Timestamp)(nil), // 13: google.protobuf.Timestamp
-	(*Session)(nil),               // 14: hubloo.v1.Session
-	(*Item)(nil),                  // 15: hubloo.v1.Item
-	(*ModuleState)(nil),           // 16: hubloo.v1.ModuleState
-	(*GitState)(nil),              // 17: hubloo.v1.GitState
-	(*Project)(nil),               // 18: hubloo.v1.Project
+	(*StateFingerprint)(nil),      // 12: hubloo.v1.StateFingerprint
+	(*Machine)(nil),               // 13: hubloo.v1.Machine
+	(*timestamppb.Timestamp)(nil), // 14: google.protobuf.Timestamp
+	(*Session)(nil),               // 15: hubloo.v1.Session
+	(*Item)(nil),                  // 16: hubloo.v1.Item
+	(*ModuleState)(nil),           // 17: hubloo.v1.ModuleState
+	(*GitState)(nil),              // 18: hubloo.v1.GitState
+	(*Project)(nil),               // 19: hubloo.v1.Project
 }
 var file_hubloo_v1_stream_proto_depIdxs = []int32{
 	2,  // 0: hubloo.v1.ClientFrame.subscribe:type_name -> hubloo.v1.Subscribe
@@ -1051,22 +1137,23 @@ var file_hubloo_v1_stream_proto_depIdxs = []int32{
 	7,  // 4: hubloo.v1.ServerFrame.live:type_name -> hubloo.v1.LiveEvent
 	10, // 5: hubloo.v1.ServerFrame.resync:type_name -> hubloo.v1.Resync
 	11, // 6: hubloo.v1.ServerFrame.pong:type_name -> hubloo.v1.Pong
-	12, // 7: hubloo.v1.Hello.machine:type_name -> hubloo.v1.Machine
-	13, // 8: hubloo.v1.Event.time:type_name -> google.protobuf.Timestamp
-	14, // 9: hubloo.v1.Event.session:type_name -> hubloo.v1.Session
-	15, // 10: hubloo.v1.Event.item:type_name -> hubloo.v1.Item
-	16, // 11: hubloo.v1.Event.module:type_name -> hubloo.v1.ModuleState
-	17, // 12: hubloo.v1.Event.git:type_name -> hubloo.v1.GitState
-	18, // 13: hubloo.v1.Event.project:type_name -> hubloo.v1.Project
+	13, // 7: hubloo.v1.Hello.machine:type_name -> hubloo.v1.Machine
+	14, // 8: hubloo.v1.Event.time:type_name -> google.protobuf.Timestamp
+	15, // 9: hubloo.v1.Event.session:type_name -> hubloo.v1.Session
+	16, // 10: hubloo.v1.Event.item:type_name -> hubloo.v1.Item
+	17, // 11: hubloo.v1.Event.module:type_name -> hubloo.v1.ModuleState
+	18, // 12: hubloo.v1.Event.git:type_name -> hubloo.v1.GitState
+	19, // 13: hubloo.v1.Event.project:type_name -> hubloo.v1.Project
 	8,  // 14: hubloo.v1.LiveEvent.text_delta:type_name -> hubloo.v1.TextDelta
 	9,  // 15: hubloo.v1.LiveEvent.activity:type_name -> hubloo.v1.Activity
 	0,  // 16: hubloo.v1.Activity.phase:type_name -> hubloo.v1.ActivityPhase
-	13, // 17: hubloo.v1.Activity.since:type_name -> google.protobuf.Timestamp
-	18, // [18:18] is the sub-list for method output_type
-	18, // [18:18] is the sub-list for method input_type
-	18, // [18:18] is the sub-list for extension type_name
-	18, // [18:18] is the sub-list for extension extendee
-	0,  // [0:18] is the sub-list for field type_name
+	14, // 17: hubloo.v1.Activity.since:type_name -> google.protobuf.Timestamp
+	12, // 18: hubloo.v1.Pong.fingerprint:type_name -> hubloo.v1.StateFingerprint
+	19, // [19:19] is the sub-list for method output_type
+	19, // [19:19] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_v1_stream_proto_init() }
@@ -1107,7 +1194,7 @@ func file_hubloo_v1_stream_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hubloo_v1_stream_proto_rawDesc), len(file_hubloo_v1_stream_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   11,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

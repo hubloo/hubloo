@@ -22,7 +22,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file hubloo/v1/stream.proto.
  */
 export const file_hubloo_v1_stream: GenFile = /*@__PURE__*/
-  fileDesc("ChZodWJsb28vdjEvc3RyZWFtLnByb3RvEglodWJsb28udjEiYgoLQ2xpZW50RnJhbWUSKQoJc3Vic2NyaWJlGAEgASgLMhQuaHVibG9vLnYxLlN1YnNjcmliZUgAEh8KBHBpbmcYAiABKAsyDy5odWJsb28udjEuUGluZ0gAQgcKBWZyYW1lIhoKCVN1YnNjcmliZRINCgVhZnRlchgBIAEoAyIVCgRQaW5nEg0KBW5vbmNlGAEgASgDIsgBCgtTZXJ2ZXJGcmFtZRIhCgVoZWxsbxgBIAEoCzIQLmh1Ymxvby52MS5IZWxsb0gAEiEKBWV2ZW50GAIgASgLMhAuaHVibG9vLnYxLkV2ZW50SAASJAoEbGl2ZRgDIAEoCzIULmh1Ymxvby52MS5MaXZlRXZlbnRIABIjCgZyZXN5bmMYBCABKAsyES5odWJsb28udjEuUmVzeW5jSAASHwoEcG9uZxgFIAEoCzIPLmh1Ymxvby52MS5Qb25nSABCBwoFZnJhbWUiPAoFSGVsbG8SIwoHbWFjaGluZRgBIAEoCzISLmh1Ymxvby52MS5NYWNoaW5lEg4KBmN1cnNvchgCIAEoAyKaAgoFRXZlbnQSCwoDc2VxGAEgASgDEigKBHRpbWUYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiUKB3Nlc3Npb24YCiABKAsyEi5odWJsb28udjEuU2Vzc2lvbkgAEh8KBGl0ZW0YCyABKAsyDy5odWJsb28udjEuSXRlbUgAEigKBm1vZHVsZRgMIAEoCzIWLmh1Ymxvby52MS5Nb2R1bGVTdGF0ZUgAEiIKA2dpdBgNIAEoCzITLmh1Ymxvby52MS5HaXRTdGF0ZUgAEiUKB3Byb2plY3QYDiABKAsyEi5odWJsb28udjEuUHJvamVjdEgAEhMKC2l0ZW1zX3Jlc2V0GAMgASgIQggKBmNoYW5nZSJ+CglMaXZlRXZlbnQSEgoKc2Vzc2lvbl9pZBgBIAEoCRIqCgp0ZXh0X2RlbHRhGAogASgLMhQuaHVibG9vLnYxLlRleHREZWx0YUgAEicKCGFjdGl2aXR5GAsgASgLMhMuaHVibG9vLnYxLkFjdGl2aXR5SABCCAoGY2hhbmdlIjoKCVRleHREZWx0YRIPCgdpdGVtX2lkGAEgASgJEgwKBHRleHQYAiABKAkSDgoGb2Zmc2V0GAMgASgDIpkBCghBY3Rpdml0eRInCgVwaGFzZRgBIAEoDjIYLmh1Ymxvby52MS5BY3Rpdml0eVBoYXNlEikKBXNpbmNlGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIUCgxpbnB1dF90b2tlbnMYAyABKAMSFQoNb3V0cHV0X3Rva2VucxgEIAEoAxIMCgR0b29sGAUgASgJIhgKBlJlc3luYxIOCgZyZWFzb24YASABKAkiFQoEUG9uZxINCgVub25jZRgBIAEoAyrUAQoNQWN0aXZpdHlQaGFzZRIeChpBQ1RJVklUWV9QSEFTRV9VTlNQRUNJRklFRBAAEhsKF0FDVElWSVRZX1BIQVNFX1RISU5LSU5HEAESHAoYQUNUSVZJVFlfUEhBU0VfUkVDRUlWSU5HEAISGgoWQUNUSVZJVFlfUEhBU0VfU0VORElORxADEhcKE0FDVElWSVRZX1BIQVNFX1RPT0wQBBIaChZBQ1RJVklUWV9QSEFTRV9TVEFMTEVEEAUSFwoTQUNUSVZJVFlfUEhBU0VfSURMRRAGQpsBCg1jb20uaHVibG9vLnYxQgtTdHJlYW1Qcm90b1ABWjhnaXRodWIuY29tL2h1Ymxvby9odWJsb28vaW50ZXJuYWwvZ2VuL2h1Ymxvby92MTtodWJsb292MaICA0hYWKoCCUh1Ymxvby5WMcoCCUh1Ymxvb1xWMeICFUh1Ymxvb1xWMVxHUEJNZXRhZGF0YeoCCkh1Ymxvbzo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp, file_hubloo_v1_item, file_hubloo_v1_machine, file_hubloo_v1_module, file_hubloo_v1_project, file_hubloo_v1_session]);
+  fileDesc("ChZodWJsb28vdjEvc3RyZWFtLnByb3RvEglodWJsb28udjEiYgoLQ2xpZW50RnJhbWUSKQoJc3Vic2NyaWJlGAEgASgLMhQuaHVibG9vLnYxLlN1YnNjcmliZUgAEh8KBHBpbmcYAiABKAsyDy5odWJsb28udjEuUGluZ0gAQgcKBWZyYW1lIhoKCVN1YnNjcmliZRINCgVhZnRlchgBIAEoAyIqCgRQaW5nEg0KBW5vbmNlGAEgASgDEhMKC2ZpbmdlcnByaW50GAIgASgIIsgBCgtTZXJ2ZXJGcmFtZRIhCgVoZWxsbxgBIAEoCzIQLmh1Ymxvby52MS5IZWxsb0gAEiEKBWV2ZW50GAIgASgLMhAuaHVibG9vLnYxLkV2ZW50SAASJAoEbGl2ZRgDIAEoCzIULmh1Ymxvby52MS5MaXZlRXZlbnRIABIjCgZyZXN5bmMYBCABKAsyES5odWJsb28udjEuUmVzeW5jSAASHwoEcG9uZxgFIAEoCzIPLmh1Ymxvby52MS5Qb25nSABCBwoFZnJhbWUiPAoFSGVsbG8SIwoHbWFjaGluZRgBIAEoCzISLmh1Ymxvby52MS5NYWNoaW5lEg4KBmN1cnNvchgCIAEoAyKaAgoFRXZlbnQSCwoDc2VxGAEgASgDEigKBHRpbWUYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiUKB3Nlc3Npb24YCiABKAsyEi5odWJsb28udjEuU2Vzc2lvbkgAEh8KBGl0ZW0YCyABKAsyDy5odWJsb28udjEuSXRlbUgAEigKBm1vZHVsZRgMIAEoCzIWLmh1Ymxvby52MS5Nb2R1bGVTdGF0ZUgAEiIKA2dpdBgNIAEoCzITLmh1Ymxvby52MS5HaXRTdGF0ZUgAEiUKB3Byb2plY3QYDiABKAsyEi5odWJsb28udjEuUHJvamVjdEgAEhMKC2l0ZW1zX3Jlc2V0GAMgASgIQggKBmNoYW5nZSJ+CglMaXZlRXZlbnQSEgoKc2Vzc2lvbl9pZBgBIAEoCRIqCgp0ZXh0X2RlbHRhGAogASgLMhQuaHVibG9vLnYxLlRleHREZWx0YUgAEicKCGFjdGl2aXR5GAsgASgLMhMuaHVibG9vLnYxLkFjdGl2aXR5SABCCAoGY2hhbmdlIjoKCVRleHREZWx0YRIPCgdpdGVtX2lkGAEgASgJEgwKBHRleHQYAiABKAkSDgoGb2Zmc2V0GAMgASgDIpkBCghBY3Rpdml0eRInCgVwaGFzZRgBIAEoDjIYLmh1Ymxvby52MS5BY3Rpdml0eVBoYXNlEikKBXNpbmNlGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIUCgxpbnB1dF90b2tlbnMYAyABKAMSFQoNb3V0cHV0X3Rva2VucxgEIAEoAxIMCgR0b29sGAUgASgJIhgKBlJlc3luYxIOCgZyZWFzb24YASABKAkiRwoEUG9uZxINCgVub25jZRgBIAEoAxIwCgtmaW5nZXJwcmludBgCIAEoCzIbLmh1Ymxvby52MS5TdGF0ZUZpbmdlcnByaW50IjQKEFN0YXRlRmluZ2VycHJpbnQSDgoGY3Vyc29yGAEgASgDEhAKCHNlc3Npb25zGAIgASgMKtQBCg1BY3Rpdml0eVBoYXNlEh4KGkFDVElWSVRZX1BIQVNFX1VOU1BFQ0lGSUVEEAASGwoXQUNUSVZJVFlfUEhBU0VfVEhJTktJTkcQARIcChhBQ1RJVklUWV9QSEFTRV9SRUNFSVZJTkcQAhIaChZBQ1RJVklUWV9QSEFTRV9TRU5ESU5HEAMSFwoTQUNUSVZJVFlfUEhBU0VfVE9PTBAEEhoKFkFDVElWSVRZX1BIQVNFX1NUQUxMRUQQBRIXChNBQ1RJVklUWV9QSEFTRV9JRExFEAZCmwEKDWNvbS5odWJsb28udjFCC1N0cmVhbVByb3RvUAFaOGdpdGh1Yi5jb20vaHVibG9vL2h1Ymxvby9pbnRlcm5hbC9nZW4vaHVibG9vL3YxO2h1Ymxvb3YxogIDSFhYqgIJSHVibG9vLlYxygIJSHVibG9vXFYx4gIVSHVibG9vXFYxXEdQQk1ldGFkYXRh6gIKSHVibG9vOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp, file_hubloo_v1_item, file_hubloo_v1_machine, file_hubloo_v1_module, file_hubloo_v1_project, file_hubloo_v1_session]);
 
 /**
  * ClientFrame is a frame the app writes.
@@ -88,6 +88,14 @@ export type Ping = Message<"hubloo.v1.Ping"> & {
    * @generated from field: int64 nonce = 1;
    */
   nonce: bigint;
+
+  /**
+   * Asks for the fingerprint of the state of the user in the Pong, which the app compares with
+   * its own now and then: a change it missed while the sequences stayed whole shows there.
+   *
+   * @generated from field: bool fingerprint = 2;
+   */
+  fingerprint: boolean;
 };
 
 /**
@@ -400,6 +408,14 @@ export type Pong = Message<"hubloo.v1.Pong"> & {
    * @generated from field: int64 nonce = 1;
    */
   nonce: bigint;
+
+  /**
+   * The fingerprint of the state of the user, when the Ping asked for it: only its cursor while the
+   * events sent on the stream have not reached it, and unset when the service could not read it.
+   *
+   * @generated from field: hubloo.v1.StateFingerprint fingerprint = 2;
+   */
+  fingerprint?: StateFingerprint | undefined;
 };
 
 /**
@@ -408,6 +424,39 @@ export type Pong = Message<"hubloo.v1.Pong"> & {
  */
 export const PongSchema: GenMessage<Pong> = /*@__PURE__*/
   messageDesc(file_hubloo_v1_stream, 10);
+
+/**
+ * StateFingerprint sums up the state of a user the app holds, as it stood after one event. An app
+ * that has applied every event up to cursor and computes another sessions digest from what it
+ * holds missed a change: it reloads its sessions.
+ *
+ * @generated from message hubloo.v1.StateFingerprint
+ */
+export type StateFingerprint = Message<"hubloo.v1.StateFingerprint"> & {
+  /**
+   * The sequence of the last event of the user when the state was read. An app at another
+   * sequence compares nothing: the events in between explain the difference.
+   *
+   * @generated from field: int64 cursor = 1;
+   */
+  cursor: bigint;
+
+  /**
+   * The SHA-256 of the sessions of the user, the archived ones included: for each session in the
+   * increasing order of its id, compared byte by byte in UTF-8, its id, a line feed, its
+   * update_time as nanoseconds since the Unix epoch in decimal, and a line feed.
+   *
+   * @generated from field: bytes sessions = 2;
+   */
+  sessions: Uint8Array;
+};
+
+/**
+ * Describes the message hubloo.v1.StateFingerprint.
+ * Use `create(StateFingerprintSchema)` to create a new message.
+ */
+export const StateFingerprintSchema: GenMessage<StateFingerprint> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_stream, 11);
 
 /**
  * ActivityPhase is what the agent does right now.
