@@ -22,15 +22,21 @@ custom_rules:
   # change them all and no screen invents its own.
   design_system_colors:
     name: Design system colors
-    regex: '(Color\((red|white|hue|\.sRGB|nsColor|uiColor)|Color\.(red|blue|green|orange|yellow|pink|purple|gray|black|white)\b|NSColor\(|UIColor\()'
+    regex: '(Color\((red|white|hue|\.sRGB|nsColor|uiColor)|Color\.(red|blue|green|orange|yellow|pink|purple|gray|black|white|mint|teal|cyan|indigo|brown|primary|secondary|accentColor)\b|NSColor\(|UIColor\(|\.(foregroundStyle|foregroundColor|background|tint|fill|stroke|shadow|border|overlay)\(\s*(color:\s*)?\.(red|blue|green|orange|yellow|pink|purple|gray|black|white|mint|teal|cyan|indigo|brown|primary|secondary|accentColor)\b)'
     excluded: swift/DesignSystem/
     message: Use a color of the theme (@Environment(\.theme))
     severity: error
   design_system_fonts:
     name: Design system fonts
-    regex: '(\.font\(\.system|Font\.system|\.font\(\.(largeTitle|title|title2|title3|headline|subheadline|body|callout|footnote|caption|caption2)\))'
+    regex: '(\.font\(\.(system|custom)|Font\.(system|custom)|\.font\(\.(largeTitle|title|title2|title3|headline|subheadline|body|callout|footnote|caption|caption2)\))'
     excluded: swift/DesignSystem/
     message: Use a text style of the design system (.textStyle(_:))
+    severity: error
+  design_system_spacings:
+    name: Design system spacings
+    regex: '(\.padding\(\s*(\.\w+\s*,\s*)?([1-9]|0\.[0-9]*[1-9])|spacing:\s*([1-9]|0\.[0-9]*[1-9])|EdgeInsets\(\s*top:\s*[0-9])'
+    excluded: swift/DesignSystem/
+    message: Use a spacing of the scale (Spacing)
     severity: error
   # The settings of a session carry keys and tokens: they never reach a print, a dump or a log.
   # This rule is only a tripwire, blind to a variable of those types; the protection is
