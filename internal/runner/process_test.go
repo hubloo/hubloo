@@ -227,6 +227,61 @@ func TestSendGivesUpOnARunnerThatDoesNotRead(t *testing.T) {
 	require.Error(t, proc.Wait(), "a runner left with half a command is killed")
 }
 
+// stopsQuickly runs Stop and fails when it does not return within a few seconds.
+func stopsQuickly(t *testing.T, ctx context.Context, proc runner.Process) {
+	t.Helper()
+	stopped := make(chan error, 1)
+	go func() { stopped <- proc.Stop(ctx) }()
+	select {
+	case err := <-stopped:
+		require.NoError(t, err)
+	case <-time.After(5 * time.Second):
+		require.FailNow(t, "Stop did not return")
+	}
+}
+
+func TestStopKillsARunnerBehindABlockedSend(t *testing.T) {
+	proc, _ := launch(t, "deaf", 100*time.Millisecond)
+	started(t, proc)
+	sent := make(chan error, 1)
+	go func() { sent <- proc.Send(context.Background(), send(strings.Repeat("x", 1<<20))) }()
+	time.Sleep(50 * time.Millisecond)
+	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+	defer cancel()
+
+	stopsQuickly(t, ctx, proc)
+
+	require.Error(t, <-sent)
+	drain(proc)
+	require.ErrorContains(t, proc.Wait(), "killed")
+}
+
+func TestStopKillsARunnerWhosePipeIsFullOfWholeFrames(t *testing.T) {
+	proc, _ := launch(t, "deaf", 100*time.Millisecond)
+	started(t, proc)
+	// Frames under PIPE_BUF are written whole or not at all: the first one refused leaves the
+	// pipe full of whole frames, and the runner alive.
+	for {
+		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+		err := proc.Send(ctx, send(strings.Repeat("x", 100)))
+		cancel()
+		if err != nil {
+			require.ErrorIs(t, err, context.DeadlineExceeded)
+			break
+		}
+	}
+	select {
+	case <-proc.Done():
+		require.FailNow(t, "the runner died before Stop")
+	default:
+	}
+
+	stopsQuickly(t, context.Background(), proc)
+
+	drain(proc)
+	require.ErrorContains(t, proc.Wait(), "killed")
+}
+
 func TestSendRefusesADoneContext(t *testing.T) {
 	proc, _ := launch(t, "", time.Minute)
 	ctx, cancel := context.WithCancel(t.Context())
