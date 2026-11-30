@@ -33,6 +33,24 @@ extension StoreTests {
         await store.disconnect(machine: "m2")
     }
 
+    @Test func tellsTheMachineOfASessionWhetherTheAppShowsIt() async throws {
+        let other = FakeHTTPTransport()
+        let store = await storeWithSession()
+        await store.connect(machine: "m2", client: ServiceClient(transport: other), transport: FakeStreamTransport())
+        store.apply(sessionEvent(1, session("ses_2")), from: "m2")
+        other.on("POST", "/v1/sessions/ses_2/view", answer: Hubloo_V1_ViewSessionResponse())
+
+        try await store.viewSession("ses_2", viewed: true)
+        try await store.viewSession("ses_2", viewed: false)
+
+        let bodies = try other.requests.map { try Hubloo_V1_ViewSessionRequest(serializedBytes: $0.body) }
+        #expect(bodies.map(\.viewed) == [true, false])
+        #expect(http.requests.isEmpty)
+        await #expect(throws: StoreError.unknownSession("ses_9")) { try await store.viewSession("ses_9", viewed: true) }
+        await store.disconnect(machine: "m1")
+        await store.disconnect(machine: "m2")
+    }
+
     @Test func answersTheQuestionsAndThePlansOfTheAgent() async throws {
         let store = await storeWithSession()
         http.on("POST", "/v1/sessions/ses_1/permissions/req_1", answer: Hubloo_V1_AnswerPermissionResponse())

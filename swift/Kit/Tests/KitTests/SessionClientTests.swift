@@ -158,6 +158,18 @@ import Testing
         #expect(ids == ["cmd_1", "cmd_2", "cmd_3", "cmd_4", "cmd_5", "cmd_6"])
     }
 
+    @Test func saysWhetherTheAppShowsASession() async throws {
+        transport.on("POST", "/v1/sessions/ses_1/view", answer: Hubloo_V1_ViewSessionResponse())
+
+        try await client.viewSession("ses_1", viewed: true)
+        try await client.viewSession("ses_1", viewed: false)
+
+        let bodies = try transport.requests.map { try Hubloo_V1_ViewSessionRequest(serializedBytes: $0.body) }
+        #expect(transport.requests.allSatisfy { $0.method == "POST" && $0.path == "/v1/sessions/ses_1/view" })
+        #expect(bodies.map(\.sessionID) == ["ses_1", "ses_1"])
+        #expect(bodies.map(\.viewed) == [true, false])
+    }
+
     @Test func pagesTheItems() async throws {
         var answer = Hubloo_V1_ListItemsResponse()
         answer.hasMore_p = true
