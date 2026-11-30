@@ -182,17 +182,20 @@ public final class ChatModel {
             copy(row.text)
         case .edit:
             // The conversation goes back to just before the message, which comes back to the
-            // composer to edit and send again; the files stay as they are.
+            // composer to edit and send again, followed by the queued messages that left with it;
+            // the files stay as they are.
+            var dropped: [String] = []
             if let itemID = row.itemID {
                 guard row.canGoBack else { return }
                 do {
-                    try await history.rewind(sessionID, to: itemID, scope: .conversation)
+                    dropped = try await history.rewind(sessionID, to: itemID, scope: .conversation)
                 } catch {
                     refused(error, Self.editRefused)
                     return
                 }
             }
             composer.edit(row.text)
+            composer.restore(dropped)
         case .rewind:
             guard row.canGoBack, var state = RewindState(candidates: rewindCandidates) else { return }
             state.move(
@@ -258,12 +261,14 @@ public final class ChatModel {
         rewind = nil
     }
 
-    /// Rewinds to the chosen message, restoring what scope says.
+    /// Rewinds to the chosen message, restoring what scope says. The messages queued for the agent
+    /// that left with the conversation come back to the composer, to send again or not.
     public func performRewind(_ scope: RewindScope) async {
         guard let target = rewind?.selected, let itemID = target.itemID else { return }
         rewind = nil
         await run(refusal: Self.rewindRefused) {
-            try await self.history.rewind(self.sessionID, to: itemID, scope: scope)
+            let dropped = try await self.history.rewind(self.sessionID, to: itemID, scope: scope)
+            self.composer.restore(dropped)
         }
     }
 

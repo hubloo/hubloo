@@ -33,8 +33,10 @@ public enum RewindScope: Sendable, Equatable, CaseIterable {
 /// new session from it. The Store sends them to the service of the session; the tests record them.
 @MainActor
 public protocol HistoryCommands: AnyObject {
-    /// Goes back to the message itemID, restoring what scope says.
-    func rewind(_ sessionID: String, to itemID: String, scope: RewindScope) async throws
+    /// Goes back to the message itemID, restoring what scope says, and returns the texts of the
+    /// messages queued for the agent that left with the conversation, which it never gets.
+    @discardableResult
+    func rewind(_ sessionID: String, to itemID: String, scope: RewindScope) async throws -> [String]
     /// Starts a new session from the message itemID and returns its id.
     func fork(_ sessionID: String, from itemID: String) async throws -> String
 }
@@ -44,8 +46,10 @@ public protocol HistoryCommands: AnyObject {
 public struct HistoryUnavailable: Error, Equatable {}
 
 extension Store: HistoryCommands {
-    public func rewind(_ sessionID: String, to itemID: String, scope: RewindScope) async throws {
+    @discardableResult
+    public func rewind(_ sessionID: String, to itemID: String, scope: RewindScope) async throws -> [String] {
         try await rewind(sessionID, toMessage: clientMessageID(of: itemID, in: sessionID), mode: scope.mode)
+            .map(\.text)
     }
 
     public func fork(_ sessionID: String, from itemID: String) async throws -> String {
