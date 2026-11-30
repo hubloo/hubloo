@@ -1,0 +1,3 @@
+#!/bin/sh
+# The hook octo points git at (git.hooks of octopod.yaml): lefthook.sh runs it.
+exec "$(dirname "$0")/lefthook.sh" pre-commit "$@"
