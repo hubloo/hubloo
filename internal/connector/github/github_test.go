@@ -286,17 +286,43 @@ func TestRefusedCredentials(t *testing.T) {
 	assert.Equal(t, 2, s.count(), "no request without a token")
 }
 
-func TestForbiddenAnswers(t *testing.T) {
-	for _, rep := range []reply{
-		{status: http.StatusForbidden, fixture: "bad_credentials.json"},
-		{fixture: "forbidden.json"},
-	} {
-		conn := newConnector(t, newServer(t, func(request) reply { return rep }), newClock())
+func TestAMissingPermissionIsForbidden(t *testing.T) {
+	conn := newConnector(t, newServer(t, fixture("forbidden.json")), newClock())
 
-		_, err := conn.ForBranch(t.Context(), tok, repo, "x")
+	_, err := conn.ForBranch(t.Context(), tok, repo, "x")
 
-		require.ErrorIs(t, err, connector.ErrForbidden)
-	}
+	require.ErrorIs(t, err, connector.ErrForbidden)
+}
+
+func TestABare403BacksOffAMinuteThenResumes(t *testing.T) {
+	c := newClock()
+	var refused atomic.Bool
+	refused.Store(true)
+	s := newServer(t, func(request) reply {
+		if refused.Load() {
+			return reply{status: http.StatusForbidden, fixture: "secondary_rate_limit.json", headers: map[string]string{
+				"X-RateLimit-Remaining": "4321", "X-RateLimit-Reset": strconv.FormatInt(c.Now().Add(time.Hour).Unix(), 10),
+			}}
+		}
+		return reply{fixture: "pr_open.json"}
+	})
+	conn := newConnector(t, s, c)
+
+	_, err := conn.ForBranch(t.Context(), tok, repo, "x")
+	var limited *connector.RateLimitError
+	require.ErrorAs(t, err, &limited)
+	assert.True(t, c.Now().Add(time.Minute).Equal(limited.Reset), "a secondary limit, not the reset of the window")
+	refused.Store(false)
+	c.Advance(59 * time.Second)
+	_, err = conn.ForBranch(t.Context(), tok, repo, "x")
+	require.ErrorIs(t, err, connector.ErrRateLimited)
+	require.Equal(t, 1, s.count())
+
+	c.Advance(time.Second)
+	pr, err := conn.ForBranch(t.Context(), tok, repo, "x")
+
+	require.NoError(t, err)
+	assert.NotNil(t, pr)
 }
 
 func TestRateLimitedAnswersWaitForTheReset(t *testing.T) {
