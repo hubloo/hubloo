@@ -1,0 +1,271 @@
+// Package itemtest is the contract every ItemRepository passes.
+package itemtest
+
+import (
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/item"
+	"github.com/hubloo/hubloo/internal/session"
+	"github.com/hubloo/hubloo/internal/session/sessiontest"
+	"github.com/hubloo/hubloo/internal/user"
+	"github.com/hubloo/hubloo/pkg/kit/id"
+)
+
+// Repositories are the repositories the contract runs against, sharing one store.
+type Repositories struct {
+	Users    user.UserRepository
+	Sessions session.SessionRepository
+	Items    item.ItemRepository
+}
+
+// fixture is a set of repositories with a user and a session of that user.
+type fixture struct {
+	Repositories
+	owner   string
+	session string
+}
+
+// Run runs the contract against the repositories open returns, each set new and empty.
+func Run(t *testing.T, open func(t *testing.T) Repositories) {
+	t.Helper()
+
+	t.Run("adds items one after the other", func(t *testing.T) {
+		f := setUp(t, open)
+
+		first, second := Text(f.session, "one"), Text(f.session, "two")
+		require.NoError(t, f.Items.Upsert(t.Context(), f.owner, first))
+		require.NoError(t, f.Items.Upsert(t.Context(), f.owner, second))
+		got, err := f.Items.Get(t.Context(), f.owner, second.GetId())
+		require.NoError(t, err)
+
+		assert.True(t, id.HasPrefix(first.GetId(), "itm"))
+		assert.Equal(t, int64(1), first.GetPosition())
+		assert.Equal(t, int64(2), second.GetPosition())
+		assert.WithinDuration(t, time.Now(), second.GetCreateTime().AsTime(), time.Minute)
+		Equal(t, second, got)
+	})
+
+	t.Run("numbers the items of each session on their own", func(t *testing.T) {
+		f := setUp(t, open)
+		other := newSession(t, f.Repositories, f.owner)
+		require.NoError(t, f.Items.Upsert(t.Context(), f.owner, Text(f.session, "one")))
+
+		it := Text(other, "first of the other")
+		require.NoError(t, f.Items.Upsert(t.Context(), f.owner, it))
+
+		assert.Equal(t, int64(1), it.GetPosition())
+	})
+
+	t.Run("keeps the identifier and creation time it is given", func(t *testing.T) {
+		f := setUp(t, open)
+		it := Text(f.session, "imported")
+		it.Id = mustID(t)
+		it.CreateTime = timestamppb.New(time.Date(2026, 1, 2, 3, 4, 5, 6, time.UTC))
+		it.AgentId = "agent-1"
+
+		require.NoError(t, f.Items.Upsert(t.Context(), f.owner, it))
+		got, err := f.Items.Get(t.Context(), f.owner, it.GetId())
+
+		require.NoError(t, err)
+		Equal(t, it, got)
+	})
+
+	t.Run("changes the content of a known item and keeps the rest", func(t *testing.T) {
+		f := setUp(t, open)
+		it := Text(f.session, "partial")
+		require.NoError(t, f.Items.Upsert(t.Context(), f.owner, it))
+		require.NoError(t, f.Items.Upsert(t.Context(), f.owner, Text(f.session, "next")))
+		changed := &hubloov1.Item{
+			Id: it.GetId(), SessionId: f.session, CreateTime: timestamppb.Now(),
+			Content: &hubloov1.Item_ToolCall{ToolCall: &hubloov1.ToolCall{
+				ToolUseId: "tu_1", Name: "Bash", Status: hubloov1.ToolCallStatus_TOOL_CALL_STATUS_SUCCEEDED,
+			}},
+		}
+
+		require.NoError(t, f.Items.Upsert(t.Context(), f.owner, changed))
+		got, err := f.Items.Get(t.Context(), f.owner, it.GetId())
+
+		require.NoError(t, err)
+		assert.Equal(t, it.GetPosition(), changed.GetPosition())
+		assert.Equal(t, it.GetCreateTime().AsTime(), changed.GetCreateTime().AsTime())
+		Equal(t, changed, got)
+	})
+
+	t.Run("refuses an item of an unknown session", func(t *testing.T) {
+		f := setUp(t, open)
+
+		err := f.Items.Upsert(t.Context(), f.owner, Text("ses_01jzzzzzzzzzzzzzzzzzzzzzzz", "x"))
+
+		require.ErrorIs(t, err, session.ErrNotFound)
+	})
+
+	t.Run("refuses to move an item to another session", func(t *testing.T) {
+		f := setUp(t, open)
+		it := Text(f.session, "here")
+		require.NoError(t, f.Items.Upsert(t.Context(), f.owner, it))
+		moved := proto.CloneOf(it)
+		moved.SessionId = newSession(t, f.Repositories, f.owner)
+
+		err := f.Items.Upsert(t.Context(), f.owner, moved)
+
+		require.ErrorIs(t, err, item.ErrNotFound)
+	})
+
+	t.Run("does not find an unknown item", func(t *testing.T) {
+		f := setUp(t, open)
+
+		_, err := f.Items.Get(t.Context(), f.owner, mustID(t))
+
+		require.ErrorIs(t, err, item.ErrNotFound)
+	})
+
+	t.Run("pages the items from the most recent ones, oldest first", func(t *testing.T) {
+		f := setUp(t, open)
+		var all []*hubloov1.Item
+		for i := range 5 {
+			it := Text(f.session, strconv.Itoa(i))
+			require.NoError(t, f.Items.Upsert(t.Context(), f.owner, it))
+			all = append(all, it)
+		}
+
+		last, more, err := f.Items.ListPage(t.Context(), f.owner, f.session, 0, 2)
+		require.NoError(t, err)
+		assert.True(t, more)
+		assert.Equal(t, ids(all[3:]), ids(last))
+		Equal(t, all[3], last[0])
+
+		middle, more, err := f.Items.ListPage(t.Context(), f.owner, f.session, last[0].GetPosition(), 2)
+		require.NoError(t, err)
+		assert.True(t, more)
+		assert.Equal(t, ids(all[1:3]), ids(middle))
+
+		first, more, err := f.Items.ListPage(t.Context(), f.owner, f.session, middle[0].GetPosition(), 2)
+		require.NoError(t, err)
+		assert.False(t, more)
+		assert.Equal(t, ids(all[:1]), ids(first))
+
+		everything, more, err := f.Items.ListPage(t.Context(), f.owner, f.session, 0, 0)
+		require.NoError(t, err)
+		assert.False(t, more)
+		assert.Equal(t, ids(all), ids(everything))
+
+		exact, more, err := f.Items.ListPage(t.Context(), f.owner, f.session, 0, 5)
+		require.NoError(t, err)
+		assert.False(t, more)
+		assert.Len(t, exact, 5)
+	})
+
+	t.Run("caps the size of a page", func(t *testing.T) {
+		f := setUp(t, open)
+		for range item.MaxPageLimit + 1 {
+			require.NoError(t, f.Items.Upsert(t.Context(), f.owner, Text(f.session, "x")))
+		}
+
+		page, more, err := f.Items.ListPage(t.Context(), f.owner, f.session, 0, item.MaxPageLimit+100)
+		require.NoError(t, err)
+		assert.True(t, more)
+		assert.Len(t, page, item.MaxPageLimit)
+
+		page, more, err = f.Items.ListPage(t.Context(), f.owner, f.session, 0, 0)
+		require.NoError(t, err)
+		assert.True(t, more)
+		assert.Len(t, page, item.DefaultPageLimit)
+	})
+
+	t.Run("pages nothing in an empty session", func(t *testing.T) {
+		f := setUp(t, open)
+
+		page, more, err := f.Items.ListPage(t.Context(), f.owner, f.session, 0, 10)
+
+		require.NoError(t, err)
+		assert.False(t, more)
+		assert.Empty(t, page)
+	})
+
+	t.Run("does not page an unknown session", func(t *testing.T) {
+		f := setUp(t, open)
+
+		_, _, err := f.Items.ListPage(t.Context(), f.owner, "ses_01jzzzzzzzzzzzzzzzzzzzzzzz", 0, 10)
+
+		require.ErrorIs(t, err, session.ErrNotFound)
+	})
+
+	t.Run("never shows a user the items of another", func(t *testing.T) {
+		f := setUp(t, open)
+		other, err := f.Users.Create(t.Context(), "other")
+		require.NoError(t, err)
+		theirSession := newSession(t, f.Repositories, other.ID)
+		it := Text(f.session, "private")
+		require.NoError(t, f.Items.Upsert(t.Context(), f.owner, it))
+
+		_, err = f.Items.Get(t.Context(), other.ID, it.GetId())
+		require.ErrorIs(t, err, item.ErrNotFound)
+		_, _, err = f.Items.ListPage(t.Context(), other.ID, f.session, 0, 10)
+		require.ErrorIs(t, err, session.ErrNotFound)
+		require.ErrorIs(t, f.Items.Upsert(t.Context(), other.ID, Text(f.session, "intrusion")), session.ErrNotFound)
+		overwrite := proto.CloneOf(it)
+		overwrite.Content = &hubloov1.Item_AgentText{AgentText: &hubloov1.AgentText{Text: "overwritten"}}
+		require.ErrorIs(t, f.Items.Upsert(t.Context(), other.ID, overwrite), session.ErrNotFound)
+		overwrite.SessionId = theirSession
+		require.ErrorIs(t, f.Items.Upsert(t.Context(), other.ID, overwrite), item.ErrNotFound)
+
+		got, err := f.Items.Get(t.Context(), f.owner, it.GetId())
+		require.NoError(t, err)
+		Equal(t, it, got)
+		theirs, _, err := f.Items.ListPage(t.Context(), other.ID, theirSession, 0, 10)
+		require.NoError(t, err)
+		assert.Empty(t, theirs)
+	})
+}
+
+// Text returns a new message of the agent in a session.
+func Text(sessionID, text string) *hubloov1.Item {
+	return &hubloov1.Item{
+		SessionId: sessionID,
+		Content:   &hubloov1.Item_AgentText{AgentText: &hubloov1.AgentText{Text: text}},
+	}
+}
+
+// Equal fails the test when two items differ.
+func Equal(t *testing.T, want, got *hubloov1.Item) {
+	t.Helper()
+	assert.True(t, proto.Equal(want, got), "want %v\ngot  %v", want, got)
+}
+
+func setUp(t *testing.T, open func(t *testing.T) Repositories) fixture {
+	t.Helper()
+	repos := open(t)
+	owner, err := repos.Users.EnsureDefault(t.Context())
+	require.NoError(t, err)
+	return fixture{Repositories: repos, owner: owner.ID, session: newSession(t, repos, owner.ID)}
+}
+
+func newSession(t *testing.T, repos Repositories, userID string) string {
+	t.Helper()
+	s := sessiontest.Full()
+	require.NoError(t, repos.Sessions.Create(t.Context(), userID, s))
+	return s.GetId()
+}
+
+func mustID(t *testing.T) string {
+	t.Helper()
+	itemID, err := id.New("itm")
+	require.NoError(t, err)
+	return itemID
+}
+
+func ids(items []*hubloov1.Item) []string {
+	out := make([]string, 0, len(items))
+	for _, it := range items {
+		out = append(out, it.GetId())
+	}
+	return out
+}
