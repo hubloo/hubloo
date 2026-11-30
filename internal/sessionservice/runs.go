@@ -66,10 +66,10 @@ type liveRun struct {
 	// withdrawn holds the items a rewind took out of the conversation, by the identifier the
 	// repository gave them: a later update of them is ignored.
 	withdrawn map[string]bool
-	// rewinding holds, by the message of the user a rewind goes back to, the channel closed once
-	// the loop withdrew the items the rewind dropped; guarded by rewindMu.
+	// rewinding holds, by the message of the user a rewind goes back to, the channel that gets the
+	// outcome of the withdrawal of the items the rewind dropped; guarded by rewindMu.
 	rewindMu  sync.Mutex
-	rewinding map[string]chan struct{}
+	rewinding map[string]chan error
 	// sends counts the messages given to the agent, all through give; applied counts the items of
 	// the user its loop applied. The agent is idle only when both agree: a message given but not
 	// yet applied is about to start a turn, and a restart then would drop it.
@@ -150,7 +150,7 @@ func (s *service) start(ctx context.Context, userID, sessionID string, first *hu
 			lr := &liveRun{
 				userID: userID, sessionID: sessionID, run: run, log: log, done: make(chan struct{}),
 				items: map[string]string{}, lengths: map[string]int64{}, queued: map[string]bool{},
-				withdrawn: map[string]bool{}, rewinding: map[string]chan struct{}{},
+				withdrawn: map[string]bool{}, rewinding: map[string]chan error{},
 			}
 			s.mu.Lock()
 			if s.closing {
@@ -329,33 +329,37 @@ func (s *service) upsert(ctx context.Context, lr *liveRun, it *hubloov1.Item) er
 	return nil
 }
 
-// awaitRewind returns the channel closed once the loop of the run withdrew the items of a rewind
-// to the message clientMessageID.
-func (lr *liveRun) awaitRewind(clientMessageID string) <-chan struct{} {
+// awaitRewind returns the channel that gets the outcome of the withdrawal of the items of a rewind
+// to the message clientMessageID once the loop of the run did it, and the function that forgets
+// it, for a rewind that never comes to that.
+func (lr *liveRun) awaitRewind(clientMessageID string) (<-chan error, func()) {
 	lr.rewindMu.Lock()
 	defer lr.rewindMu.Unlock()
-	done, ok := lr.rewinding[clientMessageID]
-	if !ok {
-		done = make(chan struct{})
-		lr.rewinding[clientMessageID] = done
+	outcome := make(chan error, 1)
+	lr.rewinding[clientMessageID] = outcome
+	return outcome, func() {
+		lr.rewindMu.Lock()
+		defer lr.rewindMu.Unlock()
+		if lr.rewinding[clientMessageID] == outcome {
+			delete(lr.rewinding, clientMessageID)
+		}
 	}
-	return done
 }
 
 // rewound withdraws, in the order of the updates of the run, the items from the message of the
 // user a rewind went back to: the tail of the turn it interrupted is kept by now, and any later
 // update of them is ignored.
-func (s *service) rewound(ctx context.Context, lr *liveRun, clientMessageID string) error {
+func (s *service) rewound(ctx context.Context, lr *liveRun, clientMessageID string) (err error) {
 	defer func() {
 		lr.rewindMu.Lock()
 		defer lr.rewindMu.Unlock()
-		if done, ok := lr.rewinding[clientMessageID]; ok {
-			close(done)
+		if outcome, ok := lr.rewinding[clientMessageID]; ok {
+			outcome <- err
 			delete(lr.rewinding, clientMessageID)
 		}
 	}()
 	var dropped []*hubloov1.Item
-	err := s.journal.run(ctx, lr.userID, func(w *work) error {
+	err = s.journal.run(ctx, lr.userID, func(w *work) error {
 		var err error
 		if dropped, err = w.from(lr.sessionID, clientMessageID); err != nil {
 			return err

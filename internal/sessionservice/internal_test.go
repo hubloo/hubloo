@@ -115,3 +115,17 @@ func TestTheCommandsArePrunedEveryDay(t *testing.T) {
 	require.NoError(t, s.Shutdown(t.Context()))
 	<-stopped
 }
+
+func TestARewindNobodyWaitsForLeavesNothingBehind(t *testing.T) {
+	lr := &liveRun{rewinding: map[string]chan error{}}
+
+	_, forget := lr.awaitRewind("msg_1")
+	again, forgetAgain := lr.awaitRewind("msg_2")
+	forget()
+	forget()
+
+	assert.Len(t, lr.rewinding, 1, "a refused rewind forgets its wait")
+	forgetAgain()
+	assert.Empty(t, lr.rewinding)
+	assert.Empty(t, again, "no outcome for a rewind forgotten")
+}
