@@ -925,6 +925,84 @@ components:
       properties:
         session:
           $ref: '#/components/schemas/hubloo.v1.Session'
+    hubloo.v1.GitCommit:
+      type: object
+      properties:
+        sha:
+          type: string
+        short_sha:
+          type: string
+        subject:
+          type: string
+          description: The first line of its message.
+        time:
+          type: string
+          description: When it was committed.
+          format: date-time
+      description: GitCommit is a commit of a branch.
+    hubloo.v1.GitState:
+      type: object
+      properties:
+        session_id:
+          type: string
+        cwd:
+          type: string
+          description: The folder the agent works in now, which changes when it moves into a worktree.
+        project_id:
+          type: string
+          description: The project of the repository; empty outside a repository.
+        is_repo:
+          type: boolean
+          description: Whether cwd is inside the working tree of a git repository.
+        root:
+          type: string
+          description: The top of the working tree.
+        branch:
+          type: string
+          description: The current branch; empty when HEAD is detached.
+        detached:
+          type: boolean
+          description: Whether HEAD points at a commit rather than a branch.
+        head:
+          type: string
+          description: The short sha of HEAD; empty before the first commit.
+        worktree:
+          type: string
+          description: The name of the linked worktree; empty in the main working tree.
+        upstream:
+          type: string
+          description: The branch the current branch tracks, such as origin/feat; empty without one.
+        ahead:
+          type: integer
+          description: The commits still to push.
+          format: int32
+        behind:
+          type: integer
+          description: The commits of the upstream not in HEAD.
+          format: int32
+        added:
+          type: integer
+          description: The lines added and not committed, the new files included.
+          format: int32
+        removed:
+          type: integer
+          description: The lines removed and not committed.
+          format: int32
+        default_branch:
+          type: string
+          description: The default branch of the remote, such as main; empty when unknown.
+        commits:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.GitCommit'
+          description: The newest commits of the branch that are not in its default branch, newest first.
+        commit_count:
+          type: integer
+          description: How many commits the branch has beyond its default branch; commits holds only the newest.
+          format: int32
+      description: |-
+        GitState is the git state of the folder a session works in, as the inspector and the sidebar
+         show it. Outside a git repository only the session and its folder are set.
     hubloo.v1.HStack:
       type: object
       properties:
@@ -1592,6 +1670,12 @@ components:
           description: |-
             Whether another process, such as the executor in a terminal, still writes its conversation:
              the app shows it read-only meanwhile.
+        git:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.GitState'
+          description: |-
+            The last git state of the folder its agent works in, in the answers of the service only: the
+             stream carries its changes as git events. Absent until the service has read it.
       description: Session is an agent session of the user on this machine.
     hubloo.v1.SessionFailure:
       type: object
