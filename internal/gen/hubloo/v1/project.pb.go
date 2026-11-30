@@ -154,9 +154,12 @@ type GitState struct {
 	// The newest commits of the branch that are not in its default branch, newest first.
 	Commits []*GitCommit `protobuf:"bytes,16,rep,name=commits,proto3" json:"commits,omitempty"`
 	// How many commits the branch has beyond its default branch; commits holds only the newest.
-	CommitCount   int32 `protobuf:"varint,17,opt,name=commit_count,json=commitCount,proto3" json:"commit_count,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	CommitCount int32 `protobuf:"varint,17,opt,name=commit_count,json=commitCount,proto3" json:"commit_count,omitempty"`
+	// Whether the branch has more commits than the service counts: commit_count is then a lower
+	// bound.
+	CommitCountTruncated bool `protobuf:"varint,18,opt,name=commit_count_truncated,json=commitCountTruncated,proto3" json:"commit_count_truncated,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *GitState) Reset() {
@@ -306,6 +309,13 @@ func (x *GitState) GetCommitCount() int32 {
 		return x.CommitCount
 	}
 	return 0
+}
+
+func (x *GitState) GetCommitCountTruncated() bool {
+	if x != nil {
+		return x.CommitCountTruncated
+	}
+	return false
 }
 
 // GitCommit is a commit of a branch.
@@ -560,7 +570,7 @@ const file_hubloo_v1_project_proto_rawDesc = "" +
 	"\vcreate_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"createTime\x12;\n" +
 	"\vupdate_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"updateTime\"\xdf\x03\n" +
+	"updateTime\"\x95\x04\n" +
 	"\bGitState\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x10\n" +
@@ -581,7 +591,8 @@ const file_hubloo_v1_project_proto_rawDesc = "" +
 	"\aremoved\x18\x0e \x01(\x05R\aremoved\x12%\n" +
 	"\x0edefault_branch\x18\x0f \x01(\tR\rdefaultBranch\x12.\n" +
 	"\acommits\x18\x10 \x03(\v2\x14.hubloo.v1.GitCommitR\acommits\x12!\n" +
-	"\fcommit_count\x18\x11 \x01(\x05R\vcommitCount\"\x84\x01\n" +
+	"\fcommit_count\x18\x11 \x01(\x05R\vcommitCount\x124\n" +
+	"\x16commit_count_truncated\x18\x12 \x01(\bR\x14commitCountTruncated\"\x84\x01\n" +
 	"\tGitCommit\x12\x10\n" +
 	"\x03sha\x18\x01 \x01(\tR\x03sha\x12\x1b\n" +
 	"\tshort_sha\x18\x02 \x01(\tR\bshortSha\x12\x18\n" +
