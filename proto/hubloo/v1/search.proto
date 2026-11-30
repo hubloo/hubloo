@@ -5,8 +5,9 @@ package hubloo.v1;
 import "google/api/annotations.proto";
 import "google/protobuf/timestamp.proto";
 
-// SearchService finds the sessions of the user by their title and the items of their
-// conversations by their text. It is the one place the archived and imported sessions appear.
+// SearchService finds the sessions of the user by their title, the files their agent read or
+// changed and their project, and the items of their conversations by their text. It is the one
+// place the archived and imported sessions appear.
 service SearchService {
   // Search returns the best hits of a query, the best first. The words of the query must all
   // appear, in any order, accents and case aside; the last one also matches as the beginning of a
@@ -38,7 +39,7 @@ message SearchResponse {
 // SearchHit is a session or an item that matches a query.
 message SearchHit {
   oneof target {
-    // A session whose title matches.
+    // A session whose title, one of the files its agent touched or its project matches.
     SessionHit session = 1;
     // An item whose text matches.
     ItemHit item = 2;
@@ -50,7 +51,8 @@ message SearchHit {
   google.protobuf.Timestamp time = 4;
 }
 
-// SessionHit is a session whose title matches.
+// SessionHit is a session whose title, one of the files its agent read or changed, or the name of
+// its project matches, once whatever matched.
 message SessionHit {
   string session_id = 1;
   string title = 2;
