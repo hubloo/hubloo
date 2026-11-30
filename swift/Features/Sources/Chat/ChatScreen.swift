@@ -162,7 +162,11 @@ struct TranscriptList: View {
             .padding(.bottom, Spacing.l)
             .frame(maxWidth: .infinity)
         }
-        .defaultScrollAnchor(.bottom)
+        // The bottom anchors where the list opens and a conversation shorter than the view, never a
+        // change of size: the list follows the text and keeps the rows in view itself, so a detail
+        // opening under a chip never moves it.
+        .defaultScrollAnchor(.bottom, for: .initialOffset)
+        .defaultScrollAnchor(.bottom, for: .alignment)
         .scrollPosition($position)
         .onScrollGeometryChange(for: ScrollMetrics.self, of: ScrollMetrics.init) { old, new in
             switch follow.scrolled(from: old, to: new) {
