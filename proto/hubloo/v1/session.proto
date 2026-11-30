@@ -4,6 +4,7 @@ package hubloo.v1;
 
 import "google/api/annotations.proto";
 import "google/protobuf/timestamp.proto";
+import "hubloo/v1/composer.proto";
 import "hubloo/v1/item.proto";
 import "hubloo/v1/module.proto";
 
@@ -97,6 +98,37 @@ service SessionService {
   // events, since a block is sent again only when it changes.
   rpc ListModules(ListModulesRequest) returns (ListModulesResponse) {
     option (google.api.http) = {get: "/v1/sessions/{session_id}/modules"};
+  }
+  // ListModels returns the models the agent of a session can switch to, for the model menu. It
+  // starts the agent when it is not running.
+  rpc ListModels(ListModelsRequest) returns (ListModelsResponse) {
+    option (google.api.http) = {get: "/v1/sessions/{session_id}/models"};
+  }
+  // ListCommands returns the slash commands and the skills the agent of a session offers. It
+  // starts the agent when it is not running.
+  rpc ListCommands(ListCommandsRequest) returns (ListCommandsResponse) {
+    option (google.api.http) = {get: "/v1/sessions/{session_id}/commands"};
+  }
+  // SuggestFiles returns the files and folders of the folder a session works in that match a
+  // query, for the @ menu.
+  rpc SuggestFiles(SuggestFilesRequest) returns (SuggestFilesResponse) {
+    option (google.api.http) = {get: "/v1/sessions/{session_id}/files"};
+  }
+  // RewindSession takes a session back to just before a message of the user: the conversation,
+  // the files the agent edited, or both. The items of the messages it drops are withdrawn.
+  rpc RewindSession(RewindSessionRequest) returns (RewindSessionResponse) {
+    option (google.api.http) = {
+      post: "/v1/sessions/{session_id}/rewind"
+      body: "*"
+    };
+  }
+  // ForkSession starts a new session with the conversation of a session before a message of the
+  // user; the session forked is left as it is.
+  rpc ForkSession(ForkSessionRequest) returns (ForkSessionResponse) {
+    option (google.api.http) = {
+      post: "/v1/sessions/{session_id}/fork"
+      body: "*"
+    };
   }
   // ListItems returns the items of a session in pages, oldest first.
   rpc ListItems(ListItemsRequest) returns (ListItemsResponse) {
@@ -430,4 +462,72 @@ message ListModulesRequest {
 message ListModulesResponse {
   // The current states, in the order of the inspector.
   repeated ModuleState modules = 1;
+}
+
+message ListModelsRequest {
+  string session_id = 1;
+}
+
+message ListModelsResponse {
+  // The models, in the order of the menu.
+  repeated Model models = 1;
+}
+
+message ListCommandsRequest {
+  string session_id = 1;
+}
+
+message ListCommandsResponse {
+  repeated Command commands = 1;
+}
+
+message SuggestFilesRequest {
+  string session_id = 1;
+  // What the user typed after the @; empty for the first files of the folder.
+  string query = 2;
+  // The most suggestions to return; 50 when 0, 500 at most.
+  int32 limit = 3;
+}
+
+message SuggestFilesResponse {
+  // The suggestions, the best first.
+  repeated FileSuggestion files = 1;
+}
+
+message RewindSessionRequest {
+  string session_id = 1;
+  // The message of the user to go back to just before.
+  string client_message_id = 2;
+  // What to take back; the conversation and the files when unspecified.
+  RewindMode mode = 3;
+  // The identifier the app gave the command: giving it again for the session changes nothing.
+  string command_id = 4;
+}
+
+message RewindSessionResponse {
+  // The files that got back their content, or were deleted.
+  repeated string files_changed = 1;
+  // The lines put back.
+  int32 insertions = 2;
+  // The lines taken out.
+  int32 deletions = 3;
+  // The files left as they are because a link, or a folder that moved, stands at their path.
+  int32 skipped_links = 4;
+  // Whether the agent refused the rewind once it had brought files back, which the counts say:
+  // the conversation goes on as it was.
+  bool refused = 5;
+}
+
+message ForkSessionRequest {
+  string session_id = 1;
+  // The message of the user the new session stops just before.
+  string client_message_id = 2;
+  // The identifier the app gave the command: giving it again answers the session forked the first
+  // time.
+  string command_id = 3;
+}
+
+message ForkSessionResponse {
+  // The new session.
+  Session session = 1;
 }
