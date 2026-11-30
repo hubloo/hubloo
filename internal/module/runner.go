@@ -23,6 +23,7 @@ type Runner interface {
 	Forget(sessionID string)
 }
 
+// shown is the last state sent for a block; a nil view is a removal.
 type shown struct {
 	view    *hubloov1.View
 	version int64
@@ -62,11 +63,11 @@ func (r *runner) Run(ctx context.Context, in Input) ([]*hubloov1.ModuleState, er
 			}
 			view = computed
 		}
-		previous, wasShown := last[b.ID()]
-		if view == nil && !wasShown {
+		previous, known := last[b.ID()]
+		if view == nil && !known {
 			continue
 		}
-		if wasShown && proto.Equal(previous.view, view) {
+		if known && proto.Equal(previous.view, view) {
 			continue
 		}
 		state := &hubloov1.ModuleState{
@@ -77,11 +78,9 @@ func (r *runner) Run(ctx context.Context, in Input) ([]*hubloov1.ModuleState, er
 			Order:     b.Order(),
 		}
 		changed = append(changed, state)
-		if view == nil {
-			delete(last, b.ID())
-		} else {
-			last[b.ID()] = shown{view: view, version: state.GetVersion()}
-		}
+		// A removal stays recorded with its version, so the block that comes back gets a higher one
+		// than the removal the app kept.
+		last[b.ID()] = shown{view: view, version: state.GetVersion()}
 	}
 	return changed, errors.Join(errs...)
 }

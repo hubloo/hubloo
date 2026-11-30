@@ -132,6 +132,30 @@ func TestRunRemovesABlockOnceWhenItEmpties(t *testing.T) {
 	assert.Nil(t, inactive[0].GetView())
 }
 
+func TestRunVersionsKeepIncreasingWhenABlockComesBack(t *testing.T) {
+	git := &block{id: "git", view: view.Section("Git", "")}
+	r := newRunner(t, git)
+	var versions []int64
+	run := func() *hubloov1.ModuleState {
+		t.Helper()
+		states, err := r.Run(t.Context(), input()) // the clock stands still
+		require.NoError(t, err)
+		require.Len(t, states, 1)
+		versions = append(versions, states[0].GetVersion())
+		return states[0]
+	}
+
+	run()
+	git.view = nil
+	assert.Nil(t, run().GetView())
+	git.view = view.Section("Git", "")
+	final := run()
+
+	assert.NotNil(t, final.GetView())
+	assert.Less(t, versions[0], versions[1])
+	assert.Less(t, versions[1], versions[2])
+}
+
 func TestRunKeepsTheLastStateOfAFailingBlock(t *testing.T) {
 	git := &block{id: "git", view: view.Section("Git", "")}
 	ci := &block{id: "ci", view: view.Section("CI", "")}
