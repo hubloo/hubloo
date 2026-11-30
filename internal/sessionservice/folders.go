@@ -22,10 +22,6 @@ import (
 // resolved their folder have been given the folder their link leads to.
 const foldersResolvedFile = "folders-resolved"
 
-// FolderTimeout bounds the resolution of the folder of one session: a mount that sleeps or went
-// stale may hold it for long.
-const FolderTimeout = 2 * time.Second
-
 // FolderResolver gives, once per data directory, the sessions made with a folder named through a
 // symbolic link the folder it leads to, as a new session is given. It runs in the background and
 // skips the archived sessions; a folder it could not resolve in time leaves the work to the next
@@ -115,15 +111,11 @@ func (r *FolderResolver) resolve(ctx context.Context, userID string, sess *hublo
 	if given == "" {
 		return true
 	}
-	resolved := make(chan string, 1)
-	go func() { resolved <- resolveFolder(given) }()
-	var cwd string
-	select {
-	case cwd = <-resolved:
-	case <-time.After(r.timeout):
-		r.log.Warn().Str("session_id", sess.GetId()).Msg("the folder of a session takes too long to resolve")
-		return false
-	case <-ctx.Done():
+	cwd, ok := session.ResolveFolderWithin(ctx, given, r.timeout)
+	if !ok {
+		if ctx.Err() == nil {
+			r.log.Warn().Str("session_id", sess.GetId()).Msg("the folder of a session takes too long to resolve")
+		}
 		return false
 	}
 	if cwd == given {
