@@ -127,8 +127,8 @@ struct ChatContent: View {
     /// The command the menu bar runs while the focus is in the conversation, out of the composer.
     private var stopCommand: ChatKeyCommands? {
         guard model.stopsOnEscape else { return nil }
-        let model = model
-        return ChatKeyCommands(stop: { model.escapeInConversation() })
+        let composer = model.composer
+        return ChatKeyCommands(stop: { Task { await composer.stop() } })
     }
 
     /// isFailing shows the alert of a refused action while the model holds one.

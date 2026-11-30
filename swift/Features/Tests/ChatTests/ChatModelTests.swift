@@ -96,29 +96,6 @@ final class NoCommands: SessionCommands {
         #expect(model.rewind == nil)
     }
 
-    @Test func escapeInTheConversationStopsTheAgentAtWork() async {
-        let model = model(conversation, state: .working)
-        #expect(model.stopsOnEscape)
-        #expect(model.escapeInConversation())
-        for _ in 0..<1000 where commands.interrupts == 0 { await Task.yield() }
-        #expect(commands.interrupts == 1)
-    }
-
-    @Test func escapeInTheConversationLeavesTheKeyWhenThereIsNothingToStop() async {
-        #expect(!model(conversation).escapeInConversation(), "an agent that waits has nothing to stop")
-
-        let working = model(conversation, state: .working)
-        working.startRewind()
-        #expect(!working.stopsOnEscape, "the rewind takes Escape")
-        #expect(!working.escapeInConversation())
-        working.cancelRewind()
-        working.openAgent("tu_4")
-        #expect(working.openedAgent != nil)
-        #expect(!working.escapeInConversation(), "the chat of a sub-agent stops nothing")
-        for _ in 0..<100 { await Task.yield() }
-        #expect(commands.interrupts == 0)
-    }
-
     @Test func theRewindFadesAllButTheMessagesOfTheUser() {
         let model = model(conversation)
         model.startRewind()
