@@ -115,21 +115,47 @@ func TestAConversationRecordedThroughALinkIsLinkedIntoTheResolvedFolder(t *testi
 	assertLinked(t, projects, claudecode.ProjectFolder(link), real)
 }
 
-func TestWhatTheProjectFolderHoldsAlreadyIsLeftAlone(t *testing.T) {
+func TestALinkThatNoLongerLeadsToTheConversationIsReplaced(t *testing.T) {
+	for kind, stale := range map[string]func(projects string) string{
+		"dangling": func(projects string) string { return filepath.Join(projects, "-gone", conversationID+".jsonl") },
+		"elsewhere": func(projects string) string {
+			other := filepath.Join(projects, "-other", "copy.jsonl")
+			require.NoError(t, os.MkdirAll(filepath.Dir(other), 0o700))
+			require.NoError(t, os.WriteFile(other, []byte("{}\n"), 0o600))
+			return other
+		},
+	} {
+		work := resolved(t)
+		projects := t.TempDir()
+		keepConversation(t, projects, "-elsewhere", work)
+		name := filepath.Join(projects, claudecode.ProjectFolder(work), conversationID+".jsonl")
+		require.NoError(t, os.MkdirAll(filepath.Dir(name), 0o700))
+		require.NoError(t, os.Symlink(stale(projects), name))
+
+		cwd, err := resumeIn(t, projects, work)
+
+		require.NoError(t, err, kind)
+		assert.Equal(t, work, cwd, kind)
+		assertLinked(t, projects, "-elsewhere", work)
+	}
+}
+
+func TestAFileInTheProjectFolderIsNeverReplaced(t *testing.T) {
 	work := resolved(t)
 	projects := t.TempDir()
 	keepConversation(t, projects, "-elsewhere", work)
-	taken := filepath.Join(projects, claudecode.ProjectFolder(work), conversationID+".jsonl")
-	require.NoError(t, os.MkdirAll(filepath.Dir(taken), 0o700))
-	require.NoError(t, os.Symlink(filepath.Join(projects, "-gone", conversationID+".jsonl"), taken))
+	agents := filepath.Join(projects, "-elsewhere", conversationID)
+	require.NoError(t, os.Mkdir(agents, 0o700))
+	taken := filepath.Join(projects, claudecode.ProjectFolder(work), conversationID)
+	require.NoError(t, os.MkdirAll(taken, 0o700))
 
-	cwd, err := resumeIn(t, projects, work)
+	_, err := resumeIn(t, projects, work)
 
 	require.NoError(t, err)
-	assert.Equal(t, work, cwd)
-	target, err := os.Readlink(taken)
+	info, err := os.Lstat(taken)
 	require.NoError(t, err)
-	assert.Equal(t, filepath.Join(projects, "-gone", conversationID+".jsonl"), target, "a link there is never replaced")
+	assert.True(t, info.IsDir(), "a folder there is left alone")
+	assertLinked(t, projects, "-elsewhere", work)
 }
 
 func TestAConversationInTheFolderOfTheSessionIsResumedThere(t *testing.T) {
