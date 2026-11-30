@@ -156,6 +156,10 @@ struct TranscriptList: View {
         .onChange(of: rows.first?.id) { old, new in
             if old != nil, old != new { follow.didPrepend() }
         }
+        .onAppear {
+            let follow = $follow
+            model.willToggleDetail = { follow.wrappedValue.didToggle() }
+        }
         .animation(Motion.quick, value: rewind)
     }
 
@@ -203,16 +207,31 @@ struct ScrollFollow: Equatable {
 
     private(set) var isPinned = true
     private var isPrepending = false
+    private var isToggling = false
 
     /// Older rows were added above the first one: the next growth of the content is theirs.
     mutating func didPrepend() {
         isPrepending = true
     }
 
+    /// The reader opens or closes a detail: the next change of the content is theirs, and the list
+    /// goes back to the offset it was at, even at the bottom edge, so the content that opens grows
+    /// below the row clicked rather than pushing it from under the pointer. It stays pinned only if
+    /// its bottom is still in view.
+    mutating func didToggle() {
+        isToggling = true
+    }
+
     /// What follows a change of the geometry. Only a move of the reader, the content keeping its
-    /// height, changes whether the list is pinned: a growth never unpins it.
+    /// height, or a detail they open or close, changes whether the list is pinned: a growth of the
+    /// agent never unpins it.
     mutating func scrolled(from old: ScrollMetrics, to new: ScrollMetrics) -> Action {
         let growth = new.contentHeight - old.contentHeight
+        if isToggling, growth != 0 {
+            isToggling = false
+            isPinned = new.contentHeight - old.offset - new.containerHeight <= Size.followDistance
+            return new.offset == old.offset ? .none : .moveTo(old.offset)
+        }
         guard growth != 0 else {
             isPinned = new.distanceToBottom <= Size.followDistance
             return .none
