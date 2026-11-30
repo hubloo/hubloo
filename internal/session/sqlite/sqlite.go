@@ -220,6 +220,10 @@ func (r *repository) ListPage(ctx context.Context, userID string, page session.P
 }
 
 func (r *repository) Update(ctx context.Context, userID string, s *hubloov1.Session) error {
+	return r.UpdateAt(ctx, userID, s, time.Now())
+}
+
+func (r *repository) UpdateAt(ctx context.Context, userID string, s *hubloov1.Session, at time.Time) error {
 	if err := r.outside(ctx); err != nil {
 		return err
 	}
@@ -227,7 +231,7 @@ func (r *repository) Update(ctx context.Context, userID string, s *hubloov1.Sess
 	if err != nil {
 		return err
 	}
-	updated := timestamppb.New(time.Now())
+	updated := timestamppb.New(at)
 	result, err := r.conn.ExecContext(ctx, `UPDATE sessions SET title = ?, state = ?, cwd = ?,
 		settings = ?, archived = ?, pending_permissions = ?, summary = ?, failure = ?, effort_pending = ?,
 		forked_from_session_id = ?, updated_at = ?

@@ -70,6 +70,9 @@ type SessionRepository interface {
 	// now, in s too. The machine, the kind, the parent, the creation time and whether it was
 	// imported never change, and the unread flag is derived from the read cursor of the user.
 	Update(ctx context.Context, userID string, s *hubloov1.Session) error
+	// UpdateAt is Update with the update time set to at rather than now: an imported session
+	// changes when its conversation did, not when the import ran.
+	UpdateAt(ctx context.Context, userID string, s *hubloov1.Session, at time.Time) error
 	// Delete deletes a session and its sub-agents, with their items, read cursors and import
 	// states, remembers the identifiers their executor knows them by (ConversationDeleted), and
 	// returns the identifiers of the sessions deleted; it fails with ErrNotFound when the session
