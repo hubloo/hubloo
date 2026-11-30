@@ -206,6 +206,13 @@ public nonisolated struct Hubloo_V1_Session: @unchecked Sendable {
     set {_uniqueStorage()._parentSessionID = newValue}
   }
 
+  /// The session it was forked from, for a fork; empty for any other. A fork is a session of its
+  /// own, unlike a sub-agent.
+  public var forkedFromSessionID: String {
+    get {_storage._forkedFromSessionID}
+    set {_uniqueStorage()._forkedFromSessionID = newValue}
+  }
+
   /// When it was created.
   public var createTime: SwiftProtobuf.Google_Protobuf_Timestamp {
     get {_storage._createTime ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
@@ -1206,7 +1213,7 @@ nonisolated extension Hubloo_V1_PermissionKind: SwiftProtobuf._ProtoNameProvidin
 
 nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Session"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}machine_id\0\u{1}kind\0\u{1}title\0\u{1}state\0\u{1}cwd\0\u{1}settings\0\u{1}unread\0\u{1}archived\0\u{3}parent_session_id\0\u{3}create_time\0\u{3}update_time\0\u{4}\u{2}pending_permissions\0\u{1}summary\0\u{1}failure\0\u{3}effort_pending\0\u{1}git\0\u{2}\u{2}imported\0\u{3}is_live\0\u{1}deleted\0\u{b}pending_permission\0\u{c}\u{d}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}machine_id\0\u{1}kind\0\u{1}title\0\u{1}state\0\u{1}cwd\0\u{1}settings\0\u{1}unread\0\u{1}archived\0\u{3}parent_session_id\0\u{3}create_time\0\u{3}update_time\0\u{4}\u{2}pending_permissions\0\u{1}summary\0\u{1}failure\0\u{3}effort_pending\0\u{1}git\0\u{2}\u{2}imported\0\u{3}is_live\0\u{1}deleted\0\u{3}forked_from_session_id\0\u{b}pending_permission\0\u{c}\u{d}\u{1}")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -1219,6 +1226,7 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
     var _unread: Bool = false
     var _archived: Bool = false
     var _parentSessionID: String = String()
+    var _forkedFromSessionID: String = String()
     var _createTime: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
     var _updateTime: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
     var _pendingPermissions: [Hubloo_V1_PermissionRequest] = []
@@ -1249,6 +1257,7 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
       _unread = source._unread
       _archived = source._archived
       _parentSessionID = source._parentSessionID
+      _forkedFromSessionID = source._forkedFromSessionID
       _createTime = source._createTime
       _updateTime = source._updateTime
       _pendingPermissions = source._pendingPermissions
@@ -1297,6 +1306,7 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
         case 20: try { try decoder.decodeSingularBoolField(value: &_storage._imported) }()
         case 21: try { try decoder.decodeSingularBoolField(value: &_storage._isLive) }()
         case 22: try { try decoder.decodeSingularBoolField(value: &_storage._deleted) }()
+        case 23: try { try decoder.decodeSingularStringField(value: &_storage._forkedFromSessionID) }()
         default: break
         }
       }
@@ -1369,6 +1379,9 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
       if _storage._deleted != false {
         try visitor.visitSingularBoolField(value: _storage._deleted, fieldNumber: 22)
       }
+      if !_storage._forkedFromSessionID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._forkedFromSessionID, fieldNumber: 23)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -1388,6 +1401,7 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
         if _storage._unread != rhs_storage._unread {return false}
         if _storage._archived != rhs_storage._archived {return false}
         if _storage._parentSessionID != rhs_storage._parentSessionID {return false}
+        if _storage._forkedFromSessionID != rhs_storage._forkedFromSessionID {return false}
         if _storage._createTime != rhs_storage._createTime {return false}
         if _storage._updateTime != rhs_storage._updateTime {return false}
         if _storage._pendingPermissions != rhs_storage._pendingPermissions {return false}

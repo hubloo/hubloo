@@ -170,6 +170,9 @@ type Session struct {
 	Archived bool `protobuf:"varint,9,opt,name=archived,proto3" json:"archived,omitempty"`
 	// The session it belongs to, for a sub-agent.
 	ParentSessionId string `protobuf:"bytes,10,opt,name=parent_session_id,json=parentSessionId,proto3" json:"parent_session_id,omitempty"`
+	// The session it was forked from, for a fork; empty for any other. A fork is a session of its
+	// own, unlike a sub-agent.
+	ForkedFromSessionId string `protobuf:"bytes,23,opt,name=forked_from_session_id,json=forkedFromSessionId,proto3" json:"forked_from_session_id,omitempty"`
 	// When it was created.
 	CreateTime *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
 	// When it last changed.
@@ -296,6 +299,13 @@ func (x *Session) GetArchived() bool {
 func (x *Session) GetParentSessionId() string {
 	if x != nil {
 		return x.ParentSessionId
+	}
+	return ""
+}
+
+func (x *Session) GetForkedFromSessionId() string {
+	if x != nil {
+		return x.ForkedFromSessionId
 	}
 	return ""
 }
@@ -3044,7 +3054,7 @@ var File_hubloo_v1_session_proto protoreflect.FileDescriptor
 
 const file_hubloo_v1_session_proto_rawDesc = "" +
 	"\n" +
-	"\x17hubloo/v1/session.proto\x12\thubloo.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18hubloo/v1/composer.proto\x1a\x14hubloo/v1/item.proto\x1a\x16hubloo/v1/module.proto\x1a\x17hubloo/v1/project.proto\"\x8a\x06\n" +
+	"\x17hubloo/v1/session.proto\x12\thubloo.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18hubloo/v1/composer.proto\x1a\x14hubloo/v1/item.proto\x1a\x16hubloo/v1/module.proto\x1a\x17hubloo/v1/project.proto\"\xbf\x06\n" +
 	"\aSession\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -3057,7 +3067,8 @@ const file_hubloo_v1_session_proto_rawDesc = "" +
 	"\x06unread\x18\b \x01(\bR\x06unread\x12\x1a\n" +
 	"\barchived\x18\t \x01(\bR\barchived\x12*\n" +
 	"\x11parent_session_id\x18\n" +
-	" \x01(\tR\x0fparentSessionId\x12;\n" +
+	" \x01(\tR\x0fparentSessionId\x123\n" +
+	"\x16forked_from_session_id\x18\x17 \x01(\tR\x13forkedFromSessionId\x12;\n" +
 	"\vcreate_time\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"createTime\x12;\n" +
 	"\vupdate_time\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\n" +
