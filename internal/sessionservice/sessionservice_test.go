@@ -708,6 +708,18 @@ func TestUpdateAcceptsTheLongestTitle(t *testing.T) {
 	assert.Equal(t, title, updated.GetSession().GetTitle())
 }
 
+func TestUpdateCountsTheCharactersOfATitleAReaderSees(t *testing.T) {
+	e := newEnv(t)
+	s, _ := e.create(t)
+	// Sixty families of seven code points each.
+	title := strings.Repeat("\U0001F468\u200D\U0001F469\u200D\U0001F467\u200D\U0001F466", 60)
+
+	updated, err := e.service.Update(t.Context(), e.owner, &hubloov1.UpdateSessionRequest{SessionId: s.GetId(), Title: &title})
+
+	require.NoError(t, err)
+	assert.Equal(t, title, updated.GetSession().GetTitle())
+}
+
 func TestUpdateWithoutAnAgentKeepsTheSettingsForItsNextStart(t *testing.T) {
 	e := newEnv(t)
 	s, _ := e.create(t)

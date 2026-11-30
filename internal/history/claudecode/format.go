@@ -4,9 +4,9 @@ import (
 	"encoding/json"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/hubloo/hubloo/internal/history"
+	kittext "github.com/hubloo/hubloo/pkg/kit/text"
 )
 
 // titleLength is how many characters of the first prompt make a title.
@@ -116,12 +116,11 @@ func (r record) prompt() string {
 
 // cut shortens text to titleLength characters, on a word when it can.
 func cut(text string) string {
-	if utf8.RuneCountInString(text) <= titleLength {
+	if kittext.Length(text) <= titleLength {
 		return text
 	}
-	runes := []rune(text)[:titleLength]
-	short := string(runes)
-	if i := strings.LastIndex(short, " "); i > titleLength/2 {
+	short := kittext.Head(text, titleLength)
+	if i := strings.LastIndex(short, " "); i >= 0 && kittext.Length(short[:i]) > titleLength/2 {
 		short = short[:i]
 	}
 	return strings.TrimRight(short, " .,;:") + "…"

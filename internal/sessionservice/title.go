@@ -6,6 +6,7 @@ import (
 	"unicode"
 
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	kittext "github.com/hubloo/hubloo/pkg/kit/text"
 )
 
 // MaxTitleLength is the most characters a title the user gives a session holds.
@@ -24,26 +25,16 @@ func fallbackTitle(text string) string {
 			break
 		}
 	}
-	runes := []rune(line)
-	if len(runes) <= fallbackTitleLength {
+	if kittext.Length(line) <= fallbackTitleLength {
 		return line
 	}
-	cut := runes[:fallbackTitleLength-1]
-	if i := lastSpace(cut); i > fallbackTitleLength/2 {
+	cut := kittext.Head(line, fallbackTitleLength-1)
+	if i := strings.LastIndex(cut, " "); i >= 0 && kittext.Length(cut[:i]) > fallbackTitleLength/2 {
 		cut = cut[:i]
 	}
-	return strings.TrimRightFunc(string(cut), func(r rune) bool {
+	return strings.TrimRightFunc(cut, func(r rune) bool {
 		return unicode.IsSpace(r) || unicode.IsPunct(r)
 	}) + "…"
-}
-
-func lastSpace(runes []rune) int {
-	for i := len(runes) - 1; i >= 0; i-- {
-		if unicode.IsSpace(runes[i]) {
-			return i
-		}
-	}
-	return -1
 }
 
 // firstMessage returns the text of the first message of the user that reached the conversation
