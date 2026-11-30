@@ -18,6 +18,8 @@ import (
 type run struct {
 	process Process
 	caller  toolCaller
+	// exitWait is how long a runner that closed its output is given to exit, for its status.
+	exitWait time.Duration
 	// ctx bounds the calls of tools, cancelled once the runner has exited.
 	ctx    context.Context //nolint:containedctx // the lifetime of the run, not of a call
 	cancel context.CancelFunc
@@ -48,7 +50,7 @@ type run struct {
 
 func startRun(
 	ctx context.Context, process Process, t *translator, caller toolCaller, provider string,
-	ticks <-chan time.Time, stopTicks func(),
+	ticks <-chan time.Time, stopTicks func(), exitWait time.Duration,
 ) *run {
 	ctx, cancel := context.WithCancel(ctx)
 	r := &run{
@@ -57,6 +59,7 @@ func startRun(
 		caller:   caller,
 		process:  process,
 		provider: provider,
+		exitWait: exitWait,
 		t:        t,
 		replies:  map[string]chan *runnerv1.Reply{},
 		wake:     make(chan struct{}, 1),
@@ -80,9 +83,10 @@ func (r *run) loop(ticks <-chan time.Time, stopTicks func()) {
 		select {
 		case ev, ok := <-events:
 			if !ok {
+				why := r.exitStatus()
 				r.mu.Lock()
 				r.exited = true
-				r.post(r.t.lost())
+				r.post(r.t.lost(why))
 				r.abandonReplies()
 				r.mu.Unlock()
 				r.closeOutbox()
@@ -128,6 +132,31 @@ func (r *run) callTool(inv *runnerv1.ToolInvocation) {
 		// A runner that exited meanwhile needs no answer.
 		_ = r.command(r.ctx, r.caller.call(r.ctx, inv))
 	})
+}
+
+// exitStatus says how a runner that closed its output without a word exited, waiting a little for
+// it to exit: its status tells a crash from a runner that exited cleanly but lost its last frame.
+func (r *run) exitStatus() string {
+	waited := make(chan error, 1)
+	go func() { waited <- r.process.Wait() }()
+	timer := time.NewTimer(r.exitWait)
+	defer timer.Stop()
+	select {
+	case err := <-waited:
+		if err != nil {
+			return err.Error()
+		}
+		return "the runner exited with status 0 without saying why"
+	case <-timer.C:
+	}
+	// A runner that lives on without its output would drive the agent of the session beside the
+	// next one: it is killed with its children, at once, by a stop whose context is already done.
+	killed, kill := context.WithCancel(context.Background())
+	kill()
+	if err := r.process.Stop(killed); err != nil {
+		return "the runner closed its output but did not exit, and could not be killed: " + err.Error()
+	}
+	return "the runner closed its output but did not exit: killed"
 }
 
 // post queues updates for the reader. It is called with mu held, so that the updates leave in the

@@ -246,8 +246,8 @@ func (t *translator) stop() {
 }
 
 // lost ends a run whose runner went away without a word.
-func (t *translator) lost() []executor.Update {
-	return t.exited(executor.ExitLost, "")
+func (t *translator) lost(why string) []executor.Update {
+	return t.exited(executor.ExitLost, why)
 }
 
 // exited ends the run. Exited is its last update and comes once: what the runner says afterwards
@@ -260,7 +260,7 @@ func (t *translator) exited(reason, why string) []executor.Update {
 	switch {
 	// The runner ends as done once its input is closed, which is how a stop reaches it.
 	case t.stopping && (reason == executor.ExitLost || reason == executor.ExitDone):
-		reason = executor.ExitStopped
+		reason, why = executor.ExitStopped, ""
 	case reason == executor.ExitDone, reason == executor.ExitStopped, reason == executor.ExitFailed:
 	default:
 		reason = executor.ExitLost

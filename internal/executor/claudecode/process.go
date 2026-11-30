@@ -20,4 +20,6 @@ type Process interface {
 	Events() <-chan *runnerv1.Event
 	// Stop ends the runner and waits until it has exited or ctx is done.
 	Stop(ctx context.Context) error
+	// Wait waits for the runner to exit and returns why: nil when it exited with status 0.
+	Wait() error
 }

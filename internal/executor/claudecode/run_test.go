@@ -81,7 +81,7 @@ func TestTheRunnerGoneWhileWorkingEndsWithOneExited(t *testing.T) {
 	live, ok := h.next(t).(executor.Live)
 	require.True(t, ok)
 	assert.Equal(t, hubloov1.ActivityPhase_ACTIVITY_PHASE_IDLE, live.Event.GetActivity().GetPhase())
-	assert.Equal(t, executor.Exited{Reason: executor.ExitLost}, h.next(t))
+	assert.Equal(t, executor.Exited{Reason: executor.ExitLost, Error: "the runner exited with status 0 without saying why"}, h.next(t))
 	h.closed(t)
 }
 

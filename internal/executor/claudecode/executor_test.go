@@ -32,6 +32,10 @@ type process struct {
 	events  chan *runnerv1.Event
 	sendErr error
 	stopErr error
+	waitErr error
+	// alive, when set, keeps Wait from returning until the runner is stopped, as a runner that
+	// closed its output but lives on.
+	alive chan struct{}
 	// closeOnStop closes the events when the runner is stopped, as a real one exits.
 	closeOnStop bool
 
@@ -57,9 +61,19 @@ func (p *process) Send(_ context.Context, command *runnerv1.Command) error {
 
 func (p *process) Events() <-chan *runnerv1.Event { return p.events }
 
+func (p *process) Wait() error {
+	if p.alive != nil {
+		<-p.alive
+	}
+	return p.waitErr
+}
+
 func (p *process) Stop(context.Context) error {
 	p.mu.Lock()
 	p.stops++
+	if p.alive != nil && p.stops == 1 {
+		close(p.alive)
+	}
 	p.mu.Unlock()
 	if p.stopErr != nil {
 		return p.stopErr
@@ -199,6 +213,29 @@ func TestStartRefusesAMissingOrTooOldClaude(t *testing.T) {
 		require.ErrorIs(t, err, c.want, name)
 		assert.Nil(t, l.start, name)
 	}
+}
+
+func TestARunnerThatClosedItsOutputButLivesOnIsKilled(t *testing.T) {
+	p := newProcess()
+	p.alive = make(chan struct{})
+	p.closeOnStop = false
+	run, err := claudecode.NewExecutorWithOptions(&launcher{process: p}, newTools(t), claudecode.Options{
+		ExitWait: time.Millisecond,
+	}).Start(t.Context(), executor.Spec{})
+	require.NoError(t, err)
+
+	p.close()
+
+	var exited executor.Exited
+	for u := range run.Updates() {
+		if e, ok := u.(executor.Exited); ok {
+			exited = e
+		}
+	}
+	assert.Equal(t, executor.Exited{Reason: executor.ExitLost, Error: "the runner closed its output but did not exit: killed"}, exited)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	assert.Equal(t, 1, p.stops)
 }
 
 func TestKindIsClaudeCode(t *testing.T) {
@@ -432,12 +469,22 @@ func TestTheRunEndsWithExited(t *testing.T) {
 	h.process.close()
 }
 
-func TestARunnerThatVanishesIsLost(t *testing.T) {
+func TestARunnerThatVanishesIsLostWithItsExitStatus(t *testing.T) {
 	h := startRun(t)
 
 	h.process.close()
 
-	assert.Equal(t, executor.Exited{Reason: executor.ExitLost}, h.next(t))
+	assert.Equal(t, executor.Exited{Reason: executor.ExitLost, Error: "the runner exited with status 0 without saying why"}, h.next(t))
+	h.closed(t)
+}
+
+func TestARunnerThatCrashesIsLostWithItsExitStatus(t *testing.T) {
+	h := startRun(t)
+	h.process.waitErr = errors.New("the runner exited: signal: killed")
+
+	h.process.close()
+
+	assert.Equal(t, executor.Exited{Reason: executor.ExitLost, Error: "the runner exited: signal: killed"}, h.next(t))
 	h.closed(t)
 }
 
