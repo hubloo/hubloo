@@ -92,6 +92,15 @@ public struct MascotStyle: Hashable, Sendable, Codable {
         RGBA(rgb: color.rgb).contrast(with: RGBA(rgb: background.rgb)) >= minimumContrast
     }
 
+    /// The avatar laid on background: a mascot color that would melt into it is swapped for the one
+    /// suggested on it, so the avatar never ends up invisible.
+    public func on(_ background: MascotBackground) -> MascotStyle {
+        var style = self
+        style.background = background
+        if !style.isLegible { style.color = Self.suggestedColor(on: background) }
+        return style
+    }
+
     /// The color of the mascot proposed with a background: white or ink, whichever stands out more.
     public static func suggestedColor(on background: MascotBackground) -> MascotColor {
         let ground = RGBA(rgb: background.rgb)

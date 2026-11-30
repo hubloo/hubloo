@@ -15,6 +15,19 @@ import Testing
         #expect(!MascotStyle.isLegible(.white, on: .orange))
     }
 
+    @Test func aNewBackgroundSwapsAColorThatWouldMeltIntoIt() {
+        let style = MascotStyle(mascot: .robot, background: .ink, color: .white).on(.cream)
+        #expect(style.background == .cream)
+        #expect(style.mascot == .robot)
+        #expect(style.color == MascotStyle.suggestedColor(on: .cream))
+        #expect(style.isLegible)
+    }
+
+    @Test func aNewBackgroundKeepsAColorThatStandsOut() {
+        let style = MascotStyle(mascot: .robot, background: .cream, color: .yellow).on(.ink)
+        #expect(style.color == .yellow)
+    }
+
     @Test func contrastingPairsAreLegible() {
         #expect(MascotStyle.isLegible(.white, on: .ink))
         #expect(MascotStyle.isLegible(.ink, on: .cream))
