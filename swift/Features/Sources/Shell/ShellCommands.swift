@@ -42,12 +42,17 @@ public enum AppearanceScheme {
 }
 
 extension View {
-    /// appearance makes a window follow the theme of settings, and drops every animation when the
-    /// user turned them off.
+    /// appearance makes a window follow the theme of settings, and drops every animation, implicit or
+    /// explicit, when the user turned them off.
     public func appearance(of settings: AppSettings) -> some View {
         preferredColorScheme(AppearanceScheme.colorScheme(for: settings.appearance.theme))
             .transaction { transaction in
-                if !settings.appearance.animations { transaction.disablesAnimations = true }
+                // Both, so the explicit withAnimation of a view stops too, not only the implicit
+                // animations.
+                if !settings.appearance.animations {
+                    transaction.disablesAnimations = true
+                    transaction.animation = nil
+                }
             }
     }
 }
