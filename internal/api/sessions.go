@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -257,8 +258,12 @@ func (s sessionRoutes) serve(fn func(r *http.Request, userID string) (proto.Mess
 		msg, err := fn(r, userID)
 		if err != nil {
 			status, code, message := describe(err)
-			if status == http.StatusInternalServerError {
+			switch {
+			case status == http.StatusInternalServerError:
 				s.enc.log.Error().Err(err).Str("route", r.Pattern).Msg("answer a request")
+			case errors.Is(err, executor.ErrRefused):
+				// What the agent refused is the user's to know, and a developer's to read in the logs.
+				s.enc.log.Warn().Err(err).Str("route", r.Pattern).Msg("the agent refused a request")
 			}
 			s.enc.error(w, r, status, code, message)
 			return
@@ -315,6 +320,21 @@ var failures = []failure{
 	{executor.ErrRefused, http.StatusConflict, "the agent refused"},
 }
 
+// maxReason bounds the reason of a refusal the API repeats.
+const maxReason = 500
+
+// truncate cuts text to at most limit bytes, on a rune boundary.
+func truncate(text string, limit int) string {
+	if len(text) <= limit {
+		return text
+	}
+	cut := limit
+	for cut > 0 && !utf8.RuneStart(text[cut]) {
+		cut--
+	}
+	return text[:cut] + "…"
+}
+
 // describe returns the status, the code and the message of an error.
 func describe(err error) (int, string, string) {
 	for _, f := range failures {
@@ -325,6 +345,9 @@ func describe(err error) (int, string, string) {
 		if message == "" {
 			// The text of an invalid argument says what the app got wrong, never what the user wrote.
 			message = reason(err, code)
+		}
+		if refusal := executor.RefusalReason(err); refusal != "" {
+			message += ": " + truncate(refusal, maxReason)
 		}
 		return f.status, code, message
 	}
