@@ -132,8 +132,10 @@ export type UserMessage = Message<"hubloo.v1.UserMessage"> & {
   queued: boolean;
 
   /**
-   * Whether it was given to the agent, which has not said yet that it took it: an agent that
-   * stops before then never had it, and the next agent of the session is given it again.
+   * Whether it was given to the agent, which has not said yet that it took it: the next agent a
+   * recovery starts is given it again. The agent says so only once it answers, while it writes the
+   * message in its conversation first: an agent that stops in between is given it twice. A
+   * message given to an agent but not yet kept by the service, when the service is killed, is lost.
    *
    * @generated from field: bool unacknowledged = 4;
    */
