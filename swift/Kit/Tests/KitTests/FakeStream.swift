@@ -30,6 +30,11 @@ final class FakeStreamConnection: StreamConnection {
         sent.compactMap { if case .ping(let ping) = $0.frame { ping.nonce } else { nil } }
     }
 
+    /// The nonces of the Pings the client sent that ask for the fingerprint of the state.
+    var fingerprintPings: [Int64] {
+        sent.compactMap { if case .ping(let ping) = $0.frame, ping.fingerprint { ping.nonce } else { nil } }
+    }
+
     /// Makes the service write frame.
     func push(_ frame: Hubloo_V1_ServerFrame.OneOf_Frame) {
         var message = Hubloo_V1_ServerFrame()
