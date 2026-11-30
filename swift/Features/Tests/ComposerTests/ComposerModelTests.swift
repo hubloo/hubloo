@@ -91,6 +91,8 @@ import Testing
         var rewinds = 0
         model.onRewind = { rewinds += 1 }
         model.text = "/re"
+        await model.refreshSuggestions()
+        #expect(!model.suggestions.isEmpty)
         let start = ContinuousClock.now
         #expect(await model.escape(at: start))
         #expect(model.suggestions.isEmpty)
@@ -229,10 +231,11 @@ import Testing
         #expect(answers.first?.labels == ["Oui"])
     }
 
-    @Test func atOpensTheFilesOfTheSessionAndCompletesTheWholePath() {
+    @Test func atOpensTheFilesOfTheSessionAndCompletesTheWholePath() async {
         let items = [Sessions.toolCall("Read", input: #"{"file_path":"/repo/src/auth.ts"}"#)]
         let (model, _) = model(Sessions.session(), items: items)
         model.text = "regarde @au"
+        await model.refreshSuggestions()
         #expect(model.suggestions.map(\.name) == ["@auth.ts"])
         #expect(model.moveSelection(by: 1))
         if let first = model.suggestions.first { model.accept(first) }
@@ -244,6 +247,7 @@ import Testing
         let items = [Sessions.toolCall("Skill", input: #"{"skill":"review"}"#)]
         let (model, commands) = model(Sessions.session(), items: items)
         model.text = "/re"
+        await model.refreshSuggestions()
         await model.submit()
         #expect(model.text == "/review ")
         #expect(commands.commands.isEmpty)

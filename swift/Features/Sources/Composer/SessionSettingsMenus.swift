@@ -13,12 +13,30 @@ public struct ModelChoice: Identifiable, Hashable, Sendable {
     public let family: String
     /// The version, compared number by number.
     public let version: String
+    /// The full identifier an alias such as opus stands for, empty when unknown.
+    public let resolvedID: String
+    /// The place of the model in the menu the service gave, nil for a model it did not list.
+    public let order: Int?
+    /// The efforts the model takes, nil when unknown.
+    public let efforts: [String]?
 
-    public init(id: String, provider: String, family: String, version: String) {
+    public init(
+        id: String, provider: String, family: String, version: String, resolvedID: String = "", order: Int? = nil,
+        efforts: [String]? = nil
+    ) {
         self.id = id
         self.provider = provider
         self.family = family
         self.version = version
+        self.resolvedID = resolvedID
+        self.order = order
+        self.efforts = efforts
+    }
+
+    /// Whether the session runs this model when its setting is value: its identifier, or the one
+    /// its alias stands for.
+    public func matches(_ value: String) -> Bool {
+        !value.isEmpty && (id == value || resolvedID == value)
     }
 
     /// The label of the model: "Opus 5.5".
@@ -27,15 +45,15 @@ public struct ModelChoice: Identifiable, Hashable, Sendable {
     }
 }
 
-/// ModelCatalog gives the models a session may switch to. The service will list them; until it
-/// does, StoreModelCatalog offers those the sessions of the Store already use.
+/// ModelCatalog gives the models a session may switch to.
 @MainActor
 public protocol ModelCatalog {
     /// The models, in any order, for the session sessionID.
-    func models(for sessionID: String) -> [ModelChoice]
+    func models(for sessionID: String) async -> [ModelChoice]
 }
 
-/// StoreModelCatalog offers the models the sessions of the Store run with.
+/// StoreModelCatalog asks the machine of the session for its models. When the machine cannot
+/// answer, it offers the models the sessions of the Store run with.
 public struct StoreModelCatalog: ModelCatalog {
     let store: Store
 
@@ -43,8 +61,11 @@ public struct StoreModelCatalog: ModelCatalog {
         self.store = store
     }
 
-    public func models(for sessionID: String) -> [ModelChoice] {
-        ModelNaming.choices(ids: store.sessions(includeArchived: true).map(\.settings.model))
+    public func models(for sessionID: String) async -> [ModelChoice] {
+        if let models = try? await store.models(for: sessionID), !models.isEmpty {
+            return models.map(ModelNaming.choice(for:))
+        }
+        return ModelNaming.choices(ids: store.sessions(includeArchived: true).map(\.settings.model))
     }
 }
 
@@ -69,15 +90,38 @@ public enum ModelNaming {
             id: id, provider: provider, family: family.prefix(1).uppercased() + family.dropFirst(), version: version)
     }
 
+    /// The model of the menu of the service: its family and version as the service read them,
+    /// an alias titled by the name the agent gives it.
+    public static func choice(for model: Hubloo_V1_Model) -> ModelChoice {
+        let family = model.family.isEmpty ? "" : model.family.prefix(1).uppercased() + model.family.dropFirst()
+        let shown = model.displayName.isEmpty ? model.id : model.displayName
+        return ModelChoice(
+            id: model.id, provider: providerTitle(model.provider), family: family.isEmpty ? shown : family,
+            version: family.isEmpty ? "" : model.version, resolvedID: model.resolvedID, order: Int(model.order),
+            efforts: model.effortLevels)
+    }
+
+    /// The heading of a provider in the menu.
+    static func providerTitle(_ provider: String) -> String {
+        switch provider {
+        case "anthropic", "": "Claude"
+        case "bedrock": "Amazon Bedrock"
+        case "vertex": "Google Vertex AI"
+        case "foundry": "Microsoft Foundry"
+        default: provider
+        }
+    }
+
     /// The models of the given identifiers, without the empty and repeated ones.
     public static func choices(ids: [String]) -> [ModelChoice] {
         Set(ids.filter { !$0.isEmpty }).map(choice(for:))
     }
 
-    /// The models in the order of their menu: by provider, then by family from the most to the
-    /// least capable, then from the newest version.
+    /// The models in the order of their menu: the order the service gave, or by provider, then by
+    /// family from the most to the least capable, then from the newest version.
     public static func ordered(_ models: [ModelChoice]) -> [ModelChoice] {
         models.sorted { lhs, rhs in
+            if let lhsOrder = lhs.order, let rhsOrder = rhs.order { return lhsOrder < rhsOrder }
             if lhs.provider != rhs.provider {
                 return lhs.provider == "Claude" || (rhs.provider != "Claude" && lhs.provider < rhs.provider)
             }
@@ -146,9 +190,14 @@ public enum SessionSettingsMenus {
         return cycle[(index + 1) % cycle.count]
     }
 
-    /// The entries of the effort chip; an effort left to the machine reads as its default.
-    public static func effortOptions(current: String) -> [MenuOption<String>] {
-        let efforts = Kit.Effort.allCases.map { MenuOption($0.rawValue, title: title(of: $0)) }
+    /// The entries of the effort chip; an effort left to the machine reads as its default. When the
+    /// efforts the model takes are known, the menu offers those, and the current one.
+    public static func effortOptions(current: String, levels: [String]? = nil) -> [MenuOption<String>] {
+        let offered = Kit.Effort.allCases.filter { effort in
+            guard let levels, !levels.isEmpty else { return true }
+            return levels.contains(effort.rawValue) || effort.rawValue == current
+        }
+        let efforts = offered.map { MenuOption($0.rawValue, title: title(of: $0)) }
         return Kit.Effort(rawValue: current) == nil ? [MenuOption(current, title: defaultTitle)] + efforts : efforts
     }
 
@@ -158,14 +207,27 @@ public enum SessionSettingsMenus {
     }
 
     /// The entries of the model chip: by provider, then by family, the current model always in it.
+    /// A session that runs the model an alias stands for checks that alias.
     public static func modelOptions(_ models: [ModelChoice], current: String) -> [MenuOption<String>] {
         var models = models
         if !current.isEmpty, !models.contains(where: { $0.id == current }) {
-            models.append(ModelNaming.choice(for: current))
+            if let index = models.firstIndex(where: { $0.matches(current) }) {
+                let alias = models[index]
+                models[index] = ModelChoice(
+                    id: current, provider: alias.provider, family: alias.family, version: alias.version,
+                    resolvedID: alias.resolvedID, order: alias.order, efforts: alias.efforts)
+            } else {
+                models.append(ModelNaming.choice(for: current))
+            }
         }
         let options = ModelNaming.ordered(models).map {
             MenuOption($0.id, title: $0.title, section: $0.provider, group: $0.family)
         }
         return current.isEmpty ? [MenuOption("", title: defaultTitle)] + options : options
+    }
+
+    /// The efforts the model current takes, nil when the menu does not know it.
+    public static func efforts(of current: String, in models: [ModelChoice]) -> [String]? {
+        (models.first { $0.id == current } ?? models.first { $0.matches(current) })?.efforts
     }
 }

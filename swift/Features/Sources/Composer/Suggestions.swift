@@ -28,39 +28,97 @@ public struct SuggestionTrigger: Sendable, Equatable {
         return SuggestionTrigger(kind: .file, query: String(text[text.index(after: wordStart)...]), start: wordStart)
     }
 
-    /// The text with the token replaced by the chosen name and a space.
-    public func complete(_ text: String, with name: String) -> String {
-        String(text[..<start]) + name + " "
+    /// The text with the token replaced by the chosen name and a space; a folder keeps the token
+    /// open, without the space, so the list goes on with what it holds.
+    public func complete(_ text: String, with name: String, isOpen: Bool = false) -> String {
+        String(text[..<start]) + name + (isOpen ? "" : " ")
     }
 }
 
-/// SuggestionSource gives the entries of the "/" and "@" lists. The service will list the commands,
-/// the skills and the files of a session; until it does, SessionSuggestionSource offers what the
-/// session already used.
+/// SuggestionSource gives the entries of the "/" and "@" lists.
 @MainActor
 public protocol SuggestionSource {
     /// The entries for the trigger, in the session sessionID.
-    func suggestions(for trigger: SuggestionTrigger, in sessionID: String) -> [Suggestion]
+    func suggestions(for trigger: SuggestionTrigger, in sessionID: String) async -> [Suggestion]
 }
 
-/// SessionSuggestionSource suggests the files the agent read or changed in the session, and the
-/// skills it loaded.
-public struct SessionSuggestionSource: SuggestionSource {
+/// SessionSuggestionSource asks the machine of the session for its commands, its skills and the
+/// files of its folder. The commands are asked once, then filtered as the user types; the files
+/// are searched on each keystroke. When the machine cannot answer, it suggests what the session
+/// already used: the files the agent read or changed, the skills it loaded.
+@MainActor
+public final class SessionSuggestionSource: SuggestionSource {
     let store: Store
+    /// The commands asked of the machine: asked once, the keystrokes that come meanwhile waiting
+    /// for the same answer, and asked again only when it fails.
+    private var commands: Task<[Hubloo_V1_Command]?, Never>?
 
     public init(store: Store) {
         self.store = store
     }
 
-    public func suggestions(for trigger: SuggestionTrigger, in sessionID: String) -> [Suggestion] {
-        SessionSuggestions.suggestions(for: trigger, items: store.items(for: sessionID) ?? [])
+    public func suggestions(for trigger: SuggestionTrigger, in sessionID: String) async -> [Suggestion] {
+        switch trigger.kind {
+        case .command:
+            if let commands = await commands(of: sessionID), !commands.isEmpty {
+                return SessionSuggestions.suggestions(for: trigger.query, commands: commands)
+            }
+        case .file:
+            if let files = try? await store.suggestFiles(
+                for: sessionID, query: trigger.query, limit: Int32(SessionSuggestions.limit))
+            {
+                return files.map(SessionSuggestions.suggestion(for:))
+            }
+        }
+        return SessionSuggestions.suggestions(for: trigger, items: store.items(for: sessionID) ?? [])
+    }
+
+    private func commands(of sessionID: String) async -> [Hubloo_V1_Command]? {
+        let load = commands ?? Task { [store] in try? await store.commands(for: sessionID) }
+        commands = load
+        let found = await load.value
+        if found == nil { commands = nil }
+        return found
     }
 }
 
-/// SessionSuggestions finds the entries of the lists in the items of a session.
+/// SessionSuggestions writes the entries of the lists: from the menus of the service, or from the
+/// items of a session.
 public enum SessionSuggestions {
     /// The most entries a list shows.
     public static let limit = 8
+
+    /// The commands whose name or alias holds query, those that start with it first, then in the
+    /// order of the service.
+    public static func suggestions(for query: String, commands: [Hubloo_V1_Command]) -> [Suggestion] {
+        let names = { (command: Hubloo_V1_Command) in [command.name] + command.aliases }
+        let matching = commands.filter { command in
+            query.isEmpty || names(command).contains { $0.localizedCaseInsensitiveContains(query) }
+        }
+        let starting = matching.filter { command in
+            names(command).contains { $0.lowercased().hasPrefix(query.lowercased()) }
+        }
+        let others = matching.filter { command in !starting.contains { $0.name == command.name } }
+        return (starting + others).prefix(limit).map { command in
+            let isSkill = command.kind == .skill
+            return Suggestion(
+                id: command.name, symbol: isSkill ? .book : .terminal, name: "/" + command.name,
+                detail: command.description_p.isEmpty ? (isSkill ? "Skill" : nil) : command.description_p)
+        }
+    }
+
+    /// The entry of a file or a folder of the folder of the session: its name, and the folder it is
+    /// in. A folder ends with a slash, which keeps the list open on what it holds.
+    public static func suggestion(for file: Hubloo_V1_FileSuggestion) -> Suggestion {
+        let path = file.path.hasSuffix("/") ? String(file.path.dropLast()) : file.path
+        let parts = path.split(separator: "/")
+        let name = parts.last.map(String.init) ?? path
+        let folder = parts.dropLast().joined(separator: "/")
+        let slash = file.directory ? "/" : ""
+        return Suggestion(
+            id: path + slash, symbol: file.directory ? .folder : .document, name: "@" + name + slash,
+            detail: folder.isEmpty ? nil : folder)
+    }
 
     /// The entries matching the trigger, the most recently used first.
     public static func suggestions(for trigger: SuggestionTrigger, items: [Hubloo_V1_Item]) -> [Suggestion] {

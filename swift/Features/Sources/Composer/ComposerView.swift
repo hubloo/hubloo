@@ -122,9 +122,10 @@ public struct ComposerView: View {
                 PlainIconButton(.paperclip, help: "Joindre") { isImporting = true }
                 SettingChip(
                     SessionSettingsMenus.modelOptions(model.models, current: model.model),
-                    selection: selection(model.model) { await model.selectModel($0) })
+                    selection: selection(model.model) { await model.selectModel($0) },
+                    onOpen: { Task { await model.loadModels() } })
                 SettingChip(
-                    SessionSettingsMenus.effortOptions(current: model.effort),
+                    SessionSettingsMenus.effortOptions(current: model.effort, levels: model.efforts),
                     selection: selection(model.effort) { await model.selectEffort($0) })
                 SettingChip(
                     SessionSettingsMenus.modeOptions,

@@ -25,7 +25,11 @@ public final class ComposerModel {
     public let sessionID: String
     /// The text being written; changing it updates the suggestion lists.
     public var text = "" {
-        didSet { refreshSuggestions() }
+        didSet {
+            guard text != oldValue else { return }
+            lookup?.cancel()
+            lookup = Task { await refreshSuggestions() }
+        }
     }
     /// The entries of the open "/" or "@" list, empty when closed.
     public private(set) var suggestions: [Suggestion] = []
@@ -50,6 +54,9 @@ public final class ComposerModel {
     @ObservationIgnored let catalog: any ModelCatalog
     @ObservationIgnored let suggestionSource: any SuggestionSource
     @ObservationIgnored private var trigger: SuggestionTrigger?
+    /// The search of the entries of the list for the text being written; the next keystroke
+    /// cancels it.
+    @ObservationIgnored private var lookup: Task<Void, Never>?
     @ObservationIgnored private var escapes = EscapeTracker()
     @ObservationIgnored private let logger = Logger(subsystem: "com.hubloo.app", category: "composer")
 
@@ -105,8 +112,17 @@ public final class ComposerModel {
     /// The permission mode of the session.
     public var mode: Kit.PermissionMode { SessionSettingsMenus.mode(session?.settings.permissionMode ?? "") }
 
-    /// The models of the model menu.
-    public var models: [ModelChoice] { catalog.models(for: sessionID) }
+    /// The models of the model menu, once loadModels asked for them.
+    public private(set) var models: [ModelChoice] = []
+
+    /// The efforts the model of the session takes, nil when unknown.
+    public var efforts: [String]? { SessionSettingsMenus.efforts(of: model, in: models) }
+
+    /// Asks the catalog for the models of the menu: when the menu opens, since the machine may start
+    /// the agent to answer.
+    public func loadModels() async {
+        models = await catalog.models(for: sessionID)
+    }
 
     /// Switches the model of the session.
     public func selectModel(_ model: String) async {
@@ -253,12 +269,14 @@ public final class ComposerModel {
         return true
     }
 
-    /// Completes the token of the list with the given entry: a file by its whole path.
+    /// Completes the token of the list with the given entry: a file by its whole path. A folder
+    /// leaves the list open on what it holds.
     public func accept(_ suggestion: Suggestion) {
         guard let trigger else { return }
+        let isFolder = trigger.kind == .file && suggestion.id.hasSuffix("/")
         let completion = trigger.kind == .file ? "@" + suggestion.id : suggestion.name
-        text = trigger.complete(text, with: completion)
         dismissSuggestions()
+        text = trigger.complete(text, with: completion, isOpen: isFolder)
     }
 
     /// Highlights the entry under the pointer, which Return then picks.
@@ -266,18 +284,26 @@ public final class ComposerModel {
         selectedSuggestionID = suggestionID
     }
 
+    /// Closes the list, and drops a search still running, so it never opens it again.
     private func dismissSuggestions() {
+        lookup?.cancel()
         suggestions = []
         selectedSuggestionID = nil
     }
 
-    private func refreshSuggestions() {
-        trigger = SuggestionTrigger.detect(in: text)
-        guard let trigger else {
+    /// Updates the list for the text being written: closed without a token, else the entries the
+    /// source finds for it. The list shown stays until they come, and a search that a later
+    /// keystroke overtook changes nothing.
+    public func refreshSuggestions() async {
+        let detected = SuggestionTrigger.detect(in: text)
+        trigger = detected
+        guard let detected else {
             dismissSuggestions()
             return
         }
-        suggestions = suggestionSource.suggestions(for: trigger, in: sessionID)
+        let found = await suggestionSource.suggestions(for: detected, in: sessionID)
+        guard !Task.isCancelled, trigger == detected else { return }
+        suggestions = found
         if !suggestions.contains(where: { $0.id == selectedSuggestionID }) {
             selectedSuggestionID = suggestions.first?.id
         }
