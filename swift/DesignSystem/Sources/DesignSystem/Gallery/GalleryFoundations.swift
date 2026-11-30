@@ -1,0 +1,112 @@
+import SwiftUI
+
+/// The tokens: text styles, colors of the theme, spacings, radii and icon sizes.
+struct GalleryTokens: View {
+    @Environment(\.theme) private var theme
+
+    private var swatches: [(String, Color)] {
+        [
+            ("background", theme.background), ("surface", theme.surface), ("surfaceSecondary", theme.surfaceSecondary),
+            ("textPrimary", theme.textPrimary), ("textSecondary", theme.textSecondary), ("accent", theme.accent),
+            ("accentFill", theme.accentFill), ("success", theme.success), ("attention", theme.attention),
+            ("attentionText", theme.attentionText), ("danger", theme.danger), ("merged", theme.merged),
+            ("addition", theme.addition), ("removal", theme.removal), ("additionBackground", theme.additionBackground),
+            ("removalBackground", theme.removalBackground), ("fill", theme.fill), ("separator", theme.separator),
+            ("userBubble", theme.userBubble), ("menu", theme.menu),
+        ]
+    }
+
+    private let spacings = [
+        Spacing.hairline, Spacing.xxxs, Spacing.inset, Spacing.xxs, Spacing.xs, Spacing.s, Spacing.sm, Spacing.m,
+        Spacing.l,
+        Spacing.xl,
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.m) {
+            GalleryItem("Styles de texte") {
+                VStack(alignment: .leading, spacing: Spacing.xs) {
+                    Text("Title · Auth en middleware").textStyle(.title)
+                    Text("Heading · Limites").textStyle(.heading)
+                    Text("Text · Je regarde d'abord comment l'auth est faite.").textStyle(.text)
+                    Text("Subtitle · il y a 2 min").textStyle(.subtitle)
+                    Text("Mono · feat/auth-middleware").textStyle(.mono)
+                }
+            }
+            GalleryItem("Couleurs") {
+                LazyVGrid(
+                    columns: Array(repeating: GridItem(.flexible(), spacing: Spacing.s), count: 3), spacing: Spacing.s
+                ) {
+                    ForEach(swatches, id: \.0) { name, color in
+                        HStack(spacing: Spacing.xs) {
+                            RoundedRectangle(cornerRadius: Radius.tight)
+                                .fill(color)
+                                .frame(width: Size.swatch, height: Size.swatch)
+                                .elevation(.raised)
+                            Text(name).textStyle(.subtitle).lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+            }
+            GalleryItem("Espacements, arrondis, icônes") {
+                HStack(alignment: .bottom, spacing: Spacing.l) {
+                    ForEach(spacings, id: \.self) { size in
+                        Rectangle().fill(theme.accent).frame(width: size, height: size)
+                    }
+                    ForEach([Radius.tight, Radius.small, Radius.well, Radius.card, Radius.pill], id: \.self) { radius in
+                        RoundedRectangle(cornerRadius: radius)
+                            .fill(theme.surfaceSecondary)
+                            .frame(width: Size.largeAvatar, height: Size.largeAvatar)
+                    }
+                    ForEach(IconSize.allCases, id: \.self) { size in
+                        Image(.folder).iconSize(size).foregroundStyle(theme.textSecondary)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The states and the small controls.
+struct GalleryStatus: View {
+    var body: some View {
+        GalleryItem("StatusIcon, Spinner, PlainIconButton, ExternalLinkButton, PullRequestIcon") {
+            VStack(alignment: .leading, spacing: Spacing.m) {
+                HStack(spacing: Spacing.l) {
+                    ForEach(ActivityStatus.allCases, id: \.self) { StatusIcon($0, size: .medium) }
+                }
+                HStack(spacing: Spacing.l) {
+                    ForEach(IconSize.allCases, id: \.self) { Spinner(size: $0) }
+                    PlainIconButton(.plus, help: "Nouvelle session (⌘N)") {}
+                    ExternalLinkButton {}
+                    ForEach(PullRequestState.allCases, id: \.self) { PullRequestIcon($0, size: .medium) }
+                }
+            }
+        }
+    }
+}
+
+/// The mascots and the avatars.
+struct GalleryMascots: View {
+    var body: some View {
+        GalleryItem("MascotAvatar") {
+            VStack(alignment: .leading, spacing: Spacing.m) {
+                HStack(spacing: Spacing.m) {
+                    ForEach(Mascot.allCases, id: \.self) { mascot in
+                        MascotAvatar(
+                            MascotStyle(mascot: mascot, background: .orange, color: .ink), size: Size.largeAvatar)
+                    }
+                }
+                HStack(spacing: Spacing.s) {
+                    ForEach(MascotBackground.allCases, id: \.self) { background in
+                        MascotAvatar(
+                            MascotStyle(
+                                mascot: .ghost, background: background,
+                                color: MascotStyle.suggestedColor(on: background)))
+                    }
+                }
+            }
+        }
+    }
+}
