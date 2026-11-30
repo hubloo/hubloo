@@ -1,0 +1,224 @@
+// Package doctor checks that the service of this machine can run sessions: the service answers,
+// claude is found and compatible, the runner is found, and the data directory is private.
+package doctor
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net"
+	"net/http"
+	"os"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/hubloo/hubloo/internal/api"
+	"github.com/hubloo/hubloo/internal/compat"
+	"github.com/hubloo/hubloo/internal/config"
+	"github.com/hubloo/hubloo/internal/runner"
+	"github.com/hubloo/hubloo/pkg/kit/system"
+)
+
+// checkTimeout bounds each check, so that a hung service or executable cannot hang the doctor.
+const checkTimeout = 10 * time.Second
+
+// ErrChecksFailed is returned when a check that prevents sessions from running fails.
+var ErrChecksFailed = errors.New("CHECKS_FAILED")
+
+// ServiceProbe asks the service of this machine for its health.
+type ServiceProbe interface {
+	// Health returns the health the service answers.
+	Health(ctx context.Context) (api.Health, error)
+	// Address names where the service is asked, for the report.
+	Address() string
+}
+
+// Doctor runs the checks of the machine.
+type Doctor interface {
+	// Run writes one line per check to w and returns ErrChecksFailed when a blocking check fails.
+	Run(ctx context.Context, w io.Writer) error
+}
+
+type doctor struct {
+	dataDir string
+	service ServiceProbe
+	checker compat.Checker
+	runners runner.Locator
+}
+
+// NewDoctor returns the Doctor checking the service, claude, the runner and the data directory of
+// the configuration.
+func NewDoctor(cfg config.Config, service ServiceProbe, checker compat.Checker, runners runner.Locator) Doctor {
+	return &doctor{dataDir: cfg.DataDir, service: service, checker: checker, runners: runners}
+}
+
+// result is the outcome of one check.
+type result struct {
+	ok     bool
+	detail string
+}
+
+func passed(format string, args ...any) result {
+	return result{ok: true, detail: fmt.Sprintf(format, args...)}
+}
+
+func failed(format string, args ...any) result {
+	return result{detail: fmt.Sprintf(format, args...)}
+}
+
+func (d *doctor) Run(ctx context.Context, w io.Writer) error {
+	checks := []struct {
+		name string
+		run  func(context.Context) result
+	}{
+		{"service", d.checkService},
+		{"claude", d.checkClaude},
+		{"runner", d.checkRunner},
+		{"data", d.checkDataDir},
+	}
+	failures := 0
+	for _, check := range checks {
+		checkCtx, cancel := context.WithTimeout(ctx, checkTimeout)
+		res := check.run(checkCtx)
+		cancel()
+		mark := "✓"
+		if !res.ok {
+			mark = "✗"
+			failures++
+		}
+		if _, err := fmt.Fprintf(w, "%s %-8s %s\n", mark, check.name, res.detail); err != nil {
+			return fmt.Errorf("write the report: %w", err)
+		}
+	}
+	if failures > 0 {
+		return fmt.Errorf("%d of %d checks failed: %w", failures, len(checks), ErrChecksFailed)
+	}
+	return nil
+}
+
+func (d *doctor) checkService(ctx context.Context) result {
+	health, err := d.service.Health(ctx)
+	if err != nil {
+		return failed("does not answer on %s: %v", d.service.Address(), err)
+	}
+	return passed("answers on %s (version %s)", d.service.Address(), health.Version)
+}
+
+func (d *doctor) checkClaude(ctx context.Context) result {
+	report, err := d.checker.Check(ctx)
+	if err != nil && report.ClaudeVersion != "" {
+		return failed("%s at %s cannot be compared: %v", report.ClaudeVersion, report.ClaudePath, err)
+	}
+	if err != nil {
+		return failed("cannot be checked: %v", err)
+	}
+	switch report.Status {
+	case compat.StatusNotFound:
+		return failed("not found in PATH nor where its installers put it: install Claude Code")
+	case compat.StatusTooOld:
+		return failed("%s at %s is older than the %s the runner was tested with: run claude update",
+			report.ClaudeVersion, report.ClaudePath, report.TestedVersion)
+	case compat.StatusNewer:
+		return passed("%s at %s, newer than the %s the runner was tested with",
+			report.ClaudeVersion, report.ClaudePath, report.TestedVersion)
+	case compat.StatusOK:
+	}
+	return passed("%s at %s", report.ClaudeVersion, report.ClaudePath)
+}
+
+func (d *doctor) checkRunner(ctx context.Context) result {
+	info, err := d.runners.Inspect(ctx)
+	if err != nil {
+		return failed("%v", err)
+	}
+	return passed("%s at %s (tested with claude %s)", info.Version, info.Path, info.ClaudeCodeVersion)
+}
+
+// checkDataDir checks that the data directory exists, that only its owner may open it, since it
+// holds the key and the socket of the service, and that the service can write to it.
+func (d *doctor) checkDataDir(context.Context) result {
+	info, err := os.Stat(d.dataDir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return failed("%s does not exist: start the service", d.dataDir)
+	}
+	if err != nil {
+		return failed("%s cannot be read: %v", d.dataDir, err)
+	}
+	if !info.IsDir() {
+		return failed("%s is not a directory", d.dataDir)
+	}
+	if perm := info.Mode().Perm(); perm&0o077 != 0 {
+		return failed("%s is open to other users (%04o): chmod 700 it", d.dataDir, perm)
+	}
+	probe, err := os.CreateTemp(d.dataDir, ".doctor-*")
+	if err != nil {
+		return failed("%s is not writable: %v", d.dataDir, err)
+	}
+	_ = probe.Close()
+	_ = os.Remove(probe.Name())
+	return passed("%s, private to its owner", d.dataDir)
+}
+
+type socketProbe struct {
+	socket string
+	client *http.Client
+}
+
+// NewSocketProbe returns the ServiceProbe asking the service listening on the Unix socket at
+// path.
+func NewSocketProbe(path string) ServiceProbe {
+	dialer := &net.Dialer{}
+	return &socketProbe{socket: path, client: &http.Client{Transport: &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return dialer.DialContext(ctx, "unix", path)
+		},
+	}}}
+}
+
+func (p *socketProbe) Address() string {
+	return "unix:" + p.socket
+}
+
+func (p *socketProbe) Health(ctx context.Context) (api.Health, error) {
+	var health api.Health
+	// The host is ignored: the transport always dials the socket.
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://hubloo/v1/health", nil)
+	if err != nil {
+		return health, fmt.Errorf("prepare the health request: %w", err)
+	}
+	resp, err := p.client.Do(req)
+	if err != nil {
+		return health, fmt.Errorf("ask for the health: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return health, fmt.Errorf("the health answered %s", resp.Status)
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&health); err != nil {
+		return health, fmt.Errorf("read the health: %w", err)
+	}
+	return health, nil
+}
+
+// Command is `hubloo doctor`: it checks this machine and fails when sessions cannot run on it.
+func Command() *cobra.Command {
+	return &cobra.Command{
+		Use:   "doctor",
+		Short: "Check that this machine can run sessions",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			cfg, err := config.Load()
+			if err != nil {
+				return err //nolint:wrapcheck // already says what failed
+			}
+			sys := system.New()
+			runners := runner.NewLocator(cfg, sys)
+			d := NewDoctor(cfg, NewSocketProbe(cfg.SocketPath()), compat.NewChecker(sys, runners), runners)
+			return d.Run(cmd.Context(), cmd.OutOrStdout())
+		},
+	}
+}
