@@ -58,16 +58,24 @@ type fakeExecutor struct {
 	// sendErr is the error the next runs answer every message with.
 	sendErr error
 	// gate, when set, holds every message of the next runs until it is closed.
-	gate    chan struct{}
-	started chan *fakeRun
+	gate chan struct{}
+	// menuGate, when set, holds the menus of the next runs until it is closed.
+	menuGate chan struct{}
+	started  chan *fakeRun
 	// agent is how the executor describes its agent, and describeErr why it cannot.
 	agent       string
 	describeErr error
+	// described, when set, gets a value each time the executor describes its agent, as each
+	// request for a menu does before it looks for one.
+	described chan struct{}
 }
 
 func (e *fakeExecutor) Describe(context.Context) (string, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if e.described != nil {
+		e.described <- struct{}{}
+	}
 	return e.agent, e.describeErr
 }
 
@@ -99,7 +107,9 @@ func (e *fakeExecutor) Start(_ context.Context, spec executor.Spec) (executor.Ru
 	if e.startErr != nil {
 		return nil, e.startErr
 	}
-	r := &fakeRun{updates: make(chan executor.Update, 64), sendErr: e.sendErr, gate: e.gate, forkID: e.forkID}
+	r := &fakeRun{
+		updates: make(chan executor.Update, 64), sendErr: e.sendErr, gate: e.gate, menuGate: e.menuGate, forkID: e.forkID,
+	}
 	e.runs = append(e.runs, r)
 	e.specs = append(e.specs, spec)
 	e.started <- r
@@ -176,7 +186,9 @@ type fakeRun struct {
 	// rewindExits ends the run instead of saying the rewind is done.
 	rewindExits bool
 	// onFork runs while the agent forks, before the fork is answered.
-	onFork    func(forkID string)
+	onFork func(forkID string)
+	// menuGate, when set, holds the menus until it is closed.
+	menuGate  chan struct{}
 	updates   chan executor.Update
 	closeOnce sync.Once
 }
@@ -272,12 +284,31 @@ func (r *fakeRun) vanish() {
 
 func (r *fakeRun) Updates() <-chan executor.Update { return r.updates }
 
-func (r *fakeRun) Models(context.Context) ([]*hubloov1.Model, error) {
+func (r *fakeRun) Models(ctx context.Context) ([]*hubloov1.Model, error) {
+	if err := r.waitMenus(ctx); err != nil {
+		return nil, err
+	}
 	return []*hubloov1.Model{{Id: "opus"}, {Id: "sonnet"}}, r.capabilityErr
 }
 
-func (r *fakeRun) Commands(context.Context) ([]*hubloov1.Command, error) {
+func (r *fakeRun) Commands(ctx context.Context) ([]*hubloov1.Command, error) {
+	if err := r.waitMenus(ctx); err != nil {
+		return nil, err
+	}
 	return []*hubloov1.Command{{Name: "review"}}, r.capabilityErr
+}
+
+// waitMenus waits for the gate of the menus, when there is one.
+func (r *fakeRun) waitMenus(ctx context.Context) error {
+	if r.menuGate == nil {
+		return nil
+	}
+	select {
+	case <-r.menuGate:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 func (r *fakeRun) Rewind(_ context.Context, clientMessageID string, mode hubloov1.RewindMode) (executor.RewindResult, error) {
@@ -530,4 +561,16 @@ func (e *env) session(t *testing.T, sessionID string, cond func(*hubloov1.Sessio
 
 func inState(state hubloov1.SessionState) func(*hubloov1.Session) bool {
 	return func(s *hubloov1.Session) bool { return s.GetState() == state }
+}
+
+// describedTimes waits until the executor has described its agent n times.
+func (e *fakeExecutor) describedTimes(t *testing.T, n int) {
+	t.Helper()
+	for range n {
+		select {
+		case <-e.described:
+		case <-time.After(waitFor):
+			t.Fatal("the agent was not described")
+		}
+	}
 }

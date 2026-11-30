@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/rs/zerolog"
+	"golang.org/x/sync/singleflight"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/hubloo/hubloo/internal/bus"
@@ -67,6 +68,9 @@ type service struct {
 	inflight keyedMutex
 	// menus keeps the menus the agents gave, for the sessions whose agent is idle.
 	menus menuCache
+	// menuProbes shares an agent started aside for the menus between the requests that want the
+	// menus of the same folder and settings meanwhile.
+	menuProbes singleflight.Group
 	// now is the clock, which the pruning of the commands and the menus kept read.
 	now func() time.Time
 	// every ticks every d until its stop function is called, for the daily pruning.

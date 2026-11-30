@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -64,19 +65,22 @@ func asking[C any](ctx context.Context, s *service, userID, sessionID, resume st
 	if err != nil {
 		return none, noop, err
 	}
-	done := func() {
-		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), probeStop)
-		defer cancel()
-		if err := run.Stop(stopCtx); err != nil {
-			s.log.Warn().Err(err).Str("session_id", sessionID).Msg("stop an agent started to answer a question")
-		}
-	}
+	done := func() { s.stopProbe(ctx, run, sessionID) }
 	c, ok := run.(C)
 	if !ok {
 		done()
 		return none, noop, ErrUnsupported
 	}
 	return c, done, nil
+}
+
+// stopProbe stops an agent started aside for a session, ctx done or not.
+func (s *service) stopProbe(ctx context.Context, run executor.Run, sessionID string) {
+	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), probeStop)
+	defer cancel()
+	if err := run.Stop(stopCtx); err != nil {
+		s.log.Warn().Err(err).Str("session_id", sessionID).Msg("stop an agent started to answer a question")
+	}
 }
 
 // probe starts an agent aside for a session, given no message and kept out of its runs: its
@@ -116,32 +120,80 @@ func agentError(err error, doing string) error {
 }
 
 func (s *service) ListModels(ctx context.Context, userID string, req *hubloov1.ListModelsRequest) (*hubloov1.ListModelsResponse, error) {
-	return menu(ctx, s, userID, req.GetSessionId(), "models",
-		func(ctx context.Context, lister executor.ModelLister) (*hubloov1.ListModelsResponse, error) {
-			models, err := lister.Models(ctx)
-			if err != nil {
-				return nil, agentError(err, "list the models")
-			}
-			return &hubloov1.ListModelsResponse{Models: models}, nil
-		})
+	return menu(ctx, s, userID, req.GetSessionId(), menuModels, func(m menus) (*hubloov1.ListModelsResponse, error) {
+		return m.models, m.modelsErr
+	})
 }
 
 func (s *service) ListCommands(ctx context.Context, userID string, req *hubloov1.ListCommandsRequest) (*hubloov1.ListCommandsResponse, error) {
-	return menu(ctx, s, userID, req.GetSessionId(), "commands",
-		func(ctx context.Context, lister executor.CommandLister) (*hubloov1.ListCommandsResponse, error) {
-			commands, err := lister.Commands(ctx)
-			if err != nil {
-				return nil, agentError(err, "list the commands")
-			}
-			return &hubloov1.ListCommandsResponse{Commands: commands}, nil
-		})
+	return menu(ctx, s, userID, req.GetSessionId(), menuCommands, func(m menus) (*hubloov1.ListCommandsResponse, error) {
+		return m.commands, m.commandsErr
+	})
 }
 
-// menu answers a menu of a session with what list gets from its agent, as the capability C. The
+// The names of the menus, in their keys.
+const (
+	menuModels   = "models"
+	menuCommands = "commands"
+)
+
+// menuProbeTimeout bounds an agent started aside for the menus, which the requests waiting for it
+// share: none of them bounds it alone.
+const menuProbeTimeout = 2 * time.Minute
+
+// menus are the menus an agent gave, each with the error that kept it from giving it.
+type menus struct {
+	models      *hubloov1.ListModelsResponse
+	modelsErr   error
+	commands    *hubloov1.ListCommandsResponse
+	commandsErr error
+}
+
+// listMenus asks run for the menus wanted, together.
+func listMenus(ctx context.Context, run executor.Run, models, commands bool) menus {
+	var m menus
+	var asking sync.WaitGroup
+	if models {
+		asking.Go(func() {
+			lister, ok := run.(executor.ModelLister)
+			if !ok {
+				m.modelsErr = ErrUnsupported
+				return
+			}
+			got, err := lister.Models(ctx)
+			if err != nil {
+				m.modelsErr = agentError(err, "list the models")
+				return
+			}
+			m.models = &hubloov1.ListModelsResponse{Models: got}
+		})
+	}
+	if commands {
+		asking.Go(func() {
+			lister, ok := run.(executor.CommandLister)
+			if !ok {
+				m.commandsErr = ErrUnsupported
+				return
+			}
+			got, err := lister.Commands(ctx)
+			if err != nil {
+				m.commandsErr = agentError(err, "list the commands")
+				return
+			}
+			m.commands = &hubloov1.ListCommandsResponse{Commands: got}
+		})
+	}
+	asking.Wait()
+	return m
+}
+
+// menu answers the menu name of a session, which pick takes out of the menus of its agent. The
 // agent that runs answers, and its answer is kept; when none runs, the menu kept for the same
-// folder and settings answers at once, before an agent is started aside for it.
-func menu[C any, R proto.Message](
-	ctx context.Context, s *service, userID, sessionID, name string, list func(context.Context, C) (R, error),
+// folder and settings answers at once, before an agent is started aside for it. The agent aside
+// gives every menu at once, and the requests that come meanwhile wait for it rather than start
+// their own.
+func menu[R proto.Message](
+	ctx context.Context, s *service, userID, sessionID, name string, pick func(menus) (R, error),
 ) (R, error) {
 	var none R
 	// An archived session answers its menus too: they need no conversation (see asking).
@@ -150,24 +202,66 @@ func menu[C any, R proto.Message](
 		return none, err //nolint:wrapcheck // the error of the repository
 	}
 	key, keyed := s.menuKey(ctx, userID, name, sess)
-	if keyed && s.run(sessionID) == nil {
+	if lr := s.run(sessionID); lr != nil {
+		got, err := pick(listMenus(ctx, lr.run, name == menuModels, name == menuCommands))
+		if err != nil {
+			return none, err
+		}
+		if keyed {
+			s.menus.put(key, got, s.now())
+		}
+		return got, nil
+	}
+	if keyed {
 		if kept, ok := s.menus.get(key, s.now()); ok {
 			return kept.(R), nil //nolint:forcetypeassert // the key names the menu, hence its type
 		}
 	}
-	lister, done, err := asking[C](ctx, s, userID, sessionID, "")
-	if err != nil {
-		return none, err
+	if !keyed {
+		m, err := s.probeMenus(ctx, userID, sess, key, false)
+		if err != nil {
+			return none, err
+		}
+		return pick(m)
 	}
-	defer done()
-	got, err := list(ctx, lister)
-	if err != nil {
-		return none, err
+	key.menu = ""
+	shared := s.menuProbes.DoChan(key.String(), func() (any, error) {
+		probeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), menuProbeTimeout)
+		defer cancel()
+		return s.probeMenus(probeCtx, userID, sess, key, true)
+	})
+	select {
+	case result := <-shared:
+		if result.Err != nil {
+			return none, result.Err
+		}
+		return pick(result.Val.(menus)) //nolint:forcetypeassert // probeMenus gives menus
+	case <-ctx.Done():
+		return none, fmt.Errorf("wait for the menus: %w", ctx.Err())
 	}
+}
+
+// probeMenus starts an agent aside for a session and asks it every menu, kept under key when
+// keyed.
+func (s *service) probeMenus(ctx context.Context, userID string, sess *hubloov1.Session, key menuKey, keyed bool) (menus, error) {
+	run, err := s.probe(ctx, userID, sess, "")
+	if err != nil {
+		return menus{}, err
+	}
+	defer s.stopProbe(ctx, run, sess.GetId())
+	m := listMenus(ctx, run, true, true)
 	if keyed {
-		s.menus.put(key, got, s.now())
+		now := s.now()
+		if m.modelsErr == nil {
+			key.menu = menuModels
+			s.menus.put(key, m.models, now)
+		}
+		if m.commandsErr == nil {
+			key.menu = menuCommands
+			s.menus.put(key, m.commands, now)
+		}
 	}
-	return got, nil
+	return m, nil
 }
 
 // menuKey returns what a menu of a session depends on, and false when the agent it would come from
