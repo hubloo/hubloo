@@ -72,7 +72,10 @@ struct GalleryTokens: View {
 /// The states and the small controls.
 struct GalleryStatus: View {
     var body: some View {
-        GalleryItem("StatusIcon, Spinner, PlainIconButton, ExternalLinkButton, PullRequestIcon, ActionButton") {
+        GalleryItem(
+            "StatusIcon, Spinner, PlainIconButton, ExternalLinkButton, PullRequestIcon, ActionButton, JobProgressLine, "
+                + "ReadOnlyMark"
+        ) {
             VStack(alignment: .leading, spacing: Spacing.m) {
                 HStack(spacing: Spacing.l) {
                     ForEach(ActivityStatus.allCases, id: \.self) { StatusIcon($0, size: .medium) }
@@ -88,6 +91,10 @@ struct GalleryStatus: View {
                     ActionButton("Relancer") {}
                     ActionButton("Annuler", style: .destructive) {}
                     ActionButton("Pousser", style: .primary, isRunning: true) {}
+                }
+                HStack(spacing: Spacing.l) {
+                    JobProgressLine(status: .working, done: 640, total: 1240, failed: 3)
+                    ReadOnlyMark(help: "Lecture seule")
                 }
             }
         }

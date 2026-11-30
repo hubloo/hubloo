@@ -27,6 +27,10 @@ import Testing
         #expect(Format.count(-1240) == "-1\(space)240")
     }
 
+    @Test func progressWritesTheDoneAndTheTotal() {
+        #expect(Format.progress(done: 12, total: 1240) == "12\(space)/\(space)1\(space)240")
+    }
+
     @Test func linesAgreeInNumber() {
         #expect(Format.lines(1) == "1 ligne")
         #expect(Format.lines(240) == "240 lignes")
