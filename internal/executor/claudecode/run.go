@@ -223,19 +223,18 @@ func (r *run) Send(ctx context.Context, clientMessageID, text string, now bool) 
 	if key == "" {
 		key = newMessageID()
 	}
+	// The runner gives a message sent now next, interrupting the turn under way if there is one.
 	if err := r.send(ctx, &runnerv1.Command{Command: &runnerv1.Command_Send{
-		Send: &runnerv1.Send{Id: key, Text: text},
+		Send: &runnerv1.Send{Id: key, Text: text, Now: now},
 	}}); err != nil {
 		return err
 	}
-	busy := r.t.working
 	updates, _ := r.t.userSent(key, clientMessageID, text)
-	r.post(updates)
-	if !now || !busy {
-		return nil
+	if now {
+		r.t.next(key)
 	}
-	// The message waits in the runner until the turn ends: interrupted, the agent takes it next.
-	return r.send(ctx, &runnerv1.Command{Command: &runnerv1.Command_Interrupt{Interrupt: &runnerv1.Interrupt{}}})
+	r.post(updates)
+	return nil
 }
 
 func (r *run) Interrupt(ctx context.Context) error {

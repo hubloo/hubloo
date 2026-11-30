@@ -49,7 +49,9 @@ type Rewinder interface {
 	// back their content, or both, as mode says. The turn under way is interrupted first. What the
 	// commands of the agent changed, such as those it ran in a shell, is not restored. The Run goes
 	// on, and the next message continues from there; withdrawing the items of the dropped messages
-	// is the caller's. ErrRefused when the agent cannot, such as for a message it does not hold.
+	// is the caller's. ErrRefused when the agent cannot, such as for a message it does not hold;
+	// the result then still says what changed in the files, when the files were brought back but
+	// the conversation could not be.
 	Rewind(ctx context.Context, clientMessageID string, mode hubloov1.RewindMode) (RewindResult, error)
 }
 

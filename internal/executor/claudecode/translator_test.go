@@ -307,6 +307,47 @@ func TestQueuedMessagesLeaveTheQueueWhenTheAgentTakesThem(t *testing.T) {
 	assert.False(t, items[2].GetUserMessage().GetQueued())
 }
 
+func TestAMessageSentNowLeavesTheQueueFirst(t *testing.T) {
+	tr, _ := busy(t)
+	tr.userSent("c2", "c2", "And logout too")
+	tr.userSent("c3", "c3", "Stop, do this instead")
+	tr.next("c3")
+	tr.next("c3")
+	tr.next("unknown")
+	feed(t, tr, "result_error.jsonl")
+
+	updates := feed(t, tr, "thinking.jsonl")
+
+	var taken []string
+	for _, item := range upserts(updates) {
+		if message := item.GetUserMessage(); message != nil {
+			taken = append(taken, message.GetClientMessageId())
+		}
+	}
+	assert.Equal(t, []string{"c3"}, taken)
+}
+
+func TestMessagesSentNowLeaveTheQueueInTheOrderTheyCame(t *testing.T) {
+	tr, _ := busy(t)
+	tr.userSent("c2", "c2", "And logout too")
+	tr.userSent("c3", "c3", "First now")
+	tr.next("c3")
+	tr.userSent("c4", "c4", "Second now")
+	tr.next("c4")
+
+	var taken []string
+	for range 3 {
+		feed(t, tr, "result_error.jsonl")
+		for _, item := range upserts(feed(t, tr, "thinking.jsonl")) {
+			if message := item.GetUserMessage(); message != nil {
+				taken = append(taken, message.GetClientMessageId())
+			}
+		}
+	}
+
+	assert.Equal(t, []string{"c3", "c4", "c2"}, taken)
+}
+
 func TestEachTurnTakesTheNextMessageLeftInTheQueue(t *testing.T) {
 	tr, _ := busy(t)
 	tr.userSent("c2", "c2", "And logout too")
