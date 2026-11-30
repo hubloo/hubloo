@@ -10,6 +10,8 @@ SWIFT_PACKAGES := swift/DesignSystem swift/Kit apps/mac/ServiceSetup
 # The Swift sources written by hand: never the code generated from proto/ (gen/).
 SWIFT_SOURCES = $(shell find apps/mac/Sources $(SWIFT_PACKAGES) -name '*.swift' -not -path '*/gen/*' -not -path '*/.build/*')
 MAC_DERIVED := .build/mac
+# More flags for xcodebuild: CI skips fetching the packages its restored derived data already holds.
+XCODEBUILD_FLAGS ?=
 # The tools CI installs prebuilt replace the `go tool` builds of go.mod there.
 BUF ?= go tool buf
 GOLANGCI_LINT ?= go tool golangci-lint
@@ -106,7 +108,7 @@ mac-project: ## Generate the Xcode project of the Mac app (XcodeGen)
 
 .PHONY: mac
 mac: mac-project $(if $(HUBLOO_PREBUILT_SERVICE),,mac-service) ## Build the Mac app, with the service it embeds
-	xcodebuild -project apps/mac/Hubloo.xcodeproj -scheme Hubloo -configuration Debug -derivedDataPath $(MAC_DERIVED) build
+	xcodebuild -project apps/mac/Hubloo.xcodeproj -scheme Hubloo -configuration Debug -derivedDataPath $(MAC_DERIVED) $(XCODEBUILD_FLAGS) build
 	codesign --verify --deep --strict $(MAC_DERIVED)/Build/Products/Debug/Hubloo.app
 
 # The binaries the app embeds. HUBLOO_PREBUILT_SERVICE=1 embeds bin/ as it is: CI puts stubs there.
