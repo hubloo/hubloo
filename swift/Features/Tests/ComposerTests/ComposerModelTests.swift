@@ -46,6 +46,7 @@ import Testing
         model.text = "bonjour"
         await model.submit()
         #expect(model.text == "bonjour")
+        #expect(model.sendFailed, "the composer says the message did not go")
     }
 
     @Test func whileTheAgentWorksAMessageWaitsInTheOutbox() async {

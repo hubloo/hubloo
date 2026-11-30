@@ -78,6 +78,10 @@ public struct ComposerView: View {
                 }
                 .padding(.leading, Spacing.l)
             }
+            if model.sendFailed && dock == nil && model.prompt == nil {
+                FailureLine("Message non envoyé", retry: { Task { await model.retrySend() } })
+                    .padding(.leading, Spacing.l)
+            }
             if let dock {
                 PermissionDock(dock.question, subject: dock.subject, isCode: false, actions: dock.actions)
             } else if let prompt = model.prompt, case .questions(let questions) = prompt.kind {

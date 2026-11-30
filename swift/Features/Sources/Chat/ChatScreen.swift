@@ -58,6 +58,11 @@ struct ChatContent: View {
                 .padding(.top, Spacing.l)
                 .padding(.bottom, Spacing.m)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            if model.loadFailed {
+                // Above the conversation rather than over it: the first row stays in sight.
+                FailureLine("Conversation non chargée", retry: { Task { await model.load() } })
+                    .padding(.bottom, Spacing.s)
+            }
             TranscriptList(model: model)
                 // The composer reads Escape while it has the focus; anywhere else in the
                 // conversation, as in a selected text, Escape still stops the agent. A sheet, a
