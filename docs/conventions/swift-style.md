@@ -15,7 +15,9 @@
   rather than build a service. Heavy work (Markdown, diffs, syntax colors) runs off the main thread
   through the pure helpers of the design system, is cached, and is timed with signposts.
 - The logic of the Mac shell that deserves tests lives in packages next to it, in `apps/mac/`:
-  `ServiceSetup` registers the service with launchd. `apps/mac/Sources` keeps the scenes and views.
+  `ServiceSetup` registers the service with launchd, `Notifications` shows the notifications. They
+  stay off `Kit`, whose build would double the time of the Swift tests. `apps/mac/Sources` keeps
+  the scenes and views.
 
 ## The views of the modules
 

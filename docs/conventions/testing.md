@@ -22,6 +22,8 @@
   drives a session through the API and the stream as the app does, and restarts the service on the
   same data. It never calls a model nor the network, and stays within a few seconds under the race
   detector.
-- Swift: Swift Testing, in the packages of `swift/` and `apps/mac/` (`make test-swift`), with fakes
-  for what touches macOS (`ServiceInstaller`).
+- Swift: Swift Testing, in the packages of `swift/` (`DesignSystem`, `Kit`, `Features`) and of
+  `apps/mac/` (`ServiceSetup`, `Notifications`), every one listed in `SWIFT_PACKAGES`
+  (`make test-swift`). What touches macOS sits behind a protocol the tests replace with a fake:
+  `ServiceInstaller` for launchd, `NotificationCenterClient` for the notification center.
 - Before pushing: `make lint` and `make test`.
