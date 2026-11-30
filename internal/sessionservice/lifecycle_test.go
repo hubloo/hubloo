@@ -1,9 +1,14 @@
 package sessionservice_test
 
 import (
+	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/rs/zerolog"
+
+	"github.com/hubloo/hubloo/internal/database/sqlite/sqlitetest"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -15,20 +20,70 @@ import (
 
 func TestAnIdleAgentThatDiesIsOnlyForgotten(t *testing.T) {
 	for _, state := range []hubloov1.SessionState{waiting, done} {
-		e := newEnv(t)
+		var logs syncBuffer
+		e := newEnvLogged(t, sqlitetest.Open(t), fakeMachine{}, zerolog.New(&logs))
 		s, run := e.create(t)
-		run.emit(executor.StateChanged{State: state},
-			executor.PermissionPending{Request: &hubloov1.PermissionRequest{RequestId: "per_1"}})
-		e.session(t, s.GetId(), func(s *hubloov1.Session) bool { return len(s.GetPendingPermissions()) > 0 })
+		run.emit(executor.StateChanged{State: state})
+		e.session(t, s.GetId(), inState(state))
 
 		run.exit(executor.ExitLost)
 
-		got := e.session(t, s.GetId(), func(s *hubloov1.Session) bool { return len(s.GetPendingPermissions()) == 0 })
+		require.Eventually(t, func() bool { return strings.Contains(logs.String(), "idle agent lost") },
+			waitFor, time.Millisecond)
+		got, err := e.service.Get(t.Context(), e.owner, s.GetId())
+		require.NoError(t, err)
 		assert.Equal(t, state, got.GetState())
 		assert.Equal(t, 1, e.exec.count(), "an idle agent is not started again")
 		require.NoError(t, e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{SessionId: s.GetId(), Text: "go"}))
 		e.exec.next(t)
 	}
+}
+
+func TestAnAgentLostWhileAQuestionWaitsIsStartedAgainWithItsQueue(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	queued := &hubloov1.Item{Id: "exec_q", Content: &hubloov1.Item_UserMessage{UserMessage: &hubloov1.UserMessage{
+		ClientMessageId: "msg_q", Text: "later", Queued: true,
+	}}}
+	run.emit(executor.ItemUpserted{Item: queued},
+		executor.PermissionPending{Request: &hubloov1.PermissionRequest{RequestId: "per_1"}},
+		executor.StateChanged{State: waiting})
+	e.session(t, s.GetId(), func(s *hubloov1.Session) bool { return len(s.GetPendingPermissions()) > 0 })
+
+	run.exit(executor.ExitLost)
+
+	again := e.exec.next(t)
+	require.Eventually(t, func() bool { return len(again.messages()) == 1 }, waitFor, time.Millisecond)
+	assert.Equal(t, []sent{{id: "msg_q", text: "later"}}, again.messages())
+}
+
+func TestANewEffortWaitsForTheTurnOfAQuestionThenStartsTheAgentAgain(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	question := &hubloov1.PermissionRequest{RequestId: "per_1"}
+	run.emit(executor.ExecutorSessionKnown{ExecutorSessionID: "claude-1"}, executor.StateChanged{State: working},
+		executor.PermissionPending{Request: question})
+	e.session(t, s.GetId(), func(s *hubloov1.Session) bool { return len(s.GetPendingPermissions()) > 0 })
+	effort := "max"
+
+	resp, err := e.service.Update(t.Context(), e.owner, &hubloov1.UpdateSessionRequest{SessionId: s.GetId(), Effort: &effort})
+
+	require.NoError(t, err)
+	assert.True(t, resp.GetEffortPending())
+	assert.True(t, resp.GetSession().GetEffortPending())
+	assert.Equal(t, 1, e.exec.count(), "the turn waiting for an answer goes on")
+	got, err := e.service.Get(t.Context(), e.owner, s.GetId())
+	require.NoError(t, err)
+	assert.Len(t, got.GetPendingPermissions(), 1, "the question still waits")
+
+	run.emit(executor.PermissionResolved{Request: question, Allowed: true}, executor.StateChanged{State: working},
+		executor.StateChanged{State: waiting})
+
+	e.exec.next(t)
+	spec := e.exec.spec(1)
+	assert.Equal(t, "max", spec.Settings.GetEffort())
+	assert.Equal(t, "claude-1", spec.Resume)
+	e.session(t, s.GetId(), func(s *hubloov1.Session) bool { return !s.GetEffortPending() })
 }
 
 func TestTheSessionOfTheAgentIsClaimedBeforeItStarts(t *testing.T) {
@@ -259,4 +314,41 @@ func TestAnAgentThatCannotStartAgainFailsAndKeepsTheQueue(t *testing.T) {
 		last := items.GetItems()[len(items.GetItems())-1]
 		return last.GetUserMessage().GetText() == "later" && !last.GetUserMessage().GetQueued()
 	}, waitFor, time.Millisecond)
+}
+
+func TestAPendingEffortWaitsForTheMessagesQueuedDuringTheTurn(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	run.emit(executor.ExecutorSessionKnown{ExecutorSessionID: "claude-1"}, executor.StateChanged{State: working})
+	e.session(t, s.GetId(), inState(working))
+	effort := "max"
+	resp, err := e.service.Update(t.Context(), e.owner, &hubloov1.UpdateSessionRequest{SessionId: s.GetId(), Effort: &effort})
+	require.NoError(t, err)
+	require.True(t, resp.GetEffortPending())
+	require.NoError(t, e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{
+		SessionId: s.GetId(), ClientMessageId: "msg_next", Text: "next",
+	}))
+	next := &hubloov1.Item{Id: "exec_next", Content: &hubloov1.Item_UserMessage{UserMessage: &hubloov1.UserMessage{
+		ClientMessageId: "msg_next", Text: "next", Queued: true,
+	}}}
+	run.emit(executor.ItemUpserted{Item: next})
+	e.frame(t, isItem)
+
+	// The turn ends with "next" still in the queue: the agent takes it before any restart.
+	run.emit(executor.StateChanged{State: waiting})
+	e.session(t, s.GetId(), inState(waiting))
+	taken := &hubloov1.Item{Id: "exec_next", Content: &hubloov1.Item_UserMessage{UserMessage: &hubloov1.UserMessage{
+		ClientMessageId: "msg_next", Text: "next",
+	}}}
+	run.emit(executor.ItemUpserted{Item: taken}, executor.StateChanged{State: working}, executor.StateChanged{State: waiting})
+
+	e.exec.next(t)
+	assert.Equal(t, 2, e.exec.count(), "one restart, once the queue is empty")
+	assert.Contains(t, run.messages(), sent{id: "msg_next", text: "next"})
+	assert.Equal(t, "max", e.exec.spec(1).Settings.GetEffort())
+	items, err := e.service.ListItems(t.Context(), e.owner, &hubloov1.ListItemsRequest{SessionId: s.GetId()})
+	require.NoError(t, err)
+	for _, it := range items.GetItems() {
+		assert.False(t, it.GetUserMessage().GetQueued(), "no message stays queued")
+	}
 }
