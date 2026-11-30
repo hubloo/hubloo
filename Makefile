@@ -9,7 +9,7 @@ LDFLAGS = -s -w -X github.com/hubloo/hubloo/pkg/version.Version=$(VERSION) -X gi
 RUNNER := apps/runner
 # The version of Claude Code the SDK of the runner was built and tested with.
 CLAUDE_CODE_VERSION = $(shell node -p "require('./$(RUNNER)/node_modules/@anthropic-ai/claude-agent-sdk/package.json').claudeCodeVersion" 2>/dev/null || echo unknown)
-SWIFT_PACKAGES := swift/DesignSystem swift/Kit swift/Features apps/mac/ServiceSetup apps/mac/Notifications
+SWIFT_PACKAGES := swift/DesignSystem swift/Kit swift/Features swift/ChatPerformance apps/mac/ServiceSetup apps/mac/Notifications
 # The Swift sources written by hand: never the code generated from proto/ (gen/).
 SWIFT_SOURCES = $(shell find apps/mac/Sources $(SWIFT_PACKAGES) -name '*.swift' -not -path '*/gen/*' -not -path '*/.build/*')
 MAC_DERIVED := .build/mac
@@ -124,11 +124,11 @@ test-swift: ## Run the tests of the Swift packages, side by side
 PERF_FILTER ?= ChatPerformanceTests
 .PHONY: perf-swift
 perf-swift: ## Measure the chat in release: every scenario prints its frames, the metrics their signposts
-	cd swift/Features && swift test -c release -Xswiftc -enable-testing $(SWIFT_TEST_FLAGS) --filter '$(PERF_FILTER)'
+	cd swift/ChatPerformance && swift test -c release -Xswiftc -enable-testing $(SWIFT_TEST_FLAGS) --filter '$(PERF_FILTER)'
 
 .PHONY: perf-swift-budget
 perf-swift-budget: ## Hold the chat to its budgets in release
-	cd swift/Features && swift test -c release -Xswiftc -enable-testing $(SWIFT_TEST_FLAGS) --filter 'ChatBudgetTests|TranscriptListTests'
+	cd swift/ChatPerformance && swift test -c release -Xswiftc -enable-testing $(SWIFT_TEST_FLAGS) --filter 'ChatBudgetTests|TranscriptListTests'
 
 # The Swift packages, for CI to cache the build of each.
 .PHONY: print-swift-packages

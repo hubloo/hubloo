@@ -29,6 +29,8 @@ let package = Package(
     platforms: [.macOS(.v26), .iOS(.v26)],
     products: [
         .library(name: "FeatureCore", targets: ["FeatureCore"]),
+        // The fakes and the synthetic sessions of the tests, for the package of the performance tests.
+        .library(name: "FeatureTesting", targets: ["FeatureTesting"]),
         .library(name: "Shell", targets: ["Shell"]),
         .library(name: "ModuleViews", targets: ["ModuleViews"]),
     ] + features.map { .library(name: $0, targets: [$0]) } + sessionProducts,
@@ -42,8 +44,6 @@ let package = Package(
         .target(name: "FeatureTesting", dependencies: common, path: "Tests/FeatureTesting"),
         .testTarget(name: "FeatureCoreTests", dependencies: ["FeatureCore", "FeatureTesting"] + common),
         .target(name: "Shell", dependencies: ["FeatureCore"] + common + features.map { .target(name: $0) }),
-        .testTarget(
-            name: "ChatPerformanceTests", dependencies: ["Chat", "Composer", "FeatureCore", "FeatureTesting"] + common),
         .testTarget(
             name: "ShellTests", dependencies: ["Shell", "Chat", "Composer", "FeatureCore", "FeatureTesting"] + common),
         // The renderer of the views of the modules: it draws what the service sends, and reads no store.
