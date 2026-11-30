@@ -27,7 +27,11 @@ type Config struct {
 	RunnerPath string `env:"HUBLOO_RUNNER_PATH"`
 	// ClaudeProjectsDir is the projects folder of the claudecode executor, one folder of
 	// conversations per working directory; the history is imported and watched from there.
+	// Empty, it is the projects folder of ClaudeConfigDir.
 	ClaudeProjectsDir string `env:"HUBLOO_CLAUDE_PROJECTS_DIR"`
+	// ClaudeConfigDir is the configuration folder of Claude Code the service runs with, as Claude
+	// Code reads it; empty for ~/.claude.
+	ClaudeConfigDir string `env:"CLAUDE_CONFIG_DIR"`
 	// DebugRunner keeps the text the runners write on stderr, which may hold a prompt, in
 	// RunnerStderrPath, a file readable by its owner alone; the logs only ever hold its size. A
 	// switch for the developers of hubloo, never for a user.
@@ -66,6 +70,9 @@ func Load() (Config, error) {
 	cfg, err := config.Load[Config]()
 	if err != nil {
 		return cfg, fmt.Errorf("load the hubloo configuration: %w", err)
+	}
+	if cfg.ClaudeProjectsDir == "" && cfg.ClaudeConfigDir != "" {
+		cfg.ClaudeProjectsDir = filepath.Join(cfg.ClaudeConfigDir, "projects")
 	}
 	if cfg.DataDir != "" && cfg.ClaudeProjectsDir != "" {
 		return cfg, nil

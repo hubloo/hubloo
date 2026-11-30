@@ -6,15 +6,16 @@
   never synced to a service: the app sends a full snapshot when it creates a session, and the
   service keeps it with the session.
 
-| Variable                     | Default                                                                 |
-| ---------------------------- | ----------------------------------------------------------------------- |
-| `HUBLOO_DATA_DIR`            | `~/Library/Application Support/Hubloo` (macOS), `~/.local/share/hubloo` |
-| `HUBLOO_RUNNER_PATH`         | `hubloo-runner` next to the `hubloo` executable, then in `PATH`         |
-| `HUBLOO_GITHUB_CLIENT_ID`    | none: the public client id of the GitHub App the app logs in to         |
-| `HUBLOO_CLAUDE_PROJECTS_DIR` | `~/.claude/projects`, the history the claudecode executor imports       |
-| `LOG_LEVEL`                  | `info`                                                                  |
-| `LOG_PRETTY`                 | `false`                                                                 |
-| `HUBLOO_DEBUG_RUNNER`        | `false`; developers only: keeps the stderr of the runners in a file     |
+| Variable                     | Default                                                                                                           |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `HUBLOO_DATA_DIR`            | `~/Library/Application Support/Hubloo` (macOS), `~/.local/share/hubloo`                                           |
+| `HUBLOO_RUNNER_PATH`         | `hubloo-runner` next to the `hubloo` executable, then in `PATH`                                                   |
+| `HUBLOO_GITHUB_CLIENT_ID`    | none: the public client id of the GitHub App the app logs in to                                                   |
+| `HUBLOO_CLAUDE_PROJECTS_DIR` | `$CLAUDE_CONFIG_DIR/projects`, else `~/.claude/projects`: the history the claudecode executor imports and resumes |
+| `CLAUDE_CONFIG_DIR`          | none: the configuration folder of Claude Code, as Claude Code reads it                                            |
+| `LOG_LEVEL`                  | `info`                                                                                                            |
+| `LOG_PRETTY`                 | `false`                                                                                                           |
+| `HUBLOO_DEBUG_RUNNER`        | `false`; developers only: keeps the stderr of the runners in a file                                               |
 
 The Mac app reads no environment: `HUBLOO_GITHUB_CLIENT_ID` is a build setting of it, set at build
 time and kept in its Info.plist (docs/connectors.md).
