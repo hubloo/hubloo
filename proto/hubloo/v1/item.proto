@@ -92,5 +92,31 @@ message TurnEnded {
 
 // Notice is a line of the service in the conversation: the session resumed, the agent restarted.
 message Notice {
+  // A text of the service, for a notice without a kind.
   string text = 1;
+  // What happened; the app writes the line in the language of the user.
+  NoticeKind kind = 2;
+  // The stable code of the error behind the notice, such as CLAUDE_NOT_FOUND; empty when none.
+  string code = 3;
+}
+
+// NoticeKind is what a notice says happened to the agent of a session.
+enum NoticeKind {
+  NOTICE_KIND_UNSPECIFIED = 0;
+  // The agent stopped unexpectedly and was started again where its session stood; the turn it was
+  // in is not continued, the user asks again.
+  NOTICE_KIND_RESUMED_AFTER_CRASH = 1;
+  // The service restarted while the agent worked, and started it again where its session stood;
+  // the turn it was in is not continued, the user asks again.
+  NOTICE_KIND_RESUMED_AFTER_RESTART = 2;
+  // claude cannot be found on the machine: the agent cannot start.
+  NOTICE_KIND_CLAUDE_NOT_FOUND = 3;
+  // claude is older than the oldest version the service supports: the agent cannot start.
+  NOTICE_KIND_CLAUDE_TOO_OLD = 4;
+  // The agent could not be started.
+  NOTICE_KIND_START_FAILED = 5;
+  // The agent failed while it worked.
+  NOTICE_KIND_FAILED = 6;
+  // The agent stopped unexpectedly too many times in a row and is no longer started again.
+  NOTICE_KIND_LOST = 7;
 }

@@ -147,6 +147,16 @@ message Session {
   repeated PermissionRequest pending_permissions = 14;
   // What the agent did, as it said when it completed the session.
   string summary = 15;
+  // Why the session failed, while it is failed.
+  SessionFailure failure = 16;
+}
+
+// SessionFailure says why a session failed, for the app to explain it in the language of the user.
+message SessionFailure {
+  // What happened, as the notice journaled in the conversation says.
+  NoticeKind kind = 1;
+  // The stable code of the error, such as CLAUDE_NOT_FOUND; empty when none.
+  string code = 2;
 }
 
 // SessionSettings are the settings a session runs with: the app sends them all when it creates
