@@ -323,9 +323,9 @@ func journalSession(ctx context.Context, tx store.Tx, userID string, ses *hubloo
 }
 
 // resolve returns the folder of the conversation through its symbolic links, as the folder of every
-// session: the executor recorded it as it was given, and the agent of the session, once
-// relaunched, finds its conversation by its identifier whatever the folder. A folder that takes
-// too long to resolve is kept as given.
+// session: the executor recorded it as it was given. The agent of the session, once relaunched,
+// looks its conversation up in the folder it was recorded in, which the executor finds again in the
+// conversation itself. A folder that takes too long to resolve is kept as given.
 func (s *sink) resolve(ctx context.Context, conv history.Conversation) string {
 	cwd, ok := session.ResolveFolderWithin(ctx, conv.Cwd, session.FolderTimeout)
 	if !ok && ctx.Err() == nil {

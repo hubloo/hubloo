@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -54,7 +53,13 @@ type Options struct {
 	// ProjectsDir is the projects folder of Claude Code, where it keeps a conversation per session;
 	// empty never looks there.
 	ProjectsDir string
+	// LookupTimeout bounds the search of the conversation an agent resumes, which a projects folder
+	// on a sleeping mount may hold; DefaultLookupTimeout by default.
+	LookupTimeout time.Duration
 }
+
+// DefaultLookupTimeout bounds the search of the conversation an agent resumes.
+const DefaultLookupTimeout = 2 * time.Second
 
 // DefaultExitWait is how long a runner that closed its output is given to exit.
 const DefaultExitWait = 5 * time.Second
@@ -89,6 +94,9 @@ func NewExecutorWithOptions(launcher Launcher, registry agenttools.Registry, opt
 	if options.ExitWait <= 0 {
 		options.ExitWait = DefaultExitWait
 	}
+	if options.LookupTimeout <= 0 {
+		options.LookupTimeout = DefaultLookupTimeout
+	}
 	return &claudeCode{launcher: launcher, tools: registry, options: options}
 }
 
@@ -120,7 +128,7 @@ func (c *claudeCode) NewSessionID() (string, error) {
 }
 
 func (c *claudeCode) Start(ctx context.Context, spec executor.Spec) (executor.Run, error) {
-	start, err := c.start(spec)
+	start, err := c.start(ctx, spec)
 	if err != nil {
 		return nil, err
 	}
@@ -179,31 +187,8 @@ func (c *claudeCode) hiddenTools() map[string]bool {
 	return hidden
 }
 
-// session returns the session the agent resumes and the identifier a new one takes. A new session
-// whose conversation already exists, as when its agent started it but the service never heard of it,
-// is resumed: Claude Code refuses to start a session again under an identifier in use.
-func (c *claudeCode) session(spec executor.Spec) (resume, newID string) {
-	if spec.Resume != "" || spec.AgentSessionID == "" {
-		return spec.Resume, ""
-	}
-	if c.hasConversation(spec.AgentSessionID) {
-		return spec.AgentSessionID, ""
-	}
-	return "", spec.AgentSessionID
-}
-
-// hasConversation tells whether Claude Code keeps a conversation of the session sessionID, in the
-// folder of any working directory.
-func (c *claudeCode) hasConversation(sessionID string) bool {
-	if c.options.ProjectsDir == "" {
-		return false
-	}
-	found, err := filepath.Glob(filepath.Join(c.options.ProjectsDir, "*", sessionID+".jsonl"))
-	return err == nil && len(found) > 0
-}
-
 // start is the command that starts the runner of spec.
-func (c *claudeCode) start(spec executor.Spec) (*runnerv1.Start, error) {
+func (c *claudeCode) start(ctx context.Context, spec executor.Spec) (*runnerv1.Start, error) {
 	tools, err := agenttools.Definitions(c.tools)
 	if err != nil {
 		return nil, fmt.Errorf("describe the tools of hubloo: %w", err)
@@ -213,9 +198,12 @@ func (c *claudeCode) start(spec executor.Spec) (*runnerv1.Start, error) {
 		prompt += "\n" + extra + "\n"
 	}
 	settings := spec.Settings
-	resume, newID := c.session(spec)
+	resume, newID, cwd, err := c.where(ctx, spec)
+	if err != nil {
+		return nil, err
+	}
 	return &runnerv1.Start{
-		Cwd:                spec.Cwd,
+		Cwd:                cwd,
 		Resume:             resume,
 		SessionId:          newID,
 		Model:              settings.GetModel(),
