@@ -78,8 +78,21 @@ func ImporterContract(t *testing.T, newImporter NewImporter) {
 		assert.Equal(t, []string{"a", "b"}, sink.Imports(), "nothing is imported twice")
 		assert.Equal(t, []string{"2", "3"}, sink.Stored("usr_1", "b"))
 		assert.Equal(t, history.Cursor{"": 1}, source.LastRead("b"))
-		assert.Len(t, sink.Calls(), calls+1)
+		assert.Len(t, sink.Calls(), calls+2, "the new entries, then the new description")
 		assert.Equal(t, history.Progress{Total: 2, Done: 2, Imported: 1}, job.Progress())
+	})
+
+	t.Run("keeps the title of a conversation while importing it", func(t *testing.T) {
+		source, sink := NewMemorySource(), NewRecordingSink()
+		named := conversation("a", at)
+		named.Title = "Named"
+		source.Put(named, entries("1", "2", "3")...)
+
+		require.NoError(t, newImporter(t, source, sink).Import(t.Context(), "usr_1", "a"))
+
+		for _, call := range sink.Calls() {
+			assert.Equal(t, "Named", call.Conversation.Title)
+		}
 	})
 
 	t.Run("updates a conversation whose description alone changed", func(t *testing.T) {
@@ -231,6 +244,7 @@ func ImporterContract(t *testing.T, newImporter NewImporter) {
 		restarted := newImporter(t, source, sink)
 		require.NoError(t, restarted.Import(t.Context(), "usr_1", "a"))
 		assert.Len(t, sink.Calls(), calls, "an unchanged conversation is left alone")
+		assert.Nil(t, source.LastRead("a"), "nor read again: the last read is still the first, from the start")
 		source.Put(conversation("a", at.Add(time.Second)), entries("1", "2", "3")...)
 		job := restarted.Start(t.Context(), "usr_1")
 		finish(t, job)
@@ -239,6 +253,18 @@ func ImporterContract(t *testing.T, newImporter NewImporter) {
 		assert.Equal(t, []string{"1", "2", "3"}, sink.Stored("usr_1", "a"))
 		assert.Equal(t, history.Cursor{"": 2}, source.LastRead("a"))
 		assert.Equal(t, history.Progress{Total: 1, Done: 1, Imported: 1}, job.Progress())
+	})
+
+	t.Run("does not take an import cut short for a complete one after a restart", func(t *testing.T) {
+		source, sink := NewMemorySource(), NewRecordingSink()
+		source.Put(conversation("a", at), entries("1", "2", "3", "4")...)
+		sink.FailAppend("a", 2)
+		require.Error(t, newImporter(t, source, sink).Import(t.Context(), "usr_1", "a"))
+
+		require.NoError(t, newImporter(t, source, sink).Import(t.Context(), "usr_1", "a"))
+
+		assert.Equal(t, []string{"1", "2", "3", "4"}, sink.Stored("usr_1", "a"))
+		assert.Equal(t, []string{"a"}, sink.Imports())
 	})
 
 	t.Run("lets an import waiting for another give up with its context", func(t *testing.T) {
