@@ -1,7 +1,10 @@
 {
   "data": {
     "repository": {
-      "pullRequests": {
+      "open": {
+        "nodes": []
+      },
+      "newest": {
         "nodes": []
       }
     }

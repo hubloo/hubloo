@@ -1,7 +1,7 @@
 {
   "data": {
     "repository": {
-      "pullRequests": {
+      "open": {
         "nodes": [
           {
             "number": 43,
@@ -10,9 +10,23 @@
             "state": "OPEN",
             "baseRefName": "main",
             "headRefOid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "headRepository": {
-              "nameWithOwner": "someone/hubloo"
-            },
+            "isCrossRepository": true,
+            "commits": {
+              "nodes": []
+            }
+          }
+        ]
+      },
+      "newest": {
+        "nodes": [
+          {
+            "number": 43,
+            "title": "Fix typo",
+            "url": "https://github.com/hubloo/hubloo/pull/43",
+            "state": "OPEN",
+            "baseRefName": "main",
+            "headRefOid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "isCrossRepository": true,
             "commits": {
               "nodes": []
             }
@@ -24,7 +38,7 @@
             "state": "CLOSED",
             "baseRefName": "main",
             "headRefOid": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-            "headRepository": null,
+            "isCrossRepository": true,
             "commits": {
               "nodes": []
             }

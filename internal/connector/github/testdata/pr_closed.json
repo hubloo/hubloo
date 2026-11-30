@@ -1,7 +1,10 @@
 {
   "data": {
     "repository": {
-      "pullRequests": {
+      "open": {
+        "nodes": []
+      },
+      "newest": {
         "nodes": [
           {
             "number": 40,
@@ -10,9 +13,7 @@
             "state": "CLOSED",
             "baseRefName": "main",
             "headRefOid": "0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e",
-            "headRepository": {
-              "nameWithOwner": "hubloo/hubloo"
-            },
+            "isCrossRepository": false,
             "commits": {
               "nodes": [
                 {

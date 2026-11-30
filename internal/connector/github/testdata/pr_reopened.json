@@ -1,0 +1,71 @@
+{
+  "data": {
+    "repository": {
+      "open": {
+        "nodes": [
+          {
+            "number": 44,
+            "title": "First try, still open",
+            "url": "https://github.com/hubloo/hubloo/pull/44",
+            "state": "OPEN",
+            "baseRefName": "main",
+            "headRefOid": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "isCrossRepository": false,
+            "commits": {
+              "nodes": [
+                {
+                  "commit": {
+                    "oid": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                    "statusCheckRollup": null
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "newest": {
+        "nodes": [
+          {
+            "number": 45,
+            "title": "Second try",
+            "url": "https://github.com/hubloo/hubloo/pull/45",
+            "state": "CLOSED",
+            "baseRefName": "main",
+            "headRefOid": "dddddddddddddddddddddddddddddddddddddddd",
+            "isCrossRepository": false,
+            "commits": {
+              "nodes": [
+                {
+                  "commit": {
+                    "oid": "dddddddddddddddddddddddddddddddddddddddd",
+                    "statusCheckRollup": null
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "number": 44,
+            "title": "First try, still open",
+            "url": "https://github.com/hubloo/hubloo/pull/44",
+            "state": "OPEN",
+            "baseRefName": "main",
+            "headRefOid": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "isCrossRepository": false,
+            "commits": {
+              "nodes": [
+                {
+                  "commit": {
+                    "oid": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+                    "statusCheckRollup": null
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}
