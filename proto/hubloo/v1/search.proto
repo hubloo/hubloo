@@ -1,0 +1,76 @@
+syntax = "proto3";
+
+package hubloo.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+
+// SearchService finds the sessions of the user by their title and the items of their
+// conversations by their text. It is the one place the archived and imported sessions appear.
+service SearchService {
+  // Search returns the best hits of a query, the best first. The words of the query must all
+  // appear, in any order, accents and case aside; the last one also matches as the beginning of a
+  // word when it has at least 2 characters, so the results follow the user as they type, unless
+  // the query ends with a space.
+  rpc Search(SearchRequest) returns (SearchResponse) {
+    option (google.api.http) = {get: "/v1/search"};
+  }
+}
+
+// SearchRequest is a query of the user.
+message SearchRequest {
+  // The text the user typed, taken as words: no character in it is an operator. At most 256
+  // characters.
+  string query = 1;
+  // The number of hits; 30 when 0, 100 at most, never negative.
+  int32 limit = 2;
+  // The search always finds the archived sessions, imported ones included, and their items: no
+  // field leaves them out.
+  reserved 3;
+  reserved "exclude_archived";
+}
+
+// SearchResponse carries the hits, the best first.
+message SearchResponse {
+  repeated SearchHit hits = 1;
+}
+
+// SearchHit is a session or an item that matches a query.
+message SearchHit {
+  oneof target {
+    // A session whose title matches.
+    SessionHit session = 1;
+    // An item whose text matches.
+    ItemHit item = 2;
+  }
+  // How well it matches, higher is better: the relevance of the text among the hits of its kind,
+  // raised for a recent hit. Only the order of the scores of one answer means something.
+  double score = 3;
+  // When the session last changed, or when the item was created.
+  google.protobuf.Timestamp time = 4;
+}
+
+// SessionHit is a session whose title matches.
+message SessionHit {
+  string session_id = 1;
+  string title = 2;
+}
+
+// ItemHit is an item whose text matches.
+message ItemHit {
+  string session_id = 1;
+  // The title of the session, to show the hit without reading the session.
+  string session_title = 2;
+  string item_id = 3;
+  // The passage of the text around the words found, cut to a few words, in order: joined, the
+  // spans give the passage, and those marked as a match are the words of the query to highlight.
+  // A cut is shown by an ellipsis (…) in the text of the first or last span.
+  repeated SnippetSpan snippet = 4;
+}
+
+// SnippetSpan is a piece of a snippet, highlighted or not.
+message SnippetSpan {
+  string text = 1;
+  // Whether it is a word of the query.
+  bool match = 2;
+}
