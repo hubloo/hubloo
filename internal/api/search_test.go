@@ -22,6 +22,7 @@ import (
 	"github.com/hubloo/hubloo/internal/identity"
 	"github.com/hubloo/hubloo/internal/identity/local"
 	importermocks "github.com/hubloo/hubloo/internal/importer/mocks"
+	inspectormocks "github.com/hubloo/hubloo/internal/inspector/mocks"
 	"github.com/hubloo/hubloo/internal/machine/mocks"
 	modulemocks "github.com/hubloo/hubloo/internal/module/mocks"
 	projectmocks "github.com/hubloo/hubloo/internal/project/mocks"
@@ -49,7 +50,7 @@ func searchRequestLogged(t *testing.T, index *searchmocks.SearchIndex, users ide
 	rec := httptest.NewRecorder()
 	api.NewHandler(mocks.NewMachineService(t), streammocks.NewStream(t), index, users,
 		projectmocks.NewProjectRepository(t),
-		sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), importermocks.NewService(t), log).ServeHTTP(rec, req)
+		sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), inspectormocks.NewInspector(t), importermocks.NewService(t), log).ServeHTTP(rec, req)
 	return rec
 }
 

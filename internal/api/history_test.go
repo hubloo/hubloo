@@ -24,6 +24,7 @@ import (
 	identitymocks "github.com/hubloo/hubloo/internal/identity/mocks"
 	"github.com/hubloo/hubloo/internal/importer"
 	importermocks "github.com/hubloo/hubloo/internal/importer/mocks"
+	inspectormocks "github.com/hubloo/hubloo/internal/inspector/mocks"
 	"github.com/hubloo/hubloo/internal/machine/mocks"
 	modulemocks "github.com/hubloo/hubloo/internal/module/mocks"
 	projectmocks "github.com/hubloo/hubloo/internal/project/mocks"
@@ -36,7 +37,7 @@ func serveHistory(t *testing.T, imports *importermocks.Service, users identity.I
 	t.Helper()
 	rec := httptest.NewRecorder()
 	api.NewHandler(mocks.NewMachineService(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t), users,
-		projectmocks.NewProjectRepository(t), sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), imports,
+		projectmocks.NewProjectRepository(t), sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), inspectormocks.NewInspector(t), imports,
 		zerolog.Nop()).ServeHTTP(rec, req)
 	return rec
 }

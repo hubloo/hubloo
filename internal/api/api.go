@@ -12,6 +12,7 @@ import (
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/identity"
 	"github.com/hubloo/hubloo/internal/importer"
+	"github.com/hubloo/hubloo/internal/inspector"
 	"github.com/hubloo/hubloo/internal/machine"
 	"github.com/hubloo/hubloo/internal/module"
 	"github.com/hubloo/hubloo/internal/project"
@@ -57,6 +58,7 @@ var routes = []Route{
 	{Method: http.MethodGet, Path: "/v1/sessions/{session_id}/items"},
 	{Method: http.MethodGet, Path: "/v1/sessions/{session_id}/modules"},
 	{Method: http.MethodPost, Path: "/v1/sessions/{session_id}/modules/{module_id}/actions/{action_id}"},
+	{Method: http.MethodPost, Path: "/v1/sessions/{session_id}/view"},
 	{Method: http.MethodGet, Path: "/v1/search"},
 	{Method: http.MethodGet, Path: "/v1/projects"},
 	{Method: http.MethodGet, Path: "/v1/projects/{project_id}"},
@@ -75,7 +77,7 @@ func Routes() []Route {
 func NewHandler(
 	machines machine.MachineService, events stream.Stream, index search.SearchIndex, users identity.Identity,
 	projects project.ProjectRepository, sessions sessionservice.SessionService, modules module.Runner,
-	imports importer.Service, log zerolog.Logger,
+	insp inspector.Inspector, imports importer.Service, log zerolog.Logger,
 ) http.Handler {
 	enc := encoder{log: log}
 	mux := http.NewServeMux()
@@ -104,7 +106,9 @@ func NewHandler(
 		"GET /v1/machine": true, "GET /v1/stream": true, "GET /v1/search": true,
 		"GET /v1/projects": true, "GET /v1/projects/{project_id}": true,
 	}
-	for pattern, handler := range (sessionRoutes{enc: enc, identity: users, sessions: sessions, modules: modules, imports: imports}).handlers() {
+	for pattern, handler := range (sessionRoutes{
+		enc: enc, identity: users, sessions: sessions, modules: modules, inspector: insp, imports: imports,
+	}).handlers() {
 		mux.HandleFunc(pattern, handler)
 		served[pattern] = true
 	}

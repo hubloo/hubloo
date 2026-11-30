@@ -15,6 +15,7 @@ import (
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/identity"
 	"github.com/hubloo/hubloo/internal/importer"
+	"github.com/hubloo/hubloo/internal/inspector"
 	"github.com/hubloo/hubloo/internal/item"
 	"github.com/hubloo/hubloo/internal/module"
 	"github.com/hubloo/hubloo/internal/session"
@@ -27,15 +28,16 @@ const maxBody = 4 << 20
 
 var unmarshalJSON = protojson.UnmarshalOptions{DiscardUnknown: true}
 
-// sessionRoutes serves the routes of the SessionService and the blocks of the modules. The sessions
-// it answers say whether another process still writes their conversation, which only the import
-// of the history knows.
+// sessionRoutes serves the routes of the SessionService, and the blocks and the actions of the
+// modules. The sessions it answers say whether another process still writes their conversation,
+// which only the import of the history knows.
 type sessionRoutes struct {
-	enc      encoder
-	identity identity.Identity
-	sessions sessionservice.SessionService
-	modules  module.Runner
-	imports  importer.Service
+	enc       encoder
+	identity  identity.Identity
+	sessions  sessionservice.SessionService
+	modules   module.Runner
+	inspector inspector.Inspector
+	imports   importer.Service
 }
 
 // handlers returns the handler of each route this file serves, by pattern.
@@ -168,6 +170,27 @@ func (s sessionRoutes) handlers() map[string]http.HandlerFunc {
 			}
 			return &hubloov1.ListModulesResponse{Modules: s.modules.States(got.GetId())}, nil
 		}),
+		"POST /v1/sessions/{session_id}/modules/{module_id}/actions/{action_id}": s.serve(
+			func(r *http.Request, userID string) (proto.Message, error) {
+				got, err := s.sessions.Get(r.Context(), userID, r.PathValue("session_id"))
+				if err != nil {
+					return nil, err
+				}
+				err = s.inspector.Action(r.Context(), userID, got.GetId(), r.PathValue("module_id"), r.PathValue("action_id"))
+				return &hubloov1.RunModuleActionResponse{}, err
+			}),
+		"POST /v1/sessions/{session_id}/view": s.serve(func(r *http.Request, userID string) (proto.Message, error) {
+			req := &hubloov1.ViewSessionRequest{}
+			if err := s.decode(r, req); err != nil {
+				return nil, err
+			}
+			got, err := s.sessions.Get(r.Context(), userID, r.PathValue("session_id"))
+			if err != nil {
+				return nil, err
+			}
+			s.inspector.View(got.GetId(), req.GetViewed())
+			return &hubloov1.ViewSessionResponse{}, nil
+		}),
 	}
 }
 
@@ -230,6 +253,8 @@ var failures = []failure{
 	{item.ErrNotFound, http.StatusNotFound, "the item does not exist"},
 	{user.ErrNotFound, http.StatusNotFound, "the user does not exist"},
 	{sessionservice.ErrPermissionNotFound, http.StatusNotFound, "the agent waits for no such answer"},
+	{module.ErrModuleNotFound, http.StatusNotFound, "the session has no such module"},
+	{module.ErrActionNotFound, http.StatusNotFound, "the module offers no such action"},
 	{sessionservice.ErrInvalidArgument, http.StatusBadRequest, ""},
 	{sessionservice.ErrUnavailable, http.StatusServiceUnavailable, "the agent cannot run"},
 	{sessionservice.ErrShuttingDown, http.StatusServiceUnavailable, "the service is stopping"},
