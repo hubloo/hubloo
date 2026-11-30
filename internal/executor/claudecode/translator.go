@@ -690,7 +690,7 @@ func (t *translator) beginTurn() {
 	}
 }
 
-// dropPermissions refuses the permission requests left unanswered: the agent no longer waits for
+// dropPermissions resolves the permission requests left unanswered: the agent no longer waits for
 // them once its turn or its run is over.
 func (t *translator) dropPermissions() {
 	ids := make([]string, 0, len(t.permissions))
@@ -698,12 +698,9 @@ func (t *translator) dropPermissions() {
 		ids = append(ids, id)
 	}
 	slices.Sort(ids)
+	// Nobody refused them: like a cancelled request, the call is not marked as refused by the user.
 	for _, id := range ids {
-		p := t.permissions[id]
-		if p.toolUseID != "" {
-			t.refused[p.toolUseID] = true
-		}
-		t.out = append(t.out, executor.PermissionResolved{Request: p.request, Allowed: false})
+		t.out = append(t.out, executor.PermissionResolved{Request: t.permissions[id].request, Allowed: false})
 	}
 	clear(t.permissions)
 }
