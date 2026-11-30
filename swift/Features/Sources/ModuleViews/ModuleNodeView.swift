@@ -127,6 +127,7 @@ private struct RowView: View {
             HStack(spacing: Spacing.xxs) {
                 if let value = row.trailingValue {
                     Text(value).textStyle(.subtitle, tone: row.trailingTone?.textTone ?? .secondary)
+                        .accessibilityLabel(ModuleRow.spoken(value))
                 }
                 if let diff = row.trailingDiff {
                     DiffStats(added: diff.added, removed: diff.removed)
