@@ -12,16 +12,20 @@ import (
 var (
 	// ErrNotFound is returned when the session does not exist for the user.
 	ErrNotFound = errors.New("SESSION_NOT_FOUND")
-	// ErrExists is returned when a session with the same identifier, or the same identifier in the
-	// executor, already exists.
+	// ErrExists is returned when another session of the user has the same identifier in the
+	// executor.
 	ErrExists = errors.New("SESSION_EXISTS")
+	// ErrIDGiven is returned when a session to create already has an identifier: the repository
+	// gives it one, so that a caller can never probe the identifiers of other users.
+	ErrIDGiven = errors.New("SESSION_ID_GIVEN")
 )
 
 // SessionRepository stores the sessions. Every call is scoped to a user: a session of another
 // user does not exist.
 type SessionRepository interface {
-	// Create stores a new session of the user. It fills what s lacks: an identifier, the creation
-	// time and the update time (now), and empty settings.
+	// Create stores a new session of the user and gives it an identifier, set in s; it refuses a
+	// session that has one with ErrIDGiven. It fills what else s lacks: the creation time and the
+	// update time (now), and empty settings.
 	Create(ctx context.Context, userID string, s *hubloov1.Session) error
 	// Get returns a session, or ErrNotFound.
 	Get(ctx context.Context, userID, sessionID string) (*hubloov1.Session, error)

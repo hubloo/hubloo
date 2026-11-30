@@ -40,13 +40,14 @@ func New(db *sql.DB) session.SessionRepository {
 }
 
 func (r *repository) Create(ctx context.Context, userID string, s *hubloov1.Session) error {
-	if s.GetId() == "" {
-		sessionID, err := id.New("ses")
-		if err != nil {
-			return err //nolint:wrapcheck // already says what failed
-		}
-		s.Id = sessionID
+	if s.GetId() != "" {
+		return session.ErrIDGiven
 	}
+	sessionID, err := id.New("ses")
+	if err != nil {
+		return err //nolint:wrapcheck // already says what failed
+	}
+	s.Id = sessionID
 	now := timestamppb.New(time.Now())
 	if s.GetCreateTime() == nil {
 		s.CreateTime = now
@@ -83,8 +84,6 @@ func (r *repository) Create(ctx context.Context, userID string, s *hubloov1.Sess
 		settings, s.GetUnread(), s.GetArchived(), nullable(s.GetParentSessionId()), pending,
 		s.GetCreateTime().AsTime().UnixNano(), s.GetUpdateTime().AsTime().UnixNano())
 	switch {
-	case database.IsUniqueViolation(err):
-		return fmt.Errorf("session %s: %w", s.GetId(), session.ErrExists)
 	case database.IsForeignKeyViolation(err):
 		return fmt.Errorf("user %s: %w", userID, user.ErrNotFound)
 	case err != nil:
