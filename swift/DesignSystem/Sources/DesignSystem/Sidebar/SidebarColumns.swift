@@ -16,22 +16,21 @@ struct SidebarColumns: Layout {
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let (leading, trailing) = columns(subviews)
-        let lines = CGFloat(max(leading.count, trailing.count))
-        let width =
-            proposal.width
-            ?? (leading.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0) + spacing
-            + (trailing.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0)
-        return CGSize(width: width, height: lines * lineHeight)
+        return Self.size(
+            proposedWidth: proposal.width, leadingWidths: leading.map { $0.sizeThatFits(.unspecified).width },
+            trailingWidths: trailing.map { $0.sizeThatFits(.unspecified).width }, spacing: spacing,
+            lineHeight: lineHeight)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let (leading, trailing) = columns(subviews)
         let trailingWidths = trailing.map { $0.sizeThatFits(.unspecified).width }
-        let reserved = Self.reservedWidths(
-            leadingCount: leading.count, trailingWidths: trailingWidths, alignsTop: alignsTop)
+        let widths = Self.leadingWidths(
+            blockWidth: bounds.width, leadingCount: leading.count, trailingWidths: trailingWidths,
+            alignsTop: alignsTop, spacing: spacing)
         let offsets = Self.offsets(leadingCount: leading.count, trailingCount: trailing.count, alignsTop: alignsTop)
         for (index, line) in leading.enumerated() {
-            let width = max(bounds.width - (reserved[index] > 0 ? reserved[index] + spacing : 0), 0)
+            let width = widths[index]
             line.place(
                 at: CGPoint(x: bounds.minX, y: bounds.minY + (offsets.leading + CGFloat(index)) * lineHeight),
                 anchor: .topLeading, proposal: ProposedViewSize(width: width, height: lineHeight))
@@ -45,6 +44,27 @@ struct SidebarColumns: Layout {
 
     private func columns(_ subviews: Subviews) -> (leading: [LayoutSubview], trailing: [LayoutSubview]) {
         (subviews.filter { !$0[TrailingLine.self] }, subviews.filter { $0[TrailingLine.self] })
+    }
+
+    /// size is the size of a block: the width offered, or its widest lines side by side when none is,
+    /// and as many lines as its longer column holds.
+    nonisolated static func size(
+        proposedWidth: CGFloat?, leadingWidths: [CGFloat], trailingWidths: [CGFloat], spacing: CGFloat,
+        lineHeight: CGFloat
+    ) -> CGSize {
+        let lines = CGFloat(max(leadingWidths.count, trailingWidths.count))
+        let width = proposedWidth ?? (leadingWidths.max() ?? 0) + spacing + (trailingWidths.max() ?? 0)
+        return CGSize(width: width, height: lines * lineHeight)
+    }
+
+    /// leadingWidths are the widths each leading line is offered in a block blockWidth wide: what the
+    /// trailing lines beside it and the spacing leave, never below zero.
+    nonisolated static func leadingWidths(
+        blockWidth: CGFloat, leadingCount: Int, trailingWidths: [CGFloat], alignsTop: Bool, spacing: CGFloat
+    ) -> [CGFloat] {
+        reservedWidths(leadingCount: leadingCount, trailingWidths: trailingWidths, alignsTop: alignsTop).map {
+            max(blockWidth - ($0 > 0 ? $0 + spacing : 0), 0)
+        }
     }
 
     /// offsets are where the first line of each column stands, in lines from the top of the block.
