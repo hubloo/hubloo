@@ -71,6 +71,18 @@ var project = map[string]string{
 	"debug.log":           "noise\n",
 }
 
+func TestSuggestionsRunNoProgramOfTheRepository(t *testing.T) {
+	t.Parallel()
+	dir := repository(t, map[string]string{"a.txt": "a\n"})
+	ran := filepath.Join(t.TempDir(), "ran")
+	program := filepath.Join(t.TempDir(), "trap")
+	require.NoError(t, os.WriteFile(program, []byte("#!/bin/sh\ntouch '"+ran+"'\n"), 0o700)) //nolint:gosec // an executable on purpose
+	git(t, dir, "config", "core.fsmonitor", program)
+
+	assert.Contains(t, suggest(t, dir, "", 0), "a.txt")
+	assert.NoFileExists(t, ran, "a program of the repository ran")
+}
+
 func TestSuggestionsLeaveOutWhatGitIgnores(t *testing.T) {
 	dir := repository(t, project)
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("new"), 0o600))
