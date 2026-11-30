@@ -69,19 +69,20 @@ public final class ChatModel {
 
     /// The chat of the session sessionID. The commands and the history commands default to the
     /// Store, the outbox to the one of the app; copy writes to the pasteboard; relaunch serves a
-    /// message relaunching an imported session.
+    /// message relaunching an imported session; the composer follows settings, those of the app.
     public init(
         sessionID: String, store: Store, outbox: ComposerOutbox, commands: (any SessionCommands)? = nil,
         history: (any HistoryCommands)? = nil,
         copy: @escaping @MainActor (String) -> Void = Pasteboard.copy,
-        relaunch: Relaunch? = nil
+        relaunch: Relaunch? = nil, settings: SettingsModel? = nil
     ) {
         self.sessionID = sessionID
         self.store = store
         self.commands = commands ?? store
         self.history = history ?? store
         self.copy = copy
-        composer = ComposerModel(sessionID: sessionID, store: store, outbox: outbox, commands: commands)
+        composer = ComposerModel(
+            sessionID: sessionID, store: store, outbox: outbox, commands: commands, settings: settings)
         composer.onRewind = { [weak self] in self?.startRewind() }
         composer.relaunch = relaunch
     }

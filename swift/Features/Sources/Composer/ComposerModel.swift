@@ -36,10 +36,10 @@ public final class ComposerModel {
     /// The highlighted entry, which Return picks.
     public private(set) var selectedSuggestionID: Suggestion.ID?
     /// Whether the composer is back, over a plan, to say what to change in it.
-    public private(set) var isRevisingPlan = false
+    public internal(set) var isRevisingPlan = false
     /// What the user chose and wrote in the question dock, for the request it answers. It is kept
     /// until another request comes, so an answer that does not go through loses nothing.
-    private var draft = QuestionDraft()
+    var draft = QuestionDraft()
     /// The request whose last answer did not go through, for the dock to show it.
     public private(set) var failedRequestID: String?
     /// What a double press of Escape does: the chat starts its rewind.
@@ -53,6 +53,8 @@ public final class ComposerModel {
     @ObservationIgnored public let outbox: ComposerOutbox
     @ObservationIgnored let catalog: any ModelCatalog
     @ObservationIgnored let suggestionSource: any SuggestionSource
+    /// The settings of the app, read as they change; nil leaves every setting to its default.
+    @ObservationIgnored let settings: SettingsModel?
     @ObservationIgnored private var trigger: SuggestionTrigger?
     /// The search of the entries of the list for the text being written; the next keystroke
     /// cancels it.
@@ -61,11 +63,14 @@ public final class ComposerModel {
     @ObservationIgnored private let logger = Logger(subsystem: "com.hubloo.app", category: "composer")
 
     /// The composer of the session sessionID, its waiting messages in the outbox of the app. The
-    /// commands, the model catalog and the suggestions default to those of the Store.
+    /// commands, the model catalog and the suggestions default to those of the Store; settings are
+    /// those of the app.
     public init(
         sessionID: String, store: Store, outbox: ComposerOutbox, commands: (any SessionCommands)? = nil,
-        catalog: (any ModelCatalog)? = nil, suggestions: (any SuggestionSource)? = nil
+        catalog: (any ModelCatalog)? = nil, suggestions: (any SuggestionSource)? = nil,
+        settings: SettingsModel? = nil
     ) {
+        self.settings = settings
         self.sessionID = sessionID
         self.store = store
         self.commands = commands ?? store
@@ -88,9 +93,12 @@ public final class ComposerModel {
         return PermissionPrompt(request)
     }
 
-    /// What the activity line shows, while the agent works.
+    /// Whether the settings of the app show the activity line.
+    public var showsActivityLine: Bool { settings?.settings.appearance.showActivityLine ?? true }
+
+    /// What the activity line shows, while the agent works and the settings show it.
     public var activity: ActivityReading? {
-        guard isBusy, let activity = store.liveState(for: sessionID).activity else { return nil }
+        guard showsActivityLine, isBusy, let activity = store.liveState(for: sessionID).activity else { return nil }
         return ActivityReading(activity)
     }
 
@@ -113,8 +121,19 @@ public final class ComposerModel {
     public var model: String { session?.settings.model ?? "" }
     /// The effort of the session, empty for the default.
     public var effort: String { session?.settings.effort ?? "" }
-    /// The permission mode of the session.
-    public var mode: Kit.PermissionMode { SessionSettingsMenus.mode(session?.settings.permissionMode ?? "") }
+    /// The permission mode the agent of the session runs in, or will once its next message starts it.
+    public var mode: Kit.PermissionMode {
+        SessionSettingsMenus.mode(session?.settings.permissionMode ?? "", default: modeWithoutSetting)
+    }
+
+    /// The mode a session that names none runs in. A message relaunching an imported session gives
+    /// it the mode of the settings of the app; any other starts the agent in its own default.
+    private var modeWithoutSetting: Kit.PermissionMode {
+        guard let session, relaunch != nil, SessionPresentation.needsRelaunchSettings(session) else {
+            return .default
+        }
+        return settings?.settings.sessions.permissionMode ?? AppSettings().sessions.permissionMode
+    }
 
     /// The models of the model menu, once loadModels asked for them.
     public private(set) var models: [ModelChoice] = []
@@ -151,7 +170,7 @@ public final class ComposerModel {
 
     /// ⇧Tab: switches to the next mode.
     public func cycleMode() async {
-        await selectMode(SessionSettingsMenus.mode(after: mode.rawValue).rawValue)
+        await selectMode(SessionSettingsMenus.mode(after: mode).rawValue)
     }
 
     // MARK: - Sending
@@ -313,73 +332,13 @@ public final class ComposerModel {
         }
     }
 
-    // MARK: - Answers
-
-    /// The options chosen in the question dock of prompt.
-    public func choices(for prompt: PermissionPrompt) -> [Int: Set<Int>] {
-        draft.requestID == prompt.requestID ? draft.choices : [:]
-    }
-
-    /// The texts written in the question dock of prompt.
-    public func texts(for prompt: PermissionPrompt) -> [Int: String] {
-        draft.requestID == prompt.requestID ? draft.texts : [:]
-    }
-
-    /// Keeps the options chosen in the question dock of prompt.
-    public func setChoices(_ choices: [Int: Set<Int>], for prompt: PermissionPrompt) {
-        draft = QuestionDraft(requestID: prompt.requestID, choices: choices, texts: texts(for: prompt))
-    }
-
-    /// Keeps the texts written in the question dock of prompt.
-    public func setTexts(_ texts: [Int: String], for prompt: PermissionPrompt) {
-        draft = QuestionDraft(requestID: prompt.requestID, choices: choices(for: prompt), texts: texts)
-    }
-
-    /// Whether every question of prompt has an answer, so the dock may send them.
-    public func canAnswer(_ prompt: PermissionPrompt) -> Bool {
-        guard case .questions(let questions) = prompt.kind else { return true }
-        return QuestionAnswers.isComplete(questions, choices: choices(for: prompt), texts: texts(for: prompt))
-    }
-
-    /// Answers the prompt of the dock: the questions with what the user chose and wrote.
-    public func answer(_ prompt: PermissionPrompt, with answer: PromptAnswer) async {
-        switch answer {
-        case .allow:
-            if case .questions(let questions) = prompt.kind {
-                guard canAnswer(prompt) else { return }
-                let answers = QuestionAnswers.answers(
-                    to: questions, choices: choices(for: prompt), texts: texts(for: prompt))
-                await send(for: prompt.requestID) {
-                    try await $0.answerQuestions(self.sessionID, requestID: prompt.requestID, answers: answers)
-                }
-            } else {
-                await self.answer(requestID: prompt.requestID, allow: true)
-            }
-        case .always: await self.answer(requestID: prompt.requestID, allow: true, always: true)
-        case .refuse: await self.answer(requestID: prompt.requestID, allow: false)
-        case .revise: isRevisingPlan = true
-        }
-    }
-
-    /// Whether the last answer to prompt did not go through.
-    public func isFailed(_ prompt: PermissionPrompt) -> Bool {
-        failedRequestID == prompt.requestID
-    }
-
-    private func answer(requestID: String, allow: Bool, always: Bool = false) async {
-        await send(for: requestID) {
-            try await $0.answerPermission(
-                self.sessionID, requestID: requestID, allow: allow, always: always, message: "")
-        }
-    }
-
     /// Sends an answer to the request requestID, and keeps whether it went through.
-    private func send(for requestID: String, _ command: @MainActor (any SessionCommands) async throws -> Void) async {
+    func send(for requestID: String, _ command: @MainActor (any SessionCommands) async throws -> Void) async {
         failedRequestID = await update(command) ? nil : requestID
     }
 
     @discardableResult
-    private func update(_ command: @MainActor (any SessionCommands) async throws -> Void) async -> Bool {
+    func update(_ command: @MainActor (any SessionCommands) async throws -> Void) async -> Bool {
         do {
             try await command(commands)
             return true
@@ -388,11 +347,4 @@ public final class ComposerModel {
             return false
         }
     }
-}
-
-/// QuestionDraft is what the user chose and wrote in the question dock of one request.
-private struct QuestionDraft {
-    var requestID = ""
-    var choices: [Int: Set<Int>] = [:]
-    var texts: [Int: String] = [:]
 }

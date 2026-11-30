@@ -15,19 +15,21 @@ public struct ChatScreen: View {
     let store: Store
     let outbox: ComposerOutbox
     let relaunch: Relaunch?
+    let settings: SettingsModel?
     @State private var model: ChatModel?
 
     /// The chat of the session sessionID, reading and commanding through the Store, the messages
     /// written while the agent works waiting in the outbox of the app. relaunch serves a message
-    /// relaunching an imported session.
+    /// relaunching an imported session; the composer follows settings, those of the app.
     public init(
         sessionID: String, store: Store, outbox: ComposerOutbox,
-        relaunch: Relaunch? = nil
+        relaunch: Relaunch? = nil, settings: SettingsModel? = nil
     ) {
         self.sessionID = sessionID
         self.store = store
         self.outbox = outbox
         self.relaunch = relaunch
+        self.settings = settings
     }
 
     public var body: some View {
@@ -36,7 +38,7 @@ public struct ChatScreen: View {
         } else {
             Color.clear.onAppear {
                 model = ChatModel(
-                    sessionID: sessionID, store: store, outbox: outbox, relaunch: relaunch)
+                    sessionID: sessionID, store: store, outbox: outbox, relaunch: relaunch, settings: settings)
             }
         }
     }

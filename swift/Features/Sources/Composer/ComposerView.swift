@@ -24,14 +24,16 @@ public struct ComposerScreen: View {
     let sessionID: String
     let store: Store
     let outbox: ComposerOutbox
+    let settings: SettingsModel?
     @State private var model: ComposerModel?
 
     /// The composer of the session sessionID, sending through the Store, its waiting messages in the
-    /// outbox of the app.
-    public init(sessionID: String, store: Store, outbox: ComposerOutbox) {
+    /// outbox of the app, following the settings of the app.
+    public init(sessionID: String, store: Store, outbox: ComposerOutbox, settings: SettingsModel? = nil) {
         self.sessionID = sessionID
         self.store = store
         self.outbox = outbox
+        self.settings = settings
     }
 
     public var body: some View {
@@ -39,7 +41,7 @@ public struct ComposerScreen: View {
             ComposerView(model: model)
         } else {
             Color.clear.onAppear {
-                model = ComposerModel(sessionID: sessionID, store: store, outbox: outbox)
+                model = ComposerModel(sessionID: sessionID, store: store, outbox: outbox, settings: settings)
             }
         }
     }
@@ -68,7 +70,8 @@ public struct ComposerView: View {
             )
             .frame(maxWidth: Size.chat, alignment: .leading)
             if let activity = model.activity {
-                TimelineView(.periodic(from: .now, by: 1)) { context in
+                // The line counts whole minutes from the start of the turn: it redraws when one ends.
+                TimelineView(.periodic(from: activity.since, by: 60)) { context in
                     ActivityLine(
                         phase: activity.phase, elapsed: max(context.date.timeIntervalSince(activity.since), 0),
                         detail: activity.detail, isStalled: activity.isStalled)

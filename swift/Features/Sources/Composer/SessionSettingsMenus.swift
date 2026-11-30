@@ -177,16 +177,17 @@ public enum SessionSettingsMenus {
         }
     }
 
-    /// The mode a session runs in: an empty value is the default of the settings, Auto.
-    public static func mode(_ value: String) -> Kit.PermissionMode {
-        Kit.PermissionMode(rawValue: value) ?? .auto
+    /// The mode a session runs in: an empty or unknown value is fallback, by default the mode the
+    /// agent starts in when it is given none, Demander.
+    public static func mode(_ value: String, default fallback: Kit.PermissionMode = .default) -> Kit.PermissionMode {
+        Kit.PermissionMode(rawValue: value) ?? fallback
     }
 
     /// The mode ⇧Tab switches to: the next one of the menu, past Bypass permissions, which is only
     /// ever chosen from the menu.
-    public static func mode(after value: String) -> Kit.PermissionMode {
+    public static func mode(after current: Kit.PermissionMode) -> Kit.PermissionMode {
         let cycle = modes.filter { $0 != .bypassPermissions }
-        let index = cycle.firstIndex(of: mode(value)) ?? -1
+        let index = cycle.firstIndex(of: current) ?? -1
         return cycle[(index + 1) % cycle.count]
     }
 
