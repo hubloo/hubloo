@@ -561,6 +561,9 @@ export class AgentSession {
     };
     if (start.resume !== '') {
       options.resume = start.resume;
+    } else if (start.sessionId !== '') {
+      // The service names the new session before it starts, so that no one claims it first.
+      options.sessionId = start.sessionId;
     }
     if (start.model !== '') {
       options.model = start.model;

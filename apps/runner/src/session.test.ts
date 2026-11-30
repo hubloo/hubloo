@@ -82,6 +82,28 @@ describe.concurrent('AgentSession', () => {
     });
   });
 
+  it('names a new session with the identifier of the service, and resumes by its own', async ({
+    expect,
+  }) => {
+    const fresh = setup();
+    fresh.session.stop();
+    await fresh.session.run(
+      create(StartSchema, { sessionId: '9d3c2b1a-4e5f-4a6b-8c7d-1e2f3a4b5c6d' }),
+    );
+    const resumed = setup();
+    resumed.session.stop();
+    await resumed.session.run(
+      create(StartSchema, { resume: 'sess-1', sessionId: '9d3c2b1a-4e5f-4a6b-8c7d-1e2f3a4b5c6d' }),
+    );
+
+    expect(fresh.agent.options).toMatchObject({
+      sessionId: '9d3c2b1a-4e5f-4a6b-8c7d-1e2f3a4b5c6d',
+    });
+    expect(fresh.agent.options).not.toHaveProperty('resume');
+    expect(resumed.agent.options).toMatchObject({ resume: 'sess-1' });
+    expect(resumed.agent.options).not.toHaveProperty('sessionId');
+  });
+
   it('keeps asking in bypass mode, and may enter bypass later', async ({ expect }) => {
     for (const permissionMode of ['bypassPermissions', 'default']) {
       const { session, agent } = setup();
@@ -101,6 +123,7 @@ describe.concurrent('AgentSession', () => {
     await session.run(create(StartSchema, { effort: 'loud' }));
 
     expect(agent.options).not.toHaveProperty('resume');
+    expect(agent.options).not.toHaveProperty('sessionId');
     expect(agent.options).not.toHaveProperty('model');
     expect(agent.options).not.toHaveProperty('effort');
     expect(agent.options).toMatchObject({ permissionMode: 'default' });
