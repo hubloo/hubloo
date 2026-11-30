@@ -22,11 +22,13 @@ var ErrNotFound = errors.New("ITEM_NOT_FOUND")
 // ItemRepository stores the items. Every call is scoped to a user: an item of another user does
 // not exist.
 type ItemRepository interface {
-	// Upsert stores an item of a session of the user. A new item gets an identifier when it has
-	// none, a creation time when it has none, and the position after the last item of its session;
-	// a known item gets its new content and keeps its position and creation time. Either way it
-	// returns them in it. It fails with session.ErrNotFound when the session is not the user's,
-	// and with ErrNotFound when the item belongs to another session or user.
+	// Upsert stores an item of a session of the user. An item without an identifier is new: it
+	// gets one, a creation time when it has none, and the position after the last item of its
+	// session. An item with an identifier is known: it gets its new content and keeps its position
+	// and creation time, and fails with ErrNotFound when it is not an item of the user in that
+	// session, so that a caller can never probe the identifiers of other users. Either way it
+	// returns its identifier, position and creation time in it. It fails with session.ErrNotFound
+	// when the session is not the user's.
 	Upsert(ctx context.Context, userID string, it *hubloov1.Item) error
 	// Get returns an item, or ErrNotFound.
 	Get(ctx context.Context, userID, itemID string) (*hubloov1.Item, error)

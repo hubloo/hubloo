@@ -156,10 +156,12 @@ func TestFailuresOfTheWritesAreReturned(t *testing.T) {
 
 func TestFailuresOfTheReadsAreReturned(t *testing.T) {
 	db, repo, owner, sessionID := setUp(t)
+	known := itemtest.Text(sessionID, "x")
+	require.NoError(t, repo.Upsert(t.Context(), owner, known))
 	_, err := db.ExecContext(t.Context(), "ALTER TABLE items RENAME TO gone")
 	require.NoError(t, err)
 
-	require.ErrorContains(t, repo.Upsert(t.Context(), owner, itemtest.Text(sessionID, "x")), "find the item")
+	require.ErrorContains(t, repo.Upsert(t.Context(), owner, known), "find the item")
 	_, _, err = repo.ListPage(t.Context(), owner, sessionID, 0, 10)
 	require.ErrorContains(t, err, "list the items")
 	_, err = db.ExecContext(t.Context(), "ALTER TABLE sessions RENAME TO gone_too")
