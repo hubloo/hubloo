@@ -7,10 +7,14 @@ import os
 public struct QueuedMessage: Sendable, Equatable, Identifiable {
     public let id: UUID
     public let text: String
+    /// Whether the service refused it for good: the flushes pass over it, and it waits for the user
+    /// to send it again or cancel it.
+    public var isRefused: Bool
 
-    public init(id: UUID = UUID(), text: String) {
+    public init(id: UUID = UUID(), text: String, isRefused: Bool = false) {
         self.id = id
         self.text = text
+        self.isRefused = isRefused
     }
 }
 
@@ -60,8 +64,12 @@ public final class ComposerOutbox {
     public func sendNow(_ messageID: UUID, in sessionID: String, through commands: any SessionCommands) async {
         guard let message = messages(in: sessionID).first(where: { $0.id == messageID }) else { return }
         cancel(messageID, in: sessionID)
-        if await send(message, in: sessionID, now: true, through: commands) != .sent {
-            queues[sessionID, default: []].insert(message, at: 0)
+        switch await send(message, in: sessionID, now: true, through: commands) {
+        case .sent: break
+        case .refused: queues[sessionID, default: []].insert(message, at: 0)
+        case .rejected:
+            queues[sessionID, default: []].insert(
+                QueuedMessage(id: message.id, text: message.text, isRefused: true), at: 0)
         }
     }
 
@@ -70,10 +78,11 @@ public final class ComposerOutbox {
     public typealias SessionState = @MainActor () -> Hubloo_V1_SessionState?
 
     /// Sends every waiting message, in order. Each leaves the queue before it is sent, so a second
-    /// flush never sends it twice. The first one the service refuses stops the flush: it and those
-    /// after it go back to the front of the queue, in their order. A refusal that may pass is tried
-    /// again after a wait that doubles at each refusal, and only once the session is idle; a refusal
-    /// that cannot pass, or a session the store no longer knows, ends the retries.
+    /// flush never sends it twice. A message the service refuses for good is marked and kept in its
+    /// place, and the flush goes on past it. A message it refuses for now stops the flush: it and
+    /// those after it go back to the front of the queue, in their order, and the flush is tried again
+    /// after a wait that doubles at each refusal, only once the session is idle. A session the store
+    /// no longer knows ends the retries.
     public func flush(_ sessionID: String, through commands: any SessionCommands, state: @escaping SessionState) async {
         if await drain(sessionID, through: commands) == .refused {
             retry(sessionID, through: commands, state: state)
@@ -112,19 +121,34 @@ public final class ComposerOutbox {
         case rejected
     }
 
-    /// Sends the queue in order, up to the first message the service refuses.
+    /// Sends the queue in order, up to the first message the service refuses for now. A message it
+    /// refuses for good is marked and kept in its place, and the ones after it go on.
     private func drain(_ sessionID: String, through commands: any SessionCommands) async -> Drain {
-        var waiting = messages(in: sessionID)
+        let waiting = messages(in: sessionID)
         queues[sessionID] = nil
-        while !waiting.isEmpty {
-            let message = waiting.removeFirst()
-            let outcome = await send(message, in: sessionID, now: false, through: commands)
-            guard outcome == .sent else {
-                queues[sessionID] = [message] + waiting + (queues[sessionID] ?? [])
-                return outcome
+        var kept: [QueuedMessage] = []
+        for (index, message) in waiting.enumerated() {
+            if message.isRefused {
+                kept.append(message)
+                continue
+            }
+            switch await send(message, in: sessionID, now: false, through: commands) {
+            case .sent:
+                continue
+            case .rejected:
+                kept.append(QueuedMessage(id: message.id, text: message.text, isRefused: true))
+            case .refused:
+                queues[sessionID] = kept + waiting[index...] + (queues[sessionID] ?? [])
+                return .refused
             }
         }
+        if !kept.isEmpty { queues[sessionID] = kept + (queues[sessionID] ?? []) }
         return .sent
+    }
+
+    /// Whether messages of the session sessionID wait to be sent, the refused ones aside.
+    func hasSendable(in sessionID: String) -> Bool {
+        messages(in: sessionID).contains { !$0.isRefused }
     }
 
     /// Sends the queue once a session in the given state no longer works.
@@ -132,7 +156,7 @@ public final class ComposerOutbox {
         _ sessionID: String, to state: Hubloo_V1_SessionState, through commands: any SessionCommands,
         current: @escaping SessionState
     ) async {
-        guard !SessionActivity.isBusy(state), !messages(in: sessionID).isEmpty else { return }
+        guard !SessionActivity.isBusy(state), hasSendable(in: sessionID) else { return }
         await flush(sessionID, through: commands, state: current)
     }
 
@@ -149,7 +173,7 @@ public final class ComposerOutbox {
                         store.session(sessionID)?.state
                     }
                 }
-                if self.messages(in: sessionID).isEmpty { break }
+                if !self.hasSendable(in: sessionID) { break }
             }
             self?.watchers[sessionID] = nil
         }
