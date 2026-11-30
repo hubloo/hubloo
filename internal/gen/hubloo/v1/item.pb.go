@@ -102,6 +102,9 @@ const (
 	// The service restarted while the agent waited for an answer to a question or a permission: the
 	// question is gone with the turn it was asked in, the user asks again.
 	NoticeKind_NOTICE_KIND_QUESTION_LOST NoticeKind = 8
+	// The turn ended on a failure of the API the app can explain; the user sends again once the
+	// cause is gone. A failure the app cannot explain stays the text of the agent.
+	NoticeKind_NOTICE_KIND_API_ERROR NoticeKind = 9
 )
 
 // Enum value maps for NoticeKind.
@@ -116,6 +119,7 @@ var (
 		6: "NOTICE_KIND_FAILED",
 		7: "NOTICE_KIND_LOST",
 		8: "NOTICE_KIND_QUESTION_LOST",
+		9: "NOTICE_KIND_API_ERROR",
 	}
 	NoticeKind_value = map[string]int32{
 		"NOTICE_KIND_UNSPECIFIED":           0,
@@ -127,6 +131,7 @@ var (
 		"NOTICE_KIND_FAILED":                6,
 		"NOTICE_KIND_LOST":                  7,
 		"NOTICE_KIND_QUESTION_LOST":         8,
+		"NOTICE_KIND_API_ERROR":             9,
 	}
 )
 
@@ -155,6 +160,83 @@ func (x NoticeKind) Number() protoreflect.EnumNumber {
 // Deprecated: Use NoticeKind.Descriptor instead.
 func (NoticeKind) EnumDescriptor() ([]byte, []int) {
 	return file_hubloo_v1_item_proto_rawDescGZIP(), []int{1}
+}
+
+// ApiErrorKind is what failed when the agent called the API of the model.
+type ApiErrorKind int32
+
+const (
+	// Another failure, or one the agent did not qualify.
+	ApiErrorKind_API_ERROR_KIND_UNSPECIFIED ApiErrorKind = 0
+	// The API could not be reached: no connection, a timeout, a refused connection.
+	ApiErrorKind_API_ERROR_KIND_NETWORK ApiErrorKind = 1
+	// The API refused the credentials, the account or the organization.
+	ApiErrorKind_API_ERROR_KIND_AUTHENTICATION ApiErrorKind = 2
+	// The account sent too many requests.
+	ApiErrorKind_API_ERROR_KIND_RATE_LIMIT ApiErrorKind = 3
+	// The API is overloaded.
+	ApiErrorKind_API_ERROR_KIND_OVERLOADED ApiErrorKind = 4
+	// The API failed on its side.
+	ApiErrorKind_API_ERROR_KIND_SERVER ApiErrorKind = 5
+	// The conversation no longer fits the context of the model: it must be compacted.
+	ApiErrorKind_API_ERROR_KIND_PROMPT_TOO_LONG ApiErrorKind = 6
+	// The account has no credit left, or its billing failed.
+	ApiErrorKind_API_ERROR_KIND_BILLING ApiErrorKind = 7
+	// The model the session runs does not exist, or the account may not use it.
+	ApiErrorKind_API_ERROR_KIND_MODEL_NOT_FOUND ApiErrorKind = 8
+)
+
+// Enum value maps for ApiErrorKind.
+var (
+	ApiErrorKind_name = map[int32]string{
+		0: "API_ERROR_KIND_UNSPECIFIED",
+		1: "API_ERROR_KIND_NETWORK",
+		2: "API_ERROR_KIND_AUTHENTICATION",
+		3: "API_ERROR_KIND_RATE_LIMIT",
+		4: "API_ERROR_KIND_OVERLOADED",
+		5: "API_ERROR_KIND_SERVER",
+		6: "API_ERROR_KIND_PROMPT_TOO_LONG",
+		7: "API_ERROR_KIND_BILLING",
+		8: "API_ERROR_KIND_MODEL_NOT_FOUND",
+	}
+	ApiErrorKind_value = map[string]int32{
+		"API_ERROR_KIND_UNSPECIFIED":     0,
+		"API_ERROR_KIND_NETWORK":         1,
+		"API_ERROR_KIND_AUTHENTICATION":  2,
+		"API_ERROR_KIND_RATE_LIMIT":      3,
+		"API_ERROR_KIND_OVERLOADED":      4,
+		"API_ERROR_KIND_SERVER":          5,
+		"API_ERROR_KIND_PROMPT_TOO_LONG": 6,
+		"API_ERROR_KIND_BILLING":         7,
+		"API_ERROR_KIND_MODEL_NOT_FOUND": 8,
+	}
+)
+
+func (x ApiErrorKind) Enum() *ApiErrorKind {
+	p := new(ApiErrorKind)
+	*p = x
+	return p
+}
+
+func (x ApiErrorKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ApiErrorKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_hubloo_v1_item_proto_enumTypes[2].Descriptor()
+}
+
+func (ApiErrorKind) Type() protoreflect.EnumType {
+	return &file_hubloo_v1_item_proto_enumTypes[2]
+}
+
+func (x ApiErrorKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ApiErrorKind.Descriptor instead.
+func (ApiErrorKind) EnumDescriptor() ([]byte, []int) {
+	return file_hubloo_v1_item_proto_rawDescGZIP(), []int{2}
 }
 
 // Item is one element of the conversation of a session, as the app shows it: a message, an action
@@ -737,7 +819,9 @@ type Notice struct {
 	// What happened; the app writes the line in the language of the user.
 	Kind NoticeKind `protobuf:"varint,2,opt,name=kind,proto3,enum=hubloo.v1.NoticeKind" json:"kind,omitempty"`
 	// The stable code of the error behind the notice, such as CLAUDE_NOT_FOUND; empty when none.
-	Code          string `protobuf:"bytes,3,opt,name=code,proto3" json:"code,omitempty"`
+	Code string `protobuf:"bytes,3,opt,name=code,proto3" json:"code,omitempty"`
+	// What kind of failure of the API the turn ended on, for NOTICE_KIND_API_ERROR.
+	ApiError      ApiErrorKind `protobuf:"varint,4,opt,name=api_error,json=apiError,proto3,enum=hubloo.v1.ApiErrorKind" json:"api_error,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -793,6 +877,13 @@ func (x *Notice) GetCode() string {
 	return ""
 }
 
+func (x *Notice) GetApiError() ApiErrorKind {
+	if x != nil {
+		return x.ApiError
+	}
+	return ApiErrorKind_API_ERROR_KIND_UNSPECIFIED
+}
+
 var File_hubloo_v1_item_proto protoreflect.FileDescriptor
 
 const file_hubloo_v1_item_proto_rawDesc = "" +
@@ -845,17 +936,18 @@ const file_hubloo_v1_item_proto_rawDesc = "" +
 	"durationMs\x12\x14\n" +
 	"\x05error\x18\x06 \x01(\bR\x05error\x12%\n" +
 	"\x0econtext_tokens\x18\a \x01(\x03R\rcontextTokens\x12%\n" +
-	"\x0econtext_window\x18\b \x01(\x03R\rcontextWindow\"[\n" +
+	"\x0econtext_window\x18\b \x01(\x03R\rcontextWindow\"\x91\x01\n" +
 	"\x06Notice\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12)\n" +
 	"\x04kind\x18\x02 \x01(\x0e2\x15.hubloo.v1.NoticeKindR\x04kind\x12\x12\n" +
-	"\x04code\x18\x03 \x01(\tR\x04code*\xab\x01\n" +
+	"\x04code\x18\x03 \x01(\tR\x04code\x124\n" +
+	"\tapi_error\x18\x04 \x01(\x0e2\x17.hubloo.v1.ApiErrorKindR\bapiError*\xab\x01\n" +
 	"\x0eToolCallStatus\x12 \n" +
 	"\x1cTOOL_CALL_STATUS_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18TOOL_CALL_STATUS_RUNNING\x10\x01\x12\x1e\n" +
 	"\x1aTOOL_CALL_STATUS_SUCCEEDED\x10\x02\x12\x1b\n" +
 	"\x17TOOL_CALL_STATUS_FAILED\x10\x03\x12\x1c\n" +
-	"\x18TOOL_CALL_STATUS_REFUSED\x10\x04*\xa2\x02\n" +
+	"\x18TOOL_CALL_STATUS_REFUSED\x10\x04*\xbd\x02\n" +
 	"\n" +
 	"NoticeKind\x12\x1b\n" +
 	"\x17NOTICE_KIND_UNSPECIFIED\x10\x00\x12#\n" +
@@ -866,7 +958,18 @@ const file_hubloo_v1_item_proto_rawDesc = "" +
 	"\x18NOTICE_KIND_START_FAILED\x10\x05\x12\x16\n" +
 	"\x12NOTICE_KIND_FAILED\x10\x06\x12\x14\n" +
 	"\x10NOTICE_KIND_LOST\x10\a\x12\x1d\n" +
-	"\x19NOTICE_KIND_QUESTION_LOST\x10\bB\x99\x01\n" +
+	"\x19NOTICE_KIND_QUESTION_LOST\x10\b\x12\x19\n" +
+	"\x15NOTICE_KIND_API_ERROR\x10\t*\xaa\x02\n" +
+	"\fApiErrorKind\x12\x1e\n" +
+	"\x1aAPI_ERROR_KIND_UNSPECIFIED\x10\x00\x12\x1a\n" +
+	"\x16API_ERROR_KIND_NETWORK\x10\x01\x12!\n" +
+	"\x1dAPI_ERROR_KIND_AUTHENTICATION\x10\x02\x12\x1d\n" +
+	"\x19API_ERROR_KIND_RATE_LIMIT\x10\x03\x12\x1d\n" +
+	"\x19API_ERROR_KIND_OVERLOADED\x10\x04\x12\x19\n" +
+	"\x15API_ERROR_KIND_SERVER\x10\x05\x12\"\n" +
+	"\x1eAPI_ERROR_KIND_PROMPT_TOO_LONG\x10\x06\x12\x1a\n" +
+	"\x16API_ERROR_KIND_BILLING\x10\a\x12\"\n" +
+	"\x1eAPI_ERROR_KIND_MODEL_NOT_FOUND\x10\bB\x99\x01\n" +
 	"\rcom.hubloo.v1B\tItemProtoP\x01Z8github.com/hubloo/hubloo/internal/gen/hubloo/v1;hubloov1\xa2\x02\x03HXX\xaa\x02\tHubloo.V1\xca\x02\tHubloo\\V1\xe2\x02\x15Hubloo\\V1\\GPBMetadata\xea\x02\n" +
 	"Hubloo::V1b\x06proto3"
 
@@ -882,35 +985,37 @@ func file_hubloo_v1_item_proto_rawDescGZIP() []byte {
 	return file_hubloo_v1_item_proto_rawDescData
 }
 
-var file_hubloo_v1_item_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_hubloo_v1_item_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
 var file_hubloo_v1_item_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_hubloo_v1_item_proto_goTypes = []any{
 	(ToolCallStatus)(0),           // 0: hubloo.v1.ToolCallStatus
 	(NoticeKind)(0),               // 1: hubloo.v1.NoticeKind
-	(*Item)(nil),                  // 2: hubloo.v1.Item
-	(*UserMessage)(nil),           // 3: hubloo.v1.UserMessage
-	(*AgentText)(nil),             // 4: hubloo.v1.AgentText
-	(*ToolCall)(nil),              // 5: hubloo.v1.ToolCall
-	(*Plan)(nil),                  // 6: hubloo.v1.Plan
-	(*TurnEnded)(nil),             // 7: hubloo.v1.TurnEnded
-	(*Notice)(nil),                // 8: hubloo.v1.Notice
-	(*timestamppb.Timestamp)(nil), // 9: google.protobuf.Timestamp
+	(ApiErrorKind)(0),             // 2: hubloo.v1.ApiErrorKind
+	(*Item)(nil),                  // 3: hubloo.v1.Item
+	(*UserMessage)(nil),           // 4: hubloo.v1.UserMessage
+	(*AgentText)(nil),             // 5: hubloo.v1.AgentText
+	(*ToolCall)(nil),              // 6: hubloo.v1.ToolCall
+	(*Plan)(nil),                  // 7: hubloo.v1.Plan
+	(*TurnEnded)(nil),             // 8: hubloo.v1.TurnEnded
+	(*Notice)(nil),                // 9: hubloo.v1.Notice
+	(*timestamppb.Timestamp)(nil), // 10: google.protobuf.Timestamp
 }
 var file_hubloo_v1_item_proto_depIdxs = []int32{
-	9, // 0: hubloo.v1.Item.create_time:type_name -> google.protobuf.Timestamp
-	3, // 1: hubloo.v1.Item.user_message:type_name -> hubloo.v1.UserMessage
-	4, // 2: hubloo.v1.Item.agent_text:type_name -> hubloo.v1.AgentText
-	5, // 3: hubloo.v1.Item.tool_call:type_name -> hubloo.v1.ToolCall
-	6, // 4: hubloo.v1.Item.plan:type_name -> hubloo.v1.Plan
-	7, // 5: hubloo.v1.Item.turn_ended:type_name -> hubloo.v1.TurnEnded
-	8, // 6: hubloo.v1.Item.notice:type_name -> hubloo.v1.Notice
-	0, // 7: hubloo.v1.ToolCall.status:type_name -> hubloo.v1.ToolCallStatus
-	1, // 8: hubloo.v1.Notice.kind:type_name -> hubloo.v1.NoticeKind
-	9, // [9:9] is the sub-list for method output_type
-	9, // [9:9] is the sub-list for method input_type
-	9, // [9:9] is the sub-list for extension type_name
-	9, // [9:9] is the sub-list for extension extendee
-	0, // [0:9] is the sub-list for field type_name
+	10, // 0: hubloo.v1.Item.create_time:type_name -> google.protobuf.Timestamp
+	4,  // 1: hubloo.v1.Item.user_message:type_name -> hubloo.v1.UserMessage
+	5,  // 2: hubloo.v1.Item.agent_text:type_name -> hubloo.v1.AgentText
+	6,  // 3: hubloo.v1.Item.tool_call:type_name -> hubloo.v1.ToolCall
+	7,  // 4: hubloo.v1.Item.plan:type_name -> hubloo.v1.Plan
+	8,  // 5: hubloo.v1.Item.turn_ended:type_name -> hubloo.v1.TurnEnded
+	9,  // 6: hubloo.v1.Item.notice:type_name -> hubloo.v1.Notice
+	0,  // 7: hubloo.v1.ToolCall.status:type_name -> hubloo.v1.ToolCallStatus
+	1,  // 8: hubloo.v1.Notice.kind:type_name -> hubloo.v1.NoticeKind
+	2,  // 9: hubloo.v1.Notice.api_error:type_name -> hubloo.v1.ApiErrorKind
+	10, // [10:10] is the sub-list for method output_type
+	10, // [10:10] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_v1_item_proto_init() }
@@ -931,7 +1036,7 @@ func file_hubloo_v1_item_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hubloo_v1_item_proto_rawDesc), len(file_hubloo_v1_item_proto_rawDesc)),
-			NumEnums:      2,
+			NumEnums:      3,
 			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   0,

@@ -789,7 +789,9 @@ type Activity struct {
 	InputTokens  int64                  `protobuf:"varint,3,opt,name=input_tokens,json=inputTokens,proto3" json:"input_tokens,omitempty"`
 	OutputTokens int64                  `protobuf:"varint,4,opt,name=output_tokens,json=outputTokens,proto3" json:"output_tokens,omitempty"`
 	// The tool that runs, for the tool phase.
-	Tool          string `protobuf:"bytes,5,opt,name=tool,proto3" json:"tool,omitempty"`
+	Tool string `protobuf:"bytes,5,opt,name=tool,proto3" json:"tool,omitempty"`
+	// The call to the API the agent retries after it failed; unset when none.
+	Retry         *ApiRetry `protobuf:"bytes,6,opt,name=retry,proto3" json:"retry,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -859,6 +861,77 @@ func (x *Activity) GetTool() string {
 	return ""
 }
 
+func (x *Activity) GetRetry() *ApiRetry {
+	if x != nil {
+		return x.Retry
+	}
+	return nil
+}
+
+// ApiRetry is a call to the API that failed and that the agent tries again after a delay.
+type ApiRetry struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The retry about to be made, from 1.
+	Attempt int32 `protobuf:"varint,1,opt,name=attempt,proto3" json:"attempt,omitempty"`
+	// How many times the agent retries at most before it gives up.
+	MaxRetries int32 `protobuf:"varint,2,opt,name=max_retries,json=maxRetries,proto3" json:"max_retries,omitempty"`
+	// Why the last attempt failed.
+	Kind          ApiErrorKind `protobuf:"varint,3,opt,name=kind,proto3,enum=hubloo.v1.ApiErrorKind" json:"kind,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ApiRetry) Reset() {
+	*x = ApiRetry{}
+	mi := &file_hubloo_v1_stream_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ApiRetry) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ApiRetry) ProtoMessage() {}
+
+func (x *ApiRetry) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_stream_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ApiRetry.ProtoReflect.Descriptor instead.
+func (*ApiRetry) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_stream_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *ApiRetry) GetAttempt() int32 {
+	if x != nil {
+		return x.Attempt
+	}
+	return 0
+}
+
+func (x *ApiRetry) GetMaxRetries() int32 {
+	if x != nil {
+		return x.MaxRetries
+	}
+	return 0
+}
+
+func (x *ApiRetry) GetKind() ApiErrorKind {
+	if x != nil {
+		return x.Kind
+	}
+	return ApiErrorKind_API_ERROR_KIND_UNSPECIFIED
+}
+
 // Resync tells the app its cursor is too old to replay: it reloads the sessions, then subscribes
 // again from their cursor.
 type Resync struct {
@@ -870,7 +943,7 @@ type Resync struct {
 
 func (x *Resync) Reset() {
 	*x = Resync{}
-	mi := &file_hubloo_v1_stream_proto_msgTypes[9]
+	mi := &file_hubloo_v1_stream_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -882,7 +955,7 @@ func (x *Resync) String() string {
 func (*Resync) ProtoMessage() {}
 
 func (x *Resync) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_stream_proto_msgTypes[9]
+	mi := &file_hubloo_v1_stream_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -895,7 +968,7 @@ func (x *Resync) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Resync.ProtoReflect.Descriptor instead.
 func (*Resync) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_stream_proto_rawDescGZIP(), []int{9}
+	return file_hubloo_v1_stream_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *Resync) GetReason() string {
@@ -918,7 +991,7 @@ type Pong struct {
 
 func (x *Pong) Reset() {
 	*x = Pong{}
-	mi := &file_hubloo_v1_stream_proto_msgTypes[10]
+	mi := &file_hubloo_v1_stream_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -930,7 +1003,7 @@ func (x *Pong) String() string {
 func (*Pong) ProtoMessage() {}
 
 func (x *Pong) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_stream_proto_msgTypes[10]
+	mi := &file_hubloo_v1_stream_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -943,7 +1016,7 @@ func (x *Pong) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Pong.ProtoReflect.Descriptor instead.
 func (*Pong) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_stream_proto_rawDescGZIP(), []int{10}
+	return file_hubloo_v1_stream_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *Pong) GetNonce() int64 {
@@ -978,7 +1051,7 @@ type StateFingerprint struct {
 
 func (x *StateFingerprint) Reset() {
 	*x = StateFingerprint{}
-	mi := &file_hubloo_v1_stream_proto_msgTypes[11]
+	mi := &file_hubloo_v1_stream_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -990,7 +1063,7 @@ func (x *StateFingerprint) String() string {
 func (*StateFingerprint) ProtoMessage() {}
 
 func (x *StateFingerprint) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_stream_proto_msgTypes[11]
+	mi := &file_hubloo_v1_stream_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1003,7 +1076,7 @@ func (x *StateFingerprint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StateFingerprint.ProtoReflect.Descriptor instead.
 func (*StateFingerprint) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_stream_proto_rawDescGZIP(), []int{11}
+	return file_hubloo_v1_stream_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *StateFingerprint) GetCursor() int64 {
@@ -1067,13 +1140,19 @@ const file_hubloo_v1_stream_proto_rawDesc = "" +
 	"\tTextDelta\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12\x16\n" +
-	"\x06offset\x18\x03 \x01(\x03R\x06offset\"\xc8\x01\n" +
+	"\x06offset\x18\x03 \x01(\x03R\x06offset\"\xf3\x01\n" +
 	"\bActivity\x12.\n" +
 	"\x05phase\x18\x01 \x01(\x0e2\x18.hubloo.v1.ActivityPhaseR\x05phase\x120\n" +
 	"\x05since\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\x12!\n" +
 	"\finput_tokens\x18\x03 \x01(\x03R\vinputTokens\x12#\n" +
 	"\routput_tokens\x18\x04 \x01(\x03R\foutputTokens\x12\x12\n" +
-	"\x04tool\x18\x05 \x01(\tR\x04tool\" \n" +
+	"\x04tool\x18\x05 \x01(\tR\x04tool\x12)\n" +
+	"\x05retry\x18\x06 \x01(\v2\x13.hubloo.v1.ApiRetryR\x05retry\"r\n" +
+	"\bApiRetry\x12\x18\n" +
+	"\aattempt\x18\x01 \x01(\x05R\aattempt\x12\x1f\n" +
+	"\vmax_retries\x18\x02 \x01(\x05R\n" +
+	"maxRetries\x12+\n" +
+	"\x04kind\x18\x03 \x01(\x0e2\x17.hubloo.v1.ApiErrorKindR\x04kind\" \n" +
 	"\x06Resync\x12\x16\n" +
 	"\x06reason\x18\x01 \x01(\tR\x06reason\"[\n" +
 	"\x04Pong\x12\x14\n" +
@@ -1106,7 +1185,7 @@ func file_hubloo_v1_stream_proto_rawDescGZIP() []byte {
 }
 
 var file_hubloo_v1_stream_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_hubloo_v1_stream_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_hubloo_v1_stream_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_hubloo_v1_stream_proto_goTypes = []any{
 	(ActivityPhase)(0),            // 0: hubloo.v1.ActivityPhase
 	(*ClientFrame)(nil),           // 1: hubloo.v1.ClientFrame
@@ -1118,16 +1197,18 @@ var file_hubloo_v1_stream_proto_goTypes = []any{
 	(*LiveEvent)(nil),             // 7: hubloo.v1.LiveEvent
 	(*TextDelta)(nil),             // 8: hubloo.v1.TextDelta
 	(*Activity)(nil),              // 9: hubloo.v1.Activity
-	(*Resync)(nil),                // 10: hubloo.v1.Resync
-	(*Pong)(nil),                  // 11: hubloo.v1.Pong
-	(*StateFingerprint)(nil),      // 12: hubloo.v1.StateFingerprint
-	(*Machine)(nil),               // 13: hubloo.v1.Machine
-	(*timestamppb.Timestamp)(nil), // 14: google.protobuf.Timestamp
-	(*Session)(nil),               // 15: hubloo.v1.Session
-	(*Item)(nil),                  // 16: hubloo.v1.Item
-	(*ModuleState)(nil),           // 17: hubloo.v1.ModuleState
-	(*GitState)(nil),              // 18: hubloo.v1.GitState
-	(*Project)(nil),               // 19: hubloo.v1.Project
+	(*ApiRetry)(nil),              // 10: hubloo.v1.ApiRetry
+	(*Resync)(nil),                // 11: hubloo.v1.Resync
+	(*Pong)(nil),                  // 12: hubloo.v1.Pong
+	(*StateFingerprint)(nil),      // 13: hubloo.v1.StateFingerprint
+	(*Machine)(nil),               // 14: hubloo.v1.Machine
+	(*timestamppb.Timestamp)(nil), // 15: google.protobuf.Timestamp
+	(*Session)(nil),               // 16: hubloo.v1.Session
+	(*Item)(nil),                  // 17: hubloo.v1.Item
+	(*ModuleState)(nil),           // 18: hubloo.v1.ModuleState
+	(*GitState)(nil),              // 19: hubloo.v1.GitState
+	(*Project)(nil),               // 20: hubloo.v1.Project
+	(ApiErrorKind)(0),             // 21: hubloo.v1.ApiErrorKind
 }
 var file_hubloo_v1_stream_proto_depIdxs = []int32{
 	2,  // 0: hubloo.v1.ClientFrame.subscribe:type_name -> hubloo.v1.Subscribe
@@ -1135,25 +1216,27 @@ var file_hubloo_v1_stream_proto_depIdxs = []int32{
 	5,  // 2: hubloo.v1.ServerFrame.hello:type_name -> hubloo.v1.Hello
 	6,  // 3: hubloo.v1.ServerFrame.event:type_name -> hubloo.v1.Event
 	7,  // 4: hubloo.v1.ServerFrame.live:type_name -> hubloo.v1.LiveEvent
-	10, // 5: hubloo.v1.ServerFrame.resync:type_name -> hubloo.v1.Resync
-	11, // 6: hubloo.v1.ServerFrame.pong:type_name -> hubloo.v1.Pong
-	13, // 7: hubloo.v1.Hello.machine:type_name -> hubloo.v1.Machine
-	14, // 8: hubloo.v1.Event.time:type_name -> google.protobuf.Timestamp
-	15, // 9: hubloo.v1.Event.session:type_name -> hubloo.v1.Session
-	16, // 10: hubloo.v1.Event.item:type_name -> hubloo.v1.Item
-	17, // 11: hubloo.v1.Event.module:type_name -> hubloo.v1.ModuleState
-	18, // 12: hubloo.v1.Event.git:type_name -> hubloo.v1.GitState
-	19, // 13: hubloo.v1.Event.project:type_name -> hubloo.v1.Project
+	11, // 5: hubloo.v1.ServerFrame.resync:type_name -> hubloo.v1.Resync
+	12, // 6: hubloo.v1.ServerFrame.pong:type_name -> hubloo.v1.Pong
+	14, // 7: hubloo.v1.Hello.machine:type_name -> hubloo.v1.Machine
+	15, // 8: hubloo.v1.Event.time:type_name -> google.protobuf.Timestamp
+	16, // 9: hubloo.v1.Event.session:type_name -> hubloo.v1.Session
+	17, // 10: hubloo.v1.Event.item:type_name -> hubloo.v1.Item
+	18, // 11: hubloo.v1.Event.module:type_name -> hubloo.v1.ModuleState
+	19, // 12: hubloo.v1.Event.git:type_name -> hubloo.v1.GitState
+	20, // 13: hubloo.v1.Event.project:type_name -> hubloo.v1.Project
 	8,  // 14: hubloo.v1.LiveEvent.text_delta:type_name -> hubloo.v1.TextDelta
 	9,  // 15: hubloo.v1.LiveEvent.activity:type_name -> hubloo.v1.Activity
 	0,  // 16: hubloo.v1.Activity.phase:type_name -> hubloo.v1.ActivityPhase
-	14, // 17: hubloo.v1.Activity.since:type_name -> google.protobuf.Timestamp
-	12, // 18: hubloo.v1.Pong.fingerprint:type_name -> hubloo.v1.StateFingerprint
-	19, // [19:19] is the sub-list for method output_type
-	19, // [19:19] is the sub-list for method input_type
-	19, // [19:19] is the sub-list for extension type_name
-	19, // [19:19] is the sub-list for extension extendee
-	0,  // [0:19] is the sub-list for field type_name
+	15, // 17: hubloo.v1.Activity.since:type_name -> google.protobuf.Timestamp
+	10, // 18: hubloo.v1.Activity.retry:type_name -> hubloo.v1.ApiRetry
+	21, // 19: hubloo.v1.ApiRetry.kind:type_name -> hubloo.v1.ApiErrorKind
+	13, // 20: hubloo.v1.Pong.fingerprint:type_name -> hubloo.v1.StateFingerprint
+	21, // [21:21] is the sub-list for method output_type
+	21, // [21:21] is the sub-list for method input_type
+	21, // [21:21] is the sub-list for extension type_name
+	21, // [21:21] is the sub-list for extension extendee
+	0,  // [0:21] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_v1_stream_proto_init() }
@@ -1194,7 +1277,7 @@ func file_hubloo_v1_stream_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hubloo_v1_stream_proto_rawDesc), len(file_hubloo_v1_stream_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   12,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
