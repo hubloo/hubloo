@@ -219,7 +219,7 @@ func TestMigrateAppliesEachMigrationOnce(t *testing.T) {
 	assert.Equal(t, []string{
 		"0001_create_users", "0002_create_sessions", "0003_create_items", "0004_create_events",
 		"0005_create_search_index", "0006_list_pending_permissions", "0007_index_search_prefixes",
-		"0008_create_projects",
+		"0008_create_projects", "0009_create_read_cursors",
 	}, first)
 	assert.Empty(t, second)
 	var count int
