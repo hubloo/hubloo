@@ -1153,6 +1153,11 @@ public nonisolated struct Hubloo_V1_RewindSessionResponse: Sendable {
   /// the conversation goes on as it was.
   public var refused: Bool = false
 
+  /// The messages of the user that waited in the queue when the rewind came: they followed the
+  /// message the conversation goes back before, so they left with it and the agent never gets them.
+  /// The app may offer them back. The messages sent after the rewind go to the agent.
+  public var dropped: [Hubloo_V1_UserMessage] = []
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -3012,7 +3017,7 @@ nonisolated extension Hubloo_V1_RewindSessionRequest: SwiftProtobuf.Message, Swi
 
 nonisolated extension Hubloo_V1_RewindSessionResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".RewindSessionResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}files_changed\0\u{1}insertions\0\u{1}deletions\0\u{3}skipped_links\0\u{1}refused\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}files_changed\0\u{1}insertions\0\u{1}deletions\0\u{3}skipped_links\0\u{1}refused\0\u{1}dropped\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -3025,6 +3030,7 @@ nonisolated extension Hubloo_V1_RewindSessionResponse: SwiftProtobuf.Message, Sw
       case 3: try { try decoder.decodeSingularInt32Field(value: &self.deletions) }()
       case 4: try { try decoder.decodeSingularInt32Field(value: &self.skippedLinks) }()
       case 5: try { try decoder.decodeSingularBoolField(value: &self.refused) }()
+      case 6: try { try decoder.decodeRepeatedMessageField(value: &self.dropped) }()
       default: break
       }
     }
@@ -3046,6 +3052,9 @@ nonisolated extension Hubloo_V1_RewindSessionResponse: SwiftProtobuf.Message, Sw
     if self.refused != false {
       try visitor.visitSingularBoolField(value: self.refused, fieldNumber: 5)
     }
+    if !self.dropped.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.dropped, fieldNumber: 6)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -3055,6 +3064,7 @@ nonisolated extension Hubloo_V1_RewindSessionResponse: SwiftProtobuf.Message, Sw
     if lhs.deletions != rhs.deletions {return false}
     if lhs.skippedLinks != rhs.skippedLinks {return false}
     if lhs.refused != rhs.refused {return false}
+    if lhs.dropped != rhs.dropped {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
