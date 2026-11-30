@@ -1,0 +1,88 @@
+import Foundation
+
+/// A request to the API of a machine.
+public struct HTTPRequest: Sendable, Equatable {
+    public var method: String
+    public var path: String
+    public var headers: [String: String]
+    public var body: Data
+
+    public init(method: String, path: String, headers: [String: String] = [:], body: Data = Data()) {
+        self.method = method
+        self.path = path
+        self.headers = headers
+        self.body = body
+    }
+}
+
+/// The answer of the API of a machine.
+public struct HTTPResponse: Sendable, Equatable {
+    public var status: Int
+    /// The headers, keyed by their lowercased name.
+    public var headers: [String: String]
+    public var body: Data
+}
+
+/// What can go wrong while reading an answer.
+public enum HTTPError: Error, Equatable {
+    case malformedResponse
+    case unexpectedStatus(Int)
+}
+
+/// Writes requests and reads answers in HTTP/1.1, for the transports that carry raw bytes.
+enum HTTPCodec {
+    /// The bytes of request, closing the connection after the answer.
+    static func encode(_ request: HTTPRequest) -> Data {
+        var head = "\(request.method) \(request.path) HTTP/1.1\r\nHost: hubloo\r\nConnection: close\r\n"
+        for (name, value) in request.headers.sorted(by: { $0.key < $1.key }) {
+            head += "\(name): \(value)\r\n"
+        }
+        if !request.body.isEmpty || request.method != "GET" {
+            head += "Content-Length: \(request.body.count)\r\n"
+        }
+        head += "\r\n"
+        return Data(head.utf8) + request.body
+    }
+
+    /// The answer in data, the whole of what the connection carried until it closed.
+    static func decode(_ data: Data) throws(HTTPError) -> HTTPResponse {
+        guard let separator = data.firstRange(of: Data("\r\n\r\n".utf8)),
+            let head = String(data: data[..<separator.lowerBound], encoding: .utf8)
+        else { throw .malformedResponse }
+        var lines = head.components(separatedBy: "\r\n")
+        let statusParts = lines.removeFirst().split(separator: " ", maxSplits: 2)
+        guard statusParts.count >= 2, statusParts[0].hasPrefix("HTTP/1."), let status = Int(statusParts[1])
+        else { throw .malformedResponse }
+        var headers: [String: String] = [:]
+        for line in lines {
+            guard let colon = line.firstIndex(of: ":") else { throw .malformedResponse }
+            let name = line[..<colon].trimmingCharacters(in: .whitespaces).lowercased()
+            headers[name] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+        }
+        var body = Data(data[separator.upperBound...])
+        if headers["transfer-encoding"]?.lowercased() == "chunked" {
+            body = try dechunk(body)
+        } else if let length = headers["content-length"].flatMap(Int.init) {
+            guard body.count >= length else { throw .malformedResponse }
+            body = body.prefix(length)
+        }
+        return HTTPResponse(status: status, headers: headers, body: body)
+    }
+
+    private static func dechunk(_ data: Data) throws(HTTPError) -> Data {
+        var out = Data()
+        var rest = data[...]
+        while true {
+            guard let lineEnd = rest.firstRange(of: Data("\r\n".utf8)),
+                let sizeLine = String(data: rest[..<lineEnd.lowerBound], encoding: .utf8),
+                let size = Int(sizeLine.split(separator: ";")[0].trimmingCharacters(in: .whitespaces), radix: 16)
+            else { throw .malformedResponse }
+            let start = lineEnd.upperBound
+            if size == 0 { return out }
+            guard rest.distance(from: start, to: rest.endIndex) >= size + 2 else { throw .malformedResponse }
+            let end = rest.index(start, offsetBy: size)
+            out.append(rest[start..<end])
+            rest = rest[rest.index(end, offsetBy: 2)...]
+        }
+    }
+}
