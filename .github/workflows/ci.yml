@@ -37,7 +37,6 @@ jobs:
       runner: ${{ steps.changes.outputs.runner }}
       swift: ${{ steps.changes.outputs.swift }}
       swift-generated: ${{ steps.changes.outputs.swift-generated }}
-      swift-packages: ${{ steps.changes.outputs.swift-packages }}
     steps:
       # A pull request checks out its merge commit: its first parent is the base it merges into.
       - uses: actions/checkout@v5
@@ -71,8 +70,6 @@ jobs:
           echo "runner=$runner" >> "$GITHUB_OUTPUT"
           echo "swift=$swift" >> "$GITHUB_OUTPUT"
           echo "swift-generated=$swift_generated" >> "$GITHUB_OUTPUT"
-          # The Swift packages of the Makefile, one swift (test) job each.
-          echo "swift-packages=$(make -s print-swift-packages | jq -Rc 'split(" ")')" >> "$GITHUB_OUTPUT"
 
   go-test:
     name: go (test)
@@ -215,53 +212,6 @@ jobs:
             ~/.cache/go-build
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-  # The Swift code generated from proto/, by a protoc-gen-swift built from the sources of the
-  # SwiftProtobuf the Makefile pins, on macOS where Swift builds. A pull request only restores the
-  # plugin; only main saves it, when it had to build it.
-  swift-generated:
-    name: generated (swift)
-    needs: changes
-    if: ${{ needs.changes.outputs.swift-generated == 'true' }}
-    runs-on: macos-26
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v5
-      # The plugin, the runtime the package pins and the runtime it resolved are one version.
-      - id: swift-protobuf
-        run: |
-          version="$(sed -n 's/^SWIFT_PROTOBUF_VERSION := //p' Makefile)"
-          pinned="$(sed -n 's|.*swift-protobuf\.git", exact: "\([^"]*\)").*|\1|p' swift/Kit/Package.swift)"
-          resolved="$(jq -r '.pins[] | select(.identity == "swift-protobuf") | .state.version' swift/Kit/Package.resolved)"
-          if [[ -z "$version" || "$version" != "$pinned" || "$version" != "$resolved" ]]; then
-            echo "::error::SwiftProtobuf disagrees: Makefile ${version:-?}, Package.swift ${pinned:-?}, Package.resolved ${resolved:-?}"
-            exit 1
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - id: plugin
-        uses: actions/cache/restore@v4
-        with:
-          path: ~/.local/opt/protoc-gen-swift
-          key: protoc-gen-swift-${{ runner.os }}-${{ runner.arch }}-${{ steps.swift-protobuf.outputs.version }}
-      - if: ${{ steps.plugin.outputs.cache-hit != 'true' }}
-        run: scripts/ci-swift-tools.sh protoc-gen-swift
-      - if: ${{ github.ref == 'refs/heads/main' && steps.plugin.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@v4
-        with:
-          path: ~/.local/opt/protoc-gen-swift
-          key: ${{ steps.plugin.outputs.cache-primary-key }}
-      # The prebuilt buf of the version go.mod pins.
-      - id: buf
-        run: echo "version=$(awk '$1 == "github.com/bufbuild/buf" { sub(/^v/, "", $2); print $2 }' go.mod)" >> "$GITHUB_OUTPUT"
-      - uses: bufbuild/buf-action@v1
-        with:
-          version: ${{ steps.buf.outputs.version }}
-          setup_only: true
-      - uses: actions/cache@v4
-        with:
-          path: ~/.cache/buf
-          key: buf-${{ runner.os }}-${{ hashFiles('buf.lock') }}
-      - run: make drift-swift BUF=buf
-
   runner:
     name: runner
     needs: changes
@@ -283,42 +233,12 @@ jobs:
       - run: make test-runner
       - run: make runner && bin/hubloo-runner --version
 
-  # One job per Swift package, side by side: each restores and saves the build of its own package.
-  swift-test:
-    name: swift (test, ${{ matrix.package }})
-    needs: changes
-    if: ${{ needs.changes.outputs.swift == 'true' }}
-    runs-on: macos-26
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        package: ${{ fromJSON(needs.changes.outputs.swift-packages) }}
-    steps:
-      - uses: actions/checkout@v5
-      - run: scripts/ci-mtimes.sh
-      # The builds of main, keyed on the package, then on its sources and those of the packages of
-      # swift/ it may build too: a pull request or a manual run only restores the closest, main saves
-      # its own (cache-prune drops the older ones).
-      - id: cache
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ matrix.package }}/.build
-          key: swift-test-${{ runner.os }}-${{ matrix.package }}-${{ hashFiles(format('{0}/Package.resolved', matrix.package), format('{0}/Package.swift', matrix.package)) }}-${{ hashFiles(format('{0}/Sources/**', matrix.package), format('{0}/Tests/**', matrix.package), 'swift/*/Package.swift', 'swift/*/Sources/**') }}
-          restore-keys: |
-            swift-test-${{ runner.os }}-${{ matrix.package }}-${{ hashFiles(format('{0}/Package.resolved', matrix.package), format('{0}/Package.swift', matrix.package)) }}-
-            swift-test-${{ runner.os }}-${{ matrix.package }}-
-      - run: make test-swift SWIFT_PACKAGES=${{ matrix.package }} SWIFT_TEST_FLAGS=--disable-index-store
-      - if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ matrix.package }}/.build
-          key: ${{ steps.cache.outputs.cache-primary-key }}
-
-  # The lint of every Swift source rides along: one macOS job fewer to wait for, since GitHub runs
-  # only a few macOS jobs at once.
+  # Everything Swift in one macOS job, since GitHub runs only five macOS jobs at once for the whole
+  # organization: a job per package would take them all for one run, and every other run would wait.
+  # One cache holds the builds of every package and the derived data of the app; the tests of the
+  # packages run side by side (scripts/swift-test.sh), next to the build of the app.
   mac:
-    name: mac (build, lint)
+    name: mac (build, lint, test)
     needs: changes
     if: ${{ needs.changes.outputs.swift == 'true' }}
     runs-on: macos-26
@@ -327,45 +247,106 @@ jobs:
       cache: ${{ steps.cache.outputs.cache-primary-key }}
     steps:
       - uses: actions/checkout@v5
+      # The Swift code generated from proto/, by a protoc-gen-swift built from the sources of the
+      # SwiftProtobuf the Makefile pins. A pull request only restores the plugin; only main saves it,
+      # when it had to build it. It runs before scripts/ci-mtimes.sh, which needs the tree as
+      # committed.
+      - id: swift-protobuf
+        if: ${{ needs.changes.outputs.swift-generated == 'true' }}
+        run: |
+          version="$(sed -n 's/^SWIFT_PROTOBUF_VERSION := //p' Makefile)"
+          pinned="$(sed -n 's|.*swift-protobuf\.git", exact: "\([^"]*\)").*|\1|p' swift/Kit/Package.swift)"
+          resolved="$(jq -r '.pins[] | select(.identity == "swift-protobuf") | .state.version' swift/Kit/Package.resolved)"
+          if [[ -z "$version" || "$version" != "$pinned" || "$version" != "$resolved" ]]; then
+            echo "::error::SwiftProtobuf disagrees: Makefile ${version:-?}, Package.swift ${pinned:-?}, Package.resolved ${resolved:-?}"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - id: plugin
+        if: ${{ needs.changes.outputs.swift-generated == 'true' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.local/opt/protoc-gen-swift
+          key: protoc-gen-swift-${{ runner.os }}-${{ runner.arch }}-${{ steps.swift-protobuf.outputs.version }}
+      - if: ${{ needs.changes.outputs.swift-generated == 'true' && steps.plugin.outputs.cache-hit != 'true' }}
+        run: scripts/ci-swift-tools.sh protoc-gen-swift
+      - if: ${{ needs.changes.outputs.swift-generated == 'true' && steps.plugin.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.local/opt/protoc-gen-swift
+          key: ${{ steps.plugin.outputs.cache-primary-key }}
+      # The prebuilt buf of the version go.mod pins.
+      - id: buf
+        if: ${{ needs.changes.outputs.swift-generated == 'true' }}
+        run: echo "version=$(awk '$1 == "github.com/bufbuild/buf" { sub(/^v/, "", $2); print $2 }' go.mod)" >> "$GITHUB_OUTPUT"
+      - if: ${{ needs.changes.outputs.swift-generated == 'true' }}
+        uses: bufbuild/buf-action@v1
+        with:
+          version: ${{ steps.buf.outputs.version }}
+          setup_only: true
+      - if: ${{ needs.changes.outputs.swift-generated == 'true' }}
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/buf
+          key: buf-${{ runner.os }}-${{ hashFiles('buf.lock') }}
+      - if: ${{ needs.changes.outputs.swift-generated == 'true' }}
+        run: make drift-swift BUF=buf
       - run: scripts/ci-mtimes.sh
       - run: scripts/ci-swift-tools.sh xcodegen swiftlint
       - run: make lint-swift
-      # The derived data of the last build of main: the packages are not compiled again. A pull
-      # request or a manual run only restores it, main saves its own (cache-prune drops the older
-      # ones). When the pinned packages changed, the last build of main still holds every build that
-      # did not: it is restored all the same, and the packages are resolved again.
+      # The builds of main: the .build of each package of the Makefile and the derived data of the
+      # app, keyed on the pinned packages, then on every Swift source. A pull request or a manual run
+      # only restores the closest, main saves its own (cache-prune drops the older ones). When the
+      # pinned packages changed, the last build of main still holds every build that did not.
+      - id: paths
+        run: |
+          {
+            echo 'paths<<EOF'
+            for package in $(make -s print-swift-packages); do echo "$package/.build"; done
+            echo .build/mac
+            echo EOF
+          } >> "$GITHUB_OUTPUT"
       - id: cache
         uses: actions/cache/restore@v4
         with:
-          path: .build/mac
-          key: mac-derived-${{ hashFiles('swift/*/Package.resolved') }}-${{ hashFiles('swift/*/Package.swift', 'swift/*/Sources/**', 'apps/mac/**') }}
+          path: ${{ steps.paths.outputs.paths }}
+          key: mac-${{ hashFiles('**/Package.resolved', '!**/.build/**') }}-${{ hashFiles('swift/**', 'apps/mac/**', '!**/.build/**') }}
           restore-keys: |
-            mac-derived-${{ hashFiles('swift/*/Package.resolved') }}-
-            mac-derived-
-      # The build of the app checks the embedding and the signing: small executables stand in for
-      # the service and the runner, which the go and runner jobs build.
-      - run: |
+            mac-${{ hashFiles('**/Package.resolved', '!**/.build/**') }}-
+            mac-
+      # The tests of the packages, side by side with the build of the app. The build checks the
+      # embedding and the signing: small executables stand in for the service and the runner, which
+      # the go and runner jobs build. The packages are fetched again only when the derived data
+      # restored pins other versions.
+      - env:
+          HUBLOO_PREBUILT_SERVICE: '1'
+          XCODEBUILD_FLAGS: ${{ startsWith(steps.cache.outputs.cache-matched-key, format('mac-{0}-', hashFiles('**/Package.resolved', '!**/.build/**'))) && '-skipPackageUpdates' || '' }}
+        run: |
           mkdir -p bin
           for binary in hubloo hubloo-runner; do
             echo 'int main(void) { return 0; }' | cc -x c -o "bin/$binary" -
           done
-      # The packages are fetched again only when the derived data restored pins other versions.
-      - run: make mac XCODEBUILD_FLAGS="$FLAGS"
-        env:
-          HUBLOO_PREBUILT_SERVICE: '1'
-          FLAGS: ${{ startsWith(steps.cache.outputs.cache-matched-key, format('mac-derived-{0}-', hashFiles('swift/*/Package.resolved'))) && '-skipPackageUpdates' || '' }}
+          log="$RUNNER_TEMP/mac.log"
+          make mac XCODEBUILD_FLAGS="$XCODEBUILD_FLAGS" >"$log" 2>&1 &
+          mac=$!
+          status=0
+          make test-swift SWIFT_TEST_FLAGS=--disable-index-store || status=1
+          if wait "$mac"; then result=passed; else result=failed; status=1; fi
+          echo "=== make mac: $result"
+          cat "$log"
+          exit "$status"
       - if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
-          path: .build/mac
+          path: ${{ steps.paths.outputs.paths }}
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-  # Main keeps one entry per build cache: once the Go jobs, swift (test) and mac (build) saved theirs,
-  # the older entries of the same caches go, so they never push the other caches out of the quota.
-  # Only the entries created before the one kept are deleted, and nothing when it was not saved.
+  # Main keeps one entry per build cache: once the Go jobs and mac saved theirs, the older entries
+  # of the same caches go, so they never push the other caches out of the quota. Only the entries
+  # created before the one kept are deleted, and nothing when it was not saved.
   cache-prune:
     name: cache (prune)
-    needs: [changes, go-test, go-lint, generated, swift-test, mac]
+    needs: [go-test, go-lint, generated, mac]
     if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -376,7 +357,6 @@ jobs:
       GO_TEST: ${{ needs.go-test.outputs.cache }}
       GO_LINT: ${{ needs.go-lint.outputs.cache }}
       GENERATED: ${{ needs.generated.outputs.cache }}
-      SWIFT_PACKAGES: ${{ needs.changes.outputs.swift-packages }}
       MAC: ${{ needs.mac.outputs.cache }}
     steps:
       - run: |
@@ -398,15 +378,7 @@ jobs:
           prune go-test- "$GO_TEST"
           prune go-lint- "$GO_LINT"
           prune go-generated- "$GENERATED"
-          # The jobs of a matrix give no output each: the entry of each package kept is its newest,
-          # which this run saved or found.
-          for package in $(jq -r '.[]' <<<"$SWIFT_PACKAGES"); do
-            prefix="swift-test-macOS-$package-"
-            newest="$(gh cache list --repo "$GITHUB_REPOSITORY" --ref refs/heads/main --key "$prefix" \
-              --limit 100 --json key,createdAt --jq 'max_by(.createdAt) | .key // empty')"
-            prune "$prefix" "$newest"
-          done
-          prune mac-derived- "$MAC"
+          prune mac- "$MAC"
 
   repo:
     name: repo
