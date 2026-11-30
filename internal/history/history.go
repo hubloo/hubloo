@@ -63,6 +63,9 @@ type Entry struct {
 	// the conversation.
 	Subagent bool
 	AgentID  string
+	// ToolUseID is the tool call of the conversation that started the sub-agent, when the
+	// executor kept it: the live runs of the service name their sub-agents after it.
+	ToolUseID string
 }
 
 // Cursor is where a read of a conversation stopped, as an opaque position per file of the
