@@ -92,6 +92,15 @@ func TestAnUnknownRouteAnswersNotFound(t *testing.T) {
 	assert.Equal(t, "NOT_FOUND", got.GetCode())
 }
 
+func TestARouteNotServedYetAnswersNotImplemented(t *testing.T) {
+	rec := get(t, mocks.NewMachineService(t), "/v1/sessions", "")
+
+	assert.Equal(t, http.StatusNotImplemented, rec.Code)
+	var got hubloov1.Error
+	require.NoError(t, protojson.Unmarshal(rec.Body.Bytes(), &got))
+	assert.Equal(t, "NOT_IMPLEMENTED", got.GetCode())
+}
+
 // The routes the API serves are exactly those the services of proto/ declare.
 func TestRoutesMatchTheProtoAnnotations(t *testing.T) {
 	var declared []api.Route
