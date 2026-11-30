@@ -55,7 +55,11 @@ public struct TranscriptBuilder: Sendable {
     private func add(_ item: Hubloo_V1_Item, to assembly: inout Assembly) {
         switch item.content {
         case .userMessage(let message):
-            assembly.append(.user(UserRow(id: item.id, itemID: item.id, text: message.text)))
+            assembly.append(
+                .user(
+                    UserRow(
+                        id: item.id, itemID: item.id, text: message.text,
+                        isAddressable: !message.clientMessageID.isEmpty)))
         case .agentText(let text):
             assembly.append(.agentText(id: item.id, text: text.text, followsLive: false))
         case .toolCall(let call):

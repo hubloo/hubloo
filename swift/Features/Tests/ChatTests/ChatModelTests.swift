@@ -12,6 +12,7 @@ final class RecordingHistory: HistoryCommands {
     private(set) var rewinds: [(itemID: String, scope: RewindScope)] = []
     private(set) var forks: [String] = []
     var fails = false
+    var forkFails = false
 
     func rewind(_ sessionID: String, to itemID: String, scope: RewindScope) async throws {
         if fails { throw HistoryUnavailable() }
@@ -19,6 +20,7 @@ final class RecordingHistory: HistoryCommands {
     }
 
     func fork(_ sessionID: String, from itemID: String) async throws -> String {
+        if forkFails { throw HistoryUnavailable() }
         forks.append(itemID)
         return "ses_forked"
     }
@@ -115,8 +117,46 @@ final class NoCommands: SessionCommands {
         let model = model(conversation)
         await model.perform(.edit, on: UserRow(id: "itm_1", itemID: "itm_1", text: "un"))
         #expect(model.composer.text.isEmpty)
+        #expect(model.failure == ChatModel.editRefused)
+        model.dismissFailure()
+        #expect(model.failure == nil)
         await model.perform(.edit, on: UserRow(id: "msg_p", itemID: nil, text: "en attente"))
         #expect(model.composer.text == "en attente", "a pending message has nothing to rewind")
+    }
+
+    @Test func anImportedMessageCanOnlyBeCopied() async {
+        var builder = ItemBuilder()
+        builder.user("importé", imported: true)
+        builder.text("réponse")
+        builder.user("relancé")
+        let model = model(builder.items)
+        let users = model.rows.compactMap { row -> UserRow? in
+            if case .user(let user) = row { return user }
+            return nil
+        }
+        #expect(users.map(\.actions) == [[.copy], UserMessageAction.allCases])
+
+        for action in [UserMessageAction.edit, .rewind, .fork] {
+            await model.perform(action, on: users[0])
+        }
+        #expect(history.rewinds.isEmpty)
+        #expect(history.forks.isEmpty)
+        #expect(model.rewind == nil)
+        #expect(model.composer.text.isEmpty)
+        model.startRewind()
+        #expect(model.rewind?.candidates.map(\.text) == ["relancé"])
+    }
+
+    @Test func aRefusedForkOrRewindIsShown() async {
+        history.fails = true
+        history.forkFails = true
+        let model = model(conversation)
+        let first = UserRow(id: "itm_1", itemID: "itm_1", text: "un")
+        await model.perform(.fork, on: first)
+        #expect(model.failure == ChatModel.forkRefused)
+        await model.perform(.rewind, on: first)
+        await model.performRewind(.code)
+        #expect(model.failure == ChatModel.rewindRefused)
     }
 
     @Test func theStoreNamesTheMessagesOfTheHistoryCommandsByTheirIdentifier() async throws {

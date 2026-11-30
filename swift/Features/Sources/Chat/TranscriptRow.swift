@@ -61,11 +61,15 @@ public struct UserRow: Equatable, Sendable {
     /// The item of the message; nil while it is pending.
     public let itemID: String?
     public let text: String
+    /// Whether the service knows the message by the identifier the app gave it, which a rewind and
+    /// a fork name it by; a message imported from the history has none.
+    public let isAddressable: Bool
 
-    public init(id: String, itemID: String?, text: String) {
+    public init(id: String, itemID: String?, text: String, isAddressable: Bool = true) {
         self.id = id
         self.itemID = itemID
         self.text = text
+        self.isAddressable = isAddressable
     }
 
     /// The row of a message the service has not reflected yet.
@@ -75,6 +79,14 @@ public struct UserRow: Equatable, Sendable {
 
     /// Whether the message was confirmed by the service, and so can be rewound to or forked from.
     public var isConfirmed: Bool { itemID != nil }
+
+    /// Whether the conversation can go back to the message, or start again from it.
+    public var canGoBack: Bool { isConfirmed && isAddressable }
+
+    /// The actions of its bubble: copy alone for a message the service cannot name.
+    public var actions: [UserMessageAction] {
+        canGoBack ? UserMessageAction.allCases : [.copy]
+    }
 }
 
 /// ToolEntry is one tool row: a tool call, or consecutive reads of files merged into "N fichiers
