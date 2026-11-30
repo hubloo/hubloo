@@ -87,6 +87,22 @@ service SessionService {
       body: "*"
     };
   }
+  // DuplicateSession starts a new session in the folder and with the settings of a session, with
+  // an empty conversation: its agent starts with its first message.
+  rpc DuplicateSession(DuplicateSessionRequest) returns (DuplicateSessionResponse) {
+    option (google.api.http) = {
+      post: "/v1/sessions/{session_id}/duplicate"
+      body: "*"
+    };
+  }
+  // DeleteSession deletes a session for good, with its sub-agents, its conversation and what the
+  // journal kept of them: the session events that replace them tell the clients to forget it.
+  rpc DeleteSession(DeleteSessionRequest) returns (DeleteSessionResponse) {
+    option (google.api.http) = {
+      post: "/v1/sessions/{session_id}/delete"
+      body: "*"
+    };
+  }
   // UnarchiveSession brings an archived session back to the views.
   rpc UnarchiveSession(UnarchiveSessionRequest) returns (UnarchiveSessionResponse) {
     option (google.api.http) = {
@@ -200,6 +216,9 @@ message Session {
   // The last git state of the folder its agent works in, in the answers of the service only: the
   // stream carries its changes as git events. Absent until the service has read it.
   GitState git = 18;
+  // Whether it was deleted: the session event that says so carries only its identifier, and a
+  // client forgets the session. The events journaled of the session before are replaced with it.
+  bool deleted = 22;
 }
 
 // SessionFailure says why a session failed, for the app to explain it in the language of the user.
@@ -435,6 +454,26 @@ message CompleteSessionRequest {
 message CompleteSessionResponse {
   Session session = 1;
 }
+
+message DuplicateSessionRequest {
+  string session_id = 1;
+  // The identifier the app gave the command: giving it again answers the session duplicated the
+  // first time.
+  string command_id = 2;
+}
+
+message DuplicateSessionResponse {
+  // The new session.
+  Session session = 1;
+}
+
+message DeleteSessionRequest {
+  string session_id = 1;
+  // The identifier the app gave the command: giving it again for the session changes nothing.
+  string command_id = 2;
+}
+
+message DeleteSessionResponse {}
 
 message UnarchiveSessionRequest {
   string session_id = 1;
