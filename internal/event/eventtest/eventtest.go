@@ -152,6 +152,37 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		}
 	})
 
+	t.Run("erases the events of a session, keeping their sequences", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+		other, err := repos.Users.Create(t.Context(), "other")
+		require.NoError(t, err)
+		for _, e := range []*hubloov1.Event{
+			SessionChanged("ses_gone"), ItemChanged("ses_kept", "itm_1"), ItemChanged("ses_gone", "itm_2"),
+		} {
+			_, err := repos.Events.Append(t.Context(), owner, e)
+			require.NoError(t, err)
+		}
+		theirs := SessionChanged("ses_gone")
+		_, err = repos.Events.Append(t.Context(), other.ID, theirs)
+		require.NoError(t, err)
+
+		require.NoError(t, repos.Events.Erase(t.Context(), owner, "ses_gone"))
+
+		mine, err := repos.Events.After(t.Context(), owner, 0, 10)
+		require.NoError(t, err)
+		require.Len(t, mine, 3)
+		assert.Equal(t, []int64{1, 2, 3}, seqs(mine))
+		for _, i := range []int{0, 2} {
+			assert.True(t, proto.Equal(event.Deleted("ses_gone").GetSession(), mine[i].GetSession()), "event %d", i+1)
+			assert.NotNil(t, mine[i].GetTime())
+		}
+		assert.Equal(t, "itm_1", mine[1].GetItem().GetId())
+		seen, err := repos.Events.After(t.Context(), other.ID, 0, 10)
+		require.NoError(t, err)
+		require.Len(t, seen, 1)
+		Equal(t, theirs, seen[0])
+	})
+
 	t.Run("numbers the interleaved events of two users from one each", func(t *testing.T) {
 		repos, owner := setUp(t, open)
 		other, err := repos.Users.Create(t.Context(), "other")

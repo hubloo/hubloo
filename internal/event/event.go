@@ -20,8 +20,17 @@ type EventLog interface {
 	// After returns, in order, the events of the user after a sequence, at most limit
 	// (DefaultLimit for 0).
 	After(ctx context.Context, userID string, after int64, limit int) ([]*hubloov1.Event, error)
+	// Erase replaces every event of a session of the user with Deleted(sessionID), keeping its
+	// sequence and time: the journal keeps nothing of a deleted session, and its numbering stays
+	// without a gap.
+	Erase(ctx context.Context, userID, sessionID string) error
 	// Cursor returns the sequence of the last event of the user, 0 when there is none.
 	Cursor(ctx context.Context, userID string) (int64, error)
+}
+
+// Deleted returns the event that tells the clients to forget a deleted session.
+func Deleted(sessionID string) *hubloov1.Event {
+	return &hubloov1.Event{Change: &hubloov1.Event_Session{Session: &hubloov1.Session{Id: sessionID, Deleted: true}}}
 }
 
 // SessionID returns the session an event is about.
