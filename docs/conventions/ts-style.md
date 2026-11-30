@@ -9,3 +9,6 @@ The runner (`apps/runner`) follows the tooling of octopod:
   `expect` of its context; 90 % of statements covered.
 - Built with `bun build --compile` into a standalone executable (`make runner`); never run with
   Node in production.
+- Dependencies are installed with pnpm (`make install`, `pnpm-lock.yaml` at the root of the
+  workspace), never with `bun install`: Bun only compiles. `.gitignore` drops the `bun.lock` a stray
+  `bun install` writes.
