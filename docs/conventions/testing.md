@@ -16,4 +16,9 @@
   A new suite is added to both lists; any other test helper counts.
 - Swift: Swift Testing, in the packages of `swift/` and `apps/mac/` (`make test-swift`), with fakes
   for what touches macOS (`ServiceInstaller`).
+  `itemtest`, `eventtest`, `storetest`, `connectortest`, `workspacetest`, `searchtest` and
+  `identitytest` (under `internal/<domain>/`), and the database of the SQLite tests,
+  `internal/database/sqlite/sqlitetest`. A new suite is added to both lists; any other test helper
+  counts.
+- Swift: Swift Testing, in the packages of `swift/` (`make test-swift`).
 - Before pushing: `make lint` and `make test`.

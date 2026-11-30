@@ -11,8 +11,19 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/hubloo/hubloo/internal/identity"
+	"github.com/hubloo/hubloo/internal/identity/identitytest"
 	"github.com/hubloo/hubloo/internal/identity/local"
 )
+
+func TestContract(t *testing.T) {
+	identitytest.Run(t,
+		func(*testing.T) identitytest.Accepting {
+			return identitytest.Accepting{Identity: local.New(identity.FixedUser("usr_01")), Request: request, User: "usr_01"}
+		},
+		func(*testing.T) identitytest.Refusing {
+			return identitytest.Refusing{Identity: local.New(identity.FixedUser("")), Request: request}
+		})
+}
 
 func request(t *testing.T) *http.Request {
 	t.Helper()
