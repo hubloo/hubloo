@@ -87,28 +87,80 @@ func TestOpenAcceptsAPathWithSpaces(t *testing.T) {
 	require.NoError(t, err)
 }
 
-func TestOpenKeepsTheFilesToTheirOwner(t *testing.T) {
+// assertOwnerOnly checks the directory is 0700 and every file in it 0600.
+func assertOwnerOnly(t *testing.T, dir string) {
+	t.Helper()
+	info, err := os.Stat(dir)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o700), info.Mode().Perm())
+	entries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	require.NotEmpty(t, entries)
+	for _, entry := range entries {
+		info, err := entry.Info()
+		require.NoError(t, err)
+		assert.Equal(t, os.FileMode(0o600), info.Mode().Perm(), entry.Name())
+	}
+}
+
+func TestEveryFileOfTheDirectoryIsTheOwnersAfterAWrite(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "data")
 	db := open(t, filepath.Join(dir, "hubloo.db"), newKey(t))
 	_, err := sqlite.Migrate(t.Context(), db, migrations.SQLite)
 	require.NoError(t, err)
-
-	info, err := os.Stat(dir)
+	_, err = db.ExecContext(t.Context(), "INSERT INTO users (id, name, created_at) VALUES ('usr_1', 'a', 0)")
 	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(0o700), info.Mode().Perm())
-	for _, name := range []string{"hubloo.db", "hubloo.db-wal"} {
-		info, err := os.Stat(filepath.Join(dir, name))
-		require.NoError(t, err)
-		assert.Equal(t, os.FileMode(0o600), info.Mode().Perm(), name)
-	}
+
+	_, err = os.Stat(filepath.Join(dir, "hubloo.db-shm"))
+	require.NoError(t, err)
+	assertOwnerOnly(t, dir)
+}
+
+func TestTheSharedMemoryStaysTheOwnersWhenSQLiteCreatesItAgain(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "data")
+	db := open(t, filepath.Join(dir, "hubloo.db"), newKey(t))
+	_, err := sqlite.Migrate(t.Context(), db, migrations.SQLite)
+	require.NoError(t, err)
+	// With no idle connection, each statement closes the last one, which deletes the shared
+	// memory; the next connection creates it again.
+	db.SetMaxIdleConns(0)
+	_, err = db.ExecContext(t.Context(), "INSERT INTO users (id, name, created_at) VALUES ('usr_1', 'a', 0)")
+	require.NoError(t, err)
+	_, err = os.Stat(filepath.Join(dir, "hubloo.db-shm"))
+	require.ErrorIs(t, err, os.ErrNotExist)
+
+	conn, err := db.Conn(t.Context())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.Close() })
+	_, err = conn.ExecContext(t.Context(), "INSERT INTO users (id, name, created_at) VALUES ('usr_2', 'b', 0)")
+	require.NoError(t, err)
+
+	assertOwnerOnly(t, dir)
+}
+
+func TestOpenTakesBackFilesLeftWider(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "data")
+	path := filepath.Join(dir, "hubloo.db")
+	key := newKey(t)
+	db := open(t, path, key)
+	_, err := sqlite.Migrate(t.Context(), db, migrations.SQLite)
+	require.NoError(t, err)
+	require.NoError(t, db.Close())
+	require.NoError(t, os.Chmod(dir, 0o755))
+	require.NoError(t, os.Chmod(path, 0o644))
+	require.NoError(t, os.WriteFile(path+"-shm", nil, 0o644))
+	require.NoError(t, os.Chmod(path+"-shm", 0o644))
+
+	open(t, path, key)
+
+	assertOwnerOnly(t, dir)
 }
 
 func TestOpenFailsWhenTheDatabaseCannotBeCreated(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "data")
-	require.NoError(t, os.Mkdir(dir, 0o500))
-	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	path := filepath.Join(t.TempDir(), "hubloo.db")
+	require.NoError(t, os.Mkdir(path, 0o700))
 
-	_, err := sqlite.Open(t.Context(), filepath.Join(dir, "hubloo.db"), newKey(t))
+	_, err := sqlite.Open(t.Context(), path, newKey(t))
 
 	require.ErrorContains(t, err, "create the database")
 }
