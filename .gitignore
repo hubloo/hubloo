@@ -17,4 +17,7 @@ DerivedData/
 *.xcuserstate
 xcuserdata/
 *.bun-build
+# pnpm installs the JS dependencies (pnpm-lock.yaml); bun install would write its own lockfile.
+bun.lock
+bun.lockb
 .claude/
