@@ -1,0 +1,122 @@
+import Foundation
+import Kit
+
+/// ModelChoice is a model a session may switch to, with the provider, family and version its menu
+/// orders it by.
+public struct ModelChoice: Identifiable, Hashable, Sendable {
+    /// The identifier the service expects, such as claude-opus-5-5.
+    public let id: String
+    /// The provider it is listed under.
+    public let provider: String
+    /// The family: "Fable", "Opus", "Sonnet", "Haiku".
+    public let family: String
+    /// The version, compared number by number.
+    public let version: String
+    /// The full identifier an alias such as opus stands for, empty when unknown.
+    public let resolvedID: String
+    /// The place of the model in the menu the service gave, nil for a model it did not list.
+    public let order: Int?
+    /// The efforts the model takes, nil when unknown.
+    public let efforts: [String]?
+
+    public init(
+        id: String, provider: String, family: String, version: String, resolvedID: String = "", order: Int? = nil,
+        efforts: [String]? = nil
+    ) {
+        self.id = id
+        self.provider = provider
+        self.family = family
+        self.version = version
+        self.resolvedID = resolvedID
+        self.order = order
+        self.efforts = efforts
+    }
+
+    /// Whether the session runs this model when its setting is value: its identifier, or the one
+    /// its alias stands for.
+    public func matches(_ value: String) -> Bool {
+        !value.isEmpty && (id == value || resolvedID == value)
+    }
+
+    /// The label of the model: "Opus 5.5".
+    public var title: String {
+        version.isEmpty ? family : "\(family) \(version)"
+    }
+}
+
+/// ModelNaming reads the identifiers of the models into the provider, family and version the menu
+/// orders.
+public enum ModelNaming {
+    /// The families from the most to the least capable; unknown families come after, by name.
+    static let familyRank = ["Fable", "Opus", "Sonnet", "Haiku"]
+
+    /// The model of the given identifier: "claude-sonnet-4-5-20250929" is Sonnet 4.5 of the
+    /// provider Claude; an identifier it cannot read keeps itself as its family, under "Autres".
+    public static func choice(for id: String) -> ModelChoice {
+        let lowered = id.lowercased()
+        let provider = lowered.hasPrefix("claude") ? "Claude" : "Autres"
+        let parts = lowered.split(separator: "-").filter { $0 != "claude" }
+        guard let family = parts.first(where: { $0.allSatisfy(\.isLetter) }) else {
+            return ModelChoice(id: id, provider: provider, family: id, version: "")
+        }
+        // A long number is the date of a snapshot, not a part of the version.
+        let version = parts.filter { $0.allSatisfy(\.isNumber) && $0.count <= 2 }.joined(separator: ".")
+        return ModelChoice(
+            id: id, provider: provider, family: family.prefix(1).uppercased() + family.dropFirst(), version: version)
+    }
+
+    /// The model of the menu of the service: its family and version as the service read them,
+    /// an alias titled by the name the agent gives it.
+    public static func choice(for model: Hubloo_V1_Model) -> ModelChoice {
+        let family = model.family.isEmpty ? "" : model.family.prefix(1).uppercased() + model.family.dropFirst()
+        let shown = model.displayName.isEmpty ? model.id : model.displayName
+        return ModelChoice(
+            id: model.id, provider: providerTitle(model.provider), family: family.isEmpty ? shown : family,
+            version: family.isEmpty ? "" : model.version, resolvedID: model.resolvedID, order: Int(model.order),
+            efforts: model.effortLevels)
+    }
+
+    /// The heading of a provider in the menu.
+    static func providerTitle(_ provider: String) -> String {
+        switch provider {
+        case "anthropic", "": "Claude"
+        case "bedrock": "Amazon Bedrock"
+        case "vertex": "Google Vertex AI"
+        case "foundry": "Microsoft Foundry"
+        default: provider
+        }
+    }
+
+    /// The models of the given identifiers, without the empty and repeated ones.
+    public static func choices(ids: [String]) -> [ModelChoice] {
+        Set(ids.filter { !$0.isEmpty }).map(choice(for:))
+    }
+
+    /// The models in the order of their menu: the order the service gave, or by provider, then by
+    /// family from the most to the least capable, then from the newest version.
+    public static func ordered(_ models: [ModelChoice]) -> [ModelChoice] {
+        models.sorted { lhs, rhs in
+            if let lhsOrder = lhs.order, let rhsOrder = rhs.order { return lhsOrder < rhsOrder }
+            if lhs.provider != rhs.provider {
+                return lhs.provider == "Claude" || (rhs.provider != "Claude" && lhs.provider < rhs.provider)
+            }
+            let lhsRank = familyRank.firstIndex(of: lhs.family) ?? familyRank.count
+            let rhsRank = familyRank.firstIndex(of: rhs.family) ?? familyRank.count
+            if lhsRank != rhsRank { return lhsRank < rhsRank }
+            if lhs.family != rhs.family { return lhs.family < rhs.family }
+            return isNewer(lhs.version, than: rhs.version)
+        }
+    }
+
+    /// Whether a version is newer than another, comparing their numbers in order: 5.10 after 5.9.
+    static func isNewer(_ lhs: String, than rhs: String) -> Bool {
+        let lhsParts = lhs.split(separator: ".").map { Int($0) ?? 0 }
+        let rhsParts = rhs.split(separator: ".").map { Int($0) ?? 0 }
+        for index in 0..<max(lhsParts.count, rhsParts.count) {
+            let lhsPart = index < lhsParts.count ? lhsParts[index] : 0
+            let rhsPart = index < rhsParts.count ? rhsParts[index] : 0
+            if lhsPart != rhsPart { return lhsPart > rhsPart }
+        }
+        return false
+    }
+}

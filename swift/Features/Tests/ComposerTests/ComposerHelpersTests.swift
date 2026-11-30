@@ -1,4 +1,5 @@
 import DesignSystem
+import FeatureCore
 import Foundation
 import Kit
 import Testing
