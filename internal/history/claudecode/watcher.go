@@ -2,7 +2,10 @@ package claudecode
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
+	"path/filepath"
 	"sort"
 	"time"
 
@@ -29,16 +32,28 @@ func NewWatcherWithOptions(opts Options, log zerolog.Logger) history.Watcher {
 	return &watcher{opts: opts.withDefaults(), log: log}
 }
 
-func (w *watcher) IsLive(_ context.Context, id string) (bool, error) {
-	path, err := locate(w.opts.Dir, id)
+// IsLive refuses a path outside the projects folder: it comes from the storage of the service, and
+// only the history is the watcher's to look at.
+func (w *watcher) IsLive(_ context.Context, conv history.Conversation) (bool, error) {
+	path := conv.Path
+	if path == "" {
+		located, err := locate(w.opts.Dir, conv.ID)
+		if err != nil {
+			return false, err
+		}
+		path = located
+	}
+	if rel, err := filepath.Rel(w.opts.Dir, path); err != nil || !filepath.IsLocal(rel) {
+		return false, fmt.Errorf("inspect %s: %w", path, history.ErrConversationNotFound)
+	}
+	files, err := statConversation(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, fmt.Errorf("inspect %s: %w", path, history.ErrConversationNotFound)
+	}
 	if err != nil {
 		return false, err
 	}
-	conv, err := statConversation(path)
-	if err != nil {
-		return false, err
-	}
-	return w.opts.Now().Sub(conv.modTime()) < w.opts.LiveWindow, nil
+	return w.opts.Now().Sub(files.modTime()) < w.opts.LiveWindow, nil
 }
 
 // Watch compares the files of the conversations, sub-agents included, at every interval with

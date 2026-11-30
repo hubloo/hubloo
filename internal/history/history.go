@@ -123,6 +123,7 @@ type Watcher interface {
 	// the history are reported once.
 	Watch(ctx context.Context) (<-chan Change, error)
 	// IsLive tells whether another process is still writing the conversation: it was written
-	// within the live window.
-	IsLive(ctx context.Context, id string) (bool, error)
+	// within the live window. It looks at conv.Path, the file a listing or a change gave, and
+	// looks the conversation up by conv.ID only when the path is empty.
+	IsLive(ctx context.Context, conv Conversation) (bool, error)
 }

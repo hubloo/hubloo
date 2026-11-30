@@ -306,9 +306,9 @@ func WatcherContract(t *testing.T, newWatcher NewWatcher) {
 		id := "6f1c0d2e-2222-4a5b-8c9d-000000000002"
 		seeder.Create(t, id, "/work/alpha", User("One"))
 
-		live, err := watcher.IsLive(t.Context(), id)
+		live, err := watcher.IsLive(t.Context(), history.Conversation{ID: id})
 		require.NoError(t, err)
-		_, err = watcher.IsLive(t.Context(), "6f1c0d2e-2222-4a5b-8c9d-00000000000f")
+		_, err = watcher.IsLive(t.Context(), history.Conversation{ID: "6f1c0d2e-2222-4a5b-8c9d-00000000000f"})
 
 		assert.True(t, live)
 		require.ErrorIs(t, err, history.ErrConversationNotFound)
