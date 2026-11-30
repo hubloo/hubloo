@@ -1,0 +1,272 @@
+import DesignSystem
+import Foundation
+import Kit
+import Observation
+import os
+
+/// PromptAnswer is an answer of the dock that replaces the composer.
+public enum PromptAnswer: Sendable, Equatable {
+    /// Autoriser, or Lancer for a plan.
+    case allow
+    /// Toujours: allow the tool from now on.
+    case always
+    /// Refuser.
+    case refuse
+    /// Modifier: the composer comes back to say what to change in the plan.
+    case revise
+}
+
+/// ComposerModel drives the composer of a session: the text, the "/" and "@" lists, sending or
+/// queueing, the settings chips, the keys, and the answers to the agent. It reads the Store and
+/// sends commands; it never writes the state of the session.
+@MainActor @Observable
+public final class ComposerModel {
+    public let sessionID: String
+    /// The text being written; changing it updates the suggestion lists.
+    public var text = "" {
+        didSet { refreshSuggestions() }
+    }
+    /// The entries of the open "/" or "@" list, empty when closed.
+    public private(set) var suggestions: [Suggestion] = []
+    /// The highlighted entry, which Return picks.
+    public private(set) var selectedSuggestionID: Suggestion.ID?
+    /// Whether the composer is back, over a plan, to say what to change in it.
+    public private(set) var isRevisingPlan = false
+    /// What a double press of Escape does: the chat starts its rewind.
+    @ObservationIgnored public var onRewind: (@MainActor () -> Void)?
+
+    @ObservationIgnored let store: Store
+    @ObservationIgnored let commands: any SessionCommands
+    @ObservationIgnored public let outbox: ComposerOutbox
+    @ObservationIgnored let catalog: any ModelCatalog
+    @ObservationIgnored let suggestionSource: any SuggestionSource
+    @ObservationIgnored private var trigger: SuggestionTrigger?
+    @ObservationIgnored private var escapes = EscapeTracker()
+    @ObservationIgnored private let logger = Logger(subsystem: "com.hubloo.app", category: "composer")
+
+    /// The composer of the session sessionID, its waiting messages in the outbox of the app. The
+    /// commands, the model catalog and the suggestions default to those of the Store.
+    public init(
+        sessionID: String, store: Store, outbox: ComposerOutbox, commands: (any SessionCommands)? = nil,
+        catalog: (any ModelCatalog)? = nil, suggestions: (any SuggestionSource)? = nil
+    ) {
+        self.sessionID = sessionID
+        self.store = store
+        self.commands = commands ?? store
+        self.outbox = outbox
+        self.catalog = catalog ?? StoreModelCatalog(store: store)
+        suggestionSource = suggestions ?? SessionSuggestionSource(store: store)
+    }
+
+    // MARK: - What the composer shows
+
+    var session: Hubloo_V1_Session? { store.session(sessionID) }
+
+    /// Whether the agent works: a message then waits in the outbox.
+    public var isBusy: Bool { session.map { SessionActivity.isBusy($0.state) } ?? false }
+
+    /// The oldest question the agent waits an answer for, which replaces the composer; the next one
+    /// follows once it is answered.
+    public var prompt: PermissionPrompt? {
+        guard let request = session?.pendingPermissions.first, !isRevisingPlan else { return nil }
+        return PermissionPrompt(request)
+    }
+
+    /// What the activity line shows, while the agent works.
+    public var activity: ActivityReading? {
+        guard isBusy, let activity = store.liveState(for: sessionID).activity else { return nil }
+        return ActivityReading(activity)
+    }
+
+    /// Whether the text holds something to send.
+    public var canSend: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    /// Whether the round button stops the agent rather than sends.
+    public var showsStop: Bool { isBusy && !canSend }
+
+    /// The messages waiting for the turn to end.
+    public var queuedMessages: [QueuedMessage] { outbox.messages(in: sessionID) }
+
+    // MARK: - Settings
+
+    /// The model of the session, empty for the default of its machine.
+    public var model: String { session?.settings.model ?? "" }
+    /// The effort of the session, empty for the default.
+    public var effort: String { session?.settings.effort ?? "" }
+    /// The permission mode of the session.
+    public var mode: Kit.PermissionMode { SessionSettingsMenus.mode(session?.settings.permissionMode ?? "") }
+
+    /// The models of the model menu.
+    public var models: [ModelChoice] { catalog.models(for: sessionID) }
+
+    /// Switches the model of the session.
+    public func selectModel(_ model: String) async {
+        await update {
+            try await $0.updateSession(self.sessionID, title: nil, model: model, effort: nil, permissionMode: nil)
+        }
+    }
+
+    /// Switches the effort of the session.
+    public func selectEffort(_ effort: String) async {
+        await update {
+            try await $0.updateSession(self.sessionID, title: nil, model: nil, effort: effort, permissionMode: nil)
+        }
+    }
+
+    /// Switches the permission mode of the session.
+    public func selectMode(_ mode: String) async {
+        await update {
+            try await $0.updateSession(self.sessionID, title: nil, model: nil, effort: nil, permissionMode: mode)
+        }
+    }
+
+    /// ⇧Tab: switches to the next mode.
+    public func cycleMode() async {
+        await selectMode(SessionSettingsMenus.mode(after: mode.rawValue).rawValue)
+    }
+
+    // MARK: - Sending
+
+    /// Return: picks the highlighted suggestion, or sends the text. While the agent works, the
+    /// message waits in the outbox; over a plan being revised, it is what to change.
+    public func submit() async {
+        if let selected = suggestions.first(where: { $0.id == selectedSuggestionID }) {
+            accept(selected)
+            return
+        }
+        let message = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !message.isEmpty else { return }
+        text = ""
+        if isRevisingPlan, let request = session?.pendingPermissions.first {
+            isRevisingPlan = false
+            await answer(requestID: request.requestID, allow: false, message: message)
+        } else if isBusy {
+            outbox.enqueue(message, in: sessionID)
+            outbox.watch(sessionID, in: store, through: commands)
+        } else {
+            do {
+                try await commands.sendMessage(sessionID, text: message, now: false)
+            } catch {
+                text = message
+                logger.error("send a message: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
+    /// The round button: stops the agent, or sends.
+    public func pressRoundButton() async {
+        if showsStop { await stop() } else { await submit() }
+    }
+
+    /// Stops the agent, then sends what waits in the outbox.
+    public func stop() async {
+        await update { try await $0.interrupt(self.sessionID) }
+        await outbox.flush(sessionID, through: commands)
+    }
+
+    /// Sends a waiting message now.
+    public func sendNow(_ message: QueuedMessage) async {
+        await outbox.sendNow(message.id, in: sessionID, through: commands)
+    }
+
+    /// Cancels a waiting message.
+    public func cancel(_ message: QueuedMessage) {
+        outbox.cancel(message.id, in: sessionID)
+    }
+
+    /// Puts a text back in the composer, to edit and send again.
+    public func edit(_ text: String) {
+        self.text = text
+    }
+
+    // MARK: - Keys
+
+    /// Escape: closes a list or the revision of a plan, stops the agent; twice, starts the rewind.
+    /// It returns whether the press did something.
+    @discardableResult
+    public func escape(at instant: ContinuousClock.Instant = .now) async -> Bool {
+        if escapes.press(at: instant) == .double, let onRewind {
+            onRewind()
+            return true
+        }
+        if !suggestions.isEmpty {
+            dismissSuggestions()
+            escapes.reset()
+        } else if isRevisingPlan {
+            isRevisingPlan = false
+        } else if isBusy {
+            await stop()
+        } else {
+            return false
+        }
+        return true
+    }
+
+    /// ↑ and ↓ in an open list: moves the highlight, round the list. It returns whether a list was
+    /// open.
+    @discardableResult
+    public func moveSelection(by offset: Int) -> Bool {
+        guard !suggestions.isEmpty else { return false }
+        let index = suggestions.firstIndex { $0.id == selectedSuggestionID } ?? 0
+        let count = suggestions.count
+        selectedSuggestionID = suggestions[((index + offset) % count + count) % count].id
+        return true
+    }
+
+    /// Completes the token of the list with the given entry: a file by its whole path.
+    public func accept(_ suggestion: Suggestion) {
+        guard let trigger else { return }
+        let completion = trigger.kind == .file ? "@" + suggestion.id : suggestion.name
+        text = trigger.complete(text, with: completion)
+        dismissSuggestions()
+    }
+
+    /// Highlights the entry under the pointer, which Return then picks.
+    public func highlight(_ suggestionID: Suggestion.ID) {
+        selectedSuggestionID = suggestionID
+    }
+
+    private func dismissSuggestions() {
+        suggestions = []
+        selectedSuggestionID = nil
+    }
+
+    private func refreshSuggestions() {
+        trigger = SuggestionTrigger.detect(in: text)
+        guard let trigger else {
+            dismissSuggestions()
+            return
+        }
+        suggestions = suggestionSource.suggestions(for: trigger, in: sessionID)
+        if !suggestions.contains(where: { $0.id == selectedSuggestionID }) {
+            selectedSuggestionID = suggestions.first?.id
+        }
+    }
+
+    // MARK: - Answers
+
+    /// Answers the prompt of the dock.
+    public func answer(_ prompt: PermissionPrompt, with answer: PromptAnswer) async {
+        switch answer {
+        case .allow: await self.answer(requestID: prompt.requestID, allow: true)
+        case .always: await self.answer(requestID: prompt.requestID, allow: true, always: true)
+        case .refuse: await self.answer(requestID: prompt.requestID, allow: false)
+        case .revise: isRevisingPlan = true
+        }
+    }
+
+    private func answer(requestID: String, allow: Bool, always: Bool = false, message: String = "") async {
+        await update {
+            try await $0.answerPermission(
+                self.sessionID, requestID: requestID, allow: allow, always: always, message: message)
+        }
+    }
+
+    private func update(_ command: @MainActor (any SessionCommands) async throws -> Void) async {
+        do {
+            try await command(commands)
+        } catch {
+            logger.error("send a command: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+}

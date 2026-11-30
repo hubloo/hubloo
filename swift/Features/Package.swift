@@ -8,13 +8,27 @@ let features = ["Sidebar", "NewSession", "Onboarding", "SettingsScreen"]
 let protobuf = Target.Dependency.product(name: "SwiftProtobuf", package: "swift-protobuf")
 let common: [Target.Dependency] = ["DesignSystem", "Kit", protobuf]
 
+// The screens of a session, slotted in the window: the chat, its composer and the inspector.
+let sessionScreens: [(name: String, dependencies: [Target.Dependency])] = [
+    ("Composer", [])
+]
+let sessionProducts: [Product] = sessionScreens.map { .library(name: $0.name, targets: [$0.name]) }
+let sessionTargets: [Target] = sessionScreens.flatMap { screen -> [Target] in
+    [
+        .target(name: screen.name, dependencies: screen.dependencies + ["FeatureCore"] + common),
+        .testTarget(
+            name: "\(screen.name)Tests",
+            dependencies: [.target(name: screen.name), "FeatureCore", "FeatureTesting"] + screen.dependencies + common),
+    ]
+}
+
 let package = Package(
     name: "Features",
     platforms: [.macOS(.v26), .iOS(.v26)],
     products: [
         .library(name: "FeatureCore", targets: ["FeatureCore"]),
         .library(name: "Shell", targets: ["Shell"]),
-    ] + features.map { .library(name: $0, targets: [$0]) },
+    ] + features.map { .library(name: $0, targets: [$0]) } + sessionProducts,
     dependencies: [
         .package(path: "../DesignSystem"),
         .package(path: "../Kit"),
@@ -35,4 +49,5 @@ let package = Package(
                     dependencies: [.target(name: feature), "FeatureCore", "FeatureTesting"] + common),
             ]
         }
+        + sessionTargets
 )

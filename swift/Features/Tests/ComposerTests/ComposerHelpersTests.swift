@@ -1,0 +1,211 @@
+import DesignSystem
+import Foundation
+import Kit
+import Testing
+
+@testable import Composer
+
+@Suite struct PermissionPromptTests {
+    private func prompt(_ tool: String, _ input: String) -> PermissionPrompt {
+        var request = Hubloo_V1_PermissionRequest()
+        request.requestID = "req"
+        request.toolName = tool
+        request.inputJson = input
+        return PermissionPrompt(request)
+    }
+
+    @Test func aCommandIsAskedWithItsCode() {
+        let prompt = prompt("Bash", #"{"command":"npm test"}"#)
+        #expect(prompt.kind == .tool)
+        #expect(prompt.question == "Exécuter cette commande ?")
+        #expect(prompt.subject == "npm test")
+        #expect(prompt.isCode)
+    }
+
+    @Test func aPlanIsSummedUpByItsTitleAndItsSteps() {
+        let prompt = prompt("ExitPlanMode", #"{"plan":"Rate limit sur /login\n1. a\n2. b\n3. c\n4. d"}"#)
+        #expect(prompt.kind == .plan)
+        #expect(prompt.subject == "Rate limit sur /login · 4 étapes")
+    }
+
+    @Test func aQuestionIsAllowedOrRefusedWithoutItsOptions() {
+        let input =
+            #"{"questions":[{"header":"Base","question":"Quelle base ?","options":[{"label":"SQLite"},{"label":"Postgres"}]}]}"#
+        let prompt = prompt("AskUserQuestion", input)
+        #expect(prompt.kind == .question)
+        #expect(prompt.question == "Base")
+        #expect(prompt.subject == "Quelle base ?")
+    }
+
+    @Test func anMCPToolIsNamedWithItsServer() {
+        #expect(prompt("mcp__github__create_pull_request", "{}").question == "Utiliser github · create_pull_request ?")
+    }
+
+    @Test func aMalformedInputAsksWithoutSubject() {
+        #expect(prompt("Bash", "not json").subject == nil)
+    }
+}
+
+@Suite struct PlanOutlineTests {
+    @Test func readsTheTitleAndTheNumberedSteps() {
+        let outline = PlanOutline(markdown: "## Plan :\n1. Ajouter `x`\n2) Tester\n- Nettoyer")
+        #expect(outline.title == "Plan")
+        #expect(outline.steps == ["Ajouter `x`", "Tester", "Nettoyer"])
+    }
+
+    @Test func aPlanWithoutListIsOneStep() {
+        let outline = PlanOutline(markdown: "Tout refaire")
+        #expect(outline.title == nil)
+        #expect(outline.steps == ["Tout refaire"])
+    }
+}
+
+@Suite struct SettingsMenusTests {
+    @Test func modelsAreNamedByFamilyAndVersion() {
+        #expect(ModelNaming.choice(for: "claude-opus-5-5").title == "Opus 5.5")
+        #expect(ModelNaming.choice(for: "claude-sonnet-4-5-20250929").title == "Sonnet 4.5")
+        #expect(ModelNaming.choice(for: "gpt").title == "Gpt")
+        #expect(ModelNaming.choice(for: "gpt").provider == "Autres")
+    }
+
+    @Test func theMenuGoesFromTheMostCapableFamilyAndTheNewestVersion() {
+        let ids = [
+            "claude-sonnet-5", "claude-opus-5", "local-1", "claude-opus-5-5", "claude-fable-5", "claude-opus-5-10",
+        ]
+        let options = SessionSettingsMenus.modelOptions(ModelNaming.choices(ids: ids + [""]), current: "claude-opus-5")
+        #expect(options.map(\.title) == ["Fable 5", "Opus 5.10", "Opus 5.5", "Opus 5", "Sonnet 5", "Local 1"])
+        #expect(options.map(\.section) == ["Claude", "Claude", "Claude", "Claude", "Claude", "Autres"])
+        #expect(options[1].group == "Opus")
+    }
+
+    @Test func theCurrentModelIsAlwaysInTheMenu() {
+        #expect(SessionSettingsMenus.modelOptions([], current: "claude-haiku-5-5").map(\.title) == ["Haiku 5.5"])
+    }
+
+    @Test func emptySettingsReadAsTheDefault() {
+        #expect(SessionSettingsMenus.modelOptions([], current: "").map(\.title) == ["Par défaut"])
+        #expect(SessionSettingsMenus.effortOptions(current: "").first?.title == "Par défaut")
+        #expect(
+            SessionSettingsMenus.effortOptions(current: "xhigh").map(\.title) == [
+                "Low", "Medium", "High", "XHigh", "Max",
+            ])
+        #expect(SessionSettingsMenus.mode("") == .auto)
+    }
+
+    @Test func shiftTabGoesRoundWithoutBypass() {
+        #expect(SessionSettingsMenus.mode(after: "auto") == .plan)
+        #expect(SessionSettingsMenus.mode(after: "default") == .auto)
+        #expect(SessionSettingsMenus.mode(after: "bypassPermissions") == .auto)
+        #expect(
+            SessionSettingsMenus.modeOptions.map(\.title) == [
+                "Auto", "Plan", "Accepter les modifs", "Demander", "Bypass permissions",
+            ])
+    }
+}
+
+@Suite struct SuggestionTriggerTests {
+    @Test func aSlashOpensTheCommandsOnlyAtTheStart() {
+        #expect(SuggestionTrigger.detect(in: "/rev")?.kind == .command)
+        #expect(SuggestionTrigger.detect(in: "/rev x") == nil)
+        #expect(SuggestionTrigger.detect(in: "a /rev") == nil)
+    }
+
+    @Test func anAtOpensTheFilesInTheLastWord() {
+        let trigger = SuggestionTrigger.detect(in: "lis @src/ro")
+        #expect(trigger?.kind == .file)
+        #expect(trigger?.query == "src/ro")
+        #expect(trigger?.complete("lis @src/ro", with: "@src/routes.ts") == "lis @src/routes.ts ")
+        #expect(SuggestionTrigger.detect(in: "a@b") == nil)
+    }
+}
+
+@Suite struct ComposerSmallTests {
+    @Test func escapeTwiceInTheWindowIsADoublePress() {
+        var tracker = EscapeTracker(window: .milliseconds(400))
+        let start = ContinuousClock.now
+        #expect(tracker.press(at: start) == .single)
+        #expect(tracker.press(at: start + .milliseconds(300)) == .double)
+        #expect(tracker.press(at: start + .milliseconds(400)) == .single)
+        #expect(tracker.press(at: start + .seconds(2)) == .single)
+    }
+
+    @Test func activitiesReadAsTheirLine() {
+        var activity = Hubloo_V1_Activity()
+        activity.phase = .receiving
+        activity.outputTokens = 684
+        #expect(ActivityReading(activity)?.detail == .received(684))
+        activity.phase = .stalled
+        #expect(ActivityReading(activity)?.isStalled == true)
+        #expect(ActivityReading(activity)?.phase == .waiting)
+        activity.phase = .idle
+        #expect(ActivityReading(activity) == nil)
+    }
+
+    @Test func attachmentsAreMentionedAfterTheText() {
+        #expect(Attachments.appending(["/a.png"], to: "vois") == "vois @/a.png ")
+        #expect(Attachments.appending(["/a", "/b"], to: "") == "@/a @/b ")
+        #expect(Attachments.appending([], to: "x") == "x")
+    }
+
+    @Test func toolInputsReadNestedValues() {
+        let input = ToolInput(#"{"a":"x","list":[{"b":"y"},3],"flag":true}"#)
+        #expect(input.string("a") == "x")
+        #expect(input.string("flag") == nil)
+        #expect(input.objects("list").compactMap { $0.string("b") } == ["y"])
+    }
+}
+
+@MainActor
+@Suite struct ComposerOutboxTests {
+    @Test func theQueueIsSentInOrderOnceTheTurnEnds() async {
+        let outbox = ComposerOutbox()
+        let commands = RecordingCommands()
+        outbox.enqueue("un", in: "s")
+        outbox.enqueue("deux", in: "s")
+        await outbox.sessionChanged("s", to: .working, through: commands)
+        #expect(commands.commands.isEmpty)
+        await outbox.sessionChanged("s", to: .waiting, through: commands)
+        #expect(commands.commands == [.send("un", now: false), .send("deux", now: false)])
+        #expect(outbox.messages(in: "s").isEmpty)
+    }
+
+    @Test func aMessageSentNowLeavesTheQueue() async {
+        let outbox = ComposerOutbox()
+        let commands = RecordingCommands()
+        outbox.enqueue("un", in: "s")
+        outbox.enqueue("deux", in: "s")
+        let second = outbox.messages(in: "s")[1]
+        await outbox.sendNow(second.id, in: "s", through: commands)
+        #expect(commands.commands == [.send("deux", now: true)])
+        #expect(outbox.messages(in: "s").map(\.text) == ["un"])
+    }
+
+    @Test func aCancelledMessageIsNeverSent() async {
+        let outbox = ComposerOutbox()
+        let commands = RecordingCommands()
+        outbox.enqueue("un", in: "s")
+        outbox.cancel(outbox.messages(in: "s")[0].id, in: "s")
+        await outbox.flush("s", through: commands)
+        #expect(commands.commands.isEmpty)
+    }
+
+    @Test func aRefusedMessageStopsTheFlushAndKeepsTheRestInOrder() async {
+        let outbox = ComposerOutbox()
+        let commands = RecordingCommands()
+        commands.refused = ["deux"]
+        for text in ["un", "deux", "trois"] { outbox.enqueue(text, in: "s") }
+        await outbox.flush("s", through: commands)
+        #expect(commands.commands == [.send("un", now: false)])
+        #expect(outbox.messages(in: "s").map(\.text) == ["deux", "trois"])
+    }
+
+    @Test func aMessageRefusedNowGoesBackToTheFront() async {
+        let outbox = ComposerOutbox()
+        let commands = RecordingCommands()
+        commands.refused = ["deux"]
+        outbox.enqueue("un", in: "s")
+        outbox.enqueue("deux", in: "s")
+        await outbox.sendNow(outbox.messages(in: "s")[1].id, in: "s", through: commands)
+        #expect(outbox.messages(in: "s").map(\.text) == ["deux", "un"])
+    }
+}

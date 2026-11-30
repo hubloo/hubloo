@@ -1,0 +1,220 @@
+import DesignSystem
+import FeatureCore
+import Kit
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// DockContent is a dock another screen puts in place of the composer: the chat asks there what
+/// to restore when it rewinds.
+public struct DockContent {
+    public let question: String
+    public let subject: String?
+    public let actions: [DockAction]
+
+    public init(question: String, subject: String? = nil, actions: [DockAction]) {
+        self.question = question
+        self.subject = subject
+        self.actions = actions
+    }
+}
+
+/// The composer of a session, on its own: it builds its model once, when it first appears. Give it
+/// an `.id` of its session where the session changes.
+public struct ComposerScreen: View {
+    let sessionID: String
+    let store: Store
+    let outbox: ComposerOutbox
+    @State private var model: ComposerModel?
+
+    /// The composer of the session sessionID, sending through the Store, its waiting messages in the
+    /// outbox of the app.
+    public init(sessionID: String, store: Store, outbox: ComposerOutbox) {
+        self.sessionID = sessionID
+        self.store = store
+        self.outbox = outbox
+    }
+
+    public var body: some View {
+        if let model {
+            ComposerView(model: model)
+        } else {
+            Color.clear.onAppear {
+                model = ComposerModel(sessionID: sessionID, store: store, outbox: outbox)
+            }
+        }
+    }
+}
+
+/// The composer of a session: the "/" and "@" lists and the activity line above a glass bubble that
+/// holds the text, the paperclip, the Model, Effort and Mode chips and the round button. A question
+/// of the agent, or the dock of another screen, replaces the bubble until it is answered.
+public struct ComposerView: View {
+    @Bindable private var model: ComposerModel
+    private let dock: DockContent?
+    @State private var isImporting = false
+    @FocusState private var isFocused: Bool
+
+    /// The composer of the given model; a dock, when given, replaces its bubble.
+    public init(model: ComposerModel, dock: DockContent? = nil) {
+        self.model = model
+        self.dock = dock
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            SuggestionList(
+                model.suggestions, selectedID: model.selectedSuggestionID, onHighlight: { model.highlight($0) },
+                onSelect: { model.accept($0) }
+            )
+            .frame(maxWidth: Size.chat, alignment: .leading)
+            if let activity = model.activity {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    ActivityLine(
+                        phase: activity.phase, elapsed: max(context.date.timeIntervalSince(activity.since), 0),
+                        detail: activity.detail, isStalled: activity.isStalled)
+                }
+                .padding(.leading, Spacing.l)
+            }
+            if let dock {
+                PermissionDock(dock.question, subject: dock.subject, isCode: false, actions: dock.actions)
+            } else if let prompt = model.prompt {
+                PermissionDock(
+                    prompt.question, subject: prompt.subject, isCode: prompt.isCode, actions: actions(for: prompt))
+            } else {
+                bubble
+            }
+        }
+        .animation(Motion.standard, value: model.prompt)
+        .onAppear { isFocused = true }
+    }
+
+    private var bubble: some View {
+        GlassComposer {
+            TextField("Écris à Claude…", text: $model.text, axis: .vertical)
+                .textFieldStyle(.plain)
+                .textStyle(.text)
+                .lineLimit(1...8)
+                .focused($isFocused)
+                .onKeyPress(.escape) {
+                    Task { await model.escape() }
+                    return .handled
+                }
+                .onKeyPress(keys: [.upArrow, .downArrow]) { press in
+                    model.moveSelection(by: press.key == .upArrow ? -1 : 1) ? .handled : .ignored
+                }
+                .onKeyPress(.tab, phases: .down) { press in
+                    guard press.modifiers.contains(.shift) else { return .ignored }
+                    Task { await model.cycleMode() }
+                    return .handled
+                }
+                .onKeyPress(.return, phases: .down) { press in
+                    guard press.modifiers.isDisjoint(with: [.shift, .option]) else { return .ignored }
+                    Task { await model.submit() }
+                    return .handled
+                }
+            HStack(spacing: Spacing.xs) {
+                PlainIconButton(.paperclip, help: "Joindre") { isImporting = true }
+                SettingChip(
+                    SessionSettingsMenus.modelOptions(model.models, current: model.model),
+                    selection: selection(model.model) { await model.selectModel($0) })
+                SettingChip(
+                    SessionSettingsMenus.effortOptions(current: model.effort),
+                    selection: selection(model.effort) { await model.selectEffort($0) })
+                SettingChip(
+                    SessionSettingsMenus.modeOptions,
+                    selection: selection(model.mode.rawValue) { await model.selectMode($0) })
+                Spacer()
+                SendButton(isRunning: model.showsStop, isEnabled: model.canSend) {
+                    Task { await model.pressRoundButton() }
+                }
+            }
+        }
+        .fileImporter(
+            isPresented: $isImporting, allowedContentTypes: [.item], allowsMultipleSelection: true,
+            onCompletion: attach)
+    }
+
+    private func attach(_ result: Result<[URL], any Error>) {
+        guard case .success(let urls) = result else { return }
+        model.text = Attachments.appending(urls.map(\.path), to: model.text)
+    }
+
+    /// A binding that shows the value of the session and sends a command when the menu picks
+    /// another: the chip changes once the service says so.
+    private func selection(_ value: String, send: @escaping @MainActor (String) async -> Void) -> Binding<String> {
+        Binding(get: { value }, set: { picked in Task { await send(picked) } })
+    }
+
+    private func actions(for prompt: PermissionPrompt) -> [DockAction] {
+        func answer(_ answer: PromptAnswer) -> () -> Void {
+            { Task { await model.answer(prompt, with: answer) } }
+        }
+        switch prompt.kind {
+        case .tool:
+            return [
+                DockAction(id: "allow", title: "Autoriser", isPrimary: true, key: .return, action: answer(.allow)),
+                DockAction(id: "always", title: "Toujours", action: answer(.always)),
+                DockAction(id: "refuse", title: "Refuser", key: .escape, action: answer(.refuse)),
+            ]
+        case .plan:
+            return [
+                DockAction(id: "allow", title: "Lancer", isPrimary: true, key: .return, action: answer(.allow)),
+                DockAction(id: "revise", title: "Modifier", action: answer(.revise)),
+                DockAction(id: "refuse", title: "Refuser", key: .escape, action: answer(.refuse)),
+            ]
+        case .question:
+            return [
+                DockAction(id: "allow", title: "Autoriser", isPrimary: true, key: .return, action: answer(.allow)),
+                DockAction(id: "refuse", title: "Refuser", key: .escape, action: answer(.refuse)),
+            ]
+        }
+    }
+}
+
+/// Attachments mentions the files the paperclip picked in the text, as the agent reads them.
+enum Attachments {
+    /// The text with an "@path" per file after it, separated by spaces.
+    static func appending(_ paths: [String], to text: String) -> String {
+        guard !paths.isEmpty else { return text }
+        let mentions = paths.map { "@" + $0 }.joined(separator: " ")
+        let separator = text.isEmpty || text.hasSuffix(" ") || text.hasSuffix("\n") ? "" : " "
+        return text + separator + mentions + " "
+    }
+}
+
+#Preview("Light") {
+    ComposerPreview().previewEnvironment(.light)
+}
+
+#Preview("Dark") {
+    ComposerPreview().previewEnvironment(.dark)
+}
+
+private struct ComposerPreview: View {
+    var body: some View {
+        VStack(spacing: Spacing.l) {
+            ComposerScreen(sessionID: "working", store: Self.store(state: .working), outbox: ComposerOutbox())
+            ComposerScreen(
+                sessionID: "waiting", store: Self.store(state: .waiting, permission: true), outbox: ComposerOutbox())
+        }
+        .padding(Spacing.l)
+        .frame(width: Size.readableChat)
+    }
+
+    /// A store holding one session of the given state, asking to run a command when told.
+    static func store(state: Hubloo_V1_SessionState, permission: Bool = false) -> Store {
+        let id = state == .working ? "working" : "waiting"
+        var session = PreviewFixtures.session(id, "Auth en middleware", cwd: "/repo", state: state)
+        session.settings.model = "claude-opus-5-5"
+        session.settings.effort = "high"
+        session.settings.permissionMode = "auto"
+        if permission {
+            var request = Hubloo_V1_PermissionRequest()
+            request.requestID = "req_1"
+            request.toolName = "Bash"
+            request.inputJson = #"{"command":"npm run test:e2e"}"#
+            session.pendingPermissions = [request]
+        }
+        return Store(snapshot: StoreSnapshot(machines: [PreviewFixtures.machineID: .init(sessions: [session])]))
+    }
+}
