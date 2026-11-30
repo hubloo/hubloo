@@ -180,6 +180,80 @@ func (_c *SessionRepository_Create_Call) RunAndReturn(run func(ctx context.Conte
 	return _c
 }
 
+// Delete provides a mock function for the type SessionRepository
+func (_mock *SessionRepository) Delete(ctx context.Context, userID string, sessionID string) ([]string, error) {
+	ret := _mock.Called(ctx, userID, sessionID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Delete")
+	}
+
+	var r0 []string
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) ([]string, error)); ok {
+		return returnFunc(ctx, userID, sessionID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) []string); ok {
+		r0 = returnFunc(ctx, userID, sessionID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]string)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = returnFunc(ctx, userID, sessionID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// SessionRepository_Delete_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Delete'
+type SessionRepository_Delete_Call struct {
+	*mock.Call
+}
+
+// Delete is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - sessionID string
+func (_e *SessionRepository_Expecter) Delete(ctx any, userID any, sessionID any) *SessionRepository_Delete_Call {
+	return &SessionRepository_Delete_Call{Call: _e.mock.On("Delete", ctx, userID, sessionID)}
+}
+
+func (_c *SessionRepository_Delete_Call) Run(run func(ctx context.Context, userID string, sessionID string)) *SessionRepository_Delete_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *SessionRepository_Delete_Call) Return(strings []string, err error) *SessionRepository_Delete_Call {
+	_c.Call.Return(strings, err)
+	return _c
+}
+
+func (_c *SessionRepository_Delete_Call) RunAndReturn(run func(ctx context.Context, userID string, sessionID string) ([]string, error)) *SessionRepository_Delete_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ExecutorSessionID provides a mock function for the type SessionRepository
 func (_mock *SessionRepository) ExecutorSessionID(ctx context.Context, userID string, sessionID string) (string, bool, error) {
 	ret := _mock.Called(ctx, userID, sessionID)
