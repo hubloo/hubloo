@@ -401,7 +401,7 @@ func (s *service) Fork(ctx context.Context, userID string, req *hubloov1.ForkSes
 	}
 	// As for a duplicate, a repeat answers the fork it made, even once its folder is gone; the
 	// folder is checked before an agent is asked to fork, which may start one there.
-	if err := checkFolder(resolveFolder(source.GetCwd())); err != nil {
+	if err := checkFolder(session.ResolveFolder(source.GetCwd())); err != nil {
 		return nil, err
 	}
 	agentSessionID, err := s.forkAgent(ctx, userID, req)
@@ -420,7 +420,7 @@ func (s *service) Fork(ctx context.Context, userID string, req *hubloov1.ForkSes
 		}
 	}
 	fork := &hubloov1.Session{
-		MachineId: source.GetMachineId(), Kind: source.GetKind(), Cwd: resolveFolder(source.GetCwd()), Title: source.GetTitle(),
+		MachineId: source.GetMachineId(), Kind: source.GetKind(), Cwd: session.ResolveFolder(source.GetCwd()), Title: source.GetTitle(),
 		State: hubloov1.SessionState_SESSION_STATE_WAITING, Settings: proto.CloneOf(source.GetSettings()),
 		ForkedFromSessionId: source.GetId(),
 	}

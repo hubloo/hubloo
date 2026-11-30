@@ -239,7 +239,7 @@ func (s *service) Create(ctx context.Context, userID string, req *hubloov1.Creat
 	if err := validateCwd(req.GetCwd()); err != nil {
 		return nil, err
 	}
-	cwd := resolveFolder(req.GetCwd())
+	cwd := session.ResolveFolder(req.GetCwd())
 	if err := validate(req.GetSettings()); err != nil {
 		return nil, err
 	}
@@ -776,7 +776,7 @@ func (s *service) Duplicate(ctx context.Context, userID string, req *hubloov1.Du
 		return nil, fmt.Errorf("name the session of the agent: %w", err)
 	}
 	duplicate := &hubloov1.Session{
-		MachineId: source.GetMachineId(), Kind: source.GetKind(), Cwd: resolveFolder(source.GetCwd()), Title: source.GetTitle(),
+		MachineId: source.GetMachineId(), Kind: source.GetKind(), Cwd: session.ResolveFolder(source.GetCwd()), Title: source.GetTitle(),
 		State: hubloov1.SessionState_SESSION_STATE_WAITING, Settings: proto.CloneOf(source.GetSettings()),
 	}
 	err = s.journal.run(ctx, userID, func(w *work) error {

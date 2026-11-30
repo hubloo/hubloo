@@ -30,7 +30,7 @@ var Module = fx.Module("sessionservice",
 		lc fx.Lifecycle, st store.Store, b bus.Bus, sessions session.SessionRepository, users user.UserRepository,
 		dir datadir.Lock, log zerolog.Logger,
 	) {
-		r := NewFolderResolver(st, b, sessions, users, dir.Dir, FolderTimeout, log)
+		r := NewFolderResolver(st, b, sessions, users, dir.Dir, session.FolderTimeout, log)
 		lc.Append(fx.Hook{OnStart: r.Start, OnStop: r.Stop})
 	}),
 )

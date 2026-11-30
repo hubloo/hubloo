@@ -82,17 +82,6 @@ func validateCwd(cwd string) error {
 	return nil
 }
 
-// resolveFolder returns a folder as the agent and git name it, through its symbolic links: /tmp is
-// /private/tmp on macOS, and a session named after the link would miss its project and its paths.
-// A folder that cannot be resolved, as one gone, is kept as given.
-func resolveFolder(cwd string) string {
-	resolved, err := filepath.EvalSymlinks(cwd)
-	if err != nil {
-		return filepath.Clean(cwd)
-	}
-	return resolved
-}
-
 // checkFolder checks that the folder a session runs in exists: the agent cannot start anywhere
 // else.
 func checkFolder(cwd string) error {
