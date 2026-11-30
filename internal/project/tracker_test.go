@@ -142,20 +142,20 @@ func TestTheEventsJournalTheProjectBeforeTheGitState(t *testing.T) {
 
 func TestAPokeSendsOnlyAChange(t *testing.T) {
 	h := newHarness(t, nil)
-	h.repo.gate = make(chan struct{})
+	h.repo.gate = make(chan read)
 	h.track(t, "ses_1", api)
-	h.repo.gate <- struct{}{}
+	h.repo.gate <- read{}
 	h.next(t)
 
 	h.tracker.Poke(h.owner, "ses_1")
-	h.repo.gate <- struct{}{}
+	h.repo.gate <- read{}
 	h.tracker.Poke(h.owner, "ses_1")
 	// The third read has started, so the second, which saw no change, has ended.
-	h.repo.gate <- struct{}{}
+	h.repo.gate <- read{}
 	assert.Empty(t, h.updates, "an unchanged state was sent")
 	h.repo.updateAPI(func(st *workspace.State) { st.Added = 42 })
 	h.tracker.Poke(h.owner, "ses_1")
-	h.repo.gate <- struct{}{}
+	h.repo.gate <- read{}
 	u := h.next(t)
 
 	assert.Equal(t, int32(42), u.Git.GetAdded())
@@ -200,9 +200,9 @@ func TestAChangeOfTheGitDirectoryWakesEverySessionOfTheFolder(t *testing.T) {
 
 func TestTheStateOfAChangeIsUsedWithoutRunningGitAgain(t *testing.T) {
 	h := newHarness(t, nil)
-	h.repo.gate = make(chan struct{})
+	h.repo.gate = make(chan read)
 	h.track(t, "ses_1", api)
-	h.repo.gate <- struct{}{}
+	h.repo.gate <- read{}
 	h.next(t)
 
 	// No read is let through: the state can only come from the change.
@@ -216,12 +216,12 @@ func TestTheStateOfAChangeIsUsedWithoutRunningGitAgain(t *testing.T) {
 
 func TestAChangeOfAFolderTheSessionLeftIsIgnored(t *testing.T) {
 	h := newHarness(t, nil)
-	h.repo.gate = make(chan struct{})
+	h.repo.gate = make(chan read)
 	h.track(t, "ses_1", api)
-	h.repo.gate <- struct{}{}
+	h.repo.gate <- read{}
 	h.next(t)
 	h.track(t, "ses_1", apiFeat)
-	h.repo.gate <- struct{}{}
+	h.repo.gate <- read{}
 	h.next(t)
 
 	// No read is let through: only the change of the worktree can be sent.
@@ -389,27 +389,28 @@ func TestTheHistoryOfHeadReplacesABaseThatIsGone(t *testing.T) {
 
 func TestAFailureToReadSendsNothingUntilAReadSucceeds(t *testing.T) {
 	h := newHarness(t, nil)
-	h.repo.gate = make(chan struct{})
-	h.repo.failState(errBoom)
+	h.repo.gate = make(chan read)
 	h.track(t, "ses_1", api)
-	h.repo.gate <- struct{}{}
+	h.repo.gate <- read{stateErr: errBoom}
 
-	h.repo.failCommits("refs/remotes/origin/main", errBoom)
 	h.tracker.Poke(h.owner, "ses_1")
-	// The second read has started, so the first, which failed, has ended.
-	h.repo.gate <- struct{}{}
-	h.repo.failState(nil)
-	assert.Empty(t, h.updates, "a failed read was sent")
+	// The second read has started, so the first, whose state failed, has ended.
+	h.repo.gate <- read{commitsErr: errBoom}
+	assert.Empty(t, h.updates, "a read whose state failed was sent")
 	h.tracker.Poke(h.owner, "ses_1")
-	h.repo.gate <- struct{}{}
+	// The third read has started, so the second, whose commits failed, has ended.
+	h.repo.gate <- read{}
 	assert.Empty(t, h.updates, "a read whose commits failed was sent")
-	h.repo.failCommits("refs/remotes/origin/main", nil)
-	h.tracker.Poke(h.owner, "ses_1")
-	h.repo.gate <- struct{}{}
 	u := h.next(t)
 
 	assert.Equal(t, int32(1), u.Git.GetCommitCount())
 	assert.NotNil(t, u.Project, "the project is announced by the first update sent")
+	h.tracker.Poke(h.owner, "ses_1")
+	h.repo.gate <- read{}
+	h.tracker.Poke(h.owner, "ses_1")
+	// The fifth read has started, so the fourth, which saw no change, has ended.
+	h.repo.gate <- read{}
+	assert.Empty(t, h.updates, "an unchanged state was sent")
 	_, ok := h.tracker.State(h.owner, "ses_2")
 	assert.False(t, ok)
 }
