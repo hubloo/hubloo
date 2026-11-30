@@ -17,10 +17,41 @@ extension ServiceClient {
         return response.session
     }
 
-    /// Returns the sessions of the user, and the cursor the stream resumes after.
-    public func listSessions(includeArchived: Bool = false) async throws -> Hubloo_V1_ListSessionsResponse {
-        try await call("GET", includeArchived ? "/v1/sessions?include_archived=true" : "/v1/sessions")
+    /// Returns a page of the sessions of the user, the most recently changed first, and the cursor
+    /// the stream resumes after: the first page without pageToken, pageSize of them (0 for the
+    /// default of the service).
+    public func listSessions(
+        includeArchived: Bool = false, pageSize: Int32 = 0, pageToken: String = ""
+    ) async throws -> Hubloo_V1_ListSessionsResponse {
+        var parameters: [String] = []
+        if includeArchived { parameters.append("include_archived=true") }
+        if pageSize > 0 { parameters.append("page_size=\(pageSize)") }
+        if !pageToken.isEmpty { parameters.append("page_token=" + Self.escapeQueryValue(pageToken)) }
+        return try await call(
+            "GET", parameters.isEmpty ? "/v1/sessions" : "/v1/sessions?" + parameters.joined(separator: "&"))
     }
+
+    /// Returns every session of the user, page after page, and the cursor of the first page: a
+    /// session that changed while the next pages were read moved ahead of them, and the stream
+    /// replays its change after that cursor.
+    public func listAllSessions(includeArchived: Bool = false) async throws -> Hubloo_V1_ListSessionsResponse {
+        var all = try await listSessions(includeArchived: includeArchived, pageSize: Self.sessionsPageSize)
+        var token = all.nextPageToken
+        var seen: Set<String> = []
+        // A token seen before or an empty page would page forever: what was read is kept.
+        while !token.isEmpty, seen.insert(token).inserted {
+            let page = try await listSessions(
+                includeArchived: includeArchived, pageSize: Self.sessionsPageSize, pageToken: token)
+            guard !page.sessions.isEmpty else { break }
+            all.sessions += page.sessions
+            token = page.nextPageToken
+        }
+        all.nextPageToken = ""
+        return all
+    }
+
+    /// The largest page of sessions the service answers.
+    static let sessionsPageSize: Int32 = 500
 
     /// Returns the session sessionID.
     public func getSession(_ sessionID: String) async throws -> Hubloo_V1_Session {
