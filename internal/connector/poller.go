@@ -20,6 +20,9 @@ const (
 	FocusedInterval = 15 * time.Second
 	// IdleInterval is the pace otherwise, until the pull request is merged or closed.
 	IdleInterval = 60 * time.Second
+	// NoPullRequestInterval is the pace of a branch without a pull request. An agent opening one is
+	// seen at once through Poke; this pace only catches one opened elsewhere.
+	NoPullRequestInterval = 5 * time.Minute
 )
 
 // Target is a branch whose pull request and checks are watched, with the credential to read them.
@@ -54,8 +57,9 @@ func (u Update) Equal(o Update) bool {
 }
 
 // Poller refreshes the pull request and the checks of the watched targets at an adaptive pace:
-// FocusedInterval while checks run and the target is focused, IdleInterval otherwise, and not at
-// all once the pull request is merged or closed. It publishes an Update only when something
+// FocusedInterval while checks run and the target is focused, IdleInterval otherwise,
+// NoPullRequestInterval while the branch has no pull request, and not at all once it is merged or
+// closed. It publishes an Update only when something
 // changed.
 type Poller interface {
 	// Watch starts refreshing target, now. ErrNoConnector when no connector serves its repository,
@@ -267,8 +271,10 @@ func next(last Update, err error, at time.Time, focused bool) time.Time {
 	case errors.Is(err, ErrUnauthorized), errors.Is(err, ErrForbidden):
 		// The credential is part of the target: it cannot get better until it is replaced.
 		return time.Time{}
-	case err != nil, last.PullRequest == nil:
+	case err != nil:
 		return at.Add(IdleInterval)
+	case last.PullRequest == nil:
+		return at.Add(NoPullRequestInterval)
 	case last.PullRequest.State != PullRequestOpen:
 		return time.Time{}
 	case focused && last.Checks.Running():
