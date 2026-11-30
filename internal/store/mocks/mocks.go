@@ -7,6 +7,7 @@ package mocks
 import (
 	"context"
 
+	"github.com/hubloo/hubloo/internal/command"
 	"github.com/hubloo/hubloo/internal/event"
 	"github.com/hubloo/hubloo/internal/item"
 	"github.com/hubloo/hubloo/internal/session"
@@ -48,6 +49,52 @@ type Tx_Expecter struct {
 
 func (_m *Tx) EXPECT() *Tx_Expecter {
 	return &Tx_Expecter{mock: &_m.Mock}
+}
+
+// Commands provides a mock function for the type Tx
+func (_mock *Tx) Commands() command.CommandLog {
+	ret := _mock.Called()
+
+	if len(ret) == 0 {
+		panic("no return value specified for Commands")
+	}
+
+	var r0 command.CommandLog
+	if returnFunc, ok := ret.Get(0).(func() command.CommandLog); ok {
+		r0 = returnFunc()
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(command.CommandLog)
+		}
+	}
+	return r0
+}
+
+// Tx_Commands_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Commands'
+type Tx_Commands_Call struct {
+	*mock.Call
+}
+
+// Commands is a helper method to define mock.On call
+func (_e *Tx_Expecter) Commands() *Tx_Commands_Call {
+	return &Tx_Commands_Call{Call: _e.mock.On("Commands")}
+}
+
+func (_c *Tx_Commands_Call) Run(run func()) *Tx_Commands_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run()
+	})
+	return _c
+}
+
+func (_c *Tx_Commands_Call) Return(commandLog command.CommandLog) *Tx_Commands_Call {
+	_c.Call.Return(commandLog)
+	return _c
+}
+
+func (_c *Tx_Commands_Call) RunAndReturn(run func() command.CommandLog) *Tx_Commands_Call {
+	_c.Call.Return(run)
+	return _c
 }
 
 // Events provides a mock function for the type Tx
@@ -142,6 +189,52 @@ func (_c *Tx_Items_Call) RunAndReturn(run func() item.ItemRepository) *Tx_Items_
 	return _c
 }
 
+// ReadCursors provides a mock function for the type Tx
+func (_mock *Tx) ReadCursors() session.ReadCursorRepository {
+	ret := _mock.Called()
+
+	if len(ret) == 0 {
+		panic("no return value specified for ReadCursors")
+	}
+
+	var r0 session.ReadCursorRepository
+	if returnFunc, ok := ret.Get(0).(func() session.ReadCursorRepository); ok {
+		r0 = returnFunc()
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(session.ReadCursorRepository)
+		}
+	}
+	return r0
+}
+
+// Tx_ReadCursors_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ReadCursors'
+type Tx_ReadCursors_Call struct {
+	*mock.Call
+}
+
+// ReadCursors is a helper method to define mock.On call
+func (_e *Tx_Expecter) ReadCursors() *Tx_ReadCursors_Call {
+	return &Tx_ReadCursors_Call{Call: _e.mock.On("ReadCursors")}
+}
+
+func (_c *Tx_ReadCursors_Call) Run(run func()) *Tx_ReadCursors_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run()
+	})
+	return _c
+}
+
+func (_c *Tx_ReadCursors_Call) Return(readCursorRepository session.ReadCursorRepository) *Tx_ReadCursors_Call {
+	_c.Call.Return(readCursorRepository)
+	return _c
+}
+
+func (_c *Tx_ReadCursors_Call) RunAndReturn(run func() session.ReadCursorRepository) *Tx_ReadCursors_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Sessions provides a mock function for the type Tx
 func (_mock *Tx) Sessions() session.SessionRepository {
 	ret := _mock.Called()
@@ -222,6 +315,63 @@ type Store_Expecter struct {
 
 func (_m *Store) EXPECT() *Store_Expecter {
 	return &Store_Expecter{mock: &_m.Mock}
+}
+
+// Read provides a mock function for the type Store
+func (_mock *Store) Read(ctx context.Context, fn func(ctx context.Context, tx store.Tx) error) error {
+	ret := _mock.Called(ctx, fn)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Read")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, func(ctx context.Context, tx store.Tx) error) error); ok {
+		r0 = returnFunc(ctx, fn)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// Store_Read_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Read'
+type Store_Read_Call struct {
+	*mock.Call
+}
+
+// Read is a helper method to define mock.On call
+//   - ctx context.Context
+//   - fn func(ctx context.Context, tx store.Tx) error
+func (_e *Store_Expecter) Read(ctx any, fn any) *Store_Read_Call {
+	return &Store_Read_Call{Call: _e.mock.On("Read", ctx, fn)}
+}
+
+func (_c *Store_Read_Call) Run(run func(ctx context.Context, fn func(ctx context.Context, tx store.Tx) error)) *Store_Read_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 func(ctx context.Context, tx store.Tx) error
+		if args[1] != nil {
+			arg1 = args[1].(func(ctx context.Context, tx store.Tx) error)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *Store_Read_Call) Return(err error) *Store_Read_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *Store_Read_Call) RunAndReturn(run func(ctx context.Context, fn func(ctx context.Context, tx store.Tx) error) error) *Store_Read_Call {
+	_c.Call.Return(run)
+	return _c
 }
 
 // WithTx provides a mock function for the type Store
