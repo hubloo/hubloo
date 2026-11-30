@@ -204,6 +204,15 @@ import Testing
     }
 
     @MainActor
+    @Test func aMessageDroppingAChunkLeavesTheSameChunkOfAnotherMessage() {
+        let cache = RenderCache()
+        _ = cache.markdown("commun\n\nun", id: "i")
+        _ = cache.markdown("commun\n\ndeux", id: "j")
+        _ = cache.markdown("autre", id: "i")
+        #expect(cache.chunkCount == 3)
+    }
+
+    @MainActor
     @Test func theCacheRendersALargeTextAwayThenRedraws() async throws {
         let cache = RenderCache()
         let large = String(repeating: "mot ", count: 1_000)

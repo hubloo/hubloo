@@ -20,8 +20,9 @@ public final class RenderCache {
 
     private var slots: [String: RenderSlot] = [:]
     private var messages: [String: (source: String, rendered: RenderedMarkdown)] = [:]
-    private var chunks: [String: RenderedMarkdown] = [:]
-    private var chunksOfMessage: [String: Set<String>] = [:]
+    /// The rendered chunks of each message, by message id then by the text of the chunk: a message
+    /// drops its own chunks only, even those another message holds too.
+    private var chunks: [String: [String: RenderedMarkdown]] = [:]
     private var waiting: [String: Set<String>] = [:]
     private var diffs: [String: (source: String, file: FileDiff)] = [:]
     private var inFlight: Set<String> = []
@@ -29,7 +30,7 @@ public final class RenderCache {
     public init() {}
 
     /// The number of rendered chunks kept, for the tests of the eviction.
-    var chunkCount: Int { chunks.count }
+    var chunkCount: Int { chunks.values.reduce(0) { $0 + $1.count } }
 
     /// The rendered Markdown of a text, or nil while a large part of it renders.
     ///
@@ -78,16 +79,16 @@ public final class RenderCache {
 
     /// A complete chunk, rendered on the spot when small, away from the main thread when large.
     private func rendered(_ chunk: String, for id: String) -> RenderedMarkdown? {
-        if let rendered = chunks[chunk] { return rendered }
+        if let rendered = chunks[id]?[chunk] { return rendered }
         if chunk.utf8.count <= Self.inlineLimit {
             let rendered = Self.render(chunk)
-            chunks[chunk] = rendered
+            chunks[id, default: [:]][chunk] = rendered
             return rendered
         }
-        schedule(key: "md:" + chunk, for: id) {
+        schedule(key: "md:\(id)\u{0}\(chunk)", for: id) {
             Self.render(chunk)
         } store: { cache, rendered in
-            cache.chunks[chunk] = rendered
+            cache.chunks[id, default: [:]][chunk] = rendered
         }
         return nil
     }
@@ -95,10 +96,7 @@ public final class RenderCache {
     /// Drops the chunks the message held before and holds no more: the versions of a paragraph
     /// that grew, a text that changed.
     private func evict(keeping kept: Set<String>, of id: String) {
-        for stale in chunksOfMessage[id, default: []].subtracting(kept) {
-            chunks[stale] = nil
-        }
-        chunksOfMessage[id] = kept
+        chunks[id] = chunks[id]?.filter { kept.contains($0.key) }
     }
 
     private func slot(_ id: String) -> RenderSlot {
