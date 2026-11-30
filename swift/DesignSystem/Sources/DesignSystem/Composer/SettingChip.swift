@@ -7,20 +7,25 @@ public struct SettingChip<Value: Hashable & Sendable>: View {
     let sections: [MenuSection<Value>]
     let options: [MenuOption<Value>]
     @Binding var selection: Value
+    let onOpen: (() -> Void)?
     @State private var isPresented = false
     @State private var hoveredID: Value?
     @Environment(\.theme) private var theme
 
     /// A chip showing the label of the selected entry, with a menu of the given entries in order.
-    public init(_ options: [MenuOption<Value>], selection: Binding<Value>) {
+    /// onOpen runs each time the menu opens, for an owner that fetches its entries then: the menu
+    /// shows the new entries as they come.
+    public init(_ options: [MenuOption<Value>], selection: Binding<Value>, onOpen: (() -> Void)? = nil) {
         self.options = options
         sections = MenuSection.sections(of: options)
         _selection = selection
+        self.onOpen = onOpen
     }
 
     public var body: some View {
         Button {
             isPresented.toggle()
+            if isPresented { onOpen?() }
         } label: {
             HStack(spacing: Spacing.xxs) {
                 Text(options.first { $0.id == selection }?.title ?? "").textStyle(.subtitle, tone: .primary)
