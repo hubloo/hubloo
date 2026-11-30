@@ -91,10 +91,10 @@ public final class Store {
         let token = lastToken
         let connection = MachineConnection(
             client: client, transport: transport, lastSeq: cursors[machineID] ?? 0,
-            identity: identities[machineID] ?? "", policy: policy, sleep: sleep
-        ) { [weak self] update in
-            await self?.apply(update, from: machineID, token: token)
-        }
+            identity: identities[machineID] ?? "", policy: policy, sleep: sleep,
+            fingerprint: { [weak self] in await self?.sessionsDigest(of: machineID) },
+            onUpdate: { [weak self] update in await self?.apply(update, from: machineID, token: token) }
+        )
         machines[machineID] = Machine(client: client, connection: connection, token: token)
         await connection.start()
     }

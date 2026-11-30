@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import SwiftProtobuf
 
 /// ConnectionState is how the app stands with the stream of a machine, for the UI.
@@ -27,40 +28,21 @@ public enum SyncUpdate: Sendable {
     case live(Hubloo_V1_LiveEvent)
 }
 
-/// SyncPolicy holds the delays of a MachineConnection.
-public struct SyncPolicy: Sendable {
-    /// How often a Ping goes out on a quiet connection.
-    public var heartbeat: Duration = .seconds(15)
-    /// How many Pings may go unanswered before the connection counts as dead.
-    public var missedPongs = 2
-    /// How long the service may take to open the stream and say Hello.
-    public var handshakeTimeout: Duration = .seconds(10)
-    /// How long a live connection may stay silent after a probe, once the app asked to reconnect.
-    public var probeTimeout: Duration = .seconds(5)
-    /// The delay before the first retry; it doubles with each failure.
-    public var backoffBase: Duration = .milliseconds(500)
-    /// The longest delay between two retries.
-    public var backoffCap: Duration = .seconds(30)
-
-    public init() {}
-
-    /// The delay before retry attempt: exponential, capped, and jittered over its upper half so the
-    /// clients of a restarted service do not come back all at once. random is in 0..<1.
-    public func backoff(attempt: Int, random: Double) -> Duration {
-        let exponential = backoffBase * Double(1 << min(max(attempt - 1, 0), 20))
-        return min(exponential, backoffCap) * (0.5 + random / 2)
-    }
-}
-
 /// A MachineConnection keeps the app in sync with the stream of one machine. It opens the stream,
 /// reads Hello, subscribes after the last event it applied, then hands every frame over in order.
 /// It never changes state on its own: the owner applies what it hands over.
 ///
 /// A broken, silent or out-of-order stream is dropped and opened again; the service replays what
-/// was missed. The connection runs from start() to stop().
+/// was missed. Now and then a Ping asks for the fingerprint of the state of the service: once every
+/// event up to its cursor is applied, a digest of the sessions held that differs from it shows a
+/// change missed with no gap in the sequences, and the sessions are reloaded. The connection runs
+/// from start() to stop().
 public actor MachineConnection {
     /// Sleep waits for a duration; tests replace it to drive time by hand.
     public typealias Sleep = @Sendable (Duration) async throws -> Void
+    /// Fingerprint returns the digest of the sessions the owner holds, as StateFingerprint describes
+    /// it (SessionsDigest), or nil to compare nothing.
+    public typealias Fingerprint = @Sendable () async -> Data?
 
     private enum Drop: Error {
         case gap, resync, silent, handshakeTimeout
@@ -77,6 +59,7 @@ public actor MachineConnection {
     private let sleep: Sleep
     private let random: @Sendable () -> Double
     private let onUpdate: @Sendable (SyncUpdate) async -> Void
+    private let fingerprint: Fingerprint?
 
     /// The current state.
     public private(set) var state: ConnectionState = .offline
@@ -98,16 +81,26 @@ public actor MachineConnection {
     private var drop: Drop?
     private var missedPongs = 0
     private var nonce: Int64 = 0
+    /// The Pings since the last one that asked for the fingerprint, across streams.
+    private var pingsSinceFingerprint: Int?
+    /// The fingerprints in a row that differed from the sessions held.
+    private var mismatches = 0
+    /// Set while a reload a fingerprint asked for is pending; then the cursor of that reload, at
+    /// which nothing is compared again: only once the cursor moved.
+    private var reloadingForFingerprint = false
+    private var reloadedForFingerprint: Int64?
 
     /// Creates the connection of a machine reached through client and transport, resuming after
     /// lastSeq, the cursor of a cache given by the service of identity; without one (0) it reloads the
-    /// sessions first and resumes after their cursor. onUpdate receives every update, one at a time,
-    /// never after stop() returned.
+    /// sessions first and resumes after their cursor. fingerprint, when given, is checked against
+    /// the service's every policy.fingerprintEvery pings. onUpdate receives every update, one at a
+    /// time, never after stop() returned.
     public init(
         client: ServiceClient, transport: any StreamTransport, lastSeq: Int64 = 0, identity: String = "",
         policy: SyncPolicy = SyncPolicy(),
         sleep: @escaping Sleep = { try await Task.sleep(for: $0) },
         random: @escaping @Sendable () -> Double = { Double.random(in: 0..<1) },
+        fingerprint: Fingerprint? = nil,
         onUpdate: @escaping @Sendable (SyncUpdate) async -> Void
     ) {
         self.client = client
@@ -119,6 +112,7 @@ public actor MachineConnection {
         self.sleep = sleep
         self.random = random
         self.onUpdate = onUpdate
+        self.fingerprint = fingerprint
     }
 
     /// Starts keeping in sync, until stop().
@@ -270,6 +264,8 @@ public actor MachineConnection {
         try await deliver(.reload(sessions: response.sessions, cursor: response.cursor), generation)
         lastSeq = response.cursor
         needsReload = false
+        reloadedForFingerprint = reloadingForFingerprint ? response.cursor : nil
+        reloadingForFingerprint = false
     }
 
     private func handle(_ data: Data, _ generation: Int) async throws {
@@ -286,8 +282,13 @@ public actor MachineConnection {
         case .resync:
             needsReload = true
             throw Drop.resync
-        case .pong:
+        case .pong(let pong):
             failures = 0
+            if await missedAChange(pong) {
+                needsReload = true
+                reloadingForFingerprint = true
+                throw Drop.resync
+            }
         case .hello, nil:
             break
         }
@@ -317,17 +318,6 @@ public actor MachineConnection {
         }
     }
 
-    private func ping(_ connection: any StreamConnection) async {
-        nonce += 1
-        try? await send(.ping(.with { $0.nonce = nonce }), on: connection)
-    }
-
-    private func send(_ frame: Hubloo_V1_ClientFrame.OneOf_Frame, on connection: any StreamConnection) async throws {
-        var message = Hubloo_V1_ClientFrame()
-        message.frame = frame
-        try await connection.send(message.serializedData())
-    }
-
     private func waitBeforeRetry(_ delay: Duration) async {
         let sleep = sleep
         let task = Task { try await sleep(delay) }
@@ -354,4 +344,45 @@ public actor MachineConnection {
         self.state = state
         await onUpdate(.state(state))
     }
+}
+
+/// The pings of a MachineConnection, and the fingerprint their pongs bring.
+extension MachineConnection {
+    private func ping(_ connection: any StreamConnection) async {
+        nonce += 1
+        let every = max(policy.fingerprintEvery, 1) << min(mismatches, 4)
+        let asks = fingerprint != nil && (pingsSinceFingerprint.map { $0 + 1 >= every } ?? true)
+        pingsSinceFingerprint = asks ? 0 : (pingsSinceFingerprint ?? 0) + 1
+        try? await send(
+            .ping(
+                .with {
+                    $0.nonce = nonce
+                    $0.fingerprint = asks
+                }), on: connection)
+    }
+
+    private func send(_ frame: Hubloo_V1_ClientFrame.OneOf_Frame, on connection: any StreamConnection) async throws {
+        var message = Hubloo_V1_ClientFrame()
+        message.frame = frame
+        try await connection.send(message.serializedData())
+    }
+
+    /// Tells whether the fingerprint of pong shows a change missed: the owner, having applied every
+    /// event up to its cursor, holds other sessions. At another cursor, the events in between explain
+    /// the difference.
+    private func missedAChange(_ pong: Hubloo_V1_Pong) async -> Bool {
+        guard pong.hasFingerprint, pong.fingerprint.cursor == lastSeq, let fingerprint else { return false }
+        guard reloadedForFingerprint != lastSeq else { return false }
+        guard let held = await fingerprint() else { return false }
+        guard held != pong.fingerprint.sessions else {
+            mismatches = 0
+            return false
+        }
+        mismatches += 1
+        Self.logger.warning(
+            "the sessions held differ from the fingerprint at \(self.lastSeq), \(self.mismatches) time(s) in a row")
+        return true
+    }
+
+    private static let logger = Logger(subsystem: "com.hubloo.kit", category: "sync")
 }
