@@ -48,6 +48,20 @@ func TestLoadUsesTheGivenClaudeProjectsDir(t *testing.T) {
 	assert.Equal(t, "/elsewhere", cfg.ClaudeProjectsDir)
 }
 
+func TestLoadLogsTheStderrOfTheRunnersOnlyWhenAsked(t *testing.T) {
+	t.Setenv("HUBLOO_DATA_DIR", "/data")
+	t.Setenv("HUBLOO_DEBUG_RUNNER", "")
+	quiet, err := config.Load()
+	require.NoError(t, err)
+	t.Setenv("HUBLOO_DEBUG_RUNNER", "1")
+
+	debug, err := config.Load()
+
+	require.NoError(t, err)
+	assert.False(t, quiet.DebugRunner)
+	assert.True(t, debug.DebugRunner)
+}
+
 func TestLoadFailsWithoutAHomeDirectory(t *testing.T) {
 	t.Setenv("HUBLOO_DATA_DIR", "")
 	t.Setenv("HOME", "")

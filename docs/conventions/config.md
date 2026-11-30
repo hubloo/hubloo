@@ -14,3 +14,7 @@
 | `HUBLOO_CLAUDE_PROJECTS_DIR` | `~/.claude/projects`, the history the claudecode executor imports       |
 | `LOG_LEVEL`                  | `info`                                                                  |
 | `LOG_PRETTY`                 | `false`                                                                 |
+| `HUBLOO_DEBUG_RUNNER`        | `false`; developers only: logs the stderr of the runners, prompts too   |
+
+`HUBLOO_DEBUG_RUNNER` is a switch for debugging hubloo itself: the stderr of a runner can hold a
+prompt, so by default the service logs only how many lines and bytes it wrote.

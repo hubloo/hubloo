@@ -8,8 +8,10 @@ package runner_test
 //   - "stubborn": ignores Stop and the end of stdin;
 //   - "deaf": stops reading its commands after Ready.
 //
-// The text of a Send triggers the rest: "crash" exits with status 3, "stderr" writes to stderr,
-// "garbage" writes a frame that is no event, "spawn" starts a child and answers its pid.
+// The text of a Send triggers the rest: "crash" writes why to stderr and exits with status 3,
+// "late crash" too but a while after writing, "stderr" writes a few lines to stderr, "flood" two
+// lines of 4096 bytes then a short one, "garbage" writes a frame that is no event, "spawn" starts a
+// child and answers its pid.
 
 import (
 	"context"
@@ -74,9 +76,16 @@ func fakeRunnerMain() {
 func fakeHandle(text string) {
 	switch text {
 	case "crash":
+		_, _ = os.Stderr.WriteString("fatal: out of luck\n")
+		fakeExit(3)
+	case "late crash":
+		_, _ = os.Stderr.WriteString("fatal: out of luck\n")
+		time.Sleep(500 * time.Millisecond)
 		fakeExit(3)
 	case "stderr":
 		_, _ = os.Stderr.WriteString("a warning\n" + strings.Repeat("x", 10_000) + "\nafter\n")
+	case "flood":
+		_, _ = os.Stderr.WriteString(strings.Repeat("x", 4096) + "\n" + strings.Repeat("y", 4096) + "\nshort\n")
 	case "garbage":
 		_ = frame.Write(os.Stdout, []byte{0xff, 0xff, 0xff})
 	case "spawn":

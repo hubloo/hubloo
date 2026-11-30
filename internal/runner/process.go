@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/rs/zerolog"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/hubloo/hubloo/internal/config"
 	runnerv1 "github.com/hubloo/hubloo/internal/gen/hubloo/runner/v1"
 	"github.com/hubloo/hubloo/pkg/kit/frame"
 )
@@ -27,22 +29,33 @@ const (
 	eventBuffer = 64
 	// maxStderrLine bounds a line of stderr in the logs.
 	maxStderrLine = 4096
+	// maxStderrBlock bounds the text of a burst of stderr logged when the configuration asks for
+	// it: the lines from the first one past it are counted, not logged.
+	maxStderrBlock = 8192
+	// stderrQuiet is how long stderr stays silent before the lines written until then are logged
+	// together.
+	stderrQuiet = 100 * time.Millisecond
+	// stderrMaxDelay bounds how long a line of stderr waits to be logged when stderr never goes
+	// quiet.
+	stderrMaxDelay = time.Second
 )
 
 type processLauncher struct {
-	locator Locator
-	log     zerolog.Logger
-	grace   time.Duration
+	locator     Locator
+	log         zerolog.Logger
+	grace       time.Duration
+	debugStderr bool
 }
 
-// NewLauncher returns the Launcher running the runner the locator finds.
-func NewLauncher(locator Locator, log zerolog.Logger) Launcher {
-	return &processLauncher{locator: locator, log: log, grace: stopGrace}
+// NewLauncher returns the Launcher running the runner the locator finds; the configuration tells
+// whether the text the runner writes on stderr may be logged.
+func NewLauncher(cfg config.Config, locator Locator, log zerolog.Logger) Launcher {
+	return NewLauncherWithGrace(cfg, locator, log, stopGrace)
 }
 
 // NewLauncherWithGrace is NewLauncher with the time Stop waits before killing the runner.
-func NewLauncherWithGrace(locator Locator, log zerolog.Logger, grace time.Duration) Launcher {
-	return &processLauncher{locator: locator, log: log, grace: grace}
+func NewLauncherWithGrace(cfg config.Config, locator Locator, log zerolog.Logger, grace time.Duration) Launcher {
+	return &processLauncher{locator: locator, log: log, grace: grace, debugStderr: cfg.DebugRunner}
 }
 
 func (l *processLauncher) Launch(ctx context.Context, start *runnerv1.Start) (Process, error) {
@@ -69,14 +82,15 @@ func (l *processLauncher) Launch(ctx context.Context, start *runnerv1.Start) (Pr
 		return nil, fmt.Errorf("start the runner %s: %w", path, err)
 	}
 	p := &process{
-		pid:     cmd.Process.Pid,
-		stdin:   pipes.stdinWrite,
-		log:     l.log.With().Int("pid", cmd.Process.Pid).Logger(),
-		grace:   l.grace,
-		events:  make(chan *runnerv1.Event, eventBuffer),
-		writing: make(chan struct{}, 1),
-		exited:  make(chan struct{}),
-		done:    make(chan struct{}),
+		pid:         cmd.Process.Pid,
+		stdin:       pipes.stdinWrite,
+		log:         l.log.With().Int("pid", cmd.Process.Pid).Logger(),
+		grace:       l.grace,
+		debugStderr: l.debugStderr,
+		events:      make(chan *runnerv1.Event, eventBuffer),
+		writing:     make(chan struct{}, 1),
+		exited:      make(chan struct{}),
+		done:        make(chan struct{}),
 	}
 	// exec.CommandContext only kills the runner itself when ctx is done; its children go too.
 	stopKilling := context.AfterFunc(ctx, p.kill)
@@ -108,6 +122,8 @@ type process struct {
 	pid   int
 	log   zerolog.Logger
 	grace time.Duration
+	// debugStderr logs the text of stderr, not only its size.
+	debugStderr bool
 
 	// writing holds one token: the writer that took it writes the next frame.
 	writing   chan struct{}
@@ -265,15 +281,102 @@ func (p *process) protocolError(err error) {
 	}
 }
 
-// logStderr logs each line the runner writes on stderr, cut to a bounded length.
+// logStderr logs the lines the runner writes on stderr, each burst as one entry. stderr can hold
+// anything, a prompt included, so an entry gives the size of the burst and not its text unless the
+// configuration asks for it. The entries are debug, since an SDK warns on stderr about what is
+// expected; the last burst is a warning when the runner exits on a failure or a signal, as it then
+// tells why, even when it was logged already.
 func (p *process) logStderr(stderr *os.File) {
-	defer func() { _ = stderr.Close() }()
+	lines := make(chan string)
+	go func() {
+		defer close(lines)
+		defer func() { _ = stderr.Close() }()
+		readLines(stderr, lines)
+	}()
+	var block, last stderrBlock
+	flush := time.NewTimer(stderrQuiet)
+	flush.Stop()
+	for {
+		select {
+		case line, ok := <-lines:
+			if !ok {
+				// stderr ends when the runner exits: whether it failed is known once it is reaped.
+				<-p.exited
+				crash := p.waitErr != nil
+				if block.empty() && crash {
+					block = last
+				}
+				p.logBlock(block, crash)
+				return
+			}
+			if block.empty() {
+				block.started = time.Now()
+			}
+			block.add(line, p.debugStderr)
+			flush.Reset(min(stderrQuiet, time.Until(block.started.Add(stderrMaxDelay))))
+		case <-flush.C:
+			p.logBlock(block, false)
+			last, block = block, stderrBlock{}
+		}
+	}
+}
+
+// logBlock logs block as one entry, a warning when crash.
+func (p *process) logBlock(block stderrBlock, crash bool) {
+	if block.empty() {
+		return
+	}
+	entry := p.log.Debug()
+	if crash {
+		entry = p.log.Warn()
+	}
+	entry = entry.Int("lines", block.lines).Int("bytes", block.bytes)
+	if p.debugStderr {
+		entry = entry.Str("stderr", strings.Join(block.text, "\n")).Int("dropped", block.dropped)
+	}
+	entry.Msg("runner stderr")
+}
+
+// stderrBlock is a burst of stderr: its size, and its text when it is kept, bounded by
+// maxStderrBlock.
+type stderrBlock struct {
+	lines   int
+	bytes   int
+	text    []string
+	kept    int
+	dropped int
+	started time.Time
+}
+
+func (b *stderrBlock) empty() bool {
+	return b.lines == 0
+}
+
+// add counts line, and keeps its text when keep, until a line does not fit: the next ones are
+// dropped too, so that the text kept never skips a line.
+func (b *stderrBlock) add(line string, keep bool) {
+	b.lines++
+	b.bytes += len(line)
+	if !keep {
+		return
+	}
+	if b.dropped > 0 || b.kept+len(line) > maxStderrBlock {
+		b.dropped++
+		return
+	}
+	b.text = append(b.text, line)
+	b.kept += len(line) + 1
+}
+
+// readLines sends the lines of stderr that hold text to lines, each cut to maxStderrLine, until
+// stderr ends.
+func readLines(stderr io.Reader, lines chan<- string) {
 	reader := bufio.NewReaderSize(stderr, maxStderrLine)
 	skipping := false
 	for {
 		line, err := reader.ReadSlice('\n')
 		if text := bytes.TrimRight(line, "\r\n"); len(text) > 0 && !skipping {
-			p.log.Warn().Str("stderr", string(text)).Msg("runner")
+			lines <- string(text)
 		}
 		// The rest of a line longer than the buffer is dropped.
 		skipping = errors.Is(err, bufio.ErrBufferFull)

@@ -3,6 +3,7 @@ package runner_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -18,6 +19,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/hubloo/hubloo/internal/config"
 	runnerv1 "github.com/hubloo/hubloo/internal/gen/hubloo/runner/v1"
 	"github.com/hubloo/hubloo/internal/runner"
 	"github.com/hubloo/hubloo/pkg/kit/frame"
@@ -89,8 +91,13 @@ func (b *syncBuffer) String() string {
 
 func launch(t *testing.T, model string, grace time.Duration) (runner.Process, *syncBuffer) {
 	t.Helper()
+	return launchWith(t, config.Config{}, model, grace)
+}
+
+func launchWith(t *testing.T, cfg config.Config, model string, grace time.Duration) (runner.Process, *syncBuffer) {
+	t.Helper()
 	logs := &syncBuffer{}
-	launcher := runner.NewLauncherWithGrace(path(fakeRunner), zerolog.New(logs), grace)
+	launcher := runner.NewLauncherWithGrace(cfg, path(fakeRunner), zerolog.New(logs), grace)
 	proc, err := launcher.Launch(t.Context(), &runnerv1.Start{Cwd: "/work", Model: model})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = proc.Stop(context.Background()) })
@@ -224,7 +231,38 @@ func TestAFrameThatIsNoEventKillsTheRunner(t *testing.T) {
 	assert.Contains(t, logs.String(), runner.ErrProtocol.Error())
 }
 
-func TestTheStderrOfTheRunnerGoesToTheLogs(t *testing.T) {
+// stderrEntry is an entry of the logs that holds stderr.
+type stderrEntry struct {
+	Level   string  `json:"level"`
+	Lines   int     `json:"lines"`
+	Bytes   int     `json:"bytes"`
+	Stderr  *string `json:"stderr"`
+	Dropped int     `json:"dropped"`
+}
+
+func stderrEntries(t *testing.T, logs *syncBuffer) []stderrEntry {
+	t.Helper()
+	var entries []stderrEntry
+	for line := range strings.Lines(logs.String()) {
+		var entry struct {
+			stderrEntry
+
+			Message string `json:"message"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(line), &entry))
+		if entry.Message == "runner stderr" {
+			entries = append(entries, entry.stderrEntry)
+		}
+	}
+	return entries
+}
+
+func text(s string) *string { return &s }
+
+// debug is the configuration that logs the text of stderr.
+var debug = config.Config{DebugRunner: true}
+
+func TestTheStderrOfTheRunnerIsLoggedByItsSizeAsOneEntry(t *testing.T) {
 	proc, logs := launch(t, "", time.Minute)
 	started(t, proc)
 
@@ -233,11 +271,88 @@ func TestTheStderrOfTheRunnerGoesToTheLogs(t *testing.T) {
 
 	drain(proc)
 	require.NoError(t, proc.Wait())
-	out := logs.String()
-	assert.Contains(t, out, `"stderr":"a warning"`)
-	assert.Contains(t, out, `"stderr":"after"`)
-	assert.Contains(t, out, `"stderr":"`+strings.Repeat("x", 4096)+`"`)
-	assert.NotContains(t, out, strings.Repeat("x", 4097))
+	assert.Equal(t, []stderrEntry{{Level: "debug", Lines: 3, Bytes: 9 + 4096 + 5}}, stderrEntries(t, logs))
+	assert.NotContains(t, logs.String(), "a warning")
+}
+
+func TestTheTextOfStderrIsLoggedWhenAsked(t *testing.T) {
+	proc, logs := launchWith(t, debug, "", time.Minute)
+	started(t, proc)
+
+	require.NoError(t, proc.Send(t.Context(), send("stderr")))
+	require.NoError(t, proc.Stop(t.Context()))
+
+	drain(proc)
+	require.NoError(t, proc.Wait())
+	assert.Equal(t, []stderrEntry{{
+		Level: "debug", Lines: 3, Bytes: 9 + 4096 + 5,
+		Stderr: text("a warning\n" + strings.Repeat("x", 4096) + "\nafter"),
+	}}, stderrEntries(t, logs))
+}
+
+func TestTheTextOfStderrStopsAtTheFirstLineOverTheBound(t *testing.T) {
+	proc, logs := launchWith(t, debug, "", time.Minute)
+	started(t, proc)
+
+	require.NoError(t, proc.Send(t.Context(), send("flood")))
+	require.NoError(t, proc.Stop(t.Context()))
+
+	drain(proc)
+	require.NoError(t, proc.Wait())
+	assert.Equal(t, []stderrEntry{{
+		Level: "debug", Lines: 3, Bytes: 4096 + 4096 + 5, Stderr: text(strings.Repeat("x", 4096)), Dropped: 2,
+	}}, stderrEntries(t, logs))
+}
+
+func TestBurstsOfStderrAreLoggedApart(t *testing.T) {
+	proc, logs := launch(t, "", time.Minute)
+	started(t, proc)
+
+	require.NoError(t, proc.Send(t.Context(), send("stderr")))
+	require.Eventually(t, func() bool { return len(stderrEntries(t, logs)) == 1 }, 5*time.Second, 10*time.Millisecond)
+	require.NoError(t, proc.Send(t.Context(), send("stderr")))
+	require.NoError(t, proc.Stop(t.Context()))
+
+	drain(proc)
+	require.NoError(t, proc.Wait())
+	assert.Len(t, stderrEntries(t, logs), 2)
+}
+
+func TestTheStderrOfACrashIsAWarning(t *testing.T) {
+	proc, logs := launch(t, "", time.Minute)
+	started(t, proc)
+
+	require.NoError(t, proc.Send(t.Context(), send("crash")))
+
+	drain(proc)
+	require.Error(t, proc.Wait())
+	assert.Equal(t, []stderrEntry{{Level: "warn", Lines: 1, Bytes: 18}}, stderrEntries(t, logs))
+}
+
+func TestTheStderrOfACrashIsAWarningEvenOnceLogged(t *testing.T) {
+	proc, logs := launch(t, "", time.Minute)
+	started(t, proc)
+
+	require.NoError(t, proc.Send(t.Context(), send("late crash")))
+
+	drain(proc)
+	require.Error(t, proc.Wait())
+	assert.Equal(t, []stderrEntry{{Level: "debug", Lines: 1, Bytes: 18}, {Level: "warn", Lines: 1, Bytes: 18}},
+		stderrEntries(t, logs))
+}
+
+func TestTheStderrOfARunnerKilledIsAWarning(t *testing.T) {
+	proc, logs := launch(t, "stubborn", 200*time.Millisecond)
+	started(t, proc)
+
+	require.NoError(t, proc.Send(t.Context(), send("stderr")))
+	require.Eventually(t, func() bool { return len(stderrEntries(t, logs)) == 1 }, 5*time.Second, 10*time.Millisecond)
+	require.NoError(t, proc.Stop(t.Context()))
+
+	require.Error(t, proc.Wait())
+	entries := stderrEntries(t, logs)
+	require.Len(t, entries, 2)
+	assert.Equal(t, "warn", entries[1].Level)
 }
 
 func TestSendGivesUpOnARunnerThatDoesNotRead(t *testing.T) {
@@ -318,7 +433,7 @@ func TestSendRefusesADoneContext(t *testing.T) {
 
 func TestTheRunnerDiesWithTheContextOfItsLaunch(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
-	proc, err := runner.NewLauncher(path(fakeRunner), zerolog.Nop()).Launch(ctx, &runnerv1.Start{Model: "stubborn"})
+	proc, err := runner.NewLauncher(config.Config{}, path(fakeRunner), zerolog.Nop()).Launch(ctx, &runnerv1.Start{Model: "stubborn"})
 	require.NoError(t, err)
 
 	cancel()
@@ -328,7 +443,7 @@ func TestTheRunnerDiesWithTheContextOfItsLaunch(t *testing.T) {
 }
 
 func TestLaunchFailsWithoutARunner(t *testing.T) {
-	_, err := runner.NewLauncher(failingLocator{}, zerolog.Nop()).Launch(t.Context(), &runnerv1.Start{})
+	_, err := runner.NewLauncher(config.Config{}, failingLocator{}, zerolog.Nop()).Launch(t.Context(), &runnerv1.Start{})
 
 	require.ErrorIs(t, err, runner.ErrNotFound)
 }
@@ -337,7 +452,7 @@ func TestLaunchFailsWhenTheRunnerCannotStart(t *testing.T) {
 	notExecutable := filepath.Join(t.TempDir(), "hubloo-runner")
 	require.NoError(t, os.WriteFile(notExecutable, nil, 0o600))
 
-	_, err := runner.NewLauncher(path(notExecutable), zerolog.Nop()).Launch(t.Context(), &runnerv1.Start{})
+	_, err := runner.NewLauncher(config.Config{}, path(notExecutable), zerolog.Nop()).Launch(t.Context(), &runnerv1.Start{})
 
 	require.ErrorContains(t, err, "start the runner")
 }
@@ -345,7 +460,7 @@ func TestLaunchFailsWhenTheRunnerCannotStart(t *testing.T) {
 func TestLaunchRefusesAStartOverTheFrameLimit(t *testing.T) {
 	start := &runnerv1.Start{SystemPromptAppend: strings.Repeat("x", 64<<20)}
 
-	_, err := runner.NewLauncher(path(fakeRunner), zerolog.Nop()).Launch(t.Context(), start)
+	_, err := runner.NewLauncher(config.Config{}, path(fakeRunner), zerolog.Nop()).Launch(t.Context(), start)
 
 	require.ErrorIs(t, err, frame.ErrTooLarge)
 }
