@@ -30,6 +30,7 @@ let package = Package(
     products: [
         .library(name: "FeatureCore", targets: ["FeatureCore"]),
         .library(name: "Shell", targets: ["Shell"]),
+        .library(name: "ModuleViews", targets: ["ModuleViews"]),
     ] + features.map { .library(name: $0, targets: [$0]) } + sessionProducts,
     dependencies: [
         .package(path: "../DesignSystem"),
@@ -42,6 +43,9 @@ let package = Package(
         .testTarget(name: "FeatureCoreTests", dependencies: ["FeatureCore"] + common),
         .target(name: "Shell", dependencies: ["FeatureCore"] + common + features.map { .target(name: $0) }),
         .testTarget(name: "ShellTests", dependencies: ["Shell", "FeatureCore", "FeatureTesting"] + common),
+        // The renderer of the views of the modules: it draws what the service sends, and reads no store.
+        .target(name: "ModuleViews", dependencies: common),
+        .testTarget(name: "ModuleViewsTests", dependencies: ["ModuleViews"] + common),
     ]
         + features.flatMap { feature -> [Target] in
             [
