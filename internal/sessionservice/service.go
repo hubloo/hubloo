@@ -188,8 +188,15 @@ func (s *service) Create(ctx context.Context, userID string, req *hubloov1.Creat
 	if kind == "" {
 		kind = DefaultKind
 	}
-	if _, err := s.executors.Get(kind); err != nil {
+	exec, err := s.executors.Get(kind)
+	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrInvalidArgument, err)
+	}
+	// The session of the agent is named before the agent starts and writes it anywhere: whoever
+	// looks for it, as the import of the history, finds the session that claimed it.
+	agentSessionID, err := exec.NewSessionID()
+	if err != nil {
+		return nil, fmt.Errorf("name the session of the agent: %w", err)
 	}
 	m, err := s.machines.Get(ctx)
 	if err != nil {
@@ -206,6 +213,9 @@ func (s *service) Create(ctx context.Context, userID string, req *hubloov1.Creat
 		}
 		if err := w.once("", req.GetClientMessageId(), created.GetId()); err != nil {
 			return err
+		}
+		if err := w.tx.Sessions().ClaimExecutorSessionID(w.ctx, userID, created.GetId(), agentSessionID); err != nil {
+			return err //nolint:wrapcheck // the error of the repository
 		}
 		_, err := w.session(created)
 		return err
