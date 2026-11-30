@@ -1038,7 +1038,9 @@ func (t *translator) endTurn(failed bool) {
 
 // stamp takes the messages the agent says it took; once it has said so, only its stamps take
 // messages out of the queue. An agent that does not stamp has taken the messages out of the queue
-// once it answers: it took them in the turn it answers in.
+// once it answers: it took them in the turn it answers in. Either way a message is said taken only
+// once the agent answers, while the agent wrote it in its conversation before: a run that ends in
+// between leaves it marked as not taken, and the next agent is given it again.
 func (t *translator) stamp(clientMessageIDs []string) {
 	if len(clientMessageIDs) == 0 {
 		if !t.stamps {
