@@ -619,7 +619,8 @@ func TestSendRefusesASessionWhoseFolderIsGoneWhenItsAgentWouldStart(t *testing.T
 
 	err := e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{SessionId: s.GetId(), Text: "go on", ClientMessageId: "msg_gone"})
 
-	require.ErrorIs(t, err, sessionservice.ErrInvalidArgument)
+	require.ErrorIs(t, err, sessionservice.ErrFolderMissing)
+	assert.NotContains(t, err.Error(), dir, "what the folder failed on is left out")
 	assert.Equal(t, 1, e.exec.count(), "no agent starts in a folder that is not there")
 	items, err := e.service.ListItems(t.Context(), e.owner, &hubloov1.ListItemsRequest{SessionId: s.GetId()})
 	require.NoError(t, err)
@@ -631,22 +632,60 @@ func TestSendToAnAgentWorkingInAFolderThatIsGoneSaysSoOnce(t *testing.T) {
 	s, run, dir := e.createIn(t)
 	require.NoError(t, os.RemoveAll(dir))
 
-	for _, text := range []string{"one", "two"} {
+	for i, text := range []string{"one", "two"} {
 		require.NoError(t, e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{SessionId: s.GetId(), Text: text}))
+		// The agent says it was given the message, as the executors do.
+		run.emit(executor.ItemUpserted{Item: &hubloov1.Item{Id: fmt.Sprintf("exec_%d", i), Content: &hubloov1.Item_UserMessage{UserMessage: &hubloov1.UserMessage{Text: text}}}})
 	}
 
 	assert.Equal(t, []sent{{text: "hello"}, {text: "one"}, {text: "two"}}, run.messages())
 	notice := e.frame(t, isNotice).GetEvent().GetItem().GetNotice()
 	assert.Equal(t, hubloov1.NoticeKind_NOTICE_KIND_FOLDER_MISSING, notice.GetKind())
+	require.Eventually(t, func() bool { return len(userMessages(t, e, s.GetId())) == 2 }, waitFor, time.Millisecond)
 	items, err := e.service.ListItems(t.Context(), e.owner, &hubloov1.ListItemsRequest{SessionId: s.GetId()})
 	require.NoError(t, err)
-	notices := 0
+	var order []string
 	for _, it := range items.GetItems() {
-		if it.GetNotice().GetKind() == hubloov1.NoticeKind_NOTICE_KIND_FOLDER_MISSING {
-			notices++
+		if it.GetNotice() != nil {
+			order = append(order, it.GetNotice().GetKind().String())
+		} else if m := it.GetUserMessage(); m != nil {
+			order = append(order, m.GetText())
 		}
 	}
-	assert.Equal(t, 1, notices)
+	assert.Equal(t, []string{"one", "NOTICE_KIND_FOLDER_MISSING", "two"}, order, "said once, after the message")
+}
+
+func TestSendToAnImportedSessionWhoseConversationIsGoneKeepsTheMessage(t *testing.T) {
+	e := newEnv(t)
+	imported, _ := e.imported(t, nil)
+	e.exec.failStarts(fmt.Errorf("resume: %w", executor.ErrConversationNotFound))
+
+	err := e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{
+		SessionId: imported.GetId(), Text: "go on", ClientMessageId: "msg_lost",
+	})
+
+	require.ErrorIs(t, err, executor.ErrConversationNotFound)
+	got, err := e.service.Get(t.Context(), e.owner, imported.GetId())
+	require.NoError(t, err)
+	assert.Equal(t, failed, got.GetState())
+	assert.Equal(t, hubloov1.NoticeKind_NOTICE_KIND_CONVERSATION_NOT_FOUND, got.GetFailure().GetKind())
+	items, err := e.service.ListItems(t.Context(), e.owner, &hubloov1.ListItemsRequest{SessionId: imported.GetId()})
+	require.NoError(t, err)
+	require.Len(t, items.GetItems(), 2)
+	assert.Equal(t, "go on", items.GetItems()[0].GetUserMessage().GetText(), "the message is kept, before the notice")
+	assert.Equal(t, hubloov1.NoticeKind_NOTICE_KIND_CONVERSATION_NOT_FOUND, items.GetItems()[1].GetNotice().GetKind())
+}
+
+func TestAnAgentThatFindsNoConversationToResumeSaysSo(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+
+	run.exitWith(executor.Exited{Reason: executor.ExitFailed, Error: "No conversation found", Cause: executor.ErrConversationNotFound})
+
+	got := e.session(t, s.GetId(), inState(failed))
+	assert.Equal(t, hubloov1.NoticeKind_NOTICE_KIND_CONVERSATION_NOT_FOUND, got.GetFailure().GetKind())
+	assert.Equal(t, "CONVERSATION_NOT_FOUND", got.GetFailure().GetCode())
+	assert.Equal(t, []hubloov1.NoticeKind{hubloov1.NoticeKind_NOTICE_KIND_CONVERSATION_NOT_FOUND}, notices(t, e, s.GetId()))
 }
 
 func TestStopFailsWhenTheAgentCannotStop(t *testing.T) {
@@ -1317,16 +1356,4 @@ func TestModuleProvidesTheServiceAndTheUpdater(t *testing.T) {
 
 	assert.NotNil(t, svc)
 	assert.NotNil(t, updater)
-}
-
-func TestAnAgentThatFindsNoConversationToResumeSaysSo(t *testing.T) {
-	e := newEnv(t)
-	s, run := e.create(t)
-
-	run.exitWith(executor.Exited{Reason: executor.ExitFailed, Error: "No conversation found", Cause: executor.ErrConversationNotFound})
-
-	got := e.session(t, s.GetId(), inState(failed))
-	assert.Equal(t, hubloov1.NoticeKind_NOTICE_KIND_CONVERSATION_NOT_FOUND, got.GetFailure().GetKind())
-	assert.Equal(t, "CONVERSATION_NOT_FOUND", got.GetFailure().GetCode())
-	assert.Equal(t, []hubloov1.NoticeKind{hubloov1.NoticeKind_NOTICE_KIND_CONVERSATION_NOT_FOUND}, notices(t, e, s.GetId()))
 }

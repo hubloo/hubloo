@@ -48,6 +48,9 @@ var (
 	// ErrSessionLive is returned for a message to an imported session whose conversation another
 	// process, such as the executor in a terminal, still writes: two agents would write it at once.
 	ErrSessionLive = errors.New("SESSION_LIVE")
+	// ErrFolderMissing is returned for a message to a session whose folder is gone and whose agent
+	// does not run: a new agent cannot start there.
+	ErrFolderMissing = errors.New("FOLDER_MISSING")
 )
 
 // SessionService creates and drives the sessions of the users. A command that carries the
@@ -68,7 +71,10 @@ type SessionService interface {
 	// in the queue while the agent works. It brings an archived session back and reopens a done
 	// one. It takes an imported session back from the import, with the settings of the request
 	// when it has none, and refuses it with ErrSessionLive while another process writes its
-	// conversation.
+	// conversation. A session whose folder is gone is refused with ErrFolderMissing when its agent
+	// would start. An agent that cannot start fails the session, the message kept in its
+	// conversation, with ErrUnavailable, or executor.ErrConversationNotFound when the conversation
+	// to resume is gone.
 	Send(ctx context.Context, userID string, req *hubloov1.SendMessageRequest) error
 	// Interrupt stops what the agent does; the messages in the queue go to it afterwards.
 	Interrupt(ctx context.Context, userID string, req *hubloov1.InterruptSessionRequest) error

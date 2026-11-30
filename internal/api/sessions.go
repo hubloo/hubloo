@@ -312,6 +312,8 @@ var failures = []failure{
 	{module.ErrModuleNotFound, http.StatusNotFound, "the session has no such module"},
 	{module.ErrActionNotFound, http.StatusNotFound, "the module offers no such action"},
 	{sessionservice.ErrInvalidArgument, http.StatusBadRequest, ""},
+	{executor.ErrConversationNotFound, http.StatusConflict, "the conversation of the session is gone"},
+	{sessionservice.ErrFolderMissing, http.StatusConflict, "the folder of the session is gone"},
 	{sessionservice.ErrUnavailable, http.StatusServiceUnavailable, "the agent cannot run"},
 	{sessionservice.ErrShuttingDown, http.StatusServiceUnavailable, "the service is stopping"},
 	{sessionservice.ErrSessionLive, http.StatusConflict, "another process still writes the conversation"},
