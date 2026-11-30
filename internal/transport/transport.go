@@ -25,9 +25,13 @@ type Transport interface {
 // Module serves the API handler on the provided Transport for the life of the process.
 var Module = fx.Module("transport", fx.Invoke(Serve))
 
+// ServeExitCode is the exit code of the process when the server stops on its own.
+const ServeExitCode = 1
+
 // Serve starts an HTTP server on the transport when the process starts and stops it when the
-// process stops.
-func Serve(lc fx.Lifecycle, t Transport, handler http.Handler, log zerolog.Logger) {
+// process stops. A server that fails while running shuts the process down with ServeExitCode: a
+// service no client can reach must not keep running as if it were healthy.
+func Serve(lc fx.Lifecycle, shutdowner fx.Shutdowner, t Transport, handler http.Handler, log zerolog.Logger) {
 	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 	lc.Append(fx.Hook{
 		OnStart: func(ctx context.Context) error {
@@ -39,6 +43,9 @@ func Serve(lc fx.Lifecycle, t Transport, handler http.Handler, log zerolog.Logge
 			go func() {
 				if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 					log.Error().Err(err).Msg("serve")
+					if err := shutdowner.Shutdown(fx.ExitCode(ServeExitCode)); err != nil {
+						log.Error().Err(err).Msg("shut down after the server failed")
+					}
 				}
 			}()
 			return nil
