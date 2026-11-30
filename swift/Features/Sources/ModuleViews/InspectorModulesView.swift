@@ -12,8 +12,10 @@ public struct InspectorModulesView: View {
     }
 
     public var body: some View {
-        VStack(spacing: Spacing.s) {
-            ForEach(modules) { ModuleBlockView($0) }
+        if !modules.isEmpty {
+            VStack(spacing: Spacing.s) {
+                ForEach(modules) { ModuleBlockView($0) }
+            }
         }
     }
 }
