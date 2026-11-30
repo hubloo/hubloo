@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/fx"
 	"go.uber.org/fx/fxtest"
@@ -20,6 +21,8 @@ import (
 	"github.com/hubloo/hubloo/internal/executor/claudecode"
 	runnerv1 "github.com/hubloo/hubloo/internal/gen/hubloo/runner/v1"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/runner"
+	runnermocks "github.com/hubloo/hubloo/internal/runner/mocks"
 	"github.com/hubloo/hubloo/pkg/kit/id"
 )
 
@@ -199,6 +202,18 @@ func TestStartNeverGivesTheRunnerTheCredentials(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, string(encoded), "ghp_never-in-the-runner")
 	require.NoError(t, run.Stop(t.Context()))
+}
+
+func TestTheRunnerLauncherStartsTheRunnersOfTheSupervisor(t *testing.T) {
+	supervisor := runnermocks.NewLauncher(t)
+	process := runnermocks.NewProcess(t)
+	start := &runnerv1.Start{Cwd: "/work"}
+	supervisor.EXPECT().Launch(mock.Anything, start).Return(process, nil)
+
+	got, err := claudecode.NewRunnerLauncher(supervisor).Launch(t.Context(), start)
+
+	require.NoError(t, err)
+	assert.Same(t, process, got)
 }
 
 func TestStartWithoutExtraPromptGivesTheOwnOnly(t *testing.T) {
@@ -410,7 +425,7 @@ func TestModuleContributesTheExecutor(t *testing.T) {
 	app := fxtest.New(t,
 		executor.Module,
 		claudecode.Module,
-		fx.Provide(func() claudecode.Launcher { return &launcher{} }),
+		fx.Provide(func() runner.Launcher { return runnermocks.NewLauncher(t) }),
 		fx.Provide(func() agenttools.Registry { return newTools(t) }),
 		fx.Populate(&registry),
 	)
