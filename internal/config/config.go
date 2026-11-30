@@ -1,0 +1,52 @@
+// Package config holds the configuration of the hubloo service, read from the environment.
+package config
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+
+	"github.com/hubloo/hubloo/pkg/kit/config"
+)
+
+// Config is the configuration of the service. Every field has a default: a fresh install needs no
+// environment at all.
+type Config struct {
+	// DataDir holds everything the service keeps: its database, its key and its socket.
+	DataDir string `env:"HUBLOO_DATA_DIR"`
+	// LogLevel is one of debug, info, warn and error.
+	LogLevel string `env:"LOG_LEVEL" envDefault:"info"`
+	// LogPretty writes human-readable logs instead of JSON lines.
+	LogPretty bool `env:"LOG_PRETTY"`
+}
+
+// SocketPath is the Unix socket the service listens on, inside the data directory.
+func (c Config) SocketPath() string {
+	return filepath.Join(c.DataDir, "hubloo.sock")
+}
+
+// Load reads the configuration from the environment and fills the data directory of the platform
+// when none is given.
+func Load() (Config, error) {
+	cfg, err := config.Load[Config]()
+	if err != nil {
+		return cfg, fmt.Errorf("load the hubloo configuration: %w", err)
+	}
+	if cfg.DataDir == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return cfg, fmt.Errorf("find the home directory: %w", err)
+		}
+		cfg.DataDir = DefaultDataDir(runtime.GOOS, home)
+	}
+	return cfg, nil
+}
+
+// DefaultDataDir is where the service keeps its data on a platform, under the home directory.
+func DefaultDataDir(goos, home string) string {
+	if goos == "darwin" {
+		return filepath.Join(home, "Library", "Application Support", "Hubloo")
+	}
+	return filepath.Join(home, ".local", "share", "hubloo")
+}

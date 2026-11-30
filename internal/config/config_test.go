@@ -1,0 +1,46 @@
+package config_test
+
+import (
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/hubloo/hubloo/internal/config"
+)
+
+func TestLoadUsesTheGivenDataDir(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HUBLOO_DATA_DIR", dir)
+
+	cfg, err := config.Load()
+
+	require.NoError(t, err)
+	assert.Equal(t, dir, cfg.DataDir)
+	assert.Equal(t, filepath.Join(dir, "hubloo.sock"), cfg.SocketPath())
+	assert.Equal(t, "info", cfg.LogLevel)
+}
+
+func TestLoadDefaultsTheDataDir(t *testing.T) {
+	t.Setenv("HUBLOO_DATA_DIR", "")
+	t.Setenv("HOME", "/home/someone")
+
+	cfg, err := config.Load()
+
+	require.NoError(t, err)
+	assert.NotEmpty(t, cfg.DataDir)
+}
+
+func TestLoadRefusesAMalformedValue(t *testing.T) {
+	t.Setenv("LOG_PRETTY", "maybe")
+
+	_, err := config.Load()
+
+	require.Error(t, err)
+}
+
+func TestDefaultDataDirPerPlatform(t *testing.T) {
+	assert.Equal(t, "/Users/me/Library/Application Support/Hubloo", config.DefaultDataDir("darwin", "/Users/me"))
+	assert.Equal(t, "/home/me/.local/share/hubloo", config.DefaultDataDir("linux", "/home/me"))
+}
