@@ -79,6 +79,7 @@ type fixture struct {
 	imports   history.ImportRepository
 	published *published
 	live      map[string]bool
+	lives     *history.LiveSet
 }
 
 // open returns a database with the users usr_1 and usr_2, which the contract uses.
@@ -105,6 +106,7 @@ func setUp(t *testing.T) *fixture {
 	f := &fixture{
 		db: db, sessions: sessionsqlite.New(db), items: itemsqlite.New(db), events: eventsqlite.New(db),
 		imports: historysqlite.New(db), published: &published{}, live: map[string]bool{},
+		lives: history.NewLiveSet(),
 	}
 	watcher := historymocks.NewWatcher(t)
 	watcher.EXPECT().IsLive(mock.Anything, mock.Anything).RunAndReturn(func(_ context.Context, conv history.Conversation) (bool, error) {
@@ -114,7 +116,7 @@ func setUp(t *testing.T) *fixture {
 		return f.live[conv.ID], nil
 	}).Maybe()
 	f.sink = storesink.New(storesqlite.New(db), claudecode.NewHistoryTranslator(), watcher,
-		machines(t), f.published.publish, zerolog.Nop())
+		machines(t), f.published.publish, f.lives, zerolog.Nop())
 	return f
 }
 
@@ -249,6 +251,19 @@ func TestEachWriteJournalsTheSessionAloneAndPublishesItOnceKept(t *testing.T) {
 	state, err := f.imports.Get(t.Context(), owner, sessionID)
 	require.NoError(t, err)
 	assert.Equal(t, conv.Path, state.Path)
+}
+
+func TestASessionShownLiveIsKeptAmongTheLiveOnesUntilShownNoLongerLive(t *testing.T) {
+	f := setUp(t)
+	shown := history.LiveConversation{UserID: owner, ID: conv.ID, Path: conv.Path}
+	f.live[conv.ID] = true
+
+	require.NoError(t, f.sink.Write(t.Context(), owner, replaced(conv)))
+	assert.Equal(t, []history.LiveConversation{shown}, f.lives.List())
+
+	f.live[conv.ID] = false
+	require.NoError(t, f.sink.Write(t.Context(), owner, appended(conv, nil, history.Cursor{"": 2})))
+	assert.Empty(t, f.lives.List())
 }
 
 func TestAnImportedSessionChangesWhenItsConversationDid(t *testing.T) {
@@ -600,7 +615,7 @@ func TestTheMachineIsReadOnce(t *testing.T) {
 	watcher := historymocks.NewWatcher(t)
 	watcher.EXPECT().IsLive(mock.Anything, mock.Anything).Return(false, nil).Maybe()
 	sink := storesink.New(storesqlite.New(db), claudecode.NewHistoryTranslator(), watcher, m,
-		func(string, []*hubloov1.Event) {}, zerolog.Nop())
+		func(string, []*hubloov1.Event) {}, history.NewLiveSet(), zerolog.Nop())
 
 	require.ErrorContains(t, sink.Write(t.Context(), owner, replaced(conv)), "read the machine")
 	require.NoError(t, sink.Write(t.Context(), owner, replaced(conv)))
@@ -620,6 +635,7 @@ func TestModuleProvidesTheSink(t *testing.T) {
 			func() history.Watcher { return watcher },
 			func() machine.MachineService { return machines(t) },
 			func() history.Publisher { return func(string, []*hubloov1.Event) {} },
+			history.NewLiveSet,
 		),
 		storesink.Module, fx.Populate(&sink))
 	app.RequireStart().RequireStop()

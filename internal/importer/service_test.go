@@ -11,19 +11,23 @@ import (
 
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/fx"
 	"go.uber.org/fx/fxtest"
 
 	"github.com/hubloo/hubloo/internal/database/sqlite/sqlitetest"
 	eventsqlite "github.com/hubloo/hubloo/internal/event/sqlite"
+	"github.com/hubloo/hubloo/internal/executor/claudecode"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/history"
 	"github.com/hubloo/hubloo/internal/history/historytest"
 	historysqlite "github.com/hubloo/hubloo/internal/history/sqlite"
+	"github.com/hubloo/hubloo/internal/history/storesink"
 	"github.com/hubloo/hubloo/internal/identity"
 	"github.com/hubloo/hubloo/internal/importer"
 	importersqlite "github.com/hubloo/hubloo/internal/importer/sqlite"
+	machinemocks "github.com/hubloo/hubloo/internal/machine/mocks"
 	"github.com/hubloo/hubloo/internal/session"
 	sessionsqlite "github.com/hubloo/hubloo/internal/session/sqlite"
 	"github.com/hubloo/hubloo/internal/store"
@@ -104,12 +108,31 @@ func (p *published) all() []*hubloov1.Event {
 	return append([]*hubloov1.Event(nil), p.events...)
 }
 
+// liveSink is the sink of the test, which keeps the conversations it would show live as the
+// sink of the store does.
+type liveSink struct {
+	*historytest.RecordingSink
+	watcher *watcher
+	live    *history.LiveSet
+}
+
+func (s liveSink) Write(ctx context.Context, userID string, w history.Write) error {
+	if err := s.RecordingSink.Write(ctx, userID, w); err != nil {
+		return err //nolint:wrapcheck // the fake of a sink
+	}
+	if live, err := s.watcher.IsLive(ctx, w.Conversation); w.Last && err == nil && live {
+		s.live.Add(history.LiveConversation{UserID: userID, ID: w.Conversation.ID, Path: w.Conversation.Path})
+	}
+	return nil
+}
+
 type fixture struct {
 	db        *sql.DB
 	lc        *fxtest.Lifecycle
 	service   importer.Service
 	source    *historytest.MemorySource
 	sink      *historytest.RecordingSink
+	live      *history.LiveSet
 	watcher   *watcher
 	settings  importer.SettingsRepository
 	imports   history.ImportRepository
@@ -151,13 +174,13 @@ func setUp(t *testing.T, options ...option) *fixture {
 		watcher: newWatcher(), settings: importersqlite.New(db), sessions: sessionsqlite.New(db),
 		imports: historysqlite.New(db),
 		store:   storesqlite.New(db), published: &published{}, ticks: make(chan time.Time), owner: owner.ID,
-		clock: &clock{at: now},
+		clock: &clock{at: now}, live: history.NewLiveSet(),
 	}
-	imports := history.NewMemoryImporter(f.source, f.sink, zerolog.Nop())
+	imports := history.NewMemoryImporter(f.source, liveSink{RecordingSink: f.sink, watcher: f.watcher, live: f.live}, zerolog.Nop())
 	t.Cleanup(func() { _ = imports.Close(context.Background()) })
 	deps := importer.Deps{
 		Lifecycle: f.lc, Importer: imports, Watcher: f.watcher, Settings: f.settings, Imports: f.imports,
-		Store: f.store, Publish: f.published.publish, DefaultUser: identity.FixedUser(owner.ID), Log: zerolog.Nop(),
+		Store: f.store, Publish: f.published.publish, Live: f.live, DefaultUser: identity.FixedUser(owner.ID), Log: zerolog.Nop(),
 	}
 	for _, opt := range options {
 		opt(&deps)
@@ -813,9 +836,45 @@ func TestModuleProvidesTheService(t *testing.T) {
 			func() history.ImportRepository { return f.imports },
 			func() store.Store { return f.store },
 			func() history.Publisher { return f.published.publish },
+			func() *history.LiveSet { return f.live },
 		),
 		importer.Module, fx.Populate(&service))
 	app.RequireStart().RequireStop()
 
 	require.NotNil(t, service)
+}
+
+func TestASessionACatchUpShowedLiveIsShownNoLongerLiveOnceItsConversationStops(t *testing.T) {
+	source := historytest.NewMemorySource()
+	f := setUp(t, func(d *importer.Deps) {
+		machines := machinemocks.NewMachineService(t)
+		machines.EXPECT().Get(mock.Anything).Return(&hubloov1.Machine{Id: "mch_1"}, nil).Maybe()
+		sink := storesink.New(d.Store, claudecode.NewHistoryTranslator(), d.Watcher, machines, d.Publish, d.Live, zerolog.Nop())
+		imports := history.NewMemoryImporter(source, sink, zerolog.Nop())
+		t.Cleanup(func() { _ = imports.Close(context.Background()) })
+		d.Importer = imports
+	})
+	stopped := now.Add(-2 * time.Hour)
+	require.NoError(t, f.settings.Put(t.Context(), f.owner, importer.Settings{AutoImport: true, FollowedAt: stopped}))
+	source.Put(history.Conversation{ID: "while", Title: "while", UpdatedAt: stopped.Add(time.Hour), Path: "/history/while.jsonl"},
+		history.Entry{UUID: "while-1", Role: history.RoleUser, Raw: []byte(`{"type":"user","message":{"role":"user","content":"hi"}}`)})
+	f.watcher.setLive("while", true)
+
+	f.start(t)
+	require.Eventually(t, func() bool { return followedAt(t, f).Equal(now) }, wait, time.Millisecond)
+	f.tick(t)
+	f.tick(t)
+	shown := f.published.all()
+	require.NotEmpty(t, shown)
+	assert.True(t, shown[len(shown)-1].GetSession().GetIsLive(), "the catch-up shows the session live")
+
+	f.watcher.setLive("while", false)
+	f.tick(t)
+	f.tick(t)
+
+	sent := f.published.all()
+	require.Len(t, sent, len(shown)+1)
+	assert.Equal(t, shown[0].GetSession().GetId(), sent[len(sent)-1].GetSession().GetId())
+	assert.False(t, sent[len(sent)-1].GetSession().GetIsLive())
+	assert.Empty(t, f.live.List())
 }
