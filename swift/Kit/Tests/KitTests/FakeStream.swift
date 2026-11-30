@@ -92,11 +92,19 @@ final class FakeStreamTransport: StreamTransport {
     /// How many times the client tried to connect.
     var attempts: Int { state.withLock { $0.attempts } }
 
-    /// Queues a connection that says Hello first with cursor, unless hello is false, and returns it.
+    /// Queues a connection that says Hello first with cursor, and the machine identity when given,
+    /// unless hello is false, and returns it.
     @discardableResult
-    func queue(hello: Bool = true, cursor: Int64 = 1_000) -> FakeStreamConnection {
+    func queue(hello: Bool = true, cursor: Int64 = 1_000, identity: String? = nil) -> FakeStreamConnection {
         let connection = FakeStreamConnection()
-        if hello { connection.push(.hello(.with { $0.cursor = cursor })) }
+        if hello {
+            connection.push(
+                .hello(
+                    .with {
+                        $0.cursor = cursor
+                        if let identity { $0.machine = .with { $0.id = identity } }
+                    }))
+        }
         state.withLock { $0.queued.append(connection) }
         return connection
     }
