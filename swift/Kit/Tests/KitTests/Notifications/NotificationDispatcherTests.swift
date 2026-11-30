@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 
 @testable import Kit
@@ -53,10 +54,10 @@ import Testing
     }
 
     @Test func readsTheContextWhenItFlushes() {
-        var visible: String?
-        let dispatcher = makeDispatcher { NotificationContext(visibleSessionID: visible) }
+        let visible = Mutex<String?>(nil)
+        let dispatcher = makeDispatcher { NotificationContext(visibleSessionID: visible.withLock { $0 }) }
         dispatcher.receive(change(working, agentSession(.waiting)))
-        visible = "ses_1"
+        visible.withLock { $0 = "ses_1" }
         dispatcher.flush()
 
         #expect(notifier.outputs.isEmpty)
