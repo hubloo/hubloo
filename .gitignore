@@ -11,6 +11,7 @@ docs/superpowers/
 /.worktrees/
 apps/runner/build/
 apps/mac/*.xcodeproj
+apps/mac/Local.xcconfig
 .build/
 DerivedData/
 *.xcuserstate

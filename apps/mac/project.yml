@@ -6,6 +6,10 @@ options:
   deploymentTarget:
     macOS: '26.0'
   createIntermediateGroups: true
+# The settings kept out of the repository, HUBLOO_GITHUB_CLIENT_ID among them.
+configFiles:
+  Debug: Hubloo.xcconfig
+  Release: Hubloo.xcconfig
 packages:
   DesignSystem:
     path: ../../swift/DesignSystem
@@ -92,6 +96,8 @@ targets:
         SUEnableAutomaticChecks: true
         # The feed is signed with the key of the updates too: a feed someone else wrote is refused.
         SURequireSignedFeed: true
+        # The public client id of the GitHub App the app logs in to (Hubloo.xcconfig).
+        HublooGitHubClientID: $(HUBLOO_GITHUB_CLIENT_ID)
         # The link a click on a notification opens: hubloo://session/<id>.
         CFBundleURLTypes:
           - CFBundleURLName: com.hubloo.app

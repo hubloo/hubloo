@@ -113,10 +113,9 @@ final class AppServices {
     }
 
     /// The client id of the GitHub App, from the Info.plist; without one, the app cannot log in to
-    /// GitHub and offers no button for it.
+    /// GitHub and the settings say this build is not configured for it.
     private static var gitHubClientID: String? {
-        let clientID = Bundle.main.object(forInfoDictionaryKey: "HublooGitHubClientID") as? String
-        return clientID?.isEmpty == false ? clientID : nil
+        GitHubAppConfiguration.clientID(in: Bundle.main.infoDictionary)
     }
 
     /// connectLocalMachine follows the service of this Mac, asking again until it answers.

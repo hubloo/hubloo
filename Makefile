@@ -25,6 +25,10 @@ APP_VERSION = $(if $(shell [[ "$(VERSION)" =~ ^[0-9]+\.[0-9]+\.[0-9]+$$ ]] && ec
 SIGN_IDENTITY ?= -
 # The public EdDSA key of the Sparkle updates; without it the app never checks for updates.
 SPARKLE_PUBLIC_ED_KEY ?=
+# The public client id of the GitHub App the app logs in to. Set, it wins over the one of
+# apps/mac/Local.xcconfig; unset, xcodebuild reads that file.
+HUBLOO_GITHUB_CLIENT_ID ?=
+MAC_GITHUB_FLAGS = $(if $(HUBLOO_GITHUB_CLIENT_ID),HUBLOO_GITHUB_CLIENT_ID='$(HUBLOO_GITHUB_CLIENT_ID)')
 # The tools CI installs prebuilt replace the `go tool` builds of go.mod there.
 BUF ?= go tool buf
 GOLANGCI_LINT ?= go tool golangci-lint
@@ -130,7 +134,7 @@ mac-project: ## Generate the Xcode project of the Mac app (XcodeGen)
 
 .PHONY: mac
 mac: mac-project $(if $(HUBLOO_PREBUILT_SERVICE),,mac-service) ## Build the Mac app, with the service it embeds
-	xcodebuild -project apps/mac/Hubloo.xcodeproj -scheme Hubloo -configuration Debug -derivedDataPath $(MAC_DERIVED) $(XCODEBUILD_FLAGS) build
+	xcodebuild -project apps/mac/Hubloo.xcodeproj -scheme Hubloo -configuration Debug -derivedDataPath $(MAC_DERIVED) $(XCODEBUILD_FLAGS) $(MAC_GITHUB_FLAGS) build
 	codesign --verify --deep --strict $(MAC_DERIVED)/Build/Products/Debug/Hubloo.app
 
 # The binaries the app embeds. HUBLOO_PREBUILT_SERVICE=1 embeds bin/ as it is: CI puts stubs there.
@@ -148,7 +152,7 @@ release-app: mac-project ## Build the release app into dist/ (VERSION, SIGN_IDEN
 	xcodebuild -project apps/mac/Hubloo.xcodeproj -scheme Hubloo -configuration Release \
 		-derivedDataPath $(RELEASE_DERIVED) -destination 'generic/platform=macOS' \
 		ARCHS=arm64 MARKETING_VERSION=$(APP_VERSION) CURRENT_PROJECT_VERSION=$(APP_VERSION) \
-		SPARKLE_PUBLIC_ED_KEY='$(SPARKLE_PUBLIC_ED_KEY)' build
+		SPARKLE_PUBLIC_ED_KEY='$(SPARKLE_PUBLIC_ED_KEY)' $(MAC_GITHUB_FLAGS) build
 	rm -rf dist/Hubloo.app
 	mkdir -p dist
 	ditto $(RELEASE_DERIVED)/Build/Products/Release/Hubloo.app dist/Hubloo.app
