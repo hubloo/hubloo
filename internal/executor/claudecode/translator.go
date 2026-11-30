@@ -3,6 +3,7 @@ package claudecode
 import (
 	"encoding/json"
 	"slices"
+	"strings"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -29,6 +30,9 @@ var taskTools = map[string]bool{
 
 // planTool is the tool through which the agent proposes its plan.
 const planTool = "ExitPlanMode"
+
+// toolSearchTool is the tool the agent loads the definitions of deferred tools with.
+const toolSearchTool = "ToolSearch"
 
 // modelPhases are the phases in which the agent waits for the model, the only ones that stall.
 var modelPhases = map[hubloov1.ActivityPhase]bool{
@@ -428,11 +432,35 @@ func (t *translator) text(agent, messageID, text string) *hubloov1.Item {
 }
 
 // toolUse adds the item of a tool call and returns it; none for a call already known or hidden.
+// loadsHiddenTools tells whether a call only loads hidden tools: a tool search the agent makes to
+// find the tools of hubloo before it calls them, which belongs to them.
+func (t *translator) loadsHiddenTools(block contentBlock) bool {
+	if block.Name != toolSearchTool {
+		return false
+	}
+	var input struct {
+		Query string `json:"query"`
+	}
+	if json.Unmarshal(block.Input, &input) != nil {
+		return false
+	}
+	names, ok := strings.CutPrefix(strings.TrimSpace(input.Query), "select:")
+	if !ok {
+		return false
+	}
+	for name := range strings.SplitSeq(names, ",") {
+		if !t.hiddenTools[strings.TrimSpace(name)] {
+			return false
+		}
+	}
+	return true
+}
+
 func (t *translator) toolUse(agent string, block contentBlock) *hubloov1.Item {
 	if block.ID == "" || t.tools[block.ID] != nil || t.hidden[block.ID] {
 		return nil
 	}
-	if taskTools[block.Name] || t.hiddenTools[block.Name] {
+	if taskTools[block.Name] || t.hiddenTools[block.Name] || t.loadsHiddenTools(block) {
 		t.hidden[block.ID] = true
 		// The tasks of a sub-agent are its own business.
 		if taskTools[block.Name] && agent == "" {
