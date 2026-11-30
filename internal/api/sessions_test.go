@@ -22,7 +22,9 @@ import (
 	"github.com/hubloo/hubloo/internal/identity"
 	identitymocks "github.com/hubloo/hubloo/internal/identity/mocks"
 	importermocks "github.com/hubloo/hubloo/internal/importer/mocks"
+	inspectormocks "github.com/hubloo/hubloo/internal/inspector/mocks"
 	"github.com/hubloo/hubloo/internal/machine/mocks"
+	"github.com/hubloo/hubloo/internal/module"
 	modulemocks "github.com/hubloo/hubloo/internal/module/mocks"
 	projectmocks "github.com/hubloo/hubloo/internal/project/mocks"
 	searchmocks "github.com/hubloo/hubloo/internal/search/mocks"
@@ -37,25 +39,27 @@ var demo = &hubloov1.Session{Id: "ses_1", Title: "Fix"}
 
 // sessionAPI is the API over a mocked session service, whose user is owner.
 type sessionAPI struct {
-	sessions *sessionmocks.SessionService
-	imports  *importermocks.Service
-	modules  *modulemocks.Runner
-	identity *identitymocks.Identity
-	handler  http.Handler
+	sessions  *sessionmocks.SessionService
+	imports   *importermocks.Service
+	modules   *modulemocks.Runner
+	inspector *inspectormocks.Inspector
+	identity  *identitymocks.Identity
+	handler   http.Handler
 }
 
 func newSessionAPI(t *testing.T) *sessionAPI {
 	t.Helper()
 	a := &sessionAPI{
-		sessions: sessionmocks.NewSessionService(t),
-		modules:  modulemocks.NewRunner(t),
-		identity: identitymocks.NewIdentity(t),
-		imports:  importermocks.NewService(t),
+		sessions:  sessionmocks.NewSessionService(t),
+		modules:   modulemocks.NewRunner(t),
+		inspector: inspectormocks.NewInspector(t),
+		identity:  identitymocks.NewIdentity(t),
+		imports:   importermocks.NewService(t),
 	}
 	a.identity.EXPECT().UserID(mock.Anything).Return(owner, nil).Maybe()
 	a.imports.EXPECT().MarkLive(mock.Anything, owner, mock.Anything).Return(nil).Maybe()
 	a.handler = api.NewHandler(mocks.NewMachineService(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t),
-		a.identity, projectmocks.NewProjectRepository(t), a.sessions, a.modules, a.imports, zerolog.Nop())
+		a.identity, projectmocks.NewProjectRepository(t), a.sessions, a.modules, a.inspector, a.imports, zerolog.Nop())
 	return a
 }
 
@@ -162,7 +166,7 @@ func TestTheSessionsAnsweredSayWhetherTheirConversationIsLive(t *testing.T) {
 	a := newSessionAPI(t)
 	a.imports = importermocks.NewService(t)
 	a.handler = api.NewHandler(mocks.NewMachineService(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t),
-		a.identity, projectmocks.NewProjectRepository(t), a.sessions, a.modules, a.imports, zerolog.Nop())
+		a.identity, projectmocks.NewProjectRepository(t), a.sessions, a.modules, a.inspector, a.imports, zerolog.Nop())
 	listed := &hubloov1.Session{Id: "ses_1", Imported: true}
 	single := &hubloov1.Session{Id: "ses_2", Imported: true}
 	a.sessions.EXPECT().List(mock.Anything, owner, mock.Anything).
@@ -189,7 +193,7 @@ func TestASessionWhoseLivenessCannotBeReadAnswersInternal(t *testing.T) {
 	a := newSessionAPI(t)
 	a.imports = importermocks.NewService(t)
 	a.handler = api.NewHandler(mocks.NewMachineService(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t),
-		a.identity, projectmocks.NewProjectRepository(t), a.sessions, a.modules, a.imports, zerolog.Nop())
+		a.identity, projectmocks.NewProjectRepository(t), a.sessions, a.modules, a.inspector, a.imports, zerolog.Nop())
 	a.sessions.EXPECT().List(mock.Anything, owner, mock.Anything).Return(&hubloov1.ListSessionsResponse{}, nil)
 	a.sessions.EXPECT().Get(mock.Anything, owner, "ses_1").Return(demo, nil)
 	a.sessions.EXPECT().Get(mock.Anything, owner, "gone").Return(nil, session.ErrNotFound)
@@ -229,6 +233,45 @@ func TestListModulesAnswersTheBlocksOfASessionOfTheUser(t *testing.T) {
 	unknown := a.do(t, http.MethodGet, "/v1/sessions/ses_x/modules", "")
 	assert.Equal(t, http.StatusNotFound, unknown.Code)
 	assert.Equal(t, "SESSION_NOT_FOUND", errorCode(t, unknown))
+}
+
+func TestAnActionGoesToTheModuleOfASessionOfTheUser(t *testing.T) {
+	a := newSessionAPI(t)
+	a.sessions.EXPECT().Get(mock.Anything, owner, "ses_1").Return(demo, nil)
+	a.sessions.EXPECT().Get(mock.Anything, owner, "ses_x").Return(nil, session.ErrNotFound)
+	a.inspector.EXPECT().Action(mock.Anything, owner, "ses_1", "git", "push").Return(nil).Once()
+	a.inspector.EXPECT().Action(mock.Anything, owner, "ses_1", "git", "nope").Return(module.ErrActionNotFound).Once()
+	a.inspector.EXPECT().Action(mock.Anything, owner, "ses_1", "nope", "push").Return(module.ErrModuleNotFound).Once()
+
+	ran := a.do(t, http.MethodPost, "/v1/sessions/ses_1/modules/git/actions/push", "")
+	noAction := a.do(t, http.MethodPost, "/v1/sessions/ses_1/modules/git/actions/nope", "")
+	noModule := a.do(t, http.MethodPost, "/v1/sessions/ses_1/modules/nope/actions/push", "")
+	noSession := a.do(t, http.MethodPost, "/v1/sessions/ses_x/modules/git/actions/push", "")
+
+	assert.Equal(t, http.StatusOK, ran.Code)
+	assert.Equal(t, http.StatusNotFound, noAction.Code)
+	assert.Equal(t, "ACTION_NOT_FOUND", errorCode(t, noAction))
+	assert.Equal(t, http.StatusNotFound, noModule.Code)
+	assert.Equal(t, "MODULE_NOT_FOUND", errorCode(t, noModule))
+	assert.Equal(t, "SESSION_NOT_FOUND", errorCode(t, noSession))
+}
+
+func TestViewTellsTheInspectorWhichSessionTheAppShows(t *testing.T) {
+	a := newSessionAPI(t)
+	a.sessions.EXPECT().Get(mock.Anything, owner, "ses_1").Return(demo, nil)
+	a.sessions.EXPECT().Get(mock.Anything, owner, "ses_x").Return(nil, session.ErrNotFound)
+	a.inspector.EXPECT().View("ses_1", true).Once()
+	a.inspector.EXPECT().View("ses_1", false).Once()
+
+	shown := a.do(t, http.MethodPost, "/v1/sessions/ses_1/view", `{"viewed":true}`)
+	left := a.do(t, http.MethodPost, "/v1/sessions/ses_1/view", "")
+	unknown := a.do(t, http.MethodPost, "/v1/sessions/ses_x/view", `{"viewed":true}`)
+	invalid := a.do(t, http.MethodPost, "/v1/sessions/ses_1/view", `{"viewed":`)
+
+	assert.Equal(t, http.StatusOK, shown.Code)
+	assert.Equal(t, http.StatusOK, left.Code)
+	assert.Equal(t, http.StatusNotFound, unknown.Code)
+	assert.Equal(t, http.StatusBadRequest, invalid.Code)
 }
 
 func TestTheErrorsOfTheServiceAreEnvelopes(t *testing.T) {
@@ -294,7 +337,7 @@ func TestARequestOfNoUserIsRefused(t *testing.T) {
 	ids := identitymocks.NewIdentity(t)
 	ids.EXPECT().UserID(mock.Anything).Return("", identity.ErrUnauthenticated)
 	handler := api.NewHandler(mocks.NewMachineService(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t), ids,
-		projectmocks.NewProjectRepository(t), sessionmocks.NewSessionService(t), modulemocks.NewRunner(t),
+		projectmocks.NewProjectRepository(t), sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), inspectormocks.NewInspector(t),
 		importermocks.NewService(t), zerolog.Nop())
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/sessions", nil)
 	rec := httptest.NewRecorder()
