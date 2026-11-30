@@ -1,20 +1,32 @@
 import AppKit
+import DesignSystem
 import ServiceSetup
 import SwiftUI
 
-/// The menu of the menu bar: open the window, see the service, check for updates, quit.
+/// The menu of the menu bar: open the window or the settings, see the service, check for updates,
+/// quit.
 struct StatusMenu: View {
     let updater: Updater
     @Environment(ServiceMonitor.self) private var monitor
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         Button("Ouvrir Hubloo") {
             openWindow(id: HomeView.windowID)
             NSApp.activate()
         }
+        Button("Réglages…") {
+            // The app may run without a window in front: the settings come to the front with it.
+            NSApp.activate()
+            openSettings()
+        }
         Divider()
-        service
+        Label {
+            Text(monitor.health.line)
+        } icon: {
+            Image(Self.symbol(of: monitor.health.sign))
+        }
         if monitor.health == .requiresApproval {
             Button("Autoriser le service…") { SMAppServiceInstaller.openSystemSettings() }
         }
@@ -24,17 +36,13 @@ struct StatusMenu: View {
             .keyboardShortcut("q")
     }
 
-    /// The service, its state as the icon of the item.
-    @ViewBuilder private var service: some View {
-        switch monitor.health {
-        case .installing:
-            Label("Service", systemImage: "circle.dotted")
-        case .requiresApproval:
-            Label("Service", systemImage: "exclamationmark.triangle.fill")
-        case .running(let machine):
-            Label("\(machine.name) · \(machine.version)", systemImage: "checkmark.circle.fill")
-        case .unreachable:
-            Label("Service", systemImage: "xmark.circle.fill")
+    /// The symbol of a sign of the service.
+    private static func symbol(of sign: ServiceSign) -> Symbol {
+        switch sign {
+        case .starting: .pending
+        case .attention: .warning
+        case .running: .done
+        case .unreachable: .failed
         }
     }
 }
