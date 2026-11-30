@@ -45,6 +45,12 @@ func buildAndRun(m *testing.M) int {
 		fmt.Fprintln(os.Stderr, "build the fake runner:", err)
 		return 1
 	}
+	// macOS assesses a new executable the first time it runs, which takes seconds on a loaded
+	// machine: run it once here, outside the time a test gives the runner to answer.
+	if err := exec.CommandContext(context.Background(), fakeRunner, "--version").Run(); err != nil {
+		fmt.Fprintln(os.Stderr, "run the fake runner:", err)
+		return 1
+	}
 	return m.Run()
 }
 
