@@ -45,6 +45,7 @@ var routes = []Route{
 	{Method: http.MethodPost, Path: "/v1/sessions/{session_id}/read"},
 	{Method: http.MethodPost, Path: "/v1/sessions/{session_id}/archive"},
 	{Method: http.MethodGet, Path: "/v1/sessions/{session_id}/items"},
+	{Method: http.MethodPost, Path: "/v1/sessions/{session_id}/modules/{module_id}/actions/{action_id}"},
 }
 
 // Routes returns the routes the API serves.
