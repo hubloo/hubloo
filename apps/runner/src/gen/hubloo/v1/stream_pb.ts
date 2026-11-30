@@ -20,7 +20,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file hubloo/v1/stream.proto.
  */
 export const file_hubloo_v1_stream: GenFile = /*@__PURE__*/
-  fileDesc("ChZodWJsb28vdjEvc3RyZWFtLnByb3RvEglodWJsb28udjEiYgoLQ2xpZW50RnJhbWUSKQoJc3Vic2NyaWJlGAEgASgLMhQuaHVibG9vLnYxLlN1YnNjcmliZUgAEh8KBHBpbmcYAiABKAsyDy5odWJsb28udjEuUGluZ0gAQgcKBWZyYW1lIhoKCVN1YnNjcmliZRINCgVhZnRlchgBIAEoAyIVCgRQaW5nEg0KBW5vbmNlGAEgASgDIsgBCgtTZXJ2ZXJGcmFtZRIhCgVoZWxsbxgBIAEoCzIQLmh1Ymxvby52MS5IZWxsb0gAEiEKBWV2ZW50GAIgASgLMhAuaHVibG9vLnYxLkV2ZW50SAASJAoEbGl2ZRgDIAEoCzIULmh1Ymxvby52MS5MaXZlRXZlbnRIABIjCgZyZXN5bmMYBCABKAsyES5odWJsb28udjEuUmVzeW5jSAASHwoEcG9uZxgFIAEoCzIPLmh1Ymxvby52MS5Qb25nSABCBwoFZnJhbWUiPAoFSGVsbG8SIwoHbWFjaGluZRgBIAEoCzISLmh1Ymxvby52MS5NYWNoaW5lEg4KBmN1cnNvchgCIAEoAyK6AQoFRXZlbnQSCwoDc2VxGAEgASgDEigKBHRpbWUYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiUKB3Nlc3Npb24YCiABKAsyEi5odWJsb28udjEuU2Vzc2lvbkgAEh8KBGl0ZW0YCyABKAsyDy5odWJsb28udjEuSXRlbUgAEigKBm1vZHVsZRgMIAEoCzIWLmh1Ymxvby52MS5Nb2R1bGVTdGF0ZUgAQggKBmNoYW5nZSJ+CglMaXZlRXZlbnQSEgoKc2Vzc2lvbl9pZBgBIAEoCRIqCgp0ZXh0X2RlbHRhGAogASgLMhQuaHVibG9vLnYxLlRleHREZWx0YUgAEicKCGFjdGl2aXR5GAsgASgLMhMuaHVibG9vLnYxLkFjdGl2aXR5SABCCAoGY2hhbmdlIioKCVRleHREZWx0YRIPCgdpdGVtX2lkGAEgASgJEgwKBHRleHQYAiABKAkimQEKCEFjdGl2aXR5EicKBXBoYXNlGAEgASgOMhguaHVibG9vLnYxLkFjdGl2aXR5UGhhc2USKQoFc2luY2UYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhQKDGlucHV0X3Rva2VucxgDIAEoAxIVCg1vdXRwdXRfdG9rZW5zGAQgASgDEgwKBHRvb2wYBSABKAkiGAoGUmVzeW5jEg4KBnJlYXNvbhgBIAEoCSIVCgRQb25nEg0KBW5vbmNlGAEgASgDKtQBCg1BY3Rpdml0eVBoYXNlEh4KGkFDVElWSVRZX1BIQVNFX1VOU1BFQ0lGSUVEEAASGwoXQUNUSVZJVFlfUEhBU0VfVEhJTktJTkcQARIcChhBQ1RJVklUWV9QSEFTRV9SRUNFSVZJTkcQAhIaChZBQ1RJVklUWV9QSEFTRV9TRU5ESU5HEAMSFwoTQUNUSVZJVFlfUEhBU0VfVE9PTBAEEhoKFkFDVElWSVRZX1BIQVNFX1NUQUxMRUQQBRIXChNBQ1RJVklUWV9QSEFTRV9JRExFEAZCmwEKDWNvbS5odWJsb28udjFCC1N0cmVhbVByb3RvUAFaOGdpdGh1Yi5jb20vaHVibG9vL2h1Ymxvby9pbnRlcm5hbC9nZW4vaHVibG9vL3YxO2h1Ymxvb3YxogIDSFhYqgIJSHVibG9vLlYxygIJSHVibG9vXFYx4gIVSHVibG9vXFYxXEdQQk1ldGFkYXRh6gIKSHVibG9vOjpWMWIGcHJvdG8z", [file_google_protobuf_timestamp, file_hubloo_v1_item, file_hubloo_v1_machine, file_hubloo_v1_module, file_hubloo_v1_session]);
+  fileDesc("ChZodWJsb28vdjEvc3RyZWFtLnByb3RvEglodWJsb28udjEiYgoLQ2xpZW50RnJhbWUSKQoJc3Vic2NyaWJlGAEgASgLMhQuaHVibG9vLnYxLlN1YnNjcmliZUgAEh8KBHBpbmcYAiABKAsyDy5odWJsb28udjEuUGluZ0gAQgcKBWZyYW1lIhoKCVN1YnNjcmliZRINCgVhZnRlchgBIAEoAyIVCgRQaW5nEg0KBW5vbmNlGAEgASgDIsgBCgtTZXJ2ZXJGcmFtZRIhCgVoZWxsbxgBIAEoCzIQLmh1Ymxvby52MS5IZWxsb0gAEiEKBWV2ZW50GAIgASgLMhAuaHVibG9vLnYxLkV2ZW50SAASJAoEbGl2ZRgDIAEoCzIULmh1Ymxvby52MS5MaXZlRXZlbnRIABIjCgZyZXN5bmMYBCABKAsyES5odWJsb28udjEuUmVzeW5jSAASHwoEcG9uZxgFIAEoCzIPLmh1Ymxvby52MS5Qb25nSABCBwoFZnJhbWUiPAoFSGVsbG8SIwoHbWFjaGluZRgBIAEoCzISLmh1Ymxvby52MS5NYWNoaW5lEg4KBmN1cnNvchgCIAEoAyK6AQoFRXZlbnQSCwoDc2VxGAEgASgDEigKBHRpbWUYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiUKB3Nlc3Npb24YCiABKAsyEi5odWJsb28udjEuU2Vzc2lvbkgAEh8KBGl0ZW0YCyABKAsyDy5odWJsb28udjEuSXRlbUgAEigKBm1vZHVsZRgMIAEoCzIWLmh1Ymxvby52MS5Nb2R1bGVTdGF0ZUgAQggKBmNoYW5nZSJ+CglMaXZlRXZlbnQSEgoKc2Vzc2lvbl9pZBgBIAEoCRIqCgp0ZXh0X2RlbHRhGAogASgLMhQuaHVibG9vLnYxLlRleHREZWx0YUgAEicKCGFjdGl2aXR5GAsgASgLMhMuaHVibG9vLnYxLkFjdGl2aXR5SABCCAoGY2hhbmdlIjoKCVRleHREZWx0YRIPCgdpdGVtX2lkGAEgASgJEgwKBHRleHQYAiABKAkSDgoGb2Zmc2V0GAMgASgDIpkBCghBY3Rpdml0eRInCgVwaGFzZRgBIAEoDjIYLmh1Ymxvby52MS5BY3Rpdml0eVBoYXNlEikKBXNpbmNlGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIUCgxpbnB1dF90b2tlbnMYAyABKAMSFQoNb3V0cHV0X3Rva2VucxgEIAEoAxIMCgR0b29sGAUgASgJIhgKBlJlc3luYxIOCgZyZWFzb24YASABKAkiFQoEUG9uZxINCgVub25jZRgBIAEoAyrUAQoNQWN0aXZpdHlQaGFzZRIeChpBQ1RJVklUWV9QSEFTRV9VTlNQRUNJRklFRBAAEhsKF0FDVElWSVRZX1BIQVNFX1RISU5LSU5HEAESHAoYQUNUSVZJVFlfUEhBU0VfUkVDRUlWSU5HEAISGgoWQUNUSVZJVFlfUEhBU0VfU0VORElORxADEhcKE0FDVElWSVRZX1BIQVNFX1RPT0wQBBIaChZBQ1RJVklUWV9QSEFTRV9TVEFMTEVEEAUSFwoTQUNUSVZJVFlfUEhBU0VfSURMRRAGQpsBCg1jb20uaHVibG9vLnYxQgtTdHJlYW1Qcm90b1ABWjhnaXRodWIuY29tL2h1Ymxvby9odWJsb28vaW50ZXJuYWwvZ2VuL2h1Ymxvby92MTtodWJsb292MaICA0hYWKoCCUh1Ymxvby5WMcoCCUh1Ymxvb1xWMeICFUh1Ymxvb1xWMVxHUEJNZXRhZGF0YeoCCkh1Ymxvbzo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp, file_hubloo_v1_item, file_hubloo_v1_machine, file_hubloo_v1_module, file_hubloo_v1_session]);
 
 /**
  * ClientFrame is a frame the app writes.
@@ -228,7 +228,8 @@ export const EventSchema: GenMessage<Event> = /*@__PURE__*/
 
 /**
  * LiveEvent is a passing state, never journaled: the text the agent writes word by word, what it
- * is doing right now. The durable event follows.
+ * is doing right now. The durable events of the item follow, while it is in progress and once it is
+ * complete, and the live events of an item may arrive after one of them.
  *
  * @generated from message hubloo.v1.LiveEvent
  */
@@ -264,7 +265,12 @@ export const LiveEventSchema: GenMessage<LiveEvent> = /*@__PURE__*/
   messageDesc(file_hubloo_v1_stream, 6);
 
 /**
- * TextDelta is text the agent just wrote, appended to an item.
+ * TextDelta is text the agent just wrote, appended to the text of an item (of an AgentText or a
+ * Plan). The offset places it, so that a delta already contained in a durable event of the item is
+ * recognised: given the length L of the text it has, a receiver drops a delta when offset + len(text)
+ * <= L, appends text[L - offset:] when offset <= L, and waits for the next durable event of the item
+ * otherwise. The service applies this rule to each connection with the durable events it has sent,
+ * and trims the deltas that overlap them; the app applies it to the items it holds.
  *
  * @generated from message hubloo.v1.TextDelta
  */
@@ -278,6 +284,13 @@ export type TextDelta = Message<"hubloo.v1.TextDelta"> & {
    * @generated from field: string text = 2;
    */
   text: string;
+
+  /**
+   * The length of the text of the item before this delta, in bytes of UTF-8, as len(text).
+   *
+   * @generated from field: int64 offset = 3;
+   */
+  offset: bigint;
 };
 
 /**

@@ -298,7 +298,8 @@ public nonisolated struct Hubloo_V1_Event: @unchecked Sendable {
 }
 
 /// LiveEvent is a passing state, never journaled: the text the agent writes word by word, what it
-/// is doing right now. The durable event follows.
+/// is doing right now. The durable events of the item follow, while it is in progress and once it is
+/// complete, and the live events of an item may arrive after one of them.
 public nonisolated struct Hubloo_V1_LiveEvent: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -335,7 +336,12 @@ public nonisolated struct Hubloo_V1_LiveEvent: Sendable {
   public init() {}
 }
 
-/// TextDelta is text the agent just wrote, appended to an item.
+/// TextDelta is text the agent just wrote, appended to the text of an item (of an AgentText or a
+/// Plan). The offset places it, so that a delta already contained in a durable event of the item is
+/// recognised: given the length L of the text it has, a receiver drops a delta when offset + len(text)
+/// <= L, appends text[L - offset:] when offset <= L, and waits for the next durable event of the item
+/// otherwise. The service applies this rule to each connection with the durable events it has sent,
+/// and trims the deltas that overlap them; the app applies it to the items it holds.
 public nonisolated struct Hubloo_V1_TextDelta: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -344,6 +350,9 @@ public nonisolated struct Hubloo_V1_TextDelta: Sendable {
   public var itemID: String = String()
 
   public var text: String = String()
+
+  /// The length of the text of the item before this delta, in bytes of UTF-8, as len(text).
+  public var offset: Int64 = 0
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -909,7 +918,7 @@ nonisolated extension Hubloo_V1_LiveEvent: SwiftProtobuf.Message, SwiftProtobuf.
 
 nonisolated extension Hubloo_V1_TextDelta: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".TextDelta"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}item_id\0\u{1}text\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}item_id\0\u{1}text\0\u{1}offset\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -919,6 +928,7 @@ nonisolated extension Hubloo_V1_TextDelta: SwiftProtobuf.Message, SwiftProtobuf.
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularStringField(value: &self.itemID) }()
       case 2: try { try decoder.decodeSingularStringField(value: &self.text) }()
+      case 3: try { try decoder.decodeSingularInt64Field(value: &self.offset) }()
       default: break
       }
     }
@@ -931,12 +941,16 @@ nonisolated extension Hubloo_V1_TextDelta: SwiftProtobuf.Message, SwiftProtobuf.
     if !self.text.isEmpty {
       try visitor.visitSingularStringField(value: self.text, fieldNumber: 2)
     }
+    if self.offset != 0 {
+      try visitor.visitSingularInt64Field(value: self.offset, fieldNumber: 3)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Hubloo_V1_TextDelta, rhs: Hubloo_V1_TextDelta) -> Bool {
     if lhs.itemID != rhs.itemID {return false}
     if lhs.text != rhs.text {return false}
+    if lhs.offset != rhs.offset {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
