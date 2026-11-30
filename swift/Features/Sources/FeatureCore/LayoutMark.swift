@@ -1,0 +1,30 @@
+import SwiftUI
+
+/// LayoutMark names a view whose frame the tests of the window read, to hold the margins of the
+/// window to what the design asks.
+public enum LayoutMark: Hashable, Sendable {
+    /// chatTitle is the title of the chat, or the breadcrumb that takes its place.
+    case chatTitle
+    /// chatComposer is the composer of the chat, or the mark of a read-only session.
+    case chatComposer
+}
+
+/// LayoutMarks gathers the bounds of the marked views; nothing reads it in the app.
+public struct LayoutMarks: PreferenceKey {
+    /// defaultValue marks nothing.
+    public static let defaultValue: [LayoutMark: Anchor<CGRect>] = [:]
+
+    /// reduce keeps the marks of every view.
+    public static func reduce(
+        value: inout [LayoutMark: Anchor<CGRect>], nextValue: () -> [LayoutMark: Anchor<CGRect>]
+    ) {
+        value.merge(nextValue()) { $1 }
+    }
+}
+
+extension View {
+    /// layoutMark marks the bounds of the view with mark.
+    public func layoutMark(_ mark: LayoutMark) -> some View {
+        anchorPreference(key: LayoutMarks.self, value: .bounds) { [mark: $0] }
+    }
+}

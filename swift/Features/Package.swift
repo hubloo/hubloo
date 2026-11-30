@@ -44,7 +44,8 @@ let package = Package(
         .target(name: "Shell", dependencies: ["FeatureCore"] + common + features.map { .target(name: $0) }),
         .testTarget(
             name: "ChatPerformanceTests", dependencies: ["Chat", "Composer", "FeatureCore", "FeatureTesting"] + common),
-        .testTarget(name: "ShellTests", dependencies: ["Shell", "FeatureCore", "FeatureTesting"] + common),
+        .testTarget(
+            name: "ShellTests", dependencies: ["Shell", "Chat", "Composer", "FeatureCore", "FeatureTesting"] + common),
         // The renderer of the views of the modules: it draws what the service sends, and reads no store.
         .target(name: "ModuleViews", dependencies: common),
         .testTarget(name: "ModuleViewsTests", dependencies: ["ModuleViews"] + common),
