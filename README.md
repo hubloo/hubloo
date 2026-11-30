@@ -1,13 +1,121 @@
 # Hubloo
 
-A native macOS app (iOS later) to drive coding agents, and the service that runs them on each
-machine.
+Hubloo is a native macOS app to drive Claude Code agents. Each Mac runs the hubloo service, which
+keeps its sessions in its own database and runs each agent session in a runner process; the app
+displays the sessions and sends your commands to the service, over a Unix socket.
 
-- `apps/hubloo` — the service and its command line, one binary (`hubloo serve`, `hubloo version`,
-  `hubloo doctor`).
-- `apps/runner` — the TypeScript runner that drives an agent session through the Claude Agent SDK,
-  compiled with Bun and embedded in the service.
-- `apps/mac` — the SwiftUI app.
-- `swift/` — the Swift packages the apps share: the design system and the client kit.
+- `apps/mac`: the SwiftUI app, for macOS 26.
+- `apps/hubloo`: the service and its command line, one binary (`hubloo serve`, `hubloo doctor`,
+  `hubloo version`, `hubloo events`).
+- `apps/runner`: the runner of one agent session, in TypeScript compiled by Bun, on the Claude Agent
+  SDK. It starts Claude Code as a separate executable.
 
-Start with [AGENTS.md](AGENTS.md): it lists the conventions and the everyday commands.
+The app is in French for now.
+
+<!-- Screenshot: the main window, sidebar, chat and inspector. -->
+<!-- Screenshot: a permission dock under the chat. -->
+<!-- Screenshot: the search (⌘K). -->
+
+## Requirements
+
+- macOS 26. The releases are built for Apple Silicon only.
+- Claude Code installed (`claude` in `PATH` or a usual install location), recent enough for the
+  runner: `hubloo doctor` says whether it is.
+- Claude Code logged in, or an Anthropic API key entered in the settings of the app (Réglages →
+  Claude → Clé API).
+
+## Install
+
+### Releases
+
+Signed and notarized releases will be published as GitHub releases (`Hubloo-X.Y.Z.dmg`); none is
+out yet. A release app checks for updates once a day through Sparkle, and from the menus
+("Rechercher les mises à jour…"). The service updates with the app.
+
+### From source
+
+You need Go (the version of `go.mod`), Bun (`.bun-version`), Node 22 or later with pnpm, Xcode 26
+and XcodeGen.
+
+```sh
+make install   # the JS dependencies and the git hooks
+make mac       # the runner, the service, then the app that embeds them (Debug)
+```
+
+The app lands in `.build/mac/Build/Products/Debug/Hubloo.app`. `make release-app` builds a release
+app into `dist/` (ad hoc signed unless `SIGN_IDENTITY` names a Developer ID), `make dmg` its disk
+image. `make help` lists every target.
+
+## First launch
+
+1. **Onboarding**: a first name and a mascot for your profile.
+2. **The service**: the app registers the service as a LaunchAgent (`com.hubloo.service`), which
+   runs in the background, window closed or not. macOS asks you to allow it in System Settings →
+   General → Login Items & Extensions; the app opens that page for you.
+3. **History import**: the app offers to import the conversations Claude Code already holds on
+   this Mac (`~/.claude/projects`), and the new ones as you write them in the terminal, so they show
+   up in the search. You can change this later in Réglages → Machines.
+
+## Features
+
+- **Sessions**: start one with ⌘N, in a folder of your choice; they are grouped by project in the
+  sidebar. Mark as read, complete, duplicate, archive or delete a session from its menu or a swipe.
+  A session can archive itself when its pull request is merged.
+- **Chat**: the conversation of the agent, with its tools, as it works. `/` completes the commands
+  and skills, `@` the files; the paperclip attaches files.
+- **Docks**: when the agent asks to run a tool, asks questions or proposes a plan, a dock replaces
+  the composer to answer it: allow or refuse, choose the answers, run, revise or refuse the plan.
+- **History**: rewind to one of your messages (conversation and code, conversation only, or code
+  only), fork a new session from it, or edit it and send it again.
+- **Queue**: the messages you write while the agent works wait in the chat until its turn ends;
+  send one right away (interrupting the agent) or cancel it.
+- **Model, effort and mode**: switch the model, the effort and the permission mode of a session
+  from the composer; the settings hold the defaults of new sessions.
+- **Inspector**: the context window, the limits of your subscription, the tasks and the sub-agents
+  of the agent, the git state (branch, uncommitted lines, pull request), the CI checks and the
+  commits of the branch. The pull request and the checks come from GitHub, once connected in
+  Réglages → Intégrations.
+- **Search** (⌘K): the sessions, the passages of the conversations and the projects.
+- **Notifications**: when a session needs you (a tool to allow, a question, a plan, the end of a
+  turn), when the agent declares the work done or fails; a sound at the end of a session, if you
+  want it.
+- **Shortcuts**: ⌘N new session, ⌘K search, ⌘↑ and ⌘↓ the previous and next session; in the chat,
+  Escape stops the agent and sends the queued messages, Escape twice rewinds, Return allows or
+  validates, ⇧Tab switches the mode. Réglages → Raccourcis lists them.
+
+## Privacy and security
+
+- Your sessions stay on your Mac: the service keeps them in an SQLite database encrypted whole with
+  a key of its own, in a file only you can read, in `~/Library/Application Support/Hubloo`.
+- The app reaches the service only through a Unix socket in that folder, which only you can open
+  (`0600`).
+- No telemetry. Hubloo itself talks to no server of its own: only Claude Code reaches Anthropic,
+  GitHub is reached once you connect it, and a release app checks the GitHub feed of its updates.
+- Your API key, your GitHub token and the environment of the sessions are kept in the iCloud
+  Keychain; the other settings sync through iCloud. The service gets a snapshot of them with each
+  session, and logs no prompt, response, key or token (`HUBLOO_DEBUG_RUNNER`, a switch for
+  debugging Hubloo itself, is the exception: see [Configuration](docs/conventions/config.md)).
+
+## Troubleshooting
+
+- **`hubloo doctor`** checks that the service answers, that Claude Code is found and compatible,
+  that the runner is found and that the data directory is private. In an app, the binary is
+  `Hubloo.app/Contents/Helpers/hubloo`.
+- **The log of the service** is `~/Library/Logs/Hubloo/hubloo.log`.
+- **The service does not start after a rebuild**: launchd pins the code of the service it
+  registered. The app registers it again when its build changes; if the service still stays
+  silent, read [the service of a development build](docs/release.md#the-service-of-a-development-build).
+
+## Contributing
+
+Start with [AGENTS.md](AGENTS.md): it lists the conventions, the layout and the everyday commands
+(`make build`, `make lint`, `make test`, `make generate`, `make drift`, `make mac`). Read the doc of
+a topic before you touch it:
+
+- [Architecture](docs/conventions/architecture.md), [Go](docs/conventions/go-style.md),
+  [TypeScript](docs/conventions/ts-style.md), [Swift](docs/conventions/swift-style.md)
+- [Persistence](docs/conventions/persistence.md), [Tests](docs/conventions/testing.md),
+  [Comments](docs/conventions/comments.md), [Git](docs/conventions/git.md)
+- [Configuration](docs/conventions/config.md), [Generated code](docs/conventions/generated.md),
+  [API evolution](docs/conventions/api-evolution.md)
+- [Releases](docs/release.md), [Connectors](docs/connectors.md)
