@@ -6,8 +6,9 @@
   never synced to a service: the app sends a full snapshot when it creates a session, and the
   service keeps it with the session.
 
-| Variable          | Default                                                                 |
-| ----------------- | ----------------------------------------------------------------------- |
-| `HUBLOO_DATA_DIR` | `~/Library/Application Support/Hubloo` (macOS), `~/.local/share/hubloo` |
-| `LOG_LEVEL`       | `info`                                                                  |
-| `LOG_PRETTY`      | `false`                                                                 |
+| Variable                  | Default                                                                 |
+| ------------------------- | ----------------------------------------------------------------------- |
+| `HUBLOO_DATA_DIR`         | `~/Library/Application Support/Hubloo` (macOS), `~/.local/share/hubloo` |
+| `LOG_LEVEL`               | `info`                                                                  |
+| `LOG_PRETTY`              | `false`                                                                 |
+| `HUBLOO_GITHUB_CLIENT_ID` | none: the public client id of the GitHub App the app logs in to         |
