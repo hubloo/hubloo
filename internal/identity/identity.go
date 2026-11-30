@@ -13,7 +13,8 @@ var ErrUnauthenticated = errors.New("UNAUTHENTICATED")
 
 // Identity resolves the user a request acts for.
 type Identity interface {
-	// UserID returns the identifier of the user of r, or an error wrapping ErrUnauthenticated.
+	// UserID returns the identifier of the user of r: ErrUnauthenticated when r acts for no user,
+	// another error when the user cannot be found.
 	UserID(r *http.Request) (string, error)
 }
 
