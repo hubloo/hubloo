@@ -63,7 +63,9 @@ type Tracker interface {
 	// once it can be read; Track fails only once the Tracker or its Watcher is closed. Every call
 	// is scoped to the user: a session of another user is not tracked.
 	Track(ctx context.Context, userID, sessionID, folder string) error
-	// Untrack stops following a session. Once it returns, no Update of the session follows.
+	// Untrack stops following a session. Once it returns, no Update of the session follows: it
+	// waits for an Update of the session being delivered, so it must not be called while holding
+	// anything a subscriber may wait for, nor from a subscriber of the same session.
 	Untrack(userID, sessionID string)
 	// Poke reads the git state of a session again at once, after an action of its agent that may
 	// have changed something. It does nothing for a session not tracked.
@@ -74,7 +76,8 @@ type Tracker interface {
 	// State returns the last git state sent for a session, and false before the first one.
 	State(userID, sessionID string) (*hubloov1.GitState, bool)
 	// Subscribe calls fn with every Update, in order for each session, until unsubscribe is
-	// called. fn must not call Untrack or Close, which wait for it.
+	// called. fn must not call Close, which waits for it, nor Untrack for the session of the
+	// Update.
 	Subscribe(fn func(Update)) (unsubscribe func())
 	// Close stops following every session and waits until the following has stopped.
 	Close() error
@@ -125,10 +128,6 @@ type tracker struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
-
-	// publishing keeps the updates in order: an update checked as current is delivered before
-	// any later one.
-	publishing sync.Mutex
 
 	mu sync.Mutex
 	// sessions are keyed by user and session.
@@ -181,6 +180,9 @@ type tracked struct {
 	mu     sync.Mutex
 	folder string
 	last   *hubloov1.GitState
+	// publishing holds an update checked as current until it is delivered, so that Untrack
+	// returns only once it is, and no update of the session follows.
+	publishing sync.Mutex
 	// observed is the state the Watcher delivered for folder, used by the next read instead of
 	// running git again; nil when the next read runs git.
 	observed *workspace.State
@@ -307,8 +309,8 @@ func (t *tracker) Untrack(userID, sessionID string) {
 	t.watcher.Unwatch(s.currentFolder())
 	// An update of the session checked as current before it left is delivered before Untrack
 	// returns; the later ones see that it left.
-	t.publishing.Lock()
-	defer t.publishing.Unlock()
+	s.publishing.Lock()
+	defer s.publishing.Unlock()
 }
 
 func (t *tracker) Poke(userID, sessionID string) {
@@ -513,8 +515,8 @@ func (t *tracker) fill(ctx context.Context, g *hubloov1.GitState, st workspace.S
 // publish delivers an update of s while s is still the tracked session: a session untracked, or
 // tracked again with a new goroutine, sends nothing more from the old one.
 func (t *tracker) publish(s *tracked, u Update) {
-	t.publishing.Lock()
-	defer t.publishing.Unlock()
+	s.publishing.Lock()
+	defer s.publishing.Unlock()
 	t.mu.Lock()
 	if t.sessions[s.key] != s {
 		t.mu.Unlock()
