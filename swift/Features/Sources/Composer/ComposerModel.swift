@@ -40,9 +40,9 @@ public final class ComposerModel {
     public private(set) var failedRequestID: String?
     /// What a double press of Escape does: the chat starts its rewind.
     @ObservationIgnored public var onRewind: (@MainActor () -> Void)?
-    /// What builds the snapshot of the settings of the user, which a message relaunching an
-    /// imported session carries; without it, the message goes alone.
-    @ObservationIgnored public var relaunchSettings: (@MainActor () async throws -> SessionSnapshot)?
+    /// What a message relaunching an imported session needs from the app; without it, the message
+    /// goes alone.
+    @ObservationIgnored public var relaunch: Relaunch?
 
     @ObservationIgnored let store: Store
     @ObservationIgnored let commands: any SessionCommands
@@ -156,7 +156,9 @@ public final class ComposerModel {
             outbox.watch(sessionID, in: store, through: commands)
         } else {
             do {
-                try await commands.sendMessage(sessionID, text: message, now: false, snapshot: relaunchSnapshot())
+                let snapshot = try await relaunchSnapshot()
+                try await commands.sendMessage(sessionID, text: message, now: false, snapshot: snapshot)
+                if snapshot != nil { relaunch?.relaunched(sessionID) }
             } catch {
                 text = message
                 logger.error("send a message: \(error.localizedDescription, privacy: .public)")
@@ -167,10 +169,8 @@ public final class ComposerModel {
     /// relaunchSnapshot is the snapshot of the settings a message to an imported session carries,
     /// nil for any other session.
     private func relaunchSnapshot() async throws -> SessionSnapshot? {
-        guard let session, SessionPresentation.needsRelaunchSettings(session), let relaunchSettings else {
-            return nil
-        }
-        return try await relaunchSettings()
+        guard let session, SessionPresentation.needsRelaunchSettings(session), let relaunch else { return nil }
+        return try await relaunch.settings()
     }
 
     /// The round button: stops the agent, or sends.

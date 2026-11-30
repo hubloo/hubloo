@@ -7,9 +7,11 @@ import Kit
 /// sessions, imported ones included, never show here: only the search finds them.
 public enum SidebarLists {
     /// inProgress is the En cours view: the sessions in the order the user dragged them, a new one on
-    /// top.
+    /// top, and an imported one the app relaunched as if created when it was relaunched.
     public static func inProgress(_ sessions: [Hubloo_V1_Session], order: ManualOrder) -> [Hubloo_V1_Session] {
-        ManualOrdering.ordered(active(sessions), order: order.sessions, id: \.id, created: \.creation)
+        ManualOrdering.ordered(active(sessions), order: order.sessions, id: \.id) {
+            order.relaunches[$0.id] ?? $0.creation
+        }
     }
 
     /// recents is the Récents view: the sessions by their last change, the latest first.
