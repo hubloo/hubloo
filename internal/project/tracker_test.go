@@ -398,12 +398,12 @@ func TestAFailureToReadSendsNothingUntilAReadSucceeds(t *testing.T) {
 	h.repo.gate <- read{commitsErr: errBoom}
 	assert.Empty(t, h.updates, "a read whose state failed was sent")
 	h.tracker.Poke(h.owner, "ses_1")
-	// The third read has started, so the second, whose commits failed, has ended.
+	// The third read sends at once, so the first update must be its own: one the second read sent
+	// despite its failed commits would come first, without them.
 	h.repo.gate <- read{}
-	assert.Empty(t, h.updates, "a read whose commits failed was sent")
 	u := h.next(t)
 
-	assert.Equal(t, int32(1), u.Git.GetCommitCount())
+	assert.Equal(t, int32(1), u.Git.GetCommitCount(), "a read whose commits failed was sent")
 	assert.NotNil(t, u.Project, "the project is announced by the first update sent")
 	h.tracker.Poke(h.owner, "ses_1")
 	h.repo.gate <- read{}
