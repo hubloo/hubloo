@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
@@ -413,4 +415,31 @@ func TestARequestOfNoUserIsRefused(t *testing.T) {
 
 	assert.Equal(t, http.StatusUnauthorized, rec.Code)
 	assert.Equal(t, "UNAUTHENTICATED", errorCode(t, rec))
+}
+
+func TestARefusalOfTheAgentSaysWhyAndIsLogged(t *testing.T) {
+	var logs bytes.Buffer
+	a := newSessionAPI(t)
+	a.handler = api.NewHandler(mocks.NewMachineService(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t),
+		a.identity, projectmocks.NewProjectRepository(t), a.sessions, a.modules, a.inspector, a.imports,
+		zerolog.New(&logs))
+	refused := fmt.Errorf("fork the session: %w", &executor.RefusalError{Reason: "no message m9 of the user in the session"})
+	long := &executor.RefusalError{Reason: strings.Repeat("é", 400)}
+	a.sessions.EXPECT().Fork(mock.Anything, owner, mock.Anything).Return(nil, refused).Once()
+	a.sessions.EXPECT().Fork(mock.Anything, owner, mock.Anything).Return(nil, long).Once()
+
+	rec := a.do(t, http.MethodPost, "/v1/sessions/ses_1/fork", `{"client_message_id":"m9"}`)
+	cut := a.do(t, http.MethodPost, "/v1/sessions/ses_1/fork", `{"client_message_id":"m9"}`)
+
+	assert.Equal(t, http.StatusConflict, rec.Code)
+	var got hubloov1.Error
+	require.NoError(t, protojson.Unmarshal(rec.Body.Bytes(), &got))
+	assert.Equal(t, "EXECUTOR_REFUSED", got.GetCode())
+	assert.Equal(t, "the agent refused: no message m9 of the user in the session", got.GetMessage())
+	assert.Contains(t, logs.String(), "the agent refused a request")
+	assert.Contains(t, logs.String(), "no message m9 of the user in the session")
+	require.NoError(t, protojson.Unmarshal(cut.Body.Bytes(), &got))
+	assert.Less(t, len(got.GetMessage()), 550)
+	assert.True(t, utf8.ValidString(got.GetMessage()))
+	assert.True(t, strings.HasSuffix(got.GetMessage(), "é…"))
 }
