@@ -52,7 +52,8 @@ struct ChatContent: View {
         VStack(spacing: 0) {
             header
                 .padding(.horizontal, Spacing.xl)
-                .padding(.vertical, Spacing.m)
+                .padding(.top, Spacing.l)
+                .padding(.bottom, Spacing.m)
                 .frame(maxWidth: .infinity, alignment: .leading)
             TranscriptList(model: model)
                 .safeAreaInset(edge: .bottom) {
