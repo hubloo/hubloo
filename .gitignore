@@ -1,0 +1,17 @@
+bin/
+dist/
+node_modules/
+coverage/
+coverage.out
+coverage.out.raw
+.env
+.DS_Store
+docs/superpowers/
+.superpowers/
+/.worktrees/
+apps/runner/build/
+apps/mac/*.xcodeproj
+.build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
