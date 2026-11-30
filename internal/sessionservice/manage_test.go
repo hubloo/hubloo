@@ -59,6 +59,28 @@ func TestDuplicateStartsAnEmptySessionInTheSameFolderWithTheSameSettings(t *test
 	require.ErrorIs(t, err, session.ErrNotFound)
 }
 
+func TestDuplicatingASessionWhoseFolderIsGoneIsRefused(t *testing.T) {
+	e := newEnv(t)
+	folder, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	s, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{Cwd: folder})
+	require.NoError(t, err)
+	e.exec.next(t)
+	req := &hubloov1.DuplicateSessionRequest{SessionId: s.GetId(), CommandId: "cmd_d"}
+	first, err := e.service.Duplicate(t.Context(), e.owner, req)
+	require.NoError(t, err)
+	require.NoError(t, os.Remove(folder))
+
+	_, err = e.service.Duplicate(t.Context(), e.owner, &hubloov1.DuplicateSessionRequest{SessionId: s.GetId()})
+	require.ErrorIs(t, err, sessionservice.ErrInvalidArgument)
+	again, err := e.service.Duplicate(t.Context(), e.owner, req)
+	require.NoError(t, err)
+	assert.Equal(t, first.GetId(), again.GetId(), "a repeat answers the duplicate it made")
+	sessions, err := e.service.List(t.Context(), e.owner, &hubloov1.ListSessionsRequest{})
+	require.NoError(t, err)
+	assert.Len(t, sessions.GetSessions(), 2, "the refused duplicate is not kept")
+}
+
 func TestDeleteEndsTheAgentAndErasesTheSession(t *testing.T) {
 	e := newEnv(t)
 	s, run := e.create(t)
