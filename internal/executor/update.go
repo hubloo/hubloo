@@ -140,6 +140,13 @@ type Limits struct {
 	Limits []Limit
 }
 
+// Taken says that the agent took messages of the user it was given out of the queue: it kept
+// them in its conversation. A message that leaves the queue says so in its item instead.
+type Taken struct {
+	// ItemIDs are the items of the messages, as ItemUpserted identified them.
+	ItemIDs []string
+}
+
 // The reasons an agent exits.
 const (
 	// ExitDone: the agent ended on its own.
@@ -179,4 +186,5 @@ func (TurnEnded) update()            {}
 func (Tasks) update()                {}
 func (Usage) update()                {}
 func (Limits) update()               {}
+func (Taken) update()                {}
 func (Exited) update()               {}

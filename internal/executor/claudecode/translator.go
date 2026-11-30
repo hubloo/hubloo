@@ -83,11 +83,14 @@ type translator struct {
 	queued []string
 	// queuedNow is how many of the messages queued, at its head, were sent now.
 	queuedNow int
-	tools     map[string]*hubloov1.Item
-	running   []string
-	hidden    map[string]bool
-	refused   map[string]bool
-	streams   map[string]*stream
+	// unacked holds the keys of the messages of the user the agent has not said it took, in the
+	// order they were given.
+	unacked []string
+	tools   map[string]*hubloov1.Item
+	running []string
+	hidden  map[string]bool
+	refused map[string]bool
+	streams map[string]*stream
 	// byMessage holds, by uuid of a message of the agent, the items it produced, to withdraw them
 	// when a later message supersedes it.
 	byMessage map[string][]*hubloov1.Item
@@ -176,9 +179,10 @@ func (t *translator) userSent(key, clientMessageID, text string) ([]executor.Upd
 	}
 	item := t.newItem("")
 	item.Content = &hubloov1.Item_UserMessage{UserMessage: &hubloov1.UserMessage{
-		ClientMessageId: clientMessageID, Text: text, Queued: t.working,
+		ClientMessageId: clientMessageID, Text: text, Queued: t.working, Unacknowledged: true,
 	}}
 	t.users[key] = item
+	t.unacked = append(t.unacked, key)
 	t.upsert(item)
 	if t.working {
 		t.queued = append(t.queued, key)
@@ -215,6 +219,7 @@ func (t *translator) drop(keys []string) []string {
 		if id := t.users[key].GetUserMessage().GetClientMessageId(); id != "" {
 			dropped = append(dropped, id)
 		}
+		t.unacked = slices.DeleteFunc(t.unacked, func(k string) bool { return k == key })
 		delete(t.users, key)
 	}
 	return dropped
@@ -852,6 +857,9 @@ func (t *translator) setMainPhase(main bool, phase hubloov1.ActivityPhase) {
 func (t *translator) result(m *sdkMessage) {
 	// A message folded into the turn may be stamped on the result only.
 	t.stamp(m.stamps())
+	// The turn took every message out of the queue, as one interrupted before it answered did,
+	// whatever it stamped.
+	t.acknowledge(t.unacknowledged())
 	t.finishStreamed()
 	item := t.newItem("")
 	item.Content = &hubloov1.Item_TurnEnded{TurnEnded: &hubloov1.TurnEnded{
@@ -1029,13 +1037,49 @@ func (t *translator) endTurn(failed bool) {
 }
 
 // stamp takes the messages the agent says it took; once it has said so, only its stamps take
-// messages out of the queue.
+// messages out of the queue. An agent that does not stamp has taken the messages out of the queue
+// once it answers: it took them in the turn it answers in.
 func (t *translator) stamp(clientMessageIDs []string) {
 	if len(clientMessageIDs) == 0 {
+		if !t.stamps {
+			t.acknowledge(t.unacknowledged())
+		}
 		return
 	}
 	t.stamps = true
+	t.acknowledge(clientMessageIDs)
 	t.take(clientMessageIDs)
+}
+
+// acknowledge records that the agent took the messages of the user under keys, out of the queue
+// or not: it kept them in its conversation, and an agent started after it is not given them again.
+// A message still queued says so as it leaves the queue.
+func (t *translator) acknowledge(keys []string) {
+	var taken []string
+	for _, key := range keys {
+		index := slices.Index(t.unacked, key)
+		if index < 0 {
+			continue
+		}
+		t.unacked = slices.Delete(t.unacked, index, index+1)
+		item := t.users[key]
+		item.GetUserMessage().Unacknowledged = false
+		if !slices.Contains(t.queued, key) {
+			taken = append(taken, item.GetId())
+		}
+	}
+	if len(taken) > 0 {
+		t.out = append(t.out, executor.Taken{ItemIDs: taken})
+	}
+}
+
+// unacknowledged returns the keys of the messages of the user out of the queue the agent has not
+// said it took.
+func (t *translator) unacknowledged() []string {
+	if len(t.unacked) == 0 {
+		return nil
+	}
+	return slices.DeleteFunc(slices.Clone(t.unacked), func(key string) bool { return slices.Contains(t.queued, key) })
 }
 
 // take marks the messages of the user the agent took out of the queue.

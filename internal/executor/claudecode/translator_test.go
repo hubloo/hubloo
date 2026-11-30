@@ -93,7 +93,7 @@ func TestAMessageSentWhileIdleStartsATurn(t *testing.T) {
 	assert.Equal(t, "itm_1", items[0].GetId())
 	assert.Equal(t, testSession, items[0].GetSessionId())
 	assert.Equal(t, epoch, items[0].GetCreateTime().AsTime())
-	assert.Equal(t, &hubloov1.UserMessage{ClientMessageId: "c1", Text: "Fix the login"}, items[0].GetUserMessage())
+	assert.Equal(t, &hubloov1.UserMessage{ClientMessageId: "c1", Text: "Fix the login", Unacknowledged: true}, items[0].GetUserMessage())
 	assert.Equal(t, []hubloov1.SessionState{working}, states(updates))
 	assert.Equal(t, []hubloov1.ActivityPhase{sending}, phases(updates))
 	assert.Equal(t, epoch, activities(updates)[0].GetSince().AsTime())
@@ -1119,6 +1119,67 @@ func TestTheCodeOfAFailureOfTheAPIIsAShortIdentifier(t *testing.T) {
 	assert.Empty(t, apiErrorCode(""))
 	assert.Empty(t, apiErrorCode("Connection refused"))
 	assert.Empty(t, apiErrorCode(strings.Repeat("a", 41)))
+}
+
+// taken returns the items the updates say the agent took, in order.
+func taken(updates []executor.Update) []string {
+	var ids []string
+	for _, u := range ofType[executor.Taken](updates) {
+		ids = append(ids, u.ItemIDs...)
+	}
+	return ids
+}
+
+func TestAMessageIsTakenOnceTheAgentStampsIt(t *testing.T) {
+	tr, _ := newTestTranslator()
+	tr.started()
+	tr.userSent("c1", "c1", "Fix the login")
+
+	assert.Empty(t, taken(tr.event(agentEvent(`{"type":"stream_event","event":{"type":"message_start","message":{"id":"m"}},"user_message_uuid":"other"}`))))
+	updates := tr.event(agentEvent(`{"type":"assistant","message":{"id":"m","content":[]},"user_message_uuid":"c1"}`))
+
+	assert.Equal(t, []string{"itm_1"}, taken(updates))
+	assert.Empty(t, upserts(updates), "the item of the message is not written again")
+	assert.Empty(t, taken(tr.event(agentEvent(`{"type":"assistant","message":{"id":"m","content":[]},"user_message_uuid":"c1"}`))),
+		"a message is taken once")
+	assert.Empty(t, taken(tr.event(agentEvent(`{"type":"result","subtype":"success","is_error":false}`))))
+}
+
+func TestAMessageQueuedIsTakenAsItLeavesTheQueue(t *testing.T) {
+	tr, _ := busy(t)
+	tr.userSent("c2", "c2", "And logout too")
+
+	updates := tr.event(agentEvent(`{"type":"assistant","message":{"id":"m2","content":[]},"user_message_uuids":["c2"]}`))
+
+	assert.Empty(t, taken(updates))
+	items := upserts(updates)
+	require.Len(t, items, 1)
+	assert.False(t, items[0].GetUserMessage().GetQueued())
+	assert.False(t, items[0].GetUserMessage().GetUnacknowledged())
+}
+
+func TestTheEndOfATurnTakesTheMessagesItWasGiven(t *testing.T) {
+	tr, _ := newTestTranslator()
+	tr.started()
+	tr.userSent("c1", "c1", "Fix the login")
+	tr.event(agentEvent(`{"type":"stream_event","event":{"type":"message_start","message":{"id":"m"}},"user_message_uuid":"other"}`))
+	tr.userSent("c2", "c2", "And logout too")
+
+	updates := tr.event(agentEvent(`{"type":"result","subtype":"error_during_execution","is_error":true}`))
+
+	assert.Equal(t, []string{"itm_1"}, taken(updates), "a message still queued is not taken")
+}
+
+func TestAnAgentThatDoesNotStampTakesTheMessagesOnceItAnswers(t *testing.T) {
+	tr, _ := newTestTranslator()
+	tr.started()
+	tr.userSent("c1", "c1", "Fix the login")
+
+	first := tr.event(agentEvent(`{"type":"stream_event","event":{"type":"message_start","message":{"id":"m"}}}`))
+	second := tr.event(agentEvent(`{"type":"stream_event","event":{"type":"message_stop"}}`))
+
+	assert.Equal(t, []string{"itm_1"}, taken(first))
+	assert.Empty(t, taken(second))
 }
 
 func TestAConversationClaudeCodeCannotFindFailsTheRunForThatReason(t *testing.T) {
