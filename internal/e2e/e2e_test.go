@@ -1,0 +1,295 @@
+// Package e2e_test runs the service end to end: the real modules, database and Unix socket, with
+// a fake runner in place of the agent, driven through the API and the stream as the app drives it.
+package e2e_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
+
+	runnerv1 "github.com/hubloo/hubloo/internal/gen/hubloo/runner/v1"
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+)
+
+// The secrets of the settings of the session: they reach the runner, or stay in the service, and
+// never leave it through the API or the stream.
+const (
+	envSecret        = "sk-e2e-env-secret-0123456789"
+	credentialSecret = "ghp_e2e-credential-secret-0123456789"
+	settingsSecret   = "e2e-claude-settings-secret-0123456789"
+)
+
+// What the fake runner says, in testdata/fakerunner.
+const (
+	title    = "Fake agent session"
+	streamed = "Hello from the fake agent."
+)
+
+// untilTurnEnds returns the frames up to the session waiting for the user once a turn has ended.
+func untilTurnEnds(s *stream) []*hubloov1.ServerFrame {
+	ended := false
+	return s.until(func(frame *hubloov1.ServerFrame) bool {
+		if frame.GetEvent().GetItem().GetTurnEnded() != nil {
+			ended = true
+		}
+		sess := frame.GetEvent().GetSession()
+		return ended && sess.GetState() == hubloov1.SessionState_SESSION_STATE_WAITING && len(sess.GetPendingPermissions()) == 0
+	})
+}
+
+// requireConsecutive checks that the events are numbered from first on, without gap or duplicate.
+func requireConsecutive(t *testing.T, evs []*hubloov1.Event, first int64) {
+	t.Helper()
+	for i, event := range evs {
+		require.Equal(t, first+int64(i), event.GetSeq(), "event %d of %d", i, len(evs))
+	}
+}
+
+// starts returns the Start commands the fake runner received, in order.
+func starts(t *testing.T, cwd string) []*runnerv1.Start {
+	t.Helper()
+	var out []*runnerv1.Start
+	for n := 1; ; n++ {
+		data, err := os.ReadFile(filepath.Join(cwd, "start-"+strconv.Itoa(n)+".json"))
+		if os.IsNotExist(err) {
+			return out
+		}
+		require.NoError(t, err)
+		start := &runnerv1.Start{}
+		require.NoError(t, protojson.Unmarshal(data, start))
+		out = append(out, start)
+	}
+}
+
+func TestServiceRunsASessionEndToEnd(t *testing.T) {
+	h := newHarness(t)
+	cwd := t.TempDir()
+	h.start()
+
+	// 1. The machine.
+	var machine hubloov1.GetMachineResponse
+	h.call(http.MethodGet, "/v1/machine", nil, &machine)
+	assert.Contains(t, machine.GetMachine().GetId(), "mch_")
+	assert.Equal(t, runtime.GOOS, machine.GetMachine().GetOs())
+	assert.Contains(t, machine.GetMachine().GetApiVersions(), "v1")
+
+	// 2. The stream, from the first event.
+	live, hello := h.dial()
+	assert.Equal(t, machine.GetMachine().GetId(), hello.GetMachine().GetId())
+	assert.Zero(t, hello.GetCursor())
+	assert.Empty(t, events(live.subscribe(0)))
+
+	// 3. A session, with secrets in its settings.
+	settings := &hubloov1.SessionSettings{
+		Model:              "claude-e2e",
+		PermissionMode:     "default",
+		Env:                map[string]string{"ANTHROPIC_API_KEY": envSecret},
+		Credentials:        map[string]string{"github": credentialSecret},
+		ClaudeSettingsJson: `{"env":{"E2E_SETTING":"` + settingsSecret + `"}}`,
+	}
+	create := &hubloov1.CreateSessionRequest{
+		Cwd: cwd, Settings: settings, Text: "List the files", ClientMessageId: "11111111-1111-4111-8111-111111111111",
+	}
+	var created hubloov1.CreateSessionResponse
+	h.call(http.MethodPost, "/v1/sessions", create, &created)
+	sessionID := created.GetSession().GetId()
+	require.NotEmpty(t, sessionID)
+	assert.Equal(t, map[string]string{"ANTHROPIC_API_KEY": ""}, created.GetSession().GetSettings().GetEnv())
+	assert.Equal(t, map[string]string{"github": ""}, created.GetSession().GetSettings().GetCredentials())
+	assert.Empty(t, created.GetSession().GetSettings().GetClaudeSettingsJson())
+
+	// The commands of the app apply once: given again, they change nothing and answer the same.
+	var again hubloov1.CreateSessionResponse
+	h.call(http.MethodPost, "/v1/sessions", create, &again)
+	assert.Equal(t, sessionID, again.GetSession().GetId())
+
+	// 4. The first turn: the message, the text streamed then complete, the title, and a question.
+	first := live.until(isSession(func(s *hubloov1.Session) bool {
+		return len(s.GetPendingPermissions()) > 0 && s.GetState() == hubloov1.SessionState_SESSION_STATE_WAITING
+	}))
+	requireInOrder(t, first,
+		"session STARTING",
+		`item user_message "List the files"`,
+		"session WORKING",
+		`item agent_text ""`,
+		`delta @0 "Hello"`,
+		`delta @5 " from"`,
+		`delta @10 " the fake agent."`,
+		`item agent_text "Hello from the fake agent."`,
+		"item tool_call Bash RUNNING",
+		`session WAITING title="Fake agent session" pending=per_1`,
+	)
+	// The tools of hubloo run beside the agent: the session is named before the agent goes on, but
+	// maybe before the service has kept what the agent wrote earlier.
+	titled, called := -1, -1
+	for i, line := range describeAll(first) {
+		if titled < 0 && strings.HasPrefix(line, "session ") && strings.Contains(line, `title="Fake agent session"`) {
+			titled = i
+		}
+		if called < 0 && strings.HasPrefix(line, "item tool_call Bash") {
+			called = i
+		}
+	}
+	assert.Less(t, titled, called, "the session is named before the agent runs Bash")
+	assert.GreaterOrEqual(t, titled, 0)
+	assert.Equal(t, int64(1), events(first)[0].GetSeq())
+	assert.Equal(t, sessionID, events(first)[0].GetSession().GetId())
+	var textItem string
+	for _, frame := range first {
+		if text := frame.GetEvent().GetItem().GetAgentText(); text != nil {
+			textItem = frame.GetEvent().GetItem().GetId()
+		}
+		if delta := frame.GetLive().GetTextDelta(); delta != nil {
+			assert.Equal(t, textItem, delta.GetItemId(), "a delta names the item it appends to")
+			assert.Equal(t, sessionID, frame.GetLive().GetSessionId())
+		}
+	}
+
+	// 5. The answer to the question ends the turn.
+	answer := &hubloov1.AnswerPermissionRequest{Allow: true, CommandId: "cmd_answer"}
+	h.call(http.MethodPost, "/v1/sessions/"+sessionID+"/permissions/per_1", answer, nil)
+	answered := untilTurnEnds(live)
+	h.call(http.MethodPost, "/v1/sessions/"+sessionID+"/permissions/per_1", answer, nil)
+	requireInOrder(t, answered,
+		`session WORKING title="Fake agent session"`,
+		"item tool_call Bash SUCCEEDED",
+		"item turn_ended",
+		`session WAITING title="Fake agent session"`,
+	)
+
+	// 6. A second message, a second turn.
+	send := &hubloov1.SendMessageRequest{ClientMessageId: "22222222-2222-4222-8222-222222222222", Text: "Thanks"}
+	h.call(http.MethodPost, "/v1/sessions/"+sessionID+"/messages", send, nil)
+	second := untilTurnEnds(live)
+	h.call(http.MethodPost, "/v1/sessions/"+sessionID+"/messages", send, nil)
+	requireInOrder(t, second,
+		`item user_message "Thanks"`,
+		`session WORKING title="Fake agent session"`,
+		`item agent_text "Answer 2."`,
+		"item turn_ended",
+		`session WAITING title="Fake agent session"`,
+	)
+	journaled := events(append(append(append([]*hubloov1.ServerFrame{}, first...), answered...), second...))
+	requireConsecutive(t, journaled, 1)
+	for _, line := range describeAll(append(append(first, answered...), second...)) {
+		assert.NotContains(t, line, "FAILED")
+		assert.NotContains(t, line, "INTERRUPTED")
+	}
+
+	// 7. The session as the API answers it.
+	var got hubloov1.GetSessionResponse
+	h.call(http.MethodGet, "/v1/sessions/"+sessionID, nil, &got)
+	assert.Equal(t, title, got.GetSession().GetTitle())
+	assert.Equal(t, hubloov1.SessionState_SESSION_STATE_WAITING, got.GetSession().GetState())
+	assert.True(t, got.GetSession().GetUnread())
+	var listed hubloov1.ListSessionsResponse
+	h.call(http.MethodGet, "/v1/sessions", nil, &listed)
+	require.Len(t, listed.GetSessions(), 1)
+	assert.Equal(t, sessionID, listed.GetSessions()[0].GetId())
+	cursor := journaled[len(journaled)-1].GetSeq()
+	assert.Equal(t, cursor, listed.GetCursor())
+	var items hubloov1.ListItemsResponse
+	h.call(http.MethodGet, "/v1/sessions/"+sessionID+"/items", nil, &items)
+	var kinds []string
+	for _, it := range items.GetItems() {
+		kinds = append(kinds, describe(&hubloov1.ServerFrame{Frame: &hubloov1.ServerFrame_Event{
+			Event: &hubloov1.Event{Change: &hubloov1.Event_Item{Item: it}},
+		}}))
+	}
+	assert.Equal(t, []string{
+		`item user_message "List the files"`,
+		`item agent_text "Hello from the fake agent."`,
+		"item tool_call Bash SUCCEEDED",
+		"item turn_ended",
+		`item user_message "Thanks"`,
+		`item agent_text "Answer 2."`,
+		"item turn_ended",
+	}, kinds)
+	var asJSON struct {
+		Session struct {
+			Settings map[string]json.RawMessage `json:"settings"`
+		} `json:"session"`
+	}
+	require.NoError(t, json.Unmarshal(h.getJSON("/v1/sessions/"+sessionID), &asJSON))
+	assert.JSONEq(t, `{"ANTHROPIC_API_KEY":""}`, string(asJSON.Session.Settings["env"]))
+	h.getJSON("/v1/sessions?include_archived=true")
+
+	// What reached the runner: the variables, never the credentials nor the settings of the app.
+	ran := starts(t, cwd)
+	require.Len(t, ran, 1)
+	assert.Equal(t, envSecret, ran[0].GetEnv()["ANTHROPIC_API_KEY"])
+	assert.Equal(t, "claude-e2e", ran[0].GetModel())
+	assert.JSONEq(t, settings.GetClaudeSettingsJson(), ran[0].GetClaudeSettingsJson())
+	assert.Empty(t, ran[0].GetResume())
+	// The service claims the identifier of the session of the agent before the agent starts.
+	agentSessionID := ran[0].GetSessionId()
+	assert.Regexp(t, `^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`, agentSessionID)
+	data, err := os.ReadFile(filepath.Join(cwd, "start-1.json"))
+	require.NoError(t, err)
+	assert.NotContains(t, string(data), credentialSecret, "the credentials stay in the service")
+	var tools []string
+	for _, tool := range ran[0].GetTools() {
+		tools = append(tools, tool.GetName())
+	}
+	assert.Contains(t, tools, "set_title")
+
+	// 8. The service restarts on the same data: the session is there, and the stream resumes.
+	h.stop()
+	live.closed()
+	h.start()
+	h.call(http.MethodGet, "/v1/sessions/"+sessionID, nil, &got)
+	assert.Equal(t, title, got.GetSession().GetTitle())
+	assert.Equal(t, hubloov1.SessionState_SESSION_STATE_WAITING, got.GetSession().GetState())
+	resumed, hello := h.dial()
+	assert.Equal(t, cursor, hello.GetCursor())
+	assert.Empty(t, describeAll(resumed.subscribe(cursor)), "nothing happened since the cursor")
+	replayed := events(resumed.subscribe(0))
+	require.Len(t, replayed, len(journaled))
+	for i := range replayed {
+		assert.True(t, proto.Equal(journaled[i], replayed[i]), "event %d replays as it was sent", i+1)
+	}
+	resumed.subscribe(cursor)
+
+	// The next message starts the agent again where it stopped.
+	h.call(http.MethodPost, "/v1/sessions/"+sessionID+"/messages",
+		&hubloov1.SendMessageRequest{ClientMessageId: "33333333-3333-4333-8333-333333333333", Text: "Again"}, nil)
+	third := untilTurnEnds(resumed)
+	requireInOrder(t, third,
+		`item user_message "Again"`,
+		`item agent_text "Answer 1. Resumed `+agentSessionID+`."`,
+		"item turn_ended",
+	)
+	requireConsecutive(t, events(third), cursor+1)
+	ran = starts(t, cwd)
+	require.Len(t, ran, 2)
+	assert.Equal(t, agentSessionID, ran[1].GetResume())
+
+	// 9. The session archived.
+	h.call(http.MethodPost, "/v1/sessions/"+sessionID+"/archive", &hubloov1.ArchiveSessionRequest{CommandId: "cmd_archive"}, nil)
+	archived := resumed.until(isSession(func(s *hubloov1.Session) bool { return s.GetArchived() }))
+	requireConsecutive(t, events(archived), events(third)[len(events(third))-1].GetSeq()+1)
+	h.call(http.MethodGet, "/v1/sessions", nil, &listed)
+	assert.Empty(t, listed.GetSessions())
+	h.call(http.MethodGet, "/v1/sessions?include_archived=true", nil, &listed)
+	require.Len(t, listed.GetSessions(), 1)
+	assert.True(t, listed.GetSessions()[0].GetArchived())
+	resumed.sync()
+	h.stop()
+
+	for _, secret := range []string{envSecret, credentialSecret, settingsSecret} {
+		assert.False(t, bytes.Contains(h.seen.Bytes(), []byte(secret)), "a secret left the service through the API or the stream")
+		assert.False(t, bytes.Contains(h.logs.Bytes(), []byte(secret)), "a secret was logged")
+	}
+	assert.NotContains(t, string(h.logs.Bytes()), `"level":"error"`)
+}
