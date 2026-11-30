@@ -52,6 +52,7 @@ func TestOpenSetsUpEachConnection(t *testing.T) {
 
 	assert.Equal(t, "wal", pragma(t, db, "journal_mode"))
 	assert.Equal(t, "1", pragma(t, db, "foreign_keys"))
+	assert.Equal(t, "2", pragma(t, db, "synchronous"))
 	assert.Equal(t, "5000", pragma(t, db, "busy_timeout"))
 	_, err := db.ExecContext(t.Context(), "CREATE VIRTUAL TABLE probe USING fts5 (text)")
 	require.NoError(t, err)

@@ -138,8 +138,11 @@ func connect(path string, key []byte) (*sql.DB, error) {
 		if err := c.Exec("SELECT count(*) FROM sqlite_schema"); err != nil {
 			return fmt.Errorf("read the database: %w", err)
 		}
+		// synchronous = FULL syncs the WAL on every commit. With NORMAL, a power loss may undo
+		// the last commits: the sequence of a lost event would be given again to another event,
+		// and a client that saw the first one would skip the second without noticing a gap.
 		if err := c.Exec(fmt.Sprintf(
-			"PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; "+
+			"PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; "+
 				"PRAGMA busy_timeout = %d; PRAGMA temp_store = MEMORY",
 			busyTimeout.Milliseconds())); err != nil {
 			return fmt.Errorf("set up the connection: %w", err)
