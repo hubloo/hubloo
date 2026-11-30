@@ -1,0 +1,71 @@
+import SwiftUI
+
+/// LocationButton is a part of the "Machine ⌄ / Dossier ⌄" line of a new session: a grey symbol, a
+/// name and a chevron, without a background until the pointer is over it.
+public struct LocationButton: View {
+    let symbol: Symbol
+    let title: String
+    let help: String
+    let action: () -> Void
+    @State private var isHovered = false
+    @Environment(\.theme) private var theme
+
+    /// LocationButton shows title after a symbol, and runs action; help is its tooltip.
+    public init(_ title: String, symbol: Symbol, help: String, action: @escaping () -> Void) {
+        self.symbol = symbol
+        self.title = title
+        self.help = help
+        self.action = action
+    }
+
+    public var body: some View {
+        Button(action: action) {
+            HStack(spacing: Spacing.xs) {
+                Image(symbol)
+                    .iconSize(.medium)
+                    .foregroundStyle(theme.textSecondary)
+                Text(title)
+                    .textStyle(.heading, tone: .primary, weight: .regular)
+                    .lineLimit(1)
+                Image(.chevronDown)
+                    .iconSize(.small)
+                    .foregroundStyle(theme.textSecondary)
+            }
+            .padding(.vertical, Spacing.xxs)
+            .padding(.horizontal, Spacing.s)
+            .background(isHovered ? theme.surfaceSecondary : .clear, in: .rect(cornerRadius: Radius.small))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            withAnimation(Motion.quick) { isHovered = hovering }
+        }
+        .help(help)
+    }
+}
+
+/// LocationSeparator is the grey slash between the machine and the folder of a new session.
+public struct LocationSeparator: View {
+    /// LocationSeparator draws the slash.
+    public init() {}
+
+    public var body: some View {
+        Text("/")
+            .textStyle(.heading, tone: .secondary, weight: .regular)
+            .accessibilityHidden(true)
+    }
+}
+
+private struct LocationPreview: View {
+    var body: some View {
+        HStack(spacing: Spacing.xxs) {
+            LocationButton("MacBook Pro", symbol: .laptop, help: "Machine") {}
+            LocationSeparator()
+            LocationButton("api", symbol: .folder, help: "Dossier") {}
+        }
+    }
+}
+
+#Preview("Light") { LocationPreview().previewSurface(.light) }
+
+#Preview("Dark") { LocationPreview().previewSurface(.dark) }
