@@ -8,6 +8,7 @@ import type {
   Query,
   SDKMessage,
   SDKUserMessage,
+  Settings,
 } from '@anthropic-ai/claude-agent-sdk';
 import { create } from '@bufbuild/protobuf';
 
@@ -49,6 +50,23 @@ export interface SessionTiming {
 }
 
 const defaultCloseGrace = 5000;
+
+/**
+ * Reads the settings.json of Claude Code the user wrote in the app. The errors never quote it,
+ * since it may hold secrets.
+ */
+function claudeSettings(json: string): Settings {
+  let settings: unknown;
+  try {
+    settings = JSON.parse(json);
+  } catch {
+    throw new Error('the Claude Code settings are not valid JSON');
+  }
+  if (typeof settings !== 'object' || settings === null || Array.isArray(settings)) {
+    throw new Error('the Claude Code settings are not a JSON object');
+  }
+  return settings as Settings;
+}
 
 /** A permission request waiting for the decision of the user. */
 interface PendingRequest {
@@ -247,6 +265,14 @@ export class AgentSession {
     }
     this.mode = mode;
     options.permissionMode = mode as PermissionMode;
+    // A setting the user believes applied must not be dropped: invalid settings refuse to start.
+    if (start.claudeSettingsJson !== '') {
+      options.settings = claudeSettings(start.claudeSettingsJson);
+      // By default the SDK puts the settings on the command line of claude, where any local process
+      // reads them; sent in the initialize request instead, they never leave the pipe, and the SDK
+      // ends the session if claude does not confirm them. The 0.3.332 typings lack the option.
+      (options as Options & { settingsDelivery: 'initialize' }).settingsDelivery = 'initialize';
+    }
     if (start.tools.length > 0) {
       options.mcpServers = { hubloo: this.tools.server(start.tools) };
       // The tools of the service act only on the session: the user is never asked about them.
