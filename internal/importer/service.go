@@ -165,13 +165,20 @@ func (s *service) run(ctx context.Context) {
 	}
 }
 
+// resume starts the import of the existing conversations an earlier run left unfinished, unless
+// the user asked for them since the service started: that import already went through them.
 func (s *service) resume(ctx context.Context) {
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
 	userID, settings, err := s.owner(ctx)
 	if err != nil {
 		s.log.Warn().Err(err).Msg("resume the import of the history")
 		return
 	}
-	if settings.ImportExisting && settings.ExistingImportedAt.IsZero() {
+	s.mu.Lock()
+	_, asked := s.jobs[userID]
+	s.mu.Unlock()
+	if !asked && settings.ImportExisting && settings.ExistingImportedAt.IsZero() {
 		s.startJob(ctx, userID)
 	}
 }
