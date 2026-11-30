@@ -75,7 +75,8 @@ enum HTTPCodec {
         while true {
             guard let lineEnd = rest.firstRange(of: Data("\r\n".utf8)),
                 let sizeLine = String(data: rest[..<lineEnd.lowerBound], encoding: .utf8),
-                let size = Int(sizeLine.split(separator: ";")[0].trimmingCharacters(in: .whitespaces), radix: 16)
+                let size = Int(sizeLine.split(separator: ";")[0].trimmingCharacters(in: .whitespaces), radix: 16),
+                size >= 0
             else { throw .malformedResponse }
             let start = lineEnd.upperBound
             if size == 0 { return out }
