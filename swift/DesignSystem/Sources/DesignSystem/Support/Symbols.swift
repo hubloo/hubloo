@@ -1,0 +1,55 @@
+import SwiftUI
+
+/// The SF Symbols of the app, named once: a component takes a symbol rather than a raw name, and a
+/// test checks that every case exists.
+public enum Symbol: String, CaseIterable, Sendable {
+    case folder
+    case branch = "arrow.triangle.branch"
+    case pullRequest = "arrow.triangle.pull"
+    case merged = "arrow.triangle.merge"
+    case checkmark
+    case done = "checkmark.circle"
+    case failed = "xmark.circle"
+    case pending = "circle.dashed"
+    case cancelled = "slash.circle"
+    case skipped = "arrow.uturn.right.circle"
+    case taskPending = "square"
+    case taskActive = "square.lefthalf.filled"
+    case taskDone = "checkmark.square.fill"
+    case chevronDown = "chevron.down"
+    case chevronUp = "chevron.up"
+    case chevronRight = "chevron.right"
+    case externalLink = "arrow.up.right"
+    case inProgress = "circle.dotted.circle"
+    case clock
+    case search = "magnifyingglass"
+    case settings = "gearshape"
+    case plus
+    case document = "doc"
+    case read = "eye"
+    case terminal
+    case globe
+    case plug = "powerplug"
+    case book = "book.closed"
+    case photo
+    case agents = "person.2"
+    case plan = "list.bullet"
+    case paperclip
+    case send = "arrow.up"
+    case stop = "stop.fill"
+    case close = "xmark"
+    case copy = "doc.on.doc"
+    case rewind = "arrow.uturn.backward"
+    case edit = "pencil"
+    case fork = "arrow.branch"
+    case sessions = "bubble.left"
+    case worktree = "folder.badge.gearshape"
+    case commit = "smallcircle.filled.circle"
+}
+
+extension Image {
+    /// The image of one of the symbols of the app.
+    public init(_ symbol: Symbol) {
+        self.init(systemName: symbol.rawValue)
+    }
+}
