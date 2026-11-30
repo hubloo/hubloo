@@ -102,6 +102,14 @@ public nonisolated enum Hubloo_V1_NoticeKind: SwiftProtobuf.Enum, Swift.CaseIter
   /// The turn ended on a failure of the API the app can explain; the user sends again once the
   /// cause is gone. A failure the app cannot explain stays the text of the agent.
   case apiError // = 9
+
+  /// The conversation the agent was to resume cannot be found where the executor keeps it: the
+  /// agent cannot start.
+  case conversationNotFound // = 10
+
+  /// The folder of the session is gone while its agent still runs there: what the agent does in it
+  /// may fail.
+  case folderMissing // = 11
   case UNRECOGNIZED(Int)
 
   public init() {
@@ -120,6 +128,8 @@ public nonisolated enum Hubloo_V1_NoticeKind: SwiftProtobuf.Enum, Swift.CaseIter
     case 7: self = .lost
     case 8: self = .questionLost
     case 9: self = .apiError
+    case 10: self = .conversationNotFound
+    case 11: self = .folderMissing
     default: self = .UNRECOGNIZED(rawValue)
     }
   }
@@ -136,6 +146,8 @@ public nonisolated enum Hubloo_V1_NoticeKind: SwiftProtobuf.Enum, Swift.CaseIter
     case .lost: return 7
     case .questionLost: return 8
     case .apiError: return 9
+    case .conversationNotFound: return 10
+    case .folderMissing: return 11
     case .UNRECOGNIZED(let i): return i
     }
   }
@@ -152,6 +164,8 @@ public nonisolated enum Hubloo_V1_NoticeKind: SwiftProtobuf.Enum, Swift.CaseIter
     .lost,
     .questionLost,
     .apiError,
+    .conversationNotFound,
+    .folderMissing,
   ]
 
 }
@@ -482,7 +496,7 @@ nonisolated extension Hubloo_V1_ToolCallStatus: SwiftProtobuf._ProtoNameProvidin
 }
 
 nonisolated extension Hubloo_V1_NoticeKind: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0NOTICE_KIND_UNSPECIFIED\0\u{1}NOTICE_KIND_RESUMED_AFTER_CRASH\0\u{1}NOTICE_KIND_RESUMED_AFTER_RESTART\0\u{1}NOTICE_KIND_CLAUDE_NOT_FOUND\0\u{1}NOTICE_KIND_CLAUDE_TOO_OLD\0\u{1}NOTICE_KIND_START_FAILED\0\u{1}NOTICE_KIND_FAILED\0\u{1}NOTICE_KIND_LOST\0\u{1}NOTICE_KIND_QUESTION_LOST\0\u{1}NOTICE_KIND_API_ERROR\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0NOTICE_KIND_UNSPECIFIED\0\u{1}NOTICE_KIND_RESUMED_AFTER_CRASH\0\u{1}NOTICE_KIND_RESUMED_AFTER_RESTART\0\u{1}NOTICE_KIND_CLAUDE_NOT_FOUND\0\u{1}NOTICE_KIND_CLAUDE_TOO_OLD\0\u{1}NOTICE_KIND_START_FAILED\0\u{1}NOTICE_KIND_FAILED\0\u{1}NOTICE_KIND_LOST\0\u{1}NOTICE_KIND_QUESTION_LOST\0\u{1}NOTICE_KIND_API_ERROR\0\u{1}NOTICE_KIND_CONVERSATION_NOT_FOUND\0\u{1}NOTICE_KIND_FOLDER_MISSING\0")
 }
 
 nonisolated extension Hubloo_V1_ApiErrorKind: SwiftProtobuf._ProtoNameProviding {
