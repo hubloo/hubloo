@@ -1,0 +1,88 @@
+import Foundation
+import Observation
+
+/// ServiceSetup keeps the service of this Mac registered with launchd, for the build embedded in
+/// the app.
+///
+/// launchd keeps running the executable it started: when the app brings another build, the job is
+/// unregistered, which stops the old service, then registered again, which starts the new one.
+@MainActor
+@Observable
+public final class ServiceSetup {
+    /// State is how far the service is from running.
+    public enum State: Equatable, Sendable {
+        /// Being registered.
+        case installing
+        /// Registered, waiting for the user to allow it in System Settings.
+        case requiresApproval
+        /// Registered and allowed: launchd runs it.
+        case enabled
+        /// macOS refused the registration, with its reason.
+        case failed(String)
+    }
+
+    /// The label of the LaunchAgent of the service.
+    public static let label = "com.hubloo.service"
+
+    /// Where the service stands.
+    public private(set) var state: State = .installing
+
+    private let installer: any ServiceInstaller
+    private let record: any RegistrationRecord
+    private let build: String
+    private var failure: String?
+
+    /// A setup registering, with installer, the build of the service embedded in the app.
+    public init(installer: any ServiceInstaller, record: any RegistrationRecord, build: String) {
+        self.installer = installer
+        self.record = record
+        self.build = build
+    }
+
+    /// Registers the service unless the build embedded in the app is already registered.
+    public func install() async {
+        state = .installing
+        failure = nil
+        var stale = false
+        do {
+            switch installer.status {
+            case .enabled, .requiresApproval:
+                if record.registeredBuild(of: Self.label) != build {
+                    stale = await !unregister()
+                    if !stale { try installer.register() }
+                }
+            case .notRegistered, .notFound:
+                try installer.register()
+            }
+        } catch {
+            failure = error.localizedDescription
+        }
+        if !stale && Self.registered.contains(installer.status) {
+            record.record(build, for: Self.label)
+        }
+        refresh()
+    }
+
+    /// The statuses of a job launchd holds.
+    private static let registered: Set<ServiceStatus> = [.enabled, .requiresApproval]
+
+    /// Unregisters the old build, and says whether it is gone. An error is fine when the job went
+    /// anyway; when it is still there, the old build keeps running and the next launch tries again.
+    private func unregister() async -> Bool {
+        do {
+            try await installer.unregister()
+            return true
+        } catch {
+            return !Self.registered.contains(installer.status)
+        }
+    }
+
+    /// Reads the status again, after the user went to System Settings.
+    public func refresh() {
+        switch installer.status {
+        case .enabled: state = .enabled
+        case .requiresApproval: state = .requiresApproval
+        case .notRegistered, .notFound: state = failure.map(State.failed) ?? .installing
+        }
+    }
+}
