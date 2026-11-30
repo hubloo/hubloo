@@ -229,6 +229,24 @@ describe.concurrent('AgentSession', () => {
     expect(exited?.case === 'exited' && exited.value.reason).toBe('done');
   });
 
+  it('relays the limits of the subscription as the agent reports them', async ({ expect }) => {
+    const { session, events } = setup();
+    session.send(send('msg-1', 'limits'));
+    session.stop();
+
+    await session.run(create(StartSchema));
+
+    const limits = events.flatMap((event) =>
+      event.event.case === 'agentMessage' && event.event.value.json.includes('rate_limit_event')
+        ? [event.event.value.json]
+        : [],
+    );
+    expect(limits).toHaveLength(1);
+    expect(limits[0]).toContain(
+      '"unifiedWindows":{"seven_day":{"utilization":0.3757,"resetsAt":1796137200}}',
+    );
+  });
+
   it('gives the agent the messages of the user with their identifier', async ({ expect }) => {
     const { session, agent } = setup();
     session.send(send('msg-7', 'hi'));
