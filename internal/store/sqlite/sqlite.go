@@ -13,6 +13,8 @@ import (
 	"github.com/hubloo/hubloo/internal/event"
 	eventsqlite "github.com/hubloo/hubloo/internal/event/sqlite"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/history"
+	historysqlite "github.com/hubloo/hubloo/internal/history/sqlite"
 	"github.com/hubloo/hubloo/internal/item"
 	itemsqlite "github.com/hubloo/hubloo/internal/item/sqlite"
 	"github.com/hubloo/hubloo/internal/session"
@@ -58,6 +60,7 @@ func (s *transactions) run(ctx context.Context, opts *sql.TxOptions, fn func(ctx
 		events:   eventsqlite.NewTx(tx),
 		cursors:  sessionsqlite.NewReadCursorsTx(tx),
 		commands: commandsqlite.NewTx(tx),
+		imports:  historysqlite.NewTx(tx),
 	}
 	committed := false
 	defer func() {
@@ -84,6 +87,7 @@ type unit struct {
 	events   event.EventLog
 	cursors  session.ReadCursorRepository
 	commands command.CommandLog
+	imports  history.ImportRepository
 	undo     []func()
 }
 
@@ -97,6 +101,9 @@ func (u *unit) Events() event.EventLog { return &events{u.events, u} }
 func (u *unit) ReadCursors() session.ReadCursorRepository { return u.cursors }
 
 func (u *unit) Commands() command.CommandLog { return u.commands }
+
+// Imports returns the repository as it is: it sets nothing in the states it is given.
+func (u *unit) Imports() history.ImportRepository { return u.imports }
 
 // restore undoes the changes to the records, the last one first.
 func (u *unit) restore() {
