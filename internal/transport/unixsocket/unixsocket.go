@@ -9,12 +9,17 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"time"
 
 	"go.uber.org/fx"
 
 	"github.com/hubloo/hubloo/internal/config"
+	"github.com/hubloo/hubloo/internal/datadir"
 	"github.com/hubloo/hubloo/internal/transport"
 )
+
+// probeTimeout bounds the dial that checks whether a socket left behind still answers.
+const probeTimeout = time.Second
 
 // Module provides the Unix socket of the configuration as the Transport.
 var Module = fx.Module("unixsocket", fx.Provide(
@@ -41,7 +46,7 @@ func (s *socket) Listen(ctx context.Context) (net.Listener, error) {
 	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
 		return nil, fmt.Errorf("create the directory of the socket: %w", err)
 	}
-	if err := removeStale(s.path); err != nil {
+	if err := removeStale(ctx, s.path); err != nil {
 		return nil, err
 	}
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "unix", s.path)
@@ -55,8 +60,10 @@ func (s *socket) Listen(ctx context.Context) (net.Listener, error) {
 	return ln, nil
 }
 
-// removeStale removes the socket a previous run left behind, and refuses to remove anything else.
-func removeStale(path string) error {
+// removeStale removes the socket a previous run left behind, and refuses to remove anything else
+// or a socket that still answers. The lock of the data directory keeps out another service of this
+// build; the dial also keeps out one that holds no lock, such as an older build.
+func removeStale(ctx context.Context, path string) error {
 	info, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -66,6 +73,12 @@ func removeStale(path string) error {
 	}
 	if info.Mode()&fs.ModeSocket == 0 {
 		return fmt.Errorf("%s exists and is not a socket", path)
+	}
+	probeCtx, cancel := context.WithTimeout(ctx, probeTimeout)
+	defer cancel()
+	if conn, err := (&net.Dialer{}).DialContext(probeCtx, "unix", path); err == nil {
+		_ = conn.Close()
+		return fmt.Errorf("another hubloo service answers on %s: %w", path, datadir.ErrServiceRunning)
 	}
 	if err := os.Remove(path); err != nil {
 		return fmt.Errorf("remove the previous socket: %w", err)
