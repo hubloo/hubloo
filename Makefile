@@ -119,6 +119,17 @@ test-runner: ## Run the tests of the runner with their coverage threshold
 test-swift: ## Run the tests of the Swift packages, side by side
 	@scripts/swift-test.sh $(SWIFT_TEST_FLAGS) -- $(SWIFT_PACKAGES)
 
+# The performance tests of the chat, built in release (testable, for the tests of the package). A
+# test filter narrows them: make perf-swift PERF_FILTER=testStreamIntoLongSession.
+PERF_FILTER ?= ChatPerformanceTests
+.PHONY: perf-swift
+perf-swift: ## Measure the chat in release: every scenario prints its frames, the metrics their signposts
+	cd swift/Features && swift test -c release -Xswiftc -enable-testing $(SWIFT_TEST_FLAGS) --filter '$(PERF_FILTER)'
+
+.PHONY: perf-swift-budget
+perf-swift-budget: ## Hold the chat to its budgets in release
+	cd swift/Features && swift test -c release -Xswiftc -enable-testing $(SWIFT_TEST_FLAGS) --filter 'ChatBudgetTests|TranscriptListTests'
+
 # The Swift packages, for CI to test each in a job of its own.
 .PHONY: print-swift-packages
 print-swift-packages:
