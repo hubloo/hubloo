@@ -96,6 +96,21 @@ func TestAFollowThatHangsIsGivenUpAfterItsTimeout(t *testing.T) {
 	require.ErrorIs(t, after.inspector.followCtxErrs[0], context.DeadlineExceeded)
 }
 
+func TestACreateWhoseFollowHangsReturnsAfterTheTimeout(t *testing.T) {
+	e := newEnv(t)
+	e.inspector.followGate = make(chan struct{})
+	sessionservice.SetResumeTimeouts(e.service, 100*time.Millisecond, time.Minute)
+
+	start := time.Now()
+	e.create(t)
+
+	assert.Less(t, time.Since(start), waitFor)
+	e.inspector.mu.Lock()
+	defer e.inspector.mu.Unlock()
+	require.NotEmpty(t, e.inspector.followCtxErrs)
+	require.ErrorIs(t, e.inspector.followCtxErrs[0], context.DeadlineExceeded)
+}
+
 func TestAnAgentThatTakesTooLongToStartAgainFailsItsSession(t *testing.T) {
 	db := sqlitetest.Open(t)
 	s := workingWithQueue(t, db)

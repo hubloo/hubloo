@@ -15,7 +15,7 @@ import (
 // their number, their folders or their repositories.
 const (
 	// FollowTimeout bounds the start of the following of the git state of one session, which reads
-	// its folder and runs git there.
+	// its folder and runs git there, whether Resume or a command starts it.
 	FollowTimeout = 30 * time.Second
 	// RecoverTimeout bounds the recovery of one session, the start of its agent included.
 	RecoverTimeout = 2 * time.Minute

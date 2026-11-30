@@ -124,8 +124,12 @@ func (s *service) archiveMerged(userID, sessionID string) {
 	s.log.Info().Str("session_id", sessionID).Msg("archived a session whose pull request merged")
 }
 
-// follow has the inspector follow a session, as kept in the repository with its credentials.
+// follow has the inspector follow a session, as kept in the repository with its credentials,
+// within followTimeout: a folder whose file system or git hangs holds back no command, and its
+// following goes on in the background.
 func (s *service) follow(ctx context.Context, userID string, sess *hubloov1.Session) {
+	ctx, cancel := context.WithTimeout(ctx, s.followTimeout)
+	defer cancel()
 	if err := s.inspector.Follow(ctx, userID, sess); err != nil {
 		s.log.Warn().Err(err).Str("session_id", sess.GetId()).Msg("follow the inspector of a session")
 	}
