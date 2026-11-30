@@ -49,6 +49,15 @@ func TestOf(t *testing.T) {
 	}
 }
 
+func TestRecased(t *testing.T) {
+	t.Parallel()
+	assert.True(t, project.Recased("repoa", "RepoA"))
+	assert.False(t, project.Recased("RepoA", "repoa"), "never back to lower case")
+	assert.False(t, project.Recased("RepoA", "REPOA"), "a name in another case stays")
+	assert.False(t, project.Recased("repoa", "repoa"))
+	assert.False(t, project.Recased("repoa", "RepoB"))
+}
+
 func TestAFolderOutsideARepositoryHasNoProject(t *testing.T) {
 	t.Parallel()
 	got, ok := project.Of(workspace.State{})

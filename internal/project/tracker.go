@@ -38,7 +38,7 @@ type Update struct {
 	SessionID string
 	// Git is the new git state.
 	Git *hubloov1.GitState
-	// Project is the project of the session when it was just created, nil otherwise.
+	// Project is the project of the session when it was just created or renamed, nil otherwise.
 	Project *hubloov1.Project
 }
 
@@ -450,18 +450,18 @@ func (t *tracker) refresh(ctx context.Context, s *tracked) {
 }
 
 // attach finds the project of p for the session when it is not the one it already has, and
-// returns it when it was created.
+// returns it when it was created or renamed.
 func (t *tracker) attach(ctx context.Context, s *tracked, p *hubloov1.Project) (*hubloov1.Project, error) {
 	if known := s.project; known != nil && known.GetRemote() == p.GetRemote() &&
 		(p.GetRemote() != "" || known.GetFolder() == p.GetFolder()) {
 		return nil, nil
 	}
-	created, err := t.projects.Ensure(ctx, s.userID, p)
+	changed, err := t.projects.Ensure(ctx, s.userID, p)
 	if err != nil {
 		return nil, fmt.Errorf("ensure the project: %w", err)
 	}
 	s.project = p
-	if !created {
+	if !changed {
 		return nil, nil
 	}
 	return proto.CloneOf(p), nil

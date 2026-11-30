@@ -85,6 +85,50 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		Equal(t, first, got)
 	})
 
+	t.Run("gives a remote's project named in lower case the case of its name", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+		first := Remote()
+		_, err := repos.Projects.Ensure(t.Context(), owner, first)
+		require.NoError(t, err)
+
+		recased := Remote()
+		recased.Name = "API"
+		changed, err := repos.Projects.Ensure(t.Context(), owner, recased)
+		require.NoError(t, err)
+		lower := Remote()
+		changedBack, err := repos.Projects.Ensure(t.Context(), owner, lower)
+		require.NoError(t, err)
+		other := Remote()
+		other.Name = "service"
+		changedOther, err := repos.Projects.Ensure(t.Context(), owner, other)
+		require.NoError(t, err)
+		got, err := repos.Projects.Get(t.Context(), owner, first.GetId())
+
+		require.NoError(t, err)
+		assert.True(t, changed, "a renamed project changed")
+		assert.Equal(t, first.GetId(), recased.GetId())
+		assert.Equal(t, "API", recased.GetName())
+		assert.False(t, changedBack, "a name never goes back to lower case")
+		assert.Equal(t, "API", lower.GetName())
+		assert.False(t, changedOther, "another name is no change of case")
+		assert.Equal(t, "API", got.GetName())
+		assert.Equal(t, first.GetUpdateTime().AsTime(), got.GetUpdateTime().AsTime(), "a rename is no activity")
+	})
+
+	t.Run("keeps the name of a local project whatever its case", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+		_, err := repos.Projects.Ensure(t.Context(), owner, Local())
+		require.NoError(t, err)
+
+		again := Local()
+		again.Name = "Notes"
+		changed, err := repos.Projects.Ensure(t.Context(), owner, again)
+
+		require.NoError(t, err)
+		assert.False(t, changed)
+		assert.Equal(t, "notes", again.GetName())
+	})
+
 	t.Run("knows a local project by its folder", func(t *testing.T) {
 		repos, owner := setUp(t, open)
 		notes := Local()

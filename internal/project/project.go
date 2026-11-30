@@ -7,6 +7,7 @@ import (
 	"errors"
 	"path"
 	"path/filepath"
+	"strings"
 
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/workspace"
@@ -28,15 +29,25 @@ type ProjectRepository interface {
 	// Ensure finds the project of the user with the identity of p, its remote or, for a local
 	// project, its folder, creating it from p when there is none, and sets p to the project
 	// stored: the project of a remote keeps the folder and the name it was created with, so that
-	// the sessions of its clones and worktrees never make it change. A new project gets the
-	// create time of p, now when it has none, and the update time of p, its create time when it
-	// has none. It returns whether the project was created. It refuses a project that has an
+	// the sessions of its clones and worktrees never make it change, except that a name in lower
+	// case takes the case of p when Recased says so. A new project gets the create time of p,
+	// now when it has none, and the update time of p, its create time when it has none. It
+	// returns whether the project was created or renamed. It refuses a project that has an
 	// identifier with ErrIDGiven, one without remote and folder with ErrNoIdentity.
-	Ensure(ctx context.Context, userID string, p *hubloov1.Project) (created bool, err error)
+	Ensure(ctx context.Context, userID string, p *hubloov1.Project) (changed bool, err error)
 	// Get returns a project, or ErrNotFound.
 	Get(ctx context.Context, userID, projectID string) (*hubloov1.Project, error)
 	// List returns the projects of the user by their update time, the most recent first.
 	List(ctx context.Context, userID string) ([]*hubloov1.Project, error)
+}
+
+// Recased tells whether a project of a remote named stored takes the name given instead: the
+// same name in another case, where stored is all in lower case. The identity of a remote on
+// GitHub or GitLab is in lower case, and a project once took its name from it; a name in
+// another case never goes back to lower case, so that clones whose URLs write the name
+// differently do not rename the project back and forth.
+func Recased(stored, given string) bool {
+	return given != stored && strings.EqualFold(given, stored) && stored == strings.ToLower(stored)
 }
 
 // Of returns the project of a git state, without identifier, and false outside a repository. Its

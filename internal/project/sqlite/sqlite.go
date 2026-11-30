@@ -51,15 +51,22 @@ func (r *repository) Ensure(ctx context.Context, userID string, p *hubloov1.Proj
 	}
 	var (
 		stored  *hubloov1.Project
-		created bool
+		changed bool
 	)
 	err := database.InTx(ctx, r.conn, func(tx database.Conn) error {
 		found, err := scan(tx.QueryRowContext(ctx, "SELECT "+columns+" FROM projects WHERE "+identity,
 			userID, p.GetRemote(), p.GetFolder()).Scan)
-		if errors.Is(err, project.ErrNotFound) {
+		switch {
+		case errors.Is(err, project.ErrNotFound):
 			stored, err = create(ctx, tx, userID, p)
-			created = true
-		} else {
+			changed = true
+		case err == nil && found.GetRemote() != "" && project.Recased(found.GetName(), p.GetName()):
+			stored, changed = found, true
+			stored.Name = p.GetName()
+			if _, err = tx.ExecContext(ctx, "UPDATE projects SET name = ? WHERE id = ?", stored.GetName(), stored.GetId()); err != nil {
+				err = fmt.Errorf("rename a project: %w", err)
+			}
+		default:
 			stored = found
 		}
 		return err
@@ -70,7 +77,7 @@ func (r *repository) Ensure(ctx context.Context, userID string, p *hubloov1.Proj
 	// The record is set once stored, so that p can be given again after a failure.
 	proto.Reset(p)
 	proto.Merge(p, stored)
-	return created, nil
+	return changed, nil
 }
 
 func create(ctx context.Context, tx database.Conn, userID string, p *hubloov1.Project) (*hubloov1.Project, error) {
