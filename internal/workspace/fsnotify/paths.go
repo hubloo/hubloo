@@ -174,33 +174,64 @@ func (p *paths) close() {
 	<-done
 }
 
-// probeTimeout bounds how long a path may take to open before it is left unwatched: a folder
-// macOS guards behind a permission the service lacks, or a mount that sleeps, may hold an open
-// for good.
-const probeTimeout = 2 * time.Second
+// What bounds the probe of a path; variables, for the tests to shorten.
+var (
+	// probeTimeout bounds how long a path may take to open before it is left unwatched: a folder
+	// macOS guards behind a permission the service lacks, or a mount that sleeps, may hold an
+	// open for good.
+	probeTimeout = 2 * time.Second
+	// probeRetry is how long a path that did not open in time stays unwatched once its probe has
+	// ended: a mount that slept may have woken.
+	probeRetry = 5 * time.Minute
+	// opens says whether path opens the way the notify watcher opens it.
+	opens = openPath
+)
 
-// stuck holds the paths whose open did not answer in time, never probed again.
+// stuckProbe is the probe of a path that did not open in time.
+type stuckProbe struct {
+	// done is closed once the open returned, if ever.
+	done chan struct{}
+	// at is when the probe gave up.
+	at time.Time
+}
+
+// stuck holds, by path, the probes that did not open their path in time. A path stays unwatched
+// while its open hangs, so that no two opens of it ever pile up, and for probeRetry after.
 var stuck sync.Map
 
 // watchable says whether path is a folder or a regular file that opens in time: opening anything
 // else to watch it, a named pipe above all, may block for good.
 func watchable(path string) bool {
-	if _, ok := stuck.Load(path); ok {
-		return false
+	if v, ok := stuck.Load(path); ok {
+		probe := v.(*stuckProbe)
+		select {
+		case <-probe.done:
+			if time.Since(probe.at) < probeRetry {
+				return false
+			}
+			stuck.CompareAndDelete(path, probe)
+		default:
+			return false
+		}
 	}
 	info, err := os.Stat(path)
 	if err != nil || (!info.IsDir() && !info.Mode().IsRegular()) {
 		return false
 	}
 	opened := make(chan bool, 1)
+	done := make(chan struct{})
+	open := opens
 	go func() {
-		opened <- opens(path)
+		defer close(done)
+		opened <- open(path)
 	}()
+	timer := time.NewTimer(probeTimeout)
+	defer timer.Stop()
 	select {
 	case ok := <-opened:
 		return ok
-	case <-time.After(probeTimeout):
-		stuck.Store(path, true)
+	case <-timer.C:
+		stuck.Store(path, &stuckProbe{done: done, at: time.Now()})
 		return false
 	}
 }
