@@ -39,3 +39,35 @@ func TestSearchTextKeepsWhatTheUserReads(t *testing.T) {
 		})
 	}
 }
+
+func TestTouchedPathNamesTheFileOfAToolCall(t *testing.T) {
+	call := func(name, input, filePath string) *hubloov1.Item {
+		return &hubloov1.Item{Content: &hubloov1.Item_ToolCall{ToolCall: &hubloov1.ToolCall{
+			Name: name, InputJson: input, FilePath: filePath,
+		}}}
+	}
+	cases := map[string]struct {
+		item *hubloov1.Item
+		want string
+	}{
+		"read":               {call("Read", `{"file_path":"/app/cart.go","limit":20}`, ""), "/app/cart.go"},
+		"write":              {call("Write", `{"file_path":"/app/new.go","content":"x"}`, "/app/new.go"), "/app/new.go"},
+		"edit":               {call("Edit", `{"file_path":"/app/a.go","old_string":"a"}`, "/app/a.go"), "/app/a.go"},
+		"multi edit":         {call("MultiEdit", `{"file_path":"/app/b.go","edits":[]}`, ""), "/app/b.go"},
+		"notebook edit":      {call("NotebookEdit", `{"notebook_path":"/app/n.ipynb"}`, ""), "/app/n.ipynb"},
+		"input cut":          {call("Edit", `{"file_path":"/app/a.go","old_str`, "/app/a.go"), "/app/a.go"},
+		"read cut":           {call("Read", `{"file_pa`, ""), ""},
+		"input without file": {call("Read", `{}`, ""), ""},
+		"other tool":         {call("Grep", `{"file_path":"/app/x.go","pattern":"y"}`, ""), ""},
+		"bash":               {call("Bash", `{"command":"cat /app/x.go"}`, ""), ""},
+		"agent text": {
+			&hubloov1.Item{Content: &hubloov1.Item_AgentText{AgentText: &hubloov1.AgentText{Text: "/app/x.go"}}}, "",
+		},
+		"empty": {&hubloov1.Item{}, ""},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, c.want, item.TouchedPath(c.item))
+		})
+	}
+}
