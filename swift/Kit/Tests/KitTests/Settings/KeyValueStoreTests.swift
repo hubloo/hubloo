@@ -39,10 +39,18 @@ private final class Received: Sendable {
     func append(_ change: KeyValueChange) { changes.withLock { $0.append(change) } }
 }
 
+private final class Clock: Sendable {
+    private let date = Mutex(Date(timeIntervalSince1970: 1_800_000_000))
+    var now: Date { date.withLock { $0 } }
+    func advance(by interval: TimeInterval) { date.withLock { $0 += interval } }
+}
+
 private func synced(
-    cloud: InMemoryKeyValueStore, local: InMemoryKeyValueStore, availability: Availability = Availability(true)
+    cloud: InMemoryKeyValueStore, local: InMemoryKeyValueStore, availability: Availability = Availability(true),
+    clock: Clock = Clock()
 ) -> SyncedKeyValueStore {
-    SyncedKeyValueStore(cloud: cloud, local: local, keys: keys) { availability.isAvailable }
+    SyncedKeyValueStore(
+        cloud: cloud, local: local, keys: keys, now: { clock.now }, isCloudAvailable: { availability.isAvailable })
 }
 
 @Suite struct KeyValueStoreTests {
@@ -150,7 +158,8 @@ private func synced(
         let cloud = InMemoryKeyValueStore()
         let local = InMemoryKeyValueStore()
         let availability = Availability(false)
-        let first = synced(cloud: cloud, local: local, availability: availability)
+        let clock = Clock()
+        let first = synced(cloud: cloud, local: local, availability: availability, clock: clock)
         first.synchronize()
         first.set(Data("offline".utf8), forKey: "k")
         first.set(Data("mine".utf8), forKey: "other")
@@ -158,7 +167,14 @@ private func synced(
         first.synchronize()
         cloud.set(Data("theirs".utf8), forKey: "other")
 
-        let next = synced(cloud: cloud, local: local, availability: availability)
+        clock.advance(by: SyncedKeyValueStore.minimumWait - 1)
+        let soon = synced(cloud: cloud, local: local, availability: availability, clock: clock)
+        soon.synchronize()
+        #expect(soon.isWaitingForFirstSync)
+        #expect(cloud.data(forKey: "k") == nil)
+
+        clock.advance(by: 1)
+        let next = synced(cloud: cloud, local: local, availability: availability, clock: clock)
         #expect(next.isWaitingForFirstSync)
         next.synchronize()
         #expect(!next.isWaitingForFirstSync)
