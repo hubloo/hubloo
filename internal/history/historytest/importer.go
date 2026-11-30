@@ -39,6 +39,15 @@ func finish(t *testing.T, job history.Job) {
 	}
 }
 
+// pathless is a sink that keeps no path.
+type pathless struct{ *RecordingSink }
+
+func (p pathless) Imported(ctx context.Context, userID, id string) (history.Imported, bool, error) {
+	kept, found, err := p.RecordingSink.Imported(ctx, userID, id)
+	kept.Path = ""
+	return kept, found, err
+}
+
 // ImporterContract is the suite every Importer passes.
 func ImporterContract(t *testing.T, newImporter NewImporter) {
 	t.Helper()
@@ -80,6 +89,38 @@ func ImporterContract(t *testing.T, newImporter NewImporter) {
 		assert.Equal(t, history.Cursor{"": 1}, source.LastRead("b"))
 		assert.Len(t, sink.Calls(), calls+2, "the new entries, then the new description")
 		assert.Equal(t, history.Progress{Total: 2, Done: 2, Imported: 1}, job.Progress())
+	})
+
+	t.Run("imports again from the start a conversation now kept in another file", func(t *testing.T) {
+		source, sink := NewMemorySource(), NewRecordingSink()
+		first := conversation("a", at)
+		first.Path = "/history/-work-old/a.jsonl"
+		source.Put(first, entries("1", "2")...)
+		importer := newImporter(t, source, sink)
+		require.NoError(t, importer.Import(t.Context(), "usr_1", "a"))
+
+		twin := first
+		twin.Path = "/history/-work-new/a.jsonl"
+		source.Put(twin, entries("7", "8")...)
+		require.NoError(t, importer.Import(t.Context(), "usr_1", "a"))
+		require.NoError(t, newImporter(t, source, sink).Import(t.Context(), "usr_1", "a"))
+
+		assert.Equal(t, []string{"a", "a"}, sink.Imports(), "the move is imported once, and kept by the sink")
+		assert.Equal(t, []string{"7", "8"}, sink.Stored("usr_1", "a"))
+		assert.Nil(t, source.LastRead("a"), "the new file is read from the start")
+	})
+
+	t.Run("trusts a state the sink kept without a path", func(t *testing.T) {
+		source, sink := NewMemorySource(), NewRecordingSink()
+		conv := conversation("a", at)
+		conv.Path = "/history/-work-old/a.jsonl"
+		source.Put(conv, entries("1")...)
+		require.NoError(t, newImporter(t, source, sink).Import(t.Context(), "usr_1", "a"))
+		calls := len(sink.Calls())
+
+		require.NoError(t, newImporter(t, source, pathless{sink}).Import(t.Context(), "usr_1", "a"))
+
+		assert.Len(t, sink.Calls(), calls, "an unchanged conversation is left alone")
 	})
 
 	t.Run("keeps the title of a conversation while importing it", func(t *testing.T) {

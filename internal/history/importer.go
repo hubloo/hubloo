@@ -19,7 +19,8 @@ type Imported struct {
 	// Cursor is the cursor of the last entries stored; nil when none were.
 	Cursor Cursor
 	// Path, Size and Title are those of the description stored last: the path tells whether the
-	// conversation moved since.
+	// conversation moved since. A sink that keeps no path leaves it empty, and the importer then
+	// cannot tell that the conversation moved.
 	Path  string
 	Size  int64
 	Title string
@@ -102,7 +103,9 @@ type imported struct {
 	complete bool
 	size     int64
 	title    string
-	cursor   Cursor
+	// path is the file the cursor points into: a cursor means nothing in another file.
+	path   string
+	cursor Cursor
 }
 
 type memoryImporter struct {
@@ -252,7 +255,7 @@ func (m *memoryImporter) last(ctx context.Context, userID, id string) (imported,
 	if err != nil {
 		return imported{}, false, fmt.Errorf("look up %s: %w", id, err)
 	}
-	return imported{complete: true, size: kept.Size, title: kept.Title, cursor: kept.Cursor}, found, nil
+	return imported{complete: true, size: kept.Size, title: kept.Title, path: kept.Path, cursor: kept.Cursor}, found, nil
 }
 
 // importConversation hands the sink what was written in the conversation since its last import,
@@ -270,8 +273,14 @@ func (m *memoryImporter) importConversation(ctx context.Context, userID string, 
 	if err != nil {
 		return false, err
 	}
-	if seen && last.complete && last.size == conv.Size && last.title == conv.Title {
+	if seen && last.complete && last.size == conv.Size && last.title == conv.Title && !moved(last, conv) {
 		return false, nil
+	}
+	if seen && moved(last, conv) {
+		// Another file now holds the conversation, a twin in another project folder: reading
+		// it on from the cursor of the first would mix the two.
+		m.log.Info().Str("conversation", conv.ID).Msg("import a conversation moved to another file again")
+		seen = false
 	}
 	if !seen {
 		if err := m.restart(ctx, userID, conv); err != nil {
@@ -291,8 +300,14 @@ func (m *memoryImporter) importConversation(ctx context.Context, userID string, 
 	if err != nil {
 		return false, err
 	}
-	m.remember(userID, conv.ID, imported{complete: true, size: conv.Size, title: conv.Title, cursor: cursor})
+	m.remember(userID, conv.ID, imported{complete: true, size: conv.Size, title: conv.Title, path: conv.Path, cursor: cursor})
 	return changed || !seen, nil
+}
+
+// moved tells whether another file holds the conversation than the one last imported from; a
+// state without a path cannot tell.
+func moved(last imported, conv Conversation) bool {
+	return last.path != "" && last.path != conv.Path
 }
 
 // restart creates or replaces the conversation in the sink, without entries. Its size is left
@@ -320,7 +335,7 @@ func (m *memoryImporter) stream(ctx context.Context, userID string, conv Convers
 			return fmt.Errorf("store %s: %w", conv.ID, err)
 		}
 		sent = true
-		m.remember(userID, conv.ID, imported{size: last.size, title: last.title, cursor: batch.Cursor})
+		m.remember(userID, conv.ID, imported{size: last.size, title: last.title, path: conv.Path, cursor: batch.Cursor})
 		return nil
 	})
 	if err != nil {
