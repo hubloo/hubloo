@@ -23,6 +23,12 @@ import Testing
         #expect(style.isLegible)
     }
 
+    @Test func aColorThatWouldMeltIntoTheBackgroundIsNotTaken() {
+        let style = MascotStyle(mascot: .ghost, background: .cream, color: .ink)
+        #expect(style.colored(.white) == style)
+        #expect(MascotStyle(mascot: .ghost, background: .ink, color: .white).colored(.yellow).color == .yellow)
+    }
+
     @Test func aNewBackgroundKeepsAColorThatStandsOut() {
         let style = MascotStyle(mascot: .robot, background: .cream, color: .yellow).on(.ink)
         #expect(style.color == .yellow)

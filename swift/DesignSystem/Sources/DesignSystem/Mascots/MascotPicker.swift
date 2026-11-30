@@ -43,14 +43,19 @@ public struct ColorSwatch: View {
     let color: Color
     let label: String
     let isSelected: Bool
+    let isEnabled: Bool
     let action: () -> Void
     @Environment(\.theme) private var theme
 
-    /// ColorSwatch shows color and picks it with action; label names it for accessibility.
-    public init(_ color: Color, label: String, isSelected: Bool, action: @escaping () -> Void) {
+    /// ColorSwatch shows color and picks it with action; label names it for accessibility. A swatch
+    /// that is not enabled steps back and cannot be picked.
+    public init(
+        _ color: Color, label: String, isSelected: Bool, isEnabled: Bool = true, action: @escaping () -> Void
+    ) {
         self.color = color
         self.label = label
         self.isSelected = isSelected
+        self.isEnabled = isEnabled
         self.action = action
     }
 
@@ -69,6 +74,8 @@ public struct ColorSwatch: View {
                 .contentShape(.circle)
         }
         .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .opacity(isEnabled ? 1 : Opacity.unavailable)
         .accessibilityLabel(label)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
@@ -120,7 +127,7 @@ private struct MascotPickerPreview: View {
             HStack(spacing: Spacing.s) {
                 ForEach(MascotBackground.allCases, id: \.self) { background in
                     ColorSwatch(background.color, label: background.title, isSelected: background == style.background) {
-                        style.background = background
+                        style = style.on(background)
                     }
                 }
             }

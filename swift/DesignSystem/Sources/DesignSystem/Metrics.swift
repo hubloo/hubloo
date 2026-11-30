@@ -143,6 +143,8 @@ public enum Opacity {
     public static let unchosen: Double = 0.6
     /// The cheeks of the ghost.
     public static let blush: Double = 0.35
+    /// A choice that cannot be taken, such as a mascot color that would melt into its background.
+    public static let unavailable: Double = 0.3
 }
 
 /// The three sizes of the SF Symbols of the app.

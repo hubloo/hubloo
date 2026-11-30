@@ -23,8 +23,19 @@ import Testing
         #expect(model.avatar.isLegible)
     }
 
+    @Test func refusesAColorThatWouldMeltIntoTheBackground() {
+        let model = OnboardingModel()
+        model.pick(background: .cream)
+        let before = model.avatar.color
+        #expect(!model.canPick(color: .white))
+        model.pick(color: .white)
+        #expect(model.avatar.color == before)
+        #expect(model.canPick(color: .ink))
+    }
+
     @Test func keepsAColorThatStandsOut() {
         let model = OnboardingModel()
+        model.pick(background: .ink)
         model.pick(color: .yellow)
         model.pick(background: .ink)
         #expect(model.avatar.color == .yellow)
@@ -35,14 +46,14 @@ import Testing
         let model = OnboardingModel()
         model.firstName = "  Maxime "
         model.pick(mascot: .ghost)
-        model.pick(background: .blue)
+        model.pick(background: .ink)
         model.pick(color: .yellow)
 
         try model.start(in: settings)
 
         #expect(settings.settings.profile.firstName == "Maxime")
         #expect(settings.settings.profile.onboarded)
-        #expect(settings.settings.profile.avatar == MascotStyle(mascot: .ghost, background: .blue, color: .yellow))
+        #expect(settings.settings.profile.avatar == MascotStyle(mascot: .ghost, background: .ink, color: .yellow))
     }
 
     @Test func savesNothingWithoutAFirstName() throws {
