@@ -1318,3 +1318,15 @@ func TestModuleProvidesTheServiceAndTheUpdater(t *testing.T) {
 	assert.NotNil(t, svc)
 	assert.NotNil(t, updater)
 }
+
+func TestAnAgentThatFindsNoConversationToResumeSaysSo(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+
+	run.exitWith(executor.Exited{Reason: executor.ExitFailed, Error: "No conversation found", Cause: executor.ErrConversationNotFound})
+
+	got := e.session(t, s.GetId(), inState(failed))
+	assert.Equal(t, hubloov1.NoticeKind_NOTICE_KIND_CONVERSATION_NOT_FOUND, got.GetFailure().GetKind())
+	assert.Equal(t, "CONVERSATION_NOT_FOUND", got.GetFailure().GetCode())
+	assert.Equal(t, []hubloov1.NoticeKind{hubloov1.NoticeKind_NOTICE_KIND_CONVERSATION_NOT_FOUND}, notices(t, e, s.GetId()))
+}

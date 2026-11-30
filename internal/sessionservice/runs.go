@@ -700,10 +700,9 @@ func (s *service) exited(ctx context.Context, lr *liveRun, exited executor.Exite
 	case exited.Reason == executor.ExitFailed && stop == stopNone:
 		// What failed comes from the agent, as the text of an error result, and may quote the
 		// conversation: only that it failed is logged.
-		log.Warn().Str("code", CodeAgentFailed).Msg("agent failed")
-		s.fail(ctx, lr.userID, lr.sessionID, &hubloov1.SessionFailure{
-			Kind: hubloov1.NoticeKind_NOTICE_KIND_FAILED, Code: CodeAgentFailed,
-		}, nil)
+		failure := runFailure(exited)
+		log.Warn().Str("code", failure.GetCode()).Msg("agent failed")
+		s.fail(ctx, lr.userID, lr.sessionID, failure, nil)
 	case lost && attempts >= MaxResumes:
 		log.Warn().Int("attempts", attempts).Msg("agent lost too many times")
 		s.fail(ctx, lr.userID, lr.sessionID, &hubloov1.SessionFailure{
@@ -743,6 +742,15 @@ func (s *service) setState(ctx context.Context, lr *liveRun, state hubloov1.Sess
 	}); err != nil {
 		lr.log.Error().Err(err).Msg("record the state of the session")
 	}
+}
+
+// runFailure says why an agent failed: the conversation it was to resume missing, or anything
+// else.
+func runFailure(exited executor.Exited) *hubloov1.SessionFailure {
+	if errors.Is(exited.Cause, executor.ErrConversationNotFound) {
+		return startFailure(exited.Cause)
+	}
+	return &hubloov1.SessionFailure{Kind: hubloov1.NoticeKind_NOTICE_KIND_FAILED, Code: CodeAgentFailed}
 }
 
 // startFailure says why an agent could not start: claude missing or too old, the conversation to
