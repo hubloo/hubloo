@@ -2,8 +2,8 @@
 // @generated from file hubloo/v1/project.proto (package hubloo.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import { file_google_api_annotations } from "../../google/api/annotations_pb.js";
 import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file hubloo/v1/project.proto.
  */
 export const file_hubloo_v1_project: GenFile = /*@__PURE__*/
-  fileDesc("ChdodWJsb28vdjEvcHJvamVjdC5wcm90bxIJaHVibG9vLnYxIqUBCgdQcm9qZWN0EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDgoGcmVtb3RlGAMgASgJEg4KBmZvbGRlchgEIAEoCRIvCgtjcmVhdGVfdGltZRgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLdXBkYXRlX3RpbWUYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIuYCCghHaXRTdGF0ZRISCgpzZXNzaW9uX2lkGAEgASgJEgsKA2N3ZBgCIAEoCRISCgpwcm9qZWN0X2lkGAMgASgJEg8KB2lzX3JlcG8YBCABKAgSDAoEcm9vdBgFIAEoCRIOCgZicmFuY2gYBiABKAkSEAoIZGV0YWNoZWQYByABKAgSDAoEaGVhZBgIIAEoCRIQCgh3b3JrdHJlZRgJIAEoCRIQCgh1cHN0cmVhbRgKIAEoCRINCgVhaGVhZBgLIAEoBRIOCgZiZWhpbmQYDCABKAUSDQoFYWRkZWQYDSABKAUSDwoHcmVtb3ZlZBgOIAEoBRIWCg5kZWZhdWx0X2JyYW5jaBgPIAEoCRIlCgdjb21taXRzGBAgAygLMhQuaHVibG9vLnYxLkdpdENvbW1pdBIUCgxjb21taXRfY291bnQYESABKAUSHgoWY29tbWl0X2NvdW50X3RydW5jYXRlZBgSIAEoCCJmCglHaXRDb21taXQSCwoDc2hhGAEgASgJEhEKCXNob3J0X3NoYRgCIAEoCRIPCgdzdWJqZWN0GAMgASgJEigKBHRpbWUYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIhUKE0xpc3RQcm9qZWN0c1JlcXVlc3QiPAoUTGlzdFByb2plY3RzUmVzcG9uc2USJAoIcHJvamVjdHMYASADKAsyEi5odWJsb28udjEuUHJvamVjdCInChFHZXRQcm9qZWN0UmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJIjkKEkdldFByb2plY3RSZXNwb25zZRIjCgdwcm9qZWN0GAEgASgLMhIuaHVibG9vLnYxLlByb2plY3Qy5QEKDlByb2plY3RTZXJ2aWNlEmUKDExpc3RQcm9qZWN0cxIeLmh1Ymxvby52MS5MaXN0UHJvamVjdHNSZXF1ZXN0Gh8uaHVibG9vLnYxLkxpc3RQcm9qZWN0c1Jlc3BvbnNlIhSC0+STAg4SDC92MS9wcm9qZWN0cxJsCgpHZXRQcm9qZWN0EhwuaHVibG9vLnYxLkdldFByb2plY3RSZXF1ZXN0Gh0uaHVibG9vLnYxLkdldFByb2plY3RSZXNwb25zZSIhgtPkkwIbEhkvdjEvcHJvamVjdHMve3Byb2plY3RfaWR9QpwBCg1jb20uaHVibG9vLnYxQgxQcm9qZWN0UHJvdG9QAVo4Z2l0aHViLmNvbS9odWJsb28vaHVibG9vL2ludGVybmFsL2dlbi9odWJsb28vdjE7aHVibG9vdjGiAgNIWFiqAglIdWJsb28uVjHKAglIdWJsb29cVjHiAhVIdWJsb29cVjFcR1BCTWV0YWRhdGHqAgpIdWJsb286OlYxYgZwcm90bzM", [file_google_api_annotations, file_google_protobuf_timestamp]);
+  fileDesc("ChdodWJsb28vdjEvcHJvamVjdC5wcm90bxIJaHVibG9vLnYxIqUBCgdQcm9qZWN0EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDgoGcmVtb3RlGAMgASgJEg4KBmZvbGRlchgEIAEoCRIvCgtjcmVhdGVfdGltZRgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLdXBkYXRlX3RpbWUYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIpQDCghHaXRTdGF0ZRISCgpzZXNzaW9uX2lkGAEgASgJEgsKA2N3ZBgCIAEoCRISCgpwcm9qZWN0X2lkGAMgASgJEg8KB2lzX3JlcG8YBCABKAgSDAoEcm9vdBgFIAEoCRIOCgZicmFuY2gYBiABKAkSEAoIZGV0YWNoZWQYByABKAgSDAoEaGVhZBgIIAEoCRIQCgh3b3JrdHJlZRgJIAEoCRIQCgh1cHN0cmVhbRgKIAEoCRINCgVhaGVhZBgLIAEoBRIOCgZiZWhpbmQYDCABKAUSDQoFYWRkZWQYDSABKAUSDwoHcmVtb3ZlZBgOIAEoBRIWCg5kZWZhdWx0X2JyYW5jaBgPIAEoCRIlCgdjb21taXRzGBAgAygLMhQuaHVibG9vLnYxLkdpdENvbW1pdBIUCgxjb21taXRfY291bnQYESABKAUSHgoWY29tbWl0X2NvdW50X3RydW5jYXRlZBgSIAEoCBIsCgxwdWxsX3JlcXVlc3QYEyABKAsyFi5odWJsb28udjEuUHVsbFJlcXVlc3QicQoLUHVsbFJlcXVlc3QSDgoGbnVtYmVyGAEgASgFEioKBXN0YXRlGAIgASgOMhsuaHVibG9vLnYxLlB1bGxSZXF1ZXN0U3RhdGUSJgoGY2hlY2tzGAMgASgOMhYuaHVibG9vLnYxLkNoZWNrc1N0YXRlImYKCUdpdENvbW1pdBILCgNzaGEYASABKAkSEQoJc2hvcnRfc2hhGAIgASgJEg8KB3N1YmplY3QYAyABKAkSKAoEdGltZRgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiFQoTTGlzdFByb2plY3RzUmVxdWVzdCI8ChRMaXN0UHJvamVjdHNSZXNwb25zZRIkCghwcm9qZWN0cxgBIAMoCzISLmh1Ymxvby52MS5Qcm9qZWN0IicKEUdldFByb2plY3RSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkiOQoSR2V0UHJvamVjdFJlc3BvbnNlEiMKB3Byb2plY3QYASABKAsyEi5odWJsb28udjEuUHJvamVjdCqvAQoQUHVsbFJlcXVlc3RTdGF0ZRIiCh5QVUxMX1JFUVVFU1RfU1RBVEVfVU5TUEVDSUZJRUQQABIbChdQVUxMX1JFUVVFU1RfU1RBVEVfT1BFThABEhwKGFBVTExfUkVRVUVTVF9TVEFURV9EUkFGVBACEh0KGVBVTExfUkVRVUVTVF9TVEFURV9NRVJHRUQQAxIdChlQVUxMX1JFUVVFU1RfU1RBVEVfQ0xPU0VEEAQqegoLQ2hlY2tzU3RhdGUSHAoYQ0hFQ0tTX1NUQVRFX1VOU1BFQ0lGSUVEEAASGAoUQ0hFQ0tTX1NUQVRFX1JVTk5JTkcQARIaChZDSEVDS1NfU1RBVEVfU1VDQ0VFREVEEAISFwoTQ0hFQ0tTX1NUQVRFX0ZBSUxFRBADMuUBCg5Qcm9qZWN0U2VydmljZRJlCgxMaXN0UHJvamVjdHMSHi5odWJsb28udjEuTGlzdFByb2plY3RzUmVxdWVzdBofLmh1Ymxvby52MS5MaXN0UHJvamVjdHNSZXNwb25zZSIUgtPkkwIOEgwvdjEvcHJvamVjdHMSbAoKR2V0UHJvamVjdBIcLmh1Ymxvby52MS5HZXRQcm9qZWN0UmVxdWVzdBodLmh1Ymxvby52MS5HZXRQcm9qZWN0UmVzcG9uc2UiIYLT5JMCGxIZL3YxL3Byb2plY3RzL3twcm9qZWN0X2lkfUKcAQoNY29tLmh1Ymxvby52MUIMUHJvamVjdFByb3RvUAFaOGdpdGh1Yi5jb20vaHVibG9vL2h1Ymxvby9pbnRlcm5hbC9nZW4vaHVibG9vL3YxO2h1Ymxvb3YxogIDSFhYqgIJSHVibG9vLlYxygIJSHVibG9vXFYx4gIVSHVibG9vXFYxXEdQQk1ldGFkYXRh6gIKSHVibG9vOjpWMWIGcHJvdG8z", [file_google_api_annotations, file_google_protobuf_timestamp]);
 
 /**
  * Project groups the sessions that work in one git repository. A repository with a remote is known
@@ -206,6 +206,14 @@ export type GitState = Message<"hubloo.v1.GitState"> & {
    * @generated from field: bool commit_count_truncated = 18;
    */
   commitCountTruncated: boolean;
+
+  /**
+   * The pull request of the branch, once the connector of the remote has read one with a
+   * credential of the session; absent otherwise.
+   *
+   * @generated from field: hubloo.v1.PullRequest pull_request = 19;
+   */
+  pullRequest?: PullRequest | undefined;
 };
 
 /**
@@ -214,6 +222,37 @@ export type GitState = Message<"hubloo.v1.GitState"> & {
  */
 export const GitStateSchema: GenMessage<GitState> = /*@__PURE__*/
   messageDesc(file_hubloo_v1_project, 1);
+
+/**
+ * PullRequest is the pull request of the branch of a session, as the sidebar shows it.
+ *
+ * @generated from message hubloo.v1.PullRequest
+ */
+export type PullRequest = Message<"hubloo.v1.PullRequest"> & {
+  /**
+   * @generated from field: int32 number = 1;
+   */
+  number: number;
+
+  /**
+   * @generated from field: hubloo.v1.PullRequestState state = 2;
+   */
+  state: PullRequestState;
+
+  /**
+   * The checks of its head commit summed up; unspecified while it has none.
+   *
+   * @generated from field: hubloo.v1.ChecksState checks = 3;
+   */
+  checks: ChecksState;
+};
+
+/**
+ * Describes the message hubloo.v1.PullRequest.
+ * Use `create(PullRequestSchema)` to create a new message.
+ */
+export const PullRequestSchema: GenMessage<PullRequest> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_project, 2);
 
 /**
  * GitCommit is a commit of a branch.
@@ -251,7 +290,7 @@ export type GitCommit = Message<"hubloo.v1.GitCommit"> & {
  * Use `create(GitCommitSchema)` to create a new message.
  */
 export const GitCommitSchema: GenMessage<GitCommit> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_project, 2);
+  messageDesc(file_hubloo_v1_project, 3);
 
 /**
  * @generated from message hubloo.v1.ListProjectsRequest
@@ -264,7 +303,7 @@ export type ListProjectsRequest = Message<"hubloo.v1.ListProjectsRequest"> & {
  * Use `create(ListProjectsRequestSchema)` to create a new message.
  */
 export const ListProjectsRequestSchema: GenMessage<ListProjectsRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_project, 3);
+  messageDesc(file_hubloo_v1_project, 4);
 
 /**
  * @generated from message hubloo.v1.ListProjectsResponse
@@ -281,7 +320,7 @@ export type ListProjectsResponse = Message<"hubloo.v1.ListProjectsResponse"> & {
  * Use `create(ListProjectsResponseSchema)` to create a new message.
  */
 export const ListProjectsResponseSchema: GenMessage<ListProjectsResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_project, 4);
+  messageDesc(file_hubloo_v1_project, 5);
 
 /**
  * @generated from message hubloo.v1.GetProjectRequest
@@ -298,7 +337,7 @@ export type GetProjectRequest = Message<"hubloo.v1.GetProjectRequest"> & {
  * Use `create(GetProjectRequestSchema)` to create a new message.
  */
 export const GetProjectRequestSchema: GenMessage<GetProjectRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_project, 5);
+  messageDesc(file_hubloo_v1_project, 6);
 
 /**
  * @generated from message hubloo.v1.GetProjectResponse
@@ -315,7 +354,82 @@ export type GetProjectResponse = Message<"hubloo.v1.GetProjectResponse"> & {
  * Use `create(GetProjectResponseSchema)` to create a new message.
  */
 export const GetProjectResponseSchema: GenMessage<GetProjectResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_project, 6);
+  messageDesc(file_hubloo_v1_project, 7);
+
+/**
+ * PullRequestState is the state of a pull request.
+ *
+ * @generated from enum hubloo.v1.PullRequestState
+ */
+export enum PullRequestState {
+  /**
+   * @generated from enum value: PULL_REQUEST_STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: PULL_REQUEST_STATE_OPEN = 1;
+   */
+  OPEN = 1,
+
+  /**
+   * Open, and marked as a draft.
+   *
+   * @generated from enum value: PULL_REQUEST_STATE_DRAFT = 2;
+   */
+  DRAFT = 2,
+
+  /**
+   * @generated from enum value: PULL_REQUEST_STATE_MERGED = 3;
+   */
+  MERGED = 3,
+
+  /**
+   * @generated from enum value: PULL_REQUEST_STATE_CLOSED = 4;
+   */
+  CLOSED = 4,
+}
+
+/**
+ * Describes the enum hubloo.v1.PullRequestState.
+ */
+export const PullRequestStateSchema: GenEnum<PullRequestState> = /*@__PURE__*/
+  enumDesc(file_hubloo_v1_project, 0);
+
+/**
+ * ChecksState sums up the checks of a commit.
+ *
+ * @generated from enum hubloo.v1.ChecksState
+ */
+export enum ChecksState {
+  /**
+   * @generated from enum value: CHECKS_STATE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * A check is queued or running, and none failed.
+   *
+   * @generated from enum value: CHECKS_STATE_RUNNING = 1;
+   */
+  RUNNING = 1,
+
+  /**
+   * @generated from enum value: CHECKS_STATE_SUCCEEDED = 2;
+   */
+  SUCCEEDED = 2,
+
+  /**
+   * @generated from enum value: CHECKS_STATE_FAILED = 3;
+   */
+  FAILED = 3,
+}
+
+/**
+ * Describes the enum hubloo.v1.ChecksState.
+ */
+export const ChecksStateSchema: GenEnum<ChecksState> = /*@__PURE__*/
+  enumDesc(file_hubloo_v1_project, 1);
 
 /**
  * ProjectService lists the projects of the user on this machine: the git repositories its sessions

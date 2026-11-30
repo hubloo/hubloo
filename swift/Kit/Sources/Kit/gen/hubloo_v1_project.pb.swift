@@ -20,6 +20,100 @@ fileprivate nonisolated struct _GeneratedWithProtocGenSwiftVersion: SwiftProtobu
   typealias Version = _2
 }
 
+/// PullRequestState is the state of a pull request.
+public nonisolated enum Hubloo_V1_PullRequestState: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+  case `open` // = 1
+
+  /// Open, and marked as a draft.
+  case draft // = 2
+  case merged // = 3
+  case closed // = 4
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .open
+    case 2: self = .draft
+    case 3: self = .merged
+    case 4: self = .closed
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .open: return 1
+    case .draft: return 2
+    case .merged: return 3
+    case .closed: return 4
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Hubloo_V1_PullRequestState] = [
+    .unspecified,
+    .open,
+    .draft,
+    .merged,
+    .closed,
+  ]
+
+}
+
+/// ChecksState sums up the checks of a commit.
+public nonisolated enum Hubloo_V1_ChecksState: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+
+  /// A check is queued or running, and none failed.
+  case running // = 1
+  case succeeded // = 2
+  case failed // = 3
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .running
+    case 2: self = .succeeded
+    case 3: self = .failed
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .running: return 1
+    case .succeeded: return 2
+    case .failed: return 3
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Hubloo_V1_ChecksState] = [
+    .unspecified,
+    .running,
+    .succeeded,
+    .failed,
+  ]
+
+}
+
 /// Project groups the sessions that work in one git repository. A repository with a remote is known
 /// by its normalized remote, the same on every machine, so the app merges the projects of its
 /// machines by remote; a repository without one is local, known by its folder.
@@ -185,11 +279,40 @@ public nonisolated struct Hubloo_V1_GitState: @unchecked Sendable {
     set {_uniqueStorage()._commitCountTruncated = newValue}
   }
 
+  /// The pull request of the branch, once the connector of the remote has read one with a
+  /// credential of the session; absent otherwise.
+  public var pullRequest: Hubloo_V1_PullRequest {
+    get {_storage._pullRequest ?? Hubloo_V1_PullRequest()}
+    set {_uniqueStorage()._pullRequest = newValue}
+  }
+  /// Returns true if `pullRequest` has been explicitly set.
+  public var hasPullRequest: Bool {_storage._pullRequest != nil}
+  /// Clears the value of `pullRequest`. Subsequent reads from it will return its default value.
+  public mutating func clearPullRequest() {_uniqueStorage()._pullRequest = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
   fileprivate var _storage = _StorageClass.defaultInstance
+}
+
+/// PullRequest is the pull request of the branch of a session, as the sidebar shows it.
+public nonisolated struct Hubloo_V1_PullRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var number: Int32 = 0
+
+  public var state: Hubloo_V1_PullRequestState = .unspecified
+
+  /// The checks of its head commit summed up; unspecified while it has none.
+  public var checks: Hubloo_V1_ChecksState = .unspecified
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
 }
 
 /// GitCommit is a commit of a branch.
@@ -281,6 +404,14 @@ public nonisolated struct Hubloo_V1_GetProjectResponse: Sendable {
 
 fileprivate nonisolated let _protobuf_package = "hubloo.v1"
 
+nonisolated extension Hubloo_V1_PullRequestState: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0PULL_REQUEST_STATE_UNSPECIFIED\0\u{1}PULL_REQUEST_STATE_OPEN\0\u{1}PULL_REQUEST_STATE_DRAFT\0\u{1}PULL_REQUEST_STATE_MERGED\0\u{1}PULL_REQUEST_STATE_CLOSED\0")
+}
+
+nonisolated extension Hubloo_V1_ChecksState: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0CHECKS_STATE_UNSPECIFIED\0\u{1}CHECKS_STATE_RUNNING\0\u{1}CHECKS_STATE_SUCCEEDED\0\u{1}CHECKS_STATE_FAILED\0")
+}
+
 nonisolated extension Hubloo_V1_Project: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Project"
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}name\0\u{1}remote\0\u{1}folder\0\u{3}create_time\0\u{3}update_time\0")
@@ -342,7 +473,7 @@ nonisolated extension Hubloo_V1_Project: SwiftProtobuf.Message, SwiftProtobuf._M
 
 nonisolated extension Hubloo_V1_GitState: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".GitState"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{1}cwd\0\u{3}project_id\0\u{3}is_repo\0\u{1}root\0\u{1}branch\0\u{1}detached\0\u{1}head\0\u{1}worktree\0\u{1}upstream\0\u{1}ahead\0\u{1}behind\0\u{1}added\0\u{1}removed\0\u{3}default_branch\0\u{1}commits\0\u{3}commit_count\0\u{3}commit_count_truncated\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{1}cwd\0\u{3}project_id\0\u{3}is_repo\0\u{1}root\0\u{1}branch\0\u{1}detached\0\u{1}head\0\u{1}worktree\0\u{1}upstream\0\u{1}ahead\0\u{1}behind\0\u{1}added\0\u{1}removed\0\u{3}default_branch\0\u{1}commits\0\u{3}commit_count\0\u{3}commit_count_truncated\0\u{3}pull_request\0")
 
   fileprivate class _StorageClass {
     var _sessionID: String = String()
@@ -363,6 +494,7 @@ nonisolated extension Hubloo_V1_GitState: SwiftProtobuf.Message, SwiftProtobuf._
     var _commits: [Hubloo_V1_GitCommit] = []
     var _commitCount: Int32 = 0
     var _commitCountTruncated: Bool = false
+    var _pullRequest: Hubloo_V1_PullRequest? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -391,6 +523,7 @@ nonisolated extension Hubloo_V1_GitState: SwiftProtobuf.Message, SwiftProtobuf._
       _commits = source._commits
       _commitCount = source._commitCount
       _commitCountTruncated = source._commitCountTruncated
+      _pullRequest = source._pullRequest
     }
   }
 
@@ -427,6 +560,7 @@ nonisolated extension Hubloo_V1_GitState: SwiftProtobuf.Message, SwiftProtobuf._
         case 16: try { try decoder.decodeRepeatedMessageField(value: &_storage._commits) }()
         case 17: try { try decoder.decodeSingularInt32Field(value: &_storage._commitCount) }()
         case 18: try { try decoder.decodeSingularBoolField(value: &_storage._commitCountTruncated) }()
+        case 19: try { try decoder.decodeSingularMessageField(value: &_storage._pullRequest) }()
         default: break
         }
       }
@@ -435,6 +569,10 @@ nonisolated extension Hubloo_V1_GitState: SwiftProtobuf.Message, SwiftProtobuf._
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
     try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
       if !_storage._sessionID.isEmpty {
         try visitor.visitSingularStringField(value: _storage._sessionID, fieldNumber: 1)
       }
@@ -489,6 +627,9 @@ nonisolated extension Hubloo_V1_GitState: SwiftProtobuf.Message, SwiftProtobuf._
       if _storage._commitCountTruncated != false {
         try visitor.visitSingularBoolField(value: _storage._commitCountTruncated, fieldNumber: 18)
       }
+      try { if let v = _storage._pullRequest {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 19)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -516,10 +657,51 @@ nonisolated extension Hubloo_V1_GitState: SwiftProtobuf.Message, SwiftProtobuf._
         if _storage._commits != rhs_storage._commits {return false}
         if _storage._commitCount != rhs_storage._commitCount {return false}
         if _storage._commitCountTruncated != rhs_storage._commitCountTruncated {return false}
+        if _storage._pullRequest != rhs_storage._pullRequest {return false}
         return true
       }
       if !storagesAreEqual {return false}
     }
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_PullRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".PullRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}number\0\u{1}state\0\u{1}checks\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularInt32Field(value: &self.number) }()
+      case 2: try { try decoder.decodeSingularEnumField(value: &self.state) }()
+      case 3: try { try decoder.decodeSingularEnumField(value: &self.checks) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.number != 0 {
+      try visitor.visitSingularInt32Field(value: self.number, fieldNumber: 1)
+    }
+    if self.state != .unspecified {
+      try visitor.visitSingularEnumField(value: self.state, fieldNumber: 2)
+    }
+    if self.checks != .unspecified {
+      try visitor.visitSingularEnumField(value: self.checks, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_PullRequest, rhs: Hubloo_V1_PullRequest) -> Bool {
+    if lhs.number != rhs.number {return false}
+    if lhs.state != rhs.state {return false}
+    if lhs.checks != rhs.checks {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
