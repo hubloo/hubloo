@@ -1,0 +1,199 @@
+import Foundation
+
+/// AppSettings holds every setting of the user. It lives in the app only, synced across the devices of
+/// the user by iCloud. It holds no secret: the API key, the tokens, the values of the environment
+/// variables and the settings.json of Claude Code live in a SecretStore.
+public struct AppSettings: Codable, Sendable, Equatable {
+    /// schemaVersion is the version of the stored shape of the settings. It goes up when a stored field
+    /// changes meaning or shape, together with a migration step in SettingsCodec.
+    public static let schemaVersion = 1
+
+    public var profile = Profile()
+    public var claude = ClaudeSettings()
+    public var sessions = SessionDefaults()
+    public var appearance = Appearance()
+    public var machines: [MachineEntry] = []
+    public var order = ManualOrder()
+    public var integrations = Integrations()
+
+    public init() {}
+}
+
+/// Profile is who the user is in the app: a first name and a mascot.
+public struct Profile: Codable, Sendable, Equatable {
+    public var firstName = ""
+    /// mascotID names a mascot of the design system, such as drop, robot, ghost or kitten.
+    public var mascotID = "drop"
+    /// backgroundColorID names one of the background colors of the mascots in the design system.
+    public var backgroundColorID = "orange"
+    /// mascotColorID names one of the colors of the mascots in the design system.
+    public var mascotColorID = "white"
+
+    public init() {}
+}
+
+/// ClaudeSettings overrides the configuration of Claude Code on every machine, for the sessions the app
+/// starts.
+public struct ClaudeSettings: Codable, Sendable, Equatable {
+    /// baseURL is sent as ANTHROPIC_BASE_URL; empty keeps the one of the machine.
+    public var baseURL = ""
+    /// environmentNames are the names of the variables added to the environment of the agent, in
+    /// order. Their values may be keys, so they live in the SecretStore (SecretKey.environment).
+    public var environmentNames: [String] = []
+    public var code = ClaudeCodeSettings()
+
+    public init() {}
+}
+
+/// ClaudeCodeSettings overrides the settings of Claude Code. The settings.json the user writes by hand
+/// may hold keys, so it lives in the SecretStore (SecretKey.claudeSettingsJSON).
+public struct ClaudeCodeSettings: Codable, Sendable, Equatable {
+    public var autoMemory = true
+
+    public init() {}
+}
+
+/// SessionDefaults are the values every new session starts with.
+public struct SessionDefaults: Codable, Sendable, Equatable {
+    /// model is a model the machine offers, such as claude-opus-5-5; empty for its default.
+    public var model = ""
+    /// effort is nil for the default of the machine.
+    public var effort: Effort?
+    public var permissionMode = PermissionMode.auto
+    public var archiveOnMerge = true
+    public var notifyWhenWaiting = true
+    public var soundAtEnd = false
+
+    public init() {}
+
+    private enum CodingKeys: String, CodingKey {
+        case model, effort, permissionMode, archiveOnMerge, notifyWhenWaiting, soundAtEnd
+    }
+
+    /// init(from:) reads an effort it does not know, written by a newer app, as the default of the
+    /// machine.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let defaults = SessionDefaults()
+        model = try container.decodeIfPresent(String.self, forKey: .model) ?? defaults.model
+        effort = try container.decodeIfPresent(String.self, forKey: .effort).flatMap(Effort.init(rawValue:))
+        permissionMode =
+            try container.decodeIfPresent(PermissionMode.self, forKey: .permissionMode) ?? defaults.permissionMode
+        archiveOnMerge = try container.decodeIfPresent(Bool.self, forKey: .archiveOnMerge) ?? defaults.archiveOnMerge
+        notifyWhenWaiting =
+            try container.decodeIfPresent(Bool.self, forKey: .notifyWhenWaiting) ?? defaults.notifyWhenWaiting
+        soundAtEnd = try container.decodeIfPresent(Bool.self, forKey: .soundAtEnd) ?? defaults.soundAtEnd
+    }
+}
+
+/// LenientSetting is a setting with a fixed set of values that reads a value it does not know, written
+/// by a newer app, as its fallback rather than failing the whole section.
+public protocol LenientSetting: RawRepresentable<String>, Codable, Sendable, CaseIterable {
+    /// fallback is the value read in place of an unknown one.
+    static var fallback: Self { get }
+}
+
+extension LenientSetting {
+    public init(from decoder: any Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = Self(rawValue: raw) ?? .fallback
+    }
+}
+
+/// Effort is how hard the agent thinks.
+public enum Effort: String, Codable, Sendable, CaseIterable {
+    case low, medium, high, xhigh, max
+}
+
+/// PermissionMode is what the agent may do without asking. The raw values are those of Claude Code.
+public enum PermissionMode: String, LenientSetting {
+    case `default`
+    case acceptEdits
+    case plan
+    case auto
+    case bypassPermissions
+
+    public static let fallback = PermissionMode.auto
+}
+
+/// Appearance is how the app looks.
+public struct Appearance: Codable, Sendable, Equatable {
+    public var theme = Theme.auto
+    public var chatTextSize = TextSize.medium
+    public var showActivityLine = true
+    public var animations = true
+
+    public init() {}
+
+    /// Theme picks light, dark, or the setting of the system.
+    public enum Theme: String, LenientSetting {
+        case light, dark, auto
+
+        public static let fallback = Theme.auto
+    }
+
+    /// TextSize is the size of the text of the chat.
+    public enum TextSize: String, LenientSetting {
+        case small, medium, large
+
+        public static let fallback = TextSize.medium
+    }
+}
+
+/// MachineEntry is a machine the sessions of the user may run on.
+public struct MachineEntry: Codable, Sendable, Equatable, Identifiable {
+    /// id is the identifier the machine gives itself.
+    public var id: String
+    public var name: String
+    public var transport: MachineTransport
+    /// importExistingConversations imports the conversations the machine had before it was added.
+    public var importExistingConversations: Bool
+    /// autoImport imports the conversations started outside the app from then on.
+    public var autoImport: Bool
+
+    public init(
+        id: String, name: String, transport: MachineTransport, importExistingConversations: Bool = false,
+        autoImport: Bool = false
+    ) {
+        self.id = id
+        self.name = name
+        self.transport = transport
+        self.importExistingConversations = importExistingConversations
+        self.autoImport = autoImport
+    }
+}
+
+/// MachineTransport is how the app reaches a machine.
+public enum MachineTransport: Codable, Sendable, Equatable {
+    /// localSocket is the Unix socket of a service on this device.
+    case localSocket(path: String)
+}
+
+/// ManualOrder is the order the user gave to the sessions and the projects by dragging them.
+public struct ManualOrder: Codable, Sendable, Equatable {
+    /// maximumSessions is how many sessions the order keeps, from the top, so it stays small in iCloud;
+    /// the sessions past it fall back to their natural place.
+    public static let maximumSessions = 1000
+
+    public var sessions: [String] = []
+    public var projects: [String] = []
+
+    public init() {}
+
+    /// pruned returns the order with at most maximumSessions sessions.
+    public func pruned() -> ManualOrder {
+        var order = self
+        if order.sessions.count > Self.maximumSessions {
+            order.sessions = Array(order.sessions.prefix(Self.maximumSessions))
+        }
+        return order
+    }
+}
+
+/// Integrations are the outside services the user connected. Their tokens live in the SecretStore.
+public struct Integrations: Codable, Sendable, Equatable {
+    /// gitHubLogin is the login of the connected GitHub account, nil when none is connected.
+    public var gitHubLogin: String?
+
+    public init() {}
+}
