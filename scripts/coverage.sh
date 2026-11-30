@@ -17,6 +17,8 @@ suites=(
   project/projecttest
   command/commandtest
   connector/connectortest
+  history/historytest
+  importer/importertest
   workspace/workspacetest
   search/searchtest
   identity/identitytest
