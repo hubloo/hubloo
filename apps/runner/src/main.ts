@@ -7,12 +7,14 @@ import { dispatch } from './dispatch.js';
 import { EventWriter } from './output.js';
 import { AgentSession } from './session.js';
 import { claudeCodeVersion, runnerVersion } from './version.js';
+import { dropWarnings, shadowedCallbackWarning, type WarningEmitter } from './warnings.js';
 
 // The runner of one agent session: the service starts it, writes its commands on stdin and reads
 // its events on stdout, in length-prefixed protobuf frames.
 if (process.argv.includes('--version')) {
   process.stdout.write(`hubloo-runner ${runnerVersion} (claude code ${claudeCodeVersion})\n`);
 } else {
+  dropWarnings(process as unknown as WarningEmitter, [shadowedCallbackWarning]);
   const writer = new EventWriter(process.stdout);
   const session = new AgentSession(
     query,

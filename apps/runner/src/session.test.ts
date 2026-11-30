@@ -334,20 +334,33 @@ describe.concurrent('AgentSession', () => {
   });
 
   it('offers the tools of the service, allowed without asking', async ({ expect }) => {
-    const { session, agent } = setup();
-    session.stop();
-
-    await session.run(
+    const { session, agent, events } = setup();
+    session.send(send('msg-1', 'tool:mcp__hubloo__set_title'));
+    session.send(send('msg-2', 'tool:mcp__hubloo__complete_session'));
+    session.send(send('msg-3', 'tool:mcp__other__set_title'));
+    const running = session.run(
       create(StartSchema, {
         tools: [setTitle, { name: 'complete_session', description: 'Ends the session.' }],
       }),
     );
 
+    await waitFor(() => events.some((event) => event.event.case === 'permissionRequest'));
+    session.stop();
+    await running;
+
+    expect(agent.options?.mcpServers?.['hubloo']).toMatchObject({ type: 'sdk', name: 'hubloo' });
     expect(agent.options?.allowedTools).toEqual([
       'mcp__hubloo__set_title',
       'mcp__hubloo__complete_session',
     ]);
-    expect(agent.options?.mcpServers?.['hubloo']).toMatchObject({ type: 'sdk', name: 'hubloo' });
+    expect(agent.permissions.slice(0, 2)).toEqual([
+      { behavior: 'allow', updatedInput: { command: 'ls' } },
+      { behavior: 'allow', updatedInput: { command: 'ls' } },
+    ]);
+    const requests = events.flatMap((event) =>
+      event.event.case === 'permissionRequest' ? [event.event.value.toolName] : [],
+    );
+    expect(requests).toEqual(['mcp__other__set_title']);
   });
 
   it('offers no server when Start gives no tool', async ({ expect }) => {

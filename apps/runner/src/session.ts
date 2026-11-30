@@ -90,6 +90,8 @@ export class AgentSession {
   private exited = false;
   private mode = 'default';
   private requests = 0;
+  /** The qualified names of the tools of the service, allowed without asking. */
+  private serviceTools = new Set<string>();
 
   constructor(
     private readonly startQuery: QueryFunction,
@@ -275,8 +277,12 @@ export class AgentSession {
     }
     if (start.tools.length > 0) {
       options.mcpServers = { hubloo: this.tools.server(start.tools) };
-      // The tools of the service act only on the session: the user is never asked about them.
-      options.allowedTools = start.tools.map((definition) => qualifiedToolName(definition.name));
+      // The tools of the service act only on the session: the user is never asked about them. The
+      // allow rule lets them past every mode, auto included, before any check; the callback allows
+      // them too should a mode consult it first.
+      const names = start.tools.map((definition) => qualifiedToolName(definition.name));
+      options.allowedTools = names;
+      this.serviceTools = new Set(names);
     }
     return options;
   }
@@ -291,6 +297,9 @@ export class AgentSession {
     }
     if (this.stopped) {
       return stopped;
+    }
+    if (this.serviceTools.has(toolName)) {
+      return { behavior: 'allow', updatedInput: input };
     }
     this.requests += 1;
     const requestId = `per_${String(this.requests)}`;
