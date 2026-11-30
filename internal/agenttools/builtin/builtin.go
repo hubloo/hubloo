@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"go.uber.org/fx"
@@ -21,7 +22,7 @@ var Module = fx.Module("agenttools-builtin", fx.Provide(
 ))
 
 const (
-	// MaxTitleLength is the most characters a title holds.
+	// MaxTitleLength is the most characters a title holds; a longer one is cut.
 	MaxTitleLength = 120
 	// MaxSummaryLength is the most characters a summary holds.
 	MaxSummaryLength = 4000
@@ -57,7 +58,7 @@ func (t *setTitle) Description() string {
 
 func (t *setTitle) InputSchema() json.RawMessage {
 	return json.RawMessage(`{"type":"object","properties":{"title":{"type":"string",` +
-		`"description":"The title, 1 to 120 characters.","minLength":1,"maxLength":120}},` +
+		`"description":"The title, a few words; past 120 characters it is cut.","minLength":1}},` +
 		`"required":["title"],"additionalProperties":false}`)
 }
 
@@ -68,10 +69,12 @@ func (t *setTitle) Call(ctx context.Context, inv agenttools.Invocation) (agentto
 	if err := agenttools.DecodeInput(inv, &input); err != nil {
 		return agenttools.Result{}, err
 	}
-	title, err := bounded("title", input.Title, MaxTitleLength)
-	if err != nil {
-		return agenttools.Result{}, err
+	title := strings.TrimSpace(input.Title)
+	if title == "" {
+		return agenttools.Result{}, fmt.Errorf("%w: the title is empty", agenttools.ErrInvalidInput)
 	}
+	// A title too long is cut rather than refused: the agent would only spend a turn shortening it.
+	title = cut(title, MaxTitleLength)
 	if err := t.updater.SetTitle(ctx, inv.UserID, inv.SessionID, title); err != nil {
 		return agenttools.Result{}, fmt.Errorf("set the title of the session: %w", err)
 	}
@@ -109,6 +112,15 @@ func (t *completeSession) Call(ctx context.Context, inv agenttools.Invocation) (
 		return agenttools.Result{}, fmt.Errorf("complete the session: %w", err)
 	}
 	return agenttools.Result{Output: "The session is complete."}, nil
+}
+
+// cut shortens value to maxLength characters, the last one an ellipsis, when it holds more.
+func cut(value string, maxLength int) string {
+	runes := []rune(value)
+	if len(runes) <= maxLength {
+		return value
+	}
+	return strings.TrimRightFunc(string(runes[:maxLength-1]), unicode.IsSpace) + "…"
 }
 
 // bounded trims value and checks it holds 1 to maxLength characters.

@@ -58,7 +58,6 @@ func TestSetTitleRenamesTheSessionWithTheTrimmedTitle(t *testing.T) {
 func TestSetTitleRefusesAnInvalidTitle(t *testing.T) {
 	cases := map[string]string{
 		"empty":     `{"title":"   "}`,
-		"too long":  `{"title":"` + strings.Repeat("é", builtin.MaxTitleLength+1) + `"}`,
 		"malformed": `{"title":true}`,
 	}
 	for name, input := range cases {
@@ -74,6 +73,16 @@ func TestSetTitleAcceptsTheLongestTitle(t *testing.T) {
 	title := strings.Repeat("é", builtin.MaxTitleLength)
 	updater := mocks.NewSessionUpdater(t)
 	updater.EXPECT().SetTitle(mock.Anything, "usr_1", "ses_1", title).Return(nil)
+
+	_, err := builtin.NewSetTitle(updater).Call(t.Context(), invocation(`{"title":"`+title+`"}`))
+
+	require.NoError(t, err)
+}
+
+func TestSetTitleCutsATitleTooLong(t *testing.T) {
+	title := strings.Repeat("é", builtin.MaxTitleLength-2) + " word"
+	updater := mocks.NewSessionUpdater(t)
+	updater.EXPECT().SetTitle(mock.Anything, "usr_1", "ses_1", strings.Repeat("é", builtin.MaxTitleLength-2)+"…").Return(nil)
 
 	_, err := builtin.NewSetTitle(updater).Call(t.Context(), invocation(`{"title":"`+title+`"}`))
 
