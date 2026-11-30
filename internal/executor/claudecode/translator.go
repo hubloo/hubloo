@@ -3,6 +3,7 @@ package claudecode
 import (
 	"cmp"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -782,28 +783,72 @@ func (t *translator) reportUsage(models map[string]sdkModelUsage) {
 // limitOrder places the limits the agent knows, the shortest first; the others follow by kind.
 var limitOrder = []string{"five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet", "seven_day_overage_included", "overage"}
 
-// rateLimit records a limit of the subscription, and reports every limit when it changed. A limit
-// the agent sends without its kind or its use says nothing to show.
+// rateLimit records the limits of the subscription an event reports, and reports every limit when
+// one changed. A window the agent sends without its kind or its use says nothing to show; the
+// status of the event qualifies its own kind only.
 func (t *translator) rateLimit(info *sdkRateLimit) {
-	if info == nil || info.RateLimitType == "" || info.Utilization == nil {
+	if info == nil {
 		return
 	}
-	limit := executor.Limit{Kind: info.RateLimitType, Fraction: min(max(*info.Utilization, 0), 1)}
-	if info.ResetsAt > 0 {
-		limit.Reset = time.Unix(int64(info.ResetsAt), 0).UTC()
+	windows := maps.Clone(info.UnifiedWindows)
+	if windows == nil {
+		windows = map[string]sdkRateWindow{}
 	}
-	if t.limits[limit.Kind] == limit {
+	if info.RateLimitType != "" {
+		if info.Utilization != nil {
+			windows[info.RateLimitType] = sdkRateWindow{Utilization: info.Utilization, ResetsAt: info.ResetsAt}
+		} else if _, ok := windows[info.RateLimitType]; !ok && info.Status == "rejected" {
+			// A limit that refuses the agent is spent, whether or not the agent says its use.
+			full := 1.0
+			windows[info.RateLimitType] = sdkRateWindow{Utilization: &full, ResetsAt: info.ResetsAt}
+		}
+	}
+	changed := false
+	for kind, w := range windows {
+		if kind == "" || w.Utilization == nil {
+			continue
+		}
+		limit := executor.Limit{Kind: kind, Fraction: min(max(*w.Utilization, 0), 1), Reset: resetTime(w.ResetsAt)}
+		switch previous := t.limits[kind]; {
+		case kind == info.RateLimitType:
+			limit.Status = limitStatuses[info.Status]
+		case previous.Reset.Equal(limit.Reset):
+			// The status the agent gave a window holds until the window resets.
+			limit.Status = previous.Status
+		}
+		if t.limits[kind] != limit {
+			t.limits[kind] = limit
+			changed = true
+		}
+	}
+	if !changed {
 		return
 	}
-	t.limits[limit.Kind] = limit
-	limits := make([]executor.Limit, 0, len(t.limits))
-	for _, l := range t.limits {
-		limits = append(limits, l)
-	}
+	limits := slices.Collect(maps.Values(t.limits))
 	slices.SortFunc(limits, func(a, b executor.Limit) int {
 		return cmp.Or(cmp.Compare(rankOf(a.Kind), rankOf(b.Kind)), cmp.Compare(a.Kind, b.Kind))
 	})
 	t.out = append(t.out, executor.Limits{Limits: limits})
+}
+
+// resetTime reads when a window resets, sent in seconds since the epoch, or in milliseconds by an
+// agent that would send them so; zero when unknown.
+func resetTime(at float64) time.Time {
+	switch {
+	case at <= 0:
+		return time.Time{}
+	case at > 1e12:
+		return time.UnixMilli(int64(at)).UTC()
+	default:
+		return time.Unix(int64(at), 0).UTC()
+	}
+}
+
+// limitStatuses are the statuses of a limit as the agent names them.
+var limitStatuses = map[string]executor.LimitStatus{
+	"allowed":         executor.LimitAllowed,
+	"allowed_warning": executor.LimitWarning,
+	"rejected":        executor.LimitReached,
 }
 
 // rankOf is the place of a kind of limit in limitOrder, after them all when unknown.

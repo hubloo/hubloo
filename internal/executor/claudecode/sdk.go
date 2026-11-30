@@ -75,11 +75,25 @@ type sdkModelUsage struct {
 }
 
 // sdkRateLimit is a limit of the subscription of the user, which the agent reports as it changes.
+// Claude Code sends the use of each window in unifiedWindows, which the typings of the SDK leave
+// out, and the top-level utilization only for some of them.
 type sdkRateLimit struct {
+	// Status is allowed, allowed_warning or rejected, for the limit of RateLimitType.
+	Status        string `json:"status"`
 	RateLimitType string `json:"rateLimitType"`
 	// Utilization is the share of the limit used, from 0 to 1.
 	Utilization *float64 `json:"utilization"`
 	// ResetsAt is when the limit resets, in seconds since the epoch.
+	ResetsAt float64 `json:"resetsAt"`
+	// UnifiedWindows holds the windows the agent knows the use of, by kind.
+	UnifiedWindows map[string]sdkRateWindow `json:"unifiedWindows"`
+}
+
+// sdkRateWindow is the use of one window of the subscription.
+type sdkRateWindow struct {
+	// Utilization is the share of the window used, from 0 to 1.
+	Utilization *float64 `json:"utilization"`
+	// ResetsAt is when the window resets, in seconds since the epoch.
 	ResetsAt float64 `json:"resetsAt"`
 }
 

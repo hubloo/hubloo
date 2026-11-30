@@ -104,7 +104,24 @@ type Limit struct {
 	Fraction float64
 	// Reset is when the limit resets; zero when unknown.
 	Reset time.Time
+	// Status is where the limit stands, when the agent says it.
+	Status LimitStatus
 }
+
+// LimitStatus is where a limit of the subscription stands.
+type LimitStatus int
+
+// The states of a limit. The zero value is unknown: the agent says the state of the limit that
+// matters to its last call only.
+const (
+	LimitUnknown LimitStatus = iota
+	// LimitAllowed: the agent runs within the limit.
+	LimitAllowed
+	// LimitWarning: the agent runs, close to the limit.
+	LimitWarning
+	// LimitReached: the agent may not run until the limit resets.
+	LimitReached
+)
 
 // Limits is every limit of the subscription the agent knows of, each time one changes, in a
 // stable order. An agent running on an API key reports none.
