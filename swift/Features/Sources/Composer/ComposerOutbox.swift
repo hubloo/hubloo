@@ -60,22 +60,27 @@ public final class ComposerOutbox {
     public func sendNow(_ messageID: UUID, in sessionID: String, through commands: any SessionCommands) async {
         guard let message = messages(in: sessionID).first(where: { $0.id == messageID }) else { return }
         cancel(messageID, in: sessionID)
-        if await !send(message, in: sessionID, now: true, through: commands) {
+        if await send(message, in: sessionID, now: true, through: commands) != .sent {
             queues[sessionID, default: []].insert(message, at: 0)
         }
     }
 
+    /// SessionState reads the state of a session from the Store: nil once the store no longer
+    /// knows the session.
+    public typealias SessionState = @MainActor () -> Hubloo_V1_SessionState?
+
     /// Sends every waiting message, in order. Each leaves the queue before it is sent, so a second
     /// flush never sends it twice. The first one the service refuses stops the flush: it and those
-    /// after it go back to the front of the queue, in their order, and the flush is tried again
-    /// after a wait that doubles at each refusal, until the queue is empty.
-    public func flush(_ sessionID: String, through commands: any SessionCommands) async {
-        if await !drain(sessionID, through: commands) {
-            retry(sessionID, through: commands)
+    /// after it go back to the front of the queue, in their order. A refusal that may pass is tried
+    /// again after a wait that doubles at each refusal, and only once the session is idle; a refusal
+    /// that cannot pass, or a session the store no longer knows, ends the retries.
+    public func flush(_ sessionID: String, through commands: any SessionCommands, state: @escaping SessionState) async {
+        if await drain(sessionID, through: commands) == .refused {
+            retry(sessionID, through: commands, state: state)
         }
     }
 
-    private func retry(_ sessionID: String, through commands: any SessionCommands) {
+    private func retry(_ sessionID: String, through commands: any SessionCommands, state: @escaping SessionState) {
         guard retries[sessionID] == nil else { return }
         let sleep = sleep
         retries[sessionID] = Task { [weak self] in
@@ -83,35 +88,52 @@ public final class ComposerOutbox {
             while !Task.isCancelled {
                 try? await sleep(delay)
                 guard let self else { return }
-                if await self.drain(sessionID, through: commands) { break }
+                guard let current = state() else {
+                    // The session is gone, and its messages with it.
+                    self.queues[sessionID] = nil
+                    break
+                }
+                // A turn in progress ends with the watcher of the end of the turn, or a later retry.
+                guard !SessionActivity.isBusy(current) else { continue }
+                guard await self.drain(sessionID, through: commands) == .refused else { break }
                 delay = min(delay * 2, Self.lastRetry)
             }
             self?.retries[sessionID] = nil
         }
     }
 
-    /// Sends the queue in order and says whether it is empty at the end.
-    private func drain(_ sessionID: String, through commands: any SessionCommands) async -> Bool {
+    /// How a drain of the queue ended.
+    enum Drain: Equatable {
+        /// Everything was sent.
+        case sent
+        /// The service refused a message for now.
+        case refused
+        /// The service refused a message for good: sending it again would change nothing.
+        case rejected
+    }
+
+    /// Sends the queue in order, up to the first message the service refuses.
+    private func drain(_ sessionID: String, through commands: any SessionCommands) async -> Drain {
         var waiting = messages(in: sessionID)
         queues[sessionID] = nil
         while !waiting.isEmpty {
             let message = waiting.removeFirst()
-            guard await send(message, in: sessionID, now: false, through: commands) else {
+            let outcome = await send(message, in: sessionID, now: false, through: commands)
+            guard outcome == .sent else {
                 queues[sessionID] = [message] + waiting + (queues[sessionID] ?? [])
-                return false
+                return outcome
             }
         }
-        return true
+        return .sent
     }
 
     /// Sends the queue once a session in the given state no longer works.
     public func sessionChanged(
-        _ sessionID: String, to state: Hubloo_V1_SessionState, through commands: any SessionCommands
-    )
-        async
-    {
+        _ sessionID: String, to state: Hubloo_V1_SessionState, through commands: any SessionCommands,
+        current: @escaping SessionState
+    ) async {
         guard !SessionActivity.isBusy(state), !messages(in: sessionID).isEmpty else { return }
-        await flush(sessionID, through: commands)
+        await flush(sessionID, through: commands, state: current)
     }
 
     /// Follows the state of the session sessionID in the Store while messages wait, so they are sent
@@ -122,23 +144,43 @@ public final class ComposerOutbox {
             let states = Observations { store.session(sessionID)?.state }
             for await state in states {
                 guard let self else { return }
-                if let state { await self.sessionChanged(sessionID, to: state, through: commands) }
+                if let state {
+                    await self.sessionChanged(sessionID, to: state, through: commands) {
+                        store.session(sessionID)?.state
+                    }
+                }
                 if self.messages(in: sessionID).isEmpty { break }
             }
             self?.watchers[sessionID] = nil
         }
     }
 
-    /// Sends a message and says whether the service took it.
+    /// Sends a message and says how the service took it.
     private func send(_ message: QueuedMessage, in sessionID: String, now: Bool, through commands: any SessionCommands)
-        async -> Bool
+        async -> Drain
     {
         do {
             try await commands.sendMessage(sessionID, text: message.text, now: now)
-            return true
+            return .sent
         } catch {
             logger.error("send a queued message: \(error.localizedDescription, privacy: .public)")
-            return false
+            return Self.isPermanent(error) ? .rejected : .refused
         }
+    }
+
+    /// Whether an error of the service stays whatever the wait: a session it does not know, a request
+    /// it refuses as such. A timeout, too many requests, a server error or a machine out of reach
+    /// may pass.
+    static func isPermanent(_ error: any Error) -> Bool {
+        switch error {
+        case StoreError.unknownSession: true
+        case let error as APIError: isPermanent(status: error.status)
+        case HTTPError.unexpectedStatus(let status): isPermanent(status: status)
+        default: false
+        }
+    }
+
+    private static func isPermanent(status: Int) -> Bool {
+        (400..<500).contains(status) && status != 408 && status != 429
     }
 }

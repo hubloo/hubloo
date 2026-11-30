@@ -161,7 +161,7 @@ public final class ComposerModel {
     /// Stops the agent, then sends what waits in the outbox.
     public func stop() async {
         await update { try await $0.interrupt(self.sessionID) }
-        await outbox.flush(sessionID, through: commands)
+        await outbox.flush(sessionID, through: commands) { [store, sessionID] in store.session(sessionID)?.state }
     }
 
     /// Sends a waiting message now.
