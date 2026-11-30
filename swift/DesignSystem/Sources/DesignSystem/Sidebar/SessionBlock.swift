@@ -1,0 +1,128 @@
+import SwiftUI
+
+/// What the sidebar shows of a session. Every field but the title and the age is optional, and a
+/// line with nothing to show is left out rather than written "none".
+public struct SessionSummary: Identifiable, Hashable, Sendable {
+    /// The identity of the session.
+    public let id: String
+    /// The name of the project, absent for a session outside any project.
+    public var project: String?
+    /// The title of the session.
+    public var title: String
+    /// The branch, absent outside git.
+    public var branch: String?
+    /// The age of the last activity, already written ("2m").
+    public var age: String
+    /// The state, absent when there is nothing to say.
+    public var status: ActivityStatus?
+    /// The pull request of the branch.
+    public var pullRequest: PullRequestState?
+    /// The lines added and not committed.
+    public var added: Int
+    /// The lines removed and not committed.
+    public var removed: Int
+
+    /// The summary of a session.
+    public init(
+        id: String, project: String? = nil, title: String, branch: String? = nil, age: String,
+        status: ActivityStatus? = nil,
+        pullRequest: PullRequestState? = nil, added: Int = 0, removed: Int = 0
+    ) {
+        self.id = id
+        self.project = project
+        self.title = title
+        self.branch = branch
+        self.age = age
+        self.status = status
+        self.pullRequest = pullRequest
+        self.added = added
+        self.removed = removed
+    }
+}
+
+/// The block of a session in the sidebar, in two vertically centered columns. On the left the
+/// project, the title and the branch; on the right the age, the state, and the pull request with
+/// the uncommitted changes. Without a project, the title moves up to the first line, beside the age.
+public struct SessionBlock: View {
+    let session: SessionSummary
+    let isSelected: Bool
+    let showsProject: Bool
+
+    /// The block of the given session. Inside a project, whose name is already above, the project
+    /// line is hidden.
+    public init(_ session: SessionSummary, isSelected: Bool = false, showsProject: Bool = true) {
+        self.session = session
+        self.isSelected = isSelected
+        self.showsProject = showsProject
+    }
+
+    public var body: some View {
+        HStack(alignment: project == nil ? .top : .center, spacing: Spacing.s) {
+            VStack(alignment: .leading, spacing: 0) {
+                if let project {
+                    SidebarMetaLine(symbol: .folder, text: project)
+                }
+                Text(session.title)
+                    .textStyle(.heading, tone: .primary, weight: session.status == .unread ? .semibold : .medium)
+                    .lineLimit(1)
+                    .frame(height: Size.sidebarLine)
+                if let branch = session.branch {
+                    SidebarMetaLine(symbol: .branch, text: branch)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .trailing, spacing: 0) {
+                Text(session.age)
+                    .textStyle(.subtitle)
+                    .frame(height: Size.sidebarLine)
+                if let status = session.status {
+                    StatusIcon(status).frame(height: Size.sidebarLine)
+                }
+                if session.pullRequest != nil || session.added > 0 || session.removed > 0 {
+                    HStack(spacing: Spacing.xxs) {
+                        if let pullRequest = session.pullRequest {
+                            PullRequestIcon(pullRequest)
+                        }
+                        DiffStats(added: session.added, removed: session.removed)
+                    }
+                    .frame(height: Size.sidebarLine)
+                }
+            }
+            .fixedSize()
+        }
+        .modifier(SidebarSelection(isSelected: isSelected))
+    }
+
+    private var project: String? {
+        showsProject ? session.project : nil
+    }
+}
+
+private let previewSessions = [
+    SessionSummary(
+        id: "1", project: "api", title: "Auth en middleware", branch: "feat/auth-middleware", age: "2m",
+        status: .unread,
+        added: 48, removed: 24),
+    SessionSummary(
+        id: "2", project: "api", title: "Pagination des users", branch: "feat/users-pagination", age: "14m",
+        status: .working, pullRequest: .open, added: 6, removed: 2),
+    SessionSummary(
+        id: "3", project: "scraper", title: "Retry avec backoff", branch: "fix/retry-backoff", age: "3h", status: .done,
+        pullRequest: .merged),
+    SessionSummary(id: "4", project: "docs", title: "Relecture du guide d'install", age: "4h", status: .working),
+    SessionSummary(id: "5", title: "Vérif disque et RAM", age: "5h", status: .done),
+]
+
+private struct SessionBlockPreview: View {
+    var body: some View {
+        VStack(spacing: Spacing.hairline) {
+            ForEach(previewSessions) { session in
+                SessionBlock(session, isSelected: session.id == previewSessions.first?.id)
+            }
+        }
+    }
+}
+
+#Preview("Light") { SessionBlockPreview().previewSurface(.light, on: .background, width: Size.sidebar) }
+
+#Preview("Dark") { SessionBlockPreview().previewSurface(.dark, on: .background, width: Size.sidebar) }
