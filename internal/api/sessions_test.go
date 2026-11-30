@@ -346,6 +346,27 @@ func TestTheErrorsOfTheServiceAreEnvelopes(t *testing.T) {
 	}
 }
 
+func TestAnInvalidArgumentSaysWhyWithoutItsCodeNorItsWrapping(t *testing.T) {
+	cases := map[error]string{
+		fmt.Errorf("%w: malformed model", sessionservice.ErrInvalidArgument):                                          "malformed model",
+		fmt.Errorf("create the session: %w", fmt.Errorf("%w: the folder is gone", sessionservice.ErrInvalidArgument)): "the folder is gone",
+		fmt.Errorf("%w: %w", sessionservice.ErrInvalidArgument, errors.New("unknown kind")):                           "unknown kind",
+		sessionservice.ErrInvalidArgument:                         "the request is not valid",
+		fmt.Errorf("send: %w", sessionservice.ErrInvalidArgument): "the request is not valid",
+	}
+	for err, want := range cases {
+		a := newSessionAPI(t)
+		a.sessions.EXPECT().Get(mock.Anything, owner, "ses_1").Return(nil, err)
+
+		rec := a.do(t, http.MethodGet, "/v1/sessions/ses_1", "")
+
+		var got hubloov1.Error
+		require.NoError(t, protojson.Unmarshal(rec.Body.Bytes(), &got))
+		assert.Equal(t, "INVALID_ARGUMENT", got.GetCode())
+		assert.Equal(t, want, got.GetMessage(), err.Error())
+	}
+}
+
 func TestABodyThatIsNotAMessageIsRefused(t *testing.T) {
 	a := newSessionAPI(t)
 
