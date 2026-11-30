@@ -28,6 +28,9 @@ type Config struct {
 	// ClaudeProjectsDir is the projects folder of the claudecode executor, one folder of
 	// conversations per working directory; the history is imported and watched from there.
 	ClaudeProjectsDir string `env:"HUBLOO_CLAUDE_PROJECTS_DIR"`
+	// DebugRunner logs the text the runners write on stderr, which may hold a prompt, instead of
+	// its size alone. A switch for the developers of hubloo, never for a user.
+	DebugRunner bool `env:"HUBLOO_DEBUG_RUNNER"`
 }
 
 // SocketPath is the Unix socket the service listens on, inside the data directory.
