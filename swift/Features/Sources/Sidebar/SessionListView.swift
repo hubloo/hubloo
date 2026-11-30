@@ -41,10 +41,11 @@ struct SessionListView: View {
     }
 
     private var list: some View {
-        TimelineView(.everyMinute) { context in
+        let lookup = ProjectLookup(store: store, sessions: sessions)
+        return TimelineView(.everyMinute) { context in
             List {
                 ForEach(sessions, id: \.id) { session in
-                    row(session, now: context.date)
+                    row(session, now: context.date, lookup: lookup)
                 }
                 .onMove(perform: onMove)
             }
@@ -53,9 +54,9 @@ struct SessionListView: View {
         }
     }
 
-    private func row(_ session: Hubloo_V1_Session, now: Date) -> some View {
+    private func row(_ session: Hubloo_V1_Session, now: Date, lookup: ProjectLookup) -> some View {
         SessionBlock(
-            SessionPresentation.summary(of: session, now: now),
+            SessionPresentation.summary(of: session, now: now, lookup: lookup),
             isSelected: navigation.selectedSessionID == session.id, showsProject: showsProject
         )
         .onTapGesture { navigation.open(session.id) }

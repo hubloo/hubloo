@@ -81,13 +81,16 @@ public struct SidebarView: View {
     }
 
     private var keptOpenProject: String? {
-        SidebarLists.openProject(navigation.openProject, in: store.sessions())
+        let sessions = store.sessions()
+        return SidebarLists.openProject(
+            navigation.openProject, in: sessions, lookup: ProjectLookup(store: store, sessions: sessions))
     }
 
     private var visibleSessionIDs: [String] {
-        SidebarLists.visibleSessionIDs(
-            mode: navigation.sidebarMode, openProject: navigation.openProject, sessions: store.sessions(),
-            order: settings.settings.order)
+        let sessions = store.sessions()
+        return SidebarLists.visibleSessionIDs(
+            mode: navigation.sidebarMode, openProject: navigation.openProject, sessions: sessions,
+            order: settings.settings.order, lookup: ProjectLookup(store: store, sessions: sessions))
     }
 
     private func moveSession(_ offsets: IndexSet, _ destination: Int) {

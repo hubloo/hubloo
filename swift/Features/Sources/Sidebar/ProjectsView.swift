@@ -14,22 +14,24 @@ struct ProjectsView: View {
     var body: some View {
         let sessions = store.sessions()
         let order = settings.settings.order
+        let lookup = ProjectLookup(store: store, sessions: sessions)
         if let projectID = navigation.openProject,
-            let project = ProjectIndex.projects(from: sessions).first(where: { $0.id == projectID })
+            let project = ProjectIndex.projects(from: sessions, lookup: lookup).first(where: { $0.id == projectID })
         {
             VStack(spacing: Spacing.xxs) {
                 SidebarBackButton(project.name) {
                     withAnimation(Motion.standard) { navigation.openProject = nil }
                 }
                 SessionListView(
-                    sessions: SidebarLists.sessions(ofProject: projectID, in: sessions, order: order),
+                    sessions: SidebarLists.sessions(ofProject: projectID, in: sessions, order: order, lookup: lookup),
                     showsProject: false)
             }
             .transition(SidebarSlide.forward.pushed)
         } else {
             ProjectList(
-                projects: SidebarLists.projects(sessions, order: order),
-                selectedProject: SidebarLists.selectedProject(of: navigation.selectedSessionID, in: sessions)
+                projects: SidebarLists.projects(sessions, order: order, lookup: lookup),
+                selectedProject: SidebarLists.selectedProject(
+                    of: navigation.selectedSessionID, in: sessions, lookup: lookup)
             )
             .transition(SidebarSlide.backward.pushed)
         }

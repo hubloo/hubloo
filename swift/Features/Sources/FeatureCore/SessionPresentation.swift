@@ -49,11 +49,18 @@ public enum SessionPresentation {
         return title.isEmpty ? untitled : title
     }
 
-    /// summary is the block of a session in the sidebar at now.
-    public static func summary(of session: Hubloo_V1_Session, now: Date) -> SessionSummary {
-        SessionSummary(
-            id: session.id, project: ProjectIndex.name(ofFolder: session.cwd), title: title(of: session),
-            age: Format.age(of: session.updateTime.date, now: now), status: status(of: session))
+    /// summary is the block of a session in the sidebar at now: its project and its git state as
+    /// lookup knows them. The branch shows once git names one, and the lines not committed once there
+    /// are some.
+    public static func summary(
+        of session: Hubloo_V1_Session, now: Date, lookup: ProjectLookup = ProjectLookup()
+    ) -> SessionSummary {
+        let git = lookup.git(of: session).flatMap { $0.isRepo ? $0 : nil }
+        return SessionSummary(
+            id: session.id, project: lookup.place(of: session)?.name, title: title(of: session),
+            branch: git.flatMap { $0.branch.isEmpty ? nil : $0.branch },
+            age: Format.age(of: session.updateTime.date, now: now), status: status(of: session),
+            added: Int(git?.added ?? 0), removed: Int(git?.removed ?? 0))
     }
 }
 

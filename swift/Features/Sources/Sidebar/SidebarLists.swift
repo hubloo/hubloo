@@ -4,7 +4,8 @@ import Foundation
 import Kit
 
 /// SidebarLists lays out the sessions and the projects of the views of the sidebar. The archived
-/// sessions, imported ones included, never show here: only the search finds them.
+/// sessions, imported ones included, never show here: only the search finds them. A lookup places
+/// the sessions in their projects; without one, a session's folder is its project.
 public enum SidebarLists {
     /// inProgress is the En cours view: the sessions in the order the user dragged them, a new one on
     /// top, and an imported one the app relaunched as if created when it was relaunched.
@@ -22,29 +23,34 @@ public enum SidebarLists {
     }
 
     /// projects is the Projets view: the projects in the order the user dragged them, a new one on top.
-    public static func projects(_ sessions: [Hubloo_V1_Session], order: ManualOrder) -> [ProjectGroup] {
+    public static func projects(
+        _ sessions: [Hubloo_V1_Session], order: ManualOrder, lookup: ProjectLookup = ProjectLookup()
+    ) -> [ProjectGroup] {
         ManualOrdering.ordered(
-            ProjectIndex.projects(from: active(sessions)), order: order.projects, id: \.id, created: \.creation)
+            ProjectIndex.projects(from: active(sessions), lookup: lookup), order: order.projects, id: \.id,
+            created: \.creation)
     }
 
     /// sessions is the second level of the Projets view: the sessions of the project projectID, in the
     /// order of En cours.
     public static func sessions(
-        ofProject projectID: String, in sessions: [Hubloo_V1_Session], order: ManualOrder
+        ofProject projectID: String, in sessions: [Hubloo_V1_Session], order: ManualOrder,
+        lookup: ProjectLookup = ProjectLookup()
     ) -> [Hubloo_V1_Session] {
-        inProgress(sessions, order: order).filter { ProjectIndex.key(ofFolder: $0.cwd) == projectID }
+        inProgress(sessions, order: order).filter { lookup.place(of: $0)?.key == projectID }
     }
 
     /// visibleSessionIDs are the sessions ⌘↑ and ⌘↓ step through in mode: those listed, or those of
     /// En cours when the view lists none.
     public static func visibleSessionIDs(
-        mode: SidebarMode, openProject: String?, sessions: [Hubloo_V1_Session], order: ManualOrder
+        mode: SidebarMode, openProject: String?, sessions: [Hubloo_V1_Session], order: ManualOrder,
+        lookup: ProjectLookup = ProjectLookup()
     ) -> [String] {
         switch mode {
         case .recents:
             return recents(sessions).map(\.id)
         case .projects where openProject != nil:
-            return Self.sessions(ofProject: openProject ?? "", in: sessions, order: order).map(\.id)
+            return Self.sessions(ofProject: openProject ?? "", in: sessions, order: order, lookup: lookup).map(\.id)
         default:
             return inProgress(sessions, order: order).map(\.id)
         }
@@ -52,20 +58,26 @@ public enum SidebarLists {
 
     /// openProject is the project the Projets view keeps open: openProject while it still has a
     /// session, nil once its last one is archived or gone.
-    public static func openProject(_ openProject: String?, in sessions: [Hubloo_V1_Session]) -> String? {
+    public static func openProject(
+        _ openProject: String?, in sessions: [Hubloo_V1_Session], lookup: ProjectLookup = ProjectLookup()
+    ) -> String? {
         guard let openProject else { return nil }
-        let exists = active(sessions).contains { ProjectIndex.key(ofFolder: $0.cwd) == openProject }
+        let exists = active(sessions).contains { lookup.place(of: $0)?.key == openProject }
         return exists ? openProject : nil
     }
 
     /// selectedProject is the project of the session sessionID, the open chat, which the Projets view
     /// marks as selected.
-    public static func selectedProject(of sessionID: String?, in sessions: [Hubloo_V1_Session]) -> String? {
+    public static func selectedProject(
+        of sessionID: String?, in sessions: [Hubloo_V1_Session], lookup: ProjectLookup = ProjectLookup()
+    ) -> String? {
         guard let sessionID, let session = sessions.first(where: { $0.id == sessionID }) else { return nil }
-        return ProjectIndex.key(ofFolder: session.cwd)
+        return lookup.place(of: session)?.key
     }
 
+    /// active are the sessions the views list: neither archived nor a sub-agent, which lives in the
+    /// chat of its session.
     private static func active(_ sessions: [Hubloo_V1_Session]) -> [Hubloo_V1_Session] {
-        sessions.filter { !$0.archived }
+        sessions.filter { !$0.archived && $0.parentSessionID.isEmpty }
     }
 }

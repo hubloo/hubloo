@@ -41,11 +41,11 @@ public struct SearchResults: Equatable, Sendable {
     public var isEmpty: Bool { rows.isEmpty }
 
     /// grouping sorts the hits of the services into their groups, the best first, and adds the
-    /// projects of the store whose name, or folder relative to home, holds every word of query. A
-    /// session found twice shows once.
+    /// projects lookup places the sessions in whose name, or folder relative to home, holds every
+    /// word of query. A session found twice shows once.
     public static func grouping(
         _ hits: [SearchResult], query: String, sessions: [Hubloo_V1_Session], now: Date,
-        home: String = NSHomeDirectory()
+        lookup: ProjectLookup = ProjectLookup(), home: String = NSHomeDirectory()
     ) -> SearchResults {
         let known = Dictionary(sessions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var results = SearchResults()
@@ -56,7 +56,7 @@ public struct SearchResults: Equatable, Sendable {
             case .session(let session):
                 guard seenSessions.insert(session.sessionID).inserted else { continue }
                 let place = [
-                    known[session.sessionID].flatMap { ProjectIndex.name(ofFolder: $0.cwd) },
+                    known[session.sessionID].flatMap { lookup.place(of: $0)?.name },
                     Format.age(of: hit.time.date, now: now),
                 ]
                 results.sessions.append(
@@ -75,15 +75,15 @@ public struct SearchResults: Equatable, Sendable {
             }
         }
         let words = normalized(query).split(separator: " ").map(String.init)
-        results.projects = ProjectIndex.projects(from: sessions.filter { !$0.archived })
+        results.projects = ProjectIndex.projects(from: sessions.filter { !$0.archived }, lookup: lookup)
             .filter { project in
-                let haystack = normalized(project.name + " " + relativePath(project.id, home: home))
+                let haystack = normalized(project.name + " " + relativePath(project.folder, home: home))
                 return !words.isEmpty && words.allSatisfy { haystack.contains($0) }
             }
             .map { project in
                 SearchHitRow(
                     id: "project/\(project.id)", target: .project(project.id), title: project.name,
-                    detail: [HighlightedSpan(PathDisplay.abbreviated(project.id, home: home))])
+                    detail: [HighlightedSpan(PathDisplay.abbreviated(project.folder, home: home))])
             }
         return results
     }
@@ -146,7 +146,10 @@ public final class SearchModel {
             try await Task.sleep(for: pause)
             let hits = try await store.search(query)
             try Task.checkCancellation()
-            results = SearchResults.grouping(hits, query: query, sessions: store.sessions(), now: now())
+            let sessions = store.sessions()
+            results = SearchResults.grouping(
+                hits, query: query, sessions: sessions, now: now(),
+                lookup: ProjectLookup(store: store, sessions: sessions))
             searchedQuery = query
             failed = false
         } catch is CancellationError {
