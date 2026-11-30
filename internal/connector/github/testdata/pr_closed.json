@@ -1,0 +1,31 @@
+{
+  "data": {
+    "repository": {
+      "pullRequests": {
+        "nodes": [
+          {
+            "number": 40,
+            "title": "Try another transport",
+            "url": "https://github.com/hubloo/hubloo/pull/40",
+            "state": "CLOSED",
+            "baseRefName": "main",
+            "headRefOid": "0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e",
+            "headRepository": {
+              "nameWithOwner": "hubloo/hubloo"
+            },
+            "commits": {
+              "nodes": [
+                {
+                  "commit": {
+                    "oid": "0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e",
+                    "statusCheckRollup": null
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}
