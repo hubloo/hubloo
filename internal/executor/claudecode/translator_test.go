@@ -732,3 +732,15 @@ func TestTheModeOfTheAgentFollowsTheRunner(t *testing.T) {
 
 	assert.Equal(t, []executor.Update{executor.ModeChanged{Mode: "acceptEdits"}}, updates)
 }
+
+func TestADroppedPermissionIsNotARefusal(t *testing.T) {
+	tr, _ := busy(t)
+	tr.event(agentEvent(rmToolUse))
+	tr.event(permissionEvent("per_1", "toolu_P"))
+	feed(t, tr, "result_error.jsonl")
+
+	result := upserts(tr.event(agentEvent(rmToolResult)))
+
+	require.Len(t, result, 1)
+	assert.Equal(t, failed, result[0].GetToolCall().GetStatus(), "dropped is not refused by the user")
+}
