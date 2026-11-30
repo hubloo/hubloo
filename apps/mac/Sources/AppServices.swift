@@ -1,3 +1,4 @@
+import Composer
 import FeatureCore
 import Foundation
 import Kit
@@ -16,6 +17,8 @@ final class AppServices {
     }
 
     let store = Store()
+    /// The messages written while an agent works, waiting for its turn to end, for every session.
+    let outbox = ComposerOutbox()
     let navigation = Navigation()
     let settings: SettingsModel
     /// secrets is nil until prepare() has chosen the secret store.

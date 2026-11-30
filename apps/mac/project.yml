@@ -45,6 +45,12 @@ targets:
         product: Shell
       - package: Features
         product: SettingsScreen
+      - package: Features
+        product: Chat
+      - package: Features
+        product: Composer
+      - package: Features
+        product: Inspector
     postCompileScripts:
       # The service and the runner of bin/, signed inside the app (Contents/Helpers).
       - name: Embed the service
