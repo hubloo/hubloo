@@ -1,0 +1,250 @@
+import DesignSystem
+import FeatureCore
+import FeatureTesting
+import Foundation
+import Kit
+import SwiftProtobuf
+import Testing
+
+@testable import Sidebar
+
+private let now = Date(timeIntervalSince1970: 1_000_000)
+
+private func session(
+    _ id: String, cwd: String = "/dev/api", unread: Bool = false, archived: Bool = false, minutesAgo: Double = 0,
+    createdMinutesAgo: Double? = nil
+) -> Hubloo_V1_Session {
+    PreviewFixtures.session(
+        id, "Title \(id)", cwd: cwd, state: .done, unread: unread, archived: archived, minutesAgo: minutesAgo,
+        createdMinutesAgo: createdMinutesAgo, now: now)
+}
+
+private func order(sessions: [String] = [], projects: [String] = []) -> ManualOrder {
+    var order = ManualOrder()
+    order.sessions = sessions
+    order.projects = projects
+    return order
+}
+
+@Suite struct SidebarListsTests {
+    private let sessions = [
+        session("a", cwd: "/dev/api", minutesAgo: 1, createdMinutesAgo: 50),
+        session("b", cwd: "/dev/landing", minutesAgo: 30, createdMinutesAgo: 40),
+        session("c", cwd: "/dev/api", minutesAgo: 10, createdMinutesAgo: 5),
+        session("archived", archived: true, minutesAgo: 0, createdMinutesAgo: 0),
+    ]
+
+    @Test func listsInProgressInTheManualOrderTheNewOnTop() {
+        let listed = SidebarLists.inProgress(sessions, order: order(sessions: ["b", "a"]))
+        #expect(listed.map(\.id) == ["c", "b", "a"])
+    }
+
+    @Test func listsTheRecentsByTime() {
+        #expect(SidebarLists.recents(sessions).map(\.id) == ["a", "c", "b"])
+    }
+
+    @Test func listsTheProjectsInTheirManualOrder() {
+        let projects = SidebarLists.projects(sessions, order: order(projects: ["/dev/landing", "/dev/api"]))
+        #expect(projects.map(\.name) == ["landing", "api"])
+    }
+
+    @Test func listsTheSessionsOfAProject() {
+        let listed = SidebarLists.sessions(ofProject: "/dev/api", in: sessions, order: order(sessions: ["a", "c"]))
+        #expect(listed.map(\.id) == ["a", "c"])
+    }
+
+    @Test func forgetsTheOpenProjectOnceItIsGone() {
+        #expect(SidebarLists.openProject("/dev/api", in: sessions) == "/dev/api")
+        #expect(SidebarLists.openProject("/dev/gone", in: sessions) == nil)
+        #expect(SidebarLists.openProject(nil, in: sessions) == nil)
+        let archived = [session("x", cwd: "/dev/old", archived: true)]
+        #expect(SidebarLists.openProject("/dev/old", in: archived) == nil)
+    }
+
+    @Test func stepsThroughWhatTheViewLists() {
+        let manual = order(sessions: ["a", "b", "c"])
+        #expect(
+            SidebarLists.visibleSessionIDs(mode: .recents, openProject: nil, sessions: sessions, order: manual) == [
+                "a", "c", "b",
+            ])
+        #expect(
+            SidebarLists.visibleSessionIDs(mode: .projects, openProject: "/dev/api", sessions: sessions, order: manual)
+                == ["a", "c"])
+        #expect(
+            SidebarLists.visibleSessionIDs(mode: .search, openProject: nil, sessions: sessions, order: manual) == [
+                "a", "b", "c",
+            ])
+        #expect(
+            SidebarLists.visibleSessionIDs(mode: .projects, openProject: nil, sessions: sessions, order: manual) == [
+                "a", "b", "c",
+            ])
+    }
+}
+
+@MainActor @Suite struct SessionActionTests {
+    @Test func offersToMarkAnUnreadSessionAsRead() {
+        #expect(SessionAction.available(for: session("a", unread: true)) == [.markRead, .archive])
+        #expect(SessionAction.available(for: session("a")) == [.archive])
+        #expect(SessionAction.allCases.allSatisfy { !$0.title.isEmpty && !$0.symbol.rawValue.isEmpty })
+    }
+
+    @Test func sendsTheCommandToTheService() async throws {
+        let transport = FakeTransport()
+        transport.on("POST", "/v1/sessions/a/archive", answer: Hubloo_V1_ArchiveSessionResponse())
+        transport.on("POST", "/v1/sessions/a/read", answer: Hubloo_V1_MarkReadResponse())
+        let store = await Store.connected(machine: "m", transport: transport, sessions: [session("a")])
+        let settings = PreviewFixtures.settingsModel()
+        try settings.update { $0.order.sessions = ["b", "a", "c"] }
+
+        try await SessionAction.markRead.perform(on: "a", in: store, settings: settings)
+        #expect(settings.settings.order.sessions == ["b", "a", "c"])
+        try await SessionAction.archive.perform(on: "a", in: store, settings: settings)
+
+        #expect(transport.requests.map(\.path) == ["/v1/sessions/a/read", "/v1/sessions/a/archive"])
+        #expect(settings.settings.order.sessions == ["b", "c"])
+        await store.disconnect(machine: "m")
+    }
+
+    @Test func keepsTheOrderWhenTheServiceRefusesTheArchive() async throws {
+        let store = await Store.connected(machine: "m", transport: FakeTransport(), sessions: [session("a")])
+        let settings = PreviewFixtures.settingsModel()
+        try settings.update { $0.order.sessions = ["a"] }
+
+        await #expect(throws: APIError.self) {
+            try await SessionAction.archive.perform(on: "a", in: store, settings: settings)
+        }
+
+        #expect(settings.settings.order.sessions == ["a"])
+        #expect(store.session("a")?.archived == false)
+        await store.disconnect(machine: "m")
+    }
+}
+
+private func sessionHit(_ id: String, title: String) -> Hubloo_V1_SearchHit {
+    .with {
+        $0.session = .with {
+            $0.sessionID = id
+            $0.title = title
+        }
+        $0.time = Google_Protobuf_Timestamp(date: now.addingTimeInterval(-120))
+    }
+}
+
+private func itemHit(_ id: String, in sessionID: String) -> Hubloo_V1_SearchHit {
+    .with {
+        $0.item = .with {
+            $0.itemID = id
+            $0.sessionID = sessionID
+            $0.sessionTitle = "Fix des webhooks"
+            $0.snippet = [
+                .with { $0.text = "…dans un " },
+                .with {
+                    $0.text = "middleware"
+                    $0.match = true
+                },
+            ]
+        }
+    }
+}
+
+@Suite struct SearchResultsTests {
+    @Test func groupsTheHits() {
+        let hits = [
+            SearchResult(machineID: "m", hit: sessionHit("a", title: "Auth en middleware")),
+            SearchResult(machineID: "m", hit: itemHit("i1", in: "b")),
+            SearchResult(machineID: "m", hit: sessionHit("a", title: "Auth en middleware")),
+            SearchResult(machineID: "m", hit: sessionHit("z", title: "")),
+            SearchResult(machineID: "m", hit: Hubloo_V1_SearchHit()),
+        ]
+        let results = SearchResults.grouping(
+            hits, query: "middleware", sessions: [session("a", cwd: "/dev/api")], now: now)
+
+        #expect(results.sessions.map(\.title) == ["Auth en middleware", "Nouvelle session"])
+        #expect(results.sessions[0].detail == [HighlightedSpan("api · 2m")])
+        #expect(results.sessions[1].detail == [HighlightedSpan("2m")])
+        #expect(results.conversations.map(\.target) == [.session("b")])
+        #expect(
+            results.conversations[0].detail == [
+                HighlightedSpan("« "), HighlightedSpan("…dans un "), HighlightedSpan("middleware", isMatch: true),
+                HighlightedSpan(" »"),
+            ])
+        #expect(results.projects.isEmpty)
+        #expect(results.rows.count == 3)
+    }
+
+    @Test func findsTheProjectsByTheirFolder() {
+        let sessions = [
+            session("a", cwd: "/Users/me/dev/api"), session("b", cwd: "/Users/me/dev/landing"),
+            session("c", cwd: "/Users/me/old", archived: true),
+        ]
+        let results = SearchResults.grouping([], query: "DEV api", sessions: sessions, now: now, home: "/Users/me")
+        #expect(results.projects.map(\.title) == ["api"])
+        #expect(results.projects.map(\.target) == [.project("/Users/me/dev/api")])
+        #expect(results.projects.map(\.detail) == [[HighlightedSpan("~/dev/api")]])
+        #expect(SearchResults.grouping([], query: "old", sessions: sessions, now: now, home: "/Users/me").isEmpty)
+    }
+
+    @Test func findsAProjectByItsNameNotByTheHomeFolder() {
+        let sessions = [session("a", cwd: "/Users/me/dev/Café"), session("b", cwd: "/srv/me/box")]
+        #expect(
+            SearchResults.grouping([], query: "cafe", sessions: sessions, now: now, home: "/Users/me")
+                .projects.map(\.title) == ["Café"])
+        #expect(
+            SearchResults.grouping([], query: "me", sessions: sessions, now: now, home: "/Users/me")
+                .projects.map(\.title) == ["box"])
+        #expect(SearchResults.relativePath("/Users/me/dev/api", home: "/Users/me") == "dev/api")
+        #expect(SearchResults.relativePath("/srv/api", home: "/Users/me") == "/srv/api")
+    }
+}
+
+@MainActor @Suite struct SearchModelTests {
+    private func store(answering hits: [Hubloo_V1_SearchHit]) async -> (Store, FakeTransport) {
+        let transport = FakeTransport()
+        transport.on("GET", "/v1/search", answer: Hubloo_V1_SearchResponse.with { $0.hits = hits })
+        return (await Store.connected(machine: "m", transport: transport), transport)
+    }
+
+    @Test func searchesWhatTheUserTyped() async {
+        let (store, transport) = await store(answering: [sessionHit("a", title: "Auth"), itemHit("i", in: "b")])
+        let model = SearchModel(pause: .zero, now: { now })
+        model.query = " auth "
+
+        await model.run(in: store)
+
+        #expect(model.results.rows.map(\.title) == ["Auth", "Fix des webhooks"])
+        #expect(model.selectedRowID == "session/a")
+        #expect(transport.requests.first?.path == "/v1/search?query=auth")
+        model.moveSelection(.next)
+        #expect(model.selectedRow?.target == .session("b"))
+        model.moveSelection(.next)
+        #expect(model.selectedRow?.target == .session("b"))
+        await store.disconnect(machine: "m")
+    }
+
+    @Test func showsNothingForAnEmptyQuery() async {
+        let (store, transport) = await store(answering: [sessionHit("a", title: "Auth")])
+        let model = SearchModel(pause: .zero)
+        model.query = "auth"
+        await model.run(in: store)
+        model.query = "  "
+
+        await model.run(in: store)
+
+        #expect(model.results.isEmpty)
+        #expect(model.selectedRowID == nil)
+        #expect(transport.requests.count == 1)
+        await store.disconnect(machine: "m")
+    }
+
+    @Test func saysWhenNoMachineAnswers() async {
+        let store = await Store.connected(machine: "m", transport: FakeTransport())
+        let model = SearchModel(pause: .zero)
+        model.query = "auth"
+
+        await model.run(in: store)
+
+        #expect(model.failed)
+        #expect(model.results.isEmpty)
+        await store.disconnect(machine: "m")
+    }
+}

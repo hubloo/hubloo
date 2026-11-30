@@ -1,0 +1,62 @@
+import DesignSystem
+import FeatureCore
+import Foundation
+import Kit
+
+/// SidebarLists lays out the sessions and the projects of the views of the sidebar. The archived
+/// sessions, imported ones included, never show here: only the search finds them.
+public enum SidebarLists {
+    /// inProgress is the En cours view: the sessions in the order the user dragged them, a new one on
+    /// top.
+    public static func inProgress(_ sessions: [Hubloo_V1_Session], order: ManualOrder) -> [Hubloo_V1_Session] {
+        ManualOrdering.ordered(active(sessions), order: order.sessions, id: \.id, created: \.creation)
+    }
+
+    /// recents is the Récents view: the sessions by their last change, the latest first.
+    public static func recents(_ sessions: [Hubloo_V1_Session]) -> [Hubloo_V1_Session] {
+        active(sessions).sorted { lhs, rhs in
+            lhs.lastChange != rhs.lastChange ? lhs.lastChange > rhs.lastChange : lhs.id < rhs.id
+        }
+    }
+
+    /// projects is the Projets view: the projects in the order the user dragged them, a new one on top.
+    public static func projects(_ sessions: [Hubloo_V1_Session], order: ManualOrder) -> [ProjectGroup] {
+        ManualOrdering.ordered(
+            ProjectIndex.projects(from: active(sessions)), order: order.projects, id: \.id, created: \.creation)
+    }
+
+    /// sessions is the second level of the Projets view: the sessions of the project projectID, in the
+    /// order of En cours.
+    public static func sessions(
+        ofProject projectID: String, in sessions: [Hubloo_V1_Session], order: ManualOrder
+    ) -> [Hubloo_V1_Session] {
+        inProgress(sessions, order: order).filter { ProjectIndex.key(ofFolder: $0.cwd) == projectID }
+    }
+
+    /// visibleSessionIDs are the sessions ⌘↑ and ⌘↓ step through in mode: those listed, or those of
+    /// En cours when the view lists none.
+    public static func visibleSessionIDs(
+        mode: SidebarMode, openProject: String?, sessions: [Hubloo_V1_Session], order: ManualOrder
+    ) -> [String] {
+        switch mode {
+        case .recents:
+            return recents(sessions).map(\.id)
+        case .projects where openProject != nil:
+            return Self.sessions(ofProject: openProject ?? "", in: sessions, order: order).map(\.id)
+        default:
+            return inProgress(sessions, order: order).map(\.id)
+        }
+    }
+
+    /// openProject is the project the Projets view keeps open: openProject while it still has a
+    /// session, nil once its last one is archived or gone.
+    public static func openProject(_ openProject: String?, in sessions: [Hubloo_V1_Session]) -> String? {
+        guard let openProject else { return nil }
+        let exists = active(sessions).contains { ProjectIndex.key(ofFolder: $0.cwd) == openProject }
+        return exists ? openProject : nil
+    }
+
+    private static func active(_ sessions: [Hubloo_V1_Session]) -> [Hubloo_V1_Session] {
+        sessions.filter { !$0.archived }
+    }
+}
