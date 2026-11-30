@@ -89,6 +89,8 @@ func folderRow(state module.GitState) *hubloov1.Row {
 func pullRequestRow(pr *module.PullRequest) *hubloov1.Row {
 	row := &hubloov1.Row{Symbol: symbolPullRequest, Text: pr.Title, Link: pr.URL}
 	switch pr.State {
+	case module.PullRequestUnknown:
+		// The symbol keeps the neutral color rather than claim a state.
 	case module.PullRequestOpen:
 		row.SymbolTone = hubloov1.Tone_TONE_SUCCESS
 	case module.PullRequestDraft:

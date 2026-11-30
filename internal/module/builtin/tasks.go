@@ -36,16 +36,19 @@ func (tasksBlock) Compute(ctx context.Context, in module.Input) (*hubloov1.View,
 	if err != nil {
 		return nil, fmt.Errorf("read the tasks: %w", err)
 	}
-	if len(tasks) == 0 {
-		return nil, nil
-	}
 	rows := make([]*hubloov1.View, 0, len(tasks))
 	for _, t := range tasks {
+		if t.Status == module.TaskUnknown {
+			continue
+		}
 		rows = append(rows, view.Row(&hubloov1.Row{
 			Status: taskStatuses[t.Status],
 			Text:   t.Text,
 			Muted:  t.Status == module.TaskDone,
 		}))
+	}
+	if len(rows) == 0 {
+		return nil, nil
 	}
 	return view.Section("Tâches", "", rows...), nil
 }
