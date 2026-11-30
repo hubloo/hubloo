@@ -472,8 +472,8 @@ func TestAnswerDecidesAPendingPermission(t *testing.T) {
 	assert.Equal(t, "per_1", pending.Request.GetRequestId())
 	assert.Equal(t, executor.StateChanged{State: hubloov1.SessionState_SESSION_STATE_WAITING}, h.next(t))
 
-	require.ErrorIs(t, h.run.Answer(t.Context(), "per_2", true, false, ""), executor.ErrUnknownPermission)
-	require.NoError(t, h.run.Answer(t.Context(), "per_1", false, true, "not now"))
+	require.ErrorIs(t, h.run.Answer(t.Context(), executor.Answer{RequestID: "per_2", Allow: true}), executor.ErrUnknownPermission)
+	require.NoError(t, h.run.Answer(t.Context(), executor.Answer{RequestID: "per_1", Always: true, Message: "not now"}))
 
 	resolved, ok := h.next(t).(executor.PermissionResolved)
 	require.True(t, ok)
@@ -485,6 +485,139 @@ func TestAnswerDecidesAPendingPermission(t *testing.T) {
 	assert.Equal(t, "not now", decision.GetMessage())
 }
 
+const questionsJSON = `{"questions":[` +
+	`{"question":"Which library?","header":"Library","multiSelect":false,"options":[` +
+	`{"label":"date-fns","description":"Small"},{"label":"luxon","description":"Zones"}]},` +
+	`{"question":"Which features?","header":"Features","multiSelect":true,"options":[` +
+	`{"label":"Dark mode","description":""},{"label":"Offline","description":""}]}]}`
+
+// pend has the runner of an idle run ask permissions, and returns the requests the run says wait;
+// the run waits for the user from the first.
+func (h *harness) pend(t *testing.T, requests ...*runnerv1.PermissionRequest) []*hubloov1.PermissionRequest {
+	t.Helper()
+	pending := make([]*hubloov1.PermissionRequest, 0, len(requests))
+	for i, request := range requests {
+		h.process.events <- &runnerv1.Event{Event: &runnerv1.Event_PermissionRequest{PermissionRequest: request}}
+		p, ok := h.next(t).(executor.PermissionPending)
+		require.True(t, ok)
+		pending = append(pending, p.Request)
+		if i == 0 {
+			assert.Equal(t, executor.StateChanged{State: hubloov1.SessionState_SESSION_STATE_WAITING}, h.next(t))
+		}
+	}
+	return pending
+}
+
+func TestAnswerGivesTheAgentTheAnswersToItsQuestions(t *testing.T) {
+	h := startRun(t)
+	request := h.pend(t, &runnerv1.PermissionRequest{RequestId: "per_1", ToolName: "AskUserQuestion", InputJson: questionsJSON})[0]
+
+	assert.Equal(t, hubloov1.PermissionKind_PERMISSION_KIND_QUESTION, request.GetKind())
+	require.Len(t, request.GetQuestions(), 2)
+	assert.Equal(t, "Library", request.GetQuestions()[0].GetHeader())
+	assert.Equal(t, "luxon", request.GetQuestions()[0].GetOptions()[1].GetLabel())
+	assert.Equal(t, "Zones", request.GetQuestions()[0].GetOptions()[1].GetDescription())
+	assert.False(t, request.GetQuestions()[0].GetMultiSelect())
+	assert.True(t, request.GetQuestions()[1].GetMultiSelect())
+
+	require.NoError(t, h.run.Answer(t.Context(), executor.Answer{RequestID: "per_1", Allow: true, Answers: []*hubloov1.QuestionAnswer{
+		{Question: "Which library?", Labels: []string{"date-fns"}},
+		{Question: "Which features?", Labels: []string{"Dark mode", "Offline"}, Text: " sync too "},
+	}}))
+
+	resolved, ok := h.next(t).(executor.PermissionResolved)
+	require.True(t, ok)
+	assert.True(t, resolved.Allowed)
+	decision := h.process.sent()[0].GetPermissionDecision()
+	assert.True(t, decision.GetAllow())
+	answered := strings.TrimSuffix(questionsJSON, "}") +
+		`,"answers":{"Which library?":"date-fns","Which features?":"Dark mode, Offline, sync too"}}`
+	assert.JSONEq(t, answered, decision.GetUpdatedInputJson())
+	assert.Empty(t, decision.GetUpdatedPermissionsJson())
+}
+
+func TestAQuestionTheAppCannotReadIsAskedAsATool(t *testing.T) {
+	h := startRun(t)
+
+	requests := h.pend(t,
+		&runnerv1.PermissionRequest{RequestId: "per_1", ToolName: "AskUserQuestion", InputJson: `{"questions":[]}`},
+		&runnerv1.PermissionRequest{RequestId: "per_2", ToolName: "AskUserQuestion", InputJson: `{"questions":"which?"}`},
+	)
+
+	for _, request := range requests {
+		assert.Equal(t, hubloov1.PermissionKind_PERMISSION_KIND_TOOL, request.GetKind())
+		assert.Empty(t, request.GetQuestions())
+	}
+}
+
+func TestAlwaysKeepsThePermissionUpdatesTheAgentSuggests(t *testing.T) {
+	h := startRun(t)
+	suggestions := `[{"type":"addRules","rules":[{"toolName":"Bash","ruleContent":"npm test"}],"behavior":"allow","destination":"localSettings"}]`
+	requests := h.pend(t,
+		&runnerv1.PermissionRequest{RequestId: "per_1", ToolName: "Bash", InputJson: `{"command":"npm test"}`, SuggestionsJson: suggestions},
+		&runnerv1.PermissionRequest{RequestId: "per_2", ToolName: "Bash", InputJson: `{"command":"npm test"}`, SuggestionsJson: suggestions},
+	)
+	assert.Equal(t, hubloov1.PermissionKind_PERMISSION_KIND_TOOL, requests[0].GetKind())
+
+	require.NoError(t, h.run.Answer(t.Context(), executor.Answer{RequestID: "per_1", Allow: true, Always: true}))
+	require.NoError(t, h.run.Answer(t.Context(), executor.Answer{RequestID: "per_2", Allow: true}))
+
+	sent := h.process.sent()
+	require.Len(t, sent, 2)
+	assert.True(t, sent[0].GetPermissionDecision().GetAlways())
+	assert.Equal(t, suggestions, sent[0].GetPermissionDecision().GetUpdatedPermissionsJson())
+	assert.Empty(t, sent[1].GetPermissionDecision().GetUpdatedPermissionsJson())
+}
+
+func TestFeedbackSendsThePlanBackToTheAgent(t *testing.T) {
+	h := startRun(t)
+	request := h.pend(t, &runnerv1.PermissionRequest{
+		RequestId: "per_1", ToolName: "ExitPlanMode", InputJson: `{"plan":"## Fix\n\n1. Test it."}`,
+	})[0]
+	assert.Equal(t, hubloov1.PermissionKind_PERMISSION_KIND_PLAN, request.GetKind())
+	assert.Equal(t, "## Fix\n\n1. Test it.", request.GetPlan())
+
+	require.NoError(t, h.run.Answer(t.Context(), executor.Answer{RequestID: "per_1", Feedback: "Test the redirect first."}))
+
+	resolved, ok := h.next(t).(executor.PermissionResolved)
+	require.True(t, ok)
+	assert.False(t, resolved.Allowed)
+	decision := h.process.sent()[0].GetPermissionDecision()
+	assert.False(t, decision.GetAllow())
+	assert.Equal(t, "Test the redirect first.", decision.GetMessage())
+}
+
+func TestAnAnswerThatDoesNotFitItsRequestIsRefused(t *testing.T) {
+	h := startRun(t)
+	h.pend(t,
+		&runnerv1.PermissionRequest{RequestId: "per_q", ToolName: "AskUserQuestion", InputJson: questionsJSON},
+		&runnerv1.PermissionRequest{RequestId: "per_b", ToolName: "Bash", InputJson: `{"command":"ls"}`},
+	)
+	features := &hubloov1.QuestionAnswer{Question: "Which features?", Labels: []string{"Offline"}}
+	library := func(labels ...string) []*hubloov1.QuestionAnswer {
+		return []*hubloov1.QuestionAnswer{{Question: "Which library?", Labels: labels}, features}
+	}
+
+	for name, answer := range map[string]executor.Answer{
+		"feedback with allow":       {RequestID: "per_b", Allow: true, Feedback: "later"},
+		"answers without allow":     {RequestID: "per_q", Answers: library("luxon")},
+		"answers to a tool":         {RequestID: "per_b", Allow: true, Answers: library("luxon")},
+		"no answer":                 {RequestID: "per_q", Allow: true},
+		"a question left out":       {RequestID: "per_q", Allow: true, Answers: library("luxon")[:1]},
+		"a question answered twice": {RequestID: "per_q", Allow: true, Answers: append(library("luxon"), features)},
+		"an unknown question":       {RequestID: "per_q", Allow: true, Answers: append(library("luxon"), &hubloov1.QuestionAnswer{Question: "Why?", Text: "because"})},
+		"an unknown option":         {RequestID: "per_q", Allow: true, Answers: library("moment")},
+		"two options for one":       {RequestID: "per_q", Allow: true, Answers: library("luxon", "date-fns")},
+		"an empty answer":           {RequestID: "per_q", Allow: true, Answers: []*hubloov1.QuestionAnswer{{Question: "Which library?", Text: "  "}, features}},
+	} {
+		require.ErrorIs(t, h.run.Answer(t.Context(), answer), executor.ErrInvalidAnswer, name)
+	}
+
+	assert.Empty(t, h.process.sent())
+	require.NoError(t, h.run.Answer(t.Context(), executor.Answer{RequestID: "per_q", Allow: true, Answers: library("luxon")}))
+	require.NoError(t, h.run.Answer(t.Context(), executor.Answer{RequestID: "per_b", Allow: true}))
+}
+
 func TestAnswerFailsWhenTheRunnerDoesNotListen(t *testing.T) {
 	h := startRun(t)
 	h.process.events <- &runnerv1.Event{Event: &runnerv1.Event_PermissionRequest{PermissionRequest: &runnerv1.PermissionRequest{RequestId: "per_1"}}}
@@ -492,7 +625,7 @@ func TestAnswerFailsWhenTheRunnerDoesNotListen(t *testing.T) {
 	h.next(t)
 	h.process.sendErr = errors.New("broken pipe")
 
-	require.ErrorContains(t, h.run.Answer(t.Context(), "per_1", true, false, ""), "broken pipe")
+	require.ErrorContains(t, h.run.Answer(t.Context(), executor.Answer{RequestID: "per_1", Allow: true}), "broken pipe")
 }
 
 func TestTheClockMakesTheAgentStall(t *testing.T) {
@@ -522,7 +655,7 @@ func TestTheRunEndsWithExited(t *testing.T) {
 	h.closed(t)
 	require.ErrorIs(t, h.run.Send(t.Context(), "c1", "hello", false), executor.ErrStopped)
 	require.ErrorIs(t, h.run.Interrupt(t.Context()), executor.ErrStopped)
-	require.ErrorIs(t, h.run.Answer(t.Context(), "per_1", true, false, ""), executor.ErrStopped)
+	require.ErrorIs(t, h.run.Answer(t.Context(), executor.Answer{RequestID: "per_1", Allow: true}), executor.ErrStopped)
 	h.process.close()
 }
 

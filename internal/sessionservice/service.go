@@ -570,7 +570,9 @@ func (s *service) Answer(ctx context.Context, userID string, req *hubloov1.Answe
 		if lr == nil {
 			return fmt.Errorf("%w: the agent is not running", ErrPermissionNotFound)
 		}
-		err := lr.run.Answer(ctx, req.GetRequestId(), req.GetAllow(), req.GetAlways(), req.GetMessage())
+		err := lr.run.Answer(ctx, executor.Answer{
+			RequestID: req.GetRequestId(), Allow: req.GetAllow(), Always: req.GetAlways(), Message: req.GetMessage(),
+		})
 		switch {
 		case errors.Is(err, executor.ErrUnknownPermission), errors.Is(err, executor.ErrStopped):
 			return fmt.Errorf("%w: %w", ErrPermissionNotFound, err)
