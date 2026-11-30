@@ -92,7 +92,7 @@ func (s *service) start(ctx context.Context, userID, sessionID string, first *hu
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the error of the repository
 	}
-	resume, err := s.sessions.ExecutorSessionID(ctx, userID, sessionID)
+	resume, _, err := s.sessions.ExecutorSessionID(ctx, userID, sessionID)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the error of the repository
 	}

@@ -25,7 +25,7 @@ func TestTheRepositoryOutsideAUnitOfWorkRefusesItsContext(t *testing.T) {
 	require.ErrorIs(t, err, store.ErrNested)
 	require.ErrorIs(t, repo.Update(ctx, owner, sessiontest.Full()), store.ErrNested)
 	require.ErrorIs(t, repo.SetExecutorSessionID(ctx, owner, "ses_1", "x"), store.ErrNested)
-	_, err = repo.ExecutorSessionID(ctx, owner, "ses_1")
+	_, _, err = repo.ExecutorSessionID(ctx, owner, "ses_1")
 	require.ErrorIs(t, err, store.ErrNested)
 	_, _, err = repo.ListPage(ctx, owner, session.Page{})
 	require.ErrorIs(t, err, store.ErrNested)
