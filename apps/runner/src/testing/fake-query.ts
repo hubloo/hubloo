@@ -251,6 +251,41 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
           const [subtype, permissionMode] = text.slice('system:'.length).split(':');
           yield { type: 'system', subtype, permissionMode } as unknown as SDKMessage;
         }
+        if (text === 'unreachable') {
+          // As Claude Code does when the API cannot be reached: it retries, then gives up with a
+          // message it writes itself, and a result in error.
+          for (const attempt of [1, 2]) {
+            yield {
+              type: 'system',
+              subtype: 'api_retry',
+              attempt,
+              max_retries: 10,
+              retry_delay_ms: 500,
+              // oxlint-disable-next-line unicorn/no-null -- no response came, the SDK says null
+              error_status: null,
+              error: 'unknown',
+              session_id: sessionId,
+            } as unknown as SDKMessage;
+          }
+          yield {
+            type: 'assistant',
+            uuid: `${sessionId}-e${String(transcript.length)}`,
+            session_id: sessionId,
+            error: 'unknown',
+            message: {
+              model: '<synthetic>',
+              content: [{ type: 'text', text: 'API Error: Connection refused' }],
+            },
+          } as unknown as SDKMessage;
+          turning = false;
+          yield {
+            type: 'result',
+            subtype: 'success',
+            is_error: true,
+            session_id: sessionId,
+          } as unknown as SDKMessage;
+          continue;
+        }
         const uuid = `${sessionId}-a${String(transcript.length)}`;
         record('assistant', uuid);
         yield {
