@@ -317,6 +317,59 @@ func (_c *Inspector_OnMerged_Call) RunAndReturn(run func(fn func(userID string, 
 	return _c
 }
 
+// PullRequest provides a mock function for the type Inspector
+func (_mock *Inspector) PullRequest(sessionID string) *hubloov1.PullRequest {
+	ret := _mock.Called(sessionID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for PullRequest")
+	}
+
+	var r0 *hubloov1.PullRequest
+	if returnFunc, ok := ret.Get(0).(func(string) *hubloov1.PullRequest); ok {
+		r0 = returnFunc(sessionID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*hubloov1.PullRequest)
+		}
+	}
+	return r0
+}
+
+// Inspector_PullRequest_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'PullRequest'
+type Inspector_PullRequest_Call struct {
+	*mock.Call
+}
+
+// PullRequest is a helper method to define mock.On call
+//   - sessionID string
+func (_e *Inspector_Expecter) PullRequest(sessionID any) *Inspector_PullRequest_Call {
+	return &Inspector_PullRequest_Call{Call: _e.mock.On("PullRequest", sessionID)}
+}
+
+func (_c *Inspector_PullRequest_Call) Run(run func(sessionID string)) *Inspector_PullRequest_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 string
+		if args[0] != nil {
+			arg0 = args[0].(string)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *Inspector_PullRequest_Call) Return(pullRequest *hubloov1.PullRequest) *Inspector_PullRequest_Call {
+	_c.Call.Return(pullRequest)
+	return _c
+}
+
+func (_c *Inspector_PullRequest_Call) RunAndReturn(run func(sessionID string) *hubloov1.PullRequest) *Inspector_PullRequest_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Unfollow provides a mock function for the type Inspector
 func (_mock *Inspector) Unfollow(sessionID string) {
 	_mock.Called(sessionID)
