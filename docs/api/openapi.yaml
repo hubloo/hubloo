@@ -4,7 +4,6 @@
 openapi: 3.0.3
 info:
   title: Hubloo
-  description: MachineService describes the machine whose service answers.
   version: 0.0.1
 paths:
   /v1/machine:
@@ -20,8 +19,324 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/hubloo.v1.GetMachineResponse'
+  /v1/sessions:
+    get:
+      tags:
+        - SessionService
+      description: ListSessions returns the sessions of the user, the archived ones only when asked.
+      operationId: SessionService_ListSessions
+      parameters:
+        - name: include_archived
+          in: query
+          description: Whether to include the archived sessions.
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.ListSessionsResponse'
+    post:
+      tags:
+        - SessionService
+      description: |-
+        CreateSession starts a session in a folder with the settings the app sends, and its first
+         message.
+      operationId: SessionService_CreateSession
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/hubloo.v1.CreateSessionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.CreateSessionResponse'
+  /v1/sessions/{session_id}:
+    get:
+      tags:
+        - SessionService
+      description: GetSession returns one session.
+      operationId: SessionService_GetSession
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.GetSessionResponse'
+    patch:
+      tags:
+        - SessionService
+      description: UpdateSession changes the title, the model, the effort or the permission mode of a session.
+      operationId: SessionService_UpdateSession
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/hubloo.v1.UpdateSessionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.UpdateSessionResponse'
+  /v1/sessions/{session_id}/archive:
+    post:
+      tags:
+        - SessionService
+      description: 'ArchiveSession archives a session: it leaves every view but the search.'
+      operationId: SessionService_ArchiveSession
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/hubloo.v1.ArchiveSessionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.ArchiveSessionResponse'
+  /v1/sessions/{session_id}/interrupt:
+    post:
+      tags:
+        - SessionService
+      description: InterruptSession stops what the agent does and sends the messages waiting in the queue.
+      operationId: SessionService_InterruptSession
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/hubloo.v1.InterruptSessionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.InterruptSessionResponse'
+  /v1/sessions/{session_id}/items:
+    get:
+      tags:
+        - SessionService
+      description: ListItems returns the items of a session in pages, oldest first.
+      operationId: SessionService_ListItems
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: before
+          in: query
+          description: The page ends before this position; 0 for the most recent page.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: The size of the page; 100 when 0, 500 at most.
+          schema:
+            type: integer
+            format: int32
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.ListItemsResponse'
+  /v1/sessions/{session_id}/messages:
+    post:
+      tags:
+        - SessionService
+      description: |-
+        SendMessage gives the agent of a session a message of the user; while the agent works, the
+         message waits in the queue.
+      operationId: SessionService_SendMessage
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/hubloo.v1.SendMessageRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.SendMessageResponse'
+  /v1/sessions/{session_id}/permissions/{request_id}:
+    post:
+      tags:
+        - SessionService
+      description: 'AnswerPermission answers a question the agent asked: a tool to allow, a plan to approve.'
+      operationId: SessionService_AnswerPermission
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: request_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/hubloo.v1.AnswerPermissionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.AnswerPermissionResponse'
+  /v1/sessions/{session_id}/read:
+    post:
+      tags:
+        - SessionService
+      description: MarkRead records that the user has seen the session up to now.
+      operationId: SessionService_MarkRead
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/hubloo.v1.MarkReadRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.MarkReadResponse'
+  /v1/stream:
+    get:
+      tags:
+        - MachineService
+      description: |-
+        Stream upgrades to the WebSocket of the events (see stream.proto); its frames are not this
+         call's messages.
+      operationId: MachineService_Stream
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.StreamResponse'
 components:
   schemas:
+    hubloo.v1.AgentText:
+      type: object
+      properties:
+        text:
+          type: string
+      description: AgentText is text the agent wrote, in Markdown.
+    hubloo.v1.AnswerPermissionRequest:
+      type: object
+      properties:
+        session_id:
+          type: string
+        request_id:
+          type: string
+        allow:
+          type: boolean
+          description: Whether the tool may run, or the plan is approved.
+        always:
+          type: boolean
+          description: Whether to allow it from now on.
+        message:
+          type: string
+          description: Why it is refused, or what to change in the plan, for the agent.
+    hubloo.v1.AnswerPermissionResponse:
+      type: object
+      properties: {}
+    hubloo.v1.ArchiveSessionRequest:
+      type: object
+      properties:
+        session_id:
+          type: string
+    hubloo.v1.ArchiveSessionResponse:
+      type: object
+      properties: {}
+    hubloo.v1.CreateSessionRequest:
+      type: object
+      properties:
+        cwd:
+          type: string
+          description: The folder the agent works in.
+        kind:
+          type: string
+          description: The kind of agent; claude_code when empty.
+        settings:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.SessionSettings'
+          description: The settings of the session.
+        text:
+          type: string
+          description: The first message of the user.
+        client_message_id:
+          type: string
+          description: The identifier the app gave the first message.
+    hubloo.v1.CreateSessionResponse:
+      type: object
+      properties:
+        session:
+          $ref: '#/components/schemas/hubloo.v1.Session'
     hubloo.v1.GetMachineResponse:
       type: object
       properties:
@@ -30,6 +345,75 @@ components:
             - $ref: '#/components/schemas/hubloo.v1.Machine'
           description: The machine.
       description: GetMachineResponse carries the machine.
+    hubloo.v1.GetSessionResponse:
+      type: object
+      properties:
+        session:
+          $ref: '#/components/schemas/hubloo.v1.Session'
+    hubloo.v1.InterruptSessionRequest:
+      type: object
+      properties:
+        session_id:
+          type: string
+    hubloo.v1.InterruptSessionResponse:
+      type: object
+      properties: {}
+    hubloo.v1.Item:
+      type: object
+      properties:
+        id:
+          type: string
+          description: The identifier, a TypeID with the prefix itm.
+        session_id:
+          type: string
+          description: The session it belongs to.
+        position:
+          type: string
+          description: Its position in the conversation, increasing.
+        create_time:
+          type: string
+          description: When it was created.
+          format: date-time
+        agent_id:
+          type: string
+          description: The sub-agent it belongs to, empty for the session's own agent.
+        user_message:
+          $ref: '#/components/schemas/hubloo.v1.UserMessage'
+        agent_text:
+          $ref: '#/components/schemas/hubloo.v1.AgentText'
+        tool_call:
+          $ref: '#/components/schemas/hubloo.v1.ToolCall'
+        plan:
+          $ref: '#/components/schemas/hubloo.v1.Plan'
+        turn_ended:
+          $ref: '#/components/schemas/hubloo.v1.TurnEnded'
+        notice:
+          $ref: '#/components/schemas/hubloo.v1.Notice'
+      description: |-
+        Item is one element of the conversation of a session, as the app shows it: a message, an action
+         of the agent, a plan. Its content may change while it is in progress (a command that runs, a
+         message that streams); its id and position never do.
+    hubloo.v1.ListItemsResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.Item'
+          description: The items, oldest first.
+        has_more:
+          type: boolean
+          description: Whether older items remain.
+    hubloo.v1.ListSessionsResponse:
+      type: object
+      properties:
+        sessions:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.Session'
+        cursor:
+          type: string
+          description: 'The sequence of the last event of the user: the stream resumes after it.'
     hubloo.v1.Machine:
       type: object
       properties:
@@ -54,5 +438,220 @@ components:
             type: string
           description: The versions of the API the service serves, such as v1.
       description: Machine is the identity of the service of a machine and what it can do.
+    hubloo.v1.MarkReadRequest:
+      type: object
+      properties:
+        session_id:
+          type: string
+    hubloo.v1.MarkReadResponse:
+      type: object
+      properties: {}
+    hubloo.v1.Notice:
+      type: object
+      properties:
+        text:
+          type: string
+      description: 'Notice is a line of the service in the conversation: the session resumed, the agent restarted.'
+    hubloo.v1.PermissionRequest:
+      type: object
+      properties:
+        request_id:
+          type: string
+          description: The identifier of the request.
+        tool_name:
+          type: string
+          description: The tool, such as Bash, Edit or ExitPlanMode.
+        input_json:
+          type: string
+          description: 'The input of the tool, in JSON: the command, the file, the plan.'
+      description: 'PermissionRequest is a question of the agent: a tool it wants to run, or a plan to approve.'
+    hubloo.v1.Plan:
+      type: object
+      properties:
+        text:
+          type: string
+          description: The plan, in Markdown.
+      description: Plan is a plan the agent proposes before it works.
+    hubloo.v1.SendMessageRequest:
+      type: object
+      properties:
+        session_id:
+          type: string
+        client_message_id:
+          type: string
+          description: 'The identifier the app gave the message: sending it again changes nothing.'
+        text:
+          type: string
+          description: The text of the message.
+        now:
+          type: boolean
+          description: Whether to interrupt the agent and give it the message now, rather than after its step.
+    hubloo.v1.SendMessageResponse:
+      type: object
+      properties: {}
+    hubloo.v1.Session:
+      type: object
+      properties:
+        id:
+          type: string
+          description: The identifier, a TypeID with the prefix ses.
+        machine_id:
+          type: string
+          description: The machine it runs on.
+        kind:
+          type: string
+          description: The kind of agent, such as claude_code.
+        title:
+          type: string
+          description: The title, given by the agent; empty until it names the session.
+        state:
+          type: integer
+          description: What it is doing.
+          format: enum
+        cwd:
+          type: string
+          description: The folder it works in.
+        settings:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.SessionSettings'
+          description: The settings it runs with.
+        unread:
+          type: boolean
+          description: Whether the agent wrote something the user has not seen.
+        archived:
+          type: boolean
+          description: Whether it is archived.
+        parent_session_id:
+          type: string
+          description: The session it belongs to, for a sub-agent.
+        create_time:
+          type: string
+          description: When it was created.
+          format: date-time
+        update_time:
+          type: string
+          description: When it last changed.
+          format: date-time
+        pending_permission:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.PermissionRequest'
+          description: The question the agent waits an answer for, when it waits for one.
+      description: Session is an agent session of the user on this machine.
+    hubloo.v1.SessionSettings:
+      type: object
+      properties:
+        model:
+          type: string
+          description: The model, such as claude-opus-5-5; empty for the default of the machine.
+        effort:
+          type: string
+          description: 'The effort: low, medium, high, xhigh or max; empty for the default.'
+        permission_mode:
+          type: string
+          description: 'The permission mode: default, acceptEdits, plan, auto or bypassPermissions.'
+        env:
+          type: object
+          additionalProperties:
+            type: string
+          description: |-
+            The variables added to the environment of the agent: ANTHROPIC_BASE_URL, the key or the token,
+             and any override of the configuration of Claude Code.
+        archive_on_merge:
+          type: boolean
+          description: Whether the session archives itself once its pull request is merged.
+      description: |-
+        SessionSettings are the settings a session runs with: the app sends them all when it creates
+         the session, and the service keeps them, never synced afterwards.
+    hubloo.v1.StreamResponse:
+      type: object
+      properties: {}
+      description: 'StreamResponse is never sent: the stream answers with ServerFrames.'
+    hubloo.v1.ToolCall:
+      type: object
+      properties:
+        tool_use_id:
+          type: string
+          description: The identifier of the call in the agent.
+        name:
+          type: string
+          description: The tool, such as Read, Grep, Bash, Edit, Write, WebFetch, mcp__github__create_pr, Agent.
+        input_json:
+          type: string
+          description: The input of the tool, in JSON.
+        status:
+          type: integer
+          format: enum
+        output:
+          type: string
+          description: What the tool answered, as text, cut to a reasonable size.
+        file_path:
+          type: string
+          description: The file the call created or changed, for an edit or a write.
+        lines_added:
+          type: integer
+          description: The lines added and removed by an edit or a write.
+          format: int32
+        lines_removed:
+          type: integer
+          format: int32
+        diff:
+          type: string
+          description: The unified diff of an edit or a write.
+      description: |-
+        ToolCall is an action of the agent: a read, a search, a command, an edit, a web request, a call
+         of an MCP tool, a sub-agent.
+    hubloo.v1.TurnEnded:
+      type: object
+      properties:
+        input_tokens:
+          type: string
+        output_tokens:
+          type: string
+        cache_read_tokens:
+          type: string
+        cache_write_tokens:
+          type: string
+        duration_ms:
+          type: string
+          description: The duration of the turn.
+        error:
+          type: boolean
+          description: Whether the turn ended on an error.
+      description: TurnEnded closes a turn of the agent with what it cost.
+    hubloo.v1.UpdateSessionRequest:
+      type: object
+      properties:
+        session_id:
+          type: string
+        title:
+          type: string
+        model:
+          type: string
+        effort:
+          type: string
+        permission_mode:
+          type: string
+    hubloo.v1.UpdateSessionResponse:
+      type: object
+      properties:
+        session:
+          $ref: '#/components/schemas/hubloo.v1.Session'
+    hubloo.v1.UserMessage:
+      type: object
+      properties:
+        client_message_id:
+          type: string
+          description: The identifier the app gave it.
+        text:
+          type: string
+        queued:
+          type: boolean
+          description: Whether it still waits in the queue for the agent.
+      description: UserMessage is a message of the user.
 tags:
   - name: MachineService
+    description: MachineService describes the machine whose service answers.
+  - name: SessionService
+    description: |-
+      SessionService creates and drives the agent sessions of the user on this machine. Every call is
+       scoped to the user who makes it.
