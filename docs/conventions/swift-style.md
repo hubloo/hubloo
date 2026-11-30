@@ -35,8 +35,8 @@ view writes no number of its own:
   (`.textStyle(_:)`), with a tone of the theme and a weight when a text needs one
   (`.textStyle(_:tone:weight:)`);
 - colors named by role, read from the theme of the environment (`@Environment(\.theme)`); every
-  text reaches a contrast of 4.5 on the surfaces it is laid on, which a test checks, but for the phase of the activity line, which takes the very color
-  of the spinner beside it;
+  text reaches a contrast of 4.5 on the surfaces it is laid on, which a test checks, but for the
+  phase of the activity line, which takes the very color of the spinner beside it;
 - the spacings of `Spacing`: hairline 1, xxxs 2, inset 3 (a well in its group, a segment in its
   track), xxs 4, xs 6, s 8, sm 10 (the side padding of rows and chips), m 12, l 16, xl 24;
 - the radii of `Radius`: tight 6 (small buttons, tags), small 8, well 11 (a well, a track), card 14,
@@ -63,5 +63,6 @@ component, and each has previews in light and dark.
 - Nothing is shown when there is nothing to show: no "none", no zero counters. The one exception
   is a list of the sidebar left empty, which shows one discreet `EmptyListHint` saying how to fill
   it, with its shortcut.
-- Every clickable row of the sidebar takes the same light fill under the pointer.
+- Every clickable row of the sidebar takes the same faint fill under the pointer, lighter than the
+  fill of the selected row.
 - SF Symbols only.
