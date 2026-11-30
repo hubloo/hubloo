@@ -140,3 +140,54 @@ How to produce them:
 - Locally: `make release-app` builds and signs ad hoc `dist/Hubloo.app`, `make dmg` packages it
   into `dist/Hubloo-0.0.0.dmg`. `VERSION=X.Y.Z` sets the version, `SIGN_IDENTITY` a Developer ID of
   the login keychain.
+
+A local dry run of every step but notarization and publishing, with a throwaway Sparkle key that
+never leaves a temporary directory nor reaches a keychain:
+
+```
+tmp="$(mktemp -d)"
+HOME="$tmp" scripts/release-tools.sh git-cliff sparkle          # the pinned tools, in $tmp/.local/bin
+swift -e 'import CryptoKit; let k = Curve25519.Signing.PrivateKey()
+print(k.rawRepresentation.base64EncodedString()); print(k.publicKey.rawRepresentation.base64EncodedString())' \
+  | { read -r private; read -r public; printf %s "$private" >"$tmp/sparkle.key"; printf %s "$public" >"$tmp/sparkle.pub"; }
+SPARKLE_ED_PRIVATE_KEY="$(cat "$tmp/sparkle.key")" SPARKLE_PUBLIC_ED_KEY="$(cat "$tmp/sparkle.pub")" \
+  scripts/release-sparkle-key.sh
+make dmg VERSION=1.2.3 SPARKLE_PUBLIC_ED_KEY="$(cat "$tmp/sparkle.pub")"
+"$tmp/.local/bin/git-cliff" --unreleased --tag v1.2.3 --strip all --output dist/CHANGELOG.md
+SPARKLE_ED_PRIVATE_KEY="$(cat "$tmp/sparkle.key")" SIGN_UPDATE="$tmp/.local/bin/sign_update" \
+  scripts/release-appcast.sh dist/Hubloo-1.2.3.dmg 1.2.3 dist/CHANGELOG.md dist/appcast.xml
+"$tmp/.local/bin/sign_update" --verify --ed-key-file "$tmp/sparkle.key" dist/appcast.xml
+"$tmp/.local/bin/sign_update" --verify --ed-key-file "$tmp/sparkle.key" dist/Hubloo-1.2.3.dmg \
+  "$(grep -o 'sparkle:edSignature="[^"]*"' dist/appcast.xml | cut -d '"' -f 2)"
+rm -rf "$tmp"
+```
+
+The seed CryptoKit prints is the format `generate_keys -x` exports. `spctl --assess` rejects the ad
+hoc app, as it should: only notarization makes Gatekeeper accept it.
+
+## Before the first release
+
+What only the owner can provide, in this order. Nothing else is missing: the workflow, the scripts
+and the Makefile run end to end in a dry run.
+
+1. **Apple Developer Program** membership of the organization (developer.apple.com/programs,
+   99 USD a year, a D-U-N-S number for an organization), and the Account Holder at hand: only that
+   role creates a Developer ID certificate.
+2. **The `release` environment** of the repository, restricted to the tags `v*` (the commands of
+   [Secrets](#secrets)).
+3. **The Developer ID certificate**: `MACOS_CERTIFICATE_P12`, `MACOS_CERTIFICATE_PASSWORD`,
+   `MACOS_KEYCHAIN_PASSWORD`, `APPLE_TEAM_ID`. A "Developer ID Application" certificate, not
+   "Apple Development" nor "Developer ID Installer".
+4. **The App Store Connect API key**: `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID`,
+   `APP_STORE_CONNECT_KEY_P8`. A team key (not an individual key), created by an Admin.
+5. **The Sparkle keys**: `SPARKLE_ED_PRIVATE_KEY` (secret) and `SPARKLE_PUBLIC_ED_KEY` (variable).
+   `generate_keys` is not installed by `scripts/release-tools.sh`: take it from
+   `Sparkle-2.10.1.tar.xz` of github.com/sparkle-project/Sparkle/releases, whose SHA-256 is the
+   `SPARKLE_SHA256` of that script (`shasum -a 256`), at `./bin/generate_keys`. Back the private key
+   up in a password manager before anything else: an app built with the public key accepts updates
+   signed by that private key only, forever.
+6. **Checks**: `gh secret list --env release` lists the eight secrets, `gh variable list --env release`
+   the variable, and `gh secret list` and `gh variable list` (the repository level) none of them.
+7. **A first tag**, `v0.1.0` for instance (see the top of this page). If the run fails before
+   `publish`, delete the tag (`git push origin :refs/tags/vX.Y.Z`), fix, and tag again: nothing was
+   published.
