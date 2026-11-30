@@ -82,6 +82,8 @@ public actor MachineConnection {
     public private(set) var state: ConnectionState = .offline
     /// The sequence of the last event handed over.
     public private(set) var lastSeq: Int64
+    /// The identity the service gave itself in its last Hello: the cursor only means something to it.
+    public private(set) var identity: String
 
     private var needsReload: Bool
     private var running = false
@@ -98,10 +100,12 @@ public actor MachineConnection {
     private var nonce: Int64 = 0
 
     /// Creates the connection of a machine reached through client and transport, resuming after
-    /// lastSeq, the cursor of a cache; without one (0) it reloads the sessions first and resumes after
-    /// their cursor. onUpdate receives every update, one at a time, never after stop() returned.
+    /// lastSeq, the cursor of a cache given by the service of identity; without one (0) it reloads the
+    /// sessions first and resumes after their cursor. onUpdate receives every update, one at a time,
+    /// never after stop() returned.
     public init(
-        client: ServiceClient, transport: any StreamTransport, lastSeq: Int64 = 0, policy: SyncPolicy = SyncPolicy(),
+        client: ServiceClient, transport: any StreamTransport, lastSeq: Int64 = 0, identity: String = "",
+        policy: SyncPolicy = SyncPolicy(),
         sleep: @escaping Sleep = { try await Task.sleep(for: $0) },
         random: @escaping @Sendable () -> Double = { Double.random(in: 0..<1) },
         onUpdate: @escaping @Sendable (SyncUpdate) async -> Void
@@ -109,6 +113,7 @@ public actor MachineConnection {
         self.client = client
         self.transport = transport
         self.lastSeq = lastSeq
+        self.identity = identity
         self.needsReload = lastSeq == 0
         self.policy = policy
         self.sleep = sleep
@@ -195,8 +200,10 @@ public actor MachineConnection {
             connection = opened.connection
             defer { closeConnection() }
             try await deliver(.hello(opened.hello), generation)
-            // A service behind the cache lost the events the cache has seen: only a reload is true.
-            if lastSeq > opened.hello.cursor { needsReload = true }
+            // A service behind the cache lost the events the cache has seen, and another service
+            // never saw them: only a reload is true.
+            if lastSeq > opened.hello.cursor || isAnotherService(opened.hello) { needsReload = true }
+            if opened.hello.hasMachine { identity = opened.hello.machine.id }
             // The stream resumes after the cursor of the reload, never after Hello's: the events
             // between the two are replayed rather than skipped.
             if needsReload { try await reload(generation) }
@@ -251,6 +258,10 @@ public actor MachineConnection {
             throw WebSocketError.protocolViolation
         }
         return hello
+    }
+
+    private func isAnotherService(_ hello: Hubloo_V1_Hello) -> Bool {
+        hello.hasMachine && !identity.isEmpty && hello.machine.id != identity
     }
 
     /// Reloads the sessions; the stream then resumes after their cursor.

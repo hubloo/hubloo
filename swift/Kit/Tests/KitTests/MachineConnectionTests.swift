@@ -9,10 +9,11 @@ import Testing
     let sleeper = ManualSleeper()
     let recorder = UpdateRecorder()
 
-    func connection(lastSeq: Int64 = 7) -> MachineConnection {
+    func connection(lastSeq: Int64 = 7, identity: String = "") -> MachineConnection {
         let recorder = recorder
         return MachineConnection(
-            client: ServiceClient(transport: http), transport: stream, lastSeq: lastSeq, sleep: sleeper.sleep,
+            client: ServiceClient(transport: http), transport: stream, lastSeq: lastSeq, identity: identity,
+            sleep: sleeper.sleep,
             random: { 1 }, onUpdate: { await recorder.record($0) })
     }
 
@@ -130,6 +131,49 @@ import Testing
         #expect(first.closed)
         #expect(await recorder.reloads == [40])
         #expect(http.requests.map(\.path) == ["/v1/sessions?include_archived=true"])
+        await machine.stop()
+    }
+
+    @Test func resumesAfterTheCursorOfTheSameService() async {
+        let socket = stream.queue(identity: "mch_1")
+        let machine = connection(lastSeq: 7, identity: "mch_1")
+
+        await machine.start()
+        await live(machine)
+
+        #expect(socket.subscriptions == [7])
+        #expect(http.requests.isEmpty)
+        await machine.stop()
+    }
+
+    @Test func reloadsWhenAnotherServiceAnswers() async {
+        answerSessions(cursor: 3)
+        let socket = stream.queue(identity: "mch_2")
+        let machine = connection(lastSeq: 7, identity: "mch_1")
+
+        await machine.start()
+        await live(machine)
+
+        #expect(await recorder.reloads == [3])
+        #expect(socket.subscriptions == [3])
+        #expect(await machine.identity == "mch_2")
+        await machine.stop()
+    }
+
+    @Test func learnsTheIdentityOfTheServiceFromHello() async {
+        answerSessions(cursor: 2)
+        let first = stream.queue(identity: "mch_1")
+        let second = stream.queue(identity: "mch_2")
+        let machine = connection(lastSeq: 7)
+        await machine.start()
+        await live(machine)
+        #expect(first.subscriptions == [7])
+
+        first.close()
+        await sleeper.fire(.milliseconds(500))
+
+        await eventually("the second subscription") { second.subscriptions == [2] }
+        #expect(await recorder.reloads == [2])
         await machine.stop()
     }
 
