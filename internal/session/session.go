@@ -56,7 +56,7 @@ type SessionRepository interface {
 	// follow it.
 	ListPage(ctx context.Context, userID string, page Page) ([]*hubloov1.Session, bool, error)
 	// Update writes what may change in a session (its title, state, folder, settings, archived
-	// flag, pending permissions and summary) and sets its update time to now, in s too. The machine,
+	// flag, pending permissions, summary, failure and pending effort) and sets its update time to now, in s too. The machine,
 	// the kind, the parent and the creation time never change, and the unread flag is derived from
 	// the read cursor of the user.
 	Update(ctx context.Context, userID string, s *hubloov1.Session) error

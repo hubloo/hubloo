@@ -31,6 +31,7 @@ func Redact(s *hubloov1.Session) *hubloov1.Session {
 		PendingPermissions: clones(s.GetPendingPermissions()),
 		Summary:            s.GetSummary(),
 		Failure:            proto.CloneOf(s.GetFailure()),
+		EffortPending:      s.GetEffortPending(),
 	}
 }
 
