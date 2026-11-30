@@ -366,6 +366,7 @@ message GetSessionResponse {
 
 message UpdateSessionRequest {
   string session_id = 1;
+  // The new title, trimmed: 1 to 200 characters, or INVALID_ARGUMENT.
   optional string title = 2;
   optional string model = 3;
   optional string effort = 4;
