@@ -321,6 +321,80 @@ func (_c *SessionService_Create_Call) RunAndReturn(run func(ctx context.Context,
 	return _c
 }
 
+// Fork provides a mock function for the type SessionService
+func (_mock *SessionService) Fork(ctx context.Context, userID string, req *hubloov1.ForkSessionRequest) (*hubloov1.ForkSessionResponse, error) {
+	ret := _mock.Called(ctx, userID, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Fork")
+	}
+
+	var r0 *hubloov1.ForkSessionResponse
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, *hubloov1.ForkSessionRequest) (*hubloov1.ForkSessionResponse, error)); ok {
+		return returnFunc(ctx, userID, req)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, *hubloov1.ForkSessionRequest) *hubloov1.ForkSessionResponse); ok {
+		r0 = returnFunc(ctx, userID, req)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*hubloov1.ForkSessionResponse)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, *hubloov1.ForkSessionRequest) error); ok {
+		r1 = returnFunc(ctx, userID, req)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// SessionService_Fork_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Fork'
+type SessionService_Fork_Call struct {
+	*mock.Call
+}
+
+// Fork is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - req *hubloov1.ForkSessionRequest
+func (_e *SessionService_Expecter) Fork(ctx any, userID any, req any) *SessionService_Fork_Call {
+	return &SessionService_Fork_Call{Call: _e.mock.On("Fork", ctx, userID, req)}
+}
+
+func (_c *SessionService_Fork_Call) Run(run func(ctx context.Context, userID string, req *hubloov1.ForkSessionRequest)) *SessionService_Fork_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 *hubloov1.ForkSessionRequest
+		if args[2] != nil {
+			arg2 = args[2].(*hubloov1.ForkSessionRequest)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *SessionService_Fork_Call) Return(forkSessionResponse *hubloov1.ForkSessionResponse, err error) *SessionService_Fork_Call {
+	_c.Call.Return(forkSessionResponse, err)
+	return _c
+}
+
+func (_c *SessionService_Fork_Call) RunAndReturn(run func(ctx context.Context, userID string, req *hubloov1.ForkSessionRequest) (*hubloov1.ForkSessionResponse, error)) *SessionService_Fork_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Get provides a mock function for the type SessionService
 func (_mock *SessionService) Get(ctx context.Context, userID string, sessionID string) (*hubloov1.Session, error) {
 	ret := _mock.Called(ctx, userID, sessionID)
@@ -532,6 +606,80 @@ func (_c *SessionService_List_Call) RunAndReturn(run func(ctx context.Context, u
 	return _c
 }
 
+// ListCommands provides a mock function for the type SessionService
+func (_mock *SessionService) ListCommands(ctx context.Context, userID string, req *hubloov1.ListCommandsRequest) (*hubloov1.ListCommandsResponse, error) {
+	ret := _mock.Called(ctx, userID, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListCommands")
+	}
+
+	var r0 *hubloov1.ListCommandsResponse
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, *hubloov1.ListCommandsRequest) (*hubloov1.ListCommandsResponse, error)); ok {
+		return returnFunc(ctx, userID, req)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, *hubloov1.ListCommandsRequest) *hubloov1.ListCommandsResponse); ok {
+		r0 = returnFunc(ctx, userID, req)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*hubloov1.ListCommandsResponse)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, *hubloov1.ListCommandsRequest) error); ok {
+		r1 = returnFunc(ctx, userID, req)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// SessionService_ListCommands_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListCommands'
+type SessionService_ListCommands_Call struct {
+	*mock.Call
+}
+
+// ListCommands is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - req *hubloov1.ListCommandsRequest
+func (_e *SessionService_Expecter) ListCommands(ctx any, userID any, req any) *SessionService_ListCommands_Call {
+	return &SessionService_ListCommands_Call{Call: _e.mock.On("ListCommands", ctx, userID, req)}
+}
+
+func (_c *SessionService_ListCommands_Call) Run(run func(ctx context.Context, userID string, req *hubloov1.ListCommandsRequest)) *SessionService_ListCommands_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 *hubloov1.ListCommandsRequest
+		if args[2] != nil {
+			arg2 = args[2].(*hubloov1.ListCommandsRequest)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *SessionService_ListCommands_Call) Return(listCommandsResponse *hubloov1.ListCommandsResponse, err error) *SessionService_ListCommands_Call {
+	_c.Call.Return(listCommandsResponse, err)
+	return _c
+}
+
+func (_c *SessionService_ListCommands_Call) RunAndReturn(run func(ctx context.Context, userID string, req *hubloov1.ListCommandsRequest) (*hubloov1.ListCommandsResponse, error)) *SessionService_ListCommands_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListItems provides a mock function for the type SessionService
 func (_mock *SessionService) ListItems(ctx context.Context, userID string, req *hubloov1.ListItemsRequest) (*hubloov1.ListItemsResponse, error) {
 	ret := _mock.Called(ctx, userID, req)
@@ -602,6 +750,80 @@ func (_c *SessionService_ListItems_Call) Return(listItemsResponse *hubloov1.List
 }
 
 func (_c *SessionService_ListItems_Call) RunAndReturn(run func(ctx context.Context, userID string, req *hubloov1.ListItemsRequest) (*hubloov1.ListItemsResponse, error)) *SessionService_ListItems_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListModels provides a mock function for the type SessionService
+func (_mock *SessionService) ListModels(ctx context.Context, userID string, req *hubloov1.ListModelsRequest) (*hubloov1.ListModelsResponse, error) {
+	ret := _mock.Called(ctx, userID, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListModels")
+	}
+
+	var r0 *hubloov1.ListModelsResponse
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, *hubloov1.ListModelsRequest) (*hubloov1.ListModelsResponse, error)); ok {
+		return returnFunc(ctx, userID, req)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, *hubloov1.ListModelsRequest) *hubloov1.ListModelsResponse); ok {
+		r0 = returnFunc(ctx, userID, req)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*hubloov1.ListModelsResponse)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, *hubloov1.ListModelsRequest) error); ok {
+		r1 = returnFunc(ctx, userID, req)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// SessionService_ListModels_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListModels'
+type SessionService_ListModels_Call struct {
+	*mock.Call
+}
+
+// ListModels is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - req *hubloov1.ListModelsRequest
+func (_e *SessionService_Expecter) ListModels(ctx any, userID any, req any) *SessionService_ListModels_Call {
+	return &SessionService_ListModels_Call{Call: _e.mock.On("ListModels", ctx, userID, req)}
+}
+
+func (_c *SessionService_ListModels_Call) Run(run func(ctx context.Context, userID string, req *hubloov1.ListModelsRequest)) *SessionService_ListModels_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 *hubloov1.ListModelsRequest
+		if args[2] != nil {
+			arg2 = args[2].(*hubloov1.ListModelsRequest)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *SessionService_ListModels_Call) Return(listModelsResponse *hubloov1.ListModelsResponse, err error) *SessionService_ListModels_Call {
+	_c.Call.Return(listModelsResponse, err)
+	return _c
+}
+
+func (_c *SessionService_ListModels_Call) RunAndReturn(run func(ctx context.Context, userID string, req *hubloov1.ListModelsRequest) (*hubloov1.ListModelsResponse, error)) *SessionService_ListModels_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -716,6 +938,80 @@ func (_c *SessionService_Resume_Call) Return(err error) *SessionService_Resume_C
 }
 
 func (_c *SessionService_Resume_Call) RunAndReturn(run func(ctx context.Context) error) *SessionService_Resume_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Rewind provides a mock function for the type SessionService
+func (_mock *SessionService) Rewind(ctx context.Context, userID string, req *hubloov1.RewindSessionRequest) (*hubloov1.RewindSessionResponse, error) {
+	ret := _mock.Called(ctx, userID, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Rewind")
+	}
+
+	var r0 *hubloov1.RewindSessionResponse
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, *hubloov1.RewindSessionRequest) (*hubloov1.RewindSessionResponse, error)); ok {
+		return returnFunc(ctx, userID, req)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, *hubloov1.RewindSessionRequest) *hubloov1.RewindSessionResponse); ok {
+		r0 = returnFunc(ctx, userID, req)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*hubloov1.RewindSessionResponse)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, *hubloov1.RewindSessionRequest) error); ok {
+		r1 = returnFunc(ctx, userID, req)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// SessionService_Rewind_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Rewind'
+type SessionService_Rewind_Call struct {
+	*mock.Call
+}
+
+// Rewind is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - req *hubloov1.RewindSessionRequest
+func (_e *SessionService_Expecter) Rewind(ctx any, userID any, req any) *SessionService_Rewind_Call {
+	return &SessionService_Rewind_Call{Call: _e.mock.On("Rewind", ctx, userID, req)}
+}
+
+func (_c *SessionService_Rewind_Call) Run(run func(ctx context.Context, userID string, req *hubloov1.RewindSessionRequest)) *SessionService_Rewind_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 *hubloov1.RewindSessionRequest
+		if args[2] != nil {
+			arg2 = args[2].(*hubloov1.RewindSessionRequest)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *SessionService_Rewind_Call) Return(rewindSessionResponse *hubloov1.RewindSessionResponse, err error) *SessionService_Rewind_Call {
+	_c.Call.Return(rewindSessionResponse, err)
+	return _c
+}
+
+func (_c *SessionService_Rewind_Call) RunAndReturn(run func(ctx context.Context, userID string, req *hubloov1.RewindSessionRequest) (*hubloov1.RewindSessionResponse, error)) *SessionService_Rewind_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -893,6 +1189,80 @@ func (_c *SessionService_Stop_Call) Return(err error) *SessionService_Stop_Call 
 }
 
 func (_c *SessionService_Stop_Call) RunAndReturn(run func(ctx context.Context, userID string, req *hubloov1.StopSessionRequest) error) *SessionService_Stop_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// SuggestFiles provides a mock function for the type SessionService
+func (_mock *SessionService) SuggestFiles(ctx context.Context, userID string, req *hubloov1.SuggestFilesRequest) (*hubloov1.SuggestFilesResponse, error) {
+	ret := _mock.Called(ctx, userID, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SuggestFiles")
+	}
+
+	var r0 *hubloov1.SuggestFilesResponse
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, *hubloov1.SuggestFilesRequest) (*hubloov1.SuggestFilesResponse, error)); ok {
+		return returnFunc(ctx, userID, req)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, *hubloov1.SuggestFilesRequest) *hubloov1.SuggestFilesResponse); ok {
+		r0 = returnFunc(ctx, userID, req)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*hubloov1.SuggestFilesResponse)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, *hubloov1.SuggestFilesRequest) error); ok {
+		r1 = returnFunc(ctx, userID, req)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// SessionService_SuggestFiles_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SuggestFiles'
+type SessionService_SuggestFiles_Call struct {
+	*mock.Call
+}
+
+// SuggestFiles is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - req *hubloov1.SuggestFilesRequest
+func (_e *SessionService_Expecter) SuggestFiles(ctx any, userID any, req any) *SessionService_SuggestFiles_Call {
+	return &SessionService_SuggestFiles_Call{Call: _e.mock.On("SuggestFiles", ctx, userID, req)}
+}
+
+func (_c *SessionService_SuggestFiles_Call) Run(run func(ctx context.Context, userID string, req *hubloov1.SuggestFilesRequest)) *SessionService_SuggestFiles_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 *hubloov1.SuggestFilesRequest
+		if args[2] != nil {
+			arg2 = args[2].(*hubloov1.SuggestFilesRequest)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *SessionService_SuggestFiles_Call) Return(suggestFilesResponse *hubloov1.SuggestFilesResponse, err error) *SessionService_SuggestFiles_Call {
+	_c.Call.Return(suggestFilesResponse, err)
+	return _c
+}
+
+func (_c *SessionService_SuggestFiles_Call) RunAndReturn(run func(ctx context.Context, userID string, req *hubloov1.SuggestFilesRequest) (*hubloov1.SuggestFilesResponse, error)) *SessionService_SuggestFiles_Call {
 	_c.Call.Return(run)
 	return _c
 }
