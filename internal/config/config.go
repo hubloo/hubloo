@@ -26,6 +26,16 @@ func (c Config) SocketPath() string {
 	return filepath.Join(c.DataDir, "hubloo.sock")
 }
 
+// KeyPath is the file holding the key of the service, inside the data directory.
+func (c Config) KeyPath() string {
+	return filepath.Join(c.DataDir, "key")
+}
+
+// DatabasePath is the database of the service, inside the data directory.
+func (c Config) DatabasePath() string {
+	return filepath.Join(c.DataDir, "hubloo.db")
+}
+
 // Load reads the configuration from the environment and fills the data directory of the platform
 // when none is given.
 func Load() (Config, error) {

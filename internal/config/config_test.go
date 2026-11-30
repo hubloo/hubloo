@@ -19,6 +19,8 @@ func TestLoadUsesTheGivenDataDir(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, dir, cfg.DataDir)
 	assert.Equal(t, filepath.Join(dir, "hubloo.sock"), cfg.SocketPath())
+	assert.Equal(t, filepath.Join(dir, "key"), cfg.KeyPath())
+	assert.Equal(t, filepath.Join(dir, "hubloo.db"), cfg.DatabasePath())
 	assert.Equal(t, "info", cfg.LogLevel)
 }
 
