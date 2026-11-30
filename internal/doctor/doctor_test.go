@@ -200,7 +200,7 @@ func TestRunChecksThatClaudeCanAuthenticate(t *testing.T) {
 		},
 		"logged out": {
 			auth: claudeAuth{out: `{"loggedIn":false,"authMethod":"none","apiProvider":"firstParty"}`, err: errors.New("exit status 1")},
-			want: "✗ login    claude is not logged in, so no session can run: run claude auth login",
+			want: "✗ login    claude is not logged in, so sessions need either a Claude login (run claude auth login) or an API key in the settings of Hubloo",
 		},
 		"no status": {
 			auth: claudeAuth{out: "Usage: claude [options]"},

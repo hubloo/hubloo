@@ -209,7 +209,7 @@ func (d *doctor) checkLogin(ctx context.Context, path string) result {
 	case status.APIProvider != "" && status.APIProvider != "firstParty":
 		return passed("uses %s, whose credentials are not checked, %s", token(status.APIProvider), shellOnly)
 	}
-	return failed("claude is not logged in, so no session can run: run claude auth login")
+	return failed("claude is not logged in, so sessions need either a Claude login (run claude auth login) or an API key in the settings of Hubloo")
 }
 
 // runnerFault tells whether a check of claude failed because of the runner.
