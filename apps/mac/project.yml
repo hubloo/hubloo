@@ -76,3 +76,5 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.hubloo.app
         GENERATE_INFOPLIST_FILE: NO
+        # The embedding phase declares every file it reads and writes: it runs sandboxed.
+        ENABLE_USER_SCRIPT_SANDBOXING: YES
