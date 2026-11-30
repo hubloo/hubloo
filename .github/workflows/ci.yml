@@ -305,7 +305,7 @@ jobs:
           restore-keys: |
             swift-test-${{ runner.os }}-${{ matrix.package }}-${{ hashFiles(format('{0}/Package.resolved', matrix.package), format('{0}/Package.swift', matrix.package)) }}-
             swift-test-${{ runner.os }}-${{ matrix.package }}-
-      - run: make test-swift SWIFT_PACKAGES=${{ matrix.package }}
+      - run: make test-swift SWIFT_PACKAGES=${{ matrix.package }} SWIFT_TEST_FLAGS=--disable-index-store
       - if: ${{ github.event_name == 'push' && steps.cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
