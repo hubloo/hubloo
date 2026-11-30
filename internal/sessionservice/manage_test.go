@@ -81,6 +81,27 @@ func TestDuplicatingASessionWhoseFolderIsGoneIsRefused(t *testing.T) {
 	assert.Len(t, sessions.GetSessions(), 2, "the refused duplicate is not kept")
 }
 
+func TestForkingASessionWhoseFolderIsGoneIsRefused(t *testing.T) {
+	e := newEnv(t)
+	folder, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	s, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{Cwd: folder})
+	require.NoError(t, err)
+	e.exec.next(t)
+	require.NoError(t, e.service.Stop(t.Context(), e.owner, &hubloov1.StopSessionRequest{SessionId: s.GetId()}))
+	req := &hubloov1.ForkSessionRequest{SessionId: s.GetId(), ClientMessageId: "msg_1", CommandId: "cmd_f"}
+	first, err := e.service.Fork(t.Context(), e.owner, req)
+	require.NoError(t, err)
+	require.NoError(t, os.Remove(folder))
+
+	_, err = e.service.Fork(t.Context(), e.owner, &hubloov1.ForkSessionRequest{SessionId: s.GetId(), ClientMessageId: "msg_1"})
+	require.ErrorIs(t, err, sessionservice.ErrInvalidArgument)
+	again, err := e.service.Fork(t.Context(), e.owner, req)
+	require.NoError(t, err)
+	assert.Equal(t, first.GetSession().GetId(), again.GetSession().GetId(), "a repeat answers the fork it made")
+	assert.Equal(t, 1, e.exec.count(), "no agent starts in a folder that is gone")
+}
+
 func TestDeleteEndsTheAgentAndErasesTheSession(t *testing.T) {
 	e := newEnv(t)
 	s, run := e.create(t)

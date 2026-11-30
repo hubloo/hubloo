@@ -399,6 +399,11 @@ func (s *service) Fork(ctx context.Context, userID string, req *hubloov1.ForkSes
 	if earlier, ok, err := s.forked(ctx, userID, req); err != nil || ok {
 		return earlier, err
 	}
+	// As for a duplicate, a repeat answers the fork it made, even once its folder is gone; the
+	// folder is checked before an agent is asked to fork, which may start one there.
+	if err := checkFolder(resolveFolder(source.GetCwd())); err != nil {
+		return nil, err
+	}
 	agentSessionID, err := s.forkAgent(ctx, userID, req)
 	if err != nil {
 		return nil, err
