@@ -780,6 +780,10 @@ func (s *service) Duplicate(ctx context.Context, userID string, req *hubloov1.Du
 		if err := w.once(req.GetSessionId(), req.GetCommandId(), duplicate.GetId()); err != nil {
 			return err
 		}
+		// As for a new session, a repeat answers the duplicate it made, even once its folder is gone.
+		if err := checkFolder(duplicate.GetCwd()); err != nil {
+			return err
+		}
 		if err := w.tx.Sessions().ClaimExecutorSessionID(w.ctx, userID, duplicate.GetId(), agentSessionID); err != nil {
 			return err //nolint:wrapcheck // the error of the repository
 		}
