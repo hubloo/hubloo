@@ -35,7 +35,7 @@ struct SearchView: View {
                 return .handled
             }
             if model.results.isEmpty {
-                if let hint = SidebarHint.hint(for: .search, query: model.searchedQuery, failed: model.failed) {
+                if let hint = model.hint {
                     hint.view.padding(.top, Spacing.xs)
                 }
                 Spacer(minLength: 0)

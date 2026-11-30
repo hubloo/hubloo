@@ -228,6 +228,20 @@ private func itemHit(_ id: String, in sessionID: String) -> Hubloo_V1_SearchHit 
         await store.disconnect(machine: "m")
     }
 
+    @Test func hintsNothingWhileANewerQueryRuns() async {
+        let (store, _) = await store(answering: [])
+        let model = SearchModel(pause: .zero)
+        #expect(model.hint?.shortcut == "⌘K")
+        model.query = "auth"
+        #expect(model.hint == nil)
+
+        await model.run(in: store)
+        #expect(model.hint?.message == "Aucun résultat")
+        model.query = "auth webhook"
+        #expect(model.hint == nil)
+        await store.disconnect(machine: "m")
+    }
+
     @Test func saysWhenNoMachineAnswers() async {
         let store = await Store.connected(machine: "m", transport: FakeTransport())
         let model = SearchModel(pause: .zero)

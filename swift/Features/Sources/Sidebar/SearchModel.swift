@@ -161,6 +161,14 @@ public final class SearchModel {
         }
     }
 
+    /// hint is the line the view shows while it has no hit: none while a newer query than the one
+    /// answered is still running, so "Aucun résultat" never speaks of a query already replaced.
+    public var hint: SidebarHint? {
+        let typed = query.trimmingCharacters(in: .whitespaces)
+        if !typed.isEmpty && typed != searchedQuery { return nil }
+        return SidebarHint.hint(for: .search, query: searchedQuery, failed: failed)
+    }
+
     /// moveSelection points the arrow keys to the row before or after the selected one.
     public func moveSelection(_ direction: Navigation.Direction) {
         let ids = results.rows.map(\.id)
