@@ -4,6 +4,8 @@ SHELL := /bin/bash
 SHA ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X github.com/hubloo/hubloo/pkg/version.Version=$(SHA) -X github.com/hubloo/hubloo/pkg/version.Commit=$(SHA)
 RUNNER := apps/runner
+# The version of Claude Code the SDK of the runner was built and tested with.
+CLAUDE_CODE_VERSION = $(shell node -p "require('./$(RUNNER)/node_modules/@anthropic-ai/claude-agent-sdk/package.json').claudeCodeVersion" 2>/dev/null || echo unknown)
 SWIFT_PACKAGES := swift/DesignSystem swift/Kit
 # The Swift sources written by hand: never the code generated from proto/ (gen/).
 SWIFT_SOURCES = $(shell find apps/mac/Sources $(SWIFT_PACKAGES) -name '*.swift' -not -path '*/gen/*' -not -path '*/.build/*')
@@ -32,14 +34,19 @@ generate-proto: ## Lint proto/, then generate its Go, TypeScript and OpenAPI, an
 
 .PHONY: generate-swift
 generate-swift: ## Generate the Swift code of proto/ (a remote plugin of the Buf Schema Registry)
-	$(BUF) generate --template buf.gen.swift.yaml
+	$(BUF) generate --template buf.gen.swift.yaml --path proto/hubloo/v1
 
 .PHONY: build
 build: runner hubloo ## Build the runner and the service into bin/
 
 .PHONY: runner
 runner: ## Compile the runner into a standalone executable (bin/hubloo-runner)
-	cd $(RUNNER) && bun build src/main.ts --compile --minify --define 'process.env.HUBLOO_RUNNER_VERSION="$(SHA)"' --outfile ../../bin/hubloo-runner
+	cd $(RUNNER) && bun build src/main.ts --compile --minify \
+		--define 'process.env.HUBLOO_RUNNER_VERSION="$(SHA)"' \
+		--define 'process.env.HUBLOO_CLAUDE_CODE_VERSION="$(CLAUDE_CODE_VERSION)"' \
+		--outfile ../../bin/hubloo-runner
+	@# bun build leaves the temporary file of the executable in the folder it ran from.
+	rm -f $(RUNNER)/.*.bun-build
 
 .PHONY: hubloo
 hubloo: ## Build the service and its command line (bin/hubloo)
