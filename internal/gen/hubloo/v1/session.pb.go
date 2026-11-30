@@ -177,7 +177,8 @@ type Session struct {
 	// The questions the agent waits an answer for, oldest first: parallel tool calls can each ask
 	// one.
 	PendingPermissions []*PermissionRequest `protobuf:"bytes,14,rep,name=pending_permissions,json=pendingPermissions,proto3" json:"pending_permissions,omitempty"`
-	// What the agent did, as it said when it completed the session.
+	// What the agent did, as it said when it completed the session during its last turn; empty once
+	// a new turn starts.
 	Summary string `protobuf:"bytes,15,opt,name=summary,proto3" json:"summary,omitempty"`
 	// Why the session failed, while it is failed.
 	Failure *SessionFailure `protobuf:"bytes,16,opt,name=failure,proto3" json:"failure,omitempty"`
