@@ -30,7 +30,8 @@ message Start {
   string model = 3;
   // The effort: low, medium, high, xhigh or max; empty for the default.
   string effort = 4;
-  // The permission mode: default, acceptEdits, plan, auto or bypassPermissions.
+  // The permission mode: default, acceptEdits, plan, auto or bypassPermissions; empty for default.
+  // The runner refuses to start with any other.
   string permission_mode = 5;
   // The variables added to the environment of the agent, over those of the runner.
   map<string, string> env = 6;
@@ -106,6 +107,8 @@ message Event {
     PermissionRequest permission_request = 3;
     Exited exited = 4;
     ToolInvocation tool_invocation = 5;
+    PermissionCancelled permission_cancelled = 6;
+    PermissionModeChanged permission_mode_changed = 7;
   }
 }
 
@@ -137,6 +140,18 @@ message PermissionRequest {
   string blocked_path = 5;
 }
 
+// PermissionCancelled says the agent no longer waits for the decision of a PermissionRequest.
+message PermissionCancelled {
+  // The request it cancels.
+  string request_id = 1;
+}
+
+// PermissionModeChanged answers a SetPermissionMode with the mode now in effect, which is not
+// always the one asked for.
+message PermissionModeChanged {
+  string mode = 1;
+}
+
 // ToolInvocation asks the service to run one of the tools of Start; a ToolResult answers it.
 message ToolInvocation {
   // The identifier of the invocation.
@@ -147,7 +162,9 @@ message ToolInvocation {
   string input_json = 3;
 }
 
-// Exited says the session ended and the runner is about to exit.
+// Exited says the session ended and the runner is about to exit; the last event of the runner. It
+// comes without Ready when the runner fails before the agent starts, such as on a command it
+// cannot read.
 message Exited {
   // Why: done, stopped or failed.
   string reason = 1;
