@@ -108,3 +108,93 @@ private struct TextStyleModifier: ViewModifier {
             .foregroundStyle((tone ?? (style == .subtitle ? .secondary : .primary)).color(in: theme))
     }
 }
+
+/// The size the reader chose for the conversation. It scales the messages alone: their text, their
+/// code and the headings of their Markdown, from the sizes of the text styles.
+public enum ReadingSize: Sendable, CaseIterable {
+    case small
+    case medium
+    case large
+
+    /// The points added to every size of a message.
+    var step: CGFloat {
+        switch self {
+        case .small: -1
+        case .medium: 0
+        case .large: 2
+        }
+    }
+}
+
+/// The roles of the text of a message, each sized by the reading size.
+public enum ReadingRole: Sendable, Hashable {
+    /// Running text, as the text style.
+    case text
+    /// Code, as the mono style.
+    case code
+    /// A heading of Markdown, from 1, the largest, to 6.
+    case heading(Int)
+
+    /// The point size of the role at the given reading size.
+    public func size(at reading: ReadingSize) -> CGFloat {
+        let base =
+            switch self {
+            case .text: TextStyle.text.size
+            case .code: TextStyle.mono.size
+            case .heading(let level): TextStyle.text.size + Self.headingSteps[min(max(level, 1), 6) - 1]
+            }
+        return base + reading.step
+    }
+
+    /// The weight of the role.
+    public var weight: Font.Weight {
+        switch self {
+        case .text, .code: .regular
+        case .heading(let level): level <= 2 ? .bold : .semibold
+        }
+    }
+
+    /// The font of the role at the given reading size.
+    public func font(at reading: ReadingSize) -> Font {
+        switch self {
+        case .code: .system(size: size(at: reading), weight: weight, design: .monospaced)
+        default: .system(size: size(at: reading), weight: weight)
+        }
+    }
+
+    /// The font of the code inside a text of the role: monospaced, a point smaller, so its wider
+    /// letters sit level with the text around them.
+    public func inlineCodeFont(at reading: ReadingSize) -> Font {
+        .system(size: size(at: reading) - 1, weight: weight, design: .monospaced)
+    }
+
+    /// How much larger than the text each level of heading is.
+    private static let headingSteps: [CGFloat] = [7, 4, 2, 0, 0, 0]
+}
+
+extension EnvironmentValues {
+    /// The size the conversation below is read at.
+    @Entry public var readingSize: ReadingSize = .medium
+}
+
+extension View {
+    /// Sets the font of a role of a message at the reading size of the environment, with a tone of
+    /// the theme.
+    public func readingStyle(_ role: ReadingRole, tone: TextTone = .primary, weight: Font.Weight? = nil) -> some View {
+        modifier(ReadingStyleModifier(role: role, tone: tone, weight: weight))
+    }
+}
+
+private struct ReadingStyleModifier: ViewModifier {
+    let role: ReadingRole
+    let tone: TextTone
+    let weight: Font.Weight?
+    @Environment(\.theme) private var theme
+    @Environment(\.readingSize) private var readingSize
+
+    func body(content: Content) -> some View {
+        content
+            .font(role.font(at: readingSize).weight(weight ?? role.weight))
+            .foregroundStyle(tone.color(in: theme))
+    }
+}
