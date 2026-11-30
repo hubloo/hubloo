@@ -55,6 +55,7 @@ func TestOpenSetsUpEachConnection(t *testing.T) {
 
 	assert.Equal(t, "wal", pragma(t, db, "journal_mode"))
 	assert.Equal(t, "1", pragma(t, db, "foreign_keys"))
+	assert.Equal(t, "1", pragma(t, db, "secure_delete"))
 	assert.Equal(t, "2", pragma(t, db, "synchronous"))
 	assert.Equal(t, "5000", pragma(t, db, "busy_timeout"))
 	_, err := db.ExecContext(t.Context(), "CREATE VIRTUAL TABLE probe USING fts5 (text)")
@@ -221,11 +222,18 @@ func TestMigrateAppliesEachMigrationOnce(t *testing.T) {
 		"0005_create_search_index", "0006_list_pending_permissions", "0007_index_search_prefixes",
 		"0008_create_projects", "0009_create_read_cursors", "0010_drop_sessions_unread", "0011_add_sessions_agent_columns", "0012_create_commands", "0013_create_history_imports", "0014_create_machine_user_settings",
 		"0015_index_touched_paths",
+		"0016_create_deleted_conversations", "0017_index_events_by_session", "0018_secure_delete_search",
 	}, first)
 	assert.Empty(t, second)
 	var count int
 	require.NoError(t, db.QueryRowContext(t.Context(), "SELECT count(*) FROM schema_migrations").Scan(&count))
 	assert.Equal(t, len(first), count)
+	for _, index := range []string{"sessions_search", "items_search", "session_paths_search"} {
+		var secure int
+		require.NoError(t, db.QueryRowContext(t.Context(),
+			"SELECT v FROM "+index+"_config WHERE k = 'secure-delete'").Scan(&secure), index)
+		assert.Equal(t, 1, secure, index)
+	}
 }
 
 func TestMigrateDropsThePendingPermissionOfASessionAndKeepsTheSession(t *testing.T) {
