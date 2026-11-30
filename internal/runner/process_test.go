@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -24,14 +23,23 @@ import (
 	"github.com/hubloo/hubloo/pkg/kit/frame"
 )
 
-// fakeRunner is the fake runner of testdata/fakerunner, built once for the tests.
+// fakeRunner is the path of the fake runner: a link named hubloo-runner to the test binary.
 var fakeRunner string
 
 func TestMain(m *testing.M) {
-	os.Exit(buildAndRun(m))
+	if filepath.Base(os.Args[0]) == "hubloo-runner" {
+		fakeRunnerMain()
+		fakeExit(0)
+	}
+	os.Exit(linkAndRun(m))
 }
 
-func buildAndRun(m *testing.M) int {
+func linkAndRun(m *testing.M) int {
+	self, err := os.Executable()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "find the test binary:", err)
+		return 1
+	}
 	dir, err := os.MkdirTemp("", "fakerunner")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -39,16 +47,8 @@ func buildAndRun(m *testing.M) int {
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 	fakeRunner = filepath.Join(dir, "hubloo-runner")
-	build := exec.CommandContext(context.Background(), "go", "build", "-o", fakeRunner, "./testdata/fakerunner")
-	build.Stdout, build.Stderr = os.Stderr, os.Stderr
-	if err := build.Run(); err != nil {
-		fmt.Fprintln(os.Stderr, "build the fake runner:", err)
-		return 1
-	}
-	// macOS assesses a new executable the first time it runs, which takes seconds on a loaded
-	// machine: run it once here, outside the time a test gives the runner to answer.
-	if err := exec.CommandContext(context.Background(), fakeRunner, "--version").Run(); err != nil {
-		fmt.Fprintln(os.Stderr, "run the fake runner:", err)
+	if err := os.Symlink(self, fakeRunner); err != nil {
+		fmt.Fprintln(os.Stderr, "link the fake runner:", err)
 		return 1
 	}
 	return m.Run()

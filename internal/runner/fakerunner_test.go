@@ -1,5 +1,8 @@
-// Command fakerunner stands in for hubloo-runner in the tests of the launcher: it speaks the same
-// frames without an agent. The model of Start chooses how it behaves:
+package runner_test
+
+// The fake runner stands in for hubloo-runner in the tests of the launcher: it speaks the same
+// frames without an agent. The test binary is the fake runner when it runs as hubloo-runner (see
+// TestMain), so that no other executable is built. The model of Start chooses how it behaves:
 //
 //   - "": answers Ready, echoes each Send as an AgentMessage, honours Stop;
 //   - "stubborn": ignores Stop and the end of stdin;
@@ -7,15 +10,16 @@
 //
 // The text of a Send triggers the rest: "crash" exits with status 3, "stderr" writes to stderr,
 // "garbage" writes a frame that is no event, "spawn" starts a child and answers its pid.
-package main
 
 import (
+	"context"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"google.golang.org/protobuf/encoding/protojson"
@@ -25,104 +29,111 @@ import (
 	"github.com/hubloo/hubloo/pkg/kit/frame"
 )
 
-func main() {
+// fakeRunnerMain is the main function of the fake runner.
+func fakeRunnerMain() {
 	if len(os.Args) > 1 && os.Args[1] == "--version" {
 		_, _ = os.Stdout.WriteString("hubloo-runner 1.2.3 (claude code 2.1.300)\n")
 		return
 	}
-	first := read()
+	first := fakeRead()
 	start := first.GetStart()
 	if start == nil {
-		fail("the first command is not Start")
+		fakeFail("the first command is not Start")
 	}
-	emit(&runnerv1.Event{Event: &runnerv1.Event_Ready{Ready: &runnerv1.Ready{RunnerVersion: "fake", ClaudeCodeVersion: "2.1.300"}}})
+	fakeEmit(&runnerv1.Event{Event: &runnerv1.Event_Ready{Ready: &runnerv1.Ready{RunnerVersion: "fake", ClaudeCodeVersion: "2.1.300"}}})
 	startJSON, _ := protojson.Marshal(start)
-	message(string(startJSON))
+	fakeMessage(string(startJSON))
 	switch start.GetModel() {
 	case "deaf":
 		time.Sleep(time.Hour)
 	case "stubborn":
 		for {
-			cmd := readOrNil()
+			cmd := fakeReadOrNil()
 			if cmd == nil {
 				time.Sleep(time.Hour)
 			}
 			if cmd.GetSend() != nil {
-				handle(cmd.GetSend().GetText())
+				fakeHandle(cmd.GetSend().GetText())
 			}
 		}
 	}
 	for {
-		cmd := readOrNil()
+		cmd := fakeReadOrNil()
 		if cmd == nil {
 			return
 		}
 		switch {
 		case cmd.GetStop() != nil:
-			emit(&runnerv1.Event{Event: &runnerv1.Event_Exited{Exited: &runnerv1.Exited{Reason: "stopped"}}})
+			fakeEmit(&runnerv1.Event{Event: &runnerv1.Event_Exited{Exited: &runnerv1.Exited{Reason: "stopped"}}})
 		case cmd.GetSend() != nil:
-			handle(cmd.GetSend().GetText())
+			fakeHandle(cmd.GetSend().GetText())
 		}
 	}
 }
 
-func handle(text string) {
+func fakeHandle(text string) {
 	switch text {
 	case "crash":
-		os.Exit(3)
+		fakeExit(3)
 	case "stderr":
 		_, _ = os.Stderr.WriteString("a warning\n" + strings.Repeat("x", 10_000) + "\nafter\n")
 	case "garbage":
 		_ = frame.Write(os.Stdout, []byte{0xff, 0xff, 0xff})
 	case "spawn":
-		child := exec.Command("sleep", "60")
+		child := exec.CommandContext(context.Background(), "sleep", "60")
 		if err := child.Start(); err != nil {
-			fail(err.Error())
+			fakeFail(err.Error())
 		}
-		message(fmt.Sprint(child.Process.Pid))
+		fakeMessage(strconv.Itoa(child.Process.Pid))
 	default:
-		message(text)
+		fakeMessage(text)
 	}
 }
 
-func message(json string) {
-	emit(&runnerv1.Event{Event: &runnerv1.Event_AgentMessage{AgentMessage: &runnerv1.AgentMessage{Json: json}}})
+func fakeMessage(json string) {
+	fakeEmit(&runnerv1.Event{Event: &runnerv1.Event_AgentMessage{AgentMessage: &runnerv1.AgentMessage{Json: json}}})
 }
 
-func emit(event *runnerv1.Event) {
+func fakeEmit(event *runnerv1.Event) {
 	data, err := proto.Marshal(event)
 	if err != nil {
-		fail(err.Error())
+		fakeFail(err.Error())
 	}
 	if err := frame.Write(os.Stdout, data); err != nil {
-		fail(err.Error())
+		fakeFail(err.Error())
 	}
 }
 
-func read() *runnerv1.Command {
-	cmd := readOrNil()
+func fakeRead() *runnerv1.Command {
+	cmd := fakeReadOrNil()
 	if cmd == nil {
-		fail("stdin ended")
+		fakeFail("stdin ended")
 	}
 	return cmd
 }
 
-func readOrNil() *runnerv1.Command {
+func fakeReadOrNil() *runnerv1.Command {
 	payload, err := frame.Read(os.Stdin)
 	if errors.Is(err, io.EOF) {
 		return nil
 	}
 	if err != nil {
-		fail(err.Error())
+		fakeFail(err.Error())
 	}
 	cmd := &runnerv1.Command{}
 	if err := proto.Unmarshal(payload, cmd); err != nil {
-		fail(err.Error())
+		fakeFail(err.Error())
 	}
 	return cmd
 }
 
-func fail(why string) {
+func fakeFail(why string) {
 	_, _ = os.Stderr.WriteString("fakerunner: " + why + "\n")
-	os.Exit(2)
+	fakeExit(2)
+}
+
+// fakeExit ends the fake runner at once. os.Exit would first wait a second in a test binary built
+// with the race detector, for the races of the other goroutines to be reported.
+func fakeExit(code int) {
+	syscall.Exit(code)
 }
