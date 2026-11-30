@@ -120,7 +120,8 @@ type Change struct {
 type Watcher interface {
 	// Watch reports the conversations that appear or grow until ctx is done, then closes the
 	// channel. A history that does not exist yet is waited for. The writes between two looks at
-	// the history are reported once.
+	// the history are reported once. A new conversation is reported once two looks in a row saw
+	// it, which leaves the process that created it the time to claim it.
 	Watch(ctx context.Context) (<-chan Change, error)
 	// IsLive tells whether another process is still writing the conversation: it was written
 	// within the live window. It looks at conv.Path, the file a listing or a change gave, and
