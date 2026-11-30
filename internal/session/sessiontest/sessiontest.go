@@ -43,7 +43,7 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 	t.Run("keeps what the session already has", func(t *testing.T) {
 		repos, owner := setUp(t, open)
 		created := timestamppb.New(time.Date(2026, 1, 2, 3, 4, 5, 6, time.UTC))
-		s := &hubloov1.Session{Id: mustID(t), CreateTime: created, Kind: "claude_code"}
+		s := &hubloov1.Session{CreateTime: created, Kind: "claude_code"}
 
 		require.NoError(t, repos.Sessions.Create(t.Context(), owner, s))
 		got, err := repos.Sessions.Get(t.Context(), owner, s.GetId())
@@ -55,14 +55,24 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		assert.Nil(t, got.GetPendingPermission())
 	})
 
-	t.Run("refuses a second session with the same identifier", func(t *testing.T) {
+	t.Run("refuses a session that already has an identifier", func(t *testing.T) {
 		repos, owner := setUp(t, open)
-		s := Full()
-		require.NoError(t, repos.Sessions.Create(t.Context(), owner, s))
+		other, err := repos.Users.Create(t.Context(), "other")
+		require.NoError(t, err)
+		theirs := Full()
+		require.NoError(t, repos.Sessions.Create(t.Context(), other.ID, theirs))
 
-		err := repos.Sessions.Create(t.Context(), owner, &hubloov1.Session{Id: s.GetId()})
+		// Whether the identifier is taken by another user or free, the answer is the same.
+		taken := Full()
+		taken.Id = theirs.GetId()
+		free := Full()
+		free.Id = mustID(t)
 
-		require.ErrorIs(t, err, session.ErrExists)
+		require.ErrorIs(t, repos.Sessions.Create(t.Context(), owner, taken), session.ErrIDGiven)
+		require.ErrorIs(t, repos.Sessions.Create(t.Context(), owner, free), session.ErrIDGiven)
+		listed, err := repos.Sessions.List(t.Context(), owner, true)
+		require.NoError(t, err)
+		assert.Empty(t, listed)
 	})
 
 	t.Run("refuses a session of an unknown user", func(t *testing.T) {
