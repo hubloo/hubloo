@@ -88,7 +88,7 @@ func ImporterContract(t *testing.T, newImporter NewImporter) {
 		assert.Equal(t, []string{"a", "b"}, sink.Imports(), "nothing is imported twice")
 		assert.Equal(t, []string{"2", "3"}, sink.Stored("usr_1", "b"))
 		assert.Equal(t, history.Cursor{"": 1}, source.LastRead("b"))
-		assert.Len(t, sink.Calls(), calls+2, "the new entries, then the new description")
+		assert.Len(t, sink.Calls(), calls+1, "the new entries with the new description")
 		assert.Equal(t, history.Progress{Total: 2, Done: 2, Imported: 1}, job.Progress())
 	})
 
@@ -210,10 +210,60 @@ func ImporterContract(t *testing.T, newImporter NewImporter) {
 		assert.Empty(t, sink.Stored("usr_1", "a"))
 	})
 
+	t.Run("announces an import when it creates the session and once through, not per batch", func(t *testing.T) {
+		source, sink := NewMemorySource(), NewRecordingSink()
+		source.Put(conversation("a", at), entries("1", "2", "3", "4", "5")...)
+		importer := newImporter(t, source, sink)
+
+		require.NoError(t, importer.Import(t.Context(), "usr_1", "a"))
+		first := sink.Calls()
+		source.Put(conversation("a", at.Add(time.Second)), entries("1", "2", "3", "4", "5", "6")...)
+		require.NoError(t, importer.Import(t.Context(), "usr_1", "a"))
+
+		require.Len(t, first, 3)
+		assert.True(t, first[0].Replace)
+		assert.Zero(t, first[0].Conversation.Size, "an import cut short is not taken for a complete one")
+		assert.True(t, first[2].Last)
+		assert.Equal(t, int64(5), first[2].Conversation.Size)
+		assert.Equal(t, 3, sink.Announced("usr_1", "a"), "created, imported, then appended")
+		assert.Equal(t, 2, sink.Resets("usr_1", "a"))
+		assert.Equal(t, []string{"1", "2", "3", "4", "5", "6"}, sink.Stored("usr_1", "a"))
+	})
+
+	t.Run("leaves out a conversation without any message until it has one", func(t *testing.T) {
+		source, sink := NewMemorySource(), NewRecordingSink()
+		source.Put(conversation("a", at))
+		source.Put(conversation("b", at), entries("1")...)
+		importer := newImporter(t, source, sink)
+
+		job := importer.Start(t.Context(), "usr_1")
+		finish(t, job)
+		err := importer.Import(t.Context(), "usr_1", "a")
+
+		require.ErrorIs(t, err, history.ErrConversationEmpty)
+		assert.Equal(t, history.Progress{Total: 2, Done: 2, Imported: 1, Skipped: 1}, job.Progress())
+		assert.Equal(t, []string{"b"}, sink.Imports())
+		source.Put(conversation("a", at.Add(time.Second)), entries("2")...)
+		require.NoError(t, importer.Import(t.Context(), "usr_1", "a"))
+		assert.Equal(t, []string{"2"}, sink.Stored("usr_1", "a"))
+	})
+
+	t.Run("counts a conversation the user deleted nowhere but in what it went through", func(t *testing.T) {
+		source, sink := NewMemorySource(), NewRecordingSink()
+		source.Put(conversation("a", at), entries("1")...)
+		sink.Fail("a", fmt.Errorf("deleted: %w: %w", history.ErrConversationDeleted, history.ErrNotImported))
+
+		job := newImporter(t, source, sink).Start(t.Context(), "usr_1")
+		finish(t, job)
+
+		require.NoError(t, job.Err())
+		assert.Equal(t, history.Progress{Total: 1, Done: 1}, job.Progress())
+	})
+
 	t.Run("resumes after the last batch stored when an import fails halfway", func(t *testing.T) {
 		source, sink := NewMemorySource(), NewRecordingSink()
 		source.Put(conversation("a", at), entries("1", "2", "3", "4")...)
-		sink.FailAppend("a", 2)
+		sink.FailWrite("a", 2)
 		importer := newImporter(t, source, sink)
 
 		require.Error(t, importer.Import(t.Context(), "usr_1", "a"))
@@ -314,7 +364,7 @@ func ImporterContract(t *testing.T, newImporter NewImporter) {
 	t.Run("does not take an import cut short for a complete one after a restart", func(t *testing.T) {
 		source, sink := NewMemorySource(), NewRecordingSink()
 		source.Put(conversation("a", at), entries("1", "2", "3", "4")...)
-		sink.FailAppend("a", 2)
+		sink.FailWrite("a", 2)
 		require.Error(t, newImporter(t, source, sink).Import(t.Context(), "usr_1", "a"))
 
 		require.NoError(t, newImporter(t, source, sink).Import(t.Context(), "usr_1", "a"))
@@ -348,7 +398,7 @@ func ImporterContract(t *testing.T, newImporter NewImporter) {
 		importer := newImporter(t, source, sink)
 		imported := make(chan error, 1)
 		go func() { imported <- importer.Import(t.Context(), "usr_1", "a") }()
-		require.Eventually(t, func() bool { return len(sink.Calls()) == 1 }, wait, time.Millisecond)
+		require.Eventually(t, source.Waiting, wait, time.Millisecond)
 
 		closed := make(chan error, 1)
 		go func() { closed <- importer.Close(t.Context()) }()
@@ -405,6 +455,41 @@ func ImporterContract(t *testing.T, newImporter NewImporter) {
 
 		assert.Equal(t, []string{"1", "2"}, sink.Stored("usr_1", "a"))
 		require.ErrorIs(t, importer.Import(t.Context(), "usr_1", "nope"), history.ErrConversationNotFound)
+	})
+
+	t.Run("catches up on the conversations written since a time", func(t *testing.T) {
+		source, sink := NewMemorySource(), NewRecordingSink()
+		source.Put(conversation("old", at.Add(-time.Hour)), entries("1")...)
+		source.Put(conversation("new", at.Add(time.Hour)), entries("2")...)
+		source.Put(conversation("empty", at.Add(time.Hour)))
+		source.Put(conversation("run", at.Add(time.Hour)), entries("3")...)
+		source.Put(conversation("broken", at.Add(time.Hour)), entries("4")...)
+		renamed := conversation("renamed", at.Add(-time.Hour))
+		renamed.WrittenAt = at.Add(time.Hour)
+		source.Put(renamed, entries("5")...)
+		sink.Fail("run", fmt.Errorf("session ses_1: %w", history.ErrNotImported))
+		source.FailRead("broken", errors.New("unreadable"))
+		importer := newImporter(t, source, sink)
+
+		require.NoError(t, importer.CatchUp(t.Context(), "usr_1", at))
+
+		assert.Equal(t, []string{"new", "renamed"}, sink.Imports(), "a rename writes a line without a time")
+		assert.Equal(t, []string{"2"}, sink.Stored("usr_1", "new"))
+	})
+
+	t.Run("stops catching up when cancelled or closed", func(t *testing.T) {
+		source, sink := NewMemorySource(), NewRecordingSink()
+		source.Put(conversation("a", at), entries("1")...)
+		importer := newImporter(t, source, sink)
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+
+		require.ErrorIs(t, importer.CatchUp(ctx, "usr_1", at), context.Canceled)
+		source.FailList(errors.New("no folder"))
+		require.ErrorContains(t, importer.CatchUp(t.Context(), "usr_1", at), "no folder")
+		require.NoError(t, importer.Close(t.Context()))
+		require.ErrorIs(t, importer.CatchUp(t.Context(), "usr_1", at), history.ErrImporterClosed)
+		assert.Empty(t, sink.Calls())
 	})
 
 	t.Run("fails to import one conversation that cannot be read or stored", func(t *testing.T) {

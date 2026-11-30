@@ -176,38 +176,38 @@ func (s *MemorySource) Read(ctx context.Context, conv history.Conversation, from
 	return history.ReadResult{Cursor: cursor}, nil
 }
 
-// Call is one call of a RecordingSink: ImportConversation when Import is set, AppendEntries
-// otherwise.
+// Call is one write of a RecordingSink.
 type Call struct {
-	Import       bool
-	UserID       string
-	Conversation history.Conversation
-	Entries      []history.Entry
-	Cursor       history.Cursor
+	UserID string
+	history.Write
 }
 
 // RecordingSink is a Sink that records what it is given and keeps the entries of each
 // conversation.
 type RecordingSink struct {
-	mu      sync.Mutex
-	calls   []Call
-	stored  map[string][]history.Entry
-	kept    map[string]history.Imported
-	failing map[string]error
-	appends map[string]int
-	failAt  map[string]int
-	resets  map[string]int
+	mu        sync.Mutex
+	calls     []Call
+	stored    map[string][]history.Entry
+	kept      map[string]history.Imported
+	failing   map[string]error
+	writes    map[string]int
+	failAt    map[string]int
+	changed   map[string]bool
+	resets    map[string]int
+	announced map[string]int
 }
 
 // NewRecordingSink returns an empty RecordingSink.
 func NewRecordingSink() *RecordingSink {
 	return &RecordingSink{
-		stored:  map[string][]history.Entry{},
-		kept:    map[string]history.Imported{},
-		failing: map[string]error{},
-		appends: map[string]int{},
-		failAt:  map[string]int{},
-		resets:  map[string]int{},
+		stored:    map[string][]history.Entry{},
+		kept:      map[string]history.Imported{},
+		failing:   map[string]error{},
+		writes:    map[string]int{},
+		failAt:    map[string]int{},
+		changed:   map[string]bool{},
+		resets:    map[string]int{},
+		announced: map[string]int{},
 	}
 }
 
@@ -218,8 +218,8 @@ func (s *RecordingSink) Fail(id string, err error) {
 	s.failing[id] = err
 }
 
-// FailAppend makes the n-th append to the conversation fail, counting from 1.
-func (s *RecordingSink) FailAppend(id string, n int) {
+// FailWrite makes the n-th write of the conversation fail, counting from 1.
+func (s *RecordingSink) FailWrite(id string, n int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.failAt[id] = n
@@ -227,37 +227,45 @@ func (s *RecordingSink) FailAppend(id string, n int) {
 
 func key(userID, id string) string { return userID + "/" + id }
 
-// ImportConversation records the call and drops the entries kept for the conversation.
-func (s *RecordingSink) ImportConversation(_ context.Context, userID string, conv history.Conversation) error {
+// Write records the write and keeps its entries, after dropping those kept before when it
+// replaces them. A replacing write announces the session, and the last write of an import
+// announces it with its items reset when any write since the last reset changed them.
+func (s *RecordingSink) Write(_ context.Context, userID string, w history.Write) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	conv := w.Conversation
 	if err := s.failing[conv.ID]; err != nil {
 		return err
 	}
-	s.calls = append(s.calls, Call{Import: true, UserID: userID, Conversation: conv})
-	s.stored[key(userID, conv.ID)] = nil
-	s.resets[key(userID, conv.ID)]++
-	s.kept[key(userID, conv.ID)] = history.Imported{Path: conv.Path, Size: conv.Size, Title: conv.Title}
-	return nil
-}
-
-// AppendEntries records the call and keeps the entries.
-func (s *RecordingSink) AppendEntries(_ context.Context, userID string, conv history.Conversation, entries []history.Entry, cursor history.Cursor) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := s.failing[conv.ID]; err != nil {
-		return err
+	s.writes[conv.ID]++
+	if s.writes[conv.ID] == s.failAt[conv.ID] {
+		return fmt.Errorf("write %d to %s refused", s.writes[conv.ID], conv.ID)
 	}
-	s.appends[conv.ID]++
-	if s.appends[conv.ID] == s.failAt[conv.ID] {
-		return fmt.Errorf("append %d to %s refused", s.appends[conv.ID], conv.ID)
+	k := key(userID, conv.ID)
+	if _, found := s.kept[k]; !found && !w.Replace {
+		return fmt.Errorf("write to %s: %w", conv.ID, history.ErrNotImported)
 	}
-	s.calls = append(s.calls, Call{UserID: userID, Conversation: conv, Entries: entries, Cursor: maps.Clone(cursor)})
-	s.stored[key(userID, conv.ID)] = append(s.stored[key(userID, conv.ID)], entries...)
-	if len(entries) > 0 {
-		s.resets[key(userID, conv.ID)]++
+	w.Cursor = maps.Clone(w.Cursor)
+	s.calls = append(s.calls, Call{UserID: userID, Write: w})
+	if w.Replace {
+		s.stored[k] = nil
+		s.changed[k] = true
 	}
-	s.kept[key(userID, conv.ID)] = history.Imported{Cursor: maps.Clone(cursor), Path: conv.Path, Size: conv.Size, Title: conv.Title}
+	s.stored[k] = append(s.stored[k], w.Entries...)
+	if len(w.Entries) > 0 {
+		s.changed[k] = true
+	}
+	s.kept[k] = history.Imported{Cursor: maps.Clone(w.Cursor), Path: conv.Path, Size: conv.Size, Title: conv.Title}
+	switch {
+	case w.Last:
+		s.announced[k]++
+		if s.changed[k] {
+			s.resets[k]++
+		}
+		s.changed[k] = false
+	case w.Replace:
+		s.announced[k]++
+	}
 	return nil
 }
 
@@ -273,12 +281,18 @@ func (s *RecordingSink) Imported(_ context.Context, userID, id string) (history.
 	return kept, ok, nil
 }
 
-// Resets counts the times the items of the conversation of the user were announced reset: at each
-// import, and at each append that brought entries.
+// Resets counts the times the items of the conversation of the user were announced reset.
 func (s *RecordingSink) Resets(userID, id string) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.resets[key(userID, id)]
+}
+
+// Announced counts the times the session of the conversation of the user was announced.
+func (s *RecordingSink) Announced(userID, id string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.announced[key(userID, id)]
 }
 
 // Calls returns the calls recorded so far.
@@ -288,11 +302,11 @@ func (s *RecordingSink) Calls() []Call {
 	return append([]Call(nil), s.calls...)
 }
 
-// Imports returns the identifiers of the conversations imported so far, in order.
+// Imports returns the identifiers of the conversations imported from the start so far, in order.
 func (s *RecordingSink) Imports() []string {
 	var ids []string
 	for _, call := range s.Calls() {
-		if call.Import {
+		if call.Replace {
 			ids = append(ids, call.Conversation.ID)
 		}
 	}
@@ -310,11 +324,11 @@ func (s *RecordingSink) Stored(userID, id string) []string {
 	return uuids
 }
 
-// LastCursor returns the cursor of the last append to the conversation of the user.
+// LastCursor returns the cursor of the last write to the conversation of the user.
 func (s *RecordingSink) LastCursor(userID, id string) history.Cursor {
 	calls := s.Calls()
 	for i := len(calls) - 1; i >= 0; i-- {
-		if !calls[i].Import && calls[i].UserID == userID && calls[i].Conversation.ID == id {
+		if calls[i].UserID == userID && calls[i].Conversation.ID == id {
 			return calls[i].Cursor
 		}
 	}

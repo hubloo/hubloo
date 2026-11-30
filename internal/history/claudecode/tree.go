@@ -49,6 +49,17 @@ func (c convFiles) size() int64 {
 	return size
 }
 
+// writtenAt is when the executor last wrote any file of the conversation.
+func (c convFiles) writtenAt() time.Time {
+	latest := c.main.modTime
+	for _, agent := range c.agents {
+		if agent.modTime.After(latest) {
+			latest = agent.modTime
+		}
+	}
+	return latest.UTC()
+}
+
 // agentKeys are the sub-agents of the conversation, in a stable order.
 func (c convFiles) agentKeys() []string {
 	return slices.Sorted(maps.Keys(c.agents))

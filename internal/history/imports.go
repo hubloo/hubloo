@@ -15,6 +15,9 @@ var (
 	// imported session deletes its import state in the unit of work that relaunches it, so that
 	// no import writes into a session the service runs.
 	ErrNotImported = errors.New("CONVERSATION_NOT_IMPORTED")
+	// ErrConversationDeleted is returned by a sink, with ErrNotImported, for a conversation whose
+	// session the user deleted.
+	ErrConversationDeleted = errors.New("CONVERSATION_DELETED")
 	// ErrImportNotFound is returned when the import owns no such session of the user.
 	ErrImportNotFound = errors.New("IMPORT_NOT_FOUND")
 )

@@ -169,9 +169,12 @@ func TestTheImportLeavesTheConversationOfADeletedSessionAlone(t *testing.T) {
 		func(string, []*hubloov1.Event) {}, zerolog.Nop())
 
 	require.NoError(t, e.service.Delete(t.Context(), e.owner, &hubloov1.DeleteSessionRequest{SessionId: s.GetId()}))
-	err = sink.ImportConversation(t.Context(), e.owner, history.Conversation{ID: agentSession, Cwd: work})
+	err = sink.Write(t.Context(), e.owner, history.Write{
+		Conversation: history.Conversation{ID: agentSession, Cwd: work}, Replace: true, Last: true,
+	})
 
 	require.ErrorIs(t, err, history.ErrNotImported)
+	require.ErrorIs(t, err, history.ErrConversationDeleted)
 	sessions, err := e.service.List(t.Context(), e.owner, &hubloov1.ListSessionsRequest{IncludeArchived: true})
 	require.NoError(t, err)
 	assert.Empty(t, sessions.GetSessions())
