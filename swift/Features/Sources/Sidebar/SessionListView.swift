@@ -11,7 +11,6 @@ struct SessionListView: View {
     var onMove: ((IndexSet, Int) -> Void)?
     @Environment(Store.self) private var store
     @Environment(Navigation.self) private var navigation
-    @Environment(SettingsModel.self) private var settings
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -59,7 +58,7 @@ struct SessionListView: View {
     private func perform(_ action: SessionAction, on sessionID: String) {
         // The store shows the change once the service reflects it; a refused command leaves the
         // session as it is, which is what the list keeps showing.
-        Task { try? await action.perform(on: sessionID, in: store, settings: settings) }
+        Task { try? await action.perform(on: sessionID, in: store) }
     }
 }
 
