@@ -1,0 +1,115 @@
+// Package workspace knows the folder a session works in: its git state, read through the
+// GitRepository, and the changes of that state, followed by a Watcher.
+package workspace
+
+import (
+	"context"
+	"errors"
+	"time"
+)
+
+var (
+	// ErrNotARepository is returned when a folder holds no git repository.
+	ErrNotARepository = errors.New("NOT_A_REPOSITORY")
+	// ErrUnknownRevision is returned when a revision names no commit of the repository.
+	ErrUnknownRevision = errors.New("UNKNOWN_REVISION")
+	// ErrDirectoryNotFound is returned when the folder of a workspace does not exist.
+	ErrDirectoryNotFound = errors.New("DIRECTORY_NOT_FOUND")
+	// ErrGitNotFound is returned when the git binary of the machine cannot be run.
+	ErrGitNotFound = errors.New("GIT_NOT_FOUND")
+	// ErrGitTimeout is returned when reading the git state takes longer than it is allowed to.
+	ErrGitTimeout = errors.New("GIT_TIMEOUT")
+	// ErrWatcherClosed is returned when a closed Watcher is asked to watch.
+	ErrWatcherClosed = errors.New("WATCHER_CLOSED")
+)
+
+// State is the git state of a folder. It holds only comparable fields, so two states compare
+// with ==.
+type State struct {
+	// IsRepo tells whether the folder is inside the working tree of a git repository; every
+	// other field is empty when it is not.
+	IsRepo bool
+	// Root is the top of the working tree.
+	Root string
+	// GitDir is the git directory of the working tree: <common>/worktrees/<name> for a linked
+	// worktree.
+	GitDir string
+	// CommonDir is the git directory shared by every worktree of the repository.
+	CommonDir string
+	// Branch is the current branch, empty when HEAD is detached.
+	Branch string
+	// Detached tells whether HEAD points at a commit rather than a branch.
+	Detached bool
+	// Head is the short sha of HEAD, empty before the first commit.
+	Head string
+	// Worktree is the name of the linked worktree, empty in the main worktree.
+	Worktree string
+	// Upstream is the branch the current branch tracks (origin/feat), empty without one.
+	Upstream string
+	// Ahead counts the commits of HEAD not in Upstream or, without an upstream, not in the
+	// default branch of origin: the commits still to push.
+	Ahead int
+	// Behind counts the commits of Upstream not in HEAD; zero without an upstream.
+	Behind int
+	// Added counts the lines added and not committed, the untracked files included.
+	Added int
+	// Removed counts the lines removed and not committed.
+	Removed int
+	// DefaultBranch is the default branch of origin (main), empty when unknown.
+	DefaultBranch string
+	// Remote is the normalized URL of origin (github.com/owner/repo): the identity of the
+	// project. Empty without origin.
+	Remote string
+}
+
+// Commit is a commit of a branch.
+type Commit struct {
+	// SHA is the full sha.
+	SHA string
+	// ShortSHA is the abbreviated sha git shows.
+	ShortSHA string
+	// Subject is the first line of the message.
+	Subject string
+	// Time is when it was committed.
+	Time time.Time
+}
+
+// GitRepository reads the git state of folders.
+type GitRepository interface {
+	// State returns the git state of dir. A folder outside any repository is no error: its
+	// state says IsRepo false.
+	State(ctx context.Context, dir string) (State, error)
+	// Commits returns the commits of HEAD in dir that are not in base, newest first, at most
+	// limit of them (all when limit is zero or less). An empty base returns the history of
+	// HEAD.
+	Commits(ctx context.Context, dir, base string, limit int) ([]Commit, error)
+}
+
+// Change is a new git state of a watched folder.
+type Change struct {
+	// Dir is the folder, as given to Watch.
+	Dir string
+	// State is its new state.
+	State State
+}
+
+// Watcher follows the git state of folders and tells when it changes.
+type Watcher interface {
+	// Watch starts following dir and returns its current state. Watching a folder twice
+	// follows it once; each Watch needs its Unwatch. A state that cannot be read yet (a folder
+	// still to be created, a repository git refuses) returns its error, yet the folder is
+	// followed all the same, its state delivered once it can be read: that Watch needs its
+	// Unwatch too. Only ErrWatcherClosed follows nothing. A folder deleted while followed has
+	// the state of a folder outside any repository until it comes back.
+	Watch(ctx context.Context, dir string) (State, error)
+	// Unwatch stops following dir once every Watch of it has its Unwatch.
+	Unwatch(dir string)
+	// Poke reads the state of dir again at once, after something may have changed it: an
+	// agent finishing a tool, for example. It does nothing for a folder not watched.
+	Poke(dir string)
+	// Changes delivers the states that differ from the last one delivered or returned by Watch.
+	// It is closed by Close.
+	Changes() <-chan Change
+	// Close stops following every folder and waits until the watching has stopped.
+	Close() error
+}
