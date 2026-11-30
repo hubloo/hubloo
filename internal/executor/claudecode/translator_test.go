@@ -140,6 +140,7 @@ func TestStreamedTextIsDeltasThenTheFullItem(t *testing.T) {
 	}, deltas(updates))
 	assert.Equal(t, &hubloov1.TurnEnded{
 		InputTokens: 12, OutputTokens: 14, CacheReadTokens: 4000, CacheWriteTokens: 300, DurationMs: 2310,
+		ContextTokens: 4326, ContextWindow: 200000,
 	}, items[2].GetTurnEnded())
 	assert.Equal(t, []executor.TurnEnded{{Error: false}}, ofType[executor.TurnEnded](updates))
 	assert.Equal(t, []hubloov1.SessionState{waiting}, states(updates))
@@ -284,6 +285,74 @@ func TestAFailedTurnStillWaitsForTheUser(t *testing.T) {
 	}, items[0].GetTurnEnded())
 	assert.Equal(t, []executor.TurnEnded{{Error: true}}, ofType[executor.TurnEnded](updates))
 	assert.Equal(t, []hubloov1.SessionState{waiting}, states(updates))
+}
+
+// context.jsonl is the stream of a real turn of two tool calls, trimmed to the fields the
+// translator reads and anonymized, with a sub-agent on another model added.
+func TestTheContextIsTheLastRequestOfTheAgentInARealTurn(t *testing.T) {
+	tr, _ := busy(t)
+
+	updates := feed(t, tr, "context.jsonl")
+
+	turns := ofType[executor.TurnEnded](updates)
+	require.Len(t, turns, 1)
+	var ended *hubloov1.TurnEnded
+	for _, item := range upserts(updates) {
+		if item.GetTurnEnded() != nil {
+			ended = item.GetTurnEnded()
+		}
+	}
+	require.NotNil(t, ended)
+	// The cost sums every request of the turn, sub-agents included.
+	assert.Equal(t, int64(15), ended.GetInputTokens())
+	assert.Equal(t, int64(60892), ended.GetCacheReadTokens())
+	assert.Equal(t, int64(42611), ended.GetCacheWriteTokens())
+	assert.Equal(t, int64(2+16+3+7), ended.GetOutputTokens())
+	// The context is what the last request of the agent read and wrote, in the window of its model.
+	assert.Equal(t, int64(2+30535+76+3), ended.GetContextTokens())
+	assert.Equal(t, int64(1_000_000), ended.GetContextWindow())
+}
+
+func TestTheContextIsUnknownWithoutARequest(t *testing.T) {
+	tr, _ := busy(t)
+
+	updates := feed(t, tr, "result_folded.jsonl")
+
+	items := upserts(updates)
+	ended := items[len(items)-1].GetTurnEnded()
+	require.NotNil(t, ended)
+	assert.Zero(t, ended.GetContextTokens())
+	assert.Zero(t, ended.GetContextWindow())
+}
+
+func TestTheContextWindowFallsBackToTheModelsOfTheResult(t *testing.T) {
+	tr, _ := newTestTranslator()
+
+	tr.model = "claude-opus-5-5"
+	assert.Equal(t, int64(1_000_000), tr.contextWindow(map[string]sdkModelUsage{
+		"claude-opus-5-5": {ContextWindow: 1_000_000}, "claude-haiku-5-5": {ContextWindow: 200_000},
+	}))
+	tr.model = "opus"
+	assert.Equal(t, int64(200_000), tr.contextWindow(map[string]sdkModelUsage{"claude-opus-5-5": {ContextWindow: 200_000}}))
+	assert.Equal(t, int64(1_000_000), tr.contextWindow(map[string]sdkModelUsage{
+		"claude-opus-5-5": {ContextWindow: 1_000_000}, "claude-haiku-5-5": {ContextWindow: 200_000},
+	}))
+	assert.Zero(t, tr.contextWindow(nil))
+}
+
+func TestASyntheticMessageLeavesTheContextAndItsModelAlone(t *testing.T) {
+	tr, _ := busy(t)
+	tr.event(agentEvent(`{"type":"assistant","message":{"id":"m1","model":"claude-haiku-5-5","content":[],` +
+		`"usage":{"input_tokens":100,"output_tokens":20}}}`))
+	tr.event(agentEvent(`{"type":"assistant","message":{"id":"m2","model":"<synthetic>","content":[],` +
+		`"usage":{"input_tokens":0,"output_tokens":0}}}`))
+
+	tr.event(agentEvent(`{"type":"result","subtype":"success","modelUsage":` +
+		`{"claude-haiku-5-5":{"contextWindow":1000000},"claude-sonnet-5-5":{"contextWindow":200000}}}`))
+
+	assert.Equal(t, int64(120), tr.contextTokens)
+	assert.Equal(t, "claude-haiku-5-5", tr.contextModel)
+	assert.Equal(t, executor.Usage{ContextTokens: 120, ContextWindow: 1_000_000}, tr.usage)
 }
 
 func TestAFailureToStartFailsTheSession(t *testing.T) {
