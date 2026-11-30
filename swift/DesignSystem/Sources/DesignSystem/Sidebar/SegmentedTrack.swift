@@ -1,8 +1,7 @@
 import SwiftUI
 
 extension View {
-    /// Lays the segments on the grey track the view switcher and the profile bar share, so the top
-    /// and the bottom of the sidebar read as one family.
+    /// Lays the segments of the view switcher on their grey track.
     func segmentedTrack() -> some View {
         modifier(SegmentedTrackModifier())
     }

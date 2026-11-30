@@ -45,8 +45,11 @@ public enum Size {
     public static let control: CGFloat = 28
     /// The round buttons inside a bubble.
     public static let smallControl: CGFloat = 20
-    /// The gear segment of the profile bar.
-    public static let segment: CGFloat = 34
+    /// The height of the two blocks of the profile bar, and the side of its square gear button: the
+    /// avatar with an inset around it.
+    public static let profileBlock: CGFloat = 32
+    /// The widest the name block of the profile bar grows before the name is cut.
+    public static let profileName: CGFloat = 168
     /// The height of a progress bar.
     public static let bar: CGFloat = 4
     /// The height of the separator of the context strip.
