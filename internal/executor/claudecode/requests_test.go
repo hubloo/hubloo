@@ -201,6 +201,26 @@ func TestForkReturnsTheNewSessionOfTheAgent(t *testing.T) {
 	assert.Equal(t, "fork-1", sessionID)
 }
 
+func TestARefusedRewindSaysWhatChangedInTheFiles(t *testing.T) {
+	h := startRun(t)
+	rewinder, ok := h.run.(executor.Rewinder)
+	require.True(t, ok)
+	var result executor.RewindResult
+	done := call(func() (err error) {
+		result, err = rewinder.Rewind(t.Context(), "c2", hubloov1.RewindMode_REWIND_MODE_CONVERSATION_AND_CODE)
+		return err
+	})
+
+	h.replyTo(t, &runnerv1.Reply{
+		Error:  "the conversation goes on as it was: resume refused",
+		Result: &runnerv1.Reply_Rewound{Rewound: &runnerv1.Rewound{FilesChanged: []string{"src/a.go"}, Insertions: 3}},
+	})
+
+	err := <-done
+	require.ErrorIs(t, err, executor.ErrRefused)
+	assert.Equal(t, executor.RewindResult{FilesChanged: []string{"src/a.go"}, Insertions: 3}, result)
+}
+
 func TestARequestTheRunnerRefusesSaysWhy(t *testing.T) {
 	h := startRun(t)
 	forker, ok := h.run.(executor.Forker)

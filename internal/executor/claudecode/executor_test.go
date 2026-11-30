@@ -405,16 +405,17 @@ func TestSendGivesTheMessageAndAddsItsItem(t *testing.T) {
 	assert.Equal(t, "Fix the login", commands[0].GetSend().GetText())
 }
 
-func TestSendNowInterruptsTheAgentAtWork(t *testing.T) {
+func TestSendNowAsksTheRunnerForTheNextTurn(t *testing.T) {
 	h := startRun(t)
 	require.NoError(t, h.run.Send(t.Context(), "c1", "Fix the login", false))
 
 	require.NoError(t, h.run.Send(t.Context(), "c2", "Stop, do this instead", true))
 
 	commands := h.process.sent()
-	require.Len(t, commands, 3)
+	require.Len(t, commands, 2)
+	assert.False(t, commands[0].GetSend().GetNow())
 	assert.Equal(t, "c2", commands[1].GetSend().GetId())
-	assert.NotNil(t, commands[2].GetInterrupt())
+	assert.True(t, commands[1].GetSend().GetNow())
 }
 
 func TestSendNowLeavesAnIdleAgentAlone(t *testing.T) {

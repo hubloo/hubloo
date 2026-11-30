@@ -74,13 +74,15 @@ type translator struct {
 	// The tokens of the turn: those of its finished requests, and the output of the one streaming.
 	messageOutput int64
 
-	users   map[string]*hubloov1.Item
-	queued  []string
-	tools   map[string]*hubloov1.Item
-	running []string
-	hidden  map[string]bool
-	refused map[string]bool
-	streams map[string]*stream
+	users  map[string]*hubloov1.Item
+	queued []string
+	// queuedNow is how many of the messages queued, at its head, were sent now.
+	queuedNow int
+	tools     map[string]*hubloov1.Item
+	running   []string
+	hidden    map[string]bool
+	refused   map[string]bool
+	streams   map[string]*stream
 	// byMessage holds, by uuid of a message of the agent, the items it produced, to withdraw them
 	// when a later message supersedes it.
 	byMessage map[string][]*hubloov1.Item
@@ -159,6 +161,17 @@ func (t *translator) userSent(key, clientMessageID, text string) ([]executor.Upd
 		t.beginTurn()
 	}
 	return t.flush(), true
+}
+
+// next puts the message of the user under key, sent now, before the messages queued but after
+// those sent now before it, where the runner puts it; one no longer waiting stays out of it.
+func (t *translator) next(key string) {
+	index := slices.Index(t.queued, key)
+	if index < t.queuedNow {
+		return
+	}
+	t.queued = slices.Insert(slices.Delete(t.queued, index, index+1), t.queuedNow, key)
+	t.queuedNow++
 }
 
 // knows tells whether a message of the user was already given to the agent.
@@ -781,6 +794,9 @@ func (t *translator) take(clientMessageIDs []string) {
 			continue
 		}
 		t.queued = slices.Delete(t.queued, index, index+1)
+		if index < t.queuedNow {
+			t.queuedNow--
+		}
 		item := t.users[key]
 		item.GetUserMessage().Queued = false
 		t.upsert(item)

@@ -77,21 +77,19 @@ func (r *run) Rewind(
 	if clientMessageID == "" {
 		return executor.RewindResult{}, fmt.Errorf("%w: no message to rewind to", executor.ErrRefused)
 	}
+	// A refused rewind may still have brought the files back: its reply says so.
 	reply, err := r.request(ctx, func(requestID string) *runnerv1.Command {
 		return &runnerv1.Command{Command: &runnerv1.Command_Rewind{Rewind: &runnerv1.Rewind{
 			RequestId: requestID, MessageId: clientMessageID, Mode: runnerMode,
 		}}}
 	})
-	if err != nil {
-		return executor.RewindResult{}, err
-	}
 	rewound := reply.GetRewound()
 	return executor.RewindResult{
 		FilesChanged: rewound.GetFilesChanged(),
 		Insertions:   int(rewound.GetInsertions()),
 		Deletions:    int(rewound.GetDeletions()),
 		SkippedLinks: int(rewound.GetSkippedLinks()),
-	}, nil
+	}, err
 }
 
 func (r *run) Fork(ctx context.Context, clientMessageID string) (string, error) {
@@ -110,7 +108,8 @@ func (r *run) Fork(ctx context.Context, clientMessageID string) (string, error) 
 }
 
 // request sends the command build makes with a new request id, and waits for its Reply: a Reply
-// with an error is ErrRefused, a runner that exits before it ErrStopped.
+// with an error is ErrRefused, returned with the Reply, which may say what was done before the
+// failure; a runner that exits before it is ErrStopped.
 func (r *run) request(ctx context.Context, build func(requestID string) *runnerv1.Command) (*runnerv1.Reply, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("wait for the runner: %w", err)
@@ -135,7 +134,7 @@ func (r *run) request(ctx context.Context, build func(requestID string) *runnerv
 			return nil, executor.ErrStopped
 		}
 		if reply.GetError() != "" {
-			return nil, fmt.Errorf("%w: %s", executor.ErrRefused, reply.GetError())
+			return reply, fmt.Errorf("%w: %s", executor.ErrRefused, reply.GetError())
 		}
 		return reply, nil
 	case <-ctx.Done():
