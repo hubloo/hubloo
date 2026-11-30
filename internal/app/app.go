@@ -134,7 +134,10 @@ func Run(ctx context.Context, cfg config.Config, log zerolog.Logger, opts ...fx.
 	app := fx.New(Modules(cfg, log), fx.Options(opts...))
 	startCtx, cancelStart := context.WithTimeout(context.WithoutCancel(ctx), app.StartTimeout())
 	defer cancelStart()
-	if err := app.Start(startCtx); err != nil {
+	if err := app.Start(startCtx); errors.Is(err, datadir.ErrServiceRunning) {
+		// The chain of the modules that could not be built says nothing to whoever ran serve twice.
+		return fmt.Errorf("another hubloo service is running (%w)", datadir.ErrServiceRunning)
+	} else if err != nil {
 		return fmt.Errorf("start the service: %w", err)
 	}
 	var signal fx.ShutdownSignal
