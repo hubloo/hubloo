@@ -1,0 +1,173 @@
+import SwiftUI
+
+#if canImport(AppKit)
+    import AppKit
+#else
+    import UIKit
+#endif
+
+/// A block of code ready to draw: its lines are counted and its folded part cut once, by pure code
+/// the caller can run in the background and cache.
+public struct CodeSnippet: Hashable, Sendable {
+    /// The lines a folded block shows.
+    public static let visibleLineCount = 6
+
+    /// The whole code.
+    public let code: String
+    /// Its language, written above it.
+    public let language: String?
+    /// Its number of lines.
+    public let lineCount: Int
+    /// The first lines, all a folded block lays out; the next one is cut by the fade.
+    public let foldedCode: String
+
+    /// The snippet of the given code: build it off the main thread.
+    public init(_ code: String, language: String? = nil) {
+        self.code = code
+        self.language = language
+        let lines = code.split(separator: "\n", omittingEmptySubsequences: false)
+        lineCount = lines.count
+        foldedCode = lines.prefix(Self.visibleLineCount + 1).joined(separator: "\n")
+    }
+
+    /// Whether the block is cut until it is unfolded.
+    public var isFoldable: Bool { lineCount > Self.visibleLineCount }
+}
+
+/// A block of code in the conversation: its language and "Copier" on top, the code in a well. A
+/// long block lays out only its first lines, under a fade, with "Afficher les N lignes" to unfold.
+public struct CodeBlock: View {
+    let snippet: CodeSnippet
+    @State private var isExpanded = false
+    @State private var copies = 0
+    @State private var isCopied = false
+    @Environment(\.theme) private var theme
+
+    /// The block of an already prepared snippet.
+    public init(_ snippet: CodeSnippet) {
+        self.snippet = snippet
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            VStack(alignment: .leading, spacing: 0) {
+                Text(isFolded ? snippet.foldedCode : snippet.code)
+                    .textStyle(.mono)
+                    .lineSpacing(Spacing.xxxs)
+                    .textSelection(.enabled)
+                    // Laid out at its full height then clipped, so the fade covers whole lines
+                    // rather than a last line cut with an ellipsis.
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxHeight: isFolded ? Size.foldedCode : nil, alignment: .top)
+                    .clipped()
+                    .overlay(alignment: .bottom) {
+                        if isFolded {
+                            LinearGradient(
+                                colors: [theme.surfaceWell.opacity(0), theme.surfaceWell], startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            .frame(height: Size.fade)
+                            .allowsHitTesting(false)
+                        }
+                    }
+                if snippet.isFoldable {
+                    FoldButton(title: isExpanded ? "Réduire" : "Afficher les \(Format.lines(snippet.lineCount))") {
+                        withAnimation(Motion.standard) { isExpanded.toggle() }
+                    }
+                }
+            }
+            .padding(.vertical, Spacing.s)
+            .padding(.horizontal, Spacing.m)
+            .surface(.well)
+        }
+        .padding(Spacing.inset)
+        .surface(.group)
+        // A new copy restarts the wait, and leaving the screen cancels it.
+        .task(id: copies) {
+            guard copies > 0 else { return }
+            isCopied = true
+            try? await Task.sleep(for: .seconds(1.5))
+            if !Task.isCancelled {
+                withAnimation(Motion.quick) { isCopied = false }
+            }
+        }
+    }
+
+    private var header: some View {
+        HStack {
+            if let language = snippet.language {
+                Text(language).textStyle(.mono, tone: .secondary)
+            }
+            Spacer()
+            Button(action: copy) {
+                Text(isCopied ? "Copié" : "Copier")
+                    .textStyle(.subtitle)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, Spacing.sm)
+        .padding(.vertical, Spacing.xxs)
+    }
+
+    private var isFolded: Bool {
+        !isExpanded && snippet.isFoldable
+    }
+
+    private func copy() {
+        #if canImport(AppKit)
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(snippet.code, forType: .string)
+        #else
+            UIPasteboard.general.string = snippet.code
+        #endif
+        copies += 1
+    }
+}
+
+/// The grey line that unfolds a cut content.
+private struct FoldButton: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .textStyle(.subtitle)
+                .padding(.top, Spacing.xs)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private let previewCode = CodeSnippet(
+    """
+    export const limiter = rateLimit({
+      windowMs: 60_000,
+      max: 5,
+      standardHeaders: true,
+      legacyHeaders: false,
+      handler: (req, res) => res.status(429).json({ error: "Too many requests" }),
+    })
+
+    router.post("/login", limiter, login)
+    """, language: "ts")
+
+#Preview("Light") {
+    VStack(spacing: Spacing.m) {
+        CodeBlock(previewCode)
+        CodeBlock(CodeSnippet("make test", language: "sh"))
+    }
+    .previewSurface(.light, width: Size.chat)
+}
+
+#Preview("Dark") {
+    VStack(spacing: Spacing.m) {
+        CodeBlock(previewCode)
+        CodeBlock(CodeSnippet("make test", language: "sh"))
+    }
+    .previewSurface(.dark, width: Size.chat)
+}
