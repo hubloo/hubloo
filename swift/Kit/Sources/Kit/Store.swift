@@ -18,7 +18,7 @@ public final class Store {
     /// What each machine said of itself when it opened its stream, by machine id.
     public private(set) var machineInfo: [String: Hubloo_V1_Machine] = [:]
 
-    private var sessionsByID: [String: Hubloo_V1_Session] = [:]
+    var sessionsByID: [String: Hubloo_V1_Session] = [:]
     var machineOfSession: [String: String] = [:]
     var itemsBySession: [String: [Hubloo_V1_Item]] = [:]
     var sessionsWithOlderItems: Set<String> = []
@@ -27,7 +27,7 @@ public final class Store {
 
     @ObservationIgnored var machines: [String: Machine] = [:]
     @ObservationIgnored private var lastToken = 0
-    @ObservationIgnored private var cursors: [String: Int64] = [:]
+    @ObservationIgnored var cursors: [String: Int64] = [:]
     @ObservationIgnored private var bufferedText: [String: [String: String]] = [:]
     @ObservationIgnored private var bufferedActivity: [String: Hubloo_V1_Activity] = [:]
     @ObservationIgnored private var flushTask: Task<Void, Never>?
@@ -94,25 +94,6 @@ public final class Store {
     /// The state of the connection of the machine machineID.
     public func connectionState(of machineID: String) -> ConnectionState {
         connectionStates[machineID] ?? .offline
-    }
-
-    /// What the store holds, for a cache to save.
-    public func snapshot() -> StoreSnapshot {
-        var snapshot = StoreSnapshot()
-        for (machineID, cursor) in cursors {
-            snapshot.machines[machineID] = StoreSnapshot.MachineSnapshot(cursor: cursor)
-        }
-        for (sessionID, session) in sessionsByID {
-            guard let machineID = machineOfSession[sessionID] else { continue }
-            snapshot.machines[machineID, default: StoreSnapshot.MachineSnapshot()].sessions.append(session)
-            if let items = itemsBySession[sessionID] {
-                snapshot.machines[machineID]?.items[sessionID] = items
-            }
-            if sessionsWithOlderItems.contains(sessionID) {
-                snapshot.machines[machineID]?.sessionsWithOlderItems.insert(sessionID)
-            }
-        }
-        return snapshot
     }
 
     private func disconnect(machine machineID: String, keepingState: Bool) async {
