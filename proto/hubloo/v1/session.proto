@@ -5,6 +5,7 @@ package hubloo.v1;
 import "google/api/annotations.proto";
 import "google/protobuf/timestamp.proto";
 import "hubloo/v1/item.proto";
+import "hubloo/v1/module.proto";
 
 // SessionService creates and drives the agent sessions of the user on this machine. Every call is
 // scoped to the user who makes it.
@@ -90,6 +91,12 @@ service SessionService {
       post: "/v1/sessions/{session_id}/unarchive"
       body: "*"
     };
+  }
+  // ListModules returns the current block of each module active for a session, those with
+  // something to show: what an app that reloads, or resyncs, shows until the next module.state
+  // events, since a block is sent again only when it changes.
+  rpc ListModules(ListModulesRequest) returns (ListModulesResponse) {
+    option (google.api.http) = {get: "/v1/sessions/{session_id}/modules"};
   }
   // ListItems returns the items of a session in pages, oldest first.
   rpc ListItems(ListItemsRequest) returns (ListItemsResponse) {
@@ -347,4 +354,13 @@ message ListItemsResponse {
   repeated Item items = 1;
   // Whether older items remain.
   bool has_more = 2;
+}
+
+message ListModulesRequest {
+  string session_id = 1;
+}
+
+message ListModulesResponse {
+  // The current states, in the order of the inspector.
+  repeated ModuleState modules = 1;
 }
