@@ -184,7 +184,7 @@ func TestPollerStopsOnceMergedUntilPoked(t *testing.T) {
 	})
 }
 
-func TestPollerWaitsForAPullRequestAtTheIdlePace(t *testing.T) {
+func TestPollerWaitsForAPullRequestAtASlowPace(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)
 		h.watch()
@@ -192,15 +192,19 @@ func TestPollerWaitsForAPullRequestAtTheIdlePace(t *testing.T) {
 		assert.Empty(t, h.published(), "nothing to show, nothing published")
 		_, reads := h.conn.requests()
 		assert.Zero(t, reads, "no pull request, no head commit to read the checks of")
+		h.advance(4*time.Minute + 59*time.Second)
+		assert.Equal(t, 1, h.pulls())
+		h.advance(time.Second)
+		assert.Equal(t, 2, h.pulls())
 
 		h.conn.set(open, run)
 		h.poller.Poke(target)
 		synctest.Wait()
-		assert.Equal(t, 2, h.pulls())
+		assert.Equal(t, 3, h.pulls())
 		assert.Len(t, h.published(), 1)
 
 		h.advance(time.Minute)
-		assert.Equal(t, 3, h.pulls())
+		assert.Equal(t, 4, h.pulls())
 	})
 }
 
