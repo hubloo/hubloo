@@ -29,6 +29,8 @@ public final class Store {
     var modulesBySession: [String: [String: Hubloo_V1_ModuleState]] = [:]
     var gitBySession: [String: Hubloo_V1_GitState] = [:]
     var projectsByMachine: [String: [String: Hubloo_V1_Project]] = [:]
+    var importSettingsByMachine: [String: Hubloo_V1_ImportSettings] = [:]
+    var importProgressByMachine: [String: Hubloo_V1_ImportProgress] = [:]
 
     @ObservationIgnored var machines: [String: Machine] = [:]
     @ObservationIgnored private var lastToken = 0
@@ -53,19 +55,24 @@ public final class Store {
     @ObservationIgnored var liveAfter: [String: Int64] = [:]
     @ObservationIgnored var changeObservers: [Int: AsyncStream<SessionChange>.Continuation] = [:]
     @ObservationIgnored var lastObserver = 0
+    @ObservationIgnored var importRequests: [String: String] = [:]
+    @ObservationIgnored var importPolls: [String: ImportPoll] = [:]
+    @ObservationIgnored let importPollInterval: Duration
 
     /// Creates a store holding snapshot, writing what changes to cache at most every
-    /// cacheInterval. The live text is shown at most every flushInterval, a frame of the display;
-    /// sleep and makeID are replaced by the tests.
+    /// cacheInterval. The live text is shown at most every flushInterval, a frame of the display, and
+    /// the progress of an import read every importPollInterval while it runs; sleep and makeID are
+    /// replaced by the tests.
     public init(
         snapshot: StoreSnapshot = StoreSnapshot(), cache: (any Cache)? = nil, cacheInterval: Duration = .seconds(1),
-        flushInterval: Duration = .milliseconds(16),
+        flushInterval: Duration = .milliseconds(16), importPollInterval: Duration = .seconds(1),
         sleep: @escaping MachineConnection.Sleep = { try await Task.sleep(for: $0) },
         makeID: @escaping @Sendable () -> String = { UUID().uuidString.lowercased() }
     ) {
         self.cache = cache
         self.cacheInterval = cacheInterval
         self.flushInterval = flushInterval
+        self.importPollInterval = importPollInterval
         self.sleep = sleep
         self.makeID = makeID
         hold(snapshot)
@@ -113,6 +120,7 @@ public final class Store {
         if let machine = machines.removeValue(forKey: machineID) {
             await machine.connection.stop()
         }
+        stopFollowingImport(of: machineID)
         guard !keepingState else {
             if connectionStates[machineID] != nil { connectionStates[machineID] = .offline }
             return
@@ -123,6 +131,7 @@ public final class Store {
         identities[machineID] = nil
         projectsByMachine[machineID] = nil
         liveAfter[machineID] = nil
+        forgetImport(of: machineID)
         for (sessionID, owner) in machineOfSession where owner == machineID {
             forget(sessionID)
         }
