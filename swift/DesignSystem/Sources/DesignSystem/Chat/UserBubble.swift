@@ -35,13 +35,19 @@ public enum UserMessageAction: CaseIterable, Sendable, Hashable {
 /// appear below it, in a space kept for them so the conversation never jumps.
 public struct UserBubble: View {
     let text: String
+    let actions: [UserMessageAction]
     let onAction: ((UserMessageAction) -> Void)?
     private var match: BubbleMatch?
     @State private var isHovered = false
 
-    /// The bubble of the given message; without an action handler, no icons are shown.
-    public init(_ text: String, onAction: ((UserMessageAction) -> Void)? = nil) {
+    /// The bubble of the given message, with the icons of actions; without an action handler, no
+    /// icons are shown.
+    public init(
+        _ text: String, actions: [UserMessageAction] = UserMessageAction.allCases,
+        onAction: ((UserMessageAction) -> Void)? = nil
+    ) {
         self.text = text
+        self.actions = actions
         self.onAction = onAction
     }
 
@@ -66,7 +72,7 @@ public struct UserBubble: View {
             }
             if let onAction {
                 HStack(spacing: Spacing.xxxs) {
-                    ForEach(UserMessageAction.allCases, id: \.self) { action in
+                    ForEach(actions, id: \.self) { action in
                         PlainIconButton(action.symbol, help: action.title, size: .small) {
                             onAction(action)
                         }
