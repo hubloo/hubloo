@@ -5,8 +5,12 @@
 - Go: testify, the race detector, `t.Context()`, temporary directories (`t.TempDir()`, or
   `os.MkdirTemp("/tmp", …)` when a Unix socket needs a short path).
 - Each interface has a contract suite that every implementation runs: a package
-  `<interface>test` next to the interface (`internal/session/sessiontest`) whose `Run` takes a
-  constructor. Its statements are left out of the coverage, the tests of the implementations run
-  them.
+  `internal/<domain>/<domain>test` next to the interface (`internal/session/sessiontest`) whose
+  `Run` takes a constructor.
+- Left out of the coverage, since the tests of the implementations run them, and listed one by one
+  in `scripts/coverage.sh`: the contract suites `keystoretest`, `usertest`, `sessiontest`,
+  `itemtest`, `eventtest`, `storetest` and `connectortest` (under `internal/<domain>/`), and the
+  database of the SQLite tests, `internal/database/sqlite/sqlitetest`. A new suite is added to both
+  lists; any other test helper counts.
 - Swift: Swift Testing, in the packages of `swift/` (`make test-swift`).
 - Before pushing: `make lint` and `make test`.

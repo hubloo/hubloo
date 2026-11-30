@@ -1,13 +1,25 @@
 #!/usr/bin/env bash
 # The Go tests with the race detector and the coverage threshold of CI: 90 % of statements, the
-# entry points (apps/*/main.go), the generated code (mocks, gen) and the contract suites
-# (<interface>test packages, run by the tests of each implementation) left out.
+# entry points (apps/*/main.go), the generated code (mocks, gen) and the test suites below left out.
 set -euo pipefail
 
 threshold=90
+# The contract suites, run by the tests of each implementation, and the database of the SQLite
+# tests. A new suite is added here and in docs/conventions/testing.md.
+suites=(
+  keystore/keystoretest
+  user/usertest
+  session/sessiontest
+  item/itemtest
+  event/eventtest
+  store/storetest
+  connector/connectortest
+  database/sqlite/sqlitetest
+)
+excluded="$(IFS='|' && echo "${suites[*]}")"
 
 go test -race -covermode=atomic -coverprofile=coverage.out.raw ./...
-grep -vE '/apps/[^/]+/main\.go:|/mocks/|/gen/|/[a-z]+test/[^/]+\.go:' coverage.out.raw >coverage.out
+grep -vE "/apps/[^/]+/main\.go:|/mocks/|/gen/|/internal/(${excluded})/[^/]+\.go:" coverage.out.raw >coverage.out
 total="$(go tool cover -func=coverage.out | awk '/^total:/ { sub("%", "", $3); print $3 }')"
 echo "coverage: ${total}% of statements (threshold ${threshold}%)"
 awk -v total="$total" -v threshold="$threshold" 'BEGIN { exit !(total + 0 >= threshold) }' || {
