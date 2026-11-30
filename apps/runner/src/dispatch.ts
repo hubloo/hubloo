@@ -12,44 +12,57 @@ export async function dispatch(
 ): Promise<void> {
   let running: Promise<void> | undefined;
   for await (const { command } of commands) {
-    switch (command.case) {
-      case 'start': {
-        running ??= session.run(command.value satisfies Start);
-        break;
-      }
-      case 'send': {
-        session.send(command.value);
-        break;
-      }
-      case 'interrupt': {
-        await session.interrupt();
-        break;
-      }
-      case 'permissionDecision': {
-        session.decide(command.value);
-        break;
-      }
-      case 'toolResult': {
-        session.answer(command.value);
-        break;
-      }
-      case 'setPermissionMode': {
-        await session.setPermissionMode(command.value.mode);
-        break;
-      }
-      case 'setModel': {
-        await session.setModel(command.value.model);
-        break;
-      }
-      case 'stop': {
-        session.stop();
-        break;
-      }
-      case undefined: {
-        break;
-      }
+    if (command.case === 'start') {
+      running ??= session.run(command.value satisfies Start);
+      continue;
+    }
+    try {
+      await handle(command, session);
+    } catch {
+      // A control the agent refuses, or one sent once it has exited, changes nothing: the session
+      // goes on, and it reports its own end with Exited.
     }
   }
   session.stop();
   await running;
+}
+
+/** Hands a command other than Start to the session. */
+async function handle(
+  command: Exclude<Command['command'], { case: 'start' }>,
+  session: AgentSession,
+): Promise<void> {
+  switch (command.case) {
+    case 'send': {
+      session.send(command.value);
+      break;
+    }
+    case 'interrupt': {
+      await session.interrupt();
+      break;
+    }
+    case 'permissionDecision': {
+      session.decide(command.value);
+      break;
+    }
+    case 'toolResult': {
+      session.answer(command.value);
+      break;
+    }
+    case 'setPermissionMode': {
+      await session.setPermissionMode(command.value.mode);
+      break;
+    }
+    case 'setModel': {
+      await session.setModel(command.value.model);
+      break;
+    }
+    case 'stop': {
+      session.stop();
+      break;
+    }
+    case undefined: {
+      break;
+    }
+  }
 }

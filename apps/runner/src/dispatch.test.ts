@@ -59,4 +59,28 @@ describe.concurrent('dispatch', () => {
     expect(agent.options).toBeUndefined();
     expect(events).toEqual([]);
   });
+
+  it('goes on when the agent refuses a control', async ({ expect }) => {
+    const { start, agent } = fakeQuery({ failControls: true });
+    const events: Event[] = [];
+    const session = new AgentSession(start, (event) => events.push(event), {});
+
+    await dispatch(
+      stream([
+        create(CommandSchema, { command: { case: 'start', value: {} } }),
+        create(CommandSchema, { command: { case: 'interrupt', value: {} } }),
+        create(CommandSchema, { command: { case: 'setPermissionMode', value: { mode: 'plan' } } }),
+        create(CommandSchema, {
+          command: { case: 'setModel', value: { model: 'claude-haiku-5-5' } },
+        }),
+        create(CommandSchema, { command: { case: 'send', value: { id: 'm1', text: 'hi' } } }),
+      ]),
+      session,
+    );
+
+    expect(agent.interrupts).toBe(1);
+    expect(agent.received).toHaveLength(1);
+    const exited = events.at(-1)?.event;
+    expect(exited?.case === 'exited' && exited.value.reason).toBe('done');
+  });
 });
