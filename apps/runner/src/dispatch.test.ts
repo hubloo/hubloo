@@ -6,10 +6,14 @@ import { type Command, CommandSchema, type Event } from './gen/hubloo/runner/v1/
 import { AgentSession } from './session.js';
 import { fakeQuery } from './testing/fake-query.js';
 
-async function* stream(commands: Command[]): AsyncGenerator<Command> {
+async function* stream(commands: Command[], open = false): AsyncGenerator<Command> {
   for (const command of commands) {
     await Promise.resolve();
     yield command;
+  }
+  if (open) {
+    // A service that keeps stdin open and sends nothing more.
+    await new Promise(() => {});
   }
 }
 
@@ -82,5 +86,24 @@ describe.concurrent('dispatch', () => {
     expect(agent.received).toHaveLength(1);
     const exited = events.at(-1)?.event;
     expect(exited?.case === 'exited' && exited.value.reason).toBe('done');
+  });
+
+  it('returns once the agent has exited, though the commands go on', async ({ expect }) => {
+    for (const text of ['fail', 'hi']) {
+      const { start } = fakeQuery();
+      const events: Event[] = [];
+      const session = new AgentSession(start, (event) => events.push(event), {});
+      const commands = [
+        create(CommandSchema, { command: { case: 'start', value: {} } }),
+        create(CommandSchema, { command: { case: 'send', value: { id: 'm1', text } } }),
+      ];
+      if (text !== 'fail') {
+        commands.push(create(CommandSchema, { command: { case: 'stop', value: {} } }));
+      }
+
+      await dispatch(stream(commands, true), session);
+
+      expect(events.at(-1)?.event.case).toBe('exited');
+    }
   });
 });
