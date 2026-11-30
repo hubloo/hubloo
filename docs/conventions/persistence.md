@@ -39,3 +39,32 @@ A PostgreSQL implementation brings its own SQL and migrations, and passes the sa
   on SQLite by the write lock every transaction takes when it begins (`_txlock=immediate`). An
   engine whose writers run side by side, such as PostgreSQL, keeps a counter row per user and locks
   it (`SELECT … FOR UPDATE`) in the transaction of the append.
+
+## The cache of the app
+
+The app keeps a cache (`Cache` in `swift/Kit`) so it never opens empty. It is never a source of
+truth: what the services say replaces it.
+
+- The system SQLite, through a small wrapper of its C API (no package: a dependency the size of
+  GRDB costs CI more than the wrapper costs to keep), in a file of the Caches directory of the app,
+  which the system or the user may empty at any time.
+- The cache holds a machine as a whole, from a reload on: the identity of its service, the cursor
+  of the last event applied, the sessions, the states of their modules, and the latest page of
+  items of the twenty sessions opened most recently. A new identity, a gap the stream cannot
+  replay or a Resync replace it. A page is held whole too: a page being loaded leaves the cache
+  until it is loaded, so the cursor never counts an event a page lacks.
+- Sessions are told apart by machine: the same id under two machines names two sessions.
+- Nothing of the user is written in clear: every session, item and module state is sealed with
+  AES-GCM under a 256-bit key kept in the keychain of the device (after first unlock, this device
+  only, never synced), and bound to the identifiers of its row, so a record copied onto another row
+  does not open. What stays readable is only what the queries need: the identifiers of machines,
+  sessions, items and modules, the positions of items, the cursors, the identity of each service,
+  and the state of each page (held, older items left, when it was last opened). A key lost, or a
+  record that does not decrypt, erases the cache. The keychain needs the app to hold the keychain
+  entitlement.
+- It never holds the settings of a session: they carry keys and tokens.
+- The version of the schema is the `user_version` of the file. A cache rebuilds faster than it
+  migrates: another version, a damaged file or a record that does not decode is erased, never
+  repaired or migrated. A file another process holds is waited for, never deleted.
+- The Store writes it in batches, at most once a second, off the main actor: the items that changed
+  are upserted into the page held, and those that left its window removed.
