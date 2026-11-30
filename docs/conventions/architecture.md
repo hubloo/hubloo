@@ -1,0 +1,40 @@
+# Architecture
+
+## The pieces
+
+- **The service** (`apps/hubloo`, Go): runs on each machine, holds all the state of that machine in
+  its own database, drives the agent sessions and serves the app. One binary: `hubloo serve` and the
+  command line.
+- **The runner** (`apps/runner`, TypeScript compiled by Bun): one process per agent session, started
+  by the service, driving the agent through the official Claude Agent SDK. It talks to the service
+  in length-prefixed frames on stdin and stdout.
+- **The app** (`apps/mac`, SwiftUI): displays and commands, nothing more. It keeps a local cache so
+  it never opens empty, and nothing else: the truth lives in the services.
+
+## The rule of abstraction
+
+Everything that touches the outside goes through an interface named in our own vocabulary, with
+implementations behind it.
+
+- The domain packages (`internal/session`, `internal/event`, …) define their interfaces and know no
+  technology.
+- The implementations live in sub-packages named after their technology (`…/sqlite`,
+  `…/claudecode`, `…/unixsocket`); Fx picks the one to wire at start.
+- Each interface has a contract test suite that every implementation passes.
+
+| Concept    | Role                                              | Today                    | Later             |
+| ---------- | ------------------------------------------------- | ------------------------ | ----------------- |
+| Machine    | the identity of a service; the machines of an app | this Mac                 | remote machines   |
+| User       | the owner of everything                           | one user                 | several           |
+| Session    | a generic conversation with a `kind`              | `claude_code`            | `codex`, …        |
+| Executor   | runs an agent                                     | Claude Code (the runner) | others            |
+| Workspace  | where a session works                             | a local folder           | —                 |
+| Project    | groups workspaces, by git remote                  | per machine              | —                 |
+| Transport  | how a client reaches a service                    | Unix socket              | network with TLS  |
+| Event      | what happens, durable or live                     | SQLite + memory          | a bus             |
+| Repository | the storage of a domain                           | SQLite                   | PostgreSQL        |
+| Connector  | an outside service and its capabilities           | GitHub                   | GitLab, Linear, … |
+| Module     | a block of information about a session            | built in                 | installable       |
+| AgentTools | the tools the agent may call                      | complete, set title      | views in the chat |
+
+Every query is scoped to a user, even while there is only one.
