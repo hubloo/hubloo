@@ -16,5 +16,8 @@ func TestImporterContract(t *testing.T) {
 }
 
 func TestSinkContract(t *testing.T) {
-	historytest.SinkContract(t, func(*testing.T) history.Sink { return historytest.NewRecordingSink() })
+	historytest.SinkContract(t, func(*testing.T) historytest.SinkUnderTest {
+		sink := historytest.NewRecordingSink()
+		return historytest.SinkUnderTest{Sink: sink, Resets: sink.Resets}
+	})
 }

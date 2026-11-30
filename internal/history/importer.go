@@ -18,7 +18,9 @@ var ErrImporterClosed = errors.New("IMPORTER_CLOSED")
 type Imported struct {
 	// Cursor is the cursor of the last entries stored; nil when none were.
 	Cursor Cursor
-	// Size and Title are those of the description stored last.
+	// Path, Size and Title are those of the description stored last: the path tells whether the
+	// conversation moved since.
+	Path  string
 	Size  int64
 	Title string
 }
@@ -29,16 +31,23 @@ type Imported struct {
 //
 // Entries arrive file by file, as the source reads them: the conversation, then each of its
 // sub-agents. The sink orders them for display by their timestamp or their parent, not by their
-// arrival.
+// arrival. It announces the entries in bulk rather than one by one: each write that changes the
+// entries of a conversation announces its session with its items reset, and a client holding them
+// reloads them.
+//
+// The import owns the session of a conversation until the service relaunches it: the unit of work
+// that relaunches an imported session also deletes its import state (ImportRepository.Delete), and
+// from then on the sink refuses the conversation with ErrNotImported, as it refuses any
+// conversation whose executor session identifier a session of the service already holds.
 type Sink interface {
 	// ImportConversation creates the conversation for the user, or replaces it and drops the
-	// entries and the cursor stored for it before.
+	// entries and the cursor stored for it before; either way it announces the items reset.
 	ImportConversation(ctx context.Context, userID string, conv Conversation) error
 	// AppendEntries adds entries to an imported conversation, updates its description, and keeps
 	// the cursor right after them, all at once: the entries, the cursor and the description are
 	// stored together or not at all, so that an import resumed from the stored cursor neither
 	// skips nor repeats an entry. Entries may be empty when only the description or the cursor
-	// changed.
+	// changed. It announces the items reset when the entries changed them.
 	AppendEntries(ctx context.Context, userID string, conv Conversation, entries []Entry, cursor Cursor) error
 	// Imported returns what was kept of the conversation of the user, and whether it was ever
 	// imported.
