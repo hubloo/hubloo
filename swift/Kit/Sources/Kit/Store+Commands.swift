@@ -132,6 +132,35 @@ extension Store {
         _ = try await command(sessionID) { client, id in try await client.complete(sessionID, commandID: id) }
     }
 
+    /// Starts a new session in the folder and with the settings of a session, with an empty
+    /// conversation, and returns its id; it appears once its event arrives.
+    public func duplicate(_ sessionID: String) async throws -> String {
+        try await command(sessionID) { client, id in try await client.duplicate(sessionID, commandID: id) }.id
+    }
+
+    /// Deletes a session for good; it leaves the store once its event arrives.
+    public func delete(_ sessionID: String) async throws {
+        try await command(sessionID) { client, id in try await client.deleteSession(sessionID, commandID: id) }
+    }
+
+    /// Takes a session back to just before the message of the user clientMessageID, restoring what
+    /// mode says; the items it drops are withdrawn by their events.
+    public func rewind(_ sessionID: String, toMessage clientMessageID: String, mode: Hubloo_V1_RewindMode)
+        async throws
+    {
+        _ = try await command(sessionID) { client, id in
+            try await client.rewind(sessionID, toMessage: clientMessageID, mode: mode, commandID: id)
+        }
+    }
+
+    /// Starts a new session with the conversation of a session before the message of the user
+    /// clientMessageID, and returns its id.
+    public func fork(_ sessionID: String, fromMessage clientMessageID: String) async throws -> String {
+        try await command(sessionID) { client, id in
+            try await client.fork(sessionID, fromMessage: clientMessageID, commandID: id)
+        }.id
+    }
+
     /// Tells the machine of a session that the app shows it, or no longer does: the UI calls it when
     /// the session appears and when it leaves the screen.
     public func viewSession(_ sessionID: String, viewed: Bool) async throws {

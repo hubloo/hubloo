@@ -167,6 +167,53 @@ extension ServiceClient {
         return response.session
     }
 
+    /// Starts a new session in the folder and with the settings of a session, with an empty
+    /// conversation, and returns it.
+    public func duplicate(_ sessionID: String, commandID: String) async throws -> Hubloo_V1_Session {
+        var request = Hubloo_V1_DuplicateSessionRequest()
+        request.sessionID = sessionID
+        request.commandID = commandID
+        let response: Hubloo_V1_DuplicateSessionResponse = try await call(
+            "POST", Self.sessionPath(sessionID, "duplicate"), body: request)
+        return response.session
+    }
+
+    /// Deletes a session for good, with its conversation.
+    public func deleteSession(_ sessionID: String, commandID: String) async throws {
+        var request = Hubloo_V1_DeleteSessionRequest()
+        request.sessionID = sessionID
+        request.commandID = commandID
+        let _: Hubloo_V1_DeleteSessionResponse = try await call(
+            "POST", Self.sessionPath(sessionID, "delete"), body: request)
+    }
+
+    /// Takes a session back to just before the message of the user clientMessageID, restoring what
+    /// mode says.
+    public func rewind(
+        _ sessionID: String, toMessage clientMessageID: String, mode: Hubloo_V1_RewindMode, commandID: String
+    ) async throws -> Hubloo_V1_RewindSessionResponse {
+        var request = Hubloo_V1_RewindSessionRequest()
+        request.sessionID = sessionID
+        request.clientMessageID = clientMessageID
+        request.mode = mode
+        request.commandID = commandID
+        return try await call("POST", Self.sessionPath(sessionID, "rewind"), body: request)
+    }
+
+    /// Starts a new session with the conversation of a session before the message of the user
+    /// clientMessageID, and returns it.
+    public func fork(_ sessionID: String, fromMessage clientMessageID: String, commandID: String) async throws
+        -> Hubloo_V1_Session
+    {
+        var request = Hubloo_V1_ForkSessionRequest()
+        request.sessionID = sessionID
+        request.clientMessageID = clientMessageID
+        request.commandID = commandID
+        let response: Hubloo_V1_ForkSessionResponse = try await call(
+            "POST", Self.sessionPath(sessionID, "fork"), body: request)
+        return response.session
+    }
+
     /// Tells the service whether the app shows a session, which quickens the refresh of its pull
     /// request while its checks run.
     public func viewSession(_ sessionID: String, viewed: Bool) async throws {
