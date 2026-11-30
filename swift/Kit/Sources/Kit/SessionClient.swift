@@ -133,6 +133,16 @@ extension ServiceClient {
         return response.session
     }
 
+    /// Tells the service whether the app shows a session, which quickens the refresh of its pull
+    /// request while its checks run.
+    public func viewSession(_ sessionID: String, viewed: Bool) async throws {
+        var request = Hubloo_V1_ViewSessionRequest()
+        request.sessionID = sessionID
+        request.viewed = viewed
+        let _: Hubloo_V1_ViewSessionResponse = try await call(
+            "POST", Self.sessionPath(sessionID, "view"), body: request)
+    }
+
     /// Returns a page of the items of a session, oldest first, ending before the position before (0
     /// for the most recent page), of limit items (0 for the default of the service).
     public func listItems(_ sessionID: String, before: Int64 = 0, limit: Int32 = 0) async throws

@@ -123,6 +123,12 @@ extension Store {
         _ = try await command(sessionID) { client, id in try await client.complete(sessionID, commandID: id) }
     }
 
+    /// Tells the machine of a session that the app shows it, or no longer does: the UI calls it when
+    /// the session appears and when it leaves the screen.
+    public func viewSession(_ sessionID: String, viewed: Bool) async throws {
+        try await client(for: sessionID).viewSession(sessionID, viewed: viewed)
+    }
+
     func client(for sessionID: String) throws -> ServiceClient {
         guard let machineID = machineOfSession[sessionID] else { throw StoreError.unknownSession(sessionID) }
         guard let machine = machines[machineID] else { throw StoreError.unknownMachine(machineID) }
