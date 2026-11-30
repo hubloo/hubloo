@@ -91,9 +91,11 @@ jobs:
         with:
           go-version-file: go.mod
       # The prebuilt golangci-lint of the version go.mod pins, rather than a build of it.
+      - id: golangci-lint
+        run: echo "version=$(go list -m -f '{{.Version}}' github.com/golangci/golangci-lint/v2)" >> "$GITHUB_OUTPUT"
       - uses: golangci/golangci-lint-action@v8
         with:
-          version: v2.15.0
+          version: ${{ steps.golangci-lint.outputs.version }}
           install-only: true
       - uses: actions/cache@v4
         with:
@@ -120,8 +122,12 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
+      # The prebuilt buf of the version go.mod pins.
+      - id: buf
+        run: echo "version=$(awk '$1 == "github.com/bufbuild/buf" { sub(/^v/, "", $2); print $2 }' go.mod)" >> "$GITHUB_OUTPUT"
       - uses: bufbuild/buf-action@v1
         with:
+          version: ${{ steps.buf.outputs.version }}
           setup_only: true
       - uses: actions/cache@v4
         with:
@@ -164,8 +170,12 @@ jobs:
         with:
           path: ~/.local/opt/protoc-gen-swift
           key: ${{ steps.plugin.outputs.cache-primary-key }}
+      # The prebuilt buf of the version go.mod pins.
+      - id: buf
+        run: echo "version=$(awk '$1 == "github.com/bufbuild/buf" { sub(/^v/, "", $2); print $2 }' go.mod)" >> "$GITHUB_OUTPUT"
       - uses: bufbuild/buf-action@v1
         with:
+          version: ${{ steps.buf.outputs.version }}
           setup_only: true
       - uses: actions/cache@v4
         with:
