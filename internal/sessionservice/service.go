@@ -80,6 +80,16 @@ type service struct {
 	stopPruning context.CancelFunc
 	// loops counts the goroutines reading the updates of the runs.
 	loops sync.WaitGroup
+	// recoveries holds, by session, the recovery Resume left to the background that has not
+	// ended yet; guarded by mu.
+	recoveries map[string]*recovery
+	// background counts the goroutines of the work Resume leaves for after the start, which
+	// stopBackground cancels.
+	background     sync.WaitGroup
+	followTimeout  time.Duration
+	recoverTimeout time.Duration
+	backgroundCtx  context.Context
+	stopBackground context.CancelFunc
 }
 
 // NewSessionService returns the SessionService that keeps the sessions in s, publishes their events
@@ -92,10 +102,13 @@ func NewSessionService(
 	watcher history.Watcher, insp inspector.Inspector, tracker project.Tracker, completions *Completions,
 	log zerolog.Logger,
 ) SessionService {
+	backgroundCtx, stopBackground := context.WithCancel(context.Background())
 	svc := &service{
 		journal: journal{store: s, bus: b}, sessions: sessions, items: items, users: users, completions: completions,
 		executors: executors, machines: machines, watcher: watcher, inspector: insp, tracker: tracker, log: log,
 		runs: map[string]*liveRun{}, resumes: map[string]int{}, stopped: map[string]bool{}, exiting: map[string]bool{}, now: time.Now, every: every,
+		recoveries: map[string]*recovery{}, backgroundCtx: backgroundCtx, stopBackground: stopBackground,
+		followTimeout: FollowTimeout, recoverTimeout: RecoverTimeout,
 	}
 	insp.OnMerged(svc.archiveMerged)
 	return svc
@@ -207,10 +220,14 @@ func (s *service) recorded(ctx context.Context, userID, sessionID, commandID str
 
 // acted runs act once for commandID, a command that acts on the agent outside any unit of work:
 // the command is recorded once act has succeeded, so that a failure lets the app try again, and a
-// repeat sent while the first runs waits for its outcome.
+// repeat sent while the first runs waits for its outcome. It runs after the recovery of the
+// session.
 func (s *service) acted(ctx context.Context, userID, sessionID, commandID string, act func() error) error {
 	if _, err := s.sessions.Get(ctx, userID, sessionID); err != nil {
 		return err //nolint:wrapcheck // the error of the repository
+	}
+	if err := s.recovered(ctx, userID, sessionID); err != nil {
+		return err
 	}
 	if commandID == "" {
 		return act()
@@ -397,6 +414,9 @@ func (s *service) Update(ctx context.Context, userID string, req *hubloov1.Updat
 		case !text.Fits(title, MaxTitleLength):
 			return nil, fmt.Errorf("%w: the title has more than %d characters", ErrInvalidArgument, MaxTitleLength)
 		}
+	}
+	if err := s.recovered(ctx, userID, req.GetSessionId()); err != nil {
+		return nil, err
 	}
 	changed := false
 	updated, err := s.change(ctx, userID, req.GetSessionId(), req.GetCommandId(), func(sess *hubloov1.Session) bool {
@@ -730,6 +750,9 @@ func settle(sess *hubloov1.Session) bool {
 }
 
 func (s *service) Complete(ctx context.Context, userID string, req *hubloov1.CompleteSessionRequest) (*hubloov1.Session, error) {
+	if err := s.recovered(ctx, userID, req.GetSessionId()); err != nil {
+		return nil, err
+	}
 	return s.change(ctx, userID, req.GetSessionId(), req.GetCommandId(), func(sess *hubloov1.Session) bool {
 		if sess.GetState() == hubloov1.SessionState_SESSION_STATE_DONE {
 			return false
@@ -790,6 +813,9 @@ func (s *service) Archive(ctx context.Context, userID string, req *hubloov1.Arch
 }
 
 func (s *service) Unarchive(ctx context.Context, userID string, req *hubloov1.UnarchiveSessionRequest) error {
+	if err := s.recovered(ctx, userID, req.GetSessionId()); err != nil {
+		return err
+	}
 	_, err := s.change(ctx, userID, req.GetSessionId(), req.GetCommandId(), func(sess *hubloov1.Session) bool {
 		if !sess.GetArchived() {
 			return false
@@ -871,6 +897,9 @@ func (s *service) Delete(ctx context.Context, userID string, req *hubloov1.Delet
 	}
 	if sess.GetParentSessionId() != "" {
 		return fmt.Errorf("%w: a sub-agent goes with the session it belongs to", ErrInvalidArgument)
+	}
+	if err := s.recovered(ctx, userID, sessionID); err != nil {
+		return err
 	}
 	if err := s.stopRun(ctx, sessionID); err != nil {
 		return err

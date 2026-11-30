@@ -68,6 +68,9 @@ type fakeExecutor struct {
 	// described, when set, gets a value each time the executor describes its agent, as each
 	// request for a menu does before it looks for one.
 	described chan struct{}
+	// startGate, when set, holds every start until it is closed or the context of the start is
+	// done.
+	startGate chan struct{}
 }
 
 func (e *fakeExecutor) Describe(context.Context) (string, error) {
@@ -101,7 +104,17 @@ func (e *fakeExecutor) NewSessionID() (string, error) {
 	return fmt.Sprintf("00000000-0000-4000-8000-%012d", e.ids), nil
 }
 
-func (e *fakeExecutor) Start(_ context.Context, spec executor.Spec) (executor.Run, error) {
+func (e *fakeExecutor) Start(ctx context.Context, spec executor.Spec) (executor.Run, error) {
+	e.mu.Lock()
+	gate := e.startGate
+	e.mu.Unlock()
+	if gate != nil {
+		select {
+		case <-gate:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.startErr != nil {
@@ -402,13 +415,42 @@ type fakeInspector struct {
 	merged    func(userID, sessionID string)
 	followErr error
 	pulls     map[string]*hubloov1.PullRequest
+	// followGate, when set, holds every follow until it is closed or the context of the follow is
+	// done, as a tracker stuck on a folder or a repository; following counts the follows held, and
+	// mostFollowing the most held at once.
+	followGate    chan struct{}
+	following     int
+	mostFollowing int
+	// followCtxErrs are the errors of the contexts of the follows given up.
+	followCtxErrs []error
 }
 
 func newFakeInspector() *fakeInspector {
 	return &fakeInspector{followed: map[string]*hubloov1.Session{}}
 }
 
-func (f *fakeInspector) Follow(_ context.Context, _ string, s *hubloov1.Session) error {
+func (f *fakeInspector) Follow(ctx context.Context, _ string, s *hubloov1.Session) error {
+	f.mu.Lock()
+	gate := f.followGate
+	if gate != nil {
+		f.following++
+		f.mostFollowing = max(f.mostFollowing, f.following)
+	}
+	f.mu.Unlock()
+	if gate != nil {
+		select {
+		case <-gate:
+		case <-ctx.Done():
+		}
+		f.mu.Lock()
+		f.following--
+		if err := ctx.Err(); err != nil {
+			f.followCtxErrs = append(f.followCtxErrs, err)
+			f.mu.Unlock()
+			return err
+		}
+		f.mu.Unlock()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.follows++
