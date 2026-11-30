@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 
 @testable import ServiceSetup
@@ -163,13 +164,13 @@ struct ServiceMonitorTests {
         let installer = FakeInstaller(status: .notRegistered)
         let probe = FakeProbe()
         probe.answer(mac)
-        var build = "1.0 (1) aa"
-        let setup = ServiceSetup(installer: installer, record: FakeRecord()) { build }
+        let build = Mutex("1.0 (1) aa")
+        let setup = ServiceSetup(installer: installer, record: FakeRecord()) { build.withLock { $0 } }
         let monitor = ServiceMonitor(setup: setup) { probe() }
         await setup.install()
         await monitor.check()
 
-        build = "1.0 (1) bb"
+        build.withLock { $0 = "1.0 (1) bb" }
         probe.answer(nil)
         for _ in 0...ServiceMonitor.missedProbes {
             await monitor.check()
