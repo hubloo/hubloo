@@ -17,6 +17,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/hubloo/hubloo/internal/agenttools"
+	agenttoolsbuiltin "github.com/hubloo/hubloo/internal/agenttools/builtin"
 	"github.com/hubloo/hubloo/internal/api"
 	"github.com/hubloo/hubloo/internal/bus/memory"
 	"github.com/hubloo/hubloo/internal/compat"
@@ -27,17 +28,22 @@ import (
 	"github.com/hubloo/hubloo/internal/datadir"
 	"github.com/hubloo/hubloo/internal/event"
 	eventsqlite "github.com/hubloo/hubloo/internal/event/sqlite"
-	"github.com/hubloo/hubloo/internal/history/claudecode"
+	"github.com/hubloo/hubloo/internal/executor"
+	"github.com/hubloo/hubloo/internal/executor/claudecode"
+	historyclaudecode "github.com/hubloo/hubloo/internal/history/claudecode"
 	"github.com/hubloo/hubloo/internal/identity"
 	"github.com/hubloo/hubloo/internal/identity/local"
 	itemsqlite "github.com/hubloo/hubloo/internal/item/sqlite"
 	keystorefile "github.com/hubloo/hubloo/internal/keystore/file"
 	"github.com/hubloo/hubloo/internal/machine"
+	"github.com/hubloo/hubloo/internal/module"
+	modulebuiltin "github.com/hubloo/hubloo/internal/module/builtin"
 	"github.com/hubloo/hubloo/internal/project"
 	projectsqlite "github.com/hubloo/hubloo/internal/project/sqlite"
 	"github.com/hubloo/hubloo/internal/runner"
 	searchsqlite "github.com/hubloo/hubloo/internal/search/sqlite"
 	sessionsqlite "github.com/hubloo/hubloo/internal/session/sqlite"
+	"github.com/hubloo/hubloo/internal/sessionservice"
 	storesqlite "github.com/hubloo/hubloo/internal/store/sqlite"
 	"github.com/hubloo/hubloo/internal/stream"
 	"github.com/hubloo/hubloo/internal/transport"
@@ -70,6 +76,12 @@ func Modules(cfg config.Config, log zerolog.Logger) fx.Option {
 		projectsqlite.Module,
 		machine.Module,
 		agenttools.Module,
+		agenttoolsbuiltin.Module,
+		executor.Module,
+		claudecode.Module,
+		module.Module,
+		modulebuiltin.Module,
+		sessionservice.Module,
 		connector.Module,
 		github.Module,
 		fx.Provide(system.New),
@@ -80,7 +92,7 @@ func Modules(cfg config.Config, log zerolog.Logger) fx.Option {
 		memory.Module,
 		fx.Provide(func(events event.EventLog) stream.EventSource { return events }),
 		stream.Module,
-		claudecode.Module,
+		historyclaudecode.Module,
 		api.Module,
 		unixsocket.Module,
 		transport.Module,

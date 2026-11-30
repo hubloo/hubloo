@@ -21,14 +21,17 @@ import (
 	"go.uber.org/fx/fxtest"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/hubloo/hubloo/internal/agenttools"
 	"github.com/hubloo/hubloo/internal/app"
 	"github.com/hubloo/hubloo/internal/compat"
 	"github.com/hubloo/hubloo/internal/config"
 	"github.com/hubloo/hubloo/internal/datadir"
+	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/history"
 	"github.com/hubloo/hubloo/internal/project"
 	"github.com/hubloo/hubloo/internal/runner"
+	"github.com/hubloo/hubloo/internal/sessionservice"
 	"github.com/hubloo/hubloo/internal/transport"
 	"github.com/hubloo/hubloo/internal/user"
 	usermocks "github.com/hubloo/hubloo/internal/user/mocks"
@@ -212,6 +215,19 @@ func TestModulesProvideTheCheckerAndTheLauncher(t *testing.T) {
 
 	err := fx.ValidateApp(app.Modules(config.Config{DataDir: dataDir(t)}, zerolog.Nop()),
 		fx.Populate(&checker, &launcher))
+
+	require.NoError(t, err)
+}
+
+func TestModulesProvideTheSessionServiceAndItsExecutors(t *testing.T) {
+	var (
+		sessions  sessionservice.SessionService
+		executors executor.Registry
+		tools     agenttools.Registry
+	)
+
+	err := fx.ValidateApp(app.Modules(config.Config{DataDir: dataDir(t)}, zerolog.Nop()),
+		fx.Populate(&sessions, &executors, &tools))
 
 	require.NoError(t, err)
 }
