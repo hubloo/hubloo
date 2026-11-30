@@ -24,6 +24,26 @@ import Testing
         #expect(NoticeText.line(of: notice(.questionLost)).contains("question est perdue"))
     }
 
+    @Test func aFailureOfTheAPISaysWhatFailedAndNeverTheTextOfTheService() {
+        let kinds = Hubloo_V1_ApiErrorKind.allCases
+        let lines = kinds.map { kind in
+            var failure = notice(.apiError, text: "API Error: Connection refused")
+            failure.apiError = kind
+            return NoticeText.line(of: failure)
+        }
+        #expect(Set(lines).count == kinds.count)
+        #expect(lines.allSatisfy { !$0.isEmpty && !$0.contains("Connection refused") })
+        func line(_ kind: Hubloo_V1_ApiErrorKind) -> String {
+            var failure = notice(.apiError)
+            failure.apiError = kind
+            return NoticeText.line(of: failure)
+        }
+        #expect(line(.network).contains("injoignable"))
+        #expect(line(.promptTooLong) == "La conversation est trop longue : lance /compact puis renvoie ton message.")
+        #expect(line(.billing).hasPrefix("Crédit insuffisant"))
+        #expect(line(.modelNotFound).contains("modèle"))
+    }
+
     @Test func aNoticeWithoutAKindSaysItsOwnText() {
         #expect(NoticeText.line(of: notice(.unspecified, text: "Bonjour")) == "Bonjour")
         #expect(NoticeText.line(of: notice(.UNRECOGNIZED(99), text: "Plus tard")) == "Plus tard")
