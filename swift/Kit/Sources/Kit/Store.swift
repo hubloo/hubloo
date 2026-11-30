@@ -24,6 +24,7 @@ public final class Store {
     var sessionsWithOlderItems: Set<String> = []
     private var liveStates: [String: LiveState] = [:]
     var pending: [String: [PendingMessage]] = [:]
+    var modulesBySession: [String: [String: Hubloo_V1_ModuleState]] = [:]
 
     @ObservationIgnored var machines: [String: Machine] = [:]
     @ObservationIgnored private var lastToken = 0
@@ -57,6 +58,9 @@ public final class Store {
                 itemsBySession[sessionID] = items.sorted { $0.position < $1.position }
             }
             sessionsWithOlderItems.formUnion(machine.sessionsWithOlderItems)
+            for (sessionID, modules) in machine.modules where sessionsByID[sessionID] != nil {
+                for module in modules { apply(module) }
+            }
         }
     }
 
@@ -180,7 +184,9 @@ public final class Store {
                 apply(session, from: machineID)
             case .item(let item):
                 apply(item)
-            case .module, nil:
+            case .module(let module):
+                apply(module)
+            case nil:
                 break
             }
         case .live(let live):
@@ -247,6 +253,7 @@ public final class Store {
         sessionsWithOlderItems.remove(sessionID)
         liveStates[sessionID] = nil
         pending[sessionID] = nil
+        modulesBySession[sessionID] = nil
         bufferedText[sessionID] = nil
         bufferedActivity[sessionID] = nil
     }
