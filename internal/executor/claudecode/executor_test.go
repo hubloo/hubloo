@@ -17,6 +17,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/hubloo/hubloo/internal/agenttools"
+	"github.com/hubloo/hubloo/internal/compat"
 	"github.com/hubloo/hubloo/internal/executor"
 	"github.com/hubloo/hubloo/internal/executor/claudecode"
 	runnerv1 "github.com/hubloo/hubloo/internal/gen/hubloo/runner/v1"
@@ -153,8 +154,55 @@ func (h *harness) closed(t *testing.T) {
 	}
 }
 
+// checker answers a report of claude, or fails.
+type checker struct {
+	report compat.Report
+	err    error
+	calls  int
+}
+
+func (c *checker) Check(context.Context) (compat.Report, error) {
+	c.calls++
+	return c.report, c.err
+}
+
+// found is a machine whose claude is supported.
+var found = &checker{report: compat.Report{ClaudePath: "/opt/homebrew/bin/claude", Status: compat.StatusOK}}
+
+func TestStartGivesTheRunnerTheClaudeTheCheckerFinds(t *testing.T) {
+	c := &checker{report: compat.Report{ClaudePath: "/Users/me/.local/bin/claude", Status: compat.StatusNewer}}
+	l := &launcher{process: newProcess()}
+	exec := claudecode.NewExecutor(l, newTools(t), c)
+
+	run, err := exec.Start(t.Context(), executor.Spec{})
+	require.NoError(t, err)
+	require.NoError(t, run.Stop(t.Context()))
+
+	assert.Equal(t, "/Users/me/.local/bin/claude", l.start.GetClaudePath())
+	assert.Equal(t, 1, c.calls, "claude is checked at each start")
+}
+
+func TestStartRefusesAMissingOrTooOldClaude(t *testing.T) {
+	cases := map[string]struct {
+		checker *checker
+		want    error
+	}{
+		"missing":   {&checker{report: compat.Report{Status: compat.StatusNotFound}}, compat.ErrClaudeNotFound},
+		"too old":   {&checker{report: compat.Report{ClaudePath: "/c", ClaudeVersion: "1.0", Status: compat.StatusTooOld}}, compat.ErrClaudeTooOld},
+		"unchecked": {&checker{err: compat.ErrVersionUnreadable}, compat.ErrVersionUnreadable},
+	}
+	for name, c := range cases {
+		l := &launcher{process: newProcess()}
+
+		_, err := claudecode.NewExecutor(l, newTools(t), c.checker).Start(t.Context(), executor.Spec{})
+
+		require.ErrorIs(t, err, c.want, name)
+		assert.Nil(t, l.start, name)
+	}
+}
+
 func TestKindIsClaudeCode(t *testing.T) {
-	assert.Equal(t, "claude_code", claudecode.NewExecutor(&launcher{}, newTools(t)).Kind())
+	assert.Equal(t, "claude_code", claudecode.NewExecutor(&launcher{}, newTools(t), found).Kind())
 }
 
 func TestStartGivesTheRunnerTheSpec(t *testing.T) {
@@ -188,7 +236,7 @@ func TestStartGivesTheRunnerTheSpec(t *testing.T) {
 func TestStartNeverGivesTheRunnerTheCredentials(t *testing.T) {
 	l := &launcher{process: newProcess()}
 
-	run, err := claudecode.NewExecutor(l, newTools(t)).Start(t.Context(), executor.Spec{
+	run, err := claudecode.NewExecutor(l, newTools(t), found).Start(t.Context(), executor.Spec{
 		Settings: &hubloov1.SessionSettings{
 			Model:              "claude-opus-5-5",
 			Env:                map[string]string{"ANTHROPIC_BASE_URL": "https://gateway"},
@@ -219,7 +267,7 @@ func TestTheRunnerLauncherStartsTheRunnersOfTheSupervisor(t *testing.T) {
 func TestStartWithoutExtraPromptGivesTheOwnOnly(t *testing.T) {
 	l := &launcher{process: newProcess()}
 
-	run, err := claudecode.NewExecutor(l, newTools(t)).Start(t.Context(), executor.Spec{})
+	run, err := claudecode.NewExecutor(l, newTools(t), found).Start(t.Context(), executor.Spec{})
 
 	require.NoError(t, err)
 	assert.Equal(t, claudecode.SystemPrompt(), l.start.GetSystemPromptAppend())
@@ -228,14 +276,14 @@ func TestStartWithoutExtraPromptGivesTheOwnOnly(t *testing.T) {
 }
 
 func TestStartFailsWhenTheRunnerDoesNotLaunch(t *testing.T) {
-	_, err := claudecode.NewExecutor(&launcher{err: errors.New("no claude")}, newTools(t)).Start(t.Context(), executor.Spec{})
+	_, err := claudecode.NewExecutor(&launcher{err: errors.New("no claude")}, newTools(t), found).Start(t.Context(), executor.Spec{})
 
 	require.ErrorContains(t, err, "launch the runner: no claude")
 }
 
 func TestTheDefaultIdentifiersAreItemTypeIDs(t *testing.T) {
 	p := newProcess()
-	run, err := claudecode.NewExecutor(&launcher{process: p}, newTools(t)).Start(t.Context(), executor.Spec{})
+	run, err := claudecode.NewExecutor(&launcher{process: p}, newTools(t), found).Start(t.Context(), executor.Spec{})
 	require.NoError(t, err)
 	<-run.Updates()
 
@@ -426,6 +474,7 @@ func TestModuleContributesTheExecutor(t *testing.T) {
 		executor.Module,
 		claudecode.Module,
 		fx.Provide(func() runner.Launcher { return runnermocks.NewLauncher(t) }),
+		fx.Provide(func() compat.Checker { return found }),
 		fx.Provide(func() agenttools.Registry { return newTools(t) }),
 		fx.Populate(&registry),
 	)
@@ -441,7 +490,7 @@ func TestTheRunOutlivesTheContextOfStart(t *testing.T) {
 	l := &launcher{process: newProcess()}
 	ctx, cancel := context.WithCancel(t.Context())
 
-	run, err := claudecode.NewExecutor(l, newTools(t)).Start(ctx, executor.Spec{})
+	run, err := claudecode.NewExecutor(l, newTools(t), found).Start(ctx, executor.Spec{})
 	cancel()
 
 	require.NoError(t, err)

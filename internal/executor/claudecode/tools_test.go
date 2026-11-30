@@ -46,7 +46,7 @@ func newTools(t *testing.T) agenttools.Registry {
 func TestStartOffersTheToolsOfHubloo(t *testing.T) {
 	l := &launcher{process: newProcess()}
 
-	run, err := claudecode.NewExecutor(l, newTools(t)).Start(t.Context(), executor.Spec{})
+	run, err := claudecode.NewExecutor(l, newTools(t), found).Start(t.Context(), executor.Spec{})
 
 	require.NoError(t, err)
 	require.Len(t, l.start.GetTools(), 1)
@@ -137,7 +137,7 @@ func TestStartRefusesAToolTheRunnerCannotOffer(t *testing.T) {
 	require.NoError(t, err)
 	l := &launcher{process: newProcess()}
 
-	_, err = claudecode.NewExecutor(l, registry).Start(t.Context(), executor.Spec{})
+	_, err = claudecode.NewExecutor(l, registry, found).Start(t.Context(), executor.Spec{})
 
 	require.ErrorIs(t, err, agenttools.ErrInvalidInputSchema)
 	assert.Nil(t, l.start, "no runner is launched")

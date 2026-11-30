@@ -9,6 +9,7 @@ import (
 	"go.uber.org/fx"
 
 	"github.com/hubloo/hubloo/internal/agenttools"
+	"github.com/hubloo/hubloo/internal/compat"
 	"github.com/hubloo/hubloo/internal/executor"
 	runnerv1 "github.com/hubloo/hubloo/internal/gen/hubloo/runner/v1"
 	"github.com/hubloo/hubloo/pkg/kit/id"
@@ -29,8 +30,11 @@ const DefaultStallAfter = 30 * time.Second
 
 // Options tune the executor; the zero value of a field takes its default.
 type Options struct {
-	// ClaudePath is the claude executable of the machine; empty lets the SDK find one.
+	// ClaudePath is the claude executable of the machine; empty takes the one Checker finds.
 	ClaudePath string
+	// Checker finds claude and checks its version before each start, so that a claude installed or
+	// updated while the service runs is the one an agent gets; nil leaves claude to the SDK.
+	Checker compat.Checker
 	// StallAfter is how long the model may stay silent before the agent shows as stalled.
 	StallAfter time.Duration
 	// Now is the clock; time.Now by default.
@@ -49,9 +53,9 @@ type claudeCode struct {
 }
 
 // NewExecutor returns the executor of Claude Code on runners started by launcher, whose agents may
-// call the tools of registry.
-func NewExecutor(launcher Launcher, registry agenttools.Registry) executor.Executor {
-	return NewExecutorWithOptions(launcher, registry, Options{})
+// call the tools of registry and run the claude checker finds.
+func NewExecutor(launcher Launcher, registry agenttools.Registry, checker compat.Checker) executor.Executor {
+	return NewExecutorWithOptions(launcher, registry, Options{Checker: checker})
 }
 
 // NewExecutorWithOptions is NewExecutor tuned by options.
@@ -88,11 +92,14 @@ func newItemID() string {
 func (c *claudeCode) Kind() string { return Kind }
 
 func (c *claudeCode) Start(ctx context.Context, spec executor.Spec) (executor.Run, error) {
-	// A launcher ties the runner to the context it is given; the run lasts until Stop instead.
 	start, err := c.start(spec)
 	if err != nil {
 		return nil, err
 	}
+	if start.ClaudePath, err = c.claude(ctx); err != nil {
+		return nil, err
+	}
+	// A launcher ties the runner to the context it is given; the run lasts until Stop instead.
 	process, err := c.launcher.Launch(context.WithoutCancel(ctx), start)
 	if err != nil {
 		return nil, fmt.Errorf("launch the runner: %w", err)
@@ -102,6 +109,23 @@ func (c *claudeCode) Start(ctx context.Context, spec executor.Spec) (executor.Ru
 	caller := toolCaller{registry: c.tools, userID: spec.UserID, sessionID: spec.SessionID}
 	provider := providerOf(spec.Settings.GetEnv())
 	return startRun(context.WithoutCancel(ctx), process, t, caller, provider, ticks, stopTicks), nil
+}
+
+// claude returns the claude executable an agent runs: the one of the options, or the one the
+// checker finds, refused when it is missing or too old. A claude newer than the runner was tested
+// with is allowed.
+func (c *claudeCode) claude(ctx context.Context) (string, error) {
+	if c.options.ClaudePath != "" || c.options.Checker == nil {
+		return c.options.ClaudePath, nil
+	}
+	report, err := c.options.Checker.Check(ctx)
+	if err != nil {
+		return "", fmt.Errorf("check claude: %w", err)
+	}
+	if err := report.Err(); err != nil {
+		return "", fmt.Errorf("check claude: %w", err)
+	}
+	return report.ClaudePath, nil
 }
 
 // hiddenTools are the names under which the agent calls the tools of hubloo, which act on the
@@ -132,7 +156,6 @@ func (c *claudeCode) start(spec executor.Spec) (*runnerv1.Start, error) {
 		Effort:             settings.GetEffort(),
 		PermissionMode:     settings.GetPermissionMode(),
 		Env:                settings.GetEnv(),
-		ClaudePath:         c.options.ClaudePath,
 		SystemPromptAppend: prompt,
 		ClaudeSettingsJson: settings.GetClaudeSettingsJson(),
 		Tools:              tools,
