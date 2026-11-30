@@ -18,6 +18,7 @@ import (
 	"github.com/hubloo/hubloo/internal/history"
 	inspectormocks "github.com/hubloo/hubloo/internal/inspector/mocks"
 	itemsqlite "github.com/hubloo/hubloo/internal/item/sqlite"
+	"github.com/hubloo/hubloo/internal/project"
 	sessionsqlite "github.com/hubloo/hubloo/internal/session/sqlite"
 	"github.com/hubloo/hubloo/internal/store"
 	storesqlite "github.com/hubloo/hubloo/internal/store/sqlite"
@@ -37,6 +38,17 @@ func (quietHistory) Watch(context.Context) (<-chan history.Change, error) { retu
 
 func (quietHistory) IsLive(context.Context, history.Conversation) (bool, error) { return false, nil }
 
+// idleTracker follows nothing.
+type idleTracker struct{}
+
+func (idleTracker) Track(context.Context, string, string, string) error { return nil }
+func (idleTracker) Untrack(string, string)                              {}
+func (idleTracker) Poke(string, string)                                 {}
+func (idleTracker) Observe(string, string, string) project.Reaction     { return project.Reaction{} }
+func (idleTracker) State(string, string) (*hubloov1.GitState, bool)     { return nil, false }
+func (idleTracker) Subscribe(func(project.Update)) func()               { return func() {} }
+func (idleTracker) Close() error                                        { return nil }
+
 // newService returns the service over a database of its own, without executors, its database and
 // its user.
 func newService(t *testing.T) (*service, *sql.DB, string) {
@@ -51,7 +63,7 @@ func newService(t *testing.T) (*service, *sql.DB, string) {
 	insp.EXPECT().Unfollow(mock.Anything).Return().Maybe()
 	insp.EXPECT().Apply(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return().Maybe()
 	svc := NewSessionService(storesqlite.New(db), memory.New(memory.Buffer), sessionsqlite.New(db), itemsqlite.New(db),
-		users, executor.NewRegistry(nil), oneMachine{}, quietHistory{}, insp, zerolog.Nop())
+		users, executor.NewRegistry(nil), oneMachine{}, quietHistory{}, insp, idleTracker{}, zerolog.Nop())
 	s, ok := svc.(*service)
 	require.True(t, ok)
 	t.Cleanup(func() { _ = s.Shutdown(context.Background()) })

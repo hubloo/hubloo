@@ -27,6 +27,7 @@ import (
 	"github.com/hubloo/hubloo/internal/inspector"
 	itemsqlite "github.com/hubloo/hubloo/internal/item/sqlite"
 	"github.com/hubloo/hubloo/internal/machine"
+	"github.com/hubloo/hubloo/internal/project"
 	"github.com/hubloo/hubloo/internal/session"
 	sessionsqlite "github.com/hubloo/hubloo/internal/session/sqlite"
 	"github.com/hubloo/hubloo/internal/sessionservice"
@@ -933,6 +934,7 @@ func TestModuleProvidesTheServiceAndTheUpdater(t *testing.T) {
 			func() machine.MachineService { return fakeMachine{} },
 			func() history.Watcher { return &fakeWatcher{live: map[string]bool{}} },
 			func() inspector.Inspector { return newFakeInspector() },
+			func() project.Tracker { return newFakeTracker() },
 		),
 		memory.Module,
 		sessionservice.Module,
