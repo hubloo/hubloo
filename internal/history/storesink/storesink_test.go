@@ -529,3 +529,30 @@ func TestAConversationTheServiceRecordedFirstIsNeverClaimed(t *testing.T) {
 	assert.Empty(t, f.itemsOf(t, run.GetId()))
 	assert.True(t, f.session(t, "terminal-1").GetImported())
 }
+
+// A rewind to the first message starts the agent of a session in a new conversation: the one it
+// gave up stays the service's, and the import never makes a session of it.
+func TestAConversationTheServiceGaveUpIsNeverClaimed(t *testing.T) {
+	f := setUp(t)
+	dir := t.TempDir()
+	opts := historyclaudecode.Options{Dir: dir, Interval: 10 * time.Millisecond}
+	watcher := historyclaudecode.NewWatcherWithOptions(opts, zerolog.Nop())
+	imports := history.NewMemoryImporter(historyclaudecode.NewSourceWithOptions(opts, zerolog.Nop()), f.sink, zerolog.Nop())
+	t.Cleanup(func() { _ = imports.Close(context.Background()) })
+	changes, err := watcher.Watch(t.Context())
+	require.NoError(t, err)
+	run := &hubloov1.Session{Kind: claudecode.Kind, Title: "Run by the service"}
+	require.NoError(t, f.sessions.Create(t.Context(), owner, run))
+	require.NoError(t, f.sessions.SetExecutorSessionID(t.Context(), owner, run.GetId(), "run-1"))
+	writeConversation(t, dir, "run-1")
+	created(t, changes, "run-1")
+
+	require.NoError(t, f.sessions.SetExecutorSessionID(t.Context(), owner, run.GetId(), "run-2"))
+
+	require.ErrorIs(t, imports.Import(t.Context(), owner, "run-1"), history.ErrNotImported)
+	listed, err := f.sessions.List(t.Context(), owner, true)
+	require.NoError(t, err)
+	require.Len(t, listed, 1, "no session is made of the conversation given up")
+	assert.Equal(t, run.GetId(), listed[0].GetId())
+	assert.Empty(t, f.itemsOf(t, run.GetId()))
+}

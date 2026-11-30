@@ -391,6 +391,33 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		Equal(t, s, found)
 	})
 
+	t.Run("remembers the conversation a session gave up as deleted", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+		s := Full()
+		require.NoError(t, repos.Sessions.Create(t.Context(), owner, s))
+		require.NoError(t, repos.Sessions.ClaimExecutorSessionID(t.Context(), owner, s.GetId(), "claude-1"))
+		require.NoError(t, repos.Sessions.SetExecutorSessionID(t.Context(), owner, s.GetId(), "claude-1"))
+		kept, err := repos.Sessions.ConversationDeleted(t.Context(), owner, "claude-1")
+		require.NoError(t, err)
+
+		require.NoError(t, repos.Sessions.SetExecutorSessionID(t.Context(), owner, s.GetId(), "claude-2"))
+		givenUp, err := repos.Sessions.ConversationDeleted(t.Context(), owner, "claude-1")
+		require.NoError(t, err)
+		current, err := repos.Sessions.ConversationDeleted(t.Context(), owner, "claude-2")
+		require.NoError(t, err)
+		stranger, err := repos.Users.Create(t.Context(), "other")
+		require.NoError(t, err)
+		theirs, err := repos.Sessions.ConversationDeleted(t.Context(), stranger.ID, "claude-1")
+		require.NoError(t, err)
+		taken := repos.Sessions.SetExecutorSessionID(t.Context(), owner, mustID(t), "claude-3")
+
+		assert.False(t, kept, "an identifier recorded again is kept")
+		assert.True(t, givenUp)
+		assert.False(t, current)
+		assert.False(t, theirs, "another user never sees it")
+		require.ErrorIs(t, taken, session.ErrNotFound)
+	})
+
 	t.Run("forgets the executor session", func(t *testing.T) {
 		repos, owner := setUp(t, open)
 		s := Full()
