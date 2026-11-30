@@ -21,6 +21,14 @@ public struct HTTPResponse: Sendable, Equatable {
     /// The headers, keyed by their lowercased name.
     public var headers: [String: String]
     public var body: Data
+
+    /// Creates an answer, for a transport that does not read it from bytes: a fake in the tests of
+    /// the screens.
+    public init(status: Int, headers: [String: String] = [:], body: Data = Data()) {
+        self.status = status
+        self.headers = headers
+        self.body = body
+    }
 }
 
 /// What can go wrong while reading an answer.
