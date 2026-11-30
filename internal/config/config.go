@@ -35,6 +35,11 @@ func (c Config) SocketPath() string {
 	return filepath.Join(c.DataDir, "hubloo.sock")
 }
 
+// LockPath is the file the service keeps locked while it holds the data directory, inside it.
+func (c Config) LockPath() string {
+	return filepath.Join(c.DataDir, "hubloo.lock")
+}
+
 // KeyPath is the file holding the key of the service, inside the data directory.
 func (c Config) KeyPath() string {
 	return filepath.Join(c.DataDir, "key")
