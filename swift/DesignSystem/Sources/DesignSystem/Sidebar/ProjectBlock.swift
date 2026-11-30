@@ -49,29 +49,26 @@ public struct ProjectBlock: View {
     }
 
     public var body: some View {
-        HStack(alignment: .center, spacing: Spacing.s) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(project.name)
-                    .textStyle(.heading)
-                    .lineLimit(1)
-                    .frame(height: Size.sidebarLine)
-                if let branch = project.branch {
-                    SidebarMetaLine(symbol: .branch, text: branch)
-                }
-                // The one exception to "nothing when empty": a project without remote says so.
-                SidebarMetaLine(symbol: .book, text: project.remote ?? "local")
+        SidebarColumns {
+            Text(project.name)
+                .textStyle(.heading)
+                .lineLimit(1)
+                .frame(height: Size.sidebarLine)
+            if let branch = project.branch {
+                SidebarMetaLine(symbol: .branch, text: branch)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            VStack(alignment: .trailing, spacing: 0) {
-                Text(project.age)
-                    .textStyle(.subtitle)
-                    .frame(height: Size.sidebarLine)
-                if let status = project.status {
-                    StatusIcon(status).frame(height: Size.sidebarLine)
-                }
-                counts
+            // The one exception to "nothing when empty": a project without remote says so.
+            SidebarMetaLine(symbol: .book, text: project.remote ?? "local")
+            Text(project.age)
+                .textStyle(.subtitle)
+                .frame(height: Size.sidebarLine)
+                .sidebarTrailing()
+            if let status = project.status {
+                StatusIcon(status).frame(height: Size.sidebarLine).sidebarTrailing()
             }
-            .fixedSize()
+            if project.sessionCount > 0 || project.pullRequestCount > 0 {
+                counts.sidebarTrailing()
+            }
         }
         .modifier(SidebarSelection(isSelected: isSelected))
         .accessibilityElement(children: .ignore)
@@ -79,18 +76,16 @@ public struct ProjectBlock: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    @ViewBuilder private var counts: some View {
-        if project.sessionCount > 0 || project.pullRequestCount > 0 {
-            HStack(spacing: Spacing.s) {
-                if project.sessionCount > 0 {
-                    SidebarMetaLine(symbol: .sessions, text: "\(project.sessionCount)")
-                }
-                if project.pullRequestCount > 0 {
-                    SidebarMetaLine(symbol: .pullRequest, text: "\(project.pullRequestCount)")
-                }
+    private var counts: some View {
+        HStack(spacing: Spacing.s) {
+            if project.sessionCount > 0 {
+                SidebarMetaLine(symbol: .sessions, text: "\(project.sessionCount)")
             }
-            .fixedSize()
+            if project.pullRequestCount > 0 {
+                SidebarMetaLine(symbol: .pullRequest, text: "\(project.pullRequestCount)")
+            }
         }
+        .fixedSize()
     }
 }
 
