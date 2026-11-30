@@ -1120,3 +1120,20 @@ func TestTheCodeOfAFailureOfTheAPIIsAShortIdentifier(t *testing.T) {
 	assert.Empty(t, apiErrorCode("Connection refused"))
 	assert.Empty(t, apiErrorCode(strings.Repeat("a", 41)))
 }
+
+func TestAConversationClaudeCodeCannotFindFailsTheRunForThatReason(t *testing.T) {
+	tr, _ := busy(t)
+
+	updates := tr.event(&runnerv1.Event{Event: &runnerv1.Event_Exited{Exited: &runnerv1.Exited{
+		Reason: "failed", Error: "Claude Code process exited with code 1: No conversation found with session ID: 9d3c",
+	}}})
+
+	exited := ofType[executor.Exited](updates)
+	require.Len(t, exited, 1)
+	require.ErrorIs(t, exited[0].Cause, executor.ErrConversationNotFound)
+	stopped, _ := busy(t)
+	stopped.stop()
+	assert.NoError(t, ofType[executor.Exited](stopped.event(&runnerv1.Event{Event: &runnerv1.Event_Exited{Exited: &runnerv1.Exited{
+		Reason: "failed", Error: "No conversation found with session ID: 9d3c",
+	}}}))[0].Cause, "a run the service stopped ends as stopped")
+}

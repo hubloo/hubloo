@@ -352,8 +352,18 @@ func (t *translator) exited(reason, why string) []executor.Update {
 	t.endCalls()
 	t.working = false
 	t.activity = activity{phase: hubloov1.ActivityPhase_ACTIVITY_PHASE_IDLE, since: t.activity.since}
-	return append(t.flush(), executor.Exited{Reason: reason, Error: why, FailedWhileStopping: failedWhileStopping})
+	var cause error
+	if reason == executor.ExitFailed && strings.Contains(why, conversationNotFound) {
+		cause = executor.ErrConversationNotFound
+	}
+	return append(t.flush(), executor.Exited{
+		Reason: reason, Error: why, Cause: cause, FailedWhileStopping: failedWhileStopping,
+	})
 }
+
+// conversationNotFound is what Claude Code says when it finds no conversation to resume under
+// the identifier it was given.
+const conversationNotFound = "No conversation found with session ID"
 
 func (t *translator) permissionRequested(p *runnerv1.PermissionRequest) {
 	if p.GetRequestId() == "" {
