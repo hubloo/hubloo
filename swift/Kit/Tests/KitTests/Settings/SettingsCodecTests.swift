@@ -89,6 +89,45 @@ func sampleSettings() -> AppSettings {
         #expect(settings.sessions.model == "claude-next")
     }
 
+    @Test func keepsTheMachinesItCannotRead() throws {
+        var settings = AppSettings()
+        let json = #"""
+            {"version":2,"value":[
+              {"id":"mch_1","name":"Studio","transport":{"localSocket":{"path":"/tmp/a.sock"}}},
+              {"id":"mch_2","name":"VPS","transport":{"tls":{"host":"vps.example"}},"autoImport":true},
+              "not a machine",
+              {"id":"mch_3","name":"Mini","transport":{"localSocket":{"path":"/tmp/b.sock"}},"autoImport":true}
+            ]}
+            """#
+        try SettingsCodec.decode(.machines, from: blob(json), into: &settings)
+        #expect(
+            settings.machines == [
+                MachineEntry(id: "mch_1", name: "Studio", transport: .localSocket(path: "/tmp/a.sock")),
+                MachineEntry(id: "mch_3", name: "Mini", transport: .localSocket(path: "/tmp/b.sock"), autoImport: true),
+            ])
+        #expect(settings.unreadableMachines.count == 2)
+
+        settings.machines.removeFirst()
+        var read = AppSettings()
+        try SettingsCodec.decode(.machines, from: SettingsCodec.encode(.machines, of: settings), into: &read)
+        #expect(read.machines.map(\.id) == ["mch_3"])
+        #expect(read.unreadableMachines == settings.unreadableMachines)
+        let written = try JSONSerialization.jsonObject(with: SettingsCodec.encode(.machines, of: settings))
+        let entries = (written as? [String: Any])?["value"] as? [Any]
+        #expect(entries?.count == 3)
+        #expect(entries?.contains { $0 as? String == "not a machine" } == true)
+        #expect(entries?.contains { ($0 as? [String: Any])?["id"] as? String == "mch_2" } == true)
+
+        SettingsCodec.reset(.machines, in: &settings)
+        #expect(settings.unreadableMachines.isEmpty)
+        #expect(throws: (any Error).self) {
+            try SettingsCodec.decode(.machines, from: blob(#"{"version":1,"value":{}}"#), into: &settings)
+        }
+        #expect(throws: (any Error).self) {
+            try SettingsCodec.decode(.machines, from: blob("[]"), into: &settings)
+        }
+    }
+
     @Test func readsTheVersionOfABlob() throws {
         #expect(SettingsCodec.version(of: try SettingsCodec.encode(.order, of: AppSettings())) == 1)
         #expect(SettingsCodec.version(of: blob("[]")) == nil)

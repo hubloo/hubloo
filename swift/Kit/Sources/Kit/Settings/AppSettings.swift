@@ -13,6 +13,9 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public var sessions = SessionDefaults()
     public var appearance = Appearance()
     public var machines: [MachineEntry] = []
+    /// unreadableMachines keeps, as JSON, the machines this version cannot read, such as those a newer
+    /// app reaches through a transport it does not know, so writing the machines never deletes them.
+    var unreadableMachines: [String] = []
     public var order = ManualOrder()
     public var integrations = Integrations()
 
@@ -160,6 +163,21 @@ public struct MachineEntry: Codable, Sendable, Equatable, Identifiable {
         self.transport = transport
         self.importExistingConversations = importExistingConversations
         self.autoImport = autoImport
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, transport, importExistingConversations, autoImport
+    }
+
+    /// init(from:) reads a missing import option as off.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        transport = try container.decode(MachineTransport.self, forKey: .transport)
+        importExistingConversations =
+            try container.decodeIfPresent(Bool.self, forKey: .importExistingConversations) ?? false
+        autoImport = try container.decodeIfPresent(Bool.self, forKey: .autoImport) ?? false
     }
 }
 

@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 /// SettingsSection is a part of AppSettings stored under its own key: one JSON blob per section keeps
 /// each value small, and lets two devices change two sections at once without overwriting each other.
@@ -38,7 +39,7 @@ enum SettingsCodec {
         case .claude: try encode(settings.claude)
         case .sessions: try encode(settings.sessions)
         case .appearance: try encode(settings.appearance)
-        case .machines: try encode(settings.machines)
+        case .machines: try encodeMachines(of: settings)
         case .order: try encode(settings.order)
         case .integrations: try encode(settings.integrations)
         }
@@ -52,7 +53,7 @@ enum SettingsCodec {
         case .claude: settings.claude = try decode(data, section: section, defaults: ClaudeSettings())
         case .sessions: settings.sessions = try decode(data, section: section, defaults: SessionDefaults())
         case .appearance: settings.appearance = try decode(data, section: section, defaults: Appearance())
-        case .machines: settings.machines = try decode(data, section: section, defaults: [MachineEntry]())
+        case .machines: try decodeMachines(data, into: &settings)
         case .order: settings.order = try decode(data, section: section, defaults: ManualOrder())
         case .integrations: settings.integrations = try decode(data, section: section, defaults: Integrations())
         }
@@ -66,7 +67,9 @@ enum SettingsCodec {
         case .claude: settings.claude = defaults.claude
         case .sessions: settings.sessions = defaults.sessions
         case .appearance: settings.appearance = defaults.appearance
-        case .machines: settings.machines = defaults.machines
+        case .machines:
+            settings.machines = defaults.machines
+            settings.unreadableMachines = defaults.unreadableMachines
         case .order: settings.order = defaults.order
         case .integrations: settings.integrations = defaults.integrations
         }
@@ -93,12 +96,32 @@ enum SettingsCodec {
         value
     }
 
+    private static let logger = Logger(subsystem: "com.hubloo.kit", category: "settings")
+
     private static func encode<Value: Encodable>(_ value: Value) throws -> Data {
+        try envelope(object(of: value))
+    }
+
+    private static func object<Value: Encodable>(of value: Value) throws -> Any {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
-        let object = try JSONSerialization.jsonObject(with: encoder.encode(value), options: .fragmentsAllowed)
-        return try JSONSerialization.data(
+        return try JSONSerialization.jsonObject(with: encoder.encode(value), options: .fragmentsAllowed)
+    }
+
+    private static func envelope(_ object: Any) throws -> Data {
+        try JSONSerialization.data(
             withJSONObject: ["version": AppSettings.schemaVersion, "value": object], options: .sortedKeys)
+    }
+
+    /// encodeMachines writes the machines this app reads, then, as they were, those it cannot.
+    private static func encodeMachines(of settings: AppSettings) throws -> Data {
+        var entries = try object(of: settings.machines) as? [Any] ?? []
+        for raw in settings.unreadableMachines {
+            if let entry = try? JSONSerialization.jsonObject(with: Data(raw.utf8), options: .fragmentsAllowed) {
+                entries.append(entry)
+            }
+        }
+        return try envelope(entries)
     }
 
     private static func decode<Value: Codable>(_ data: Data, section: SettingsSection, defaults: Value) throws
@@ -113,6 +136,36 @@ enum SettingsCodec {
         let merged = overlay(migrated(stored, of: section, from: version), on: base)
         return try JSONDecoder().decode(
             Value.self, from: JSONSerialization.data(withJSONObject: merged, options: .fragmentsAllowed))
+    }
+
+    /// decodeMachines reads the machines one by one. It keeps those it cannot read, such as a machine
+    /// a newer app reaches through a transport this one does not know, as JSON to write back.
+    private static func decodeMachines(_ data: Data, into settings: inout AppSettings) throws {
+        guard let envelope = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let stored = envelope["value"]
+        else { throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "no settings envelope")) }
+        let version = envelope["version"] as? Int ?? 1
+        guard let entries = migrated(stored, of: .machines, from: version) as? [Any] else {
+            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "machines are not a list"))
+        }
+        var machines: [MachineEntry] = []
+        var unreadable: [String] = []
+        for entry in entries {
+            guard
+                let json = try? JSONSerialization.data(
+                    withJSONObject: entry, options: [.fragmentsAllowed, .sortedKeys])
+            else { continue }
+            if let machine = try? JSONDecoder().decode(MachineEntry.self, from: json) {
+                machines.append(machine)
+            } else if let raw = String(bytes: json, encoding: .utf8) {
+                unreadable.append(raw)
+            }
+        }
+        if !unreadable.isEmpty {
+            logger.notice("kept \(unreadable.count, privacy: .public) machines this version cannot read")
+        }
+        settings.machines = machines
+        settings.unreadableMachines = unreadable
     }
 
     /// overlay lays value over base: objects merge key by key, anything else replaces base.
