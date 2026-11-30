@@ -121,4 +121,22 @@ private struct Refused: Error {}
         await actions.perform(push)
         #expect((actions.lastFailure?.error as? APIError)?.status == 404)
     }
+
+    @Test func explainsTheFailureOfThatActionOnly() async {
+        let refused = APIError(status: 404, code: "ACTION_NOT_FOUND", message: "no such action")
+        let actions = ModuleActions { _ in throw refused }
+        let pull = ModuleAction(sessionID: "ses_01", moduleID: "git", actionID: "pull")
+        #expect(actions.failureHelp(push) == nil)
+
+        await actions.perform(push)
+
+        #expect(actions.failureHelp(push) == "Échec : no such action")
+        #expect(actions.failureHelp(pull) == nil)
+    }
+
+    @Test func explainsAFailureWithoutMessageInOneWord() async {
+        let actions = ModuleActions { _ in throw Refused() }
+        await actions.perform(push)
+        #expect(actions.failureHelp(push) == "Échec")
+    }
 }

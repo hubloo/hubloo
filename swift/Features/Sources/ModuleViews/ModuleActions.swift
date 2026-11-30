@@ -28,6 +28,16 @@ public final class ModuleActions {
         }
     }
 
+    /// The tooltip of the failure of action when it is the last one that failed, nil otherwise: the
+    /// button shows a failure icon, and the reason only under the pointer.
+    public func failureHelp(_ action: ModuleAction) -> String? {
+        guard let failure = lastFailure, failure.action == action else { return nil }
+        if let error = failure.error as? APIError, !error.message.isEmpty {
+            return "Échec : \(error.message)"
+        }
+        return "Échec"
+    }
+
     /// Whether action is running.
     public func isRunning(_ action: ModuleAction) -> Bool {
         running.contains(action)
