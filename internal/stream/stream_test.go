@@ -20,6 +20,7 @@ import (
 	"go.uber.org/fx/fxtest"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/hubloo/hubloo/internal/bus"
 	"github.com/hubloo/hubloo/internal/bus/memory"
@@ -78,7 +79,7 @@ func serve(t *testing.T, s setup) *fixture {
 		s.machines = machines
 	}
 	f := &fixture{t: t, source: streamtest.NewSource(), bus: s.bus}
-	f.stream = stream.NewStreamWithOptions(headerIdentity{}, f.bus, f.source, s.machines, zerolog.Nop(), opts)
+	f.stream = stream.NewStreamWithOptions(headerIdentity{}, f.bus, f.source, f.source, s.machines, zerolog.Nop(), opts)
 	f.server = httptest.NewServer(f.stream)
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -501,6 +502,91 @@ func TestAnswersPingWithPong(t *testing.T) {
 	assert.Equal(t, int64(8), c.next().GetPong().GetNonce())
 }
 
+func (c *client) pingForFingerprint(nonce int64) *hubloov1.Pong {
+	c.t.Helper()
+	c.write(&hubloov1.ClientFrame{Frame: &hubloov1.ClientFrame_Ping{Ping: &hubloov1.Ping{Nonce: nonce, Fingerprint: true}}})
+	pong := c.next().GetPong()
+	require.NotNil(c.t, pong, "a pong")
+	require.Equal(c.t, nonce, pong.GetNonce())
+	return pong
+}
+
+func TestAnswersAPingThatAsksWithTheFingerprintOfTheUser(t *testing.T) {
+	f := serve(t, setup{})
+	sessions := []*hubloov1.Session{
+		{Id: "ses_a", UpdateTime: timestamppb.New(time.Unix(10, 0))},
+		{Id: "ses_b", UpdateTime: timestamppb.New(time.Unix(20, 0))},
+	}
+	f.source.SetSessions("usr_a", sessions...)
+	f.source.SetSessions("usr_b", sessions[0])
+	f.journal("usr_a", 3)
+	c, _ := f.connect("usr_a")
+	c.subscribe(0)
+	c.events(3)
+
+	pong := c.pingForFingerprint(4)
+
+	assert.Equal(t, int64(3), pong.GetFingerprint().GetCursor())
+	assert.Equal(t, stream.SessionsDigest(sessions), pong.GetFingerprint().GetSessions())
+	c.ping(5)
+	assert.Nil(t, c.next().GetPong().GetFingerprint(), "only a ping that asks gets the fingerprint")
+}
+
+func TestAnswersOnlyTheCursorToAClientNotThereYet(t *testing.T) {
+	f := serve(t, setup{})
+	f.source.SetSessions("usr_a", &hubloov1.Session{Id: "ses_a"})
+	f.journal("usr_a", 2)
+	c, _ := f.connect("usr_a")
+
+	pong := c.pingForFingerprint(4)
+
+	assert.Equal(t, int64(2), pong.GetFingerprint().GetCursor())
+	assert.Empty(t, pong.GetFingerprint().GetSessions())
+}
+
+func TestForwardsTheEventsWhileAFingerprintIsRead(t *testing.T) {
+	f := serve(t, setup{})
+	release := f.source.HoldFingerprint()
+	defer release()
+	c, _ := f.connect("usr_a")
+	c.subscribe(0)
+	c.write(&hubloov1.ClientFrame{Frame: &hubloov1.ClientFrame_Ping{Ping: &hubloov1.Ping{Nonce: 1, Fingerprint: true}}})
+
+	f.journal("usr_a", 1)
+	assert.Equal(t, []int64{1}, c.events(1))
+	again := c.pingForFingerprint(2)
+	assert.Nil(t, again.GetFingerprint(), "one fingerprint is read at a time")
+	release()
+
+	pong := c.next().GetPong()
+	assert.Equal(t, int64(1), pong.GetNonce())
+	assert.Equal(t, stream.SessionsDigest(nil), pong.GetFingerprint().GetSessions())
+}
+
+func TestAnswersWithoutTheFingerprintWhenTheCursorCannotBeRead(t *testing.T) {
+	f := serve(t, setup{})
+	c, _ := f.connect("usr_a")
+	c.subscribe(0)
+	c.quiet()
+	f.source.FailCursor(errors.New("disk"))
+
+	pong := c.pingForFingerprint(4)
+
+	assert.Nil(t, pong.GetFingerprint())
+	c.quiet()
+}
+
+func TestAnswersWithoutTheFingerprintWhenItCannotBeRead(t *testing.T) {
+	f := serve(t, setup{})
+	f.source.FailFingerprint(errors.New("disk"))
+	c, _ := f.connect("usr_a")
+
+	pong := c.pingForFingerprint(4)
+
+	assert.Nil(t, pong.GetFingerprint())
+	c.quiet()
+}
+
 func TestAnswersAPingSentDuringAReplayLongerThanThePingTimeout(t *testing.T) {
 	f := serve(t, setup{opts: func(o *stream.Options) {
 		o.PageSize = 10
@@ -871,6 +957,7 @@ func TestModuleProvidesTheStreamAndClosesItOnStop(t *testing.T) {
 		fx.Supply(fx.Annotate(headerIdentity{}, fx.As(new(identity.Identity)))),
 		fx.Supply(fx.Annotate(memory.New(8), fx.As(new(bus.Bus)))),
 		fx.Provide(stream.NewEmptySource),
+		fx.Supply(fx.Annotate(streamtest.NewSource(), fx.As(new(stream.StateSource)))),
 		fx.Supply(fx.Annotate(machines, fx.As(new(machine.MachineService)))),
 		fx.Supply(zerolog.Nop()),
 		fx.Populate(&got),

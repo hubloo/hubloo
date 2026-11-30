@@ -97,6 +97,7 @@ func Modules(cfg config.Config, log zerolog.Logger) fx.Option {
 		local.Module,
 		memory.Module,
 		fx.Provide(func(events event.EventLog) stream.EventSource { return events }),
+		fx.Provide(stream.NewStoreStateSource),
 		stream.Module,
 		historyclaudecode.Module,
 		historysqlite.Module,
