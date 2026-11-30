@@ -397,6 +397,21 @@ func TestDropsTheDeltasTheReplayAlreadySent(t *testing.T) {
 	c.quiet()
 }
 
+func TestForwardsUntrimmedADeltaWhoseCutWouldSplitACharacter(t *testing.T) {
+	f := serve(t, setup{})
+	c, _ := f.connect("usr_a")
+	c.subscribe(0)
+	c.quiet()
+
+	// The client has two bytes; the third byte of "aéz" is the second byte of é.
+	f.bus.Publish("usr_a", eventFrame(f.source.AppendItem("usr_a", agentText("ab"))))
+	f.bus.Publish("usr_a", delta(0, "aéz"))
+
+	require.NotNil(t, c.next().GetEvent())
+	assert.Equal(t, pair(0, "aéz"), pair(c.nextDelta()))
+	c.quiet()
+}
+
 func TestTrimsADeltaThatOverlapsTheTextTheClientHas(t *testing.T) {
 	f := serve(t, setup{})
 	c, _ := f.connect("usr_a")
