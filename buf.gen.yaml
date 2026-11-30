@@ -1,5 +1,6 @@
-# The code generated from proto/ for Go, TypeScript and the OpenAPI document (`make generate`).
-# The Swift code has its own template, buf.gen.swift.yaml, run on macOS.
+# The code generated from proto/ for Go, TypeScript and the OpenAPI document
+# (`make generate-proto`). The Swift code has its own template, buf.gen.swift.yaml
+# (`make generate-swift`), whose plugin is only built on macOS.
 version: v2
 managed:
   enabled: true
