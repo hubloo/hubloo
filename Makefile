@@ -105,8 +105,15 @@ mac-project: ## Generate the Xcode project of the Mac app (XcodeGen)
 	cd apps/mac && xcodegen generate
 
 .PHONY: mac
-mac: mac-project ## Build the Mac app
+mac: mac-project $(if $(HUBLOO_PREBUILT_SERVICE),,mac-service) ## Build the Mac app, with the service it embeds
 	xcodebuild -project apps/mac/Hubloo.xcodeproj -scheme Hubloo -configuration Debug -derivedDataPath $(MAC_DERIVED) build
+	codesign --verify --deep --strict $(MAC_DERIVED)/Build/Products/Debug/Hubloo.app
+
+# The binaries the app embeds. HUBLOO_PREBUILT_SERVICE=1 embeds bin/ as it is: CI puts stubs there.
+.PHONY: mac-service
+mac-service:
+	@for tool in go bun node; do command -v $$tool >/dev/null || { echo "$$tool is missing: the app embeds the service and the runner built with it" >&2; exit 1; }; done
+	@$(MAKE) --no-print-directory build
 
 GENERATED_PROTO := '**/mocks/**' internal/gen apps/runner/src/gen docs/api
 GENERATED_SWIFT := swift/Kit/Sources/Kit/gen
