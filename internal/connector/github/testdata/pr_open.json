@@ -17,7 +17,9 @@
                   "commit": {
                     "oid": "8f3c2a1d9e7b6a5c4d3e2f1a0b9c8d7e6f5a4b3c",
                     "statusCheckRollup": {
+                      "state": "FAILURE",
                       "contexts": {
+                        "totalCount": 11,
                         "nodes": [
                           {
                             "__typename": "CheckRun",
@@ -132,7 +134,9 @@
                   "commit": {
                     "oid": "8f3c2a1d9e7b6a5c4d3e2f1a0b9c8d7e6f5a4b3c",
                     "statusCheckRollup": {
+                      "state": "FAILURE",
                       "contexts": {
+                        "totalCount": 11,
                         "nodes": [
                           {
                             "__typename": "CheckRun",

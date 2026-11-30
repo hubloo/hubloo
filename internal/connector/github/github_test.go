@@ -187,7 +187,7 @@ func TestForBranchReadsTheOpenPullRequestAndItsChecksInOneRequest(t *testing.T) 
 		{Name: "codecov/patch", Status: connector.CheckSuccess, URL: "https://app.codecov.io/gh/hubloo/hubloo/pull/42"},
 		{Name: "lint", Status: connector.CheckSuccess, Duration: 72 * time.Second, URL: job(11)},
 		{Name: "docs", Status: connector.CheckSkipped, URL: job(15)},
-	}}, checks)
+	}, Total: 11, Overall: connector.CheckFailure}, checks)
 }
 
 func TestForCommitQueriesOnceTheCacheExpires(t *testing.T) {
@@ -475,4 +475,17 @@ func TestForBranchFindsTheOpenPullRequestBehindNewerOnesOfForks(t *testing.T) {
 	assert.Equal(t, 46, pr.Number)
 	assert.Contains(t, s.last().Query, "states: [OPEN]")
 	assert.Contains(t, s.last().Query, "isCrossRepository")
+}
+
+func TestForCommitTellsAFailureBeyondTheListedChecks(t *testing.T) {
+	conn := newConnector(t, newServer(t, fixture("commit_truncated.json")), newClock())
+
+	checks, err := conn.ForCommit(t.Context(), tok, repo, strings.Repeat("d", 40))
+
+	require.NoError(t, err)
+	assert.Len(t, checks.Checks, 100)
+	assert.Equal(t, 101, checks.Total)
+	assert.True(t, checks.Truncated())
+	assert.Equal(t, connector.CheckFailure, checks.Status(), "the failing check is the 101st")
+	assert.False(t, checks.Running())
 }
