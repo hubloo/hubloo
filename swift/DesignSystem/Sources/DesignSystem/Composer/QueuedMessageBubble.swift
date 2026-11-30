@@ -4,13 +4,18 @@ import SwiftUI
 /// "↑" to send it now (the agent stops to read it) and "✕" to cancel it.
 public struct QueuedMessageBubble: View {
     let text: String
+    let isRefused: Bool
     let onSendNow: () -> Void
     let onCancel: () -> Void
     @Environment(\.theme) private var theme
 
-    /// The bubble of the given waiting message.
-    public init(_ text: String, onSendNow: @escaping () -> Void, onCancel: @escaping () -> Void) {
+    /// The bubble of the given waiting message; a message the service refused for good shows the
+    /// icon of a failure in place of the clock, and waits for the user to send it again or cancel it.
+    public init(
+        _ text: String, isRefused: Bool = false, onSendNow: @escaping () -> Void, onCancel: @escaping () -> Void
+    ) {
         self.text = text
+        self.isRefused = isRefused
         self.onSendNow = onSendNow
         self.onCancel = onCancel
     }
@@ -19,10 +24,16 @@ public struct QueuedMessageBubble: View {
         HStack(spacing: 0) {
             Spacer(minLength: Size.bubbleIndent)
             HStack(spacing: Spacing.xs) {
+                if isRefused {
+                    StatusIcon(.failed, size: .medium)
+                        .help("Refusé")
+                }
                 Group {
-                    Image(.clock)
-                        .iconSize(.medium)
-                        .foregroundStyle(theme.textSecondary)
+                    if !isRefused {
+                        Image(.clock)
+                            .iconSize(.medium)
+                            .foregroundStyle(theme.textSecondary)
+                    }
                     Text(text).textStyle(.text).lineLimit(3)
                 }
                 .opacity(Opacity.faded)
