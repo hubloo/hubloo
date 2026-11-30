@@ -1,0 +1,76 @@
+syntax = "proto3";
+
+package hubloo.v1;
+
+// The menus of the composer: the models a session can run, the slash commands and skills of its
+// agent, the files of its folder; and what a rewind of the session takes back.
+
+// Model is a model the agent of a session can run, for the model menu.
+message Model {
+  // The value to give the session as its model: an alias such as opus, or a full identifier
+  // such as claude-opus-5-5.
+  string id = 1;
+  // The full identifier the id stands for, when it is an alias the agent resolved.
+  string resolved_id = 2;
+  // The name to show.
+  string display_name = 3;
+  // What the model is good at.
+  string description = 4;
+  // Who serves the model: anthropic, bedrock, vertex or foundry; empty when unknown.
+  string provider = 5;
+  // The family of the model: fable, opus, sonnet or haiku; empty when unknown.
+  string family = 6;
+  // The version within its family, such as 5.5; empty when unknown.
+  string version = 7;
+  // The place of the model in the menu, from 0: by provider, then by family from the most to the
+  // least capable, then by version from the newest.
+  int32 order = 8;
+  // The efforts the model takes: low, medium, high, xhigh or max; none when it takes no effort.
+  repeated string effort_levels = 9;
+}
+
+// CommandKind says what a slash command runs.
+enum CommandKind {
+  COMMAND_KIND_UNSPECIFIED = 0;
+  // A command: one of the agent, the user, a project, a plugin or a server.
+  COMMAND_KIND_COMMAND = 1;
+  // A skill.
+  COMMAND_KIND_SKILL = 2;
+}
+
+// Command is what the user can type after a slash in the composer.
+message Command {
+  // The name, without the slash.
+  string name = 1;
+  // What it does.
+  string description = 2;
+  // What it takes after its name, such as <file>; empty when it takes nothing.
+  string argument_hint = 3;
+  // The other names it answers to.
+  repeated string aliases = 4;
+  // Whether it is a command or a skill.
+  CommandKind kind = 5;
+  // Whether the agent itself provides it, rather than the user, a project, a plugin or a server.
+  bool builtin = 6;
+}
+
+// FileSuggestion is a file or a folder of the folder of a session, for the @ menu.
+message FileSuggestion {
+  // The path, relative to the folder of the session, with slashes.
+  string path = 1;
+  // Whether it is a folder.
+  bool directory = 2;
+}
+
+// RewindMode says what a rewind of a session to a message of the user takes back. The files are
+// those the agent edited with its tools: what its commands changed is not restored.
+enum RewindMode {
+  REWIND_MODE_UNSPECIFIED = 0;
+  // The conversation and the files.
+  REWIND_MODE_CONVERSATION_AND_CODE = 1;
+  // The conversation only; the files stay as they are.
+  REWIND_MODE_CONVERSATION = 2;
+  // The files only; the conversation goes on.
+  REWIND_MODE_CODE = 3;
+}
+
