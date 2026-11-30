@@ -72,6 +72,7 @@ struct FoldFooter: View {
                 Image(isExpanded ? .chevronUp : .chevronDown)
                     .iconSize(.small)
                     .foregroundStyle(theme.textSecondary)
+                    .accessibilityHidden(true)
                 Text(title).textStyle(.subtitle)
             }
             .padding(.top, Spacing.xxs)

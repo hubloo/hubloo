@@ -91,6 +91,9 @@ public struct SessionBlock: View {
             .fixedSize()
         }
         .modifier(SidebarSelection(isSelected: isSelected))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(AccessibilityText.session(session, showsProject: showsProject))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private var project: String? {

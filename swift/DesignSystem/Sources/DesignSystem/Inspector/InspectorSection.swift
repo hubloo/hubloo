@@ -22,7 +22,7 @@ public struct InspectorSection<Content: View, Accessory: View>: View {
         VStack(alignment: .leading, spacing: Spacing.s) {
             if let title {
                 HStack(alignment: .firstTextBaseline, spacing: Spacing.s) {
-                    Text(title).textStyle(.heading)
+                    Text(title).textStyle(.heading).accessibilityAddTraits(.isHeader)
                     Spacer(minLength: Spacing.s)
                     accessory.textStyle(.subtitle)
                 }
@@ -34,6 +34,7 @@ public struct InspectorSection<Content: View, Accessory: View>: View {
         .padding(Spacing.m)
         .frame(maxWidth: .infinity, alignment: .leading)
         .surface(.card)
+        .accessibilityElement(children: .contain)
     }
 }
 

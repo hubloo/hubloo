@@ -80,7 +80,7 @@ public struct QuestionDock: View {
                         // Return answers, as the key of the dock says; ⇧ or ⌥ with it starts a line.
                         .onKeyPress(.return, phases: .down) { press in
                             guard press.modifiers.isDisjoint(with: [.shift, .option]),
-                                let answer = actions.first(where: { $0.key == .return })
+                                let answer = actions.first(where: { $0.boundKey == .return })
                             else { return .ignored }
                             answer.action()
                             return .handled

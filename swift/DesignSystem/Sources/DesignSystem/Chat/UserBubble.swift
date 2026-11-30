@@ -70,6 +70,16 @@ public struct UserBubble: View {
                     BubbleText(text: text)
                 }
             }
+            // VoiceOver offers the actions on the message itself, the icons showing under the
+            // pointer only.
+            .accessibilityElement(children: .combine)
+            .accessibilityActions {
+                if let onAction {
+                    ForEach(actions, id: \.self) { action in
+                        Button(action.title) { onAction(action) }
+                    }
+                }
+            }
             if let onAction {
                 HStack(spacing: Spacing.xxxs) {
                     ForEach(actions, id: \.self) { action in
@@ -79,6 +89,7 @@ public struct UserBubble: View {
                     }
                 }
                 .opacity(isHovered ? 1 : 0)
+                .accessibilityHidden(true)
             }
         }
         .onHover { hovering in

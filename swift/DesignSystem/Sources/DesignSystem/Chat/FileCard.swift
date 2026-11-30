@@ -76,6 +76,11 @@ public struct FileCard: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(
+            AccessibilityText.file(
+                path: file.path, tag: file.tag, added: file.counts.added, removed: file.counts.removed)
+        )
+        .accessibilityValue(AccessibilityText.expanded(isExpanded))
     }
 
     /// The number of lines drawn: all of them once asked, the first ones otherwise.

@@ -94,6 +94,7 @@ private struct MarkdownListView: View {
         if let isChecked = item.isChecked {
             Image(isChecked ? .taskDone : .taskPending)
                 .readingStyle(.text, tone: isChecked ? .accent : .secondary)
+                .accessibilityLabel(AccessibilityText.checkbox(isChecked))
         } else if let start = list.start {
             Text(verbatim: "\(start + index).").readingStyle(.text, tone: .secondary).monospacedDigit()
         } else {

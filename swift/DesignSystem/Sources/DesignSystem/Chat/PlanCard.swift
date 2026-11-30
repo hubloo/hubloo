@@ -19,6 +19,7 @@ public struct PlanCard: View {
                 Image(.plan)
                     .iconSize(.medium)
                     .foregroundStyle(theme.textSecondary)
+                    .accessibilityHidden(true)
                 Text(title).textStyle(.heading)
             }
             .padding(.horizontal, Spacing.sm)

@@ -25,6 +25,8 @@ public struct DiffStats: View {
                 }
             }
             .fixedSize()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(AccessibilityText.diff(added: added, removed: removed) ?? "")
         }
     }
 }

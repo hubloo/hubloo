@@ -21,6 +21,7 @@ public struct Breadcrumb: View {
                 HStack(spacing: Spacing.xxs) {
                     Image(.chevronLeft)
                         .iconSize(.small)
+                        .accessibilityHidden(true)
                     Text(parent)
                         .textStyle(.heading, tone: .secondary, weight: .regular)
                         .lineLimit(1)

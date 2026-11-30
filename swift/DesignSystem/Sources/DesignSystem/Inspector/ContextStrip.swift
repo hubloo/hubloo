@@ -28,6 +28,8 @@ public struct ContextStrip: View {
         .padding(.horizontal, Spacing.m)
         .padding(.vertical, Spacing.s)
         .surface(.card)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(AccessibilityText.context(fraction: fraction, duration: duration))
     }
 }
 

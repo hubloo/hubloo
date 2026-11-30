@@ -45,6 +45,12 @@ public struct DockAction: Identifiable {
         self.key = key
         self.action = action
     }
+
+    /// boundKey is the key that answers it now: Return gives the primary answer only, so an answer
+    /// that cannot be given yet, as a question not answered, never takes it.
+    public var boundKey: DockKey? {
+        key == .return && !isPrimary ? nil : key
+    }
 }
 
 /// What replaces the composer when the agent needs an answer (a permission, a question, a plan to
@@ -96,7 +102,7 @@ struct DockButton: View {
                     .textStyle(
                         .heading, tone: action.isPrimary ? .inverse : .primary,
                         weight: action.isPrimary ? .semibold : .regular)
-                if let key = action.key {
+                if let key = action.boundKey {
                     Text(key.hint)
                         .textStyle(.subtitle, tone: action.isPrimary ? .inverse : .secondary)
                         .opacity(action.isPrimary ? Opacity.hint : 1)
@@ -108,7 +114,8 @@ struct DockButton: View {
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
-        .keyboardShortcut(action.key?.shortcut)
+        .keyboardShortcut(action.boundKey?.shortcut)
+        .accessibilityLabel(action.title)
     }
 }
 
