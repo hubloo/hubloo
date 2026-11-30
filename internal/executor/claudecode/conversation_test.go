@@ -63,14 +63,18 @@ func assertLinked(t *testing.T, projects, folder, cwd string) {
 	assert.True(t, info.Mode().IsRegular(), "the original stays where it was")
 }
 
-func TestAConversationRecordedUnderTmpIsLinkedWhereClaudeCodeLooks(t *testing.T) {
-	// A short folder of /tmp, which is /private/tmp on macOS: Claude Code resolves it and looks
-	// in -private-tmp-…, while the conversation was kept in -tmp-….
-	recorded, err := os.MkdirTemp("/tmp", "conv")
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = os.RemoveAll(recorded) })
+func TestAConversationRecordedUnderALinkedParentIsLinkedWhereClaudeCodeLooks(t *testing.T) {
+	// A folder under a parent that is a link, as /tmp is to /private/tmp on macOS: Claude Code
+	// resolves it and looks in -private-tmp-…, while the conversation was kept in -tmp-….
+	base := resolved(t)
+	parent := filepath.Join(base, "private")
+	require.NoError(t, os.Mkdir(parent, 0o700))
+	link := filepath.Join(base, "tmp")
+	require.NoError(t, os.Symlink(parent, link))
+	recorded := filepath.Join(link, "conv")
+	require.NoError(t, os.Mkdir(recorded, 0o700))
 	projects := t.TempDir()
-	folder := "-tmp-" + filepath.Base(recorded)
+	folder := claudecode.ProjectFolder(recorded)
 	keepConversation(t, projects, folder, recorded)
 	agents := filepath.Join(projects, folder, conversationID, "subagents")
 	require.NoError(t, os.MkdirAll(agents, 0o700))
