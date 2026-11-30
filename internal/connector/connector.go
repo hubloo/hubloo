@@ -7,7 +7,15 @@ package connector
 import (
 	"errors"
 	"time"
+
+	"go.uber.org/fx"
 )
+
+// Module provides the Registry of the connectors provided in the Group.
+var Module = fx.Module("connector", fx.Provide(fx.Annotate(NewRegistry, fx.ParamTags(Group))))
+
+// Group is the Fx value group a connector is provided in, for the Registry to find it.
+const Group = `group:"connectors"`
 
 // The errors a connector answers.
 var (
@@ -17,6 +25,8 @@ var (
 	ErrForbidden = errors.New("FORBIDDEN")
 	// ErrRateLimited is a service refusing more requests for now; see RateLimitError.
 	ErrRateLimited = errors.New("RATE_LIMITED")
+	// ErrNoConnector is a repository no connector serves.
+	ErrNoConnector = errors.New("NO_CONNECTOR")
 	// ErrInvalidRepo is a remote that names no repository.
 	ErrInvalidRepo = errors.New("INVALID_REPO")
 )
