@@ -1,3 +1,4 @@
+import DesignSystem
 import FeatureCore
 import Foundation
 import Kit
@@ -68,6 +69,9 @@ import Testing
         #expect(AppearanceScheme.colorScheme(for: .light) == .light)
         #expect(AppearanceScheme.colorScheme(for: .dark) == .dark)
         #expect(AppearanceScheme.colorScheme(for: .auto) == nil)
+        #expect(AppearanceScheme.readingSize(for: .small) == .small)
+        #expect(AppearanceScheme.readingSize(for: .medium) == .medium)
+        #expect(AppearanceScheme.readingSize(for: .large) == .large)
     }
 }
 

@@ -1,3 +1,4 @@
+import DesignSystem
 import FeatureCore
 import Kit
 import SwiftUI
@@ -39,13 +40,23 @@ public enum AppearanceScheme {
         case .auto: nil
         }
     }
+
+    /// readingSize is the size the conversation is read at, from the size of the text of the chat.
+    public static func readingSize(for size: Appearance.TextSize) -> ReadingSize {
+        switch size {
+        case .small: .small
+        case .medium: .medium
+        case .large: .large
+        }
+    }
 }
 
 extension View {
-    /// appearance makes a window follow the theme of settings, and drops every animation, implicit or
-    /// explicit, when the user turned them off.
+    /// appearance makes a window follow the theme and the size of the text of the chat of settings,
+    /// and drops every animation, implicit or explicit, when the user turned them off.
     public func appearance(of settings: AppSettings) -> some View {
         preferredColorScheme(AppearanceScheme.colorScheme(for: settings.appearance.theme))
+            .environment(\.readingSize, AppearanceScheme.readingSize(for: settings.appearance.chatTextSize))
             .transaction { transaction in
                 // Both, so the explicit withAnimation of a view stops too, not only the implicit
                 // animations.
