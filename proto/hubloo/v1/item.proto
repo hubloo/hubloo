@@ -35,6 +35,9 @@ message UserMessage {
   string text = 2;
   // Whether it still waits in the queue for the agent.
   bool queued = 3;
+  // Whether it was given to the agent, which has not said yet that it took it: an agent that
+  // stops before then never had it, and the next agent of the session is given it again.
+  bool unacknowledged = 4;
 }
 
 // AgentText is text the agent wrote, in Markdown.
