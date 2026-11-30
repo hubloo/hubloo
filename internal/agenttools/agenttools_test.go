@@ -3,6 +3,7 @@ package agenttools_test
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -36,6 +37,16 @@ func TestRegistryRefusesTwoToolsOfTheSameName(t *testing.T) {
 	_, err := agenttools.NewRegistryOf(named(t, "set_title"), named(t, "set_title"))
 
 	require.ErrorIs(t, err, agenttools.ErrDuplicateTool)
+}
+
+func TestRegistryRefusesAnInvalidName(t *testing.T) {
+	for _, name := range []string{"", "set title", "set.title", strings.Repeat("a", 65)} {
+		_, err := agenttools.NewRegistryOf(named(t, name))
+
+		require.ErrorIs(t, err, agenttools.ErrInvalidToolName, name)
+	}
+	_, err := agenttools.NewRegistryOf(named(t, "Set-title_2"), named(t, strings.Repeat("a", 64)))
+	require.NoError(t, err)
 }
 
 func TestRegistryCallsTheNamedTool(t *testing.T) {
