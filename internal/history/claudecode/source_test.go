@@ -70,7 +70,7 @@ func TestListDescribesTheConversations(t *testing.T) {
 		ID:           shopID,
 		Cwd:          "/work/shop",
 		Title:        "Shipping fee in the cart total",
-		StartedAt:    time.Date(2026, 11, 2, 8, 59, 59, 120e6, time.UTC),
+		StartedAt:    time.Date(2026, 11, 2, 9, 0, 0, 0, time.UTC),
 		UpdatedAt:    time.Date(2026, 11, 2, 9, 1, 1, 0, time.UTC),
 		WrittenAt:    written,
 		MessageCount: 7,
@@ -81,6 +81,22 @@ func TestListDescribesTheConversations(t *testing.T) {
 	}, shop)
 	assert.Equal(t, emptyID, convs[0].ID, "a conversation without times is as recent as its file")
 	assert.Equal(t, []string{photoID, gardenID}, []string{convs[2].ID, convs[3].ID})
+}
+
+func TestAConversationStartsWithItsFirstMessage(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "-w", "a.jsonl", `{"type":"queue-operation","operation":"enqueue","timestamp":"2026-11-01T08:00:00Z"}
+{"type":"user","message":{"role":"user","content":"Fix it"},"uuid":"u1","timestamp":"2026-11-02T09:00:00Z"}
+{"type":"assistant","message":{"role":"assistant","content":"Done"},"uuid":"u2","timestamp":"2026-11-02T09:01:00Z"}
+`)
+	writeFile(t, dir, "-w", "b.jsonl", `{"type":"queue-operation","operation":"enqueue","timestamp":"2026-11-01T08:00:00Z"}
+`)
+
+	byID := listed(t, newSource(dir))
+
+	assert.Equal(t, time.Date(2026, 11, 2, 9, 0, 0, 0, time.UTC), byID["a"].StartedAt)
+	assert.Equal(t, time.Date(2026, 11, 2, 9, 1, 0, 0, time.UTC), byID["a"].UpdatedAt)
+	assert.Equal(t, time.Date(2026, 11, 1, 8, 0, 0, 0, time.UTC), byID["b"].StartedAt, "without a message, the first time there is")
 }
 
 func TestListTitles(t *testing.T) {

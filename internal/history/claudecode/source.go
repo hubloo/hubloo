@@ -95,11 +95,19 @@ type summary struct {
 	aiTitle      string
 	summaryTitle string
 	prompt       string
+	// firstAt is the time of the first line that has one, which starts a conversation without
+	// any message yet.
+	firstAt time.Time
 }
 
+// add gathers a line. The conversation starts with its first message: the executor may write
+// bookkeeping before it, such as the queue of the prompts, long before the user sends one.
 func (s *summary) add(rec record) {
 	if at, ok := rec.time(); ok {
-		if s.conv.StartedAt.IsZero() {
+		if s.firstAt.IsZero() {
+			s.firstAt = at
+		}
+		if s.conv.StartedAt.IsZero() && (rec.Type == "user" || rec.Type == "assistant") {
 			s.conv.StartedAt = at
 		}
 		s.conv.UpdatedAt = at
@@ -127,6 +135,9 @@ func (s *summary) add(rec record) {
 func (s summary) conversation() history.Conversation {
 	conv := s.conv
 	conv.Title = firstOf(s.customTitle, s.aiTitle, s.summaryTitle, cut(s.prompt))
+	if conv.StartedAt.IsZero() {
+		conv.StartedAt = s.firstAt
+	}
 	if conv.UpdatedAt.IsZero() {
 		conv.UpdatedAt = s.state.modTime.UTC()
 		conv.StartedAt = conv.UpdatedAt
