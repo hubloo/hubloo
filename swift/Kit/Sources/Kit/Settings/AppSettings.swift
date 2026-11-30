@@ -152,35 +152,28 @@ public struct MachineEntry: Codable, Sendable, Equatable, Identifiable {
     public var id: String
     public var name: String
     public var transport: MachineTransport
-    /// importExistingConversations imports the conversations the machine had before it was added.
-    public var importExistingConversations: Bool
-    /// autoImport imports the conversations started outside the app from then on.
-    public var autoImport: Bool
+    /// importOffered tells whether the user was offered the import options of the machine, which
+    /// happens once, when it is added; the options themselves are kept by its service.
+    public var importOffered: Bool
 
-    public init(
-        id: String, name: String, transport: MachineTransport, importExistingConversations: Bool = false,
-        autoImport: Bool = false
-    ) {
+    public init(id: String, name: String, transport: MachineTransport, importOffered: Bool = false) {
         self.id = id
         self.name = name
         self.transport = transport
-        self.importExistingConversations = importExistingConversations
-        self.autoImport = autoImport
+        self.importOffered = importOffered
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, transport, importExistingConversations, autoImport
+        case id, name, transport, importOffered
     }
 
-    /// init(from:) reads a missing import option as off.
+    /// init(from:) reads a machine whose import options were never offered as one to offer them for.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decode(String.self, forKey: .id)
         name = try container.decode(String.self, forKey: .name)
         transport = try container.decode(MachineTransport.self, forKey: .transport)
-        importExistingConversations =
-            try container.decodeIfPresent(Bool.self, forKey: .importExistingConversations) ?? false
-        autoImport = try container.decodeIfPresent(Bool.self, forKey: .autoImport) ?? false
+        importOffered = try container.decodeIfPresent(Bool.self, forKey: .importOffered) ?? false
     }
 }
 
