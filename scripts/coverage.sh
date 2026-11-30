@@ -15,6 +15,7 @@ suites=(
   event/eventtest
   store/storetest
   project/projecttest
+  command/commandtest
   connector/connectortest
   workspace/workspacetest
   search/searchtest
