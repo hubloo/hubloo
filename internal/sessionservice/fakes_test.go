@@ -163,6 +163,8 @@ type fakeRun struct {
 	// rewindTail are the items the interrupted turn still gives before a rewind is done.
 	rewindTail            []*hubloov1.Item
 	rewindRestoresNothing bool
+	// rewindDropped are the queued messages the agent says the rewind dropped.
+	rewindDropped []string
 	// rewindExits ends the run instead of saying the rewind is done.
 	rewindExits bool
 	// onFork runs while the agent forks, before the fork is answered.
@@ -294,7 +296,7 @@ func (r *fakeRun) Rewind(_ context.Context, clientMessageID string, mode hubloov
 		for _, tail := range r.rewindTail {
 			r.updates <- executor.ItemUpserted{Item: tail}
 		}
-		r.updates <- executor.Rewound{ClientMessageID: clientMessageID}
+		r.updates <- executor.Rewound{ClientMessageID: clientMessageID, Dropped: r.rewindDropped}
 	}
 	return result, nil
 }

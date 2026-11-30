@@ -117,7 +117,7 @@ func TestTheCommandsArePrunedEveryDay(t *testing.T) {
 }
 
 func TestARewindNobodyWaitsForLeavesNothingBehind(t *testing.T) {
-	lr := &liveRun{rewinding: map[string]chan error{}}
+	lr := &liveRun{rewinding: map[string]chan rewindOutcome{}}
 
 	_, forget := lr.awaitRewind("msg_1")
 	again, forgetAgain := lr.awaitRewind("msg_2")

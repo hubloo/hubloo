@@ -69,7 +69,7 @@ type liveRun struct {
 	// rewinding holds, by the message of the user a rewind goes back to, the channel that gets the
 	// outcome of the withdrawal of the items the rewind dropped; guarded by rewindMu.
 	rewindMu  sync.Mutex
-	rewinding map[string]chan error
+	rewinding map[string]chan rewindOutcome
 	// inTurn tells whether the agent is in a turn, from the first time it works to the end of the
 	// turn, waits for answers included.
 	inTurn bool
@@ -153,7 +153,7 @@ func (s *service) start(ctx context.Context, userID, sessionID string, first *hu
 			lr := &liveRun{
 				userID: userID, sessionID: sessionID, run: run, log: log, done: make(chan struct{}),
 				items: map[string]string{}, lengths: map[string]int64{}, queued: map[string]bool{},
-				withdrawn: map[string]bool{}, rewinding: map[string]chan error{},
+				withdrawn: map[string]bool{}, rewinding: map[string]chan rewindOutcome{},
 			}
 			s.mu.Lock()
 			if s.closing {
@@ -271,7 +271,7 @@ func (s *service) apply(ctx context.Context, lr *liveRun, update executor.Update
 	case executor.ModeChanged:
 		return s.mode(ctx, lr, u.Mode)
 	case executor.Rewound:
-		return s.rewound(ctx, lr, u.ClientMessageID)
+		return s.rewound(ctx, lr, u)
 	case executor.PermissionPending:
 		return s.permissionPending(ctx, lr, u.Request)
 	case executor.PermissionResolved:
@@ -347,10 +347,10 @@ func (s *service) upsert(ctx context.Context, lr *liveRun, it *hubloov1.Item) er
 // awaitRewind returns the channel that gets the outcome of the withdrawal of the items of a rewind
 // to the message clientMessageID once the loop of the run did it, and the function that forgets
 // it, for a rewind that never comes to that.
-func (lr *liveRun) awaitRewind(clientMessageID string) (<-chan error, func()) {
+func (lr *liveRun) awaitRewind(clientMessageID string) (<-chan rewindOutcome, func()) {
 	lr.rewindMu.Lock()
 	defer lr.rewindMu.Unlock()
-	outcome := make(chan error, 1)
+	outcome := make(chan rewindOutcome, 1)
 	lr.rewinding[clientMessageID] = outcome
 	return outcome, func() {
 		lr.rewindMu.Lock()
@@ -361,36 +361,65 @@ func (lr *liveRun) awaitRewind(clientMessageID string) (<-chan error, func()) {
 	}
 }
 
+// rewindOutcome is how the withdrawal of the items a rewind dropped went: the messages of the user
+// it took out of the queue, and its error.
+type rewindOutcome struct {
+	queued []*hubloov1.UserMessage
+	err    error
+}
+
 // rewound withdraws, in the order of the updates of the run, the items from the message of the
 // user a rewind went back to: the tail of the turn it interrupted is kept by now, and any later
-// update of them is ignored.
-func (s *service) rewound(ctx context.Context, lr *liveRun, clientMessageID string) (err error) {
+// update of them is ignored. The messages that waited in the queue when the rewind came leave with
+// the conversation; those queued since stay, for the agent that takes over.
+func (s *service) rewound(ctx context.Context, lr *liveRun, rewound executor.Rewound) (err error) {
+	var queued []*hubloov1.UserMessage
 	defer func() {
 		lr.rewindMu.Lock()
 		defer lr.rewindMu.Unlock()
-		if outcome, ok := lr.rewinding[clientMessageID]; ok {
-			outcome <- err
-			delete(lr.rewinding, clientMessageID)
+		if outcome, ok := lr.rewinding[rewound.ClientMessageID]; ok {
+			outcome <- rewindOutcome{queued: queued, err: err}
+			delete(lr.rewinding, rewound.ClientMessageID)
 		}
 	}()
+	left := map[string]bool{}
+	for _, id := range rewound.Dropped {
+		left[id] = true
+	}
 	var dropped []*hubloov1.Item
 	err = s.journal.run(ctx, lr.userID, func(w *work) error {
-		var err error
-		if dropped, err = w.from(lr.sessionID, clientMessageID); err != nil {
+		from, err := w.from(lr.sessionID, rewound.ClientMessageID)
+		if err != nil {
 			return err
 		}
-		for _, it := range dropped {
+		dropped, queued = nil, nil
+		for _, it := range from {
+			if m := it.GetUserMessage(); m.GetQueued() {
+				if !left[m.GetClientMessageId()] {
+					continue
+				}
+				left := proto.CloneOf(m)
+				left.Queued = false
+				queued = append(queued, left)
+			}
 			if err := w.withdraw(it); err != nil {
 				return err
 			}
+			dropped = append(dropped, it)
 		}
 		return nil
 	})
 	if err != nil {
+		queued = nil
 		return err
 	}
 	for _, it := range dropped {
 		lr.withdrawn[it.GetId()] = true
+	}
+	for executorID, id := range lr.items {
+		if lr.withdrawn[id] {
+			delete(lr.queued, executorID)
+		}
 	}
 	return nil
 }

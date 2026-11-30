@@ -259,15 +259,17 @@ func (s *service) Rewind(ctx context.Context, userID string, req *hubloov1.Rewin
 		// The command is recorded only once the dropped items are withdrawn: an agent that stops
 		// first, or a withdrawal that fails, lets the app give it again.
 		select {
-		case err := <-withdrawn:
-			if err != nil {
-				return fmt.Errorf("withdraw the items the rewind dropped: %w", err)
+		case outcome := <-withdrawn:
+			if outcome.err != nil {
+				return fmt.Errorf("withdraw the items the rewind dropped: %w", outcome.err)
 			}
+			resp.Dropped = outcome.queued
 			return nil
 		case <-lr.done:
 			select {
-			case err := <-withdrawn:
-				if err == nil {
+			case outcome := <-withdrawn:
+				if outcome.err == nil {
+					resp.Dropped = outcome.queued
 					return nil
 				}
 			default:
