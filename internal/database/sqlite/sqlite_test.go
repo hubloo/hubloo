@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -165,12 +166,47 @@ func TestMigrateAppliesEachMigrationOnce(t *testing.T) {
 
 	assert.Equal(t, []string{
 		"0001_create_users", "0002_create_sessions", "0003_create_items", "0004_create_events",
-		"0005_create_search_index",
+		"0005_create_search_index", "0006_list_pending_permissions",
 	}, first)
 	assert.Empty(t, second)
 	var count int
 	require.NoError(t, db.QueryRowContext(t.Context(), "SELECT count(*) FROM schema_migrations").Scan(&count))
 	assert.Equal(t, len(first), count)
+}
+
+func TestMigrateDropsThePendingPermissionOfASessionAndKeepsTheSession(t *testing.T) {
+	db := open(t, filepath.Join(t.TempDir(), "hubloo.db"), newKey(t))
+	before := fstest.MapFS{}
+	for _, version := range []string{
+		"0001_create_users", "0002_create_sessions", "0003_create_items", "0004_create_events",
+		"0005_create_search_index",
+	} {
+		data, err := fs.ReadFile(migrations.SQLite, "sqlite/"+version+".sql")
+		require.NoError(t, err)
+		before["sqlite/"+version+".sql"] = &fstest.MapFile{Data: data}
+	}
+	_, err := sqlite.Migrate(t.Context(), db, before)
+	require.NoError(t, err)
+	_, err = db.ExecContext(t.Context(), `INSERT INTO users (id, name, created_at) VALUES ('usr_1', 'me', 1);
+		INSERT INTO sessions (id, user_id, machine_id, kind, title, state, cwd, settings, unread, archived,
+			pending_permission, created_at, updated_at)
+		VALUES ('ses_1', 'usr_1', 'mch_1', 'claude_code', 'Fix it', 3, '/code', x'', 0, 0, x'0a0572657131', 1, 1)`)
+	require.NoError(t, err)
+
+	applied, err := sqlite.Migrate(t.Context(), db, migrations.SQLite)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"0006_list_pending_permissions"}, applied)
+	var title string
+	var pending []byte
+	require.NoError(t, db.QueryRowContext(t.Context(),
+		"SELECT title, pending_permissions FROM sessions WHERE id = 'ses_1'").Scan(&title, &pending))
+	assert.Equal(t, "Fix it", title)
+	assert.Nil(t, pending)
+	var found int
+	require.NoError(t, db.QueryRowContext(t.Context(),
+		"SELECT count(*) FROM sessions_search WHERE sessions_search MATCH 'fix'").Scan(&found))
+	assert.Equal(t, 1, found, "the search index still finds the session")
 }
 
 func TestMigrateStopsAtABrokenMigration(t *testing.T) {
