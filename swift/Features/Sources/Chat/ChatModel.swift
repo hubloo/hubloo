@@ -116,6 +116,23 @@ public final class ChatModel {
     /// Whether the agent works: the last text of the conversation is still being written.
     public var isBusy: Bool { composer.isBusy }
 
+    /// Whether Escape pressed in the conversation, out of the composer, stops the agent: in the chat
+    /// of the session, outside a rewind, when the composer would stop it.
+    public var stopsOnEscape: Bool {
+        openedAgent == nil && rewind == nil && !isReadOnly && composer.stopsOnEscape
+    }
+
+    /// Takes an Escape pressed in the conversation, out of the composer: it stops the agent as the
+    /// composer would, a second press starting the rewind. It returns whether it took the key, which
+    /// is left to the views above otherwise.
+    @discardableResult
+    public func escapeInConversation(at instant: ContinuousClock.Instant = .now) -> Bool {
+        guard stopsOnEscape else { return false }
+        let composer = composer
+        Task { await composer.escape(at: instant) }
+        return true
+    }
+
     /// The text streamed into an item since it last changed. Only the rows that follow the live text
     /// read it, so the text being written redraws them alone.
     public func liveText(of itemID: String) -> String {
