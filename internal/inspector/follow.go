@@ -1,0 +1,340 @@
+package inspector
+
+import (
+	"context"
+	"fmt"
+	"maps"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/rs/zerolog"
+	"google.golang.org/protobuf/proto"
+
+	"github.com/hubloo/hubloo/internal/bus"
+	"github.com/hubloo/hubloo/internal/connector"
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/module"
+	"github.com/hubloo/hubloo/internal/project"
+	"github.com/hubloo/hubloo/internal/store"
+)
+
+type inspector struct {
+	runner     module.Runner
+	tracker    project.Tracker
+	poller     connector.Poller
+	connectors connector.Registry
+	projects   project.ProjectRepository
+	store      store.Store
+	bus        bus.Bus
+	log        zerolog.Logger
+	now        func() time.Time
+
+	unsubscribe []func()
+	// ctx ends the reads of the inspector when it closes.
+	ctx    context.Context //nolint:containedctx // the life of the inspector, ended by Close
+	cancel context.CancelFunc
+	// callbacks counts the updates of the tracker and the poller being taken, and the last looks
+	// at a pull request under way; merging counts the calls of OnMerged under way.
+	callbacks sync.WaitGroup
+	merging   sync.WaitGroup
+
+	// mu guards the sessions and how their pull requests are watched; it is never taken under the
+	// lock of a session.
+	mu       sync.Mutex
+	sessions map[string]*followed
+	// watchers holds the sessions of each watched target: the poller watches a target once, for
+	// every session on its branch.
+	watchers map[connector.Target]map[string]bool
+	// targets holds the target of each session whose pull request is watched.
+	targets map[string]connector.Target
+	// last holds the last update of each watched target, for a session that joins its watchers.
+	last map[connector.Target]connector.Update
+	// viewed holds the sessions the app shows.
+	viewed map[string]bool
+	merged []func(userID, sessionID string)
+	closed bool
+}
+
+// followed is a followed session and what its modules read.
+type followed struct {
+	userID string
+	id     string
+	log    zerolog.Logger
+	// credentials are those of the settings of the session, for the connectors; they never leave
+	// the memory of the service.
+	credentials    map[string]string
+	archiveOnMerge bool
+
+	// run serializes the runs of the modules of the session and the journal of their states, so
+	// that the states go out in the order of their versions.
+	run sync.Mutex
+
+	// cwd is the folder the git state is followed in; guarded by the mu of the inspector.
+	cwd string
+
+	// mu guards what follows.
+	mu sync.Mutex
+	reported
+	git *hubloov1.GitState
+	// project is the project of the git state, for its name and its remote.
+	project *hubloov1.Project
+	// pulls and checks tell whether the connector of the repository reads the pull request and
+	// the checks of the branch, with a credential of the session.
+	pulls, checks bool
+	pr            *connector.PullRequest
+	summary       connector.CheckSummary
+	// working tells whether the agent is in its turn, which holds back an archive on merge until
+	// the turn ends: archiving stops the agent. asking counts the questions it waits an answer for.
+	working bool
+	asking  int
+	// merged tells that the merge of the pull request was seen, and archiveDue that its archive
+	// waits for the turn to end.
+	merged, archiveDue bool
+}
+
+func (i *inspector) Follow(ctx context.Context, userID string, s *hubloov1.Session) error {
+	i.mu.Lock()
+	if i.closed {
+		i.mu.Unlock()
+		return ErrClosed
+	}
+	if i.sessions[s.GetId()] != nil {
+		// The agent may have moved the session since, into a worktree: CwdChanged says so.
+		i.mu.Unlock()
+		return nil
+	}
+	f := &followed{
+		userID: userID, id: s.GetId(), log: i.log.With().Str("session_id", s.GetId()).Logger(),
+		credentials:    maps.Clone(s.GetSettings().GetCredentials()),
+		archiveOnMerge: s.GetSettings().GetArchiveOnMerge(),
+		reported:       newReported(),
+	}
+	i.sessions[s.GetId()] = f
+	i.mu.Unlock()
+	return i.move(ctx, f, s.GetCwd())
+}
+
+// move follows the git state of a session in cwd, the folder its agent works in now.
+func (i *inspector) move(ctx context.Context, f *followed, cwd string) error {
+	i.mu.Lock()
+	if i.sessions[f.id] != f || f.cwd == cwd {
+		i.mu.Unlock()
+		return nil
+	}
+	f.cwd = cwd
+	i.mu.Unlock()
+	if cwd == "" {
+		return nil
+	}
+	if err := i.tracker.Track(ctx, f.userID, f.id, cwd); err != nil {
+		return fmt.Errorf("follow the git state: %w", err)
+	}
+	i.mu.Lock()
+	gone := i.sessions[f.id] != f
+	i.mu.Unlock()
+	if gone {
+		// Unfollowed while the tracker started: its Untrack may have run before this Track.
+		i.tracker.Untrack(f.userID, f.id)
+	}
+	return nil
+}
+
+func (i *inspector) Unfollow(sessionID string) {
+	i.mu.Lock()
+	f := i.sessions[sessionID]
+	delete(i.sessions, sessionID)
+	delete(i.viewed, sessionID)
+	i.release(sessionID)
+	i.mu.Unlock()
+	if f != nil {
+		i.tracker.Untrack(f.userID, sessionID)
+	}
+}
+
+func (i *inspector) View(sessionID string, viewed bool) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	if i.sessions[sessionID] == nil {
+		return
+	}
+	if viewed {
+		i.viewed[sessionID] = true
+	} else {
+		delete(i.viewed, sessionID)
+	}
+	if target, ok := i.targets[sessionID]; ok {
+		i.poller.SetFocus(target, i.focused(target))
+	}
+}
+
+func (i *inspector) Action(ctx context.Context, userID, sessionID, moduleID, actionID string) error {
+	f := i.session(sessionID)
+	in := module.Input{SessionID: sessionID, Now: i.now()}
+	if f != nil && f.userID == userID {
+		in = i.input(f)
+	}
+	if err := i.runner.Action(ctx, in, moduleID, actionID); err != nil {
+		return fmt.Errorf("run the action: %w", err)
+	}
+	if f != nil {
+		i.refresh(ctx, f, nil)
+	}
+	return nil
+}
+
+func (i *inspector) OnMerged(fn func(userID, sessionID string)) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	i.merged = append(i.merged, fn)
+}
+
+func (i *inspector) Close() {
+	i.mu.Lock()
+	i.closed = true
+	i.mu.Unlock()
+	for _, unsubscribe := range i.unsubscribe {
+		unsubscribe()
+	}
+	i.cancel()
+	i.callbacks.Wait()
+	i.merging.Wait()
+}
+
+// enter counts a callback or a last look about to run, and reports false once the inspector is
+// closed: Close waits for those it counted.
+func (i *inspector) enter() bool {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	if i.closed {
+		return false
+	}
+	i.callbacks.Add(1)
+	return true
+}
+
+// session returns a followed session, nil when it is not followed.
+func (i *inspector) session(sessionID string) *followed {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	return i.sessions[sessionID]
+}
+
+// target returns the target watched for a session, and whether there is one.
+func (i *inspector) target(sessionID string) (connector.Target, bool) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	target, ok := i.targets[sessionID]
+	return target, ok
+}
+
+// merge records that the pull request of a session that archives on merge merged: OnMerged is
+// told once, as soon as its agent does not work.
+func (i *inspector) merge(f *followed) {
+	f.mu.Lock()
+	if f.merged {
+		f.mu.Unlock()
+		return
+	}
+	f.merged = true
+	f.archiveDue = f.working
+	now := !f.archiveDue
+	f.mu.Unlock()
+	if now {
+		i.mergedTo(f)
+	}
+}
+
+// mergedTo calls the functions of OnMerged for a session whose pull request merged.
+func (i *inspector) mergedTo(f *followed) {
+	i.mu.Lock()
+	fns := slices.Clone(i.merged)
+	if i.closed {
+		fns = nil
+	}
+	i.merging.Add(len(fns))
+	i.mu.Unlock()
+	for _, fn := range fns {
+		go func() {
+			defer i.merging.Done()
+			fn(f.userID, f.id)
+		}()
+	}
+}
+
+// refresh runs the modules of a session and journals the states that changed, after the events
+// given, then publishes them all. When the journal fails, the runner forgets the session, so that
+// its next run sends every state again.
+func (i *inspector) refresh(ctx context.Context, f *followed, events []*hubloov1.Event) {
+	f.run.Lock()
+	defer f.run.Unlock()
+	states, err := i.runner.Run(ctx, i.input(f))
+	if err != nil {
+		f.log.Warn().Err(err).Msg("compute the modules")
+	}
+	if i.session(f.id) != f {
+		// Unfollowed meanwhile: its modules are not shown any more.
+		return
+	}
+	for _, state := range states {
+		events = append(events, &hubloov1.Event{Change: &hubloov1.Event_Module{Module: state}})
+	}
+	if len(events) == 0 {
+		return
+	}
+	if err := i.journal(ctx, f.userID, events); err != nil {
+		f.log.Error().Err(err).Msg("journal the modules")
+		i.runner.Forget(f.id)
+	}
+}
+
+// journal keeps the events in one unit of work, then publishes them, so that a subscriber
+// replaying the journal never misses one.
+func (i *inspector) journal(ctx context.Context, userID string, events []*hubloov1.Event) error {
+	err := i.store.WithTx(ctx, func(ctx context.Context, tx store.Tx) error {
+		for _, e := range events {
+			if _, err := tx.Events().Append(ctx, userID, e); err != nil {
+				return err //nolint:wrapcheck // wrapped below
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("append the events: %w", err)
+	}
+	for _, e := range events {
+		i.bus.Publish(userID, &hubloov1.ServerFrame{Frame: &hubloov1.ServerFrame_Event{Event: e}})
+	}
+	return nil
+}
+
+// input is what the modules of a session read now.
+func (i *inspector) input(f *followed) module.Input {
+	now := i.now()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	snap := &snapshot{
+		now: now, usage: f.usage, worked: f.worked, limits: f.limits, agents: f.agents(now),
+		tasks: f.tasks, git: proto.CloneOf(f.git), project: proto.CloneOf(f.project), summary: f.summary,
+	}
+	if f.pr != nil {
+		pr := *f.pr
+		snap.pr = &pr
+	}
+	capabilities := []module.Capability{
+		module.CapabilityContext, module.CapabilityLimits, module.CapabilityAgents, module.CapabilityTasks,
+	}
+	if f.git.GetIsRepo() {
+		capabilities = append(capabilities, module.CapabilityGit)
+	}
+	if f.pulls {
+		capabilities = append(capabilities, module.CapabilityPullRequests)
+	}
+	if f.checks {
+		capabilities = append(capabilities, module.CapabilityChecks)
+	}
+	return module.Input{
+		SessionID: f.id, Now: now, Capabilities: capabilities,
+		Usage: snap, Limits: snap, Agents: snap, Tasks: snap, Git: snap, PullRequests: snap, Checks: snap,
+	}
+}

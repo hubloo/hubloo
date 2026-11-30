@@ -1,0 +1,96 @@
+// Package inspector feeds the modules of the inspector of each session: what its agent reports
+// (the context, the limits, the sub-agents, the tasks), the git state of its folder, and the pull
+// request and the checks of its branch. Each change runs the modules of the session and journals
+// the states that changed as durable events, then publishes them to the live clients.
+package inspector
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/rs/zerolog"
+	"go.uber.org/fx"
+
+	"github.com/hubloo/hubloo/internal/bus"
+	"github.com/hubloo/hubloo/internal/connector"
+	"github.com/hubloo/hubloo/internal/executor"
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/module"
+	"github.com/hubloo/hubloo/internal/project"
+	"github.com/hubloo/hubloo/internal/store"
+)
+
+// Module provides the Inspector, closed when the process stops.
+var Module = fx.Module("inspector", fx.Provide(func(
+	lc fx.Lifecycle, runner module.Runner, tracker project.Tracker, poller connector.Poller,
+	connectors connector.Registry, projects project.ProjectRepository, s store.Store, b bus.Bus,
+	log zerolog.Logger,
+) Inspector {
+	i := NewInspector(runner, tracker, poller, connectors, projects, s, b, log)
+	lc.Append(fx.StopHook(i.Close))
+	return i
+}))
+
+// ErrClosed is returned when a closed Inspector is asked to follow a session.
+var ErrClosed = errors.New("INSPECTOR_CLOSED")
+
+// Inspector follows the sessions whose inspector the app may show, and keeps their modules up to
+// date. Every call names its session, which the caller has checked belongs to the user.
+type Inspector interface {
+	// Follow starts following a session: the git state of its folder, then the pull request and
+	// the checks of its branch once its repository has a connector and its settings a credential
+	// for it. Following it again changes nothing: the folder moves only with the CwdChanged of its
+	// agent. The folder is not kept, so after a restart an idle session that had moved into a
+	// worktree is followed in the folder it started in until its agent starts again and says
+	// where it works. It fails when the folder cannot be watched; what the agent reports is
+	// followed all the same.
+	Follow(ctx context.Context, userID string, s *hubloov1.Session) error
+	// Unfollow stops following a session, once it is archived.
+	Unfollow(sessionID string)
+	// Apply feeds what the agent of a followed session produced: its reports for the modules, the
+	// folder it moves to, the commands that may change its git state or its pull request.
+	Apply(ctx context.Context, userID, sessionID string, update executor.Update)
+	// View tells whether the app shows a session, which quickens the refresh of its pull request
+	// while its checks run.
+	View(sessionID string, viewed bool)
+	// Action runs an action of a module of a session: module.ErrModuleNotFound for a module not
+	// active for it, module.ErrActionNotFound for an action the module does not offer.
+	Action(ctx context.Context, userID, sessionID, moduleID, actionID string) error
+	// OnMerged calls fn, on a goroutine of its own, when the pull request of a followed session
+	// whose settings archive it on merge is seen going from open to merged, once its agent does not
+	// work: archiving stops the agent. A branch left while its pull request was open, as after gh
+	// pr merge --delete-branch, has its pull request read one last time.
+	OnMerged(fn func(userID, sessionID string))
+	// Close stops following every session and waits for the updates being taken and the calls of
+	// OnMerged under way.
+	Close()
+}
+
+// NewInspector returns the Inspector that runs the modules with runner, follows the git states
+// with tracker and the pull requests with poller, through the connectors of their repositories,
+// and journals the states in s before publishing them on b.
+func NewInspector(
+	runner module.Runner, tracker project.Tracker, poller connector.Poller, connectors connector.Registry,
+	projects project.ProjectRepository, s store.Store, b bus.Bus, log zerolog.Logger,
+) Inspector {
+	return NewInspectorWithClock(runner, tracker, poller, connectors, projects, s, b, log, time.Now)
+}
+
+// NewInspectorWithClock is NewInspector telling the time with now.
+func NewInspectorWithClock(
+	runner module.Runner, tracker project.Tracker, poller connector.Poller, connectors connector.Registry,
+	projects project.ProjectRepository, s store.Store, b bus.Bus, log zerolog.Logger, now func() time.Time,
+) Inspector {
+	ctx, cancel := context.WithCancel(context.Background())
+	i := &inspector{
+		ctx: ctx, cancel: cancel,
+		runner: runner, tracker: tracker, poller: poller, connectors: connectors, projects: projects,
+		store: s, bus: b, log: log.With().Str("component", "inspector").Logger(), now: now,
+		sessions: map[string]*followed{}, watchers: map[connector.Target]map[string]bool{},
+		targets: map[string]connector.Target{}, last: map[connector.Target]connector.Update{},
+		viewed: map[string]bool{},
+	}
+	i.unsubscribe = []func(){tracker.Subscribe(i.gitChanged), poller.Subscribe(i.pullChanged)}
+	return i
+}
