@@ -136,6 +136,9 @@ private struct MarkdownListView: View {
 private struct MarkdownTableView: View {
     let table: MarkdownTable
     let tone: TextTone
+    /// The width of the well, which a narrower table fills by widening its last column, so its rules
+    /// run from edge to edge.
+    @State private var viewport: CGFloat = 0
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -159,6 +162,12 @@ private struct MarkdownTableView: View {
             }
             .padding(.vertical, Spacing.xxs)
             .padding(.horizontal, Spacing.xxs)
+            .frame(minWidth: viewport, alignment: .leading)
+        }
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.width
+        } action: {
+            viewport = $0
         }
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         .fixedSize(horizontal: false, vertical: true)
@@ -175,6 +184,9 @@ private struct MarkdownTableView: View {
         }
         .padding(.horizontal, Spacing.s)
         .padding(.vertical, Spacing.xs)
+        .frame(
+            maxWidth: column == table.header.count - 1 ? .infinity : nil,
+            alignment: Alignment(horizontal: Self.alignment(table.alignments[column]), vertical: .center))
     }
 
     private func line(_ color: Color) -> some View {
