@@ -70,7 +70,7 @@ func (ciBlock) Compute(ctx context.Context, in module.Input) (*hubloov1.View, er
 	if title == "" {
 		title = "CI"
 	}
-	return view.Section(title, "", view.Fold(ciVisible, moreLabel, rows)...), nil
+	return view.LinkedSection(title, "", checks.URL, view.Fold(ciVisible, moreLabel, rows)...), nil
 }
 
 func countChecks(checks []module.Check, status module.CheckStatus) int {

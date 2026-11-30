@@ -33,10 +33,10 @@ func (contextBlock) Compute(ctx context.Context, in module.Input) (*hubloov1.Vie
 	}
 	var children []*hubloov1.View
 	if usage.ContextFraction > 0 {
-		children = append(children, view.ProgressRow("Contexte", clamp(usage.ContextFraction), percent(usage.ContextFraction)))
+		children = append(children, view.ProgressRow(&hubloov1.ProgressRow{Label: "Contexte", Fraction: clamp(usage.ContextFraction)}))
 	}
 	if value, unit, ok := durationParts(usage.Duration); ok {
-		children = append(children, view.Tile("Durée", value, unit))
+		children = append(children, view.Tile(&hubloov1.Tile{Label: "Durée", Value: value, Unit: unit}))
 	}
 	if len(children) == 0 {
 		return nil, nil
