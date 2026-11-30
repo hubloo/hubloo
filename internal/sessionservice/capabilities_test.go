@@ -156,6 +156,51 @@ func TestRewindWithdrawsTheMessagesItDrops(t *testing.T) {
 	run.mu.Unlock()
 }
 
+func TestARewindDropsTheMessagesQueuedBeforeItAndKeepsThoseQueuedSince(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	converse(t, e, run)
+	before, since := queuedItem("q1", "msg_q1", "waiting"), queuedItem("q2", "msg_q2", "after")
+	run.emit(executor.ItemUpserted{Item: before}, executor.ItemUpserted{Item: since})
+	e.frame(t, isItem)
+	e.frame(t, isItem)
+	run.mu.Lock()
+	run.rewindDropped = []string{"msg_q1"}
+	run.mu.Unlock()
+
+	resp, err := e.service.Rewind(t.Context(), e.owner, &hubloov1.RewindSessionRequest{
+		SessionId: s.GetId(), ClientMessageId: "msg_2", Mode: hubloov1.RewindMode_REWIND_MODE_CONVERSATION,
+	})
+	require.NoError(t, err)
+
+	require.Len(t, resp.GetDropped(), 1)
+	assert.Equal(t, "msg_q1", resp.GetDropped()[0].GetClientMessageId())
+	assert.Equal(t, "waiting", resp.GetDropped()[0].GetText())
+	assert.False(t, resp.GetDropped()[0].GetQueued())
+	items, err := e.service.ListItems(t.Context(), e.owner, &hubloov1.ListItemsRequest{SessionId: s.GetId()})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"hello", "hi", "", "", "", "after"}, texts(items.GetItems()))
+	assert.True(t, items.GetItems()[5].GetUserMessage().GetQueued(), "the message sent since waits for the next agent")
+	// The message kept leaves the queue when the agent takes it, after the rewind.
+	run.emit(executor.ItemUpserted{Item: userItem("q2", "msg_q2", "after")}, executor.ItemUpserted{Item: agentItem("a3", "later")})
+	e.frame(t, func(f *hubloov1.ServerFrame) bool { return f.GetEvent().GetItem().GetAgentText().GetText() == "later" })
+	items, err = e.service.ListItems(t.Context(), e.owner, &hubloov1.ListItemsRequest{SessionId: s.GetId()})
+	require.NoError(t, err)
+	var shown []string
+	for _, it := range items.GetItems() {
+		if it.GetContent() != nil {
+			shown = append(shown, texts([]*hubloov1.Item{it})...)
+		}
+	}
+	assert.Equal(t, []string{"hello", "hi", "after", "later"}, shown)
+}
+
+func queuedItem(id, clientMessageID, text string) *hubloov1.Item {
+	it := userItem(id, clientMessageID, text)
+	it.GetUserMessage().Queued = true
+	return it
+}
+
 func TestRewindingTheCodeKeepsTheConversation(t *testing.T) {
 	e := newEnv(t)
 	s, run := e.create(t)
