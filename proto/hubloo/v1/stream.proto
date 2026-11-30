@@ -5,6 +5,7 @@ package hubloo.v1;
 import "google/protobuf/timestamp.proto";
 import "hubloo/v1/item.proto";
 import "hubloo/v1/machine.proto";
+import "hubloo/v1/module.proto";
 import "hubloo/v1/session.proto";
 
 // The stream of a machine, over a WebSocket at GET /v1/stream: the client writes ClientFrames, the
@@ -59,6 +60,8 @@ message Event {
     Session session = 10;
     // An item was added or changed.
     Item item = 11;
+    // What a module shows for a session changed.
+    ModuleState module = 12;
   }
 }
 
