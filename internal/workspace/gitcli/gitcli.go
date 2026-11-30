@@ -41,6 +41,7 @@ type gitCLI struct {
 	timeout time.Duration
 	log     zerolog.Logger
 	lines   *lineCounter
+	gates   *gates
 }
 
 // New returns the GitRepository running the git found on the PATH.
@@ -56,7 +57,7 @@ func NewWithOptions(log zerolog.Logger, opts Options) workspace.GitRepository {
 	if opts.Timeout <= 0 {
 		opts.Timeout = DefaultTimeout
 	}
-	return &gitCLI{binary: opts.Binary, timeout: opts.Timeout, log: log, lines: newLineCounter()}
+	return &gitCLI{binary: opts.Binary, timeout: opts.Timeout, log: log, lines: newLineCounter(), gates: newGates(opts.Timeout)}
 }
 
 // exitError is a git command that ran and failed.
@@ -100,6 +101,12 @@ func (g *gitCLI) runWith(parent context.Context, dir string, expected int, setti
 	cmd := exec.CommandContext(ctx, g.binary, full...) //nolint:gosec // git, given its arguments as separate words
 	cmd.Dir = dir
 	cmd.Env = workspace.GitEnvironment(cmd.Environ(), settings...)
+	// git runs in a process group of its own, killed as a whole: a git stuck on a file takes
+	// down the commands it started with it.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error {
+		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) //nolint:wrapcheck // read back by exec
+	}
 	// A killed git can leave a child holding its output open: stop waiting for it.
 	cmd.WaitDelay = time.Second
 	var stdout, stderr bytes.Buffer
@@ -133,7 +140,15 @@ func (g *gitCLI) failure(parent, ctx context.Context, dir string, args []string,
 	// reports the chdir of the child as a fork/exec of the binary. Looking at the folder tells
 	// them apart.
 	var path *fs.PathError
-	if errors.As(err, &path) && path.Op == "chdir" || !isDir(dir) {
+	gone := errors.As(err, &path) && path.Op == "chdir"
+	if !gone {
+		folder, lookErr := bounded(parent, g.timeout, "look at "+dir, func() bool { return isDir(dir) })
+		if lookErr != nil {
+			return lookErr
+		}
+		gone = !folder
+	}
+	if gone {
 		return fmt.Errorf("%s: %w", dir, workspace.ErrDirectoryNotFound)
 	}
 	if errors.Is(err, exec.ErrNotFound) || errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) {
@@ -148,15 +163,52 @@ func isDir(dir string) bool {
 	return err == nil && info.IsDir()
 }
 
+// place is where a folder lies: whether it is one, and whether it is under a .git.
+type place struct {
+	folder, underGit bool
+}
+
+// bounded runs call, which touches the files of what, within the timeout of a command and ctx: a
+// hung file system holds a look at a file as it holds git. The call runs on in the background
+// until it returns; the folder backs off meanwhile, as after a git that timed out.
+func bounded[T any](ctx context.Context, timeout time.Duration, what string, call func() T) (T, error) {
+	var zero T
+	result := make(chan T, 1)
+	go func() { result <- call() }()
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case v := <-result:
+		return v, nil
+	case <-timer.C:
+		return zero, fmt.Errorf("%s after %s: %w", what, timeout, workspace.ErrGitTimeout)
+	case <-ctx.Done():
+		return zero, fmt.Errorf("%s: %w", what, ctx.Err())
+	}
+}
+
+// where tells where dir lies, within the timeout of a command.
+func (g *gitCLI) where(ctx context.Context, dir string) (place, error) {
+	return bounded(ctx, g.timeout, "look at "+dir, func() place {
+		p := place{folder: isDir(dir)}
+		// git answers a folder outside any repository with the same failure as a repository
+		// it refuses (dubious ownership, corruption), in words that depend on the language:
+		// looking for .git as git does tells them apart, and leaves every failure of git an
+		// error.
+		p.underGit = p.folder && underGit(dir)
+		return p
+	})
+}
+
 // locate finds the repository of dir: its root and its git directories.
 func (g *gitCLI) locate(ctx context.Context, dir string) (workspace.State, error) {
-	if !isDir(dir) {
+	p, err := g.where(ctx, dir)
+	switch {
+	case err != nil:
+		return workspace.State{}, err
+	case !p.folder:
 		return workspace.State{}, fmt.Errorf("%s: %w", dir, workspace.ErrDirectoryNotFound)
-	}
-	// git answers a folder outside any repository with the same failure as a repository it
-	// refuses (dubious ownership, corruption), in words that depend on the language: looking
-	// for .git as git does tells them apart, and leaves every failure of git an error.
-	if !underGit(dir) {
+	case !p.underGit:
 		return workspace.State{}, workspace.ErrNotARepository
 	}
 	out, err := g.run(ctx, dir, "rev-parse", "--path-format=absolute", "--is-inside-work-tree", "--git-dir", "--git-common-dir")
@@ -189,7 +241,8 @@ func (g *gitCLI) locate(ctx context.Context, dir string) (workspace.State, error
 
 // underGit tells whether dir or one of its parents holds a .git, a folder or the file of a linked
 // worktree. Like git, it searches from the folder its links lead to, and does not look past the
-// file system that folder lives on.
+// file system that folder lives on. A .git that is neither, a named pipe for one, holds no
+// repository, and git would hang reading it.
 func underGit(dir string) bool {
 	dir, err := filepath.EvalSymlinks(dir)
 	if err != nil {
@@ -203,8 +256,9 @@ func underGit(dir string) bool {
 		return false
 	}
 	for {
-		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
-			return true
+		if info, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+			mode := info.Mode()
+			return mode.IsDir() || mode.IsRegular() || mode&fs.ModeSymlink != 0
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
@@ -225,7 +279,16 @@ func sameDevice(a, b os.FileInfo) bool {
 	return okA && okB && sa.Dev == sb.Dev
 }
 
-func (g *gitCLI) State(ctx context.Context, dir string) (workspace.State, error) {
+func (g *gitCLI) State(ctx context.Context, dir string) (_ workspace.State, err error) {
+	release, err := g.gates.enter(ctx, dir)
+	if err != nil {
+		return workspace.State{}, err
+	}
+	defer func() { release(err) }()
+	return g.state(ctx, dir)
+}
+
+func (g *gitCLI) state(ctx context.Context, dir string) (workspace.State, error) {
 	st, err := g.locate(ctx, dir)
 	if errors.Is(err, workspace.ErrNotARepository) {
 		return workspace.State{}, nil
@@ -275,10 +338,22 @@ func (g *gitCLI) status(ctx context.Context, st *workspace.State, filters []work
 	st.Upstream, st.Ahead, st.Behind = parsed.upstream, parsed.ahead, parsed.behind
 	ctx, cancel := context.WithTimeout(ctx, g.timeout)
 	defer cancel()
-	added, err := g.lines.count(ctx, st.Root, parsed.untracked)
+	type count struct {
+		added int
+		err   error
+	}
+	// The count stops at its deadline between files; a read that hangs is left behind.
+	counted, err := bounded(ctx, g.timeout, "count the untracked lines", func() count {
+		added, err := g.lines.count(ctx, st.Root, parsed.untracked)
+		return count{added, err}
+	})
+	if err == nil {
+		err = counted.err
+	}
 	if err != nil {
 		return err
 	}
+	added := counted.added
 	st.Added += added
 	return nil
 }
@@ -378,7 +453,16 @@ const (
 	recordSep = "\x1e"
 )
 
-func (g *gitCLI) Commits(ctx context.Context, dir, base string, limit int) ([]workspace.Commit, error) {
+func (g *gitCLI) Commits(ctx context.Context, dir, base string, limit int) (_ []workspace.Commit, err error) {
+	release, err := g.gates.enter(ctx, dir)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { release(err) }()
+	return g.commits(ctx, dir, base, limit)
+}
+
+func (g *gitCLI) commits(ctx context.Context, dir, base string, limit int) ([]workspace.Commit, error) {
 	st, err := g.locate(ctx, dir)
 	if err != nil {
 		return nil, err

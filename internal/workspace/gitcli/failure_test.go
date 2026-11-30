@@ -15,7 +15,7 @@ import (
 
 func TestAFolderDeletedWhileGitStartsIsNotFoundRatherThanGit(t *testing.T) {
 	t.Parallel()
-	g := &gitCLI{binary: "git", log: zerolog.Nop()}
+	g := &gitCLI{binary: "git", timeout: DefaultTimeout, log: zerolog.Nop()}
 	ctx := context.Background()
 	// What macOS reports when the folder of the child is gone by the time it changes into it.
 	started := &fs.PathError{Op: "fork/exec", Path: "/usr/bin/git", Err: syscall.ENOENT}
