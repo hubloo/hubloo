@@ -80,6 +80,13 @@ struct GalleryChat: View {
                 CodeBlock(GallerySample.code)
             }
         }
+        GalleryItem("AgentMessage, Breadcrumb, EditableTitle") {
+            VStack(alignment: .leading, spacing: Spacing.m) {
+                EditableTitle("Auth en middleware") { _ in }
+                Breadcrumb(parent: "Auth en middleware", current: "Explore") {}
+                AgentMessage(.render("**Résumé**\n- 12 tests passent\n```sh\nnpm test -- auth\n```"))
+            }
+        }
     }
 }
 

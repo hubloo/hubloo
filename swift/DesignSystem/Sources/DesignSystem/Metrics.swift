@@ -77,6 +77,10 @@ public enum Size {
     public static let sidebar: CGFloat = 260
     public static let inspector: CGFloat = 280
     public static let chat: CGFloat = 560
+    /// The widest the conversation runs, so its lines stay readable in a wide window.
+    public static let readableChat: CGFloat = 720
+    /// How close to the bottom of the conversation the reader still follows the text being written.
+    public static let followDistance: CGFloat = 40
     /// The width of a page of the gallery.
     public static let gallery: CGFloat = 640
     /// The narrowest sidebar, inspector and chat: the chat never goes under its own.
@@ -128,6 +132,10 @@ public enum Opacity {
     public static let faded: Double = 0.55
     /// A grey hint on the inverse fill of a primary button.
     public static let hint: Double = 0.7
+    /// The conversation, but for the messages of the user, while the rewind chooses one.
+    public static let receded: Double = 0.3
+    /// The messages of the user the rewind has not chosen.
+    public static let unchosen: Double = 0.6
     /// The cheeks of the ghost.
     public static let blush: Double = 0.35
 }

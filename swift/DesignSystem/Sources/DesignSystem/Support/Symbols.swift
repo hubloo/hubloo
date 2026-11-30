@@ -60,6 +60,7 @@ public enum Symbol: String, CaseIterable, Sendable {
     case appearance = "circle.lefthalf.filled"
     case keyboard
     case remove = "minus.circle"
+    case tool = "wrench.and.screwdriver"
 }
 
 extension Image {
