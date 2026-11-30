@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -59,6 +60,12 @@ type liveRun struct {
 	lengths map[string]int64
 	// pending holds the questions the agent waits an answer for, the oldest first.
 	pending []*hubloov1.PermissionRequest
+	// queued holds the messages of the user that wait in the queue of the agent, by the identifier
+	// the executor gave their item.
+	queued map[string]bool
+	// sends counts the messages given to the agent, under the lock of the session: a restart
+	// decided before one of them is given up.
+	sends atomic.Int64
 }
 
 // run returns the agent that runs for a session, nil when none does.
@@ -74,6 +81,11 @@ func (s *service) run(sessionID string) *liveRun {
 func (s *service) ensureRun(ctx context.Context, userID, sessionID string, first *hubloov1.UserMessage) (*liveRun, error) {
 	unlock := s.starting.lock(sessionID)
 	defer unlock()
+	return s.ensureRunLocked(ctx, userID, sessionID, first)
+}
+
+// ensureRunLocked is ensureRun for a caller that holds the lock of the session.
+func (s *service) ensureRunLocked(ctx context.Context, userID, sessionID string, first *hubloov1.UserMessage) (*liveRun, error) {
 	s.mu.Lock()
 	lr, closing := s.runs[sessionID], s.closing
 	s.mu.Unlock()
@@ -113,7 +125,7 @@ func (s *service) start(ctx context.Context, userID, sessionID string, first *hu
 		if err == nil {
 			lr := &liveRun{
 				userID: userID, sessionID: sessionID, run: run, log: log, done: make(chan struct{}),
-				items: map[string]string{}, lengths: map[string]int64{},
+				items: map[string]string{}, lengths: map[string]int64{}, queued: map[string]bool{},
 			}
 			s.mu.Lock()
 			if s.closing {
@@ -125,10 +137,18 @@ func (s *service) start(ctx context.Context, userID, sessionID string, first *hu
 				return nil, ErrShuttingDown
 			}
 			s.runs[sessionID] = lr
-			delete(s.stopped, sessionID)
 			s.loops.Add(1)
 			s.mu.Unlock()
 			go s.loop(lr) //nolint:gosec // the updates outlive the request that started the run
+			if sess.GetEffortPending() {
+				// The agent starts with the settings of the session: no effort waits any more.
+				if _, err := s.change(context.WithoutCancel(ctx), userID, sessionID, "", func(sess *hubloov1.Session) bool {
+					sess.EffortPending = false
+					return true
+				}); err != nil {
+					log.Error().Err(err).Msg("record that the effort applies")
+				}
+			}
 			return lr, nil
 		}
 	}
@@ -142,13 +162,21 @@ func (s *service) start(ctx context.Context, userID, sessionID string, first *hu
 func (s *service) stopRun(ctx context.Context, sessionID string) error {
 	unlock := s.starting.lock(sessionID)
 	defer unlock()
+	return s.stopRunLocked(ctx, sessionID)
+}
+
+// stopRunLocked is stopRun for a caller that holds the lock of the session.
+func (s *service) stopRunLocked(ctx context.Context, sessionID string) error {
 	s.mu.Lock()
 	lr := s.runs[sessionID]
 	if lr != nil && lr.stop == stopNone {
 		lr.stop = stopUser
 	}
-	// A run lost while the user stops it is not started again, even when it ended just before.
-	s.stopped[sessionID] = true
+	// A run that ends while the user stops it is not started again: its end is being applied, and
+	// its resume reads the flag.
+	if lr != nil || s.exiting[sessionID] {
+		s.stopped[sessionID] = true
+	}
 	delete(s.resumes, sessionID)
 	s.mu.Unlock()
 	if lr == nil {
@@ -255,6 +283,11 @@ func (s *service) upsert(ctx context.Context, lr *liveRun, it *hubloov1.Item) er
 		return err
 	}
 	lr.items[executorID] = stored.GetId()
+	if m := stored.GetUserMessage(); m != nil && m.GetQueued() {
+		lr.queued[executorID] = true
+	} else {
+		delete(lr.queued, executorID)
+	}
 	if text, ok := deltaText(stored); ok {
 		lr.lengths[stored.GetId()] = int64(len(text))
 	}
@@ -307,9 +340,10 @@ func (s *service) live(lr *liveRun, ev *hubloov1.LiveEvent) {
 	s.journal.bus.Publish(lr.userID, &hubloov1.ServerFrame{Frame: &hubloov1.ServerFrame_Live{Live: out}})
 }
 
-// state records what the session does now.
+// state records what the session does now. An agent that becomes idle with an effort waiting for
+// it is started again with it.
 func (s *service) state(ctx context.Context, lr *liveRun, state hubloov1.SessionState) error {
-	_, err := s.change(ctx, lr.userID, lr.sessionID, "", func(sess *hubloov1.Session) bool {
+	sess, err := s.change(ctx, lr.userID, lr.sessionID, "", func(sess *hubloov1.Session) bool {
 		next := nextState(sess.GetState(), state)
 		if next == sess.GetState() {
 			return false
@@ -317,7 +351,38 @@ func (s *service) state(ctx context.Context, lr *liveRun, state hubloov1.Session
 		sess.State = next
 		return true
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	// The run decides here, in the order of its updates, that its agent is idle with nothing left in
+	// its queue; a message given afterwards cancels the restart.
+	if sess.GetEffortPending() && !busy(sess) && len(lr.queued) == 0 {
+		s.restartLater(lr, lr.sends.Load())
+	}
+	return nil
+}
+
+// restartLater starts the agent of a session again away from the loop of its run, which its stop
+// waits for.
+func (s *service) restartLater(lr *liveRun, sends int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closing {
+		return
+	}
+	s.loops.Go(func() {
+		err := s.restart(context.Background(), lr.userID, lr.sessionID, &restartGuard{run: lr, sends: sends})
+		if err != nil && !errors.Is(err, ErrShuttingDown) {
+			lr.log.Warn().Err(err).Msg("start the agent again with its new effort")
+		}
+	})
+}
+
+// restartGuard is what a restart for a pending effort checks under the lock of the session: the
+// run that decided it still runs, and was given no message since.
+type restartGuard struct {
+	run   *liveRun
+	sends int64
 }
 
 // mode records the permission mode the agent now runs in, which it may change by itself, as when
@@ -400,10 +465,17 @@ func samePending(a, b []*hubloov1.PermissionRequest) bool {
 func (s *service) exited(ctx context.Context, lr *liveRun, exited executor.Exited) {
 	s.mu.Lock()
 	delete(s.runs, lr.sessionID)
+	s.exiting[lr.sessionID] = true
 	stop := lr.stop
 	attempts := s.resumes[lr.sessionID]
 	closing := s.closing
 	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		delete(s.exiting, lr.sessionID)
+		delete(s.stopped, lr.sessionID)
+	}()
 	log := lr.log.With().Str("reason", exited.Reason).Logger()
 	if stop == stopShutdown {
 		log.Info().Msg("agent stopped with the service")
@@ -445,14 +517,14 @@ func (s *service) exited(ctx context.Context, lr *liveRun, exited executor.Exite
 	}
 }
 
-// working tells whether the session of a run has its agent at work, as its last state says.
+// working tells whether the session of a run has its agent in a turn, as its last state says.
 func (s *service) working(ctx context.Context, lr *liveRun) bool {
 	sess, err := s.sessions.Get(ctx, lr.userID, lr.sessionID)
 	if err != nil {
 		lr.log.Error().Err(err).Msg("read the session of a lost agent")
 		return false
 	}
-	return active(sess.GetState())
+	return busy(sess)
 }
 
 // setState records the state of a session whose agent ended, which waits for no answer any more.
@@ -589,7 +661,51 @@ func (s *service) Resume(ctx context.Context) error {
 			s.recover(ctx, u.ID, sess)
 		}
 	}
+	s.prunePeriodically()
 	return nil
+}
+
+// PruneInterval is how often the old commands are pruned while the service runs.
+const PruneInterval = 24 * time.Hour
+
+// prunePeriodically prunes the commands of every user each PruneInterval, until Shutdown.
+func (s *service) prunePeriodically() {
+	ticks, stopTicks := s.every(PruneInterval)
+	ctx, cancel := context.WithCancel(context.Background())
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closing || s.stopPruning != nil {
+		cancel()
+		stopTicks()
+		return
+	}
+	s.stopPruning = func() {
+		cancel()
+		stopTicks()
+	}
+	s.loops.Go(func() {
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticks:
+				users, err := s.users.List(ctx)
+				if err != nil {
+					s.log.Error().Err(err).Msg("list the users to prune their commands")
+					continue
+				}
+				for _, u := range users {
+					s.prune(ctx, u.ID)
+				}
+			}
+		}
+	})
+}
+
+// every ticks every d until the function it returns is called.
+func every(d time.Duration) (<-chan time.Time, func()) {
+	ticker := time.NewTicker(d)
+	return ticker.C, ticker.Stop
 }
 
 // CommandRetention is how long a command is remembered: an app sends a command again within
@@ -640,6 +756,10 @@ func (s *service) recover(ctx context.Context, userID string, sess *hubloov1.Ses
 func (s *service) Shutdown(ctx context.Context) error {
 	s.mu.Lock()
 	s.closing = true
+	if s.stopPruning != nil {
+		s.stopPruning()
+		s.stopPruning = func() {}
+	}
 	runs := make([]*liveRun, 0, len(s.runs))
 	for _, lr := range s.runs {
 		lr.stop = stopShutdown

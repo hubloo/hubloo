@@ -1,0 +1,90 @@
+package sessionservice
+
+import (
+	"context"
+	"database/sql"
+	"testing"
+	"time"
+
+	"github.com/rs/zerolog"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/hubloo/hubloo/internal/bus/memory"
+	"github.com/hubloo/hubloo/internal/database/sqlite/sqlitetest"
+	"github.com/hubloo/hubloo/internal/executor"
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	itemsqlite "github.com/hubloo/hubloo/internal/item/sqlite"
+	sessionsqlite "github.com/hubloo/hubloo/internal/session/sqlite"
+	"github.com/hubloo/hubloo/internal/store"
+	storesqlite "github.com/hubloo/hubloo/internal/store/sqlite"
+	usersqlite "github.com/hubloo/hubloo/internal/user/sqlite"
+)
+
+type oneMachine struct{}
+
+func (oneMachine) Get(context.Context) (*hubloov1.Machine, error) {
+	return &hubloov1.Machine{Id: "mch_1"}, nil
+}
+
+// newService returns the service over a database of its own, without executors, its database and
+// its user.
+func newService(t *testing.T) (*service, *sql.DB, string) {
+	t.Helper()
+	db := sqlitetest.Open(t)
+	users := usersqlite.New(db)
+	owner, err := users.EnsureDefault(t.Context())
+	require.NoError(t, err)
+	svc := NewSessionService(storesqlite.New(db), memory.New(memory.Buffer), sessionsqlite.New(db), itemsqlite.New(db),
+		users, executor.NewRegistry(nil), oneMachine{}, zerolog.Nop())
+	s, ok := svc.(*service)
+	require.True(t, ok)
+	t.Cleanup(func() { _ = s.Shutdown(context.Background()) })
+	return s, db, owner.ID
+}
+
+func TestAStopWhileARunEndsKeepsItFromStartingAgain(t *testing.T) {
+	s, db, owner := newService(t)
+	sess := &hubloov1.Session{Kind: DefaultKind, State: hubloov1.SessionState_SESSION_STATE_INTERRUPTED}
+	require.NoError(t, sessionsqlite.New(db).Create(t.Context(), owner, sess))
+	s.exiting[sess.GetId()] = true
+
+	require.NoError(t, s.stopRun(t.Context(), sess.GetId()))
+	require.NoError(t, s.stopRun(t.Context(), "ses_idle"))
+	assert.True(t, s.stopped[sess.GetId()], "the stop of a run that is ending is remembered")
+	assert.False(t, s.stopped["ses_idle"], "the stop of a session without a run is not")
+	s.resume(t.Context(), owner, sess.GetId(), hubloov1.NoticeKind_NOTICE_KIND_RESUMED_AFTER_CRASH)
+
+	got, err := s.Get(t.Context(), owner, sess.GetId())
+	require.NoError(t, err)
+	assert.Equal(t, hubloov1.SessionState_SESSION_STATE_WAITING, got.GetState(), "left waiting, not started again")
+	assert.Empty(t, s.stopped)
+	assert.Empty(t, s.runs)
+}
+
+func TestTheCommandsArePrunedEveryDay(t *testing.T) {
+	s, db, owner := newService(t)
+	ticks := make(chan time.Time)
+	stopped := make(chan struct{})
+	s.every = func(d time.Duration) (<-chan time.Time, func()) {
+		assert.Equal(t, PruneInterval, d)
+		return ticks, func() { close(stopped) }
+	}
+	require.NoError(t, s.Resume(t.Context()))
+	require.NoError(t, s.journal.store.WithTx(t.Context(), func(ctx context.Context, tx store.Tx) error {
+		_, _, err := tx.Commands().Record(ctx, owner, "ses_1", "cmd_1", "")
+		return err //nolint:wrapcheck // the test checks it
+	}))
+	_, err := db.ExecContext(t.Context(), "UPDATE commands SET created_at = 0")
+	require.NoError(t, err)
+
+	ticks <- time.Now()
+
+	require.Eventually(t, func() bool {
+		var n int
+		require.NoError(t, db.QueryRowContext(t.Context(), "SELECT count(*) FROM commands").Scan(&n))
+		return n == 0
+	}, 5*time.Second, time.Millisecond)
+	require.NoError(t, s.Shutdown(t.Context()))
+	<-stopped
+}

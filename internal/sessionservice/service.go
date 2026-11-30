@@ -46,6 +46,8 @@ type service struct {
 	// stopped marks the sessions whose agent the user stopped since it last started: a run lost
 	// meanwhile is not started again.
 	stopped map[string]bool
+	// exiting marks the sessions whose run ended and whose end is being applied.
+	exiting map[string]bool
 	closing bool
 	// starting serialises the start and the stop of the agent of each session.
 	starting keyedMutex
@@ -53,6 +55,10 @@ type service struct {
 	inflight keyedMutex
 	// now is the clock, which the pruning of the commands reads.
 	now func() time.Time
+	// every ticks every d until its stop function is called, for the daily pruning.
+	every func(d time.Duration) (<-chan time.Time, func())
+	// stopPruning ends the daily pruning.
+	stopPruning context.CancelFunc
 	// loops counts the goroutines reading the updates of the runs.
 	loops sync.WaitGroup
 }
@@ -67,7 +73,7 @@ func NewSessionService(
 	return &service{
 		journal: journal{store: s, bus: b}, sessions: sessions, items: items, users: users,
 		executors: executors, machines: machines, log: log,
-		runs: map[string]*liveRun{}, resumes: map[string]int{}, stopped: map[string]bool{}, now: time.Now,
+		runs: map[string]*liveRun{}, resumes: map[string]int{}, stopped: map[string]bool{}, exiting: map[string]bool{}, now: time.Now, every: every,
 	}
 }
 
@@ -354,14 +360,29 @@ func (s *service) Update(ctx context.Context, userID string, req *hubloov1.Updat
 	if !changed {
 		return resp, nil
 	}
-	resp.EffortPending = s.applySettings(ctx, userID, req, updated)
+	if !s.applySettings(ctx, userID, req, updated) {
+		return resp, nil
+	}
+	// The effort waits for the agent at work, which the session says until it starts again.
+	resp.EffortPending = true
+	pending, err := s.change(ctx, userID, req.GetSessionId(), "", func(sess *hubloov1.Session) bool {
+		if sess.GetEffortPending() {
+			return false
+		}
+		sess.EffortPending = true
+		return true
+	})
+	if err != nil {
+		return nil, err
+	}
+	resp.Session = pending
 	return resp, nil
 }
 
 // applySettings gives the agent that runs the settings a request changes. The settings are kept
 // already: an agent that cannot take one now takes it when it starts again. The effort applies
-// only at a start: a waiting agent is started again with it, a working one takes it at its next
-// start, which applySettings reports.
+// only at a start: an idle agent is started again with it, a busy one, at work or waiting for an
+// answer, takes it once it is idle, which applySettings reports.
 func (s *service) applySettings(
 	ctx context.Context, userID string, req *hubloov1.UpdateSessionRequest, sess *hubloov1.Session,
 ) bool {
@@ -390,24 +411,58 @@ func (s *service) applySettings(
 	case !errors.Is(err, executor.ErrUnsupported):
 		log.Warn().Err(err).Msg("change the effort of the agent")
 		return false
-	case active(sess.GetState()):
+	case busy(sess):
 		return true
 	}
-	if err := s.restart(ctx, userID, req.GetSessionId()); err != nil {
+	if err := s.restart(ctx, userID, req.GetSessionId(), nil); err != nil {
 		log.Warn().Err(err).Msg("start the agent again with its new effort")
 		return true
 	}
 	return false
 }
 
-// restart stops the waiting agent of a session and starts it again where it stood, to take what
-// applies only at a start.
-func (s *service) restart(ctx context.Context, userID, sessionID string) error {
-	if err := s.stopRun(ctx, sessionID); err != nil {
+// restart stops the idle agent of a session and starts it again where it stood, to take what
+// applies only at a start. It holds the lock of the session throughout, so that no message slips
+// between the stop and the start, and starts nothing when the agent is no longer idle, as the
+// session reads under the lock: busy, or with messages in its queue, which the agent takes first;
+// the next idle state of the agent tries again. A restart for a pending effort also gives up when
+// the effort no longer waits, or when its run was given a message since it decided.
+func (s *service) restart(ctx context.Context, userID, sessionID string, guard *restartGuard) error {
+	unlock := s.starting.lock(sessionID)
+	defer unlock()
+	if guard != nil && (s.run(sessionID) != guard.run || guard.run.sends.Load() != guard.sends) {
+		return nil
+	}
+	sess, err := s.sessions.Get(ctx, userID, sessionID)
+	if err != nil {
+		return err //nolint:wrapcheck // the error of the repository
+	}
+	if busy(sess) || (guard != nil && !sess.GetEffortPending()) {
+		return nil
+	}
+	queued, err := s.queued(ctx, userID, sessionID)
+	if err != nil || queued {
 		return err
 	}
-	_, err := s.ensureRun(ctx, userID, sessionID, nil)
+	if err := s.stopRunLocked(ctx, sessionID); err != nil {
+		return err
+	}
+	_, err = s.ensureRunLocked(ctx, userID, sessionID, nil)
 	return err
+}
+
+// queued tells whether messages of the user wait in the queue of the agent of a session.
+func (s *service) queued(ctx context.Context, userID, sessionID string) (bool, error) {
+	items, _, err := s.items.ListPage(ctx, userID, sessionID, 0, recentItems)
+	if err != nil {
+		return false, err //nolint:wrapcheck // the error of the repository
+	}
+	for _, it := range items {
+		if it.GetUserMessage().GetQueued() {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (s *service) Send(ctx context.Context, userID string, req *hubloov1.SendMessageRequest) error {
@@ -426,10 +481,15 @@ func (s *service) Send(ctx context.Context, userID string, req *hubloov1.SendMes
 			return err
 		}
 		s.forgetResumes(req.GetSessionId())
-		lr, err := s.ensureRun(ctx, userID, req.GetSessionId(), nil)
+		// The lock of the session holds from the start of the agent to the message, so that no
+		// restart stops the agent before it has the message.
+		unlock := s.starting.lock(req.GetSessionId())
+		defer unlock()
+		lr, err := s.ensureRunLocked(ctx, userID, req.GetSessionId(), nil)
 		if err != nil {
 			return err
 		}
+		lr.sends.Add(1)
 		if err := lr.run.Send(ctx, req.GetClientMessageId(), req.GetText(), req.GetNow()); err != nil {
 			return fmt.Errorf("%w: %w", ErrUnavailable, err)
 		}
@@ -476,6 +536,12 @@ func (s *service) Stop(ctx context.Context, userID string, req *hubloov1.StopSes
 		_, err := s.change(ctx, userID, req.GetSessionId(), "", settle)
 		return err
 	})
+}
+
+// busy tells whether the agent of a session is in a turn: at work, or waiting for the answer to a
+// question it asked in the middle of it. A busy agent is never started again by the service.
+func busy(sess *hubloov1.Session) bool {
+	return active(sess.GetState()) || len(sess.GetPendingPermissions()) > 0
 }
 
 // settle leaves a session whose agent ended waiting for the user, unless it is done or failed,
