@@ -264,6 +264,20 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		Equal(t, changed, got)
 	})
 
+	t.Run("keeps for good whether the session was imported", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+		s := &hubloov1.Session{Kind: "claude_code", Archived: true, Imported: true}
+		require.NoError(t, repos.Sessions.Create(t.Context(), owner, s))
+		changed := proto.CloneOf(s)
+		changed.Imported = false
+
+		require.NoError(t, repos.Sessions.Update(t.Context(), owner, changed))
+		got, err := repos.Sessions.Get(t.Context(), owner, s.GetId())
+
+		require.NoError(t, err)
+		assert.True(t, got.GetImported())
+	})
+
 	t.Run("does not update an unknown session", func(t *testing.T) {
 		repos, owner := setUp(t, open)
 

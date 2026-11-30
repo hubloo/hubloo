@@ -32,6 +32,8 @@ func Redact(s *hubloov1.Session) *hubloov1.Session {
 		Summary:            s.GetSummary(),
 		Failure:            proto.CloneOf(s.GetFailure()),
 		EffortPending:      s.GetEffortPending(),
+		Imported:           s.GetImported(),
+		IsLive:             s.GetIsLive(),
 	}
 }
 
