@@ -283,9 +283,25 @@ func (t *translator) event(ev *runnerv1.Event) []executor.Update {
 	case *runnerv1.Event_PermissionModeChanged:
 		t.out = append(t.out, executor.ModeChanged{Mode: e.PermissionModeChanged.GetMode()})
 	case *runnerv1.Event_Exited:
-		return t.exited(e.Exited.GetReason(), e.Exited.GetError())
+		return t.exited(runnerExit(e.Exited))
 	}
 	return t.flush()
+}
+
+// unknownExit stands for what the runner said of an exit whose reason the service does not know.
+const unknownExit = "the runner exited with an unknown reason"
+
+// runnerExit returns the reason and the error of what the runner said of its exit. Only a failure
+// keeps the text of the runner, which the service shows nowhere and never logs; any other reason
+// ends lost with a fixed text, since the logs carry the error of a lost run.
+func runnerExit(e *runnerv1.Exited) (reason, why string) {
+	switch reason := e.GetReason(); reason {
+	case executor.ExitFailed:
+		return reason, e.GetError()
+	case executor.ExitDone, executor.ExitStopped:
+		return reason, ""
+	}
+	return executor.ExitLost, unknownExit
 }
 
 // stop records that the run was asked to stop, so that a runner that then goes away was stopped,

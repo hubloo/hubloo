@@ -617,9 +617,13 @@ func TestExitedEndsTheRun(t *testing.T) {
 func TestAnUnknownExitReasonIsLost(t *testing.T) {
 	tr, _ := newTestTranslator()
 
-	updates := tr.event(&runnerv1.Event{Event: &runnerv1.Event_Exited{Exited: &runnerv1.Exited{Reason: "exploded"}}})
+	updates := tr.event(&runnerv1.Event{Event: &runnerv1.Event_Exited{Exited: &runnerv1.Exited{Reason: "weird", Error: "secret"}}})
 
-	assert.Equal(t, []executor.Exited{{Reason: executor.ExitLost}}, ofType[executor.Exited](updates))
+	assert.Equal(t, []executor.Exited{{Reason: executor.ExitLost, Error: "the runner exited with an unknown reason"}},
+		ofType[executor.Exited](updates), "the text of the runner is never kept for a lost run, whose error is logged")
+	done, _ := newTestTranslator()
+	assert.Equal(t, []executor.Exited{{Reason: executor.ExitDone}},
+		ofType[executor.Exited](done.event(&runnerv1.Event{Event: &runnerv1.Event_Exited{Exited: &runnerv1.Exited{Reason: "done", Error: "secret"}}})))
 	gone, _ := newTestTranslator()
 	assert.Equal(t, []executor.Exited{{Reason: executor.ExitLost}}, ofType[executor.Exited](gone.lost("")))
 }
