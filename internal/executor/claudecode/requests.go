@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/hubloo/hubloo/internal/executor"
 	runnerv1 "github.com/hubloo/hubloo/internal/gen/hubloo/runner/v1"
@@ -48,7 +49,7 @@ func (r *run) Commands(ctx context.Context) ([]*hubloov1.Command, error) {
 	commands := []*hubloov1.Command{}
 	for _, c := range reply.GetCommands().GetCommands() {
 		// The app is no terminal: a command of the terminal would do nothing there.
-		if c.GetTerminalOnly() {
+		if c.GetTerminalOnly() || offTheApp(c.GetName()) {
 			continue
 		}
 		kind := hubloov1.CommandKind_COMMAND_KIND_COMMAND
@@ -65,6 +66,13 @@ func (r *run) Commands(ctx context.Context) ([]*hubloov1.Command, error) {
 		})
 	}
 	return commands, nil
+}
+
+// offTheApp tells the commands Claude Code does not mark as the terminal's that the app has no
+// use for either: the dump of its memory, and the internal ones, such as those of the sessions a
+// server launches, whose name starts with two underscores.
+func offTheApp(name string) bool {
+	return name == "heapdump" || strings.HasPrefix(name, "__")
 }
 
 func (r *run) Rewind(
