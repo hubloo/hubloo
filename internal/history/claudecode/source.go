@@ -5,6 +5,7 @@ package claudecode
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -288,8 +289,13 @@ func (f *files) Read(ctx context.Context, desc history.Conversation, from histor
 }
 
 // readFile reads one file of a conversation from the cursor of result, under key, and moves the
-// cursor on. The entries of a sub-agent's file are marked with its identifier.
+// cursor on. The entries of a sub-agent's file are marked with its identifier, and with the tool
+// call that started it when its meta file names one.
 func (f *files) readFile(ctx context.Context, path, key string, result *history.ReadResult, handle func(history.Batch) error) error {
+	toolUseID := ""
+	if key != mainFile {
+		toolUseID = agentToolUseID(path)
+	}
 	var entries []history.Entry
 	size := 0
 	flush := func(end int64) error {
@@ -308,7 +314,7 @@ func (f *files) readFile(ctx context.Context, path, key string, result *history.
 			return nil
 		}
 		if key != mainFile {
-			entry.Subagent, entry.AgentID = true, agentID(key)
+			entry.Subagent, entry.AgentID, entry.ToolUseID = true, agentID(key), toolUseID
 		}
 		entries = append(entries, entry)
 		size += len(line)
@@ -326,6 +332,25 @@ func (f *files) readFile(ctx context.Context, path, key string, result *history.
 	result.Malformed += counts.total()
 	result.Cursor[key] = counts.end
 	return nil
+}
+
+// agentMeta is the part of the meta file of a sub-agent the history reads.
+type agentMeta struct {
+	ToolUseID string `json:"toolUseId"`
+}
+
+// agentToolUseID reads the tool call that started a sub-agent from the meta file beside its file;
+// none when the meta file is missing, unreadable or does not say.
+func agentToolUseID(path string) string {
+	data, err := os.ReadFile(strings.TrimSuffix(path, extension) + ".meta.json")
+	if err != nil {
+		return ""
+	}
+	var meta agentMeta
+	if json.Unmarshal(data, &meta) != nil {
+		return ""
+	}
+	return meta.ToolUseID
 }
 
 // checkCursor refuses a cursor past the end of a file of the conversation, or naming a file that

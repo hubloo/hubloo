@@ -180,6 +180,8 @@ func TestReadKeepsTheEntriesOfTheConversation(t *testing.T) {
 	subagent := transcript.Entries[9]
 	assert.True(t, subagent.Subagent)
 	assert.Equal(t, "a1b2c3", subagent.AgentID)
+	assert.Equal(t, "toolu_02", subagent.ToolUseID, "the meta file names the call that started the sub-agent")
+	assert.Empty(t, workflow.ToolUseID, "a meta file that names no call")
 	assert.Equal(t, "b0000000-0000-4000-8000-000000000001", subagent.UUID)
 	assert.Equal(t, 2, transcript.Malformed)
 	assert.Equal(t, 8, transcript.Skipped)
