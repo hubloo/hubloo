@@ -50,9 +50,11 @@ type AgentReader interface {
 // AgentStatus is where a sub-agent stands.
 type AgentStatus int
 
-// The states of a sub-agent.
+// The states of a sub-agent. The zero value is unknown, so a source that forgets to set it shows
+// nothing rather than a false state.
 const (
-	AgentRunning AgentStatus = iota
+	AgentUnknown AgentStatus = iota
+	AgentRunning
 	AgentSucceeded
 	AgentFailed
 )
@@ -74,9 +76,10 @@ type TaskReader interface {
 // TaskStatus is where a task stands.
 type TaskStatus int
 
-// The states of a task.
+// The states of a task; the zero value is unknown.
 const (
-	TaskPending TaskStatus = iota
+	TaskUnknown TaskStatus = iota
+	TaskPending
 	TaskActive
 	TaskDone
 )
@@ -125,9 +128,10 @@ type PullRequestReader interface {
 // PullRequestState is where a pull request stands.
 type PullRequestState int
 
-// The states of a pull request.
+// The states of a pull request; the zero value is unknown.
 const (
-	PullRequestOpen PullRequestState = iota
+	PullRequestUnknown PullRequestState = iota
+	PullRequestOpen
 	PullRequestDraft
 	PullRequestMerged
 	PullRequestClosed
@@ -157,9 +161,10 @@ type Checks struct {
 // CheckStatus is where a check stands.
 type CheckStatus int
 
-// The states of a check.
+// The states of a check; the zero value is unknown.
 const (
-	CheckPending CheckStatus = iota
+	CheckUnknown CheckStatus = iota
+	CheckPending
 	CheckRunning
 	CheckSucceeded
 	CheckFailed

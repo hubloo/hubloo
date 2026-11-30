@@ -44,6 +44,9 @@ func (agentsBlock) Compute(ctx context.Context, in module.Input) (*hubloov1.View
 	}
 	rows := make([]*hubloov1.View, 0, len(agents))
 	for _, a := range agents {
+		if a.Status == module.AgentUnknown {
+			continue
+		}
 		rows = append(rows, view.Row(&hubloov1.Row{
 			Status:        agentStatuses[a.Status],
 			Text:          a.Name,

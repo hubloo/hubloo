@@ -151,6 +151,7 @@ func TestAgents(t *testing.T) {
 			{Name: "Perf", Status: module.AgentRunning, Duration: 2 * time.Minute},
 			{Name: "Doc", Status: module.AgentSucceeded, Duration: 22 * time.Second},
 			{Name: "Tests", Status: module.AgentFailed},
+			{Name: "Unknown"},
 			{Name: "Long", Status: module.AgentRunning, Duration: 90 * time.Minute},
 		}}, view.Section("Agents", "",
 			row(&hubloov1.Row{Status: hubloov1.StatusKind_STATUS_KIND_RUNNING, Text: "Sécurité", TrailingValue: "1 min"}),
@@ -165,10 +166,12 @@ func TestAgents(t *testing.T) {
 func TestTasks(t *testing.T) {
 	runCases(t, builtin.NewTasks(), []viewCase{
 		{"no task", &source{}, nil},
+		{"only unknown tasks", &source{tasks: []module.Task{{Text: "?"}}}, nil},
 		{"the tasks in their order", &source{tasks: []module.Task{
 			{Text: "Lire l'auth actuelle", Status: module.TaskDone},
 			{Text: "Lancer les tests", Status: module.TaskActive},
 			{Text: "Nettoyer les routes", Status: module.TaskPending},
+			{Text: "Unknown"},
 		}}, view.Section("Tâches", "",
 			row(&hubloov1.Row{Status: hubloov1.StatusKind_STATUS_KIND_TASK_DONE, Text: "Lire l'auth actuelle", Muted: true}),
 			row(&hubloov1.Row{Status: hubloov1.StatusKind_STATUS_KIND_TASK_ACTIVE, Text: "Lancer les tests"}),
@@ -211,6 +214,7 @@ func TestGit(t *testing.T) {
 		{"a draft", pr(module.PullRequestDraft), prRow("arrow.triangle.pull", hubloov1.Tone_TONE_SECONDARY)},
 		{"merged", pr(module.PullRequestMerged), prRow("arrow.triangle.merge", hubloov1.Tone_TONE_MERGED)},
 		{"closed", pr(module.PullRequestClosed), prRow("arrow.triangle.pull", hubloov1.Tone_TONE_DANGER)},
+		{"unknown", pr(module.PullRequestUnknown), prRow("arrow.triangle.pull", hubloov1.Tone_TONE_UNSPECIFIED)},
 	})
 }
 
@@ -270,6 +274,7 @@ func TestCI(t *testing.T) {
 			check("c", module.CheckFailed, 0),
 			check("d", module.CheckRunning, 0),
 			check("s", module.CheckSkipped, 0),
+			check("u", module.CheckUnknown, 0),
 		}, succeeded(2)...)}}, view.Section("GitHub Actions", "", view.CollapsibleList(5, "voir plus",
 			row(&hubloov1.Row{Status: hubloov1.StatusKind_STATUS_KIND_FAILED, Text: "a", Link: "https://ci/a"}),
 			row(&hubloov1.Row{Status: hubloov1.StatusKind_STATUS_KIND_FAILED, Text: "c", Link: "https://ci/c"}),
