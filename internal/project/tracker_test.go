@@ -568,3 +568,30 @@ func TestModuleProvidesTheTracker(t *testing.T) {
 
 	require.ErrorIs(t, tracker.Track(t.Context(), "usr_1", "ses_1", api), project.ErrTrackerClosed)
 }
+
+func TestUntrackWaitsOnlyForTheUpdatesOfItsSession(t *testing.T) {
+	h := newHarness(t, nil)
+	h.track(t, "ses_2", apiFeat)
+	h.next(t)
+	delivering, release := make(chan struct{}), make(chan struct{})
+	h.tracker.Subscribe(func(u project.Update) {
+		if u.SessionID == "ses_1" {
+			close(delivering)
+			<-release
+		}
+	})
+	h.track(t, "ses_1", api)
+	<-delivering
+
+	untracked := make(chan struct{})
+	go func() {
+		h.tracker.Untrack(h.owner, "ses_2")
+		close(untracked)
+	}()
+	select {
+	case <-untracked:
+	case <-time.After(10 * time.Second):
+		t.Fatal("Untrack waited for the update of another session")
+	}
+	close(release)
+}
