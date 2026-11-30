@@ -66,7 +66,7 @@ type Check struct {
 
 // CheckSummary is the checks of a commit and the name of the service running them.
 type CheckSummary struct {
-	// Provider is the name the inspector titles the checks with, such as "GitHub Actions".
+	// Provider is the name the inspector titles the checks with, such as "GitHub".
 	Provider string
 	// Checks are those the service listed, which may be fewer than Total.
 	Checks []Check

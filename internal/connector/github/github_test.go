@@ -175,7 +175,7 @@ func TestForBranchReadsTheOpenPullRequestAndItsChecksInOneRequest(t *testing.T) 
 	assert.Equal(t, map[string]any{"owner": "hubloo", "name": "hubloo", "branch": "feat/connectors"}, req.Variables)
 
 	job := func(n int) string { return "https://github.com/hubloo/hubloo/actions/runs/1/job/" + strconv.Itoa(n) }
-	assert.Equal(t, connector.CheckSummary{Provider: "GitHub Actions", Checks: []connector.Check{
+	assert.Equal(t, connector.CheckSummary{Provider: "GitHub", Checks: []connector.Check{
 		{Name: "e2e", Status: connector.CheckFailure, Duration: 30 * time.Minute, URL: job(17)},
 		{Name: "license/cla", Status: connector.CheckFailure, URL: "https://cla.example/hubloo"},
 		{Name: "test-go", Status: connector.CheckFailure, Duration: 210 * time.Second, URL: job(12)},
@@ -236,7 +236,7 @@ func TestForBranchReadsMergedAndClosedPullRequests(t *testing.T) {
 		assert.Equal(t, want, pr.State, fixtureName)
 		checks, err := conn.ForCommit(t.Context(), tok, repo, pr.HeadSHA)
 		require.NoError(t, err)
-		assert.Equal(t, "GitHub Actions", checks.Provider)
+		assert.Equal(t, "GitHub", checks.Provider)
 		assert.Equal(t, 1, s.count(), fixtureName)
 	}
 }
@@ -269,7 +269,7 @@ func TestForCommitAnswersNoChecksForAnUnknownCommit(t *testing.T) {
 		checks, err := conn.ForCommit(t.Context(), tok, repo, "deadbeef")
 
 		require.NoError(t, err, rep.fixture)
-		assert.Equal(t, connector.CheckSummary{Provider: "GitHub Actions"}, checks, rep.fixture)
+		assert.Equal(t, connector.CheckSummary{Provider: "GitHub"}, checks, rep.fixture)
 	}
 }
 
