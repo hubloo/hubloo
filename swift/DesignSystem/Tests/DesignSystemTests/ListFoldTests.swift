@@ -49,7 +49,7 @@ import Testing
     }
 }
 
-@Suite struct ProgressRowTests {
+@MainActor @Suite struct ProgressRowTests {
     @Test func showsTheValueItIsGiven() {
         #expect(ProgressRow("Tâches", fraction: 0.3, value: "3/10").valueText == "3/10")
     }
