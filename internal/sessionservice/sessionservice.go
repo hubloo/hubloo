@@ -70,6 +70,13 @@ type SessionService interface {
 	MarkRead(ctx context.Context, userID string, req *hubloov1.MarkReadRequest) error
 	// Archive archives a session and ends its agent.
 	Archive(ctx context.Context, userID string, req *hubloov1.ArchiveSessionRequest) error
+	// Duplicate creates a session in the folder and with the settings of a session, its title too,
+	// with an empty conversation and no agent: its first message starts one.
+	Duplicate(ctx context.Context, userID string, req *hubloov1.DuplicateSessionRequest) (*hubloov1.Session, error)
+	// Delete ends the agent of a session and deletes the session for good, with its sub-agents,
+	// their items and what the journal kept of them; a session event marked deleted tells the
+	// clients to forget each.
+	Delete(ctx context.Context, userID string, req *hubloov1.DeleteSessionRequest) error
 	// Unarchive brings an archived session back.
 	Unarchive(ctx context.Context, userID string, req *hubloov1.UnarchiveSessionRequest) error
 	// ListModels returns the models the agent of a session can switch to, starting the agent when

@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/hubloo/hubloo/internal/bus"
+	"github.com/hubloo/hubloo/internal/event"
 	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/history"
@@ -730,6 +731,104 @@ func (s *service) Unarchive(ctx context.Context, userID string, req *hubloov1.Un
 		return err //nolint:wrapcheck // the error of the repository
 	}
 	s.follow(ctx, userID, sess)
+	return nil
+}
+
+func (s *service) Duplicate(ctx context.Context, userID string, req *hubloov1.DuplicateSessionRequest) (*hubloov1.Session, error) {
+	source, err := s.sessions.Get(ctx, userID, req.GetSessionId())
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the error of the repository
+	}
+	exec, err := s.executors.Get(source.GetKind())
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrInvalidArgument, err)
+	}
+	// As for a new session, the session of the agent is named before anything writes it.
+	agentSessionID, err := exec.NewSessionID()
+	if err != nil {
+		return nil, fmt.Errorf("name the session of the agent: %w", err)
+	}
+	duplicate := &hubloov1.Session{
+		MachineId: source.GetMachineId(), Kind: source.GetKind(), Cwd: source.GetCwd(), Title: source.GetTitle(),
+		State: hubloov1.SessionState_SESSION_STATE_WAITING, Settings: proto.CloneOf(source.GetSettings()),
+	}
+	err = s.journal.run(ctx, userID, func(w *work) error {
+		if err := w.tx.Sessions().Create(w.ctx, userID, duplicate); err != nil {
+			return err //nolint:wrapcheck // the error of the repository
+		}
+		if err := w.once(req.GetSessionId(), req.GetCommandId(), duplicate.GetId()); err != nil {
+			return err
+		}
+		if err := w.tx.Sessions().ClaimExecutorSessionID(w.ctx, userID, duplicate.GetId(), agentSessionID); err != nil {
+			return err //nolint:wrapcheck // the error of the repository
+		}
+		_, err := w.session(duplicate)
+		return err
+	})
+	var r replayedError
+	if errors.As(err, &r) {
+		return s.Get(ctx, userID, r.result)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("duplicate the session: %w", err)
+	}
+	return s.Get(ctx, userID, duplicate.GetId())
+}
+
+func (s *service) Delete(ctx context.Context, userID string, req *hubloov1.DeleteSessionRequest) error {
+	sessionID, commandID := req.GetSessionId(), req.GetCommandId()
+	if commandID != "" {
+		// The command is looked up before the session, which a first delete took away.
+		unlock := s.inflight.lock(userID + "\x00" + sessionID + "\x00" + commandID)
+		defer unlock()
+		if seen, err := s.recorded(ctx, userID, sessionID, commandID); err != nil || seen {
+			return err
+		}
+	}
+	if _, err := s.sessions.Get(ctx, userID, sessionID); err != nil {
+		return err //nolint:wrapcheck // the error of the repository
+	}
+	if err := s.stopRun(ctx, sessionID); err != nil {
+		return err
+	}
+	s.inspector.Unfollow(sessionID)
+	var deleted []string
+	err := s.journal.run(ctx, userID, func(w *work) error {
+		if err := w.once(sessionID, commandID, ""); err != nil {
+			return err
+		}
+		ids, err := w.tx.Sessions().Delete(w.ctx, userID, sessionID)
+		if err != nil {
+			return err //nolint:wrapcheck // the error of the repository
+		}
+		for _, id := range ids {
+			if err := w.tx.Events().Erase(w.ctx, userID, id); err != nil {
+				return err //nolint:wrapcheck // the error of the event log
+			}
+			if _, err := w.append(event.Deleted(id)); err != nil {
+				return err
+			}
+		}
+		deleted = ids
+		return nil
+	})
+	if replayed(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("delete the session: %w", err)
+	}
+	// An agent started by a message sent while the session was being deleted has nothing left to
+	// write to.
+	if err := s.stopRun(ctx, sessionID); err != nil {
+		s.log.Warn().Err(err).Str("session_id", sessionID).Msg("stop the agent of a deleted session")
+	}
+	s.mu.Lock()
+	for _, id := range deleted {
+		delete(s.stopped, id)
+		delete(s.resumes, id)
+	}
+	s.mu.Unlock()
 	return nil
 }
 
