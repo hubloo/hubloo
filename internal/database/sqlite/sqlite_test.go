@@ -1,0 +1,293 @@
+package sqlite_test
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"testing/fstest"
+
+	"github.com/rs/zerolog"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.uber.org/fx"
+	"go.uber.org/fx/fxtest"
+
+	"github.com/hubloo/hubloo/internal/config"
+	"github.com/hubloo/hubloo/internal/database/migrations"
+	"github.com/hubloo/hubloo/internal/database/sqlite"
+	"github.com/hubloo/hubloo/internal/database/sqlite/sqlitetest"
+	"github.com/hubloo/hubloo/internal/keystore"
+)
+
+func newKey(t *testing.T) []byte {
+	t.Helper()
+	key := make([]byte, keystore.KeySize)
+	_, err := rand.Read(key)
+	require.NoError(t, err)
+	return key
+}
+
+func open(t *testing.T, path string, key []byte) *sql.DB {
+	t.Helper()
+	db, err := sqlite.Open(t.Context(), path, key)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	return db
+}
+
+func pragma(t *testing.T, db *sql.DB, name string) string {
+	t.Helper()
+	var value string
+	require.NoError(t, db.QueryRowContext(t.Context(), "PRAGMA "+name).Scan(&value))
+	return value
+}
+
+func TestOpenSetsUpEachConnection(t *testing.T) {
+	db := open(t, filepath.Join(t.TempDir(), "a folder with spaces", "..", "hubloo.db"), newKey(t))
+
+	assert.Equal(t, "wal", pragma(t, db, "journal_mode"))
+	assert.Equal(t, "1", pragma(t, db, "foreign_keys"))
+	assert.Equal(t, "5000", pragma(t, db, "busy_timeout"))
+	_, err := db.ExecContext(t.Context(), "CREATE VIRTUAL TABLE probe USING fts5 (text)")
+	require.NoError(t, err)
+}
+
+func TestOpenAcceptsAPathWithSpaces(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "Application Support & 100% more")
+	require.NoError(t, os.Mkdir(dir, 0o700))
+
+	open(t, filepath.Join(dir, "hubloo.db"), newKey(t))
+
+	_, err := os.Stat(filepath.Join(dir, "hubloo.db"))
+	require.NoError(t, err)
+}
+
+func TestOpenKeepsTheFilesToTheirOwner(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "data")
+	db := open(t, filepath.Join(dir, "hubloo.db"), newKey(t))
+	_, err := sqlite.Migrate(t.Context(), db, migrations.SQLite)
+	require.NoError(t, err)
+
+	info, err := os.Stat(dir)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o700), info.Mode().Perm())
+	for _, name := range []string{"hubloo.db", "hubloo.db-wal"} {
+		info, err := os.Stat(filepath.Join(dir, name))
+		require.NoError(t, err)
+		assert.Equal(t, os.FileMode(0o600), info.Mode().Perm(), name)
+	}
+}
+
+func TestOpenFailsWhenTheDatabaseCannotBeCreated(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "data")
+	require.NoError(t, os.Mkdir(dir, 0o500))
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+
+	_, err := sqlite.Open(t.Context(), filepath.Join(dir, "hubloo.db"), newKey(t))
+
+	require.ErrorContains(t, err, "create the database")
+}
+
+func TestOpenRefusesAKeyOfTheWrongSize(t *testing.T) {
+	_, err := sqlite.Open(t.Context(), filepath.Join(t.TempDir(), "hubloo.db"), []byte("short"))
+
+	require.ErrorIs(t, err, keystore.ErrInvalidKey)
+}
+
+func TestOpenRefusesTheWrongKey(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hubloo.db")
+	db := open(t, path, newKey(t))
+	_, err := sqlite.Migrate(t.Context(), db, migrations.SQLite)
+	require.NoError(t, err)
+	require.NoError(t, db.Close())
+
+	_, err = sqlite.Open(t.Context(), path, newKey(t))
+
+	require.Error(t, err)
+}
+
+func TestTheFilesHoldNoPlaintext(t *testing.T) {
+	dir := t.TempDir()
+	db := open(t, filepath.Join(dir, "hubloo.db"), newKey(t))
+	_, err := sqlite.Migrate(t.Context(), db, migrations.SQLite)
+	require.NoError(t, err)
+	marker := "a-secret-only-the-key-reveals"
+	_, err = db.ExecContext(t.Context(), "INSERT INTO users (id, name, created_at) VALUES ('usr_1', ?, 0)", marker)
+	require.NoError(t, err)
+
+	files, err := filepath.Glob(filepath.Join(dir, "hubloo.db*"))
+	require.NoError(t, err)
+	require.NotEmpty(t, files)
+	for _, file := range files {
+		data, err := os.ReadFile(file)
+		require.NoError(t, err)
+		assert.NotContains(t, string(data), marker, file)
+		assert.NotContains(t, string(data), "SQLite format 3", file)
+		assert.NotContains(t, string(data), "CREATE TABLE", file)
+	}
+	require.NoError(t, db.Close())
+	data, err := os.ReadFile(filepath.Join(dir, "hubloo.db"))
+	require.NoError(t, err)
+	assert.False(t, bytes.Contains(data, []byte(marker)))
+}
+
+func TestMigrateAppliesEachMigrationOnce(t *testing.T) {
+	db := open(t, filepath.Join(t.TempDir(), "hubloo.db"), newKey(t))
+
+	first, err := sqlite.Migrate(t.Context(), db, migrations.SQLite)
+	require.NoError(t, err)
+	second, err := sqlite.Migrate(t.Context(), db, migrations.SQLite)
+	require.NoError(t, err)
+
+	assert.Equal(t, []string{
+		"0001_create_users", "0002_create_sessions", "0003_create_items", "0004_create_events",
+		"0005_create_search_index",
+	}, first)
+	assert.Empty(t, second)
+	var count int
+	require.NoError(t, db.QueryRowContext(t.Context(), "SELECT count(*) FROM schema_migrations").Scan(&count))
+	assert.Equal(t, len(first), count)
+}
+
+func TestMigrateStopsAtABrokenMigration(t *testing.T) {
+	db := open(t, filepath.Join(t.TempDir(), "hubloo.db"), newKey(t))
+	fsys := fstest.MapFS{
+		"sqlite/0002_broken.sql": {Data: []byte("CREATE TABLE b (")},
+		"sqlite/0001_fine.sql":   {Data: []byte("CREATE TABLE a (id TEXT)")},
+		"sqlite/0003_later.sql":  {Data: []byte("CREATE TABLE c (id TEXT)")},
+	}
+
+	applied, err := sqlite.Migrate(t.Context(), db, fsys)
+
+	require.ErrorContains(t, err, "0002_broken")
+	assert.Equal(t, []string{"0001_fine"}, applied)
+	var count int
+	require.NoError(t, db.QueryRowContext(t.Context(), "SELECT count(*) FROM schema_migrations").Scan(&count))
+	assert.Equal(t, 1, count)
+}
+
+func TestMigrateFailsOnAClosedDatabase(t *testing.T) {
+	db := open(t, filepath.Join(t.TempDir(), "hubloo.db"), newKey(t))
+	require.NoError(t, db.Close())
+
+	_, err := sqlite.Migrate(t.Context(), db, migrations.SQLite)
+
+	require.Error(t, err)
+}
+
+func TestMigrateFailsWhenAMigrationCannotBeRead(t *testing.T) {
+	db := open(t, filepath.Join(t.TempDir(), "hubloo.db"), newKey(t))
+
+	_, err := sqlite.Migrate(t.Context(), db, unreadable{fstest.MapFS{"sqlite/0001_a.sql": {}}})
+
+	require.ErrorContains(t, err, "read")
+}
+
+func TestSQLiteTestOpensAMigratedDatabase(t *testing.T) {
+	db := sqlitetest.Open(t)
+
+	var count int
+	require.NoError(t, db.QueryRowContext(t.Context(), "SELECT count(*) FROM schema_migrations").Scan(&count))
+	assert.Positive(t, count)
+}
+
+// unreadable lists its files but fails to read them.
+type unreadable struct{ fstest.MapFS }
+
+func (unreadable) ReadFile(string) ([]byte, error) { return nil, errors.New("unreadable") }
+
+type keyStore struct {
+	key []byte
+	err error
+}
+
+func (k keyStore) Key(context.Context) ([]byte, error) { return k.key, k.err }
+
+func start(t *testing.T, cfg config.Config, keys keystore.KeyStore) (*fx.App, error) {
+	t.Helper()
+	app := fx.New(
+		fx.Supply(cfg, zerolog.Nop()),
+		fx.Provide(func() keystore.KeyStore { return keys }),
+		sqlite.Module,
+		fx.NopLogger,
+	)
+	if err := app.Err(); err != nil {
+		return app, err
+	}
+	return app, app.Start(t.Context())
+}
+
+func TestModuleOpensAndMigratesAtStart(t *testing.T) {
+	cfg := config.Config{DataDir: filepath.Join(t.TempDir(), "data")}
+	keys := keyStore{key: newKey(t)}
+	var db *sql.DB
+	app := fxtest.New(t,
+		fx.Supply(cfg, zerolog.Nop()),
+		fx.Provide(func() keystore.KeyStore { return keys }),
+		sqlite.Module,
+		fx.Populate(&db),
+	)
+	app.RequireStart()
+
+	var count int
+	require.NoError(t, db.QueryRowContext(t.Context(), "SELECT count(*) FROM users").Scan(&count))
+	app.RequireStop()
+	require.Error(t, db.PingContext(t.Context()))
+	info, err := os.Stat(cfg.DataDir)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o700), info.Mode().Perm())
+
+	again, err := start(t, cfg, keys)
+	require.NoError(t, err)
+	require.NoError(t, again.Stop(t.Context()))
+}
+
+func TestModuleFailsWithoutAKey(t *testing.T) {
+	_, err := start(t, config.Config{DataDir: t.TempDir()}, keyStore{err: errors.New("no key")})
+
+	require.ErrorContains(t, err, "key of the database")
+}
+
+func TestModuleFailsWithAKeyOfTheWrongSize(t *testing.T) {
+	_, err := start(t, config.Config{DataDir: t.TempDir()}, keyStore{key: []byte("short")})
+
+	require.ErrorIs(t, err, keystore.ErrInvalidKey)
+}
+
+func TestModuleFailsWithTheWrongKey(t *testing.T) {
+	cfg := config.Config{DataDir: t.TempDir()}
+	app, err := start(t, cfg, keyStore{key: newKey(t)})
+	require.NoError(t, err)
+	require.NoError(t, app.Stop(t.Context()))
+
+	_, err = start(t, cfg, keyStore{key: newKey(t)})
+
+	require.ErrorContains(t, err, "open the database")
+}
+
+func TestModuleFailsWhenTheDirectoryCannotBeCreated(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "file")
+	require.NoError(t, os.WriteFile(file, nil, 0o600))
+
+	_, err := start(t, config.Config{DataDir: filepath.Join(file, "data")}, keyStore{key: newKey(t)})
+
+	require.ErrorContains(t, err, "directory of the database")
+}
+
+func TestModuleFailsOnABrokenSchema(t *testing.T) {
+	cfg := config.Config{DataDir: t.TempDir()}
+	key := newKey(t)
+	db := open(t, cfg.DatabasePath(), key)
+	_, err := db.ExecContext(t.Context(), "CREATE TABLE users (id TEXT)")
+	require.NoError(t, err)
+	require.NoError(t, db.Close())
+
+	_, err = start(t, cfg, keyStore{key: key})
+
+	require.ErrorContains(t, err, "0001_create_users")
+}
