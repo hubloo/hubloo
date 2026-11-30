@@ -34,12 +34,19 @@ struct SearchView: View {
                 model.moveSelection(.previous)
                 return .handled
             }
-            List {
-                group("Sessions", model.results.sessions)
-                group("Dans les conversations", model.results.conversations)
-                group("Projets", model.results.projects)
+            if model.results.isEmpty {
+                if let hint = SidebarHint.hint(for: .search, query: model.searchedQuery, failed: model.failed) {
+                    hint.view.padding(.top, Spacing.xs)
+                }
+                Spacer(minLength: 0)
+            } else {
+                List {
+                    group("Sessions", model.results.sessions)
+                    group("Dans les conversations", model.results.conversations)
+                    group("Projets", model.results.projects)
+                }
+                .sidebarListStyle()
             }
-            .sidebarListStyle()
         }
         .task(id: model.query) { await model.run(in: store) }
         .onAppear { isFieldFocused = true }

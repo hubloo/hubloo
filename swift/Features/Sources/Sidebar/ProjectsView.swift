@@ -3,8 +3,9 @@ import FeatureCore
 import Kit
 import SwiftUI
 
-/// ProjectsView is the Projets view, in two levels: the projects in their manual order, then, once
-/// one is clicked, its sessions under a line back to the list.
+/// ProjectsView is the Projets view, in two levels: the projects in their manual order, the one of
+/// the open chat selected, then, once one is clicked, its sessions under a line back to the list.
+/// Going in and back slides like a page pushed and popped.
 struct ProjectsView: View {
     @Environment(Store.self) private var store
     @Environment(SettingsModel.self) private var settings
@@ -17,30 +18,44 @@ struct ProjectsView: View {
             let project = ProjectIndex.projects(from: sessions).first(where: { $0.id == projectID })
         {
             VStack(spacing: Spacing.xxs) {
-                SidebarBackButton(project.name) { navigation.openProject = nil }
+                SidebarBackButton(project.name) {
+                    withAnimation(Motion.standard) { navigation.openProject = nil }
+                }
                 SessionListView(
                     sessions: SidebarLists.sessions(ofProject: projectID, in: sessions, order: order),
                     showsProject: false)
             }
-            .transition(.move(edge: .trailing).combined(with: .opacity))
+            .transition(SidebarSlide.forward.pushed)
         } else {
-            ProjectList(projects: SidebarLists.projects(sessions, order: order))
-                .transition(.move(edge: .leading).combined(with: .opacity))
+            ProjectList(
+                projects: SidebarLists.projects(sessions, order: order),
+                selectedProject: SidebarLists.selectedProject(of: navigation.selectedSessionID, in: sessions)
+            )
+            .transition(SidebarSlide.backward.pushed)
         }
     }
 }
 
-/// ProjectList lists the projects as blocks, reordered by dragging.
+/// ProjectList lists the projects as blocks, reordered by dragging, or its hint while there is none.
 private struct ProjectList: View {
     let projects: [ProjectGroup]
+    let selectedProject: String?
     @Environment(SettingsModel.self) private var settings
     @Environment(Navigation.self) private var navigation
 
     var body: some View {
+        if projects.isEmpty, let hint = SidebarHint.hint(for: .projects) {
+            hint.view.frame(maxHeight: .infinity, alignment: .top)
+        } else {
+            list
+        }
+    }
+
+    private var list: some View {
         TimelineView(.everyMinute) { context in
             List {
                 ForEach(projects) { project in
-                    ProjectBlock(project.summary(now: context.date))
+                    ProjectBlock(project.summary(now: context.date), isSelected: project.id == selectedProject)
                         .onTapGesture {
                             withAnimation(Motion.standard) { navigation.openProject = project.id }
                         }

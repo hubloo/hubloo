@@ -59,5 +59,8 @@ component, and each has previews in light and dark.
 
 - No borders around cards: filled surfaces, a very light shadow at most.
 - States are icons, never words; nothing pulses.
-- Nothing is shown when there is nothing to show: no "none", no zero counters.
+- Nothing is shown when there is nothing to show: no "none", no zero counters. The one exception
+  is a list of the sidebar left empty, which shows one discreet `EmptyListHint` saying how to fill
+  it, with its shortcut.
+- Every clickable row of the sidebar takes the same light fill under the pointer.
 - SF Symbols only.

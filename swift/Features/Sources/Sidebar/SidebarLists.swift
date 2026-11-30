@@ -56,6 +56,13 @@ public enum SidebarLists {
         return exists ? openProject : nil
     }
 
+    /// selectedProject is the project of the session sessionID, the open chat, which the Projets view
+    /// marks as selected.
+    public static func selectedProject(of sessionID: String?, in sessions: [Hubloo_V1_Session]) -> String? {
+        guard let sessionID, let session = sessions.first(where: { $0.id == sessionID }) else { return nil }
+        return ProjectIndex.key(ofFolder: session.cwd)
+    }
+
     private static func active(_ sessions: [Hubloo_V1_Session]) -> [Hubloo_V1_Session] {
         sessions.filter { !$0.archived }
     }
