@@ -207,6 +207,12 @@ func change(
         #expect(plan([change(working, subAgent), change(working, archived)]).isEmpty)
     }
 
+    @Test func notifiesAForkAsAnyOtherSession() {
+        var fork = agentSession(.done)
+        fork.forkedFromSessionID = "ses_0"
+        #expect(reasons(plan([change(working, fork)])) == [.completed])
+    }
+
     @Test func tellsManySessionsInOneNotification() {
         let sessions = ["ses_1", "ses_2", "ses_3", "ses_4"]
         let notifications = plan(
