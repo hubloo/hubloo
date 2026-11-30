@@ -13,10 +13,13 @@ final class RecordingHistory: HistoryCommands {
     private(set) var forks: [String] = []
     var fails = false
     var forkFails = false
+    /// The texts of the queued messages each rewind drops.
+    var dropped: [String] = []
 
-    func rewind(_ sessionID: String, to itemID: String, scope: RewindScope) async throws {
+    func rewind(_ sessionID: String, to itemID: String, scope: RewindScope) async throws -> [String] {
         if fails { throw HistoryUnavailable() }
         rewinds.append((itemID, scope))
+        return dropped
     }
 
     func fork(_ sessionID: String, from itemID: String) async throws -> String {
@@ -112,6 +115,31 @@ final class NoCommands: SessionCommands {
         #expect(model.rewind?.isConfirming == true)
     }
 
+    @Test func editingAMessageBringsBackAfterItTheQueuedMessagesTheRewindDropped() async {
+        history.dropped = ["plus tard", "  et ensuite \n"]
+        let model = model(conversation)
+        await model.perform(.edit, on: UserRow(id: "itm_3", itemID: "itm_3", text: "deux"))
+        #expect(model.composer.text == "deux\n\nplus tard\n\net ensuite")
+    }
+
+    @Test func aRewindBringsTheQueuedMessagesItDroppedBackToTheComposer() async {
+        history.dropped = ["plus tard"]
+        let model = model(conversation)
+        model.composer.text = "en cours"
+        await model.perform(.rewind, on: UserRow(id: "itm_1", itemID: "itm_1", text: "un"))
+        await model.performRewind(.conversationAndCode)
+        #expect(model.composer.text == "en cours\n\nplus tard", "what the user was writing stays first")
+        #expect(model.composer.queuedMessages.isEmpty, "nothing goes to the agent without the user")
+    }
+
+    @Test func aRewindThatDropsNothingLeavesTheComposerAsItIs() async {
+        let model = model(conversation)
+        model.composer.text = "en cours "
+        await model.perform(.rewind, on: UserRow(id: "itm_1", itemID: "itm_1", text: "un"))
+        await model.performRewind(.conversation)
+        #expect(model.composer.text == "en cours ")
+    }
+
     @Test func aMessageWhoseRewindFailsStaysOutOfTheComposer() async {
         history.fails = true
         let model = model(conversation)
@@ -168,7 +196,9 @@ final class NoCommands: SessionCommands {
         var imported = message
         imported.id = "itm_2"
         imported.userMessage.clientMessageID = ""
-        transport.on("POST", "/v1/sessions/ses_1/rewind", answer: Hubloo_V1_RewindSessionResponse())
+        transport.on(
+            "POST", "/v1/sessions/ses_1/rewind",
+            answer: Hubloo_V1_RewindSessionResponse.with { $0.dropped = [.with { $0.text = "plus tard" }] })
         transport.on(
             "POST", "/v1/sessions/ses_1/fork",
             answer: Hubloo_V1_ForkSessionResponse.with { $0.session.id = "ses_2" })
@@ -179,10 +209,11 @@ final class NoCommands: SessionCommands {
         let store = await Store.connected(machine: "m", transport: transport, sessions: [session])
         try await store.loadItems(for: "ses_1")
 
-        try await store.rewind("ses_1", to: "itm_1", scope: .code)
+        let dropped = try await store.rewind("ses_1", to: "itm_1", scope: .code)
         let forked = try await store.fork("ses_1", from: "itm_1")
 
         #expect(forked == "ses_2")
+        #expect(dropped == ["plus tard"])
         let rewind = try Hubloo_V1_RewindSessionRequest(
             serializedBytes: try #require(transport.requests.dropFirst().first).body)
         #expect(rewind.clientMessageID == "msg_1")

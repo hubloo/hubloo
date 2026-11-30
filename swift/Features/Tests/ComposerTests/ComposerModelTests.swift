@@ -30,6 +30,16 @@ import Testing
         #expect(commands.commands.isEmpty)
     }
 
+    @Test func restoredMessagesFollowTheTextEachAfterAnEmptyLine() {
+        let (model, _) = model(Sessions.session())
+        model.restore(["un"])
+        #expect(model.text == "un")
+        model.restore(["", "  deux\n", " \n"])
+        #expect(model.text == "un\n\ndeux")
+        model.restore([" "])
+        #expect(model.text == "un\n\ndeux", "nothing blank is restored")
+    }
+
     @Test func aMessageTheServiceRefusesGoesBackToTheComposer() async {
         let (model, commands) = model(Sessions.session())
         commands.failsSending = true
