@@ -21,6 +21,10 @@ type Settings struct {
 	// ExistingImportedAt is when an import of the existing conversations last went through to
 	// the end; zero for never.
 	ExistingImportedAt time.Time
+	// FollowedAt is when the following of the new conversations last knew the history up to
+	// date; zero for never. The conversations written since, while the service was stopped or
+	// the following off, are caught up when it follows again.
+	FollowedAt time.Time
 }
 
 // DefaultSettings are the settings of a user who never changed them: nothing existing imported,
@@ -58,6 +62,8 @@ type Service interface {
 	Settings(ctx context.Context, userID string) (Settings, error)
 	// UpdateSettings changes the settings of the user and returns them. Asking for the existing
 	// conversations starts their import in the background; no longer asking for them cancels it.
+	// Following the new conversations again catches up in the background on those written while
+	// it was off.
 	UpdateSettings(ctx context.Context, userID string, change SettingsChange) (Settings, error)
 	// Progress returns the state of the running import of the user, else of the last one since
 	// the service started, and whether there is one.

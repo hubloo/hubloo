@@ -36,9 +36,17 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 
 	t.Run("keeps the settings and replaces them", func(t *testing.T) {
 		repos, owner := setUp(t, open)
-		last := importer.Settings{ImportExisting: true, ExistingImportedAt: time.Date(2026, 11, 30, 9, 0, 0, 1, time.UTC)}
+		last := importer.Settings{
+			ImportExisting:     true,
+			ExistingImportedAt: time.Date(2026, 11, 30, 9, 0, 0, 1, time.UTC),
+			FollowedAt:         time.Date(2026, 11, 30, 10, 0, 0, 2, time.UTC),
+		}
 
-		require.NoError(t, repos.Settings.Put(t.Context(), owner, importer.Settings{AutoImport: true, ImportExisting: true}))
+		first := importer.Settings{AutoImport: true, ImportExisting: true}
+		require.NoError(t, repos.Settings.Put(t.Context(), owner, first))
+		kept, err := repos.Settings.Get(t.Context(), owner)
+		require.NoError(t, err)
+		assert.Equal(t, first, kept, "no time stays no time")
 		require.NoError(t, repos.Settings.Put(t.Context(), owner, last))
 		got, err := repos.Settings.Get(t.Context(), owner)
 

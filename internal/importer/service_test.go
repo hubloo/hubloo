@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -117,6 +118,25 @@ type fixture struct {
 	published *published
 	ticks     chan time.Time
 	owner     string
+	clock     *clock
+}
+
+// clock is the clock of the service under test, at now until set.
+type clock struct {
+	mu sync.Mutex
+	at time.Time
+}
+
+func (c *clock) now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.at
+}
+
+func (c *clock) set(at time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.at = at
 }
 
 type option func(*importer.Deps)
@@ -131,6 +151,7 @@ func setUp(t *testing.T, options ...option) *fixture {
 		watcher: newWatcher(), settings: importersqlite.New(db), sessions: sessionsqlite.New(db),
 		imports: historysqlite.New(db),
 		store:   storesqlite.New(db), published: &published{}, ticks: make(chan time.Time), owner: owner.ID,
+		clock: &clock{at: now},
 	}
 	imports := history.NewMemoryImporter(f.source, f.sink, zerolog.Nop())
 	t.Cleanup(func() { _ = imports.Close(context.Background()) })
@@ -143,7 +164,7 @@ func setUp(t *testing.T, options ...option) *fixture {
 	}
 	f.service = importer.NewServiceWithOptions(deps, importer.Options{
 		Every: func(time.Duration) (<-chan time.Time, func()) { return f.ticks, func() {} },
-		Now:   func() time.Time { return time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC) },
+		Now:   f.clock.now,
 	})
 	return f
 }
@@ -206,19 +227,206 @@ func TestTheNewConversationsAreLeftWhenTheUserSaysSo(t *testing.T) {
 	assert.Empty(t, f.sink.Imports())
 }
 
-func TestAConversationTheServiceRunsIsLeftAlone(t *testing.T) {
-	f := setUp(t)
+func TestAConversationTheServiceRunsIsLeftAloneQuietly(t *testing.T) {
+	logs := &lines{}
+	f := setUp(t, func(d *importer.Deps) { d.Log = zerolog.New(logs).Level(zerolog.DebugLevel) })
 	put(f.source, "a")
+	f.source.Put(history.Conversation{ID: "empty"})
 	f.sink.Fail("a", history.ErrNotImported)
 	f.watcher.setLive("a", true)
 	f.start(t)
 
 	f.watcher.write(t, "a")
 	f.watcher.write(t, "a")
+	f.watcher.write(t, "empty")
+	f.watcher.write(t, "empty")
 	f.tick(t)
 	f.tick(t)
 
 	assert.Empty(t, f.published.all())
+	assert.Empty(t, logs.String(), "a conversation left alone is no news")
+}
+
+// lines collects what a logger writes.
+type lines struct {
+	mu  sync.Mutex
+	buf strings.Builder
+}
+
+func (l *lines) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.buf.Write(p) //nolint:wrapcheck // a strings.Builder never fails
+}
+
+func (l *lines) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.buf.String()
+}
+
+// now is the clock of the service under test.
+var now = time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+
+func putAt(source *historytest.MemorySource, id string, at time.Time) {
+	source.Put(history.Conversation{ID: id, Title: id, UpdatedAt: at},
+		history.Entry{UUID: id + "-1", Role: history.RoleUser, Raw: []byte(`{}`)})
+}
+
+func followedAt(t *testing.T, f *fixture) time.Time {
+	t.Helper()
+	settings, err := f.service.Settings(t.Context(), f.owner)
+	require.NoError(t, err)
+	return settings.FollowedAt
+}
+
+func TestTheConversationsWrittenWhileTheServiceWasStoppedAreCaughtUpAtStart(t *testing.T) {
+	f := setUp(t)
+	stopped := now.Add(-2 * time.Hour)
+	require.NoError(t, f.settings.Put(t.Context(), f.owner, importer.Settings{AutoImport: true, FollowedAt: stopped}))
+	putAt(f.source, "before", stopped.Add(-time.Hour))
+	putAt(f.source, "while", stopped.Add(time.Hour))
+
+	f.start(t)
+
+	require.Eventually(t, func() bool { return followedAt(t, f).Equal(now) }, wait, time.Millisecond)
+	assert.Equal(t, []string{"while"}, f.sink.Imports())
+}
+
+func TestNothingIsCaughtUpWhenTheFollowingNeverKnewTheHistory(t *testing.T) {
+	f := setUp(t)
+	putAt(f.source, "a", now)
+	f.start(t)
+
+	f.watcher.write(t, "unknown")
+
+	assert.Empty(t, f.sink.Imports())
+	assert.True(t, followedAt(t, f).IsZero(), "nothing is recorded before the stop")
+	f.lc.RequireStop()
+	assert.Equal(t, now, followedAt(t, f), "the stop records how far the history was followed")
+}
+
+func TestTheConversationsWrittenWhileTheFollowingWasOffAreCaughtUpWhenItResumes(t *testing.T) {
+	f := setUp(t)
+	f.start(t)
+	putAt(f.source, "before", now.Add(-time.Hour))
+
+	off, err := f.service.UpdateSettings(t.Context(), f.owner, importer.SettingsChange{AutoImport: no()})
+	require.NoError(t, err)
+	putAt(f.source, "while", now.Add(time.Hour))
+	_, err = f.service.UpdateSettings(t.Context(), f.owner, importer.SettingsChange{AutoImport: yes()})
+	require.NoError(t, err)
+
+	assert.Equal(t, now, off.FollowedAt)
+	require.Eventually(t, func() bool { return len(f.sink.Imports()) == 1 }, wait, time.Millisecond)
+	assert.Equal(t, []string{"while"}, f.sink.Imports())
+}
+
+func TestAFailedImportHoldsBackHowFarTheHistoryWasFollowed(t *testing.T) {
+	f := setUp(t)
+	put(f.source, "a")
+	f.sink.Fail("a", errors.New("disk"))
+	f.start(t)
+	f.watcher.write(t, "a")
+	f.watcher.write(t, "unknown")
+	f.clock.set(now.Add(time.Hour))
+
+	off, err := f.service.UpdateSettings(t.Context(), f.owner, importer.SettingsChange{AutoImport: no()})
+	require.NoError(t, err)
+
+	assert.Equal(t, now, off.FollowedAt, "the catch-up brings in the change that failed")
+}
+
+func TestAnImportThatWentThroughSinceLetsTheRecordAdvance(t *testing.T) {
+	f := setUp(t)
+	put(f.source, "a")
+	f.sink.Fail("a", errors.New("disk"))
+	f.start(t)
+	f.watcher.write(t, "a")
+	f.watcher.write(t, "unknown")
+	f.sink.Fail("a", nil)
+	f.clock.set(now.Add(time.Minute))
+	f.watcher.write(t, "a")
+	f.watcher.write(t, "unknown")
+	f.clock.set(now.Add(time.Hour))
+
+	f.lc.RequireStop()
+
+	assert.Equal(t, now.Add(time.Hour), followedAt(t, f))
+}
+
+func TestTheStopHoldsTheRecordBackToAnImportItCutsShort(t *testing.T) {
+	f := setUp(t)
+	put(f.source, "a")
+	f.source.Hold()
+	f.lc.RequireStart()
+	f.watcher.write(t, "a")
+	require.Eventually(t, f.source.Waiting, wait, time.Millisecond)
+	f.clock.set(now.Add(time.Hour))
+
+	f.lc.RequireStop()
+
+	assert.Equal(t, now, followedAt(t, f))
+}
+
+func TestTheFollowingTurnedOnForTheFirstTimeCatchesUpOnlyTheLastMoments(t *testing.T) {
+	f := setUp(t)
+	require.NoError(t, f.settings.Put(t.Context(), f.owner, importer.Settings{}))
+	f.start(t)
+	putAt(f.source, "old", now.Add(-time.Hour))
+	putAt(f.source, "recent", now.Add(-time.Second))
+
+	on, err := f.service.UpdateSettings(t.Context(), f.owner, importer.SettingsChange{AutoImport: yes()})
+	require.NoError(t, err)
+
+	assert.Equal(t, now, on.FollowedAt)
+	require.Eventually(t, func() bool { return len(f.sink.Imports()) == 1 }, wait, time.Millisecond)
+	assert.Equal(t, []string{"recent"}, f.sink.Imports())
+}
+
+func TestACatchUpCutShortIsDoneAgainInFull(t *testing.T) {
+	f := setUp(t)
+	stopped := now.Add(-2 * time.Hour)
+	require.NoError(t, f.settings.Put(t.Context(), f.owner, importer.Settings{AutoImport: true, FollowedAt: stopped}))
+	putAt(f.source, "while", stopped.Add(time.Hour))
+	f.source.Hold()
+	f.start(t)
+	require.Eventually(t, f.source.Waiting, wait, time.Millisecond)
+
+	off, err := f.service.UpdateSettings(t.Context(), f.owner, importer.SettingsChange{AutoImport: no()})
+	require.NoError(t, err)
+
+	assert.Equal(t, stopped, off.FollowedAt)
+	f.lc.RequireStop()
+	assert.Equal(t, stopped, followedAt(t, f), "a following off records nothing at the stop")
+	assert.Empty(t, f.sink.Imports())
+}
+
+func TestTheStopRecordsNothingWhileACatchUpRuns(t *testing.T) {
+	f := setUp(t)
+	stopped := now.Add(-2 * time.Hour)
+	require.NoError(t, f.settings.Put(t.Context(), f.owner, importer.Settings{AutoImport: true, FollowedAt: stopped}))
+	putAt(f.source, "while", stopped.Add(time.Hour))
+	f.source.Hold()
+	f.lc.RequireStart()
+	require.Eventually(t, f.source.Waiting, wait, time.Millisecond)
+
+	f.lc.RequireStop()
+
+	assert.Equal(t, stopped, followedAt(t, f))
+}
+
+func TestAFailedCatchUpIsLogged(t *testing.T) {
+	logs := &lines{}
+	f := setUp(t, func(d *importer.Deps) { d.Log = zerolog.New(logs) })
+	stopped := now.Add(-2 * time.Hour)
+	require.NoError(t, f.settings.Put(t.Context(), f.owner, importer.Settings{AutoImport: true, FollowedAt: stopped}))
+	f.source.FailList(errors.New("no folder"))
+
+	f.start(t)
+
+	require.Eventually(t, func() bool { return strings.Contains(logs.String(), "catch up on the history") }, wait, time.Millisecond)
+	assert.Equal(t, stopped, followedAt(t, f))
 }
 
 func TestASessionIsShownNoLongerLiveOnceItsConversationStops(t *testing.T) {

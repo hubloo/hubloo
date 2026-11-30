@@ -21,6 +21,10 @@ import (
 // stop whether anything asks for it or not.
 var Module = fx.Module("importer", fx.Provide(NewService), fx.Invoke(func(Service) {}))
 
+// catchUpSlack widens the catch-up back in time: the watcher looks at the history now and then,
+// so what was written in its last moments before it stopped may have gone unseen.
+const catchUpSlack = time.Minute
+
 // DefaultLiveCheck is how often the sessions shown live are looked at again, to show them no
 // longer live once their conversation stops growing.
 const DefaultLiveCheck = 5 * time.Second
@@ -90,6 +94,19 @@ type service struct {
 	running sync.WaitGroup
 	jobs    map[string]history.Job
 	live    map[conversation]struct{}
+	// catchUps holds the catch-up running for each user.
+	catchUps map[string]*catchUp
+	// unsettled holds, for each conversation whose change is being imported or failed to be, when
+	// the change came: the history is known up to date only until the oldest of them.
+	unsettled map[unsettledKey]time.Time
+}
+
+// unsettledKey is a conversation of a user.
+type unsettledKey struct{ userID, id string }
+
+// catchUp is a catch-up running in the background.
+type catchUp struct {
+	cancel context.CancelFunc
 }
 
 // NewService returns the Service, started and stopped with the service.
@@ -102,7 +119,8 @@ func NewServiceWithOptions(deps Deps, opts Options) Service {
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &service{
 		deps: deps, opts: opts.withDefaults(), log: deps.Log, ctx: ctx, cancel: cancel,
-		jobs: map[string]history.Job{}, live: map[conversation]struct{}{},
+		jobs: map[string]history.Job{}, live: map[conversation]struct{}{}, catchUps: map[string]*catchUp{},
+		unsettled: map[unsettledKey]time.Time{},
 	}
 	deps.Lifecycle.Append(fx.Hook{OnStart: s.start, OnStop: s.stop})
 	return s
@@ -116,12 +134,18 @@ func (s *service) start(context.Context) error {
 	return nil
 }
 
-// stop cancels the jobs and the following of the history, and waits for them until ctx is done.
+// stop records how far the following knew the history, cancels the jobs, the catch-ups and the
+// following of the history, and waits for them until ctx is done. An import it cuts short holds
+// the record back to when its change came.
 func (s *service) stop(ctx context.Context) error {
+	s.followed(ctx)
 	s.mu.Lock()
 	s.closed = true
 	for _, job := range s.jobs {
 		job.Cancel()
+	}
+	for _, c := range s.catchUps {
+		c.cancel()
 	}
 	s.mu.Unlock()
 	s.cancel()
@@ -138,8 +162,9 @@ func (s *service) stop(ctx context.Context) error {
 	}
 }
 
-// run resumes the import of the existing conversations an earlier run left unfinished, then
-// follows the history until the service stops.
+// run resumes the import of the existing conversations an earlier run left unfinished, catches up
+// on the conversations written while the service was stopped, then follows the history until the
+// service stops.
 func (s *service) run(ctx context.Context) {
 	defer s.running.Done()
 	s.resume(ctx)
@@ -166,7 +191,8 @@ func (s *service) run(ctx context.Context) {
 }
 
 // resume starts the import of the existing conversations an earlier run left unfinished, unless
-// the user asked for them since the service started: that import already went through them.
+// the user asked for them since the service started: that import already went through them. It
+// catches up on the conversations written since the following last knew the history.
 func (s *service) resume(ctx context.Context) {
 	s.settingsMu.Lock()
 	defer s.settingsMu.Unlock()
@@ -181,6 +207,92 @@ func (s *service) resume(ctx context.Context) {
 	if !asked && settings.ImportExisting && settings.ExistingImportedAt.IsZero() {
 		s.startJob(ctx, userID)
 	}
+	if settings.AutoImport {
+		s.catchUp(userID, settings.FollowedAt)
+	}
+}
+
+// catchUp imports in the background the conversations of the user written since the following
+// last knew the history, then records that it knows it up to date. A following that never knew
+// the history has nothing to catch up on: what was written before it is the existing
+// conversations, which the user asks for apart.
+func (s *service) catchUp(userID string, followedAt time.Time) {
+	if followedAt.IsZero() {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.catchUps[userID] != nil {
+		return
+	}
+	ctx, cancel := context.WithCancel(s.ctx)
+	c := &catchUp{cancel: cancel}
+	s.catchUps[userID] = c
+	s.running.Add(1)
+	go func() {
+		defer s.running.Done()
+		defer cancel()
+		err := s.deps.Importer.CatchUp(ctx, userID, followedAt.Add(-catchUpSlack))
+		s.mu.Lock()
+		if s.catchUps[userID] == c {
+			delete(s.catchUps, userID)
+		}
+		s.mu.Unlock()
+		if err != nil {
+			if ctx.Err() == nil {
+				s.log.Warn().Err(err).Msg("catch up on the history")
+			}
+			return
+		}
+		s.followed(s.ctx)
+	}()
+}
+
+// cancelCatchUp cancels the catch-up of the user, and tells whether one was running.
+func (s *service) cancelCatchUp(userID string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, ok := s.catchUps[userID]
+	if ok {
+		c.cancel()
+		delete(s.catchUps, userID)
+	}
+	return ok
+}
+
+// followed records that the following knows the history up to now, unless it is off or a
+// catch-up still has to bring in what was written before.
+func (s *service) followed(ctx context.Context) {
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
+	userID, settings, err := s.owner(ctx)
+	if err == nil {
+		s.mu.Lock()
+		_, catching := s.catchUps[userID]
+		s.mu.Unlock()
+		if !settings.AutoImport || catching {
+			return
+		}
+		settings.FollowedAt = s.upToDate(userID)
+		err = s.deps.Settings.Put(ctx, userID, settings)
+	}
+	if err != nil && ctx.Err() == nil {
+		s.log.Warn().Err(err).Msg("record how far the history was followed")
+	}
+}
+
+// upToDate is until when the following knows the history of the user: now, unless the import of
+// a change is under way or failed, which a catch-up from then on brings in.
+func (s *service) upToDate(userID string) time.Time {
+	at := s.opts.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for key, since := range s.unsettled {
+		if key.userID == userID && since.Before(at) {
+			at = since
+		}
+	}
+	return at
 }
 
 // owner returns the user the history belongs to and their settings.
@@ -207,11 +319,26 @@ func (s *service) follow(ctx context.Context, change history.Change) {
 	if !settings.AutoImport {
 		return
 	}
+	key := unsettledKey{userID: userID, id: change.ConversationID}
+	s.mu.Lock()
+	if _, failed := s.unsettled[key]; !failed {
+		s.unsettled[key] = s.opts.Now()
+	}
+	s.mu.Unlock()
 	err = s.deps.Importer.Import(ctx, userID, change.ConversationID)
+	// A conversation gone since leaves nothing to catch up on.
+	settled := err == nil || errors.Is(err, history.ErrNotImported) || errors.Is(err, history.ErrConversationEmpty) ||
+		errors.Is(err, history.ErrConversationNotFound)
+	if settled {
+		s.mu.Lock()
+		delete(s.unsettled, key)
+		s.mu.Unlock()
+	}
 	switch {
-	case errors.Is(err, history.ErrNotImported):
-		// The service runs the session of the conversation itself.
-		s.log.Debug().Str("conversation", change.ConversationID).Msg("leave a conversation the service runs")
+	case errors.Is(err, history.ErrNotImported), errors.Is(err, history.ErrConversationEmpty):
+		// The service runs the session of the conversation itself, the user deleted it, or it has
+		// no message yet: the conversation grows every few seconds while it runs, so this is no
+		// news worth a line.
 		return
 	case err != nil:
 		if ctx.Err() == nil {
@@ -334,8 +461,19 @@ func (s *service) UpdateSettings(ctx context.Context, userID string, change Sett
 	if err != nil {
 		return Settings{}, fmt.Errorf("read the settings: %w", err)
 	}
+	following := settings.AutoImport
 	if change.AutoImport != nil {
 		settings.AutoImport = *change.AutoImport
+	}
+	switch {
+	case following && !settings.AutoImport:
+		// The conversations written from now on are caught up when the following resumes; a
+		// catch-up cut short leaves the earlier mark, so that it is done again in full.
+		if !s.cancelCatchUp(userID) {
+			settings.FollowedAt = s.upToDate(userID)
+		}
+	case !following && settings.AutoImport && settings.FollowedAt.IsZero():
+		settings.FollowedAt = s.opts.Now()
 	}
 	if change.ImportExisting != nil {
 		settings.ImportExisting = *change.ImportExisting
@@ -352,6 +490,9 @@ func (s *service) UpdateSettings(ctx context.Context, userID string, change Sett
 		} else {
 			s.cancelJob(userID)
 		}
+	}
+	if !following && settings.AutoImport {
+		s.catchUp(userID, settings.FollowedAt)
 	}
 	return settings, nil
 }
