@@ -665,9 +665,11 @@ func TestUpdateRefusesWhatTheAppGotWrong(t *testing.T) {
 	e := newEnv(t)
 	s, _ := e.create(t)
 	empty, bad, model := " ", "huge", "claude opus"
+	long := strings.Repeat("é", sessionservice.MaxTitleLength+1)
 
 	for _, req := range []*hubloov1.UpdateSessionRequest{
 		{SessionId: s.GetId(), Title: &empty},
+		{SessionId: s.GetId(), Title: &long},
 		{SessionId: s.GetId(), Model: &model},
 		{SessionId: s.GetId(), Effort: &bad},
 		{SessionId: s.GetId(), PermissionMode: &bad},
@@ -677,6 +679,17 @@ func TestUpdateRefusesWhatTheAppGotWrong(t *testing.T) {
 	}
 	_, err := e.service.Update(t.Context(), e.owner, &hubloov1.UpdateSessionRequest{SessionId: "ses_x"})
 	require.ErrorIs(t, err, session.ErrNotFound)
+}
+
+func TestUpdateAcceptsTheLongestTitle(t *testing.T) {
+	e := newEnv(t)
+	s, _ := e.create(t)
+	title := strings.Repeat("é", sessionservice.MaxTitleLength)
+
+	updated, err := e.service.Update(t.Context(), e.owner, &hubloov1.UpdateSessionRequest{SessionId: s.GetId(), Title: &title})
+
+	require.NoError(t, err)
+	assert.Equal(t, title, updated.GetSession().GetTitle())
 }
 
 func TestUpdateWithoutAnAgentKeepsTheSettingsForItsNextStart(t *testing.T) {
