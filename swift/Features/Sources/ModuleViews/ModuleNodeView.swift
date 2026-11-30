@@ -170,6 +170,18 @@ private struct ActionButtonView: View {
 
     var body: some View {
         let action = module?.action(button)
+        let failure = action.flatMap { actions?.failureHelp($0) }
+        HStack(spacing: Spacing.xxs) {
+            actionButton(action)
+            if let failure {
+                StatusIcon(.failed, size: .small)
+                    .help(failure)
+                    .accessibilityLabel(failure)
+            }
+        }
+    }
+
+    private func actionButton(_ action: ModuleAction?) -> some View {
         ActionButton(
             button.label, style: button.style, isRunning: action.map { actions?.isRunning($0) ?? false } ?? false,
             isDisabled: button.disabled || action == nil || actions == nil
