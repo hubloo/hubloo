@@ -252,6 +252,43 @@ func TestASessionIsShownNoLongerLiveOnceItsConversationStops(t *testing.T) {
 	assert.Len(t, journal, 1)
 }
 
+func TestASessionAnnouncedKeepsItsSecretsInTheService(t *testing.T) {
+	f := setUp(t)
+	put(f.source, "a")
+	imported := &hubloov1.Session{Kind: "claude_code", Imported: true}
+	require.NoError(t, f.sessions.Create(t.Context(), f.owner, imported))
+	require.NoError(t, f.sessions.SetExecutorSessionID(t.Context(), f.owner, imported.GetId(), "a"))
+	f.watcher.setLive("a", true)
+	f.start(t)
+	f.watcher.write(t, "a")
+	// The user takes the session back while the service still watches its conversation: it gets
+	// the settings of the app, keys included.
+	imported.Settings = &hubloov1.SessionSettings{
+		Model:              "opus",
+		Env:                map[string]string{"ANTHROPIC_API_KEY": "sk-secret"},
+		Credentials:        map[string]string{"github": "ghu_secret"},
+		ClaudeSettingsJson: `{"env":{"TOKEN":"secret"}}`,
+	}
+	require.NoError(t, f.sessions.Update(t.Context(), f.owner, imported))
+	f.watcher.setLive("a", false)
+
+	f.tick(t)
+	f.tick(t)
+
+	sent := f.published.all()
+	require.Len(t, sent, 1)
+	journal, err := eventsqlite.New(f.db).After(t.Context(), f.owner, 0, 0)
+	require.NoError(t, err)
+	require.Len(t, journal, 1)
+	for _, e := range []*hubloov1.Event{sent[0], journal[0]} {
+		settings := e.GetSession().GetSettings()
+		assert.Equal(t, "opus", settings.GetModel())
+		assert.Equal(t, map[string]string{"ANTHROPIC_API_KEY": ""}, settings.GetEnv())
+		assert.Equal(t, map[string]string{"github": ""}, settings.GetCredentials())
+		assert.Empty(t, settings.GetClaudeSettingsJson())
+	}
+}
+
 func TestASessionGoneOrRunByTheServiceIsNotAnnounced(t *testing.T) {
 	f := setUp(t)
 	put(f.source, "gone")
