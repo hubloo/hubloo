@@ -1,0 +1,9 @@
+// The build settings of the Mac app that are not committed: a local build reads them from
+// Local.xcconfig next to this file, which git ignores; make and the release workflow pass them on
+// the command line of xcodebuild, which wins over both files.
+
+// The public client id of the GitHub App of Hubloo (docs/connectors.md). Without it the app cannot
+// log in to GitHub, and its settings say so.
+HUBLOO_GITHUB_CLIENT_ID =
+
+#include? "Local.xcconfig"
