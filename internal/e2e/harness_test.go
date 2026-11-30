@@ -284,6 +284,24 @@ func (s *stream) sync() []*hubloov1.ServerFrame {
 	}
 }
 
+// fingerprint pings the service for the fingerprint of the state and returns the frames it wrote
+// before the pong, and the fingerprint.
+func (s *stream) fingerprint() ([]*hubloov1.ServerFrame, *hubloov1.StateFingerprint) {
+	s.h.t.Helper()
+	s.pings++
+	nonce := s.pings
+	s.write(&hubloov1.ClientFrame{Frame: &hubloov1.ClientFrame_Ping{Ping: &hubloov1.Ping{Nonce: nonce, Fingerprint: true}}})
+	var frames []*hubloov1.ServerFrame
+	for {
+		frame := s.next()
+		if pong := frame.GetPong(); pong.GetNonce() == nonce {
+			require.NotNil(s.h.t, pong.GetFingerprint(), "the pong holds the fingerprint asked for")
+			return frames, pong.GetFingerprint()
+		}
+		frames = append(frames, frame)
+	}
+}
+
 // subscribe subscribes from after and returns the events it replays.
 func (s *stream) subscribe(after int64) []*hubloov1.ServerFrame {
 	s.h.t.Helper()
