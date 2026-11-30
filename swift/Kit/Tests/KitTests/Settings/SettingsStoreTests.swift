@@ -140,6 +140,10 @@ private func nextChange(_ changes: AsyncStream<Void>) async -> Bool {
         #expect(store.syncStatus == .full)
 
         backing.receive([SettingsSection.order.key: try SettingsCodec.encode(.order, of: sampleSettings())])
+        backing.receive([:], change: .initialSync([SettingsSection.profile.key]))
+        #expect(store.syncStatus == .full)
+
+        try store.update { $0.order = ManualOrder() }
         #expect(store.syncStatus == .synced)
 
         #expect(KeyValueSettingsStore(store: InMemoryKeyValueStore(isSyncing: false)).syncStatus == .localOnly)

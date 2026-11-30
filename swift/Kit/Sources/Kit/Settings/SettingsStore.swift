@@ -11,7 +11,9 @@ public enum SyncStatus: Sendable, Equatable {
     case pending
     /// localOnly: iCloud is unavailable; the settings stay on this device until it comes back.
     case localOnly
-    /// full: iCloud refused a write because the store is full; the settings stay on this device.
+    /// full: iCloud refused a write because the store is full; the settings stay on this device. It
+    /// lasts until the next write of the settings, which iCloud refuses again if the store is still
+    /// full.
     case full
 }
 
@@ -95,6 +97,7 @@ public final class KeyValueSettingsStore: SettingsStore {
             guard !blobs.isEmpty else { return state.settings }
             for (section, blob) in blobs { store.set(blob, forKey: section.key) }
             state.settings = next
+            state.quotaExceeded = false
             Self.notify(state)
             return next
         }
@@ -121,7 +124,6 @@ public final class KeyValueSettingsStore: SettingsStore {
             case .keys(let keys), .initialSync(let keys):
                 let sections = keys.compactMap(SettingsSection.init(key:))
                 guard !sections.isEmpty else { return }
-                state.quotaExceeded = false
                 Self.read(sections, from: store, into: &state.settings, resettingMissing: false)
             }
             Self.notify(state)
