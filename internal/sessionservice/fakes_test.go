@@ -37,6 +37,8 @@ type fakeExecutor struct {
 	runs     []*fakeRun
 	specs    []executor.Spec
 	startErr error
+	newIDErr error
+	ids      int
 	// sendErr is the error the next runs answer every message with.
 	sendErr error
 	// gate, when set, holds every message of the next runs until it is closed.
@@ -49,6 +51,16 @@ func newFakeExecutor() *fakeExecutor {
 }
 
 func (e *fakeExecutor) Kind() string { return sessionservice.DefaultKind }
+
+func (e *fakeExecutor) NewSessionID() (string, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.newIDErr != nil {
+		return "", e.newIDErr
+	}
+	e.ids++
+	return fmt.Sprintf("00000000-0000-4000-8000-%012d", e.ids), nil
+}
 
 func (e *fakeExecutor) Start(_ context.Context, spec executor.Spec) (executor.Run, error) {
 	e.mu.Lock()

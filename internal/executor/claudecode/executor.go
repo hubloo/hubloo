@@ -2,9 +2,13 @@ package claudecode
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/hubloo/hubloo/internal/config"
 
 	"go.uber.org/fx"
 
@@ -47,6 +51,9 @@ type Options struct {
 	// ExitWait is how long a runner that closed its output is given to exit before it is killed;
 	// DefaultExitWait by default.
 	ExitWait time.Duration
+	// ProjectsDir is the projects folder of Claude Code, where it keeps a conversation per session;
+	// empty never looks there.
+	ProjectsDir string
 }
 
 // DefaultExitWait is how long a runner that closed its output is given to exit.
@@ -59,9 +66,10 @@ type claudeCode struct {
 }
 
 // NewExecutor returns the executor of Claude Code on runners started by launcher, whose agents may
-// call the tools of registry and run the claude checker finds.
-func NewExecutor(launcher Launcher, registry agenttools.Registry, checker compat.Checker) executor.Executor {
-	return NewExecutorWithOptions(launcher, registry, Options{Checker: checker})
+// call the tools of registry and run the claude checker finds, whose conversations live in the
+// projects folder of cfg.
+func NewExecutor(launcher Launcher, registry agenttools.Registry, checker compat.Checker, cfg config.Config) executor.Executor {
+	return NewExecutorWithOptions(launcher, registry, Options{Checker: checker, ProjectsDir: cfg.ClaudeProjectsDir})
 }
 
 // NewExecutorWithOptions is NewExecutor tuned by options.
@@ -99,6 +107,17 @@ func newItemID() string {
 }
 
 func (c *claudeCode) Kind() string { return Kind }
+
+// NewSessionID returns a random UUID, the form Claude Code takes for the identifier of a session.
+func (c *claudeCode) NewSessionID() (string, error) {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", fmt.Errorf("generate the identifier of a session: %w", err)
+	}
+	b[6] = b[6]&0x0f | 0x40 // version 4
+	b[8] = b[8]&0x3f | 0x80 // the variant of RFC 9562
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16]), nil
+}
 
 func (c *claudeCode) Start(ctx context.Context, spec executor.Spec) (executor.Run, error) {
 	start, err := c.start(spec)
@@ -147,6 +166,29 @@ func (c *claudeCode) hiddenTools() map[string]bool {
 	return hidden
 }
 
+// session returns the session the agent resumes and the identifier a new one takes. A new session
+// whose conversation already exists, as when its agent started it but the service never heard of it,
+// is resumed: Claude Code refuses to start a session again under an identifier in use.
+func (c *claudeCode) session(spec executor.Spec) (resume, newID string) {
+	if spec.Resume != "" || spec.AgentSessionID == "" {
+		return spec.Resume, ""
+	}
+	if c.hasConversation(spec.AgentSessionID) {
+		return spec.AgentSessionID, ""
+	}
+	return "", spec.AgentSessionID
+}
+
+// hasConversation tells whether Claude Code keeps a conversation of the session sessionID, in the
+// folder of any working directory.
+func (c *claudeCode) hasConversation(sessionID string) bool {
+	if c.options.ProjectsDir == "" {
+		return false
+	}
+	found, err := filepath.Glob(filepath.Join(c.options.ProjectsDir, "*", sessionID+".jsonl"))
+	return err == nil && len(found) > 0
+}
+
 // start is the command that starts the runner of spec.
 func (c *claudeCode) start(spec executor.Spec) (*runnerv1.Start, error) {
 	tools, err := agenttools.Definitions(c.tools)
@@ -158,9 +200,11 @@ func (c *claudeCode) start(spec executor.Spec) (*runnerv1.Start, error) {
 		prompt += "\n" + extra + "\n"
 	}
 	settings := spec.Settings
+	resume, newID := c.session(spec)
 	return &runnerv1.Start{
 		Cwd:                spec.Cwd,
-		Resume:             spec.Resume,
+		Resume:             resume,
+		SessionId:          newID,
 		Model:              settings.GetModel(),
 		Effort:             settings.GetEffort(),
 		PermissionMode:     settings.GetPermissionMode(),

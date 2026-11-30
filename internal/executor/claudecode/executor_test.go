@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -18,6 +20,7 @@ import (
 
 	"github.com/hubloo/hubloo/internal/agenttools"
 	"github.com/hubloo/hubloo/internal/compat"
+	"github.com/hubloo/hubloo/internal/config"
 	"github.com/hubloo/hubloo/internal/executor"
 	"github.com/hubloo/hubloo/internal/executor/claudecode"
 	runnerv1 "github.com/hubloo/hubloo/internal/gen/hubloo/runner/v1"
@@ -186,7 +189,7 @@ var found = &checker{report: compat.Report{ClaudePath: "/opt/homebrew/bin/claude
 func TestStartGivesTheRunnerTheClaudeTheCheckerFinds(t *testing.T) {
 	c := &checker{report: compat.Report{ClaudePath: "/Users/me/.local/bin/claude", Status: compat.StatusNewer}}
 	l := &launcher{process: newProcess()}
-	exec := claudecode.NewExecutor(l, newTools(t), c)
+	exec := claudecode.NewExecutor(l, newTools(t), c, config.Config{})
 
 	run, err := exec.Start(t.Context(), executor.Spec{})
 	require.NoError(t, err)
@@ -208,10 +211,37 @@ func TestStartRefusesAMissingOrTooOldClaude(t *testing.T) {
 	for name, c := range cases {
 		l := &launcher{process: newProcess()}
 
-		_, err := claudecode.NewExecutor(l, newTools(t), c.checker).Start(t.Context(), executor.Spec{})
+		_, err := claudecode.NewExecutor(l, newTools(t), c.checker, config.Config{}).Start(t.Context(), executor.Spec{})
 
 		require.ErrorIs(t, err, c.want, name)
 		assert.Nil(t, l.start, name)
+	}
+}
+
+func TestANewSessionIDIsAUUID(t *testing.T) {
+	exec := claudecode.NewExecutor(&launcher{}, newTools(t), found, config.Config{})
+
+	first, err := exec.NewSessionID()
+	require.NoError(t, err)
+	second, err := exec.NewSessionID()
+	require.NoError(t, err)
+
+	assert.Regexp(t, `^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`, first)
+	assert.NotEqual(t, first, second)
+}
+
+func TestStartGivesANewSessionItsIdentifierAndResumesWithoutIt(t *testing.T) {
+	for _, c := range []struct{ resume, want string }{{"", "9d3c2b1a-4e5f-4a6b-8c7d-1e2f3a4b5c6d"}, {"claude-1", ""}} {
+		l := &launcher{process: newProcess()}
+
+		run, err := claudecode.NewExecutor(l, newTools(t), found, config.Config{}).Start(t.Context(), executor.Spec{
+			Resume: c.resume, AgentSessionID: "9d3c2b1a-4e5f-4a6b-8c7d-1e2f3a4b5c6d",
+		})
+		require.NoError(t, err)
+		require.NoError(t, run.Stop(t.Context()))
+
+		assert.Equal(t, c.want, l.start.GetSessionId())
+		assert.Equal(t, c.resume, l.start.GetResume())
 	}
 }
 
@@ -238,8 +268,32 @@ func TestARunnerThatClosedItsOutputButLivesOnIsKilled(t *testing.T) {
 	assert.Equal(t, 1, p.stops)
 }
 
+func TestAClaimedSessionWhoseConversationExistsIsResumed(t *testing.T) {
+	projects := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(projects, "-work"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(projects, "-work", "9d3c2b1a-4e5f-4a6b-8c7d-1e2f3a4b5c6d.jsonl"), nil, 0o600))
+	for id, want := range map[string]string{
+		"9d3c2b1a-4e5f-4a6b-8c7d-1e2f3a4b5c6d": "9d3c2b1a-4e5f-4a6b-8c7d-1e2f3a4b5c6d",
+		"00000000-0000-4000-8000-000000000001": "",
+	} {
+		l := &launcher{process: newProcess()}
+		exec := claudecode.NewExecutor(l, newTools(t), found, config.Config{ClaudeProjectsDir: projects})
+
+		run, err := exec.Start(t.Context(), executor.Spec{AgentSessionID: id})
+		require.NoError(t, err)
+		require.NoError(t, run.Stop(t.Context()))
+
+		assert.Equal(t, want, l.start.GetResume(), id)
+		if want == "" {
+			assert.Equal(t, id, l.start.GetSessionId())
+		} else {
+			assert.Empty(t, l.start.GetSessionId())
+		}
+	}
+}
+
 func TestKindIsClaudeCode(t *testing.T) {
-	assert.Equal(t, "claude_code", claudecode.NewExecutor(&launcher{}, newTools(t), found).Kind())
+	assert.Equal(t, "claude_code", claudecode.NewExecutor(&launcher{}, newTools(t), found, config.Config{}).Kind())
 }
 
 func TestStartGivesTheRunnerTheSpec(t *testing.T) {
@@ -273,7 +327,7 @@ func TestStartGivesTheRunnerTheSpec(t *testing.T) {
 func TestStartNeverGivesTheRunnerTheCredentials(t *testing.T) {
 	l := &launcher{process: newProcess()}
 
-	run, err := claudecode.NewExecutor(l, newTools(t), found).Start(t.Context(), executor.Spec{
+	run, err := claudecode.NewExecutor(l, newTools(t), found, config.Config{}).Start(t.Context(), executor.Spec{
 		Settings: &hubloov1.SessionSettings{
 			Model:              "claude-opus-5-5",
 			Env:                map[string]string{"ANTHROPIC_BASE_URL": "https://gateway"},
@@ -304,7 +358,7 @@ func TestTheRunnerLauncherStartsTheRunnersOfTheSupervisor(t *testing.T) {
 func TestStartWithoutExtraPromptGivesTheOwnOnly(t *testing.T) {
 	l := &launcher{process: newProcess()}
 
-	run, err := claudecode.NewExecutor(l, newTools(t), found).Start(t.Context(), executor.Spec{})
+	run, err := claudecode.NewExecutor(l, newTools(t), found, config.Config{}).Start(t.Context(), executor.Spec{})
 
 	require.NoError(t, err)
 	assert.Equal(t, claudecode.SystemPrompt(), l.start.GetSystemPromptAppend())
@@ -313,14 +367,14 @@ func TestStartWithoutExtraPromptGivesTheOwnOnly(t *testing.T) {
 }
 
 func TestStartFailsWhenTheRunnerDoesNotLaunch(t *testing.T) {
-	_, err := claudecode.NewExecutor(&launcher{err: errors.New("no claude")}, newTools(t), found).Start(t.Context(), executor.Spec{})
+	_, err := claudecode.NewExecutor(&launcher{err: errors.New("no claude")}, newTools(t), found, config.Config{}).Start(t.Context(), executor.Spec{})
 
 	require.ErrorContains(t, err, "launch the runner: no claude")
 }
 
 func TestTheDefaultIdentifiersAreItemTypeIDs(t *testing.T) {
 	p := newProcess()
-	run, err := claudecode.NewExecutor(&launcher{process: p}, newTools(t), found).Start(t.Context(), executor.Spec{})
+	run, err := claudecode.NewExecutor(&launcher{process: p}, newTools(t), found, config.Config{}).Start(t.Context(), executor.Spec{})
 	require.NoError(t, err)
 	<-run.Updates()
 
@@ -522,6 +576,7 @@ func TestModuleContributesTheExecutor(t *testing.T) {
 		claudecode.Module,
 		fx.Provide(func() runner.Launcher { return runnermocks.NewLauncher(t) }),
 		fx.Provide(func() compat.Checker { return found }),
+		fx.Supply(config.Config{}),
 		fx.Provide(func() agenttools.Registry { return newTools(t) }),
 		fx.Populate(&registry),
 	)
@@ -537,7 +592,7 @@ func TestTheRunOutlivesTheContextOfStart(t *testing.T) {
 	l := &launcher{process: newProcess()}
 	ctx, cancel := context.WithCancel(t.Context())
 
-	run, err := claudecode.NewExecutor(l, newTools(t), found).Start(ctx, executor.Spec{})
+	run, err := claudecode.NewExecutor(l, newTools(t), found, config.Config{}).Start(ctx, executor.Spec{})
 	cancel()
 
 	require.NoError(t, err)
