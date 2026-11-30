@@ -1,0 +1,54 @@
+{
+  "data": {
+    "repository": {
+      "open": {
+        "nodes": [
+          {
+            "number": 41,
+            "title": "Draft the transport",
+            "url": "https://github.com/hubloo/hubloo/pull/41",
+            "state": "OPEN",
+            "baseRefName": "main",
+            "headRefOid": "0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e",
+            "isCrossRepository": false,
+            "commits": {
+              "nodes": [
+                {
+                  "commit": {
+                    "oid": "0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e",
+                    "statusCheckRollup": null
+                  }
+                }
+              ]
+            },
+            "isDraft": true
+          }
+        ]
+      },
+      "newest": {
+        "nodes": [
+          {
+            "number": 41,
+            "title": "Draft the transport",
+            "url": "https://github.com/hubloo/hubloo/pull/41",
+            "state": "OPEN",
+            "baseRefName": "main",
+            "headRefOid": "0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e",
+            "isCrossRepository": false,
+            "commits": {
+              "nodes": [
+                {
+                  "commit": {
+                    "oid": "0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e",
+                    "statusCheckRollup": null
+                  }
+                }
+              ]
+            },
+            "isDraft": true
+          }
+        ]
+      }
+    }
+  }
+}

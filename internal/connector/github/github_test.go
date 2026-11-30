@@ -241,6 +241,18 @@ func TestForBranchReadsMergedAndClosedPullRequests(t *testing.T) {
 	}
 }
 
+func TestForBranchReadsADraft(t *testing.T) {
+	s := newServer(t, fixture("pr_draft.json"))
+	conn := newConnector(t, s, newClock())
+
+	pr, err := conn.ForBranch(t.Context(), tok, repo, "draft")
+	require.NoError(t, err)
+	require.NotNil(t, pr)
+	assert.Equal(t, connector.PullRequestOpen, pr.State)
+	assert.True(t, pr.Draft)
+	assert.Contains(t, s.last().Query, "isDraft")
+}
+
 func TestForBranchAnswersNilWithoutAPullRequestOfTheRepository(t *testing.T) {
 	for _, rep := range []reply{
 		{fixture: "pr_none.json"},

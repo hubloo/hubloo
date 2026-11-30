@@ -33,10 +33,12 @@ const (
 
 // PullRequest is a pull request, as the inspector shows it.
 type PullRequest struct {
-	Number     int
-	Title      string
-	URL        string
-	State      PullRequestState
+	Number int
+	Title  string
+	URL    string
+	State  PullRequestState
+	// Draft marks an open pull request not ready for review yet.
+	Draft      bool
 	HeadSHA    string
 	BaseBranch string
 }
