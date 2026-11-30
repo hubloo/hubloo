@@ -233,7 +233,8 @@ public nonisolated struct Hubloo_V1_Session: @unchecked Sendable {
     set {_uniqueStorage()._pendingPermissions = newValue}
   }
 
-  /// What the agent did, as it said when it completed the session.
+  /// What the agent did, as it said when it completed the session during its last turn; empty once
+  /// a new turn starts.
   public var summary: String {
     get {_storage._summary}
     set {_uniqueStorage()._summary = newValue}

@@ -1734,7 +1734,9 @@ components:
              one.
         summary:
           type: string
-          description: What the agent did, as it said when it completed the session.
+          description: |-
+            What the agent did, as it said when it completed the session during its last turn; empty once
+             a new turn starts.
         failure:
           allOf:
             - $ref: '#/components/schemas/hubloo.v1.SessionFailure'

@@ -122,7 +122,8 @@ export type Session = Message<"hubloo.v1.Session"> & {
   pendingPermissions: PermissionRequest[];
 
   /**
-   * What the agent did, as it said when it completed the session.
+   * What the agent did, as it said when it completed the session during its last turn; empty once
+   * a new turn starts.
    *
    * @generated from field: string summary = 15;
    */

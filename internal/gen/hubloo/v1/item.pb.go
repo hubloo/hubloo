@@ -99,6 +99,9 @@ const (
 	NoticeKind_NOTICE_KIND_FAILED NoticeKind = 6
 	// The agent stopped unexpectedly too many times in a row and is no longer started again.
 	NoticeKind_NOTICE_KIND_LOST NoticeKind = 7
+	// The service restarted while the agent waited for an answer to a question or a permission: the
+	// question is gone with the turn it was asked in, the user asks again.
+	NoticeKind_NOTICE_KIND_QUESTION_LOST NoticeKind = 8
 )
 
 // Enum value maps for NoticeKind.
@@ -112,6 +115,7 @@ var (
 		5: "NOTICE_KIND_START_FAILED",
 		6: "NOTICE_KIND_FAILED",
 		7: "NOTICE_KIND_LOST",
+		8: "NOTICE_KIND_QUESTION_LOST",
 	}
 	NoticeKind_value = map[string]int32{
 		"NOTICE_KIND_UNSPECIFIED":           0,
@@ -122,6 +126,7 @@ var (
 		"NOTICE_KIND_START_FAILED":          5,
 		"NOTICE_KIND_FAILED":                6,
 		"NOTICE_KIND_LOST":                  7,
+		"NOTICE_KIND_QUESTION_LOST":         8,
 	}
 )
 
@@ -850,7 +855,7 @@ const file_hubloo_v1_item_proto_rawDesc = "" +
 	"\x18TOOL_CALL_STATUS_RUNNING\x10\x01\x12\x1e\n" +
 	"\x1aTOOL_CALL_STATUS_SUCCEEDED\x10\x02\x12\x1b\n" +
 	"\x17TOOL_CALL_STATUS_FAILED\x10\x03\x12\x1c\n" +
-	"\x18TOOL_CALL_STATUS_REFUSED\x10\x04*\x83\x02\n" +
+	"\x18TOOL_CALL_STATUS_REFUSED\x10\x04*\xa2\x02\n" +
 	"\n" +
 	"NoticeKind\x12\x1b\n" +
 	"\x17NOTICE_KIND_UNSPECIFIED\x10\x00\x12#\n" +
@@ -860,7 +865,8 @@ const file_hubloo_v1_item_proto_rawDesc = "" +
 	"\x1aNOTICE_KIND_CLAUDE_TOO_OLD\x10\x04\x12\x1c\n" +
 	"\x18NOTICE_KIND_START_FAILED\x10\x05\x12\x16\n" +
 	"\x12NOTICE_KIND_FAILED\x10\x06\x12\x14\n" +
-	"\x10NOTICE_KIND_LOST\x10\aB\x99\x01\n" +
+	"\x10NOTICE_KIND_LOST\x10\a\x12\x1d\n" +
+	"\x19NOTICE_KIND_QUESTION_LOST\x10\bB\x99\x01\n" +
 	"\rcom.hubloo.v1B\tItemProtoP\x01Z8github.com/hubloo/hubloo/internal/gen/hubloo/v1;hubloov1\xa2\x02\x03HXX\xaa\x02\tHubloo.V1\xca\x02\tHubloo\\V1\xe2\x02\x15Hubloo\\V1\\GPBMetadata\xea\x02\n" +
 	"Hubloo::V1b\x06proto3"
 

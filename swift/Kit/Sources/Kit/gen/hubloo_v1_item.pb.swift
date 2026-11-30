@@ -94,6 +94,10 @@ public nonisolated enum Hubloo_V1_NoticeKind: SwiftProtobuf.Enum, Swift.CaseIter
 
   /// The agent stopped unexpectedly too many times in a row and is no longer started again.
   case lost // = 7
+
+  /// The service restarted while the agent waited for an answer to a question or a permission: the
+  /// question is gone with the turn it was asked in, the user asks again.
+  case questionLost // = 8
   case UNRECOGNIZED(Int)
 
   public init() {
@@ -110,6 +114,7 @@ public nonisolated enum Hubloo_V1_NoticeKind: SwiftProtobuf.Enum, Swift.CaseIter
     case 5: self = .startFailed
     case 6: self = .failed
     case 7: self = .lost
+    case 8: self = .questionLost
     default: self = .UNRECOGNIZED(rawValue)
     }
   }
@@ -124,6 +129,7 @@ public nonisolated enum Hubloo_V1_NoticeKind: SwiftProtobuf.Enum, Swift.CaseIter
     case .startFailed: return 5
     case .failed: return 6
     case .lost: return 7
+    case .questionLost: return 8
     case .UNRECOGNIZED(let i): return i
     }
   }
@@ -138,6 +144,7 @@ public nonisolated enum Hubloo_V1_NoticeKind: SwiftProtobuf.Enum, Swift.CaseIter
     .startFailed,
     .failed,
     .lost,
+    .questionLost,
   ]
 
 }
@@ -384,7 +391,7 @@ nonisolated extension Hubloo_V1_ToolCallStatus: SwiftProtobuf._ProtoNameProvidin
 }
 
 nonisolated extension Hubloo_V1_NoticeKind: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0NOTICE_KIND_UNSPECIFIED\0\u{1}NOTICE_KIND_RESUMED_AFTER_CRASH\0\u{1}NOTICE_KIND_RESUMED_AFTER_RESTART\0\u{1}NOTICE_KIND_CLAUDE_NOT_FOUND\0\u{1}NOTICE_KIND_CLAUDE_TOO_OLD\0\u{1}NOTICE_KIND_START_FAILED\0\u{1}NOTICE_KIND_FAILED\0\u{1}NOTICE_KIND_LOST\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0NOTICE_KIND_UNSPECIFIED\0\u{1}NOTICE_KIND_RESUMED_AFTER_CRASH\0\u{1}NOTICE_KIND_RESUMED_AFTER_RESTART\0\u{1}NOTICE_KIND_CLAUDE_NOT_FOUND\0\u{1}NOTICE_KIND_CLAUDE_TOO_OLD\0\u{1}NOTICE_KIND_START_FAILED\0\u{1}NOTICE_KIND_FAILED\0\u{1}NOTICE_KIND_LOST\0\u{1}NOTICE_KIND_QUESTION_LOST\0")
 }
 
 nonisolated extension Hubloo_V1_Item: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
