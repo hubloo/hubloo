@@ -12,6 +12,7 @@ let common: [Target.Dependency] = ["DesignSystem", "Kit", protobuf]
 let sessionScreens: [(name: String, dependencies: [Target.Dependency])] = [
     ("Composer", []),
     ("Chat", ["Composer"]),
+    ("Inspector", []),
 ]
 let sessionProducts: [Product] = sessionScreens.map { .library(name: $0.name, targets: [$0.name]) }
 let sessionTargets: [Target] = sessionScreens.flatMap { screen -> [Target] in
