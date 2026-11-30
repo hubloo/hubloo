@@ -35,7 +35,7 @@ type ProjectRepository interface {
 	Ensure(ctx context.Context, userID string, p *hubloov1.Project) (created bool, err error)
 	// Get returns a project, or ErrNotFound.
 	Get(ctx context.Context, userID, projectID string) (*hubloov1.Project, error)
-	// List returns the projects of the user, the most recently changed first.
+	// List returns the projects of the user by their update time, the most recent first.
 	List(ctx context.Context, userID string) ([]*hubloov1.Project, error)
 }
 

@@ -118,7 +118,7 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		assert.NotEqual(t, local.GetId(), remote.GetId())
 	})
 
-	t.Run("lists the projects of the user, the most recently changed first", func(t *testing.T) {
+	t.Run("lists the projects of the user by their update time, the most recent first", func(t *testing.T) {
 		repos, owner := setUp(t, open)
 		older, newer, moved := Remote(), Local(), Local()
 		older.UpdateTime = timestamppb.New(time.Now().Add(-2 * time.Hour))
