@@ -1,5 +1,6 @@
 // Package compat finds the claude executable of the machine and tells whether the runner can drive
-// it: a claude older than the one the runner was tested with is refused, a newer one is allowed.
+// it: a claude older than the minimum the runner supports is refused, a newer one than the runner
+// was tested with is allowed.
 package compat
 
 import (
@@ -23,21 +24,21 @@ var Module = fx.Module("compat", fx.Provide(NewChecker))
 var (
 	// ErrClaudeNotFound is returned when no claude executable can be found.
 	ErrClaudeNotFound = errors.New("CLAUDE_NOT_FOUND")
-	// ErrClaudeTooOld is returned when claude is older than the version the runner was tested with.
+	// ErrClaudeTooOld is returned when claude is older than the minimum version the runner supports.
 	ErrClaudeTooOld = errors.New("CLAUDE_TOO_OLD")
 	// ErrVersionUnreadable is returned when a version cannot be read or parsed.
 	ErrVersionUnreadable = errors.New("VERSION_UNREADABLE")
 )
 
-// Status is how the claude of the machine compares to the version the runner was tested with.
+// Status is how the claude of the machine compares to the versions the runner supports.
 type Status string
 
 const (
-	// StatusOK is a claude of the tested version.
+	// StatusOK is a claude between the minimum and the tested version.
 	StatusOK Status = "OK"
 	// StatusNewer is a claude newer than the tested version: allowed, with a warning.
 	StatusNewer Status = "NEWER"
-	// StatusTooOld is a claude older than the tested version: sessions cannot start.
+	// StatusTooOld is a claude older than the minimum version: sessions cannot start.
 	StatusTooOld Status = "TOO_OLD"
 	// StatusNotFound is a machine without claude: sessions cannot start.
 	StatusNotFound Status = "NOT_FOUND"
@@ -51,7 +52,9 @@ type Report struct {
 	ClaudeVersion string
 	// TestedVersion is the version of Claude Code the runner was tested with.
 	TestedVersion string
-	// Status classifies ClaudeVersion against TestedVersion.
+	// MinimumVersion is the oldest version of Claude Code the runner supports.
+	MinimumVersion string
+	// Status classifies ClaudeVersion against MinimumVersion and TestedVersion.
 	Status Status
 }
 
@@ -66,7 +69,7 @@ func (r Report) Err() error {
 	case StatusNotFound:
 		return ErrClaudeNotFound
 	case StatusTooOld:
-		return fmt.Errorf("claude %s is older than %s: %w", r.ClaudeVersion, r.TestedVersion, ErrClaudeTooOld)
+		return fmt.Errorf("claude %s is older than %s: %w", r.ClaudeVersion, r.MinimumVersion, ErrClaudeTooOld)
 	case StatusOK, StatusNewer:
 	}
 	return nil
@@ -131,19 +134,37 @@ func (c *executableChecker) Check(ctx context.Context) (Report, error) {
 		return report, fmt.Errorf("read the version the runner was tested with: %w", err)
 	}
 	report.TestedVersion = info.ClaudeCodeVersion
-	order, err := CompareVersions(report.ClaudeVersion, report.TestedVersion)
+	if report.MinimumVersion, err = MinimumVersion(report.TestedVersion); err != nil {
+		return report, err
+	}
+	belowMinimum, err := CompareVersions(report.ClaudeVersion, report.MinimumVersion)
+	if err != nil {
+		return report, err
+	}
+	aboveTested, err := CompareVersions(report.ClaudeVersion, report.TestedVersion)
 	if err != nil {
 		return report, err
 	}
 	switch {
-	case order < 0:
+	case belowMinimum < 0:
 		report.Status = StatusTooOld
-	case order > 0:
+	case aboveTested > 0:
 		report.Status = StatusNewer
 	default:
 		report.Status = StatusOK
 	}
 	return report, nil
+}
+
+// MinimumVersion is the oldest claude a runner tested with the given version supports: the same
+// major and minor, patch 0. The patches of a minor version are expected to keep the protocol of
+// the SDK, so an older patch than the tested one is no reason to block.
+func MinimumVersion(tested string) (string, error) {
+	parts, err := parseVersion(tested)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%d.%d.0", parts[0], part(parts, 1)), nil
 }
 
 // findClaude returns the first claude of PATH, then of the common locations, its links resolved.

@@ -38,10 +38,16 @@ func testedWith(t *testing.T, version string) runner.Locator {
 }
 
 func TestCheckClassifiesTheVersionOfClaude(t *testing.T) {
-	for tested, want := range map[string]compat.Status{
-		"2.1.332": compat.StatusOK,
-		"2.1.300": compat.StatusNewer,
-		"2.2.0":   compat.StatusTooOld,
+	for tested, want := range map[string]struct {
+		minimum string
+		status  compat.Status
+	}{
+		"2.1.332": {"2.1.0", compat.StatusOK},
+		"2.1.400": {"2.1.0", compat.StatusOK},
+		"2.1.300": {"2.1.0", compat.StatusNewer},
+		"2.0.900": {"2.0.0", compat.StatusNewer},
+		"2.2.0":   {"2.2.0", compat.StatusTooOld},
+		"3":       {"3.0.0", compat.StatusTooOld},
 	} {
 		t.Run(tested, func(t *testing.T) {
 			checker := compat.NewChecker(machine(t, "2.1.332 (Claude Code)\n"), testedWith(t, tested))
@@ -50,13 +56,25 @@ func TestCheckClassifiesTheVersionOfClaude(t *testing.T) {
 
 			require.NoError(t, err)
 			assert.Equal(t, compat.Report{
-				ClaudePath:    "/opt/claude/2.1.332/claude",
-				ClaudeVersion: "2.1.332",
-				TestedVersion: tested,
-				Status:        want,
+				ClaudePath:     "/opt/claude/2.1.332/claude",
+				ClaudeVersion:  "2.1.332",
+				TestedVersion:  tested,
+				MinimumVersion: want.minimum,
+				Status:         want.status,
 			}, got)
 		})
 	}
+}
+
+func TestMinimumVersionIsTheFirstPatchOfTheTestedMinor(t *testing.T) {
+	for tested, want := range map[string]string{"2.1.332": "2.1.0", "2.1": "2.1.0", "3": "3.0.0", "v1.4.2-beta": "1.4.0"} {
+		got, err := compat.MinimumVersion(tested)
+
+		require.NoError(t, err)
+		assert.Equal(t, want, got, tested)
+	}
+	_, err := compat.MinimumVersion("unknown")
+	require.ErrorIs(t, err, compat.ErrVersionUnreadable)
 }
 
 func TestCheckLooksInTheCommonLocationsWhenPathHasNoClaude(t *testing.T) {
@@ -134,11 +152,11 @@ func TestCheckFailsWhenTheTestedVersionIsUnknown(t *testing.T) {
 }
 
 func TestReportBlocksOnlyOnATooOldOrMissingClaude(t *testing.T) {
-	tooOld := compat.Report{ClaudeVersion: "2.0.0", TestedVersion: "2.1.0", Status: compat.StatusTooOld}
+	tooOld := compat.Report{ClaudeVersion: "2.0.0", TestedVersion: "2.1.3", MinimumVersion: "2.1.0", Status: compat.StatusTooOld}
 
 	assert.True(t, tooOld.Blocking())
 	require.ErrorIs(t, tooOld.Err(), compat.ErrClaudeTooOld)
-	assert.Contains(t, tooOld.Err().Error(), "2.0.0")
+	assert.Contains(t, tooOld.Err().Error(), "2.0.0 is older than 2.1.0")
 	for _, status := range []compat.Status{compat.StatusOK, compat.StatusNewer} {
 		assert.False(t, compat.Report{Status: status}.Blocking())
 		assert.NoError(t, compat.Report{Status: status}.Err())
