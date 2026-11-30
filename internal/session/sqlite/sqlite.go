@@ -26,7 +26,7 @@ import (
 var Module = fx.Module("session.sqlite", fx.Provide(New, NewReadCursors))
 
 const columns = `id, machine_id, kind, title, state, cwd, settings, archived,
-	parent_session_id, pending_permissions, summary, failure, created_at, updated_at`
+	parent_session_id, pending_permissions, summary, failure, effort_pending, created_at, updated_at`
 
 // selected adds to the columns whether the session is unread, from the read cursor of its user.
 const selected = columns + `,
@@ -88,10 +88,10 @@ func (r *repository) Create(ctx context.Context, userID string, s *hubloov1.Sess
 			}
 		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO sessions (user_id, `+columns+`)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			userID, sessionID, s.GetMachineId(), s.GetKind(), s.GetTitle(), int32(s.GetState()), s.GetCwd(),
 			settings, s.GetArchived(), nullable(s.GetParentSessionId()), pending, s.GetSummary(), failure,
-			s.GetCreateTime().AsTime().UnixNano(), s.GetUpdateTime().AsTime().UnixNano())
+			s.GetEffortPending(), s.GetCreateTime().AsTime().UnixNano(), s.GetUpdateTime().AsTime().UnixNano())
 		if database.IsForeignKeyViolation(err) {
 			return fmt.Errorf("user %s: %w", userID, user.ErrNotFound)
 		}
@@ -200,10 +200,11 @@ func (r *repository) Update(ctx context.Context, userID string, s *hubloov1.Sess
 	}
 	updated := timestamppb.New(time.Now())
 	result, err := r.conn.ExecContext(ctx, `UPDATE sessions SET title = ?, state = ?, cwd = ?,
-		settings = ?, archived = ?, pending_permissions = ?, summary = ?, failure = ?, updated_at = ?
+		settings = ?, archived = ?, pending_permissions = ?, summary = ?, failure = ?, effort_pending = ?,
+		updated_at = ?
 		WHERE id = ? AND user_id = ?`,
 		s.GetTitle(), int32(s.GetState()), s.GetCwd(), settings, s.GetArchived(), pending, s.GetSummary(), failure,
-		updated.AsTime().UnixNano(), s.GetId(), userID)
+		s.GetEffortPending(), updated.AsTime().UnixNano(), s.GetId(), userID)
 	if err := affected(result, err, "update the session"); err != nil {
 		return err
 	}
@@ -328,7 +329,7 @@ func scan(row func(dest ...any) error) (*hubloov1.Session, error) {
 		created, lastUpdated int64
 	)
 	err := row(&s.Id, &s.MachineId, &s.Kind, &s.Title, &state, &s.Cwd, &settings, &s.Archived,
-		&parent, &pending, &s.Summary, &failure, &created, &lastUpdated, &s.Unread)
+		&parent, &pending, &s.Summary, &failure, &s.EffortPending, &created, &lastUpdated, &s.Unread)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, session.ErrNotFound
 	}

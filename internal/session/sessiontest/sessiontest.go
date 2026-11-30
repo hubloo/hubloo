@@ -248,6 +248,7 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		changed.Settings = &hubloov1.SessionSettings{Model: "other"}
 		changed.Summary = "Fixed it"
 		changed.Failure = nil
+		changed.EffortPending = false
 		changed.Archived = true
 		changed.PendingPermissions = nil
 		changed.MachineId = "mch_other"
@@ -399,8 +400,9 @@ func Full() *hubloov1.Session {
 			Model: "claude-opus-5-5", Effort: "high", PermissionMode: "plan",
 			Env: map[string]string{"ANTHROPIC_BASE_URL": "https://example.com"}, ArchiveOnMerge: true,
 		},
-		Summary: "Fixed the login",
-		Failure: &hubloov1.SessionFailure{Kind: hubloov1.NoticeKind_NOTICE_KIND_FAILED, Code: "EXECUTOR_FAILED"},
+		Summary:       "Fixed the login",
+		EffortPending: true,
+		Failure:       &hubloov1.SessionFailure{Kind: hubloov1.NoticeKind_NOTICE_KIND_FAILED, Code: "EXECUTOR_FAILED"},
 		PendingPermissions: []*hubloov1.PermissionRequest{
 			{RequestId: "req_1", ToolName: "Bash", InputJson: `{"command":"ls"}`},
 			{RequestId: "req_2", ToolName: "Edit", InputJson: `{"file_path":"main.go"}`},
