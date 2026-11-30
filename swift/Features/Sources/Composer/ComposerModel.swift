@@ -194,6 +194,7 @@ public final class ComposerModel {
             escapes.reset()
         } else if isRevisingPlan {
             isRevisingPlan = false
+            escapes.reset()
         } else if isBusy {
             await stop()
         } else {

@@ -87,6 +87,19 @@ import Testing
         #expect(rewinds == 0)
     }
 
+    @Test func theEscapeThatClosedAPlanRevisionIsNotTheFirstOfADoublePress() async {
+        let session = Sessions.session(permission: ("ExitPlanMode", #"{"plan":"1. a"}"#))
+        let (model, _) = model(session)
+        var rewinds = 0
+        model.onRewind = { rewinds += 1 }
+        if let prompt = model.prompt { await model.answer(prompt, with: .revise) }
+        let start = ContinuousClock.now
+        #expect(await model.escape(at: start))
+        #expect(model.prompt != nil)
+        _ = await model.escape(at: start + .milliseconds(100))
+        #expect(rewinds == 0)
+    }
+
     @Test func shiftTabSwitchesToTheNextMode() async {
         let (model, commands) = model(Sessions.session(mode: "plan"))
         await model.cycleMode()
