@@ -47,6 +47,69 @@ func (_m *ItemRepository) EXPECT() *ItemRepository_Expecter {
 	return &ItemRepository_Expecter{mock: &_m.Mock}
 }
 
+// Clear provides a mock function for the type ItemRepository
+func (_mock *ItemRepository) Clear(ctx context.Context, userID string, sessionID string) error {
+	ret := _mock.Called(ctx, userID, sessionID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Clear")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) error); ok {
+		r0 = returnFunc(ctx, userID, sessionID)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// ItemRepository_Clear_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Clear'
+type ItemRepository_Clear_Call struct {
+	*mock.Call
+}
+
+// Clear is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - sessionID string
+func (_e *ItemRepository_Expecter) Clear(ctx any, userID any, sessionID any) *ItemRepository_Clear_Call {
+	return &ItemRepository_Clear_Call{Call: _e.mock.On("Clear", ctx, userID, sessionID)}
+}
+
+func (_c *ItemRepository_Clear_Call) Run(run func(ctx context.Context, userID string, sessionID string)) *ItemRepository_Clear_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *ItemRepository_Clear_Call) Return(err error) *ItemRepository_Clear_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *ItemRepository_Clear_Call) RunAndReturn(run func(ctx context.Context, userID string, sessionID string) error) *ItemRepository_Clear_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Get provides a mock function for the type ItemRepository
 func (_mock *ItemRepository) Get(ctx context.Context, userID string, itemID string) (*hubloov1.Item, error) {
 	ret := _mock.Called(ctx, userID, itemID)
