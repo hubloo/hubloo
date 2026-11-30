@@ -1,0 +1,122 @@
+import Foundation
+
+/// The calls of the SessionService of a machine. The commands that create something carry the
+/// identifier the app generated, so sending them again after a lost answer changes nothing.
+extension ServiceClient {
+    /// Starts a session in cwd with settings and its first message, identified by clientMessageID.
+    public func createSession(
+        cwd: String, kind: String = "", settings: Hubloo_V1_SessionSettings, text: String, clientMessageID: String
+    ) async throws -> Hubloo_V1_Session {
+        var request = Hubloo_V1_CreateSessionRequest()
+        request.cwd = cwd
+        request.kind = kind
+        request.settings = settings
+        request.text = text
+        request.clientMessageID = clientMessageID
+        let response: Hubloo_V1_CreateSessionResponse = try await call("POST", "/v1/sessions", body: request)
+        return response.session
+    }
+
+    /// Returns the sessions of the user, and the cursor the stream resumes after.
+    public func listSessions(includeArchived: Bool = false) async throws -> Hubloo_V1_ListSessionsResponse {
+        try await call("GET", includeArchived ? "/v1/sessions?include_archived=true" : "/v1/sessions")
+    }
+
+    /// Returns the session sessionID.
+    public func getSession(_ sessionID: String) async throws -> Hubloo_V1_Session {
+        let response: Hubloo_V1_GetSessionResponse = try await call("GET", Self.sessionPath(sessionID))
+        return response.session
+    }
+
+    /// Changes what is given of the title, the model, the effort and the permission mode of a session.
+    public func updateSession(
+        _ sessionID: String, title: String? = nil, model: String? = nil, effort: String? = nil,
+        permissionMode: String? = nil
+    ) async throws -> Hubloo_V1_Session {
+        var request = Hubloo_V1_UpdateSessionRequest()
+        request.sessionID = sessionID
+        if let title { request.title = title }
+        if let model { request.model = model }
+        if let effort { request.effort = effort }
+        if let permissionMode { request.permissionMode = permissionMode }
+        let response: Hubloo_V1_UpdateSessionResponse = try await call(
+            "PATCH", Self.sessionPath(sessionID), body: request)
+        return response.session
+    }
+
+    /// Gives the agent of a session a message identified by clientMessageID; now interrupts the agent
+    /// to give it right away.
+    public func sendMessage(_ sessionID: String, text: String, clientMessageID: String, now: Bool = false)
+        async throws
+    {
+        var request = Hubloo_V1_SendMessageRequest()
+        request.sessionID = sessionID
+        request.text = text
+        request.clientMessageID = clientMessageID
+        request.now = now
+        let _: Hubloo_V1_SendMessageResponse = try await call(
+            "POST", Self.sessionPath(sessionID, "messages"), body: request)
+    }
+
+    /// Stops what the agent of a session does.
+    public func interrupt(_ sessionID: String) async throws {
+        var request = Hubloo_V1_InterruptSessionRequest()
+        request.sessionID = sessionID
+        let _: Hubloo_V1_InterruptSessionResponse = try await call(
+            "POST", Self.sessionPath(sessionID, "interrupt"), body: request)
+    }
+
+    /// Answers the question requestID of the agent of a session.
+    public func answerPermission(
+        _ sessionID: String, requestID: String, allow: Bool, always: Bool = false, message: String = ""
+    ) async throws {
+        var request = Hubloo_V1_AnswerPermissionRequest()
+        request.sessionID = sessionID
+        request.requestID = requestID
+        request.allow = allow
+        request.always = always
+        request.message = message
+        let _: Hubloo_V1_AnswerPermissionResponse = try await call(
+            "POST", Self.sessionPath(sessionID, "permissions", requestID), body: request)
+    }
+
+    /// Records that the user has seen a session up to now.
+    public func markRead(_ sessionID: String) async throws {
+        var request = Hubloo_V1_MarkReadRequest()
+        request.sessionID = sessionID
+        let _: Hubloo_V1_MarkReadResponse = try await call("POST", Self.sessionPath(sessionID, "read"), body: request)
+    }
+
+    /// Archives a session.
+    public func archive(_ sessionID: String) async throws {
+        var request = Hubloo_V1_ArchiveSessionRequest()
+        request.sessionID = sessionID
+        let _: Hubloo_V1_ArchiveSessionResponse = try await call(
+            "POST", Self.sessionPath(sessionID, "archive"), body: request)
+    }
+
+    /// Returns a page of the items of a session, oldest first, ending before the position before (0
+    /// for the most recent page), of limit items (0 for the default of the service).
+    public func listItems(_ sessionID: String, before: Int64 = 0, limit: Int32 = 0) async throws
+        -> Hubloo_V1_ListItemsResponse
+    {
+        var query: [String] = []
+        if before > 0 { query.append("before=\(before)") }
+        if limit > 0 { query.append("limit=\(limit)") }
+        let path = Self.sessionPath(sessionID, "items") + (query.isEmpty ? "" : "?" + query.joined(separator: "&"))
+        return try await call("GET", path)
+    }
+
+    /// The path of a session, then of segments under it, each escaped.
+    static func sessionPath(_ sessionID: String, _ segments: String...) -> String {
+        (["v1", "sessions", sessionID] + segments).reduce("") { path, segment in
+            path + "/" + (segment.addingPercentEncoding(withAllowedCharacters: .urlPathSegmentAllowed) ?? segment)
+        }
+    }
+}
+
+extension CharacterSet {
+    /// The characters a path segment keeps as they are: the path allowed ones but the slash.
+    fileprivate static let urlPathSegmentAllowed = CharacterSet.urlPathAllowed.subtracting(
+        CharacterSet(charactersIn: "/"))
+}

@@ -10,6 +10,8 @@ let package = Package(
     ],
     targets: [
         .target(name: "Kit", dependencies: [.product(name: "SwiftProtobuf", package: "swift-protobuf")]),
-        .testTarget(name: "KitTests", dependencies: ["Kit"]),
+        .testTarget(
+            name: "KitTests",
+            dependencies: ["Kit", .product(name: "SwiftProtobuf", package: "swift-protobuf")]),
     ]
 )
