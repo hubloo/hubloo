@@ -9,7 +9,7 @@ package runner_test
 //   - "deaf": stops reading its commands after Ready.
 //
 // The text of a Send triggers the rest: "crash" writes why to stderr and exits with status 3,
-// "late crash" too but a while after writing, "stderr" writes a few lines to stderr, "flood" two
+// "late crash" too but on the next command, "stderr" writes a few lines to stderr, "flood" two
 // lines of 4096 bytes then a short one, "garbage" writes a frame that is no event, "spawn" starts a
 // child and answers its pid.
 
@@ -80,7 +80,7 @@ func fakeHandle(text string) {
 		fakeExit(3)
 	case "late crash":
 		_, _ = os.Stderr.WriteString("fatal: out of luck\n")
-		time.Sleep(500 * time.Millisecond)
+		_ = fakeReadOrNil()
 		fakeExit(3)
 	case "stderr":
 		_, _ = os.Stderr.WriteString("a warning\n" + strings.Repeat("x", 10_000) + "\nafter\n")
