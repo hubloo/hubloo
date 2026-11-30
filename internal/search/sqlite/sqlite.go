@@ -1,0 +1,203 @@
+// Package sqlite searches the full-text index of the SQLite database of the service, which the
+// triggers of the schema keep up to date with the sessions and the items.
+package sqlite
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
+	"fmt"
+	"strings"
+	"time"
+
+	"go.uber.org/fx"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/search"
+)
+
+// Module provides the SearchIndex of the database.
+var Module = fx.Module("search.sqlite", fx.Provide(New))
+
+const (
+	// candidates is the number of the most relevant titles, and of the most relevant items, ranked
+	// by relevance and recency: the full-text index finds them in its own order, which keeps a
+	// word found in many items fast, at the cost of an old hit outside them never coming back.
+	candidates = 200
+	// titleWeight raises the hits of a title over those of an item, since a title names a whole
+	// session: a heuristic, as is the recency boost.
+	titleWeight = 2.0
+	// recencyDecay is the age at which the boost of a recent hit falls to half of its full value.
+	recencyDecay = 30 * 24 * time.Hour
+	// snippetTokens is the number of words of a snippet.
+	snippetTokens = 12
+	ellipsis      = "…"
+)
+
+// query searches the titles and the texts and ranks both together. The relevance of a hit is its
+// bm25 over the best bm25 of its kind, from 1 down to 0, so titles and items, whose indexes weigh
+// words differently, compare. It is multiplied by a recency boost going from 2 for a hit of now
+// to 1 for a very old one, so recency reorders hits of a close relevance without burying an old
+// exact match. The candidates are materialized and lead the joins, CROSS JOIN fixing their order,
+// so the planner never reads every row of the user instead. The snippets are made for the hits
+// returned only, in one pass over the matches: looking each hit up by its rowid would read the
+// list of the rows of each word once per hit.
+const query = `WITH
+	session_candidates AS MATERIALIZED (
+		SELECT rowid AS rid, rank FROM sessions_search
+		WHERE sessions_search MATCH :match AND user_id = :user ORDER BY rank LIMIT :candidates),
+	item_candidates AS MATERIALIZED (
+		SELECT rowid AS rid, rank FROM items_search
+		WHERE items_search MATCH :match AND user_id = :user ORDER BY rank LIMIT :candidates),
+	hits AS (
+		SELECT s.id AS session_id, s.title AS title, NULL AS item_rid, NULL AS item_id,
+			c.rank / min(c.rank) OVER () * :title_weight
+				* (1.0 + 1.0 / (1.0 + max(:now - s.updated_at, 0) / :decay)) AS score,
+			s.updated_at AS time
+		FROM session_candidates c CROSS JOIN sessions s ON s.rid = c.rid
+		WHERE s.user_id = :user
+		UNION ALL
+		SELECT s.id, s.title, i.rid, i.id,
+			c.rank / min(c.rank) OVER () * (1.0 + 1.0 / (1.0 + max(:now - i.created_at, 0) / :decay)),
+			i.created_at
+		FROM item_candidates c CROSS JOIN items i ON i.rid = c.rid
+			CROSS JOIN sessions s ON s.id = i.session_id AND s.user_id = i.user_id
+		WHERE i.user_id = :user),
+	best AS MATERIALIZED (SELECT * FROM hits ORDER BY score DESC, time DESC LIMIT :limit),
+	snippets AS MATERIALIZED (
+		SELECT rowid AS rid, snippet(items_search, 0, :open, :close, :ellipsis, :tokens) AS snippet
+		FROM items_search
+		WHERE items_search MATCH :match AND +rowid IN (SELECT item_rid FROM best))
+SELECT b.session_id, b.title, b.item_id, n.snippet, b.score, b.time
+FROM best b LEFT JOIN snippets n ON n.rid = b.item_rid
+ORDER BY b.score DESC, b.time DESC`
+
+type index struct {
+	db *sql.DB
+}
+
+// New returns the SearchIndex of db.
+func New(db *sql.DB) search.SearchIndex {
+	return &index{db: db}
+}
+
+func (x *index) Search(ctx context.Context, userID, text string, limit int) ([]*hubloov1.SearchHit, error) {
+	if err := search.CheckLength(text); err != nil {
+		return nil, err
+	}
+	match := expression(text)
+	if match == "" {
+		return []*hubloov1.SearchHit{}, nil
+	}
+	marks, err := newMarks()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := x.db.QueryContext(ctx, query,
+		sql.Named("match", match),
+		sql.Named("user", userID),
+		sql.Named("candidates", candidates),
+		sql.Named("title_weight", titleWeight),
+		sql.Named("now", time.Now().UnixNano()),
+		sql.Named("decay", float64(recencyDecay.Nanoseconds())),
+		sql.Named("open", marks.open),
+		sql.Named("close", marks.close),
+		sql.Named("ellipsis", ellipsis),
+		sql.Named("tokens", snippetTokens),
+		sql.Named("limit", search.Limit(limit)))
+	if err != nil {
+		return nil, fmt.Errorf("search: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	hits := []*hubloov1.SearchHit{}
+	for rows.Next() {
+		hit, err := scan(rows, marks)
+		if err != nil {
+			return nil, err
+		}
+		hits = append(hits, hit)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("search: %w", err)
+	}
+	return hits, nil
+}
+
+func scan(rows *sql.Rows, m marks) (*hubloov1.SearchHit, error) {
+	var (
+		sessionID, title string
+		itemID, snippet  sql.NullString
+		score            float64
+		at               int64
+	)
+	if err := rows.Scan(&sessionID, &title, &itemID, &snippet, &score, &at); err != nil {
+		return nil, fmt.Errorf("read a hit: %w", err)
+	}
+	hit := &hubloov1.SearchHit{Score: score, Time: timestamppb.New(time.Unix(0, at))}
+	if itemID.Valid {
+		hit.Target = &hubloov1.SearchHit_Item{Item: &hubloov1.ItemHit{
+			SessionId: sessionID, SessionTitle: title, ItemId: itemID.String, Snippet: m.spans(snippet.String),
+		}}
+	} else {
+		hit.Target = &hubloov1.SearchHit_Session{Session: &hubloov1.SessionHit{SessionId: sessionID, Title: title}}
+	}
+	return hit, nil
+}
+
+// expression returns the FTS5 expression finding every word of a query, empty when it has none.
+// Each word becomes a quoted string, its quotes doubled, so that nothing the user types is read as
+// an operator (AND, OR, NOT, NEAR, -, ^, *, :, parentheses); the last one ends with the prefix
+// star when it may be the beginning of a word.
+func expression(text string) string {
+	words, prefix := search.Words(text)
+	terms := make([]string, len(words))
+	for i, word := range words {
+		terms[i] = `"` + strings.ReplaceAll(word, `"`, `""`) + `"`
+	}
+	if prefix {
+		terms[len(terms)-1] += "*"
+	}
+	return strings.Join(terms, " ")
+}
+
+// marks are the strings around the words found in a snippet. Each search draws its own, so that
+// no text, whatever characters it holds, can pass for them.
+type marks struct {
+	open, close string
+}
+
+func newMarks() (marks, error) {
+	nonce := make([]byte, 16)
+	if _, err := rand.Read(nonce); err != nil {
+		return marks{}, fmt.Errorf("draw the marks of the snippets: %w", err)
+	}
+	encoded := hex.EncodeToString(nonce)
+	return marks{open: "\x02" + encoded + "\x02", close: "\x03" + encoded + "\x03"}, nil
+}
+
+// spans splits a snippet into the pieces between its marks, those inside being the words found.
+func (m marks) spans(snippet string) []*hubloov1.SnippetSpan {
+	var spans []*hubloov1.SnippetSpan
+	match := false
+	for snippet != "" {
+		mark := m.close
+		if !match {
+			mark = m.open
+		}
+		end := strings.Index(snippet, mark)
+		if end < 0 {
+			end = len(snippet)
+		}
+		if end > 0 {
+			spans = append(spans, &hubloov1.SnippetSpan{Text: snippet[:end], Match: match})
+		}
+		if end == len(snippet) {
+			break
+		}
+		snippet = snippet[end+len(mark):]
+		match = !match
+	}
+	return spans
+}
