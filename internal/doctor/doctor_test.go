@@ -56,7 +56,8 @@ func runnerSaying(t *testing.T, info runner.Info, err error) runner.Locator {
 
 var (
 	healthyClaude = compat.Report{
-		ClaudePath: "/opt/claude", ClaudeVersion: "2.1.332", TestedVersion: "2.1.332", Status: compat.StatusOK,
+		ClaudePath: "/opt/claude", ClaudeVersion: "2.1.332", TestedVersion: "2.1.332", MinimumVersion: "2.1.0",
+		Status: compat.StatusOK,
 	}
 	healthyRunner = runner.Info{Path: "/opt/hubloo-runner", Version: "0.4.0", ClaudeCodeVersion: "2.1.332"}
 )
@@ -71,7 +72,7 @@ func TestRunPassesOnAHealthyMachine(t *testing.T) {
 
 	assert.Equal(t, strings.Join([]string{
 		"✓ service  answers on unix:/tmp/hubloo.sock (version 0.4.0)",
-		"✓ claude   2.1.332 at /opt/claude",
+		"✓ claude   2.1.332 at /opt/claude (minimum 2.1.0, tested 2.1.332)",
 		"✓ runner   0.4.0 at /opt/hubloo-runner (tested with claude 2.1.332)",
 		"✓ data     " + dir + ", private to its owner",
 	}, "\n")+"\n", out.String())
@@ -111,8 +112,8 @@ func TestRunFailsOnEveryBlockingProblem(t *testing.T) {
 		"service down": {service: errors.New("connection refused"), want: "✗ service  does not answer on unix:/tmp/hubloo.sock: connection refused"},
 		"no claude":    {claude: compat.Report{Status: compat.StatusNotFound}, want: "✗ claude   not found"},
 		"old claude": {
-			claude: compat.Report{ClaudePath: "/opt/claude", ClaudeVersion: "2.0.0", TestedVersion: "2.1.332", Status: compat.StatusTooOld},
-			want:   "✗ claude   2.0.0 at /opt/claude is older than the 2.1.332 the runner was tested with: run claude update",
+			claude: compat.Report{ClaudePath: "/opt/claude", ClaudeVersion: "2.0.0", TestedVersion: "2.1.332", MinimumVersion: "2.1.0", Status: compat.StatusTooOld},
+			want:   "✗ claude   2.0.0 at /opt/claude is older than the minimum 2.1.0: run claude update",
 		},
 		"unreadable claude": {check: compat.ErrVersionUnreadable, want: "✗ claude   cannot be checked: VERSION_UNREADABLE"},
 		"incomparable claude": {

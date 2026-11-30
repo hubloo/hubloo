@@ -120,14 +120,15 @@ func (d *doctor) checkClaude(ctx context.Context) result {
 	case compat.StatusNotFound:
 		return failed("not found in PATH nor where its installers put it: install Claude Code")
 	case compat.StatusTooOld:
-		return failed("%s at %s is older than the %s the runner was tested with: run claude update",
-			report.ClaudeVersion, report.ClaudePath, report.TestedVersion)
+		return failed("%s at %s is older than the minimum %s: run claude update",
+			report.ClaudeVersion, report.ClaudePath, report.MinimumVersion)
 	case compat.StatusNewer:
 		return passed("%s at %s, newer than the %s the runner was tested with",
 			report.ClaudeVersion, report.ClaudePath, report.TestedVersion)
 	case compat.StatusOK:
 	}
-	return passed("%s at %s", report.ClaudeVersion, report.ClaudePath)
+	return passed("%s at %s (minimum %s, tested %s)",
+		report.ClaudeVersion, report.ClaudePath, report.MinimumVersion, report.TestedVersion)
 }
 
 func (d *doctor) checkRunner(ctx context.Context) result {
