@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The first line of the inspector, without labels: the context of the session as a bar and a
-/// percentage, a separator, and the duration of the session.
+/// percentage, a separator, and the duration of the session to the minute.
 public struct ContextStrip: View {
     let fraction: Double
     let duration: TimeInterval?
@@ -22,7 +22,7 @@ public struct ContextStrip: View {
                 Rectangle()
                     .fill(theme.separator)
                     .frame(width: Spacing.hairline, height: Size.divider)
-                Text(Format.duration(duration)).textStyle(.heading).fixedSize()
+                Text(Format.minutes(duration)).textStyle(.heading).fixedSize()
             }
         }
         .padding(.horizontal, Spacing.m)

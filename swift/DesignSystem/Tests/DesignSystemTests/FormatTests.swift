@@ -54,6 +54,18 @@ import Testing
         #expect(Format.age(of: now.addingTimeInterval(-secondsAgo), now: now) == expected)
     }
 
+    static let minuteDurations: [(TimeInterval, String)] = [
+        (59.9, "<\u{202F}1 min"), (64, "1 min"), (119, "1 min"), (725, "12 min"), (3599, "59 min"), (3600, "1 h"),
+        (7500, "2 h 05"), (86399, "23 h 59"), (86400, "1 j"), (3 * 86400 + 4 * 3600 + 59, "3 j 4 h"),
+        (-5, "<\u{202F}1 min"),
+        (.infinity, "<\u{202F}1 min"),
+    ]
+
+    @Test(arguments: minuteDurations)
+    func minutesNeverShowSeconds(seconds: TimeInterval, expected: String) {
+        #expect(Format.minutes(seconds) == expected)
+    }
+
     @Test func tokensAreShortenedPastAThousand() {
         #expect(Format.tokens(684) == "684 tokens")
         #expect(Format.tokens(4210) == "4,2\(space)k tokens")

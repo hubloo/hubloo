@@ -91,7 +91,15 @@ struct InspectorBlocks: View {
             }
             .padding(.horizontal, Spacing.xxs)
             if let fraction = state.contextFraction {
-                ContextStrip(fraction: fraction, duration: state.duration)
+                if let runTime = state.runTime, runTime.end == nil {
+                    // The duration shows whole minutes: it redraws once a minute, on the minutes of
+                    // the session.
+                    TimelineView(.periodic(from: runTime.start, by: 60)) { context in
+                        ContextStrip(fraction: fraction, duration: runTime.duration(at: context.date))
+                    }
+                } else {
+                    ContextStrip(fraction: fraction, duration: state.runTime?.duration(at: .now))
+                }
             }
             LimitsSection(state.extra.limits, reset: state.extra.limitsReset)
             if !state.runningAgents.isEmpty {
@@ -204,7 +212,7 @@ private struct InspectorPreview: View {
         var state = InspectorState()
         state.machineName = "MacBook Pro"
         state.contextFraction = 0.42
-        state.duration = 725
+        state.runTime = SessionRunTime(start: .now.addingTimeInterval(-725), end: nil)
         state.runningAgents = [RunningAgent(id: "1", name: "Sécurité", since: .now.addingTimeInterval(-72))]
         state.tasks = [
             AgentTask(id: "1", title: "Lire l'auth actuelle", state: .taskDone),

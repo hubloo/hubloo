@@ -10,8 +10,8 @@ public struct InspectorState: Equatable, Sendable {
     public var machineName: String?
     /// The used fraction of the context of the model, nil before the first turn ends.
     public var contextFraction: Double?
-    /// How long the session has run.
-    public var duration: TimeInterval?
+    /// When the session has run, which the inspector turns into a duration as the clock goes.
+    public var runTime: SessionRunTime?
     /// The sub-agents running now.
     public var runningAgents: [RunningAgent] = []
     /// The tasks of the agent, nil when it made none.
@@ -20,6 +20,24 @@ public struct InspectorState: Equatable, Sendable {
     public var extra = InspectorExtra()
 
     public init() {}
+}
+
+/// SessionRunTime is when a session started and, once it rests, when it last changed.
+public struct SessionRunTime: Equatable, Sendable {
+    /// start is the creation of the session.
+    public let start: Date
+    /// end is the last change of a resting session, nil while it works and its time still runs.
+    public let end: Date?
+
+    public init(start: Date, end: Date?) {
+        self.start = start
+        self.end = end
+    }
+
+    /// duration is how long the session has run at now.
+    public func duration(at now: Date) -> TimeInterval {
+        max((end ?? now).timeIntervalSince(start), 0)
+    }
 }
 
 /// RunningAgent is a sub-agent at work.
@@ -44,17 +62,17 @@ public enum InspectorReader {
         model.lowercased().contains("[1m]") ? 1_000_000 : 200_000
     }
 
-    /// The state of the given session, items and machine, at the given instant.
+    /// The state of the given session, items and machine.
     public static func state(
-        session: Hubloo_V1_Session, items: [Hubloo_V1_Item], machineName: String?, now: Date = .now
+        session: Hubloo_V1_Session, items: [Hubloo_V1_Item], machineName: String?
     ) -> InspectorState {
         var state = InspectorState()
         state.machineName = machineName.flatMap { $0.isEmpty ? nil : $0 }
         state.contextFraction = contextFraction(items, window: contextWindow(of: session.settings.model))
         if session.hasCreateTime {
             let isBusy = session.state == .working || session.state == .starting
-            let end = isBusy || !session.hasUpdateTime ? now : session.updateTime.date
-            state.duration = max(end.timeIntervalSince(session.createTime.date), 0)
+            let end = isBusy || !session.hasUpdateTime ? nil : session.updateTime.date
+            state.runTime = SessionRunTime(start: session.createTime.date, end: end)
         }
         state.runningAgents = runningAgents(items)
         state.tasks = tasks(items)
