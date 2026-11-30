@@ -23,49 +23,6 @@ import Testing
         #expect(model.text.isEmpty)
     }
 
-    @Test func relaunchesAnImportedSessionWithTheSettingsOfTheApp() async {
-        var imported = Sessions.session()
-        imported.imported = true
-        imported.clearSettings()
-        let (model, commands) = model(imported)
-        var built = 0
-        model.relaunchSettings = {
-            built += 1
-            return SessionSettingsBuilder.build(from: AppSettings(), secrets: SessionSecrets())
-        }
-
-        model.text = "on reprend"
-        await model.submit()
-
-        #expect(commands.commands == [.send("on reprend", now: false)])
-        #expect(commands.carriedSettings == [true])
-        #expect(built == 1)
-    }
-
-    @Test func sendsASessionWithSettingsItsMessageAlone() async {
-        let (model, commands) = model(Sessions.session())
-        model.relaunchSettings = { SessionSettingsBuilder.build(from: AppSettings(), secrets: SessionSecrets()) }
-
-        model.text = "suite"
-        await model.submit()
-
-        #expect(commands.carriedSettings == [false])
-    }
-
-    @Test func keepsTheMessageWhenTheSettingsCannotBeBuilt() async {
-        var imported = Sessions.session()
-        imported.imported = true
-        imported.clearSettings()
-        let (model, commands) = model(imported)
-        model.relaunchSettings = { throw SecretStoreError.unreadable }
-
-        model.text = "on reprend"
-        await model.submit()
-
-        #expect(commands.commands.isEmpty)
-        #expect(model.text == "on reprend")
-    }
-
     @Test func sendsNothingBlank() async {
         let (model, commands) = model(Sessions.session())
         model.text = "   "

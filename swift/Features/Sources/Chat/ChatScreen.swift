@@ -14,20 +14,20 @@ public struct ChatScreen: View {
     let sessionID: String
     let store: Store
     let outbox: ComposerOutbox
-    let relaunchSettings: (@MainActor () async throws -> SessionSnapshot)?
+    let relaunch: Relaunch?
     @State private var model: ChatModel?
 
     /// The chat of the session sessionID, reading and commanding through the Store, the messages
-    /// written while the agent works waiting in the outbox of the app. relaunchSettings builds the
-    /// settings of the app, which a message relaunching an imported session carries.
+    /// written while the agent works waiting in the outbox of the app. relaunch serves a message
+    /// relaunching an imported session.
     public init(
         sessionID: String, store: Store, outbox: ComposerOutbox,
-        relaunchSettings: (@MainActor () async throws -> SessionSnapshot)? = nil
+        relaunch: Relaunch? = nil
     ) {
         self.sessionID = sessionID
         self.store = store
         self.outbox = outbox
-        self.relaunchSettings = relaunchSettings
+        self.relaunch = relaunch
     }
 
     public var body: some View {
@@ -36,7 +36,7 @@ public struct ChatScreen: View {
         } else {
             Color.clear.onAppear {
                 model = ChatModel(
-                    sessionID: sessionID, store: store, outbox: outbox, relaunchSettings: relaunchSettings)
+                    sessionID: sessionID, store: store, outbox: outbox, relaunch: relaunch)
             }
         }
     }

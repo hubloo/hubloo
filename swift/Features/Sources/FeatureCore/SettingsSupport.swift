@@ -27,6 +27,13 @@ extension Profile {
 }
 
 extension SettingsModel {
+    /// recordRelaunch records that the app relaunched the imported session sessionID at now, which
+    /// places it on top of En cours for good. A relaunch already recorded is kept.
+    public func recordRelaunch(of sessionID: String, at now: Date = .now) {
+        guard settings.order.relaunches[sessionID] == nil else { return }
+        try? update { $0.order.relaunches[sessionID] = now }
+    }
+
     /// binding reads the setting at keyPath and writes a change through update(_:). A change the
     /// store refuses leaves the setting as it was.
     public func binding<Value>(_ keyPath: WritableKeyPath<AppSettings, Value>) -> Binding<Value> {

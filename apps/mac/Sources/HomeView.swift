@@ -1,4 +1,5 @@
 import Chat
+import Composer
 import DesignSystem
 import Inspector
 import Kit
@@ -27,7 +28,7 @@ struct HomeView: View {
                 HublooWindow(secrets: secrets.store) { sessionID in
                     ChatScreen(
                         sessionID: sessionID, store: services.store, outbox: services.outbox,
-                        relaunchSettings: relaunchSettings(secrets.store)
+                        relaunch: relaunch(secrets.store)
                     )
                     .id(sessionID)
                 } inspector: { sessionID in
@@ -57,12 +58,14 @@ struct HomeView: View {
         }
     }
 
-    /// relaunchSettings builds the snapshot of the settings of the user, with the secrets of secrets,
-    /// which a message relaunching an imported session carries.
-    private func relaunchSettings(_ secrets: any SecretStore) -> @MainActor () async throws -> SessionSnapshot {
+    /// relaunch builds the snapshot of the settings of the user, with the secrets of secrets, for a
+    /// message relaunching an imported session, and records when the app relaunched it.
+    private func relaunch(_ secrets: any SecretStore) -> Relaunch {
         let builder = SessionSettingsBuilder(secrets: secrets)
         let settings = services.settings
-        return { try await builder.build(from: settings.settings) }
+        return Relaunch(
+            settings: { try await builder.build(from: settings.settings) },
+            relaunched: { settings.recordRelaunch(of: $0) })
     }
 
     private var isRunning: Bool {

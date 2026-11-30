@@ -185,6 +185,16 @@ private func session(
 }
 
 @MainActor @Suite struct SettingsSupportTests {
+    @Test func recordsTheFirstRelaunchOfASession() {
+        let settings = PreviewFixtures.settingsModel()
+        let first = Date(timeIntervalSince1970: 1_000)
+
+        settings.recordRelaunch(of: "ses_1", at: first)
+        settings.recordRelaunch(of: "ses_1", at: first.addingTimeInterval(60))
+
+        #expect(settings.settings.order.relaunches == ["ses_1": first])
+    }
+
     @Test func readsTheAvatarOfAProfile() {
         var profile = Profile()
         profile.avatar = MascotStyle(mascot: .robot, background: .blue, color: .yellow)

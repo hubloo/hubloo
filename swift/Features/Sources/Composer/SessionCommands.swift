@@ -34,3 +34,22 @@ extension SessionCommands {
 }
 
 extension Store: SessionCommands {}
+
+/// Relaunch is what the app gives the chat for a message that relaunches a session imported from the
+/// history: the settings the session takes, and what records when the app relaunched it, so it comes
+/// on top of En cours at that fixed time.
+public struct Relaunch {
+    /// settings builds the snapshot of the settings of the user.
+    public let settings: @MainActor () async throws -> SessionSnapshot
+    /// relaunched records that the app relaunched the session of the given id.
+    public let relaunched: @MainActor (String) -> Void
+
+    /// Relaunch builds the settings with settings and records a relaunch with relaunched.
+    public init(
+        settings: @escaping @MainActor () async throws -> SessionSnapshot,
+        relaunched: @escaping @MainActor (String) -> Void
+    ) {
+        self.settings = settings
+        self.relaunched = relaunched
+    }
+}

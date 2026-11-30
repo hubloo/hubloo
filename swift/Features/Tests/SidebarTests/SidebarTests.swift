@@ -53,6 +53,21 @@ private func order(sessions: [String] = [], projects: [String] = []) -> ManualOr
         #expect(SidebarLists.projects([imported], order: order()).isEmpty)
     }
 
+    @Test func putsASessionTheAppRelaunchedOnTopAtTheTimeOfItsRelaunch() {
+        var relaunched = session("relaunched", minutesAgo: 0, createdMinutesAgo: 90_000)
+        relaunched.imported = true
+        var order = order()
+        order.relaunches["relaunched"] = now.addingTimeInterval(-3 * 60)
+        let newer = session("newer", minutesAgo: 30, createdMinutesAgo: 1)
+
+        #expect(SidebarLists.inProgress(sessions + [relaunched], order: order).map(\.id).first == "relaunched")
+        let listed = SidebarLists.inProgress(sessions + [relaunched, newer], order: order).map(\.id)
+        #expect(Array(listed.prefix(2)) == ["newer", "relaunched"])
+
+        relaunched.updateTime = Google_Protobuf_Timestamp(date: now)
+        #expect(SidebarLists.inProgress(sessions + [relaunched, newer], order: order).map(\.id) == listed)
+    }
+
     @Test func listsTheRecentsByTime() {
         #expect(SidebarLists.recents(sessions).map(\.id) == ["a", "c", "b"])
     }
