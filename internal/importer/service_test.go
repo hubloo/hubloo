@@ -333,6 +333,40 @@ func TestTheImportLeftUnfinishedResumesAtStart(t *testing.T) {
 	assert.Equal(t, []string{"a"}, f.sink.Imports())
 }
 
+// unrecorded is a SettingsRepository that keeps the first settings put and fails the next ones,
+// so that the end of an import is never recorded.
+type unrecorded struct {
+	importer.SettingsRepository
+
+	mu   sync.Mutex
+	puts int
+}
+
+func (u *unrecorded) Put(ctx context.Context, userID string, settings importer.Settings) error {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.puts++
+	if u.puts > 1 {
+		return errors.New("refused")
+	}
+	return u.SettingsRepository.Put(ctx, userID, settings) //nolint:wrapcheck // the error of the repository
+}
+
+func TestAnImportAskedBeforeTheStartIsNotResumedAgain(t *testing.T) {
+	f := setUp(t, func(d *importer.Deps) { d.Settings = &unrecorded{SettingsRepository: d.Settings} })
+	put(f.source, "a")
+	_, err := f.service.UpdateSettings(t.Context(), f.owner, importer.SettingsChange{ImportExisting: yes()})
+	require.NoError(t, err)
+	require.NoError(t, finished(t, f).Err)
+
+	f.start(t)
+	f.watcher.write(t, "unknown")
+
+	status, ok := f.service.Progress(f.owner)
+	require.True(t, ok)
+	assert.Equal(t, history.Progress{Total: 1, Done: 1, Imported: 1}, status.Progress)
+}
+
 func TestAFinishedImportDoesNotResume(t *testing.T) {
 	f := setUp(t)
 	put(f.source, "a")
