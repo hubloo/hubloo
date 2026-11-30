@@ -586,6 +586,7 @@ public nonisolated struct Hubloo_V1_UpdateSessionRequest: Sendable {
 
   public var sessionID: String = String()
 
+  /// The new title, trimmed: 1 to 200 characters, or INVALID_ARGUMENT.
   public var title: String {
     get {_title ?? String()}
     set {_title = newValue}

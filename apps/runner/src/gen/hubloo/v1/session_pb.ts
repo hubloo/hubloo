@@ -630,6 +630,8 @@ export type UpdateSessionRequest = Message<"hubloo.v1.UpdateSessionRequest"> & {
   sessionId: string;
 
   /**
+   * The new title, trimmed: 1 to 200 characters, or INVALID_ARGUMENT.
+   *
    * @generated from field: optional string title = 2;
    */
   title?: string | undefined;
