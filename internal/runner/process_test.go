@@ -240,11 +240,9 @@ func TestAFrameThatIsNoEventKillsTheRunner(t *testing.T) {
 
 // stderrEntry is an entry of the logs that holds stderr.
 type stderrEntry struct {
-	Level   string  `json:"level"`
-	Lines   int     `json:"lines"`
-	Bytes   int     `json:"bytes"`
-	Stderr  *string `json:"stderr"`
-	Dropped int     `json:"dropped"`
+	Level string `json:"level"`
+	Lines int    `json:"lines"`
+	Bytes int    `json:"bytes"`
 }
 
 func stderrEntries(t *testing.T, logs *syncBuffer) []stderrEntry {
@@ -264,10 +262,17 @@ func stderrEntries(t *testing.T, logs *syncBuffer) []stderrEntry {
 	return entries
 }
 
-func text(s string) *string { return &s }
+// debugIn is the configuration that keeps the text of stderr in the stderr file of dir.
+func debugIn(dir string) config.Config {
+	return config.Config{DataDir: dir, DebugRunner: true}
+}
 
-// debug is the configuration that logs the text of stderr.
-var debug = config.Config{DebugRunner: true}
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	content, err := os.ReadFile(path)
+	require.NoError(t, err)
+	return string(content)
+}
 
 func TestTheStderrOfTheRunnerIsLoggedByItsSizeAsOneEntry(t *testing.T) {
 	proc, logs := launch(t, "", time.Minute)
@@ -282,8 +287,10 @@ func TestTheStderrOfTheRunnerIsLoggedByItsSizeAsOneEntry(t *testing.T) {
 	assert.NotContains(t, logs.String(), "a warning")
 }
 
-func TestTheTextOfStderrIsLoggedWhenAsked(t *testing.T) {
-	proc, logs := launchWith(t, debug, "", atExit(time.Minute))
+func TestTheTextOfStderrGoesToTheStderrFileWhenAskedNeverToTheLogs(t *testing.T) {
+	dir := t.TempDir()
+	cfg := debugIn(dir)
+	proc, logs := launchWith(t, cfg, "", atExit(time.Minute))
 	started(t, proc)
 
 	require.NoError(t, proc.Send(t.Context(), send("stderr")))
@@ -291,14 +298,36 @@ func TestTheTextOfStderrIsLoggedWhenAsked(t *testing.T) {
 
 	drain(proc)
 	require.NoError(t, proc.Wait())
-	assert.Equal(t, []stderrEntry{{
-		Level: "debug", Lines: 3, Bytes: 9 + 4096 + 5,
-		Stderr: text("a warning\n" + strings.Repeat("x", 4096) + "\nafter"),
-	}}, stderrEntries(t, logs))
+	assert.Equal(t, []stderrEntry{{Level: "debug", Lines: 3, Bytes: 9 + 4096 + 5}}, stderrEntries(t, logs))
+	assert.NotContains(t, logs.String(), "a warning")
+	kept := readFile(t, cfg.RunnerStderrPath())
+	assert.Contains(t, kept, "a warning\n"+strings.Repeat("x", 4096)+"\nafter\n")
+	assert.Contains(t, kept, "3 lines")
+	info, err := os.Stat(cfg.RunnerStderrPath())
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+}
+
+func TestTheStderrFileIsMadePrivateWhenItExists(t *testing.T) {
+	dir := t.TempDir()
+	cfg := debugIn(dir)
+	require.NoError(t, os.WriteFile(cfg.RunnerStderrPath(), nil, 0o644)) //nolint:gosec // the permissions the test fixes
+	proc, _ := launchWith(t, cfg, "", atExit(time.Minute))
+	started(t, proc)
+
+	require.NoError(t, proc.Send(t.Context(), send("stderr")))
+	require.NoError(t, proc.Stop(t.Context()))
+
+	drain(proc)
+	require.NoError(t, proc.Wait())
+	info, err := os.Stat(cfg.RunnerStderrPath())
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 }
 
 func TestTheTextOfStderrStopsAtTheFirstLineOverTheBound(t *testing.T) {
-	proc, logs := launchWith(t, debug, "", atExit(time.Minute))
+	cfg := debugIn(t.TempDir())
+	proc, logs := launchWith(t, cfg, "", atExit(time.Minute))
 	started(t, proc)
 
 	require.NoError(t, proc.Send(t.Context(), send("flood")))
@@ -306,9 +335,40 @@ func TestTheTextOfStderrStopsAtTheFirstLineOverTheBound(t *testing.T) {
 
 	drain(proc)
 	require.NoError(t, proc.Wait())
-	assert.Equal(t, []stderrEntry{{
-		Level: "debug", Lines: 3, Bytes: 4096 + 4096 + 5, Stderr: text(strings.Repeat("x", 4096)), Dropped: 2,
-	}}, stderrEntries(t, logs))
+	assert.Equal(t, []stderrEntry{{Level: "debug", Lines: 3, Bytes: 4096 + 4096 + 5}}, stderrEntries(t, logs))
+	kept := readFile(t, cfg.RunnerStderrPath())
+	assert.Contains(t, kept, strings.Repeat("x", 4096)+"\n--- 2 lines dropped\n")
+}
+
+func TestTheStderrFileIsMovedAsidePastItsBound(t *testing.T) {
+	cfg := debugIn(t.TempDir())
+	opts := runner.Options{Grace: time.Minute, StderrFileMax: 100}
+	proc, logs := launchWith(t, cfg, "", opts)
+	started(t, proc)
+
+	require.NoError(t, proc.Send(t.Context(), send("stderr")))
+	require.Eventually(t, func() bool { return len(stderrEntries(t, logs)) == 1 }, 5*time.Second, 10*time.Millisecond)
+	require.NoError(t, proc.Send(t.Context(), send("stderr")))
+	require.NoError(t, proc.Stop(t.Context()))
+
+	drain(proc)
+	require.NoError(t, proc.Wait())
+	assert.Contains(t, readFile(t, cfg.RunnerStderrPath()+".1"), "a warning")
+	assert.Contains(t, readFile(t, cfg.RunnerStderrPath()), "a warning")
+}
+
+func TestAStderrFileThatCannotBeWrittenIsAWarning(t *testing.T) {
+	cfg := debugIn(filepath.Join(t.TempDir(), "missing"))
+	proc, logs := launchWith(t, cfg, "", atExit(time.Minute))
+	started(t, proc)
+
+	require.NoError(t, proc.Send(t.Context(), send("stderr")))
+	require.NoError(t, proc.Stop(t.Context()))
+
+	drain(proc)
+	require.NoError(t, proc.Wait())
+	assert.Contains(t, logs.String(), "keep the stderr of the runner")
+	assert.NotContains(t, logs.String(), "a warning")
 }
 
 func TestBurstsOfStderrAreLoggedApart(t *testing.T) {

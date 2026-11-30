@@ -9,7 +9,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -29,9 +28,11 @@ const (
 	eventBuffer = 64
 	// maxStderrLine bounds a line of stderr in the logs.
 	maxStderrLine = 4096
-	// maxStderrBlock bounds the text of a burst of stderr logged when the configuration asks for
-	// it: the lines from the first one past it are counted, not logged.
+	// maxStderrBlock bounds the text of a burst of stderr kept in the stderr file when the
+	// configuration asks for it: the lines from the first one past it are counted, not kept.
 	maxStderrBlock = 8192
+	// maxStderrFile is the size past which the stderr file is moved aside.
+	maxStderrFile = 1 << 20
 	// stderrQuiet is how long stderr stays silent before the lines written until then are logged
 	// together.
 	stderrQuiet = 100 * time.Millisecond
@@ -50,6 +51,8 @@ type Options struct {
 	// StderrMaxDelay bounds how long a line of stderr waits to be logged when stderr never goes
 	// quiet.
 	StderrMaxDelay time.Duration
+	// StderrFileMax is the size past which the stderr file is moved aside.
+	StderrFileMax int64
 }
 
 func (o Options) withDefaults() Options {
@@ -62,25 +65,33 @@ func (o Options) withDefaults() Options {
 	if o.StderrMaxDelay <= 0 {
 		o.StderrMaxDelay = stderrMaxDelay
 	}
+	if o.StderrFileMax <= 0 {
+		o.StderrFileMax = maxStderrFile
+	}
 	return o
 }
 
 type processLauncher struct {
-	locator     Locator
-	log         zerolog.Logger
-	opts        Options
-	debugStderr bool
+	locator Locator
+	log     zerolog.Logger
+	opts    Options
+	// stderrFile keeps the text of stderr; nil, only its size is logged.
+	stderrFile *stderrFile
 }
 
 // NewLauncher returns the Launcher running the runner the locator finds; the configuration tells
-// whether the text the runner writes on stderr may be logged.
+// whether the text the runner writes on stderr is kept in the stderr file of its data directory.
 func NewLauncher(cfg config.Config, locator Locator, log zerolog.Logger) Launcher {
 	return NewLauncherWithOptions(cfg, locator, log, Options{})
 }
 
 // NewLauncherWithOptions is NewLauncher tuned by opts.
 func NewLauncherWithOptions(cfg config.Config, locator Locator, log zerolog.Logger, opts Options) Launcher {
-	return &processLauncher{locator: locator, log: log, opts: opts.withDefaults(), debugStderr: cfg.DebugRunner}
+	l := &processLauncher{locator: locator, log: log, opts: opts.withDefaults()}
+	if cfg.DebugRunner {
+		l.stderrFile = &stderrFile{path: cfg.RunnerStderrPath(), max: l.opts.StderrFileMax}
+	}
+	return l
 }
 
 func (l *processLauncher) Launch(ctx context.Context, start *runnerv1.Start) (Process, error) {
@@ -113,7 +124,7 @@ func (l *processLauncher) Launch(ctx context.Context, start *runnerv1.Start) (Pr
 		grace:       l.opts.Grace,
 		stderrQuiet: l.opts.StderrQuiet,
 		stderrDelay: l.opts.StderrMaxDelay,
-		debugStderr: l.debugStderr,
+		stderrFile:  l.stderrFile,
 		events:      make(chan *runnerv1.Event, eventBuffer),
 		writing:     make(chan struct{}, 1),
 		exited:      make(chan struct{}),
@@ -152,8 +163,8 @@ type process struct {
 	// stderrQuiet and stderrDelay group the lines of stderr into bursts.
 	stderrQuiet time.Duration
 	stderrDelay time.Duration
-	// debugStderr logs the text of stderr, not only its size.
-	debugStderr bool
+	// stderrFile keeps the text of stderr; nil, it is dropped.
+	stderrFile *stderrFile
 
 	// writing holds one token: the writer that took it writes the next frame.
 	writing   chan struct{}
@@ -312,8 +323,8 @@ func (p *process) protocolError(err error) {
 }
 
 // logStderr logs the lines the runner writes on stderr, each burst as one entry. stderr can hold
-// anything, a prompt included, so an entry gives the size of the burst and not its text unless the
-// configuration asks for it. The entries are debug, since an SDK warns on stderr about what is
+// anything, a prompt included, so an entry gives the size of the burst and never its text, which
+// goes to the stderr file when the configuration asks for it. The entries are debug, since an SDK warns on stderr about what is
 // expected; the last burst is a warning when the runner exits on a failure or a signal, as it then
 // tells why, even when it was logged already.
 func (p *process) logStderr(stderr *os.File) {
@@ -333,6 +344,7 @@ func (p *process) logStderr(stderr *os.File) {
 				// stderr ends when the runner exits: whether it failed is known once it is reaped.
 				<-p.exited
 				crash := p.waitErr != nil
+				p.keepBlock(block)
 				if block.empty() && crash {
 					block = last
 				}
@@ -342,9 +354,10 @@ func (p *process) logStderr(stderr *os.File) {
 			if block.empty() {
 				block.started = time.Now()
 			}
-			block.add(line, p.debugStderr)
+			block.add(line, p.stderrFile != nil)
 			flush.Reset(min(p.stderrQuiet, time.Until(block.started.Add(p.stderrDelay))))
 		case <-flush.C:
+			p.keepBlock(block)
 			p.logBlock(block, false)
 			last, block = block, stderrBlock{}
 		}
@@ -360,11 +373,17 @@ func (p *process) logBlock(block stderrBlock, crash bool) {
 	if crash {
 		entry = p.log.Warn()
 	}
-	entry = entry.Int("lines", block.lines).Int("bytes", block.bytes)
-	if p.debugStderr {
-		entry = entry.Str("stderr", strings.Join(block.text, "\n")).Int("dropped", block.dropped)
+	entry.Int("lines", block.lines).Int("bytes", block.bytes).Msg("runner stderr")
+}
+
+// keepBlock writes the text of block to the stderr file, when there is one.
+func (p *process) keepBlock(block stderrBlock) {
+	if p.stderrFile == nil || block.empty() {
+		return
 	}
-	entry.Msg("runner stderr")
+	if err := p.stderrFile.write(p.pid, block); err != nil {
+		p.log.Warn().Err(err).Msg("keep the stderr of the runner")
+	}
 }
 
 // stderrBlock is a burst of stderr: its size, and its text when it is kept, bounded by
