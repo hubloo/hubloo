@@ -38,8 +38,22 @@ public struct ServiceClient: Sendable {
 
     /// Sends a GET and decodes the answer as Answer, or throws the error the API answered.
     func get<Answer: SwiftProtobuf.Message>(_ path: String) async throws -> Answer {
+        try await call("GET", path)
+    }
+
+    /// Sends a request with body in protobuf, when there is one, and decodes the answer as Answer, or
+    /// throws the error the API answered.
+    func call<Answer: SwiftProtobuf.Message>(
+        _ method: String, _ path: String, body: (any SwiftProtobuf.Message)? = nil
+    ) async throws -> Answer {
+        var headers = ["Accept": protobuf]
+        var data = Data()
+        if let body {
+            headers["Content-Type"] = protobuf
+            data = try body.serializedData()
+        }
         let response = try await transport.send(
-            HTTPRequest(method: "GET", path: path, headers: ["Accept": "application/x-protobuf"]))
+            HTTPRequest(method: method, path: path, headers: headers, body: data))
         guard (200..<300).contains(response.status) else {
             let envelope = try? Hubloo_V1_Error(serializedBytes: response.body)
             throw APIError(
@@ -48,3 +62,6 @@ public struct ServiceClient: Sendable {
         return try Answer(serializedBytes: response.body)
     }
 }
+
+/// The media type of binary protobuf.
+private let protobuf = "application/x-protobuf"
