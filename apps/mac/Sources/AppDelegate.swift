@@ -30,14 +30,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var notifying: Task<Void, Never>?
 
     func applicationWillFinishLaunching(_ notification: Notification) {
-        // Before the launch ends, so that a click on a notification that launched the app reaches it.
-        services.notifications.install()
-    }
-
-    func applicationWillFinishLaunching(_ notification: Notification) {
         // Each window of the app is one of a kind: none is ever a tab, so no window draws a tab bar,
         // and the View menu loses its tab items.
         NSWindow.allowsAutomaticWindowTabbing = false
+        // Before the launch ends, so that a click on a notification that launched the app reaches it.
+        services.notifications.install()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
