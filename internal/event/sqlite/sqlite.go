@@ -21,12 +21,17 @@ import (
 var Module = fx.Module("event.sqlite", fx.Provide(New))
 
 type log struct {
-	db *sql.DB
+	conn database.Conn
 }
 
 // New returns the EventLog journaled in db.
 func New(db *sql.DB) event.EventLog {
-	return &log{db: db}
+	return &log{conn: db}
+}
+
+// NewTx returns the EventLog whose reads and appends belong to tx.
+func NewTx(tx *sql.Tx) event.EventLog {
+	return &log{conn: tx}
 }
 
 // Append reads the last sequence of the user and writes the next one in one statement, which
@@ -45,7 +50,7 @@ func (l *log) Append(ctx context.Context, userID string, e *hubloov1.Event) (int
 		encoded = []byte{}
 	}
 	var seq int64
-	err = l.db.QueryRowContext(ctx, `INSERT INTO events (user_id, seq, session_id, time, payload)
+	err = l.conn.QueryRowContext(ctx, `INSERT INTO events (user_id, seq, session_id, time, payload)
 		SELECT ?, COALESCE(MAX(seq), 0) + 1, ?, ?, ? FROM events WHERE user_id = ?
 		RETURNING seq`,
 		userID, nullable(event.SessionID(e)), e.GetTime().AsTime().UnixNano(), encoded, userID).Scan(&seq)
@@ -63,7 +68,7 @@ func (l *log) After(ctx context.Context, userID string, after int64, limit int) 
 	if limit <= 0 {
 		limit = event.DefaultLimit
 	}
-	rows, err := l.db.QueryContext(ctx,
+	rows, err := l.conn.QueryContext(ctx,
 		"SELECT seq, time, payload FROM events WHERE user_id = ? AND seq > ? ORDER BY seq LIMIT ?",
 		userID, after, limit)
 	if err != nil {
@@ -95,7 +100,7 @@ func (l *log) After(ctx context.Context, userID string, after int64, limit int) 
 
 func (l *log) Cursor(ctx context.Context, userID string) (int64, error) {
 	var seq int64
-	if err := l.db.QueryRowContext(ctx, "SELECT COALESCE(MAX(seq), 0) FROM events WHERE user_id = ?",
+	if err := l.conn.QueryRowContext(ctx, "SELECT COALESCE(MAX(seq), 0) FROM events WHERE user_id = ?",
 		userID).Scan(&seq); err != nil {
 		return 0, fmt.Errorf("read the cursor: %w", err)
 	}
