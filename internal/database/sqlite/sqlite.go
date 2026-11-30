@@ -159,9 +159,11 @@ func connect(path string, key []byte) (*sql.DB, error) {
 		// synchronous = FULL syncs the WAL on every commit. With NORMAL, a power loss may undo
 		// the last commits: the sequence of a lost event would be given again to another event,
 		// and a client that saw the first one would skip the second without noticing a gap.
+		// secure_delete overwrites what a delete frees, so a deleted session leaves nothing in the
+		// free pages of the file.
 		if err := c.Exec(fmt.Sprintf(
 			"PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; "+
-				"PRAGMA busy_timeout = %d; PRAGMA temp_store = MEMORY",
+				"PRAGMA busy_timeout = %d; PRAGMA temp_store = MEMORY; PRAGMA secure_delete = ON",
 			busyTimeout.Milliseconds())); err != nil {
 			return fmt.Errorf("set up the connection: %w", err)
 		}
