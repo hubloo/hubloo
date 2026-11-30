@@ -3,6 +3,7 @@ package connector_test
 import (
 	"testing"
 
+	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/fx"
@@ -30,6 +31,7 @@ func TestRegistryResolvesTheConnectorOfAHost(t *testing.T) {
 func TestModuleProvidesTheRegistryOfTheGroup(t *testing.T) {
 	var registry connector.Registry
 	app := fxtest.New(t,
+		fx.Supply(zerolog.Nop()),
 		fx.Provide(fx.Annotate(func() connector.Connector { return &fake{id: "github", hosts: []string{"github.com"}} },
 			fx.ResultTags(connector.Group))),
 		connector.Module,

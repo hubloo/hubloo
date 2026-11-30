@@ -11,8 +11,15 @@ import (
 	"go.uber.org/fx"
 )
 
-// Module provides the Registry of the connectors provided in the Group.
-var Module = fx.Module("connector", fx.Provide(fx.Annotate(NewRegistry, fx.ParamTags(Group))))
+// Module provides the Registry of the connectors provided in the Group, and the Poller watching
+// them.
+var Module = fx.Module("connector",
+	fx.Provide(
+		fx.Annotate(NewRegistry, fx.ParamTags(Group)),
+		NewPoller,
+	),
+	fx.Invoke(stopPoller),
+)
 
 // Group is the Fx value group a connector is provided in, for the Registry to find it.
 const Group = `group:"connectors"`
@@ -27,8 +34,12 @@ var (
 	ErrRateLimited = errors.New("RATE_LIMITED")
 	// ErrNoConnector is a repository no connector serves.
 	ErrNoConnector = errors.New("NO_CONNECTOR")
+	// ErrUnsupported is a connector lacking the capability asked for.
+	ErrUnsupported = errors.New("UNSUPPORTED")
 	// ErrInvalidRepo is a remote that names no repository.
 	ErrInvalidRepo = errors.New("INVALID_REPO")
+	// ErrClosed is a Poller asked to watch after it was closed.
+	ErrClosed = errors.New("CLOSED")
 )
 
 // RateLimitError is a service refusing more requests until Reset. It is ErrRateLimited.
