@@ -73,15 +73,44 @@ struct InlineKey: Hashable, Sendable {
     let isComplete: Bool
 }
 
+/// BlockSource is the text a block was parsed from, and whether it was parsed as still being
+/// written. Two blocks of the same source are drawn the same, and comparing their sources costs a
+/// comparison of bytes, or of pointers when both come from the same render, rather than of their
+/// attributed strings: a view of a message compares its blocks at every update.
+struct BlockSource: Hashable, Sendable {
+    let text: Substring
+    let isOpen: Bool
+}
+
 /// A message of the agent cut into its blocks. It is computed once, away from the main thread
 /// when large, and the view only lays it out.
 public struct RenderedMarkdown: Sendable, Equatable {
     /// The blocks, in order.
     public let blocks: [MarkdownBlock]
+    /// The source of each block, nil for a block given whole rather than parsed.
+    let sources: [BlockSource?]
 
     /// A message of the given blocks.
     public init(blocks: [MarkdownBlock]) {
         self.blocks = blocks
+        sources = Array(repeating: nil, count: blocks.count)
+    }
+
+    /// A message of the blocks of the given messages, one after the other, each keeping its
+    /// source.
+    public init(joining parts: [RenderedMarkdown]) {
+        blocks = parts.flatMap(\.blocks)
+        sources = parts.flatMap(\.sources)
+    }
+
+    init(blocks: [MarkdownBlock], sources: [BlockSource?]) {
+        self.blocks = blocks
+        self.sources = sources
+    }
+
+    /// Two messages are equal when their blocks are, wherever they were parsed from.
+    public static func == (lhs: RenderedMarkdown, rhs: RenderedMarkdown) -> Bool {
+        lhs.blocks == rhs.blocks
     }
 
     /// The blocks of the given Markdown, read as GitHub does.
@@ -102,8 +131,8 @@ public struct RenderedMarkdown: Sendable, Equatable {
         let lines = markdown.split(separator: "\n", omittingEmptySubsequences: false).map { line in
             line.last == "\r" ? line.dropLast() : line
         }
-        let blocks = parser.blocks(lines, isTail: true)
+        let rendered = parser.sourcedBlocks(lines)
         memo = parser.used
-        return RenderedMarkdown(blocks: blocks)
+        return rendered
     }
 }

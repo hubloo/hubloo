@@ -53,7 +53,7 @@ private func shape(_ block: MarkdownBlock) -> String {
 
 /// Cuts a text where a model cuts its tokens, roughly: words, numbers with their dot, runs of one
 /// punctuation mark, and each space or line break.
-private func tokens(_ text: String) -> [String] {
+func tokens(_ text: String) -> [String] {
     var tokens: [String] = []
     var current = ""
     func flush() {
@@ -313,7 +313,8 @@ private func tokens(_ text: String) -> [String] {
 
 @Suite struct IncrementalHighlightTests {
     @Test func extendingASnippetColorsLikeColoringItWhole() {
-        let code = "/* a\nb */ let x = \"y\"\nfunc f() {}\nlet s = \"\"\"\nmulti\n\"\"\"\nreturn 1"
+        let code =
+            "/* a\nb */ let x = \"y\"\nfunc f() {}\nlet s = \"\"\"\nmulti é 🚀\n\"\"\"\n// déjà\nlet n = 2\n\nreturn 1"
         var previous: CodeSnippet?
         var end = code.startIndex
         while end < code.endIndex {

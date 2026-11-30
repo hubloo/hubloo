@@ -3,24 +3,50 @@ import SwiftUI
 /// A message of the agent laid out from its rendered blocks, as GitHub draws Markdown: headings,
 /// paragraphs, lists and tasks, quotes, tables, rules and blocks of code.
 public struct AgentMessage: View {
-    let rendered: RenderedMarkdown
+    let blocks: [DrawnBlock]
     let tone: TextTone
 
     /// The message of the given rendered blocks.
     public init(_ rendered: RenderedMarkdown, tone: TextTone = .primary) {
-        self.rendered = rendered
+        blocks = DrawnBlock.blocks(of: rendered)
+        self.tone = tone
+    }
+
+    init(blocks: [DrawnBlock], tone: TextTone = .primary) {
+        self.blocks = blocks
         self.tone = tone
     }
 
     public var body: some View {
-        MarkdownBlocksView(blocks: rendered.blocks, tone: tone, depth: 0)
+        MarkdownBlocksView(blocks: blocks, tone: tone, depth: 0)
+    }
+}
+
+/// DrawnBlock is a block as a view holds it: with its source when it was parsed, which SwiftUI
+/// compares in place of the block at every update of the message, so a message being written
+/// compares the bytes of its blocks, or their pointers, rather than their attributed strings.
+struct DrawnBlock: Equatable {
+    let block: MarkdownBlock
+    let source: BlockSource?
+
+    static func blocks(of rendered: RenderedMarkdown) -> [DrawnBlock] {
+        zip(rendered.blocks, rendered.sources).map { DrawnBlock(block: $0, source: $1) }
+    }
+
+    static func blocks(_ blocks: [MarkdownBlock]) -> [DrawnBlock] {
+        blocks.map { DrawnBlock(block: $0, source: nil) }
+    }
+
+    static func == (lhs: DrawnBlock, rhs: DrawnBlock) -> Bool {
+        if let left = lhs.source, let right = rhs.source { return left == right }
+        return lhs.block == rhs.block
     }
 }
 
 /// Blocks laid out one under the other. Each keeps its place as the text grows, so the blocks
 /// of a text being written are updated rather than drawn again.
 struct MarkdownBlocksView: View {
-    let blocks: [MarkdownBlock]
+    let blocks: [DrawnBlock]
     let tone: TextTone
     /// How deep in lists the blocks are, which picks the bullets.
     let depth: Int
@@ -36,13 +62,13 @@ struct MarkdownBlocksView: View {
 }
 
 private struct MarkdownBlockView: View {
-    let block: MarkdownBlock
+    let block: DrawnBlock
     let tone: TextTone
     let depth: Int
     @Environment(\.theme) private var theme
 
     var body: some View {
-        switch block {
+        switch block.block {
         case .paragraph(let text):
             InlineText(text, role: .text, tone: tone)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -53,7 +79,7 @@ private struct MarkdownBlockView: View {
         case .code(let snippet):
             CodeBlock(snippet)
         case .quote(let blocks):
-            MarkdownBlocksView(blocks: blocks, tone: .secondary, depth: depth)
+            MarkdownBlocksView(blocks: DrawnBlock.blocks(blocks), tone: .secondary, depth: depth)
                 .padding(.leading, Spacing.m)
                 .background(alignment: .leading) {
                     Capsule().fill(theme.rule).frame(width: Spacing.xxxs)
@@ -83,7 +109,7 @@ private struct MarkdownListView: View {
                 HStack(alignment: .firstTextBaseline, spacing: Spacing.xs) {
                     marker(index: index, item: item)
                         .frame(minWidth: Spacing.l, alignment: .trailing)
-                    MarkdownBlocksView(blocks: item.blocks, tone: tone, depth: depth + 1)
+                    MarkdownBlocksView(blocks: DrawnBlock.blocks(item.blocks), tone: tone, depth: depth + 1)
                 }
             }
         }
