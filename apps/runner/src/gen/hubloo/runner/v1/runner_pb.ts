@@ -806,7 +806,7 @@ export type Exited = Message<"hubloo.runner.v1.Exited"> & {
   reason: string;
 
   /**
-   * What failed, when it failed.
+   * What failed, when it failed, or when the agent failed on its way out of a stop.
    *
    * @generated from field: string error = 2;
    */

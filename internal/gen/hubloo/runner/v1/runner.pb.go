@@ -1662,7 +1662,7 @@ type Exited struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Why: done, stopped or failed.
 	Reason string `protobuf:"bytes,1,opt,name=reason,proto3" json:"reason,omitempty"`
-	// What failed, when it failed.
+	// What failed, when it failed, or when the agent failed on its way out of a stop.
 	Error         string `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
