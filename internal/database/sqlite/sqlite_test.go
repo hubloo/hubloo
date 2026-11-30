@@ -22,6 +22,7 @@ import (
 	"github.com/hubloo/hubloo/internal/database/migrations"
 	"github.com/hubloo/hubloo/internal/database/sqlite"
 	"github.com/hubloo/hubloo/internal/database/sqlite/sqlitetest"
+	"github.com/hubloo/hubloo/internal/datadir"
 	"github.com/hubloo/hubloo/internal/keystore"
 )
 
@@ -229,7 +230,7 @@ func (k keyStore) Key(context.Context) ([]byte, error) { return k.key, k.err }
 func start(t *testing.T, cfg config.Config, keys keystore.KeyStore) (*fx.App, error) {
 	t.Helper()
 	app := fx.New(
-		fx.Supply(cfg, zerolog.Nop()),
+		fx.Supply(cfg, zerolog.Nop(), datadir.Lock{Dir: cfg.DataDir}),
 		fx.Provide(func() keystore.KeyStore { return keys }),
 		sqlite.Module,
 		fx.NopLogger,
@@ -245,7 +246,7 @@ func TestModuleOpensAndMigratesAtStart(t *testing.T) {
 	keys := keyStore{key: newKey(t)}
 	var db *sql.DB
 	app := fxtest.New(t,
-		fx.Supply(cfg, zerolog.Nop()),
+		fx.Supply(cfg, zerolog.Nop(), datadir.Lock{Dir: cfg.DataDir}),
 		fx.Provide(func() keystore.KeyStore { return keys }),
 		sqlite.Module,
 		fx.Populate(&db),
