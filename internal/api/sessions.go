@@ -321,14 +321,24 @@ func describe(err error) (int, string, string) {
 		if !errors.Is(err, f.err) {
 			continue
 		}
-		message := f.message
+		code, message := f.err.Error(), f.message
 		if message == "" {
 			// The text of an invalid argument says what the app got wrong, never what the user wrote.
-			message = err.Error()
+			message = reason(err, code)
 		}
-		return f.status, f.err.Error(), message
+		return f.status, code, message
 	}
 	return http.StatusInternalServerError, "INTERNAL", "the request failed"
+}
+
+// reason returns what an error says after its code: the envelope carries the code apart, and the
+// steps the error was wrapped in on its way up say nothing to the app.
+func reason(err error, code string) string {
+	text := err.Error()
+	if _, after, found := strings.Cut(text, code+": "); found && after != "" {
+		return after
+	}
+	return "the request is not valid"
 }
 
 // intParam reads a number of a query, 0 when absent.
