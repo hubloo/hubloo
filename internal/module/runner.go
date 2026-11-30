@@ -14,8 +14,9 @@ import (
 // Runner computes the blocks of the sessions and tells what changed.
 type Runner interface {
 	// Run computes every block active for the session and returns the states that changed since
-	// the last run: a block that has nothing to show any more comes with an empty view, once. A
-	// block that fails keeps its last state; its error is joined to the others.
+	// the last run: a block that has nothing to show any more comes with an empty view, once. The
+	// first run of a session sends every block, the empty ones as removals. A block that fails
+	// keeps its last state; its error is joined to the others.
 	Run(ctx context.Context, in Input) ([]*hubloov1.ModuleState, error)
 	// Action runs an action of a block active for the session.
 	Action(ctx context.Context, in Input, moduleID, actionID string) error
@@ -27,6 +28,8 @@ type Runner interface {
 type shown struct {
 	view    *hubloov1.View
 	version int64
+	// unsure is a block not sent yet to a session the app may already hold a state of.
+	unsure bool
 }
 
 type runner struct {
@@ -48,6 +51,11 @@ func (r *runner) Run(ctx context.Context, in Input) ([]*hubloov1.ModuleState, er
 	if last == nil {
 		last = map[string]shown{}
 		r.sessions[in.SessionID] = last
+		// What the app holds of a session the runner meets for the first time, after a restart or
+		// Forget, is unknown: every block is sent once, a removal for those that show nothing.
+		for _, b := range r.registry.Blocks() {
+			last[b.ID()] = shown{unsure: true}
+		}
 	}
 	var (
 		changed []*hubloov1.ModuleState
@@ -63,11 +71,8 @@ func (r *runner) Run(ctx context.Context, in Input) ([]*hubloov1.ModuleState, er
 			}
 			view = computed
 		}
-		previous, known := last[b.ID()]
-		if view == nil && !known {
-			continue
-		}
-		if known && proto.Equal(previous.view, view) {
+		previous := last[b.ID()]
+		if !previous.unsure && proto.Equal(previous.view, view) {
 			continue
 		}
 		state := &hubloov1.ModuleState{
