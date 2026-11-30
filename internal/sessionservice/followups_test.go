@@ -56,6 +56,7 @@ func TestAForkTakesOverTheSessionTheImportMadeOfItsConversation(t *testing.T) {
 
 	fork := forked.GetSession()
 	assert.Equal(t, importedID, fork.GetId(), "the fork is the session the import made")
+	assert.Equal(t, s.GetId(), fork.GetForkedFromSessionId())
 	assert.False(t, fork.GetArchived())
 	assert.Equal(t, waiting, fork.GetState())
 	assert.Equal(t, s.GetTitle(), fork.GetTitle())

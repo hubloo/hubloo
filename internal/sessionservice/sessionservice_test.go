@@ -126,7 +126,9 @@ func TestCreateRefusesWhatTheAppGotWrong(t *testing.T) {
 		"unknown kind":   {Cwd: work, Kind: "codex"},
 		"unknown effort": {Cwd: work, Settings: &hubloov1.SessionSettings{Effort: "huge"}},
 		"unknown mode":   {Cwd: work, Settings: &hubloov1.SessionSettings{PermissionMode: "yolo"}},
-		"unknown model":  {Cwd: work, Settings: &hubloov1.SessionSettings{Model: "nonexistent-model"}},
+		"blank model":    {Cwd: work, Settings: &hubloov1.SessionSettings{Model: " "}},
+		"spaced model":   {Cwd: work, Settings: &hubloov1.SessionSettings{Model: "claude opus"}},
+		"control model":  {Cwd: work, Settings: &hubloov1.SessionSettings{Model: "opus\n"}},
 		"missing folder": {Cwd: filepath.Join(t.TempDir(), "missing")},
 		"file":           {Cwd: file},
 	}
@@ -138,12 +140,30 @@ func TestCreateRefusesWhatTheAppGotWrong(t *testing.T) {
 	assert.Zero(t, e.exec.count())
 }
 
-func TestCreateTakesTheModelsOfEveryFamilyAndProvider(t *testing.T) {
+func TestARepeatedCreateAnswersItsSessionOnceItsFolderIsGone(t *testing.T) {
+	e := newEnv(t)
+	folder := filepath.Join(t.TempDir(), "app")
+	require.NoError(t, os.Mkdir(folder, 0o700))
+	req := &hubloov1.CreateSessionRequest{Cwd: folder, ClientMessageId: "msg_once"}
+	first, err := e.service.Create(t.Context(), e.owner, req)
+	require.NoError(t, err)
+	e.exec.next(t)
+	require.NoError(t, os.Remove(folder))
+
+	again, err := e.service.Create(t.Context(), e.owner, req)
+
+	require.NoError(t, err)
+	assert.Equal(t, first.GetId(), again.GetId())
+}
+
+func TestCreateTakesTheModelsOfEveryFamilyProviderAndGateway(t *testing.T) {
 	e := newEnv(t)
 	for _, model := range []string{
 		"", "default", "opus", "sonnet[1m]", "opusplan", "claude-haiku-5-5", "claude-fable-5",
 		"us.anthropic.claude-sonnet-5-v1:0", "claude-opus-5@20261001",
 		"arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/abc",
+		// A menu entry of no known family: a deployment of Foundry, a model of a gateway.
+		"my-foundry-deployment", "gpt-proxy/large",
 	} {
 		_, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{
 			Cwd: work, Settings: &hubloov1.SessionSettings{Model: model},
@@ -643,7 +663,7 @@ func TestUpdateRenamesAndChangesTheSettingsOfTheAgent(t *testing.T) {
 func TestUpdateRefusesWhatTheAppGotWrong(t *testing.T) {
 	e := newEnv(t)
 	s, _ := e.create(t)
-	empty, bad, model := " ", "huge", "nonexistent-model"
+	empty, bad, model := " ", "huge", "claude opus"
 
 	for _, req := range []*hubloov1.UpdateSessionRequest{
 		{SessionId: s.GetId(), Title: &empty},

@@ -262,6 +262,10 @@ func (s *service) Create(ctx context.Context, userID string, req *hubloov1.Creat
 		if err := w.once("", req.GetClientMessageId(), created.GetId()); err != nil {
 			return err
 		}
+		// A repeat answers the session it made, even once its folder is gone.
+		if err := checkFolder(req.GetCwd()); err != nil {
+			return err
+		}
 		if err := w.tx.Sessions().ClaimExecutorSessionID(w.ctx, userID, created.GetId(), agentSessionID); err != nil {
 			return err //nolint:wrapcheck // the error of the repository
 		}
