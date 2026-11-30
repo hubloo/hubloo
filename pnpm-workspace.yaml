@@ -1,0 +1,9 @@
+packages:
+  - apps/runner
+
+# The packages live once in the store, linked from there: a worktree installs in seconds.
+enableGlobalVirtualStore: true
+confirmModulesPurge: false
+
+onlyBuiltDependencies:
+  - lefthook
