@@ -8,7 +8,7 @@ import "google/protobuf/timestamp.proto";
 // ProjectService lists the projects of the user on this machine: the git repositories its sessions
 // work in. Every call is scoped to the user who makes it.
 service ProjectService {
-  // ListProjects returns the projects of the user, the most recently changed first.
+  // ListProjects returns the projects of the user by their update time, the most recent first.
   rpc ListProjects(ListProjectsRequest) returns (ListProjectsResponse) {
     option (google.api.http) = {get: "/v1/projects"};
   }
@@ -33,7 +33,8 @@ message Project {
   string folder = 4;
   // When it was first seen.
   google.protobuf.Timestamp create_time = 5;
-  // When its name or folder last changed.
+  // When it was last changed. A project keeps the folder and the name it was created with, so
+  // this is when it was created.
   google.protobuf.Timestamp update_time = 6;
 }
 
