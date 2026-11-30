@@ -2,6 +2,8 @@ import AppKit
 import Chat
 import Composer
 import Darwin
+import DesignSystem
+import FeatureCore
 import FeatureTesting
 import Kit
 import QuartzCore
@@ -83,8 +85,11 @@ final class ChatHarness {
         self.window = window
         Self.openWindows.append(window)
         return Self.work {
+            // The root the main window gives the chat: a frame of its minimum size.
             window.contentView = NSHostingView(
-                rootView: ChatScreen(sessionID: synthetic.session.id, store: store, outbox: ComposerOutbox()))
+                rootView: WindowFrame(minWidth: Size.chatMinimum, minHeight: Size.windowMinimumHeight) {
+                    ChatScreen(sessionID: synthetic.session.id, store: store, outbox: ComposerOutbox())
+                })
             window.orderFrontRegardless()
             draw()
             for _ in 0..<Self.openFrameLimit where scrollView == nil {
