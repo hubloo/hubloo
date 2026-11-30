@@ -18,6 +18,8 @@ git tag vX.Y.Z <the commit on main> && git push origin vX.Y.Z
 - Sparkle reads the feed only when its EdDSA signature matches `SUPublicEDKey`, the build setting
   `SPARKLE_PUBLIC_ED_KEY` (`SURequireSignedFeed`), and installs an update only when the signature of
   the disk image matches too. A build without the key, any build but a release, never checks.
+- Sparkle checks that signature before it unpacks the disk image (`SUVerifyUpdateBeforeExtraction`),
+  so an archive nobody signed is never opened.
 - The service is updated with the app: the new app embeds the new `hubloo` and `hubloo-runner`, and
   at its next launch registers the service again, since the build it embeds changed
   (`ServiceSetup`).
