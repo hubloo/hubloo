@@ -110,7 +110,11 @@ func (s *sink) Write(ctx context.Context, userID string, w history.Write) error 
 		} else {
 			ses, state, err = owned(ctx, tx, userID, conv.ID)
 			if err == nil && ses == nil {
-				err = history.ErrNotImported
+				// A conversation the user deleted since its import started is told apart, so that
+				// the import counts it as deleted rather than skipped.
+				if err = notDeleted(ctx, tx, userID, conv.ID); err == nil {
+					err = history.ErrNotImported
+				}
 			}
 			// The size kept is that of the last complete import: a conversation that grew since
 			// may hold entries that writes of an import cut short stored without announcing them.

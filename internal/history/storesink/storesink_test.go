@@ -499,9 +499,13 @@ func TestADeletedConversationIsNeverImportedAgain(t *testing.T) {
 	before := len(f.published.all())
 
 	_, _, err = f.sink.Imported(t.Context(), owner, conv.ID)
+	require.ErrorIs(t, err, history.ErrConversationDeleted)
 	require.ErrorIs(t, err, history.ErrNotImported)
-	require.ErrorIs(t, f.sink.Write(t.Context(), owner, replaced(conv)), history.ErrNotImported)
-	require.ErrorIs(t, f.sink.Write(t.Context(), owner, appended(conv, nil, history.Cursor{"": 1})), history.ErrNotImported)
+	for _, w := range []history.Write{replaced(conv), appended(conv, nil, history.Cursor{"": 1})} {
+		err := f.sink.Write(t.Context(), owner, w)
+		require.ErrorIs(t, err, history.ErrConversationDeleted, "a deleted conversation is counted as such, not skipped")
+		require.ErrorIs(t, err, history.ErrNotImported)
+	}
 
 	_, err = f.sessions.GetByExecutorSessionID(t.Context(), owner, conv.ID)
 	require.ErrorIs(t, err, session.ErrNotFound)
