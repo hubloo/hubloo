@@ -1,0 +1,36 @@
+{
+  "data": {
+    "repository": {
+      "pullRequests": {
+        "nodes": [
+          {
+            "number": 43,
+            "title": "Fix typo",
+            "url": "https://github.com/hubloo/hubloo/pull/43",
+            "state": "OPEN",
+            "baseRefName": "main",
+            "headRefOid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "headRepository": {
+              "nameWithOwner": "someone/hubloo"
+            },
+            "commits": {
+              "nodes": []
+            }
+          },
+          {
+            "number": 39,
+            "title": "Old work from a deleted fork",
+            "url": "https://github.com/hubloo/hubloo/pull/39",
+            "state": "CLOSED",
+            "baseRefName": "main",
+            "headRefOid": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "headRepository": null,
+            "commits": {
+              "nodes": []
+            }
+          }
+        ]
+      }
+    }
+  }
+}

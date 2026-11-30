@@ -1,0 +1,33 @@
+{
+  "data": {
+    "repository": {
+      "object": {
+        "oid": "c0ffee0000000000000000000000000000000000",
+        "statusCheckRollup": {
+          "contexts": {
+            "nodes": [
+              {
+                "__typename": "CheckRun",
+                "name": "build",
+                "status": "COMPLETED",
+                "conclusion": "NEUTRAL",
+                "startedAt": "2026-11-30T10:00:00Z",
+                "completedAt": "2026-11-30T10:02:00Z",
+                "detailsUrl": "https://github.com/hubloo/hubloo/actions/runs/1/job/21"
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "integration",
+                "status": "WAITING",
+                "conclusion": null,
+                "startedAt": null,
+                "completedAt": null,
+                "detailsUrl": "https://github.com/hubloo/hubloo/actions/runs/1/job/22"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

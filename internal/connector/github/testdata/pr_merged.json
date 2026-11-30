@@ -1,0 +1,45 @@
+{
+  "data": {
+    "repository": {
+      "pullRequests": {
+        "nodes": [
+          {
+            "number": 41,
+            "title": "Feat: know the identity of the machine",
+            "url": "https://github.com/hubloo/hubloo/pull/41",
+            "state": "MERGED",
+            "baseRefName": "main",
+            "headRefOid": "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b",
+            "headRepository": {
+              "nameWithOwner": "hubloo/hubloo"
+            },
+            "commits": {
+              "nodes": [
+                {
+                  "commit": {
+                    "oid": "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b",
+                    "statusCheckRollup": {
+                      "contexts": {
+                        "nodes": [
+                          {
+                            "__typename": "CheckRun",
+                            "name": "lint",
+                            "status": "COMPLETED",
+                            "conclusion": "SUCCESS",
+                            "startedAt": "2026-11-29T18:00:00Z",
+                            "completedAt": "2026-11-29T18:00:40Z",
+                            "detailsUrl": "https://github.com/hubloo/hubloo/actions/runs/1/job/1"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}

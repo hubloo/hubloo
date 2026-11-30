@@ -1,0 +1,19 @@
+{
+  "errors": [
+    {
+      "path": ["query PullRequestForBranch", "repository", "pullRequests", "nodes", "unknownField"],
+      "extensions": {
+        "code": "undefinedField",
+        "typeName": "PullRequest",
+        "fieldName": "unknownField"
+      },
+      "locations": [
+        {
+          "line": 9,
+          "column": 9
+        }
+      ],
+      "message": "Field 'unknownField' doesn't exist on type 'PullRequest'"
+    }
+  ]
+}
