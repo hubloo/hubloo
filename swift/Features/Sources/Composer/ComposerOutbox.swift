@@ -44,6 +44,11 @@ public final class ComposerOutbox {
         retries[sessionID] != nil
     }
 
+    /// Whether the outbox follows the session sessionID in a Store, waiting for its turn to end.
+    func isWatching(_ sessionID: String) -> Bool {
+        watchers[sessionID] != nil
+    }
+
     /// The messages waiting in the session sessionID, in the order they were written.
     public func messages(in sessionID: String) -> [QueuedMessage] {
         queues[sessionID] ?? []

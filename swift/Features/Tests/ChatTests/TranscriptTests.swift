@@ -185,6 +185,43 @@ import Testing
                     more: 2))
     }
 
+    @Test func aSkillShowsItsName() {
+        let row = ToolPresentation.row(for: entry("Skill", input: #"{"command":"review"}"#))
+        #expect(row.kind == .skill)
+        #expect(row.verb == "Skill")
+        #expect(row.subject == "review")
+        #expect(ToolPresentation.row(for: ToolEntry(id: "e", calls: [])).subject == "")
+    }
+
+    @Test func readsOpenTheirFilesWithTheLinesRead() {
+        let read = entry("Read", input: #"{"file_path":"/r/a.ts"}"#, output: "1\n2\n3\n")
+        #expect(ToolPresentation.detail(for: read) == .files([DetailEntry(file: "/r/a.ts", value: "3 lignes")]))
+        var call = Hubloo_V1_ToolCall()
+        call.name = "Read"
+        call.filePath = "/r/b.ts"
+        call.inputJson = #"{"file_path":"/elsewhere.ts"}"#
+        #expect(
+            ToolPresentation.detail(for: ToolEntry(id: "e", calls: [call]))
+                == .files([DetailEntry(file: "/r/b.ts", value: nil)]), "the path the service carries comes first")
+        let merged = ToolPresentation.detail(for: reads([.succeeded, .succeeded]))
+        #expect(merged == .files(["/r/f0.ts", "/r/f1.ts"].map { DetailEntry(file: $0, value: nil) }))
+    }
+
+    @Test func aPageOfTheWebOpensItsAddressThenWhatItSaid() {
+        let detail = ToolPresentation.detail(
+            for: entry("WebFetch", input: #"{"url":"https://a.dev"}"#, output: "titre\n\nrésumé\nfin\nplus"))
+        let lines = ["https://a.dev", "titre", "résumé"].map {
+            DetailEntry(text: $0, symbol: .globe, value: nil, mono: false)
+        }
+        #expect(detail == .lines(lines, more: 2))
+    }
+
+    @Test func anyOtherToolOpensItsInputAndOutput() {
+        let detail = ToolPresentation.detail(for: entry("TodoWrite", input: #"{"todos":[]}"#, output: "ok"))
+        #expect(detail == .raw(input: #"{"todos":[]}"#, output: "ok"))
+        #expect(ToolPresentation.detail(for: ToolEntry(id: "e", calls: [])) == .raw(input: "", output: ""))
+    }
+
     @Test func aCommandOpensItsWholeOutput() {
         let detail = ToolPresentation.detail(for: entry("Bash", input: #"{"command":"make"}"#, output: "a\n\nb\n"))
         #expect(detail == .output(command: "make", lines: ["a", "", "b"]))
