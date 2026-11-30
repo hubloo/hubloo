@@ -50,8 +50,8 @@ public enum SessionPresentation {
     }
 
     /// summary is the block of a session in the sidebar at now: its project and its git state as
-    /// lookup knows them. The branch shows once git names one, and the lines not committed once there
-    /// are some.
+    /// lookup knows them. The branch shows once git names one, the pull request once its branch has
+    /// one, and the lines not committed once there are some.
     public static func summary(
         of session: Hubloo_V1_Session, now: Date, lookup: ProjectLookup = ProjectLookup()
     ) -> SessionSummary {
@@ -60,7 +60,20 @@ public enum SessionPresentation {
             id: session.id, project: lookup.place(of: session)?.name, title: title(of: session),
             branch: git.flatMap { $0.branch.isEmpty ? nil : $0.branch },
             age: Format.age(of: session.updateTime.date, now: now), status: status(of: session),
-            added: Int(git?.added ?? 0), removed: Int(git?.removed ?? 0))
+            pullRequest: git.flatMap(pullRequest(of:)), added: Int(git?.added ?? 0), removed: Int(git?.removed ?? 0))
+    }
+
+    /// pullRequest is the state of the pull request of the branch of git, nil without one or in a
+    /// state the app does not know.
+    public static func pullRequest(of git: Hubloo_V1_GitState) -> PullRequestState? {
+        guard git.hasPullRequest else { return nil }
+        switch git.pullRequest.state {
+        case .open: return .open
+        case .draft: return .draft
+        case .merged: return .merged
+        case .closed: return .closed
+        case .unspecified, .UNRECOGNIZED: return nil
+        }
     }
 }
 

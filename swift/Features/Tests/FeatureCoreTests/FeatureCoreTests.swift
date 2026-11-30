@@ -146,8 +146,32 @@ private func session(
         #expect(summary.removed == 24)
     }
 
+    @Test func summarizesThePullRequestOfTheBranch() {
+        var git = Hubloo_V1_GitState()
+        git.sessionID = "s"
+        git.isRepo = true
+        git.branch = "feat/auth"
+        let cases: [(Hubloo_V1_PullRequestState, PullRequestState?)] = [
+            (.open, .open), (.draft, .draft), (.merged, .merged), (.closed, .closed), (.unspecified, nil),
+            (.UNRECOGNIZED(9), nil),
+        ]
+        for (state, want) in cases {
+            git.pullRequest = .with {
+                $0.number = 7
+                $0.state = state
+                $0.checks = .failed
+            }
+            let summary = SessionPresentation.summary(
+                of: session("s"), now: now, lookup: ProjectLookup(gitStates: ["s": git]))
+            #expect(summary.pullRequest == want)
+        }
+        git.clearPullRequest()
+        #expect(SessionPresentation.pullRequest(of: git) == nil)
+    }
+
     @Test func aSessionWithoutGitHasNoBranchNorChanges() {
         let summary = SessionPresentation.summary(of: session("s"), now: now)
+        #expect(summary.pullRequest == nil)
         #expect(summary.branch == nil)
         #expect(summary.added == 0 && summary.removed == 0)
     }
