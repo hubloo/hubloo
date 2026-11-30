@@ -184,6 +184,20 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
         if (text.startsWith('call:')) {
           agent.toolResults.push(await callTool(options, text.slice('call:'.length)));
         }
+        if (text === 'limits') {
+          // As Claude Code sends it: the use of each window in unifiedWindows, which the typings
+          // of the SDK leave out.
+          yield {
+            type: 'rate_limit_event',
+            rate_limit_info: {
+              status: 'allowed',
+              resetsAt: 1_796_137_200,
+              rateLimitType: 'seven_day',
+              unifiedWindows: { seven_day: { utilization: 0.3757, resetsAt: 1_796_137_200 } },
+            },
+            session_id: sessionId,
+          } as unknown as SDKMessage;
+        }
         if (text.startsWith('system:')) {
           const [subtype, permissionMode] = text.slice('system:'.length).split(':');
           yield { type: 'system', subtype, permissionMode } as unknown as SDKMessage;
