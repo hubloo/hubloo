@@ -52,7 +52,9 @@ public enum SettingsSectionID: String, CaseIterable, Sendable, Identifiable {
 }
 
 /// SettingsView is the window of the settings: the list of the sections on the left, the card of the
-/// section shown on the right. Every change goes through the settings model, which saves and syncs it.
+/// section shown on the right. Both sit below the line of the traffic lights, which the window keeps
+/// as its safe area, so the card has the same margin on its four sides. Every change goes through
+/// the settings model, which saves and syncs it.
 public struct SettingsView: View {
     let secrets: any SecretStore
     let gitHubLogin: GitHubLogin?
@@ -76,7 +78,7 @@ public struct SettingsView: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.top, Size.titleBar + Spacing.l)
+            .padding(.top, Spacing.l)
             .padding(.horizontal, Spacing.sm)
             .frame(width: Size.settingsList)
             SettingsPage(
@@ -84,11 +86,12 @@ public struct SettingsView: View {
             ) {
                 content
             }
-            .padding([.vertical, .trailing], Spacing.s)
+            .padding([.top, .bottom, .trailing], Spacing.s)
         }
         .frame(minWidth: Size.settingsWidth, minHeight: Size.settingsHeight)
-        .background(theme.background)
-        .ignoresSafeArea(.container, edges: .top)
+        .background(theme.background, ignoresSafeAreaEdges: .all)
+        .toolbar(removing: .title)
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
     }
 
     @ViewBuilder private var content: some View {
