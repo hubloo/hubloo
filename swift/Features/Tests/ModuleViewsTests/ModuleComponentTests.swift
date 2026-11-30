@@ -167,12 +167,16 @@ import Testing
         ("Exécutions", "Exécutions"),
         ("  ", "https://github.com/hubloo/api/actions"),
         ("v1.2", "v1.2"),
+        ("README.md", "README.md"),
+        ("main.go", "main.go"),
+        ("evil.example", "evil.example"),
         ("github.com/hubloo/api", "github.com/hubloo/api"),
         ("https://GitHub.com/other", "https://GitHub.com/other"),
-        ("https://evil.example/hubloo", "github.com"),
-        ("evil.example/hubloo/api", "github.com"),
-        ("github.com.evil.example", "github.com"),
-        ("http://", "github.com"),
+        ("https://evil.example/hubloo", "https://evil.example/hubloo (github.com)"),
+        ("evil.example/hubloo/api", "evil.example/hubloo/api (github.com)"),
+        ("Open evil.example/hubloo", "Open evil.example/hubloo (github.com)"),
+        ("Open github.com/hubloo", "Open github.com/hubloo"),
+        ("http://", "http:// (github.com)"),
     ])
     func showsTheHostOfALinkLabelledWithAnotherAddress(label: String, shown: String) throws {
         let url = try #require(URL(string: "https://github.com/hubloo/api/actions"))

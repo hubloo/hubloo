@@ -125,28 +125,33 @@ extension ModuleExternalLink {
         self.init(url: url, label: Self.label(link.label, of: url))
     }
 
-    /// The text to show for a link to url labelled label: the label, unless it reads as the
-    /// address of another site, which would hide where the link leads; then the host of url. No
-    /// label shows the address itself.
+    /// The text to show for a link to url labelled label: the label, followed by the host of url
+    /// when a word of the label reads as the address of another site, which would hide where the
+    /// link leads. No label shows the address itself.
     static func label(_ label: String, of url: URL) -> String {
         let label = label.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !label.isEmpty else { return url.absoluteString }
-        guard let named = namedHost(label) else { return label }
         let host = url.host()?.lowercased() ?? ""
-        return named == host ? label : host
+        let misleading = label.split(whereSeparator: \.isWhitespace).contains { word in
+            guard let named = namedHost(String(word)) else { return false }
+            return named != host
+        }
+        return misleading ? "\(label) (\(host))" : label
     }
 
-    /// The host label reads as an address of, nil when it does not read as one: a label holding a
-    /// scheme, or a single word with a dot that names a host, such as github.com/x.
-    private static func namedHost(_ label: String) -> String? {
-        if label.contains("://") {
-            return URLComponents(string: label)?.host?.lowercased() ?? ""
+    /// The host word reads as an address of, nil when it does not read as one: a word with a
+    /// scheme, or a host followed by a path, such as github.com/x. A file name such as README.md
+    /// is not an address.
+    private static func namedHost(_ word: String) -> String? {
+        if word.contains("://") {
+            return URLComponents(string: word)?.host?.lowercased() ?? ""
         }
-        guard !label.contains(where: \.isWhitespace), label.contains("."),
-            let host = URLComponents(string: "https://" + label)?.host, host.contains(".")
+        guard let slash = word.firstIndex(of: "/"), slash != word.startIndex else { return nil }
+        let host = word[..<slash]
+        let parts = host.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count >= 2, parts.allSatisfy({ !$0.isEmpty }), let last = parts.last, last.count >= 2,
+            last.allSatisfy(\.isLetter)
         else { return nil }
-        let parts = host.split(separator: ".")
-        guard let last = parts.last, last.count >= 2, last.allSatisfy(\.isLetter) else { return nil }
         return host.lowercased()
     }
 }
