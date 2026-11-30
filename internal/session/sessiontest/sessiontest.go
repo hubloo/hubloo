@@ -2,6 +2,8 @@
 package sessiontest
 
 import (
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -134,6 +136,35 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		assert.Equal(t, []string{newer.GetId(), older.GetId()}, ids(active))
 		assert.Equal(t, []string{newer.GetId(), archived.GetId(), older.GetId()}, ids(all))
 		Equal(t, newer, active[0])
+	})
+
+	t.Run("lists the versions of every session by identifier", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+		other, err := repos.Users.Create(t.Context(), "other")
+		require.NoError(t, err)
+		first, archived := Full(), Full()
+		archived.Archived = true
+		for _, s := range []*hubloov1.Session{first, archived} {
+			require.NoError(t, repos.Sessions.Create(t.Context(), owner, s))
+		}
+		require.NoError(t, repos.Sessions.Create(t.Context(), other.ID, Full()))
+
+		got, err := repos.Sessions.Versions(t.Context(), owner)
+
+		require.NoError(t, err)
+		want := []session.Version{
+			{ID: first.GetId(), UpdateTime: first.GetUpdateTime().AsTime()},
+			{ID: archived.GetId(), UpdateTime: archived.GetUpdateTime().AsTime()},
+		}
+		slices.SortFunc(want, func(a, b session.Version) int { return strings.Compare(a.ID, b.ID) })
+		require.Len(t, got, len(want))
+		for i := range want {
+			assert.Equal(t, want[i].ID, got[i].ID)
+			assert.True(t, want[i].UpdateTime.Equal(got[i].UpdateTime), "the update time of %s", want[i].ID)
+		}
+		none, err := repos.Sessions.Versions(t.Context(), "usr_nobody")
+		require.NoError(t, err)
+		assert.Empty(t, none)
 	})
 
 	t.Run("lists nothing for a user without sessions", func(t *testing.T) {
