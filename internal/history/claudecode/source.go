@@ -23,11 +23,13 @@ import (
 	"go.uber.org/fx"
 
 	"github.com/hubloo/hubloo/internal/config"
+	executor "github.com/hubloo/hubloo/internal/executor/claudecode"
 	"github.com/hubloo/hubloo/internal/history"
 )
 
-// Module provides the history of the configured projects folder as the Source and the Watcher.
-var Module = fx.Module("history/claudecode", fx.Provide(NewSource, NewWatcher))
+// Module provides the history of the configured projects folder as the Source and the Watcher,
+// and the translation of its entries into items.
+var Module = fx.Module("history/claudecode", fx.Provide(NewSource, NewWatcher, executor.NewHistoryTranslator))
 
 // extension is the extension of a conversation file.
 const extension = ".jsonl"

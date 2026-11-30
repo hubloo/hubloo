@@ -29,6 +29,7 @@ import (
 	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/history"
+	"github.com/hubloo/hubloo/internal/importer"
 	"github.com/hubloo/hubloo/internal/project"
 	"github.com/hubloo/hubloo/internal/runner"
 	"github.com/hubloo/hubloo/internal/sessionservice"
@@ -262,11 +263,18 @@ func TestModulesProvideTheWorkspaces(t *testing.T) {
 }
 
 func TestModulesProvideTheHistory(t *testing.T) {
-	var source history.Source
-	var watcher history.Watcher
+	var (
+		source   history.Source
+		watcher  history.Watcher
+		sink     history.Sink
+		imports  history.Importer
+		service  importer.Service
+		settings importer.SettingsRepository
+	)
 	cfg := config.Config{DataDir: dataDir(t), ClaudeProjectsDir: t.TempDir()}
 
-	err := fx.ValidateApp(app.Modules(cfg, zerolog.Nop()), fx.Populate(&source, &watcher))
+	err := fx.ValidateApp(app.Modules(cfg, zerolog.Nop()),
+		fx.Populate(&source, &watcher, &sink, &imports, &service, &settings))
 
 	require.NoError(t, err)
 }
