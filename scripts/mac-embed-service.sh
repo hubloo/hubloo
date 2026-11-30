@@ -20,27 +20,31 @@ for binary in hubloo hubloo-runner; do
   fi
 done
 
+# The binaries are signed in a temporary directory, then copied to the app: codesign writes a
+# temporary file next to the one it signs, which the sandbox of the phase refuses in the app.
+staging="$(mktemp -d)"
+trap 'rm -rf "$staging"' EXIT
 mkdir -p "$contents/Helpers" "$contents/Resources"
-ditto "$bin/hubloo" "$contents/Helpers/hubloo"
-ditto "$bin/hubloo-runner" "$contents/Helpers/hubloo-runner"
+cp -f "$bin/hubloo" "$bin/hubloo-runner" "$staging/"
 
 # The build of the service the app registers with launchd: it changes as soon as a binary does.
 cat "$bin/hubloo" "$bin/hubloo-runner" | shasum -a 256 | cut -d ' ' -f 1 >"$contents/Resources/service-build"
 
-if [[ "${CODE_SIGNING_ALLOWED:-YES}" != YES ]]; then
-  exit 0
+if [[ "${CODE_SIGNING_ALLOWED:-YES}" == YES ]]; then
+  identity="${EXPANDED_CODE_SIGN_IDENTITY:--}"
+  options=(--force --sign "$identity")
+  if [[ "$identity" == - ]]; then
+    options+=(--timestamp=none)
+  else
+    options+=(--timestamp)
+  fi
+  if [[ "${ENABLE_HARDENED_RUNTIME:-NO}" == YES ]]; then
+    options+=(--options runtime)
+  fi
+  codesign "${options[@]}" --identifier com.hubloo.service "$staging/hubloo"
+  # The runner is a Bun executable: JavaScriptCore needs to write its compiled code.
+  codesign "${options[@]}" --identifier com.hubloo.runner --entitlements "$SRCROOT/Runner.entitlements" \
+    "$staging/hubloo-runner"
 fi
-identity="${EXPANDED_CODE_SIGN_IDENTITY:--}"
-options=(--force --sign "$identity")
-if [[ "$identity" == - ]]; then
-  options+=(--timestamp=none)
-else
-  options+=(--timestamp)
-fi
-if [[ "${ENABLE_HARDENED_RUNTIME:-NO}" == YES ]]; then
-  options+=(--options runtime)
-fi
-codesign "${options[@]}" --identifier com.hubloo.service "$contents/Helpers/hubloo"
-# The runner is a Bun executable: JavaScriptCore needs to write its compiled code.
-codesign "${options[@]}" --identifier com.hubloo.runner --entitlements "$SRCROOT/Runner.entitlements" \
-  "$contents/Helpers/hubloo-runner"
+
+cp -f "$staging/hubloo" "$staging/hubloo-runner" "$contents/Helpers/"
