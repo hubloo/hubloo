@@ -40,12 +40,28 @@ public final class NewSessionModel {
 
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private let timeout: Duration
+    @ObservationIgnored private let makeID: @Sendable () -> String
+    /// unanswered is the attempt the service did not answer in time: it may have started the session,
+    /// so sending the same message to the same place again reuses its identifier, and the service
+    /// starts the session once.
+    @ObservationIgnored private var unanswered: Attempt?
+
+    private struct Attempt: Equatable {
+        let machineID: String
+        let folder: String
+        let text: String
+        let clientMessageID: String
+    }
 
     /// NewSessionModel starts empty; now tells the time of the sending, and a service that has not
     /// answered after timeout counts as a refusal.
-    public init(timeout: Duration = .seconds(30), now: @escaping @Sendable () -> Date = { .now }) {
+    public init(
+        timeout: Duration = .seconds(30), now: @escaping @Sendable () -> Date = { .now },
+        makeID: @escaping @Sendable () -> String = { UUID().uuidString.lowercased() }
+    ) {
         self.timeout = timeout
         self.now = now
+        self.makeID = makeID
     }
 
     /// appearanceTimeout is how long the window waits for a created session to appear in the store
@@ -83,7 +99,8 @@ public final class NewSessionModel {
     }
 
     /// send creates the session on the chosen machine and folder with the first message and the
-    /// snapshot of the settings. A refusal puts the message back in the field.
+    /// snapshot of the settings. A refusal puts the message back in the field; after a service that did
+    /// not answer, sending the same message again carries the identifier of the first attempt.
     public func send(in store: Store, settings: AppSettings, builder: SessionSettingsBuilder) async {
         guard canSend, let machineID, let folder else { return }
         let message = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -91,12 +108,16 @@ public final class NewSessionModel {
         sentAt = now()
         text = ""
         phase = .sending
+        let clientMessageID = Self.clientMessageID(
+            machineID: machineID, folder: folder, text: message, after: unanswered, makeID: makeID)
+        unanswered = nil
         do {
             let snapshot = try await builder.build(from: self.settings(over: settings))
             let timeout = timeout
             let id = try await withThrowingTaskGroup(of: String.self) { group in
                 group.addTask {
-                    try await store.createSession(on: machineID, cwd: folder, snapshot: snapshot, text: message)
+                    try await store.createSession(
+                        on: machineID, cwd: folder, snapshot: snapshot, text: message, clientMessageID: clientMessageID)
                 }
                 group.addTask {
                     try await Task.sleep(for: timeout)
@@ -108,11 +129,26 @@ public final class NewSessionModel {
             }
             phase = .created(id)
         } catch {
+            if error as? NewSessionError == .timedOut {
+                unanswered = Attempt(
+                    machineID: machineID, folder: folder, text: message, clientMessageID: clientMessageID)
+            }
             text = message
             sentText = nil
             sentAt = nil
             phase = .failed
         }
+    }
+
+    /// clientMessageID is the identifier of text sent to folder on machineID: the one of the
+    /// unanswered attempt of the same message to the same place, else a new one.
+    private static func clientMessageID(
+        machineID: String, folder: String, text: String, after unanswered: Attempt?, makeID: () -> String
+    ) -> String {
+        guard let unanswered, unanswered.machineID == machineID, unanswered.folder == folder,
+            unanswered.text == text
+        else { return makeID() }
+        return unanswered.clientMessageID
     }
 
     /// reset empties the model for the next new session, keeping the machine and the folder.

@@ -2,11 +2,36 @@ import FeatureCore
 import FeatureTesting
 import Foundation
 import Kit
+import Synchronization
 import Testing
 
 @testable import NewSession
 
 private let now = Date(timeIntervalSince1970: 1_000_000)
+
+/// SlowFirstTransport lets its first requests hang, as a service that took them but never answered,
+/// then creates the session; it records the identifier of every message.
+private final class SlowFirstTransport: Transport {
+    private let state = Mutex<(hanging: Int, ids: [String])>((0, []))
+
+    init(hanging: Int) {
+        state.withLock { $0.hanging = hanging }
+    }
+
+    var clientMessageIDs: [String] { state.withLock { $0.ids } }
+
+    func send(_ request: HTTPRequest) async throws -> HTTPResponse {
+        let body = try Hubloo_V1_CreateSessionRequest(serializedBytes: request.body)
+        let hangs = state.withLock { state in
+            state.ids.append(body.clientMessageID)
+            state.hanging -= 1
+            return state.hanging >= 0
+        }
+        if hangs { try await Task.sleep(for: .seconds(3600)) }
+        let answer = Hubloo_V1_CreateSessionResponse.with { $0.session.id = "ses_1" }
+        return HTTPResponse(status: 200, body: try answer.serializedData())
+    }
+}
 
 /// SilentTransport never answers, as a service that hangs.
 private struct SilentTransport: Transport {
@@ -187,6 +212,61 @@ private func machine(_ name: String) -> Hubloo_V1_Machine {
         #expect(model.phase == .failed)
         #expect(model.text == "Bonjour")
         #expect(!model.isSent)
+        await store.disconnect(machine: "mac")
+    }
+
+    @Test func retriesAnUnansweredMessageWithItsIdentifier() async {
+        let transport = SlowFirstTransport(hanging: 1)
+        let store = Store()
+        await store.connect(
+            machine: "mac", client: ServiceClient(transport: transport), transport: OfflineStreamTransport())
+        let ids = Mutex(0)
+        let model = NewSessionModel(
+            timeout: .milliseconds(50), now: { now },
+            makeID: {
+                ids.withLock { count in
+                    count += 1
+                    return "msg_\(count)"
+                }
+            })
+        model.machineID = "mac"
+        model.folder = "/Users/me/dev/api"
+        model.text = "Bonjour"
+        let builder = SessionSettingsBuilder(secrets: InMemorySecretStore())
+
+        await model.send(in: store, settings: AppSettings(), builder: builder)
+        #expect(model.phase == .failed)
+        await model.send(in: store, settings: AppSettings(), builder: builder)
+
+        #expect(model.phase == .created("ses_1"))
+        #expect(transport.clientMessageIDs == ["msg_1", "msg_1"])
+        await store.disconnect(machine: "mac")
+    }
+
+    @Test func givesAnotherMessageAnotherIdentifier() async {
+        let transport = SlowFirstTransport(hanging: 1)
+        let store = Store()
+        await store.connect(
+            machine: "mac", client: ServiceClient(transport: transport), transport: OfflineStreamTransport())
+        let ids = Mutex(0)
+        let model = NewSessionModel(
+            timeout: .milliseconds(50), now: { now },
+            makeID: {
+                ids.withLock { count in
+                    count += 1
+                    return "msg_\(count)"
+                }
+            })
+        model.machineID = "mac"
+        model.folder = "/Users/me/dev/api"
+        model.text = "Bonjour"
+        let builder = SessionSettingsBuilder(secrets: InMemorySecretStore())
+
+        await model.send(in: store, settings: AppSettings(), builder: builder)
+        model.text = "Bonsoir"
+        await model.send(in: store, settings: AppSettings(), builder: builder)
+
+        #expect(transport.clientMessageIDs == ["msg_1", "msg_2"])
         await store.disconnect(machine: "mac")
     }
 
