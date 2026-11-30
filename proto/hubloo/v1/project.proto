@@ -74,6 +74,9 @@ message GitState {
   repeated GitCommit commits = 16;
   // How many commits the branch has beyond its default branch; commits holds only the newest.
   int32 commit_count = 17;
+  // Whether the branch has more commits than the service counts: commit_count is then a lower
+  // bound.
+  bool commit_count_truncated = 18;
 }
 
 // GitCommit is a commit of a branch.
