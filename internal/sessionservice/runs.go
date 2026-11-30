@@ -388,9 +388,16 @@ func (s *service) rewound(ctx context.Context, lr *liveRun, rewound executor.Rew
 	}
 	var dropped []*hubloov1.Item
 	err = s.journal.run(ctx, lr.userID, func(w *work) error {
-		from, err := w.from(lr.sessionID, rewound.ClientMessageID)
+		before, from, err := w.split(lr.sessionID, rewound.ClientMessageID)
 		if err != nil {
 			return err
+		}
+		// Back before the first message, the conversation starts again: so does its title, which
+		// the next turn gives anew.
+		if len(from) > 0 && firstMessage(before) == "" {
+			if err := w.untitle(lr.sessionID); err != nil {
+				return err
+			}
 		}
 		dropped, queued = nil, nil
 		for _, it := range from {
@@ -509,10 +516,13 @@ func (s *service) state(ctx context.Context, lr *liveRun, state hubloov1.Session
 	return nil
 }
 
-// turnEnded marks done the session whose agent completed it during the turn that ends, now that
-// the agent said all it had to say.
+// turnEnded names the session its agent left untitled, and marks done the session whose agent
+// completed it during the turn that ends, now that the agent said all it had to say.
 func (s *service) turnEnded(ctx context.Context, lr *liveRun, ended executor.TurnEnded) error {
 	lr.inTurn = false
+	if err := s.nameUntitled(ctx, lr); err != nil {
+		lr.log.Warn().Err(err).Msg("name the session after its first message")
+	}
 	if completed := s.completions.take(lr.sessionID); !completed || ended.Error {
 		return nil
 	}

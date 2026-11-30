@@ -364,7 +364,8 @@ func TestASessionIsDoneOnceItsTurnEndsAndAQuestionARestartDropsIsTold(t *testing
 	h.call(http.MethodPost, "/v1/sessions/"+sessionID+"/messages",
 		&hubloov1.SendMessageRequest{ClientMessageId: "55555555-5555-4555-8555-555555555555", Text: askText}, nil)
 	asked := live.until(isSession(func(s *hubloov1.Session) bool { return len(s.GetPendingPermissions()) > 0 }))
-	requireInOrder(t, asked, `item user_message "Ask"`, "session WORKING", "session WAITING pending=per_ask")
+	requireInOrder(t, asked, `item user_message "Ask"`, `session WORKING title="Complete"`,
+		`session WAITING title="Complete" pending=per_ask`)
 	h.stop()
 	live.closed()
 	h.start()
