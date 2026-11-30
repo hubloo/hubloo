@@ -82,21 +82,26 @@ func TestACorruptRecordIsAnError(t *testing.T) {
 	_, err = repo.List(t.Context(), owner, true)
 	require.ErrorContains(t, err, "decode the settings")
 
-	_, err = db.ExecContext(t.Context(), "UPDATE sessions SET settings = x'', pending_permission = x'ff'")
-	require.NoError(t, err)
-	_, err = repo.Get(t.Context(), owner, s.GetId())
-	require.ErrorContains(t, err, "decode the pending permission")
+	for name, pending := range map[string]string{"truncated": "x'05'", "not a request": "x'01ff'"} {
+		t.Run(name, func(t *testing.T) {
+			_, err := db.ExecContext(t.Context(), "UPDATE sessions SET settings = x'', pending_permissions = "+pending)
+			require.NoError(t, err)
+			_, err = repo.Get(t.Context(), owner, s.GetId())
+			require.ErrorContains(t, err, "decode the pending permissions")
+		})
+	}
 }
 
 func TestAnEmptyPendingPermissionIsKept(t *testing.T) {
 	_, repo, owner := setUp(t)
-	s := &hubloov1.Session{PendingPermission: &hubloov1.PermissionRequest{}}
+	s := &hubloov1.Session{PendingPermissions: []*hubloov1.PermissionRequest{{}, {RequestId: "req_2"}}}
 	require.NoError(t, repo.Create(t.Context(), owner, s))
 
 	got, err := repo.Get(t.Context(), owner, s.GetId())
 
 	require.NoError(t, err)
-	assert.NotNil(t, got.GetPendingPermission())
+	require.Len(t, got.GetPendingPermissions(), 2)
+	assert.Equal(t, "req_2", got.GetPendingPermissions()[1].GetRequestId())
 }
 
 func TestFailuresOfTheDatabaseAreReturned(t *testing.T) {

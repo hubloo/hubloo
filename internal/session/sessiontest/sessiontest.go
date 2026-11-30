@@ -52,7 +52,7 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		Equal(t, s, got)
 		assert.Equal(t, created.AsTime(), got.GetUpdateTime().AsTime())
 		assert.NotNil(t, got.GetSettings())
-		assert.Nil(t, got.GetPendingPermission())
+		assert.Empty(t, got.GetPendingPermissions())
 	})
 
 	t.Run("refuses a session that already has an identifier", func(t *testing.T) {
@@ -156,7 +156,7 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		changed.Settings = &hubloov1.SessionSettings{Model: "other"}
 		changed.Unread = false
 		changed.Archived = true
-		changed.PendingPermission = nil
+		changed.PendingPermissions = nil
 		changed.MachineId = "mch_other"
 		changed.Kind = "codex"
 
@@ -278,8 +278,9 @@ func Full() *hubloov1.Session {
 			Env: map[string]string{"ANTHROPIC_BASE_URL": "https://example.com"}, ArchiveOnMerge: true,
 		},
 		Unread: true,
-		PendingPermission: &hubloov1.PermissionRequest{
-			RequestId: "req_1", ToolName: "Bash", InputJson: `{"command":"ls"}`,
+		PendingPermissions: []*hubloov1.PermissionRequest{
+			{RequestId: "req_1", ToolName: "Bash", InputJson: `{"command":"ls"}`},
+			{RequestId: "req_2", ToolName: "Edit", InputJson: `{"file_path":"main.go"}`},
 		},
 	}
 }

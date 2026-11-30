@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"go.uber.org/fx"
+	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -25,11 +26,7 @@ import (
 var Module = fx.Module("session.sqlite", fx.Provide(New))
 
 const columns = `id, machine_id, kind, title, state, cwd, settings, unread, archived,
-	parent_session_id, pending_permission, created_at, updated_at`
-
-// selected adds to the columns whether a permission is pending: the driver reads an empty blob,
-// the encoding of an empty request, as NULL.
-const selected = columns + ", pending_permission IS NOT NULL"
+	parent_session_id, pending_permissions, created_at, updated_at`
 
 type repository struct {
 	conn database.Conn
@@ -112,7 +109,7 @@ func (r *repository) Get(ctx context.Context, userID, sessionID string) (*hubloo
 		return nil, err
 	}
 	return scan(r.conn.QueryRowContext(ctx,
-		"SELECT "+selected+" FROM sessions WHERE id = ? AND user_id = ?", sessionID, userID).Scan)
+		"SELECT "+columns+" FROM sessions WHERE id = ? AND user_id = ?", sessionID, userID).Scan)
 }
 
 func (r *repository) GetByExecutorSessionID(ctx context.Context, userID, executorSessionID string) (*hubloov1.Session, error) {
@@ -120,14 +117,14 @@ func (r *repository) GetByExecutorSessionID(ctx context.Context, userID, executo
 		return nil, err
 	}
 	return scan(r.conn.QueryRowContext(ctx,
-		"SELECT "+selected+" FROM sessions WHERE executor_session_id = ? AND user_id = ?", executorSessionID, userID).Scan)
+		"SELECT "+columns+" FROM sessions WHERE executor_session_id = ? AND user_id = ?", executorSessionID, userID).Scan)
 }
 
 func (r *repository) List(ctx context.Context, userID string, includeArchived bool) ([]*hubloov1.Session, error) {
 	if err := r.outside(ctx); err != nil {
 		return nil, err
 	}
-	rows, err := r.conn.QueryContext(ctx, `SELECT `+selected+` FROM sessions
+	rows, err := r.conn.QueryContext(ctx, `SELECT `+columns+` FROM sessions
 		WHERE user_id = ? AND (archived = 0 OR ?) ORDER BY updated_at DESC, rid DESC`,
 		userID, includeArchived)
 	if err != nil {
@@ -158,7 +155,7 @@ func (r *repository) Update(ctx context.Context, userID string, s *hubloov1.Sess
 	}
 	updated := timestamppb.New(time.Now())
 	result, err := r.conn.ExecContext(ctx, `UPDATE sessions SET title = ?, state = ?, cwd = ?,
-		settings = ?, unread = ?, archived = ?, pending_permission = ?, updated_at = ?
+		settings = ?, unread = ?, archived = ?, pending_permissions = ?, updated_at = ?
 		WHERE id = ? AND user_id = ?`,
 		s.GetTitle(), int32(s.GetState()), s.GetCwd(), settings, s.GetUnread(), s.GetArchived(), pending,
 		updated.AsTime().UnixNano(), s.GetId(), userID)
@@ -221,16 +218,33 @@ func marshal(s *hubloov1.Session) (settings, pending []byte, err error) {
 	if settings == nil {
 		settings = []byte{}
 	}
-	if s.GetPendingPermission() != nil {
-		pending, err = proto.Marshal(s.GetPendingPermission())
+	// Each request is prefixed by its length, so an empty request still takes a byte and an empty
+	// list stays NULL.
+	for _, request := range s.GetPendingPermissions() {
+		encoded, err := proto.Marshal(request)
 		if err != nil {
-			return nil, nil, fmt.Errorf("encode the pending permission: %w", err)
+			return nil, nil, fmt.Errorf("encode a pending permission: %w", err)
 		}
-		if pending == nil {
-			pending = []byte{}
-		}
+		pending = protowire.AppendBytes(pending, encoded)
 	}
 	return settings, pending, nil
+}
+
+func unmarshalPending(data []byte) ([]*hubloov1.PermissionRequest, error) {
+	var requests []*hubloov1.PermissionRequest
+	for len(data) > 0 {
+		encoded, n := protowire.ConsumeBytes(data)
+		if n < 0 {
+			return nil, fmt.Errorf("decode the pending permissions: %w", protowire.ParseError(n))
+		}
+		request := &hubloov1.PermissionRequest{}
+		if err := proto.Unmarshal(encoded, request); err != nil {
+			return nil, fmt.Errorf("decode the pending permissions: %w", err)
+		}
+		requests = append(requests, request)
+		data = data[n:]
+	}
+	return requests, nil
 }
 
 func nullable(s string) sql.NullString {
@@ -245,10 +259,9 @@ func scan(row func(dest ...any) error) (*hubloov1.Session, error) {
 		settings, pending    []byte
 		parent               sql.NullString
 		created, lastUpdated int64
-		hasPending           bool
 	)
 	err := row(&s.Id, &s.MachineId, &s.Kind, &s.Title, &state, &s.Cwd, &settings, &s.Unread,
-		&s.Archived, &parent, &pending, &created, &lastUpdated, &hasPending)
+		&s.Archived, &parent, &pending, &created, &lastUpdated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, session.ErrNotFound
 	}
@@ -263,11 +276,8 @@ func scan(row func(dest ...any) error) (*hubloov1.Session, error) {
 	if err := proto.Unmarshal(settings, s.Settings); err != nil {
 		return nil, fmt.Errorf("decode the settings: %w", err)
 	}
-	if hasPending {
-		s.PendingPermission = &hubloov1.PermissionRequest{}
-		if err := proto.Unmarshal(pending, s.PendingPermission); err != nil {
-			return nil, fmt.Errorf("decode the pending permission: %w", err)
-		}
+	if s.PendingPermissions, err = unmarshalPending(pending); err != nil {
+		return nil, err
 	}
 	return &s, nil
 }

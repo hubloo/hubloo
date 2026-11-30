@@ -33,7 +33,7 @@ type SessionRepository interface {
 	// only when asked.
 	List(ctx context.Context, userID string, includeArchived bool) ([]*hubloov1.Session, error)
 	// Update writes what may change in a session (its title, state, folder, settings, unread and
-	// archived flags and pending permission) and sets its update time to now, in s too. The
+	// archived flags and pending permissions) and sets its update time to now, in s too. The
 	// machine, the kind, the parent and the creation time never change.
 	Update(ctx context.Context, userID string, s *hubloov1.Session) error
 	// SetExecutorSessionID records the identifier the executor gave the session, to resume it; an
