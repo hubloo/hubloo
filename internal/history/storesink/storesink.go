@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"maps"
 	"sync"
+	"time"
 
 	"github.com/rs/zerolog"
 	"go.uber.org/fx"
@@ -70,38 +71,67 @@ func (s *sink) Imported(ctx context.Context, userID, id string) (history.Importe
 	return kept, found, nil
 }
 
-// ImportConversation creates the session, or empties the one the import owns: a session of the
-// conversation the import does not own is the service's, and is left alone.
-func (s *sink) ImportConversation(ctx context.Context, userID string, conv history.Conversation) error {
-	machineID, err := s.machine(ctx)
-	if err != nil {
-		return err
-	}
-	live := s.live(ctx, conv)
-	var journal []*hubloov1.Event
-	err = s.store.WithTx(ctx, func(ctx context.Context, tx store.Tx) error {
-		journal = nil
-		if err := notDeleted(ctx, tx, userID, conv.ID); err != nil {
+// Write stores the entries, the cursor and the import state in one unit of work: a replacing
+// write creates the session, or empties the one the import owns, and a session of the
+// conversation the import does not own is the service's, left alone. The last write of an import
+// describes the session and journals it; a replacing write journals the session it creates or
+// empties, and the writes in between only add items, which change no session.
+func (s *sink) Write(ctx context.Context, userID string, w history.Write) error {
+	conv := w.Conversation
+	var machineID string
+	if w.Replace {
+		var err error
+		if machineID, err = s.machine(ctx); err != nil {
 			return err
 		}
-		ses, err := tx.Sessions().GetByExecutorSessionID(ctx, userID, conv.ID)
-		switch {
-		case errors.Is(err, session.ErrNotFound):
-			ses, err = s.create(ctx, tx, userID, machineID, conv)
-		case err != nil:
-			err = fmt.Errorf("find the session: %w", err)
-		default:
-			err = reset(ctx, tx, userID, ses, conv)
+	}
+	live := (w.Replace || w.Last) && s.live(ctx, conv)
+	// The folder is resolved before the unit of work: a sleeping mount must not hold the writes.
+	var cwd string
+	if w.Replace || w.Last {
+		cwd = s.resolve(ctx, conv)
+	}
+	var journal []*hubloov1.Event
+	err := s.store.WithTx(ctx, func(ctx context.Context, tx store.Tx) error {
+		journal = nil
+		var (
+			ses   *hubloov1.Session
+			state history.ImportState
+			reset bool
+			err   error
+		)
+		if w.Replace {
+			ses, err = s.replace(ctx, tx, userID, machineID, conv, cwd)
+			state, reset = history.ImportState{SessionID: ses.GetId()}, true
+		} else {
+			ses, state, err = owned(ctx, tx, userID, conv.ID)
+			if err == nil && ses == nil {
+				err = history.ErrNotImported
+			}
+			// The size kept is that of the last complete import: a conversation that grew since
+			// may hold entries that writes of an import cut short stored without announcing them.
+			reset = state.Size != conv.Size
 		}
 		if err != nil {
 			return err
 		}
-		if err := tx.Imports().Put(ctx, userID, history.ImportState{
-			SessionID: ses.GetId(), Path: conv.Path, Size: conv.Size, Title: conv.Title,
-		}); err != nil {
-			return fmt.Errorf("keep the import: %w", err)
+		if err := s.keep(ctx, tx, userID, ses, &state, w); err != nil {
+			return err
 		}
-		e, err := journalSession(ctx, tx, userID, ses, live, true)
+		switch {
+		case w.Last:
+			if err := describe(ctx, tx, userID, ses, conv, cwd, lastActivity(ses, conv, w.Entries)); err != nil {
+				return err
+			}
+			reset = reset || len(w.Entries) > 0
+		case w.Replace:
+			// The session was created or emptied: it is journaled at once, as every write of a
+			// session, its items reset by the last write of the import.
+			reset = false
+		default:
+			return nil
+		}
+		e, err := journalSession(ctx, tx, userID, ses, live, reset)
 		if err != nil {
 			return err
 		}
@@ -115,13 +145,60 @@ func (s *sink) ImportConversation(ctx context.Context, userID string, conv histo
 	return nil
 }
 
-func (s *sink) create(ctx context.Context, tx store.Tx, userID, machineID string, conv history.Conversation) (*hubloov1.Session, error) {
+// replace creates the session of the conversation, or empties the one the import owns.
+func (s *sink) replace(ctx context.Context, tx store.Tx, userID, machineID string, conv history.Conversation, cwd string) (*hubloov1.Session, error) {
+	if err := notDeleted(ctx, tx, userID, conv.ID); err != nil {
+		return nil, err
+	}
+	ses, err := tx.Sessions().GetByExecutorSessionID(ctx, userID, conv.ID)
+	switch {
+	case errors.Is(err, session.ErrNotFound):
+		return s.create(ctx, tx, userID, machineID, conv, cwd)
+	case err != nil:
+		return nil, fmt.Errorf("find the session: %w", err)
+	}
+	if _, err := tx.Imports().Get(ctx, userID, ses.GetId()); err != nil {
+		if errors.Is(err, history.ErrImportNotFound) {
+			return nil, history.ErrNotImported
+		}
+		return nil, fmt.Errorf("find the import: %w", err)
+	}
+	if err := tx.Items().Clear(ctx, userID, ses.GetId()); err != nil {
+		return nil, fmt.Errorf("clear the session: %w", err)
+	}
+	return ses, nil
+}
+
+// keep stores the items the entries make and the state of the import after them.
+func (s *sink) keep(ctx context.Context, tx store.Tx, userID string, ses *hubloov1.Session, state *history.ImportState, w history.Write) error {
+	open, err := openCalls(ctx, tx, userID, state.Open)
+	if err != nil {
+		return err
+	}
+	for _, it := range s.translator.Translate(ses.GetId(), w.Entries, open) {
+		if err := tx.Items().Upsert(ctx, userID, it); err != nil {
+			return fmt.Errorf("store an item: %w", err)
+		}
+	}
+	conv := w.Conversation
+	state.Cursor, state.Path, state.Size, state.Title = maps.Clone(w.Cursor), conv.Path, conv.Size, conv.Title
+	state.Open = map[string]string{}
+	for toolUseID, it := range open {
+		state.Open[toolUseID] = it.GetId()
+	}
+	if err := tx.Imports().Put(ctx, userID, *state); err != nil {
+		return fmt.Errorf("keep the import: %w", err)
+	}
+	return nil
+}
+
+func (s *sink) create(ctx context.Context, tx store.Tx, userID, machineID string, conv history.Conversation, cwd string) (*hubloov1.Session, error) {
 	ses := &hubloov1.Session{
 		MachineId: machineID,
 		Kind:      s.translator.Kind(),
 		Title:     conv.Title,
 		State:     hubloov1.SessionState_SESSION_STATE_DONE,
-		Cwd:       conv.Cwd,
+		Cwd:       cwd,
 		Archived:  true,
 		Imported:  true,
 	}
@@ -140,73 +217,29 @@ func (s *sink) create(ctx context.Context, tx store.Tx, userID, machineID string
 	return ses, nil
 }
 
-// reset empties a session the import owns for its conversation to be imported again.
-func reset(ctx context.Context, tx store.Tx, userID string, ses *hubloov1.Session, conv history.Conversation) error {
-	if _, err := tx.Imports().Get(ctx, userID, ses.GetId()); err != nil {
-		if errors.Is(err, history.ErrImportNotFound) {
-			return history.ErrNotImported
+// lastActivity is when the conversation was last written: the time of its last entry, else the
+// time the session already has. An imported session changes when its conversation did, not when
+// the import ran, so that the sessions keep the order of their conversations.
+func lastActivity(ses *hubloov1.Session, conv history.Conversation, entries []history.Entry) time.Time {
+	at := conv.UpdatedAt
+	for _, entry := range entries {
+		if entry.Timestamp.After(at) {
+			at = entry.Timestamp
 		}
-		return fmt.Errorf("find the import: %w", err)
 	}
-	if err := tx.Items().Clear(ctx, userID, ses.GetId()); err != nil {
-		return fmt.Errorf("clear the session: %w", err)
+	if at.IsZero() {
+		return ses.GetUpdateTime().AsTime()
 	}
-	return describe(ctx, tx, userID, ses, conv)
+	return at
 }
 
-// describe writes the description of the conversation into its session.
-func describe(ctx context.Context, tx store.Tx, userID string, ses *hubloov1.Session, conv history.Conversation) error {
-	ses.Title, ses.Cwd = conv.Title, conv.Cwd
-	if err := tx.Sessions().Update(ctx, userID, ses); err != nil {
+// describe writes the description of the conversation into its session, in the folder cwd, changed
+// at at.
+func describe(ctx context.Context, tx store.Tx, userID string, ses *hubloov1.Session, conv history.Conversation, cwd string, at time.Time) error {
+	ses.Title, ses.Cwd = conv.Title, cwd
+	if err := tx.Sessions().UpdateAt(ctx, userID, ses, at); err != nil {
 		return fmt.Errorf("describe the session: %w", err)
 	}
-	return nil
-}
-
-func (s *sink) AppendEntries(ctx context.Context, userID string, conv history.Conversation, entries []history.Entry, cursor history.Cursor) error {
-	live := s.live(ctx, conv)
-	var journal []*hubloov1.Event
-	err := s.store.WithTx(ctx, func(ctx context.Context, tx store.Tx) error {
-		journal = nil
-		ses, state, err := owned(ctx, tx, userID, conv.ID)
-		if err != nil {
-			return err
-		}
-		if ses == nil {
-			return history.ErrNotImported
-		}
-		open, err := openCalls(ctx, tx, userID, state.Open)
-		if err != nil {
-			return err
-		}
-		items := s.translator.Translate(ses.GetId(), entries, open)
-		for _, it := range items {
-			if err := tx.Items().Upsert(ctx, userID, it); err != nil {
-				return fmt.Errorf("store an item: %w", err)
-			}
-		}
-		state.Cursor, state.Path, state.Size, state.Title = maps.Clone(cursor), conv.Path, conv.Size, conv.Title
-		state.Open = map[string]string{}
-		for toolUseID, it := range open {
-			state.Open[toolUseID] = it.GetId()
-		}
-		if err := tx.Imports().Put(ctx, userID, state); err != nil {
-			return fmt.Errorf("keep the import: %w", err)
-		}
-		if err := describe(ctx, tx, userID, ses, conv); err != nil {
-			return err
-		}
-		e, err := journalSession(ctx, tx, userID, ses, live, len(entries) > 0)
-		if err != nil {
-			return err
-		}
-		journal = append(journal, e)
-		return nil
-	})
-	if err != nil {
-		return fmt.Errorf("append to %s: %w", conv.ID, err)
-	}
-	s.publish(userID, journal)
 	return nil
 }
 
@@ -218,7 +251,7 @@ func notDeleted(ctx context.Context, tx store.Tx, userID, id string) error {
 		return fmt.Errorf("look up a deleted conversation: %w", err)
 	}
 	if deleted {
-		return fmt.Errorf("deleted by the user: %w", history.ErrNotImported)
+		return fmt.Errorf("deleted by the user: %w: %w", history.ErrConversationDeleted, history.ErrNotImported)
 	}
 	return nil
 }
@@ -271,6 +304,18 @@ func journalSession(ctx context.Context, tx store.Tx, userID string, ses *hubloo
 		return nil, fmt.Errorf("journal the session: %w", err)
 	}
 	return e, nil
+}
+
+// resolve returns the folder of the conversation through its symbolic links, as the folder of every
+// session: the executor recorded it as it was given, and the agent of the session, once
+// relaunched, finds its conversation by its identifier whatever the folder. A folder that takes
+// too long to resolve is kept as given.
+func (s *sink) resolve(ctx context.Context, conv history.Conversation) string {
+	cwd, ok := session.ResolveFolderWithin(ctx, conv.Cwd, session.FolderTimeout)
+	if !ok && ctx.Err() == nil {
+		s.log.Warn().Str("conversation", conv.ID).Msg("the folder of a conversation takes too long to resolve")
+	}
+	return cwd
 }
 
 // live tells whether another process writes the conversation; a conversation the watcher cannot

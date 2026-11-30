@@ -12,6 +12,8 @@ import (
 // SinkUnderTest is a Sink under the contract, empty, and what it announced.
 type SinkUnderTest struct {
 	Sink history.Sink
+	// Announced counts the times the sink announced the session of a conversation of a user.
+	Announced func(userID, id string) int
 	// Resets counts the times the sink announced the items of the session of a conversation of a
 	// user reset.
 	Resets func(userID, id string) int
@@ -25,6 +27,12 @@ type NewSink func(t *testing.T) SinkUnderTest
 func SinkContract(t *testing.T, newSink NewSink) {
 	t.Helper()
 	conv := history.Conversation{ID: "a", Cwd: "/work/a", Title: "First", Size: 10, Path: "/history/-work-a/a.jsonl"}
+	replace := func(conv history.Conversation, entries []history.Entry, cursor history.Cursor) history.Write {
+		return history.Write{Conversation: conv, Replace: true, Entries: entries, Cursor: cursor, Last: true}
+	}
+	appendLast := func(conv history.Conversation, entries []history.Entry, cursor history.Cursor) history.Write {
+		return history.Write{Conversation: conv, Entries: entries, Cursor: cursor, Last: true}
+	}
 
 	t.Run("knows nothing of a conversation never imported", func(t *testing.T) {
 		sink := newSink(t).Sink
@@ -35,13 +43,20 @@ func SinkContract(t *testing.T, newSink NewSink) {
 		assert.False(t, found)
 	})
 
+	t.Run("refuses to append to a conversation never imported", func(t *testing.T) {
+		sink := newSink(t).Sink
+
+		err := sink.Write(t.Context(), "usr_1", appendLast(conv, entries("1"), history.Cursor{"": 1}))
+
+		require.ErrorIs(t, err, history.ErrNotImported)
+	})
+
 	t.Run("keeps the last cursor and description of each conversation", func(t *testing.T) {
 		sink := newSink(t).Sink
-		require.NoError(t, sink.ImportConversation(t.Context(), "usr_1", conv))
-		require.NoError(t, sink.AppendEntries(t.Context(), "usr_1", conv, entries("1", "2"), history.Cursor{"": 2}))
+		require.NoError(t, sink.Write(t.Context(), "usr_1", replace(conv, entries("1", "2"), history.Cursor{"": 2})))
 		renamed := conv
 		renamed.Title, renamed.Size = "Renamed", 12
-		require.NoError(t, sink.AppendEntries(t.Context(), "usr_1", renamed, nil, history.Cursor{"": 3}))
+		require.NoError(t, sink.Write(t.Context(), "usr_1", appendLast(renamed, nil, history.Cursor{"": 3})))
 
 		kept, found, err := sink.Imported(t.Context(), "usr_1", "a")
 		require.NoError(t, err)
@@ -55,9 +70,8 @@ func SinkContract(t *testing.T, newSink NewSink) {
 
 	t.Run("forgets the cursor of a conversation imported again", func(t *testing.T) {
 		sink := newSink(t).Sink
-		require.NoError(t, sink.ImportConversation(t.Context(), "usr_1", conv))
-		require.NoError(t, sink.AppendEntries(t.Context(), "usr_1", conv, entries("1"), history.Cursor{"": 1}))
-		require.NoError(t, sink.ImportConversation(t.Context(), "usr_1", conv))
+		require.NoError(t, sink.Write(t.Context(), "usr_1", replace(conv, entries("1"), history.Cursor{"": 1})))
+		require.NoError(t, sink.Write(t.Context(), "usr_1", replace(conv, nil, nil)))
 
 		kept, found, err := sink.Imported(t.Context(), "usr_1", "a")
 
@@ -66,21 +80,42 @@ func SinkContract(t *testing.T, newSink NewSink) {
 		assert.Empty(t, kept.Cursor)
 	})
 
-	t.Run("announces the items reset when the entries change", func(t *testing.T) {
+	t.Run("announces the session when a write creates it and once its import is through", func(t *testing.T) {
 		under := newSink(t)
 		sink := under.Sink
-		require.NoError(t, sink.ImportConversation(t.Context(), "usr_1", conv))
-		imported := under.Resets("usr_1", "a")
-		require.NoError(t, sink.AppendEntries(t.Context(), "usr_1", conv, entries("1"), history.Cursor{"": 1}))
-		appended := under.Resets("usr_1", "a")
-		require.NoError(t, sink.AppendEntries(t.Context(), "usr_1", conv, nil, history.Cursor{"": 2}))
+		first := conv
+		first.Size = 0
+		require.NoError(t, sink.Write(t.Context(), "usr_1", history.Write{
+			Conversation: first, Replace: true, Entries: entries("1"), Cursor: history.Cursor{"": 1},
+		}))
+		halfway, halfwayResets := under.Announced("usr_1", "a"), under.Resets("usr_1", "a")
+		require.NoError(t, sink.Write(t.Context(), "usr_1", appendLast(conv, entries("2"), history.Cursor{"": 2})))
+		imported, importedResets := under.Announced("usr_1", "a"), under.Resets("usr_1", "a")
+		require.NoError(t, sink.Write(t.Context(), "usr_1", appendLast(conv, nil, history.Cursor{"": 3})))
 		described := under.Resets("usr_1", "a")
-		require.NoError(t, sink.ImportConversation(t.Context(), "usr_1", conv))
+		require.NoError(t, sink.Write(t.Context(), "usr_1", replace(conv, nil, nil)))
 
-		assert.Equal(t, 1, imported)
-		assert.Equal(t, 2, appended)
-		assert.Equal(t, 2, described, "nothing to reload when only the cursor moved")
-		assert.Equal(t, 3, under.Resets("usr_1", "a"), "importing again drops the entries")
-		assert.Zero(t, under.Resets("usr_2", "a"))
+		assert.Equal(t, 1, halfway, "the session created is announced at once")
+		assert.Zero(t, halfwayResets, "its items are reset by the last write of the import")
+		assert.Equal(t, 2, imported)
+		assert.Equal(t, 1, importedResets)
+		assert.Equal(t, 1, described, "nothing to reload when only the cursor moved")
+		assert.Equal(t, 4, under.Announced("usr_1", "a"))
+		assert.Equal(t, 2, under.Resets("usr_1", "a"), "importing again drops the entries")
+		assert.Zero(t, under.Announced("usr_2", "a"))
+	})
+
+	t.Run("announces the items reset after an import cut short", func(t *testing.T) {
+		under := newSink(t)
+		sink := under.Sink
+		require.NoError(t, sink.Write(t.Context(), "usr_1", replace(conv, entries("1"), history.Cursor{"": 1})))
+		grown := conv
+		grown.Size = 20
+		cut := conv
+		require.NoError(t, sink.Write(t.Context(), "usr_1", history.Write{Conversation: cut, Entries: entries("2"), Cursor: history.Cursor{"": 2}}))
+
+		require.NoError(t, sink.Write(t.Context(), "usr_1", appendLast(grown, nil, history.Cursor{"": 2})))
+
+		assert.Equal(t, 2, under.Resets("usr_1", "a"))
 	})
 }

@@ -52,6 +52,14 @@ func TestSourceContract(t *testing.T) {
 
 func TestListDescribesTheConversations(t *testing.T) {
 	dir := fixtures(t)
+	written := time.Date(2026, 11, 2, 9, 5, 0, 0, time.UTC)
+	for path, at := range map[string]time.Time{
+		filepath.Join(dir, "-work-shop", shopID+".jsonl"):                                                           written.Add(-time.Minute),
+		filepath.Join(dir, "-work-shop", shopID, "subagents", "agent-a1b2c3.jsonl"):                                 written,
+		filepath.Join(dir, "-work-shop", shopID, "subagents", "workflows", "wf_0d1e2f3a-4b5", "agent-w1c2d3.jsonl"): written.Add(-time.Minute),
+	} {
+		require.NoError(t, os.Chtimes(path, at, at))
+	}
 
 	convs, err := newSource(dir).List(t.Context())
 	require.NoError(t, err)
@@ -64,6 +72,7 @@ func TestListDescribesTheConversations(t *testing.T) {
 		Title:        "Shipping fee in the cart total",
 		StartedAt:    time.Date(2026, 11, 2, 8, 59, 59, 120e6, time.UTC),
 		UpdatedAt:    time.Date(2026, 11, 2, 9, 1, 1, 0, time.UTC),
+		WrittenAt:    written,
 		MessageCount: 7,
 		Path:         filepath.Join(dir, "-work-shop", shopID+".jsonl"),
 		Size: fileSize(t, filepath.Join(dir, "-work-shop", shopID+".jsonl")) +
@@ -159,7 +168,9 @@ func TestListKeepsAnUnreadableFileForTheImportToCount(t *testing.T) {
 	assert.Equal(t, path, byID["a"].Path)
 	assert.Empty(t, byID["a"].Title)
 	require.NoError(t, job.Err())
-	assert.Equal(t, history.Progress{Total: 5, Done: 5, Imported: 4, Failed: 1}, job.Progress())
+	assert.True(t, byID["a"].Unreadable)
+	assert.Equal(t, history.Progress{Total: 5, Done: 5, Imported: 3, Failed: 1, Skipped: 1}, job.Progress(),
+		"the conversation without any message is skipped")
 }
 
 func TestReadKeepsTheEntriesOfTheConversation(t *testing.T) {
@@ -319,6 +330,36 @@ func TestImportKeepsTheLatestOfTwinConversations(t *testing.T) {
 	assert.Equal(t, newer, convs[0].Path)
 	assert.Equal(t, []string{"new", "new2"}, sink.Stored("usr_1", "a"))
 	assert.Equal(t, history.Progress{Total: 1, Done: 1}, again.Progress(), "nothing is imported again")
+}
+
+func TestImportSkipsTheConversationsWithoutMessagesUntilTheyHaveOne(t *testing.T) {
+	dir := t.TempDir()
+	queued := writeFile(t, dir, "-w", "queued.jsonl",
+		`{"type":"queue-operation","operation":"enqueue","timestamp":"2026-11-02T09:00:00Z","sessionId":"queued"}`+"\n"+
+			`{"type":"queue-operation","operation":"dequeue","timestamp":"2026-11-02T09:00:01Z","sessionId":"queued"}`+"\n")
+	writeFile(t, dir, "-w", "summary.jsonl", `{"type":"summary","summary":"Old work","leafUuid":"x"}`+"\n")
+	writeFile(t, dir, "-w", "garbage.jsonl", "not json\n\x00\x01\n{\"half\":\n")
+	writeFile(t, dir, "-w", "talk.jsonl", `{"type":"user","uuid":"u1","message":{"role":"user","content":"Hi"}}`+"\n")
+	source := newSource(dir)
+	sink := historytest.NewRecordingSink()
+	importer := history.NewMemoryImporter(source, sink, zerolog.Nop())
+
+	job := importer.Start(t.Context(), "usr_1")
+	<-job.Done()
+
+	require.NoError(t, job.Err())
+	assert.Equal(t, history.Progress{Total: 4, Done: 4, Imported: 1, Skipped: 3}, job.Progress())
+	assert.Equal(t, []string{"talk"}, sink.Imports())
+	require.ErrorIs(t, importer.Import(t.Context(), "usr_1", "queued"), history.ErrConversationEmpty)
+
+	file, err := os.OpenFile(queued, os.O_APPEND|os.O_WRONLY, 0)
+	require.NoError(t, err)
+	_, err = file.WriteString(`{"type":"user","uuid":"u2","timestamp":"2026-11-02T09:00:02Z","message":{"role":"user","content":"Go"}}` + "\n")
+	require.NoError(t, err)
+	require.NoError(t, file.Close())
+	require.NoError(t, importer.Import(t.Context(), "usr_1", "queued"))
+
+	assert.Equal(t, []string{"u2"}, sink.Stored("usr_1", "queued"))
 }
 
 func TestReadFailsOnABadOffset(t *testing.T) {

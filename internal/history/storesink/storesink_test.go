@@ -121,8 +121,18 @@ func setUp(t *testing.T) *fixture {
 func TestSinkContract(t *testing.T) {
 	historytest.SinkContract(t, func(t *testing.T) historytest.SinkUnderTest {
 		f := setUp(t)
-		return historytest.SinkUnderTest{Sink: f.sink, Resets: f.resets}
+		return historytest.SinkUnderTest{Sink: f.sink, Announced: f.announced, Resets: f.resets}
 	})
+}
+
+// replaced is the write of a whole import of the conversation, without entries.
+func replaced(conv history.Conversation) history.Write {
+	return history.Write{Conversation: conv, Replace: true, Last: true}
+}
+
+// appended is the last write of an import that reads on.
+func appended(conv history.Conversation, entries []history.Entry, cursor history.Cursor) history.Write {
+	return history.Write{Conversation: conv, Entries: entries, Cursor: cursor, Last: true}
 }
 
 func entry(n int, raw string) history.Entry {
@@ -138,6 +148,21 @@ const (
 
 var conv = history.Conversation{
 	ID: "conv-1", Cwd: "/work/shop", Path: "/history/-work-shop/conv-1.jsonl", Title: "Shipping", StartedAt: start, UpdatedAt: start.Add(time.Minute), Size: 100,
+}
+
+// announced counts the session events published for the conversation.
+func (f *fixture) announced(userID, id string) int {
+	ses, err := f.sessions.GetByExecutorSessionID(context.Background(), userID, id)
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for _, e := range f.published.of(userID) {
+		if e.GetSession().GetId() == ses.GetId() {
+			n++
+		}
+	}
+	return n
 }
 
 // resets counts the session events published with the items of the conversation reset.
@@ -173,9 +198,9 @@ func TestAConversationBecomesAnArchivedSessionOfTheUser(t *testing.T) {
 	f := setUp(t)
 	f.live[conv.ID] = true
 
-	require.NoError(t, f.sink.ImportConversation(t.Context(), owner, conv))
-	require.NoError(t, f.sink.AppendEntries(t.Context(), owner, conv,
-		[]history.Entry{entry(1, prompt), entry(2, answer)}, history.Cursor{"": 2}))
+	require.NoError(t, f.sink.Write(t.Context(), owner, replaced(conv)))
+	require.NoError(t, f.sink.Write(t.Context(), owner, appended(conv,
+		[]history.Entry{entry(1, prompt), entry(2, answer)}, history.Cursor{"": 2})))
 
 	got := f.session(t, conv.ID)
 	assert.Equal(t, "mch_1", got.GetMachineId())
@@ -198,12 +223,12 @@ func TestEachWriteJournalsTheSessionAloneAndPublishesItOnceKept(t *testing.T) {
 	f := setUp(t)
 	f.live[conv.ID] = true
 
-	require.NoError(t, f.sink.ImportConversation(t.Context(), owner, conv))
-	require.NoError(t, f.sink.AppendEntries(t.Context(), owner, conv,
-		[]history.Entry{entry(1, prompt), entry(2, answer)}, history.Cursor{"": 2}))
+	require.NoError(t, f.sink.Write(t.Context(), owner, replaced(conv)))
+	require.NoError(t, f.sink.Write(t.Context(), owner, appended(conv,
+		[]history.Entry{entry(1, prompt), entry(2, answer)}, history.Cursor{"": 2})))
 	renamed := conv
 	renamed.Title = "Renamed"
-	require.NoError(t, f.sink.AppendEntries(t.Context(), owner, renamed, nil, history.Cursor{"": 2}))
+	require.NoError(t, f.sink.Write(t.Context(), owner, appended(renamed, nil, history.Cursor{"": 2})))
 
 	journal, err := f.events.After(t.Context(), owner, 0, 0)
 	require.NoError(t, err)
@@ -226,16 +251,113 @@ func TestEachWriteJournalsTheSessionAloneAndPublishesItOnceKept(t *testing.T) {
 	assert.Equal(t, conv.Path, state.Path)
 }
 
+func TestAnImportedSessionChangesWhenItsConversationDid(t *testing.T) {
+	f := setUp(t)
+	require.NoError(t, f.sink.Write(t.Context(), owner, history.Write{
+		Conversation: conv, Replace: true, Entries: []history.Entry{entry(1, prompt)}, Cursor: history.Cursor{"": 1}, Last: true,
+	}))
+	imported := f.session(t, conv.ID).GetUpdateTime().AsTime()
+	grown := conv
+	grown.Size = 200
+	require.NoError(t, f.sink.Write(t.Context(), owner, appended(grown, []history.Entry{entry(300, answer)}, history.Cursor{"": 2})))
+	appendedAt := f.session(t, conv.ID).GetUpdateTime().AsTime()
+	timeless := grown
+	timeless.UpdatedAt, timeless.Title = time.Time{}, "Renamed"
+	require.NoError(t, f.sink.Write(t.Context(), owner, appended(timeless, nil, history.Cursor{"": 2})))
+
+	got := f.session(t, conv.ID)
+	versions, err := f.sessions.Versions(t.Context(), owner)
+	require.NoError(t, err)
+	sent := f.published.all()
+
+	assert.Equal(t, conv.UpdatedAt, imported, "the time of the conversation, not of the import")
+	assert.Equal(t, start.Add(300*time.Second), appendedAt, "the time of the entries appended")
+	assert.Equal(t, appendedAt, got.GetUpdateTime().AsTime(), "a conversation without a time keeps the one it had")
+	require.Len(t, versions, 1)
+	assert.True(t, versions[0].UpdateTime.Equal(appendedAt), "the fingerprint reads what the events say")
+	require.Len(t, sent, 3)
+	assert.Equal(t, appendedAt, sent[2].GetSession().GetUpdateTime().AsTime())
+}
+
+func TestTheFolderOfAnImportedSessionIsResolvedThroughItsLinks(t *testing.T) {
+	f := setUp(t)
+	target, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	link := filepath.Join(t.TempDir(), "link")
+	require.NoError(t, os.Symlink(target, link))
+	linked := conv
+	linked.Cwd = link
+
+	require.NoError(t, f.sink.Write(t.Context(), owner, replaced(linked)))
+	created := f.session(t, conv.ID).GetCwd()
+	require.NoError(t, f.sink.Write(t.Context(), owner, appended(linked, nil, history.Cursor{"": 1})))
+
+	assert.Equal(t, target, created)
+	assert.Equal(t, target, f.session(t, conv.ID).GetCwd())
+	tmp, err := filepath.EvalSymlinks("/tmp")
+	require.NoError(t, err)
+	inTmp := conv
+	inTmp.ID, inTmp.Cwd = "conv-tmp", "/tmp"
+	require.NoError(t, f.sink.Write(t.Context(), owner, replaced(inTmp)))
+	assert.Equal(t, tmp, f.session(t, "conv-tmp").GetCwd(), "/private/tmp on macOS, as the live sessions name it")
+}
+
+func TestAnImportJournalsItsSessionWhenItCreatesItAndOnceDescribed(t *testing.T) {
+	f := setUp(t)
+	source := historytest.NewMemorySource()
+	long := conv
+	long.Size = 0
+	source.Put(long, entry(1, prompt), entry(2, answer), entry(3, readCall), entry(4, readDone), entry(5, prompt))
+	imports := history.NewMemoryImporter(source, f.sink, zerolog.Nop())
+	t.Cleanup(func() { _ = imports.Close(context.Background()) })
+
+	require.NoError(t, imports.Import(t.Context(), owner, conv.ID))
+
+	journal, err := f.events.After(t.Context(), owner, 0, 0)
+	require.NoError(t, err)
+	require.Len(t, journal, 2, "the session created, then described: none per batch")
+	assert.False(t, journal[0].GetItemsReset())
+	assert.True(t, journal[1].GetItemsReset())
+	assert.Len(t, f.itemsOf(t, f.session(t, conv.ID).GetId()), 4)
+}
+
+// A replacing write that is not the last of its import still journals the session it creates or
+// empties, in its unit of work: the clients and the fingerprint of the sessions agree whatever
+// happens to the rest of the import.
+func TestAReplacingWriteJournalsTheSessionAsTheFingerprintReadsIt(t *testing.T) {
+	f := setUp(t)
+	first := conv
+	first.Size = 0
+
+	require.NoError(t, f.sink.Write(t.Context(), owner, history.Write{
+		Conversation: first, Replace: true, Entries: []history.Entry{entry(1, prompt)}, Cursor: history.Cursor{"": 1},
+	}))
+	require.NoError(t, f.sink.Write(t.Context(), owner, history.Write{
+		Conversation: first, Entries: []history.Entry{entry(2, answer)}, Cursor: history.Cursor{"": 2},
+	}))
+
+	journal, err := f.events.After(t.Context(), owner, 0, 0)
+	require.NoError(t, err)
+	versions, err := f.sessions.Versions(t.Context(), owner)
+	require.NoError(t, err)
+	require.Len(t, journal, 1)
+	require.Len(t, versions, 1)
+	shown := journal[0].GetSession()
+	assert.Equal(t, versions[0].ID, shown.GetId())
+	assert.True(t, versions[0].UpdateTime.Equal(shown.GetUpdateTime().AsTime()))
+	assert.False(t, journal[0].GetItemsReset(), "the last write of the import resets the items")
+}
+
 func TestACallCompletesInALaterAppend(t *testing.T) {
 	f := setUp(t)
-	require.NoError(t, f.sink.ImportConversation(t.Context(), owner, conv))
-	require.NoError(t, f.sink.AppendEntries(t.Context(), owner, conv, []history.Entry{entry(1, readCall)}, history.Cursor{"": 1}))
+	require.NoError(t, f.sink.Write(t.Context(), owner, replaced(conv)))
+	require.NoError(t, f.sink.Write(t.Context(), owner, appended(conv, []history.Entry{entry(1, readCall)}, history.Cursor{"": 1})))
 	sessionID := f.session(t, conv.ID).GetId()
 	state, err := f.imports.Get(t.Context(), owner, sessionID)
 	require.NoError(t, err)
 	require.Contains(t, state.Open, "toolu_1")
 
-	require.NoError(t, f.sink.AppendEntries(t.Context(), owner, conv, []history.Entry{entry(2, readDone)}, history.Cursor{"": 2}))
+	require.NoError(t, f.sink.Write(t.Context(), owner, appended(conv, []history.Entry{entry(2, readDone)}, history.Cursor{"": 2})))
 
 	items := f.itemsOf(t, sessionID)
 	require.Len(t, items, 1)
@@ -250,9 +372,9 @@ func TestACallCompletesInALaterAppend(t *testing.T) {
 func TestTheSearchFindsAnImportedSessionByTheFilesItsAgentRead(t *testing.T) {
 	f := setUp(t)
 	index := searchsqlite.New(f.db)
-	require.NoError(t, f.sink.ImportConversation(t.Context(), owner, conv))
-	require.NoError(t, f.sink.AppendEntries(t.Context(), owner, conv,
-		[]history.Entry{entry(1, readCall), entry(2, readDone)}, history.Cursor{"": 2}))
+	require.NoError(t, f.sink.Write(t.Context(), owner, replaced(conv)))
+	require.NoError(t, f.sink.Write(t.Context(), owner, appended(conv,
+		[]history.Entry{entry(1, readCall), entry(2, readDone)}, history.Cursor{"": 2})))
 
 	hits, err := index.Search(t.Context(), owner, "cart.go", 0)
 
@@ -260,7 +382,7 @@ func TestTheSearchFindsAnImportedSessionByTheFilesItsAgentRead(t *testing.T) {
 	require.Len(t, hits, 1)
 	assert.Equal(t, f.session(t, conv.ID).GetId(), hits[0].GetSession().GetSessionId())
 
-	require.NoError(t, f.sink.ImportConversation(t.Context(), owner, conv))
+	require.NoError(t, f.sink.Write(t.Context(), owner, replaced(conv)))
 	hits, err = index.Search(t.Context(), owner, "cart.go", 0)
 	require.NoError(t, err)
 	assert.Empty(t, hits, "importing again forgets the files until they are read again")
@@ -268,25 +390,25 @@ func TestTheSearchFindsAnImportedSessionByTheFilesItsAgentRead(t *testing.T) {
 
 func TestAnOpenCallGoneSinceIsForgotten(t *testing.T) {
 	f := setUp(t)
-	require.NoError(t, f.sink.ImportConversation(t.Context(), owner, conv))
-	require.NoError(t, f.sink.AppendEntries(t.Context(), owner, conv, []history.Entry{entry(1, readCall)}, history.Cursor{"": 1}))
+	require.NoError(t, f.sink.Write(t.Context(), owner, replaced(conv)))
+	require.NoError(t, f.sink.Write(t.Context(), owner, appended(conv, []history.Entry{entry(1, readCall)}, history.Cursor{"": 1})))
 	sessionID := f.session(t, conv.ID).GetId()
 	require.NoError(t, f.items.Clear(t.Context(), owner, sessionID))
 
-	require.NoError(t, f.sink.AppendEntries(t.Context(), owner, conv, []history.Entry{entry(2, readDone)}, history.Cursor{"": 2}))
+	require.NoError(t, f.sink.Write(t.Context(), owner, appended(conv, []history.Entry{entry(2, readDone)}, history.Cursor{"": 2})))
 
 	assert.Empty(t, f.itemsOf(t, sessionID))
 }
 
 func TestImportingAgainEmptiesTheSession(t *testing.T) {
 	f := setUp(t)
-	require.NoError(t, f.sink.ImportConversation(t.Context(), owner, conv))
-	require.NoError(t, f.sink.AppendEntries(t.Context(), owner, conv, []history.Entry{entry(1, prompt)}, history.Cursor{"": 1}))
+	require.NoError(t, f.sink.Write(t.Context(), owner, replaced(conv)))
+	require.NoError(t, f.sink.Write(t.Context(), owner, appended(conv, []history.Entry{entry(1, prompt)}, history.Cursor{"": 1})))
 	sessionID := f.session(t, conv.ID).GetId()
 	renamed := conv
 	renamed.Title, renamed.Cwd = "Rewritten", "/work/elsewhere"
 
-	require.NoError(t, f.sink.ImportConversation(t.Context(), owner, renamed))
+	require.NoError(t, f.sink.Write(t.Context(), owner, replaced(renamed)))
 
 	got := f.session(t, conv.ID)
 	assert.Equal(t, sessionID, got.GetId())
@@ -297,7 +419,7 @@ func TestImportingAgainEmptiesTheSession(t *testing.T) {
 
 func TestTheSessionJournaledKeepsItsSecretsInTheService(t *testing.T) {
 	f := setUp(t)
-	require.NoError(t, f.sink.ImportConversation(t.Context(), owner, conv))
+	require.NoError(t, f.sink.Write(t.Context(), owner, replaced(conv)))
 	ses := f.session(t, conv.ID)
 	ses.Settings = &hubloov1.SessionSettings{
 		Model:              "opus",
@@ -307,8 +429,8 @@ func TestTheSessionJournaledKeepsItsSecretsInTheService(t *testing.T) {
 	}
 	require.NoError(t, f.sessions.Update(t.Context(), owner, ses))
 
-	require.NoError(t, f.sink.AppendEntries(t.Context(), owner, conv, []history.Entry{entry(1, prompt)}, history.Cursor{"": 1}))
-	require.NoError(t, f.sink.ImportConversation(t.Context(), owner, conv))
+	require.NoError(t, f.sink.Write(t.Context(), owner, appended(conv, []history.Entry{entry(1, prompt)}, history.Cursor{"": 1})))
+	require.NoError(t, f.sink.Write(t.Context(), owner, replaced(conv)))
 
 	journal, err := f.events.After(t.Context(), owner, 0, 0)
 	require.NoError(t, err)
@@ -334,9 +456,9 @@ func TestASessionTheImportDoesNotOwnIsLeftAlone(t *testing.T) {
 	_, found, err := f.sink.Imported(t.Context(), owner, conv.ID)
 	require.NoError(t, err)
 	assert.False(t, found)
-	require.ErrorIs(t, f.sink.ImportConversation(t.Context(), owner, conv), history.ErrNotImported)
-	require.ErrorIs(t, f.sink.AppendEntries(t.Context(), owner, conv, nil, history.Cursor{"": 1}), history.ErrNotImported)
-	require.ErrorIs(t, f.sink.AppendEntries(t.Context(), owner, history.Conversation{ID: "never"}, nil, nil), history.ErrNotImported)
+	require.ErrorIs(t, f.sink.Write(t.Context(), owner, replaced(conv)), history.ErrNotImported)
+	require.ErrorIs(t, f.sink.Write(t.Context(), owner, appended(conv, nil, history.Cursor{"": 1})), history.ErrNotImported)
+	require.ErrorIs(t, f.sink.Write(t.Context(), owner, appended(history.Conversation{ID: "never"}, nil, nil)), history.ErrNotImported)
 
 	assert.Equal(t, "Run by the service", f.session(t, conv.ID).GetTitle())
 	assert.Empty(t, f.published.all())
@@ -344,27 +466,27 @@ func TestASessionTheImportDoesNotOwnIsLeftAlone(t *testing.T) {
 
 func TestAReleasedSessionIsNoLongerImported(t *testing.T) {
 	f := setUp(t)
-	require.NoError(t, f.sink.ImportConversation(t.Context(), owner, conv))
+	require.NoError(t, f.sink.Write(t.Context(), owner, replaced(conv)))
 	require.NoError(t, f.imports.Delete(t.Context(), owner, f.session(t, conv.ID).GetId()))
 
 	_, found, err := f.sink.Imported(t.Context(), owner, conv.ID)
 
 	require.NoError(t, err)
 	assert.False(t, found)
-	require.ErrorIs(t, f.sink.ImportConversation(t.Context(), owner, conv), history.ErrNotImported)
+	require.ErrorIs(t, f.sink.Write(t.Context(), owner, replaced(conv)), history.ErrNotImported)
 }
 
 func TestADeletedConversationIsNeverImportedAgain(t *testing.T) {
 	f := setUp(t)
-	require.NoError(t, f.sink.ImportConversation(t.Context(), owner, conv))
+	require.NoError(t, f.sink.Write(t.Context(), owner, replaced(conv)))
 	_, err := f.sessions.Delete(t.Context(), owner, f.session(t, conv.ID).GetId())
 	require.NoError(t, err)
 	before := len(f.published.all())
 
 	_, _, err = f.sink.Imported(t.Context(), owner, conv.ID)
 	require.ErrorIs(t, err, history.ErrNotImported)
-	require.ErrorIs(t, f.sink.ImportConversation(t.Context(), owner, conv), history.ErrNotImported)
-	require.ErrorIs(t, f.sink.AppendEntries(t.Context(), owner, conv, nil, history.Cursor{"": 1}), history.ErrNotImported)
+	require.ErrorIs(t, f.sink.Write(t.Context(), owner, replaced(conv)), history.ErrNotImported)
+	require.ErrorIs(t, f.sink.Write(t.Context(), owner, appended(conv, nil, history.Cursor{"": 1})), history.ErrNotImported)
 
 	_, err = f.sessions.GetByExecutorSessionID(t.Context(), owner, conv.ID)
 	require.ErrorIs(t, err, session.ErrNotFound)
@@ -376,7 +498,7 @@ func TestAConversationTheWatcherDoesNotKnowIsNotLive(t *testing.T) {
 	unknown := conv
 	unknown.ID = "unknown"
 
-	require.NoError(t, f.sink.ImportConversation(t.Context(), owner, unknown))
+	require.NoError(t, f.sink.Write(t.Context(), owner, replaced(unknown)))
 
 	sent := f.published.all()
 	require.Len(t, sent, 1)
@@ -385,13 +507,13 @@ func TestAConversationTheWatcherDoesNotKnowIsNotLive(t *testing.T) {
 
 func TestAFailedAppendKeepsNothingAndPublishesNothing(t *testing.T) {
 	f := setUp(t)
-	require.NoError(t, f.sink.ImportConversation(t.Context(), owner, conv))
+	require.NoError(t, f.sink.Write(t.Context(), owner, replaced(conv)))
 	before := len(f.published.all())
 	_, err := f.db.ExecContext(t.Context(), `CREATE TRIGGER refuse_items BEFORE INSERT ON items
 		BEGIN SELECT RAISE(ABORT, 'refused'); END`)
 	require.NoError(t, err)
 
-	err = f.sink.AppendEntries(t.Context(), owner, conv, []history.Entry{entry(1, prompt)}, history.Cursor{"": 1})
+	err = f.sink.Write(t.Context(), owner, appended(conv, []history.Entry{entry(1, prompt)}, history.Cursor{"": 1}))
 
 	require.ErrorContains(t, err, "store an item")
 	kept, _, err := f.sink.Imported(t.Context(), owner, conv.ID)
@@ -409,11 +531,11 @@ func TestTheFailuresOfTheStoreAreReturned(t *testing.T) {
 	for want, trigger := range cases {
 		t.Run(want, func(t *testing.T) {
 			f := setUp(t)
-			require.NoError(t, f.sink.ImportConversation(t.Context(), owner, conv))
+			require.NoError(t, f.sink.Write(t.Context(), owner, replaced(conv)))
 			_, err := f.db.ExecContext(t.Context(), trigger)
 			require.NoError(t, err)
 
-			err = f.sink.AppendEntries(t.Context(), owner, conv, []history.Entry{entry(1, prompt)}, history.Cursor{"": 1})
+			err = f.sink.Write(t.Context(), owner, appended(conv, []history.Entry{entry(1, prompt)}, history.Cursor{"": 1}))
 
 			require.ErrorContains(t, err, want)
 		})
@@ -433,41 +555,41 @@ func TestTheFailuresOfAnImportAreReturned(t *testing.T) {
 			_, err := f.db.ExecContext(t.Context(), trigger)
 			require.NoError(t, err)
 
-			require.ErrorContains(t, f.sink.ImportConversation(t.Context(), owner, conv), want)
+			require.ErrorContains(t, f.sink.Write(t.Context(), owner, replaced(conv)), want)
 		})
 	}
 }
 
 func TestReimportingFailsWhenTheSessionCannotBeEmptied(t *testing.T) {
 	f := setUp(t)
-	require.NoError(t, f.sink.ImportConversation(t.Context(), owner, conv))
+	require.NoError(t, f.sink.Write(t.Context(), owner, replaced(conv)))
 	_, err := f.db.ExecContext(t.Context(), "CREATE TRIGGER refuse BEFORE DELETE ON items BEGIN SELECT RAISE(ABORT, 'refused'); END")
 	require.NoError(t, err)
-	require.NoError(t, f.sink.AppendEntries(t.Context(), owner, conv, []history.Entry{entry(1, prompt)}, history.Cursor{"": 1}))
+	require.NoError(t, f.sink.Write(t.Context(), owner, appended(conv, []history.Entry{entry(1, prompt)}, history.Cursor{"": 1})))
 
-	require.ErrorContains(t, f.sink.ImportConversation(t.Context(), owner, conv), "clear the session")
+	require.ErrorContains(t, f.sink.Write(t.Context(), owner, replaced(conv)), "clear the session")
 }
 
 func TestTheReadsOfABrokenDatabaseFail(t *testing.T) {
 	f := setUp(t)
-	require.NoError(t, f.sink.ImportConversation(t.Context(), owner, conv))
-	require.NoError(t, f.sink.AppendEntries(t.Context(), owner, conv, []history.Entry{entry(1, readCall)}, history.Cursor{"": 1}))
+	require.NoError(t, f.sink.Write(t.Context(), owner, replaced(conv)))
+	require.NoError(t, f.sink.Write(t.Context(), owner, appended(conv, []history.Entry{entry(1, readCall)}, history.Cursor{"": 1})))
 	_, err := f.db.ExecContext(t.Context(), "UPDATE items SET content = x'ff'")
 	require.NoError(t, err)
 
-	require.ErrorContains(t, f.sink.AppendEntries(t.Context(), owner, conv, nil, history.Cursor{"": 2}), "read an open call")
+	require.ErrorContains(t, f.sink.Write(t.Context(), owner, appended(conv, nil, history.Cursor{"": 2})), "read an open call")
 
 	_, err = f.db.ExecContext(t.Context(), "UPDATE history_imports SET cursor = 'nope'")
 	require.NoError(t, err)
 	_, _, err = f.sink.Imported(t.Context(), owner, conv.ID)
 	require.ErrorContains(t, err, "find the import")
-	require.ErrorContains(t, f.sink.ImportConversation(t.Context(), owner, conv), "find the import")
+	require.ErrorContains(t, f.sink.Write(t.Context(), owner, replaced(conv)), "find the import")
 
 	_, err = f.db.ExecContext(t.Context(), "UPDATE sessions SET settings = x'ff'")
 	require.NoError(t, err)
 	_, _, err = f.sink.Imported(t.Context(), owner, conv.ID)
 	require.ErrorContains(t, err, "find the session")
-	require.ErrorContains(t, f.sink.ImportConversation(t.Context(), owner, conv), "find the session")
+	require.ErrorContains(t, f.sink.Write(t.Context(), owner, replaced(conv)), "find the session")
 }
 
 func TestTheMachineIsReadOnce(t *testing.T) {
@@ -480,11 +602,11 @@ func TestTheMachineIsReadOnce(t *testing.T) {
 	sink := storesink.New(storesqlite.New(db), claudecode.NewHistoryTranslator(), watcher, m,
 		func(string, []*hubloov1.Event) {}, zerolog.Nop())
 
-	require.ErrorContains(t, sink.ImportConversation(t.Context(), owner, conv), "read the machine")
-	require.NoError(t, sink.ImportConversation(t.Context(), owner, conv))
+	require.ErrorContains(t, sink.Write(t.Context(), owner, replaced(conv)), "read the machine")
+	require.NoError(t, sink.Write(t.Context(), owner, replaced(conv)))
 	other := conv
 	other.ID = "conv-2"
-	require.NoError(t, sink.ImportConversation(t.Context(), owner, other))
+	require.NoError(t, sink.Write(t.Context(), owner, replaced(other)))
 }
 
 func TestModuleProvidesTheSink(t *testing.T) {

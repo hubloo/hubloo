@@ -29,8 +29,14 @@ type Conversation struct {
 	// StartedAt and UpdatedAt are the times of the first and the last entry.
 	StartedAt time.Time
 	UpdatedAt time.Time
+	// WrittenAt is when the executor last wrote any file of the conversation, the lines without a
+	// time included, such as a rename; zero when the source cannot tell.
+	WrittenAt time.Time
 	// MessageCount counts the user and assistant messages.
 	MessageCount int
+	// Unreadable is set on a conversation listed without being read, its file unreadable: it
+	// counts no message, yet its import is tried, and fails, rather than left out as empty.
+	Unreadable bool
 	// Path is the file the conversation is kept in.
 	Path string
 	// Size measures what the executor wrote for the conversation; it grows with every line,

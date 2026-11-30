@@ -6,12 +6,18 @@ import (
 	"fmt"
 	"maps"
 	"sync"
+	"time"
 
 	"github.com/rs/zerolog"
 )
 
-// ErrImporterClosed is returned by an importer once closed.
-var ErrImporterClosed = errors.New("IMPORTER_CLOSED")
+var (
+	// ErrImporterClosed is returned by an importer once closed.
+	ErrImporterClosed = errors.New("IMPORTER_CLOSED")
+	// ErrConversationEmpty is returned for a conversation without any message yet, which would
+	// make a blank session: it is imported once it has one.
+	ErrConversationEmpty = errors.New("CONVERSATION_EMPTY")
+)
 
 // Imported is what the sink kept of the last import of a conversation, for an importer that
 // remembers nothing to read on from there.
@@ -26,30 +32,44 @@ type Imported struct {
 	Title string
 }
 
+// Write is one write of an import into the sink: entries of a conversation, the cursor right
+// after them and the description of the conversation, stored together or not at all, so that an
+// import resumed from the stored cursor neither skips nor repeats an entry.
+type Write struct {
+	// Conversation is the description of the conversation.
+	Conversation Conversation
+	// Replace creates the session of the conversation, or drops the entries and the cursor stored
+	// for it before: the first write of an import from the start.
+	Replace bool
+	// Entries are the entries to add; empty when only the description or the cursor changed.
+	Entries []Entry
+	// Cursor is the cursor right after the entries.
+	Cursor Cursor
+	// Last marks the last write of an import: only it describes the session, and announces it with
+	// its items reset, so that an import does not announce its session once per batch. A
+	// replacing write that is not the last announces the session it creates or empties too, as
+	// every write of a session.
+	Last bool
+}
+
 // Sink stores what an import brings in; the service implements it. Everything is keyed by the
 // user and the identifier of the conversation, the session of the executor: importing again is
 // harmless.
 //
 // Entries arrive file by file, as the source reads them: the conversation, then each of its
 // sub-agents. The sink orders them for display by their timestamp or their parent, not by their
-// arrival. It announces the entries in bulk rather than one by one: each write that changes the
-// entries of a conversation announces its session with its items reset, and a client holding them
-// reloads them.
+// arrival. It announces the entries in bulk rather than one by one: the last write of an import
+// announces its session, with its items reset when the import may have changed them, and a client
+// holding them reloads them. A write that changes the session itself announces it in its unit of
+// work, so that the clients never hold a session other than the one stored.
 //
 // The import owns the session of a conversation until the service relaunches it: the unit of work
 // that relaunches an imported session also deletes its import state (ImportRepository.Delete), and
 // from then on the sink refuses the conversation with ErrNotImported, as it refuses any
 // conversation whose executor session identifier a session of the service already holds.
 type Sink interface {
-	// ImportConversation creates the conversation for the user, or replaces it and drops the
-	// entries and the cursor stored for it before; either way it announces the items reset.
-	ImportConversation(ctx context.Context, userID string, conv Conversation) error
-	// AppendEntries adds entries to an imported conversation, updates its description, and keeps
-	// the cursor right after them, all at once: the entries, the cursor and the description are
-	// stored together or not at all, so that an import resumed from the stored cursor neither
-	// skips nor repeats an entry. Entries may be empty when only the description or the cursor
-	// changed. It announces the items reset when the entries changed them.
-	AppendEntries(ctx context.Context, userID string, conv Conversation, entries []Entry, cursor Cursor) error
+	// Write stores a write of an import of a conversation of the user.
+	Write(ctx context.Context, userID string, w Write) error
 	// Imported returns what was kept of the conversation of the user, and whether it was ever
 	// imported.
 	Imported(ctx context.Context, userID, id string) (Imported, bool, error)
@@ -59,14 +79,15 @@ type Sink interface {
 type Progress struct {
 	// Total is the number of conversations the job goes through; zero until they are listed.
 	Total int
-	// Done counts the conversations gone through: imported, already up to date, skipped or failed.
+	// Done counts the conversations gone through: imported, already up to date, skipped, failed,
+	// or deleted by the user, which the import leaves out without counting them anywhere else.
 	Done int
 	// Imported counts the conversations handed to the sink.
 	Imported int
 	// Failed counts the conversations that could not be read or stored.
 	Failed int
-	// Skipped counts the conversations a session of the service holds: it runs them, the import
-	// leaves them alone.
+	// Skipped counts the conversations the import leaves alone: those a session of the service
+	// holds, which it runs, and those without any message yet.
 	Skipped int
 }
 
@@ -92,6 +113,12 @@ type Importer interface {
 	// Import imports one conversation for the user now, when it changed since its last import:
 	// only what was written since. Imports of one conversation run one at a time.
 	Import(ctx context.Context, userID, id string) error
+	// CatchUp imports for the user, as Import does, every conversation written since a time, by
+	// the time of its last entry or of its last write, and
+	// returns once through them, or with the error of ctx once it is done. The conversations it
+	// cannot import are left for later: those without a message, those a session of the service
+	// holds or the user deleted quietly, the others with a warning.
+	CatchUp(ctx context.Context, userID string, since time.Time) error
 	// Close cancels the running jobs and waits for them and for the imports under way to end,
 	// until ctx is done; the importer starts nothing afterwards. The service calls it when it
 	// stops.
@@ -178,17 +205,16 @@ func (m *memoryImporter) run(ctx context.Context, userID string, j *job) {
 			j.fail(ctxErr)
 			return
 		}
-		claimed := errors.Is(err, ErrNotImported)
-		switch {
-		case claimed:
-			m.log.Debug().Str("conversation", conv.ID).Msg("leave a conversation the service runs")
-		case err != nil:
+		deleted := errors.Is(err, ErrConversationDeleted)
+		skipped := !deleted && (errors.Is(err, ErrNotImported) || errors.Is(err, ErrConversationEmpty))
+		if err != nil && !deleted && !skipped {
 			m.log.Warn().Err(err).Str("conversation", conv.ID).Msg("import a conversation")
 		}
 		j.update(func(p *Progress) {
 			p.Done++
 			switch {
-			case claimed:
+			case deleted:
+			case skipped:
 				p.Skipped++
 			case err != nil:
 				p.Failed++
@@ -236,6 +262,34 @@ func (m *memoryImporter) Import(ctx context.Context, userID, id string) error {
 	return err
 }
 
+func (m *memoryImporter) CatchUp(ctx context.Context, userID string, since time.Time) error {
+	m.mu.Lock()
+	if m.closed {
+		m.mu.Unlock()
+		return ErrImporterClosed
+	}
+	m.running.Add(1)
+	m.mu.Unlock()
+	defer m.running.Done()
+	convs, err := m.source.List(ctx)
+	if err != nil {
+		return fmt.Errorf("list the conversations: %w", err)
+	}
+	for _, conv := range convs {
+		if conv.UpdatedAt.Before(since) && conv.WrittenAt.Before(since) {
+			continue
+		}
+		_, err := m.importConversation(ctx, userID, conv)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return fmt.Errorf("catch up: %w", ctxErr)
+		}
+		if err != nil && !errors.Is(err, ErrNotImported) && !errors.Is(err, ErrConversationEmpty) {
+			m.log.Warn().Err(err).Str("conversation", conv.ID).Msg("catch up on a conversation")
+		}
+	}
+	return nil
+}
+
 // slot returns the slot of a conversation of a user, which every import of it holds: two
 // imports reading from the same cursor would store the same entries twice. A channel rather than
 // a mutex lets a waiting import give up with its context.
@@ -270,8 +324,12 @@ func (m *memoryImporter) last(ctx context.Context, userID, id string) (imported,
 
 // importConversation hands the sink what was written in the conversation since its last import,
 // or all of it the first time, and tells whether anything changed. What was imported is looked
-// up once the slot is held, so an import that waited reads on from where the other stopped.
+// up once the slot is held, so an import that waited reads on from where the other stopped. A
+// conversation without any message is left out, and imported in full once it has one.
 func (m *memoryImporter) importConversation(ctx context.Context, userID string, conv Conversation) (bool, error) {
+	if conv.MessageCount == 0 && !conv.Unreadable {
+		return false, fmt.Errorf("import %s: %w", conv.ID, ErrConversationEmpty)
+	}
 	slot := m.slot(userID, conv.ID)
 	select {
 	case slot <- struct{}{}:
@@ -293,25 +351,18 @@ func (m *memoryImporter) importConversation(ctx context.Context, userID string, 
 		seen = false
 	}
 	if !seen {
-		if err := m.restart(ctx, userID, conv); err != nil {
-			return false, err
-		}
 		last = imported{}
 	}
-	cursor, changed, err := m.stream(ctx, userID, conv, last)
+	cursor, changed, err := m.stream(ctx, userID, conv, last, !seen)
 	if seen && errors.Is(err, ErrConversationRewritten) {
 		m.log.Info().Str("conversation", conv.ID).Msg("import a rewritten conversation again")
-		if err := m.restart(ctx, userID, conv); err != nil {
-			return false, err
-		}
-		cursor, _, err = m.stream(ctx, userID, conv, imported{})
-		changed = true
+		cursor, changed, err = m.stream(ctx, userID, conv, imported{}, true)
 	}
 	if err != nil {
 		return false, err
 	}
 	m.remember(userID, conv.ID, imported{complete: true, size: conv.Size, title: conv.Title, path: conv.Path, cursor: cursor})
-	return changed || !seen, nil
+	return changed, nil
 }
 
 // moved tells whether another file holds the conversation than the one last imported from; a
@@ -320,42 +371,47 @@ func moved(last imported, conv Conversation) bool {
 	return last.path != "" && last.path != conv.Path
 }
 
-// restart creates or replaces the conversation in the sink, without entries. Its size is left
-// out until its entries are stored, so that an import cut short is not taken for a complete one.
-func (m *memoryImporter) restart(ctx context.Context, userID string, conv Conversation) error {
-	empty := conv
-	empty.Size = 0
-	if err := m.sink.ImportConversation(ctx, userID, empty); err != nil {
-		return fmt.Errorf("store %s: %w", conv.ID, err)
-	}
-	return nil
-}
-
-// stream appends the entries written after the last cursor, batch by batch, and returns where it
-// stopped and whether anything changed. Each stored batch is remembered at once, so an import
-// that fails halfway resumes after it rather than storing it twice. The batches carry the size
-// of the last import, and the current title so that it stays shown: the sink gets the new size
-// with the last cursor, once every entry is stored, whenever anything changed.
-func (m *memoryImporter) stream(ctx context.Context, userID string, conv Conversation, last imported) (Cursor, bool, error) {
+// stream hands the sink the entries written after the last cursor, from the start replacing what
+// it holds when replace is set, and returns where it stopped and whether anything changed. Each
+// batch is held until the next one comes, so that the last one is written with the description
+// of the conversation and announces the import: one announcement per import. The batches before
+// carry the size of the last import, so that an import cut short is not taken for a complete one,
+// and each stored is remembered at once, so an import that fails halfway resumes after it rather
+// than storing it twice.
+func (m *memoryImporter) stream(ctx context.Context, userID string, conv Conversation, last imported, replace bool) (Cursor, bool, error) {
 	partial := conv
 	partial.Size = last.size
-	sent := false
-	result, err := m.source.Read(ctx, conv, last.cursor, func(batch Batch) error {
-		if err := m.sink.AppendEntries(ctx, userID, partial, batch.Entries, batch.Cursor); err != nil {
+	var held *Batch
+	pending := replace
+	write := func(w Write) error {
+		w.Replace, pending = pending, false
+		if err := m.sink.Write(ctx, userID, w); err != nil {
 			return fmt.Errorf("store %s: %w", conv.ID, err)
 		}
-		sent = true
-		m.remember(userID, conv.ID, imported{size: last.size, title: last.title, path: conv.Path, cursor: batch.Cursor})
+		return nil
+	}
+	result, err := m.source.Read(ctx, conv, last.cursor, func(batch Batch) error {
+		if held != nil {
+			if err := write(Write{Conversation: partial, Entries: held.Entries, Cursor: held.Cursor}); err != nil {
+				return err
+			}
+			m.remember(userID, conv.ID, imported{size: last.size, title: last.title, path: conv.Path, cursor: held.Cursor})
+		}
+		held = &batch
 		return nil
 	})
 	if err != nil {
 		return nil, false, fmt.Errorf("read %s: %w", conv.ID, err)
 	}
-	if !sent && last.size == conv.Size && last.title == conv.Title && maps.Equal(last.cursor, result.Cursor) {
+	if !replace && held == nil && last.size == conv.Size && last.title == conv.Title && maps.Equal(last.cursor, result.Cursor) {
 		return result.Cursor, false, nil
 	}
-	if err := m.sink.AppendEntries(ctx, userID, conv, nil, result.Cursor); err != nil {
-		return nil, false, fmt.Errorf("store %s: %w", conv.ID, err)
+	final := Write{Conversation: conv, Cursor: result.Cursor, Last: true}
+	if held != nil {
+		final.Entries = held.Entries
+	}
+	if err := write(final); err != nil {
+		return nil, false, err
 	}
 	return result.Cursor, true, nil
 }

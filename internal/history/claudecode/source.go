@@ -178,6 +178,7 @@ func (f *files) List(ctx context.Context) ([]history.Conversation, error) {
 			modTime := states[path].main.modTime.UTC()
 			conv = history.Conversation{
 				ID: conversationID(path), Path: path, StartedAt: modTime, UpdatedAt: modTime, Size: states[path].size(),
+				WrittenAt: states[path].writtenAt(), Unreadable: true,
 			}
 		}
 		convs = append(convs, conv)
@@ -217,6 +218,7 @@ func (f *files) Get(ctx context.Context, id string) (history.Conversation, error
 func (f *files) describe(ctx context.Context, path string, files convFiles) (history.Conversation, error) {
 	conv, err := f.summarise(ctx, path, files.main)
 	conv.Size = files.size()
+	conv.WrittenAt = files.writtenAt()
 	return conv, err
 }
 
