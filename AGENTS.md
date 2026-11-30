@@ -17,6 +17,7 @@ change.
 | Go code: layout, Fx, interfaces, naming, errors | [docs/conventions/go-style.md](docs/conventions/go-style.md)         |
 | TypeScript: the runner                          | [docs/conventions/ts-style.md](docs/conventions/ts-style.md)         |
 | Swift: the app, the packages, the design system | [docs/conventions/swift-style.md](docs/conventions/swift-style.md)   |
+| Storage: repositories, SQL, migrations          | [docs/conventions/persistence.md](docs/conventions/persistence.md)   |
 | Tests, coverage                                 | [docs/conventions/testing.md](docs/conventions/testing.md)           |
 | Comments                                        | [docs/conventions/comments.md](docs/conventions/comments.md)         |
 | Branches, commits, pull requests                | [docs/conventions/git.md](docs/conventions/git.md)                   |
