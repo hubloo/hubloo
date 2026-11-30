@@ -85,6 +85,10 @@ func (f *file) create() error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("create the directory of the key: %w", err)
 	}
+	// The directory may be new: its own entry reaches the disk with its parent.
+	if err := syncDir(filepath.Dir(dir)); err != nil {
+		return err
+	}
 	tmp, err := os.CreateTemp(dir, ".key-*")
 	if err != nil {
 		return fmt.Errorf("create the key: %w", err)
@@ -100,8 +104,27 @@ func (f *file) create() error {
 	if err != nil {
 		return fmt.Errorf("write the key: %w", err)
 	}
-	if err := os.Link(tmp.Name(), f.path); err != nil && !errors.Is(err, fs.ErrExist) {
+	if err := os.Link(tmp.Name(), f.path); err != nil {
+		// Another process linked its key first, maybe not synced yet: the key read next must
+		// survive a power loss as much as one created here.
+		if errors.Is(err, fs.ErrExist) {
+			return syncDir(dir)
+		}
 		return fmt.Errorf("store the key: %w", err)
+	}
+	return syncDir(dir)
+}
+
+// syncDir flushes the entries of a directory: without it, a power loss right after the link could
+// leave the database encrypted with a key whose file never reached the disk.
+func syncDir(dir string) error {
+	d, err := os.Open(filepath.Clean(dir))
+	if err != nil {
+		return fmt.Errorf("open the directory of the key: %w", err)
+	}
+	defer func() { _ = d.Close() }()
+	if err := d.Sync(); err != nil {
+		return fmt.Errorf("sync the directory of the key: %w", err)
 	}
 	return nil
 }
