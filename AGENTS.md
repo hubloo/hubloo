@@ -22,6 +22,7 @@ change.
 | Branches, commits, pull requests                | [docs/conventions/git.md](docs/conventions/git.md)                   |
 | Configuration, environment variables            | [docs/conventions/config.md](docs/conventions/config.md)             |
 | Generated code                                  | [docs/conventions/generated.md](docs/conventions/generated.md)       |
+| Connectors: GitHub, the poller, the rate limit  | [docs/connectors.md](docs/connectors.md)                             |
 
 ## Layout
 
