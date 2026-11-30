@@ -126,9 +126,14 @@ func NewStreamWithOptions(id identity.Identity, b bus.Bus, source EventSource, m
 
 func (s *stream) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	userID, err := s.identity.UserID(r)
-	if err != nil {
+	if errors.Is(err, identity.ErrUnauthenticated) {
 		s.log.Warn().Err(err).Msg("refuse a stream")
 		writeError(w, http.StatusUnauthorized, "UNAUTHENTICATED", "no user for this connection")
+		return
+	}
+	if err != nil {
+		s.log.Error().Err(err).Msg("find the user of a stream")
+		writeError(w, http.StatusInternalServerError, "INTERNAL", "the user cannot be found")
 		return
 	}
 	if !s.register() {
