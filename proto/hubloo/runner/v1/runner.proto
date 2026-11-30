@@ -239,7 +239,7 @@ message ToolInvocation {
 message Exited {
   // Why: done, stopped or failed.
   string reason = 1;
-  // What failed, when it failed.
+  // What failed, when it failed, or when the agent failed on its way out of a stop.
   string error = 2;
 }
 
