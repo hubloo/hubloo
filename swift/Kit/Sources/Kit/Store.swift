@@ -22,7 +22,9 @@ public final class Store {
     var machineOfSession: [String: String] = [:]
     var itemsBySession: [String: [Hubloo_V1_Item]] = [:]
     var sessionsWithOlderItems: Set<String> = []
-    private var liveStates: [String: LiveState] = [:]
+    /// The live state of each session, each in its own observable box so a view following one
+    /// session is not redrawn by the text another one streams.
+    @ObservationIgnored private var liveSessions: [String: LiveSession] = [:]
     var pending: [String: [PendingMessage]] = [:]
     var modulesBySession: [String: [String: Hubloo_V1_ModuleState]] = [:]
     var gitBySession: [String: Hubloo_V1_GitState] = [:]
@@ -161,9 +163,18 @@ public final class Store {
         pending[sessionID] ?? []
     }
 
-    /// The live state of a session.
+    /// The live state of a session. A view reading it is redrawn by the changes of that session only.
     public func liveState(for sessionID: String) -> LiveState {
-        liveStates[sessionID] ?? LiveState()
+        liveSession(sessionID).state
+    }
+
+    /// The box of the live state of a session, made when first read so a view observes it before
+    /// anything streams.
+    private func liveSession(_ sessionID: String) -> LiveSession {
+        if let box = liveSessions[sessionID] { return box }
+        let box = LiveSession()
+        liveSessions[sessionID] = box
+        return box
     }
 
     /// Applies what a connection handed over, unless it is no longer the connection of its machine:
@@ -213,7 +224,7 @@ public final class Store {
         markCache(machineID) { $0.sessions.insert(session.id) }
         if session.state != .working && session.state != .starting {
             bufferedActivity[session.id] = nil
-            liveStates[session.id]?.activity = nil
+            if liveSessions[session.id]?.state.activity != nil { liveSessions[session.id]?.state.activity = nil }
         }
     }
 
@@ -229,7 +240,9 @@ public final class Store {
     /// Drops the live text of item: the durable item holds the text streamed so far.
     func dropLiveText(of item: Hubloo_V1_Item) {
         bufferedText[item.sessionID]?[item.id] = nil
-        liveStates[item.sessionID]?.text[item.id] = nil
+        if liveSessions[item.sessionID]?.state.text[item.id] != nil {
+            liveSessions[item.sessionID]?.state.text[item.id] = nil
+        }
     }
 
     /// Drops the pending message an item of the user reflects.
@@ -253,7 +266,7 @@ public final class Store {
         machineOfSession[sessionID] = nil
         itemsBySession[sessionID] = nil
         sessionsWithOlderItems.remove(sessionID)
-        liveStates[sessionID] = nil
+        liveSessions[sessionID]?.state = LiveState()
         pending[sessionID] = nil
         modulesBySession[sessionID] = nil
         gitBySession[sessionID] = nil
@@ -287,17 +300,23 @@ public final class Store {
     func flushLive() {
         flushTask = nil
         guard !bufferedText.isEmpty || !bufferedActivity.isEmpty else { return }
-        var states = liveStates
-        for (sessionID, texts) in bufferedText where sessionsByID[sessionID] != nil {
-            for (itemID, text) in texts {
-                states[sessionID, default: LiveState()].text[itemID, default: ""] += text
+        let touched = Set(bufferedText.keys).union(bufferedActivity.keys).filter { sessionsByID[$0] != nil }
+        for sessionID in touched {
+            let box = liveSession(sessionID)
+            var state = box.state
+            for (itemID, text) in bufferedText[sessionID] ?? [:] {
+                state.text[itemID, default: ""] += text
             }
-        }
-        for (sessionID, activity) in bufferedActivity where sessionsByID[sessionID] != nil {
-            states[sessionID, default: LiveState()].activity = activity
+            if let activity = bufferedActivity[sessionID] { state.activity = activity }
+            box.state = state
         }
         bufferedText = [:]
         bufferedActivity = [:]
-        liveStates = states
     }
+}
+
+/// LiveSession holds the live state of one session, observed on its own.
+@MainActor @Observable
+final class LiveSession {
+    var state = LiveState()
 }
