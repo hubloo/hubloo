@@ -4,13 +4,13 @@ import SwiftUI
 /// well.
 public struct PlanCard: View {
     let title: String
-    let plan: RenderedMarkdown
+    let plan: [DrawnBlock]
     @Environment(\.theme) private var theme
 
     /// The card of the given plan.
     public init(_ plan: RenderedMarkdown, title: String = "Plan") {
         self.title = title
-        self.plan = plan
+        self.plan = DrawnBlock.blocks(of: plan)
     }
 
     public var body: some View {
@@ -25,7 +25,7 @@ public struct PlanCard: View {
             .padding(.horizontal, Spacing.sm)
             .padding(.vertical, Spacing.xs)
             DetailWell {
-                AgentMessage(plan)
+                AgentMessage(blocks: plan)
             }
         }
         .padding(Spacing.inset)

@@ -18,36 +18,58 @@ struct MarkdownParser {
         self.memo = memo
     }
 
+    /// The blocks of the lines of a whole text, each with the lines it was parsed from: the text
+    /// from its first line to its last, and whether it reached the line still being written.
+    mutating func sourcedBlocks(_ lines: [Substring]) -> RenderedMarkdown {
+        var blocks: [MarkdownBlock] = []
+        var sources: [BlockSource?] = []
+        var index = 0
+        while index < lines.count {
+            let start = index
+            index = block(lines, at: index, isTail: true, into: &blocks)
+            if blocks.count > sources.count {
+                let text = lines[start].base[lines[start].startIndex..<lines[index - 1].endIndex]
+                sources.append(BlockSource(text: text, isOpen: !isComplete && index == lines.count))
+            }
+        }
+        return RenderedMarkdown(blocks: blocks, sources: sources)
+    }
+
     /// The blocks of the given lines; `isTail` says whether their last line ends the text, the line
     /// still being written.
     mutating func blocks(_ lines: [Substring], isTail: Bool) -> [MarkdownBlock] {
         var blocks: [MarkdownBlock] = []
         var index = 0
         while index < lines.count {
-            let line = lines[index]
-            if line.isBlank {
-                index += 1
-            } else if let fence = Fence(line) {
-                index = code(lines, from: index, fence: fence, isTail: isTail, into: &blocks)
-            } else if let heading = Heading(line) {
-                blocks.append(
-                    .heading(
-                        level: heading.level, text: inline(heading.text, isTail: isTail && index == lines.count - 1)))
-                index += 1
-            } else if line.isRule {
-                blocks.append(.rule)
-                index += 1
-            } else if line.quoted != nil {
-                index = quote(lines, from: index, isTail: isTail, into: &blocks)
-            } else if let marker = ListMarker(line) {
-                index = list(lines, from: index, marker: marker, isTail: isTail, into: &blocks)
-            } else if let columns = tableColumns(lines, at: index, isTail: isTail) {
-                index = table(lines, from: index, alignments: columns, isTail: isTail, into: &blocks)
-            } else {
-                index = paragraph(lines, from: index, isTail: isTail, into: &blocks)
-            }
+            index = block(lines, at: index, isTail: isTail, into: &blocks)
         }
         return blocks
+    }
+
+    /// Parses the block starting at the given line, if any, into blocks; returns the line after it.
+    private mutating func block(
+        _ lines: [Substring], at index: Int, isTail: Bool, into blocks: inout [MarkdownBlock]
+    ) -> Int {
+        let line = lines[index]
+        if line.isBlank {
+            return index + 1
+        } else if let fence = Fence(line) {
+            return code(lines, from: index, fence: fence, isTail: isTail, into: &blocks)
+        } else if let heading = Heading(line) {
+            blocks.append(
+                .heading(level: heading.level, text: inline(heading.text, isTail: isTail && index == lines.count - 1)))
+            return index + 1
+        } else if line.isRule {
+            blocks.append(.rule)
+            return index + 1
+        } else if line.quoted != nil {
+            return quote(lines, from: index, isTail: isTail, into: &blocks)
+        } else if let marker = ListMarker(line) {
+            return list(lines, from: index, marker: marker, isTail: isTail, into: &blocks)
+        } else if let columns = tableColumns(lines, at: index, isTail: isTail) {
+            return table(lines, from: index, alignments: columns, isTail: isTail, into: &blocks)
+        }
+        return paragraph(lines, from: index, isTail: isTail, into: &blocks)
     }
 
     // MARK: Leaf blocks
