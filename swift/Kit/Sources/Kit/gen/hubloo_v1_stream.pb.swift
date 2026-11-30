@@ -117,7 +117,8 @@ public nonisolated struct Hubloo_V1_Subscribe: Sendable {
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  /// The sequence of the last event the app has; 0 to start from now.
+  /// The sequence of the last event the app has. The events of a user are numbered from 1, so 0
+  /// replays from the first one; an app with no cache takes the cursor of ListSessions instead.
   public var after: Int64 = 0
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()

@@ -61,7 +61,8 @@ export const ClientFrameSchema: GenMessage<ClientFrame> = /*@__PURE__*/
  */
 export type Subscribe = Message<"hubloo.v1.Subscribe"> & {
   /**
-   * The sequence of the last event the app has; 0 to start from now.
+   * The sequence of the last event the app has. The events of a user are numbered from 1, so 0
+   * replays from the first one; an app with no cache takes the cursor of ListSessions instead.
    *
    * @generated from field: int64 after = 1;
    */

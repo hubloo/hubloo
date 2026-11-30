@@ -171,7 +171,8 @@ func (*ClientFrame_Ping) isClientFrame_Frame() {}
 // the new ones as they happen.
 type Subscribe struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The sequence of the last event the app has; 0 to start from now.
+	// The sequence of the last event the app has. The events of a user are numbered from 1, so 0
+	// replays from the first one; an app with no cache takes the cursor of ListSessions instead.
 	After         int64 `protobuf:"varint,1,opt,name=after,proto3" json:"after,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
