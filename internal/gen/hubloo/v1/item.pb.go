@@ -78,6 +78,80 @@ func (ToolCallStatus) EnumDescriptor() ([]byte, []int) {
 	return file_hubloo_v1_item_proto_rawDescGZIP(), []int{0}
 }
 
+// NoticeKind is what a notice says happened to the agent of a session.
+type NoticeKind int32
+
+const (
+	NoticeKind_NOTICE_KIND_UNSPECIFIED NoticeKind = 0
+	// The agent stopped unexpectedly and was started again where its session stood; the turn it was
+	// in is not continued, the user asks again.
+	NoticeKind_NOTICE_KIND_RESUMED_AFTER_CRASH NoticeKind = 1
+	// The service restarted while the agent worked, and started it again where its session stood;
+	// the turn it was in is not continued, the user asks again.
+	NoticeKind_NOTICE_KIND_RESUMED_AFTER_RESTART NoticeKind = 2
+	// claude cannot be found on the machine: the agent cannot start.
+	NoticeKind_NOTICE_KIND_CLAUDE_NOT_FOUND NoticeKind = 3
+	// claude is older than the oldest version the service supports: the agent cannot start.
+	NoticeKind_NOTICE_KIND_CLAUDE_TOO_OLD NoticeKind = 4
+	// The agent could not be started.
+	NoticeKind_NOTICE_KIND_START_FAILED NoticeKind = 5
+	// The agent failed while it worked.
+	NoticeKind_NOTICE_KIND_FAILED NoticeKind = 6
+	// The agent stopped unexpectedly too many times in a row and is no longer started again.
+	NoticeKind_NOTICE_KIND_LOST NoticeKind = 7
+)
+
+// Enum value maps for NoticeKind.
+var (
+	NoticeKind_name = map[int32]string{
+		0: "NOTICE_KIND_UNSPECIFIED",
+		1: "NOTICE_KIND_RESUMED_AFTER_CRASH",
+		2: "NOTICE_KIND_RESUMED_AFTER_RESTART",
+		3: "NOTICE_KIND_CLAUDE_NOT_FOUND",
+		4: "NOTICE_KIND_CLAUDE_TOO_OLD",
+		5: "NOTICE_KIND_START_FAILED",
+		6: "NOTICE_KIND_FAILED",
+		7: "NOTICE_KIND_LOST",
+	}
+	NoticeKind_value = map[string]int32{
+		"NOTICE_KIND_UNSPECIFIED":           0,
+		"NOTICE_KIND_RESUMED_AFTER_CRASH":   1,
+		"NOTICE_KIND_RESUMED_AFTER_RESTART": 2,
+		"NOTICE_KIND_CLAUDE_NOT_FOUND":      3,
+		"NOTICE_KIND_CLAUDE_TOO_OLD":        4,
+		"NOTICE_KIND_START_FAILED":          5,
+		"NOTICE_KIND_FAILED":                6,
+		"NOTICE_KIND_LOST":                  7,
+	}
+)
+
+func (x NoticeKind) Enum() *NoticeKind {
+	p := new(NoticeKind)
+	*p = x
+	return p
+}
+
+func (x NoticeKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (NoticeKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_hubloo_v1_item_proto_enumTypes[1].Descriptor()
+}
+
+func (NoticeKind) Type() protoreflect.EnumType {
+	return &file_hubloo_v1_item_proto_enumTypes[1]
+}
+
+func (x NoticeKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use NoticeKind.Descriptor instead.
+func (NoticeKind) EnumDescriptor() ([]byte, []int) {
+	return file_hubloo_v1_item_proto_rawDescGZIP(), []int{1}
+}
+
 // Item is one element of the conversation of a session, as the app shows it: a message, an action
 // of the agent, a plan. Its content may change while it is in progress (a command that runs, a
 // message that streams); its id and position never do.
@@ -632,8 +706,13 @@ func (x *TurnEnded) GetError() bool {
 
 // Notice is a line of the service in the conversation: the session resumed, the agent restarted.
 type Notice struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Text          string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// A text of the service, for a notice without a kind.
+	Text string `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
+	// What happened; the app writes the line in the language of the user.
+	Kind NoticeKind `protobuf:"varint,2,opt,name=kind,proto3,enum=hubloo.v1.NoticeKind" json:"kind,omitempty"`
+	// The stable code of the error behind the notice, such as CLAUDE_NOT_FOUND; empty when none.
+	Code          string `protobuf:"bytes,3,opt,name=code,proto3" json:"code,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -671,6 +750,20 @@ func (*Notice) Descriptor() ([]byte, []int) {
 func (x *Notice) GetText() string {
 	if x != nil {
 		return x.Text
+	}
+	return ""
+}
+
+func (x *Notice) GetKind() NoticeKind {
+	if x != nil {
+		return x.Kind
+	}
+	return NoticeKind_NOTICE_KIND_UNSPECIFIED
+}
+
+func (x *Notice) GetCode() string {
+	if x != nil {
+		return x.Code
 	}
 	return ""
 }
@@ -725,15 +818,27 @@ const file_hubloo_v1_item_proto_rawDesc = "" +
 	"\x12cache_write_tokens\x18\x04 \x01(\x03R\x10cacheWriteTokens\x12\x1f\n" +
 	"\vduration_ms\x18\x05 \x01(\x03R\n" +
 	"durationMs\x12\x14\n" +
-	"\x05error\x18\x06 \x01(\bR\x05error\"\x1c\n" +
+	"\x05error\x18\x06 \x01(\bR\x05error\"[\n" +
 	"\x06Notice\x12\x12\n" +
-	"\x04text\x18\x01 \x01(\tR\x04text*\xab\x01\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\x12)\n" +
+	"\x04kind\x18\x02 \x01(\x0e2\x15.hubloo.v1.NoticeKindR\x04kind\x12\x12\n" +
+	"\x04code\x18\x03 \x01(\tR\x04code*\xab\x01\n" +
 	"\x0eToolCallStatus\x12 \n" +
 	"\x1cTOOL_CALL_STATUS_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18TOOL_CALL_STATUS_RUNNING\x10\x01\x12\x1e\n" +
 	"\x1aTOOL_CALL_STATUS_SUCCEEDED\x10\x02\x12\x1b\n" +
 	"\x17TOOL_CALL_STATUS_FAILED\x10\x03\x12\x1c\n" +
-	"\x18TOOL_CALL_STATUS_REFUSED\x10\x04B\x99\x01\n" +
+	"\x18TOOL_CALL_STATUS_REFUSED\x10\x04*\x83\x02\n" +
+	"\n" +
+	"NoticeKind\x12\x1b\n" +
+	"\x17NOTICE_KIND_UNSPECIFIED\x10\x00\x12#\n" +
+	"\x1fNOTICE_KIND_RESUMED_AFTER_CRASH\x10\x01\x12%\n" +
+	"!NOTICE_KIND_RESUMED_AFTER_RESTART\x10\x02\x12 \n" +
+	"\x1cNOTICE_KIND_CLAUDE_NOT_FOUND\x10\x03\x12\x1e\n" +
+	"\x1aNOTICE_KIND_CLAUDE_TOO_OLD\x10\x04\x12\x1c\n" +
+	"\x18NOTICE_KIND_START_FAILED\x10\x05\x12\x16\n" +
+	"\x12NOTICE_KIND_FAILED\x10\x06\x12\x14\n" +
+	"\x10NOTICE_KIND_LOST\x10\aB\x99\x01\n" +
 	"\rcom.hubloo.v1B\tItemProtoP\x01Z8github.com/hubloo/hubloo/internal/gen/hubloo/v1;hubloov1\xa2\x02\x03HXX\xaa\x02\tHubloo.V1\xca\x02\tHubloo\\V1\xe2\x02\x15Hubloo\\V1\\GPBMetadata\xea\x02\n" +
 	"Hubloo::V1b\x06proto3"
 
@@ -749,33 +854,35 @@ func file_hubloo_v1_item_proto_rawDescGZIP() []byte {
 	return file_hubloo_v1_item_proto_rawDescData
 }
 
-var file_hubloo_v1_item_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_hubloo_v1_item_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
 var file_hubloo_v1_item_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_hubloo_v1_item_proto_goTypes = []any{
 	(ToolCallStatus)(0),           // 0: hubloo.v1.ToolCallStatus
-	(*Item)(nil),                  // 1: hubloo.v1.Item
-	(*UserMessage)(nil),           // 2: hubloo.v1.UserMessage
-	(*AgentText)(nil),             // 3: hubloo.v1.AgentText
-	(*ToolCall)(nil),              // 4: hubloo.v1.ToolCall
-	(*Plan)(nil),                  // 5: hubloo.v1.Plan
-	(*TurnEnded)(nil),             // 6: hubloo.v1.TurnEnded
-	(*Notice)(nil),                // 7: hubloo.v1.Notice
-	(*timestamppb.Timestamp)(nil), // 8: google.protobuf.Timestamp
+	(NoticeKind)(0),               // 1: hubloo.v1.NoticeKind
+	(*Item)(nil),                  // 2: hubloo.v1.Item
+	(*UserMessage)(nil),           // 3: hubloo.v1.UserMessage
+	(*AgentText)(nil),             // 4: hubloo.v1.AgentText
+	(*ToolCall)(nil),              // 5: hubloo.v1.ToolCall
+	(*Plan)(nil),                  // 6: hubloo.v1.Plan
+	(*TurnEnded)(nil),             // 7: hubloo.v1.TurnEnded
+	(*Notice)(nil),                // 8: hubloo.v1.Notice
+	(*timestamppb.Timestamp)(nil), // 9: google.protobuf.Timestamp
 }
 var file_hubloo_v1_item_proto_depIdxs = []int32{
-	8, // 0: hubloo.v1.Item.create_time:type_name -> google.protobuf.Timestamp
-	2, // 1: hubloo.v1.Item.user_message:type_name -> hubloo.v1.UserMessage
-	3, // 2: hubloo.v1.Item.agent_text:type_name -> hubloo.v1.AgentText
-	4, // 3: hubloo.v1.Item.tool_call:type_name -> hubloo.v1.ToolCall
-	5, // 4: hubloo.v1.Item.plan:type_name -> hubloo.v1.Plan
-	6, // 5: hubloo.v1.Item.turn_ended:type_name -> hubloo.v1.TurnEnded
-	7, // 6: hubloo.v1.Item.notice:type_name -> hubloo.v1.Notice
+	9, // 0: hubloo.v1.Item.create_time:type_name -> google.protobuf.Timestamp
+	3, // 1: hubloo.v1.Item.user_message:type_name -> hubloo.v1.UserMessage
+	4, // 2: hubloo.v1.Item.agent_text:type_name -> hubloo.v1.AgentText
+	5, // 3: hubloo.v1.Item.tool_call:type_name -> hubloo.v1.ToolCall
+	6, // 4: hubloo.v1.Item.plan:type_name -> hubloo.v1.Plan
+	7, // 5: hubloo.v1.Item.turn_ended:type_name -> hubloo.v1.TurnEnded
+	8, // 6: hubloo.v1.Item.notice:type_name -> hubloo.v1.Notice
 	0, // 7: hubloo.v1.ToolCall.status:type_name -> hubloo.v1.ToolCallStatus
-	8, // [8:8] is the sub-list for method output_type
-	8, // [8:8] is the sub-list for method input_type
-	8, // [8:8] is the sub-list for extension type_name
-	8, // [8:8] is the sub-list for extension extendee
-	0, // [0:8] is the sub-list for field type_name
+	1, // 8: hubloo.v1.Notice.kind:type_name -> hubloo.v1.NoticeKind
+	9, // [9:9] is the sub-list for method output_type
+	9, // [9:9] is the sub-list for method input_type
+	9, // [9:9] is the sub-list for extension type_name
+	9, // [9:9] is the sub-list for extension extendee
+	0, // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_v1_item_proto_init() }
@@ -796,7 +903,7 @@ func file_hubloo_v1_item_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hubloo_v1_item_proto_rawDesc), len(file_hubloo_v1_item_proto_rawDesc)),
-			NumEnums:      1,
+			NumEnums:      2,
 			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   0,

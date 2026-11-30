@@ -67,6 +67,81 @@ public nonisolated enum Hubloo_V1_ToolCallStatus: SwiftProtobuf.Enum, Swift.Case
 
 }
 
+/// NoticeKind is what a notice says happened to the agent of a session.
+public nonisolated enum Hubloo_V1_NoticeKind: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+
+  /// The agent stopped unexpectedly and was started again where its session stood; the turn it was
+  /// in is not continued, the user asks again.
+  case resumedAfterCrash // = 1
+
+  /// The service restarted while the agent worked, and started it again where its session stood;
+  /// the turn it was in is not continued, the user asks again.
+  case resumedAfterRestart // = 2
+
+  /// claude cannot be found on the machine: the agent cannot start.
+  case claudeNotFound // = 3
+
+  /// claude is older than the oldest version the service supports: the agent cannot start.
+  case claudeTooOld // = 4
+
+  /// The agent could not be started.
+  case startFailed // = 5
+
+  /// The agent failed while it worked.
+  case failed // = 6
+
+  /// The agent stopped unexpectedly too many times in a row and is no longer started again.
+  case lost // = 7
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .resumedAfterCrash
+    case 2: self = .resumedAfterRestart
+    case 3: self = .claudeNotFound
+    case 4: self = .claudeTooOld
+    case 5: self = .startFailed
+    case 6: self = .failed
+    case 7: self = .lost
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .resumedAfterCrash: return 1
+    case .resumedAfterRestart: return 2
+    case .claudeNotFound: return 3
+    case .claudeTooOld: return 4
+    case .startFailed: return 5
+    case .failed: return 6
+    case .lost: return 7
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Hubloo_V1_NoticeKind] = [
+    .unspecified,
+    .resumedAfterCrash,
+    .resumedAfterRestart,
+    .claudeNotFound,
+    .claudeTooOld,
+    .startFailed,
+    .failed,
+    .lost,
+  ]
+
+}
+
 /// Item is one element of the conversation of a session, as the app shows it: a message, an action
 /// of the agent, a plan. Its content may change while it is in progress (a command that runs, a
 /// message that streams); its id and position never do.
@@ -278,7 +353,14 @@ public nonisolated struct Hubloo_V1_Notice: Sendable {
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
+  /// A text of the service, for a notice without a kind.
   public var text: String = String()
+
+  /// What happened; the app writes the line in the language of the user.
+  public var kind: Hubloo_V1_NoticeKind = .unspecified
+
+  /// The stable code of the error behind the notice, such as CLAUDE_NOT_FOUND; empty when none.
+  public var code: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -291,6 +373,10 @@ fileprivate nonisolated let _protobuf_package = "hubloo.v1"
 
 nonisolated extension Hubloo_V1_ToolCallStatus: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0TOOL_CALL_STATUS_UNSPECIFIED\0\u{1}TOOL_CALL_STATUS_RUNNING\0\u{1}TOOL_CALL_STATUS_SUCCEEDED\0\u{1}TOOL_CALL_STATUS_FAILED\0\u{1}TOOL_CALL_STATUS_REFUSED\0")
+}
+
+nonisolated extension Hubloo_V1_NoticeKind: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0NOTICE_KIND_UNSPECIFIED\0\u{1}NOTICE_KIND_RESUMED_AFTER_CRASH\0\u{1}NOTICE_KIND_RESUMED_AFTER_RESTART\0\u{1}NOTICE_KIND_CLAUDE_NOT_FOUND\0\u{1}NOTICE_KIND_CLAUDE_TOO_OLD\0\u{1}NOTICE_KIND_START_FAILED\0\u{1}NOTICE_KIND_FAILED\0\u{1}NOTICE_KIND_LOST\0")
 }
 
 nonisolated extension Hubloo_V1_Item: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
@@ -680,7 +766,7 @@ nonisolated extension Hubloo_V1_TurnEnded: SwiftProtobuf.Message, SwiftProtobuf.
 
 nonisolated extension Hubloo_V1_Notice: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Notice"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}text\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}text\0\u{1}kind\0\u{1}code\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -689,6 +775,8 @@ nonisolated extension Hubloo_V1_Notice: SwiftProtobuf.Message, SwiftProtobuf._Me
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularStringField(value: &self.text) }()
+      case 2: try { try decoder.decodeSingularEnumField(value: &self.kind) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.code) }()
       default: break
       }
     }
@@ -698,11 +786,19 @@ nonisolated extension Hubloo_V1_Notice: SwiftProtobuf.Message, SwiftProtobuf._Me
     if !self.text.isEmpty {
       try visitor.visitSingularStringField(value: self.text, fieldNumber: 1)
     }
+    if self.kind != .unspecified {
+      try visitor.visitSingularEnumField(value: self.kind, fieldNumber: 2)
+    }
+    if !self.code.isEmpty {
+      try visitor.visitSingularStringField(value: self.code, fieldNumber: 3)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Hubloo_V1_Notice, rhs: Hubloo_V1_Notice) -> Bool {
     if lhs.text != rhs.text {return false}
+    if lhs.kind != rhs.kind {return false}
+    if lhs.code != rhs.code {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

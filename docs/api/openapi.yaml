@@ -703,6 +703,14 @@ components:
       properties:
         text:
           type: string
+          description: A text of the service, for a notice without a kind.
+        kind:
+          type: integer
+          description: What happened; the app writes the line in the language of the user.
+          format: enum
+        code:
+          type: string
+          description: The stable code of the error behind the notice, such as CLAUDE_NOT_FOUND; empty when none.
       description: 'Notice is a line of the service in the conversation: the session resumed, the agent restarted.'
     hubloo.v1.PermissionRequest:
       type: object
@@ -865,7 +873,22 @@ components:
         summary:
           type: string
           description: What the agent did, as it said when it completed the session.
+        failure:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.SessionFailure'
+          description: Why the session failed, while it is failed.
       description: Session is an agent session of the user on this machine.
+    hubloo.v1.SessionFailure:
+      type: object
+      properties:
+        kind:
+          type: integer
+          description: What happened, as the notice journaled in the conversation says.
+          format: enum
+        code:
+          type: string
+          description: The stable code of the error, such as CLAUDE_NOT_FOUND; empty when none.
+      description: SessionFailure says why a session failed, for the app to explain it in the language of the user.
     hubloo.v1.SessionHit:
       type: object
       properties:

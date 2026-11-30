@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file hubloo/v1/item.proto.
  */
 export const file_hubloo_v1_item: GenFile = /*@__PURE__*/
-  fileDesc("ChRodWJsb28vdjEvaXRlbS5wcm90bxIJaHVibG9vLnYxIv4CCgRJdGVtEgoKAmlkGAEgASgJEhIKCnNlc3Npb25faWQYAiABKAkSEAoIcG9zaXRpb24YAyABKAMSLwoLY3JlYXRlX3RpbWUYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhAKCGFnZW50X2lkGAUgASgJEi4KDHVzZXJfbWVzc2FnZRgKIAEoCzIWLmh1Ymxvby52MS5Vc2VyTWVzc2FnZUgAEioKCmFnZW50X3RleHQYCyABKAsyFC5odWJsb28udjEuQWdlbnRUZXh0SAASKAoJdG9vbF9jYWxsGAwgASgLMhMuaHVibG9vLnYxLlRvb2xDYWxsSAASHwoEcGxhbhgNIAEoCzIPLmh1Ymxvby52MS5QbGFuSAASKgoKdHVybl9lbmRlZBgOIAEoCzIULmh1Ymxvby52MS5UdXJuRW5kZWRIABIjCgZub3RpY2UYDyABKAsyES5odWJsb28udjEuTm90aWNlSABCCQoHY29udGVudCJGCgtVc2VyTWVzc2FnZRIZChFjbGllbnRfbWVzc2FnZV9pZBgBIAEoCRIMCgR0ZXh0GAIgASgJEg4KBnF1ZXVlZBgDIAEoCCIZCglBZ2VudFRleHQSDAoEdGV4dBgBIAEoCSLJAQoIVG9vbENhbGwSEwoLdG9vbF91c2VfaWQYASABKAkSDAoEbmFtZRgCIAEoCRISCgppbnB1dF9qc29uGAMgASgJEikKBnN0YXR1cxgEIAEoDjIZLmh1Ymxvby52MS5Ub29sQ2FsbFN0YXR1cxIOCgZvdXRwdXQYBSABKAkSEQoJZmlsZV9wYXRoGAYgASgJEhMKC2xpbmVzX2FkZGVkGAcgASgFEhUKDWxpbmVzX3JlbW92ZWQYCCABKAUSDAoEZGlmZhgJIAEoCSIUCgRQbGFuEgwKBHRleHQYASABKAkikwEKCVR1cm5FbmRlZBIUCgxpbnB1dF90b2tlbnMYASABKAMSFQoNb3V0cHV0X3Rva2VucxgCIAEoAxIZChFjYWNoZV9yZWFkX3Rva2VucxgDIAEoAxIaChJjYWNoZV93cml0ZV90b2tlbnMYBCABKAMSEwoLZHVyYXRpb25fbXMYBSABKAMSDQoFZXJyb3IYBiABKAgiFgoGTm90aWNlEgwKBHRleHQYASABKAkqqwEKDlRvb2xDYWxsU3RhdHVzEiAKHFRPT0xfQ0FMTF9TVEFUVVNfVU5TUEVDSUZJRUQQABIcChhUT09MX0NBTExfU1RBVFVTX1JVTk5JTkcQARIeChpUT09MX0NBTExfU1RBVFVTX1NVQ0NFRURFRBACEhsKF1RPT0xfQ0FMTF9TVEFUVVNfRkFJTEVEEAMSHAoYVE9PTF9DQUxMX1NUQVRVU19SRUZVU0VEEARCmQEKDWNvbS5odWJsb28udjFCCUl0ZW1Qcm90b1ABWjhnaXRodWIuY29tL2h1Ymxvby9odWJsb28vaW50ZXJuYWwvZ2VuL2h1Ymxvby92MTtodWJsb292MaICA0hYWKoCCUh1Ymxvby5WMcoCCUh1Ymxvb1xWMeICFUh1Ymxvb1xWMVxHUEJNZXRhZGF0YeoCCkh1Ymxvbzo6VjFiBnByb3RvMw", [file_google_protobuf_timestamp]);
+  fileDesc("ChRodWJsb28vdjEvaXRlbS5wcm90bxIJaHVibG9vLnYxIv4CCgRJdGVtEgoKAmlkGAEgASgJEhIKCnNlc3Npb25faWQYAiABKAkSEAoIcG9zaXRpb24YAyABKAMSLwoLY3JlYXRlX3RpbWUYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhAKCGFnZW50X2lkGAUgASgJEi4KDHVzZXJfbWVzc2FnZRgKIAEoCzIWLmh1Ymxvby52MS5Vc2VyTWVzc2FnZUgAEioKCmFnZW50X3RleHQYCyABKAsyFC5odWJsb28udjEuQWdlbnRUZXh0SAASKAoJdG9vbF9jYWxsGAwgASgLMhMuaHVibG9vLnYxLlRvb2xDYWxsSAASHwoEcGxhbhgNIAEoCzIPLmh1Ymxvby52MS5QbGFuSAASKgoKdHVybl9lbmRlZBgOIAEoCzIULmh1Ymxvby52MS5UdXJuRW5kZWRIABIjCgZub3RpY2UYDyABKAsyES5odWJsb28udjEuTm90aWNlSABCCQoHY29udGVudCJGCgtVc2VyTWVzc2FnZRIZChFjbGllbnRfbWVzc2FnZV9pZBgBIAEoCRIMCgR0ZXh0GAIgASgJEg4KBnF1ZXVlZBgDIAEoCCIZCglBZ2VudFRleHQSDAoEdGV4dBgBIAEoCSLJAQoIVG9vbENhbGwSEwoLdG9vbF91c2VfaWQYASABKAkSDAoEbmFtZRgCIAEoCRISCgppbnB1dF9qc29uGAMgASgJEikKBnN0YXR1cxgEIAEoDjIZLmh1Ymxvby52MS5Ub29sQ2FsbFN0YXR1cxIOCgZvdXRwdXQYBSABKAkSEQoJZmlsZV9wYXRoGAYgASgJEhMKC2xpbmVzX2FkZGVkGAcgASgFEhUKDWxpbmVzX3JlbW92ZWQYCCABKAUSDAoEZGlmZhgJIAEoCSIUCgRQbGFuEgwKBHRleHQYASABKAkikwEKCVR1cm5FbmRlZBIUCgxpbnB1dF90b2tlbnMYASABKAMSFQoNb3V0cHV0X3Rva2VucxgCIAEoAxIZChFjYWNoZV9yZWFkX3Rva2VucxgDIAEoAxIaChJjYWNoZV93cml0ZV90b2tlbnMYBCABKAMSEwoLZHVyYXRpb25fbXMYBSABKAMSDQoFZXJyb3IYBiABKAgiSQoGTm90aWNlEgwKBHRleHQYASABKAkSIwoEa2luZBgCIAEoDjIVLmh1Ymxvby52MS5Ob3RpY2VLaW5kEgwKBGNvZGUYAyABKAkqqwEKDlRvb2xDYWxsU3RhdHVzEiAKHFRPT0xfQ0FMTF9TVEFUVVNfVU5TUEVDSUZJRUQQABIcChhUT09MX0NBTExfU1RBVFVTX1JVTk5JTkcQARIeChpUT09MX0NBTExfU1RBVFVTX1NVQ0NFRURFRBACEhsKF1RPT0xfQ0FMTF9TVEFUVVNfRkFJTEVEEAMSHAoYVE9PTF9DQUxMX1NUQVRVU19SRUZVU0VEEAQqgwIKCk5vdGljZUtpbmQSGwoXTk9USUNFX0tJTkRfVU5TUEVDSUZJRUQQABIjCh9OT1RJQ0VfS0lORF9SRVNVTUVEX0FGVEVSX0NSQVNIEAESJQohTk9USUNFX0tJTkRfUkVTVU1FRF9BRlRFUl9SRVNUQVJUEAISIAocTk9USUNFX0tJTkRfQ0xBVURFX05PVF9GT1VORBADEh4KGk5PVElDRV9LSU5EX0NMQVVERV9UT09fT0xEEAQSHAoYTk9USUNFX0tJTkRfU1RBUlRfRkFJTEVEEAUSFgoSTk9USUNFX0tJTkRfRkFJTEVEEAYSFAoQTk9USUNFX0tJTkRfTE9TVBAHQpkBCg1jb20uaHVibG9vLnYxQglJdGVtUHJvdG9QAVo4Z2l0aHViLmNvbS9odWJsb28vaHVibG9vL2ludGVybmFsL2dlbi9odWJsb28vdjE7aHVibG9vdjGiAgNIWFiqAglIdWJsb28uVjHKAglIdWJsb29cVjHiAhVIdWJsb29cVjFcR1BCTWV0YWRhdGHqAgpIdWJsb286OlYxYgZwcm90bzM", [file_google_protobuf_timestamp]);
 
 /**
  * Item is one element of the conversation of a session, as the app shows it: a message, an action
@@ -308,9 +308,25 @@ export const TurnEndedSchema: GenMessage<TurnEnded> = /*@__PURE__*/
  */
 export type Notice = Message<"hubloo.v1.Notice"> & {
   /**
+   * A text of the service, for a notice without a kind.
+   *
    * @generated from field: string text = 1;
    */
   text: string;
+
+  /**
+   * What happened; the app writes the line in the language of the user.
+   *
+   * @generated from field: hubloo.v1.NoticeKind kind = 2;
+   */
+  kind: NoticeKind;
+
+  /**
+   * The stable code of the error behind the notice, such as CLAUDE_NOT_FOUND; empty when none.
+   *
+   * @generated from field: string code = 3;
+   */
+  code: string;
 };
 
 /**
@@ -357,4 +373,73 @@ export enum ToolCallStatus {
  */
 export const ToolCallStatusSchema: GenEnum<ToolCallStatus> = /*@__PURE__*/
   enumDesc(file_hubloo_v1_item, 0);
+
+/**
+ * NoticeKind is what a notice says happened to the agent of a session.
+ *
+ * @generated from enum hubloo.v1.NoticeKind
+ */
+export enum NoticeKind {
+  /**
+   * @generated from enum value: NOTICE_KIND_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * The agent stopped unexpectedly and was started again where its session stood; the turn it was
+   * in is not continued, the user asks again.
+   *
+   * @generated from enum value: NOTICE_KIND_RESUMED_AFTER_CRASH = 1;
+   */
+  RESUMED_AFTER_CRASH = 1,
+
+  /**
+   * The service restarted while the agent worked, and started it again where its session stood;
+   * the turn it was in is not continued, the user asks again.
+   *
+   * @generated from enum value: NOTICE_KIND_RESUMED_AFTER_RESTART = 2;
+   */
+  RESUMED_AFTER_RESTART = 2,
+
+  /**
+   * claude cannot be found on the machine: the agent cannot start.
+   *
+   * @generated from enum value: NOTICE_KIND_CLAUDE_NOT_FOUND = 3;
+   */
+  CLAUDE_NOT_FOUND = 3,
+
+  /**
+   * claude is older than the oldest version the service supports: the agent cannot start.
+   *
+   * @generated from enum value: NOTICE_KIND_CLAUDE_TOO_OLD = 4;
+   */
+  CLAUDE_TOO_OLD = 4,
+
+  /**
+   * The agent could not be started.
+   *
+   * @generated from enum value: NOTICE_KIND_START_FAILED = 5;
+   */
+  START_FAILED = 5,
+
+  /**
+   * The agent failed while it worked.
+   *
+   * @generated from enum value: NOTICE_KIND_FAILED = 6;
+   */
+  FAILED = 6,
+
+  /**
+   * The agent stopped unexpectedly too many times in a row and is no longer started again.
+   *
+   * @generated from enum value: NOTICE_KIND_LOST = 7;
+   */
+  LOST = 7,
+}
+
+/**
+ * Describes the enum hubloo.v1.NoticeKind.
+ */
+export const NoticeKindSchema: GenEnum<NoticeKind> = /*@__PURE__*/
+  enumDesc(file_hubloo_v1_item, 1);
 
