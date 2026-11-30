@@ -1,0 +1,275 @@
+package e2e_test
+
+// The fake runner stands in for hubloo-runner: it speaks the frames of the runner and plays a
+// scripted agent in the messages of the Claude Agent SDK, without a model or the network. The test
+// binary is the fake runner when it runs as hubloo-runner (see TestMain), so that no other
+// executable is built.
+//
+// It writes each Start it receives to start-<n>.json in the folder of the session, for the test to
+// check what reached the runner. It names a new session with the identifier the service claimed for
+// it. The first turn of a new session streams a text, names the session with set_title, then runs
+// Bash once the user allows it; every other turn answers with a text that tells whether the agent
+// was resumed. Stop, or the end of stdin, ends the session as the runner does once the agent has
+// stopped.
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
+
+	runnerv1 "github.com/hubloo/hubloo/internal/gen/hubloo/runner/v1"
+	"github.com/hubloo/hubloo/pkg/kit/frame"
+)
+
+// The script of the first turn of the fake agent.
+const (
+	bashCommand = "ls"
+	bashOutput  = "README.md"
+)
+
+// deltas are the pieces of the text the first turn streams.
+var deltas = []string{"Hello", " from", " the fake agent."}
+
+type fakeAgent struct {
+	start    *runnerv1.Start
+	commands <-chan *runnerv1.Command
+	session  string
+	turns    int
+	messages int
+}
+
+// fakeRunnerMain is the main function of the fake runner.
+func fakeRunnerMain() {
+	if len(os.Args) > 1 && os.Args[1] == "--version" {
+		_, _ = os.Stdout.WriteString("hubloo-runner e2e (claude code 2.1.300)\n")
+		return
+	}
+	commands := make(chan *runnerv1.Command)
+	go fakeRead(commands)
+	first, ok := <-commands
+	if !ok || first.GetStart() == nil {
+		fakeFail("the first command is not Start")
+	}
+	start := first.GetStart()
+	a := &fakeAgent{start: start, commands: commands, session: start.GetResume()}
+	if a.session == "" {
+		a.session = start.GetSessionId()
+	}
+	if a.session == "" {
+		fakeFail("no session to resume and no identifier claimed for a new one")
+	}
+	fakeRecord(start)
+	fakeEmit(&runnerv1.Event{Event: &runnerv1.Event_Ready{Ready: &runnerv1.Ready{RunnerVersion: "e2e", ClaudeCodeVersion: "2.1.300"}}})
+	for {
+		cmd := a.next()
+		if send := cmd.GetSend(); send != nil {
+			a.turn(send)
+		}
+	}
+}
+
+// next returns the next command; Stop and the end of stdin end the session.
+func (a *fakeAgent) next() *runnerv1.Command {
+	cmd, ok := <-a.commands
+	if !ok || cmd.GetStop() != nil {
+		fakeEmit(&runnerv1.Event{Event: &runnerv1.Event_Exited{Exited: &runnerv1.Exited{Reason: "done"}}})
+		fakeExit(0)
+	}
+	return cmd
+}
+
+// turn answers a message of the user.
+func (a *fakeAgent) turn(send *runnerv1.Send) {
+	a.turns++
+	if a.turns == 1 {
+		a.message(map[string]any{
+			"type": "system", "subtype": "init", "session_id": a.session, "model": "claude-e2e",
+		})
+	}
+	a.message(map[string]any{"type": "system", "subtype": "session_state_changed", "state": "running"})
+	if a.turns == 1 && a.start.GetResume() == "" {
+		a.firstTurn(send)
+	} else {
+		text := fmt.Sprintf("Answer %d.", a.turns)
+		if a.start.GetResume() != "" {
+			text += " Resumed " + a.start.GetResume() + "."
+		}
+		a.assistant(send.GetId(), map[string]any{"type": "text", "text": text})
+	}
+	a.message(map[string]any{
+		"type": "result", "subtype": "success", "is_error": false, "duration_ms": 1200,
+		"usage": map[string]any{"input_tokens": 10, "output_tokens": 20},
+	})
+	a.message(map[string]any{"type": "system", "subtype": "session_state_changed", "state": "idle"})
+}
+
+func (a *fakeAgent) firstTurn(send *runnerv1.Send) {
+	a.stream("msg_text", deltas)
+	a.assistantMessage("msg_text", send.GetId(), map[string]any{"type": "text", "text": strings.Join(deltas, "")})
+
+	a.assistant("", map[string]any{
+		"type": "tool_use", "id": "toolu_title", "name": "mcp__hubloo__set_title",
+		"input": map[string]any{"title": title},
+	})
+	input, _ := json.Marshal(map[string]any{"title": title})
+	fakeEmit(&runnerv1.Event{Event: &runnerv1.Event_ToolInvocation{ToolInvocation: &runnerv1.ToolInvocation{
+		InvocationId: "inv_1", Name: "set_title", InputJson: string(input),
+	}}})
+	result := a.await(func(cmd *runnerv1.Command) bool { return cmd.GetToolResult().GetInvocationId() == "inv_1" })
+	a.toolResult("toolu_title", result.GetToolResult().GetOutputText(), result.GetToolResult().GetIsError())
+
+	a.assistant("", map[string]any{
+		"type": "tool_use", "id": "toolu_bash", "name": "Bash", "input": map[string]any{"command": bashCommand},
+	})
+	input, _ = json.Marshal(map[string]any{"command": bashCommand})
+	fakeEmit(&runnerv1.Event{Event: &runnerv1.Event_PermissionRequest{PermissionRequest: &runnerv1.PermissionRequest{
+		RequestId: "per_1", ToolName: "Bash", InputJson: string(input), ToolUseId: "toolu_bash",
+	}}})
+	decision := a.await(func(cmd *runnerv1.Command) bool { return cmd.GetPermissionDecision().GetRequestId() == "per_1" })
+	if decision.GetPermissionDecision().GetAllow() {
+		a.toolResult("toolu_bash", bashOutput, false)
+	} else {
+		a.toolResult("toolu_bash", "refused by the user", true)
+	}
+}
+
+// await waits for the command match accepts, ignoring the others.
+func (a *fakeAgent) await(match func(*runnerv1.Command) bool) *runnerv1.Command {
+	for {
+		if cmd := a.next(); match(cmd) {
+			return cmd
+		}
+	}
+}
+
+// stream streams a text block of the message messageID, delta by delta.
+func (a *fakeAgent) stream(messageID string, pieces []string) {
+	a.event(map[string]any{"type": "message_start", "message": map[string]any{
+		"id": messageID, "type": "message", "role": "assistant", "content": []any{},
+		"usage": map[string]any{"input_tokens": 10, "output_tokens": 1},
+	}})
+	a.event(map[string]any{"type": "content_block_start", "index": 0, "content_block": map[string]any{"type": "text", "text": ""}})
+	for _, delta := range pieces {
+		a.event(map[string]any{"type": "content_block_delta", "index": 0, "delta": map[string]any{"type": "text_delta", "text": delta}})
+	}
+	a.event(map[string]any{"type": "content_block_stop", "index": 0})
+	a.event(map[string]any{"type": "message_stop"})
+}
+
+func (a *fakeAgent) event(ev map[string]any) {
+	a.message(map[string]any{"type": "stream_event", "event": ev, "parent_tool_use_id": nil})
+}
+
+// assistant writes a message of the agent holding block, stamped with the message of the user it
+// answers when there is one.
+func (a *fakeAgent) assistant(stamp string, block map[string]any) {
+	a.assistantMessage(fmt.Sprintf("msg_%d", a.messages+1), stamp, block)
+}
+
+func (a *fakeAgent) assistantMessage(messageID, stamp string, block map[string]any) {
+	msg := map[string]any{
+		"type": "assistant", "parent_tool_use_id": nil,
+		"message": map[string]any{
+			"id": messageID, "type": "message", "role": "assistant", "content": []any{block},
+			"usage": map[string]any{"input_tokens": 10, "output_tokens": 5},
+		},
+	}
+	if stamp != "" {
+		msg["user_message_uuid"] = stamp
+	}
+	a.message(msg)
+}
+
+func (a *fakeAgent) toolResult(toolUseID, output string, isError bool) {
+	a.message(map[string]any{
+		"type": "user", "parent_tool_use_id": nil,
+		"message": map[string]any{"role": "user", "content": []any{map[string]any{
+			"type": "tool_result", "tool_use_id": toolUseID, "content": output, "is_error": isError,
+		}}},
+	})
+}
+
+// message writes a message of the SDK, with the fields every message carries.
+func (a *fakeAgent) message(msg map[string]any) {
+	a.messages++
+	msg["uuid"] = fmt.Sprintf("00000000-0000-4000-8000-%012d", a.messages)
+	msg["session_id"] = a.session
+	data, err := json.Marshal(msg)
+	if err != nil {
+		fakeFail(err.Error())
+	}
+	fakeEmit(&runnerv1.Event{Event: &runnerv1.Event_AgentMessage{AgentMessage: &runnerv1.AgentMessage{Json: string(data)}}})
+}
+
+// fakeRecord writes start to the first free start-<n>.json of the folder of the session.
+func fakeRecord(start *runnerv1.Start) {
+	data, err := protojson.Marshal(start)
+	if err != nil {
+		fakeFail(err.Error())
+	}
+	for n := 1; ; n++ {
+		file, err := os.OpenFile(filepath.Join(start.GetCwd(), fmt.Sprintf("start-%d.json", n)), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		if errors.Is(err, os.ErrExist) {
+			continue
+		}
+		if err != nil {
+			fakeFail(err.Error())
+		}
+		_, err = file.Write(data)
+		if closeErr := file.Close(); err == nil {
+			err = closeErr
+		}
+		if err != nil {
+			fakeFail(err.Error())
+		}
+		return
+	}
+}
+
+func fakeEmit(event *runnerv1.Event) {
+	data, err := proto.Marshal(event)
+	if err != nil {
+		fakeFail(err.Error())
+	}
+	if err := frame.Write(os.Stdout, data); err != nil {
+		fakeFail(err.Error())
+	}
+}
+
+// fakeRead hands the commands of stdin to commands, and closes it when stdin ends.
+func fakeRead(commands chan<- *runnerv1.Command) {
+	defer close(commands)
+	for {
+		payload, err := frame.Read(os.Stdin)
+		if errors.Is(err, io.EOF) {
+			return
+		}
+		if err != nil {
+			fakeFail(err.Error())
+		}
+		cmd := &runnerv1.Command{}
+		if err := proto.Unmarshal(payload, cmd); err != nil {
+			fakeFail(err.Error())
+		}
+		commands <- cmd
+	}
+}
+
+func fakeFail(why string) {
+	_, _ = os.Stderr.WriteString("fakerunner: " + why + "\n")
+	fakeExit(2)
+}
+
+// fakeExit ends the fake at once. os.Exit would first wait a second in a test binary built with the
+// race detector, for the races of the other goroutines to be reported.
+func fakeExit(code int) {
+	syscall.Exit(code)
+}
