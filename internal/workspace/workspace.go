@@ -60,6 +60,9 @@ type State struct {
 	// Remote is the normalized URL of origin (github.com/owner/repo): the identity of the
 	// project. Empty without origin, or when origin is no hosting server (NormalizeRemoteURL).
 	Remote string
+	// RemoteName is the name of the repository of origin as its URL writes it (RepoA), shown
+	// where Remote may be lowercased; empty when Remote is (RemoteName).
+	RemoteName string
 }
 
 // Commit is a commit of a branch.

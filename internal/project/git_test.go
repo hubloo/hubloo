@@ -37,7 +37,7 @@ func TestTheTrackerFollowsARealRepository(t *testing.T) {
 	first := receive(t, updates, func(u project.Update) bool { return u.Project != nil })
 
 	assert.Equal(t, "github.com/hubloo/api", first.Project.GetRemote())
-	assert.Equal(t, "api", first.Project.GetName())
+	assert.Equal(t, "Api", first.Project.GetName(), "the name keeps the case of the URL")
 	assert.Equal(t, "main", first.Git.GetBranch())
 	assert.NotContains(t, prototext.Format(first.Project)+prototext.Format(first.Git), "ghp_secret")
 

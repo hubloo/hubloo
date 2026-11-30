@@ -21,6 +21,10 @@ func TestOf(t *testing.T) {
 			state: workspace.State{IsRepo: true, Root: "/work/api", CommonDir: "/work/api/.git", Remote: "github.com/hubloo/api"},
 			want:  &hubloov1.Project{Name: "api", Remote: "github.com/hubloo/api", Folder: "/work/api"},
 		},
+		"the name keeps the case of the URL the identity lowercases": {
+			state: workspace.State{IsRepo: true, Root: "/work/repoa", CommonDir: "/work/repoa/.git", Remote: "github.com/acme/repoa", RemoteName: "RepoA"},
+			want:  &hubloov1.Project{Name: "RepoA", Remote: "github.com/acme/repoa", Folder: "/work/repoa"},
+		},
 		"a linked worktree belongs to its main working tree": {
 			state: workspace.State{IsRepo: true, Root: "/work/api-feat", CommonDir: "/work/api/.git", Remote: "github.com/hubloo/api", Worktree: "api-feat"},
 			want:  &hubloov1.Project{Name: "api", Remote: "github.com/hubloo/api", Folder: "/work/api"},

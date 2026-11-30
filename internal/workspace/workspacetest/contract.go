@@ -246,6 +246,7 @@ func (c contract) remoteAddedByHand(t *testing.T) {
 	st := c.state(t, r.Dir)
 
 	assert.Equal(t, "github.com/owner/repo", st.Remote)
+	assert.Equal(t, "Repo", st.RemoteName, "the name keeps the case of the URL")
 	assert.Equal(t, "main", st.DefaultBranch)
 	assert.Equal(t, 1, st.Ahead)
 }

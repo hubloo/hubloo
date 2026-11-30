@@ -327,7 +327,7 @@ func (g *gitCLI) origin(ctx context.Context, st *workspace.State, _ []workspace.
 	url, err := g.runExpecting(ctx, st.Root, noSuchRemote, "remote", "get-url", "origin")
 	switch {
 	case err == nil:
-		st.Remote = workspace.NormalizeRemoteURL(url)
+		st.Remote, st.RemoteName = workspace.NormalizeRemoteURL(url), workspace.RemoteName(url)
 	case exitCode(err) < 0:
 		return err
 	}

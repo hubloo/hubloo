@@ -39,27 +39,47 @@ var hostName = regexp.MustCompile(`^[A-Za-z0-9_]([A-Za-z0-9_-]*[A-Za-z0-9_])?(\.
 // chose, so only the forms that name a server and a repository name a project; the others leave
 // the repository local, known by its folder.
 func NormalizeRemoteURL(raw string) string {
-	raw = strings.TrimSpace(raw)
-	if raw == "" || remoteHelper.MatchString(raw) {
-		return ""
-	}
-	var host, repoPath string
-	if scheme, _, ok := strings.Cut(raw, "://"); ok {
-		if !hostingSchemes[strings.ToLower(scheme)] {
-			return ""
-		}
-		host, repoPath = splitURL(raw)
-	} else if host, repoPath, ok = scpLike(raw); !ok {
-		return ""
-	}
-	if ip, ok := strings.CutPrefix(host, "["); ok {
-		if ip, ok = strings.CutSuffix(ip, "]"); !ok || !isIPv6(ip) {
-			return ""
-		}
-	} else if !hostName.MatchString(host) {
+	host, repoPath, ok := parseRemote(raw)
+	if !ok {
 		return ""
 	}
 	return join(host, repoPath)
+}
+
+// RemoteName returns the name of the repository a remote URL names, in the case the URL writes
+// it (RepoA for git@github.com:Acme/RepoA.git): the name shown, where the identity of
+// NormalizeRemoteURL may be lowercased. It is "" whenever NormalizeRemoteURL is.
+func RemoteName(raw string) string {
+	if NormalizeRemoteURL(raw) == "" {
+		return ""
+	}
+	_, repoPath, _ := parseRemote(raw)
+	return path.Base(trimRepo(path.Clean("/" + repoPath)))
+}
+
+// parseRemote returns the host and the repository path of a remote URL on a hosting server, as
+// written, and false for anything else.
+func parseRemote(raw string) (host, repoPath string, ok bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || remoteHelper.MatchString(raw) {
+		return "", "", false
+	}
+	if scheme, _, found := strings.Cut(raw, "://"); found {
+		if !hostingSchemes[strings.ToLower(scheme)] {
+			return "", "", false
+		}
+		host, repoPath = splitURL(raw)
+	} else if host, repoPath, ok = scpLike(raw); !ok {
+		return "", "", false
+	}
+	if ip, isIP := strings.CutPrefix(host, "["); isIP {
+		if ip, ok = strings.CutSuffix(ip, "]"); !ok || !isIPv6(ip) {
+			return "", "", false
+		}
+	} else if !hostName.MatchString(host) {
+		return "", "", false
+	}
+	return host, repoPath, true
 }
 
 // isIPv6 tells whether s is an IPv6 address, without a zone.
