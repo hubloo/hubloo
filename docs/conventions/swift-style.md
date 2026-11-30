@@ -49,7 +49,9 @@ view writes no number of its own:
 - the fixed sizes of `Size` (avatar, controls, columns, folded contents), the opacities of
   `Opacity`, the shadows of `.elevation(_:)` (card, raised, floating);
 - the three icon sizes (`.iconSize(_:)`), which spinners use too, and the SF Symbols of `Symbol`;
-- the three springs of `Motion` (quick, standard, ample), and its rotation for the spinner;
+- the three springs of `Motion` (quick, standard, ample), its stagger between the steps of a
+  chained movement, its late hand-off fade of a screen giving way to the one under it, and its
+  rotation for the spinner;
 - the surfaces (`.surface(_:)`): a card, a grey group, and the well a nested content sits in;
 - numbers, durations and ages written by `Format`.
 

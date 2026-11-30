@@ -36,6 +36,7 @@ public enum UserMessageAction: CaseIterable, Sendable, Hashable {
 public struct UserBubble: View {
     let text: String
     let onAction: ((UserMessageAction) -> Void)?
+    private var match: BubbleMatch?
     @State private var isHovered = false
 
     /// The bubble of the given message; without an action handler, no icons are shown.
@@ -44,11 +45,24 @@ public struct UserBubble: View {
         self.onAction = onAction
     }
 
+    /// matchedGeometry ties the bubble itself, not the row it sits in, to the view of id in
+    /// namespace, so a message can move into its bubble from where it was written.
+    public func matchedGeometry(id: some Hashable, in namespace: Namespace.ID) -> UserBubble {
+        var bubble = self
+        bubble.match = BubbleMatch(id: AnyHashable(id), namespace: namespace)
+        return bubble
+    }
+
     public var body: some View {
         VStack(alignment: .trailing, spacing: Spacing.xxs) {
             HStack(spacing: 0) {
                 Spacer(minLength: Size.bubbleIndent)
-                BubbleText(text: text)
+                if let match {
+                    BubbleText(text: text)
+                        .matchedGeometryEffect(id: match.id, in: match.namespace)
+                } else {
+                    BubbleText(text: text)
+                }
             }
             if let onAction {
                 HStack(spacing: Spacing.xxxs) {
@@ -65,6 +79,12 @@ public struct UserBubble: View {
             withAnimation(Motion.quick) { isHovered = hovering }
         }
     }
+}
+
+/// BubbleMatch is the identity a bubble shares with another view of its namespace.
+private struct BubbleMatch {
+    let id: AnyHashable
+    let namespace: Namespace.ID
 }
 
 /// The grey bubble itself, its tail at the bottom right.
