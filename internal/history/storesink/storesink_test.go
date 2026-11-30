@@ -1,0 +1,494 @@
+package storesink_test
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"os"
+	"path/filepath"
+	"strconv"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/rs/zerolog"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
+	"go.uber.org/fx"
+	"go.uber.org/fx/fxtest"
+
+	"github.com/hubloo/hubloo/internal/database/sqlite/sqlitetest"
+	"github.com/hubloo/hubloo/internal/event"
+	eventsqlite "github.com/hubloo/hubloo/internal/event/sqlite"
+	"github.com/hubloo/hubloo/internal/executor/claudecode"
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/history"
+	historyclaudecode "github.com/hubloo/hubloo/internal/history/claudecode"
+	"github.com/hubloo/hubloo/internal/history/historytest"
+	historymocks "github.com/hubloo/hubloo/internal/history/mocks"
+	historysqlite "github.com/hubloo/hubloo/internal/history/sqlite"
+	"github.com/hubloo/hubloo/internal/history/storesink"
+	"github.com/hubloo/hubloo/internal/item"
+	itemsqlite "github.com/hubloo/hubloo/internal/item/sqlite"
+	"github.com/hubloo/hubloo/internal/machine"
+	machinemocks "github.com/hubloo/hubloo/internal/machine/mocks"
+	"github.com/hubloo/hubloo/internal/session"
+	sessionsqlite "github.com/hubloo/hubloo/internal/session/sqlite"
+	"github.com/hubloo/hubloo/internal/store"
+	storesqlite "github.com/hubloo/hubloo/internal/store/sqlite"
+)
+
+const owner = "usr_1"
+
+var start = time.Date(2026, 11, 2, 9, 0, 0, 0, time.UTC)
+
+// published records what a sink publishes.
+type published struct {
+	mu     sync.Mutex
+	byUser map[string][]*hubloov1.Event
+}
+
+func (p *published) publish(userID string, events []*hubloov1.Event) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.byUser == nil {
+		p.byUser = map[string][]*hubloov1.Event{}
+	}
+	p.byUser[userID] = append(p.byUser[userID], events...)
+}
+
+// all returns what was published for the owner.
+func (p *published) all() []*hubloov1.Event {
+	return p.of(owner)
+}
+
+func (p *published) of(userID string) []*hubloov1.Event {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]*hubloov1.Event(nil), p.byUser[userID]...)
+}
+
+type fixture struct {
+	db        *sql.DB
+	sink      history.Sink
+	sessions  session.SessionRepository
+	items     item.ItemRepository
+	events    event.EventLog
+	imports   history.ImportRepository
+	published *published
+	live      map[string]bool
+}
+
+// open returns a database with the users usr_1 and usr_2, which the contract uses.
+func open(t *testing.T) *sql.DB {
+	t.Helper()
+	db := sqlitetest.Open(t)
+	for _, userID := range []string{"usr_1", "usr_2"} {
+		_, err := db.ExecContext(t.Context(), "INSERT INTO users (id, name, created_at) VALUES (?, ?, 0)", userID, userID)
+		require.NoError(t, err)
+	}
+	return db
+}
+
+func machines(t *testing.T) machine.MachineService {
+	t.Helper()
+	m := machinemocks.NewMachineService(t)
+	m.EXPECT().Get(mock.Anything).Return(&hubloov1.Machine{Id: "mch_1"}, nil).Maybe()
+	return m
+}
+
+func setUp(t *testing.T) *fixture {
+	t.Helper()
+	db := open(t)
+	f := &fixture{
+		db: db, sessions: sessionsqlite.New(db), items: itemsqlite.New(db), events: eventsqlite.New(db),
+		imports: historysqlite.New(db), published: &published{}, live: map[string]bool{},
+	}
+	watcher := historymocks.NewWatcher(t)
+	watcher.EXPECT().IsLive(mock.Anything, mock.Anything).RunAndReturn(func(_ context.Context, conv history.Conversation) (bool, error) {
+		if conv.ID == "unknown" {
+			return false, history.ErrConversationNotFound
+		}
+		return f.live[conv.ID], nil
+	}).Maybe()
+	f.sink = storesink.New(storesqlite.New(db), claudecode.NewHistoryTranslator(), watcher,
+		machines(t), f.published.publish, zerolog.Nop())
+	return f
+}
+
+func TestSinkContract(t *testing.T) {
+	historytest.SinkContract(t, func(t *testing.T) historytest.SinkUnderTest {
+		f := setUp(t)
+		return historytest.SinkUnderTest{Sink: f.sink, Resets: f.resets}
+	})
+}
+
+func entry(n int, raw string) history.Entry {
+	return history.Entry{Raw: []byte(raw), Role: history.RoleUser, UUID: strconv.Itoa(n), Timestamp: start.Add(time.Duration(n) * time.Second)}
+}
+
+const (
+	prompt   = `{"type":"user","uuid":"u1","message":{"role":"user","content":"Add the shipping fee"}}`
+	answer   = `{"type":"assistant","uuid":"a1","message":{"id":"msg_1","content":[{"type":"text","text":"Done."}]}}`
+	readCall = `{"type":"assistant","uuid":"a2","message":{"id":"msg_1","content":[{"type":"tool_use","id":"toolu_1","name":"Read","input":{"file_path":"/work/cart.go"}}]}}`
+	readDone = `{"type":"user","uuid":"u2","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"package cart"}]}}`
+)
+
+var conv = history.Conversation{
+	ID: "conv-1", Cwd: "/work/shop", Path: "/history/-work-shop/conv-1.jsonl", Title: "Shipping", StartedAt: start, UpdatedAt: start.Add(time.Minute), Size: 100,
+}
+
+// resets counts the session events published with the items of the conversation reset.
+func (f *fixture) resets(userID, id string) int {
+	ses, err := f.sessions.GetByExecutorSessionID(context.Background(), userID, id)
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for _, e := range f.published.of(userID) {
+		if e.GetItemsReset() && e.GetSession().GetId() == ses.GetId() {
+			n++
+		}
+	}
+	return n
+}
+
+func (f *fixture) session(t *testing.T, id string) *hubloov1.Session {
+	t.Helper()
+	got, err := f.sessions.GetByExecutorSessionID(t.Context(), owner, id)
+	require.NoError(t, err)
+	return got
+}
+
+func (f *fixture) itemsOf(t *testing.T, sessionID string) []*hubloov1.Item {
+	t.Helper()
+	page, _, err := f.items.ListPage(t.Context(), owner, sessionID, 0, 0)
+	require.NoError(t, err)
+	return page
+}
+
+func TestAConversationBecomesAnArchivedSessionOfTheUser(t *testing.T) {
+	f := setUp(t)
+	f.live[conv.ID] = true
+
+	require.NoError(t, f.sink.ImportConversation(t.Context(), owner, conv))
+	require.NoError(t, f.sink.AppendEntries(t.Context(), owner, conv,
+		[]history.Entry{entry(1, prompt), entry(2, answer)}, history.Cursor{"": 2}))
+
+	got := f.session(t, conv.ID)
+	assert.Equal(t, "mch_1", got.GetMachineId())
+	assert.Equal(t, claudecode.Kind, got.GetKind())
+	assert.Equal(t, "Shipping", got.GetTitle())
+	assert.Equal(t, "/work/shop", got.GetCwd())
+	assert.Equal(t, hubloov1.SessionState_SESSION_STATE_DONE, got.GetState())
+	assert.True(t, got.GetArchived())
+	assert.True(t, got.GetImported())
+	assert.False(t, got.GetUnread())
+	assert.Equal(t, start, got.GetCreateTime().AsTime())
+	items := f.itemsOf(t, got.GetId())
+	require.Len(t, items, 2)
+	assert.Equal(t, "Add the shipping fee", items[0].GetUserMessage().GetText())
+	assert.Equal(t, "Done.", items[1].GetAgentText().GetText())
+	assert.Equal(t, start.Add(2*time.Second), items[1].GetCreateTime().AsTime())
+}
+
+func TestEachWriteJournalsTheSessionAloneAndPublishesItOnceKept(t *testing.T) {
+	f := setUp(t)
+	f.live[conv.ID] = true
+
+	require.NoError(t, f.sink.ImportConversation(t.Context(), owner, conv))
+	require.NoError(t, f.sink.AppendEntries(t.Context(), owner, conv,
+		[]history.Entry{entry(1, prompt), entry(2, answer)}, history.Cursor{"": 2}))
+	renamed := conv
+	renamed.Title = "Renamed"
+	require.NoError(t, f.sink.AppendEntries(t.Context(), owner, renamed, nil, history.Cursor{"": 2}))
+
+	journal, err := f.events.After(t.Context(), owner, 0, 0)
+	require.NoError(t, err)
+	require.Len(t, journal, 3)
+	sessionID := f.session(t, conv.ID).GetId()
+	for _, e := range journal {
+		assert.Equal(t, sessionID, e.GetSession().GetId(), "no event per item")
+	}
+	assert.Equal(t, []bool{true, true, false}, []bool{journal[0].GetItemsReset(), journal[1].GetItemsReset(), journal[2].GetItemsReset()})
+	assert.Equal(t, "Renamed", journal[2].GetSession().GetTitle())
+	sent := f.published.all()
+	require.Len(t, sent, 3)
+	for i, e := range sent {
+		assert.Equal(t, int64(i+1), e.GetSeq())
+		assert.True(t, e.GetSession().GetIsLive())
+	}
+	assert.False(t, f.session(t, conv.ID).GetIsLive())
+	state, err := f.imports.Get(t.Context(), owner, sessionID)
+	require.NoError(t, err)
+	assert.Equal(t, conv.Path, state.Path)
+}
+
+func TestACallCompletesInALaterAppend(t *testing.T) {
+	f := setUp(t)
+	require.NoError(t, f.sink.ImportConversation(t.Context(), owner, conv))
+	require.NoError(t, f.sink.AppendEntries(t.Context(), owner, conv, []history.Entry{entry(1, readCall)}, history.Cursor{"": 1}))
+	sessionID := f.session(t, conv.ID).GetId()
+	state, err := f.imports.Get(t.Context(), owner, sessionID)
+	require.NoError(t, err)
+	require.Contains(t, state.Open, "toolu_1")
+
+	require.NoError(t, f.sink.AppendEntries(t.Context(), owner, conv, []history.Entry{entry(2, readDone)}, history.Cursor{"": 2}))
+
+	items := f.itemsOf(t, sessionID)
+	require.Len(t, items, 1)
+	assert.Equal(t, state.Open["toolu_1"], items[0].GetId())
+	assert.Equal(t, hubloov1.ToolCallStatus_TOOL_CALL_STATUS_SUCCEEDED, items[0].GetToolCall().GetStatus())
+	assert.Equal(t, "package cart", items[0].GetToolCall().GetOutput())
+	state, err = f.imports.Get(t.Context(), owner, sessionID)
+	require.NoError(t, err)
+	assert.Empty(t, state.Open)
+}
+
+func TestAnOpenCallGoneSinceIsForgotten(t *testing.T) {
+	f := setUp(t)
+	require.NoError(t, f.sink.ImportConversation(t.Context(), owner, conv))
+	require.NoError(t, f.sink.AppendEntries(t.Context(), owner, conv, []history.Entry{entry(1, readCall)}, history.Cursor{"": 1}))
+	sessionID := f.session(t, conv.ID).GetId()
+	require.NoError(t, f.items.Clear(t.Context(), owner, sessionID))
+
+	require.NoError(t, f.sink.AppendEntries(t.Context(), owner, conv, []history.Entry{entry(2, readDone)}, history.Cursor{"": 2}))
+
+	assert.Empty(t, f.itemsOf(t, sessionID))
+}
+
+func TestImportingAgainEmptiesTheSession(t *testing.T) {
+	f := setUp(t)
+	require.NoError(t, f.sink.ImportConversation(t.Context(), owner, conv))
+	require.NoError(t, f.sink.AppendEntries(t.Context(), owner, conv, []history.Entry{entry(1, prompt)}, history.Cursor{"": 1}))
+	sessionID := f.session(t, conv.ID).GetId()
+	renamed := conv
+	renamed.Title, renamed.Cwd = "Rewritten", "/work/elsewhere"
+
+	require.NoError(t, f.sink.ImportConversation(t.Context(), owner, renamed))
+
+	got := f.session(t, conv.ID)
+	assert.Equal(t, sessionID, got.GetId())
+	assert.Equal(t, "Rewritten", got.GetTitle())
+	assert.Equal(t, "/work/elsewhere", got.GetCwd())
+	assert.Empty(t, f.itemsOf(t, sessionID))
+}
+
+func TestASessionTheImportDoesNotOwnIsLeftAlone(t *testing.T) {
+	f := setUp(t)
+	run := &hubloov1.Session{Kind: claudecode.Kind, Title: "Run by the service"}
+	require.NoError(t, f.sessions.Create(t.Context(), owner, run))
+	require.NoError(t, f.sessions.SetExecutorSessionID(t.Context(), owner, run.GetId(), conv.ID))
+
+	_, found, err := f.sink.Imported(t.Context(), owner, conv.ID)
+	require.NoError(t, err)
+	assert.False(t, found)
+	require.ErrorIs(t, f.sink.ImportConversation(t.Context(), owner, conv), history.ErrNotImported)
+	require.ErrorIs(t, f.sink.AppendEntries(t.Context(), owner, conv, nil, history.Cursor{"": 1}), history.ErrNotImported)
+	require.ErrorIs(t, f.sink.AppendEntries(t.Context(), owner, history.Conversation{ID: "never"}, nil, nil), history.ErrNotImported)
+
+	assert.Equal(t, "Run by the service", f.session(t, conv.ID).GetTitle())
+	assert.Empty(t, f.published.all())
+}
+
+func TestAReleasedSessionIsNoLongerImported(t *testing.T) {
+	f := setUp(t)
+	require.NoError(t, f.sink.ImportConversation(t.Context(), owner, conv))
+	require.NoError(t, f.imports.Delete(t.Context(), owner, f.session(t, conv.ID).GetId()))
+
+	_, found, err := f.sink.Imported(t.Context(), owner, conv.ID)
+
+	require.NoError(t, err)
+	assert.False(t, found)
+	require.ErrorIs(t, f.sink.ImportConversation(t.Context(), owner, conv), history.ErrNotImported)
+}
+
+func TestAConversationTheWatcherDoesNotKnowIsNotLive(t *testing.T) {
+	f := setUp(t)
+	unknown := conv
+	unknown.ID = "unknown"
+
+	require.NoError(t, f.sink.ImportConversation(t.Context(), owner, unknown))
+
+	sent := f.published.all()
+	require.Len(t, sent, 1)
+	assert.False(t, sent[0].GetSession().GetIsLive())
+}
+
+func TestAFailedAppendKeepsNothingAndPublishesNothing(t *testing.T) {
+	f := setUp(t)
+	require.NoError(t, f.sink.ImportConversation(t.Context(), owner, conv))
+	before := len(f.published.all())
+	_, err := f.db.ExecContext(t.Context(), `CREATE TRIGGER refuse_items BEFORE INSERT ON items
+		BEGIN SELECT RAISE(ABORT, 'refused'); END`)
+	require.NoError(t, err)
+
+	err = f.sink.AppendEntries(t.Context(), owner, conv, []history.Entry{entry(1, prompt)}, history.Cursor{"": 1})
+
+	require.ErrorContains(t, err, "store an item")
+	kept, _, err := f.sink.Imported(t.Context(), owner, conv.ID)
+	require.NoError(t, err)
+	assert.Empty(t, kept.Cursor)
+	assert.Len(t, f.published.all(), before)
+}
+
+func TestTheFailuresOfTheStoreAreReturned(t *testing.T) {
+	cases := map[string]string{
+		"keep the import":      "CREATE TRIGGER refuse BEFORE UPDATE ON history_imports BEGIN SELECT RAISE(ABORT, 'refused'); END",
+		"describe the session": "CREATE TRIGGER refuse BEFORE UPDATE ON sessions BEGIN SELECT RAISE(ABORT, 'refused'); END",
+		"journal the session":  "CREATE TRIGGER refuse BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT, 'refused'); END",
+	}
+	for want, trigger := range cases {
+		t.Run(want, func(t *testing.T) {
+			f := setUp(t)
+			require.NoError(t, f.sink.ImportConversation(t.Context(), owner, conv))
+			_, err := f.db.ExecContext(t.Context(), trigger)
+			require.NoError(t, err)
+
+			err = f.sink.AppendEntries(t.Context(), owner, conv, []history.Entry{entry(1, prompt)}, history.Cursor{"": 1})
+
+			require.ErrorContains(t, err, want)
+		})
+	}
+}
+
+func TestTheFailuresOfAnImportAreReturned(t *testing.T) {
+	cases := map[string]string{
+		"create the session":  "CREATE TRIGGER refuse BEFORE INSERT ON sessions BEGIN SELECT RAISE(ABORT, 'refused'); END",
+		"keep the import":     "CREATE TRIGGER refuse BEFORE INSERT ON history_imports BEGIN SELECT RAISE(ABORT, 'refused'); END",
+		"journal the session": "CREATE TRIGGER refuse BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT, 'refused'); END",
+		"key the session":     "CREATE TRIGGER refuse BEFORE UPDATE OF executor_session_id ON sessions BEGIN SELECT RAISE(ABORT, 'refused'); END",
+	}
+	for want, trigger := range cases {
+		t.Run(want, func(t *testing.T) {
+			f := setUp(t)
+			_, err := f.db.ExecContext(t.Context(), trigger)
+			require.NoError(t, err)
+
+			require.ErrorContains(t, f.sink.ImportConversation(t.Context(), owner, conv), want)
+		})
+	}
+}
+
+func TestReimportingFailsWhenTheSessionCannotBeEmptied(t *testing.T) {
+	f := setUp(t)
+	require.NoError(t, f.sink.ImportConversation(t.Context(), owner, conv))
+	_, err := f.db.ExecContext(t.Context(), "CREATE TRIGGER refuse BEFORE DELETE ON items BEGIN SELECT RAISE(ABORT, 'refused'); END")
+	require.NoError(t, err)
+	require.NoError(t, f.sink.AppendEntries(t.Context(), owner, conv, []history.Entry{entry(1, prompt)}, history.Cursor{"": 1}))
+
+	require.ErrorContains(t, f.sink.ImportConversation(t.Context(), owner, conv), "clear the session")
+}
+
+func TestTheReadsOfABrokenDatabaseFail(t *testing.T) {
+	f := setUp(t)
+	require.NoError(t, f.sink.ImportConversation(t.Context(), owner, conv))
+	require.NoError(t, f.sink.AppendEntries(t.Context(), owner, conv, []history.Entry{entry(1, readCall)}, history.Cursor{"": 1}))
+	_, err := f.db.ExecContext(t.Context(), "UPDATE items SET content = x'ff'")
+	require.NoError(t, err)
+
+	require.ErrorContains(t, f.sink.AppendEntries(t.Context(), owner, conv, nil, history.Cursor{"": 2}), "read an open call")
+
+	_, err = f.db.ExecContext(t.Context(), "UPDATE history_imports SET cursor = 'nope'")
+	require.NoError(t, err)
+	_, _, err = f.sink.Imported(t.Context(), owner, conv.ID)
+	require.ErrorContains(t, err, "find the import")
+	require.ErrorContains(t, f.sink.ImportConversation(t.Context(), owner, conv), "find the import")
+
+	_, err = f.db.ExecContext(t.Context(), "UPDATE sessions SET settings = x'ff'")
+	require.NoError(t, err)
+	_, _, err = f.sink.Imported(t.Context(), owner, conv.ID)
+	require.ErrorContains(t, err, "find the session")
+	require.ErrorContains(t, f.sink.ImportConversation(t.Context(), owner, conv), "find the session")
+}
+
+func TestTheMachineIsReadOnce(t *testing.T) {
+	db := open(t)
+	m := machinemocks.NewMachineService(t)
+	m.EXPECT().Get(mock.Anything).Return(nil, errors.New("disk")).Once()
+	m.EXPECT().Get(mock.Anything).Return(&hubloov1.Machine{Id: "mch_1"}, nil).Once()
+	watcher := historymocks.NewWatcher(t)
+	watcher.EXPECT().IsLive(mock.Anything, mock.Anything).Return(false, nil).Maybe()
+	sink := storesink.New(storesqlite.New(db), claudecode.NewHistoryTranslator(), watcher, m,
+		func(string, []*hubloov1.Event) {}, zerolog.Nop())
+
+	require.ErrorContains(t, sink.ImportConversation(t.Context(), owner, conv), "read the machine")
+	require.NoError(t, sink.ImportConversation(t.Context(), owner, conv))
+	other := conv
+	other.ID = "conv-2"
+	require.NoError(t, sink.ImportConversation(t.Context(), owner, other))
+}
+
+func TestModuleProvidesTheSink(t *testing.T) {
+	var sink history.Sink
+	watcher := historymocks.NewWatcher(t)
+	app := fxtest.New(t,
+		fx.Supply(zerolog.Nop()),
+		fx.Provide(
+			func() store.Store { return storesqlite.New(open(t)) },
+			claudecode.NewHistoryTranslator,
+			func() history.Watcher { return watcher },
+			func() machine.MachineService { return machines(t) },
+			func() history.Publisher { return func(string, []*hubloov1.Event) {} },
+		),
+		storesink.Module, fx.Populate(&sink))
+	app.RequireStart().RequireStop()
+
+	require.NotNil(t, sink)
+}
+
+// writeConversation writes a conversation of one prompt in the history of dir.
+func writeConversation(t *testing.T, dir, id string) {
+	t.Helper()
+	project := filepath.Join(dir, "-work-shop")
+	require.NoError(t, os.MkdirAll(project, 0o700))
+	line := `{"type":"user","uuid":"u1","cwd":"/work/shop","timestamp":"2026-11-02T09:00:00Z","message":{"role":"user","content":"Hello"}}` + "\n"
+	require.NoError(t, os.WriteFile(filepath.Join(project, id+".jsonl"), []byte(line), 0o600))
+}
+
+// created waits for the watcher to report the conversation created.
+func created(t *testing.T, changes <-chan history.Change, id string) {
+	t.Helper()
+	deadline := time.After(10 * time.Second)
+	for {
+		select {
+		case change := <-changes:
+			if change.ConversationID == id && change.Kind == history.ChangeCreated {
+				return
+			}
+		case <-deadline:
+			require.FailNow(t, "the conversation was never reported", id)
+		}
+	}
+}
+
+// The service records the executor session identifier of a session it starts before the agent
+// writes the first line of its conversation: the import that follows the watcher then leaves the
+// conversation to the service, and claims only the conversations no session holds.
+func TestAConversationTheServiceRecordedFirstIsNeverClaimed(t *testing.T) {
+	f := setUp(t)
+	dir := t.TempDir()
+	opts := historyclaudecode.Options{Dir: dir, Interval: 10 * time.Millisecond}
+	watcher := historyclaudecode.NewWatcherWithOptions(opts, zerolog.Nop())
+	imports := history.NewMemoryImporter(historyclaudecode.NewSourceWithOptions(opts, zerolog.Nop()), f.sink, zerolog.Nop())
+	t.Cleanup(func() { _ = imports.Close(context.Background()) })
+	changes, err := watcher.Watch(t.Context())
+	require.NoError(t, err)
+	run := &hubloov1.Session{Kind: claudecode.Kind, Title: "Run by the service"}
+	require.NoError(t, f.sessions.Create(t.Context(), owner, run))
+	require.NoError(t, f.sessions.SetExecutorSessionID(t.Context(), owner, run.GetId(), "run-1"))
+
+	writeConversation(t, dir, "run-1")
+	created(t, changes, "run-1")
+	writeConversation(t, dir, "terminal-1")
+	created(t, changes, "terminal-1")
+
+	require.ErrorIs(t, imports.Import(t.Context(), owner, "run-1"), history.ErrNotImported)
+	require.NoError(t, imports.Import(t.Context(), owner, "terminal-1"))
+	got := f.session(t, "run-1")
+	assert.Equal(t, run.GetId(), got.GetId())
+	assert.False(t, got.GetImported())
+	assert.Empty(t, f.itemsOf(t, run.GetId()))
+	assert.True(t, f.session(t, "terminal-1").GetImported())
+}
