@@ -199,6 +199,19 @@ import Testing
         #expect(outbox.messages(in: "s").map(\.text) == ["deux", "trois"])
     }
 
+    @Test func aRefusedFlushIsTriedAgainUntilTheQueueIsEmpty() async {
+        let outbox = ComposerOutbox { _ in await Task.yield() }
+        let commands = RecordingCommands()
+        commands.refusals = ["un": 2]
+        outbox.enqueue("un", in: "s")
+        outbox.enqueue("deux", in: "s")
+        await outbox.flush("s", through: commands)
+        for _ in 0..<1_000 where outbox.isRetrying("s") { await Task.yield() }
+        #expect(!outbox.isRetrying("s"))
+        #expect(commands.commands == [.send("un", now: false), .send("deux", now: false)])
+        #expect(outbox.messages(in: "s").isEmpty)
+    }
+
     @Test func aMessageRefusedNowGoesBackToTheFront() async {
         let outbox = ComposerOutbox()
         let commands = RecordingCommands()

@@ -22,9 +22,23 @@ public struct QueuedMessage: Sendable, Equatable, Identifiable {
 public final class ComposerOutbox {
     private var queues: [String: [QueuedMessage]] = [:]
     @ObservationIgnored private var watchers: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private var retries: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
     @ObservationIgnored private let logger = Logger(subsystem: "com.hubloo.app", category: "composer")
 
-    public init() {}
+    /// The wait before the first retry of a refused flush; it doubles at each retry, up to the last.
+    static let firstRetry: Duration = .seconds(1)
+    static let lastRetry: Duration = .seconds(30)
+
+    /// An outbox that waits between its retries with sleep, which the tests replace.
+    public init(sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
+        self.sleep = sleep
+    }
+
+    /// Whether a refused flush of the session sessionID waits to be tried again.
+    public func isRetrying(_ sessionID: String) -> Bool {
+        retries[sessionID] != nil
+    }
 
     /// The messages waiting in the session sessionID, in the order they were written.
     public func messages(in sessionID: String) -> [QueuedMessage] {
@@ -53,17 +67,41 @@ public final class ComposerOutbox {
 
     /// Sends every waiting message, in order. Each leaves the queue before it is sent, so a second
     /// flush never sends it twice. The first one the service refuses stops the flush: it and those
-    /// after it go back to the front of the queue, in their order.
+    /// after it go back to the front of the queue, in their order, and the flush is tried again
+    /// after a wait that doubles at each refusal, until the queue is empty.
     public func flush(_ sessionID: String, through commands: any SessionCommands) async {
+        if await !drain(sessionID, through: commands) {
+            retry(sessionID, through: commands)
+        }
+    }
+
+    private func retry(_ sessionID: String, through commands: any SessionCommands) {
+        guard retries[sessionID] == nil else { return }
+        let sleep = sleep
+        retries[sessionID] = Task { [weak self] in
+            var delay = Self.firstRetry
+            while !Task.isCancelled {
+                try? await sleep(delay)
+                guard let self else { return }
+                if await self.drain(sessionID, through: commands) { break }
+                delay = min(delay * 2, Self.lastRetry)
+            }
+            self?.retries[sessionID] = nil
+        }
+    }
+
+    /// Sends the queue in order and says whether it is empty at the end.
+    private func drain(_ sessionID: String, through commands: any SessionCommands) async -> Bool {
         var waiting = messages(in: sessionID)
         queues[sessionID] = nil
         while !waiting.isEmpty {
             let message = waiting.removeFirst()
             guard await send(message, in: sessionID, now: false, through: commands) else {
                 queues[sessionID] = [message] + waiting + (queues[sessionID] ?? [])
-                return
+                return false
             }
         }
+        return true
     }
 
     /// Sends the queue once a session in the given state no longer works.
