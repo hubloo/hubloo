@@ -130,11 +130,17 @@ message SessionSettings {
   string effort = 2;
   // The permission mode: default, acceptEdits, plan, auto or bypassPermissions.
   string permission_mode = 3;
-  // The variables added to the environment of the agent: ANTHROPIC_BASE_URL, the key or the token,
-  // and any override of the configuration of Claude Code.
+  // The variables added to the environment of the agent: ANTHROPIC_BASE_URL, the API key, and any
+  // override of the configuration of Claude Code.
   map<string, string> env = 4;
   // Whether the session archives itself once its pull request is merged.
   bool archive_on_merge = 5;
+  // The tokens of the connectors of the service, by connector, such as github. They stay in the
+  // service: never passed to the runner or the agent.
+  map<string, string> credentials = 6;
+  // The settings.json of Claude Code the user wrote in the app, laid over the one of the machine;
+  // empty for none.
+  string claude_settings_json = 7;
 }
 
 // PermissionRequest is a question of the agent: a tool it wants to run, or a plan to approve.
