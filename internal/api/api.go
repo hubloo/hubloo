@@ -55,6 +55,8 @@ var routes = []Route{
 	{Method: http.MethodPost, Path: "/v1/sessions/{session_id}/unarchive"},
 	{Method: http.MethodPost, Path: "/v1/sessions/{session_id}/stop"},
 	{Method: http.MethodPost, Path: "/v1/sessions/{session_id}/complete"},
+	{Method: http.MethodPost, Path: "/v1/sessions/{session_id}/duplicate"},
+	{Method: http.MethodPost, Path: "/v1/sessions/{session_id}/delete"},
 	{Method: http.MethodGet, Path: "/v1/sessions/{session_id}/items"},
 	{Method: http.MethodGet, Path: "/v1/sessions/{session_id}/modules"},
 	{Method: http.MethodGet, Path: "/v1/sessions/{session_id}/models"},
