@@ -316,6 +316,10 @@ message Rewound {
   int32 deletions = 3;
   // The files left as they are because a link, or a folder that moved, stands at their path.
   int32 skipped_links = 4;
+  // The messages of the user that waited for their turn when the Rewind came, by the id of their
+  // Send: they came after the message the conversation goes back before, so the agent that takes
+  // over never gets them. Those sent after the Rewind go to it.
+  repeated string dropped_message_ids = 5;
 }
 
 // Forked answers Fork.
