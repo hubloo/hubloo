@@ -31,12 +31,17 @@ const columns = `id, machine_id, kind, title, state, cwd, settings, unread, arch
 const selected = columns + ", pending_permission IS NOT NULL"
 
 type repository struct {
-	db *sql.DB
+	conn database.Conn
 }
 
 // New returns the SessionRepository stored in db.
 func New(db *sql.DB) session.SessionRepository {
-	return &repository{db: db}
+	return &repository{conn: db}
+}
+
+// NewTx returns the SessionRepository whose reads and writes belong to tx.
+func NewTx(tx *sql.Tx) session.SessionRepository {
+	return &repository{conn: tx}
 }
 
 func (r *repository) Create(ctx context.Context, userID string, s *hubloov1.Session) error {
@@ -47,7 +52,6 @@ func (r *repository) Create(ctx context.Context, userID string, s *hubloov1.Sess
 	if err != nil {
 		return err //nolint:wrapcheck // already says what failed
 	}
-	s.Id = sessionID
 	now := timestamppb.New(time.Now())
 	if s.GetCreateTime() == nil {
 		s.CreateTime = now
@@ -62,51 +66,52 @@ func (r *repository) Create(ctx context.Context, userID string, s *hubloov1.Sess
 	if err != nil {
 		return err
 	}
-	tx, err := r.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	// The foreign key would refuse a parent of another user too, but not say which row is missing.
-	if parent := s.GetParentSessionId(); parent != "" {
-		var found int
-		err := tx.QueryRowContext(ctx, "SELECT 1 FROM sessions WHERE id = ? AND user_id = ?", parent, userID).Scan(&found)
-		if errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("parent session %s: %w", parent, session.ErrNotFound)
+	err = database.InTx(ctx, r.conn, func(tx database.Conn) error {
+		// The foreign key would refuse a parent of another user too, but not say which row is
+		// missing.
+		if parent := s.GetParentSessionId(); parent != "" {
+			var found int
+			err := tx.QueryRowContext(ctx, "SELECT 1 FROM sessions WHERE id = ? AND user_id = ?", parent, userID).Scan(&found)
+			if errors.Is(err, sql.ErrNoRows) {
+				return fmt.Errorf("parent session %s: %w", parent, session.ErrNotFound)
+			}
+			if err != nil {
+				return fmt.Errorf("find the parent session: %w", err)
+			}
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO sessions (user_id, `+columns+`)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			userID, sessionID, s.GetMachineId(), s.GetKind(), s.GetTitle(), int32(s.GetState()), s.GetCwd(),
+			settings, s.GetUnread(), s.GetArchived(), nullable(s.GetParentSessionId()), pending,
+			s.GetCreateTime().AsTime().UnixNano(), s.GetUpdateTime().AsTime().UnixNano())
+		if database.IsForeignKeyViolation(err) {
+			return fmt.Errorf("user %s: %w", userID, user.ErrNotFound)
 		}
 		if err != nil {
-			return fmt.Errorf("find the parent session: %w", err)
+			return fmt.Errorf("create a session: %w", err)
 		}
+		return nil
+	})
+	if err != nil {
+		return err
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO sessions (user_id, `+columns+`)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		userID, s.GetId(), s.GetMachineId(), s.GetKind(), s.GetTitle(), int32(s.GetState()), s.GetCwd(),
-		settings, s.GetUnread(), s.GetArchived(), nullable(s.GetParentSessionId()), pending,
-		s.GetCreateTime().AsTime().UnixNano(), s.GetUpdateTime().AsTime().UnixNano())
-	switch {
-	case database.IsForeignKeyViolation(err):
-		return fmt.Errorf("user %s: %w", userID, user.ErrNotFound)
-	case err != nil:
-		return fmt.Errorf("create a session: %w", err)
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("create a session: %w", err)
-	}
+	// The identifier is set once stored, so that s can be given again after a failure.
+	s.Id = sessionID
 	return nil
 }
 
 func (r *repository) Get(ctx context.Context, userID, sessionID string) (*hubloov1.Session, error) {
-	return scan(r.db.QueryRowContext(ctx,
+	return scan(r.conn.QueryRowContext(ctx,
 		"SELECT "+selected+" FROM sessions WHERE id = ? AND user_id = ?", sessionID, userID).Scan)
 }
 
 func (r *repository) GetByExecutorSessionID(ctx context.Context, userID, executorSessionID string) (*hubloov1.Session, error) {
-	return scan(r.db.QueryRowContext(ctx,
+	return scan(r.conn.QueryRowContext(ctx,
 		"SELECT "+selected+" FROM sessions WHERE executor_session_id = ? AND user_id = ?", executorSessionID, userID).Scan)
 }
 
 func (r *repository) List(ctx context.Context, userID string, includeArchived bool) ([]*hubloov1.Session, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT `+selected+` FROM sessions
+	rows, err := r.conn.QueryContext(ctx, `SELECT `+selected+` FROM sessions
 		WHERE user_id = ? AND (archived = 0 OR ?) ORDER BY updated_at DESC, rid DESC`,
 		userID, includeArchived)
 	if err != nil {
@@ -133,7 +138,7 @@ func (r *repository) Update(ctx context.Context, userID string, s *hubloov1.Sess
 		return err
 	}
 	updated := timestamppb.New(time.Now())
-	result, err := r.db.ExecContext(ctx, `UPDATE sessions SET title = ?, state = ?, cwd = ?,
+	result, err := r.conn.ExecContext(ctx, `UPDATE sessions SET title = ?, state = ?, cwd = ?,
 		settings = ?, unread = ?, archived = ?, pending_permission = ?, updated_at = ?
 		WHERE id = ? AND user_id = ?`,
 		s.GetTitle(), int32(s.GetState()), s.GetCwd(), settings, s.GetUnread(), s.GetArchived(), pending,
@@ -146,7 +151,7 @@ func (r *repository) Update(ctx context.Context, userID string, s *hubloov1.Sess
 }
 
 func (r *repository) SetExecutorSessionID(ctx context.Context, userID, sessionID, executorSessionID string) error {
-	result, err := r.db.ExecContext(ctx,
+	result, err := r.conn.ExecContext(ctx,
 		"UPDATE sessions SET executor_session_id = ? WHERE id = ? AND user_id = ?",
 		nullable(executorSessionID), sessionID, userID)
 	if database.IsUniqueViolation(err) {
@@ -157,7 +162,7 @@ func (r *repository) SetExecutorSessionID(ctx context.Context, userID, sessionID
 
 func (r *repository) ExecutorSessionID(ctx context.Context, userID, sessionID string) (string, error) {
 	var executorSessionID sql.NullString
-	err := r.db.QueryRowContext(ctx, "SELECT executor_session_id FROM sessions WHERE id = ? AND user_id = ?",
+	err := r.conn.QueryRowContext(ctx, "SELECT executor_session_id FROM sessions WHERE id = ? AND user_id = ?",
 		sessionID, userID).Scan(&executorSessionID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", session.ErrNotFound
