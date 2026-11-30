@@ -70,6 +70,15 @@ public struct ModuleRow: Equatable, Sendable {
     public var link: URL?
 }
 
+extension ModuleRow {
+    /// spoken is what VoiceOver reads of a value on the right: the arrow of a branch, ↑3, as the
+    /// commits to push; any other value as it is written.
+    static func spoken(_ value: String) -> String {
+        guard value.hasPrefix("↑"), let ahead = Int(value.dropFirst()) else { return value }
+        return "\(Format.count(ahead)) \(ahead > 1 ? "commits" : "commit") à pousser"
+    }
+}
+
 /// ModuleProgressRow is a thin bar between a label and its value.
 public struct ModuleProgressRow: Equatable, Sendable {
     /// The label, never empty.
