@@ -20,6 +20,8 @@ public enum ToolKind: CaseIterable, Sendable, Hashable {
     case mcp
     /// A skill.
     case skill
+    /// Any other tool.
+    case other
 
     /// The symbol of the kind.
     public var symbol: Symbol {
@@ -32,6 +34,7 @@ public enum ToolKind: CaseIterable, Sendable, Hashable {
         case .webFetch: .globe
         case .mcp: .plug
         case .skill: .book
+        case .other: .tool
         }
     }
 }
