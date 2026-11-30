@@ -16,3 +16,4 @@ DerivedData/
 *.xcuserstate
 xcuserdata/
 *.bun-build
+.claude/
