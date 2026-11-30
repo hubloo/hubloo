@@ -7,6 +7,9 @@ import Kit
 public protocol SessionCommands: AnyObject {
     /// Sends a message to the agent; now interrupts it to read the message at once.
     func sendMessage(_ sessionID: String, text: String, now: Bool) async throws
+    /// Sends a message with the snapshot of the settings of the user, which a session imported from
+    /// the history takes when the message relaunches it.
+    func sendMessage(_ sessionID: String, text: String, now: Bool, snapshot: SessionSnapshot?) async throws
     /// Stops what the agent does.
     func interrupt(_ sessionID: String) async throws
     /// Answers a tool the agent asks to run: allow runs it, always allows it from now on, message
@@ -21,6 +24,13 @@ public protocol SessionCommands: AnyObject {
     func updateSession(
         _ sessionID: String, title: String?, model: String?, effort: String?, permissionMode: String?
     ) async throws
+}
+
+extension SessionCommands {
+    /// Sends the message alone, for commands that have no use for the settings.
+    public func sendMessage(_ sessionID: String, text: String, now: Bool, snapshot: SessionSnapshot?) async throws {
+        try await sendMessage(sessionID, text: text, now: now)
+    }
 }
 
 extension Store: SessionCommands {}
