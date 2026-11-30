@@ -1717,6 +1717,11 @@ components:
         parent_session_id:
           type: string
           description: The session it belongs to, for a sub-agent.
+        forked_from_session_id:
+          type: string
+          description: |-
+            The session it was forked from, for a fork; empty for any other. A fork is a session of its
+             own, unlike a sub-agent.
         create_time:
           type: string
           description: When it was created.
