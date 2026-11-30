@@ -22,8 +22,16 @@ extension [Hubloo_V1_Item] {
 /// The paging of the items of the sessions: the latest page when a session opens, the older ones
 /// as the user scrolls back.
 extension Store {
-    /// Loads the most recent page of the items of a session; the events then keep it up to date.
+    /// Loads the most recent page of the items of a session, which the user opened; the events then
+    /// keep it up to date. The cache keeps the pages of the sessions opened most recently.
     public func loadItems(for sessionID: String) async throws {
+        _ = try client(for: sessionID)
+        openedAt[sessionID] = Date()
+        try await loadLatestItems(for: sessionID)
+    }
+
+    /// Loads the most recent page of the items of a session, without counting it as opened.
+    func loadLatestItems(for sessionID: String) async throws {
         let client = try client(for: sessionID)
         guard loadingLatest[sessionID] == nil else { return }
         let wasLoaded = itemsBySession[sessionID] != nil
@@ -52,6 +60,7 @@ extension Store {
             reconcile(item)
         }
         itemsBySession[sessionID] = items
+        markItems(of: sessionID)
     }
 
     /// Loads the page of items before the oldest loaded of a session.
@@ -70,5 +79,6 @@ extension Store {
         }
         itemsBySession[sessionID] = items
         if !page.hasMore_p { sessionsWithOlderItems.remove(sessionID) }
+        markItems(of: sessionID)
     }
 }

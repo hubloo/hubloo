@@ -74,11 +74,33 @@ public enum StoreError: Error, Equatable {
 }
 
 extension Store {
+    /// Shows what snapshot holds.
+    func hold(_ snapshot: StoreSnapshot) {
+        for (machineID, machine) in snapshot.machines {
+            cursors[machineID] = machine.cursor
+            if !machine.identity.isEmpty { identities[machineID] = machine.identity }
+            for session in machine.sessions {
+                sessionsByID[session.id] = session
+                machineOfSession[session.id] = machineID
+            }
+            for (sessionID, items) in machine.items where sessionsByID[sessionID] != nil {
+                itemsBySession[sessionID] = items.sorted { $0.position < $1.position }
+            }
+            sessionsWithOlderItems.formUnion(machine.sessionsWithOlderItems)
+            openedAt.merge(machine.openedAt) { $1 }
+            for (sessionID, modules) in machine.modules where sessionsByID[sessionID] != nil {
+                modulesBySession[sessionID] = Dictionary(
+                    modules.map { ($0.moduleID, $0) }, uniquingKeysWith: { $0.version >= $1.version ? $0 : $1 })
+            }
+        }
+    }
+
     /// What the store holds, for a cache to save.
     public func snapshot() -> StoreSnapshot {
         var snapshot = StoreSnapshot()
         for (machineID, cursor) in cursors {
-            snapshot.machines[machineID] = StoreSnapshot.MachineSnapshot(cursor: cursor)
+            snapshot.machines[machineID] = StoreSnapshot.MachineSnapshot(
+                cursor: cursor, identity: identities[machineID] ?? "")
         }
         for (sessionID, session) in sessionsByID {
             guard let machineID = machineOfSession[sessionID] else { continue }

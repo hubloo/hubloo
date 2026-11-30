@@ -15,5 +15,8 @@ extension Store {
     func apply(_ module: Hubloo_V1_ModuleState) {
         if let held = modulesBySession[module.sessionID]?[module.moduleID], held.version >= module.version { return }
         modulesBySession[module.sessionID, default: [:]][module.moduleID] = module
+        if let machineID = machineOfSession[module.sessionID] {
+            markCache(machineID) { $0.modules.insert(module.sessionID) }
+        }
     }
 }

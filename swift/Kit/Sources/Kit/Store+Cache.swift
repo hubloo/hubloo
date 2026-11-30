@@ -1,0 +1,191 @@
+import Foundation
+
+/// CacheDirt is what changed in a Store since its last write to its cache: the ids only, the
+/// values are read from the store when the batch is written.
+struct CacheDirt {
+    struct Machine {
+        var replaces = false
+        var identity = false
+        var cursor = false
+        var sessions: Set<String> = []
+        var removedSessions: Set<String> = []
+        /// The sessions whose whole page is written.
+        var items: Set<String> = []
+        /// The items added or changed per session, written into the page held.
+        var changedItems: [String: Set<String>] = [:]
+        var modules: Set<String> = []
+    }
+
+    var forgottenMachines: Set<String> = []
+    var machines: [String: Machine] = [:]
+
+    var isEmpty: Bool { forgottenMachines.isEmpty && machines.isEmpty }
+}
+
+/// The writes of the store to its cache. Every change marks what it touched; the marks are written
+/// together a while later, off the main actor, each batch after the one before.
+extension Store {
+    /// How many of the latest items of a session the cache holds: a page of the service.
+    static let cachedItemsPerSession = 100
+
+    /// Opens a store on what cache holds, so the app shows it at once, and keeps cache up to date.
+    public static func load(from cache: any Cache) async -> Store {
+        Store(snapshot: await cache.load(), cache: cache)
+    }
+
+    /// Writes the changes not written yet and returns once the cache holds them: the app calls it
+    /// before it quits.
+    public func flushCache() async {
+        await writeCache()?.value
+    }
+
+    /// Empties the cache. The store keeps what it shows; the cache holds a machine again from its
+    /// next reload.
+    public func wipeCache() async {
+        guard let cache else { return }
+        cacheTask?.cancel()
+        cacheTask = nil
+        cacheDirt = CacheDirt()
+        let previous = lastCacheWrite
+        let wipe = Task.detached(priority: .utility) {
+            await previous?.value
+            try? await cache.wipe()
+        }
+        lastCacheWrite = wipe
+        await wipe.value
+    }
+
+    /// Records the identity the service of machineID gave itself. Another service than the one the
+    /// store holds the sessions of never saw them: they are forgotten, with the cursor.
+    func noteIdentity(_ identity: String, of machineID: String) {
+        let known = identities[machineID] ?? ""
+        identities[machineID] = identity
+        guard known != identity else { return }
+        if !known.isEmpty {
+            for (sessionID, owner) in machineOfSession where owner == machineID {
+                forget(sessionID)
+            }
+            cursors[machineID] = nil
+            markReplaced(machineID)
+        }
+        markCache(machineID) { $0.identity = true }
+    }
+
+    func markRemoved(_ sessionID: String) {
+        guard let machineID = machineOfSession[sessionID] else { return }
+        markCache(machineID) {
+            $0.sessions.remove(sessionID)
+            $0.items.remove(sessionID)
+            $0.changedItems[sessionID] = nil
+            $0.modules.remove(sessionID)
+            $0.removedSessions.insert(sessionID)
+        }
+    }
+
+    func markReplaced(_ machineID: String) {
+        markCache(machineID) { $0 = CacheDirt.Machine(replaces: true) }
+    }
+
+    func markForgotten(_ machineID: String) {
+        guard cache != nil else { return }
+        cacheDirt.machines[machineID] = nil
+        cacheDirt.forgottenMachines.insert(machineID)
+        scheduleCacheWrite()
+    }
+
+    func markCache(_ machineID: String, _ mark: (inout CacheDirt.Machine) -> Void) {
+        guard cache != nil else { return }
+        mark(&cacheDirt.machines[machineID, default: CacheDirt.Machine()])
+        scheduleCacheWrite()
+    }
+
+    func markItems(of sessionID: String) {
+        guard let machineID = machineOfSession[sessionID] else { return }
+        markCache(machineID) { $0.items.insert(sessionID) }
+    }
+
+    func markItem(_ item: Hubloo_V1_Item) {
+        guard let machineID = machineOfSession[item.sessionID] else { return }
+        markCache(machineID) { $0.changedItems[item.sessionID, default: []].insert(item.id) }
+    }
+
+    private func scheduleCacheWrite() {
+        guard cacheTask == nil else { return }
+        let sleep = sleep
+        let interval = cacheInterval
+        cacheTask = Task { [weak self] in
+            do { try await sleep(interval) } catch { return }
+            self?.writeCache()
+        }
+    }
+
+    /// Hands what changed to the cache, after the writes before it; returns the write.
+    @discardableResult
+    func writeCache() -> Task<Void, Never>? {
+        cacheTask?.cancel()
+        cacheTask = nil
+        guard let cache else { return nil }
+        let batch = makeCacheBatch()
+        guard !batch.isEmpty else { return lastCacheWrite }
+        let previous = lastCacheWrite
+        let write = Task.detached(priority: .utility) {
+            await previous?.value
+            do {
+                try await cache.write(batch)
+            } catch {
+                // A batch lost leaves the cache behind the store: it starts over from empty.
+                try? await cache.wipe()
+            }
+        }
+        lastCacheWrite = write
+        return write
+    }
+
+    /// The batch of what changed. The items of a session whose latest page is loading wait for it:
+    /// a cache holding part of a page would hide the items before it. Its page held leaves the cache
+    /// meanwhile, since the cursor of the batch may already count events the page lacks.
+    private func makeCacheBatch() -> CacheBatch {
+        var batch = CacheBatch(forgottenMachines: cacheDirt.forgottenMachines)
+        var waiting = CacheDirt()
+        for (machineID, dirt) in cacheDirt.machines {
+            var changes = CacheBatch.MachineChanges(replaces: dirt.replaces)
+            if dirt.replaces || dirt.identity { changes.identity = identities[machineID] ?? "" }
+            if dirt.replaces || dirt.cursor { changes.cursor = cursors[machineID] ?? 0 }
+            let owned = { (sessionID: String) in self.machineOfSession[sessionID] == machineID }
+            let sessionIDs = dirt.replaces ? Set(machineOfSession.filter { $0.value == machineID }.keys) : dirt.sessions
+            changes.sessions = sessionIDs.filter(owned).compactMap { sessionsByID[$0] }
+            if !dirt.replaces { changes.removedSessions = dirt.removedSessions }
+            for sessionID in dirt.replaces ? sessionIDs : dirt.modules where owned(sessionID) {
+                guard let modules = modulesBySession[sessionID] else { continue }
+                changes.modules[sessionID] = Array(modules.values)
+            }
+            let whole = dirt.replaces ? sessionIDs : dirt.items
+            let amended = dirt.replaces ? [:] : dirt.changedItems.filter { !whole.contains($0.key) }
+            for sessionID in whole.union(amended.keys) where owned(sessionID) {
+                guard let items = itemsBySession[sessionID] else { continue }
+                guard loadingLatest[sessionID] == nil else {
+                    changes.droppedPages.insert(sessionID)
+                    waiting.machines[machineID, default: CacheDirt.Machine()].items.insert(sessionID)
+                    continue
+                }
+                changes.itemPages[sessionID] = cachePage(of: sessionID, items: items, changed: amended[sessionID])
+            }
+            batch.machines[machineID] = changes
+        }
+        cacheDirt = waiting
+        if !waiting.isEmpty { scheduleCacheWrite() }
+        return batch
+    }
+
+    /// The page of the latest items of a session: whole, or only the changed items in it.
+    private func cachePage(of sessionID: String, items: [Hubloo_V1_Item], changed: Set<String>?) -> CacheBatch.ItemPage
+    {
+        let latest = items.suffix(Self.cachedItemsPerSession)
+        return CacheBatch.ItemPage(
+            replaces: changed == nil,
+            items: changed.map { ids in latest.filter { ids.contains($0.id) } } ?? Array(latest),
+            oldestPosition: latest.first?.position,
+            hasOlder: sessionsWithOlderItems.contains(sessionID) || items.count > latest.count,
+            openedAt: openedAt[sessionID] ?? .distantPast)
+    }
+}
