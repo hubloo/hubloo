@@ -1,0 +1,213 @@
+// Package sqlite opens the database of the service: one SQLite file, encrypted whole with the key
+// of the service, whose schema is migrated when the service starts.
+//
+// The repositories speak database/sql rather than GORM. Their records are protobuf messages, which
+// GORM cannot map without a second set of structs; their writes lean on SQLite itself (a position
+// assigned inside the INSERT, a sequence returned by RETURNING, a search index kept by triggers),
+// which GORM would only pass through as raw SQL; and its implicit behaviors (timestamps filled on
+// save, zero values skipped on update) would hide what a repository writes. A PostgreSQL
+// implementation brings its own SQL and migrations either way.
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net/url"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/ncruces/go-sqlite3"
+	"github.com/ncruces/go-sqlite3/driver"
+	"github.com/ncruces/go-sqlite3/ext/fts5"
+	_ "github.com/ncruces/go-sqlite3/vfs/adiantum" // registers the encrypting VFS
+	"github.com/rs/zerolog"
+	"go.uber.org/fx"
+
+	"github.com/hubloo/hubloo/internal/config"
+	"github.com/hubloo/hubloo/internal/database/migrations"
+	"github.com/hubloo/hubloo/internal/keystore"
+)
+
+// Module provides the database of the data directory, opened and migrated when the service starts
+// and closed when it stops.
+var Module = fx.Module("database",
+	fx.Provide(NewDatabase),
+	// Opening the database at start, even before a repository needs it, fails a bad key or a
+	// broken migration at once rather than on the first request.
+	fx.Invoke(func(*sql.DB) {}),
+)
+
+// busyTimeout is how long a connection waits for another one to release the database.
+const busyTimeout = 5 * time.Second
+
+// NewDatabase returns the database of the data directory, encrypted with the key of keys. The
+// connection opens when the service starts, which also applies the migrations.
+func NewDatabase(lc fx.Lifecycle, cfg config.Config, keys keystore.KeyStore, log zerolog.Logger) (*sql.DB, error) {
+	// Fx gives constructors no context; reading a key is fast and local.
+	key, err := keys.Key(context.Background())
+	if err != nil {
+		return nil, fmt.Errorf("read the key of the database: %w", err)
+	}
+	db, err := connect(cfg.DatabasePath(), key)
+	if err != nil {
+		return nil, err
+	}
+	lc.Append(fx.Hook{
+		OnStart: func(ctx context.Context) error {
+			if err := prepare(cfg.DatabasePath()); err != nil {
+				return err
+			}
+			if err := db.PingContext(ctx); err != nil {
+				return fmt.Errorf("open the database: %w", err)
+			}
+			applied, err := Migrate(ctx, db, migrations.SQLite)
+			if err != nil {
+				return err
+			}
+			if len(applied) > 0 {
+				log.Info().Strs("migrations", applied).Msg("database migrated")
+			}
+			return nil
+		},
+		OnStop: func(context.Context) error {
+			if err := db.Close(); err != nil {
+				return fmt.Errorf("close the database: %w", err)
+			}
+			return nil
+		},
+	})
+	return db, nil
+}
+
+// Open opens the database at path, encrypted with key, and checks the key reads it.
+func Open(ctx context.Context, path string, key []byte) (*sql.DB, error) {
+	if err := prepare(path); err != nil {
+		return nil, err
+	}
+	db, err := connect(path, key)
+	if err != nil {
+		return nil, err
+	}
+	if err := db.PingContext(ctx); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("open the database: %w", err)
+	}
+	return db, nil
+}
+
+// prepare creates the directory of the database and the database itself for their owner only. The
+// files SQLite creates beside the database (its journal, its WAL) take the mode of the database.
+func prepare(path string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return fmt.Errorf("create the directory of the database: %w", err)
+	}
+	f, err := os.OpenFile(filepath.Clean(path), os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		return fmt.Errorf("create the database: %w", err)
+	}
+	if err := f.Close(); err != nil {
+		return fmt.Errorf("create the database: %w", err)
+	}
+	return nil
+}
+
+// connect returns a pool whose connections, once opened, decrypt the file with key and set up the
+// options the repositories rely on.
+func connect(path string, key []byte) (*sql.DB, error) {
+	if len(key) != keystore.KeySize {
+		return nil, fmt.Errorf("the key of the database: %w", keystore.ErrInvalidKey)
+	}
+	// The key goes through a pragma rather than the URI, which the VFS would let any code read.
+	keyPragma := "PRAGMA hexkey = '" + hex.EncodeToString(key) + "'"
+	// SQLite decodes %20 in a URI, not the + of a form.
+	query := strings.ReplaceAll(url.Values{"vfs": {"adiantum"}, "modeof": {path}}.Encode(), "+", "%20")
+	dsn := (&url.URL{Scheme: "file", OmitHost: true, Path: path, RawQuery: query}).String()
+	db, err := driver.Open(dsn, func(c *sqlite3.Conn) error {
+		if err := c.Exec(keyPragma); err != nil {
+			return fmt.Errorf("give the key: %w", err)
+		}
+		// Reading the schema checks the key: a wrong one reads noise instead of a database.
+		if err := c.Exec("SELECT count(*) FROM sqlite_schema"); err != nil {
+			return fmt.Errorf("read the database: %w", err)
+		}
+		if err := c.Exec(fmt.Sprintf(
+			"PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; "+
+				"PRAGMA busy_timeout = %d; PRAGMA temp_store = MEMORY",
+			busyTimeout.Milliseconds())); err != nil {
+			return fmt.Errorf("set up the connection: %w", err)
+		}
+		return fts5.Register(c) //nolint:wrapcheck // registers a module, only fails out of memory
+	})
+	if err != nil {
+		return nil, fmt.Errorf("open the database: %w", err)
+	}
+	return db, nil
+}
+
+// Migrate applies, in the order of their names, the *.sql files of the sqlite folder of fsys that
+// the database has not recorded yet, each in its own transaction, and returns those it applied.
+func Migrate(ctx context.Context, db *sql.DB, fsys fs.FS) ([]string, error) {
+	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
+		version TEXT NOT NULL PRIMARY KEY,
+		applied_at INTEGER NOT NULL
+	) STRICT`); err != nil {
+		return nil, fmt.Errorf("create the table of the migrations: %w", err)
+	}
+	names, err := fs.Glob(fsys, "sqlite/*.sql")
+	if err != nil {
+		return nil, fmt.Errorf("list the migrations: %w", err)
+	}
+	slices.Sort(names)
+	var applied []string
+	for _, name := range names {
+		version := strings.TrimSuffix(path.Base(name), ".sql")
+		done, err := migrate(ctx, db, fsys, name, version)
+		if err != nil {
+			return applied, fmt.Errorf("apply the migration %s: %w", version, err)
+		}
+		if done {
+			applied = append(applied, version)
+		}
+	}
+	return applied, nil
+}
+
+// migrate applies one migration unless the database recorded it, and tells whether it did.
+func migrate(ctx context.Context, db *sql.DB, fsys fs.FS, name, version string) (bool, error) {
+	script, err := fs.ReadFile(fsys, name)
+	if err != nil {
+		return false, fmt.Errorf("read: %w", err)
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	var found int
+	err = tx.QueryRowContext(ctx, "SELECT 1 FROM schema_migrations WHERE version = ?", version).Scan(&found)
+	if err == nil {
+		return false, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return false, fmt.Errorf("look it up: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, string(script)); err != nil {
+		return false, fmt.Errorf("run: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)",
+		version, time.Now().UnixNano()); err != nil {
+		return false, fmt.Errorf("record: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("commit: %w", err)
+	}
+	return true, nil
+}
