@@ -38,9 +38,36 @@ private func session(
         #expect(project.summary(now: now).sessionCount == 3)
     }
 
+    @Test func countsTheOpenPullRequestsOnce() {
+        let pulls: [String: Hubloo_V1_PullRequest] = [
+            "a": pull(7, .open), "b": pull(7, .open), "c": pull(8, .draft), "d": pull(9, .merged),
+            "e": pull(10, .closed),
+        ]
+        let states = pulls.map { id, pullRequest in
+            git(id, branch: "feat/\(pullRequest.number)", pullRequest: pullRequest)
+        }
+        let lookup = lookup(
+            states + [git("f")],
+            projects: [
+                (PreviewFixtures.machineID, project("prj_api", remote: "github.com/hubloo/api", folder: "/dev/api"))
+            ])
+        let projects = ProjectIndex.projects(from: ["a", "b", "c", "d", "e", "f"].map { session($0) }, lookup: lookup)
+        #expect(projects.count == 1)
+        #expect(projects[0].openPullRequests == 2)
+        #expect(projects[0].summary(now: now).pullRequestCount == 2)
+        #expect(ProjectIndex.projects(from: [session("f")], lookup: lookup)[0].summary(now: now).pullRequestCount == 0)
+    }
+
+    private func pull(_ number: Int32, _ state: Hubloo_V1_PullRequestState) -> Hubloo_V1_PullRequest {
+        .with {
+            $0.number = number
+            $0.state = state
+        }
+    }
+
     private func git(
         _ sessionID: String, project: String = "prj_api", root: String = "/dev/api", worktree: String = "",
-        branch: String = "main", isRepo: Bool = true
+        branch: String = "main", isRepo: Bool = true, pullRequest: Hubloo_V1_PullRequest? = nil
     ) -> Hubloo_V1_GitState {
         .with {
             $0.sessionID = sessionID
@@ -50,6 +77,7 @@ private func session(
             $0.cwd = root
             $0.worktree = worktree
             $0.branch = branch
+            if let pullRequest { $0.pullRequest = pullRequest }
         }
     }
 

@@ -17,11 +17,13 @@ public struct ProjectGroup: Identifiable, Sendable, Equatable {
     public let branch: String?
     /// sessions are its sessions, the most recently changed first.
     public let sessions: [Hubloo_V1_Session]
+    /// openPullRequests is the number of its pull requests still open, drafts included.
+    public let openPullRequests: Int
 
     /// ProjectGroup describes the project id; folder defaults to id, the key of a local project.
     public init(
         id: String, name: String, folder: String? = nil, remote: String? = nil, branch: String? = nil,
-        sessions: [Hubloo_V1_Session]
+        sessions: [Hubloo_V1_Session], openPullRequests: Int = 0
     ) {
         self.id = id
         self.name = name
@@ -29,6 +31,7 @@ public struct ProjectGroup: Identifiable, Sendable, Equatable {
         self.remote = remote
         self.branch = branch
         self.sessions = sessions
+        self.openPullRequests = openPullRequests
     }
 
     /// lastActivity is when one of its sessions last changed.
@@ -48,7 +51,7 @@ public struct ProjectGroup: Identifiable, Sendable, Equatable {
     public func summary(now: Date) -> ProjectSummary {
         ProjectSummary(
             id: id, name: name, branch: branch, remote: remote, age: Format.age(of: lastActivity, now: now),
-            status: status, sessionCount: sessions.count)
+            status: status, sessionCount: sessions.count, pullRequestCount: openPullRequests)
     }
 }
 
@@ -144,11 +147,26 @@ public enum ProjectIndex {
                 let latest = sorted[0].1
                 return ProjectGroup(
                     id: key, name: latest.name, folder: latest.folder, remote: latest.remote,
-                    branch: sorted.lazy.compactMap(\.1.branch).first, sessions: sorted.map(\.0))
+                    branch: sorted.lazy.compactMap(\.1.branch).first, sessions: sorted.map(\.0),
+                    openPullRequests: openPullRequests(of: sorted.map(\.0), lookup: lookup))
             }
             .sorted { lhs, rhs in
                 lhs.lastActivity != rhs.lastActivity ? lhs.lastActivity > rhs.lastActivity : lhs.id < rhs.id
             }
+    }
+
+    /// openPullRequests counts the pull requests still open among the branches of sessions: the
+    /// sessions of one branch share its pull request, counted once.
+    static func openPullRequests(of sessions: [Hubloo_V1_Session], lookup: ProjectLookup) -> Int {
+        Set(
+            sessions.compactMap { session -> Int32? in
+                guard let git = lookup.git(of: session), git.hasPullRequest else { return nil }
+                switch git.pullRequest.state {
+                case .open, .draft: return git.pullRequest.number
+                default: return nil
+                }
+            }
+        ).count
     }
 
     /// key is the key of a project with a remote: the same on every machine.
