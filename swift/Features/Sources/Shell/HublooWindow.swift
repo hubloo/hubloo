@@ -56,6 +56,12 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
         .onChange(of: appearsActive, initial: true) { _, isActive in
             navigation.isWindowActive = isActive
         }
+        .task {
+            // A session deleted, or gone with its machine, leaves no window open on it.
+            for await change in store.sessionChanges() where change.current == nil {
+                navigation.leave(change.sessionID)
+            }
+        }
         .task(id: readTrigger) {
             guard let id = readTrigger.sessionID, readTrigger.needsMarking else { return }
             await ReadTracking.markRead { try await store.markRead(id) }

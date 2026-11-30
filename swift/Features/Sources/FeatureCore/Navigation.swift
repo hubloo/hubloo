@@ -39,7 +39,12 @@ public final class Navigation: SessionFocus {
     /// of the projects.
     public var openProject: String?
     /// visibleSessionIDs are the sessions the sidebar lists, in their order, for ⌘↑ and ⌘↓.
-    public var visibleSessionIDs: [String] = []
+    public var visibleSessionIDs: [String] = [] {
+        didSet { if oldValue != visibleSessionIDs { previousVisibleSessionIDs = oldValue } }
+    }
+    /// previousVisibleSessionIDs are the sessions the sidebar listed before its last change: the
+    /// place of a session gone may be known by them alone.
+    @ObservationIgnored private var previousVisibleSessionIDs: [String] = []
     /// isWindowActive says the window is the key window of the active app; the window keeps it up to
     /// date.
     public var isWindowActive = false
@@ -66,6 +71,27 @@ public final class Navigation: SessionFocus {
     /// open shows the session sessionID.
     public func open(_ sessionID: String) {
         selection = .session(sessionID)
+    }
+
+    /// leave moves off the session sessionID, gone from the store, when it is the one open: to the
+    /// session after it in the sidebar, or the one before it at the end of the list, or to the new
+    /// session when the sidebar lists no other.
+    public func leave(_ sessionID: String) {
+        guard selectedSessionID == sessionID else { return }
+        let order = visibleSessionIDs.contains(sessionID) ? visibleSessionIDs : previousVisibleSessionIDs
+        if let next = Self.successor(of: sessionID, in: order, among: Set(visibleSessionIDs)) {
+            selection = .session(next)
+        } else {
+            startNewSession()
+        }
+    }
+
+    /// successor returns the session of shown that takes the place of id in order: the first after
+    /// it, else the last before it; the first of order that shown holds when order lacks id.
+    public static func successor(of id: String, in order: [String], among shown: Set<String>) -> String? {
+        let kept = { (candidate: String) in candidate != id && shown.contains(candidate) }
+        guard let index = order.firstIndex(of: id) else { return order.first(where: kept) }
+        return order[(index + 1)...].first(where: kept) ?? order[..<index].last(where: kept)
     }
 
     /// focusSearch opens the search of the sidebar and gives its field the focus.

@@ -37,6 +37,31 @@ private func session(
         #expect(Navigation.adjacent(to: "a", in: [], .next) == nil)
     }
 
+    @Test func leavesTheOpenSessionGoneForTheNextInTheSidebar() {
+        let navigation = Navigation(selection: .session("b"))
+        navigation.visibleSessionIDs = ["a", "b", "c"]
+
+        navigation.leave("a")
+        #expect(navigation.selection == .session("b"), "another session gone changes nothing")
+        navigation.leave("b")
+        #expect(navigation.selection == .session("c"))
+
+        navigation.visibleSessionIDs = ["a"]
+        navigation.leave("c")
+        #expect(navigation.selection == .session("a"), "the sidebar dropped it first: its place is remembered")
+        navigation.visibleSessionIDs = []
+        navigation.leave("a")
+        #expect(navigation.selection == .newSession)
+    }
+
+    @Test func choosesTheSuccessorOfASessionGone() {
+        #expect(Navigation.successor(of: "b", in: ["a", "b", "c"], among: ["a", "b", "c"]) == "c")
+        #expect(Navigation.successor(of: "c", in: ["a", "b", "c"], among: ["a", "b"]) == "b")
+        #expect(Navigation.successor(of: "b", in: ["a", "b", "c"], among: ["a"]) == "a")
+        #expect(Navigation.successor(of: "z", in: ["a", "b"], among: ["b"]) == "b")
+        #expect(Navigation.successor(of: "a", in: ["a"], among: ["a"]) == nil)
+    }
+
     @Test func staysOnTheNewSessionWithoutSessions() {
         let navigation = Navigation()
         navigation.step(.next)
