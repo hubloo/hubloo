@@ -191,7 +191,10 @@ type Session struct {
 	IsLive bool `protobuf:"varint,21,opt,name=is_live,json=isLive,proto3" json:"is_live,omitempty"`
 	// The last git state of the folder its agent works in, in the answers of the service only: the
 	// stream carries its changes as git events. Absent until the service has read it.
-	Git           *GitState `protobuf:"bytes,18,opt,name=git,proto3" json:"git,omitempty"`
+	Git *GitState `protobuf:"bytes,18,opt,name=git,proto3" json:"git,omitempty"`
+	// Whether it was deleted: the session event that says so carries only its identifier, and a
+	// client forgets the session. The events journaled of the session before are replaced with it.
+	Deleted       bool `protobuf:"varint,22,opt,name=deleted,proto3" json:"deleted,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -357,6 +360,13 @@ func (x *Session) GetGit() *GitState {
 		return x.Git
 	}
 	return nil
+}
+
+func (x *Session) GetDeleted() bool {
+	if x != nil {
+		return x.Deleted
+	}
+	return false
 }
 
 // SessionFailure says why a session failed, for the app to explain it in the language of the user.
@@ -2002,6 +2012,194 @@ func (x *CompleteSessionResponse) GetSession() *Session {
 	return nil
 }
 
+type DuplicateSessionRequest struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	SessionId string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	// The identifier the app gave the command: giving it again answers the session duplicated the
+	// first time.
+	CommandId     string `protobuf:"bytes,2,opt,name=command_id,json=commandId,proto3" json:"command_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DuplicateSessionRequest) Reset() {
+	*x = DuplicateSessionRequest{}
+	mi := &file_hubloo_v1_session_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DuplicateSessionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DuplicateSessionRequest) ProtoMessage() {}
+
+func (x *DuplicateSessionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_session_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DuplicateSessionRequest.ProtoReflect.Descriptor instead.
+func (*DuplicateSessionRequest) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_session_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *DuplicateSessionRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *DuplicateSessionRequest) GetCommandId() string {
+	if x != nil {
+		return x.CommandId
+	}
+	return ""
+}
+
+type DuplicateSessionResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The new session.
+	Session       *Session `protobuf:"bytes,1,opt,name=session,proto3" json:"session,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DuplicateSessionResponse) Reset() {
+	*x = DuplicateSessionResponse{}
+	mi := &file_hubloo_v1_session_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DuplicateSessionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DuplicateSessionResponse) ProtoMessage() {}
+
+func (x *DuplicateSessionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_session_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DuplicateSessionResponse.ProtoReflect.Descriptor instead.
+func (*DuplicateSessionResponse) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_session_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *DuplicateSessionResponse) GetSession() *Session {
+	if x != nil {
+		return x.Session
+	}
+	return nil
+}
+
+type DeleteSessionRequest struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	SessionId string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	// The identifier the app gave the command: giving it again for the session changes nothing.
+	CommandId     string `protobuf:"bytes,2,opt,name=command_id,json=commandId,proto3" json:"command_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteSessionRequest) Reset() {
+	*x = DeleteSessionRequest{}
+	mi := &file_hubloo_v1_session_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteSessionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteSessionRequest) ProtoMessage() {}
+
+func (x *DeleteSessionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_session_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteSessionRequest.ProtoReflect.Descriptor instead.
+func (*DeleteSessionRequest) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_session_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *DeleteSessionRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *DeleteSessionRequest) GetCommandId() string {
+	if x != nil {
+		return x.CommandId
+	}
+	return ""
+}
+
+type DeleteSessionResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteSessionResponse) Reset() {
+	*x = DeleteSessionResponse{}
+	mi := &file_hubloo_v1_session_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteSessionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteSessionResponse) ProtoMessage() {}
+
+func (x *DeleteSessionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_session_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteSessionResponse.ProtoReflect.Descriptor instead.
+func (*DeleteSessionResponse) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_session_proto_rawDescGZIP(), []int{32}
+}
+
 type UnarchiveSessionRequest struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	SessionId string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
@@ -2013,7 +2211,7 @@ type UnarchiveSessionRequest struct {
 
 func (x *UnarchiveSessionRequest) Reset() {
 	*x = UnarchiveSessionRequest{}
-	mi := &file_hubloo_v1_session_proto_msgTypes[29]
+	mi := &file_hubloo_v1_session_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2025,7 +2223,7 @@ func (x *UnarchiveSessionRequest) String() string {
 func (*UnarchiveSessionRequest) ProtoMessage() {}
 
 func (x *UnarchiveSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_session_proto_msgTypes[29]
+	mi := &file_hubloo_v1_session_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2038,7 +2236,7 @@ func (x *UnarchiveSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnarchiveSessionRequest.ProtoReflect.Descriptor instead.
 func (*UnarchiveSessionRequest) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_session_proto_rawDescGZIP(), []int{29}
+	return file_hubloo_v1_session_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *UnarchiveSessionRequest) GetSessionId() string {
@@ -2063,7 +2261,7 @@ type UnarchiveSessionResponse struct {
 
 func (x *UnarchiveSessionResponse) Reset() {
 	*x = UnarchiveSessionResponse{}
-	mi := &file_hubloo_v1_session_proto_msgTypes[30]
+	mi := &file_hubloo_v1_session_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2075,7 +2273,7 @@ func (x *UnarchiveSessionResponse) String() string {
 func (*UnarchiveSessionResponse) ProtoMessage() {}
 
 func (x *UnarchiveSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_session_proto_msgTypes[30]
+	mi := &file_hubloo_v1_session_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2088,7 +2286,7 @@ func (x *UnarchiveSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnarchiveSessionResponse.ProtoReflect.Descriptor instead.
 func (*UnarchiveSessionResponse) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_session_proto_rawDescGZIP(), []int{30}
+	return file_hubloo_v1_session_proto_rawDescGZIP(), []int{34}
 }
 
 type ListItemsRequest struct {
@@ -2104,7 +2302,7 @@ type ListItemsRequest struct {
 
 func (x *ListItemsRequest) Reset() {
 	*x = ListItemsRequest{}
-	mi := &file_hubloo_v1_session_proto_msgTypes[31]
+	mi := &file_hubloo_v1_session_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2116,7 +2314,7 @@ func (x *ListItemsRequest) String() string {
 func (*ListItemsRequest) ProtoMessage() {}
 
 func (x *ListItemsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_session_proto_msgTypes[31]
+	mi := &file_hubloo_v1_session_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2129,7 +2327,7 @@ func (x *ListItemsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListItemsRequest.ProtoReflect.Descriptor instead.
 func (*ListItemsRequest) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_session_proto_rawDescGZIP(), []int{31}
+	return file_hubloo_v1_session_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *ListItemsRequest) GetSessionId() string {
@@ -2165,7 +2363,7 @@ type ListItemsResponse struct {
 
 func (x *ListItemsResponse) Reset() {
 	*x = ListItemsResponse{}
-	mi := &file_hubloo_v1_session_proto_msgTypes[32]
+	mi := &file_hubloo_v1_session_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2177,7 +2375,7 @@ func (x *ListItemsResponse) String() string {
 func (*ListItemsResponse) ProtoMessage() {}
 
 func (x *ListItemsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_session_proto_msgTypes[32]
+	mi := &file_hubloo_v1_session_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2190,7 +2388,7 @@ func (x *ListItemsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListItemsResponse.ProtoReflect.Descriptor instead.
 func (*ListItemsResponse) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_session_proto_rawDescGZIP(), []int{32}
+	return file_hubloo_v1_session_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *ListItemsResponse) GetItems() []*Item {
@@ -2216,7 +2414,7 @@ type ListModulesRequest struct {
 
 func (x *ListModulesRequest) Reset() {
 	*x = ListModulesRequest{}
-	mi := &file_hubloo_v1_session_proto_msgTypes[33]
+	mi := &file_hubloo_v1_session_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2228,7 +2426,7 @@ func (x *ListModulesRequest) String() string {
 func (*ListModulesRequest) ProtoMessage() {}
 
 func (x *ListModulesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_session_proto_msgTypes[33]
+	mi := &file_hubloo_v1_session_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2241,7 +2439,7 @@ func (x *ListModulesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListModulesRequest.ProtoReflect.Descriptor instead.
 func (*ListModulesRequest) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_session_proto_rawDescGZIP(), []int{33}
+	return file_hubloo_v1_session_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *ListModulesRequest) GetSessionId() string {
@@ -2261,7 +2459,7 @@ type ListModulesResponse struct {
 
 func (x *ListModulesResponse) Reset() {
 	*x = ListModulesResponse{}
-	mi := &file_hubloo_v1_session_proto_msgTypes[34]
+	mi := &file_hubloo_v1_session_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2273,7 +2471,7 @@ func (x *ListModulesResponse) String() string {
 func (*ListModulesResponse) ProtoMessage() {}
 
 func (x *ListModulesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_session_proto_msgTypes[34]
+	mi := &file_hubloo_v1_session_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2286,7 +2484,7 @@ func (x *ListModulesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListModulesResponse.ProtoReflect.Descriptor instead.
 func (*ListModulesResponse) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_session_proto_rawDescGZIP(), []int{34}
+	return file_hubloo_v1_session_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *ListModulesResponse) GetModules() []*ModuleState {
@@ -2305,7 +2503,7 @@ type ListModelsRequest struct {
 
 func (x *ListModelsRequest) Reset() {
 	*x = ListModelsRequest{}
-	mi := &file_hubloo_v1_session_proto_msgTypes[35]
+	mi := &file_hubloo_v1_session_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2317,7 +2515,7 @@ func (x *ListModelsRequest) String() string {
 func (*ListModelsRequest) ProtoMessage() {}
 
 func (x *ListModelsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_session_proto_msgTypes[35]
+	mi := &file_hubloo_v1_session_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2330,7 +2528,7 @@ func (x *ListModelsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListModelsRequest.ProtoReflect.Descriptor instead.
 func (*ListModelsRequest) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_session_proto_rawDescGZIP(), []int{35}
+	return file_hubloo_v1_session_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *ListModelsRequest) GetSessionId() string {
@@ -2350,7 +2548,7 @@ type ListModelsResponse struct {
 
 func (x *ListModelsResponse) Reset() {
 	*x = ListModelsResponse{}
-	mi := &file_hubloo_v1_session_proto_msgTypes[36]
+	mi := &file_hubloo_v1_session_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2362,7 +2560,7 @@ func (x *ListModelsResponse) String() string {
 func (*ListModelsResponse) ProtoMessage() {}
 
 func (x *ListModelsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_session_proto_msgTypes[36]
+	mi := &file_hubloo_v1_session_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2375,7 +2573,7 @@ func (x *ListModelsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListModelsResponse.ProtoReflect.Descriptor instead.
 func (*ListModelsResponse) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_session_proto_rawDescGZIP(), []int{36}
+	return file_hubloo_v1_session_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *ListModelsResponse) GetModels() []*Model {
@@ -2394,7 +2592,7 @@ type ListCommandsRequest struct {
 
 func (x *ListCommandsRequest) Reset() {
 	*x = ListCommandsRequest{}
-	mi := &file_hubloo_v1_session_proto_msgTypes[37]
+	mi := &file_hubloo_v1_session_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2406,7 +2604,7 @@ func (x *ListCommandsRequest) String() string {
 func (*ListCommandsRequest) ProtoMessage() {}
 
 func (x *ListCommandsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_session_proto_msgTypes[37]
+	mi := &file_hubloo_v1_session_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2419,7 +2617,7 @@ func (x *ListCommandsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCommandsRequest.ProtoReflect.Descriptor instead.
 func (*ListCommandsRequest) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_session_proto_rawDescGZIP(), []int{37}
+	return file_hubloo_v1_session_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *ListCommandsRequest) GetSessionId() string {
@@ -2438,7 +2636,7 @@ type ListCommandsResponse struct {
 
 func (x *ListCommandsResponse) Reset() {
 	*x = ListCommandsResponse{}
-	mi := &file_hubloo_v1_session_proto_msgTypes[38]
+	mi := &file_hubloo_v1_session_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2450,7 +2648,7 @@ func (x *ListCommandsResponse) String() string {
 func (*ListCommandsResponse) ProtoMessage() {}
 
 func (x *ListCommandsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_session_proto_msgTypes[38]
+	mi := &file_hubloo_v1_session_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2463,7 +2661,7 @@ func (x *ListCommandsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCommandsResponse.ProtoReflect.Descriptor instead.
 func (*ListCommandsResponse) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_session_proto_rawDescGZIP(), []int{38}
+	return file_hubloo_v1_session_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *ListCommandsResponse) GetCommands() []*Command {
@@ -2486,7 +2684,7 @@ type SuggestFilesRequest struct {
 
 func (x *SuggestFilesRequest) Reset() {
 	*x = SuggestFilesRequest{}
-	mi := &file_hubloo_v1_session_proto_msgTypes[39]
+	mi := &file_hubloo_v1_session_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2498,7 +2696,7 @@ func (x *SuggestFilesRequest) String() string {
 func (*SuggestFilesRequest) ProtoMessage() {}
 
 func (x *SuggestFilesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_session_proto_msgTypes[39]
+	mi := &file_hubloo_v1_session_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2511,7 +2709,7 @@ func (x *SuggestFilesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SuggestFilesRequest.ProtoReflect.Descriptor instead.
 func (*SuggestFilesRequest) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_session_proto_rawDescGZIP(), []int{39}
+	return file_hubloo_v1_session_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *SuggestFilesRequest) GetSessionId() string {
@@ -2545,7 +2743,7 @@ type SuggestFilesResponse struct {
 
 func (x *SuggestFilesResponse) Reset() {
 	*x = SuggestFilesResponse{}
-	mi := &file_hubloo_v1_session_proto_msgTypes[40]
+	mi := &file_hubloo_v1_session_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2557,7 +2755,7 @@ func (x *SuggestFilesResponse) String() string {
 func (*SuggestFilesResponse) ProtoMessage() {}
 
 func (x *SuggestFilesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_session_proto_msgTypes[40]
+	mi := &file_hubloo_v1_session_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2570,7 +2768,7 @@ func (x *SuggestFilesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SuggestFilesResponse.ProtoReflect.Descriptor instead.
 func (*SuggestFilesResponse) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_session_proto_rawDescGZIP(), []int{40}
+	return file_hubloo_v1_session_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *SuggestFilesResponse) GetFiles() []*FileSuggestion {
@@ -2595,7 +2793,7 @@ type RewindSessionRequest struct {
 
 func (x *RewindSessionRequest) Reset() {
 	*x = RewindSessionRequest{}
-	mi := &file_hubloo_v1_session_proto_msgTypes[41]
+	mi := &file_hubloo_v1_session_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2607,7 +2805,7 @@ func (x *RewindSessionRequest) String() string {
 func (*RewindSessionRequest) ProtoMessage() {}
 
 func (x *RewindSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_session_proto_msgTypes[41]
+	mi := &file_hubloo_v1_session_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2620,7 +2818,7 @@ func (x *RewindSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RewindSessionRequest.ProtoReflect.Descriptor instead.
 func (*RewindSessionRequest) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_session_proto_rawDescGZIP(), []int{41}
+	return file_hubloo_v1_session_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *RewindSessionRequest) GetSessionId() string {
@@ -2670,7 +2868,7 @@ type RewindSessionResponse struct {
 
 func (x *RewindSessionResponse) Reset() {
 	*x = RewindSessionResponse{}
-	mi := &file_hubloo_v1_session_proto_msgTypes[42]
+	mi := &file_hubloo_v1_session_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2682,7 +2880,7 @@ func (x *RewindSessionResponse) String() string {
 func (*RewindSessionResponse) ProtoMessage() {}
 
 func (x *RewindSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_session_proto_msgTypes[42]
+	mi := &file_hubloo_v1_session_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2695,7 +2893,7 @@ func (x *RewindSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RewindSessionResponse.ProtoReflect.Descriptor instead.
 func (*RewindSessionResponse) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_session_proto_rawDescGZIP(), []int{42}
+	return file_hubloo_v1_session_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *RewindSessionResponse) GetFilesChanged() []string {
@@ -2747,7 +2945,7 @@ type ForkSessionRequest struct {
 
 func (x *ForkSessionRequest) Reset() {
 	*x = ForkSessionRequest{}
-	mi := &file_hubloo_v1_session_proto_msgTypes[43]
+	mi := &file_hubloo_v1_session_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2759,7 +2957,7 @@ func (x *ForkSessionRequest) String() string {
 func (*ForkSessionRequest) ProtoMessage() {}
 
 func (x *ForkSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_session_proto_msgTypes[43]
+	mi := &file_hubloo_v1_session_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2772,7 +2970,7 @@ func (x *ForkSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForkSessionRequest.ProtoReflect.Descriptor instead.
 func (*ForkSessionRequest) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_session_proto_rawDescGZIP(), []int{43}
+	return file_hubloo_v1_session_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *ForkSessionRequest) GetSessionId() string {
@@ -2806,7 +3004,7 @@ type ForkSessionResponse struct {
 
 func (x *ForkSessionResponse) Reset() {
 	*x = ForkSessionResponse{}
-	mi := &file_hubloo_v1_session_proto_msgTypes[44]
+	mi := &file_hubloo_v1_session_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2818,7 +3016,7 @@ func (x *ForkSessionResponse) String() string {
 func (*ForkSessionResponse) ProtoMessage() {}
 
 func (x *ForkSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_session_proto_msgTypes[44]
+	mi := &file_hubloo_v1_session_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2831,7 +3029,7 @@ func (x *ForkSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForkSessionResponse.ProtoReflect.Descriptor instead.
 func (*ForkSessionResponse) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_session_proto_rawDescGZIP(), []int{44}
+	return file_hubloo_v1_session_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *ForkSessionResponse) GetSession() *Session {
@@ -2845,7 +3043,7 @@ var File_hubloo_v1_session_proto protoreflect.FileDescriptor
 
 const file_hubloo_v1_session_proto_rawDesc = "" +
 	"\n" +
-	"\x17hubloo/v1/session.proto\x12\thubloo.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18hubloo/v1/composer.proto\x1a\x14hubloo/v1/item.proto\x1a\x16hubloo/v1/module.proto\x1a\x17hubloo/v1/project.proto\"\xf0\x05\n" +
+	"\x17hubloo/v1/session.proto\x12\thubloo.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18hubloo/v1/composer.proto\x1a\x14hubloo/v1/item.proto\x1a\x16hubloo/v1/module.proto\x1a\x17hubloo/v1/project.proto\"\x8a\x06\n" +
 	"\aSession\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -2869,7 +3067,8 @@ const file_hubloo_v1_session_proto_rawDesc = "" +
 	"\x0eeffort_pending\x18\x11 \x01(\bR\reffortPending\x12\x1a\n" +
 	"\bimported\x18\x14 \x01(\bR\bimported\x12\x17\n" +
 	"\ais_live\x18\x15 \x01(\bR\x06isLive\x12%\n" +
-	"\x03git\x18\x12 \x01(\v2\x13.hubloo.v1.GitStateR\x03gitJ\x04\b\r\x10\x0eR\x12pending_permission\"O\n" +
+	"\x03git\x18\x12 \x01(\v2\x13.hubloo.v1.GitStateR\x03git\x12\x18\n" +
+	"\adeleted\x18\x16 \x01(\bR\adeletedJ\x04\b\r\x10\x0eR\x12pending_permission\"O\n" +
 	"\x0eSessionFailure\x12)\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\x15.hubloo.v1.NoticeKindR\x04kind\x12\x12\n" +
 	"\x04code\x18\x02 \x01(\tR\x04code\"\xc2\x03\n" +
@@ -2998,6 +3197,19 @@ const file_hubloo_v1_session_proto_rawDesc = "" +
 	"command_id\x18\x02 \x01(\tR\tcommandId\"G\n" +
 	"\x17CompleteSessionResponse\x12,\n" +
 	"\asession\x18\x01 \x01(\v2\x12.hubloo.v1.SessionR\asession\"W\n" +
+	"\x17DuplicateSessionRequest\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x1d\n" +
+	"\n" +
+	"command_id\x18\x02 \x01(\tR\tcommandId\"H\n" +
+	"\x18DuplicateSessionResponse\x12,\n" +
+	"\asession\x18\x01 \x01(\v2\x12.hubloo.v1.SessionR\asession\"T\n" +
+	"\x14DeleteSessionRequest\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x1d\n" +
+	"\n" +
+	"command_id\x18\x02 \x01(\tR\tcommandId\"\x17\n" +
+	"\x15DeleteSessionResponse\"W\n" +
 	"\x17UnarchiveSessionRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x1d\n" +
@@ -3069,7 +3281,7 @@ const file_hubloo_v1_session_proto_rawDesc = "" +
 	"\x1bPERMISSION_KIND_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14PERMISSION_KIND_TOOL\x10\x01\x12\x1c\n" +
 	"\x18PERMISSION_KIND_QUESTION\x10\x02\x12\x18\n" +
-	"\x14PERMISSION_KIND_PLAN\x10\x032\xcb\x12\n" +
+	"\x14PERMISSION_KIND_PLAN\x10\x032\xda\x14\n" +
 	"\x0eSessionService\x12k\n" +
 	"\rCreateSession\x12\x1f.hubloo.v1.CreateSessionRequest\x1a .hubloo.v1.CreateSessionResponse\"\x17\x82\xd3\xe4\x93\x02\x11:\x01*\"\f/v1/sessions\x12e\n" +
 	"\fListSessions\x12\x1e.hubloo.v1.ListSessionsRequest\x1a\x1f.hubloo.v1.ListSessionsResponse\"\x14\x82\xd3\xe4\x93\x02\x0e\x12\f/v1/sessions\x12l\n" +
@@ -3083,6 +3295,8 @@ const file_hubloo_v1_session_proto_rawDesc = "" +
 	"\x0eArchiveSession\x12 .hubloo.v1.ArchiveSessionRequest\x1a!.hubloo.v1.ArchiveSessionResponse\",\x82\xd3\xe4\x93\x02&:\x01*\"!/v1/sessions/{session_id}/archive\x12w\n" +
 	"\vStopSession\x12\x1d.hubloo.v1.StopSessionRequest\x1a\x1e.hubloo.v1.StopSessionResponse\")\x82\xd3\xe4\x93\x02#:\x01*\"\x1e/v1/sessions/{session_id}/stop\x12\x87\x01\n" +
 	"\x0fCompleteSession\x12!.hubloo.v1.CompleteSessionRequest\x1a\".hubloo.v1.CompleteSessionResponse\"-\x82\xd3\xe4\x93\x02':\x01*\"\"/v1/sessions/{session_id}/complete\x12\x8b\x01\n" +
+	"\x10DuplicateSession\x12\".hubloo.v1.DuplicateSessionRequest\x1a#.hubloo.v1.DuplicateSessionResponse\".\x82\xd3\xe4\x93\x02(:\x01*\"#/v1/sessions/{session_id}/duplicate\x12\x7f\n" +
+	"\rDeleteSession\x12\x1f.hubloo.v1.DeleteSessionRequest\x1a .hubloo.v1.DeleteSessionResponse\"+\x82\xd3\xe4\x93\x02%:\x01*\" /v1/sessions/{session_id}/delete\x12\x8b\x01\n" +
 	"\x10UnarchiveSession\x12\".hubloo.v1.UnarchiveSessionRequest\x1a#.hubloo.v1.UnarchiveSessionResponse\".\x82\xd3\xe4\x93\x02(:\x01*\"#/v1/sessions/{session_id}/unarchive\x12w\n" +
 	"\vListModules\x12\x1d.hubloo.v1.ListModulesRequest\x1a\x1e.hubloo.v1.ListModulesResponse\")\x82\xd3\xe4\x93\x02#\x12!/v1/sessions/{session_id}/modules\x12s\n" +
 	"\n" +
@@ -3108,7 +3322,7 @@ func file_hubloo_v1_session_proto_rawDescGZIP() []byte {
 }
 
 var file_hubloo_v1_session_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_hubloo_v1_session_proto_msgTypes = make([]protoimpl.MessageInfo, 47)
+var file_hubloo_v1_session_proto_msgTypes = make([]protoimpl.MessageInfo, 51)
 var file_hubloo_v1_session_proto_goTypes = []any{
 	(SessionState)(0),                // 0: hubloo.v1.SessionState
 	(PermissionKind)(0),              // 1: hubloo.v1.PermissionKind
@@ -3141,45 +3355,49 @@ var file_hubloo_v1_session_proto_goTypes = []any{
 	(*StopSessionResponse)(nil),      // 28: hubloo.v1.StopSessionResponse
 	(*CompleteSessionRequest)(nil),   // 29: hubloo.v1.CompleteSessionRequest
 	(*CompleteSessionResponse)(nil),  // 30: hubloo.v1.CompleteSessionResponse
-	(*UnarchiveSessionRequest)(nil),  // 31: hubloo.v1.UnarchiveSessionRequest
-	(*UnarchiveSessionResponse)(nil), // 32: hubloo.v1.UnarchiveSessionResponse
-	(*ListItemsRequest)(nil),         // 33: hubloo.v1.ListItemsRequest
-	(*ListItemsResponse)(nil),        // 34: hubloo.v1.ListItemsResponse
-	(*ListModulesRequest)(nil),       // 35: hubloo.v1.ListModulesRequest
-	(*ListModulesResponse)(nil),      // 36: hubloo.v1.ListModulesResponse
-	(*ListModelsRequest)(nil),        // 37: hubloo.v1.ListModelsRequest
-	(*ListModelsResponse)(nil),       // 38: hubloo.v1.ListModelsResponse
-	(*ListCommandsRequest)(nil),      // 39: hubloo.v1.ListCommandsRequest
-	(*ListCommandsResponse)(nil),     // 40: hubloo.v1.ListCommandsResponse
-	(*SuggestFilesRequest)(nil),      // 41: hubloo.v1.SuggestFilesRequest
-	(*SuggestFilesResponse)(nil),     // 42: hubloo.v1.SuggestFilesResponse
-	(*RewindSessionRequest)(nil),     // 43: hubloo.v1.RewindSessionRequest
-	(*RewindSessionResponse)(nil),    // 44: hubloo.v1.RewindSessionResponse
-	(*ForkSessionRequest)(nil),       // 45: hubloo.v1.ForkSessionRequest
-	(*ForkSessionResponse)(nil),      // 46: hubloo.v1.ForkSessionResponse
-	nil,                              // 47: hubloo.v1.SessionSettings.EnvEntry
-	nil,                              // 48: hubloo.v1.SessionSettings.CredentialsEntry
-	(*timestamppb.Timestamp)(nil),    // 49: google.protobuf.Timestamp
-	(*GitState)(nil),                 // 50: hubloo.v1.GitState
-	(NoticeKind)(0),                  // 51: hubloo.v1.NoticeKind
-	(*Item)(nil),                     // 52: hubloo.v1.Item
-	(*ModuleState)(nil),              // 53: hubloo.v1.ModuleState
-	(*Model)(nil),                    // 54: hubloo.v1.Model
-	(*Command)(nil),                  // 55: hubloo.v1.Command
-	(*FileSuggestion)(nil),           // 56: hubloo.v1.FileSuggestion
-	(RewindMode)(0),                  // 57: hubloo.v1.RewindMode
+	(*DuplicateSessionRequest)(nil),  // 31: hubloo.v1.DuplicateSessionRequest
+	(*DuplicateSessionResponse)(nil), // 32: hubloo.v1.DuplicateSessionResponse
+	(*DeleteSessionRequest)(nil),     // 33: hubloo.v1.DeleteSessionRequest
+	(*DeleteSessionResponse)(nil),    // 34: hubloo.v1.DeleteSessionResponse
+	(*UnarchiveSessionRequest)(nil),  // 35: hubloo.v1.UnarchiveSessionRequest
+	(*UnarchiveSessionResponse)(nil), // 36: hubloo.v1.UnarchiveSessionResponse
+	(*ListItemsRequest)(nil),         // 37: hubloo.v1.ListItemsRequest
+	(*ListItemsResponse)(nil),        // 38: hubloo.v1.ListItemsResponse
+	(*ListModulesRequest)(nil),       // 39: hubloo.v1.ListModulesRequest
+	(*ListModulesResponse)(nil),      // 40: hubloo.v1.ListModulesResponse
+	(*ListModelsRequest)(nil),        // 41: hubloo.v1.ListModelsRequest
+	(*ListModelsResponse)(nil),       // 42: hubloo.v1.ListModelsResponse
+	(*ListCommandsRequest)(nil),      // 43: hubloo.v1.ListCommandsRequest
+	(*ListCommandsResponse)(nil),     // 44: hubloo.v1.ListCommandsResponse
+	(*SuggestFilesRequest)(nil),      // 45: hubloo.v1.SuggestFilesRequest
+	(*SuggestFilesResponse)(nil),     // 46: hubloo.v1.SuggestFilesResponse
+	(*RewindSessionRequest)(nil),     // 47: hubloo.v1.RewindSessionRequest
+	(*RewindSessionResponse)(nil),    // 48: hubloo.v1.RewindSessionResponse
+	(*ForkSessionRequest)(nil),       // 49: hubloo.v1.ForkSessionRequest
+	(*ForkSessionResponse)(nil),      // 50: hubloo.v1.ForkSessionResponse
+	nil,                              // 51: hubloo.v1.SessionSettings.EnvEntry
+	nil,                              // 52: hubloo.v1.SessionSettings.CredentialsEntry
+	(*timestamppb.Timestamp)(nil),    // 53: google.protobuf.Timestamp
+	(*GitState)(nil),                 // 54: hubloo.v1.GitState
+	(NoticeKind)(0),                  // 55: hubloo.v1.NoticeKind
+	(*Item)(nil),                     // 56: hubloo.v1.Item
+	(*ModuleState)(nil),              // 57: hubloo.v1.ModuleState
+	(*Model)(nil),                    // 58: hubloo.v1.Model
+	(*Command)(nil),                  // 59: hubloo.v1.Command
+	(*FileSuggestion)(nil),           // 60: hubloo.v1.FileSuggestion
+	(RewindMode)(0),                  // 61: hubloo.v1.RewindMode
 }
 var file_hubloo_v1_session_proto_depIdxs = []int32{
 	0,  // 0: hubloo.v1.Session.state:type_name -> hubloo.v1.SessionState
 	4,  // 1: hubloo.v1.Session.settings:type_name -> hubloo.v1.SessionSettings
-	49, // 2: hubloo.v1.Session.create_time:type_name -> google.protobuf.Timestamp
-	49, // 3: hubloo.v1.Session.update_time:type_name -> google.protobuf.Timestamp
+	53, // 2: hubloo.v1.Session.create_time:type_name -> google.protobuf.Timestamp
+	53, // 3: hubloo.v1.Session.update_time:type_name -> google.protobuf.Timestamp
 	5,  // 4: hubloo.v1.Session.pending_permissions:type_name -> hubloo.v1.PermissionRequest
 	3,  // 5: hubloo.v1.Session.failure:type_name -> hubloo.v1.SessionFailure
-	50, // 6: hubloo.v1.Session.git:type_name -> hubloo.v1.GitState
-	51, // 7: hubloo.v1.SessionFailure.kind:type_name -> hubloo.v1.NoticeKind
-	47, // 8: hubloo.v1.SessionSettings.env:type_name -> hubloo.v1.SessionSettings.EnvEntry
-	48, // 9: hubloo.v1.SessionSettings.credentials:type_name -> hubloo.v1.SessionSettings.CredentialsEntry
+	54, // 6: hubloo.v1.Session.git:type_name -> hubloo.v1.GitState
+	55, // 7: hubloo.v1.SessionFailure.kind:type_name -> hubloo.v1.NoticeKind
+	51, // 8: hubloo.v1.SessionSettings.env:type_name -> hubloo.v1.SessionSettings.EnvEntry
+	52, // 9: hubloo.v1.SessionSettings.credentials:type_name -> hubloo.v1.SessionSettings.CredentialsEntry
 	1,  // 10: hubloo.v1.PermissionRequest.kind:type_name -> hubloo.v1.PermissionKind
 	6,  // 11: hubloo.v1.PermissionRequest.questions:type_name -> hubloo.v1.Question
 	7,  // 12: hubloo.v1.Question.options:type_name -> hubloo.v1.QuestionOption
@@ -3191,56 +3409,61 @@ var file_hubloo_v1_session_proto_depIdxs = []int32{
 	4,  // 18: hubloo.v1.SendMessageRequest.settings:type_name -> hubloo.v1.SessionSettings
 	8,  // 19: hubloo.v1.AnswerPermissionRequest.answers:type_name -> hubloo.v1.QuestionAnswer
 	2,  // 20: hubloo.v1.CompleteSessionResponse.session:type_name -> hubloo.v1.Session
-	52, // 21: hubloo.v1.ListItemsResponse.items:type_name -> hubloo.v1.Item
-	53, // 22: hubloo.v1.ListModulesResponse.modules:type_name -> hubloo.v1.ModuleState
-	54, // 23: hubloo.v1.ListModelsResponse.models:type_name -> hubloo.v1.Model
-	55, // 24: hubloo.v1.ListCommandsResponse.commands:type_name -> hubloo.v1.Command
-	56, // 25: hubloo.v1.SuggestFilesResponse.files:type_name -> hubloo.v1.FileSuggestion
-	57, // 26: hubloo.v1.RewindSessionRequest.mode:type_name -> hubloo.v1.RewindMode
-	2,  // 27: hubloo.v1.ForkSessionResponse.session:type_name -> hubloo.v1.Session
-	9,  // 28: hubloo.v1.SessionService.CreateSession:input_type -> hubloo.v1.CreateSessionRequest
-	11, // 29: hubloo.v1.SessionService.ListSessions:input_type -> hubloo.v1.ListSessionsRequest
-	13, // 30: hubloo.v1.SessionService.GetSession:input_type -> hubloo.v1.GetSessionRequest
-	15, // 31: hubloo.v1.SessionService.UpdateSession:input_type -> hubloo.v1.UpdateSessionRequest
-	17, // 32: hubloo.v1.SessionService.SendMessage:input_type -> hubloo.v1.SendMessageRequest
-	19, // 33: hubloo.v1.SessionService.InterruptSession:input_type -> hubloo.v1.InterruptSessionRequest
-	21, // 34: hubloo.v1.SessionService.AnswerPermission:input_type -> hubloo.v1.AnswerPermissionRequest
-	23, // 35: hubloo.v1.SessionService.MarkRead:input_type -> hubloo.v1.MarkReadRequest
-	25, // 36: hubloo.v1.SessionService.ArchiveSession:input_type -> hubloo.v1.ArchiveSessionRequest
-	27, // 37: hubloo.v1.SessionService.StopSession:input_type -> hubloo.v1.StopSessionRequest
-	29, // 38: hubloo.v1.SessionService.CompleteSession:input_type -> hubloo.v1.CompleteSessionRequest
-	31, // 39: hubloo.v1.SessionService.UnarchiveSession:input_type -> hubloo.v1.UnarchiveSessionRequest
-	35, // 40: hubloo.v1.SessionService.ListModules:input_type -> hubloo.v1.ListModulesRequest
-	37, // 41: hubloo.v1.SessionService.ListModels:input_type -> hubloo.v1.ListModelsRequest
-	39, // 42: hubloo.v1.SessionService.ListCommands:input_type -> hubloo.v1.ListCommandsRequest
-	41, // 43: hubloo.v1.SessionService.SuggestFiles:input_type -> hubloo.v1.SuggestFilesRequest
-	43, // 44: hubloo.v1.SessionService.RewindSession:input_type -> hubloo.v1.RewindSessionRequest
-	45, // 45: hubloo.v1.SessionService.ForkSession:input_type -> hubloo.v1.ForkSessionRequest
-	33, // 46: hubloo.v1.SessionService.ListItems:input_type -> hubloo.v1.ListItemsRequest
-	10, // 47: hubloo.v1.SessionService.CreateSession:output_type -> hubloo.v1.CreateSessionResponse
-	12, // 48: hubloo.v1.SessionService.ListSessions:output_type -> hubloo.v1.ListSessionsResponse
-	14, // 49: hubloo.v1.SessionService.GetSession:output_type -> hubloo.v1.GetSessionResponse
-	16, // 50: hubloo.v1.SessionService.UpdateSession:output_type -> hubloo.v1.UpdateSessionResponse
-	18, // 51: hubloo.v1.SessionService.SendMessage:output_type -> hubloo.v1.SendMessageResponse
-	20, // 52: hubloo.v1.SessionService.InterruptSession:output_type -> hubloo.v1.InterruptSessionResponse
-	22, // 53: hubloo.v1.SessionService.AnswerPermission:output_type -> hubloo.v1.AnswerPermissionResponse
-	24, // 54: hubloo.v1.SessionService.MarkRead:output_type -> hubloo.v1.MarkReadResponse
-	26, // 55: hubloo.v1.SessionService.ArchiveSession:output_type -> hubloo.v1.ArchiveSessionResponse
-	28, // 56: hubloo.v1.SessionService.StopSession:output_type -> hubloo.v1.StopSessionResponse
-	30, // 57: hubloo.v1.SessionService.CompleteSession:output_type -> hubloo.v1.CompleteSessionResponse
-	32, // 58: hubloo.v1.SessionService.UnarchiveSession:output_type -> hubloo.v1.UnarchiveSessionResponse
-	36, // 59: hubloo.v1.SessionService.ListModules:output_type -> hubloo.v1.ListModulesResponse
-	38, // 60: hubloo.v1.SessionService.ListModels:output_type -> hubloo.v1.ListModelsResponse
-	40, // 61: hubloo.v1.SessionService.ListCommands:output_type -> hubloo.v1.ListCommandsResponse
-	42, // 62: hubloo.v1.SessionService.SuggestFiles:output_type -> hubloo.v1.SuggestFilesResponse
-	44, // 63: hubloo.v1.SessionService.RewindSession:output_type -> hubloo.v1.RewindSessionResponse
-	46, // 64: hubloo.v1.SessionService.ForkSession:output_type -> hubloo.v1.ForkSessionResponse
-	34, // 65: hubloo.v1.SessionService.ListItems:output_type -> hubloo.v1.ListItemsResponse
-	47, // [47:66] is the sub-list for method output_type
-	28, // [28:47] is the sub-list for method input_type
-	28, // [28:28] is the sub-list for extension type_name
-	28, // [28:28] is the sub-list for extension extendee
-	0,  // [0:28] is the sub-list for field type_name
+	2,  // 21: hubloo.v1.DuplicateSessionResponse.session:type_name -> hubloo.v1.Session
+	56, // 22: hubloo.v1.ListItemsResponse.items:type_name -> hubloo.v1.Item
+	57, // 23: hubloo.v1.ListModulesResponse.modules:type_name -> hubloo.v1.ModuleState
+	58, // 24: hubloo.v1.ListModelsResponse.models:type_name -> hubloo.v1.Model
+	59, // 25: hubloo.v1.ListCommandsResponse.commands:type_name -> hubloo.v1.Command
+	60, // 26: hubloo.v1.SuggestFilesResponse.files:type_name -> hubloo.v1.FileSuggestion
+	61, // 27: hubloo.v1.RewindSessionRequest.mode:type_name -> hubloo.v1.RewindMode
+	2,  // 28: hubloo.v1.ForkSessionResponse.session:type_name -> hubloo.v1.Session
+	9,  // 29: hubloo.v1.SessionService.CreateSession:input_type -> hubloo.v1.CreateSessionRequest
+	11, // 30: hubloo.v1.SessionService.ListSessions:input_type -> hubloo.v1.ListSessionsRequest
+	13, // 31: hubloo.v1.SessionService.GetSession:input_type -> hubloo.v1.GetSessionRequest
+	15, // 32: hubloo.v1.SessionService.UpdateSession:input_type -> hubloo.v1.UpdateSessionRequest
+	17, // 33: hubloo.v1.SessionService.SendMessage:input_type -> hubloo.v1.SendMessageRequest
+	19, // 34: hubloo.v1.SessionService.InterruptSession:input_type -> hubloo.v1.InterruptSessionRequest
+	21, // 35: hubloo.v1.SessionService.AnswerPermission:input_type -> hubloo.v1.AnswerPermissionRequest
+	23, // 36: hubloo.v1.SessionService.MarkRead:input_type -> hubloo.v1.MarkReadRequest
+	25, // 37: hubloo.v1.SessionService.ArchiveSession:input_type -> hubloo.v1.ArchiveSessionRequest
+	27, // 38: hubloo.v1.SessionService.StopSession:input_type -> hubloo.v1.StopSessionRequest
+	29, // 39: hubloo.v1.SessionService.CompleteSession:input_type -> hubloo.v1.CompleteSessionRequest
+	31, // 40: hubloo.v1.SessionService.DuplicateSession:input_type -> hubloo.v1.DuplicateSessionRequest
+	33, // 41: hubloo.v1.SessionService.DeleteSession:input_type -> hubloo.v1.DeleteSessionRequest
+	35, // 42: hubloo.v1.SessionService.UnarchiveSession:input_type -> hubloo.v1.UnarchiveSessionRequest
+	39, // 43: hubloo.v1.SessionService.ListModules:input_type -> hubloo.v1.ListModulesRequest
+	41, // 44: hubloo.v1.SessionService.ListModels:input_type -> hubloo.v1.ListModelsRequest
+	43, // 45: hubloo.v1.SessionService.ListCommands:input_type -> hubloo.v1.ListCommandsRequest
+	45, // 46: hubloo.v1.SessionService.SuggestFiles:input_type -> hubloo.v1.SuggestFilesRequest
+	47, // 47: hubloo.v1.SessionService.RewindSession:input_type -> hubloo.v1.RewindSessionRequest
+	49, // 48: hubloo.v1.SessionService.ForkSession:input_type -> hubloo.v1.ForkSessionRequest
+	37, // 49: hubloo.v1.SessionService.ListItems:input_type -> hubloo.v1.ListItemsRequest
+	10, // 50: hubloo.v1.SessionService.CreateSession:output_type -> hubloo.v1.CreateSessionResponse
+	12, // 51: hubloo.v1.SessionService.ListSessions:output_type -> hubloo.v1.ListSessionsResponse
+	14, // 52: hubloo.v1.SessionService.GetSession:output_type -> hubloo.v1.GetSessionResponse
+	16, // 53: hubloo.v1.SessionService.UpdateSession:output_type -> hubloo.v1.UpdateSessionResponse
+	18, // 54: hubloo.v1.SessionService.SendMessage:output_type -> hubloo.v1.SendMessageResponse
+	20, // 55: hubloo.v1.SessionService.InterruptSession:output_type -> hubloo.v1.InterruptSessionResponse
+	22, // 56: hubloo.v1.SessionService.AnswerPermission:output_type -> hubloo.v1.AnswerPermissionResponse
+	24, // 57: hubloo.v1.SessionService.MarkRead:output_type -> hubloo.v1.MarkReadResponse
+	26, // 58: hubloo.v1.SessionService.ArchiveSession:output_type -> hubloo.v1.ArchiveSessionResponse
+	28, // 59: hubloo.v1.SessionService.StopSession:output_type -> hubloo.v1.StopSessionResponse
+	30, // 60: hubloo.v1.SessionService.CompleteSession:output_type -> hubloo.v1.CompleteSessionResponse
+	32, // 61: hubloo.v1.SessionService.DuplicateSession:output_type -> hubloo.v1.DuplicateSessionResponse
+	34, // 62: hubloo.v1.SessionService.DeleteSession:output_type -> hubloo.v1.DeleteSessionResponse
+	36, // 63: hubloo.v1.SessionService.UnarchiveSession:output_type -> hubloo.v1.UnarchiveSessionResponse
+	40, // 64: hubloo.v1.SessionService.ListModules:output_type -> hubloo.v1.ListModulesResponse
+	42, // 65: hubloo.v1.SessionService.ListModels:output_type -> hubloo.v1.ListModelsResponse
+	44, // 66: hubloo.v1.SessionService.ListCommands:output_type -> hubloo.v1.ListCommandsResponse
+	46, // 67: hubloo.v1.SessionService.SuggestFiles:output_type -> hubloo.v1.SuggestFilesResponse
+	48, // 68: hubloo.v1.SessionService.RewindSession:output_type -> hubloo.v1.RewindSessionResponse
+	50, // 69: hubloo.v1.SessionService.ForkSession:output_type -> hubloo.v1.ForkSessionResponse
+	38, // 70: hubloo.v1.SessionService.ListItems:output_type -> hubloo.v1.ListItemsResponse
+	50, // [50:71] is the sub-list for method output_type
+	29, // [29:50] is the sub-list for method input_type
+	29, // [29:29] is the sub-list for extension type_name
+	29, // [29:29] is the sub-list for extension extendee
+	0,  // [0:29] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_v1_session_proto_init() }
@@ -3259,7 +3482,7 @@ func file_hubloo_v1_session_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hubloo_v1_session_proto_rawDesc), len(file_hubloo_v1_session_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   47,
+			NumMessages:   51,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -294,6 +294,60 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/hubloo.v1.CompleteSessionResponse'
+  /v1/sessions/{session_id}/delete:
+    post:
+      tags:
+        - SessionService
+      description: |-
+        DeleteSession deletes a session for good, with its sub-agents, its conversation and what the
+         journal kept of them: the session events that replace them tell the clients to forget it.
+      operationId: SessionService_DeleteSession
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/hubloo.v1.DeleteSessionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.DeleteSessionResponse'
+  /v1/sessions/{session_id}/duplicate:
+    post:
+      tags:
+        - SessionService
+      description: |-
+        DuplicateSession starts a new session in the folder and with the settings of a session, with
+         an empty conversation: its agent starts with its first message.
+      operationId: SessionService_DuplicateSession
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/hubloo.v1.DuplicateSessionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.DuplicateSessionResponse'
   /v1/sessions/{session_id}/files:
     get:
       tags:
@@ -844,6 +898,17 @@ components:
       properties:
         session:
           $ref: '#/components/schemas/hubloo.v1.Session'
+    hubloo.v1.DeleteSessionRequest:
+      type: object
+      properties:
+        session_id:
+          type: string
+        command_id:
+          type: string
+          description: 'The identifier the app gave the command: giving it again for the session changes nothing.'
+    hubloo.v1.DeleteSessionResponse:
+      type: object
+      properties: {}
     hubloo.v1.DiffStats:
       type: object
       properties:
@@ -854,6 +919,23 @@ components:
           type: integer
           format: int32
       description: DiffStats are added and removed lines, in their colors; a zero side is not shown.
+    hubloo.v1.DuplicateSessionRequest:
+      type: object
+      properties:
+        session_id:
+          type: string
+        command_id:
+          type: string
+          description: |-
+            The identifier the app gave the command: giving it again answers the session duplicated the
+             first time.
+    hubloo.v1.DuplicateSessionResponse:
+      type: object
+      properties:
+        session:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.Session'
+          description: The new session.
     hubloo.v1.ExternalLink:
       type: object
       properties:
@@ -1676,6 +1758,11 @@ components:
           description: |-
             The last git state of the folder its agent works in, in the answers of the service only: the
              stream carries its changes as git events. Absent until the service has read it.
+        deleted:
+          type: boolean
+          description: |-
+            Whether it was deleted: the session event that says so carries only its identifier, and a
+             client forgets the session. The events journaled of the session before are replaced with it.
       description: Session is an agent session of the user on this machine.
     hubloo.v1.SessionFailure:
       type: object
