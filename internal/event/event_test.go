@@ -19,6 +19,9 @@ func TestSessionIDNamesTheSessionOfTheChange(t *testing.T) {
 	assert.Equal(t, "ses_3", event.SessionID(&hubloov1.Event{
 		Change: &hubloov1.Event_Git{Git: &hubloov1.GitState{SessionId: "ses_3"}},
 	}))
+	assert.Equal(t, "ses_4", event.SessionID(&hubloov1.Event{
+		Change: &hubloov1.Event_Module{Module: &hubloov1.ModuleState{ModuleId: "git", SessionId: "ses_4"}},
+	}))
 	assert.Empty(t, event.SessionID(&hubloov1.Event{
 		Change: &hubloov1.Event_Project{Project: &hubloov1.Project{Id: "prj_1"}},
 	}))
