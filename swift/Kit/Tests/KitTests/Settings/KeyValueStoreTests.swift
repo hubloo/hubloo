@@ -98,9 +98,18 @@ private func synced(
 
         availability.isAvailable = true
         store.synchronize()
+        #expect(cloud.data(forKey: "k") == nil)
+
+        cloud.receive(["other": Data("theirs".utf8)], change: .initialSync(["other"]))
         #expect(cloud.data(forKey: "k") == Data("offline".utf8))
         #expect(cloud.data(forKey: "other") == Data("theirs".utf8))
         #expect(store.data(forKey: "other") == Data("theirs".utf8))
+        #expect(local.data(forKey: "other") == Data("theirs".utf8))
+
+        store.set(Data("later".utf8), forKey: "other")
+        cloud.remove(forKey: "k")
+        cloud.receive([:], change: .initialSync([]))
+        #expect(cloud.data(forKey: "k") == nil)
     }
 
     @Test func syncedPushesTheValuesOfTheDeviceWhenAnAccountArrives() {
@@ -112,15 +121,88 @@ private func synced(
         store.set(Data("offline".utf8), forKey: "k")
 
         availability.isAvailable = true
-        cloud.switchAccount(to: [:])
+        cloud.switchAccount(to: ["other": Data("theirs".utf8)])
+        #expect(cloud.data(forKey: "k") == nil)
+        #expect(store.data(forKey: "k") == Data("offline".utf8))
+
+        cloud.receive([:], change: .initialSync(["other"]))
         #expect(cloud.data(forKey: "k") == Data("offline".utf8))
+        #expect(local.data(forKey: "other") == Data("theirs".utf8))
+    }
+
+    @Test func syncedWaitsWhenNoOtherDeviceWroteAnything() {
+        let cloud = InMemoryKeyValueStore()
+        let local = InMemoryKeyValueStore()
+        let availability = Availability(false)
+        let store = synced(cloud: cloud, local: local, availability: availability)
+        store.synchronize()
+        store.set(Data("offline".utf8), forKey: "k")
+        #expect(!store.isWaitingForFirstSync)
+
+        availability.isAvailable = true
+        store.synchronize()
+        store.synchronize()
+        #expect(store.isWaitingForFirstSync)
+        #expect(cloud.data(forKey: "k") == nil)
+    }
+
+    @Test func syncedSendsItsValuesUpWhenStillWaitingAtALaterLaunch() {
+        let cloud = InMemoryKeyValueStore()
+        let local = InMemoryKeyValueStore()
+        let availability = Availability(false)
+        let first = synced(cloud: cloud, local: local, availability: availability)
+        first.synchronize()
+        first.set(Data("offline".utf8), forKey: "k")
+        first.set(Data("mine".utf8), forKey: "other")
+        availability.isAvailable = true
+        first.synchronize()
+        cloud.set(Data("theirs".utf8), forKey: "other")
+
+        let next = synced(cloud: cloud, local: local, availability: availability)
+        #expect(next.isWaitingForFirstSync)
+        next.synchronize()
+        #expect(!next.isWaitingForFirstSync)
+        #expect(cloud.data(forKey: "k") == Data("offline".utf8))
+        #expect(cloud.data(forKey: "other") == Data("theirs".utf8))
+        #expect(local.data(forKey: SyncedKeyValueStore.waitingKey) == nil)
+    }
+
+    @Test func syncedDropsThePreviousAccountWhileWaiting() {
+        let cloud = InMemoryKeyValueStore()
+        let local = InMemoryKeyValueStore()
+        local.set(Data("first".utf8), forKey: "k")
+        let store = synced(cloud: cloud, local: local)
+        store.synchronize()
+        #expect(store.isWaitingForFirstSync)
+
+        cloud.switchAccount(to: ["other": Data("second".utf8)])
+        #expect(store.data(forKey: "k") == nil)
+        #expect(local.data(forKey: "k") == nil)
+        #expect(local.data(forKey: "other") == Data("second".utf8))
+        #expect(!store.isWaitingForFirstSync)
+        cloud.receive([:], change: .initialSync([]))
+        #expect(cloud.data(forKey: "k") == nil)
+    }
+
+    @Test func syncedKeepsTheValuesOfTheDeviceWhenSigningOut() {
+        let cloud = InMemoryKeyValueStore()
+        let local = InMemoryKeyValueStore()
+        let availability = Availability(true)
+        let store = synced(cloud: cloud, local: local, availability: availability)
+        cloud.receive([:], change: .initialSync([]))
+        store.set(Data("mine".utf8), forKey: "k")
+
+        availability.isAvailable = false
+        cloud.switchAccount(to: [:])
+        #expect(store.data(forKey: "k") == Data("mine".utf8))
+        #expect(local.data(forKey: "k") == Data("mine".utf8))
     }
 
     @Test func syncedDropsTheValuesOfThePreviousAccount() {
         let cloud = InMemoryKeyValueStore()
         let local = InMemoryKeyValueStore()
         let store = synced(cloud: cloud, local: local)
-        store.synchronize()
+        cloud.receive([:], change: .initialSync([]))
         store.set(Data("first".utf8), forKey: "k")
         store.set(Data("first".utf8), forKey: "other")
 
@@ -166,7 +248,7 @@ private func synced(
             UbiquitousKeyValueStore.change(from: [
                 NSUbiquitousKeyValueStoreChangeReasonKey: NSUbiquitousKeyValueStoreInitialSyncChange,
                 NSUbiquitousKeyValueStoreChangedKeysKey: ["a"],
-            ]) == .keys(["a"]))
+            ]) == .initialSync(["a"]))
         #expect(
             UbiquitousKeyValueStore.change(from: [
                 NSUbiquitousKeyValueStoreChangeReasonKey: NSUbiquitousKeyValueStoreAccountChange
