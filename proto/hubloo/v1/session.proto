@@ -192,6 +192,9 @@ message Session {
   bool archived = 9;
   // The session it belongs to, for a sub-agent.
   string parent_session_id = 10;
+  // The session it was forked from, for a fork; empty for any other. A fork is a session of its
+  // own, unlike a sub-agent.
+  string forked_from_session_id = 23;
   // When it was created.
   google.protobuf.Timestamp create_time = 11;
   // When it last changed.
