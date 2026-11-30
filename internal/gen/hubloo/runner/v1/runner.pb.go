@@ -631,12 +631,20 @@ type PermissionDecision struct {
 	RequestId string `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	// Whether the tool may run.
 	Allow bool `protobuf:"varint,2,opt,name=allow,proto3" json:"allow,omitempty"`
-	// Whether to allow it from now on, with the suggestions of the request.
+	// Whether to allow it from now on, with the suggestions of the request; updated_permissions_json
+	// replaces them when it is set.
 	Always bool `protobuf:"varint,3,opt,name=always,proto3" json:"always,omitempty"`
 	// Why it is refused, for the agent.
-	Message       string `protobuf:"bytes,4,opt,name=message,proto3" json:"message,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Message string `protobuf:"bytes,4,opt,name=message,proto3" json:"message,omitempty"`
+	// The input the tool runs with instead of the one of the request, a JSON object, such as a
+	// question with the answers of the user; empty to keep the input of the request.
+	UpdatedInputJson string `protobuf:"bytes,5,opt,name=updated_input_json,json=updatedInputJson,proto3" json:"updated_input_json,omitempty"`
+	// The permission updates to apply with an allowed tool, a JSON array of the PermissionUpdate of
+	// the SDK, such as the suggestions_json of the request; empty for none, or for the suggestions
+	// when always is set. The runner refuses the tool when it cannot read it, or updated_input_json.
+	UpdatedPermissionsJson string `protobuf:"bytes,6,opt,name=updated_permissions_json,json=updatedPermissionsJson,proto3" json:"updated_permissions_json,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *PermissionDecision) Reset() {
@@ -693,6 +701,20 @@ func (x *PermissionDecision) GetAlways() bool {
 func (x *PermissionDecision) GetMessage() string {
 	if x != nil {
 		return x.Message
+	}
+	return ""
+}
+
+func (x *PermissionDecision) GetUpdatedInputJson() string {
+	if x != nil {
+		return x.UpdatedInputJson
+	}
+	return ""
+}
+
+func (x *PermissionDecision) GetUpdatedPermissionsJson() string {
+	if x != nil {
+		return x.UpdatedPermissionsJson
 	}
 	return ""
 }
@@ -1396,9 +1418,13 @@ type PermissionRequest struct {
 	// The tool call it belongs to.
 	ToolUseId string `protobuf:"bytes,4,opt,name=tool_use_id,json=toolUseId,proto3" json:"tool_use_id,omitempty"`
 	// The path that triggered the request, when there is one.
-	BlockedPath   string `protobuf:"bytes,5,opt,name=blocked_path,json=blockedPath,proto3" json:"blocked_path,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	BlockedPath string `protobuf:"bytes,5,opt,name=blocked_path,json=blockedPath,proto3" json:"blocked_path,omitempty"`
+	// The permission updates the agent suggests to allow the tool from now on, a JSON array of the
+	// PermissionUpdate of the SDK, such as a rule kept in the settings.local.json of the project;
+	// empty when it suggests none.
+	SuggestionsJson string `protobuf:"bytes,6,opt,name=suggestions_json,json=suggestionsJson,proto3" json:"suggestions_json,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *PermissionRequest) Reset() {
@@ -1462,6 +1488,13 @@ func (x *PermissionRequest) GetToolUseId() string {
 func (x *PermissionRequest) GetBlockedPath() string {
 	if x != nil {
 		return x.BlockedPath
+	}
+	return ""
+}
+
+func (x *PermissionRequest) GetSuggestionsJson() string {
+	if x != nil {
+		return x.SuggestionsJson
 	}
 	return ""
 }
@@ -2274,13 +2307,15 @@ const file_hubloo_runner_v1_runner_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12\x10\n" +
 	"\x03now\x18\x03 \x01(\bR\x03now\"\v\n" +
-	"\tInterrupt\"{\n" +
+	"\tInterrupt\"\xe3\x01\n" +
 	"\x12PermissionDecision\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x14\n" +
 	"\x05allow\x18\x02 \x01(\bR\x05allow\x12\x16\n" +
 	"\x06always\x18\x03 \x01(\bR\x06always\x12\x18\n" +
-	"\amessage\x18\x04 \x01(\tR\amessage\"'\n" +
+	"\amessage\x18\x04 \x01(\tR\amessage\x12,\n" +
+	"\x12updated_input_json\x18\x05 \x01(\tR\x10updatedInputJson\x128\n" +
+	"\x18updated_permissions_json\x18\x06 \x01(\tR\x16updatedPermissionsJson\"'\n" +
 	"\x11SetPermissionMode\x12\x12\n" +
 	"\x04mode\x18\x01 \x01(\tR\x04mode\" \n" +
 	"\bSetModel\x12\x14\n" +
@@ -2324,7 +2359,7 @@ const file_hubloo_runner_v1_runner_proto_rawDesc = "" +
 	"\x0erunner_version\x18\x01 \x01(\tR\rrunnerVersion\x12.\n" +
 	"\x13claude_code_version\x18\x02 \x01(\tR\x11claudeCodeVersion\"\"\n" +
 	"\fAgentMessage\x12\x12\n" +
-	"\x04json\x18\x01 \x01(\tR\x04json\"\xb1\x01\n" +
+	"\x04json\x18\x01 \x01(\tR\x04json\"\xdc\x01\n" +
 	"\x11PermissionRequest\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x1b\n" +
@@ -2332,7 +2367,8 @@ const file_hubloo_runner_v1_runner_proto_rawDesc = "" +
 	"\n" +
 	"input_json\x18\x03 \x01(\tR\tinputJson\x12\x1e\n" +
 	"\vtool_use_id\x18\x04 \x01(\tR\ttoolUseId\x12!\n" +
-	"\fblocked_path\x18\x05 \x01(\tR\vblockedPath\"4\n" +
+	"\fblocked_path\x18\x05 \x01(\tR\vblockedPath\x12)\n" +
+	"\x10suggestions_json\x18\x06 \x01(\tR\x0fsuggestionsJson\"4\n" +
 	"\x13PermissionCancelled\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\"+\n" +
