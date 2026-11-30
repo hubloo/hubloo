@@ -10,16 +10,6 @@ import (
 	"github.com/hubloo/hubloo/internal/module/view"
 )
 
-// The symbols of the git rows. The worktree, a folder holding a branch, has no SF Symbol: it is a
-// symbol of the design system.
-const (
-	symbolBranch      = "arrow.triangle.branch"
-	symbolFolder      = "folder"
-	symbolWorktree    = "folder.branch"
-	symbolPullRequest = "arrow.triangle.pull"
-	symbolMerged      = "arrow.triangle.merge"
-)
-
 type gitBlock struct{}
 
 // NewGit returns the block of the repository: the branch and its commits to push, the folder of
@@ -44,7 +34,7 @@ func (gitBlock) Compute(ctx context.Context, in module.Input) (*hubloov1.View, e
 	}
 	var rows []*hubloov1.View
 	if state.Branch != "" {
-		row := &hubloov1.Row{Symbol: symbolBranch, Text: state.Branch, Mono: true}
+		row := &hubloov1.Row{Symbol: view.SymbolBranch, Text: state.Branch, Mono: true}
 		if state.Ahead > 0 {
 			row.TrailingValue = "↑" + strconv.Itoa(state.Ahead)
 		}
@@ -70,9 +60,9 @@ func (gitBlock) Compute(ctx context.Context, in module.Input) (*hubloov1.View, e
 
 // folderRow is the folder the session works in: its worktree, else the folder of the project.
 func folderRow(state module.GitState) *hubloov1.Row {
-	row := &hubloov1.Row{Symbol: symbolWorktree, Text: state.Worktree, Mono: true}
+	row := &hubloov1.Row{Symbol: view.SymbolWorktree, Text: state.Worktree, Mono: true}
 	if state.Worktree == "" {
-		row.Symbol, row.Text = symbolFolder, state.ProjectFolder
+		row.Symbol, row.Text = view.SymbolFolder, state.ProjectFolder
 	}
 	if row.GetText() == "" {
 		return nil
@@ -87,7 +77,7 @@ func folderRow(state module.GitState) *hubloov1.Row {
 }
 
 func pullRequestRow(pr *module.PullRequest) *hubloov1.Row {
-	row := &hubloov1.Row{Symbol: symbolPullRequest, Text: pr.Title, Link: pr.URL}
+	row := &hubloov1.Row{Symbol: view.SymbolPullRequest, Text: pr.Title, Link: pr.URL}
 	switch pr.State {
 	case module.PullRequestUnknown:
 		// The symbol keeps the neutral color rather than claim a state.
@@ -96,7 +86,7 @@ func pullRequestRow(pr *module.PullRequest) *hubloov1.Row {
 	case module.PullRequestDraft:
 		row.SymbolTone = hubloov1.Tone_TONE_SECONDARY
 	case module.PullRequestMerged:
-		row.Symbol, row.SymbolTone = symbolMerged, hubloov1.Tone_TONE_MERGED
+		row.Symbol, row.SymbolTone = view.SymbolMerged, hubloov1.Tone_TONE_MERGED
 	case module.PullRequestClosed:
 		row.SymbolTone = hubloov1.Tone_TONE_DANGER
 	}

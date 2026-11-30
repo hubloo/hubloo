@@ -155,7 +155,9 @@ type CheckReader interface {
 type Checks struct {
 	// Provider is the name of the provider, such as GitHub Actions.
 	Provider string
-	Items    []Check
+	// URL is the page of every check of the commit at the provider; empty when it has none.
+	URL   string
+	Items []Check
 }
 
 // CheckStatus is where a check stands.

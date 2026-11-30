@@ -39,7 +39,7 @@ func (limitsBlock) Compute(ctx context.Context, in module.Input) (*hubloov1.View
 	}
 	rows := make([]*hubloov1.View, 0, len(limits.Items))
 	for _, l := range limits.Items {
-		rows = append(rows, view.ProgressRow(l.Name, clamp(l.Fraction), percent(l.Fraction)))
+		rows = append(rows, view.ProgressRow(&hubloov1.ProgressRow{Label: l.Name, Fraction: clamp(l.Fraction)}))
 	}
 	return view.Section("Limites", resetLabel(limits.Reset), view.Fold(limitsVisible, moreLabel, rows)...), nil
 }

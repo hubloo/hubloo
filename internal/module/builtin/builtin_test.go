@@ -92,24 +92,33 @@ func runCases(t *testing.T, b module.Block, cases []viewCase) {
 
 func row(r *hubloov1.Row) *hubloov1.View { return view.Row(r) }
 
+// bar is a thin bar whose percentage the app writes.
+func bar(label string, fraction float64) *hubloov1.View {
+	return view.ProgressRow(&hubloov1.ProgressRow{Label: label, Fraction: fraction})
+}
+
+func tile(value, unit string) *hubloov1.View {
+	return view.Tile(&hubloov1.Tile{Label: "Durée", Value: value, Unit: unit})
+}
+
 func TestContext(t *testing.T) {
 	runCases(t, builtin.NewContext(), []viewCase{
 		{"nothing yet", &source{}, nil},
 		{
 			"the bar and the duration", &source{usage: module.Usage{ContextFraction: 0.42, Duration: 12*time.Minute + 30*time.Second}},
-			view.HStack(true, view.ProgressRow("Contexte", 0.42, "42 %"), view.Tile("Durée", "12", "min")),
+			view.HStack(true, bar("Contexte", 0.42), tile("12", "min")),
 		},
 		{
 			"the bar alone", &source{usage: module.Usage{ContextFraction: 1.3}},
-			view.HStack(true, view.ProgressRow("Contexte", 1, "100 %")),
+			view.HStack(true, bar("Contexte", 1)),
 		},
 		{
 			"the duration alone, in hours", &source{usage: module.Usage{Duration: 65 * time.Minute}},
-			view.HStack(true, view.Tile("Durée", "1 h 05", "")),
+			view.HStack(true, tile("1 h 05", "")),
 		},
 		{
 			"whole hours", &source{usage: module.Usage{Duration: 2 * time.Hour}},
-			view.HStack(true, view.Tile("Durée", "2", "h")),
+			view.HStack(true, tile("2", "h")),
 		},
 		{"under a minute", &source{usage: module.Usage{Duration: 48 * time.Second}}, nil},
 	})
@@ -122,17 +131,17 @@ func TestLimits(t *testing.T) {
 	rows := make([]*hubloov1.View, 0, 6)
 	for _, name := range []string{"Semaine", "Fable", "Opus", "Sonnet", "Haiku", "Session"} {
 		many = append(many, module.Limit{Name: name, Fraction: 0.5})
-		rows = append(rows, view.ProgressRow(name, 0.5, "50 %"))
+		rows = append(rows, bar(name, 0.5))
 	}
 	runCases(t, builtin.NewLimits(), []viewCase{
 		{"no subscription", &source{}, nil},
 		{"the limits as given", &source{limits: module.Limits{Reset: reset, Items: []module.Limit{
 			{Name: "Semaine", Fraction: 0.38}, {Name: "Fable", Fraction: 0.714}, {Name: "Sonnet", Fraction: -0.1}, {Name: "Haiku", Fraction: math.NaN()},
 		}}}, view.Section("Limites", "reset lun. 9 h",
-			view.ProgressRow("Semaine", 0.38, "38 %"),
-			view.ProgressRow("Fable", 0.714, "71 %"),
-			view.ProgressRow("Sonnet", 0, "0 %"),
-			view.ProgressRow("Haiku", 0, "0 %"),
+			bar("Semaine", 0.38),
+			bar("Fable", 0.714),
+			bar("Sonnet", 0),
+			bar("Haiku", 0),
 		)},
 		{"a reset at half past", &source{limits: module.Limits{
 			Reset: time.Date(2026, 12, 6, 14, 30, 0, 0, time.Local), Items: many[:1],
@@ -200,7 +209,7 @@ func TestGit(t *testing.T) {
 			pr:  &module.PullRequest{Number: 142, Title: "Auth en middleware", State: module.PullRequestOpen, URL: "https://github.com/hubloo/api/pull/142"},
 		}, view.Section("Git", "",
 			branch,
-			row(&hubloov1.Row{Symbol: "folder.branch", Text: "auth", Mono: true, TrailingDiff: &hubloov1.DiffStats{Added: 48, Removed: 24}}),
+			row(&hubloov1.Row{Symbol: "folder.badge.gearshape", Text: "auth", Mono: true, TrailingDiff: &hubloov1.DiffStats{Added: 48, Removed: 24}}),
 			row(&hubloov1.Row{
 				Symbol: "arrow.triangle.pull", SymbolTone: hubloov1.Tone_TONE_SUCCESS, Text: "Auth en middleware",
 				TrailingValue: "#142", Link: "https://github.com/hubloo/api/pull/142",
@@ -255,12 +264,12 @@ func TestCI(t *testing.T) {
 		{"no check", &source{}, nil},
 		{"only skipped", &source{checks: module.Checks{Provider: "GitHub Actions", Items: []module.Check{check("lint", module.CheckSkipped, 0)}}}, nil},
 		{"failures, then running, then the successes", &source{checks: module.Checks{
-			Provider: "GitHub Actions",
+			Provider: "GitHub Actions", URL: "https://ci/runs/1",
 			Items: append([]module.Check{
 				check("build", module.CheckRunning, time.Minute),
 				check("e2e", module.CheckFailed, 2*time.Minute),
 			}, succeeded(6)...),
-		}}, view.Section("GitHub Actions", "",
+		}}, view.LinkedSection("GitHub Actions", "", "https://ci/runs/1",
 			row(&hubloov1.Row{Status: hubloov1.StatusKind_STATUS_KIND_FAILED, Text: "e2e", TrailingValue: "2 min", Link: "https://ci/e2e"}),
 			row(&hubloov1.Row{Status: hubloov1.StatusKind_STATUS_KIND_RUNNING, Text: "build", TrailingValue: "1 min", Link: "https://ci/build"}),
 			row(&hubloov1.Row{Status: hubloov1.StatusKind_STATUS_KIND_SUCCEEDED, Text: "6 vérifications réussies"}),

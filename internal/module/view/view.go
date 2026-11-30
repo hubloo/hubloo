@@ -3,6 +3,9 @@
 package view
 
 import (
+	"net/url"
+	"strings"
+
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 )
 
@@ -17,21 +20,27 @@ func node(v *hubloov1.View) *hubloov1.View {
 
 // Section is a titled block with a text right of its title.
 func Section(title, trailing string, children ...*hubloov1.View) *hubloov1.View {
+	return LinkedSection(title, trailing, "", children...)
+}
+
+// LinkedSection is a titled block with a text right of its title and a ↗ to the page at link,
+// dropped unless it is a web page.
+func LinkedSection(title, trailing, link string, children ...*hubloov1.View) *hubloov1.View {
 	return node(&hubloov1.View{Component: &hubloov1.View_Section{Section: &hubloov1.Section{
-		Title: title, TrailingText: trailing, Children: children,
+		Title: title, TrailingText: trailing, Children: children, Link: WebLink(link),
 	}}})
 }
 
-// Row is a line.
+// Row is a line; its link is dropped unless it is a web page.
 func Row(row *hubloov1.Row) *hubloov1.View {
+	row.Link = WebLink(row.Link)
 	return node(&hubloov1.View{Component: &hubloov1.View_Row{Row: row}})
 }
 
-// ProgressRow is a thin bar between a label and its value.
-func ProgressRow(label string, fraction float64, value string) *hubloov1.View {
-	return node(&hubloov1.View{Component: &hubloov1.View_ProgressRow{ProgressRow: &hubloov1.ProgressRow{
-		Label: label, Fraction: fraction, ValueText: value,
-	}}})
+// ProgressRow is a thin bar between a label and its value. Leave the value empty for a
+// percentage: the app writes the fraction in the format of its language.
+func ProgressRow(row *hubloov1.ProgressRow) *hubloov1.View {
+	return node(&hubloov1.View{Component: &hubloov1.View_ProgressRow{ProgressRow: row}})
 }
 
 // CollapsibleList shows its first visible children and folds the others behind more.
@@ -63,25 +72,22 @@ func DiffStats(added, removed int32) *hubloov1.View {
 	}}})
 }
 
-// Tile is a labelled value with its unit.
-func Tile(label, value, unit string) *hubloov1.View {
-	return node(&hubloov1.View{Component: &hubloov1.View_Tile{Tile: &hubloov1.Tile{
-		Label: label, Value: value, Unit: unit,
-	}}})
+// Tile is a labelled value with its unit, and a thin bar when its fraction is set.
+func Tile(tile *hubloov1.Tile) *hubloov1.View {
+	return node(&hubloov1.View{Component: &hubloov1.View_Tile{Tile: tile}})
 }
 
-// ExternalLink opens a URL outside the app.
-func ExternalLink(url, label string) *hubloov1.View {
+// ExternalLink opens a URL outside the app. A link that is not a web page is left empty, and the
+// app hides it.
+func ExternalLink(link, label string) *hubloov1.View {
 	return node(&hubloov1.View{Component: &hubloov1.View_ExternalLink{ExternalLink: &hubloov1.ExternalLink{
-		Url: url, Label: label,
+		Url: WebLink(link), Label: label,
 	}}})
 }
 
 // ActionButton runs an action of the module that holds it.
-func ActionButton(actionID, label string, style hubloov1.ActionButtonStyle) *hubloov1.View {
-	return node(&hubloov1.View{Component: &hubloov1.View_ActionButton{ActionButton: &hubloov1.ActionButton{
-		ActionId: actionID, Label: label, Style: style,
-	}}})
+func ActionButton(button *hubloov1.ActionButton) *hubloov1.View {
+	return node(&hubloov1.View{Component: &hubloov1.View_ActionButton{ActionButton: button}})
 }
 
 // Stack lays its children out from top to bottom.
@@ -94,4 +100,17 @@ func HStack(divided bool, children ...*hubloov1.View) *hubloov1.View {
 	return node(&hubloov1.View{Component: &hubloov1.View_HStack{HStack: &hubloov1.HStack{
 		Children: children, Divided: divided,
 	}}})
+}
+
+// WebLink returns link when it is an absolute http or https URL with a host, else nothing: a view
+// never opens a script, a file or another app.
+func WebLink(link string) string {
+	u, err := url.Parse(link)
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	if scheme := strings.ToLower(u.Scheme); scheme != "http" && scheme != "https" {
+		return ""
+	}
+	return link
 }

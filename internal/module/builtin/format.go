@@ -8,12 +8,8 @@ import (
 )
 
 // The labels follow the French of the app, with a plain space before the units as the inspector
-// sets them.
-
-// percent writes a share from 0 to 1 as a whole percentage.
-func percent(fraction float64) string {
-	return strconv.Itoa(int(math.Round(clamp(fraction)*100))) + " %"
-}
+// sets them. A percentage is never written here: the views send the fraction and the app formats
+// it.
 
 // clamp keeps a share between 0 and 1; NaN, which min and max let through, reads as 0.
 func clamp(fraction float64) float64 {
