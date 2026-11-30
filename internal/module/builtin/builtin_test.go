@@ -340,6 +340,11 @@ func TestCommits(t *testing.T) {
 			view.Section("Commits", "", view.CollapsibleList(3, "42 de plus", moreRows...)),
 		},
 		{
+			"a truncated count is a lower bound",
+			&source{git: module.GitState{Commits: more, CommitCount: 500, CommitCountTruncated: true}},
+			view.Section("Commits", "", view.CollapsibleList(3, "plus de 497", moreRows...)),
+		},
+		{
 			"a count below the commits held is ignored", &source{git: module.GitState{Commits: more, CommitCount: 2}},
 			view.Section("Commits", "", view.CollapsibleList(3, "3 de plus", moreRows...)),
 		},

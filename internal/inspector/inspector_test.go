@@ -235,6 +235,22 @@ func TestTheCommitsFoldCountsTheWholeBranch(t *testing.T) {
 	assert.Contains(t, e.shown(t, ses, "commits"), `more_label:"37 de plus"`)
 }
 
+func TestTheCommitsFoldGivesALowerBoundOnATruncatedCount(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.follow(t, ses, nil)
+	u := gitOn(ses, "feat/login")
+	for i := range 4 {
+		u.Git.Commits = append(u.Git.Commits, &hubloov1.GitCommit{Sha: fmt.Sprintf("%07d", i), Subject: "older"})
+	}
+	u.Git.CommitCount = 500
+	u.Git.CommitCountTruncated = true
+
+	e.tracker.send(u)
+
+	assert.Contains(t, e.shown(t, ses, "commits"), `more_label:"plus de 497"`)
+}
+
 func TestTheProjectOfAGitStateIsReadWhenTheUpdateDoesNotBringIt(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)

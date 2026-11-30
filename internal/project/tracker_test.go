@@ -346,6 +346,32 @@ func TestObserveReadsTheStateAgainAfterACommandThatChangesGit(t *testing.T) {
 	assert.Equal(t, int32(0), u.Git.GetAhead())
 }
 
+func TestTheCountOfTheCommitsIsMarkedTruncatedPastItsBound(t *testing.T) {
+	h := newHarness(t, nil)
+	commits := make([]workspace.Commit, 600)
+	for i := range commits {
+		commits[i] = workspace.Commit{SHA: fmt.Sprintf("sha%d", i)}
+	}
+	h.repo.setCommits(commits)
+
+	h.track(t, "ses_1", api)
+	u := h.next(t)
+
+	assert.Equal(t, int32(500), u.Git.GetCommitCount())
+	assert.True(t, u.Git.GetCommitCountTruncated())
+}
+
+func TestACountOfExactlyTheBoundIsNotTruncated(t *testing.T) {
+	h := newHarness(t, nil)
+	h.repo.setCommits(make([]workspace.Commit, 500))
+
+	h.track(t, "ses_1", api)
+	u := h.next(t)
+
+	assert.Equal(t, int32(500), u.Git.GetCommitCount())
+	assert.False(t, u.Git.GetCommitCountTruncated())
+}
+
 func TestTheCommitsOfTheBranchAreTheNewestAndCounted(t *testing.T) {
 	h := newHarness(t, nil)
 	commits := make([]workspace.Commit, 25)
@@ -358,6 +384,7 @@ func TestTheCommitsOfTheBranchAreTheNewestAndCounted(t *testing.T) {
 	u := h.next(t)
 
 	assert.Equal(t, int32(25), u.Git.GetCommitCount())
+	assert.False(t, u.Git.GetCommitCountTruncated())
 	require.Len(t, u.Git.GetCommits(), 20)
 	assert.Equal(t, "sha0", u.Git.GetCommits()[0].GetSha())
 	assert.Equal(t, "sha19", u.Git.GetCommits()[19].GetSha())
