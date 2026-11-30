@@ -14,6 +14,8 @@ import (
 	"github.com/hubloo/hubloo/internal/agenttools"
 	"github.com/hubloo/hubloo/internal/api"
 	"github.com/hubloo/hubloo/internal/config"
+	"github.com/hubloo/hubloo/internal/connector"
+	"github.com/hubloo/hubloo/internal/connector/github"
 	"github.com/hubloo/hubloo/internal/database/sqlite"
 	eventsqlite "github.com/hubloo/hubloo/internal/event/sqlite"
 	itemsqlite "github.com/hubloo/hubloo/internal/item/sqlite"
@@ -39,6 +41,8 @@ func Modules(cfg config.Config, log zerolog.Logger) fx.Option {
 		eventsqlite.Module,
 		machine.Module,
 		agenttools.Module,
+		connector.Module,
+		github.Module,
 		api.Module,
 		unixsocket.Module,
 		transport.Module,
