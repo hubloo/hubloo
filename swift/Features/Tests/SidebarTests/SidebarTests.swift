@@ -4,6 +4,7 @@ import FeatureTesting
 import Foundation
 import Kit
 import SwiftProtobuf
+import SwiftUI
 import Testing
 
 @testable import Sidebar
@@ -78,6 +79,12 @@ private func order(sessions: [String] = [], projects: [String] = []) -> ManualOr
             SidebarLists.visibleSessionIDs(mode: .projects, openProject: nil, sessions: sessions, order: manual) == [
                 "a", "b", "c",
             ])
+    }
+
+    @Test func selectsTheProjectOfTheOpenChat() {
+        #expect(SidebarLists.selectedProject(of: "b", in: sessions) == "/dev/landing")
+        #expect(SidebarLists.selectedProject(of: "gone", in: sessions) == nil)
+        #expect(SidebarLists.selectedProject(of: nil, in: sessions) == nil)
     }
 }
 
@@ -195,6 +202,7 @@ private func itemHit(_ id: String, in sessionID: String) -> Hubloo_V1_SearchHit 
         await model.run(in: store)
 
         #expect(model.results.rows.map(\.title) == ["Auth", "Fix des webhooks"])
+        #expect(model.searchedQuery == "auth")
         #expect(model.selectedRowID == "session/a")
         #expect(transport.requests.first?.path == "/v1/search?query=auth")
         model.moveSelection(.next)
@@ -214,6 +222,7 @@ private func itemHit(_ id: String, in sessionID: String) -> Hubloo_V1_SearchHit 
         await model.run(in: store)
 
         #expect(model.results.isEmpty)
+        #expect(model.searchedQuery.isEmpty)
         #expect(model.selectedRowID == nil)
         #expect(transport.requests.count == 1)
         await store.disconnect(machine: "m")
@@ -229,5 +238,47 @@ private func itemHit(_ id: String, in sessionID: String) -> Hubloo_V1_SearchHit 
         #expect(model.failed)
         #expect(model.results.isEmpty)
         await store.disconnect(machine: "m")
+    }
+}
+
+@Suite struct SidebarSlideTests {
+    @Test func aViewFurtherRightComesInFromTheTrailingEdge() {
+        let slide = SidebarSlide.between(.projects, .recents)
+        #expect(slide == .forward)
+        #expect(slide.insertion == .trailing)
+        #expect(slide.removal == .leading)
+    }
+
+    @Test func aViewFurtherLeftComesInFromTheLeadingEdge() {
+        let slide = SidebarSlide.between(.recents, .projects)
+        #expect(slide == .backward)
+        #expect(slide.insertion == .leading)
+        #expect(slide.removal == .trailing)
+    }
+
+    @Test func theDirectionFollowsThePlacesInTheSwitcherNotTheDistance() {
+        #expect(SidebarSlide.between(.inProgress, .search) == .forward)
+        #expect(SidebarSlide.between(.search, .inProgress) == .backward)
+        #expect(SidebarSlide.between(.search, .recents) == .backward)
+    }
+}
+
+@Suite struct SidebarHintTests {
+    @Test func everyListInvitesToOpenAChatWithItsShortcut() {
+        for mode in [SidebarMode.inProgress, .projects, .recents] {
+            let hint = SidebarHint.hint(for: mode)
+            #expect(hint?.shortcut == "⌘N")
+            #expect(hint?.symbol == mode.symbol)
+        }
+    }
+
+    @Test func theSearchInvitesToTypeThenSaysItFoundNothing() {
+        #expect(SidebarHint.hint(for: .search, query: " ")?.shortcut == "⌘K")
+        #expect(SidebarHint.hint(for: .search, query: "auth")?.message == "Aucun résultat")
+        #expect(SidebarHint.hint(for: .search, query: "auth")?.shortcut == nil)
+    }
+
+    @Test func aFailedSearchLeavesItsIconAlone() {
+        #expect(SidebarHint.hint(for: .search, query: "auth", failed: true) == nil)
     }
 }

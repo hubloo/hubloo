@@ -115,6 +115,8 @@ public final class SearchModel {
     public var query = ""
     /// results are the hits of the query, empty while it is empty.
     public private(set) var results = SearchResults()
+    /// searchedQuery is the query results answer, behind query while a search runs.
+    public private(set) var searchedQuery = ""
     /// failed says the last query reached no machine.
     public private(set) var failed = false
     /// selectedRowID is the row the arrow keys point to.
@@ -135,6 +137,7 @@ public final class SearchModel {
         let query = query.trimmingCharacters(in: .whitespaces)
         guard !query.isEmpty else {
             results = SearchResults()
+            searchedQuery = ""
             failed = false
             selectedRowID = nil
             return
@@ -144,11 +147,13 @@ public final class SearchModel {
             let hits = try await store.search(query)
             try Task.checkCancellation()
             results = SearchResults.grouping(hits, query: query, sessions: store.sessions(), now: now())
+            searchedQuery = query
             failed = false
         } catch is CancellationError {
             return
         } catch {
             results = SearchResults()
+            searchedQuery = query
             failed = true
         }
         if !results.rows.contains(where: { $0.id == selectedRowID }) {

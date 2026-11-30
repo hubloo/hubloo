@@ -4,16 +4,27 @@ import Kit
 import SwiftUI
 
 /// SessionListView lists sessions as blocks: a click opens one, a swipe to the left or a right click
-/// shows its actions, and, when onMove is given, a drag reorders the list.
+/// shows its actions, and, when onMove is given, a drag reorders the list. An empty list shows its
+/// hint.
 struct SessionListView: View {
     let sessions: [Hubloo_V1_Session]
     var showsProject = true
     var onMove: ((IndexSet, Int) -> Void)?
+    /// hint is the line shown in place of the list while it has no session.
+    var hint: SidebarHint?
     @Environment(Store.self) private var store
     @Environment(Navigation.self) private var navigation
     @Environment(\.theme) private var theme
 
     var body: some View {
+        if sessions.isEmpty, let hint {
+            hint.view.frame(maxHeight: .infinity, alignment: .top)
+        } else {
+            list
+        }
+    }
+
+    private var list: some View {
         TimelineView(.everyMinute) { context in
             List {
                 ForEach(sessions, id: \.id) { session in
