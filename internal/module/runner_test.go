@@ -68,7 +68,7 @@ func ids(states []*hubloov1.ModuleState) []string {
 	return out
 }
 
-func TestRunEmitsTheBlocksThatShowSomething(t *testing.T) {
+func TestTheFirstRunSendsEveryBlock(t *testing.T) {
 	git := &block{id: "git", order: 50, requires: []module.Capability{module.CapabilityGit}, view: view.Section("Git", "")}
 	ci := &block{id: "ci", order: 60, requires: []module.Capability{module.CapabilityChecks}, view: view.Section("CI", "")}
 	empty := &block{id: "tasks", order: 40}
@@ -77,13 +77,47 @@ func TestRunEmitsTheBlocksThatShowSomething(t *testing.T) {
 	states, err := r.Run(t.Context(), input(module.CapabilityGit))
 
 	require.NoError(t, err)
-	require.Len(t, states, 1)
-	got := states[0]
-	assert.Equal(t, "git", got.GetModuleId())
+	require.Equal(t, []string{"tasks", "git", "ci"}, ids(states))
+	got := states[1]
 	assert.Equal(t, "ses_1", got.GetSessionId())
 	assert.Equal(t, int32(50), got.GetOrder())
 	assert.Equal(t, now.UnixMicro(), got.GetVersion())
 	assert.True(t, proto.Equal(git.view, got.GetView()))
+	assert.Nil(t, states[0].GetView(), "an empty block is removed, the app may hold it from before")
+	assert.Nil(t, states[2].GetView(), "an inactive block is removed, the app may hold it from before")
+
+	again, err := r.Run(t.Context(), input(module.CapabilityGit))
+	require.NoError(t, err)
+	assert.Empty(t, again)
+}
+
+func TestRunRemovesAfterForgetWhatTheAppMayStillShow(t *testing.T) {
+	git := &block{id: "git", view: view.Section("Git", "")}
+	r := newRunner(t, git)
+	_, err := r.Run(t.Context(), input())
+	require.NoError(t, err)
+
+	r.Forget("ses_1")
+	git.view = nil
+	states, err := r.Run(t.Context(), input())
+
+	require.NoError(t, err)
+	require.Len(t, states, 1)
+	assert.Nil(t, states[0].GetView())
+}
+
+func TestABlockThatFailsOnTheFirstRunIsSentOnceItAnswers(t *testing.T) {
+	git := &block{id: "git", err: errors.New("disk")}
+	r := newRunner(t, git)
+	_, err := r.Run(t.Context(), input())
+	require.Error(t, err)
+
+	git.err = nil
+	states, err := r.Run(t.Context(), input())
+
+	require.NoError(t, err)
+	require.Len(t, states, 1)
+	assert.Nil(t, states[0].GetView())
 }
 
 func TestRunEmitsOnlyWhatChanged(t *testing.T) {
