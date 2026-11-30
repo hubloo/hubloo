@@ -18,9 +18,6 @@ public struct MachineRow: Identifiable, Equatable, Sendable {
 
 /// MachineList merges the machines of the settings with those the store is connected to.
 public enum MachineList {
-    /// apiVersion is the version of the API the app speaks.
-    public static let apiVersion = "v1"
-
     /// rows lists the machines of entries in their order, then the connected machines they lack, by
     /// name.
     public static func rows(entries: [MachineEntry], info: [String: Hubloo_V1_Machine]) -> [MachineRow] {
@@ -51,7 +48,7 @@ public enum MachineList {
     }
 
     static func isCompatible(_ machine: Hubloo_V1_Machine) -> Bool {
-        machine.apiVersions.contains(apiVersion)
+        MachineCompatibility.isCompatible(machine)
     }
 }
 

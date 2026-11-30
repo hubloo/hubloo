@@ -9,7 +9,7 @@ import SwiftUI
 /// HublooWindow is the main window: the sidebar, the chat and the inspector, in three resizable
 /// columns whose widths it remembers. The chat and the inspector of a session are slots, given the id
 /// of the session open; the new session of ⌘N fills the centre and hides the inspector. On the first
-/// launch, the onboarding comes first.
+/// launch, the onboarding comes first, then the import options of each machine added, once.
 ///
 /// It reads the Store, the SettingsModel and the Navigation from the environment.
 public struct HublooWindow<Chat: View, Inspector: View>: View {
@@ -39,6 +39,9 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
             if !settings.settings.profile.onboarded {
                 OnboardingView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let machine = offeredMachine {
+                ImportOfferView(machine: machine, socketPath: UnixSocketTransport.localMachine.path)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ColumnsView(
                     sidebar: { SidebarView(onOpenSettings: { openSettings() }) },
@@ -56,6 +59,13 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
         .task(id: readTrigger) {
             guard let id = readTrigger.sessionID, readTrigger.needsMarking else { return }
             await ReadTracking.markRead { try await store.markRead(id) }
+        }
+    }
+
+    /// offeredMachine is the connected machine whose import options were never offered.
+    private var offeredMachine: OfferedMachine? {
+        OfferedMachine.next(settings: settings.settings, info: store.machineInfo) {
+            store.connectionState(of: $0) == .live
         }
     }
 
