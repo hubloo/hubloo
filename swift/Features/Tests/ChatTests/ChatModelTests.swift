@@ -140,6 +140,8 @@ final class NoCommands: SessionCommands {
         var builder = ItemBuilder()
         builder.tool("Bash", input: #"{"command":"sleep 30"}"#, status: .running)
         let model = model(builder.items)
+        var toggles = 0
+        model.willToggleDetail = { toggles += 1 }
         guard case .tools(_, let entries) = model.rows.first, let entry = entries.first else {
             Issue.record("no tool row")
             return
@@ -155,5 +157,6 @@ final class NoCommands: SessionCommands {
 
         model.toggleDetail(entry.id)
         #expect(model.openDetails.isEmpty)
+        #expect(toggles == 2)
     }
 }

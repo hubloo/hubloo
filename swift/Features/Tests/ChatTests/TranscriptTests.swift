@@ -289,6 +289,48 @@ import Testing
                 == .moveTo(800))
     }
 
+    @Test func aDetailOpenedAtTheBottomGrowsBelowTheRowClicked() {
+        var follow = ScrollFollow()
+        follow.didToggle()
+        #expect(
+            follow.scrolled(from: metrics(offset: 500, content: 1_000), to: metrics(offset: 800, content: 1_300))
+                == .moveTo(500))
+        #expect(!follow.isPinned)
+        #expect(
+            follow.scrolled(from: metrics(offset: 500, content: 1_300), to: metrics(offset: 500, content: 1_400))
+                == .none)
+    }
+
+    @Test func aDetailOpenedAboveTheBottomLeavesTheListAlone() {
+        var follow = ScrollFollow()
+        _ = follow.scrolled(from: metrics(offset: 500, content: 1_000), to: metrics(offset: 100, content: 1_000))
+        follow.didToggle()
+        #expect(
+            follow.scrolled(from: metrics(offset: 100, content: 1_000), to: metrics(offset: 100, content: 1_300))
+                == .none)
+    }
+
+    @Test func aSmallDetailKeepsTheListPinned() {
+        var follow = ScrollFollow()
+        follow.didToggle()
+        #expect(
+            follow.scrolled(from: metrics(offset: 500, content: 1_000), to: metrics(offset: 520, content: 1_020))
+                == .moveTo(500))
+        #expect(follow.isPinned)
+        #expect(
+            follow.scrolled(from: metrics(offset: 500, content: 1_020), to: metrics(offset: 500, content: 1_200))
+                == .pinToBottom)
+    }
+
+    @Test func aToggleWaitsForTheChangeOfTheContent() {
+        var follow = ScrollFollow()
+        follow.didToggle()
+        _ = follow.scrolled(from: metrics(offset: 500, content: 1_000), to: metrics(offset: 500, content: 1_000))
+        #expect(
+            follow.scrolled(from: metrics(offset: 500, content: 1_000), to: metrics(offset: 800, content: 1_300))
+                == .moveTo(500))
+    }
+
     @Test func scrollingBackToTheBottomPinsAgain() {
         var follow = ScrollFollow()
         _ = follow.scrolled(from: metrics(offset: 500, content: 1_000), to: metrics(offset: 100, content: 1_000))

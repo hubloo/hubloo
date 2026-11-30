@@ -51,6 +51,9 @@ public final class ChatModel {
     public private(set) var openDetails: Set<String> = []
     /// What opens a session forked from a message.
     @ObservationIgnored public var onFork: (@MainActor (String) -> Void)?
+    /// What the list does just before a detail opens or closes: it holds its rows where they are, so
+    /// the row clicked stays under the pointer.
+    @ObservationIgnored var willToggleDetail: (@MainActor () -> Void)?
 
     @ObservationIgnored let store: Store
     @ObservationIgnored let commands: any SessionCommands
@@ -203,6 +206,7 @@ public final class ChatModel {
 
     /// Opens the detail of a tool row, or closes it when it is open.
     public func toggleDetail(_ entryID: String) {
+        willToggleDetail?()
         if openDetails.contains(entryID) {
             openDetails.remove(entryID)
         } else {
