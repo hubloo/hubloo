@@ -215,10 +215,12 @@ func (p *poller) run(ctx context.Context, w *watch) {
 		var update Update
 		update, lastErr = p.fetch(ctx, w)
 		at = p.clock.Now()
+		if ctx.Err() != nil {
+			// Unwatched or closed while the refresh ran: nobody waits for its answer any more.
+			return
+		}
 		if lastErr != nil {
-			if ctx.Err() == nil {
-				p.log.Warn().Err(lastErr).Stringer("repo", w.target.Repo).Str("branch", w.target.Branch).Msg("refresh")
-			}
+			p.log.Warn().Err(lastErr).Stringer("repo", w.target.Repo).Str("branch", w.target.Branch).Msg("refresh")
 			return
 		}
 		if !update.Equal(last) {

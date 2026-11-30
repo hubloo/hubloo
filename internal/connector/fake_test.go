@@ -19,6 +19,8 @@ type fake struct {
 	chkErr error
 	pulls  int
 	reads  int
+	// gate, when set, holds ForBranch until it is closed, whatever its context says.
+	gate chan struct{}
 }
 
 func (f *fake) ID() connector.ID { return f.id }
@@ -33,6 +35,12 @@ func (f *fake) Capabilities() []connector.Capability {
 }
 
 func (f *fake) ForBranch(context.Context, connector.Credential, connector.RepoRef, string) (*connector.PullRequest, error) {
+	f.mu.Lock()
+	gate := f.gate
+	f.mu.Unlock()
+	if gate != nil {
+		<-gate
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.pulls++
