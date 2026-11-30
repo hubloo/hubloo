@@ -30,6 +30,7 @@ func TestLoadUsesTheGivenDataDir(t *testing.T) {
 
 func TestLoadDefaultsTheDataDir(t *testing.T) {
 	t.Setenv("HUBLOO_DATA_DIR", "")
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	t.Setenv("HOME", "/home/someone")
 
 	cfg, err := config.Load()
@@ -47,6 +48,17 @@ func TestLoadUsesTheGivenClaudeProjectsDir(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, "/elsewhere", cfg.ClaudeProjectsDir)
+}
+
+func TestLoadTakesTheProjectsOfTheConfigFolderOfClaudeCode(t *testing.T) {
+	t.Setenv("HUBLOO_DATA_DIR", "/data")
+	t.Setenv("HUBLOO_CLAUDE_PROJECTS_DIR", "")
+	t.Setenv("CLAUDE_CONFIG_DIR", "/cc")
+
+	cfg, err := config.Load()
+
+	require.NoError(t, err)
+	assert.Equal(t, "/cc/projects", cfg.ClaudeProjectsDir)
 }
 
 func TestLoadKeepsTheStderrOfTheRunnersOnlyWhenAsked(t *testing.T) {
