@@ -240,20 +240,30 @@ func (r *repository) Update(ctx context.Context, userID string, s *hubloov1.Sess
 	return nil
 }
 
+// tree selects the identifiers of a session and of its sub-agents at any depth, given the session
+// and the user three times.
+const tree = `WITH RECURSIVE tree (id) AS (
+		SELECT id FROM sessions WHERE id = ? AND user_id = ?
+		UNION SELECT s.id FROM sessions s JOIN tree ON s.parent_session_id = tree.id AND s.user_id = ?
+	)`
+
 func (r *repository) Delete(ctx context.Context, userID, sessionID string) ([]string, error) {
 	if err := r.outside(ctx); err != nil {
 		return nil, err
 	}
 	var deleted []string
 	err := database.InTx(ctx, r.conn, func(tx database.Conn) error {
-		// The session and its sub-agents, at any depth, go in one statement: the foreign key of a
-		// sub-agent on its parent is checked once the statement ends, when both are gone.
-		rows, err := tx.QueryContext(ctx, `WITH RECURSIVE tree (id) AS (
-				SELECT id FROM sessions WHERE id = ? AND user_id = ?
-				UNION SELECT s.id FROM sessions s JOIN tree ON s.parent_session_id = tree.id AND s.user_id = ?
-			)
-			DELETE FROM sessions WHERE user_id = ? AND id IN (SELECT id FROM tree) RETURNING id`,
-			sessionID, userID, userID, userID)
+		if _, err := tx.ExecContext(ctx, tree+`INSERT INTO deleted_conversations (user_id, executor_session_id, deleted_at)
+			SELECT user_id, executor_session_id, ? FROM sessions
+			WHERE user_id = ? AND id IN (SELECT id FROM tree) AND executor_session_id IS NOT NULL
+			ON CONFLICT DO NOTHING`,
+			sessionID, userID, userID, time.Now().UnixNano(), userID); err != nil {
+			return fmt.Errorf("remember the deleted conversations: %w", err)
+		}
+		// The session and its sub-agents go in one statement: the foreign key of a sub-agent on its
+		// parent is checked once the statement ends, when both are gone.
+		rows, err := tx.QueryContext(ctx, tree+`DELETE FROM sessions WHERE user_id = ? AND id IN (SELECT id FROM tree)
+			RETURNING id`, sessionID, userID, userID, userID)
 		if err != nil {
 			return fmt.Errorf("delete the session: %w", err)
 		}
@@ -277,6 +287,23 @@ func (r *repository) Delete(ctx context.Context, userID, sessionID string) ([]st
 		return nil, err
 	}
 	return deleted, nil
+}
+
+func (r *repository) ConversationDeleted(ctx context.Context, userID, executorSessionID string) (bool, error) {
+	if err := r.outside(ctx); err != nil {
+		return false, err
+	}
+	var found int
+	err := r.conn.QueryRowContext(ctx,
+		"SELECT 1 FROM deleted_conversations WHERE user_id = ? AND executor_session_id = ?",
+		userID, executorSessionID).Scan(&found)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("look up a deleted conversation: %w", err)
+	}
+	return true, nil
 }
 
 func (r *repository) SetExecutorSessionID(ctx context.Context, userID, sessionID, executorSessionID string) error {

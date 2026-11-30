@@ -71,9 +71,13 @@ type SessionRepository interface {
 	// imported never change, and the unread flag is derived from the read cursor of the user.
 	Update(ctx context.Context, userID string, s *hubloov1.Session) error
 	// Delete deletes a session and its sub-agents, with their items, read cursors and import
-	// states, and returns the identifiers of the sessions deleted; it fails with
-	// ErrNotFound when the session is not the user's.
+	// states, remembers the identifiers their executor knows them by (ConversationDeleted), and
+	// returns the identifiers of the sessions deleted; it fails with ErrNotFound when the session
+	// is not the user's.
 	Delete(ctx context.Context, userID, sessionID string) ([]string, error)
+	// ConversationDeleted tells whether the user deleted the session the executor knows by
+	// executorSessionID: the import of the history leaves its conversation alone.
+	ConversationDeleted(ctx context.Context, userID, executorSessionID string) (bool, error)
 	// SetExecutorSessionID records the identifier of the session of an agent that started, to
 	// resume it; an empty one forgets it. It fails with ErrExists when another session of the user
 	// has it.
