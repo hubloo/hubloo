@@ -36,8 +36,50 @@ public struct Tile: View {
     }
 }
 
+/// A labelled value on a line shared with others, such as the context of a session: "Contexte",
+/// a thin bar and 42 %, then "Durée 12 min". The label is grey and small, the value stands out, and
+/// the bar, drawn when a fraction is given, takes what the line leaves.
+public struct InlineTile: View {
+    let label: String
+    let value: String
+    let fraction: Double?
+    let tint: Color?
+
+    /// A labelled value of the given label and value, its unit after it, with a bar filled to the
+    /// fraction when given, in the accent unless tinted.
+    public init(_ label: String, value: String, unit: String? = nil, fraction: Double? = nil, tint: Color? = nil) {
+        self.label = label
+        self.value = unit.map { "\(value) \($0)" } ?? value
+        self.fraction = fraction
+        self.tint = tint
+    }
+
+    public var body: some View {
+        HStack(spacing: Spacing.s) {
+            Text(label).textStyle(.subtitle).fixedSize()
+            if let fraction {
+                ProgressBar(fraction: fraction, tint: tint).frame(minWidth: Size.barMinimum)
+            }
+            Text(value).textStyle(.heading, tone: .primary, weight: .semibold).monospacedDigit().fixedSize()
+        }
+        .lineLimit(1)
+        .frame(height: Size.progressRow)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 private struct TilePreview: View {
     var body: some View {
+        VStack(spacing: Spacing.m) {
+            tiles
+            HStack(spacing: Spacing.s) {
+                InlineTile("Contexte", value: "42 %", fraction: 0.42)
+                InlineTile("Durée", value: "12", unit: "min")
+            }
+        }
+    }
+
+    private var tiles: some View {
         HStack(spacing: Spacing.xs) {
             Tile("Contexte", value: "42", unit: "%", fraction: 0.42)
             Tile("Durée", value: "12", unit: "min")
