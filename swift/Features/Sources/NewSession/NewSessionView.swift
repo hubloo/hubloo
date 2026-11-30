@@ -4,13 +4,21 @@ import Kit
 import SwiftUI
 
 /// NewSessionView is the empty session of ⌘N, in the centre of the window, without an inspector:
-/// the "Machine ⌄ / Dossier ⌄" line, the welcome and the composer. Sending plays one movement: the
-/// welcome leaves upwards, the composer slides to the bottom as it widens, the message rises into
-/// place with a light bounce and the activity line appears; once the service announces the session,
-/// the window opens it.
+/// the "Machine ⌄ / Dossier ⌄" line, the welcome and the composer. Sending plays one movement, paced
+/// by SendChoreography: the welcome leaves upwards, the composer slides to the bottom as it widens,
+/// the message rises from the field into its bubble with a light bounce and the activity line
+/// appears; once the service announces the session and the message is in place, the window opens
+/// it. The sent layout follows the one of the chat, so the chat takes over close to where the
+/// message stands.
 public struct NewSessionView: View {
     let builder: SessionSettingsBuilder
     @State private var model = NewSessionModel()
+    @State private var stage = SendChoreography.Stage.composing
+    /// shownMessage is the message the movement carries. The view keeps its own copy, set as the
+    /// message leaves, so the message is there from the first frame and stays while a refusal
+    /// plays the movement back.
+    @State private var shownMessage: String?
+    @Namespace private var motion
     @Environment(Store.self) private var store
     @Environment(SettingsModel.self) private var settings
     @Environment(Navigation.self) private var navigation
@@ -24,26 +32,26 @@ public struct NewSessionView: View {
     public var body: some View {
         let sessions = store.sessions()
         let machines = NewSessionChoices.machines(info: store.machineInfo, entries: settings.settings.machines)
-        VStack(spacing: Spacing.m) {
-            if model.isSent {
-                conversation
-                    .frame(maxHeight: .infinity, alignment: .top)
-            } else {
+        VStack(spacing: 0) {
+            if stage.showsWelcome {
                 Spacer(minLength: 0)
                 welcome(machines: machines, sessions: sessions)
+                    .padding(.bottom, Spacing.m)
                     .transition(.move(edge: .top).combined(with: .opacity))
+            } else {
+                conversation
             }
             composer
-                .frame(maxWidth: model.isSent ? .infinity : Size.chat)
-            if !model.isSent {
+                .frame(maxWidth: stage.isDocked ? Size.readableChat : Size.chat)
+            if stage.showsWelcome {
                 Spacer(minLength: 0)
                 Spacer(minLength: 0)
             }
         }
         .padding(.horizontal, Spacing.xl)
-        .padding(.vertical, Spacing.l)
+        .padding(.top, stage.showsWelcome ? Spacing.l : 0)
+        .padding(.bottom, Spacing.l)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .animation(Motion.ample, value: model.isSent)
         .onChange(of: machines, initial: true) { _, machines in
             if model.machineID == nil || !machines.contains(where: { $0.id == model.machineID }) {
                 model.machineID = NewSessionChoices.defaultMachine(machines, sessions: sessions)
@@ -53,8 +61,10 @@ public struct NewSessionView: View {
             model.folder = NewSessionChoices.defaultFolder(
                 on: model.machineID, openProject: navigation.openProject, sessions: sessions)
         }
-        .onChange(of: appearedSessionID) { _, id in
-            guard let id else { return }
+        .task(id: model.isSent) { await play(isSent: model.isSent) }
+        .onChange(of: SendChoreography.sessionToOpen(at: stage, appeared: appearedSessionID)) { _, id in
+            // The columns animate the arrival of the inspector and the swap of the centre.
+            guard let id, navigation.selection == .newSession else { return }
             navigation.open(id)
         }
         .task(id: model.createdSessionID) {
@@ -63,6 +73,26 @@ public struct NewSessionView: View {
             guard let id = model.createdSessionID else { return }
             try? await Task.sleep(for: NewSessionModel.appearanceTimeout)
             if !Task.isCancelled, navigation.selection == .newSession { navigation.open(id) }
+        }
+    }
+
+    /// animated says the settings let the screen move.
+    private var animated: Bool {
+        settings.settings.appearance.animations
+    }
+
+    /// play walks the stages of the movement, each in its own animation; a new sending or a refusal
+    /// cancels the walk where it stands. send already took the first stage, which play finds
+    /// reached.
+    private func play(isSent: Bool) async {
+        for step in SendChoreography.steps(isSent: isSent, animated: animated) {
+            if step.delay > .zero {
+                try? await Task.sleep(for: step.delay)
+                if Task.isCancelled { return }
+            }
+            withAnimation(SendChoreography.animation(into: step.stage, animated: animated)) {
+                stage = step.stage
+            }
         }
     }
 
@@ -77,31 +107,53 @@ public struct NewSessionView: View {
         }
     }
 
-    @ViewBuilder private var conversation: some View {
-        VStack(alignment: .leading, spacing: Spacing.m) {
-            if let sentText = model.sentText {
-                UserBubble(sentText)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+    /// conversation is the room the sent message rises into, laid as the chat lays its title and its
+    /// first row.
+    private var conversation: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(verbatim: " ")
+                .textStyle(.heading)
+                .hidden()
+                .padding(.vertical, Spacing.m)
+            if stage.showsBubble, let shownMessage {
+                UserBubble(shownMessage)
+                    .matchedGeometry(id: MessageID.sent, in: motion)
+                    .padding(.top, Spacing.xl)
             }
             Spacer(minLength: 0)
-            if settings.settings.appearance.showActivityLine, let sentAt = model.sentAt {
+            if stage.showsActivity, settings.settings.appearance.showActivityLine, let sentAt = model.sentAt {
                 TimelineView(.periodic(from: sentAt, by: 1)) { context in
                     ActivityLine(phase: .sending, elapsed: context.date.timeIntervalSince(sentAt))
                 }
+                .padding(.bottom, Spacing.m)
                 .transition(.opacity)
             }
         }
-        .padding(.top, Spacing.xl)
+        .frame(maxWidth: Size.readableChat, maxHeight: .infinity, alignment: .top)
+        .transition(.opacity)
     }
 
     private var composer: some View {
         GlassComposer {
-            TextField("Écris à Claude…", text: $model.text, axis: .vertical)
+            TextField(stage.showsWelcome ? "Écris à Claude…" : "", text: $model.text, axis: .vertical)
                 .textFieldStyle(.plain)
                 .textStyle(.text)
                 .lineLimit(1...8)
                 .disabled(model.isSent)
                 .onSubmit(send)
+                // Once sent, the field is empty and stays out of sight, so only the message moves.
+                .opacity(stage.showsWelcome ? 1 : 0)
+                .overlay(alignment: .topLeading) {
+                    // The message stays where it was typed while the composer docks, then rises
+                    // from there into its bubble.
+                    if stage.showsMessageInField, let shownMessage {
+                        Text(shownMessage)
+                            .textStyle(.text)
+                            .lineLimit(1...8)
+                            .matchedGeometryEffect(id: MessageID.sent, in: motion)
+                            .allowsHitTesting(false)
+                    }
+                }
             HStack(spacing: Spacing.xs) {
                 SettingChip(
                     SettingChoices.modelOptions(keeping: modelID),
@@ -138,8 +190,20 @@ public struct NewSessionView: View {
         model.createdSessionID.flatMap { store.session($0)?.id }
     }
 
+    /// MessageID names the sent message in the namespace of the movement, from the field to its bubble.
+    private enum MessageID: Hashable {
+        case sent
+    }
+
+    /// send takes the first stage of the movement in the same update as the press, then sends.
     private func send() {
-        guard model.canSend else { return }
+        guard model.canSend, stage.showsWelcome else { return }
+        shownMessage = model.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let first = SendChoreography.steps(isSent: true, animated: animated).first {
+            withAnimation(SendChoreography.animation(into: first.stage, animated: animated)) {
+                stage = first.stage
+            }
+        }
         Task { await model.send(in: store, settings: settings.settings, builder: builder) }
     }
 }
