@@ -1,4 +1,5 @@
 import Foundation
+import SwiftProtobuf
 
 /// The health of the service of a machine.
 public struct Health: Decodable, Sendable, Equatable {
@@ -7,7 +8,14 @@ public struct Health: Decodable, Sendable, Equatable {
     public var commit: String
 }
 
-/// The client of the API of one machine.
+/// An error the API of a machine answered, with its stable code.
+public struct APIError: Error, Equatable {
+    public var status: Int
+    public var code: String
+    public var message: String
+}
+
+/// The client of the API of one machine. It asks for binary protobuf, the fastest encoding.
 public struct ServiceClient: Sendable {
     public let transport: any Transport
 
@@ -20,5 +28,23 @@ public struct ServiceClient: Sendable {
         let response = try await transport.send(HTTPRequest(method: "GET", path: "/v1/health"))
         guard response.status == 200 else { throw HTTPError.unexpectedStatus(response.status) }
         return try JSONDecoder().decode(Health.self, from: response.body)
+    }
+
+    /// Returns the identity and the capabilities of the machine.
+    public func machine() async throws -> Hubloo_V1_Machine {
+        let response: Hubloo_V1_GetMachineResponse = try await get("/v1/machine")
+        return response.machine
+    }
+
+    /// Sends a GET and decodes the answer as Answer, or throws the error the API answered.
+    func get<Answer: SwiftProtobuf.Message>(_ path: String) async throws -> Answer {
+        let response = try await transport.send(
+            HTTPRequest(method: "GET", path: path, headers: ["Accept": "application/x-protobuf"]))
+        guard (200..<300).contains(response.status) else {
+            let envelope = try? Hubloo_V1_Error(serializedBytes: response.body)
+            throw APIError(
+                status: response.status, code: envelope?.code ?? "UNKNOWN", message: envelope?.message ?? "")
+        }
+        return try Answer(serializedBytes: response.body)
     }
 }
