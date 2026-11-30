@@ -1,0 +1,271 @@
+package claudecode
+
+import (
+	"context"
+	"crypto/rand"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/hubloo/hubloo/internal/executor"
+	runnerv1 "github.com/hubloo/hubloo/internal/gen/hubloo/runner/v1"
+)
+
+// run is a Claude Code agent in its runner. One goroutine reads the runner and the clock into the
+// translator; the updates go through an unbounded outbox, so that neither the runner nor a caller
+// ever waits for the reader of Updates.
+type run struct {
+	process Process
+	caller  toolCaller
+	// ctx bounds the calls of tools, cancelled once the runner has exited.
+	ctx    context.Context //nolint:containedctx // the lifetime of the run, not of a call
+	cancel context.CancelFunc
+	calls  sync.WaitGroup
+
+	// mu guards the translator and exited, and orders the commands with what they produce.
+	mu     sync.Mutex
+	t      *translator
+	exited bool
+
+	outMu   sync.Mutex
+	outbox  []executor.Update
+	closing bool
+	wake    chan struct{}
+
+	updates  chan executor.Update
+	loopDone chan struct{}
+}
+
+func startRun(
+	ctx context.Context, process Process, t *translator, caller toolCaller, ticks <-chan time.Time, stopTicks func(),
+) *run {
+	ctx, cancel := context.WithCancel(ctx)
+	r := &run{
+		ctx:      ctx,
+		cancel:   cancel,
+		caller:   caller,
+		process:  process,
+		t:        t,
+		wake:     make(chan struct{}, 1),
+		updates:  make(chan executor.Update),
+		loopDone: make(chan struct{}),
+	}
+	r.post(t.started())
+	go r.pump()
+	go r.loop(ticks, stopTicks)
+	return r
+}
+
+// loop feeds the translator until the runner has exited.
+func (r *run) loop(ticks <-chan time.Time, stopTicks func()) {
+	defer close(r.loopDone)
+	defer stopTicks()
+	defer r.calls.Wait()
+	defer r.cancel()
+	events := r.process.Events()
+	for {
+		select {
+		case ev, ok := <-events:
+			if !ok {
+				r.mu.Lock()
+				r.exited = true
+				r.post(r.t.lost())
+				r.mu.Unlock()
+				r.closeOutbox()
+				return
+			}
+			if inv := ev.GetToolInvocation(); inv != nil {
+				r.callTool(inv)
+			}
+			r.mu.Lock()
+			updates := r.t.event(ev)
+			_, exited := ev.GetEvent().(*runnerv1.Event_Exited)
+			r.exited = r.exited || exited
+			r.post(updates)
+			r.mu.Unlock()
+			if exited {
+				r.closeOutbox()
+				// Nothing follows Exited; the runner is still read so that it never blocks.
+				go func() {
+					for range events { //nolint:revive // drained on purpose
+					}
+				}()
+				return
+			}
+		case now := <-ticks:
+			r.mu.Lock()
+			r.post(r.t.tick(now))
+			r.mu.Unlock()
+		}
+	}
+}
+
+// callTool runs a tool of hubloo away from the loop, which goes on reading the runner meanwhile, and
+// answers the runner with its result.
+func (r *run) callTool(inv *runnerv1.ToolInvocation) {
+	r.calls.Go(func() {
+		// A runner that exited meanwhile needs no answer.
+		_ = r.command(r.ctx, r.caller.call(r.ctx, inv))
+	})
+}
+
+// post queues updates for the reader. It is called with mu held, so that the updates leave in the
+// order the translator produced them; it only ever takes outMu, which is never held for long.
+func (r *run) post(updates []executor.Update) {
+	if len(updates) == 0 {
+		return
+	}
+	r.outMu.Lock()
+	r.outbox = append(r.outbox, updates...)
+	r.outMu.Unlock()
+	r.signal()
+}
+
+func (r *run) closeOutbox() {
+	r.outMu.Lock()
+	r.closing = true
+	r.outMu.Unlock()
+	r.signal()
+}
+
+func (r *run) signal() {
+	select {
+	case r.wake <- struct{}{}:
+	default:
+	}
+}
+
+// pump hands the outbox to the reader of Updates, and closes Updates once the run is over.
+func (r *run) pump() {
+	for {
+		r.outMu.Lock()
+		batch, closing := r.outbox, r.closing
+		r.outbox = nil
+		r.outMu.Unlock()
+		if len(batch) == 0 {
+			if closing {
+				close(r.updates)
+				return
+			}
+			<-r.wake
+			continue
+		}
+		for _, update := range batch {
+			r.updates <- update
+		}
+	}
+}
+
+func (r *run) Updates() <-chan executor.Update { return r.updates }
+
+func (r *run) Send(ctx context.Context, clientMessageID, text string, now bool) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.exited {
+		return executor.ErrStopped
+	}
+	if r.t.knows(clientMessageID) {
+		return nil
+	}
+	// The agent echoes the identifier of the message it takes; one the app gave none of still
+	// needs one, or it would wait in the queue forever.
+	key := clientMessageID
+	if key == "" {
+		key = newMessageID()
+	}
+	if err := r.send(ctx, &runnerv1.Command{Command: &runnerv1.Command_Send{
+		Send: &runnerv1.Send{Id: key, Text: text},
+	}}); err != nil {
+		return err
+	}
+	busy := r.t.working
+	updates, _ := r.t.userSent(key, clientMessageID, text)
+	r.post(updates)
+	if !now || !busy {
+		return nil
+	}
+	// The message waits with the agent: interrupted, it takes it next.
+	return r.send(ctx, &runnerv1.Command{Command: &runnerv1.Command_Interrupt{Interrupt: &runnerv1.Interrupt{}}})
+}
+
+func (r *run) Interrupt(ctx context.Context) error {
+	return r.command(ctx, &runnerv1.Command{Command: &runnerv1.Command_Interrupt{Interrupt: &runnerv1.Interrupt{}}})
+}
+
+func (r *run) Answer(ctx context.Context, requestID string, allow, always bool, message string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.exited {
+		return executor.ErrStopped
+	}
+	if !r.t.hasPermission(requestID) {
+		return fmt.Errorf("%w: %q", executor.ErrUnknownPermission, requestID)
+	}
+	if err := r.send(ctx, &runnerv1.Command{Command: &runnerv1.Command_PermissionDecision{
+		PermissionDecision: &runnerv1.PermissionDecision{
+			RequestId: requestID, Allow: allow, Always: always, Message: message,
+		},
+	}}); err != nil {
+		return err
+	}
+	r.post(r.t.answered(requestID, allow))
+	return nil
+}
+
+func (r *run) SetModel(ctx context.Context, model string) error {
+	return r.command(ctx, &runnerv1.Command{Command: &runnerv1.Command_SetModel{
+		SetModel: &runnerv1.SetModel{Model: model},
+	}})
+}
+
+// SetEffort is unsupported: the SDK takes the effort only when the agent starts.
+func (r *run) SetEffort(context.Context, string) error {
+	return fmt.Errorf("%w: the effort applies when the agent starts", executor.ErrUnsupported)
+}
+
+func (r *run) SetPermissionMode(ctx context.Context, mode string) error {
+	return r.command(ctx, &runnerv1.Command{Command: &runnerv1.Command_SetPermissionMode{
+		SetPermissionMode: &runnerv1.SetPermissionMode{Mode: mode},
+	}})
+}
+
+func (r *run) Stop(ctx context.Context) error {
+	r.mu.Lock()
+	r.t.stop()
+	r.mu.Unlock()
+	if err := r.process.Stop(ctx); err != nil {
+		return fmt.Errorf("stop the runner: %w", err)
+	}
+	select {
+	case <-r.loopDone:
+		return nil
+	case <-ctx.Done():
+		return fmt.Errorf("wait for the runner to exit: %w", ctx.Err())
+	}
+}
+
+// command sends a command that produces no update by itself.
+func (r *run) command(ctx context.Context, command *runnerv1.Command) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.exited {
+		return executor.ErrStopped
+	}
+	return r.send(ctx, command)
+}
+
+func (r *run) send(ctx context.Context, command *runnerv1.Command) error {
+	if err := r.process.Send(ctx, command); err != nil {
+		return fmt.Errorf("send a command to the runner: %w", err)
+	}
+	return nil
+}
+
+// newMessageID returns a random UUID, the form the agent expects for the identifier of a message.
+func newMessageID() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b) // never fails: crypto/rand panics rather than return an error
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
+}
