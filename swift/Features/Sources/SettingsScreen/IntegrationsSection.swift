@@ -21,7 +21,24 @@ struct IntegrationsSection: View {
         _model = State(initialValue: connector.map(GitHubConnectionModel.init))
     }
 
+    private var content: GitHubRowContent {
+        GitHubRowContent(login: settings.settings.integrations.gitHubLogin, phase: model?.phase)
+    }
+
     var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.xs) {
+            group
+            if content == .notConfigured {
+                Text(GitHubRowContent.notConfiguredDetail)
+                    .textStyle(.subtitle, tone: .secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, Spacing.xxxs)
+            }
+        }
+        .onDisappear { task?.cancel() }
+    }
+
+    private var group: some View {
         SettingsGroup {
             SettingsRow("GitHub") {
                 HStack(spacing: Spacing.s) {
@@ -47,22 +64,23 @@ struct IntegrationsSection: View {
                 .onAppear { openURL(code.verificationURI) }
             }
         }
-        .onDisappear { task?.cancel() }
     }
 
     @ViewBuilder private var control: some View {
-        if let login = settings.settings.integrations.gitHubLogin {
+        switch content {
+        case .notConfigured:
+            Text(GitHubRowContent.notConfiguredTitle).textStyle(.subtitle, tone: .secondary)
+        case .connected(let login, let canDisconnect):
             Text(login).textStyle(.mono)
-            if let model {
+            if canDisconnect, let model {
                 SecondaryButton("Déconnecter") {
                     task = Task { await model.disconnect(in: settings) }
                 }
             }
-        } else if let model {
-            switch model.phase {
-            case .starting, .waiting:
-                SecondaryButton("Annuler") { task?.cancel() }
-            case .idle, .failed:
+        case .connecting:
+            SecondaryButton("Annuler") { task?.cancel() }
+        case .disconnected:
+            if let model {
                 SecondaryButton("Connecter") {
                     task = Task { await model.connect(in: settings) }
                 }
