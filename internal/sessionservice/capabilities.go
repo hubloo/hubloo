@@ -11,6 +11,7 @@ import (
 	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/item"
+	"github.com/hubloo/hubloo/internal/session"
 	"github.com/hubloo/hubloo/internal/workspace"
 )
 
@@ -269,6 +270,16 @@ func (s *service) Fork(ctx context.Context, userID string, req *hubloov1.ForkSes
 		State: hubloov1.SessionState_SESSION_STATE_WAITING, Settings: proto.CloneOf(source.GetSettings()),
 	}
 	err = s.journal.run(ctx, userID, func(w *work) error {
+		adopted, err := w.imported(agentSessionID, started)
+		if err != nil {
+			return err
+		}
+		if adopted != nil {
+			// The agent wrote the conversation of the fork before this unit of work, and the import
+			// of the history made a session of it meanwhile: the fork is that session.
+			fork = adopted
+			return w.adopt(req, source, fork)
+		}
 		if err := w.tx.Sessions().Create(w.ctx, userID, fork); err != nil {
 			return err //nolint:wrapcheck // the error of the repository
 		}
@@ -325,6 +336,54 @@ func (s *service) forkAgent(ctx context.Context, userID string, req *hubloov1.Fo
 		return "", agentError(err, "fork the session")
 	}
 	return forked, nil
+}
+
+// imported returns the session the import of the history made of the conversation of the agent
+// sessionID, nil when there is none; another session of the service that holds it is
+// ErrExists.
+func (w *work) imported(sessionID string, started bool) (*hubloov1.Session, error) {
+	if !started {
+		return nil, nil
+	}
+	sess, err := w.tx.Sessions().GetByExecutorSessionID(w.ctx, w.userID, sessionID)
+	if errors.Is(err, session.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the error of the repository
+	}
+	if !sess.GetImported() {
+		return nil, fmt.Errorf("executor session %s: %w", sessionID, session.ErrExists)
+	}
+	return sess, nil
+}
+
+// adopt makes of a session the import of the history made of the conversation of a fork the fork
+// itself: out of the import and of the archive, with the settings and the title of the session
+// forked. Its items are those the import read from the conversation; it gets those of the session
+// forked only when the import gave it none yet.
+func (w *work) adopt(req *hubloov1.ForkSessionRequest, source, fork *hubloov1.Session) error {
+	if err := w.tx.Imports().Delete(w.ctx, w.userID, fork.GetId()); err != nil {
+		return fmt.Errorf("take the fork back from the import: %w", err)
+	}
+	if err := w.once(req.GetSessionId(), req.GetCommandId(), fork.GetId()); err != nil {
+		return err
+	}
+	fork.Archived = false
+	fork.State = hubloov1.SessionState_SESSION_STATE_WAITING
+	fork.Title = source.GetTitle()
+	fork.Settings = proto.CloneOf(source.GetSettings())
+	if err := w.update(fork); err != nil {
+		return err
+	}
+	items, _, err := w.tx.Items().ListPage(w.ctx, w.userID, fork.GetId(), 0, 1)
+	if err != nil {
+		return err //nolint:wrapcheck // the error of the repository
+	}
+	if len(items) > 0 {
+		return nil
+	}
+	return w.copyBefore(req.GetSessionId(), req.GetClientMessageId(), fork.GetId())
 }
 
 // forked returns the session a fork command made the first time, when it was given already.
