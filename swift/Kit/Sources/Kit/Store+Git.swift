@@ -27,6 +27,7 @@ extension Store {
         switch event.change {
         case .session(let session):
             apply(session, from: machineID, live: liveAfter[machineID].map { event.seq > $0 } ?? false)
+            if event.itemsReset { reloadItems(of: session.id) }
         case .item(let item):
             apply(item)
         case .module(let module):
