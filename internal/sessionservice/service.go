@@ -590,7 +590,9 @@ func (s *service) relaunch(ctx context.Context, userID string, req *hubloov1.Sen
 }
 
 // release takes an imported session back from the import, unless another process still writes
-// its conversation, and gives it settings when it has none. It tells whether the session changed.
+// its conversation, and gives it settings when it has none. It tells whether the session changed:
+// a session taken back always does, so that it changes now, the time of its relaunch, rather
+// than when its conversation was last written.
 func (s *service) release(w *work, sess *hubloov1.Session, settings *hubloov1.SessionSettings) (bool, error) {
 	state, err := w.tx.Imports().Get(w.ctx, w.userID, sess.GetId())
 	if errors.Is(err, history.ErrImportNotFound) {
@@ -605,10 +607,9 @@ func (s *service) release(w *work, sess *hubloov1.Session, settings *hubloov1.Se
 	if err := w.tx.Imports().Delete(w.ctx, w.userID, sess.GetId()); err != nil {
 		return false, fmt.Errorf("take the session back from the import: %w", err)
 	}
-	if settings == nil || proto.Size(sess.GetSettings()) > 0 {
-		return false, nil
+	if settings != nil && proto.Size(sess.GetSettings()) == 0 {
+		sess.Settings = proto.CloneOf(settings)
 	}
-	sess.Settings = proto.CloneOf(settings)
 	return true, nil
 }
 
