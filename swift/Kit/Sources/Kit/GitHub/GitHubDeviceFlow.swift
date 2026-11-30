@@ -18,10 +18,6 @@ public struct GitHubDeviceChallenge: Sendable, Equatable, CustomStringConvertibl
     /// When the code stops being valid, on the clock of the flow that issued it.
     let expiresAt: ContinuousClock.Instant
 
-    /// opensInBrowser tells whether the verification page is a page of GitHub the app may open by
-    /// itself: https on github.com. Any other address is only shown, for the user to judge.
-    public var opensInBrowser: Bool { GitHubDeviceFlow.isVerificationPage(verificationURI) }
-
     /// description shows the code for the user and where to type it, never the device code.
     public var description: String {
         "GitHubDeviceChallenge(userCode: \(userCode), verificationURI: \(verificationURI), deviceCode: <redacted>)"
