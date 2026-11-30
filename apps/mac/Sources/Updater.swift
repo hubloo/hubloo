@@ -22,7 +22,7 @@ final class Updater {
         let key = bundle.object(forInfoDictionaryKey: "SUPublicEDKey") as? String ?? ""
         controller = SPUStandardUpdaterController(
             startingUpdater: !key.isEmpty, updaterDelegate: nil, userDriverDelegate: nil)
-        let update: (SPUUpdater, NSKeyValueObservedChange<Bool>) -> Void = { [weak self] updater, _ in
+        let update: @Sendable (SPUUpdater, NSKeyValueObservedChange<Bool>) -> Void = { [weak self] updater, _ in
             // Sparkle changes the property on the main thread.
             MainActor.assumeIsolated { self?.canCheck = updater.canCheckForUpdates }
         }
