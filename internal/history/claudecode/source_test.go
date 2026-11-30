@@ -352,7 +352,7 @@ func TestModuleProvidesTheSourceAndTheWatcher(t *testing.T) {
 
 	convs, err := source.List(t.Context())
 	require.NoError(t, err)
-	live, err := watcher.IsLive(t.Context(), shopID)
+	live, err := watcher.IsLive(t.Context(), history.Conversation{ID: shopID})
 	require.NoError(t, err)
 
 	assert.Len(t, convs, 4)

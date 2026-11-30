@@ -94,10 +94,40 @@ func TestIsLiveWhileASubagentWrites(t *testing.T) {
 	require.NoError(t, os.Chtimes(filepath.Join(dir, "-work-shop", shopID+".jsonl"), past, past))
 	watcher := claudecode.NewWatcherWithOptions(claudecode.Options{Dir: dir, LiveWindow: time.Minute}, zerolog.Nop())
 
-	live, err := watcher.IsLive(t.Context(), shopID)
+	live, err := watcher.IsLive(t.Context(), history.Conversation{ID: shopID})
 
 	require.NoError(t, err)
 	assert.True(t, live, "the file of the sub-agent was just written")
+}
+
+func TestIsLiveLooksAtThePathItIsGiven(t *testing.T) {
+	dir := fixtures(t)
+	path := filepath.Join(dir, "-work-garden", gardenID+".jsonl")
+	past := time.Now().Add(-time.Hour)
+	require.NoError(t, os.Chtimes(path, past, past))
+	watcher := claudecode.NewWatcherWithOptions(claudecode.Options{Dir: dir, LiveWindow: time.Minute}, zerolog.Nop())
+
+	quiet, err := watcher.IsLive(t.Context(), history.Conversation{ID: "ignored", Path: path})
+	require.NoError(t, err)
+	require.NoError(t, os.Chtimes(path, time.Now(), time.Now()))
+	live, err := watcher.IsLive(t.Context(), history.Conversation{ID: "ignored", Path: path})
+	require.NoError(t, err)
+
+	assert.False(t, quiet)
+	assert.True(t, live)
+}
+
+func TestIsLiveRefusesAPathOutsideTheHistory(t *testing.T) {
+	dir := fixtures(t)
+	watcher := newWatcher(dir)
+	outside := filepath.Join(t.TempDir(), "a.jsonl")
+	require.NoError(t, os.WriteFile(outside, []byte("{}\n"), 0o600))
+
+	for _, path := range []string{outside, filepath.Join(dir, "..", "a.jsonl"), filepath.Join(dir, "-work-garden", "gone.jsonl")} {
+		_, err := watcher.IsLive(t.Context(), history.Conversation{Path: path})
+
+		require.ErrorIs(t, err, history.ErrConversationNotFound, path)
+	}
 }
 
 func TestWatchWaitsForTheHistoryToAppear(t *testing.T) {
@@ -174,7 +204,7 @@ func TestIsLiveForgetsAConversationLeftAlone(t *testing.T) {
 	later := func() time.Time { return time.Now().Add(time.Minute) }
 	watcher := claudecode.NewWatcherWithOptions(claudecode.Options{Dir: dir, LiveWindow: time.Second, Now: later}, zerolog.Nop())
 
-	live, err := watcher.IsLive(t.Context(), shopID)
+	live, err := watcher.IsLive(t.Context(), history.Conversation{ID: shopID})
 
 	require.NoError(t, err)
 	assert.False(t, live)

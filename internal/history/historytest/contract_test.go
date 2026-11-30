@@ -128,10 +128,10 @@ func (w *memoryWatcher) written(change history.Change) {
 	})
 }
 
-func (w *memoryWatcher) IsLive(_ context.Context, id string) (bool, error) {
+func (w *memoryWatcher) IsLive(_ context.Context, conv history.Conversation) (bool, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if !w.live[id] {
+	if !w.live[conv.ID] {
 		return false, history.ErrConversationNotFound
 	}
 	return true, nil
