@@ -27,7 +27,8 @@ const (
 	// shownCommits is how many commits of its branch a state holds, the newest: the inspector
 	// shows three and counts the others.
 	shownCommits = 20
-	// countedCommits bounds the commits of a branch read to count them.
+	// countedCommits bounds the commits of a branch counted: past it, the count is marked
+	// truncated.
 	countedCommits = 500
 )
 
@@ -495,15 +496,17 @@ func (t *tracker) fill(ctx context.Context, g *hubloov1.GitState, st workspace.S
 	if st.DefaultBranch != "" {
 		base = "refs/remotes/origin/" + st.DefaultBranch
 	}
-	commits, err := t.repo.Commits(ctx, g.GetCwd(), base, countedCommits)
+	// One commit past the bound tells whether the branch goes beyond it.
+	commits, err := t.repo.Commits(ctx, g.GetCwd(), base, countedCommits+1)
 	if errors.Is(err, workspace.ErrUnknownRevision) && base != "" {
 		// The upstream branch was deleted, after a merge for one.
-		commits, err = t.repo.Commits(ctx, g.GetCwd(), "", countedCommits)
+		commits, err = t.repo.Commits(ctx, g.GetCwd(), "", countedCommits+1)
 	}
 	if err != nil {
 		return fmt.Errorf("read the commits: %w", err)
 	}
-	g.CommitCount = clamp(len(commits))
+	g.CommitCountTruncated = len(commits) > countedCommits
+	g.CommitCount = clamp(min(len(commits), countedCommits))
 	for _, c := range commits[:min(len(commits), shownCommits)] {
 		g.Commits = append(g.Commits, &hubloov1.GitCommit{
 			Sha: c.SHA, ShortSha: c.ShortSHA, Subject: c.Subject, Time: timestamppb.New(c.Time),

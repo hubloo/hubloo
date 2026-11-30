@@ -128,6 +128,8 @@ type GitState struct {
 	Commits []Commit
 	// CommitCount is how many commits the branch has, Commits holding only the newest.
 	CommitCount int
+	// CommitCountTruncated tells that the branch has more commits than CommitCount, a lower bound.
+	CommitCountTruncated bool
 }
 
 // Commit is a commit of the branch.
