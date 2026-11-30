@@ -863,8 +863,9 @@ func truncate(text string, n int) string {
 
 // resume starts again the agent of an interrupted session where its session stood, says so in its
 // conversation with a notice of kind, and gives it again the messages the agent that died never
-// took: those it was given but never said it took, then those that waited in its queue. The turn the agent was in is not continued: the user asks again. A session
-// whose agent the user stopped meanwhile is left waiting.
+// took: those it was given but never said it took, then those that waited in its queue. The turn
+// the agent was in is not continued: the user asks again. A session whose agent the user stopped
+// meanwhile is left waiting.
 func (s *service) resume(ctx context.Context, userID, sessionID string, kind hubloov1.NoticeKind) {
 	log := s.log.With().Str("session_id", sessionID).Logger()
 	unlock := s.starting.lock(sessionID)
@@ -888,9 +889,10 @@ func (s *service) resume(ctx context.Context, userID, sessionID string, kind hub
 // startWithQueue starts the agent of a session and gives it the messages an agent that is gone
 // never took: those it was given but never said it took, then those queued; an agent that already
 // runs is given only those queued, the others being its own. Once it started, the conversation
-// says so with notice, when not nil, before anything the agent says. A start the stop of the service cuts short leaves the messages
-// queued, for the next start to give them. An agent that cannot start fails the session, and its
-// messages are kept in the conversation for the user. The caller holds the lock of the session.
+// says so with notice, when not nil, before anything the agent says. A start the stop of the
+// service cuts short leaves the messages queued, for the next start to give them. An agent that
+// cannot start fails the session, and its messages are kept in the conversation for the user. The
+// caller holds the lock of the session.
 func (s *service) startWithQueue(ctx context.Context, userID, sessionID string, notice *hubloov1.Notice) {
 	log := s.log.With().Str("session_id", sessionID).Logger()
 	// What is written once the agent started or failed is written whatever the context of the
