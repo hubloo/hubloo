@@ -269,6 +269,17 @@ public nonisolated struct Hubloo_V1_Session: @unchecked Sendable {
     set {_uniqueStorage()._isLive = newValue}
   }
 
+  /// The last git state of the folder its agent works in, in the answers of the service only: the
+  /// stream carries its changes as git events. Absent until the service has read it.
+  public var git: Hubloo_V1_GitState {
+    get {_storage._git ?? Hubloo_V1_GitState()}
+    set {_uniqueStorage()._git = newValue}
+  }
+  /// Returns true if `git` has been explicitly set.
+  public var hasGit: Bool {_storage._git != nil}
+  /// Clears the value of `git`. Subsequent reads from it will return its default value.
+  public mutating func clearGit() {_uniqueStorage()._git = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1124,7 +1135,7 @@ nonisolated extension Hubloo_V1_PermissionKind: SwiftProtobuf._ProtoNameProvidin
 
 nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Session"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}machine_id\0\u{1}kind\0\u{1}title\0\u{1}state\0\u{1}cwd\0\u{1}settings\0\u{1}unread\0\u{1}archived\0\u{3}parent_session_id\0\u{3}create_time\0\u{3}update_time\0\u{4}\u{2}pending_permissions\0\u{1}summary\0\u{1}failure\0\u{3}effort_pending\0\u{2}\u{3}imported\0\u{3}is_live\0\u{b}pending_permission\0\u{c}\u{d}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}machine_id\0\u{1}kind\0\u{1}title\0\u{1}state\0\u{1}cwd\0\u{1}settings\0\u{1}unread\0\u{1}archived\0\u{3}parent_session_id\0\u{3}create_time\0\u{3}update_time\0\u{4}\u{2}pending_permissions\0\u{1}summary\0\u{1}failure\0\u{3}effort_pending\0\u{1}git\0\u{2}\u{2}imported\0\u{3}is_live\0\u{b}pending_permission\0\u{c}\u{d}\u{1}")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -1145,6 +1156,7 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
     var _effortPending: Bool = false
     var _imported: Bool = false
     var _isLive: Bool = false
+    var _git: Hubloo_V1_GitState? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -1173,6 +1185,7 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
       _effortPending = source._effortPending
       _imported = source._imported
       _isLive = source._isLive
+      _git = source._git
     }
   }
 
@@ -1207,6 +1220,7 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
         case 15: try { try decoder.decodeSingularStringField(value: &_storage._summary) }()
         case 16: try { try decoder.decodeSingularMessageField(value: &_storage._failure) }()
         case 17: try { try decoder.decodeSingularBoolField(value: &_storage._effortPending) }()
+        case 18: try { try decoder.decodeSingularMessageField(value: &_storage._git) }()
         case 20: try { try decoder.decodeSingularBoolField(value: &_storage._imported) }()
         case 21: try { try decoder.decodeSingularBoolField(value: &_storage._isLive) }()
         default: break
@@ -1269,6 +1283,9 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
       if _storage._effortPending != false {
         try visitor.visitSingularBoolField(value: _storage._effortPending, fieldNumber: 17)
       }
+      try { if let v = _storage._git {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 18)
+      } }()
       if _storage._imported != false {
         try visitor.visitSingularBoolField(value: _storage._imported, fieldNumber: 20)
       }
@@ -1302,6 +1319,7 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
         if _storage._effortPending != rhs_storage._effortPending {return false}
         if _storage._imported != rhs_storage._imported {return false}
         if _storage._isLive != rhs_storage._isLive {return false}
+        if _storage._git != rhs_storage._git {return false}
         return true
       }
       if !storagesAreEqual {return false}
