@@ -62,3 +62,24 @@ public enum StoreError: Error, Equatable {
     case unknownMachine(String)
     case unknownSession(String)
 }
+
+extension Store {
+    /// What the store holds, for a cache to save.
+    public func snapshot() -> StoreSnapshot {
+        var snapshot = StoreSnapshot()
+        for (machineID, cursor) in cursors {
+            snapshot.machines[machineID] = StoreSnapshot.MachineSnapshot(cursor: cursor)
+        }
+        for (sessionID, session) in sessionsByID {
+            guard let machineID = machineOfSession[sessionID] else { continue }
+            snapshot.machines[machineID, default: StoreSnapshot.MachineSnapshot()].sessions.append(session)
+            if let items = itemsBySession[sessionID] {
+                snapshot.machines[machineID]?.items[sessionID] = items
+            }
+            if sessionsWithOlderItems.contains(sessionID) {
+                snapshot.machines[machineID]?.sessionsWithOlderItems.insert(sessionID)
+            }
+        }
+        return snapshot
+    }
+}
