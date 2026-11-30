@@ -1,0 +1,133 @@
+import SwiftUI
+
+/// MascotTile is a choice of mascot in the onboarding and the profile: the drawing on its
+/// background, ringed with the accent when it is the one picked.
+public struct MascotTile: View {
+    let style: MascotStyle
+    let isSelected: Bool
+    let action: () -> Void
+    @Environment(\.theme) private var theme
+
+    /// MascotTile shows the mascot of style in its colors, and picks it with action.
+    public init(_ style: MascotStyle, isSelected: Bool, action: @escaping () -> Void) {
+        self.style = style
+        self.isSelected = isSelected
+        self.action = action
+    }
+
+    public var body: some View {
+        Button(action: action) {
+            MascotView(style.mascot, color: style.color.color, faceColor: style.background.color)
+                .frame(width: Size.mascotInTile, height: Size.mascotInTile)
+                .frame(maxWidth: .infinity)
+                .frame(height: Size.largeAvatar)
+                .background(style.background.color, in: .rect(cornerRadius: Radius.card))
+                .padding(Spacing.xxxs)
+                .overlay {
+                    if isSelected {
+                        RoundedRectangle(cornerRadius: Radius.card)
+                            .strokeBorder(theme.accent, lineWidth: Spacing.xxxs)
+                    }
+                }
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(style.mascot.title)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// ColorSwatch is a choice of color for the avatar: a round sample, ringed with the accent when it
+/// is the one picked.
+public struct ColorSwatch: View {
+    let color: Color
+    let label: String
+    let isSelected: Bool
+    let action: () -> Void
+    @Environment(\.theme) private var theme
+
+    /// ColorSwatch shows color and picks it with action; label names it for accessibility.
+    public init(_ color: Color, label: String, isSelected: Bool, action: @escaping () -> Void) {
+        self.color = color
+        self.label = label
+        self.isSelected = isSelected
+        self.action = action
+    }
+
+    public var body: some View {
+        Button(action: action) {
+            Circle()
+                .fill(color)
+                .frame(width: Size.pickerSwatch, height: Size.pickerSwatch)
+                .elevation(.raised)
+                .padding(Spacing.inset)
+                .overlay {
+                    if isSelected {
+                        Circle().strokeBorder(theme.accent, lineWidth: Spacing.xxxs)
+                    }
+                }
+                .contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+extension MascotBackground {
+    /// title names the color, for accessibility.
+    public var title: String {
+        switch self {
+        case .orange: "Orange"
+        case .blue: "Bleu"
+        case .teal: "Turquoise"
+        case .green: "Vert"
+        case .purple: "Violet"
+        case .pink: "Rose"
+        case .ink: "Encre"
+        case .cream: "Crème"
+        }
+    }
+}
+
+extension MascotColor {
+    /// title names the color, for accessibility.
+    public var title: String {
+        switch self {
+        case .white: "Blanc"
+        case .ink: "Encre"
+        case .yellow: "Jaune"
+        case .orange: "Orange"
+        case .sky: "Ciel"
+        case .rose: "Rose"
+        }
+    }
+}
+
+private struct MascotPickerPreview: View {
+    @State private var style = MascotStyle.standard
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.l) {
+            HStack(spacing: Spacing.sm) {
+                ForEach(Mascot.allCases, id: \.self) { mascot in
+                    MascotTile(
+                        MascotStyle(mascot: mascot, background: style.background, color: style.color),
+                        isSelected: mascot == style.mascot
+                    ) { style.mascot = mascot }
+                }
+            }
+            HStack(spacing: Spacing.s) {
+                ForEach(MascotBackground.allCases, id: \.self) { background in
+                    ColorSwatch(background.color, label: background.title, isSelected: background == style.background) {
+                        style.background = background
+                    }
+                }
+            }
+        }
+    }
+}
+
+#Preview("Light") { MascotPickerPreview().previewSurface(.light, width: Size.onboarding) }
+
+#Preview("Dark") { MascotPickerPreview().previewSurface(.dark, width: Size.onboarding) }
