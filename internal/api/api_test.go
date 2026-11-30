@@ -20,9 +20,12 @@ import (
 
 	"github.com/hubloo/hubloo/internal/api"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	identitymocks "github.com/hubloo/hubloo/internal/identity/mocks"
 	"github.com/hubloo/hubloo/internal/machine/mocks"
+	modulemocks "github.com/hubloo/hubloo/internal/module/mocks"
 	projectmocks "github.com/hubloo/hubloo/internal/project/mocks"
 	searchmocks "github.com/hubloo/hubloo/internal/search/mocks"
+	sessionmocks "github.com/hubloo/hubloo/internal/sessionservice/mocks"
 	streammocks "github.com/hubloo/hubloo/internal/stream/mocks"
 )
 
@@ -31,7 +34,8 @@ var studio = &hubloov1.Machine{Id: "mch_01", Name: "studio", Os: "darwin", Arch:
 func get(t *testing.T, machines *mocks.MachineService, path, accept string) *httptest.ResponseRecorder {
 	t.Helper()
 	return serve(t, api.NewHandler(machines, streammocks.NewStream(t), searchmocks.NewSearchIndex(t), defaultUser,
-		projectmocks.NewProjectRepository(t), zerolog.Nop()), path, accept)
+		projectmocks.NewProjectRepository(t),
+		sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), zerolog.Nop()), path, accept)
 }
 
 func serve(t *testing.T, handler http.Handler, path, accept string) *httptest.ResponseRecorder {
@@ -43,6 +47,13 @@ func serve(t *testing.T, handler http.Handler, path, accept string) *httptest.Re
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	return rec
+}
+
+// handler returns the handler of the API with mocks the test does not expect to be called.
+func handler(t *testing.T, machines *mocks.MachineService, events *streammocks.Stream) http.Handler {
+	t.Helper()
+	return api.NewHandler(machines, events, searchmocks.NewSearchIndex(t), identitymocks.NewIdentity(t),
+		projectmocks.NewProjectRepository(t), sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), zerolog.Nop())
 }
 
 func TestHealthAnswersTheBuild(t *testing.T) {
@@ -102,7 +113,9 @@ func TestAnUnknownRouteAnswersNotFound(t *testing.T) {
 }
 
 func TestARouteNotServedYetAnswersNotImplemented(t *testing.T) {
-	rec := get(t, mocks.NewMachineService(t), "/v1/sessions", "")
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v1/sessions/ses_1/modules/git/actions/refresh", nil)
+	rec := httptest.NewRecorder()
+	handler(t, mocks.NewMachineService(t), streammocks.NewStream(t)).ServeHTTP(rec, req)
 
 	assert.Equal(t, http.StatusNotImplemented, rec.Code)
 	var got hubloov1.Error
@@ -119,7 +132,8 @@ func TestStreamIsServedByTheStream(t *testing.T) {
 	rec := httptest.NewRecorder()
 
 	api.NewHandler(mocks.NewMachineService(t), events, searchmocks.NewSearchIndex(t), defaultUser,
-		projectmocks.NewProjectRepository(t), zerolog.Nop()).ServeHTTP(rec, req)
+		projectmocks.NewProjectRepository(t),
+		sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), zerolog.Nop()).ServeHTTP(rec, req)
 
 	assert.Equal(t, http.StatusSwitchingProtocols, rec.Code)
 }

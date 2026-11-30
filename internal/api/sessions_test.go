@@ -1,0 +1,257 @@
+package api_test
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/rs/zerolog"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
+
+	"github.com/hubloo/hubloo/internal/api"
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/identity"
+	identitymocks "github.com/hubloo/hubloo/internal/identity/mocks"
+	"github.com/hubloo/hubloo/internal/machine/mocks"
+	modulemocks "github.com/hubloo/hubloo/internal/module/mocks"
+	projectmocks "github.com/hubloo/hubloo/internal/project/mocks"
+	searchmocks "github.com/hubloo/hubloo/internal/search/mocks"
+	"github.com/hubloo/hubloo/internal/session"
+	"github.com/hubloo/hubloo/internal/sessionservice"
+	sessionmocks "github.com/hubloo/hubloo/internal/sessionservice/mocks"
+	streammocks "github.com/hubloo/hubloo/internal/stream/mocks"
+	"github.com/hubloo/hubloo/internal/user"
+)
+
+var demo = &hubloov1.Session{Id: "ses_1", Title: "Fix"}
+
+// sessionAPI is the API over a mocked session service, whose user is owner.
+type sessionAPI struct {
+	sessions *sessionmocks.SessionService
+	modules  *modulemocks.Runner
+	identity *identitymocks.Identity
+	handler  http.Handler
+}
+
+func newSessionAPI(t *testing.T) *sessionAPI {
+	t.Helper()
+	a := &sessionAPI{
+		sessions: sessionmocks.NewSessionService(t),
+		modules:  modulemocks.NewRunner(t),
+		identity: identitymocks.NewIdentity(t),
+	}
+	a.identity.EXPECT().UserID(mock.Anything).Return(owner, nil).Maybe()
+	a.handler = api.NewHandler(mocks.NewMachineService(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t),
+		a.identity, projectmocks.NewProjectRepository(t), a.sessions, a.modules, zerolog.Nop())
+	return a
+}
+
+// do sends a request with a JSON body, or none when body is empty.
+func (a *sessionAPI) do(t *testing.T, method, path, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	var reader io.Reader
+	if body != "" {
+		reader = strings.NewReader(body)
+	}
+	req := httptest.NewRequestWithContext(t.Context(), method, path, reader)
+	rec := httptest.NewRecorder()
+	a.handler.ServeHTTP(rec, req)
+	return rec
+}
+
+func decode(t *testing.T, rec *httptest.ResponseRecorder, msg proto.Message) {
+	t.Helper()
+	require.NoError(t, protojson.Unmarshal(rec.Body.Bytes(), msg), rec.Body.String())
+}
+
+func TestCreateSessionAnswersTheSession(t *testing.T) {
+	a := newSessionAPI(t)
+	a.sessions.EXPECT().Create(mock.Anything, owner, mock.MatchedBy(func(r *hubloov1.CreateSessionRequest) bool {
+		return r.GetCwd() == "/work" && r.GetText() == "hi" && r.GetSettings().GetEnv()["K"] == "v"
+	})).Return(demo, nil)
+
+	rec := a.do(t, http.MethodPost, "/v1/sessions", `{"cwd":"/work","text":"hi","settings":{"env":{"K":"v"}},"later":1}`)
+
+	assert.Equal(t, http.StatusOK, rec.Code)
+	var got hubloov1.CreateSessionResponse
+	decode(t, rec, &got)
+	assert.Equal(t, "ses_1", got.GetSession().GetId())
+}
+
+func TestARequestCanBeProtobuf(t *testing.T) {
+	a := newSessionAPI(t)
+	a.sessions.EXPECT().Send(mock.Anything, owner, mock.MatchedBy(func(r *hubloov1.SendMessageRequest) bool {
+		return r.GetSessionId() == "ses_1" && r.GetText() == "hi" && r.GetClientMessageId() == "msg_1"
+	})).Return(nil)
+	body, err := proto.Marshal(&hubloov1.SendMessageRequest{SessionId: "other", Text: "hi", ClientMessageId: "msg_1"})
+	require.NoError(t, err)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v1/sessions/ses_1/messages", strings.NewReader(string(body)))
+	req.Header.Set("Content-Type", api.ContentTypeProtobuf)
+	req.Header.Set("Accept", api.ContentTypeProtobuf)
+	rec := httptest.NewRecorder()
+
+	a.handler.ServeHTTP(rec, req)
+
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.Equal(t, api.ContentTypeProtobuf, rec.Header().Get("Content-Type"))
+}
+
+func TestTheSessionRoutesCallTheService(t *testing.T) {
+	a := newSessionAPI(t)
+	id := func(r interface{ GetSessionId() string }) bool { return r.GetSessionId() == "ses_1" }
+	a.sessions.EXPECT().Get(mock.Anything, owner, "ses_1").Return(demo, nil)
+	a.sessions.EXPECT().Update(mock.Anything, owner, mock.MatchedBy(func(r *hubloov1.UpdateSessionRequest) bool {
+		return id(r) && r.GetTitle() == "New" && r.Model == nil && r.GetCommandId() == "cmd_1"
+	})).Return(&hubloov1.UpdateSessionResponse{Session: demo}, nil)
+	a.sessions.EXPECT().Interrupt(mock.Anything, owner, mock.MatchedBy(func(r *hubloov1.InterruptSessionRequest) bool { return id(r) })).Return(nil)
+	a.sessions.EXPECT().Answer(mock.Anything, owner, mock.MatchedBy(func(r *hubloov1.AnswerPermissionRequest) bool {
+		return id(r) && r.GetRequestId() == "per_1" && r.GetAllow()
+	})).Return(nil)
+	a.sessions.EXPECT().MarkRead(mock.Anything, owner, mock.MatchedBy(func(r *hubloov1.MarkReadRequest) bool { return id(r) })).Return(nil)
+	a.sessions.EXPECT().Archive(mock.Anything, owner, mock.MatchedBy(func(r *hubloov1.ArchiveSessionRequest) bool { return id(r) })).Return(nil)
+	a.sessions.EXPECT().Unarchive(mock.Anything, owner, mock.MatchedBy(func(r *hubloov1.UnarchiveSessionRequest) bool { return id(r) })).Return(nil)
+	a.sessions.EXPECT().Stop(mock.Anything, owner, mock.MatchedBy(func(r *hubloov1.StopSessionRequest) bool { return id(r) })).Return(nil)
+	a.sessions.EXPECT().Complete(mock.Anything, owner, mock.MatchedBy(func(r *hubloov1.CompleteSessionRequest) bool { return id(r) })).Return(demo, nil)
+
+	for _, c := range []struct{ method, path, body string }{
+		{http.MethodGet, "/v1/sessions/ses_1", ""},
+		{http.MethodPatch, "/v1/sessions/ses_1", `{"title":"New","command_id":"cmd_1"}`},
+		{http.MethodPost, "/v1/sessions/ses_1/interrupt", ""},
+		{http.MethodPost, "/v1/sessions/ses_1/permissions/per_1", `{"allow":true}`},
+		{http.MethodPost, "/v1/sessions/ses_1/read", "{}"},
+		{http.MethodPost, "/v1/sessions/ses_1/archive", ""},
+		{http.MethodPost, "/v1/sessions/ses_1/unarchive", ""},
+		{http.MethodPost, "/v1/sessions/ses_1/stop", ""},
+		{http.MethodPost, "/v1/sessions/ses_1/complete", ""},
+	} {
+		rec := a.do(t, c.method, c.path, c.body)
+
+		assert.Equal(t, http.StatusOK, rec.Code, "%s %s: %s", c.method, c.path, rec.Body.String())
+	}
+}
+
+func TestListSessionsReadsTheQuery(t *testing.T) {
+	a := newSessionAPI(t)
+	a.sessions.EXPECT().List(mock.Anything, owner, mock.MatchedBy(func(r *hubloov1.ListSessionsRequest) bool {
+		return r.GetIncludeArchived() && r.GetPageSize() == 20 && r.GetPageToken() == "tok"
+	})).Return(&hubloov1.ListSessionsResponse{Sessions: []*hubloov1.Session{demo}, Cursor: 7}, nil)
+
+	rec := a.do(t, http.MethodGet, "/v1/sessions?include_archived=true&page_size=20&page_token=tok", "")
+
+	assert.Equal(t, http.StatusOK, rec.Code)
+	var got hubloov1.ListSessionsResponse
+	decode(t, rec, &got)
+	assert.Equal(t, int64(7), got.GetCursor())
+	assert.Equal(t, http.StatusBadRequest, a.do(t, http.MethodGet, "/v1/sessions?page_size=-1", "").Code)
+}
+
+func TestListItemsReadsTheQuery(t *testing.T) {
+	a := newSessionAPI(t)
+	a.sessions.EXPECT().ListItems(mock.Anything, owner, mock.MatchedBy(func(r *hubloov1.ListItemsRequest) bool {
+		return r.GetSessionId() == "ses_1" && r.GetBefore() == 40 && r.GetLimit() == 10
+	})).Return(&hubloov1.ListItemsResponse{HasMore: true}, nil)
+
+	rec := a.do(t, http.MethodGet, "/v1/sessions/ses_1/items?before=40&limit=10", "")
+
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.Equal(t, http.StatusBadRequest, a.do(t, http.MethodGet, "/v1/sessions/ses_1/items?before=x", "").Code)
+	assert.Equal(t, http.StatusBadRequest, a.do(t, http.MethodGet, "/v1/sessions/ses_1/items?limit=x", "").Code)
+}
+
+func TestListModulesAnswersTheBlocksOfASessionOfTheUser(t *testing.T) {
+	a := newSessionAPI(t)
+	a.sessions.EXPECT().Get(mock.Anything, owner, "ses_1").Return(demo, nil)
+	a.sessions.EXPECT().Get(mock.Anything, owner, "ses_x").Return(nil, session.ErrNotFound)
+	a.modules.EXPECT().States("ses_1").Return([]*hubloov1.ModuleState{{ModuleId: "git", SessionId: "ses_1"}})
+
+	rec := a.do(t, http.MethodGet, "/v1/sessions/ses_1/modules", "")
+
+	assert.Equal(t, http.StatusOK, rec.Code)
+	var got hubloov1.ListModulesResponse
+	decode(t, rec, &got)
+	require.Len(t, got.GetModules(), 1)
+	assert.Equal(t, "git", got.GetModules()[0].GetModuleId())
+	unknown := a.do(t, http.MethodGet, "/v1/sessions/ses_x/modules", "")
+	assert.Equal(t, http.StatusNotFound, unknown.Code)
+	assert.Equal(t, "SESSION_NOT_FOUND", errorCode(t, unknown))
+}
+
+func TestTheErrorsOfTheServiceAreEnvelopes(t *testing.T) {
+	cases := []struct {
+		err    error
+		status int
+		code   string
+	}{
+		{session.ErrNotFound, http.StatusNotFound, "SESSION_NOT_FOUND"},
+		{user.ErrNotFound, http.StatusNotFound, "USER_NOT_FOUND"},
+		{fmt.Errorf("%w: x", sessionservice.ErrPermissionNotFound), http.StatusNotFound, "PERMISSION_NOT_FOUND"},
+		{fmt.Errorf("%w: the folder must be an absolute path", sessionservice.ErrInvalidArgument), http.StatusBadRequest, "INVALID_ARGUMENT"},
+		{sessionservice.ErrUnavailable, http.StatusServiceUnavailable, "EXECUTOR_UNAVAILABLE"},
+		{sessionservice.ErrShuttingDown, http.StatusServiceUnavailable, "SHUTTING_DOWN"},
+		{errors.New("disk"), http.StatusInternalServerError, "INTERNAL"},
+	}
+	for _, c := range cases {
+		a := newSessionAPI(t)
+		a.sessions.EXPECT().Get(mock.Anything, owner, "ses_1").Return(nil, c.err)
+
+		rec := a.do(t, http.MethodGet, "/v1/sessions/ses_1", "")
+
+		assert.Equal(t, c.status, rec.Code, c.code)
+		assert.Equal(t, c.code, errorCode(t, rec))
+		assert.NotContains(t, rec.Body.String(), "disk")
+	}
+}
+
+func TestABodyThatIsNotAMessageIsRefused(t *testing.T) {
+	a := newSessionAPI(t)
+
+	for _, path := range []string{
+		"/v1/sessions", "/v1/sessions/ses_1/messages", "/v1/sessions/ses_1/interrupt",
+		"/v1/sessions/ses_1/permissions/per_1", "/v1/sessions/ses_1/read", "/v1/sessions/ses_1/archive",
+		"/v1/sessions/ses_1/unarchive", "/v1/sessions/ses_1/stop", "/v1/sessions/ses_1/complete",
+	} {
+		rec := a.do(t, http.MethodPost, path, "{not json")
+
+		assert.Equal(t, http.StatusBadRequest, rec.Code, path)
+		assert.Equal(t, "INVALID_ARGUMENT", errorCode(t, rec))
+	}
+	assert.Equal(t, http.StatusBadRequest, a.do(t, http.MethodPatch, "/v1/sessions/ses_1", "[").Code)
+	huge := a.do(t, http.MethodPost, "/v1/sessions", `{"text":"`+strings.Repeat("a", 5<<20)+`"}`)
+	assert.Equal(t, http.StatusBadRequest, huge.Code)
+}
+
+func TestABodyThatCannotBeReadIsRefused(t *testing.T) {
+	a := newSessionAPI(t)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v1/sessions", failingReader{})
+	rec := httptest.NewRecorder()
+
+	a.handler.ServeHTTP(rec, req)
+
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+}
+
+type failingReader struct{}
+
+func (failingReader) Read([]byte) (int, error) { return 0, errors.New("broken") }
+
+func TestARequestOfNoUserIsRefused(t *testing.T) {
+	ids := identitymocks.NewIdentity(t)
+	ids.EXPECT().UserID(mock.Anything).Return("", identity.ErrUnauthenticated)
+	handler := api.NewHandler(mocks.NewMachineService(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t), ids,
+		projectmocks.NewProjectRepository(t), sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), zerolog.Nop())
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/sessions", nil)
+	rec := httptest.NewRecorder()
+
+	handler.ServeHTTP(rec, req)
+
+	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+	assert.Equal(t, "UNAUTHENTICATED", errorCode(t, rec))
+}
