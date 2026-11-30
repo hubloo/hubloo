@@ -1,0 +1,276 @@
+package runner_test
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/rs/zerolog"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	runnerv1 "github.com/hubloo/hubloo/internal/gen/hubloo/runner/v1"
+	"github.com/hubloo/hubloo/internal/runner"
+	"github.com/hubloo/hubloo/pkg/kit/frame"
+)
+
+// fakeRunner is the fake runner of testdata/fakerunner, built once for the tests.
+var fakeRunner string
+
+func TestMain(m *testing.M) {
+	os.Exit(buildAndRun(m))
+}
+
+func buildAndRun(m *testing.M) int {
+	dir, err := os.MkdirTemp("", "fakerunner")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	fakeRunner = filepath.Join(dir, "hubloo-runner")
+	build := exec.CommandContext(context.Background(), "go", "build", "-o", fakeRunner, "./testdata/fakerunner")
+	build.Stdout, build.Stderr = os.Stderr, os.Stderr
+	if err := build.Run(); err != nil {
+		fmt.Fprintln(os.Stderr, "build the fake runner:", err)
+		return 1
+	}
+	return m.Run()
+}
+
+// path is a Locator always answering the same path.
+type path string
+
+func (p path) Locate(context.Context) (string, error) { return string(p), nil }
+
+func (p path) Inspect(context.Context) (runner.Info, error) { return runner.Info{Path: string(p)}, nil }
+
+type failingLocator struct{}
+
+func (failingLocator) Locate(context.Context) (string, error) { return "", runner.ErrNotFound }
+
+func (failingLocator) Inspect(context.Context) (runner.Info, error) {
+	return runner.Info{}, runner.ErrNotFound
+}
+
+// syncBuffer collects the logs written by the goroutines of a process.
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+func launch(t *testing.T, model string, grace time.Duration) (runner.Process, *syncBuffer) {
+	t.Helper()
+	logs := &syncBuffer{}
+	launcher := runner.NewLauncherWithGrace(path(fakeRunner), zerolog.New(logs), grace)
+	proc, err := launcher.Launch(t.Context(), &runnerv1.Start{Cwd: "/work", Model: model})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = proc.Stop(context.Background()) })
+	return proc, logs
+}
+
+func next(t *testing.T, proc runner.Process) *runnerv1.Event {
+	t.Helper()
+	select {
+	case event, ok := <-proc.Events():
+		require.True(t, ok, "the events ended")
+		return event
+	case <-time.After(10 * time.Second):
+		require.FailNow(t, "no event")
+		return nil
+	}
+}
+
+func drain(proc runner.Process) []*runnerv1.Event {
+	var events []*runnerv1.Event
+	for event := range proc.Events() {
+		events = append(events, event)
+	}
+	return events
+}
+
+func send(text string) *runnerv1.Command {
+	return &runnerv1.Command{Command: &runnerv1.Command_Send{Send: &runnerv1.Send{Text: text}}}
+}
+
+// started reads the Ready of the fake runner and the Start it echoes.
+func started(t *testing.T, proc runner.Process) {
+	t.Helper()
+	assert.Equal(t, "fake", next(t, proc).GetReady().GetRunnerVersion())
+	assert.Contains(t, next(t, proc).GetAgentMessage().GetJson(), `"cwd":"/work"`)
+}
+
+func TestLaunchGivesStartFirstThenRelaysTheConversation(t *testing.T) {
+	proc, _ := launch(t, "", time.Minute)
+	started(t, proc)
+
+	require.NoError(t, proc.Send(t.Context(), send("hello")))
+	assert.Equal(t, "hello", next(t, proc).GetAgentMessage().GetJson())
+
+	require.NoError(t, proc.Stop(t.Context()))
+	events := drain(proc)
+	require.Len(t, events, 1)
+	assert.Equal(t, "stopped", events[0].GetExited().GetReason())
+	require.NoError(t, proc.Wait())
+	<-proc.Done()
+}
+
+func TestStopKillsARunnerThatDoesNotStopInTime(t *testing.T) {
+	proc, logs := launch(t, "stubborn", 100*time.Millisecond)
+	started(t, proc)
+
+	require.NoError(t, proc.Stop(t.Context()))
+
+	drain(proc)
+	require.ErrorContains(t, proc.Wait(), "killed")
+	assert.Contains(t, logs.String(), "did not stop in time")
+}
+
+func TestStopKillsTheRunnerOnceItsContextIsDone(t *testing.T) {
+	proc, logs := launch(t, "stubborn", time.Minute)
+	started(t, proc)
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+
+	require.NoError(t, proc.Stop(ctx))
+
+	drain(proc)
+	require.Error(t, proc.Wait())
+	assert.Contains(t, logs.String(), "cancelled")
+}
+
+func TestStopKillsTheChildrenOfTheRunner(t *testing.T) {
+	proc, _ := launch(t, "stubborn", 100*time.Millisecond)
+	started(t, proc)
+	require.NoError(t, proc.Send(t.Context(), send("spawn")))
+	child, err := strconv.Atoi(next(t, proc).GetAgentMessage().GetJson())
+	require.NoError(t, err)
+
+	require.NoError(t, proc.Stop(t.Context()))
+
+	drain(proc)
+	assert.Eventually(t, func() bool { return errors.Is(syscall.Kill(child, 0), syscall.ESRCH) },
+		5*time.Second, 20*time.Millisecond)
+}
+
+func TestACrashEndsTheEventsAndRefusesCommands(t *testing.T) {
+	proc, _ := launch(t, "", time.Minute)
+	started(t, proc)
+
+	require.NoError(t, proc.Send(t.Context(), send("crash")))
+
+	assert.Empty(t, drain(proc))
+	require.ErrorContains(t, proc.Wait(), "exit status 3")
+	require.ErrorIs(t, proc.Send(t.Context(), send("anyone?")), runner.ErrExited)
+	require.NoError(t, proc.Stop(t.Context()))
+}
+
+func TestAFrameThatIsNoEventKillsTheRunner(t *testing.T) {
+	proc, logs := launch(t, "", time.Minute)
+	started(t, proc)
+
+	require.NoError(t, proc.Send(t.Context(), send("garbage")))
+
+	assert.Empty(t, drain(proc))
+	require.Error(t, proc.Wait())
+	assert.Contains(t, logs.String(), runner.ErrProtocol.Error())
+}
+
+func TestTheStderrOfTheRunnerGoesToTheLogs(t *testing.T) {
+	proc, logs := launch(t, "", time.Minute)
+	started(t, proc)
+
+	require.NoError(t, proc.Send(t.Context(), send("stderr")))
+	require.NoError(t, proc.Stop(t.Context()))
+
+	drain(proc)
+	require.NoError(t, proc.Wait())
+	out := logs.String()
+	assert.Contains(t, out, `"stderr":"a warning"`)
+	assert.Contains(t, out, `"stderr":"after"`)
+	assert.Contains(t, out, `"stderr":"`+strings.Repeat("x", 4096)+`"`)
+	assert.NotContains(t, out, strings.Repeat("x", 4097))
+}
+
+func TestSendGivesUpOnARunnerThatDoesNotRead(t *testing.T) {
+	proc, _ := launch(t, "deaf", time.Minute)
+	started(t, proc)
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+
+	err := proc.Send(ctx, send(strings.Repeat("x", 1<<20)))
+
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	drain(proc)
+	require.Error(t, proc.Wait(), "a runner left with half a command is killed")
+}
+
+func TestSendRefusesADoneContext(t *testing.T) {
+	proc, _ := launch(t, "", time.Minute)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	require.ErrorIs(t, proc.Send(ctx, send("late")), context.Canceled)
+}
+
+func TestTheRunnerDiesWithTheContextOfItsLaunch(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	proc, err := runner.NewLauncher(path(fakeRunner), zerolog.Nop()).Launch(ctx, &runnerv1.Start{Model: "stubborn"})
+	require.NoError(t, err)
+
+	cancel()
+
+	drain(proc)
+	require.ErrorContains(t, proc.Wait(), "killed")
+}
+
+func TestLaunchFailsWithoutARunner(t *testing.T) {
+	_, err := runner.NewLauncher(failingLocator{}, zerolog.Nop()).Launch(t.Context(), &runnerv1.Start{})
+
+	require.ErrorIs(t, err, runner.ErrNotFound)
+}
+
+func TestLaunchFailsWhenTheRunnerCannotStart(t *testing.T) {
+	notExecutable := filepath.Join(t.TempDir(), "hubloo-runner")
+	require.NoError(t, os.WriteFile(notExecutable, nil, 0o600))
+
+	_, err := runner.NewLauncher(path(notExecutable), zerolog.Nop()).Launch(t.Context(), &runnerv1.Start{})
+
+	require.ErrorContains(t, err, "start the runner")
+}
+
+func TestLaunchRefusesAStartOverTheFrameLimit(t *testing.T) {
+	start := &runnerv1.Start{SystemPromptAppend: strings.Repeat("x", 64<<20)}
+
+	_, err := runner.NewLauncher(path(fakeRunner), zerolog.Nop()).Launch(t.Context(), start)
+
+	require.ErrorIs(t, err, frame.ErrTooLarge)
+}
+
+func TestSendRefusesACommandOverTheFrameLimit(t *testing.T) {
+	proc, _ := launch(t, "", time.Minute)
+
+	require.ErrorIs(t, proc.Send(t.Context(), send(strings.Repeat("x", 64<<20))), frame.ErrTooLarge)
+}
