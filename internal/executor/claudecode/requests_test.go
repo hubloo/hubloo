@@ -48,25 +48,25 @@ func (h *harness) replyTo(t *testing.T, reply *runnerv1.Reply) *runnerv1.Command
 	return command
 }
 
-// awaitRequest waits for the next command the run sends that carries a request id.
+// awaitRequest waits for the next request of the run the test has not awaited yet, and returns its
+// command. It counts the requests from the start of the run, not from its own call: the request
+// may well be sent before the test gets here.
 func (h *harness) awaitRequest(t *testing.T) *runnerv1.Command {
 	t.Helper()
-	seen := 0
-	for _, command := range h.process.sent() {
-		if requestOf(command) != "" {
-			seen++
-		}
-	}
+	h.requests++
 	var found *runnerv1.Command
 	require.Eventually(t, func() bool {
 		n := 0
 		for _, command := range h.process.sent() {
 			if requestOf(command) != "" {
 				n++
-				found = command
+				if n == h.requests {
+					found = command
+					return true
+				}
 			}
 		}
-		return n > seen
+		return false
 	}, testTimeout, time.Millisecond)
 	return found
 }
