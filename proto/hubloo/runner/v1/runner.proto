@@ -17,6 +17,10 @@ message Command {
     SetModel set_model = 6;
     Stop stop = 7;
     ToolResult tool_result = 8;
+    ListModels list_models = 9;
+    ListCommands list_commands = 10;
+    Rewind rewind = 11;
+    Fork fork = 12;
   }
 }
 
@@ -102,6 +106,52 @@ message ToolResult {
   bool is_error = 3;
 }
 
+// ListModels asks for the models the agent can run; a Reply with models answers it.
+message ListModels {
+  // The identifier of the request, echoed by its Reply.
+  string request_id = 1;
+}
+
+// ListCommands asks for the slash commands and the skills the agent offers; a Reply with commands
+// answers it.
+message ListCommands {
+  // The identifier of the request, echoed by its Reply.
+  string request_id = 1;
+}
+
+// RewindMode says what a Rewind takes back.
+enum RewindMode {
+  REWIND_MODE_UNSPECIFIED = 0;
+  // The conversation and the files.
+  REWIND_MODE_CONVERSATION_AND_CODE = 1;
+  // The conversation only; the files stay as they are.
+  REWIND_MODE_CONVERSATION = 2;
+  // The files only; the conversation goes on.
+  REWIND_MODE_CODE = 3;
+}
+
+// Rewind takes the session back to just before a message of the user: the turn under way is
+// interrupted, the files the agent edited since get back their content, and the conversation
+// resumes at the entry before the message. What the commands of the agent changed is not restored.
+// A Reply with rewound answers it, once the agent that resumes the conversation is ready.
+message Rewind {
+  // The identifier of the request, echoed by its Reply.
+  string request_id = 1;
+  // The message of the user to go back before: the id of its Send.
+  string message_id = 2;
+  // What to take back.
+  RewindMode mode = 3;
+}
+
+// Fork copies the conversation before a message of the user into a new session of the agent, which
+// the current one leaves untouched. A Reply with forked answers it.
+message Fork {
+  // The identifier of the request, echoed by its Reply.
+  string request_id = 1;
+  // The message of the user the copy stops before: the id of its Send.
+  string message_id = 2;
+}
+
 // Event is a frame the runner writes to the service.
 message Event {
   oneof event {
@@ -112,6 +162,7 @@ message Event {
     ToolInvocation tool_invocation = 5;
     PermissionCancelled permission_cancelled = 6;
     PermissionModeChanged permission_mode_changed = 7;
+    Reply reply = 8;
   }
 }
 
@@ -173,4 +224,85 @@ message Exited {
   string reason = 1;
   // What failed, when it failed.
   string error = 2;
+}
+
+// Reply answers a command that carries a request id, with its result or what failed.
+message Reply {
+  // The request it answers.
+  string request_id = 1;
+  // What failed; empty on success.
+  string error = 2;
+  // The result, on success.
+  oneof result {
+    ModelList models = 3;
+    CommandList commands = 4;
+    Rewound rewound = 5;
+    Forked forked = 6;
+  }
+}
+
+// ModelList answers ListModels, in the order the agent gives them.
+message ModelList {
+  repeated ModelInfo models = 1;
+}
+
+// ModelInfo is a model the agent can run, as the SDK describes it.
+message ModelInfo {
+  // The value to start or switch the agent with: an alias such as opus, or a full identifier.
+  string value = 1;
+  // The full identifier the value stands for, when the SDK says it.
+  string resolved_model = 2;
+  // The name to show.
+  string display_name = 3;
+  // What the model is good at.
+  string description = 4;
+  // The efforts the model takes, none when it takes no effort.
+  repeated string effort_levels = 5;
+  // Whether the model runs in fast mode.
+  bool supports_fast_mode = 6;
+  // Whether the model runs in the auto permission mode.
+  bool supports_auto_mode = 7;
+}
+
+// CommandList answers ListCommands, in the order the agent gives them.
+message CommandList {
+  repeated SlashCommand commands = 1;
+}
+
+// SlashCommand is a command the user can type after a slash: a command or a skill.
+message SlashCommand {
+  // The name, without the slash.
+  string name = 1;
+  // What it does.
+  string description = 2;
+  // What it takes after its name, such as <file>.
+  string argument_hint = 3;
+  // The other names it answers to.
+  repeated string aliases = 4;
+  // Whether it is one of Claude Code's own, rather than one of the user, a project, a plugin or a
+  // server.
+  bool builtin = 5;
+  // Whether it is a skill.
+  bool skill = 6;
+  // Whether it works only in the terminal of Claude Code.
+  bool terminal_only = 7;
+}
+
+// Rewound answers Rewind with what changed in the files; empty when the files were not asked for.
+message Rewound {
+  // The files that got back their content, or were deleted.
+  repeated string files_changed = 1;
+  // The lines put back.
+  int32 insertions = 2;
+  // The lines taken out.
+  int32 deletions = 3;
+  // The files left as they are because a link, or a folder that moved, stands at their path.
+  int32 skipped_links = 4;
+}
+
+// Forked answers Fork.
+message Forked {
+  // The identifier of the new session of the agent, to resume; empty when no message comes before
+  // the one given, and a new session starts afresh.
+  string session_id = 1;
 }
