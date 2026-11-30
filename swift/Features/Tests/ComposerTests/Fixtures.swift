@@ -17,6 +17,8 @@ final class RecordingCommands: SessionCommands {
     struct Failure: Error {}
 
     private(set) var commands: [Command] = []
+    /// Whether each message sent carried the settings of the app, in order.
+    private(set) var carriedSettings: [Bool] = []
     var failsSending = false
     /// Whether the service refuses the answers to questions, as while the agent restarts.
     var failsAnswering = false
@@ -35,6 +37,11 @@ final class RecordingCommands: SessionCommands {
             throw Failure()
         }
         commands.append(.send(text, now: now))
+    }
+
+    func sendMessage(_ sessionID: String, text: String, now: Bool, snapshot: SessionSnapshot?) async throws {
+        try await sendMessage(sessionID, text: text, now: now)
+        carriedSettings.append(snapshot != nil)
     }
 
     func interrupt(_ sessionID: String) async throws {

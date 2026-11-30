@@ -37,6 +37,12 @@ public enum SessionPresentation {
     /// readOnlyHelp is what the read-only mark says on hover.
     public static let readOnlyHelp = "Lecture seule : la conversation continue dans le terminal"
 
+    /// needsRelaunchSettings tells whether a message to session relaunches it with the settings of
+    /// the app: a session imported from the history has none of its own.
+    public static func needsRelaunchSettings(_ session: Hubloo_V1_Session) -> Bool {
+        session.imported && session.settings == Hubloo_V1_SessionSettings()
+    }
+
     /// title is the title of a session, or untitled while the agent has not named it.
     public static func title(of session: Hubloo_V1_Session) -> String {
         let title = session.title.trimmingCharacters(in: .whitespacesAndNewlines)

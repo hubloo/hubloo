@@ -57,11 +57,13 @@ public final class ChatModel {
     @ObservationIgnored private let logger = Logger(subsystem: "com.hubloo.app", category: "chat")
 
     /// The chat of the session sessionID. The commands default to the Store, the outbox to the one
-    /// of the app; copy writes to the pasteboard.
+    /// of the app; copy writes to the pasteboard; relaunchSettings builds the settings a message
+    /// relaunching an imported session carries.
     public init(
         sessionID: String, store: Store, outbox: ComposerOutbox, commands: (any SessionCommands)? = nil,
         history: any HistoryCommands = UnavailableHistoryCommands(),
-        copy: @escaping @MainActor (String) -> Void = Pasteboard.copy
+        copy: @escaping @MainActor (String) -> Void = Pasteboard.copy,
+        relaunchSettings: (@MainActor () async throws -> SessionSnapshot)? = nil
     ) {
         self.sessionID = sessionID
         self.store = store
@@ -70,6 +72,7 @@ public final class ChatModel {
         self.copy = copy
         composer = ComposerModel(sessionID: sessionID, store: store, outbox: outbox, commands: commands)
         composer.onRewind = { [weak self] in self?.startRewind() }
+        composer.relaunchSettings = relaunchSettings
     }
 
     // MARK: - What the chat shows

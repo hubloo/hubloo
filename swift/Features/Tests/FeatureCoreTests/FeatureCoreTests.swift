@@ -82,6 +82,15 @@ private func session(
         #expect(SessionPresentation.status(of: waiting) == .unread)
     }
 
+    @Test func relaunchesWithTheSettingsOfTheAppOnlyAnImportedSessionWithoutAny() {
+        var imported = session("s")
+        imported.imported = true
+        #expect(SessionPresentation.needsRelaunchSettings(imported))
+        imported.settings.model = "claude-opus-5-5"
+        #expect(!SessionPresentation.needsRelaunchSettings(imported))
+        #expect(!SessionPresentation.needsRelaunchSettings(session("s")))
+    }
+
     @Test func namesAnUntitledSession() {
         var untitled = session("s")
         untitled.title = "  "

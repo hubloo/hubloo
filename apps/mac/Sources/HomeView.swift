@@ -1,6 +1,7 @@
 import Chat
 import DesignSystem
 import Inspector
+import Kit
 import ModuleViews
 import ServiceSetup
 import Shell
@@ -24,7 +25,11 @@ struct HomeView: View {
             // The window waits for the secret store, which the new session sends its secrets from.
             if let secrets = services.secrets {
                 HublooWindow(secrets: secrets.store) { sessionID in
-                    ChatScreen(sessionID: sessionID, store: services.store, outbox: services.outbox).id(sessionID)
+                    ChatScreen(
+                        sessionID: sessionID, store: services.store, outbox: services.outbox,
+                        relaunchSettings: relaunchSettings(secrets.store)
+                    )
+                    .id(sessionID)
                 } inspector: { sessionID in
                     InspectorScreen(sessionID: sessionID, store: services.store) { states in
                         InspectorModulesView(InspectorModule.blocks(states))
@@ -50,6 +55,14 @@ struct HomeView: View {
         .task(id: isRunning) {
             if isRunning { await services.connectLocalMachine() }
         }
+    }
+
+    /// relaunchSettings builds the snapshot of the settings of the user, with the secrets of secrets,
+    /// which a message relaunching an imported session carries.
+    private func relaunchSettings(_ secrets: any SecretStore) -> @MainActor () async throws -> SessionSnapshot {
+        let builder = SessionSettingsBuilder(secrets: secrets)
+        let settings = services.settings
+        return { try await builder.build(from: settings.settings) }
     }
 
     private var isRunning: Bool {
