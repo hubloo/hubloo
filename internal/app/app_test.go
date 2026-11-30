@@ -27,6 +27,7 @@ import (
 	"github.com/hubloo/hubloo/internal/datadir"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/history"
+	"github.com/hubloo/hubloo/internal/project"
 	"github.com/hubloo/hubloo/internal/runner"
 	"github.com/hubloo/hubloo/internal/transport"
 	"github.com/hubloo/hubloo/internal/user"
@@ -377,4 +378,14 @@ func TestServeCommandFailsWhenTheLogFileIsADirectory(t *testing.T) {
 	err := cmd.RunE(cmd, nil)
 
 	assert.ErrorContains(t, err, "open the log file")
+}
+
+func TestModulesProvideTheProjects(t *testing.T) {
+	var projects project.ProjectRepository
+	var tracker project.Tracker
+
+	err := fx.ValidateApp(app.Modules(config.Config{DataDir: dataDir(t)}, zerolog.Nop()),
+		fx.Populate(&projects, &tracker))
+
+	require.NoError(t, err)
 }

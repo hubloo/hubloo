@@ -33,6 +33,8 @@ import (
 	itemsqlite "github.com/hubloo/hubloo/internal/item/sqlite"
 	keystorefile "github.com/hubloo/hubloo/internal/keystore/file"
 	"github.com/hubloo/hubloo/internal/machine"
+	"github.com/hubloo/hubloo/internal/project"
+	projectsqlite "github.com/hubloo/hubloo/internal/project/sqlite"
 	"github.com/hubloo/hubloo/internal/runner"
 	searchsqlite "github.com/hubloo/hubloo/internal/search/sqlite"
 	sessionsqlite "github.com/hubloo/hubloo/internal/session/sqlite"
@@ -65,6 +67,7 @@ func Modules(cfg config.Config, log zerolog.Logger) fx.Option {
 		eventsqlite.Module,
 		storesqlite.Module,
 		searchsqlite.Module,
+		projectsqlite.Module,
 		machine.Module,
 		agenttools.Module,
 		connector.Module,
@@ -83,6 +86,7 @@ func Modules(cfg config.Config, log zerolog.Logger) fx.Option {
 		transport.Module,
 		gitcli.Module,
 		fsnotify.Module,
+		project.Module,
 	)
 }
 
