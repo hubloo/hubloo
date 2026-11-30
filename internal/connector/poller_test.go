@@ -267,6 +267,26 @@ func TestPollerUnwatchAndUnsubscribe(t *testing.T) {
 	})
 }
 
+func TestPollerDropsARefreshFinishingAfterUnwatch(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		h.conn.set(open, run)
+		gate := make(chan struct{})
+		h.conn.mu.Lock()
+		h.conn.gate = gate
+		h.conn.mu.Unlock()
+		require.NoError(t, h.poller.Watch(target))
+		synctest.Wait()
+
+		h.poller.Unwatch(target)
+		close(gate)
+		synctest.Wait()
+
+		assert.Equal(t, 1, h.pulls())
+		assert.Empty(t, h.published())
+	})
+}
+
 func TestPollerWithoutChecksPublishesThePullRequest(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		conn := &pullsOnly{pr: open}
