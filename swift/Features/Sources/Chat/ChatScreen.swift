@@ -51,6 +51,7 @@ struct ChatContent: View {
     public var body: some View {
         VStack(spacing: 0) {
             header
+                .layoutMark(.chatTitle)
                 .padding(.horizontal, Spacing.xl)
                 .padding(.top, Spacing.l)
                 .padding(.bottom, Spacing.m)
@@ -60,10 +61,12 @@ struct ChatContent: View {
                     if model.openedAgent == nil {
                         if model.isReadOnly {
                             ReadOnlyMark(help: SessionPresentation.readOnlyHelp)
+                                .layoutMark(.chatComposer)
                                 .frame(maxWidth: .infinity)
                                 .padding(.bottom, Spacing.l)
                         } else {
                             ComposerView(model: model.composer, dock: rewindDock)
+                                .layoutMark(.chatComposer)
                                 .frame(maxWidth: Size.readableChat)
                                 .padding(.horizontal, Spacing.xl)
                                 .padding(.bottom, Spacing.l)
@@ -71,7 +74,9 @@ struct ChatContent: View {
                     }
                 }
         }
-        .background(theme.surface)
+        // The title bar overlaps the top of the card: a surface spread over it would paint the card
+        // up to the top of the window.
+        .background(theme.surface, ignoresSafeAreaEdges: [])
         .focusable(model.rewind != nil)
         .focused($isRewindFocused)
         .focusEffectDisabled()
