@@ -163,14 +163,14 @@ func TestGetImportProgressAnswersTheJob(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			imports := importermocks.NewService(t)
 			imports.EXPECT().Progress("usr_1").Return(importer.JobStatus{
-				Progress: history.Progress{Total: 4, Done: 3, Imported: 2, Failed: 1}, Err: c.err,
+				Progress: history.Progress{Total: 5, Done: 4, Imported: 2, Failed: 1, Skipped: 1}, Err: c.err,
 			}, true)
 
 			rec := serveHistory(t, imports, theUser(t), request(t, http.MethodGet, "/v1/history/progress", "", nil))
 
 			require.Equal(t, http.StatusOK, rec.Code)
 			got := decodeJSON(t, rec, &hubloov1.GetImportProgressResponse{}).GetProgress()
-			assert.True(t, proto.Equal(&hubloov1.ImportProgress{Total: 4, Done: 3, Imported: 2, Failed: 1, Error: c.code}, got), "%v", got)
+			assert.True(t, proto.Equal(&hubloov1.ImportProgress{Total: 5, Done: 4, Imported: 2, Failed: 1, Skipped: 1, Error: c.code}, got), "%v", got)
 		})
 	}
 }
