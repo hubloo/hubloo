@@ -44,6 +44,7 @@ fragment PullRequest on PullRequest {
   title
   url
   state
+  isDraft
   baseRefName
   headRefOid
   isCrossRepository
@@ -74,6 +75,7 @@ type pullRequestNode struct {
 	Title       string `json:"title"`
 	URL         string `json:"url"`
 	State       string `json:"state"`
+	IsDraft     bool   `json:"isDraft"`
 	BaseRefName string `json:"baseRefName"`
 	HeadRefOID  string `json:"headRefOid"`
 	// IsCrossRepository marks a pull request from a fork, whatever became of the fork since.
@@ -132,6 +134,7 @@ func (n pullRequestNode) pullRequest() *connector.PullRequest {
 		Title:      n.Title,
 		URL:        n.URL,
 		State:      state,
+		Draft:      state == connector.PullRequestOpen && n.IsDraft,
 		HeadSHA:    n.HeadRefOID,
 		BaseBranch: n.BaseRefName,
 	}
