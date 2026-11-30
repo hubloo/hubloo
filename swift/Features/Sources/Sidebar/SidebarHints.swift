@@ -1,4 +1,5 @@
 import DesignSystem
+import FeatureCore
 import SwiftUI
 
 /// SidebarHint is what an empty view of the sidebar says, and the shortcut that fills it.
@@ -13,11 +14,17 @@ public struct SidebarHint: Equatable, Sendable {
     public static func hint(for mode: SidebarMode, query: String = "", failed: Bool = false) -> SidebarHint? {
         switch mode {
         case .inProgress:
-            SidebarHint(message: "Aucune session en cours — ouvre un nouveau chat", symbol: .inProgress, shortcut: "⌘N")
+            SidebarHint(
+                message: "Aucune session en cours — ouvre un nouveau chat", symbol: .inProgress,
+                shortcut: AppShortcut.newSession.label)
         case .projects:
-            SidebarHint(message: "Aucun projet — ouvre un chat dans un dossier", symbol: .folder, shortcut: "⌘N")
+            SidebarHint(
+                message: "Aucun projet — ouvre un chat dans un dossier", symbol: .folder,
+                shortcut: AppShortcut.newSession.label)
         case .recents:
-            SidebarHint(message: "Aucune session récente — ouvre un nouveau chat", symbol: .clock, shortcut: "⌘N")
+            SidebarHint(
+                message: "Aucune session récente — ouvre un nouveau chat", symbol: .clock,
+                shortcut: AppShortcut.newSession.label)
         case .search:
             searchHint(query: query, failed: failed)
         }
@@ -26,7 +33,9 @@ public struct SidebarHint: Equatable, Sendable {
     private static func searchHint(query: String, failed: Bool) -> SidebarHint? {
         if failed { return nil }
         if query.trimmingCharacters(in: .whitespaces).isEmpty {
-            return SidebarHint(message: "Cherche une session, un passage ou un projet", symbol: .search, shortcut: "⌘K")
+            return SidebarHint(
+                message: "Cherche une session, un passage ou un projet", symbol: .search,
+                shortcut: AppShortcut.search.label)
         }
         return SidebarHint(message: "Aucun résultat", symbol: .search, shortcut: nil)
     }

@@ -100,6 +100,10 @@ public final class ComposerModel {
     /// Whether the round button stops the agent rather than sends.
     public var showsStop: Bool { isBusy && !canSend }
 
+    /// Whether Escape stops the agent: it works, and no list nor revision of a plan takes the key
+    /// first.
+    public var stopsOnEscape: Bool { isBusy && suggestions.isEmpty && !isRevisingPlan }
+
     /// The messages waiting for the turn to end.
     public var queuedMessages: [QueuedMessage] { outbox.messages(in: sessionID) }
 
@@ -250,7 +254,7 @@ public final class ComposerModel {
         } else if isRevisingPlan {
             isRevisingPlan = false
             escapes.reset()
-        } else if isBusy {
+        } else if stopsOnEscape {
             await stop()
         } else {
             return false

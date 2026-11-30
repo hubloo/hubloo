@@ -3,10 +3,14 @@ import FeatureCore
 import Kit
 import SwiftUI
 
-/// ShellCommands are the menu commands of the window and their shortcuts: ⌘N for a new session, ⌘K
-/// for the search, ⌘↑ and ⌘↓ for the session before or after the open one in the sidebar.
+/// ShellCommands are the menu commands of the window, bound to the shortcuts of `AppShortcut`: a new
+/// session in the File menu; the search, the steps through the sidebar and the commands of the chat
+/// in the Session menu. The commands of the chat are listed without their keys, which the chat
+/// reads itself, and enabled only while the chat in front can run them.
 public struct ShellCommands: Commands {
     let navigation: Navigation
+    @FocusedValue(\.chatKeyCommands) private var focusedChat
+    @FocusedValue(\.chatDockCommands) private var dock
 
     /// ShellCommands drive navigation.
     public init(navigation: Navigation) {
@@ -15,17 +19,30 @@ public struct ShellCommands: Commands {
 
     public var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            Button("Nouvelle session") { navigation.startNewSession() }
-                .keyboardShortcut("n", modifiers: .command)
+            item(.newSession)
         }
         CommandMenu("Session") {
-            Button("Rechercher") { navigation.focusSearch() }
-                .keyboardShortcut("k", modifiers: .command)
+            ForEach(AppShortcut.shortcuts(in: .sessions).filter { $0 != .newSession }) { item($0) }
             Divider()
-            Button("Session précédente") { navigation.step(.previous) }
-                .keyboardShortcut(.upArrow, modifiers: .command)
-            Button("Session suivante") { navigation.step(.next) }
-                .keyboardShortcut(.downArrow, modifiers: .command)
+            ForEach(AppShortcut.shortcuts(in: .chat)) { item($0) }
+        }
+    }
+
+    private func item(_ shortcut: AppShortcut) -> some View {
+        let action = action(for: shortcut)
+        return Button(shortcut.title) { action?() }
+            .keyboardShortcut(shortcut.keyboardShortcut)
+            .disabled(action == nil)
+    }
+
+    private func action(for shortcut: AppShortcut) -> (@MainActor () -> Void)? {
+        switch shortcut {
+        case .newSession: { navigation.startNewSession() }
+        case .search: { navigation.focusSearch() }
+        case .previousSession: { navigation.step(.previous) }
+        case .nextSession: { navigation.step(.next) }
+        case .stop, .rewind, .validate, .cycleMode:
+            (focusedChat ?? ChatKeyCommands()).merging(dock).command(for: shortcut)
         }
     }
 }

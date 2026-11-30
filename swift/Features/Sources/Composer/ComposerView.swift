@@ -92,6 +92,26 @@ public struct ComposerView: View {
         }
         .animation(Motion.standard, value: model.prompt)
         .onAppear { isFocused = true }
+        .focusedSceneValue(\.chatDockCommands, dockCommands)
+    }
+
+    /// The commands the menu bar runs while the text has the focus, the same its keys run here.
+    private var keyCommands: ChatKeyCommands {
+        let model = model
+        var commands = ChatKeyCommands()
+        if model.stopsOnEscape {
+            commands.stop = { Task { await model.escape() } }
+        }
+        commands.rewind = model.onRewind
+        commands.cycleMode = { Task { await model.cycleMode() } }
+        return commands
+    }
+
+    /// The command of the menu bar that answers the dock shown, if any, as its Return key does.
+    private var dockCommands: ChatKeyCommands? {
+        let shown: [DockAction]? =
+            if let dock { dock.actions } else if let prompt = model.prompt { actions(for: prompt) } else { nil }
+        return shown.map { ChatKeyCommands(validate: DockKeys.validation(in: $0)) }
     }
 
     private var bubble: some View {
@@ -101,6 +121,7 @@ public struct ComposerView: View {
                 .textStyle(.text)
                 .lineLimit(1...8)
                 .focused($isFocused)
+                .focusedValue(\.chatKeyCommands, keyCommands)
                 .onKeyPress(.escape) {
                     Task { await model.escape() }
                     return .handled
@@ -177,6 +198,16 @@ public struct ComposerView: View {
                 DockAction(id: "refuse", title: "Refuser", key: .escape, action: answer(.refuse)),
             ]
         }
+    }
+}
+
+/// DockKeys reads the keys of the answers of a dock.
+@MainActor enum DockKeys {
+    /// validation is the answer Return gives: the primary one, nil while no answer is primary, as
+    /// for a question not answered yet.
+    static func validation(in actions: [DockAction]) -> (@MainActor () -> Void)? {
+        guard let primary = actions.first(where: { $0.boundKey == .return }) else { return nil }
+        return { primary.action() }
     }
 }
 
