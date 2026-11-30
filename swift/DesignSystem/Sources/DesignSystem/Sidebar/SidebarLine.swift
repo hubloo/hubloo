@@ -20,16 +20,21 @@ struct SidebarMetaLine: View {
     }
 }
 
-/// The rounded fill of a selected block of the sidebar.
+/// The rounded fill of a block of the sidebar, under the selected one and under the pointer, so
+/// every clickable block answers the hover the same way.
 struct SidebarSelection: ViewModifier {
     let isSelected: Bool
+    @State private var isHovered = false
     @Environment(\.theme) private var theme
 
     func body(content: Content) -> some View {
         content
             .padding(.horizontal, Spacing.sm)
             .padding(.vertical, Spacing.xs)
-            .background(isSelected ? theme.fill : .clear, in: .rect(cornerRadius: Radius.small))
+            .background(isSelected || isHovered ? theme.fill : .clear, in: .rect(cornerRadius: Radius.small))
             .contentShape(.rect)
+            .onHover { hovering in
+                withAnimation(Motion.quick) { isHovered = hovering }
+            }
     }
 }

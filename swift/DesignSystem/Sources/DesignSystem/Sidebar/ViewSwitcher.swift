@@ -32,9 +32,11 @@ public enum SidebarMode: String, CaseIterable, Sendable, Hashable {
     }
 }
 
-/// The four-icon segmented control at the top of the sidebar. The icons carry no badge.
+/// The four-icon segmented control at the top of the sidebar. The icons carry no badge; the one
+/// under the pointer darkens.
 public struct ViewSwitcher: View {
     @Binding var selection: SidebarMode
+    @State private var hovered: SidebarMode?
     @Namespace private var namespace
     @Environment(\.theme) private var theme
 
@@ -51,7 +53,7 @@ public struct ViewSwitcher: View {
                 } label: {
                     Image(mode.symbol)
                         .iconSize(.large)
-                        .foregroundStyle(selection == mode ? theme.textPrimary : theme.textSecondary)
+                        .foregroundStyle(selection == mode || hovered == mode ? theme.textPrimary : theme.textSecondary)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, Spacing.xs)
                         .background {
@@ -64,6 +66,9 @@ public struct ViewSwitcher: View {
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
+                .onHover { hovering in
+                    withAnimation(Motion.quick) { hovered = hovering ? mode : (hovered == mode ? nil : hovered) }
+                }
                 .help(mode.title)
                 .accessibilityLabel(mode.title)
                 .accessibilityAddTraits(selection == mode ? .isSelected : [])
