@@ -20,6 +20,7 @@ import (
 
 	runnerv1 "github.com/hubloo/hubloo/internal/gen/hubloo/runner/v1"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	hubloostream "github.com/hubloo/hubloo/internal/stream"
 )
 
 // The secrets of the settings of the session: they reach the runner, or stay in the service, and
@@ -288,6 +289,35 @@ func TestServiceRunsASessionEndToEnd(t *testing.T) {
 	h.call(http.MethodGet, "/v1/sessions?include_archived=true", nil, &listed)
 	require.Len(t, listed.GetSessions(), 1)
 	assert.True(t, listed.GetSessions()[0].GetArchived())
+
+	// 10. The service fingerprints the sessions the stream gave, the archived one included, as the
+	// app does once it has applied every event up to the cursor of the fingerprint.
+	check, _ := h.dial()
+	frames := check.subscribe(0)
+	compared := false
+	for range 50 {
+		more, fingerprint := check.fingerprint()
+		frames = append(frames, more...)
+		held := map[string]*hubloov1.Session{}
+		var last int64
+		for _, event := range events(frames) {
+			last = event.GetSeq()
+			if sess := event.GetSession(); sess != nil {
+				held[sess.GetId()] = sess
+			}
+		}
+		if fingerprint.GetCursor() != last {
+			continue
+		}
+		sessions := make([]*hubloov1.Session, 0, len(held))
+		for _, sess := range held {
+			sessions = append(sessions, sess)
+		}
+		assert.Equal(t, hubloostream.SessionsDigest(sessions), fingerprint.GetSessions())
+		compared = true
+		break
+	}
+	assert.True(t, compared, "the stream caught up with the cursor of a fingerprint")
 	resumed.sync()
 	h.stop()
 
