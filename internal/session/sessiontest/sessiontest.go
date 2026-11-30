@@ -100,6 +100,27 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		assert.Equal(t, parent.GetId(), got.GetParentSessionId())
 	})
 
+	t.Run("keeps the session a fork came from", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+		source := Full()
+		require.NoError(t, repos.Sessions.Create(t.Context(), owner, source))
+		fork := Full()
+		fork.ForkedFromSessionId = source.GetId()
+		require.NoError(t, repos.Sessions.Create(t.Context(), owner, fork))
+		created, err := repos.Sessions.Get(t.Context(), owner, fork.GetId())
+		require.NoError(t, err)
+		assert.Equal(t, source.GetId(), created.GetForkedFromSessionId())
+		assert.Empty(t, created.GetParentSessionId(), "a fork is no sub-agent")
+
+		adopted := Full()
+		require.NoError(t, repos.Sessions.Create(t.Context(), owner, adopted))
+		adopted.ForkedFromSessionId = source.GetId()
+		require.NoError(t, repos.Sessions.Update(t.Context(), owner, adopted))
+		updated, err := repos.Sessions.Get(t.Context(), owner, adopted.GetId())
+		require.NoError(t, err)
+		assert.Equal(t, source.GetId(), updated.GetForkedFromSessionId())
+	})
+
 	t.Run("refuses an unknown parent", func(t *testing.T) {
 		repos, owner := setUp(t, open)
 		child := Full()
