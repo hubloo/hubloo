@@ -1087,6 +1087,12 @@ components:
           description: |-
             Whether the branch has more commits than the service counts: commit_count is then a lower
              bound.
+        pull_request:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.PullRequest'
+          description: |-
+            The pull request of the branch, once the connector of the remote has read one with a
+             credential of the session; absent otherwise.
       description: |-
         GitState is the git state of the folder a session works in, as the inspector and the sidebar
          show it. Outside a git repository only the session and its folder are set.
@@ -1460,6 +1466,20 @@ components:
         Project groups the sessions that work in one git repository. A repository with a remote is known
          by its normalized remote, the same on every machine, so the app merges the projects of its
          machines by remote; a repository without one is local, known by its folder.
+    hubloo.v1.PullRequest:
+      type: object
+      properties:
+        number:
+          type: integer
+          format: int32
+        state:
+          type: integer
+          format: enum
+        checks:
+          type: integer
+          description: The checks of its head commit summed up; unspecified while it has none.
+          format: enum
+      description: PullRequest is the pull request of the branch of a session, as the sidebar shows it.
     hubloo.v1.Question:
       type: object
       properties:

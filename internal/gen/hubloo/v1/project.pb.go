@@ -23,6 +23,117 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// PullRequestState is the state of a pull request.
+type PullRequestState int32
+
+const (
+	PullRequestState_PULL_REQUEST_STATE_UNSPECIFIED PullRequestState = 0
+	PullRequestState_PULL_REQUEST_STATE_OPEN        PullRequestState = 1
+	// Open, and marked as a draft.
+	PullRequestState_PULL_REQUEST_STATE_DRAFT  PullRequestState = 2
+	PullRequestState_PULL_REQUEST_STATE_MERGED PullRequestState = 3
+	PullRequestState_PULL_REQUEST_STATE_CLOSED PullRequestState = 4
+)
+
+// Enum value maps for PullRequestState.
+var (
+	PullRequestState_name = map[int32]string{
+		0: "PULL_REQUEST_STATE_UNSPECIFIED",
+		1: "PULL_REQUEST_STATE_OPEN",
+		2: "PULL_REQUEST_STATE_DRAFT",
+		3: "PULL_REQUEST_STATE_MERGED",
+		4: "PULL_REQUEST_STATE_CLOSED",
+	}
+	PullRequestState_value = map[string]int32{
+		"PULL_REQUEST_STATE_UNSPECIFIED": 0,
+		"PULL_REQUEST_STATE_OPEN":        1,
+		"PULL_REQUEST_STATE_DRAFT":       2,
+		"PULL_REQUEST_STATE_MERGED":      3,
+		"PULL_REQUEST_STATE_CLOSED":      4,
+	}
+)
+
+func (x PullRequestState) Enum() *PullRequestState {
+	p := new(PullRequestState)
+	*p = x
+	return p
+}
+
+func (x PullRequestState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (PullRequestState) Descriptor() protoreflect.EnumDescriptor {
+	return file_hubloo_v1_project_proto_enumTypes[0].Descriptor()
+}
+
+func (PullRequestState) Type() protoreflect.EnumType {
+	return &file_hubloo_v1_project_proto_enumTypes[0]
+}
+
+func (x PullRequestState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use PullRequestState.Descriptor instead.
+func (PullRequestState) EnumDescriptor() ([]byte, []int) {
+	return file_hubloo_v1_project_proto_rawDescGZIP(), []int{0}
+}
+
+// ChecksState sums up the checks of a commit.
+type ChecksState int32
+
+const (
+	ChecksState_CHECKS_STATE_UNSPECIFIED ChecksState = 0
+	// A check is queued or running, and none failed.
+	ChecksState_CHECKS_STATE_RUNNING   ChecksState = 1
+	ChecksState_CHECKS_STATE_SUCCEEDED ChecksState = 2
+	ChecksState_CHECKS_STATE_FAILED    ChecksState = 3
+)
+
+// Enum value maps for ChecksState.
+var (
+	ChecksState_name = map[int32]string{
+		0: "CHECKS_STATE_UNSPECIFIED",
+		1: "CHECKS_STATE_RUNNING",
+		2: "CHECKS_STATE_SUCCEEDED",
+		3: "CHECKS_STATE_FAILED",
+	}
+	ChecksState_value = map[string]int32{
+		"CHECKS_STATE_UNSPECIFIED": 0,
+		"CHECKS_STATE_RUNNING":     1,
+		"CHECKS_STATE_SUCCEEDED":   2,
+		"CHECKS_STATE_FAILED":      3,
+	}
+)
+
+func (x ChecksState) Enum() *ChecksState {
+	p := new(ChecksState)
+	*p = x
+	return p
+}
+
+func (x ChecksState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ChecksState) Descriptor() protoreflect.EnumDescriptor {
+	return file_hubloo_v1_project_proto_enumTypes[1].Descriptor()
+}
+
+func (ChecksState) Type() protoreflect.EnumType {
+	return &file_hubloo_v1_project_proto_enumTypes[1]
+}
+
+func (x ChecksState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ChecksState.Descriptor instead.
+func (ChecksState) EnumDescriptor() ([]byte, []int) {
+	return file_hubloo_v1_project_proto_rawDescGZIP(), []int{1}
+}
+
 // Project groups the sessions that work in one git repository. A repository with a remote is known
 // by its normalized remote, the same on every machine, so the app merges the projects of its
 // machines by remote; a repository without one is local, known by its folder.
@@ -158,8 +269,11 @@ type GitState struct {
 	// Whether the branch has more commits than the service counts: commit_count is then a lower
 	// bound.
 	CommitCountTruncated bool `protobuf:"varint,18,opt,name=commit_count_truncated,json=commitCountTruncated,proto3" json:"commit_count_truncated,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// The pull request of the branch, once the connector of the remote has read one with a
+	// credential of the session; absent otherwise.
+	PullRequest   *PullRequest `protobuf:"bytes,19,opt,name=pull_request,json=pullRequest,proto3" json:"pull_request,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GitState) Reset() {
@@ -318,6 +432,75 @@ func (x *GitState) GetCommitCountTruncated() bool {
 	return false
 }
 
+func (x *GitState) GetPullRequest() *PullRequest {
+	if x != nil {
+		return x.PullRequest
+	}
+	return nil
+}
+
+// PullRequest is the pull request of the branch of a session, as the sidebar shows it.
+type PullRequest struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Number int32                  `protobuf:"varint,1,opt,name=number,proto3" json:"number,omitempty"`
+	State  PullRequestState       `protobuf:"varint,2,opt,name=state,proto3,enum=hubloo.v1.PullRequestState" json:"state,omitempty"`
+	// The checks of its head commit summed up; unspecified while it has none.
+	Checks        ChecksState `protobuf:"varint,3,opt,name=checks,proto3,enum=hubloo.v1.ChecksState" json:"checks,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PullRequest) Reset() {
+	*x = PullRequest{}
+	mi := &file_hubloo_v1_project_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PullRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PullRequest) ProtoMessage() {}
+
+func (x *PullRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_project_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PullRequest.ProtoReflect.Descriptor instead.
+func (*PullRequest) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_project_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *PullRequest) GetNumber() int32 {
+	if x != nil {
+		return x.Number
+	}
+	return 0
+}
+
+func (x *PullRequest) GetState() PullRequestState {
+	if x != nil {
+		return x.State
+	}
+	return PullRequestState_PULL_REQUEST_STATE_UNSPECIFIED
+}
+
+func (x *PullRequest) GetChecks() ChecksState {
+	if x != nil {
+		return x.Checks
+	}
+	return ChecksState_CHECKS_STATE_UNSPECIFIED
+}
+
 // GitCommit is a commit of a branch.
 type GitCommit struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
@@ -333,7 +516,7 @@ type GitCommit struct {
 
 func (x *GitCommit) Reset() {
 	*x = GitCommit{}
-	mi := &file_hubloo_v1_project_proto_msgTypes[2]
+	mi := &file_hubloo_v1_project_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -345,7 +528,7 @@ func (x *GitCommit) String() string {
 func (*GitCommit) ProtoMessage() {}
 
 func (x *GitCommit) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_project_proto_msgTypes[2]
+	mi := &file_hubloo_v1_project_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -358,7 +541,7 @@ func (x *GitCommit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GitCommit.ProtoReflect.Descriptor instead.
 func (*GitCommit) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_project_proto_rawDescGZIP(), []int{2}
+	return file_hubloo_v1_project_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *GitCommit) GetSha() string {
@@ -397,7 +580,7 @@ type ListProjectsRequest struct {
 
 func (x *ListProjectsRequest) Reset() {
 	*x = ListProjectsRequest{}
-	mi := &file_hubloo_v1_project_proto_msgTypes[3]
+	mi := &file_hubloo_v1_project_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -409,7 +592,7 @@ func (x *ListProjectsRequest) String() string {
 func (*ListProjectsRequest) ProtoMessage() {}
 
 func (x *ListProjectsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_project_proto_msgTypes[3]
+	mi := &file_hubloo_v1_project_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -422,7 +605,7 @@ func (x *ListProjectsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListProjectsRequest.ProtoReflect.Descriptor instead.
 func (*ListProjectsRequest) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_project_proto_rawDescGZIP(), []int{3}
+	return file_hubloo_v1_project_proto_rawDescGZIP(), []int{4}
 }
 
 type ListProjectsResponse struct {
@@ -434,7 +617,7 @@ type ListProjectsResponse struct {
 
 func (x *ListProjectsResponse) Reset() {
 	*x = ListProjectsResponse{}
-	mi := &file_hubloo_v1_project_proto_msgTypes[4]
+	mi := &file_hubloo_v1_project_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -446,7 +629,7 @@ func (x *ListProjectsResponse) String() string {
 func (*ListProjectsResponse) ProtoMessage() {}
 
 func (x *ListProjectsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_project_proto_msgTypes[4]
+	mi := &file_hubloo_v1_project_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -459,7 +642,7 @@ func (x *ListProjectsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListProjectsResponse.ProtoReflect.Descriptor instead.
 func (*ListProjectsResponse) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_project_proto_rawDescGZIP(), []int{4}
+	return file_hubloo_v1_project_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ListProjectsResponse) GetProjects() []*Project {
@@ -478,7 +661,7 @@ type GetProjectRequest struct {
 
 func (x *GetProjectRequest) Reset() {
 	*x = GetProjectRequest{}
-	mi := &file_hubloo_v1_project_proto_msgTypes[5]
+	mi := &file_hubloo_v1_project_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -490,7 +673,7 @@ func (x *GetProjectRequest) String() string {
 func (*GetProjectRequest) ProtoMessage() {}
 
 func (x *GetProjectRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_project_proto_msgTypes[5]
+	mi := &file_hubloo_v1_project_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -503,7 +686,7 @@ func (x *GetProjectRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetProjectRequest.ProtoReflect.Descriptor instead.
 func (*GetProjectRequest) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_project_proto_rawDescGZIP(), []int{5}
+	return file_hubloo_v1_project_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *GetProjectRequest) GetProjectId() string {
@@ -522,7 +705,7 @@ type GetProjectResponse struct {
 
 func (x *GetProjectResponse) Reset() {
 	*x = GetProjectResponse{}
-	mi := &file_hubloo_v1_project_proto_msgTypes[6]
+	mi := &file_hubloo_v1_project_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -534,7 +717,7 @@ func (x *GetProjectResponse) String() string {
 func (*GetProjectResponse) ProtoMessage() {}
 
 func (x *GetProjectResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_project_proto_msgTypes[6]
+	mi := &file_hubloo_v1_project_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -547,7 +730,7 @@ func (x *GetProjectResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetProjectResponse.ProtoReflect.Descriptor instead.
 func (*GetProjectResponse) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_project_proto_rawDescGZIP(), []int{6}
+	return file_hubloo_v1_project_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *GetProjectResponse) GetProject() *Project {
@@ -570,7 +753,7 @@ const file_hubloo_v1_project_proto_rawDesc = "" +
 	"\vcreate_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"createTime\x12;\n" +
 	"\vupdate_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"updateTime\"\x95\x04\n" +
+	"updateTime\"\xd0\x04\n" +
 	"\bGitState\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x10\n" +
@@ -592,7 +775,12 @@ const file_hubloo_v1_project_proto_rawDesc = "" +
 	"\x0edefault_branch\x18\x0f \x01(\tR\rdefaultBranch\x12.\n" +
 	"\acommits\x18\x10 \x03(\v2\x14.hubloo.v1.GitCommitR\acommits\x12!\n" +
 	"\fcommit_count\x18\x11 \x01(\x05R\vcommitCount\x124\n" +
-	"\x16commit_count_truncated\x18\x12 \x01(\bR\x14commitCountTruncated\"\x84\x01\n" +
+	"\x16commit_count_truncated\x18\x12 \x01(\bR\x14commitCountTruncated\x129\n" +
+	"\fpull_request\x18\x13 \x01(\v2\x16.hubloo.v1.PullRequestR\vpullRequest\"\x88\x01\n" +
+	"\vPullRequest\x12\x16\n" +
+	"\x06number\x18\x01 \x01(\x05R\x06number\x121\n" +
+	"\x05state\x18\x02 \x01(\x0e2\x1b.hubloo.v1.PullRequestStateR\x05state\x12.\n" +
+	"\x06checks\x18\x03 \x01(\x0e2\x16.hubloo.v1.ChecksStateR\x06checks\"\x84\x01\n" +
 	"\tGitCommit\x12\x10\n" +
 	"\x03sha\x18\x01 \x01(\tR\x03sha\x12\x1b\n" +
 	"\tshort_sha\x18\x02 \x01(\tR\bshortSha\x12\x18\n" +
@@ -605,7 +793,18 @@ const file_hubloo_v1_project_proto_rawDesc = "" +
 	"\n" +
 	"project_id\x18\x01 \x01(\tR\tprojectId\"B\n" +
 	"\x12GetProjectResponse\x12,\n" +
-	"\aproject\x18\x01 \x01(\v2\x12.hubloo.v1.ProjectR\aproject2\xe5\x01\n" +
+	"\aproject\x18\x01 \x01(\v2\x12.hubloo.v1.ProjectR\aproject*\xaf\x01\n" +
+	"\x10PullRequestState\x12\"\n" +
+	"\x1ePULL_REQUEST_STATE_UNSPECIFIED\x10\x00\x12\x1b\n" +
+	"\x17PULL_REQUEST_STATE_OPEN\x10\x01\x12\x1c\n" +
+	"\x18PULL_REQUEST_STATE_DRAFT\x10\x02\x12\x1d\n" +
+	"\x19PULL_REQUEST_STATE_MERGED\x10\x03\x12\x1d\n" +
+	"\x19PULL_REQUEST_STATE_CLOSED\x10\x04*z\n" +
+	"\vChecksState\x12\x1c\n" +
+	"\x18CHECKS_STATE_UNSPECIFIED\x10\x00\x12\x18\n" +
+	"\x14CHECKS_STATE_RUNNING\x10\x01\x12\x1a\n" +
+	"\x16CHECKS_STATE_SUCCEEDED\x10\x02\x12\x17\n" +
+	"\x13CHECKS_STATE_FAILED\x10\x032\xe5\x01\n" +
 	"\x0eProjectService\x12e\n" +
 	"\fListProjects\x12\x1e.hubloo.v1.ListProjectsRequest\x1a\x1f.hubloo.v1.ListProjectsResponse\"\x14\x82\xd3\xe4\x93\x02\x0e\x12\f/v1/projects\x12l\n" +
 	"\n" +
@@ -625,33 +824,40 @@ func file_hubloo_v1_project_proto_rawDescGZIP() []byte {
 	return file_hubloo_v1_project_proto_rawDescData
 }
 
-var file_hubloo_v1_project_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_hubloo_v1_project_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_hubloo_v1_project_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_hubloo_v1_project_proto_goTypes = []any{
-	(*Project)(nil),               // 0: hubloo.v1.Project
-	(*GitState)(nil),              // 1: hubloo.v1.GitState
-	(*GitCommit)(nil),             // 2: hubloo.v1.GitCommit
-	(*ListProjectsRequest)(nil),   // 3: hubloo.v1.ListProjectsRequest
-	(*ListProjectsResponse)(nil),  // 4: hubloo.v1.ListProjectsResponse
-	(*GetProjectRequest)(nil),     // 5: hubloo.v1.GetProjectRequest
-	(*GetProjectResponse)(nil),    // 6: hubloo.v1.GetProjectResponse
-	(*timestamppb.Timestamp)(nil), // 7: google.protobuf.Timestamp
+	(PullRequestState)(0),         // 0: hubloo.v1.PullRequestState
+	(ChecksState)(0),              // 1: hubloo.v1.ChecksState
+	(*Project)(nil),               // 2: hubloo.v1.Project
+	(*GitState)(nil),              // 3: hubloo.v1.GitState
+	(*PullRequest)(nil),           // 4: hubloo.v1.PullRequest
+	(*GitCommit)(nil),             // 5: hubloo.v1.GitCommit
+	(*ListProjectsRequest)(nil),   // 6: hubloo.v1.ListProjectsRequest
+	(*ListProjectsResponse)(nil),  // 7: hubloo.v1.ListProjectsResponse
+	(*GetProjectRequest)(nil),     // 8: hubloo.v1.GetProjectRequest
+	(*GetProjectResponse)(nil),    // 9: hubloo.v1.GetProjectResponse
+	(*timestamppb.Timestamp)(nil), // 10: google.protobuf.Timestamp
 }
 var file_hubloo_v1_project_proto_depIdxs = []int32{
-	7, // 0: hubloo.v1.Project.create_time:type_name -> google.protobuf.Timestamp
-	7, // 1: hubloo.v1.Project.update_time:type_name -> google.protobuf.Timestamp
-	2, // 2: hubloo.v1.GitState.commits:type_name -> hubloo.v1.GitCommit
-	7, // 3: hubloo.v1.GitCommit.time:type_name -> google.protobuf.Timestamp
-	0, // 4: hubloo.v1.ListProjectsResponse.projects:type_name -> hubloo.v1.Project
-	0, // 5: hubloo.v1.GetProjectResponse.project:type_name -> hubloo.v1.Project
-	3, // 6: hubloo.v1.ProjectService.ListProjects:input_type -> hubloo.v1.ListProjectsRequest
-	5, // 7: hubloo.v1.ProjectService.GetProject:input_type -> hubloo.v1.GetProjectRequest
-	4, // 8: hubloo.v1.ProjectService.ListProjects:output_type -> hubloo.v1.ListProjectsResponse
-	6, // 9: hubloo.v1.ProjectService.GetProject:output_type -> hubloo.v1.GetProjectResponse
-	8, // [8:10] is the sub-list for method output_type
-	6, // [6:8] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	10, // 0: hubloo.v1.Project.create_time:type_name -> google.protobuf.Timestamp
+	10, // 1: hubloo.v1.Project.update_time:type_name -> google.protobuf.Timestamp
+	5,  // 2: hubloo.v1.GitState.commits:type_name -> hubloo.v1.GitCommit
+	4,  // 3: hubloo.v1.GitState.pull_request:type_name -> hubloo.v1.PullRequest
+	0,  // 4: hubloo.v1.PullRequest.state:type_name -> hubloo.v1.PullRequestState
+	1,  // 5: hubloo.v1.PullRequest.checks:type_name -> hubloo.v1.ChecksState
+	10, // 6: hubloo.v1.GitCommit.time:type_name -> google.protobuf.Timestamp
+	2,  // 7: hubloo.v1.ListProjectsResponse.projects:type_name -> hubloo.v1.Project
+	2,  // 8: hubloo.v1.GetProjectResponse.project:type_name -> hubloo.v1.Project
+	6,  // 9: hubloo.v1.ProjectService.ListProjects:input_type -> hubloo.v1.ListProjectsRequest
+	8,  // 10: hubloo.v1.ProjectService.GetProject:input_type -> hubloo.v1.GetProjectRequest
+	7,  // 11: hubloo.v1.ProjectService.ListProjects:output_type -> hubloo.v1.ListProjectsResponse
+	9,  // 12: hubloo.v1.ProjectService.GetProject:output_type -> hubloo.v1.GetProjectResponse
+	11, // [11:13] is the sub-list for method output_type
+	9,  // [9:11] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_v1_project_proto_init() }
@@ -664,13 +870,14 @@ func file_hubloo_v1_project_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hubloo_v1_project_proto_rawDesc), len(file_hubloo_v1_project_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   7,
+			NumEnums:      2,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_hubloo_v1_project_proto_goTypes,
 		DependencyIndexes: file_hubloo_v1_project_proto_depIdxs,
+		EnumInfos:         file_hubloo_v1_project_proto_enumTypes,
 		MessageInfos:      file_hubloo_v1_project_proto_msgTypes,
 	}.Build()
 	File_hubloo_v1_project_proto = out.File
