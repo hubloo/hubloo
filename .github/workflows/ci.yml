@@ -58,7 +58,7 @@ jobs:
             if ! grep -qE '^(apps/runner/|proto/|buf\.|oxlint\.base\.mts$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.nvmrc$)' <<<"$files" && ! grep -qE "$shared" <<<"$files"; then
               runner=false
             fi
-            if ! grep -qE '^(apps/mac/|swift/|proto/|buf\.|\.swift-format$|\.swiftlint\.yml$|scripts/mac-embed-service\.sh$)' <<<"$files" && ! grep -qE "$shared" <<<"$files"; then
+            if ! grep -qE '^(apps/mac/|swift/|proto/|buf\.|\.swift-format$|\.swiftlint\.yml$|scripts/mac-embed-service\.sh$|scripts/swift-test\.sh$)' <<<"$files" && ! grep -qE "$shared" <<<"$files"; then
               swift=false
             fi
             if ! grep -qE '^(proto/|buf\.gen\.swift\.yaml$|scripts/ci-swift-tools\.sh$)' <<<"$files" && ! grep -qE "$shared" <<<"$files"; then
