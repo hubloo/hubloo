@@ -22,6 +22,29 @@ git tag vX.Y.Z <the commit on main> && git push origin vX.Y.Z
   at its next launch registers the service again, since the build it embeds changed
   (`ServiceSetup`).
 
+## The service of a development build
+
+launchd checks the code of the service against what it pinned when the app registered it: an ad
+hoc signed `Helpers/hubloo` is pinned by its code directory hash, so a rebuilt service only starts
+once registered again, and launchd cannot repair that pin by itself. The app tells its build by the
+code directory hashes of `Helpers/hubloo` and `Helpers/hubloo-runner` (`ServiceBuild`): after
+`make mac`, the next launch of the app unregisters the job and registers it again.
+
+The embedding phase writes each helper as a new file, never over the old one: the kernel keeps the
+signature of a program it ran with its file, and kills it when the file holds another one. launchd
+reports both failures as `OS_REASON_CODESIGNING` (`launchctl print gui/$UID/com.hubloo.service`,
+`last exit reason`); `log show --last 5m --predicate 'process == "launchd"'` says which:
+`Launch Constraint Violation` for a job not registered again, `embedded signature doesn't match
+attached signature` for a helper written over.
+
+An app built before the helpers were written as new files repairs with:
+
+```
+rm -rf .build/mac/Build/Products/Debug/Hubloo.app/Contents/Helpers
+make mac
+open .build/mac/Build/Products/Debug/Hubloo.app
+```
+
 ## Signing
 
 | Code                    | Identifier           | Entitlements                                 |
