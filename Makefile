@@ -143,9 +143,11 @@ mac-service:
 release-app: mac-project ## Build the release app into dist/ (VERSION, SIGN_IDENTITY: ad hoc by default)
 	@for tool in go bun node; do command -v $$tool >/dev/null || { echo "$$tool is missing: the app embeds the service and the runner built with it" >&2; exit 1; }; done
 	GOOS=darwin GOARCH=arm64 $(MAKE) --no-print-directory build
+	@# The Swift packages ignore the ARCHS of the project: without it on the command line, a build
+	@# for any Mac compiles them for x86_64 too.
 	xcodebuild -project apps/mac/Hubloo.xcodeproj -scheme Hubloo -configuration Release \
 		-derivedDataPath $(RELEASE_DERIVED) -destination 'generic/platform=macOS' \
-		MARKETING_VERSION=$(APP_VERSION) CURRENT_PROJECT_VERSION=$(APP_VERSION) \
+		ARCHS=arm64 MARKETING_VERSION=$(APP_VERSION) CURRENT_PROJECT_VERSION=$(APP_VERSION) \
 		SPARKLE_PUBLIC_ED_KEY='$(SPARKLE_PUBLIC_ED_KEY)' build
 	rm -rf dist/Hubloo.app
 	mkdir -p dist
