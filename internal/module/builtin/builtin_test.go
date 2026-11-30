@@ -118,7 +118,8 @@ func TestContext(t *testing.T) {
 }
 
 func TestLimits(t *testing.T) {
-	reset := time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC) // a Monday
+	// A Monday at 9 h on the machine, reported in UTC as the executors do.
+	reset := time.Date(2026, 12, 7, 9, 0, 0, 0, time.Local).UTC()
 	many := make([]module.Limit, 0, 6)
 	rows := make([]*hubloov1.View, 0, 6)
 	for _, name := range []string{"Semaine", "Fable", "Opus", "Sonnet", "Haiku", "Session"} {
@@ -135,7 +136,7 @@ func TestLimits(t *testing.T) {
 			view.ProgressRow("Sonnet", 0, "0 %"),
 		)},
 		{"a reset at half past", &source{limits: module.Limits{
-			Reset: time.Date(2026, 12, 6, 14, 30, 0, 0, time.UTC), Items: many[:1],
+			Reset: time.Date(2026, 12, 6, 14, 30, 0, 0, time.Local), Items: many[:1],
 		}}, view.Section("Limites", "reset dim. 14 h 30", rows[0])},
 		{
 			"more than five fold", &source{limits: module.Limits{Items: many}},
