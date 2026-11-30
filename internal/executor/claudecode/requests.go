@@ -77,8 +77,13 @@ func (r *run) Rewind(
 	if clientMessageID == "" {
 		return executor.RewindResult{}, fmt.Errorf("%w: no message to rewind to", executor.ErrRefused)
 	}
-	// A refused rewind may still have brought the files back: its reply says so.
+	// A refused rewind may still have brought the files back: its reply says so. A rewind of the
+	// conversation posts Rewound once its reply comes, in the order of the events of the runner:
+	// after the items of the turn it interrupted.
 	reply, err := r.request(ctx, func(requestID string) *runnerv1.Command {
+		if mode != hubloov1.RewindMode_REWIND_MODE_CODE {
+			r.rewinds[requestID] = executor.Rewound{ClientMessageID: clientMessageID}
+		}
 		return &runnerv1.Command{Command: &runnerv1.Command_Rewind{Rewind: &runnerv1.Rewind{
 			RequestId: requestID, MessageId: clientMessageID, Mode: runnerMode,
 		}}}
@@ -149,6 +154,12 @@ func (r *run) request(ctx context.Context, build func(requestID string) *runnerv
 func (r *run) resolve(reply *runnerv1.Reply) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if rewound, ok := r.rewinds[reply.GetRequestId()]; ok {
+		delete(r.rewinds, reply.GetRequestId())
+		if reply.GetError() == "" {
+			r.post([]executor.Update{rewound})
+		}
+	}
 	if answered, ok := r.replies[reply.GetRequestId()]; ok {
 		delete(r.replies, reply.GetRequestId())
 		answered <- reply

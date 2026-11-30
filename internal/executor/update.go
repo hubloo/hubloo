@@ -64,6 +64,13 @@ type CwdChanged struct {
 	Cwd string
 }
 
+// Rewound says the conversation went back to just before the message of the user
+// ClientMessageID: that message and what came after left the conversation of the agent, and the
+// items of the turn it interrupted come before Rewound, never after.
+type Rewound struct {
+	ClientMessageID string
+}
+
 // TurnEnded says the agent finished its turn and gives the hand back, after the TurnEnded item.
 type TurnEnded struct {
 	// Error tells whether the turn ended on an error.
@@ -155,6 +162,7 @@ func (Live) update()                 {}
 func (StateChanged) update()         {}
 func (PermissionPending) update()    {}
 func (PermissionResolved) update()   {}
+func (Rewound) update()              {}
 func (CwdChanged) update()           {}
 func (ModeChanged) update()          {}
 func (TurnEnded) update()            {}
