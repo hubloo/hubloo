@@ -143,6 +143,10 @@ export class AgentSession {
       pathToClaudeCodeExecutable: start.claudePath,
       env: { ...this.environment, ...start.env },
       systemPrompt: { type: 'preset', preset: 'claude_code', append: start.systemPromptAppend },
+      // Questions and the tools that always ask still reach the user in bypass, and the session can
+      // leave bypass or enter it at any time: the callback and the right to bypass are always given.
+      canUseTool: this.canUseTool,
+      allowDangerouslySkipPermissions: true,
     };
     if (start.resume !== '') {
       options.resume = start.resume;
@@ -160,10 +164,6 @@ export class AgentSession {
       options.mcpServers = { hubloo: this.tools.server(start.tools) };
       // The tools of the service act only on the session: the user is never asked about them.
       options.allowedTools = start.tools.map((definition) => qualifiedToolName(definition.name));
-    }
-    // Bypass approves every tool before asking: the callback would never be consulted.
-    if (options.permissionMode !== 'bypassPermissions') {
-      options.canUseTool = this.canUseTool;
     }
     return options;
   }
