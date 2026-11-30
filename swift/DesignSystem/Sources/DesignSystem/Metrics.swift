@@ -66,8 +66,6 @@ public enum Size {
     public static let valueColumn: CGFloat = 34
     /// The gutter of the line numbers of a diff.
     public static let gutter: CGFloat = 24
-    /// The widest subject of a chip before it is cut.
-    public static let chipSubject: CGFloat = 380
     /// The room left on the left of a bubble.
     public static let bubbleIndent: CGFloat = 72
     /// The height of a folded code block.

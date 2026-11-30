@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The detail of a chip, opened under its row: a grey surface holding lines (files read, results
-/// of a search) or wells (the output of a command).
+/// The detail of a tool row, opened under it: a grey surface holding lines (files read, results of
+/// a search) or wells (the output of a command).
 public struct ChipDetail<Content: View>: View {
     let content: Content
 
@@ -77,6 +77,22 @@ public struct DetailLine: View {
     }
 }
 
+/// The line of a detail whose result has not come yet: a grey spinner and "En cours…", in place of
+/// an empty result.
+public struct RunningLine: View {
+    /// The line of a result to come.
+    public init() {}
+
+    public var body: some View {
+        HStack(spacing: Spacing.s) {
+            Spinner(size: .medium)
+            Text("En cours…").textStyle(.heading, tone: .secondary, weight: .regular)
+        }
+        .padding(.horizontal, Spacing.sm)
+        .padding(.vertical, Spacing.inset)
+    }
+}
+
 private struct ChipDetailPreview: View {
     var body: some View {
         VStack(spacing: Spacing.m) {
@@ -84,6 +100,9 @@ private struct ChipDetailPreview: View {
                 DetailLine("src/middleware/index.ts", symbol: .document, value: "42 lignes")
                 DetailLine("src/routes/users.ts", symbol: .document, value: "88 lignes")
                 DetailLine("+ 12 autres", mono: false)
+            }
+            ChipDetail {
+                LongOutput(command: "npm run e2e", lines: [], isRunning: true)
             }
             ChipDetail {
                 DetailWell {

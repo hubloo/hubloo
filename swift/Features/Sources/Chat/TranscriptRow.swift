@@ -3,15 +3,15 @@ import DesignSystem
 import Foundation
 import Kit
 
-/// TranscriptRow is one row of the conversation as the chat lays it out: a message, a row of
-/// chips, a file card, a group of sub-agents, a plan.
+/// TranscriptRow is one row of the conversation as the chat lays it out: a message, a group of
+/// tool rows, a file card, a group of sub-agents, a plan.
 public enum TranscriptRow: Identifiable, Equatable, Sendable {
     /// A message of the user; a pending one has no item yet.
     case user(UserRow)
     /// Text of the agent; the last one of the conversation follows the text streamed since its
     /// item.
     case agentText(id: String, text: String, followsLive: Bool)
-    /// Consecutive small actions, sharing a line of chips.
+    /// Consecutive small actions, one line each.
     case tools(id: String, entries: [ToolEntry])
     /// A file the agent created or changed.
     case file(id: String, call: Hubloo_V1_ToolCall)
@@ -77,10 +77,14 @@ public struct UserRow: Equatable, Sendable {
     public var isConfirmed: Bool { itemID != nil }
 }
 
-/// ToolEntry is one chip: a tool call, or consecutive reads of files merged into "Lu N fichiers".
+/// ToolEntry is one tool row: a tool call, or consecutive reads of files merged into "N fichiers
+/// lus".
 public struct ToolEntry: Identifiable, Equatable, Sendable {
     public let id: String
     public let calls: [Hubloo_V1_ToolCall]
+
+    /// Whether a call of the entry still runs.
+    public var isRunning: Bool { calls.contains { $0.status == .running } }
 }
 
 /// AgentEntry is a sub-agent the agent started.

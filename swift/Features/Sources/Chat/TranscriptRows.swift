@@ -25,9 +25,7 @@ struct TranscriptRowView: View {
                 AgentTextRow(id: id, text: text, isStreaming: false, cache: model.renderCache)
             }
         case .tools(_, let entries):
-            ChipRow(entries, chip: ToolPresentation.chip(for:)) { entry in
-                ToolDetailView(detail: ToolPresentation.detail(for: entry))
-            }
+            ToolRows(entries: entries, model: model)
         case .file(let id, let call):
             FileRow(id: id, call: call, cache: model.renderCache)
         case .agents(_, let entries):
@@ -147,24 +145,47 @@ enum FileFold {
     static let expandedLineLimit = 40
 }
 
-/// What a chip opens under its row.
+/// Consecutive small actions, one line each, the detail of an open one under it. Which lines are
+/// open is kept by the model, and a click shows or hides a detail at once.
+private struct ToolRows: View {
+    let entries: [ToolEntry]
+    let model: ChatModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.xxxs) {
+            ForEach(entries) { entry in
+                ToolRow(ToolPresentation.row(for: entry), isOpen: model.openDetails.contains(entry.id)) {
+                    model.toggleDetail(entry.id)
+                } detail: {
+                    ToolDetailView(detail: ToolPresentation.detail(for: entry), isRunning: entry.isRunning)
+                }
+            }
+        }
+    }
+}
+
+/// What a tool row opens under it. While the call runs, a running line stands where its result
+/// will come, rather than an empty result.
 struct ToolDetailView: View {
     let detail: ToolDetail
+    let isRunning: Bool
 
     var body: some View {
         ChipDetail {
             switch detail {
             case .files(let entries):
                 ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in line(entry) }
+                if isRunning { RunningLine() }
             case .lines(let entries, let more):
                 ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in line(entry) }
                 if more > 0 { DetailLine("+ \(Format.count(more)) autres", mono: false) }
+                if isRunning { RunningLine() }
             case .output(let command, let lines):
-                LongOutput(command: command, lines: lines)
+                LongOutput(command: command, lines: lines, isRunning: isRunning)
             case .raw(let input, let output):
                 DetailWell { Text(input).textStyle(.mono, tone: .secondary).textSelection(.enabled) }
-                if !output.isEmpty {
-                    LongOutput(lines: ToolPresentation.resultLines(output, keepBlank: true))
+                if !output.isEmpty || isRunning {
+                    LongOutput(lines: ToolPresentation.resultLines(output, keepBlank: true), isRunning: isRunning)
                 }
             }
         }

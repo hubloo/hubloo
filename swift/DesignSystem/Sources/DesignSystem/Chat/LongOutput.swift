@@ -1,27 +1,30 @@
 import SwiftUI
 
-/// The long output of a command, inside the detail of its chip: the command in full, then only the
+/// The long output of a command, inside the detail of its row: the command in full, then only the
 /// last lines under a fade, and "Voir les N lignes" in grey when everything can be read: every line
-/// was received, or the owner can fetch them.
+/// was received, or the owner can fetch them. An output still empty draws no well, and while the
+/// command runs, a running line stands under what came so far.
 public struct LongOutput: View {
     let command: String?
     let lines: [String]
     let totalCount: Int
     let tailCount: Int
+    let isRunning: Bool
     let onShowAll: (() -> Void)?
     @State private var isExpanded = false
     @Environment(\.theme) private var theme
 
     /// The output of the given lines. `totalCount` is the length of the whole output when only its
-    /// end was received; without `onShowAll`, the lines received unfold in place.
+    /// end was received; without `onShowAll`, the lines received unfold in place, at once.
     public init(
-        command: String? = nil, lines: [String], totalCount: Int? = nil, tailCount: Int = 8,
+        command: String? = nil, lines: [String], totalCount: Int? = nil, tailCount: Int = 8, isRunning: Bool = false,
         onShowAll: (() -> Void)? = nil
     ) {
         self.command = command
         self.lines = lines
         self.totalCount = max(totalCount ?? lines.count, lines.count)
         self.tailCount = tailCount
+        self.isRunning = isRunning
         self.onShowAll = onShowAll
     }
 
@@ -32,28 +35,15 @@ public struct LongOutput: View {
                     Text("$ \(command)").textStyle(.mono, tone: .secondary)
                 }
             }
-            DetailWell {
-                Text(Self.shown(lines, tailCount: tailCount, isExpanded: isExpanded).joined(separator: "\n"))
-                    .textStyle(.mono)
-                    .lineSpacing(Spacing.xxxs)
-                    .textSelection(.enabled)
-            }
-            .overlay(alignment: .top) {
-                if isFolded {
-                    LinearGradient(
-                        colors: [theme.surfaceWell, theme.surfaceWell.opacity(0)], startPoint: .top, endPoint: .bottom
-                    )
-                    .frame(height: Size.fade)
-                    .clipShape(.rect(cornerRadius: Radius.well))
-                    .allowsHitTesting(false)
-                }
+            if !lines.isEmpty {
+                output
             }
             if isFolded, Self.canShowAll(lineCount: lines.count, totalCount: totalCount, canFetch: onShowAll != nil) {
                 Button {
                     if let onShowAll {
                         onShowAll()
                     } else {
-                        withAnimation(Motion.standard) { isExpanded = true }
+                        isExpanded = true
                     }
                 } label: {
                     Text("Voir les \(Format.lines(totalCount))")
@@ -63,6 +53,28 @@ public struct LongOutput: View {
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
+            }
+            if isRunning {
+                RunningLine()
+            }
+        }
+    }
+
+    private var output: some View {
+        DetailWell {
+            Text(Self.shown(lines, tailCount: tailCount, isExpanded: isExpanded).joined(separator: "\n"))
+                .textStyle(.mono)
+                .lineSpacing(Spacing.xxxs)
+                .textSelection(.enabled)
+        }
+        .overlay(alignment: .top) {
+            if isFolded {
+                LinearGradient(
+                    colors: [theme.surfaceWell, theme.surfaceWell.opacity(0)], startPoint: .top, endPoint: .bottom
+                )
+                .frame(height: Size.fade)
+                .clipShape(.rect(cornerRadius: Radius.well))
+                .allowsHitTesting(false)
             }
         }
     }

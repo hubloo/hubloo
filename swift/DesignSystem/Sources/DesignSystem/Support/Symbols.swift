@@ -27,6 +27,8 @@ public enum Symbol: String, CaseIterable, Sendable {
     case plus
     case document = "doc"
     case read = "eye"
+    case fileText = "doc.text"
+    case searchText = "text.magnifyingglass"
     case terminal
     case globe
     case plug = "powerplug"
