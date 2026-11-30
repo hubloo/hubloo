@@ -5,7 +5,7 @@ import Shell
 import SwiftUI
 
 /// The app: the main window, the settings window, and a small menu in the menu bar that keeps the
-/// app reachable once the window is closed.
+/// app reachable once the window is closed. The app menu and the menu bar menu check for updates.
 @main
 struct HublooApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
@@ -21,7 +21,12 @@ struct HublooApp: App {
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: Size.windowWidth, height: Size.windowHeight)
-        .commands { ShellCommands(navigation: delegate.services.navigation) }
+        .commands {
+            ShellCommands(navigation: delegate.services.navigation)
+            CommandGroup(after: .appInfo) {
+                CheckForUpdatesButton(updater: delegate.updater)
+            }
+        }
 
         Settings {
             if let secrets = delegate.services.secrets {
@@ -34,7 +39,7 @@ struct HublooApp: App {
         .windowStyle(.hiddenTitleBar)
 
         MenuBarExtra("Hubloo", systemImage: "point.3.connected.trianglepath.dotted") {
-            StatusMenu()
+            StatusMenu(updater: delegate.updater)
                 .environment(delegate.monitor)
         }
     }

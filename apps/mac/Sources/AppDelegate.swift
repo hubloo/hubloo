@@ -21,6 +21,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             build: Bundle.main.serviceBuild),
         probe: { await MachineIdentity.localMachine() })
 
+    /// The updates of the app.
+    let updater = Updater()
+
     private var monitoring: Task<Void, Never>?
     private var observingSettings: Task<Void, Never>?
     private var keepingOrder: Task<Void, Never>?

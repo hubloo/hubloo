@@ -14,6 +14,7 @@ MAC_DERIVED := .build/mac
 XCODEBUILD_FLAGS ?=
 # More flags for swift test: CI builds no index, which only an editor reads.
 SWIFT_TEST_FLAGS ?=
+MAC_RESOLVED := apps/mac/Hubloo.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
 # The tools CI installs prebuilt replace the `go tool` builds of go.mod there.
 BUF ?= go tool buf
 GOLANGCI_LINT ?= go tool golangci-lint
@@ -112,6 +113,10 @@ print-swift-packages:
 .PHONY: mac-project
 mac-project: ## Generate the Xcode project of the Mac app (XcodeGen)
 	cd apps/mac && xcodegen generate
+	@# The packages of the app are pinned in apps/mac/Package.resolved. Without it in the project,
+	@# Xcode would write them into the Package.resolved of swift/Kit.
+	mkdir -p $(MAC_RESOLVED)
+	ln -sfh ../../../../Package.resolved $(MAC_RESOLVED)/Package.resolved
 
 .PHONY: mac
 mac: mac-project $(if $(HUBLOO_PREBUILT_SERVICE),,mac-service) ## Build the Mac app, with the service it embeds
