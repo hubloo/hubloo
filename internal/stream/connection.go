@@ -6,6 +6,7 @@ import (
 	"errors"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/coder/websocket"
 	"github.com/rs/zerolog"
@@ -219,7 +220,9 @@ func (c *connection) sent(event *hubloov1.Event) {
 
 // place applies the rule of TextDelta to a delta, against the text the client has of its item from
 // the durable events sent: a delta it holds entirely is dropped, one it holds in part is trimmed to
-// the rest. A delta past that text is forwarded as is: the client waits for the durable event.
+// the rest. A delta past that text is forwarded as is: the client waits for the durable event. So is
+// a delta whose cut would split a character, a delta and a text that disagree: the client applies
+// the same rule to the text it holds.
 func (c *connection) place(frame *hubloov1.ServerFrame, delta *hubloov1.TextDelta) (*hubloov1.ServerFrame, bool) {
 	known, ok := c.known.get(delta.GetItemId())
 	if !ok || delta.GetOffset() >= known {
@@ -228,12 +231,16 @@ func (c *connection) place(frame *hubloov1.ServerFrame, delta *hubloov1.TextDelt
 	if delta.GetOffset()+int64(len(delta.GetText())) <= known {
 		return nil, false
 	}
+	cut := known - delta.GetOffset()
+	if !utf8.RuneStart(delta.GetText()[cut]) {
+		return frame, true
+	}
 	// The frame is shared with the other subscribers of the bus: the trimmed delta is a copy.
 	return &hubloov1.ServerFrame{Frame: &hubloov1.ServerFrame_Live{Live: &hubloov1.LiveEvent{
 		SessionId: frame.GetLive().GetSessionId(),
 		Change: &hubloov1.LiveEvent_TextDelta{TextDelta: &hubloov1.TextDelta{
 			ItemId: delta.GetItemId(),
-			Text:   delta.GetText()[known-delta.GetOffset():],
+			Text:   delta.GetText()[cut:],
 			Offset: known,
 		}},
 	}}}, true
