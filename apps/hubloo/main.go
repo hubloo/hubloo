@@ -18,9 +18,10 @@ import (
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	program := cli.Program{
-		Name:     "hubloo",
-		Short:    "The hubloo service of this machine",
-		Commands: []*cobra.Command{app.ServeCommand(os.Stderr), doctor.Command()},
+		Name:       "hubloo",
+		Short:      "The hubloo service of this machine",
+		Commands:   []*cobra.Command{app.ServeCommand(os.Stderr), doctor.Command()},
+		Components: doctor.Components,
 	}
 	code := program.Execute(ctx, os.Args[1:], os.Stdout, os.Stderr)
 	stop()
