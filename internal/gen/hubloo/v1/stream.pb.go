@@ -566,7 +566,8 @@ func (*Event_Item) isEvent_Change() {}
 func (*Event_Module) isEvent_Change() {}
 
 // LiveEvent is a passing state, never journaled: the text the agent writes word by word, what it
-// is doing right now. The durable event follows.
+// is doing right now. The durable events of the item follow, while it is in progress and once it is
+// complete, and the live events of an item may arrive after one of them.
 type LiveEvent struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	SessionId string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
@@ -657,11 +658,18 @@ func (*LiveEvent_TextDelta) isLiveEvent_Change() {}
 
 func (*LiveEvent_Activity) isLiveEvent_Change() {}
 
-// TextDelta is text the agent just wrote, appended to an item.
+// TextDelta is text the agent just wrote, appended to the text of an item (of an AgentText or a
+// Plan). The offset places it, so that a delta already contained in a durable event of the item is
+// recognised: given the length L of the text it has, a receiver drops a delta when offset + len(text)
+// <= L, appends text[L - offset:] when offset <= L, and waits for the next durable event of the item
+// otherwise. The service applies this rule to each connection with the durable events it has sent,
+// and trims the deltas that overlap them; the app applies it to the items it holds.
 type TextDelta struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ItemId        string                 `protobuf:"bytes,1,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
-	Text          string                 `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	ItemId string                 `protobuf:"bytes,1,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
+	Text   string                 `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
+	// The length of the text of the item before this delta, in bytes of UTF-8, as len(text).
+	Offset        int64 `protobuf:"varint,3,opt,name=offset,proto3" json:"offset,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -708,6 +716,13 @@ func (x *TextDelta) GetText() string {
 		return x.Text
 	}
 	return ""
+}
+
+func (x *TextDelta) GetOffset() int64 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
 }
 
 // Activity is the line above the composer: what the agent does, since when, how many tokens.
@@ -918,10 +933,11 @@ const file_hubloo_v1_stream_proto_rawDesc = "" +
 	"text_delta\x18\n" +
 	" \x01(\v2\x14.hubloo.v1.TextDeltaH\x00R\ttextDelta\x121\n" +
 	"\bactivity\x18\v \x01(\v2\x13.hubloo.v1.ActivityH\x00R\bactivityB\b\n" +
-	"\x06change\"8\n" +
+	"\x06change\"P\n" +
 	"\tTextDelta\x12\x17\n" +
 	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12\x12\n" +
-	"\x04text\x18\x02 \x01(\tR\x04text\"\xc8\x01\n" +
+	"\x04text\x18\x02 \x01(\tR\x04text\x12\x16\n" +
+	"\x06offset\x18\x03 \x01(\x03R\x06offset\"\xc8\x01\n" +
 	"\bActivity\x12.\n" +
 	"\x05phase\x18\x01 \x01(\x0e2\x18.hubloo.v1.ActivityPhaseR\x05phase\x120\n" +
 	"\x05since\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\x12!\n" +
