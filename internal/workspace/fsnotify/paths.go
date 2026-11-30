@@ -3,9 +3,11 @@ package fsnotify
 import (
 	"errors"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	notify "github.com/fsnotify/fsnotify"
 	"github.com/rs/zerolog"
@@ -75,6 +77,9 @@ func (p *paths) hold(f *folder, path string) bool {
 	if owners, ok := p.owners[path]; ok {
 		owners[f] = true
 		return true
+	}
+	if !watchable(path) {
+		return false
 	}
 	if p.fsw == nil {
 		fsw, err := notify.NewWatcher()
@@ -167,4 +172,35 @@ func (p *paths) close() {
 	}
 	_ = fsw.Close()
 	<-done
+}
+
+// probeTimeout bounds how long a path may take to open before it is left unwatched: a folder
+// macOS guards behind a permission the service lacks, or a mount that sleeps, may hold an open
+// for good.
+const probeTimeout = 2 * time.Second
+
+// stuck holds the paths whose open did not answer in time, never probed again.
+var stuck sync.Map
+
+// watchable says whether path is a folder or a regular file that opens in time: opening anything
+// else to watch it, a named pipe above all, may block for good.
+func watchable(path string) bool {
+	if _, ok := stuck.Load(path); ok {
+		return false
+	}
+	info, err := os.Stat(path)
+	if err != nil || (!info.IsDir() && !info.Mode().IsRegular()) {
+		return false
+	}
+	opened := make(chan bool, 1)
+	go func() {
+		opened <- opens(path)
+	}()
+	select {
+	case ok := <-opened:
+		return ok
+	case <-time.After(probeTimeout):
+		stuck.Store(path, true)
+		return false
+	}
 }
