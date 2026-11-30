@@ -1,0 +1,49 @@
+import DesignSystem
+import Foundation
+import Kit
+import SwiftProtobuf
+
+/// SessionPresentation turns the sessions of the store into what the components show.
+public enum SessionPresentation {
+    /// untitled is the title of a session the agent has not named yet.
+    public static let untitled = "Nouvelle session"
+
+    /// status is the icon of a session: the spinner while the agent works, the orange dot while
+    /// something waits to be read or answered, the check once done, the cross on a failure, and
+    /// nothing otherwise.
+    public static func status(of session: Hubloo_V1_Session) -> ActivityStatus? {
+        switch session.state {
+        case .starting, .working:
+            return .working
+        default:
+            break
+        }
+        if session.unread || !session.pendingPermissions.isEmpty { return .unread }
+        switch session.state {
+        case .done: return .done
+        case .failed: return .failed
+        default: return nil
+        }
+    }
+
+    /// title is the title of a session, or untitled while the agent has not named it.
+    public static func title(of session: Hubloo_V1_Session) -> String {
+        let title = session.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return title.isEmpty ? untitled : title
+    }
+
+    /// summary is the block of a session in the sidebar at now.
+    public static func summary(of session: Hubloo_V1_Session, now: Date) -> SessionSummary {
+        SessionSummary(
+            id: session.id, project: ProjectIndex.name(ofFolder: session.cwd), title: title(of: session),
+            age: Format.age(of: session.updateTime.date, now: now), status: status(of: session))
+    }
+}
+
+extension Hubloo_V1_Session {
+    /// lastChange is when the session last changed.
+    public var lastChange: Date { updateTime.date }
+
+    /// creation is when the session was created.
+    public var creation: Date { createTime.date }
+}

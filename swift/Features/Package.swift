@@ -1,0 +1,35 @@
+// swift-tools-version: 6.2
+import PackageDescription
+
+/// The screens of the apps, one target per feature. Each reads the Kit store, sends its commands
+/// through it, and draws with the components of the design system only.
+let features: [String] = []
+
+let protobuf = Target.Dependency.product(name: "SwiftProtobuf", package: "swift-protobuf")
+let common: [Target.Dependency] = ["DesignSystem", "Kit", protobuf]
+
+let package = Package(
+    name: "Features",
+    platforms: [.macOS(.v26), .iOS(.v26)],
+    products: [
+        .library(name: "FeatureCore", targets: ["FeatureCore"])
+    ] + features.map { .library(name: $0, targets: [$0]) },
+    dependencies: [
+        .package(path: "../DesignSystem"),
+        .package(path: "../Kit"),
+        .package(url: "https://github.com/apple/swift-protobuf.git", from: "1.41.0"),
+    ],
+    targets: [
+        .target(name: "FeatureCore", dependencies: common),
+        .target(name: "FeatureTesting", dependencies: common, path: "Tests/FeatureTesting"),
+        .testTarget(name: "FeatureCoreTests", dependencies: ["FeatureCore"] + common),
+    ]
+        + features.flatMap { feature -> [Target] in
+            [
+                .target(name: feature, dependencies: ["FeatureCore"] + common),
+                .testTarget(
+                    name: "\(feature)Tests",
+                    dependencies: [.target(name: feature), "FeatureCore", "FeatureTesting"] + common),
+            ]
+        }
+)
