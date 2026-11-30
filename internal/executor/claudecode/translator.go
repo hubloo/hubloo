@@ -104,6 +104,9 @@ type translator struct {
 	usage         executor.Usage
 	// limits are the limits of the subscription, by kind.
 	limits map[string]executor.Limit
+	// retried is why the last call of the turn the agent retried failed, which qualifies the
+	// failure the turn ends on when the agent does not.
+	retried hubloov1.ApiErrorKind
 }
 
 // activity is what the activity line shows.
@@ -112,6 +115,13 @@ type activity struct {
 	tool                      string
 	since                     time.Time
 	inputTokens, outputTokens int64
+	retry                     apiRetry
+}
+
+// apiRetry is a call to the API the agent retries; attempt is zero when none.
+type apiRetry struct {
+	attempt, maxRetries int32
+	kind                hubloov1.ApiErrorKind
 }
 
 // stream is the message the API is streaming for one agent.
@@ -372,6 +382,11 @@ func (t *translator) message(raw []byte) {
 		return
 	}
 	t.frame()
+	if envelope.Type != "system" && envelope.Type != "rate_limit_event" && !m.failed() {
+		// The model answers: the call the agent retried went through.
+		t.activity.retry = apiRetry{}
+		t.retried = hubloov1.ApiErrorKind_API_ERROR_KIND_UNSPECIFIED
+	}
 	switch envelope.Type {
 	case "assistant":
 		t.assistant(&m)
@@ -429,7 +444,38 @@ func (t *translator) system(m *sdkMessage) {
 		}
 	case "permission_denied":
 		t.refuse(m.ToolUseID)
+	case "api_retry":
+		t.apiRetried(m)
 	}
+}
+
+// apiRetried shows on the activity that a call to the API failed and that the agent tries again;
+// the first call of a turn may fail before anything else says the turn started.
+func (t *translator) apiRetried(m *sdkMessage) {
+	if m.Attempt <= 0 {
+		return
+	}
+	t.beginTurn()
+	kind := apiErrorKind(m.apiError(), m.ErrorStatus)
+	t.retried = kind
+	t.setPhase(hubloov1.ActivityPhase_ACTIVITY_PHASE_SENDING, "")
+	t.activity.retry = apiRetry{attempt: m.Attempt, maxRetries: max(m.MaxRetries, m.Attempt), kind: kind}
+}
+
+// apiFailed adds the notice of a failure of the API the turn ends on, in place of the text the
+// agent wrote for it, when the app can say what failed in the language of the user; otherwise it
+// reports false, and the text of the agent stays.
+func (t *translator) apiFailed(name string, msg apiMessage) bool {
+	kind := failureKind(name, msg, t.retried)
+	if kind == hubloov1.ApiErrorKind_API_ERROR_KIND_UNSPECIFIED {
+		return false
+	}
+	item := t.newItem("")
+	item.Content = &hubloov1.Item_Notice{Notice: &hubloov1.Notice{
+		Kind: hubloov1.NoticeKind_NOTICE_KIND_API_ERROR, ApiError: kind, Code: apiErrorCode(name),
+	}}
+	t.upsert(item)
+	return true
 }
 
 // refuse marks a tool call the agent was not allowed to run.
@@ -450,6 +496,9 @@ func (t *translator) assistant(m *sdkMessage) {
 	t.withdraw(m.Supersedes)
 	var msg apiMessage
 	if json.Unmarshal(m.Message, &msg) != nil {
+		return
+	}
+	if m.ParentToolUseID == "" && m.failed() && t.apiFailed(m.apiError(), msg) {
 		return
 	}
 	if m.ParentToolUseID == "" {
@@ -908,6 +957,7 @@ func (t *translator) beginTurn() {
 	t.lastFrame = t.now()
 	t.activity = activity{phase: hubloov1.ActivityPhase_ACTIVITY_PHASE_SENDING, since: t.now()}
 	t.messageOutput = 0
+	t.retried = hubloov1.ApiErrorKind_API_ERROR_KIND_UNSPECIFIED
 	if !t.stamps && len(t.queued) > 0 {
 		t.take(t.queued[:1:1])
 	}
@@ -952,7 +1002,7 @@ func (t *translator) endTurn(failed bool) {
 	t.working = false
 	t.running = nil
 	t.streams = map[string]*stream{}
-	t.activity.phase, t.activity.tool = hubloov1.ActivityPhase_ACTIVITY_PHASE_IDLE, ""
+	t.activity.phase, t.activity.tool, t.activity.retry = hubloov1.ActivityPhase_ACTIVITY_PHASE_IDLE, "", apiRetry{}
 	switch {
 	case failed:
 		t.setState(hubloov1.SessionState_SESSION_STATE_FAILED)
@@ -1042,10 +1092,19 @@ func (t *translator) flush() []executor.Update {
 				InputTokens:  current.inputTokens,
 				OutputTokens: current.outputTokens,
 				Tool:         current.tool,
+				Retry:        current.retry.proto(),
 			}},
 		}})
 	}
 	out := t.out
 	t.out = nil
 	return out
+}
+
+// proto is the retry as the activity says it, nil when none.
+func (r apiRetry) proto() *hubloov1.ApiRetry {
+	if r.attempt == 0 {
+		return nil
+	}
+	return &hubloov1.ApiRetry{Attempt: r.attempt, MaxRetries: r.maxRetries, Kind: r.kind}
 }

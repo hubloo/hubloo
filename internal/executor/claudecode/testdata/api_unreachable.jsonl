@@ -1,0 +1,5 @@
+{"type":"system","subtype":"api_retry","attempt":1,"max_retries":10,"retry_delay_ms":500,"error_status":null,"error":"unknown","uuid":"r1","session_id":"9d3c2b1a-4e5f-4a6b-8c7d-1e2f3a4b5c6d"}
+{"type":"system","subtype":"api_retry","attempt":2,"max_retries":10,"retry_delay_ms":1000,"error_status":null,"error":"unknown","uuid":"r2","session_id":"9d3c2b1a-4e5f-4a6b-8c7d-1e2f3a4b5c6d"}
+{"type":"system","subtype":"api_retry","attempt":3,"max_retries":10,"retry_delay_ms":2000,"error_status":null,"error":"unknown","uuid":"r3","session_id":"9d3c2b1a-4e5f-4a6b-8c7d-1e2f3a4b5c6d"}
+{"type":"assistant","uuid":"a1","session_id":"9d3c2b1a-4e5f-4a6b-8c7d-1e2f3a4b5c6d","parent_tool_use_id":null,"error":"unknown","message":{"id":"m1","model":"<synthetic>","role":"assistant","content":[{"type":"text","text":"API Error: Connection refused"}],"usage":{"input_tokens":0,"output_tokens":0}}}
+{"type":"result","subtype":"success","is_error":true,"duration_ms":180000,"result":"API Error: Connection refused","session_id":"9d3c2b1a-4e5f-4a6b-8c7d-1e2f3a4b5c6d","usage":{"input_tokens":0,"output_tokens":0}}
