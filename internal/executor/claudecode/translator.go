@@ -1,6 +1,7 @@
 package claudecode
 
 import (
+	"cmp"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -94,6 +95,12 @@ type translator struct {
 	// streamed holds, by message of the API, the text items streamed but not yet completed.
 	streamed    map[string][]*hubloov1.Item
 	permissions map[string]permission
+	// contextTokens are the tokens the last call of the agent itself read and wrote; usage is the
+	// usage last reported.
+	contextTokens int64
+	usage         executor.Usage
+	// limits are the limits of the subscription, by kind.
+	limits map[string]executor.Limit
 }
 
 // activity is what the activity line shows.
@@ -138,6 +145,7 @@ func newTranslator(
 		byMessage:   map[string][]*hubloov1.Item{},
 		taskCalls:   map[string]taskCall{},
 		permissions: map[string]permission{},
+		limits:      map[string]executor.Limit{},
 	}
 }
 
@@ -313,7 +321,7 @@ func (t *translator) message(raw []byte) {
 	}
 	var m sdkMessage
 	switch envelope.Type {
-	case "assistant", "user", "stream_event", "result", "system":
+	case "assistant", "user", "stream_event", "result", "system", "rate_limit_event":
 		if json.Unmarshal(raw, &m) != nil {
 			return
 		}
@@ -335,6 +343,8 @@ func (t *translator) message(raw []byte) {
 		t.result(&m)
 	case "system":
 		t.system(&m)
+	case "rate_limit_event":
+		t.rateLimit(m.RateLimitInfo)
 	}
 }
 
@@ -401,6 +411,9 @@ func (t *translator) assistant(m *sdkMessage) {
 	var msg apiMessage
 	if json.Unmarshal(m.Message, &msg) != nil {
 		return
+	}
+	if m.ParentToolUseID == "" && msg.Usage.input() > 0 {
+		t.contextTokens = msg.Usage.input() + msg.Usage.OutputTokens
 	}
 	for _, block := range msg.blocks() {
 		var item *hubloov1.Item
@@ -716,9 +729,65 @@ func (t *translator) result(m *sdkMessage) {
 		Error:            m.IsError,
 	}}
 	t.upsert(item)
+	t.reportUsage(m.ModelUsage)
 	t.out = append(t.out, executor.TurnEnded{Error: m.IsError})
 	// A failure to start is the only one the agent cannot recover from by itself.
 	t.endTurn(m.StartupFailureReason != "")
+}
+
+// reportUsage reports how much of its context window the agent fills, when it changed. The window
+// is the one of the model of the session, else the largest of the models the turn used.
+func (t *translator) reportUsage(models map[string]sdkModelUsage) {
+	if t.contextTokens == 0 {
+		return
+	}
+	window := models[t.model].ContextWindow
+	if window == 0 {
+		for _, m := range models {
+			window = max(window, m.ContextWindow)
+		}
+	}
+	usage := executor.Usage{ContextTokens: t.contextTokens, ContextWindow: window}
+	if usage == t.usage {
+		return
+	}
+	t.usage = usage
+	t.out = append(t.out, usage)
+}
+
+// limitOrder places the limits the agent knows, the shortest first; the others follow by kind.
+var limitOrder = []string{"five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet", "seven_day_overage_included", "overage"}
+
+// rateLimit records a limit of the subscription, and reports every limit when it changed. A limit
+// the agent sends without its kind or its use says nothing to show.
+func (t *translator) rateLimit(info *sdkRateLimit) {
+	if info == nil || info.RateLimitType == "" || info.Utilization == nil {
+		return
+	}
+	limit := executor.Limit{Kind: info.RateLimitType, Fraction: min(max(*info.Utilization, 0), 1)}
+	if info.ResetsAt > 0 {
+		limit.Reset = time.Unix(int64(info.ResetsAt), 0).UTC()
+	}
+	if t.limits[limit.Kind] == limit {
+		return
+	}
+	t.limits[limit.Kind] = limit
+	limits := make([]executor.Limit, 0, len(t.limits))
+	for _, l := range t.limits {
+		limits = append(limits, l)
+	}
+	slices.SortFunc(limits, func(a, b executor.Limit) int {
+		return cmp.Or(cmp.Compare(rankOf(a.Kind), rankOf(b.Kind)), cmp.Compare(a.Kind, b.Kind))
+	})
+	t.out = append(t.out, executor.Limits{Limits: limits})
+}
+
+// rankOf is the place of a kind of limit in limitOrder, after them all when unknown.
+func rankOf(kind string) int {
+	if i := slices.Index(limitOrder, kind); i >= 0 {
+		return i
+	}
+	return len(limitOrder)
 }
 
 // beginTurn starts a turn when the agent starts working. An agent that does not stamp the

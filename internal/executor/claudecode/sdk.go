@@ -25,10 +25,14 @@ type sdkMessage struct {
 	Cwd string `json:"cwd"`
 
 	// result
-	IsError              bool     `json:"is_error"`
-	DurationMS           float64  `json:"duration_ms"`
-	Usage                sdkUsage `json:"usage"`
-	StartupFailureReason string   `json:"startup_failure_reason"`
+	IsError              bool                     `json:"is_error"`
+	DurationMS           float64                  `json:"duration_ms"`
+	Usage                sdkUsage                 `json:"usage"`
+	ModelUsage           map[string]sdkModelUsage `json:"modelUsage"`
+	StartupFailureReason string                   `json:"startup_failure_reason"`
+
+	// rate_limit_event
+	RateLimitInfo *sdkRateLimit `json:"rate_limit_info"`
 
 	// system session_state_changed
 	State string `json:"state"`
@@ -63,6 +67,20 @@ type sdkUsage struct {
 // input is every token the model read, from the cache or not.
 func (u sdkUsage) input() int64 {
 	return u.InputTokens + u.CacheReadInputTokens + u.CacheCreationInputTokens
+}
+
+// sdkModelUsage is what a model of the agent used in a turn.
+type sdkModelUsage struct {
+	ContextWindow int64 `json:"contextWindow"`
+}
+
+// sdkRateLimit is a limit of the subscription of the user, which the agent reports as it changes.
+type sdkRateLimit struct {
+	RateLimitType string `json:"rateLimitType"`
+	// Utilization is the share of the limit used, from 0 to 1.
+	Utilization *float64 `json:"utilization"`
+	// ResetsAt is when the limit resets, in seconds since the epoch.
+	ResetsAt float64 `json:"resetsAt"`
 }
 
 // apiMessage is the message of an assistant or a user message: a BetaMessage or a MessageParam,

@@ -1,11 +1,14 @@
 package executor
 
 import (
+	"time"
+
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 )
 
 // Update is something a running agent produced: one of ExecutorSessionKnown, ItemUpserted, Live,
-// StateChanged, PermissionPending, PermissionResolved, ModeChanged, TurnEnded, Tasks and Exited.
+// StateChanged, PermissionPending, PermissionResolved, ModeChanged, TurnEnded, Tasks, Usage, Limits
+// and Exited.
 type Update interface {
 	update()
 }
@@ -85,6 +88,30 @@ type Tasks struct {
 	Tasks []Task
 }
 
+// Usage is how much of its context window the agent fills, after each of its turns.
+type Usage struct {
+	// ContextTokens are the tokens of the conversation the model read and wrote at its last call.
+	ContextTokens int64
+	// ContextWindow is how many tokens the model reads at most; zero when the agent does not say.
+	ContextWindow int64
+}
+
+// Limit is one limit of the subscription the agent runs on.
+type Limit struct {
+	// Kind names the limit as the agent does, such as five_hour or seven_day.
+	Kind string
+	// Fraction is the share used, from 0 to 1.
+	Fraction float64
+	// Reset is when the limit resets; zero when unknown.
+	Reset time.Time
+}
+
+// Limits is every limit of the subscription the agent knows of, each time one changes, in a
+// stable order. An agent running on an API key reports none.
+type Limits struct {
+	Limits []Limit
+}
+
 // The reasons an agent exits.
 const (
 	// ExitDone: the agent ended on its own.
@@ -115,4 +142,6 @@ func (CwdChanged) update()           {}
 func (ModeChanged) update()          {}
 func (TurnEnded) update()            {}
 func (Tasks) update()                {}
+func (Usage) update()                {}
+func (Limits) update()               {}
 func (Exited) update()               {}
