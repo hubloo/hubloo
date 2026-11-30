@@ -158,6 +158,9 @@ type Exited struct {
 	Reason string
 	// Error is what failed, when it failed.
 	Error string
+	// FailedWhileStopping tells that a run stopped by the service failed on its way out: it ends
+	// as stopped, and only this tells, for its logs, that it failed.
+	FailedWhileStopping bool
 }
 
 func (ExecutorSessionKnown) update() {}

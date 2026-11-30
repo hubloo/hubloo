@@ -301,14 +301,15 @@ func (t *translator) event(ev *runnerv1.Event) []executor.Update {
 // unknownExit stands for what the runner said of an exit whose reason the service does not know.
 const unknownExit = "the runner exited with an unknown reason"
 
-// runnerExit returns the reason and the error of what the runner said of its exit. Only a failure
-// keeps the text of the runner, which the service shows nowhere and never logs; any other reason
-// ends lost with a fixed text, since the logs carry the error of a lost run.
+// runnerExit returns the reason and the error of what the runner said of its exit. Only a failure,
+// or a stop the agent failed on its way out of, keeps the text of the runner, which the service
+// shows nowhere and never logs; any other reason ends lost with a fixed text, since the logs carry
+// the error of a lost run.
 func runnerExit(e *runnerv1.Exited) (reason, why string) {
 	switch reason := e.GetReason(); reason {
-	case executor.ExitFailed:
+	case executor.ExitFailed, executor.ExitStopped:
 		return reason, e.GetError()
-	case executor.ExitDone, executor.ExitStopped:
+	case executor.ExitDone:
 		return reason, ""
 	}
 	return executor.ExitLost, unknownExit
@@ -332,11 +333,17 @@ func (t *translator) exited(reason, why string) []executor.Update {
 		return nil
 	}
 	t.ended = true
+	failedWhileStopping := false
 	switch {
-	// The runner ends as done once its input is closed, which is how a stop reaches it.
-	case t.stopping && (reason == executor.ExitLost || reason == executor.ExitDone):
+	// A stop the service asked for ends as stopped whatever the runner says: it ends as done once
+	// its input is closed, which is how a stop reaches it, and an agent that fails or goes away
+	// meanwhile was stopped all the same. A runner that stopped with an error failed on its way out.
+	case t.stopping:
+		failedWhileStopping = reason == executor.ExitFailed || reason == executor.ExitStopped && why != ""
 		reason, why = executor.ExitStopped, ""
-	case reason == executor.ExitDone, reason == executor.ExitStopped, reason == executor.ExitFailed:
+	case reason == executor.ExitStopped, reason == executor.ExitDone:
+		why = ""
+	case reason == executor.ExitFailed:
 	default:
 		reason = executor.ExitLost
 	}
@@ -345,7 +352,7 @@ func (t *translator) exited(reason, why string) []executor.Update {
 	t.endCalls()
 	t.working = false
 	t.activity = activity{phase: hubloov1.ActivityPhase_ACTIVITY_PHASE_IDLE, since: t.activity.since}
-	return append(t.flush(), executor.Exited{Reason: reason, Error: why})
+	return append(t.flush(), executor.Exited{Reason: reason, Error: why, FailedWhileStopping: failedWhileStopping})
 }
 
 func (t *translator) permissionRequested(p *runnerv1.PermissionRequest) {

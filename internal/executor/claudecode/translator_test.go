@@ -691,6 +691,27 @@ func TestARunnerGoneAfterStopWasStopped(t *testing.T) {
 	assert.Equal(t, []executor.Update{executor.Exited{Reason: executor.ExitStopped}}, tr.lost(""))
 }
 
+func TestARunnerThatFailsAfterStopWasStopped(t *testing.T) {
+	tr, _ := newTestTranslator()
+	tr.stop()
+
+	updates := tr.event(&runnerv1.Event{Event: &runnerv1.Event_Exited{Exited: &runnerv1.Exited{Reason: "failed", Error: "aborted"}}})
+
+	assert.Equal(t, []executor.Exited{{Reason: executor.ExitStopped, FailedWhileStopping: true}}, ofType[executor.Exited](updates))
+	stopped, _ := newTestTranslator()
+	stopped.stop()
+	assert.Equal(t, []executor.Exited{{Reason: executor.ExitStopped, FailedWhileStopping: true}},
+		ofType[executor.Exited](stopped.event(&runnerv1.Event{Event: &runnerv1.Event_Exited{Exited: &runnerv1.Exited{Reason: "stopped", Error: "Claude Code process exited with code 1"}}})),
+		"the text of the runner is dropped")
+	quiet, _ := newTestTranslator()
+	quiet.stop()
+	assert.Equal(t, []executor.Exited{{Reason: executor.ExitStopped}},
+		ofType[executor.Exited](quiet.event(&runnerv1.Event{Event: &runnerv1.Event_Exited{Exited: &runnerv1.Exited{Reason: "done"}}})))
+	unasked, _ := newTestTranslator()
+	assert.Equal(t, []executor.Exited{{Reason: executor.ExitStopped}},
+		ofType[executor.Exited](unasked.event(&runnerv1.Event{Event: &runnerv1.Event_Exited{Exited: &runnerv1.Exited{Reason: "stopped", Error: "secret"}}})))
+}
+
 func TestAnInterruptedTurnDropsItsPendingPermissions(t *testing.T) {
 	tr, _ := busy(t)
 	tr.event(agentEvent(rmToolUse))
