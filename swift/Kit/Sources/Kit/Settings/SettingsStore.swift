@@ -41,6 +41,8 @@ public final class KeyValueSettingsStore: SettingsStore {
     private struct State {
         var settings: AppSettings
         var quotaExceeded = false
+        /// status is the sync status the observers were last told about.
+        var status: SyncStatus
         var continuations: [UUID: AsyncStream<Void>.Continuation] = [:]
     }
 
@@ -57,7 +59,7 @@ public final class KeyValueSettingsStore: SettingsStore {
         store.synchronize()
         var settings = AppSettings()
         Self.read(SettingsSection.allCases, from: store, into: &settings, resettingMissing: false)
-        state = Mutex(State(settings: settings))
+        state = Mutex(State(settings: settings, status: Self.status(of: store, quotaExceeded: false)))
         observation = store.onExternalChange { [weak self] change in self?.apply(change) }
     }
 
@@ -69,7 +71,10 @@ public final class KeyValueSettingsStore: SettingsStore {
     public var settings: AppSettings { state.withLock { $0.settings } }
 
     public var syncStatus: SyncStatus {
-        let quotaExceeded = state.withLock { $0.quotaExceeded }
+        Self.status(of: store, quotaExceeded: state.withLock { $0.quotaExceeded })
+    }
+
+    private static func status(of store: any KeyValueStore, quotaExceeded: Bool) -> SyncStatus {
         if quotaExceeded { return .full }
         guard store.isSyncing else { return .localOnly }
         return store.isWaitingForFirstSync ? .pending : .synced
@@ -99,6 +104,7 @@ public final class KeyValueSettingsStore: SettingsStore {
             for (section, blob) in blobs { store.set(blob, forKey: section.key) }
             state.settings = next
             state.quotaExceeded = false
+            state.status = Self.status(of: store, quotaExceeded: false)
             Self.notify(state)
             return next
         }
@@ -116,6 +122,7 @@ public final class KeyValueSettingsStore: SettingsStore {
 
     private func apply(_ change: KeyValueChange) {
         state.withLock { state in
+            let settings = state.settings
             switch change {
             case .quotaViolation:
                 Self.logger.error("the key-value store is full: the settings are no longer synced")
@@ -124,10 +131,13 @@ public final class KeyValueSettingsStore: SettingsStore {
                 Self.read(SettingsSection.allCases, from: store, into: &state.settings, resettingMissing: true)
             case .keys(let keys), .initialSync(let keys):
                 let sections = keys.compactMap(SettingsSection.init(key:))
-                guard !sections.isEmpty else { return }
                 Self.read(sections, from: store, into: &state.settings, resettingMissing: false)
             }
-            Self.notify(state)
+            let status = Self.status(of: store, quotaExceeded: state.quotaExceeded)
+            if state.settings != settings || state.status != status {
+                state.status = status
+                Self.notify(state)
+            }
         }
     }
 

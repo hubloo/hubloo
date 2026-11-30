@@ -149,13 +149,15 @@ private func nextChange(_ changes: AsyncStream<Void>) async -> Bool {
         #expect(KeyValueSettingsStore(store: InMemoryKeyValueStore(isSyncing: false)).syncStatus == .localOnly)
     }
 
-    @Test func reportsThatItWaitsForTheFirstSync() {
+    @Test func reportsThatItWaitsForTheFirstSync() async {
         let cloud = InMemoryKeyValueStore()
         let synced = SyncedKeyValueStore(cloud: cloud, local: InMemoryKeyValueStore(), keys: []) { true }
         let store = KeyValueSettingsStore(store: synced)
         #expect(store.syncStatus == .pending)
+        let changes = store.changes()
         cloud.receive([:], change: .initialSync([]))
         #expect(store.syncStatus == .synced)
+        #expect(await nextChange(changes))
     }
 
     @Test func readsTheFirstSyncOfAnotherDevice() async throws {
