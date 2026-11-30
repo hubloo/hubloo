@@ -1,6 +1,6 @@
 import process from 'node:process';
 
-import { query } from '@anthropic-ai/claude-agent-sdk';
+import { forkSession, getSessionMessages, query } from '@anthropic-ai/claude-agent-sdk';
 
 import { readCommands } from './channel.js';
 import { dispatch } from './dispatch.js';
@@ -17,7 +17,7 @@ if (process.argv.includes('--version')) {
   dropWarnings(process as unknown as WarningEmitter, [shadowedCallbackWarning]);
   const writer = new EventWriter(process.stdout);
   const session = new AgentSession(
-    query,
+    { query, getSessionMessages, forkSession },
     (event) => {
       void writer.write(event);
     },

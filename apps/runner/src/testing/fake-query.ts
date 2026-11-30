@@ -1,15 +1,20 @@
 import type {
   McpSdkServerConfigWithInstance,
+  ModelInfo,
   Options,
   PermissionResult,
   Query,
+  RewindFilesResult,
   SDKMessage,
   SDKUserMessage,
+  SessionMessage,
+  SlashCommand,
 } from '@anthropic-ai/claude-agent-sdk';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 
-import type { QueryFunction } from '../session.js';
+import { Inbox } from '../inbox.js';
+import type { AgentSdk } from '../session.js';
 
 /** What a fake agent saw and did, for the assertions of a test. */
 export interface FakeAgent {
@@ -23,6 +28,14 @@ export interface FakeAgent {
   aborts: AbortController[];
   toolResults: unknown[];
   closes: number;
+  /** The options of every agent started, in order; options is the last of them. */
+  starts: Options[];
+  /** The messages of each session, by identifier, as the SDK would read them back. */
+  transcripts: Map<string, SessionMessage[]>;
+  /** The messages of the user the files were rewound to. */
+  rewinds: string[];
+  /** The sessions forked, with the message the copy ends at. */
+  forks: { sessionId: string; upToMessageId: string | undefined; dir: string | undefined }[];
 }
 
 /** How a fake agent behaves. */
@@ -33,18 +46,39 @@ export interface FakeBehaviour {
   appliedMode?: string;
   /** Keeps running once the messages of the user have ended, until it is closed. */
   lingers?: boolean;
+  /** What rewindFiles answers; the files rewound by default. */
+  rewind?: RewindFilesResult;
+  /** What supportedModels answers. */
+  models?: ModelInfo[];
+  /** What supportedCommands answers. */
+  commands?: SlashCommand[];
+  /** Fails an agent that resumes a session at an entry, before it is ready. */
+  refuseResumeAt?: boolean;
+  /** The skills and the commands of the terminal the agent announces when it starts. */
+  init?: { skills: string[]; terminal_slash_commands?: string[] };
 }
 
+/** What rewindFiles answers by default. */
+const rewound: RewindFilesResult = {
+  canRewind: true,
+  filesChanged: ['src/a.ts'],
+  insertions: 3,
+  deletions: 1,
+};
+
 /**
- * A fake of the SDK's query: for each message of the user it reads, it asks to run the tool named
- * by the message when it starts with "tool:" (with the request already aborted when the name ends
- * with "!"), or calls the tool of the hubloo server named by the
- * message when it reads "call:<name> <json input>", or emits a system message when it reads
- * "system:<subtype>:<permission mode>", then answers with an assistant message. It
- * fails when told "fail".
+ * A fake of the SDK's query, with the transcripts of its sessions: each agent runs the session it
+ * resumes, cut after resumeSessionAt, or a new one, fake-1, fake-2…, announced by a first system
+ * init message when the behaviour gives one. Like the SDK, it reads the messages of the user as
+ * soon as they come, and handles them one after the other: it asks to run the tool named by the
+ * message when it starts with "tool:" (with the request already aborted when the name ends with
+ * "!", and aborted by an interrupt), or calls the tool of the hubloo server named by the message
+ * when it reads "call:<name> <json input>", or emits a system message when it reads
+ * "system:<subtype>:<permission mode>", then answers with an assistant message and ends the turn
+ * with a result. It fails when told "fail", and stops when told "exit".
  */
 export function fakeQuery(behaviour: FakeBehaviour = {}): {
-  start: QueryFunction;
+  sdk: AgentSdk;
   agent: FakeAgent;
 } {
   const agent: FakeAgent = {
@@ -57,15 +91,65 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
     aborts: [],
     toolResults: [],
     closes: 0,
+    starts: [],
+    transcripts: new Map(),
+    rewinds: [],
+    forks: [],
   };
-  const start: QueryFunction = ({ prompt, options }) => {
+  const query: AgentSdk['query'] = ({ prompt, options }) => {
     agent.options = options;
-    async function* run(): AsyncGenerator<SDKMessage, void> {
+    agent.starts.push(options);
+    const sessionId = options.resume ?? `fake-${String(agent.starts.length)}`;
+    const transcript = agent.transcripts.get(sessionId) ?? [];
+    const refused = behaviour.refuseResumeAt === true && options.resumeSessionAt !== undefined;
+    if (options.resumeSessionAt !== undefined && !refused) {
+      transcript.splice(
+        transcript.findIndex((entry) => entry.uuid === options.resumeSessionAt) + 1,
+      );
+    }
+    agent.transcripts.set(sessionId, transcript);
+    const record = (type: 'user' | 'assistant', uuid: string): void => {
+      transcript.push({
+        type,
+        uuid,
+        session_id: sessionId,
+        message: {},
+        // oxlint-disable-next-line unicorn/no-null -- the SDK marks a message of the session with null
+        parent_tool_use_id: null,
+        // oxlint-disable-next-line unicorn/no-null -- the SDK marks a message of the session with null
+        parent_agent_id: null,
+      });
+    };
+    // The SDK reads the prompt to its end whatever the agent does with it.
+    const read = new Inbox<SDKUserMessage>();
+    void (async () => {
       for await (const message of prompt) {
+        read.push(message);
+      }
+      read.end();
+    })();
+    let asking: AbortController | undefined;
+    async function* run(): AsyncGenerator<SDKMessage, void> {
+      if (refused) {
+        throw new Error('resume refused');
+      }
+      if (behaviour.init !== undefined) {
+        yield {
+          type: 'system',
+          subtype: 'init',
+          session_id: sessionId,
+          ...behaviour.init,
+        } as unknown as SDKMessage;
+      }
+      for await (const message of read) {
         agent.received.push(message);
+        record('user', message.uuid ?? '');
         const text = typeof message.message.content === 'string' ? message.message.content : '';
         if (text === 'fail') {
           throw new Error('the agent failed');
+        }
+        if (text === 'exit') {
+          return;
         }
         if (text.startsWith('tool:') && options.canUseTool !== undefined) {
           const abort = new AbortController();
@@ -74,6 +158,7 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
           if (toolName.endsWith('!')) {
             abort.abort();
           }
+          asking = abort;
           const result = await options.canUseTool(
             toolName,
             { command: 'ls' },
@@ -86,6 +171,7 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
               ],
             },
           );
+          asking = undefined;
           if (result !== null) {
             agent.permissions.push(result);
           }
@@ -97,9 +183,18 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
           const [subtype, permissionMode] = text.slice('system:'.length).split(':');
           yield { type: 'system', subtype, permissionMode } as unknown as SDKMessage;
         }
+        const uuid = `${sessionId}-a${String(transcript.length)}`;
+        record('assistant', uuid);
         yield {
           type: 'assistant',
+          uuid,
+          session_id: sessionId,
           message: { content: [{ type: 'text', text: `echo ${text}` }] },
+        } as unknown as SDKMessage;
+        yield {
+          type: 'result',
+          subtype: 'success',
+          session_id: sessionId,
         } as unknown as SDKMessage;
       }
       if (behaviour.lingers === true) {
@@ -112,6 +207,15 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
       interrupt: async () => {
         agent.interrupts += 1;
         await control(behaviour);
+        asking?.abort();
+      },
+      initializationResult: async () => {
+        // The answer comes after the messages the agent emits as it starts, such as init.
+        await new Promise((resolve) => setTimeout(resolve, 1));
+        if (refused) {
+          throw new Error('resume refused');
+        }
+        return {};
       },
       setPermissionMode: async (mode: string) => {
         agent.modes.push(mode);
@@ -126,9 +230,31 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
         agent.models.push(model);
         await control(behaviour);
       },
+      supportedModels: async () => {
+        await control(behaviour);
+        return behaviour.models ?? [];
+      },
+      supportedCommands: async () => {
+        await control(behaviour);
+        return behaviour.commands ?? [];
+      },
+      rewindFiles: async (userMessageId: string) => {
+        await control(behaviour);
+        agent.rewinds.push(userMessageId);
+        return behaviour.rewind ?? rewound;
+      },
     }) as unknown as Query;
   };
-  return { start, agent };
+  const getSessionMessages: AgentSdk['getSessionMessages'] = async (sessionId) => {
+    await Promise.resolve();
+    return [...(agent.transcripts.get(sessionId) ?? [])];
+  };
+  const forkSession: AgentSdk['forkSession'] = async (sessionId, options) => {
+    await Promise.resolve();
+    agent.forks.push({ sessionId, upToMessageId: options?.upToMessageId, dir: options?.dir });
+    return { sessionId: `fork-of-${sessionId}` };
+  };
+  return { sdk: { query, getSessionMessages, forkSession }, agent };
 }
 
 /** Answers a control of the agent, or rejects it as an agent that has exited would. */

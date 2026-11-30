@@ -19,9 +19,9 @@ async function* stream(commands: Command[], open = false): AsyncGenerator<Comman
 
 describe.concurrent('dispatch', () => {
   it('starts the session, drives it, then waits for it to end', async ({ expect }) => {
-    const { start, agent } = fakeQuery();
+    const { sdk, agent } = fakeQuery();
     const events: Event[] = [];
-    const session = new AgentSession(start, (event) => events.push(event), {});
+    const session = new AgentSession(sdk, (event) => events.push(event), {});
 
     await dispatch(
       stream([
@@ -39,6 +39,14 @@ describe.concurrent('dispatch', () => {
         create(CommandSchema, {
           command: { case: 'toolResult', value: { invocationId: 'none' } },
         }),
+        create(CommandSchema, { command: { case: 'listModels', value: { requestId: 'r1' } } }),
+        create(CommandSchema, { command: { case: 'listCommands', value: { requestId: 'r2' } } }),
+        create(CommandSchema, {
+          command: { case: 'rewind', value: { requestId: 'r3', messageId: 'm1', mode: 3 } },
+        }),
+        create(CommandSchema, {
+          command: { case: 'fork', value: { requestId: 'r4', messageId: 'm1' } },
+        }),
         create(CommandSchema, { command: { case: undefined } }),
         create(CommandSchema, { command: { case: 'stop', value: {} } }),
       ]),
@@ -50,13 +58,18 @@ describe.concurrent('dispatch', () => {
     expect(agent.interrupts).toBe(1);
     expect(agent.modes).toEqual(['plan']);
     expect(agent.models).toEqual(['claude-haiku-5-5']);
+    expect(
+      events.flatMap((event) =>
+        event.event.case === 'reply' ? [event.event.value.requestId] : [],
+      ),
+    ).toEqual(['r1', 'r2', 'r3', 'r4']);
     expect(events.at(-1)?.event.case).toBe('exited');
   });
 
   it('returns at once when no Start came', async ({ expect }) => {
-    const { start, agent } = fakeQuery();
+    const { sdk, agent } = fakeQuery();
     const events: Event[] = [];
-    const session = new AgentSession(start, (event) => events.push(event), {});
+    const session = new AgentSession(sdk, (event) => events.push(event), {});
 
     await dispatch(stream([]), session);
 
@@ -65,9 +78,9 @@ describe.concurrent('dispatch', () => {
   });
 
   it('goes on when the agent refuses a control', async ({ expect }) => {
-    const { start, agent } = fakeQuery({ failControls: true });
+    const { sdk, agent } = fakeQuery({ failControls: true });
     const events: Event[] = [];
-    const session = new AgentSession(start, (event) => events.push(event), {});
+    const session = new AgentSession(sdk, (event) => events.push(event), {});
 
     await dispatch(
       stream([
@@ -90,9 +103,9 @@ describe.concurrent('dispatch', () => {
 
   it('returns once the agent has exited, though the commands go on', async ({ expect }) => {
     for (const text of ['fail', 'hi']) {
-      const { start } = fakeQuery();
+      const { sdk } = fakeQuery();
       const events: Event[] = [];
-      const session = new AgentSession(start, (event) => events.push(event), {});
+      const session = new AgentSession(sdk, (event) => events.push(event), {});
       const commands = [
         create(CommandSchema, { command: { case: 'start', value: {} } }),
         create(CommandSchema, { command: { case: 'send', value: { id: 'm1', text } } }),
@@ -109,9 +122,9 @@ describe.concurrent('dispatch', () => {
 
   it('fails the session when a command cannot be read', async ({ expect }) => {
     for (const started of [true, false]) {
-      const { start, agent } = fakeQuery({ lingers: true });
+      const { sdk, agent } = fakeQuery({ lingers: true });
       const events: Event[] = [];
-      const session = new AgentSession(start, (event) => events.push(event), {});
+      const session = new AgentSession(sdk, (event) => events.push(event), {});
       async function* broken(): AsyncGenerator<Command> {
         if (started) {
           yield create(CommandSchema, { command: { case: 'start', value: {} } });
