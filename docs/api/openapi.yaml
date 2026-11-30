@@ -208,6 +208,41 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/hubloo.v1.SendMessageResponse'
+  /v1/sessions/{session_id}/modules/{module_id}/actions/{action_id}:
+    post:
+      tags:
+        - ModuleService
+      description: RunModuleAction runs an action a module offered in its view.
+      operationId: ModuleService_RunModuleAction
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: module_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: action_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/hubloo.v1.RunModuleActionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.RunModuleActionResponse'
   /v1/sessions/{session_id}/permissions/{request_id}:
     post:
       tags:
@@ -472,6 +507,18 @@ components:
           type: string
           description: The plan, in Markdown.
       description: Plan is a plan the agent proposes before it works.
+    hubloo.v1.RunModuleActionRequest:
+      type: object
+      properties:
+        session_id:
+          type: string
+        module_id:
+          type: string
+        action_id:
+          type: string
+    hubloo.v1.RunModuleActionResponse:
+      type: object
+      properties: {}
     hubloo.v1.SendMessageRequest:
       type: object
       properties:
@@ -651,6 +698,8 @@ components:
 tags:
   - name: MachineService
     description: MachineService describes the machine whose service answers.
+  - name: ModuleService
+    description: 'ModuleService runs the actions of the modules of a session: the buttons of their views.'
   - name: SessionService
     description: |-
       SessionService creates and drives the agent sessions of the user on this machine. Every call is

@@ -270,6 +270,15 @@ public nonisolated struct Hubloo_V1_Event: @unchecked Sendable {
     set {_uniqueStorage()._change = .item(newValue)}
   }
 
+  /// What a module shows for a session changed.
+  public var module: Hubloo_V1_ModuleState {
+    get {
+      if case .module(let v)? = _storage._change {return v}
+      return Hubloo_V1_ModuleState()
+    }
+    set {_uniqueStorage()._change = .module(newValue)}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public nonisolated enum OneOf_Change: Equatable, Sendable {
@@ -277,6 +286,8 @@ public nonisolated struct Hubloo_V1_Event: @unchecked Sendable {
     case session(Hubloo_V1_Session)
     /// An item was added or changed.
     case item(Hubloo_V1_Item)
+    /// What a module shows for a session changed.
+    case module(Hubloo_V1_ModuleState)
 
   }
 
@@ -691,7 +702,7 @@ nonisolated extension Hubloo_V1_Hello: SwiftProtobuf.Message, SwiftProtobuf._Mes
 
 nonisolated extension Hubloo_V1_Event: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Event"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}seq\0\u{1}time\0\u{2}\u{8}session\0\u{1}item\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}seq\0\u{1}time\0\u{2}\u{8}session\0\u{1}item\0\u{1}module\0")
 
   fileprivate class _StorageClass {
     var _seq: Int64 = 0
@@ -756,6 +767,19 @@ nonisolated extension Hubloo_V1_Event: SwiftProtobuf.Message, SwiftProtobuf._Mes
             _storage._change = .item(v)
           }
         }()
+        case 12: try {
+          var v: Hubloo_V1_ModuleState?
+          var hadOneofValue = false
+          if let current = _storage._change {
+            hadOneofValue = true
+            if case .module(let m) = current {v = m}
+          }
+          try decoder.decodeSingularMessageField(value: &v)
+          if let v = v {
+            if hadOneofValue {try decoder.handleConflictingOneOf()}
+            _storage._change = .module(v)
+          }
+        }()
         default: break
         }
       }
@@ -782,6 +806,10 @@ nonisolated extension Hubloo_V1_Event: SwiftProtobuf.Message, SwiftProtobuf._Mes
       case .item?: try {
         guard case .item(let v)? = _storage._change else { preconditionFailure() }
         try visitor.visitSingularMessageField(value: v, fieldNumber: 11)
+      }()
+      case .module?: try {
+        guard case .module(let v)? = _storage._change else { preconditionFailure() }
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 12)
       }()
       case nil: break
       }
