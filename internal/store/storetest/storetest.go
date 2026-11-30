@@ -1,0 +1,265 @@
+// Package storetest is the contract every Store passes.
+package storetest
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/hubloo/hubloo/internal/event"
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/item"
+	"github.com/hubloo/hubloo/internal/item/itemtest"
+	"github.com/hubloo/hubloo/internal/session"
+	"github.com/hubloo/hubloo/internal/session/sessiontest"
+	"github.com/hubloo/hubloo/internal/store"
+	"github.com/hubloo/hubloo/internal/user"
+)
+
+// Repositories are the store the contract runs against and the repositories that read it from
+// outside any unit of work.
+type Repositories struct {
+	Users    user.UserRepository
+	Sessions session.SessionRepository
+	Items    item.ItemRepository
+	Events   event.EventLog
+	Store    store.Store
+}
+
+var errFailure = errors.New("failure")
+
+// Run runs the contract against the repositories open returns, each set new and empty.
+func Run(t *testing.T, open func(t *testing.T) Repositories) {
+	t.Helper()
+
+	t.Run("keeps an item and its event together", func(t *testing.T) {
+		repos, owner, sessionID := setUp(t, open)
+		it := itemtest.Text(sessionID, "done")
+
+		err := repos.Store.WithTx(t.Context(), func(ctx context.Context, tx store.Tx) error {
+			return writeItemAndEvent(ctx, tx, owner, it, &hubloov1.Event{})
+		})
+
+		require.NoError(t, err)
+		got, err := repos.Items.Get(t.Context(), owner, it.GetId())
+		require.NoError(t, err)
+		itemtest.Equal(t, it, got)
+		events, err := repos.Events.After(t.Context(), owner, 0, 10)
+		require.NoError(t, err)
+		require.Len(t, events, 1)
+		assert.Equal(t, it.GetId(), events[0].GetItem().GetId())
+	})
+
+	t.Run("undoes the item when the work fails after writing it", func(t *testing.T) {
+		repos, owner, sessionID := setUp(t, open)
+
+		err := repos.Store.WithTx(t.Context(), func(ctx context.Context, tx store.Tx) error {
+			require.NoError(t, writeItemAndEvent(ctx, tx, owner, itemtest.Text(sessionID, "lost"), &hubloov1.Event{}))
+			return errFailure
+		})
+
+		require.ErrorIs(t, err, errFailure)
+		assertNothingWritten(t, repos, owner, sessionID)
+	})
+
+	t.Run("undoes the item when the work panics", func(t *testing.T) {
+		repos, owner, sessionID := setUp(t, open)
+
+		assert.Panics(t, func() {
+			_ = repos.Store.WithTx(t.Context(), func(ctx context.Context, tx store.Tx) error {
+				require.NoError(t, writeItemAndEvent(ctx, tx, owner, itemtest.Text(sessionID, "lost"), &hubloov1.Event{}))
+				panic(errFailure)
+			})
+		})
+
+		assertNothingWritten(t, repos, owner, sessionID)
+	})
+
+	t.Run("undoes the item when appending its event fails", func(t *testing.T) {
+		repos, owner, sessionID := setUp(t, open)
+
+		err := repos.Store.WithTx(t.Context(), func(ctx context.Context, tx store.Tx) error {
+			require.NoError(t, tx.Items().Upsert(ctx, owner, itemtest.Text(sessionID, "lost")))
+			_, err := tx.Events().Append(ctx, "usr_01jzzzzzzzzzzzzzzzzzzzzzzz", &hubloov1.Event{})
+			return err //nolint:wrapcheck // the contract checks the errors of the repositories
+		})
+
+		require.ErrorIs(t, err, user.ErrNotFound)
+		assertNothingWritten(t, repos, owner, sessionID)
+	})
+
+	t.Run("retries a failed unit of work with the same records", func(t *testing.T) {
+		repos, owner, _ := setUp(t, open)
+		s := sessiontest.Full()
+		it := itemtest.Text("", "kept at last")
+		e := &hubloov1.Event{}
+		work := func(fail bool) error {
+			return repos.Store.WithTx(t.Context(), func(ctx context.Context, tx store.Tx) error {
+				if err := tx.Sessions().Create(ctx, owner, s); err != nil {
+					return err //nolint:wrapcheck // the contract checks the errors of the repositories
+				}
+				s.Title = "Renamed"
+				if err := tx.Sessions().Update(ctx, owner, s); err != nil {
+					return err //nolint:wrapcheck // the contract checks the errors of the repositories
+				}
+				it.SessionId = s.GetId()
+				if err := writeItemAndEvent(ctx, tx, owner, it, e); err != nil {
+					return err
+				}
+				if fail {
+					return errFailure
+				}
+				return nil
+			})
+		}
+
+		require.ErrorIs(t, work(true), errFailure)
+		assert.Empty(t, s.GetId())
+		assert.Nil(t, s.GetCreateTime())
+		assert.Nil(t, s.GetUpdateTime())
+		assert.Empty(t, it.GetId())
+		assert.Zero(t, it.GetPosition())
+		assert.Nil(t, it.GetCreateTime())
+		assert.Zero(t, e.GetSeq())
+		assert.Nil(t, e.GetTime())
+
+		require.NoError(t, work(false))
+		got, err := repos.Items.Get(t.Context(), owner, it.GetId())
+		require.NoError(t, err)
+		itemtest.Equal(t, it, got)
+		assert.Equal(t, int64(1), it.GetPosition())
+		assert.Equal(t, int64(1), e.GetSeq())
+	})
+
+	t.Run("refuses a unit of work inside another", func(t *testing.T) {
+		repos, owner, sessionID := setUp(t, open)
+		start := time.Now()
+
+		err := repos.Store.WithTx(t.Context(), func(ctx context.Context, tx store.Tx) error {
+			require.NoError(t, tx.Items().Upsert(ctx, owner, itemtest.Text(sessionID, "outer")))
+			return repos.Store.WithTx(ctx, func(context.Context, store.Tx) error { return nil })
+		})
+
+		require.ErrorIs(t, err, store.ErrNested)
+		assert.Less(t, time.Since(start), time.Second)
+		assertNothingWritten(t, repos, owner, sessionID)
+	})
+
+	t.Run("refuses the repositories outside the unit of work inside it", func(t *testing.T) {
+		repos, owner, sessionID := setUp(t, open)
+		start := time.Now()
+
+		err := repos.Store.WithTx(t.Context(), func(ctx context.Context, _ store.Tx) error {
+			_, err := repos.Users.Create(ctx, "other")
+			require.ErrorIs(t, err, store.ErrNested)
+			require.ErrorIs(t, repos.Sessions.Create(ctx, owner, sessiontest.Full()), store.ErrNested)
+			require.ErrorIs(t, repos.Items.Upsert(ctx, owner, itemtest.Text(sessionID, "x")), store.ErrNested)
+			_, err = repos.Events.Append(ctx, owner, &hubloov1.Event{})
+			require.ErrorIs(t, err, store.ErrNested)
+			return nil
+		})
+
+		require.NoError(t, err)
+		assert.Less(t, time.Since(start), time.Second)
+	})
+
+	t.Run("numbers the events of concurrent units of work without a gap", func(t *testing.T) {
+		repos, owner, sessionID := setUp(t, open)
+		const units = 10
+		errs := make([]error, units)
+		var wg sync.WaitGroup
+		for i := range units {
+			wg.Go(func() {
+				errs[i] = repos.Store.WithTx(t.Context(), func(ctx context.Context, tx store.Tx) error {
+					return writeItemAndEvent(ctx, tx, owner, itemtest.Text(sessionID, "x"), &hubloov1.Event{})
+				})
+			})
+		}
+		wg.Wait()
+
+		require.NoError(t, errors.Join(errs...))
+		events, err := repos.Events.After(t.Context(), owner, 0, 0)
+		require.NoError(t, err)
+		require.Len(t, events, units)
+		for i, e := range events {
+			assert.Equal(t, int64(i+1), e.GetSeq())
+		}
+	})
+
+	t.Run("sees its own writes before they are kept", func(t *testing.T) {
+		repos, owner, sessionID := setUp(t, open)
+
+		err := repos.Store.WithTx(t.Context(), func(ctx context.Context, tx store.Tx) error {
+			s := sessiontest.Full()
+			require.NoError(t, tx.Sessions().Create(ctx, owner, s))
+			got, err := tx.Sessions().Get(ctx, owner, s.GetId())
+			require.NoError(t, err)
+			sessiontest.Equal(t, s, got)
+			it := itemtest.Text(s.GetId(), "first")
+			require.NoError(t, tx.Items().Upsert(ctx, owner, it))
+			page, _, err := tx.Items().ListPage(ctx, owner, s.GetId(), 0, 10)
+			require.NoError(t, err)
+			assert.Len(t, page, 1)
+			_, err = tx.Events().Append(ctx, owner, &hubloov1.Event{})
+			require.NoError(t, err)
+			cursor, err := tx.Events().Cursor(ctx, owner)
+			require.NoError(t, err)
+			assert.Equal(t, int64(1), cursor)
+			return nil
+		})
+
+		require.NoError(t, err)
+		sessions, err := repos.Sessions.List(t.Context(), owner, true)
+		require.NoError(t, err)
+		assert.Len(t, sessions, 2)
+		assert.Contains(t, []string{sessions[0].GetId(), sessions[1].GetId()}, sessionID)
+	})
+
+	t.Run("keeps the sessions of the user apart in a unit of work too", func(t *testing.T) {
+		repos, _, sessionID := setUp(t, open)
+		other, err := repos.Users.Create(t.Context(), "other")
+		require.NoError(t, err)
+
+		err = repos.Store.WithTx(t.Context(), func(ctx context.Context, tx store.Tx) error {
+			_, err := tx.Sessions().Get(ctx, other.ID, sessionID)
+			return err //nolint:wrapcheck // the contract checks the errors of the repositories
+		})
+
+		require.ErrorIs(t, err, session.ErrNotFound)
+	})
+}
+
+// writeItemAndEvent adds an item and the event announcing it in a unit of work.
+func writeItemAndEvent(ctx context.Context, tx store.Tx, owner string, it *hubloov1.Item, e *hubloov1.Event) error {
+	if err := tx.Items().Upsert(ctx, owner, it); err != nil {
+		return err //nolint:wrapcheck // the contract checks the errors of the repositories
+	}
+	e.Change = &hubloov1.Event_Item{Item: it}
+	_, err := tx.Events().Append(ctx, owner, e)
+	return err //nolint:wrapcheck // the contract checks the errors of the repositories
+}
+
+func assertNothingWritten(t *testing.T, repos Repositories, owner, sessionID string) {
+	t.Helper()
+	page, _, err := repos.Items.ListPage(t.Context(), owner, sessionID, 0, 10)
+	require.NoError(t, err)
+	assert.Empty(t, page)
+	cursor, err := repos.Events.Cursor(t.Context(), owner)
+	require.NoError(t, err)
+	assert.Zero(t, cursor)
+}
+
+func setUp(t *testing.T, open func(t *testing.T) Repositories) (Repositories, string, string) {
+	t.Helper()
+	repos := open(t)
+	owner, err := repos.Users.EnsureDefault(t.Context())
+	require.NoError(t, err)
+	s := sessiontest.Full()
+	require.NoError(t, repos.Sessions.Create(t.Context(), owner.ID, s))
+	return repos, owner.ID, s.GetId()
+}

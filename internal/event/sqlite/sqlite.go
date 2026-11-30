@@ -14,6 +14,7 @@ import (
 	database "github.com/hubloo/hubloo/internal/database/sqlite"
 	"github.com/hubloo/hubloo/internal/event"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/store"
 	"github.com/hubloo/hubloo/internal/user"
 )
 
@@ -22,6 +23,8 @@ var Module = fx.Module("event.sqlite", fx.Provide(New))
 
 type log struct {
 	conn database.Conn
+	// inTx is set for the repositories of a unit of work.
+	inTx bool
 }
 
 // New returns the EventLog journaled in db.
@@ -31,12 +34,15 @@ func New(db *sql.DB) event.EventLog {
 
 // NewTx returns the EventLog whose reads and appends belong to tx.
 func NewTx(tx *sql.Tx) event.EventLog {
-	return &log{conn: tx}
+	return &log{conn: tx, inTx: true}
 }
 
 // Append reads the last sequence of the user and writes the next one in one statement, which
 // SQLite runs under its single write lock: two appends never read the same last sequence.
 func (l *log) Append(ctx context.Context, userID string, e *hubloov1.Event) (int64, error) {
+	if err := l.outside(ctx); err != nil {
+		return 0, err
+	}
 	if e.GetTime() == nil {
 		e.Time = timestamppb.New(time.Now())
 	}
@@ -65,6 +71,9 @@ func (l *log) Append(ctx context.Context, userID string, e *hubloov1.Event) (int
 }
 
 func (l *log) After(ctx context.Context, userID string, after int64, limit int) ([]*hubloov1.Event, error) {
+	if err := l.outside(ctx); err != nil {
+		return nil, err
+	}
 	if limit <= 0 {
 		limit = event.DefaultLimit
 	}
@@ -99,6 +108,9 @@ func (l *log) After(ctx context.Context, userID string, after int64, limit int) 
 }
 
 func (l *log) Cursor(ctx context.Context, userID string) (int64, error) {
+	if err := l.outside(ctx); err != nil {
+		return 0, err
+	}
 	var seq int64
 	if err := l.conn.QueryRowContext(ctx, "SELECT COALESCE(MAX(seq), 0) FROM events WHERE user_id = ?",
 		userID).Scan(&seq); err != nil {
@@ -109,4 +121,13 @@ func (l *log) Cursor(ctx context.Context, userID string) (int64, error) {
 
 func nullable(s string) sql.NullString {
 	return sql.NullString{String: s, Valid: s != ""}
+}
+
+// outside refuses, with store.ErrNested, the ctx of a unit of work given to the repository outside
+// it: its statements would wait for the transaction of the unit of work, which waits for them.
+func (l *log) outside(ctx context.Context) error {
+	if l.inTx {
+		return nil
+	}
+	return store.Outside(ctx)
 }

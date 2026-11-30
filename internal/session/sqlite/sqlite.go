@@ -16,6 +16,7 @@ import (
 	database "github.com/hubloo/hubloo/internal/database/sqlite"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/session"
+	"github.com/hubloo/hubloo/internal/store"
 	"github.com/hubloo/hubloo/internal/user"
 	"github.com/hubloo/hubloo/pkg/kit/id"
 )
@@ -32,6 +33,8 @@ const selected = columns + ", pending_permission IS NOT NULL"
 
 type repository struct {
 	conn database.Conn
+	// inTx is set for the repositories of a unit of work.
+	inTx bool
 }
 
 // New returns the SessionRepository stored in db.
@@ -41,10 +44,13 @@ func New(db *sql.DB) session.SessionRepository {
 
 // NewTx returns the SessionRepository whose reads and writes belong to tx.
 func NewTx(tx *sql.Tx) session.SessionRepository {
-	return &repository{conn: tx}
+	return &repository{conn: tx, inTx: true}
 }
 
 func (r *repository) Create(ctx context.Context, userID string, s *hubloov1.Session) error {
+	if err := r.outside(ctx); err != nil {
+		return err
+	}
 	if s.GetId() != "" {
 		return session.ErrIDGiven
 	}
@@ -95,22 +101,32 @@ func (r *repository) Create(ctx context.Context, userID string, s *hubloov1.Sess
 	if err != nil {
 		return err
 	}
-	// The identifier is set once stored, so that s can be given again after a failure.
+	// The identifier is set once stored, so that s can be given again after a failed Create; the
+	// unit of work that rolls back a Create puts it back itself (store.Store).
 	s.Id = sessionID
 	return nil
 }
 
 func (r *repository) Get(ctx context.Context, userID, sessionID string) (*hubloov1.Session, error) {
+	if err := r.outside(ctx); err != nil {
+		return nil, err
+	}
 	return scan(r.conn.QueryRowContext(ctx,
 		"SELECT "+selected+" FROM sessions WHERE id = ? AND user_id = ?", sessionID, userID).Scan)
 }
 
 func (r *repository) GetByExecutorSessionID(ctx context.Context, userID, executorSessionID string) (*hubloov1.Session, error) {
+	if err := r.outside(ctx); err != nil {
+		return nil, err
+	}
 	return scan(r.conn.QueryRowContext(ctx,
 		"SELECT "+selected+" FROM sessions WHERE executor_session_id = ? AND user_id = ?", executorSessionID, userID).Scan)
 }
 
 func (r *repository) List(ctx context.Context, userID string, includeArchived bool) ([]*hubloov1.Session, error) {
+	if err := r.outside(ctx); err != nil {
+		return nil, err
+	}
 	rows, err := r.conn.QueryContext(ctx, `SELECT `+selected+` FROM sessions
 		WHERE user_id = ? AND (archived = 0 OR ?) ORDER BY updated_at DESC, rid DESC`,
 		userID, includeArchived)
@@ -133,6 +149,9 @@ func (r *repository) List(ctx context.Context, userID string, includeArchived bo
 }
 
 func (r *repository) Update(ctx context.Context, userID string, s *hubloov1.Session) error {
+	if err := r.outside(ctx); err != nil {
+		return err
+	}
 	settings, pending, err := marshal(s)
 	if err != nil {
 		return err
@@ -151,6 +170,9 @@ func (r *repository) Update(ctx context.Context, userID string, s *hubloov1.Sess
 }
 
 func (r *repository) SetExecutorSessionID(ctx context.Context, userID, sessionID, executorSessionID string) error {
+	if err := r.outside(ctx); err != nil {
+		return err
+	}
 	result, err := r.conn.ExecContext(ctx,
 		"UPDATE sessions SET executor_session_id = ? WHERE id = ? AND user_id = ?",
 		nullable(executorSessionID), sessionID, userID)
@@ -161,6 +183,9 @@ func (r *repository) SetExecutorSessionID(ctx context.Context, userID, sessionID
 }
 
 func (r *repository) ExecutorSessionID(ctx context.Context, userID, sessionID string) (string, error) {
+	if err := r.outside(ctx); err != nil {
+		return "", err
+	}
 	var executorSessionID sql.NullString
 	err := r.conn.QueryRowContext(ctx, "SELECT executor_session_id FROM sessions WHERE id = ? AND user_id = ?",
 		sessionID, userID).Scan(&executorSessionID)
@@ -245,4 +270,13 @@ func scan(row func(dest ...any) error) (*hubloov1.Session, error) {
 		}
 	}
 	return &s, nil
+}
+
+// outside refuses, with store.ErrNested, the ctx of a unit of work given to the repository outside
+// it: its statements would wait for the transaction of the unit of work, which waits for them.
+func (r *repository) outside(ctx context.Context) error {
+	if r.inTx {
+		return nil
+	}
+	return store.Outside(ctx)
 }
