@@ -46,4 +46,5 @@ extension Hubloo_V1_Session {
 
     /// creation is when the session was created.
     public var creation: Date { createTime.date }
+
 }
