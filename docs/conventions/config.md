@@ -12,3 +12,9 @@
 | `LOG_LEVEL`               | `info`                                                                  |
 | `LOG_PRETTY`              | `false`                                                                 |
 | `HUBLOO_GITHUB_CLIENT_ID` | none: the public client id of the GitHub App the app logs in to         |
+| Variable                  | Default                                                                 |
+| --------------------      | ----------------------------------------------------------------------- |
+| `HUBLOO_DATA_DIR`         | `~/Library/Application Support/Hubloo` (macOS), `~/.local/share/hubloo` |
+| `HUBLOO_RUNNER_PATH`      | `hubloo-runner` next to the `hubloo` executable, then in `PATH`         |
+| `LOG_LEVEL`               | `info`                                                                  |
+| `LOG_PRETTY`              | `false`                                                                 |
