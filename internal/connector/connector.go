@@ -32,6 +32,8 @@ var (
 	ErrForbidden = errors.New("FORBIDDEN")
 	// ErrRateLimited is a service refusing more requests for now; see RateLimitError.
 	ErrRateLimited = errors.New("RATE_LIMITED")
+	// ErrUnavailable is a service that could not be reached or answered something unexpected.
+	ErrUnavailable = errors.New("UNAVAILABLE")
 	// ErrNoConnector is a repository no connector serves.
 	ErrNoConnector = errors.New("NO_CONNECTOR")
 	// ErrUnsupported is a connector lacking the capability asked for.

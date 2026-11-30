@@ -35,11 +35,16 @@ type Update struct {
 	Target      Target
 	PullRequest *PullRequest
 	Checks      CheckSummary
+	// Problem is why the last refresh failed, nil once one succeeds: ErrUnauthorized or
+	// ErrForbidden (the watch stops until the credential changes, the app may offer to log in
+	// again), ErrRateLimited or ErrUnavailable (the watch retries). PullRequest and Checks keep what
+	// the last successful refresh read.
+	Problem error
 }
 
-// Equal reports whether u and o hold the same pull request and checks.
+// Equal reports whether u and o hold the same pull request, checks and problem.
 func (u Update) Equal(o Update) bool {
-	if u.Target != o.Target || (u.PullRequest == nil) != (o.PullRequest == nil) {
+	if u.Target != o.Target || !errors.Is(u.Problem, o.Problem) || (u.PullRequest == nil) != (o.PullRequest == nil) {
 		return false
 	}
 	if u.PullRequest != nil && *u.PullRequest != *o.PullRequest {
@@ -221,7 +226,8 @@ func (p *poller) run(ctx context.Context, w *watch) {
 		}
 		if lastErr != nil {
 			p.log.Warn().Err(lastErr).Stringer("repo", w.target.Repo).Str("branch", w.target.Branch).Msg("refresh")
-			return
+			update = last
+			update.Problem = problemOf(lastErr)
 		}
 		if !update.Equal(last) {
 			last = update
@@ -270,6 +276,16 @@ func next(last Update, err error, at time.Time, focused bool) time.Time {
 	default:
 		return at.Add(IdleInterval)
 	}
+}
+
+// problemOf reduces err to the sentinel an Update carries.
+func problemOf(err error) error {
+	for _, known := range []error{ErrUnauthorized, ErrForbidden, ErrRateLimited} {
+		if errors.Is(err, known) {
+			return known
+		}
+	}
+	return ErrUnavailable
 }
 
 func later(a, b time.Time) time.Time {

@@ -227,7 +227,10 @@ func TestPollerStopsOnARefusedCredential(t *testing.T) {
 		h.advance(time.Hour)
 
 		assert.Equal(t, 1, h.pulls())
-		assert.Empty(t, h.published())
+		updates := h.published()
+		require.Len(t, updates, 1, "the app learns why the watch stopped")
+		require.ErrorIs(t, updates[0].Problem, connector.ErrUnauthorized)
+		assert.Nil(t, updates[0].PullRequest)
 	})
 }
 
@@ -235,15 +238,25 @@ func TestPollerRetriesAfterAnErrorAtTheIdlePace(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)
 		h.conn.set(open, run)
-		h.conn.fail(nil, errors.New("connection reset"))
 		h.watch()
-		assert.Empty(t, h.published())
+		h.conn.fail(nil, errors.New("connection reset"))
+		h.advance(time.Minute)
+		h.advance(time.Minute)
 
+		h.conn.fail(&connector.RateLimitError{Reset: h.clock.Now()}, nil)
+		h.advance(time.Minute)
 		h.conn.fail(nil, nil)
 		h.advance(time.Minute)
 
-		assert.Equal(t, 2, h.pulls())
-		assert.Len(t, h.published(), 1)
+		assert.Equal(t, 5, h.pulls())
+		updates := h.published()
+		require.Len(t, updates, 4, "a problem is published once, and once more when it ends")
+		require.NoError(t, updates[0].Problem)
+		require.ErrorIs(t, updates[1].Problem, connector.ErrUnavailable)
+		assert.Equal(t, open, updates[1].PullRequest, "what the last refresh read stays")
+		require.ErrorIs(t, updates[2].Problem, connector.ErrRateLimited)
+		require.NoError(t, updates[3].Problem)
+		assert.Equal(t, updates[0], updates[3])
 	})
 }
 
@@ -338,6 +351,9 @@ func TestUpdateEqual(t *testing.T) {
 	assert.False(t, base.Equal(connector.Update{Target: target, PullRequest: &other, Checks: base.Checks}))
 	assert.False(t, base.Equal(connector.Update{Target: target, PullRequest: open}))
 	assert.False(t, base.Equal(connector.Update{PullRequest: open, Checks: base.Checks}))
+	problem := base
+	problem.Problem = connector.ErrUnavailable
+	assert.False(t, base.Equal(problem))
 }
 
 func TestModuleProvidesTheRegistryAndClosesThePoller(t *testing.T) {
