@@ -38,6 +38,7 @@ import (
 	"github.com/hubloo/hubloo/internal/identity/local"
 	"github.com/hubloo/hubloo/internal/importer"
 	importersqlite "github.com/hubloo/hubloo/internal/importer/sqlite"
+	"github.com/hubloo/hubloo/internal/inspector"
 	itemsqlite "github.com/hubloo/hubloo/internal/item/sqlite"
 	keystorefile "github.com/hubloo/hubloo/internal/keystore/file"
 	"github.com/hubloo/hubloo/internal/machine"
@@ -109,6 +110,7 @@ func Modules(cfg config.Config, log zerolog.Logger) fx.Option {
 		gitcli.Module,
 		fsnotify.Module,
 		project.Module,
+		inspector.Module,
 	)
 }
 

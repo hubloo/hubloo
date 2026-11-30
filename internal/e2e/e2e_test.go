@@ -198,7 +198,7 @@ func TestServiceRunsASessionEndToEnd(t *testing.T) {
 	require.Len(t, listed.GetSessions(), 1)
 	assert.Equal(t, sessionID, listed.GetSessions()[0].GetId())
 	cursor := journaled[len(journaled)-1].GetSeq()
-	assert.Equal(t, cursor, listed.GetCursor())
+	assert.GreaterOrEqual(t, listed.GetCursor(), cursor, "the modules may have journaled more since")
 	var items hubloov1.ListItemsResponse
 	h.call(http.MethodGet, "/v1/sessions/"+sessionID+"/items", nil, &items)
 	var kinds []string
@@ -252,14 +252,15 @@ func TestServiceRunsASessionEndToEnd(t *testing.T) {
 	assert.Equal(t, title, got.GetSession().GetTitle())
 	assert.Equal(t, hubloov1.SessionState_SESSION_STATE_WAITING, got.GetSession().GetState())
 	resumed, hello := h.dial()
-	assert.Equal(t, cursor, hello.GetCursor())
-	assert.Empty(t, describeAll(resumed.subscribe(cursor)), "nothing happened since the cursor")
-	replayed := events(resumed.subscribe(0))
-	require.Len(t, replayed, len(journaled))
+	assert.GreaterOrEqual(t, hello.GetCursor(), cursor)
+	assert.Empty(t, describeAll(resumed.subscribe(cursor)), "nothing happened to the session since the cursor")
+	replayed := conversation(events(resumed.subscribe(0)))
+	sent := conversation(journaled)
+	require.Len(t, replayed, len(sent))
 	for i := range replayed {
-		assert.True(t, proto.Equal(journaled[i], replayed[i]), "event %d replays as it was sent", i+1)
+		assert.True(t, proto.Equal(sent[i], replayed[i]), "event %d replays as it was sent", i+1)
 	}
-	resumed.subscribe(cursor)
+	caughtUp := resumed.subscribe(cursor)
 
 	// The next message starts the agent again where it stopped.
 	h.call(http.MethodPost, "/v1/sessions/"+sessionID+"/messages",
@@ -270,7 +271,7 @@ func TestServiceRunsASessionEndToEnd(t *testing.T) {
 		`item agent_text "Answer 1. Resumed `+agentSessionID+`."`,
 		"item turn_ended",
 	)
-	requireConsecutive(t, events(third), cursor+1)
+	requireConsecutive(t, events(append(caughtUp, third...)), cursor+1)
 	ran = starts(t, cwd)
 	require.Len(t, ran, 2)
 	assert.Equal(t, agentSessionID, ran[1].GetResume())
