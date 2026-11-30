@@ -104,7 +104,7 @@ func NewHandler(
 		"GET /v1/machine": true, "GET /v1/stream": true, "GET /v1/search": true,
 		"GET /v1/projects": true, "GET /v1/projects/{project_id}": true,
 	}
-	for pattern, handler := range (sessionRoutes{enc: enc, identity: users, sessions: sessions, modules: modules}).handlers() {
+	for pattern, handler := range (sessionRoutes{enc: enc, identity: users, sessions: sessions, modules: modules, imports: imports}).handlers() {
 		mux.HandleFunc(pattern, handler)
 		served[pattern] = true
 	}

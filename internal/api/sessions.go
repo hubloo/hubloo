@@ -14,6 +14,7 @@ import (
 
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/identity"
+	"github.com/hubloo/hubloo/internal/importer"
 	"github.com/hubloo/hubloo/internal/item"
 	"github.com/hubloo/hubloo/internal/module"
 	"github.com/hubloo/hubloo/internal/session"
@@ -26,12 +27,15 @@ const maxBody = 4 << 20
 
 var unmarshalJSON = protojson.UnmarshalOptions{DiscardUnknown: true}
 
-// sessionRoutes serves the routes of the SessionService and the blocks of the modules.
+// sessionRoutes serves the routes of the SessionService and the blocks of the modules. The sessions
+// it answers say whether another process still writes their conversation, which only the import
+// of the history knows.
 type sessionRoutes struct {
 	enc      encoder
 	identity identity.Identity
 	sessions sessionservice.SessionService
 	modules  module.Runner
+	imports  importer.Service
 }
 
 // handlers returns the handler of each route this file serves, by pattern.
@@ -51,15 +55,22 @@ func (s sessionRoutes) handlers() map[string]http.HandlerFunc {
 			if err != nil {
 				return nil, err
 			}
-			return s.sessions.List(r.Context(), userID, &hubloov1.ListSessionsRequest{
+			listed, err := s.sessions.List(r.Context(), userID, &hubloov1.ListSessionsRequest{
 				IncludeArchived: query.Get("include_archived") == "true",
 				PageSize:        int32(size), //nolint:gosec // bounded by intParam
 				PageToken:       query.Get("page_token"),
 			})
+			if err != nil {
+				return nil, err
+			}
+			return listed, s.imports.MarkLive(r.Context(), userID, listed.GetSessions()...)
 		}),
 		"GET /v1/sessions/{session_id}": s.serve(func(r *http.Request, userID string) (proto.Message, error) {
 			got, err := s.sessions.Get(r.Context(), userID, r.PathValue("session_id"))
-			return &hubloov1.GetSessionResponse{Session: got}, err
+			if err != nil {
+				return nil, err
+			}
+			return &hubloov1.GetSessionResponse{Session: got}, s.imports.MarkLive(r.Context(), userID, got)
 		}),
 		"PATCH /v1/sessions/{session_id}": s.serve(func(r *http.Request, userID string) (proto.Message, error) {
 			req := &hubloov1.UpdateSessionRequest{}
@@ -222,6 +233,7 @@ var failures = []failure{
 	{sessionservice.ErrInvalidArgument, http.StatusBadRequest, ""},
 	{sessionservice.ErrUnavailable, http.StatusServiceUnavailable, "the agent cannot run"},
 	{sessionservice.ErrShuttingDown, http.StatusServiceUnavailable, "the service is stopping"},
+	{sessionservice.ErrSessionLive, http.StatusConflict, "another process still writes the conversation"},
 }
 
 // describe returns the status, the code and the message of an error.

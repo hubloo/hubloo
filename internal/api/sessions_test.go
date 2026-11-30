@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -37,6 +38,7 @@ var demo = &hubloov1.Session{Id: "ses_1", Title: "Fix"}
 // sessionAPI is the API over a mocked session service, whose user is owner.
 type sessionAPI struct {
 	sessions *sessionmocks.SessionService
+	imports  *importermocks.Service
 	modules  *modulemocks.Runner
 	identity *identitymocks.Identity
 	handler  http.Handler
@@ -48,11 +50,12 @@ func newSessionAPI(t *testing.T) *sessionAPI {
 		sessions: sessionmocks.NewSessionService(t),
 		modules:  modulemocks.NewRunner(t),
 		identity: identitymocks.NewIdentity(t),
+		imports:  importermocks.NewService(t),
 	}
 	a.identity.EXPECT().UserID(mock.Anything).Return(owner, nil).Maybe()
+	a.imports.EXPECT().MarkLive(mock.Anything, owner, mock.Anything).Return(nil).Maybe()
 	a.handler = api.NewHandler(mocks.NewMachineService(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t),
-		a.identity, projectmocks.NewProjectRepository(t), a.sessions, a.modules,
-		importermocks.NewService(t), zerolog.Nop())
+		a.identity, projectmocks.NewProjectRepository(t), a.sessions, a.modules, a.imports, zerolog.Nop())
 	return a
 }
 
@@ -155,6 +158,48 @@ func TestListSessionsReadsTheQuery(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, a.do(t, http.MethodGet, "/v1/sessions?page_size=-1", "").Code)
 }
 
+func TestTheSessionsAnsweredSayWhetherTheirConversationIsLive(t *testing.T) {
+	a := newSessionAPI(t)
+	a.imports = importermocks.NewService(t)
+	a.handler = api.NewHandler(mocks.NewMachineService(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t),
+		a.identity, projectmocks.NewProjectRepository(t), a.sessions, a.modules, a.imports, zerolog.Nop())
+	listed := &hubloov1.Session{Id: "ses_1", Imported: true}
+	single := &hubloov1.Session{Id: "ses_2", Imported: true}
+	a.sessions.EXPECT().List(mock.Anything, owner, mock.Anything).
+		Return(&hubloov1.ListSessionsResponse{Sessions: []*hubloov1.Session{listed}}, nil)
+	a.sessions.EXPECT().Get(mock.Anything, owner, "ses_2").Return(single, nil)
+	a.imports.EXPECT().MarkLive(mock.Anything, owner, mock.Anything).RunAndReturn(
+		func(_ context.Context, _ string, sessions ...*hubloov1.Session) error {
+			for _, s := range sessions {
+				s.IsLive = true
+			}
+			return nil
+		})
+
+	var list hubloov1.ListSessionsResponse
+	decode(t, a.do(t, http.MethodGet, "/v1/sessions", ""), &list)
+	var one hubloov1.GetSessionResponse
+	decode(t, a.do(t, http.MethodGet, "/v1/sessions/ses_2", ""), &one)
+
+	assert.True(t, list.GetSessions()[0].GetIsLive())
+	assert.True(t, one.GetSession().GetIsLive())
+}
+
+func TestASessionWhoseLivenessCannotBeReadAnswersInternal(t *testing.T) {
+	a := newSessionAPI(t)
+	a.imports = importermocks.NewService(t)
+	a.handler = api.NewHandler(mocks.NewMachineService(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t),
+		a.identity, projectmocks.NewProjectRepository(t), a.sessions, a.modules, a.imports, zerolog.Nop())
+	a.sessions.EXPECT().List(mock.Anything, owner, mock.Anything).Return(&hubloov1.ListSessionsResponse{}, nil)
+	a.sessions.EXPECT().Get(mock.Anything, owner, "ses_1").Return(demo, nil)
+	a.sessions.EXPECT().Get(mock.Anything, owner, "gone").Return(nil, session.ErrNotFound)
+	a.imports.EXPECT().MarkLive(mock.Anything, owner, mock.Anything).Return(errors.New("disk"))
+
+	assert.Equal(t, http.StatusInternalServerError, a.do(t, http.MethodGet, "/v1/sessions", "").Code)
+	assert.Equal(t, http.StatusInternalServerError, a.do(t, http.MethodGet, "/v1/sessions/ses_1", "").Code)
+	assert.Equal(t, http.StatusNotFound, a.do(t, http.MethodGet, "/v1/sessions/gone", "").Code)
+}
+
 func TestListItemsReadsTheQuery(t *testing.T) {
 	a := newSessionAPI(t)
 	a.sessions.EXPECT().ListItems(mock.Anything, owner, mock.MatchedBy(func(r *hubloov1.ListItemsRequest) bool {
@@ -198,6 +243,7 @@ func TestTheErrorsOfTheServiceAreEnvelopes(t *testing.T) {
 		{fmt.Errorf("%w: the folder must be an absolute path", sessionservice.ErrInvalidArgument), http.StatusBadRequest, "INVALID_ARGUMENT"},
 		{sessionservice.ErrUnavailable, http.StatusServiceUnavailable, "EXECUTOR_UNAVAILABLE"},
 		{sessionservice.ErrShuttingDown, http.StatusServiceUnavailable, "SHUTTING_DOWN"},
+		{fmt.Errorf("send: %w", sessionservice.ErrSessionLive), http.StatusConflict, "SESSION_LIVE"},
 		{errors.New("disk"), http.StatusInternalServerError, "INTERNAL"},
 	}
 	for _, c := range cases {
