@@ -124,8 +124,10 @@ type GitState struct {
 	// Added and Removed are the uncommitted lines, new files included.
 	Added   int
 	Removed int
-	// Commits are the commits of the branch, the most recent first.
+	// Commits are the newest commits of the branch, the most recent first.
 	Commits []Commit
+	// CommitCount is how many commits the branch has, Commits holding only the newest.
+	CommitCount int
 }
 
 // Commit is a commit of the branch.

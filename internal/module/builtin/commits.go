@@ -49,6 +49,7 @@ func (commitsBlock) Compute(ctx context.Context, in module.Input) (*hubloov1.Vie
 		}
 		rows = append(rows, view.Row(row))
 	}
-	more := fmt.Sprintf("%d de plus", len(rows)-commitsVisible)
+	// The fold counts every commit of the branch, not only those the state holds.
+	more := fmt.Sprintf("%d de plus", max(state.CommitCount, len(rows))-commitsVisible)
 	return view.Section("Commits", "", view.Fold(commitsVisible, more, rows)...), nil
 }
