@@ -40,6 +40,19 @@ private func order(sessions: [String] = [], projects: [String] = []) -> ManualOr
         #expect(listed.map(\.id) == ["c", "b", "a"])
     }
 
+    @Test func showsAnImportedSessionOnlyOnceRelaunched() {
+        var imported = session("imported", archived: true, minutesAgo: 0, createdMinutesAgo: 0)
+        imported.imported = true
+        var relaunched = session("relaunched", minutesAgo: 0, createdMinutesAgo: 90_000)
+        relaunched.imported = true
+        let all = sessions + [imported, relaunched]
+
+        #expect(SidebarLists.inProgress(all, order: order()).map(\.id).contains("relaunched"))
+        #expect(!SidebarLists.inProgress(all, order: order()).map(\.id).contains("imported"))
+        #expect(!SidebarLists.recents(all).map(\.id).contains("imported"))
+        #expect(SidebarLists.projects([imported], order: order()).isEmpty)
+    }
+
     @Test func listsTheRecentsByTime() {
         #expect(SidebarLists.recents(sessions).map(\.id) == ["a", "c", "b"])
     }
