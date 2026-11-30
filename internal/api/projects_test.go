@@ -17,6 +17,7 @@ import (
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/identity"
 	"github.com/hubloo/hubloo/internal/identity/local"
+	importermocks "github.com/hubloo/hubloo/internal/importer/mocks"
 	"github.com/hubloo/hubloo/internal/machine/mocks"
 	modulemocks "github.com/hubloo/hubloo/internal/module/mocks"
 	"github.com/hubloo/hubloo/internal/project"
@@ -32,7 +33,7 @@ var apiProject = &hubloov1.Project{Id: "prj_1", Name: "api", Remote: "github.com
 func projectsRequest(t *testing.T, projects *projectmocks.ProjectRepository, users identity.Identity, target, accept string) *httptest.ResponseRecorder {
 	t.Helper()
 	handler := api.NewHandler(mocks.NewMachineService(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t), users,
-		projects, sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), zerolog.Nop())
+		projects, sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), importermocks.NewService(t), zerolog.Nop())
 	return serve(t, handler, target, accept)
 }
 
