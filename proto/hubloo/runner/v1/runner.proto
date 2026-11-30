@@ -1,0 +1,122 @@
+syntax = "proto3";
+
+package hubloo.runner.v1;
+
+// The messages between the service and a runner, in length-prefixed frames on the stdin and the
+// stdout of the runner: the service writes Commands, the runner writes Events. A runner drives one
+// agent session.
+
+// Command is a frame the service writes to the runner.
+message Command {
+  oneof command {
+    Start start = 1;
+    Send send = 2;
+    Interrupt interrupt = 3;
+    PermissionDecision permission_decision = 4;
+    SetPermissionMode set_permission_mode = 5;
+    SetModel set_model = 6;
+    Stop stop = 7;
+  }
+}
+
+// Start starts the session; the first command, and the only one before Ready's answer to it.
+message Start {
+  // The folder the agent works in.
+  string cwd = 1;
+  // The identifier of the session of the agent to resume, empty for a new one.
+  string resume = 2;
+  // The model, such as claude-opus-5-5; empty for the default of the machine.
+  string model = 3;
+  // The effort: low, medium, high, xhigh or max; empty for the default.
+  string effort = 4;
+  // The permission mode: default, acceptEdits, plan, auto or bypassPermissions.
+  string permission_mode = 5;
+  // The variables added to the environment of the agent, over those of the runner.
+  map<string, string> env = 6;
+  // The path of the claude executable of the machine.
+  string claude_path = 7;
+  // The text appended to the system prompt of the agent.
+  string system_prompt_append = 8;
+}
+
+// Send gives the agent a message of the user.
+message Send {
+  // The identifier the app gave the message, echoed by the agent in its answer.
+  string id = 1;
+  // The text of the message.
+  string text = 2;
+}
+
+// Interrupt stops what the agent is doing; the session stays open.
+message Interrupt {}
+
+// PermissionDecision answers a PermissionRequest.
+message PermissionDecision {
+  // The request it answers.
+  string request_id = 1;
+  // Whether the tool may run.
+  bool allow = 2;
+  // Whether to allow it from now on, with the suggestions of the request.
+  bool always = 3;
+  // Why it is refused, for the agent.
+  string message = 4;
+}
+
+// SetPermissionMode changes the permission mode of the session.
+message SetPermissionMode {
+  string mode = 1;
+}
+
+// SetModel changes the model of the session.
+message SetModel {
+  string model = 1;
+}
+
+// Stop ends the session: the runner exits once the agent has stopped.
+message Stop {}
+
+// Event is a frame the runner writes to the service.
+message Event {
+  oneof event {
+    Ready ready = 1;
+    AgentMessage agent_message = 2;
+    PermissionRequest permission_request = 3;
+    Exited exited = 4;
+  }
+}
+
+// Ready says the runner runs, and which versions it holds.
+message Ready {
+  // The version of the runner.
+  string runner_version = 1;
+  // The version of Claude Code the SDK of the runner was built and tested with.
+  string claude_code_version = 2;
+}
+
+// AgentMessage is one message of the agent, as the SDK emitted it.
+message AgentMessage {
+  // The message, in the JSON of the SDK.
+  string json = 1;
+}
+
+// PermissionRequest asks whether a tool may run; a PermissionDecision answers it.
+message PermissionRequest {
+  // The identifier of the request.
+  string request_id = 1;
+  // The tool, such as Bash or Edit.
+  string tool_name = 2;
+  // The input of the tool, in JSON.
+  string input_json = 3;
+  // The tool call it belongs to.
+  string tool_use_id = 4;
+  // The path that triggered the request, when there is one.
+  string blocked_path = 5;
+}
+
+// Exited says the session ended and the runner is about to exit.
+message Exited {
+  // Why: done, stopped or failed.
+  string reason = 1;
+  // What failed, when it failed.
+  string error = 2;
+}
