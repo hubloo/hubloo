@@ -28,8 +28,11 @@ final class RecordingCommands: SessionCommands {
     var rejected: Set<String> = []
     /// The texts the service refuses a number of times before it takes them.
     var refusals: [String: Int] = [:]
+    /// What happens while a message is on its way, before the service answers.
+    var whileSending: (@MainActor () -> Void)?
 
     func sendMessage(_ sessionID: String, text: String, now: Bool) async throws {
+        whileSending?()
         if rejected.contains(text) { throw StoreError.unknownSession(sessionID) }
         if failsSending || refused.contains(text) { throw Failure() }
         if let left = refusals[text], left > 0 {

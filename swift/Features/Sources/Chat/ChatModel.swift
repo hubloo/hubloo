@@ -52,6 +52,8 @@ public final class ChatModel {
     /// failure says, in the words of the user, why the last action on a message was refused; nil
     /// once the user dismissed it.
     public private(set) var failure: String?
+    /// Whether the last load of the conversation failed: the chat offers to try again.
+    public private(set) var loadFailed = false
     /// What opens a session forked from a message.
     @ObservationIgnored public var onFork: (@MainActor (String) -> Void)?
     /// What the list does just before a detail opens or closes: it holds its rows where they are, so
@@ -155,9 +157,11 @@ public final class ChatModel {
 
     /// Loads the latest page of the session; the window marks it read while it is in front.
     public func load() async {
+        loadFailed = false
         do {
             try await store.loadItems(for: sessionID)
         } catch {
+            loadFailed = true
             logger.error("load a session: \(error.localizedDescription, privacy: .public)")
         }
         if store.session(sessionID)?.imported == true || isReadOnly { try? await store.refreshSession(sessionID) }

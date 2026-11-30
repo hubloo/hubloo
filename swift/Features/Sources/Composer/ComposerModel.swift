@@ -27,6 +27,7 @@ public final class ComposerModel {
     public var text = "" {
         didSet {
             guard text != oldValue else { return }
+            if sendFailed && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { sendFailed = false }
             lookup?.cancel()
             lookup = Task { await refreshSuggestions() }
         }
@@ -42,6 +43,9 @@ public final class ComposerModel {
     var draft = QuestionDraft()
     /// The request whose last answer did not go through, for the dock to show it.
     public private(set) var failedRequestID: String?
+    /// Whether the last message did not go through: its text is back in the composer, which says so
+    /// until it is sent again or cleared.
+    public private(set) var sendFailed = false
     /// What a double press of Escape does: the chat starts its rewind.
     @ObservationIgnored public var onRewind: (@MainActor () -> Void)?
     /// What a message relaunching an imported session needs from the app; without it, the message
@@ -184,6 +188,7 @@ public final class ComposerModel {
         }
         let message = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !message.isEmpty else { return }
+        sendFailed = false
         text = ""
         if isRevisingPlan, let request = session?.pendingPermissions.first {
             isRevisingPlan = false
@@ -199,10 +204,21 @@ public final class ComposerModel {
                 try await commands.sendMessage(sessionID, text: message, now: false, snapshot: snapshot)
                 if snapshot != nil { relaunch?.relaunched(sessionID) }
             } catch {
-                text = message
+                // What the user typed while the message was on its way stays, after it.
+                let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                text = typed.isEmpty ? message : message + "\n\n" + typed
+                sendFailed = true
                 logger.error("send a message: \(error.localizedDescription, privacy: .public)")
             }
         }
+    }
+
+    /// Sends again the message that did not go through, as it is in the composer: a list the
+    /// text opened is closed rather than picked from.
+    public func retrySend() async {
+        lookup?.cancel()
+        dismissSuggestions()
+        await submit()
     }
 
     /// relaunchSnapshot is the snapshot of the settings a message to an imported session carries,
