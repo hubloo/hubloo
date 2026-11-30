@@ -46,7 +46,7 @@ public enum AppearanceChoices {
     ]
 
     /// id reads a choice as the id of its option; an unknown id changes nothing.
-    public static func id<Choice: RawRepresentable>(_ choice: Binding<Choice>) -> Binding<String>
+    public static func id<Choice: RawRepresentable & Sendable>(_ choice: Binding<Choice>) -> Binding<String>
     where Choice.RawValue == String {
         Binding(
             get: { choice.wrappedValue.rawValue },
