@@ -13,6 +13,7 @@ import (
 
 	"github.com/hubloo/hubloo/internal/api"
 	"github.com/hubloo/hubloo/internal/config"
+	"github.com/hubloo/hubloo/internal/machine"
 	"github.com/hubloo/hubloo/internal/transport"
 	"github.com/hubloo/hubloo/internal/transport/unixsocket"
 	"github.com/hubloo/hubloo/pkg/kit/logger"
@@ -23,6 +24,7 @@ func Modules(cfg config.Config, log zerolog.Logger) fx.Option {
 	return fx.Options(
 		fx.Supply(cfg, log),
 		fx.WithLogger(func() fxevent.Logger { return fxevent.NopLogger }),
+		machine.Module,
 		api.Module,
 		unixsocket.Module,
 		transport.Module,
