@@ -121,10 +121,18 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		grandchild.ParentSessionId = child.GetId()
 		require.NoError(t, repos.Sessions.Create(t.Context(), owner, grandchild))
 		require.NoError(t, repos.ReadCursors.Wrote(t.Context(), owner, parent.GetId(), 3))
+		require.NoError(t, repos.Sessions.SetExecutorSessionID(t.Context(), owner, parent.GetId(), "claude-parent"))
+		require.NoError(t, repos.Sessions.ClaimExecutorSessionID(t.Context(), owner, child.GetId(), "claude-child"))
+		require.NoError(t, repos.Sessions.SetExecutorSessionID(t.Context(), owner, kept.GetId(), "claude-kept"))
 
 		deleted, err := repos.Sessions.Delete(t.Context(), owner, parent.GetId())
 
 		require.NoError(t, err)
+		for id, want := range map[string]bool{"claude-parent": true, "claude-child": true, "claude-kept": false, "claude-x": false} {
+			got, err := repos.Sessions.ConversationDeleted(t.Context(), owner, id)
+			require.NoError(t, err)
+			assert.Equal(t, want, got, id)
+		}
 		assert.ElementsMatch(t, []string{parent.GetId(), child.GetId(), grandchild.GetId()}, deleted)
 		for _, id := range deleted {
 			_, err := repos.Sessions.Get(t.Context(), owner, id)
@@ -144,11 +152,17 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		s := Full()
 		require.NoError(t, repos.Sessions.Create(t.Context(), owner, s))
 
+		require.NoError(t, repos.Sessions.SetExecutorSessionID(t.Context(), owner, s.GetId(), "claude-mine"))
 		_, err = repos.Sessions.Delete(t.Context(), other.ID, s.GetId())
 
 		require.ErrorIs(t, err, session.ErrNotFound)
 		_, err = repos.Sessions.Get(t.Context(), owner, s.GetId())
 		require.NoError(t, err)
+		_, err = repos.Sessions.Delete(t.Context(), owner, s.GetId())
+		require.NoError(t, err)
+		theirs, err := repos.Sessions.ConversationDeleted(t.Context(), other.ID, "claude-mine")
+		require.NoError(t, err)
+		assert.False(t, theirs, "a deletion is the user's own")
 	})
 
 	t.Run("does not find an unknown session", func(t *testing.T) {
