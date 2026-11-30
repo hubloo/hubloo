@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/hubloo/hubloo/internal/command"
 	"github.com/hubloo/hubloo/internal/event"
 	"github.com/hubloo/hubloo/internal/item"
 	"github.com/hubloo/hubloo/internal/session"
@@ -19,6 +20,10 @@ type Tx interface {
 	Items() item.ItemRepository
 	// Events returns the events of the unit of work.
 	Events() event.EventLog
+	// ReadCursors returns the read cursors of the unit of work.
+	ReadCursors() session.ReadCursorRepository
+	// Commands returns the commands of the unit of work.
+	Commands() command.CommandLog
 }
 
 // ErrNested is returned when a unit of work is asked for inside another one, or when a repository
@@ -36,6 +41,10 @@ type Store interface {
 	// retry can give the same records again. The repositories of tx must not be used once fn has
 	// returned.
 	WithTx(ctx context.Context, fn func(ctx context.Context, tx Tx) error) error
+	// Read runs fn in a unit of work that only reads: it sees one state of the store, as WithTx,
+	// without holding back the writers, and its repositories refuse to write. The rules of the ctx
+	// of WithTx apply.
+	Read(ctx context.Context, fn func(ctx context.Context, tx Tx) error) error
 }
 
 type unitKey struct{}

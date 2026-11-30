@@ -220,6 +220,69 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		assert.Contains(t, []string{sessions[0].GetId(), sessions[1].GetId()}, sessionID)
 	})
 
+	t.Run("moves read cursors and records commands with the rest of the work", func(t *testing.T) {
+		repos, owner, sessionID := setUp(t, open)
+		work := func(fail bool) error {
+			return repos.Store.WithTx(t.Context(), func(ctx context.Context, tx store.Tx) error {
+				if err := tx.ReadCursors().Wrote(ctx, owner, sessionID, 1); err != nil {
+					return err //nolint:wrapcheck // the contract checks the errors of the repositories
+				}
+				fresh, _, err := tx.Commands().Record(ctx, owner, sessionID, "cmd_1", "done")
+				if err != nil {
+					return err //nolint:wrapcheck // the contract checks the errors of the repositories
+				}
+				assert.True(t, fresh)
+				if fail {
+					return errFailure
+				}
+				return nil
+			})
+		}
+
+		require.ErrorIs(t, work(true), errFailure)
+		got, err := repos.Sessions.Get(t.Context(), owner, sessionID)
+		require.NoError(t, err)
+		assert.False(t, got.GetUnread())
+
+		require.NoError(t, work(false))
+		got, err = repos.Sessions.Get(t.Context(), owner, sessionID)
+		require.NoError(t, err)
+		assert.True(t, got.GetUnread())
+		err = repos.Store.WithTx(t.Context(), func(ctx context.Context, tx store.Tx) error {
+			fresh, result, err := tx.Commands().Record(ctx, owner, sessionID, "cmd_1", "again")
+			assert.False(t, fresh)
+			assert.Equal(t, "done", result)
+			if err != nil {
+				return err //nolint:wrapcheck // the contract checks the errors of the repositories
+			}
+			return tx.Commands().Forget(ctx, owner, sessionID, "cmd_1") //nolint:wrapcheck // the contract checks the errors of the repositories
+		})
+		require.NoError(t, err)
+	})
+
+	t.Run("reads in a unit of work that refuses to write", func(t *testing.T) {
+		repos, owner, sessionID := setUp(t, open)
+		require.NoError(t, repos.Store.WithTx(t.Context(), func(ctx context.Context, tx store.Tx) error {
+			return writeItemAndEvent(ctx, tx, owner, itemtest.Text(sessionID, "kept"), &hubloov1.Event{})
+		}))
+
+		err := repos.Store.Read(t.Context(), func(ctx context.Context, tx store.Tx) error {
+			cursor, err := tx.Events().Cursor(ctx, owner)
+			require.NoError(t, err)
+			assert.Equal(t, int64(1), cursor)
+			got, err := tx.Sessions().Get(ctx, owner, sessionID)
+			require.NoError(t, err)
+			assert.Equal(t, sessionID, got.GetId())
+			require.ErrorIs(t, repos.Store.Read(ctx, func(context.Context, store.Tx) error { return nil }), store.ErrNested)
+			return tx.Items().Upsert(ctx, owner, itemtest.Text(sessionID, "refused")) //nolint:wrapcheck // the contract checks the errors of the repositories
+		})
+
+		require.Error(t, err)
+		page, _, err := repos.Items.ListPage(t.Context(), owner, sessionID, 0, 10)
+		require.NoError(t, err)
+		assert.Len(t, page, 1)
+	})
+
 	t.Run("keeps the sessions of the user apart in a unit of work too", func(t *testing.T) {
 		repos, _, sessionID := setUp(t, open)
 		other, err := repos.Users.Create(t.Context(), "other")
