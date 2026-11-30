@@ -32,6 +32,8 @@ export type QueryFunction = (parameters: {
 const efforts = new Set<string>(['low', 'medium', 'high', 'xhigh', 'max']);
 const modes = new Set<string>(['default', 'acceptEdits', 'bypassPermissions', 'plan', 'auto']);
 
+const cancelled: PermissionResult = { behavior: 'deny', message: 'cancelled by the agent' };
+
 /** A permission request waiting for the decision of the user. */
 interface PendingRequest {
   resolve: (result: PermissionResult) => void;
@@ -102,7 +104,6 @@ export class AgentSession {
     if (request === undefined) {
       return;
     }
-    this.pending.delete(decision.requestId);
     if (!decision.allow) {
       request.resolve({ behavior: 'deny', message: decision.message || 'refused by the user' });
       return;
@@ -171,13 +172,32 @@ export class AgentSession {
   private readonly canUseTool: CanUseTool = async (
     toolName,
     input,
-    { toolUseID, blockedPath, suggestions },
+    { signal, toolUseID, blockedPath, suggestions },
   ) => {
+    if (signal.aborted) {
+      return cancelled;
+    }
     this.requests += 1;
     const requestId = `per_${String(this.requests)}`;
+    // The agent aborts the request when it no longer needs the tool: the service must stop
+    // waiting for the user too.
+    const cancel = (): void => {
+      this.pending.get(requestId)?.resolve(cancelled);
+      this.emit(
+        create(EventSchema, { event: { case: 'permissionCancelled', value: { requestId } } }),
+      );
+    };
     const answer = new Promise<PermissionResult>((resolve) => {
-      this.pending.set(requestId, { resolve, suggestions: suggestions ?? [] });
+      this.pending.set(requestId, {
+        resolve: (result) => {
+          this.pending.delete(requestId);
+          signal.removeEventListener('abort', cancel);
+          resolve(result);
+        },
+        suggestions: suggestions ?? [],
+      });
     });
+    signal.addEventListener('abort', cancel, { once: true });
     this.emit(
       create(EventSchema, {
         event: {

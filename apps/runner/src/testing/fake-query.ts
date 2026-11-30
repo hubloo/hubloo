@@ -19,6 +19,8 @@ export interface FakeAgent {
   modes: string[];
   models: (string | undefined)[];
   permissions: PermissionResult[];
+  /** The signals of the permission requests, to abort them as the agent would. */
+  aborts: AbortController[];
   toolResults: unknown[];
 }
 
@@ -30,7 +32,8 @@ export interface FakeBehaviour {
 
 /**
  * A fake of the SDK's query: for each message of the user it reads, it asks to run the tool named
- * by the message when it starts with "tool:", or calls the tool of the hubloo server named by the
+ * by the message when it starts with "tool:" (with the request already aborted when the name ends
+ * with "!"), or calls the tool of the hubloo server named by the
  * message when it reads "call:<name> <json input>", then answers with an assistant message. It
  * fails when told "fail".
  */
@@ -45,6 +48,7 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
     modes: [],
     models: [],
     permissions: [],
+    aborts: [],
     toolResults: [],
   };
   const start: QueryFunction = ({ prompt, options }) => {
@@ -57,11 +61,17 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
           throw new Error('the agent failed');
         }
         if (text.startsWith('tool:') && options.canUseTool !== undefined) {
+          const abort = new AbortController();
+          agent.aborts.push(abort);
+          const toolName = text.slice('tool:'.length);
+          if (toolName.endsWith('!')) {
+            abort.abort();
+          }
           const result = await options.canUseTool(
-            text.slice('tool:'.length),
+            toolName,
             { command: 'ls' },
             {
-              signal: new AbortController().signal,
+              signal: abort.signal,
               toolUseID: 'toolu_1',
               requestId: 'req_1',
               suggestions: [
