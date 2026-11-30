@@ -94,6 +94,11 @@ func TestACorruptRecordIsAnError(t *testing.T) {
 			require.ErrorContains(t, err, "decode the pending permissions")
 		})
 	}
+
+	_, err = db.ExecContext(t.Context(), "UPDATE sessions SET pending_permissions = NULL, failure = x'ff'")
+	require.NoError(t, err)
+	_, err = repo.Get(t.Context(), owner, s.GetId())
+	require.ErrorContains(t, err, "decode the failure")
 }
 
 func TestAnEmptyPendingPermissionIsKept(t *testing.T) {
