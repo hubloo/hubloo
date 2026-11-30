@@ -735,3 +735,23 @@ func TestTheRunOutlivesTheContextOfStart(t *testing.T) {
 	require.NoError(t, l.ctx.Err())
 	require.NoError(t, run.Stop(t.Context()))
 }
+
+func TestTheExecutorDescribesTheClaudeItWouldRun(t *testing.T) {
+	c := &checker{report: compat.Report{ClaudePath: "/Users/me/.local/bin/claude", ClaudeVersion: "2.1.332", Status: compat.StatusOK}}
+	describer, ok := claudecode.NewExecutor(&launcher{}, newTools(t), c, config.Config{}).(executor.Describer)
+	require.True(t, ok)
+	described, err := describer.Describe(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, "/Users/me/.local/bin/claude 2.1.332", described)
+
+	broken, ok := claudecode.NewExecutor(&launcher{}, newTools(t), &checker{err: compat.ErrVersionUnreadable}, config.Config{}).(executor.Describer)
+	require.True(t, ok)
+	_, err = broken.Describe(t.Context())
+	require.ErrorIs(t, err, compat.ErrVersionUnreadable)
+
+	fixed, ok := claudecode.NewExecutorWithOptions(&launcher{}, newTools(t), claudecode.Options{ClaudePath: "/bin/claude"}).(executor.Describer)
+	require.True(t, ok)
+	described, err = fixed.Describe(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, "/bin/claude", described)
+}

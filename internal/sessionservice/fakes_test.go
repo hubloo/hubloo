@@ -49,6 +49,21 @@ type fakeExecutor struct {
 	// gate, when set, holds every message of the next runs until it is closed.
 	gate    chan struct{}
 	started chan *fakeRun
+	// agent is how the executor describes its agent, and describeErr why it cannot.
+	agent       string
+	describeErr error
+}
+
+func (e *fakeExecutor) Describe(context.Context) (string, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.agent, e.describeErr
+}
+
+func (e *fakeExecutor) describeAs(agent string, err error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.agent, e.describeErr = agent, err
 }
 
 func newFakeExecutor() *fakeExecutor {

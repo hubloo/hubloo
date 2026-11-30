@@ -63,7 +63,9 @@ type service struct {
 	starting keyedMutex
 	// inflight serialises the runs of one command, so that a repeat waits for the first.
 	inflight keyedMutex
-	// now is the clock, which the pruning of the commands reads.
+	// menus keeps the menus the agents gave, for the sessions whose agent is idle.
+	menus menuCache
+	// now is the clock, which the pruning of the commands and the menus kept read.
 	now func() time.Time
 	// every ticks every d until its stop function is called, for the daily pruning.
 	every func(d time.Duration) (<-chan time.Time, func())

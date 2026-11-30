@@ -15,6 +15,14 @@ import (
 // not hold or to files it kept no checkpoint of; the error says why.
 var ErrRefused = errors.New("EXECUTOR_REFUSED")
 
+// Describer is an Executor that tells which agent it would start now, such as the path and the
+// version of its executable: what the agent offers changes with it.
+type Describer interface {
+	// Describe returns a description of the agent it would start now, the same as long as the agent
+	// is the same.
+	Describe(ctx context.Context) (string, error)
+}
+
 // ModelLister is a Run whose agent tells the models it can switch to.
 type ModelLister interface {
 	// Models returns the models, in the order of the menu of the composer: by provider, then by
