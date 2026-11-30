@@ -10,6 +10,10 @@
 - A screen reads the Kit store and sends its commands through it; it never writes the state. Its
   logic lives in view models and helpers tested with Swift Testing; its previews show the light and
   the dark appearance.
+- A screen of a session is a view taking the session id and the `Store`, which the window puts in
+  its slots. Its commands go through a protocol the Store implements, so its tests record them
+  rather than build a service. Heavy work (Markdown, diffs, syntax colors) runs off the main thread
+  through the pure helpers of the design system, is cached, and is timed with signposts.
 - The logic of the Mac shell that deserves tests lives in packages next to it, in `apps/mac/`:
   `ServiceSetup` registers the service with launchd. `apps/mac/Sources` keeps the scenes and views.
 
