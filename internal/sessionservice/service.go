@@ -565,6 +565,12 @@ func (s *service) Interrupt(ctx context.Context, userID string, req *hubloov1.In
 }
 
 func (s *service) Answer(ctx context.Context, userID string, req *hubloov1.AnswerPermissionRequest) error {
+	if req.GetFeedback() != "" && req.GetAllow() {
+		return fmt.Errorf("%w: feedback refuses the tool", ErrInvalidArgument)
+	}
+	if len(req.GetAnswers()) > 0 && !req.GetAllow() {
+		return fmt.Errorf("%w: answers go with allow", ErrInvalidArgument)
+	}
 	return s.acted(ctx, userID, req.GetSessionId(), req.GetCommandId(), func() error {
 		lr := s.run(req.GetSessionId())
 		if lr == nil {
@@ -572,10 +578,13 @@ func (s *service) Answer(ctx context.Context, userID string, req *hubloov1.Answe
 		}
 		err := lr.run.Answer(ctx, executor.Answer{
 			RequestID: req.GetRequestId(), Allow: req.GetAllow(), Always: req.GetAlways(), Message: req.GetMessage(),
+			Answers: req.GetAnswers(), Feedback: req.GetFeedback(),
 		})
 		switch {
 		case errors.Is(err, executor.ErrUnknownPermission), errors.Is(err, executor.ErrStopped):
 			return fmt.Errorf("%w: %w", ErrPermissionNotFound, err)
+		case errors.Is(err, executor.ErrInvalidAnswer):
+			return fmt.Errorf("%w: %w", ErrInvalidArgument, err)
 		case err != nil:
 			return fmt.Errorf("%w: %w", ErrUnavailable, err)
 		}
