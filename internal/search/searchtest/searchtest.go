@@ -1,0 +1,378 @@
+// Package searchtest is the contract every SearchIndex passes.
+package searchtest
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/item"
+	"github.com/hubloo/hubloo/internal/search"
+	"github.com/hubloo/hubloo/internal/session"
+	"github.com/hubloo/hubloo/internal/user"
+)
+
+// Stores are the repositories that fill the index and the index itself, sharing one store.
+type Stores struct {
+	Users    user.UserRepository
+	Sessions session.SessionRepository
+	Items    item.ItemRepository
+	Index    search.SearchIndex
+}
+
+// fixture is a set of stores with a user.
+type fixture struct {
+	Stores
+	t     *testing.T
+	owner string
+}
+
+// Run runs the contract against the stores open returns, each set new and empty.
+func Run(t *testing.T, open func(t *testing.T) Stores) {
+	t.Helper()
+
+	t.Run("finds a session by its title", func(t *testing.T) {
+		f := setUp(t, open)
+		s := f.session("Fix the login page", false)
+		f.session("Write the release notes", false)
+
+		hits := f.search("login", 0)
+
+		require.Len(t, hits, 1)
+		assert.Equal(t, s.GetId(), hits[0].GetSession().GetSessionId())
+		assert.Equal(t, "Fix the login page", hits[0].GetSession().GetTitle())
+		assert.Equal(t, s.GetUpdateTime().AsTime(), hits[0].GetTime().AsTime())
+		assert.Positive(t, hits[0].GetScore())
+	})
+
+	t.Run("finds an item by its text with a highlighted snippet", func(t *testing.T) {
+		f := setUp(t, open)
+		s := f.session("Deploy", false)
+		it := f.item(s.GetId(), "The rollout of the new cache failed on staging", time.Time{})
+
+		hits := f.search("cache", 0)
+
+		require.Len(t, hits, 1)
+		got := hits[0].GetItem()
+		require.NotNil(t, got)
+		assert.Equal(t, s.GetId(), got.GetSessionId())
+		assert.Equal(t, "Deploy", got.GetSessionTitle())
+		assert.Equal(t, it.GetId(), got.GetItemId())
+		assert.Equal(t, it.GetCreateTime().AsTime(), hits[0].GetTime().AsTime())
+		assert.Equal(t, "The rollout of the new cache failed on staging", joined(got.GetSnippet()))
+		assert.Equal(t, []string{"cache"}, matched(got.GetSnippet()))
+	})
+
+	t.Run("cuts a long text around the words found", func(t *testing.T) {
+		f := setUp(t, open)
+		s := f.session("Long", false)
+		long := strings.Repeat("filler ", 50) + "needle " + strings.Repeat("filler ", 50)
+		f.item(s.GetId(), long, time.Time{})
+
+		hits := f.search("needle", 0)
+
+		require.Len(t, hits, 1)
+		snippet := joined(hits[0].GetItem().GetSnippet())
+		assert.Less(t, len(snippet), len(long))
+		assert.Contains(t, snippet, "needle")
+		assert.Contains(t, snippet, "…")
+		assert.Equal(t, []string{"needle"}, matched(hits[0].GetItem().GetSnippet()))
+	})
+
+	t.Run("matches the last word as the beginning of a word while typing", func(t *testing.T) {
+		f := setUp(t, open)
+		s := f.session("Le déploiement de la base", false)
+
+		assert.Len(t, f.search("deplo", 0), 1)
+		assert.Len(t, f.search("la déploi", 0), 1)
+		assert.Empty(t, f.search("deplo ", 0), "a space ends the word")
+		assert.Len(t, f.search("déploiement ", 0), 1)
+		assert.Empty(t, f.search("eploiement", 0), "only the beginning of a word")
+		assert.Equal(t, s.GetId(), f.search("base", 0)[0].GetSession().GetSessionId())
+	})
+
+	t.Run("matches a single character as a whole word", func(t *testing.T) {
+		f := setUp(t, open)
+		s := f.session("Letters", false)
+		single := f.item(s.GetId(), "press w to save", time.Time{})
+		long := f.item(s.GetId(), "a wonderful day", time.Time{})
+
+		assert.Equal(t, []string{single.GetId()}, itemIDs(f.search("w", 0)))
+		assert.Equal(t, []string{long.GetId()}, itemIDs(f.search("wo", 0)))
+		assert.Equal(t, []string{single.GetId()}, itemIDs(f.search("save w", 0)))
+	})
+
+	t.Run("highlights only the words found in a text holding control characters", func(t *testing.T) {
+		f := setUp(t, open)
+		s := f.session("Controls", false)
+		body := "\x02odd\x03 bytes around the login \x03"
+		f.item(s.GetId(), body, time.Time{})
+
+		hits := f.search("login", 0)
+
+		require.Len(t, hits, 1)
+		assert.Equal(t, body, joined(hits[0].GetItem().GetSnippet()))
+		assert.Equal(t, []string{"login"}, matched(hits[0].GetItem().GetSnippet()))
+	})
+
+	t.Run("finds only what holds every word", func(t *testing.T) {
+		f := setUp(t, open)
+		s := f.session("Sessions", false)
+		both := f.item(s.GetId(), "the login fails after the deploy", time.Time{})
+		f.item(s.GetId(), "the login works", time.Time{})
+		f.item(s.GetId(), "the deploy works", time.Time{})
+
+		hits := f.search("deploy login", 0)
+
+		assert.Equal(t, []string{both.GetId()}, itemIDs(hits))
+	})
+
+	t.Run("ignores accents and case", func(t *testing.T) {
+		f := setUp(t, open)
+		s := f.session("Accents", false)
+		accented := f.item(s.GetId(), "Le DÉPLOIEMENT a échoué cet été", time.Time{})
+		plain := f.item(s.GetId(), "rien a signaler, ete calme", time.Time{})
+
+		assert.Equal(t, []string{accented.GetId()}, itemIDs(f.search("deploiement", 0)))
+		assert.Equal(t, []string{accented.GetId()}, itemIDs(f.search("ÉCHOUÉ", 0)))
+		assert.ElementsMatch(t, []string{accented.GetId(), plain.GetId()}, itemIDs(f.search("été", 0)))
+		decomposed := "été"
+		assert.ElementsMatch(t, []string{accented.GetId(), plain.GetId()}, itemIDs(f.search(decomposed, 0)))
+	})
+
+	t.Run("finds words of any script", func(t *testing.T) {
+		f := setUp(t, open)
+		s := f.session("Scripts", false)
+		cyrillic := f.item(s.GetId(), "Привет, мир", time.Time{})
+		greek := f.item(s.GetId(), "Καλημέρα κόσμε", time.Time{})
+		emoji := f.item(s.GetId(), "ship it 🚀 now", time.Time{})
+
+		assert.Equal(t, []string{cyrillic.GetId()}, itemIDs(f.search("прив", 0)))
+		assert.Equal(t, []string{greek.GetId()}, itemIDs(f.search("καλημέρα", 0)))
+		assert.Equal(t, []string{emoji.GetId()}, itemIDs(f.search("ship 🚀 now", 0)))
+		assert.Empty(t, f.search("🚀", 0), "a query without a letter or a digit finds nothing")
+	})
+
+	t.Run("never reads the words of the user as operators", func(t *testing.T) {
+		f := setUp(t, open)
+		s := f.session("Operators", false)
+		near := f.item(s.GetId(), "the shop near the station", time.Time{})
+		minus := f.item(s.GetId(), "fix the login", time.Time{})
+		or := f.item(s.GetId(), "login or deploy", time.Time{})
+		f.item(s.GetId(), "deploy now", time.Time{})
+
+		assert.Equal(t, []string{near.GetId()}, itemIDs(f.search("NEAR", 0)), "NEAR is a word")
+		assert.Empty(t, f.search("NEAR(shop station)", 0), "no NEAR group")
+		assert.ElementsMatch(t, []string{minus.GetId()}, itemIDs(f.search("fix -login", 0)), "- does not exclude")
+		assert.Equal(t, []string{or.GetId()}, itemIDs(f.search("login OR deploy", 0)), "OR is a word")
+		assert.Empty(t, f.search("login NOT fix", 0), "NOT is a word")
+		assert.Equal(t, []string{minus.GetId()}, itemIDs(f.search(`"fix" "login"`, 0)))
+		assert.ElementsMatch(t, []string{minus.GetId(), or.GetId()}, itemIDs(f.search("log*", 0)))
+		assert.Empty(t, f.search("text:login", 0), "no column filter")
+	})
+
+	t.Run("survives hostile input", func(t *testing.T) {
+		f := setUp(t, open)
+		s := f.session("Hostile", false)
+		f.item(s.GetId(), "a text to find", time.Time{})
+		for _, query := range []string{
+			`"`, `""`, `"unbalanced`, `'`, `*`, `**`, `-`, `--`, `^`, `+`, `:`, `(`, `)`, `()`, `{}`, `[]`,
+			`AND`, `OR`, `NOT`, `NEAR`, `NEAR(`, `NEAR(a b, 2)`, `a AND`, `OR a`, `a NOT`, `* text`,
+			`text*`, `"text`, `text"`, `te"xt`, `user_id:x`, `{text user_id}:x`, `^text`, `text^`,
+			"text\x00", "\x00", "\xff\xfe", "text\xff", `'; DROP TABLE sessions; --`, `\`, `\"`, "\t\n",
+			"\x02text\x03", "…",
+		} {
+			hits, err := f.Index.Search(t.Context(), f.owner, query, 0)
+			require.NoError(t, err, "query %q", query)
+			assert.NotNil(t, hits, "query %q", query)
+		}
+		assert.Len(t, f.search(`"text`, 0), 1)
+		assert.Len(t, f.search("text\xff", 0), 1)
+	})
+
+	t.Run("finds nothing without a word", func(t *testing.T) {
+		f := setUp(t, open)
+		f.session("Something", false)
+
+		for _, query := range []string{"", "   ", "-- ** ''", "!?"} {
+			hits, err := f.Index.Search(t.Context(), f.owner, query, 0)
+			require.NoError(t, err)
+			assert.Empty(t, hits, "query %q", query)
+			assert.NotNil(t, hits)
+		}
+	})
+
+	t.Run("refuses a query too long", func(t *testing.T) {
+		f := setUp(t, open)
+
+		_, err := f.Index.Search(t.Context(), f.owner, strings.Repeat("é", search.MaxQueryLength+1), 0)
+		require.ErrorIs(t, err, search.ErrQueryTooLong)
+		_, err = f.Index.Search(t.Context(), f.owner, strings.Repeat("é", search.MaxQueryLength), 0)
+		require.NoError(t, err)
+	})
+
+	t.Run("never finds what another user wrote", func(t *testing.T) {
+		f := setUp(t, open)
+		mine := f.session("Shared word", false)
+		f.item(mine.GetId(), "shared word inside", time.Time{})
+		other, err := f.Users.Create(t.Context(), "other")
+		require.NoError(t, err)
+		theirs := &hubloov1.Session{Title: "Shared word too"}
+		require.NoError(t, f.Sessions.Create(t.Context(), other.ID, theirs))
+		require.NoError(t, f.Items.Upsert(t.Context(), other.ID, text(theirs.GetId(), "shared word again")))
+
+		mineHits := f.search("shared", 0)
+		theirHits, err := f.Index.Search(t.Context(), other.ID, "shared", 0)
+		require.NoError(t, err)
+		nobody, err := f.Index.Search(t.Context(), "usr_nobody", "shared", 0)
+		require.NoError(t, err)
+
+		assert.ElementsMatch(t, []string{mine.GetId(), mine.GetId()}, sessionIDs(mineHits))
+		assert.ElementsMatch(t, []string{theirs.GetId(), theirs.GetId()}, sessionIDs(theirHits))
+		assert.Empty(t, nobody)
+	})
+
+	t.Run("includes the archived sessions and their items", func(t *testing.T) {
+		f := setUp(t, open)
+		live := f.session("Archive test live", false)
+		archived := f.session("Archive test old", true)
+		f.item(live.GetId(), "archive item", time.Time{})
+		f.item(archived.GetId(), "archive item", time.Time{})
+
+		assert.ElementsMatch(t,
+			[]string{live.GetId(), live.GetId(), archived.GetId(), archived.GetId()},
+			sessionIDs(f.search("archive", 0)))
+	})
+
+	t.Run("ranks the best hits first and a recent one above an old one", func(t *testing.T) {
+		f := setUp(t, open)
+		s := f.session("Ranking", false)
+		old := f.item(s.GetId(), "rollout of the cache", time.Now().AddDate(-1, 0, 0))
+		recent := f.item(s.GetId(), "rollout of the cache", time.Now())
+		weak := f.item(s.GetId(), "rollout "+strings.Repeat("of the long text around ", 20), time.Now())
+
+		hits := f.search("rollout", 0)
+
+		assert.Equal(t, []string{recent.GetId(), old.GetId(), weak.GetId()}, itemIDs(hits))
+		for i := 1; i < len(hits); i++ {
+			assert.GreaterOrEqual(t, hits[i-1].GetScore(), hits[i].GetScore())
+		}
+	})
+
+	t.Run("returns at most the limit", func(t *testing.T) {
+		f := setUp(t, open)
+		s := f.session("Many", false)
+		for range search.MaxLimit + 1 {
+			f.item(s.GetId(), "many results", time.Time{})
+		}
+
+		assert.Len(t, f.search("many", 0), search.DefaultLimit)
+		assert.Len(t, f.search("many", -1), search.DefaultLimit)
+		assert.Len(t, f.search("many", 5), 5)
+		assert.Len(t, f.search("many", search.MaxLimit+50), search.MaxLimit)
+	})
+
+	t.Run("follows the changes of the sessions and the items", func(t *testing.T) {
+		f := setUp(t, open)
+		s := f.session("Before", false)
+		it := f.item(s.GetId(), "first draft", time.Time{})
+
+		s.Title = "After"
+		require.NoError(t, f.Sessions.Update(t.Context(), f.owner, s))
+		it.Content = &hubloov1.Item_AgentText{AgentText: &hubloov1.AgentText{Text: "second draft"}}
+		require.NoError(t, f.Items.Upsert(t.Context(), f.owner, it))
+
+		assert.Empty(t, f.search("before", 0))
+		assert.Len(t, f.search("after", 0), 1)
+		assert.Empty(t, f.search("first", 0))
+		assert.Equal(t, []string{it.GetId()}, itemIDs(f.search("second", 0)))
+		assert.Equal(t, "After", f.search("second", 0)[0].GetItem().GetSessionTitle())
+	})
+}
+
+func setUp(t *testing.T, open func(t *testing.T) Stores) *fixture {
+	t.Helper()
+	stores := open(t)
+	owner, err := stores.Users.EnsureDefault(t.Context())
+	require.NoError(t, err)
+	return &fixture{Stores: stores, t: t, owner: owner.ID}
+}
+
+// session creates a session of the owner with a title.
+func (f *fixture) session(title string, archived bool) *hubloov1.Session {
+	f.t.Helper()
+	s := &hubloov1.Session{Kind: "claude_code", Title: title, Archived: archived}
+	require.NoError(f.t, f.Sessions.Create(f.t.Context(), f.owner, s))
+	return s
+}
+
+// item adds an item with a text to a session of the owner, created at a time unless zero.
+func (f *fixture) item(sessionID, body string, created time.Time) *hubloov1.Item {
+	f.t.Helper()
+	it := text(sessionID, body)
+	if !created.IsZero() {
+		it.CreateTime = timestamppb.New(created)
+	}
+	require.NoError(f.t, f.Items.Upsert(f.t.Context(), f.owner, it))
+	return it
+}
+
+func (f *fixture) search(query string, limit int) []*hubloov1.SearchHit {
+	f.t.Helper()
+	hits, err := f.Index.Search(f.t.Context(), f.owner, query, limit)
+	require.NoError(f.t, err)
+	return hits
+}
+
+func text(sessionID, body string) *hubloov1.Item {
+	return &hubloov1.Item{
+		SessionId: sessionID,
+		Content:   &hubloov1.Item_AgentText{AgentText: &hubloov1.AgentText{Text: body}},
+	}
+}
+
+func joined(spans []*hubloov1.SnippetSpan) string {
+	var b strings.Builder
+	for _, span := range spans {
+		b.WriteString(span.GetText())
+	}
+	return b.String()
+}
+
+func matched(spans []*hubloov1.SnippetSpan) []string {
+	var words []string
+	for _, span := range spans {
+		if span.GetMatch() {
+			words = append(words, span.GetText())
+		}
+	}
+	return words
+}
+
+func itemIDs(hits []*hubloov1.SearchHit) []string {
+	var ids []string
+	for _, hit := range hits {
+		if it := hit.GetItem(); it != nil {
+			ids = append(ids, it.GetItemId())
+		}
+	}
+	return ids
+}
+
+// sessionIDs returns the session of each hit, of a title or of an item.
+func sessionIDs(hits []*hubloov1.SearchHit) []string {
+	ids := make([]string, 0, len(hits))
+	for _, hit := range hits {
+		if s := hit.GetSession(); s != nil {
+			ids = append(ids, s.GetSessionId())
+		} else {
+			ids = append(ids, hit.GetItem().GetSessionId())
+		}
+	}
+	return ids
+}
