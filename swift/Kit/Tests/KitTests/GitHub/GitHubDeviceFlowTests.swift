@@ -149,6 +149,24 @@ import Testing
         await #expect(throws: URLError(.notConnectedToInternet)) { try await flow.authorize(challenge) }
     }
 
+    @Test(arguments: [
+        ("https://github.com/login/device", true),
+        ("HTTPS://GitHub.com/login/device", true),
+        ("http://github.com/login/device", false),
+        ("https://github.com.example.org/login/device", false),
+        ("https://evil.example/login/device", false),
+        ("https://user@github.com/login/device", false),
+        ("https://github.com:8443/login/device", false),
+        ("javascript:alert(1)", false),
+        ("file:///etc/passwd", false),
+    ])
+    func opensOnlyAPageOfGitHub(address: String, opens: Bool) throws {
+        let challenge = GitHubDeviceChallenge(
+            userCode: "A", verificationURI: try #require(URL(string: address)), interval: .seconds(5),
+            expiresIn: .seconds(900), deviceCode: "d", expiresAt: .now + .seconds(900))
+        #expect(challenge.opensInBrowser == opens)
+    }
+
     @Test func refusesAnEmptyClientID() async throws {
         let client = FakeWebClient([:])
         let flow = makeFlow(client, clientID: "")
