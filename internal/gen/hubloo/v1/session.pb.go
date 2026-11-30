@@ -118,10 +118,11 @@ type Session struct {
 	CreateTime *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
 	// When it last changed.
 	UpdateTime *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
-	// The question the agent waits an answer for, when it waits for one.
-	PendingPermission *PermissionRequest `protobuf:"bytes,13,opt,name=pending_permission,json=pendingPermission,proto3" json:"pending_permission,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// The questions the agent waits an answer for, oldest first: parallel tool calls can each ask
+	// one.
+	PendingPermissions []*PermissionRequest `protobuf:"bytes,14,rep,name=pending_permissions,json=pendingPermissions,proto3" json:"pending_permissions,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *Session) Reset() {
@@ -238,9 +239,9 @@ func (x *Session) GetUpdateTime() *timestamppb.Timestamp {
 	return nil
 }
 
-func (x *Session) GetPendingPermission() *PermissionRequest {
+func (x *Session) GetPendingPermissions() []*PermissionRequest {
 	if x != nil {
-		return x.PendingPermission
+		return x.PendingPermissions
 	}
 	return nil
 }
@@ -256,15 +257,19 @@ type SessionSettings struct {
 	// The permission mode: default, acceptEdits, plan, auto or bypassPermissions.
 	PermissionMode string `protobuf:"bytes,3,opt,name=permission_mode,json=permissionMode,proto3" json:"permission_mode,omitempty"`
 	// The variables added to the environment of the agent: ANTHROPIC_BASE_URL, the API key, and any
-	// override of the configuration of Claude Code.
+	// override of the configuration of Claude Code. The values are write-only: they hold secrets, so
+	// a session the service answers or emits carries the names of the variables with empty values
+	// (session.Redact, called by the service before a session leaves it).
 	Env map[string]string `protobuf:"bytes,4,rep,name=env,proto3" json:"env,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// Whether the session archives itself once its pull request is merged.
 	ArchiveOnMerge bool `protobuf:"varint,5,opt,name=archive_on_merge,json=archiveOnMerge,proto3" json:"archive_on_merge,omitempty"`
 	// The tokens of the connectors of the service, by connector, such as github. They stay in the
-	// service: never passed to the runner or the agent.
+	// service: never passed to the runner or the agent. Write-only, as env: a session the service
+	// answers or emits carries the connectors with empty tokens.
 	Credentials map[string]string `protobuf:"bytes,6,rep,name=credentials,proto3" json:"credentials,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// The settings.json of Claude Code the user wrote in the app, laid over the one of the machine;
-	// empty for none.
+	// empty for none. Write-only, since it may hold keys: a session the service answers or emits
+	// carries it empty.
 	ClaudeSettingsJson string `protobuf:"bytes,7,opt,name=claude_settings_json,json=claudeSettingsJson,proto3" json:"claude_settings_json,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
@@ -1426,7 +1431,7 @@ var File_hubloo_v1_session_proto protoreflect.FileDescriptor
 
 const file_hubloo_v1_session_proto_rawDesc = "" +
 	"\n" +
-	"\x17hubloo/v1/session.proto\x12\thubloo.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x14hubloo/v1/item.proto\"\x82\x04\n" +
+	"\x17hubloo/v1/session.proto\x12\thubloo.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x14hubloo/v1/item.proto\"\x9e\x04\n" +
 	"\aSession\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -1443,8 +1448,8 @@ const file_hubloo_v1_session_proto_rawDesc = "" +
 	"\vcreate_time\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"createTime\x12;\n" +
 	"\vupdate_time\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"updateTime\x12K\n" +
-	"\x12pending_permission\x18\r \x01(\v2\x1c.hubloo.v1.PermissionRequestR\x11pendingPermission\"\xc2\x03\n" +
+	"updateTime\x12M\n" +
+	"\x13pending_permissions\x18\x0e \x03(\v2\x1c.hubloo.v1.PermissionRequestR\x12pendingPermissionsJ\x04\b\r\x10\x0eR\x12pending_permission\"\xc2\x03\n" +
 	"\x0fSessionSettings\x12\x14\n" +
 	"\x05model\x18\x01 \x01(\tR\x05model\x12\x16\n" +
 	"\x06effort\x18\x02 \x01(\tR\x06effort\x12'\n" +
@@ -1604,7 +1609,7 @@ var file_hubloo_v1_session_proto_depIdxs = []int32{
 	2,  // 1: hubloo.v1.Session.settings:type_name -> hubloo.v1.SessionSettings
 	26, // 2: hubloo.v1.Session.create_time:type_name -> google.protobuf.Timestamp
 	26, // 3: hubloo.v1.Session.update_time:type_name -> google.protobuf.Timestamp
-	3,  // 4: hubloo.v1.Session.pending_permission:type_name -> hubloo.v1.PermissionRequest
+	3,  // 4: hubloo.v1.Session.pending_permissions:type_name -> hubloo.v1.PermissionRequest
 	24, // 5: hubloo.v1.SessionSettings.env:type_name -> hubloo.v1.SessionSettings.EnvEntry
 	25, // 6: hubloo.v1.SessionSettings.credentials:type_name -> hubloo.v1.SessionSettings.CredentialsEntry
 	2,  // 7: hubloo.v1.CreateSessionRequest.settings:type_name -> hubloo.v1.SessionSettings
