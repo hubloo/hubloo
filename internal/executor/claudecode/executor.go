@@ -44,7 +44,13 @@ type Options struct {
 	Every func(d time.Duration) (<-chan time.Time, func())
 	// NewID returns the identifier of a new item; a TypeID with the prefix itm by default.
 	NewID func() string
+	// ExitWait is how long a runner that closed its output is given to exit before it is killed;
+	// DefaultExitWait by default.
+	ExitWait time.Duration
 }
+
+// DefaultExitWait is how long a runner that closed its output is given to exit.
+const DefaultExitWait = 5 * time.Second
 
 type claudeCode struct {
 	launcher Launcher
@@ -71,6 +77,9 @@ func NewExecutorWithOptions(launcher Launcher, registry agenttools.Registry, opt
 	}
 	if options.NewID == nil {
 		options.NewID = newItemID
+	}
+	if options.ExitWait <= 0 {
+		options.ExitWait = DefaultExitWait
 	}
 	return &claudeCode{launcher: launcher, tools: registry, options: options}
 }
@@ -108,7 +117,7 @@ func (c *claudeCode) Start(ctx context.Context, spec executor.Spec) (executor.Ru
 	ticks, stopTicks := c.options.Every(c.options.StallAfter / 4)
 	caller := toolCaller{registry: c.tools, userID: spec.UserID, sessionID: spec.SessionID}
 	provider := providerOf(spec.Settings.GetEnv())
-	return startRun(context.WithoutCancel(ctx), process, t, caller, provider, ticks, stopTicks), nil
+	return startRun(context.WithoutCancel(ctx), process, t, caller, provider, ticks, stopTicks, c.options.ExitWait), nil
 }
 
 // claude returns the claude executable an agent runs: the one of the options, or the one the

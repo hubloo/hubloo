@@ -499,7 +499,7 @@ func TestAnUnknownExitReasonIsLost(t *testing.T) {
 
 	assert.Equal(t, []executor.Exited{{Reason: executor.ExitLost}}, ofType[executor.Exited](updates))
 	gone, _ := newTestTranslator()
-	assert.Equal(t, []executor.Exited{{Reason: executor.ExitLost}}, ofType[executor.Exited](gone.lost()))
+	assert.Equal(t, []executor.Exited{{Reason: executor.ExitLost}}, ofType[executor.Exited](gone.lost("")))
 }
 
 func TestMalformedAndUnknownMessagesChangeNothing(t *testing.T) {
@@ -554,7 +554,7 @@ func TestExitedIsTheLastUpdateAndComesOnce(t *testing.T) {
 	assert.Equal(t, []hubloov1.ActivityPhase{idle}, phases(updates[:1]))
 	assert.Equal(t, executor.Exited{Reason: executor.ExitDone}, updates[1])
 	assert.Empty(t, tr.event(exited))
-	assert.Empty(t, tr.lost())
+	assert.Empty(t, tr.lost(""))
 	assert.Empty(t, tr.event(agentEvent(rmToolUse)))
 }
 
@@ -562,7 +562,7 @@ func TestARunnerGoneAfterStopWasStopped(t *testing.T) {
 	tr, _ := newTestTranslator()
 	tr.stop()
 
-	assert.Equal(t, []executor.Update{executor.Exited{Reason: executor.ExitStopped}}, tr.lost())
+	assert.Equal(t, []executor.Update{executor.Exited{Reason: executor.ExitStopped}}, tr.lost(""))
 }
 
 func TestAnInterruptedTurnDropsItsPendingPermissions(t *testing.T) {
@@ -586,7 +586,7 @@ func TestAnEndedRunDropsItsPendingPermissions(t *testing.T) {
 	tr, _ := busy(t)
 	tr.event(permissionEvent("per_1", ""))
 
-	updates := tr.lost()
+	updates := tr.lost("")
 
 	require.Len(t, ofType[executor.PermissionResolved](updates), 1)
 	assert.IsType(t, executor.Exited{}, updates[len(updates)-1])
@@ -711,7 +711,7 @@ func TestTheCallsStillRunningEndWithTheRun(t *testing.T) {
 	tr.event(agentEvent(`{"type":"assistant","message":{"id":"m","content":[{"type":"tool_use","id":"toolu_Done","name":"Read","input":{}}]}}`))
 	tr.event(agentEvent(`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_Done","content":"ok"}]}}`))
 
-	updates := tr.lost()
+	updates := tr.lost("")
 
 	items := upserts(updates)
 	require.Len(t, items, 1)
