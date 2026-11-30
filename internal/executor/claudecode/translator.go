@@ -1,0 +1,825 @@
+package claudecode
+
+import (
+	"encoding/json"
+	"slices"
+	"time"
+
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
+
+	"github.com/hubloo/hubloo/internal/executor"
+	runnerv1 "github.com/hubloo/hubloo/internal/gen/hubloo/runner/v1"
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+)
+
+// AgentToolsServer is the name of the MCP server through which the runner gives the agent the
+// tools of hubloo; the agent sees them as mcp__<server>__<tool>.
+const AgentToolsServer = "hubloo"
+
+// taskTools are the tools of the tasks of the agent, which belong to the inspector, never to the
+// conversation.
+var taskTools = map[string]bool{
+	"TodoWrite":  true,
+	"TaskCreate": true,
+	"TaskUpdate": true,
+	"TaskGet":    true,
+	"TaskList":   true,
+}
+
+// planTool is the tool through which the agent proposes its plan.
+const planTool = "ExitPlanMode"
+
+// modelPhases are the phases in which the agent waits for the model, the only ones that stall.
+var modelPhases = map[hubloov1.ActivityPhase]bool{
+	hubloov1.ActivityPhase_ACTIVITY_PHASE_SENDING:   true,
+	hubloov1.ActivityPhase_ACTIVITY_PHASE_THINKING:  true,
+	hubloov1.ActivityPhase_ACTIVITY_PHASE_RECEIVING: true,
+}
+
+// fileTools are the tools whose result may carry the patch they applied to a file.
+var fileTools = map[string]bool{"Edit": true, "Write": true, "MultiEdit": true}
+
+// translator turns what a runner says into the updates of a session. It is a pure state machine,
+// called by one goroutine at a time; the items it emits are copies, safe to keep.
+type translator struct {
+	sessionID  string
+	now        func() time.Time
+	newID      func() string
+	stallAfter time.Duration
+	// hiddenTools are the tools whose calls never show in the conversation, besides the tasks.
+	hiddenTools map[string]bool
+
+	out []executor.Update
+
+	executorSessionID string
+	model             string
+	state             hubloov1.SessionState
+	working           bool
+	lastFrame         time.Time
+	stopping          bool
+	ended             bool
+	// stamps says the agent stamps the messages of the user it takes.
+	stamps bool
+	// compacting says the agent compacts its conversation, which may take minutes without a frame.
+	compacting bool
+
+	activity    activity
+	sent        activity
+	stalledFrom hubloov1.ActivityPhase
+	// The tokens of the turn: those of its finished requests, and the output of the one streaming.
+	messageOutput int64
+
+	users   map[string]*hubloov1.Item
+	queued  []string
+	tools   map[string]*hubloov1.Item
+	running []string
+	hidden  map[string]bool
+	refused map[string]bool
+	streams map[string]*stream
+	// byMessage holds, by uuid of a message of the agent, the items it produced, to withdraw them
+	// when a later message supersedes it.
+	byMessage map[string][]*hubloov1.Item
+	// tasks are the tasks of the agent, and taskCalls the calls that change them, by tool_use_id.
+	tasks     []executor.Task
+	taskCalls map[string]taskCall
+	// streamed holds, by message of the API, the text items streamed but not yet completed.
+	streamed    map[string][]*hubloov1.Item
+	permissions map[string]permission
+}
+
+// activity is what the activity line shows.
+type activity struct {
+	phase                     hubloov1.ActivityPhase
+	tool                      string
+	since                     time.Time
+	inputTokens, outputTokens int64
+}
+
+// stream is the message the API is streaming for one agent.
+type stream struct {
+	messageID string
+	texts     map[int]*hubloov1.Item
+}
+
+// permission is a pending permission request and the tool call it belongs to.
+type permission struct {
+	request   *hubloov1.PermissionRequest
+	toolUseID string
+}
+
+func newTranslator(
+	sessionID string, now func() time.Time, newID func() string, stallAfter time.Duration, hiddenTools map[string]bool,
+) *translator {
+	return &translator{
+		hiddenTools: hiddenTools,
+		sessionID:   sessionID,
+		now:         now,
+		newID:       newID,
+		stallAfter:  stallAfter,
+		activity:    activity{phase: hubloov1.ActivityPhase_ACTIVITY_PHASE_IDLE},
+		sent:        activity{phase: hubloov1.ActivityPhase_ACTIVITY_PHASE_IDLE},
+		users:       map[string]*hubloov1.Item{},
+		tools:       map[string]*hubloov1.Item{},
+		hidden:      map[string]bool{},
+		refused:     map[string]bool{},
+		streams:     map[string]*stream{},
+		streamed:    map[string][]*hubloov1.Item{},
+		byMessage:   map[string][]*hubloov1.Item{},
+		taskCalls:   map[string]taskCall{},
+		permissions: map[string]permission{},
+	}
+}
+
+// started is the first update of a run.
+func (t *translator) started() []executor.Update {
+	t.setState(hubloov1.SessionState_SESSION_STATE_STARTING)
+	return t.flush()
+}
+
+// userSent records a message of the user given to the agent under key, the identifier the agent
+// echoes when it takes it. It reports false for a message already given.
+func (t *translator) userSent(key, clientMessageID, text string) ([]executor.Update, bool) {
+	if _, ok := t.users[key]; ok {
+		return nil, false
+	}
+	item := t.newItem("")
+	item.Content = &hubloov1.Item_UserMessage{UserMessage: &hubloov1.UserMessage{
+		ClientMessageId: clientMessageID, Text: text, Queued: t.working,
+	}}
+	t.users[key] = item
+	t.upsert(item)
+	if t.working {
+		t.queued = append(t.queued, key)
+	} else {
+		t.beginTurn()
+	}
+	return t.flush(), true
+}
+
+// knows tells whether a message of the user was already given to the agent.
+func (t *translator) knows(clientMessageID string) bool {
+	if clientMessageID == "" {
+		return false
+	}
+	_, ok := t.users[clientMessageID]
+	return ok
+}
+
+// hasPermission tells whether a permission request waits for its answer.
+func (t *translator) hasPermission(requestID string) bool {
+	_, ok := t.permissions[requestID]
+	return ok
+}
+
+// answered records the answer of the user to a permission request.
+func (t *translator) answered(requestID string, allow bool) []executor.Update {
+	t.resolve(requestID, allow, !allow)
+	return t.flush()
+}
+
+// resolve takes a permission request out of those pending; refused marks its tool call as refused
+// by the user.
+func (t *translator) resolve(requestID string, allow, refused bool) {
+	p, ok := t.permissions[requestID]
+	if !ok {
+		return
+	}
+	delete(t.permissions, requestID)
+	if refused && p.toolUseID != "" {
+		t.refused[p.toolUseID] = true
+	}
+	t.out = append(t.out, executor.PermissionResolved{Request: p.request, Allowed: allow})
+	if t.working && len(t.permissions) == 0 {
+		t.lastFrame = t.now()
+		t.setState(hubloov1.SessionState_SESSION_STATE_WORKING)
+	}
+}
+
+// tick decides whether the agent stalled: it works, no question waits, and nothing came from the
+// model for stallAfter. A running tool is never stalled, a build may run for minutes, nor is a
+// compaction.
+func (t *translator) tick(now time.Time) []executor.Update {
+	if !t.working || t.compacting || len(t.permissions) > 0 || now.Sub(t.lastFrame) < t.stallAfter {
+		return nil
+	}
+	if modelPhases[t.activity.phase] {
+		t.stalledFrom = t.activity.phase
+		t.activity.phase = hubloov1.ActivityPhase_ACTIVITY_PHASE_STALLED
+	}
+	return t.flush()
+}
+
+// event translates an event of the runner.
+func (t *translator) event(ev *runnerv1.Event) []executor.Update {
+	if t.ended {
+		return nil
+	}
+	switch e := ev.GetEvent().(type) {
+	case *runnerv1.Event_Ready:
+		if t.state == hubloov1.SessionState_SESSION_STATE_STARTING {
+			t.setState(hubloov1.SessionState_SESSION_STATE_WAITING)
+		}
+	case *runnerv1.Event_AgentMessage:
+		t.message([]byte(e.AgentMessage.GetJson()))
+	case *runnerv1.Event_PermissionRequest:
+		t.permissionRequested(e.PermissionRequest)
+	case *runnerv1.Event_PermissionCancelled:
+		// The agent no longer waits for the answer, as when its turn was interrupted.
+		t.resolve(e.PermissionCancelled.GetRequestId(), false, false)
+	case *runnerv1.Event_PermissionModeChanged:
+		t.out = append(t.out, executor.ModeChanged{Mode: e.PermissionModeChanged.GetMode()})
+	case *runnerv1.Event_Exited:
+		return t.exited(e.Exited.GetReason(), e.Exited.GetError())
+	}
+	return t.flush()
+}
+
+// stop records that the run was asked to stop, so that a runner that then goes away was stopped,
+// not lost.
+func (t *translator) stop() {
+	t.stopping = true
+}
+
+// lost ends a run whose runner went away without a word.
+func (t *translator) lost() []executor.Update {
+	return t.exited(executor.ExitLost, "")
+}
+
+// exited ends the run. Exited is its last update and comes once: what the runner says afterwards
+// is ignored.
+func (t *translator) exited(reason, why string) []executor.Update {
+	if t.ended {
+		return nil
+	}
+	t.ended = true
+	switch {
+	// The runner ends as done once its input is closed, which is how a stop reaches it.
+	case t.stopping && (reason == executor.ExitLost || reason == executor.ExitDone):
+		reason = executor.ExitStopped
+	case reason == executor.ExitDone, reason == executor.ExitStopped, reason == executor.ExitFailed:
+	default:
+		reason = executor.ExitLost
+	}
+	t.finishStreamed()
+	t.dropPermissions()
+	t.endCalls()
+	t.working = false
+	t.activity = activity{phase: hubloov1.ActivityPhase_ACTIVITY_PHASE_IDLE, since: t.activity.since}
+	return append(t.flush(), executor.Exited{Reason: reason, Error: why})
+}
+
+func (t *translator) permissionRequested(p *runnerv1.PermissionRequest) {
+	if p.GetRequestId() == "" {
+		return
+	}
+	request := &hubloov1.PermissionRequest{
+		RequestId: p.GetRequestId(), ToolName: p.GetToolName(), InputJson: p.GetInputJson(),
+	}
+	t.permissions[p.GetRequestId()] = permission{request: request, toolUseID: p.GetToolUseId()}
+	t.out = append(t.out, executor.PermissionPending{Request: proto.CloneOf(request)})
+	t.setState(hubloov1.SessionState_SESSION_STATE_WAITING)
+}
+
+// message translates a message of the SDK; one it does not know, or cannot read, changes nothing.
+func (t *translator) message(raw []byte) {
+	var envelope struct {
+		Type    string `json:"type"`
+		Subtype string `json:"subtype"`
+	}
+	if json.Unmarshal(raw, &envelope) != nil {
+		return
+	}
+	var m sdkMessage
+	switch envelope.Type {
+	case "assistant", "user", "stream_event", "result", "system":
+		if json.Unmarshal(raw, &m) != nil {
+			return
+		}
+	case "tool_progress":
+		t.frame()
+		return
+	default:
+		return
+	}
+	t.frame()
+	switch envelope.Type {
+	case "assistant":
+		t.assistant(&m)
+	case "user":
+		t.user(&m)
+	case "stream_event":
+		t.streamEvent(&m)
+	case "result":
+		t.result(&m)
+	case "system":
+		t.system(&m)
+	}
+}
+
+// frame records that the agent said something, which ends a stall.
+func (t *translator) frame() {
+	t.lastFrame = t.now()
+	if t.activity.phase == hubloov1.ActivityPhase_ACTIVITY_PHASE_STALLED {
+		t.activity.phase = t.stalledFrom
+	}
+}
+
+func (t *translator) system(m *sdkMessage) {
+	switch m.Subtype {
+	case "init":
+		if m.SessionID != "" && (m.SessionID != t.executorSessionID || m.Model != t.model) {
+			t.executorSessionID, t.model = m.SessionID, m.Model
+			t.out = append(t.out, executor.ExecutorSessionKnown{ExecutorSessionID: m.SessionID, Model: m.Model})
+		}
+	case "session_state_changed":
+		switch m.State {
+		case "running":
+			t.beginTurn()
+		case "idle":
+			// The result already ended the turn, unless the agent stopped without one.
+			if t.working {
+				t.endTurn(false)
+			}
+		}
+	case "status":
+		t.compacting = m.Status == "compacting"
+		if m.Status != "" && t.working {
+			t.setPhase(hubloov1.ActivityPhase_ACTIVITY_PHASE_SENDING, "")
+		}
+	case "thinking_tokens":
+		if t.working {
+			t.setPhase(hubloov1.ActivityPhase_ACTIVITY_PHASE_THINKING, "")
+			t.messageOutput = max(t.messageOutput, m.EstimatedTokens)
+		}
+	case "permission_denied":
+		t.refuse(m.ToolUseID)
+	}
+}
+
+// refuse marks a tool call the agent was not allowed to run.
+func (t *translator) refuse(toolUseID string) {
+	if toolUseID == "" {
+		return
+	}
+	t.refused[toolUseID] = true
+	if call := t.tools[toolUseID].GetToolCall(); call != nil && call.GetStatus() == hubloov1.ToolCallStatus_TOOL_CALL_STATUS_RUNNING {
+		call.Status = hubloov1.ToolCallStatus_TOOL_CALL_STATUS_REFUSED
+		t.upsert(t.tools[toolUseID])
+	}
+}
+
+func (t *translator) assistant(m *sdkMessage) {
+	t.stamp(m.stamps())
+	t.beginTurn()
+	t.withdraw(m.Supersedes)
+	var msg apiMessage
+	if json.Unmarshal(m.Message, &msg) != nil {
+		return
+	}
+	for _, block := range msg.blocks() {
+		var item *hubloov1.Item
+		switch block.Type {
+		case "text":
+			item = t.text(m.ParentToolUseID, msg.ID, block.Text)
+		case "tool_use":
+			item = t.toolUse(m.ParentToolUseID, block)
+		}
+		if item != nil && m.UUID != "" {
+			t.byMessage[m.UUID] = append(t.byMessage[m.UUID], item)
+		}
+	}
+}
+
+// withdraw empties the items of the messages a new one replaces, as after a refusal fallback, so
+// that the conversation does not show both attempts.
+func (t *translator) withdraw(uuids []string) {
+	for _, uuid := range uuids {
+		for _, item := range t.byMessage[uuid] {
+			if id := item.GetToolCall().GetToolUseId(); id != "" {
+				t.toolDone(id)
+			}
+			item.Content = nil
+			t.upsert(item)
+		}
+		delete(t.byMessage, uuid)
+	}
+}
+
+// text completes the next text item streamed for the message, or adds one, and returns it.
+func (t *translator) text(agent, messageID, text string) *hubloov1.Item {
+	if pending := t.streamed[messageID]; messageID != "" && len(pending) > 0 {
+		t.streamed[messageID] = pending[1:]
+		shown := pending[0].GetAgentText().GetText() != ""
+		if text == "" && !shown {
+			return nil
+		}
+		pending[0].GetAgentText().Text = text
+		t.upsert(pending[0])
+		return pending[0]
+	}
+	if text == "" {
+		return nil
+	}
+	item := t.newItem(agent)
+	item.Content = &hubloov1.Item_AgentText{AgentText: &hubloov1.AgentText{Text: text}}
+	t.upsert(item)
+	return item
+}
+
+// toolUse adds the item of a tool call and returns it; none for a call already known or hidden.
+func (t *translator) toolUse(agent string, block contentBlock) *hubloov1.Item {
+	if block.ID == "" || t.tools[block.ID] != nil || t.hidden[block.ID] {
+		return nil
+	}
+	if taskTools[block.Name] || t.hiddenTools[block.Name] {
+		t.hidden[block.ID] = true
+		// The tasks of a sub-agent are its own business.
+		if taskTools[block.Name] && agent == "" {
+			t.taskUsed(block)
+		}
+		return nil
+	}
+	item := t.newItem(agent)
+	if block.Name == planTool {
+		item.Content = &hubloov1.Item_Plan{Plan: &hubloov1.Plan{Text: planText(block.Input)}}
+	} else {
+		input := cut(string(block.Input), maxInput)
+		if input == "" {
+			input = "{}"
+		}
+		call := &hubloov1.ToolCall{
+			ToolUseId: block.ID, Name: block.Name, InputJson: input,
+			Status: hubloov1.ToolCallStatus_TOOL_CALL_STATUS_RUNNING,
+		}
+		if t.refused[block.ID] {
+			call.Status = hubloov1.ToolCallStatus_TOOL_CALL_STATUS_REFUSED
+		}
+		if change, ok := changeFromInput(block.Name, block.Input); ok {
+			setChange(call, change)
+		}
+		item.Content = &hubloov1.Item_ToolCall{ToolCall: call}
+	}
+	t.tools[block.ID] = item
+	t.upsert(item)
+	if agent == "" {
+		t.running = append(t.running, block.ID)
+		t.setPhase(hubloov1.ActivityPhase_ACTIVITY_PHASE_TOOL, block.Name)
+	}
+	return item
+}
+
+func setChange(call *hubloov1.ToolCall, change fileChange) {
+	call.FilePath, call.LinesAdded, call.LinesRemoved, call.Diff = change.path, change.added, change.removed, change.diff
+}
+
+// staged tells whether the result of an edit or a write says it was held for review rather than
+// written.
+func staged(structured json.RawMessage) bool {
+	var result struct {
+		Staged bool `json:"staged"`
+	}
+	return json.Unmarshal(structured, &result) == nil && result.Staged
+}
+
+// detached tells whether the result of a call says the call goes on in the background.
+func detached(structured json.RawMessage) bool {
+	var result struct {
+		DetachedToolCall bool `json:"detachedToolCall"`
+	}
+	return json.Unmarshal(structured, &result) == nil && result.DetachedToolCall
+}
+
+// planText reads the plan from the input or the result of ExitPlanMode.
+func planText(raw json.RawMessage) string {
+	var in struct {
+		Plan string `json:"plan"`
+	}
+	_ = json.Unmarshal(raw, &in)
+	return in.Plan
+}
+
+func (t *translator) user(m *sdkMessage) {
+	var msg apiMessage
+	if json.Unmarshal(m.Message, &msg) != nil {
+		return
+	}
+	for _, block := range msg.blocks() {
+		if block.Type == "tool_result" {
+			t.toolResult(m.ParentToolUseID, block, m.ToolUseResult)
+		}
+	}
+}
+
+// toolResult completes the tool call it answers with its output; structured is what the tool
+// returned to the SDK, richer than the text the model reads.
+func (t *translator) toolResult(agent string, block contentBlock, structured json.RawMessage) {
+	if call, ok := t.taskCalls[block.ToolUseID]; ok {
+		delete(t.taskCalls, block.ToolUseID)
+		t.taskDone(call, block.IsError, structured)
+		return
+	}
+	item := t.tools[block.ToolUseID]
+	if item == nil {
+		return
+	}
+	switch content := item.GetContent().(type) {
+	case *hubloov1.Item_Plan:
+		if plan := planText(structured); plan != "" && plan != content.Plan.GetText() {
+			content.Plan.Text = plan
+			t.upsert(item)
+		}
+	case *hubloov1.Item_ToolCall:
+		if detached(structured) {
+			// The call stepped aside for a message of the user and still runs; its result comes
+			// in a later turn.
+			break
+		}
+		call := content.ToolCall
+		call.Output = cut(toolOutput(block.Content), maxOutput)
+		switch {
+		case t.refused[block.ToolUseID]:
+			call.Status = hubloov1.ToolCallStatus_TOOL_CALL_STATUS_REFUSED
+		case block.IsError:
+			call.Status = hubloov1.ToolCallStatus_TOOL_CALL_STATUS_FAILED
+		default:
+			call.Status = hubloov1.ToolCallStatus_TOOL_CALL_STATUS_SUCCEEDED
+			switch {
+			case !fileTools[call.GetName()]:
+			case staged(structured):
+				// Held for review, the file is unchanged: nothing was applied to show.
+				call.LinesAdded, call.LinesRemoved, call.Diff = 0, 0, ""
+			default:
+				if change, ok := changeFromResult(structured); ok {
+					setChange(call, change)
+				}
+			}
+		}
+		t.upsert(item)
+	}
+	if agent != "" {
+		return
+	}
+	t.toolDone(block.ToolUseID)
+}
+
+// toolDone takes a call of the agent out of those that run, and shows what it still waits for.
+func (t *translator) toolDone(toolUseID string) {
+	before := len(t.running)
+	t.running = slices.DeleteFunc(t.running, func(id string) bool { return id == toolUseID })
+	if !t.working || len(t.running) == before {
+		return
+	}
+	if len(t.running) > 0 {
+		t.setPhase(hubloov1.ActivityPhase_ACTIVITY_PHASE_TOOL, t.tools[t.running[len(t.running)-1]].GetToolCall().GetName())
+		return
+	}
+	t.setPhase(hubloov1.ActivityPhase_ACTIVITY_PHASE_SENDING, "")
+}
+
+func (t *translator) streamEvent(m *sdkMessage) {
+	t.stamp(m.stamps())
+	t.beginTurn()
+	var ev streamEvent
+	if json.Unmarshal(m.Event, &ev) != nil {
+		return
+	}
+	agent := m.ParentToolUseID
+	main := agent == ""
+	s := t.streams[agent]
+	if s == nil {
+		s = &stream{texts: map[int]*hubloov1.Item{}}
+		t.streams[agent] = s
+	}
+	switch ev.Type {
+	case "message_start":
+		s.messageID, s.texts = ev.Message.ID, map[int]*hubloov1.Item{}
+		if main {
+			t.activity.inputTokens += ev.Message.Usage.input()
+			t.messageOutput = ev.Message.Usage.OutputTokens
+		}
+	case "content_block_start":
+		switch ev.ContentBlock.Type {
+		case "text":
+			item := t.newItem(agent)
+			item.Content = &hubloov1.Item_AgentText{AgentText: &hubloov1.AgentText{}}
+			s.texts[ev.Index] = item
+			if s.messageID != "" {
+				t.streamed[s.messageID] = append(t.streamed[s.messageID], item)
+			}
+			t.setMainPhase(main, hubloov1.ActivityPhase_ACTIVITY_PHASE_RECEIVING)
+		case "thinking", "redacted_thinking":
+			t.setMainPhase(main, hubloov1.ActivityPhase_ACTIVITY_PHASE_THINKING)
+		case "tool_use":
+			t.setMainPhase(main, hubloov1.ActivityPhase_ACTIVITY_PHASE_RECEIVING)
+		}
+	case "content_block_delta":
+		switch ev.Delta.Type {
+		case "text_delta":
+			item := s.texts[ev.Index]
+			if item == nil || ev.Delta.Text == "" {
+				return
+			}
+			// The item shows with its first text, so that a block cut before any never shows.
+			if item.GetAgentText().GetText() == "" {
+				t.upsert(item)
+			}
+			item.GetAgentText().Text += ev.Delta.Text
+			t.out = append(t.out, executor.Live{Event: &hubloov1.LiveEvent{
+				SessionId: t.sessionID,
+				Change: &hubloov1.LiveEvent_TextDelta{TextDelta: &hubloov1.TextDelta{
+					ItemId: item.GetId(), Text: ev.Delta.Text,
+				}},
+			}})
+			t.setMainPhase(main, hubloov1.ActivityPhase_ACTIVITY_PHASE_RECEIVING)
+		case "thinking_delta":
+			t.setMainPhase(main, hubloov1.ActivityPhase_ACTIVITY_PHASE_THINKING)
+		}
+	case "message_delta":
+		if main {
+			t.messageOutput = max(t.messageOutput, ev.Usage.OutputTokens)
+		}
+	case "message_stop":
+		if main {
+			t.activity.outputTokens += t.messageOutput
+			t.messageOutput = 0
+		}
+	}
+}
+
+func (t *translator) setMainPhase(main bool, phase hubloov1.ActivityPhase) {
+	if main {
+		t.setPhase(phase, "")
+	}
+}
+
+func (t *translator) result(m *sdkMessage) {
+	// A message folded into the turn may be stamped on the result only.
+	t.stamp(m.stamps())
+	t.finishStreamed()
+	item := t.newItem("")
+	item.Content = &hubloov1.Item_TurnEnded{TurnEnded: &hubloov1.TurnEnded{
+		InputTokens:      m.Usage.InputTokens,
+		OutputTokens:     m.Usage.OutputTokens,
+		CacheReadTokens:  m.Usage.CacheReadInputTokens,
+		CacheWriteTokens: m.Usage.CacheCreationInputTokens,
+		DurationMs:       int64(m.DurationMS),
+		Error:            m.IsError,
+	}}
+	t.upsert(item)
+	t.out = append(t.out, executor.TurnEnded{Error: m.IsError})
+	// A failure to start is the only one the agent cannot recover from by itself.
+	t.endTurn(m.StartupFailureReason != "")
+}
+
+// beginTurn starts a turn when the agent starts working. An agent that does not stamp the
+// messages it takes takes those waiting in the queue.
+func (t *translator) beginTurn() {
+	if t.working {
+		return
+	}
+	t.working = true
+	t.lastFrame = t.now()
+	t.activity = activity{phase: hubloov1.ActivityPhase_ACTIVITY_PHASE_SENDING, since: t.now()}
+	t.messageOutput = 0
+	if !t.stamps {
+		t.take(slices.Clone(t.queued))
+	}
+	if len(t.permissions) == 0 {
+		t.setState(hubloov1.SessionState_SESSION_STATE_WORKING)
+	}
+}
+
+// dropPermissions refuses the permission requests left unanswered: the agent no longer waits for
+// them once its turn or its run is over.
+func (t *translator) dropPermissions() {
+	ids := make([]string, 0, len(t.permissions))
+	for id := range t.permissions {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	for _, id := range ids {
+		p := t.permissions[id]
+		if p.toolUseID != "" {
+			t.refused[p.toolUseID] = true
+		}
+		t.out = append(t.out, executor.PermissionResolved{Request: p.request, Allowed: false})
+	}
+	clear(t.permissions)
+}
+
+// endCalls fails the calls still running when the run ends: no result will ever come for them.
+func (t *translator) endCalls() {
+	ids := make([]string, 0, len(t.tools))
+	for id, item := range t.tools {
+		if item.GetToolCall().GetStatus() == hubloov1.ToolCallStatus_TOOL_CALL_STATUS_RUNNING {
+			ids = append(ids, id)
+		}
+	}
+	slices.Sort(ids)
+	for _, id := range ids {
+		t.tools[id].GetToolCall().Status = hubloov1.ToolCallStatus_TOOL_CALL_STATUS_FAILED
+		t.upsert(t.tools[id])
+	}
+	t.running = nil
+}
+
+func (t *translator) endTurn(failed bool) {
+	t.dropPermissions()
+	t.working = false
+	t.running = nil
+	t.streams = map[string]*stream{}
+	t.activity.phase, t.activity.tool = hubloov1.ActivityPhase_ACTIVITY_PHASE_IDLE, ""
+	switch {
+	case failed:
+		t.setState(hubloov1.SessionState_SESSION_STATE_FAILED)
+	default:
+		t.setState(hubloov1.SessionState_SESSION_STATE_WAITING)
+	}
+}
+
+// stamp takes the messages the agent says it took; once it has said so, only its stamps take
+// messages out of the queue.
+func (t *translator) stamp(clientMessageIDs []string) {
+	if len(clientMessageIDs) == 0 {
+		return
+	}
+	t.stamps = true
+	t.take(clientMessageIDs)
+}
+
+// take marks the messages of the user the agent took out of the queue.
+func (t *translator) take(clientMessageIDs []string) {
+	for _, key := range clientMessageIDs {
+		index := slices.Index(t.queued, key)
+		if index < 0 {
+			continue
+		}
+		t.queued = slices.Delete(t.queued, index, index+1)
+		item := t.users[key]
+		item.GetUserMessage().Queued = false
+		t.upsert(item)
+	}
+}
+
+// finishStreamed completes the text items whose message never came, as when the agent was
+// interrupted while it wrote.
+func (t *translator) finishStreamed() {
+	ids := make([]string, 0, len(t.streamed))
+	for id := range t.streamed {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	for _, id := range ids {
+		for _, item := range t.streamed[id] {
+			if item.GetAgentText().GetText() != "" {
+				t.upsert(item)
+			}
+		}
+	}
+	t.streamed = map[string][]*hubloov1.Item{}
+}
+
+func (t *translator) setState(state hubloov1.SessionState) {
+	if t.state == state {
+		return
+	}
+	t.state = state
+	t.out = append(t.out, executor.StateChanged{State: state})
+}
+
+func (t *translator) setPhase(phase hubloov1.ActivityPhase, tool string) {
+	t.activity.phase, t.activity.tool = phase, tool
+}
+
+func (t *translator) newItem(agent string) *hubloov1.Item {
+	return &hubloov1.Item{
+		Id: t.newID(), SessionId: t.sessionID, CreateTime: timestamppb.New(t.now()), AgentId: agent,
+	}
+}
+
+func (t *translator) upsert(item *hubloov1.Item) {
+	t.out = append(t.out, executor.ItemUpserted{Item: proto.CloneOf(item)})
+}
+
+// flush returns the updates of the last call, closed by the activity when it changed.
+func (t *translator) flush() []executor.Update {
+	current := t.activity
+	current.outputTokens += t.messageOutput
+	if current != t.sent {
+		t.sent = current
+		t.out = append(t.out, executor.Live{Event: &hubloov1.LiveEvent{
+			SessionId: t.sessionID,
+			Change: &hubloov1.LiveEvent_Activity{Activity: &hubloov1.Activity{
+				Phase:        current.phase,
+				Since:        timestamppb.New(current.since),
+				InputTokens:  current.inputTokens,
+				OutputTokens: current.outputTokens,
+				Tool:         current.tool,
+			}},
+		}})
+	}
+	out := t.out
+	t.out = nil
+	return out
+}

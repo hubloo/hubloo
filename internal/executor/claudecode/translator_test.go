@@ -1,0 +1,734 @@
+package claudecode
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/hubloo/hubloo/internal/executor"
+	runnerv1 "github.com/hubloo/hubloo/internal/gen/hubloo/runner/v1"
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+)
+
+const (
+	working = hubloov1.SessionState_SESSION_STATE_WORKING
+	waiting = hubloov1.SessionState_SESSION_STATE_WAITING
+
+	sending   = hubloov1.ActivityPhase_ACTIVITY_PHASE_SENDING
+	thinking  = hubloov1.ActivityPhase_ACTIVITY_PHASE_THINKING
+	receiving = hubloov1.ActivityPhase_ACTIVITY_PHASE_RECEIVING
+	tool      = hubloov1.ActivityPhase_ACTIVITY_PHASE_TOOL
+	stalled   = hubloov1.ActivityPhase_ACTIVITY_PHASE_STALLED
+	idle      = hubloov1.ActivityPhase_ACTIVITY_PHASE_IDLE
+
+	running   = hubloov1.ToolCallStatus_TOOL_CALL_STATUS_RUNNING
+	succeeded = hubloov1.ToolCallStatus_TOOL_CALL_STATUS_SUCCEEDED
+	failed    = hubloov1.ToolCallStatus_TOOL_CALL_STATUS_FAILED
+	refused   = hubloov1.ToolCallStatus_TOOL_CALL_STATUS_REFUSED
+)
+
+// busy returns a translator whose agent works on a first message.
+func busy(t *testing.T) (*translator, *clock) {
+	t.Helper()
+	tr, c := newTestTranslator()
+	tr.started()
+	_, ok := tr.userSent("c1", "c1", "Why does the login lose next?")
+	require.True(t, ok)
+	return tr, c
+}
+
+func TestStartedSaysTheAgentStarts(t *testing.T) {
+	tr, _ := newTestTranslator()
+
+	assert.Equal(t, []executor.Update{executor.StateChanged{State: hubloov1.SessionState_SESSION_STATE_STARTING}}, tr.started())
+}
+
+func TestReadyLeavesTheAgentWaitingOnce(t *testing.T) {
+	tr, _ := newTestTranslator()
+	tr.started()
+	ready := &runnerv1.Event{Event: &runnerv1.Event_Ready{Ready: &runnerv1.Ready{RunnerVersion: "abc"}}}
+
+	assert.Equal(t, []hubloov1.SessionState{waiting}, states(tr.event(ready)))
+	assert.Empty(t, tr.event(ready))
+}
+
+func TestReadyKeepsAnAgentAlreadyWorking(t *testing.T) {
+	tr, _ := busy(t)
+
+	assert.Empty(t, states(tr.event(&runnerv1.Event{Event: &runnerv1.Event_Ready{Ready: &runnerv1.Ready{}}})))
+}
+
+func TestInitGivesTheSessionOfTheAgentWhenItChanges(t *testing.T) {
+	tr, _ := newTestTranslator()
+
+	known := ofType[executor.ExecutorSessionKnown](feed(t, tr, "init.jsonl"))
+
+	assert.Equal(t, []executor.ExecutorSessionKnown{
+		{ExecutorSessionID: "9d3c2b1a-4e5f-4a6b-8c7d-1e2f3a4b5c6d", Model: "claude-opus-5-5"},
+		{ExecutorSessionID: "9d3c2b1a-4e5f-4a6b-8c7d-1e2f3a4b5c6d", Model: "claude-sonnet-5"},
+	}, known)
+}
+
+func TestAMessageSentWhileIdleStartsATurn(t *testing.T) {
+	tr, _ := newTestTranslator()
+	tr.started()
+
+	updates, ok := tr.userSent("c1", "c1", "Fix the login")
+
+	require.True(t, ok)
+	items := upserts(updates)
+	require.Len(t, items, 1)
+	assert.Equal(t, "itm_1", items[0].GetId())
+	assert.Equal(t, testSession, items[0].GetSessionId())
+	assert.Equal(t, epoch, items[0].GetCreateTime().AsTime())
+	assert.Equal(t, &hubloov1.UserMessage{ClientMessageId: "c1", Text: "Fix the login"}, items[0].GetUserMessage())
+	assert.Equal(t, []hubloov1.SessionState{working}, states(updates))
+	assert.Equal(t, []hubloov1.ActivityPhase{sending}, phases(updates))
+	assert.Equal(t, epoch, activities(updates)[0].GetSince().AsTime())
+}
+
+func TestAMessageSentAgainChangesNothing(t *testing.T) {
+	tr, _ := busy(t)
+
+	updates, ok := tr.userSent("c1", "c1", "Why does the login lose next?")
+
+	assert.False(t, ok)
+	assert.Empty(t, updates)
+	assert.True(t, tr.knows("c1"))
+	assert.False(t, tr.knows("c2"))
+}
+
+func TestMessagesWithoutIdentifierAreAllKept(t *testing.T) {
+	tr, _ := newTestTranslator()
+
+	first, ok := tr.userSent("k1", "", "one")
+	require.True(t, ok)
+	second, ok := tr.userSent("k2", "", "two")
+	require.True(t, ok)
+
+	assert.NotEqual(t, upserts(first)[0].GetId(), upserts(second)[0].GetId())
+	assert.True(t, upserts(second)[0].GetUserMessage().GetQueued())
+}
+
+func TestStreamedTextIsDeltasThenTheFullItem(t *testing.T) {
+	tr, _ := busy(t)
+
+	updates := feed(t, tr, "text_streamed.jsonl")
+
+	items := upserts(updates)
+	require.Len(t, items, 3)
+	assert.Equal(t, "itm_2", items[0].GetId())
+	assert.Empty(t, items[0].GetAgentText().GetText())
+	assert.Equal(t, "itm_2", items[1].GetId())
+	assert.Equal(t, "The redirect loses the `next` parameter.", items[1].GetAgentText().GetText())
+	assert.Empty(t, items[1].GetAgentId())
+	assert.Equal(t, []*hubloov1.TextDelta{
+		{ItemId: "itm_2", Text: "The redirect "},
+		{ItemId: "itm_2", Text: "loses the `next` parameter."},
+	}, deltas(updates))
+	assert.Equal(t, &hubloov1.TurnEnded{
+		InputTokens: 12, OutputTokens: 14, CacheReadTokens: 4000, CacheWriteTokens: 300, DurationMs: 2310,
+	}, items[2].GetTurnEnded())
+	assert.Equal(t, []executor.TurnEnded{{Error: false}}, ofType[executor.TurnEnded](updates))
+	assert.Equal(t, []hubloov1.SessionState{waiting}, states(updates))
+	acts := activities(updates)
+	assert.Equal(t, []hubloov1.ActivityPhase{sending, receiving, receiving, idle}, phases(updates))
+	last := acts[len(acts)-1]
+	assert.Equal(t, int64(4312), last.GetInputTokens())
+	assert.Equal(t, int64(14), last.GetOutputTokens())
+	assert.Equal(t, epoch, last.GetSince().AsTime())
+}
+
+func TestDeltasAreLiveEventsOfTheSession(t *testing.T) {
+	tr, _ := busy(t)
+
+	for _, u := range feed(t, tr, "text_streamed.jsonl") {
+		if live, ok := u.(executor.Live); ok {
+			assert.Equal(t, testSession, live.Event.GetSessionId())
+		}
+	}
+}
+
+func TestToolCallsRunThenSucceedOrFail(t *testing.T) {
+	tr, _ := busy(t)
+
+	updates := feed(t, tr, "tools.jsonl")
+
+	first := upserts(updates)
+	assert.Equal(t, running, first[0].GetToolCall().GetStatus())
+	assert.JSONEq(t, `{"command":"go test ./internal/auth/...","description":"Run the tests of the auth package"}`,
+		first[0].GetToolCall().GetInputJson())
+	items := final(updates)
+	require.Len(t, items, 3)
+	bash := toolCall(t, items, "toolu_01Bash")
+	assert.Equal(t, "Bash", bash.GetName())
+	assert.Equal(t, succeeded, bash.GetStatus())
+	assert.Equal(t, "ok  \tgithub.com/acme/api/internal/auth\t0.412s", bash.GetOutput())
+	assert.Empty(t, bash.GetFilePath())
+	grep := toolCall(t, items, "toolu_01Grep")
+	assert.Equal(t, failed, grep.GetStatus())
+	assert.Equal(t, "Exit code 2\nregex parse error: unclosed group", grep.GetOutput())
+	assert.Equal(t, "The login flow:\n[image]", toolCall(t, items, "toolu_01Read").GetOutput())
+	assert.Equal(t, []hubloov1.ActivityPhase{tool, tool, tool, sending, tool, sending}, phases(updates))
+	tools := []string{}
+	for _, a := range activities(updates) {
+		tools = append(tools, a.GetTool())
+	}
+	assert.Equal(t, []string{"Bash", "Grep", "Bash", "", "Read", ""}, tools)
+}
+
+func TestEditsCarryTheirDiff(t *testing.T) {
+	tr, _ := busy(t)
+
+	updates := feed(t, tr, "edits.jsonl")
+
+	first := upserts(updates)[0].GetToolCall()
+	assert.True(t, strings.HasPrefix(first.GetDiff(), "--- /Users/me/code/api/internal/auth/redirect.go\n"))
+	assert.Contains(t, first.GetDiff(), "@@ -1,3 +1,4 @@\n")
+	items := final(updates)
+	edit := toolCall(t, items, "toolu_01Edit")
+	assert.Equal(t, succeeded, edit.GetStatus())
+	assert.Equal(t, "/Users/me/code/api/internal/auth/redirect.go", edit.GetFilePath())
+	assert.Equal(t, int32(2), edit.GetLinesAdded())
+	assert.Equal(t, int32(1), edit.GetLinesRemoved())
+	assert.Equal(t, "--- /Users/me/code/api/internal/auth/redirect.go\n"+
+		"+++ /Users/me/code/api/internal/auth/redirect.go\n"+
+		"@@ -41,3 +41,4 @@\n"+
+		" func redirectTo(w http.ResponseWriter, r *http.Request) {\n"+
+		"-\thttp.Redirect(w, r, \"/\", http.StatusFound)\n"+
+		"+\tnext := r.URL.Query().Get(\"next\")\n"+
+		"+\thttp.Redirect(w, r, safe(next), http.StatusFound)\n"+
+		" }\n", edit.GetDiff())
+	notebook := toolCall(t, items, "toolu_01Notebook")
+	assert.Equal(t, succeeded, notebook.GetStatus())
+	assert.Equal(t, "/Users/me/code/api/notebooks/redirects.ipynb", notebook.GetFilePath())
+	assert.Empty(t, notebook.GetDiff())
+	assert.Zero(t, notebook.GetLinesAdded())
+	write := toolCall(t, items, "toolu_01Write")
+	assert.Equal(t, int32(4), write.GetLinesAdded())
+	assert.Contains(t, write.GetDiff(), "@@ -0,0 +1,4 @@\n+package auth\n+\n")
+	broken := toolCall(t, items, "toolu_01EditFail")
+	assert.Equal(t, failed, broken.GetStatus())
+	assert.Equal(t, int32(1), broken.GetLinesAdded())
+	assert.Equal(t, int32(1), broken.GetLinesRemoved())
+}
+
+func TestExitPlanModeIsAPlan(t *testing.T) {
+	tr, _ := busy(t)
+
+	updates := feed(t, tr, "plan.jsonl")
+
+	items := upserts(updates)
+	require.Len(t, items, 2)
+	assert.Equal(t, items[0].GetId(), items[1].GetId())
+	assert.True(t, strings.HasSuffix(items[0].GetPlan().GetText(), "3. Test both."))
+	assert.True(t, strings.HasSuffix(items[1].GetPlan().GetText(), "4. Document it."))
+	assert.Equal(t, sending, activities(updates)[len(activities(updates))-1].GetPhase())
+}
+
+func TestSubAgentItemsCarryTheirAgent(t *testing.T) {
+	tr, _ := busy(t)
+
+	updates := feed(t, tr, "subagent.jsonl")
+
+	items := final(updates)
+	require.Len(t, items, 3)
+	agent := toolCall(t, items, "toolu_01Agent")
+	assert.Equal(t, succeeded, agent.GetStatus())
+	assert.Equal(t, "Two callers: login.go passes next, logout.go does not.", agent.GetOutput())
+	assert.Empty(t, items[0].GetAgentId())
+	assert.Equal(t, "toolu_01Agent", items[1].GetAgentId())
+	assert.Equal(t, "Searching the callers.", items[1].GetAgentText().GetText())
+	assert.Equal(t, "toolu_01Agent", items[2].GetAgentId())
+	assert.Equal(t, succeeded, items[2].GetToolCall().GetStatus())
+	assert.Equal(t, []hubloov1.ActivityPhase{tool, sending}, phases(updates))
+	assert.Equal(t, "Agent", activities(updates)[0].GetTool())
+	assert.Zero(t, activities(updates)[1].GetInputTokens())
+}
+
+func TestThinkingAndTokensShowInTheActivity(t *testing.T) {
+	tr, _ := busy(t)
+
+	updates := feed(t, tr, "thinking.jsonl")
+
+	assert.Empty(t, upserts(updates))
+	assert.Equal(t, []hubloov1.ActivityPhase{sending, thinking, thinking, receiving, receiving}, phases(updates))
+	acts := activities(updates)
+	assert.Equal(t, int64(250), acts[2].GetOutputTokens())
+	assert.Equal(t, int64(1020), acts[4].GetInputTokens())
+	assert.Equal(t, int64(300), acts[4].GetOutputTokens())
+}
+
+func TestAFailedTurnStillWaitsForTheUser(t *testing.T) {
+	tr, _ := busy(t)
+
+	updates := feed(t, tr, "result_error.jsonl")
+
+	items := upserts(updates)
+	require.Len(t, items, 1)
+	assert.Equal(t, &hubloov1.TurnEnded{
+		InputTokens: 310, OutputTokens: 2900, CacheReadTokens: 82000, CacheWriteTokens: 4100,
+		DurationMs: 51234, Error: true,
+	}, items[0].GetTurnEnded())
+	assert.Equal(t, []executor.TurnEnded{{Error: true}}, ofType[executor.TurnEnded](updates))
+	assert.Equal(t, []hubloov1.SessionState{waiting}, states(updates))
+}
+
+func TestAFailureToStartFailsTheSession(t *testing.T) {
+	tr, _ := busy(t)
+
+	updates := feed(t, tr, "result_fatal.jsonl")
+
+	assert.Equal(t, []hubloov1.SessionState{hubloov1.SessionState_SESSION_STATE_FAILED}, states(updates))
+}
+
+func TestQueuedMessagesLeaveTheQueueWhenTheAgentTakesThem(t *testing.T) {
+	tr, _ := newTestTranslator()
+	tr.started()
+	tr.userSent("2b7e1c4a-8f3d-4e6b-9a1c-5d2e7f8a9b01", "2b7e1c4a-8f3d-4e6b-9a1c-5d2e7f8a9b01", "Fix the login")
+	second, _ := tr.userSent("2b7e1c4a-8f3d-4e6b-9a1c-5d2e7f8a9b02", "2b7e1c4a-8f3d-4e6b-9a1c-5d2e7f8a9b02", "And logout too")
+	third, _ := tr.userSent("2b7e1c4a-8f3d-4e6b-9a1c-5d2e7f8a9b03", "2b7e1c4a-8f3d-4e6b-9a1c-5d2e7f8a9b03", "Then run the tests")
+
+	assert.True(t, upserts(second)[0].GetUserMessage().GetQueued())
+	assert.True(t, upserts(third)[0].GetUserMessage().GetQueued())
+	assert.Empty(t, states(second))
+
+	items := upserts(feed(t, tr, "queued.jsonl"))
+
+	require.Len(t, items, 3)
+	assert.Equal(t, "And logout too", items[0].GetUserMessage().GetText())
+	assert.False(t, items[0].GetUserMessage().GetQueued())
+	assert.Equal(t, "Noted, I will also cover logout.", items[1].GetAgentText().GetText())
+	assert.Equal(t, "Then run the tests", items[2].GetUserMessage().GetText())
+	assert.False(t, items[2].GetUserMessage().GetQueued())
+}
+
+func TestTheNextTurnTakesTheMessagesLeftInTheQueue(t *testing.T) {
+	tr, _ := busy(t)
+	tr.userSent("c2", "c2", "And logout too")
+	feed(t, tr, "result_error.jsonl")
+
+	updates := feed(t, tr, "thinking.jsonl")
+
+	items := upserts(updates)
+	require.NotEmpty(t, items)
+	assert.Equal(t, "c2", items[0].GetUserMessage().GetClientMessageId())
+	assert.False(t, items[0].GetUserMessage().GetQueued())
+	assert.Equal(t, []hubloov1.SessionState{working}, states(updates))
+}
+
+func TestAnInterruptedTextKeepsWhatWasWritten(t *testing.T) {
+	tr, _ := busy(t)
+
+	items := final(feed(t, tr, "interrupted.jsonl"))
+
+	require.Len(t, items, 2)
+	assert.Equal(t, "I will start by", items[0].GetAgentText().GetText())
+	assert.False(t, items[1].GetTurnEnded().GetError())
+}
+
+func TestTheToolsOfHublooAndTheTasksAreHidden(t *testing.T) {
+	tr, _ := busy(t)
+
+	updates := feed(t, tr, "hidden.jsonl")
+
+	assert.Empty(t, upserts(updates))
+	assert.Empty(t, phases(updates))
+}
+
+func TestToolsDeniedWithoutAskingAreRefused(t *testing.T) {
+	tr, _ := busy(t)
+
+	updates := feed(t, tr, "denied.jsonl")
+
+	items := upserts(updates)
+	require.Len(t, items, 4)
+	assert.Equal(t, running, items[0].GetToolCall().GetStatus())
+	assert.Equal(t, refused, items[1].GetToolCall().GetStatus())
+	assert.Equal(t, refused, items[2].GetToolCall().GetStatus())
+	assert.Equal(t, "Permission to use Bash has been denied.", items[2].GetToolCall().GetOutput())
+	assert.Equal(t, "toolu_01Later", items[3].GetToolCall().GetToolUseId())
+	assert.Equal(t, refused, items[3].GetToolCall().GetStatus())
+}
+
+func permissionEvent(requestID, toolUseID string) *runnerv1.Event {
+	return &runnerv1.Event{Event: &runnerv1.Event_PermissionRequest{PermissionRequest: &runnerv1.PermissionRequest{
+		RequestId: requestID, ToolName: "Bash", InputJson: `{"command":"rm -rf build"}`, ToolUseId: toolUseID,
+	}}}
+}
+
+const rmToolUse = `{"type":"assistant","message":{"id":"msg_P","content":[{"type":"tool_use","id":"toolu_P","name":"Bash","input":{"command":"rm -rf build"}}]},"parent_tool_use_id":null}`
+
+const rmToolResult = `{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_P","content":"The user doesn't want to proceed with this tool use.","is_error":true}]},"parent_tool_use_id":null}`
+
+func TestAPermissionWaitsForTheUserThenResumes(t *testing.T) {
+	tr, c := busy(t)
+	tr.event(agentEvent(rmToolUse))
+
+	pending := tr.event(permissionEvent("per_1", "toolu_P"))
+
+	want := &hubloov1.PermissionRequest{RequestId: "per_1", ToolName: "Bash", InputJson: `{"command":"rm -rf build"}`}
+	require.Len(t, ofType[executor.PermissionPending](pending), 1)
+	assert.Equal(t, want.String(), ofType[executor.PermissionPending](pending)[0].Request.String())
+	assert.Equal(t, []hubloov1.SessionState{waiting}, states(pending))
+	assert.True(t, tr.hasPermission("per_1"))
+	c.advance(time.Hour)
+	assert.Empty(t, tr.tick(c.now()))
+
+	answered := tr.answered("per_1", false)
+
+	resolved := ofType[executor.PermissionResolved](answered)
+	require.Len(t, resolved, 1)
+	assert.False(t, resolved[0].Allowed)
+	assert.Equal(t, "per_1", resolved[0].Request.GetRequestId())
+	assert.Equal(t, []hubloov1.SessionState{working}, states(answered))
+	assert.False(t, tr.hasPermission("per_1"))
+	result := upserts(tr.event(agentEvent(rmToolResult)))
+	assert.Equal(t, refused, result[0].GetToolCall().GetStatus())
+}
+
+func TestAnAllowedToolRunsOn(t *testing.T) {
+	tr, _ := busy(t)
+	tr.event(agentEvent(rmToolUse))
+	tr.event(permissionEvent("per_1", "toolu_P"))
+
+	answered := tr.answered("per_1", true)
+
+	assert.True(t, ofType[executor.PermissionResolved](answered)[0].Allowed)
+	result := upserts(tr.event(agentEvent(strings.Replace(rmToolResult, `"is_error":true`, `"is_error":false`, 1))))
+	assert.Equal(t, succeeded, result[0].GetToolCall().GetStatus())
+}
+
+func TestAnswersToUnknownRequestsAreIgnored(t *testing.T) {
+	tr, _ := busy(t)
+
+	assert.Empty(t, tr.answered("per_9", true))
+	assert.Empty(t, tr.event(permissionEvent("", "toolu_P")))
+}
+
+func TestTheAgentStallsWhenTheModelStaysSilent(t *testing.T) {
+	tr, c := busy(t)
+
+	c.advance(10 * time.Second)
+	assert.Empty(t, tr.tick(c.now()))
+	c.advance(20 * time.Second)
+	assert.Equal(t, []hubloov1.ActivityPhase{stalled}, phases(tr.tick(c.now())))
+	c.advance(10 * time.Second)
+	assert.Empty(t, tr.tick(c.now()))
+
+	updates := feed(t, tr, "thinking.jsonl")
+
+	assert.Equal(t, sending, phases(updates)[0])
+}
+
+func TestARunningToolNeverStalls(t *testing.T) {
+	tr, c := busy(t)
+	feed(t, tr, "tools.jsonl")
+	tr.event(agentEvent(rmToolUse))
+
+	c.advance(time.Hour)
+
+	assert.Empty(t, tr.tick(c.now()))
+}
+
+func TestAnIdleAgentNeverStalls(t *testing.T) {
+	tr, c := newTestTranslator()
+	tr.started()
+
+	c.advance(time.Hour)
+
+	assert.Empty(t, tr.tick(c.now()))
+}
+
+func TestAnIdleStateEndsATurnLeftWithoutResult(t *testing.T) {
+	tr, _ := busy(t)
+
+	updates := tr.event(agentEvent(`{"type":"system","subtype":"session_state_changed","state":"idle"}`))
+
+	assert.Equal(t, []hubloov1.SessionState{waiting}, states(updates))
+	assert.Equal(t, []hubloov1.ActivityPhase{idle}, phases(updates))
+}
+
+func TestAStatusOfAnIdleAgentChangesNothing(t *testing.T) {
+	tr, _ := newTestTranslator()
+
+	assert.Empty(t, tr.event(agentEvent(`{"type":"system","subtype":"status","status":"compacting"}`)))
+	assert.Empty(t, tr.event(agentEvent(`{"type":"system","subtype":"thinking_tokens","estimated_tokens":5}`)))
+}
+
+func TestExitedEndsTheRun(t *testing.T) {
+	tr, _ := busy(t)
+	tr.event(agentEvent(`{"type":"stream_event","event":{"type":"message_start","message":{"id":"msg_X"}}}`))
+	tr.event(agentEvent(`{"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"text"}}}`))
+	tr.event(agentEvent(`{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"half"}}}`))
+
+	updates := tr.event(&runnerv1.Event{Event: &runnerv1.Event_Exited{Exited: &runnerv1.Exited{Reason: "failed", Error: "boom"}}})
+
+	assert.Equal(t, "half", upserts(updates)[0].GetAgentText().GetText())
+	assert.Equal(t, []executor.Exited{{Reason: executor.ExitFailed, Error: "boom"}}, ofType[executor.Exited](updates))
+	assert.Equal(t, []hubloov1.ActivityPhase{idle}, phases(updates))
+}
+
+func TestAnUnknownExitReasonIsLost(t *testing.T) {
+	tr, _ := newTestTranslator()
+
+	updates := tr.event(&runnerv1.Event{Event: &runnerv1.Event_Exited{Exited: &runnerv1.Exited{Reason: "exploded"}}})
+
+	assert.Equal(t, []executor.Exited{{Reason: executor.ExitLost}}, ofType[executor.Exited](updates))
+	gone, _ := newTestTranslator()
+	assert.Equal(t, []executor.Exited{{Reason: executor.ExitLost}}, ofType[executor.Exited](gone.lost()))
+}
+
+func TestMalformedAndUnknownMessagesChangeNothing(t *testing.T) {
+	tr, _ := newTestTranslator()
+	tr.started()
+
+	updates := feed(t, tr, "malformed.jsonl")
+
+	// Only the one tool call with an id survives, without its missing input.
+	items := final(updates)
+	require.Len(t, items, 1)
+	assert.Equal(t, &hubloov1.ToolCall{
+		ToolUseId: "toolu_NoInput", Name: "Edit", InputJson: "{}", Status: succeeded,
+	}, items[0].GetToolCall())
+	assert.Empty(t, ofType[executor.ExecutorSessionKnown](updates))
+	assert.Empty(t, tr.event(&runnerv1.Event{}))
+}
+
+func TestALongOutputIsCut(t *testing.T) {
+	tr, _ := busy(t)
+	tr.event(agentEvent(rmToolUse))
+	long := strings.Repeat("a", 50<<10) + strings.Repeat("z", 50<<10)
+	content, err := json.Marshal(long)
+	require.NoError(t, err)
+
+	items := upserts(tr.event(agentEvent(strings.Replace(rmToolResult,
+		`"The user doesn't want to proceed with this tool use."`, string(content), 1))))
+
+	output := items[0].GetToolCall().GetOutput()
+	assert.Less(t, len(output), maxOutput+64)
+	assert.True(t, strings.HasPrefix(output, "aaa"))
+	assert.True(t, strings.HasSuffix(output, "zzz"))
+	assert.Contains(t, output, "[… 36864 bytes cut …]")
+}
+
+func TestUpsertedItemsAreCopies(t *testing.T) {
+	tr, _ := busy(t)
+	first := upserts(tr.event(agentEvent(rmToolUse)))[0]
+
+	tr.event(agentEvent(rmToolResult))
+
+	assert.Equal(t, running, first.GetToolCall().GetStatus())
+}
+
+func TestExitedIsTheLastUpdateAndComesOnce(t *testing.T) {
+	tr, _ := busy(t)
+	exited := &runnerv1.Event{Event: &runnerv1.Event_Exited{Exited: &runnerv1.Exited{Reason: "done"}}}
+
+	updates := tr.event(exited)
+
+	require.Len(t, updates, 2)
+	assert.Equal(t, []hubloov1.ActivityPhase{idle}, phases(updates[:1]))
+	assert.Equal(t, executor.Exited{Reason: executor.ExitDone}, updates[1])
+	assert.Empty(t, tr.event(exited))
+	assert.Empty(t, tr.lost())
+	assert.Empty(t, tr.event(agentEvent(rmToolUse)))
+}
+
+func TestARunnerGoneAfterStopWasStopped(t *testing.T) {
+	tr, _ := newTestTranslator()
+	tr.stop()
+
+	assert.Equal(t, []executor.Update{executor.Exited{Reason: executor.ExitStopped}}, tr.lost())
+}
+
+func TestAnInterruptedTurnDropsItsPendingPermissions(t *testing.T) {
+	tr, _ := busy(t)
+	tr.event(agentEvent(rmToolUse))
+	tr.event(permissionEvent("per_1", "toolu_P"))
+
+	ended := feed(t, tr, "result_error.jsonl")
+
+	resolved := ofType[executor.PermissionResolved](ended)
+	require.Len(t, resolved, 1)
+	assert.Equal(t, "per_1", resolved[0].Request.GetRequestId())
+	assert.False(t, resolved[0].Allowed)
+	assert.False(t, tr.hasPermission("per_1"))
+	next, ok := tr.userSent("c2", "c2", "Do something else")
+	require.True(t, ok)
+	assert.Equal(t, []hubloov1.SessionState{working}, states(next))
+}
+
+func TestAnEndedRunDropsItsPendingPermissions(t *testing.T) {
+	tr, _ := busy(t)
+	tr.event(permissionEvent("per_1", ""))
+
+	updates := tr.lost()
+
+	require.Len(t, ofType[executor.PermissionResolved](updates), 1)
+	assert.IsType(t, executor.Exited{}, updates[len(updates)-1])
+}
+
+func TestAMessageStampedOnTheResultLeavesTheQueue(t *testing.T) {
+	tr, _ := busy(t)
+	tr.userSent("c2", "c2", "And logout too")
+
+	updates := feed(t, tr, "result_folded.jsonl")
+
+	items := upserts(updates)
+	require.Len(t, items, 2)
+	assert.Equal(t, "c2", items[0].GetUserMessage().GetClientMessageId())
+	assert.False(t, items[0].GetUserMessage().GetQueued())
+	assert.NotNil(t, items[1].GetTurnEnded())
+}
+
+func TestAnAgentThatStampsTakesOnlyWhatItStamps(t *testing.T) {
+	tr, _ := busy(t)
+	tr.event(agentEvent(`{"type":"assistant","message":{"id":"m1","content":[]},"user_message_uuids":["c1"]}`))
+	tr.userSent("c2", "c2", "And logout too")
+	feed(t, tr, "result_error.jsonl")
+
+	next := tr.event(agentEvent(`{"type":"stream_event","event":{"type":"message_start","message":{"id":"m2"}}}`))
+
+	assert.Equal(t, []hubloov1.SessionState{working}, states(next))
+	assert.Empty(t, upserts(next))
+	taken := upserts(tr.event(agentEvent(`{"type":"assistant","message":{"id":"m2","content":[]},"user_message_uuid":"c2"}`)))
+	require.Len(t, taken, 1)
+	assert.False(t, taken[0].GetUserMessage().GetQueued())
+}
+
+func TestADetachedCallKeepsRunning(t *testing.T) {
+	tr, _ := busy(t)
+	tr.event(agentEvent(`{"type":"assistant","message":{"id":"m","content":[{"type":"tool_use","id":"toolu_W","name":"WebFetch","input":{"url":"https://example.com"}}]}}`))
+
+	updates := tr.event(agentEvent(`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_W","content":"Running in the background."}]},"tool_use_result":{"detachedToolCall":true}}`))
+
+	assert.Empty(t, upserts(updates))
+	assert.Equal(t, []hubloov1.ActivityPhase{sending}, phases(updates))
+	done := upserts(tr.event(agentEvent(`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_W","content":"Example Domain"}]}}`)))
+	require.Len(t, done, 1)
+	assert.Equal(t, succeeded, done[0].GetToolCall().GetStatus())
+	assert.Equal(t, "Example Domain", done[0].GetToolCall().GetOutput())
+}
+
+func TestAStagedEditAppliesNoDiff(t *testing.T) {
+	tr, _ := busy(t)
+	tr.event(agentEvent(`{"type":"assistant","message":{"id":"m","content":[{"type":"tool_use","id":"toolu_S","name":"Edit","input":{"file_path":"/a.go","old_string":"a","new_string":"b"}}]}}`))
+
+	items := upserts(tr.event(agentEvent(`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_S","content":"The edit waits for review."}]},"tool_use_result":{"filePath":"/a.go","staged":true,"structuredPatch":[{"oldStart":1,"oldLines":1,"newStart":1,"newLines":1,"lines":["-a","+b"]}]}}`)))
+
+	call := items[0].GetToolCall()
+	assert.Equal(t, succeeded, call.GetStatus())
+	assert.Equal(t, "/a.go", call.GetFilePath())
+	assert.Empty(t, call.GetDiff())
+	assert.Zero(t, call.GetLinesAdded())
+	assert.Zero(t, call.GetLinesRemoved())
+}
+
+func TestASupersedingMessageWithdrawsTheItemsItReplaces(t *testing.T) {
+	tr, _ := busy(t)
+	first := upserts(tr.event(agentEvent(`{"type":"assistant","uuid":"u1","message":{"id":"m1","content":[{"type":"text","text":"I cannot help with that."},{"type":"tool_use","id":"toolu_R","name":"Bash","input":{"command":"ls"}}]}}`)))
+	require.Len(t, first, 2)
+
+	updates := tr.event(agentEvent(`{"type":"assistant","uuid":"u2","supersedes":["u1","unknown"],"message":{"id":"m2","content":[{"type":"text","text":"Here is the listing."}]}}`))
+
+	items := upserts(updates)
+	require.Len(t, items, 3)
+	assert.Equal(t, first[0].GetId(), items[0].GetId())
+	assert.Nil(t, items[0].GetContent())
+	assert.Equal(t, first[1].GetId(), items[1].GetId())
+	assert.Nil(t, items[1].GetContent())
+	assert.Equal(t, "Here is the listing.", items[2].GetAgentText().GetText())
+	assert.Equal(t, []hubloov1.ActivityPhase{sending}, phases(updates))
+}
+
+func TestAHugeInputIsCut(t *testing.T) {
+	tr, _ := busy(t)
+	content, err := json.Marshal(strings.Repeat("x", 300<<10))
+	require.NoError(t, err)
+
+	items := upserts(tr.event(agentEvent(`{"type":"assistant","message":{"id":"m","content":[{"type":"tool_use","id":"toolu_B","name":"Write","input":{"file_path":"/b.txt","content":` + string(content) + `}}]}}`)))
+
+	call := items[0].GetToolCall()
+	assert.Less(t, len(call.GetInputJson()), maxInput+64)
+	assert.Less(t, len(call.GetDiff()), maxDiff+64)
+}
+
+func TestACompactionNeverStalls(t *testing.T) {
+	tr, c := busy(t)
+	tr.event(agentEvent(`{"type":"system","subtype":"status","status":"compacting"}`))
+
+	c.advance(time.Hour)
+	assert.Empty(t, tr.tick(c.now()))
+
+	tr.event(agentEvent(`{"type":"system","subtype":"status","status":null,"compact_result":"success"}`))
+	c.advance(time.Hour)
+	assert.Equal(t, []hubloov1.ActivityPhase{stalled}, phases(tr.tick(c.now())))
+}
+
+func TestATextBlockCutBeforeAnyTextNeverShows(t *testing.T) {
+	tr, _ := busy(t)
+	tr.event(agentEvent(`{"type":"stream_event","event":{"type":"message_start","message":{"id":"msg_E"}}}`))
+	started := tr.event(agentEvent(`{"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"text"}}}`))
+	tr.event(agentEvent(`{"type":"stream_event","event":{"type":"content_block_start","index":1,"content_block":{"type":"text"}}}`))
+
+	completed := tr.event(agentEvent(`{"type":"assistant","message":{"id":"msg_E","content":[{"type":"text","text":""}]}}`))
+	ended := feed(t, tr, "result_error.jsonl")
+
+	assert.Empty(t, upserts(started))
+	assert.Empty(t, upserts(completed))
+	items := upserts(ended)
+	require.Len(t, items, 1)
+	assert.NotNil(t, items[0].GetTurnEnded())
+}
+
+func TestTheCallsStillRunningEndWithTheRun(t *testing.T) {
+	tr, _ := busy(t)
+	tr.event(agentEvent(rmToolUse))
+	tr.event(agentEvent(`{"type":"assistant","message":{"id":"m","content":[{"type":"tool_use","id":"toolu_Done","name":"Read","input":{}}]}}`))
+	tr.event(agentEvent(`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_Done","content":"ok"}]}}`))
+
+	updates := tr.lost()
+
+	items := upserts(updates)
+	require.Len(t, items, 1)
+	assert.Equal(t, "toolu_P", items[0].GetToolCall().GetToolUseId())
+	assert.Equal(t, failed, items[0].GetToolCall().GetStatus())
+	assert.IsType(t, executor.Exited{}, updates[len(updates)-1])
+}
+
+func TestACancelledPermissionNoLongerWaits(t *testing.T) {
+	tr, _ := busy(t)
+	tr.event(agentEvent(rmToolUse))
+	tr.event(permissionEvent("per_1", "toolu_P"))
+
+	updates := tr.event(&runnerv1.Event{Event: &runnerv1.Event_PermissionCancelled{
+		PermissionCancelled: &runnerv1.PermissionCancelled{RequestId: "per_1"},
+	}})
+
+	resolved := ofType[executor.PermissionResolved](updates)
+	require.Len(t, resolved, 1)
+	assert.Equal(t, "per_1", resolved[0].Request.GetRequestId())
+	assert.False(t, resolved[0].Allowed)
+	assert.Equal(t, []hubloov1.SessionState{working}, states(updates))
+	assert.False(t, tr.hasPermission("per_1"))
+	assert.Empty(t, tr.event(&runnerv1.Event{Event: &runnerv1.Event_PermissionCancelled{
+		PermissionCancelled: &runnerv1.PermissionCancelled{RequestId: "per_1"},
+	}}))
+	result := upserts(tr.event(agentEvent(rmToolResult)))
+	assert.Equal(t, failed, result[0].GetToolCall().GetStatus(), "cancelled is not refused by the user")
+}
+
+func TestTheModeOfTheAgentFollowsTheRunner(t *testing.T) {
+	tr, _ := busy(t)
+
+	updates := tr.event(&runnerv1.Event{Event: &runnerv1.Event_PermissionModeChanged{
+		PermissionModeChanged: &runnerv1.PermissionModeChanged{Mode: "acceptEdits"},
+	}})
+
+	assert.Equal(t, []executor.Update{executor.ModeChanged{Mode: "acceptEdits"}}, updates)
+}
