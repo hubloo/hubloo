@@ -77,6 +77,36 @@ message GitState {
   // Whether the branch has more commits than the service counts: commit_count is then a lower
   // bound.
   bool commit_count_truncated = 18;
+  // The pull request of the branch, once the connector of the remote has read one with a
+  // credential of the session; absent otherwise.
+  PullRequest pull_request = 19;
+}
+
+// PullRequest is the pull request of the branch of a session, as the sidebar shows it.
+message PullRequest {
+  int32 number = 1;
+  PullRequestState state = 2;
+  // The checks of its head commit summed up; unspecified while it has none.
+  ChecksState checks = 3;
+}
+
+// PullRequestState is the state of a pull request.
+enum PullRequestState {
+  PULL_REQUEST_STATE_UNSPECIFIED = 0;
+  PULL_REQUEST_STATE_OPEN = 1;
+  // Open, and marked as a draft.
+  PULL_REQUEST_STATE_DRAFT = 2;
+  PULL_REQUEST_STATE_MERGED = 3;
+  PULL_REQUEST_STATE_CLOSED = 4;
+}
+
+// ChecksState sums up the checks of a commit.
+enum ChecksState {
+  CHECKS_STATE_UNSPECIFIED = 0;
+  // A check is queued or running, and none failed.
+  CHECKS_STATE_RUNNING = 1;
+  CHECKS_STATE_SUCCEEDED = 2;
+  CHECKS_STATE_FAILED = 3;
 }
 
 // GitCommit is a commit of a branch.
