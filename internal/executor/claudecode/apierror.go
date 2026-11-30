@@ -33,10 +33,29 @@ const invalidRequest = "invalid_request"
 // the agent names that failure an invalid request, like many others the app cannot explain.
 const promptTooLong = "Prompt is too long"
 
+// apiErrorPrefix starts the text the agent writes for a failure of the API.
+const apiErrorPrefix = "API Error: "
+
+// connectionFailures start the texts the agent writes, after apiErrorPrefix, for a call that got
+// no response: it names them server errors, like the failures of the API itself.
+var connectionFailures = []string{
+	"Unable to connect to API",
+	"Connection refused",
+	"Connection dropped",
+	"Connection lost",
+	"Connection to the API was lost",
+	"Connection error",
+	"Can't reach the API server",
+	"No internet route",
+	"Couldn't connect through your proxy",
+	"Request timed out",
+}
+
 // failureKind qualifies the failure of the API a turn ends on, by the name the agent gives it and
 // the message it writes for it, else by why the calls it retried failed: a server error after
-// calls that could not reach the API is the API still out of reach. Unspecified when the app
-// cannot explain it, as an invalid request it does not know.
+// calls that could not reach the API is the API still out of reach, and so is one whose text says
+// the call got no response, which is all there is to go by when the agent retries nothing.
+// Unspecified when the app cannot explain it, as an invalid request it does not know.
 func failureKind(name string, msg apiMessage, retried hubloov1.ApiErrorKind) hubloov1.ApiErrorKind {
 	if name == invalidRequest {
 		for _, block := range msg.blocks() {
@@ -47,13 +66,50 @@ func failureKind(name string, msg apiMessage, retried hubloov1.ApiErrorKind) hub
 		return hubloov1.ApiErrorKind_API_ERROR_KIND_UNSPECIFIED
 	}
 	kind, ok := apiErrorKinds[name]
-	switch {
-	case retried == hubloov1.ApiErrorKind_API_ERROR_KIND_NETWORK && (!ok || kind == hubloov1.ApiErrorKind_API_ERROR_KIND_SERVER):
-		return retried
-	case ok:
+	if !ok || kind == hubloov1.ApiErrorKind_API_ERROR_KIND_SERVER {
+		if connectionFailed(msg) {
+			return hubloov1.ApiErrorKind_API_ERROR_KIND_NETWORK
+		}
+		if retried == hubloov1.ApiErrorKind_API_ERROR_KIND_NETWORK {
+			return retried
+		}
+	}
+	if ok {
 		return kind
 	}
 	return retried
+}
+
+// connectionFailed tells whether the text of a failure says the call got no response.
+func connectionFailed(msg apiMessage) bool {
+	for _, block := range msg.blocks() {
+		if block.Type != "text" {
+			continue
+		}
+		text, ok := strings.CutPrefix(block.Text, apiErrorPrefix)
+		if !ok {
+			continue
+		}
+		for _, prefix := range connectionFailures {
+			if strings.HasPrefix(text, prefix) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// networkCode is the code of a failure that could not reach the API, which the agent names a
+// server error or names not at all.
+const networkCode = "NETWORK"
+
+// failureCode is the stable code of a failure of the API of the kind given, named name by the
+// agent: the code of the name, unless the failure is the network, which no name says.
+func failureCode(name string, kind hubloov1.ApiErrorKind) string {
+	if kind == hubloov1.ApiErrorKind_API_ERROR_KIND_NETWORK {
+		return networkCode
+	}
+	return apiErrorCode(name)
 }
 
 // overloadedStatus is the status the API answers with when it is overloaded.
