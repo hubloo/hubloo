@@ -158,4 +158,18 @@ extension Store {
         }
         return try await send(id)
     }
+
+    /// Drops the pending message an item of the user reflects.
+    func reconcile(_ item: Hubloo_V1_Item) {
+        guard case .userMessage(let message) = item.content, !message.clientMessageID.isEmpty else { return }
+        removePending(message.clientMessageID, in: item.sessionID)
+    }
+
+    func removePending(_ clientMessageID: String, in sessionID: String) {
+        guard let index = pending[sessionID]?.firstIndex(where: { $0.clientMessageID == clientMessageID }) else {
+            return
+        }
+        pending[sessionID]?.remove(at: index)
+        if pending[sessionID]?.isEmpty == true { pending[sessionID] = nil }
+    }
 }

@@ -26,7 +26,7 @@ extension Store {
         markCache(machineID) { $0.cursor = true }
         switch event.change {
         case .session(let session):
-            apply(session, from: machineID)
+            apply(session, from: machineID, live: liveAfter[machineID].map { event.seq > $0 } ?? false)
         case .item(let item):
             apply(item)
         case .module(let module):
