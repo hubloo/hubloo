@@ -1,4 +1,5 @@
 import AppKit
+import FeatureCore
 import Kit
 import ServiceSetup
 
@@ -22,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var monitoring: Task<Void, Never>?
     private var observingSettings: Task<Void, Never>?
+    private var keepingOrder: Task<Void, Never>?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         LoginItem(
@@ -32,6 +34,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         monitoring = Task { [monitor] in await monitor.run() }
         Task { [services] in await services.prepare() }
         observingSettings = Task { [services] in await services.settings.observe() }
+        keepingOrder = Task { [services] in
+            await ManualOrderKeeper.run(store: services.store, settings: services.settings)
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -46,6 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         monitoring?.cancel()
         observingSettings?.cancel()
+        keepingOrder?.cancel()
     }
 }
 
