@@ -34,4 +34,29 @@ import Testing
         let reserved = SidebarColumns.reservedWidths(leadingCount: 3, trailingWidths: [20], alignsTop: true)
         #expect(reserved == [20, 0, 0])
     }
+
+    @Test func offersALeadingLineWhatItsLineLeaves() {
+        let widths = SidebarColumns.leadingWidths(
+            blockWidth: 200, leadingCount: 3, trailingWidths: [20, 12, 70], alignsTop: false, spacing: 8)
+        #expect(widths == [172, 180, 122])
+    }
+
+    @Test func offersNothingInABlockNarrowerThanItsRightColumn() {
+        let widths = SidebarColumns.leadingWidths(
+            blockWidth: 50, leadingCount: 2, trailingWidths: [60], alignsTop: true, spacing: 8)
+        #expect(widths == [0, 50])
+    }
+
+    @Test func isAsTallAsItsLongerColumn() {
+        let size = SidebarColumns.size(
+            proposedWidth: nil, leadingWidths: [40, 90], trailingWidths: [20, 12, 30], spacing: 8, lineHeight: 17)
+        // Three lines high, the widest lines of both columns side by side.
+        #expect(size == CGSize(width: 128, height: 51))
+    }
+
+    @Test func takesTheWidthOffered() {
+        let size = SidebarColumns.size(
+            proposedWidth: 220, leadingWidths: [40], trailingWidths: [20], spacing: 8, lineHeight: 17)
+        #expect(size == CGSize(width: 220, height: 17))
+    }
 }
