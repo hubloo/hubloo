@@ -34,6 +34,22 @@ const modes = new Set<string>(['default', 'acceptEdits', 'bypassPermissions', 'p
 
 const cancelled: PermissionResult = { behavior: 'deny', message: 'cancelled by the agent' };
 
+const stopped: PermissionResult = {
+  behavior: 'deny',
+  message: 'the session stopped',
+  interrupt: true,
+};
+
+/** How long the session waits on the agent and the service, in milliseconds. */
+export interface SessionTiming {
+  /** How long a call of a tool of the service waits for its answer. */
+  toolTimeout?: number;
+  /** How long the agent may take to stop once the service is gone, before it is closed. */
+  closeGrace?: number;
+}
+
+const defaultCloseGrace = 5000;
+
 /** A permission request waiting for the decision of the user. */
 interface PendingRequest {
   resolve: (result: PermissionResult) => void;
@@ -49,7 +65,10 @@ export class AgentSession {
   private readonly inbox = new Inbox<SDKUserMessage>();
   private readonly pending = new Map<string, PendingRequest>();
   private readonly tools: AgentTools;
+  private readonly closeGrace: number;
   private agent: Query | undefined;
+  private running: Promise<void> | undefined;
+  private stopped = false;
   private mode = 'default';
   private requests = 0;
 
@@ -57,13 +76,19 @@ export class AgentSession {
     private readonly startQuery: QueryFunction,
     private readonly emit: (event: Event) => void,
     private readonly environment: Record<string, string | undefined>,
-    toolTimeout = defaultToolTimeout,
+    timing: SessionTiming = {},
   ) {
-    this.tools = new AgentTools(emit, toolTimeout);
+    this.tools = new AgentTools(emit, timing.toolTimeout ?? defaultToolTimeout);
+    this.closeGrace = timing.closeGrace ?? defaultCloseGrace;
   }
 
-  /** Starts the agent and relays its messages until it stops. */
+  /** Starts the agent once and relays its messages until it stops. */
   async run(start: Start): Promise<void> {
+    this.running ??= this.drive(start);
+    return this.running;
+  }
+
+  private async drive(start: Start): Promise<void> {
     this.emit(
       create(EventSchema, {
         event: { case: 'ready', value: { runnerVersion, claudeCodeVersion } },
@@ -150,8 +175,39 @@ export class AgentSession {
 
   /** Ends the session once the agent has handled what it was given. */
   stop(): void {
+    this.stopped = true;
     this.inbox.end();
     this.tools.cancelAll();
+    // Nobody answers a request once the session stops: refusing it lets the agent end its turn.
+    for (const [requestId, request] of this.pending) {
+      request.resolve(stopped);
+      this.emit(
+        create(EventSchema, { event: { case: 'permissionCancelled', value: { requestId } } }),
+      );
+    }
+  }
+
+  /**
+   * Ends the session when the service is gone: stops it, then closes the agent if it has not
+   * stopped within the grace, since nothing will ever command it again.
+   */
+  async end(): Promise<void> {
+    this.stop();
+    if (this.running === undefined) {
+      return;
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const grace = new Promise<boolean>((resolve) => {
+      timer = setTimeout(() => {
+        resolve(false);
+      }, this.closeGrace);
+    });
+    const settled = await Promise.race([this.running.then(() => true), grace]);
+    clearTimeout(timer);
+    if (!settled) {
+      this.agent?.close();
+    }
+    await this.running;
   }
 
   private options(start: Start): Options {
@@ -197,6 +253,9 @@ export class AgentSession {
   ) => {
     if (signal.aborted) {
       return cancelled;
+    }
+    if (this.stopped) {
+      return stopped;
     }
     this.requests += 1;
     const requestId = `per_${String(this.requests)}`;
