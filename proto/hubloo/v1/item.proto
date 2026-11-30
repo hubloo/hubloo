@@ -125,4 +125,7 @@ enum NoticeKind {
   NOTICE_KIND_FAILED = 6;
   // The agent stopped unexpectedly too many times in a row and is no longer started again.
   NOTICE_KIND_LOST = 7;
+  // The service restarted while the agent waited for an answer to a question or a permission: the
+  // question is gone with the turn it was asked in, the user asks again.
+  NOTICE_KIND_QUESTION_LOST = 8;
 }
