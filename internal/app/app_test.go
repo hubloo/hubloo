@@ -26,6 +26,7 @@ import (
 	"github.com/hubloo/hubloo/internal/runner"
 	"github.com/hubloo/hubloo/internal/user"
 	usermocks "github.com/hubloo/hubloo/internal/user/mocks"
+	"github.com/hubloo/hubloo/internal/workspace"
 )
 
 func dataDir(t *testing.T) string {
@@ -172,4 +173,14 @@ func TestDefaultUserFailsWhenTheRepositoryFails(t *testing.T) {
 	_, err := app.DefaultUser(users)(t.Context())
 
 	require.ErrorContains(t, err, "default user")
+}
+
+func TestModulesProvideTheWorkspaces(t *testing.T) {
+	var repo workspace.GitRepository
+	var watcher workspace.Watcher
+
+	err := fx.ValidateApp(app.Modules(config.Config{DataDir: dataDir(t)}, zerolog.Nop()),
+		fx.Populate(&repo, &watcher))
+
+	require.NoError(t, err)
 }
