@@ -104,6 +104,7 @@ func (h historyRoutes) getProgress(w http.ResponseWriter, r *http.Request) {
 			Done:     int32(status.Progress.Done),     //nolint:gosec // a count of conversations
 			Imported: int32(status.Progress.Imported), //nolint:gosec // a count of conversations
 			Failed:   int32(status.Progress.Failed),   //nolint:gosec // a count of conversations
+			Skipped:  int32(status.Progress.Skipped),  //nolint:gosec // a count of conversations
 			Error:    stopCode(status.Err),
 		}
 	}
