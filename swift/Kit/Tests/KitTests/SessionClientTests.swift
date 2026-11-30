@@ -94,6 +94,30 @@ import Testing
         #expect(body.message == "no")
     }
 
+    @Test func answersTheQuestionsAndThePlansOfTheAgent() async throws {
+        transport.on("POST", "/v1/sessions/ses_1/permissions/req_1", answer: Hubloo_V1_AnswerPermissionResponse())
+        transport.on("POST", "/v1/sessions/ses_1/permissions/req_2", answer: Hubloo_V1_AnswerPermissionResponse())
+        let answer = Hubloo_V1_QuestionAnswer.with {
+            $0.question = "Which library?"
+            $0.labels = ["luxon"]
+            $0.text = "v3"
+        }
+
+        try await client.answerPermission("ses_1", requestID: "req_1", allow: true, answers: [answer])
+        try await client.answerPermission("ses_1", requestID: "req_2", allow: false, feedback: "Test it first.")
+
+        let answered = try Hubloo_V1_AnswerPermissionRequest(
+            serializedBytes: try #require(transport.requests.first).body)
+        #expect(answered.allow)
+        #expect(answered.answers == [answer])
+        #expect(answered.feedback.isEmpty)
+        let sentBack = try Hubloo_V1_AnswerPermissionRequest(
+            serializedBytes: try #require(transport.requests.last).body)
+        #expect(!sentBack.allow)
+        #expect(sentBack.answers.isEmpty)
+        #expect(sentBack.feedback == "Test it first.")
+    }
+
     @Test func postsTheCommandsWithoutAnswer() async throws {
         transport.on("POST", "/v1/sessions/ses_1/interrupt", answer: Hubloo_V1_InterruptSessionResponse())
         transport.on("POST", "/v1/sessions/ses_1/read", answer: Hubloo_V1_MarkReadResponse())
