@@ -72,7 +72,8 @@ export type ImportProgress = Message<"hubloo.v1.ImportProgress"> & {
   total: number;
 
   /**
-   * The conversations gone through: imported, already up to date, skipped or failed.
+   * The conversations gone through: imported, already up to date, skipped, failed, or deleted
+   * by the user, which are counted nowhere else.
    *
    * @generated from field: int32 done = 3;
    */
@@ -100,7 +101,8 @@ export type ImportProgress = Message<"hubloo.v1.ImportProgress"> & {
   error: string;
 
   /**
-   * The conversations a session of the service holds, left alone: the service runs them.
+   * The conversations left alone: those a session of the service holds, which it runs, and
+   * those without any message yet.
    *
    * @generated from field: int32 skipped = 7;
    */

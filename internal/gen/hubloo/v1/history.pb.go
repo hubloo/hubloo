@@ -95,7 +95,8 @@ type ImportProgress struct {
 	Running bool `protobuf:"varint,1,opt,name=running,proto3" json:"running,omitempty"`
 	// The conversations the import goes through; 0 until they are listed.
 	Total int32 `protobuf:"varint,2,opt,name=total,proto3" json:"total,omitempty"`
-	// The conversations gone through: imported, already up to date, skipped or failed.
+	// The conversations gone through: imported, already up to date, skipped, failed, or deleted
+	// by the user, which are counted nowhere else.
 	Done int32 `protobuf:"varint,3,opt,name=done,proto3" json:"done,omitempty"`
 	// The conversations imported.
 	Imported int32 `protobuf:"varint,4,opt,name=imported,proto3" json:"imported,omitempty"`
@@ -103,7 +104,8 @@ type ImportProgress struct {
 	Failed int32 `protobuf:"varint,5,opt,name=failed,proto3" json:"failed,omitempty"`
 	// Why the last import stopped early, as a stable code such as CANCELLED; empty when it did not.
 	Error string `protobuf:"bytes,6,opt,name=error,proto3" json:"error,omitempty"`
-	// The conversations a session of the service holds, left alone: the service runs them.
+	// The conversations left alone: those a session of the service holds, which it runs, and
+	// those without any message yet.
 	Skipped       int32 `protobuf:"varint,7,opt,name=skipped,proto3" json:"skipped,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
