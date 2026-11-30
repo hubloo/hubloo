@@ -30,9 +30,21 @@ type Route struct {
 	Path   string
 }
 
-// routes are the routes of the API, in the patterns of the proto annotations.
+// routes are the routes of the API, in the patterns of the proto annotations. A route not served yet
+// answers 501 NOT_IMPLEMENTED.
 var routes = []Route{
 	{Method: http.MethodGet, Path: "/v1/machine"},
+	{Method: http.MethodGet, Path: "/v1/stream"},
+	{Method: http.MethodPost, Path: "/v1/sessions"},
+	{Method: http.MethodGet, Path: "/v1/sessions"},
+	{Method: http.MethodGet, Path: "/v1/sessions/{session_id}"},
+	{Method: http.MethodPatch, Path: "/v1/sessions/{session_id}"},
+	{Method: http.MethodPost, Path: "/v1/sessions/{session_id}/messages"},
+	{Method: http.MethodPost, Path: "/v1/sessions/{session_id}/interrupt"},
+	{Method: http.MethodPost, Path: "/v1/sessions/{session_id}/permissions/{request_id}"},
+	{Method: http.MethodPost, Path: "/v1/sessions/{session_id}/read"},
+	{Method: http.MethodPost, Path: "/v1/sessions/{session_id}/archive"},
+	{Method: http.MethodGet, Path: "/v1/sessions/{session_id}/items"},
 }
 
 // Routes returns the routes the API serves.
@@ -61,6 +73,16 @@ func NewHandler(machines machine.MachineService, log zerolog.Logger) http.Handle
 		}
 		enc.message(w, r, http.StatusOK, &hubloov1.GetMachineResponse{Machine: got})
 	})
+	served := map[string]bool{"GET /v1/machine": true}
+	for _, route := range routes {
+		pattern := route.Method + " " + route.Path
+		if served[pattern] {
+			continue
+		}
+		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+			enc.error(w, r, http.StatusNotImplemented, "NOT_IMPLEMENTED", pattern+" is not served yet")
+		})
+	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		enc.error(w, r, http.StatusNotFound, "NOT_FOUND", "no route "+r.Method+" "+r.URL.Path)
 	})
