@@ -612,6 +612,26 @@ func TestStopFailsWhenTheAgentCannotStop(t *testing.T) {
 	run.mu.Unlock()
 }
 
+func TestAStoppedAgentThatFailsOnItsWayOutLeavesItsSessionWaiting(t *testing.T) {
+	var logs syncBuffer
+	e := newEnvLogged(t, sqlitetest.Open(t), fakeMachine{}, zerolog.New(&logs))
+	s, run := e.create(t)
+	run.emit(executor.StateChanged{State: working}, executor.TurnEnded{Error: true}, executor.StateChanged{State: waiting})
+	e.session(t, s.GetId(), inState(waiting))
+	run.mu.Lock()
+	run.stopExit = &executor.Exited{Reason: executor.ExitFailed, Error: "aborted"}
+	run.mu.Unlock()
+
+	require.NoError(t, e.service.Stop(t.Context(), e.owner, &hubloov1.StopSessionRequest{SessionId: s.GetId()}))
+
+	got, err := e.service.Get(t.Context(), e.owner, s.GetId())
+	require.NoError(t, err)
+	assert.Equal(t, waiting, got.GetState())
+	assert.Nil(t, got.GetFailure())
+	assert.Contains(t, logs.String(), `"code":"AGENT_FAILED","message":"agent failed while it stopped"`)
+	assert.NotContains(t, logs.String(), "aborted")
+}
+
 func TestStopWaitsForTheLastUpdateUntilItsContextEnds(t *testing.T) {
 	e := newEnv(t)
 	s, run := e.create(t)

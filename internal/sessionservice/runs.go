@@ -642,8 +642,8 @@ func samePending(a, b []*hubloov1.PermissionRequest) bool {
 }
 
 // exited forgets a run that ended and leaves its session as the reason of its end says: waiting
-// for the user after a stop, failed after a failure, and interrupted then started again when it
-// was lost.
+// for the user after a stop, whatever the agent said of its end, failed after a failure, and
+// interrupted then started again when it was lost.
 func (s *service) exited(ctx context.Context, lr *liveRun, exited executor.Exited) {
 	s.mu.Lock()
 	delete(s.runs, lr.sessionID)
@@ -659,6 +659,10 @@ func (s *service) exited(ctx context.Context, lr *liveRun, exited executor.Exite
 		delete(s.stopped, lr.sessionID)
 	}()
 	log := lr.log.With().Str("reason", exited.Reason).Logger()
+	if exited.FailedWhileStopping || exited.Reason == executor.ExitFailed && stop != stopNone {
+		// Only that it failed is logged, as for any failure: what failed may quote the conversation.
+		log.Warn().Str("code", CodeAgentFailed).Msg("agent failed while it stopped")
+	}
 	if stop == stopShutdown {
 		log.Info().Msg("agent stopped with the service")
 		return
@@ -674,7 +678,8 @@ func (s *service) exited(ctx context.Context, lr *liveRun, exited executor.Exite
 		lost = false
 	}
 	switch {
-	case exited.Reason == executor.ExitFailed:
+	// A stop the service asked for ends as stopped, even when the agent fails on its way out.
+	case exited.Reason == executor.ExitFailed && stop == stopNone:
 		// What failed comes from the agent, as the text of an error result, and may quote the
 		// conversation: only that it failed is logged.
 		log.Warn().Str("code", CodeAgentFailed).Msg("agent failed")

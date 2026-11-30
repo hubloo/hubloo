@@ -172,8 +172,10 @@ type fakeRun struct {
 	commandErr error
 	stopErr    error
 	stopHangs  bool
-	stops      int
-	gate       chan struct{}
+	// stopExit, when set, is how the run ends when it is stopped, instead of stopped.
+	stopExit *executor.Exited
+	stops    int
+	gate     chan struct{}
 	// capabilityErr is what the capabilities of the run answer; forkID is the session a fork gives.
 	capabilityErr error
 	forkID        string
@@ -248,10 +250,14 @@ func (r *fakeRun) SetPermissionMode(_ context.Context, mode string) error {
 func (r *fakeRun) Stop(context.Context) error {
 	r.mu.Lock()
 	r.stops++
-	err, hangs := r.stopErr, r.stopHangs
+	err, hangs, exit := r.stopErr, r.stopHangs, r.stopExit
 	r.mu.Unlock()
 	if err != nil || hangs {
 		return err
+	}
+	if exit != nil {
+		r.exitWith(*exit)
+		return nil
 	}
 	r.exit(executor.ExitStopped)
 	return nil
