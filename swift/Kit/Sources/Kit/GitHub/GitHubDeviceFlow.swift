@@ -18,6 +18,10 @@ public struct GitHubDeviceChallenge: Sendable, Equatable, CustomStringConvertibl
     /// When the code stops being valid, on the clock of the flow that issued it.
     let expiresAt: ContinuousClock.Instant
 
+    /// opensInBrowser tells whether the verification page is a page of GitHub the app may open by
+    /// itself: https on github.com. Any other address is only shown, for the user to judge.
+    public var opensInBrowser: Bool { GitHubDeviceFlow.isVerificationPage(verificationURI) }
+
     /// description shows the code for the user and where to type it, never the device code.
     public var description: String {
         "GitHubDeviceChallenge(userCode: \(userCode), verificationURI: \(verificationURI), deviceCode: <redacted>)"
@@ -82,6 +86,13 @@ public enum GitHubAuthError: Error, Equatable {
 public actor GitHubDeviceFlow {
     /// The public site of GitHub, which serves the device and token endpoints.
     public static let gitHubURL = URL(string: "https://github.com")!
+
+    /// isVerificationPage tells whether url is a page of GitHub the app may open by itself: https on
+    /// github.com, with no user nor port.
+    public static func isVerificationPage(_ url: URL) -> Bool {
+        url.scheme?.lowercased() == "https" && url.host()?.lowercased() == "github.com" && url.user() == nil
+            && url.port == nil
+    }
     /// The REST API of GitHub.
     public static let apiURL = URL(string: "https://api.github.com")!
 
