@@ -36,19 +36,19 @@ func (r *repository) Get(ctx context.Context, userID string) (importer.Settings,
 	var (
 		settings importer.Settings
 		imported int64
+		followed int64
 	)
-	err := r.db.QueryRowContext(ctx, `SELECT import_existing, auto_import, existing_imported_at
+	err := r.db.QueryRowContext(ctx, `SELECT import_existing, auto_import, existing_imported_at, followed_at
 		FROM machine_user_settings WHERE user_id = ?`, userID).
-		Scan(&settings.ImportExisting, &settings.AutoImport, &imported)
+		Scan(&settings.ImportExisting, &settings.AutoImport, &imported, &followed)
 	if errors.Is(err, sql.ErrNoRows) {
 		return importer.DefaultSettings, nil
 	}
 	if err != nil {
 		return importer.Settings{}, fmt.Errorf("read the settings: %w", err)
 	}
-	if imported != 0 {
-		settings.ExistingImportedAt = time.Unix(0, imported).UTC()
-	}
+	settings.ExistingImportedAt = unix(imported)
+	settings.FollowedAt = unix(followed)
 	return settings, nil
 }
 
@@ -56,16 +56,14 @@ func (r *repository) Put(ctx context.Context, userID string, settings importer.S
 	if err := store.Outside(ctx); err != nil {
 		return err
 	}
-	var imported int64
-	if !settings.ExistingImportedAt.IsZero() {
-		imported = settings.ExistingImportedAt.UnixNano()
-	}
 	_, err := r.db.ExecContext(ctx, `INSERT INTO machine_user_settings
-		(user_id, import_existing, auto_import, existing_imported_at, updated_at) VALUES (?, ?, ?, ?, ?)
+		(user_id, import_existing, auto_import, existing_imported_at, followed_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?)
 		ON CONFLICT (user_id) DO UPDATE SET import_existing = excluded.import_existing,
 			auto_import = excluded.auto_import, existing_imported_at = excluded.existing_imported_at,
-			updated_at = excluded.updated_at`,
-		userID, settings.ImportExisting, settings.AutoImport, imported, time.Now().UnixNano())
+			followed_at = excluded.followed_at, updated_at = excluded.updated_at`,
+		userID, settings.ImportExisting, settings.AutoImport, nanos(settings.ExistingImportedAt),
+		nanos(settings.FollowedAt), time.Now().UnixNano())
 	if database.IsForeignKeyViolation(err) {
 		return fmt.Errorf("user %s: %w", userID, user.ErrNotFound)
 	}
@@ -73,4 +71,20 @@ func (r *repository) Put(ctx context.Context, userID string, settings importer.S
 		return fmt.Errorf("store the settings: %w", err)
 	}
 	return nil
+}
+
+// nanos stores a time as Unix nanoseconds, 0 for the zero time.
+func nanos(t time.Time) int64 {
+	if t.IsZero() {
+		return 0
+	}
+	return t.UnixNano()
+}
+
+// unix reads a time stored by nanos.
+func unix(n int64) time.Time {
+	if n == 0 {
+		return time.Time{}
+	}
+	return time.Unix(0, n).UTC()
 }
