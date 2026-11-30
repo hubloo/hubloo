@@ -196,6 +196,80 @@ func (x *GetMachineResponse) GetMachine() *Machine {
 	return nil
 }
 
+// StreamRequest opens the stream; its frames follow on the WebSocket.
+type StreamRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StreamRequest) Reset() {
+	*x = StreamRequest{}
+	mi := &file_hubloo_v1_machine_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StreamRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StreamRequest) ProtoMessage() {}
+
+func (x *StreamRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_machine_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StreamRequest.ProtoReflect.Descriptor instead.
+func (*StreamRequest) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_machine_proto_rawDescGZIP(), []int{3}
+}
+
+// StreamResponse is never sent: the stream answers with ServerFrames.
+type StreamResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StreamResponse) Reset() {
+	*x = StreamResponse{}
+	mi := &file_hubloo_v1_machine_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StreamResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StreamResponse) ProtoMessage() {}
+
+func (x *StreamResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_machine_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StreamResponse.ProtoReflect.Descriptor instead.
+func (*StreamResponse) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_machine_proto_rawDescGZIP(), []int{4}
+}
+
 var File_hubloo_v1_machine_proto protoreflect.FileDescriptor
 
 const file_hubloo_v1_machine_proto_rawDesc = "" +
@@ -210,10 +284,14 @@ const file_hubloo_v1_machine_proto_rawDesc = "" +
 	"\fapi_versions\x18\x06 \x03(\tR\vapiVersions\"\x13\n" +
 	"\x11GetMachineRequest\"B\n" +
 	"\x12GetMachineResponse\x12,\n" +
-	"\amachine\x18\x01 \x01(\v2\x12.hubloo.v1.MachineR\amachine2p\n" +
+	"\amachine\x18\x01 \x01(\v2\x12.hubloo.v1.MachineR\amachine\"\x0f\n" +
+	"\rStreamRequest\"\x10\n" +
+	"\x0eStreamResponse2\xc3\x01\n" +
 	"\x0eMachineService\x12^\n" +
 	"\n" +
-	"GetMachine\x12\x1c.hubloo.v1.GetMachineRequest\x1a\x1d.hubloo.v1.GetMachineResponse\"\x13\x82\xd3\xe4\x93\x02\r\x12\v/v1/machineB\x9c\x01\n" +
+	"GetMachine\x12\x1c.hubloo.v1.GetMachineRequest\x1a\x1d.hubloo.v1.GetMachineResponse\"\x13\x82\xd3\xe4\x93\x02\r\x12\v/v1/machine\x12Q\n" +
+	"\x06Stream\x12\x18.hubloo.v1.StreamRequest\x1a\x19.hubloo.v1.StreamResponse\"\x12\x82\xd3\xe4\x93\x02\f\x12\n" +
+	"/v1/streamB\x9c\x01\n" +
 	"\rcom.hubloo.v1B\fMachineProtoP\x01Z8github.com/hubloo/hubloo/internal/gen/hubloo/v1;hubloov1\xa2\x02\x03HXX\xaa\x02\tHubloo.V1\xca\x02\tHubloo\\V1\xe2\x02\x15Hubloo\\V1\\GPBMetadata\xea\x02\n" +
 	"Hubloo::V1b\x06proto3"
 
@@ -229,18 +307,22 @@ func file_hubloo_v1_machine_proto_rawDescGZIP() []byte {
 	return file_hubloo_v1_machine_proto_rawDescData
 }
 
-var file_hubloo_v1_machine_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_hubloo_v1_machine_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_hubloo_v1_machine_proto_goTypes = []any{
 	(*Machine)(nil),            // 0: hubloo.v1.Machine
 	(*GetMachineRequest)(nil),  // 1: hubloo.v1.GetMachineRequest
 	(*GetMachineResponse)(nil), // 2: hubloo.v1.GetMachineResponse
+	(*StreamRequest)(nil),      // 3: hubloo.v1.StreamRequest
+	(*StreamResponse)(nil),     // 4: hubloo.v1.StreamResponse
 }
 var file_hubloo_v1_machine_proto_depIdxs = []int32{
 	0, // 0: hubloo.v1.GetMachineResponse.machine:type_name -> hubloo.v1.Machine
 	1, // 1: hubloo.v1.MachineService.GetMachine:input_type -> hubloo.v1.GetMachineRequest
-	2, // 2: hubloo.v1.MachineService.GetMachine:output_type -> hubloo.v1.GetMachineResponse
-	2, // [2:3] is the sub-list for method output_type
-	1, // [1:2] is the sub-list for method input_type
+	3, // 2: hubloo.v1.MachineService.Stream:input_type -> hubloo.v1.StreamRequest
+	2, // 3: hubloo.v1.MachineService.GetMachine:output_type -> hubloo.v1.GetMachineResponse
+	4, // 4: hubloo.v1.MachineService.Stream:output_type -> hubloo.v1.StreamResponse
+	3, // [3:5] is the sub-list for method output_type
+	1, // [1:3] is the sub-list for method input_type
 	1, // [1:1] is the sub-list for extension type_name
 	1, // [1:1] is the sub-list for extension extendee
 	0, // [0:1] is the sub-list for field type_name
@@ -257,7 +339,7 @@ func file_hubloo_v1_machine_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hubloo_v1_machine_proto_rawDesc), len(file_hubloo_v1_machine_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

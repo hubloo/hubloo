@@ -11,7 +11,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file hubloo/v1/machine.proto.
  */
 export const file_hubloo_v1_machine: GenFile = /*@__PURE__*/
-  fileDesc("ChdodWJsb28vdjEvbWFjaGluZS5wcm90bxIJaHVibG9vLnYxImQKB01hY2hpbmUSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIKCgJvcxgDIAEoCRIMCgRhcmNoGAQgASgJEg8KB3ZlcnNpb24YBSABKAkSFAoMYXBpX3ZlcnNpb25zGAYgAygJIhMKEUdldE1hY2hpbmVSZXF1ZXN0IjkKEkdldE1hY2hpbmVSZXNwb25zZRIjCgdtYWNoaW5lGAEgASgLMhIuaHVibG9vLnYxLk1hY2hpbmUycAoOTWFjaGluZVNlcnZpY2USXgoKR2V0TWFjaGluZRIcLmh1Ymxvby52MS5HZXRNYWNoaW5lUmVxdWVzdBodLmh1Ymxvby52MS5HZXRNYWNoaW5lUmVzcG9uc2UiE4LT5JMCDRILL3YxL21hY2hpbmVCnAEKDWNvbS5odWJsb28udjFCDE1hY2hpbmVQcm90b1ABWjhnaXRodWIuY29tL2h1Ymxvby9odWJsb28vaW50ZXJuYWwvZ2VuL2h1Ymxvby92MTtodWJsb292MaICA0hYWKoCCUh1Ymxvby5WMcoCCUh1Ymxvb1xWMeICFUh1Ymxvb1xWMVxHUEJNZXRhZGF0YeoCCkh1Ymxvbzo6VjFiBnByb3RvMw", [file_google_api_annotations]);
+  fileDesc("ChdodWJsb28vdjEvbWFjaGluZS5wcm90bxIJaHVibG9vLnYxImQKB01hY2hpbmUSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIKCgJvcxgDIAEoCRIMCgRhcmNoGAQgASgJEg8KB3ZlcnNpb24YBSABKAkSFAoMYXBpX3ZlcnNpb25zGAYgAygJIhMKEUdldE1hY2hpbmVSZXF1ZXN0IjkKEkdldE1hY2hpbmVSZXNwb25zZRIjCgdtYWNoaW5lGAEgASgLMhIuaHVibG9vLnYxLk1hY2hpbmUiDwoNU3RyZWFtUmVxdWVzdCIQCg5TdHJlYW1SZXNwb25zZTLDAQoOTWFjaGluZVNlcnZpY2USXgoKR2V0TWFjaGluZRIcLmh1Ymxvby52MS5HZXRNYWNoaW5lUmVxdWVzdBodLmh1Ymxvby52MS5HZXRNYWNoaW5lUmVzcG9uc2UiE4LT5JMCDRILL3YxL21hY2hpbmUSUQoGU3RyZWFtEhguaHVibG9vLnYxLlN0cmVhbVJlcXVlc3QaGS5odWJsb28udjEuU3RyZWFtUmVzcG9uc2UiEoLT5JMCDBIKL3YxL3N0cmVhbUKcAQoNY29tLmh1Ymxvby52MUIMTWFjaGluZVByb3RvUAFaOGdpdGh1Yi5jb20vaHVibG9vL2h1Ymxvby9pbnRlcm5hbC9nZW4vaHVibG9vL3YxO2h1Ymxvb3YxogIDSFhYqgIJSHVibG9vLlYxygIJSHVibG9vXFYx4gIVSHVibG9vXFYxXEdQQk1ldGFkYXRh6gIKSHVibG9vOjpWMWIGcHJvdG8z", [file_google_api_annotations]);
 
 /**
  * Machine is the identity of the service of a machine and what it can do.
@@ -106,6 +106,36 @@ export const GetMachineResponseSchema: GenMessage<GetMachineResponse> = /*@__PUR
   messageDesc(file_hubloo_v1_machine, 2);
 
 /**
+ * StreamRequest opens the stream; its frames follow on the WebSocket.
+ *
+ * @generated from message hubloo.v1.StreamRequest
+ */
+export type StreamRequest = Message<"hubloo.v1.StreamRequest"> & {
+};
+
+/**
+ * Describes the message hubloo.v1.StreamRequest.
+ * Use `create(StreamRequestSchema)` to create a new message.
+ */
+export const StreamRequestSchema: GenMessage<StreamRequest> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_machine, 3);
+
+/**
+ * StreamResponse is never sent: the stream answers with ServerFrames.
+ *
+ * @generated from message hubloo.v1.StreamResponse
+ */
+export type StreamResponse = Message<"hubloo.v1.StreamResponse"> & {
+};
+
+/**
+ * Describes the message hubloo.v1.StreamResponse.
+ * Use `create(StreamResponseSchema)` to create a new message.
+ */
+export const StreamResponseSchema: GenMessage<StreamResponse> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_machine, 4);
+
+/**
  * MachineService describes the machine whose service answers.
  *
  * @generated from service hubloo.v1.MachineService
@@ -120,6 +150,17 @@ export const MachineService: GenService<{
     methodKind: "unary";
     input: typeof GetMachineRequestSchema;
     output: typeof GetMachineResponseSchema;
+  },
+  /**
+   * Stream upgrades to the WebSocket of the events (see stream.proto); its frames are not this
+   * call's messages.
+   *
+   * @generated from rpc hubloo.v1.MachineService.Stream
+   */
+  stream: {
+    methodKind: "unary";
+    input: typeof StreamRequestSchema;
+    output: typeof StreamResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_hubloo_v1_machine, 0);
