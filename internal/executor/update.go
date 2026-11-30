@@ -158,6 +158,9 @@ type Exited struct {
 	Reason string
 	// Error is what failed, when it failed.
 	Error string
+	// Cause is the error of the executor a failure stands for, such as ErrConversationNotFound
+	// when the agent found no conversation to resume; nil for any other failure.
+	Cause error
 	// FailedWhileStopping tells that a run stopped by the service failed on its way out: it ends
 	// as stopped, and only this tells, for its logs, that it failed.
 	FailedWhileStopping bool
