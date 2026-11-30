@@ -1,0 +1,106 @@
+package claudecode
+
+import (
+	"encoding/json"
+)
+
+// sdkMessage holds the fields the translator reads from any message of the Claude Agent SDK; the
+// others are left out, so a field the SDK adds changes nothing.
+type sdkMessage struct {
+	Type             string          `json:"type"`
+	Subtype          string          `json:"subtype"`
+	SessionID        string          `json:"session_id"`
+	UUID             string          `json:"uuid"`
+	Supersedes       []string        `json:"supersedes"`
+	ParentToolUseID  string          `json:"parent_tool_use_id"`
+	UserMessageUUID  string          `json:"user_message_uuid"`
+	UserMessageUUIDs []string        `json:"user_message_uuids"`
+	Message          json.RawMessage `json:"message"`
+	Event            json.RawMessage `json:"event"`
+	ToolUseResult    json.RawMessage `json:"tool_use_result"`
+
+	// system init
+	Model string `json:"model"`
+
+	// result
+	IsError              bool     `json:"is_error"`
+	DurationMS           float64  `json:"duration_ms"`
+	Usage                sdkUsage `json:"usage"`
+	StartupFailureReason string   `json:"startup_failure_reason"`
+
+	// system session_state_changed
+	State string `json:"state"`
+	// system status
+	Status string `json:"status"`
+	// system thinking_tokens
+	EstimatedTokens int64 `json:"estimated_tokens"`
+	// system permission_denied, tool_progress
+	ToolName  string `json:"tool_name"`
+	ToolUseID string `json:"tool_use_id"`
+}
+
+// stamps are the client identifiers of the messages of the user the agent has taken.
+func (m *sdkMessage) stamps() []string {
+	if len(m.UserMessageUUIDs) > 0 {
+		return m.UserMessageUUIDs
+	}
+	if m.UserMessageUUID != "" {
+		return []string{m.UserMessageUUID}
+	}
+	return nil
+}
+
+// sdkUsage is the usage of the Messages API.
+type sdkUsage struct {
+	InputTokens              int64 `json:"input_tokens"`
+	OutputTokens             int64 `json:"output_tokens"`
+	CacheReadInputTokens     int64 `json:"cache_read_input_tokens"`
+	CacheCreationInputTokens int64 `json:"cache_creation_input_tokens"`
+}
+
+// input is every token the model read, from the cache or not.
+func (u sdkUsage) input() int64 {
+	return u.InputTokens + u.CacheReadInputTokens + u.CacheCreationInputTokens
+}
+
+// apiMessage is the message of an assistant or a user message: a BetaMessage or a MessageParam,
+// whose content is a string or a list of blocks.
+type apiMessage struct {
+	ID      string          `json:"id"`
+	Content json.RawMessage `json:"content"`
+	Usage   sdkUsage        `json:"usage"`
+}
+
+// blocks returns the content blocks, none when the content is a plain string.
+func (m apiMessage) blocks() []contentBlock {
+	var blocks []contentBlock
+	if json.Unmarshal(m.Content, &blocks) != nil {
+		return nil
+	}
+	return blocks
+}
+
+// contentBlock is a block of content: text, thinking, tool_use or tool_result.
+type contentBlock struct {
+	Type      string          `json:"type"`
+	Text      string          `json:"text"`
+	ID        string          `json:"id"`
+	Name      string          `json:"name"`
+	Input     json.RawMessage `json:"input"`
+	ToolUseID string          `json:"tool_use_id"`
+	Content   json.RawMessage `json:"content"`
+	IsError   bool            `json:"is_error"`
+}
+
+// streamEvent is an event of the streaming Messages API.
+type streamEvent struct {
+	Type         string       `json:"type"`
+	Index        int          `json:"index"`
+	Message      apiMessage   `json:"message"`
+	ContentBlock contentBlock `json:"content_block"`
+	Delta        struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	} `json:"delta"`
+	Usage sdkUsage `json:"usage"`
+}
