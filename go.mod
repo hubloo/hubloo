@@ -2,6 +2,10 @@ module github.com/hubloo/hubloo
 
 go 1.27.1
 
+// The packages installed by bun or pnpm ship Go sources of their own (flatted does): `./...`
+// skips every node_modules so they never reach the build, the tests or the linters.
+ignore node_modules
+
 tool (
 	github.com/bufbuild/buf/cmd/buf
 	github.com/golangci/golangci-lint/v2/cmd/golangci-lint
