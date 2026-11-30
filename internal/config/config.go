@@ -19,6 +19,9 @@ type Config struct {
 	LogLevel string `env:"LOG_LEVEL" envDefault:"info"`
 	// LogPretty writes human-readable logs instead of JSON lines.
 	LogPretty bool `env:"LOG_PRETTY"`
+	// GitHubClientID is the public client identifier of the GitHub App the app logs in to with the
+	// device flow. Without it, the app cannot offer the GitHub login.
+	GitHubClientID string `env:"HUBLOO_GITHUB_CLIENT_ID"`
 }
 
 // SocketPath is the Unix socket the service listens on, inside the data directory.
