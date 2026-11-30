@@ -1,10 +1,13 @@
 import type {
+  McpSdkServerConfigWithInstance,
   Options,
   PermissionResult,
   Query,
   SDKMessage,
   SDKUserMessage,
 } from '@anthropic-ai/claude-agent-sdk';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 
 import type { QueryFunction } from '../session.js';
 
@@ -16,12 +19,14 @@ export interface FakeAgent {
   modes: string[];
   models: (string | undefined)[];
   permissions: PermissionResult[];
+  toolResults: unknown[];
 }
 
 /**
  * A fake of the SDK's query: for each message of the user it reads, it asks to run the tool named
- * by the message when it starts with "tool:", then answers with an assistant message. It fails
- * when told "fail".
+ * by the message when it starts with "tool:", or calls the tool of the hubloo server named by the
+ * message when it reads "call:<name> <json input>", then answers with an assistant message. It
+ * fails when told "fail".
  */
 export function fakeQuery(): { start: QueryFunction; agent: FakeAgent } {
   const agent: FakeAgent = {
@@ -31,6 +36,7 @@ export function fakeQuery(): { start: QueryFunction; agent: FakeAgent } {
     modes: [],
     models: [],
     permissions: [],
+    toolResults: [],
   };
   const start: QueryFunction = ({ prompt, options }) => {
     agent.options = options;
@@ -58,6 +64,9 @@ export function fakeQuery(): { start: QueryFunction; agent: FakeAgent } {
             agent.permissions.push(result);
           }
         }
+        if (text.startsWith('call:')) {
+          agent.toolResults.push(await callTool(options, text.slice('call:'.length)));
+        }
         yield {
           type: 'assistant',
           message: { content: [{ type: 'text', text: `echo ${text}` }] },
@@ -81,4 +90,26 @@ export function fakeQuery(): { start: QueryFunction; agent: FakeAgent } {
     }) as unknown as Query;
   };
   return { start, agent };
+}
+
+/** The clients connected to the servers of the tests: a server connects only once. */
+const clients = new WeakMap<object, Client>();
+
+/** Calls a tool of the hubloo server of options, through an MCP client as the agent would. */
+async function callTool(options: Options, call: string): Promise<unknown> {
+  // The session gives the server whenever Start has tools, the only case a test calls one.
+  const server = options.mcpServers?.['hubloo'] as McpSdkServerConfigWithInstance;
+  let client = clients.get(server.instance);
+  if (client === undefined) {
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    client = new Client({ name: 'fake-agent', version: '1.0.0' });
+    clients.set(server.instance, client);
+    await server.instance.connect(serverTransport);
+    await client.connect(clientTransport);
+  }
+  const [name = '', ...input] = call.split(' ');
+  return client.callTool({
+    name,
+    arguments: JSON.parse(input.join(' ') || '{}') as Record<string, unknown>,
+  });
 }

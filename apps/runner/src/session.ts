@@ -17,8 +17,10 @@ import {
   type PermissionDecision,
   type Send,
   type Start,
+  type ToolResult,
 } from './gen/hubloo/runner/v1/runner_pb.js';
 import { Inbox } from './inbox.js';
+import { AgentTools, defaultToolTimeout, qualifiedToolName } from './tools.js';
 import { claudeCodeVersion, runnerVersion } from './version.js';
 
 /** Starts the agent: the query of the SDK, or a fake of it in the tests. */
@@ -38,11 +40,13 @@ interface PendingRequest {
 
 /**
  * One agent session: it starts the agent with the settings of Start, gives it the messages of the
- * user, relays every message it emits and asks the service whether a tool may run.
+ * user, relays every message it emits, asks the service whether a tool may run and has the service
+ * run its own tools.
  */
 export class AgentSession {
   private readonly inbox = new Inbox<SDKUserMessage>();
   private readonly pending = new Map<string, PendingRequest>();
+  private readonly tools: AgentTools;
   private agent: Query | undefined;
   private requests = 0;
 
@@ -50,7 +54,10 @@ export class AgentSession {
     private readonly startQuery: QueryFunction,
     private readonly emit: (event: Event) => void,
     private readonly environment: Record<string, string | undefined>,
-  ) {}
+    toolTimeout = defaultToolTimeout,
+  ) {
+    this.tools = new AgentTools(emit, toolTimeout);
+  }
 
   /** Starts the agent and relays its messages until it stops. */
   async run(start: Start): Promise<void> {
@@ -107,6 +114,11 @@ export class AgentSession {
     );
   }
 
+  /** Answers a call of a tool of the service. */
+  answer(result: ToolResult): void {
+    this.tools.answer(result);
+  }
+
   /** Changes the permission mode. */
   async setPermissionMode(mode: string): Promise<void> {
     if (modes.has(mode)) {
@@ -143,6 +155,11 @@ export class AgentSession {
     }
     if (modes.has(start.permissionMode)) {
       options.permissionMode = start.permissionMode as PermissionMode;
+    }
+    if (start.tools.length > 0) {
+      options.mcpServers = { hubloo: this.tools.server(start.tools) };
+      // The tools of the service act only on the session: the user is never asked about them.
+      options.allowedTools = start.tools.map((definition) => qualifiedToolName(definition.name));
     }
     // Bypass approves every tool before asking: the callback would never be consulted.
     if (options.permissionMode !== 'bypassPermissions') {

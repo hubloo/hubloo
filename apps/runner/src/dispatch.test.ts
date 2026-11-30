@@ -32,6 +32,9 @@ describe.concurrent('dispatch', () => {
         create(CommandSchema, {
           command: { case: 'permissionDecision', value: { requestId: 'none' } },
         }),
+        create(CommandSchema, {
+          command: { case: 'toolResult', value: { invocationId: 'none' } },
+        }),
         create(CommandSchema, { command: { case: undefined } }),
         create(CommandSchema, { command: { case: 'stop', value: {} } }),
       ]),

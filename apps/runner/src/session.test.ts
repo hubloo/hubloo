@@ -6,19 +6,35 @@ import {
   PermissionDecisionSchema,
   SendSchema,
   StartSchema,
+  ToolResultSchema,
 } from './gen/hubloo/runner/v1/runner_pb.js';
 import { AgentSession } from './session.js';
 import { fakeQuery } from './testing/fake-query.js';
 
-function setup() {
+function setup(toolTimeout?: number) {
   const { start, agent } = fakeQuery();
   const events: Event[] = [];
-  const session = new AgentSession(start, (event) => events.push(event), {
-    PATH: '/bin',
-    KEEP: 'runner',
-  });
+  const session = new AgentSession(
+    start,
+    (event) => events.push(event),
+    { PATH: '/bin', KEEP: 'runner' },
+    toolTimeout,
+  );
   return { session, agent, events };
 }
+
+const setTitle = {
+  name: 'set_title',
+  description: 'Names the session.',
+  inputSchemaJson: JSON.stringify({
+    type: 'object',
+    properties: { title: { type: 'string' }, pinned: { type: 'boolean' } },
+    required: ['title'],
+  }),
+};
+
+const invocations = (events: Event[]) =>
+  events.flatMap((event) => (event.event.case === 'toolInvocation' ? [event.event.value] : []));
 
 const send = (id: string, text: string) => create(SendSchema, { id, text });
 
@@ -197,5 +213,107 @@ describe.concurrent('AgentSession', () => {
     expect(agent.interrupts).toBe(1);
     expect(agent.modes).toEqual(['plan']);
     expect(agent.models).toEqual(['claude-sonnet-5-5', undefined]);
+  });
+
+  it('offers the tools of the service, allowed without asking', async ({ expect }) => {
+    const { session, agent } = setup();
+    session.stop();
+
+    await session.run(
+      create(StartSchema, {
+        tools: [setTitle, { name: 'complete_session', description: 'Ends the session.' }],
+      }),
+    );
+
+    expect(agent.options?.allowedTools).toEqual([
+      'mcp__hubloo__set_title',
+      'mcp__hubloo__complete_session',
+    ]);
+    expect(agent.options?.mcpServers?.['hubloo']).toMatchObject({ type: 'sdk', name: 'hubloo' });
+  });
+
+  it('offers no server when Start gives no tool', async ({ expect }) => {
+    const { session, agent } = setup();
+    session.stop();
+
+    await session.run(create(StartSchema));
+
+    expect(agent.options).not.toHaveProperty('mcpServers');
+    expect(agent.options).not.toHaveProperty('allowedTools');
+  });
+
+  it('fails when the input of a tool is not an object', async ({ expect }) => {
+    const { session, events } = setup();
+    session.stop();
+
+    await session.run(
+      create(StartSchema, {
+        tools: [{ name: 'bad', inputSchemaJson: '{"type":"string"}' }],
+      }),
+    );
+
+    const exited = events.at(-1)?.event;
+    expect(exited?.case === 'exited' && exited.value).toMatchObject({
+      reason: 'failed',
+      error: 'the input of the tool bad is not an object',
+    });
+  });
+
+  it('has the service run a tool and gives its answer to the agent', async ({ expect }) => {
+    const { session, agent, events } = setup();
+    session.send(send('msg-1', 'call:set_title {"title":"Fix the login"}'));
+    session.send(send('msg-2', 'call:set_title {"title":""}'));
+    const running = session.run(create(StartSchema, { tools: [setTitle] }));
+
+    await waitFor(() => invocations(events).length === 1);
+    const first = invocations(events)[0];
+    expect(first).toMatchObject({ name: 'set_title', inputJson: '{"title":"Fix the login"}' });
+    const invocationId = first?.invocationId ?? '';
+    session.answer(create(ToolResultSchema, { invocationId, outputText: 'Titled.' }));
+    session.answer(create(ToolResultSchema, { invocationId, outputText: 'Again.' }));
+    await waitFor(() => invocations(events).length === 2);
+    session.answer(
+      create(ToolResultSchema, {
+        invocationId: invocations(events)[1]?.invocationId ?? '',
+        outputText: 'the title is empty',
+        isError: true,
+      }),
+    );
+    session.stop();
+    await running;
+
+    expect(agent.toolResults).toEqual([
+      { content: [{ type: 'text', text: 'Titled.' }], isError: false },
+      { content: [{ type: 'text', text: 'the title is empty' }], isError: true },
+    ]);
+  });
+
+  it('refuses an input that does not match the schema of the tool', async ({ expect }) => {
+    const { session, agent, events } = setup();
+    session.send(send('msg-1', 'call:set_title {"pinned":true}'));
+    session.stop();
+
+    await session.run(create(StartSchema, { tools: [setTitle] }));
+
+    expect(invocations(events)).toEqual([]);
+    expect(agent.toolResults[0]).toMatchObject({ isError: true });
+  });
+
+  it('answers with an error when the service does not answer in time', async ({ expect }) => {
+    const { session, agent, events } = setup(5);
+    session.send(send('msg-1', 'call:set_title {"title":"Late"}'));
+    session.stop();
+
+    await session.run(create(StartSchema, { tools: [setTitle] }));
+    session.answer(
+      create(ToolResultSchema, { invocationId: invocations(events)[0]?.invocationId ?? '' }),
+    );
+
+    expect(agent.toolResults).toEqual([
+      {
+        content: [{ type: 'text', text: 'the service did not answer within 5 ms' }],
+        isError: true,
+      },
+    ]);
   });
 });
