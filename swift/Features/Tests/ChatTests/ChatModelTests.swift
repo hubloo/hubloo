@@ -1,10 +1,10 @@
 import Composer
 import DesignSystem
 import FeatureCore
-import Kit
 import Testing
 
 @testable import Chat
+@testable import Kit
 
 @MainActor
 final class RecordingHistory: HistoryCommands {
@@ -134,5 +134,26 @@ final class NoCommands: SessionCommands {
         let model = model([])
         model.startRewind()
         #expect(model.rewind == nil)
+    }
+
+    @Test func aDetailOpensAndClosesAtAnyTimeWhileItsCallRuns() {
+        var builder = ItemBuilder()
+        builder.tool("Bash", input: #"{"command":"sleep 30"}"#, status: .running)
+        let model = model(builder.items)
+        guard case .tools(_, let entries) = model.rows.first, let entry = entries.first else {
+            Issue.record("no tool row")
+            return
+        }
+
+        model.toggleDetail(entry.id)
+        #expect(model.openDetails == [entry.id])
+        var running = builder.items[0]
+        running.toolCall.output = "une ligne"
+        model.store.apply(running)
+        #expect(model.rows.first != .tools(id: entry.id, entries: entries))
+        #expect(model.openDetails == [entry.id])
+
+        model.toggleDetail(entry.id)
+        #expect(model.openDetails.isEmpty)
     }
 }

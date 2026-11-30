@@ -76,15 +76,15 @@ public struct TranscriptBuilder: Sendable {
         } else if ToolKinds.agents.contains(call.name) {
             assembly.addAgent(AgentEntry(call), itemID: item.id)
         } else {
-            assembly.addChip(call, itemID: item.id)
+            assembly.addTool(call, itemID: item.id)
         }
     }
 }
 
-/// The rows being assembled, with the group of chips or agents still open.
+/// The rows being assembled, with the group of tool rows or agents still open.
 private struct Assembly {
     var rows: [TranscriptRow] = []
-    private var chips: (id: String, entries: [ToolEntry])?
+    private var tools: (id: String, entries: [ToolEntry])?
     private var agents: (id: String, entries: [AgentEntry])?
 
     mutating func append(_ row: TranscriptRow) {
@@ -92,32 +92,32 @@ private struct Assembly {
         rows.append(row)
     }
 
-    mutating func addChip(_ call: Hubloo_V1_ToolCall, itemID: String) {
+    mutating func addTool(_ call: Hubloo_V1_ToolCall, itemID: String) {
         closeAgents()
-        var group = chips ?? (itemID, [])
+        var group = tools ?? (itemID, [])
         if let last = group.entries.last, ToolPresentation.mergesReads(last.calls, call) {
             group.entries[group.entries.count - 1] = ToolEntry(id: last.id, calls: last.calls + [call])
         } else {
             group.entries.append(ToolEntry(id: itemID, calls: [call]))
         }
-        chips = group
+        tools = group
     }
 
     mutating func addAgent(_ agent: AgentEntry, itemID: String) {
-        closeChips()
+        closeTools()
         var group = agents ?? (itemID, [])
         group.entries.append(agent)
         agents = group
     }
 
     mutating func closeGroups() {
-        closeChips()
+        closeTools()
         closeAgents()
     }
 
-    private mutating func closeChips() {
-        if let chips { rows.append(.tools(id: chips.id, entries: chips.entries)) }
-        chips = nil
+    private mutating func closeTools() {
+        if let tools { rows.append(.tools(id: tools.id, entries: tools.entries)) }
+        tools = nil
     }
 
     private mutating func closeAgents() {

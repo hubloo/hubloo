@@ -46,6 +46,9 @@ public final class ChatModel {
     public private(set) var openedAgent: AgentEntry?
     /// The rewind in progress.
     public private(set) var rewind: RewindState?
+    /// The tool rows whose detail is open, by the id of their entry. The model keeps them rather than
+    /// the rows, so a row rebuilt as its call runs, or dropped by the lazy list, stays as it was.
+    public private(set) var openDetails: Set<String> = []
     /// What opens a session forked from a message.
     @ObservationIgnored public var onFork: (@MainActor (String) -> Void)?
 
@@ -196,6 +199,15 @@ public final class ChatModel {
     /// Goes back to the chat of the session.
     public func closeAgent() {
         openedAgent = nil
+    }
+
+    /// Opens the detail of a tool row, or closes it when it is open.
+    public func toggleDetail(_ entryID: String) {
+        if openDetails.contains(entryID) {
+            openDetails.remove(entryID)
+        } else {
+            openDetails.insert(entryID)
+        }
     }
 
     // MARK: - Rewind

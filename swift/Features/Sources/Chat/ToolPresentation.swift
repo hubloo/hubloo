@@ -3,7 +3,7 @@ import DesignSystem
 import Foundation
 import Kit
 
-/// ToolDetail is what a chip opens below its row.
+/// ToolDetail is what a tool row opens below it.
 public enum ToolDetail: Equatable, Sendable {
     /// Files, each with a grey value: the files read.
     case files([DetailEntry])
@@ -23,66 +23,67 @@ public struct DetailEntry: Equatable, Sendable {
     public let mono: Bool
 }
 
-/// ToolPresentation says how a chip of the chat reads: its icon, verb, subject and count, its
+/// ToolPresentation says how a tool row of the chat reads: its icon, subject and count, its
 /// result, and what it opens.
 public enum ToolPresentation {
     /// The lines a detail lists before "+ N autres".
     static let detailLimit = 3
     private static let images: Set<String> = ["png", "jpg", "jpeg", "gif", "webp", "heic", "tiff", "bmp", "svg"]
 
-    /// Whether a read joins the reads before it in one chip.
+    /// Whether a read joins the reads before it in one row.
     static func mergesReads(_ previous: [Hubloo_V1_ToolCall], _ call: Hubloo_V1_ToolCall) -> Bool {
         call.name == "Read" && !isImage(call) && previous.allSatisfy { $0.name == "Read" && !isImage($0) }
     }
 
-    /// The content of the chip of an entry.
-    public static func chip(for entry: ToolEntry) -> ToolChipContent {
-        guard let call = entry.calls.first else { return ToolChipContent(kind: .other, subject: "") }
+    /// The content of the row of an entry.
+    public static func row(for entry: ToolEntry) -> ToolRowContent {
+        guard let call = entry.calls.first else { return ToolRowContent(kind: .other, subject: "") }
         if entry.calls.count > 1 {
-            return ToolChipContent(
-                kind: .read, verb: "Lu", subject: "\(entry.calls.count) fichiers",
-                result: failure(entry.calls))
+            let count = entry.calls.count
+            return ToolRowContent(
+                kind: .read, subject: entry.isRunning ? "Lecture de \(count) fichiers" : "\(count) fichiers lus",
+                result: result(entry.calls))
         }
-        return chip(for: call)
+        return row(for: call)
     }
 
-    private static func chip(for call: Hubloo_V1_ToolCall) -> ToolChipContent {
+    private static func row(for call: Hubloo_V1_ToolCall) -> ToolRowContent {
         let input = ToolInput(call.inputJson)
         switch call.name {
         case "Read":
-            return ToolChipContent(
-                kind: isImage(call) ? .image : .read, verb: isImage(call) ? "Vu" : "Lu",
-                subject: fileName(path(of: call)), result: failure([call]))
+            return ToolRowContent(
+                kind: isImage(call) ? .image : .read, subject: fileName(path(of: call)), mono: true,
+                result: result([call]))
         case "Grep", "Glob":
             let count = resultLines(call.output).count
-            return ToolChipContent(
+            return ToolRowContent(
                 kind: call.name == "Grep" ? .search : .files,
                 subject: input.string("pattern") ?? "", count: count > 0 ? Format.count(count) : nil, mono: true,
-                result: failure([call]))
+                result: result([call]))
         case "Bash":
             let command = input.string("command") ?? ""
-            return ToolChipContent(
+            return ToolRowContent(
                 kind: .command, subject: firstLine(command), mono: true, result: commandResult(call))
         case "WebSearch":
-            return ToolChipContent(
-                kind: .webSearch, subject: input.string("query") ?? "", result: failure([call]))
+            return ToolRowContent(
+                kind: .webSearch, subject: input.string("query") ?? "", result: result([call]))
         case "WebFetch":
             let url = input.string("url") ?? ""
-            return ToolChipContent(
-                kind: .webFetch, subject: URL(string: url)?.host() ?? url, result: failure([call]))
+            return ToolRowContent(
+                kind: .webFetch, subject: URL(string: url)?.host() ?? url, result: result([call]))
         case "Skill":
-            return ToolChipContent(
+            return ToolRowContent(
                 kind: .skill, verb: "Skill", subject: input.string(anyOf: ["skill", "command"]) ?? "",
-                result: failure([call]))
+                result: result([call]))
         default:
             let name = ToolName(call.name)
-            return ToolChipContent(
+            return ToolRowContent(
                 kind: name.server == nil ? .other : .mcp, subject: name.server ?? name.tool,
                 count: name.server == nil ? nil : name.tool, result: commandResult(call))
         }
     }
 
-    /// What the chip of an entry opens.
+    /// What the row of an entry opens.
     public static func detail(for entry: ToolEntry) -> ToolDetail {
         guard let call = entry.calls.first else { return .raw(input: "", output: "") }
         if entry.calls.count > 1 || call.name == "Read" {
@@ -109,7 +110,7 @@ public enum ToolPresentation {
         .lines(Array(entries.prefix(detailLimit)), more: max(entries.count - detailLimit, 0))
     }
 
-    /// A command shows a check once it succeeds, and only a red icon when it fails.
+    /// A command shows a check once it succeeds, a cross when it fails.
     private static func commandResult(_ call: Hubloo_V1_ToolCall) -> ToolResult? {
         switch call.status {
         case .running: .running
@@ -119,9 +120,11 @@ public enum ToolPresentation {
         }
     }
 
-    /// Reads and searches show nothing when they succeed: only a failure turns their icon red.
-    private static func failure(_ calls: [Hubloo_V1_ToolCall]) -> ToolResult? {
-        calls.contains { $0.status == .failed || $0.status == .refused } ? .failed : nil
+    /// Reads and searches show nothing once they succeed: a spinner while one runs, a cross when one
+    /// fails.
+    private static func result(_ calls: [Hubloo_V1_ToolCall]) -> ToolResult? {
+        if calls.contains(where: { $0.status == .failed || $0.status == .refused }) { return .failed }
+        return calls.contains { $0.status == .running } ? .running : nil
     }
 
     static func path(of call: Hubloo_V1_ToolCall) -> String {

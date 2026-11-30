@@ -24,7 +24,7 @@ import Testing
         }
     }
 
-    @Test func groupsConsecutiveChipsAndMergesTheReads() {
+    @Test func groupsConsecutiveToolsAndMergesTheReads() {
         var builder = ItemBuilder()
         builder.user("go")
         builder.tool("Read", input: #"{"file_path":"a.ts"}"#)
@@ -103,40 +103,75 @@ import Testing
         return ToolEntry(id: "e", calls: [call])
     }
 
-    @Test func aFailedCommandOnlyTurnsItsIconRed() {
-        let chip = ToolPresentation.chip(for: entry("Bash", input: #"{"command":"npm test\n--ci"}"#, status: .failed))
-        #expect(chip.result == .failed)
-        #expect(chip.subject == "npm test")
-        #expect(chip.mono)
+    private func reads(_ statuses: [Hubloo_V1_ToolCallStatus]) -> ToolEntry {
+        ToolEntry(
+            id: "e",
+            calls: statuses.enumerated().map { index, status in
+                var call = Hubloo_V1_ToolCall()
+                call.name = "Read"
+                call.inputJson = #"{"file_path":"/r/f\#(index).ts"}"#
+                call.status = status
+                return call
+            })
+    }
+
+    @Test func aFailedCommandShowsACrossAfterItsLabel() {
+        let row = ToolPresentation.row(for: entry("Bash", input: #"{"command":"npm test\n--ci"}"#, status: .failed))
+        #expect(row.result == .failed)
+        #expect(row.kind == .command)
+        #expect(row.subject == "npm test")
+        #expect(row.mono)
     }
 
     @Test func readsAreNamedByTheirFile() {
-        let chip = ToolPresentation.chip(for: entry("Read", input: #"{"file_path":"/r/src/auth.ts"}"#))
-        #expect(chip.verb == "Lu")
-        #expect(chip.subject == "auth.ts")
-        #expect(chip.result == nil)
-        #expect(ToolPresentation.chip(for: entry("Read", input: #"{"file_path":"/m.png"}"#)).verb == "Vu")
+        let row = ToolPresentation.row(for: entry("Read", input: #"{"file_path":"/r/src/auth.ts"}"#))
+        #expect(row.kind == .read)
+        #expect(row.verb == nil)
+        #expect(row.subject == "auth.ts")
+        #expect(row.result == nil)
+        #expect(ToolPresentation.row(for: entry("Read", input: #"{"file_path":"/m.png"}"#)).kind == .image)
+    }
+
+    @Test func mergedReadsSayHowManyFilesAreReadThenWereRead() {
+        let running = ToolPresentation.row(for: reads([.succeeded, .running]))
+        #expect(running.subject == "Lecture de 2 fichiers")
+        #expect(running.result == .running)
+        let done = ToolPresentation.row(for: reads([.succeeded, .succeeded, .succeeded]))
+        #expect(done.subject == "3 fichiers lus")
+        #expect(done.result == nil)
+    }
+
+    @Test func aFailedReadKeepsItsIconAndShowsACross() {
+        let row = ToolPresentation.row(for: reads([.succeeded, .failed]))
+        #expect(row.kind == .read)
+        #expect(row.result == .failed)
     }
 
     @Test func searchesCountTheirResults() {
-        let chip = ToolPresentation.chip(for: entry("Grep", input: #"{"pattern":"jwt"}"#, output: "a\nb\n\nc\n"))
-        #expect(chip.count == "3")
+        let row = ToolPresentation.row(for: entry("Grep", input: #"{"pattern":"jwt"}"#, output: "a\nb\n\nc\n"))
+        #expect(row.count == "3")
+        #expect(ToolPresentation.row(for: entry("Grep", input: "{}", status: .running)).result == .running)
     }
 
     @Test func theWebShowsOnlyTheQueryOrTheSite() {
         #expect(
-            ToolPresentation.chip(for: entry("WebSearch", input: #"{"query":"express order"}"#)).subject
+            ToolPresentation.row(for: entry("WebSearch", input: #"{"query":"express order"}"#)).subject
                 == "express order")
-        let fetch = ToolPresentation.chip(for: entry("WebFetch", input: #"{"url":"https://expressjs.com/en/guide"}"#))
+        let fetch = ToolPresentation.row(for: entry("WebFetch", input: #"{"url":"https://expressjs.com/en/guide"}"#))
         #expect(fetch.subject == "expressjs.com")
         #expect(fetch.kind == .webFetch)
     }
 
     @Test func anMCPToolShowsItsServerThenItsTool() {
-        let chip = ToolPresentation.chip(for: entry("mcp__github__create_pull_request", input: "{}"))
-        #expect(chip.subject == "github")
-        #expect(chip.count == "create_pull_request")
-        #expect(chip.result == .succeeded)
+        let row = ToolPresentation.row(for: entry("mcp__github__create_pull_request", input: "{}"))
+        #expect(row.subject == "github")
+        #expect(row.count == "create_pull_request")
+        #expect(row.result == .succeeded)
+    }
+
+    @Test func anEntryRunsWhileOneOfItsCallsRuns() {
+        #expect(reads([.succeeded, .running]).isRunning)
+        #expect(!reads([.succeeded, .failed]).isRunning)
     }
 
     @Test func aLongSearchListsAFewResultsThenTheRest() {

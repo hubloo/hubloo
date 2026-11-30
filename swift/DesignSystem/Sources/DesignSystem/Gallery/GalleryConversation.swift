@@ -3,17 +3,17 @@ import SwiftUI
 /// A tool call of the gallery.
 struct GalleryCall: Identifiable {
     let id: Int
-    let content: ToolChipContent
+    let content: ToolRowContent
 }
 
 /// The contents of the chat of the gallery, parsed once like the app parses them, off the views.
 enum GallerySample {
     static let calls = [
-        GalleryCall(id: 1, content: ToolChipContent(kind: .read, verb: "Lu", subject: "4 fichiers")),
-        GalleryCall(id: 2, content: ToolChipContent(kind: .search, subject: "authenticate", count: "14", mono: true)),
-        GalleryCall(id: 3, content: ToolChipContent(kind: .command, subject: "npm test", mono: true, result: .failed)),
+        GalleryCall(id: 1, content: ToolRowContent(kind: .read, subject: "4 fichiers lus")),
+        GalleryCall(id: 2, content: ToolRowContent(kind: .search, subject: "authenticate", count: "14", mono: true)),
+        GalleryCall(id: 3, content: ToolRowContent(kind: .command, subject: "npm test", mono: true, result: .failed)),
         GalleryCall(
-            id: 4, content: ToolChipContent(kind: .command, subject: "npm run build", mono: true, result: .succeeded)),
+            id: 4, content: ToolRowContent(kind: .command, subject: "npm run build", mono: true, result: .succeeded)),
     ]
 
     static let text = InlineMarkdown.parse(
@@ -46,13 +46,18 @@ enum GallerySample {
 /// The chat.
 struct GalleryChat: View {
     var body: some View {
-        GalleryItem("UserBubble, AgentText, ChipRow, ToolChip, ChipDetail, LongOutput, FileCard, AgentGroupBlock") {
+        GalleryItem("UserBubble, AgentText, ToolRow, ChipDetail, LongOutput, FileCard, AgentGroupBlock") {
             VStack(alignment: .leading, spacing: Spacing.m) {
                 UserBubble("Passe l'auth des routes en middleware et ajoute les tests") { _ in }
                 AgentText(GallerySample.text)
-                ChipRow(GallerySample.calls, chip: \.content) { _ in
-                    ChipDetail {
-                        DetailLine("src/routes/users.ts", symbol: .document, value: "88 lignes")
+                VStack(alignment: .leading, spacing: Spacing.xxxs) {
+                    ForEach(GallerySample.calls) { call in
+                        ToolRow(call.content, isOpen: call.id == 1) {
+                        } detail: {
+                            ChipDetail {
+                                DetailLine("src/routes/users.ts", symbol: .document, value: "88 lignes")
+                            }
+                        }
                     }
                 }
                 ChipDetail {
