@@ -24,7 +24,8 @@ public protocol SettingsStore: Sendable {
     /// syncStatus tells whether the settings reach the other devices.
     var syncStatus: SyncStatus { get }
     /// update applies change to the current settings, stores them and returns them. It throws, and
-    /// changes nothing, when a section cannot be stored.
+    /// changes nothing, when a section cannot be stored. change runs under the lock of the store,
+    /// which is not re-entrant: it must not read or update the store.
     @discardableResult
     func update(_ change: (inout AppSettings) -> Void) throws -> AppSettings
     /// changes yields each time the settings or the sync status change, on this device or another.
