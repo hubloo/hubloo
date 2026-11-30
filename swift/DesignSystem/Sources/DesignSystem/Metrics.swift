@@ -52,6 +52,8 @@ public enum Size {
     public static let profileName: CGFloat = 168
     /// The height of a progress bar.
     public static let bar: CGFloat = 4
+    /// The shortest bar of a labelled value on a shared line: a line too narrow for it splits.
+    public static let barMinimum: CGFloat = 32
     /// The width of the bar of a job in progress, in a settings row.
     public static let jobBar: CGFloat = 120
     /// The height of the separator of the context strip.
