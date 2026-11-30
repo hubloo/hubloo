@@ -414,10 +414,46 @@ describe.concurrent('the requests of AgentSession', () => {
     ]);
   });
 
-  it('interrupts the turn under way, and gives the held messages to the next agent', async ({
-    expect,
-  }) => {
+  it('interrupts the turn under way, and drops the messages held behind it', async ({ expect }) => {
     const { session, agent, events, running } = await conversation(['one']);
+    session.send(send('m2', 'tool:Bash'));
+    await waitFor(() => events.some((event) => event.event.case === 'permissionRequest'));
+    session.send(send('m3', 'waiting'));
+
+    const rewinding = session.rewind(rewind('req-1', 'm2', RewindMode.CONVERSATION));
+    session.send(send('m4', 'after'));
+    await rewinding;
+    await waitFor(() => answers(events).includes('echo after'));
+    session.stop();
+    await running;
+
+    expect(agent.interrupts).toBe(1);
+    expect(agent.permissions).toEqual([{ behavior: 'deny', message: 'cancelled by the agent' }]);
+    // The agent interrupted exits with an error once handed over: neither the rewind nor the
+    // session fails for it.
+    expect(reply(events, 'req-1')).toMatchObject({
+      error: '',
+      result: { case: 'rewound', value: { droppedMessageIds: ['m3'] } },
+    });
+    const exited = events
+      .filter((event) => event.event.case === 'exited')
+      .map((event) => event.event);
+    expect(exited).toMatchObject([{ value: { reason: 'done', error: '' } }]);
+    expect(agent.starts).toHaveLength(2);
+    expect(answers(events)).not.toContain('echo waiting');
+    expect(agent.received.map((message) => message.uuid)).toEqual(['m1', 'm2', 'm4']);
+    expect(agent.transcripts.get('fake-1')?.map((message) => message.uuid)).toEqual([
+      'm1',
+      'fake-1-a1',
+      'm4',
+      'fake-1-a3',
+    ]);
+  });
+
+  it('keeps the messages held when the conversation cannot be rewound', async ({ expect }) => {
+    const { session, agent, events, running } = await conversation(['one'], {
+      refuseResumeAt: true,
+    });
     session.send(send('m2', 'tool:Bash'));
     await waitFor(() => events.some((event) => event.event.case === 'permissionRequest'));
     session.send(send('m3', 'waiting'));
@@ -427,23 +463,8 @@ describe.concurrent('the requests of AgentSession', () => {
     session.stop();
     await running;
 
-    expect(agent.interrupts).toBe(1);
-    expect(agent.permissions).toEqual([{ behavior: 'deny', message: 'cancelled by the agent' }]);
-    // The agent interrupted exits with an error once handed over: neither the rewind nor the
-    // session fails for it.
-    expect(reply(events, 'req-1')?.error).toBe('');
-    const exited = events
-      .filter((event) => event.event.case === 'exited')
-      .map((event) => event.event);
-    expect(exited).toMatchObject([{ value: { reason: 'done', error: '' } }]);
-    expect(agent.starts).toHaveLength(2);
-    expect(agent.received.map((message) => message.uuid)).toEqual(['m1', 'm2', 'm3']);
-    expect(agent.transcripts.get('fake-1')?.map((message) => message.uuid)).toEqual([
-      'm1',
-      'fake-1-a1',
-      'm3',
-      'fake-1-a3',
-    ]);
+    expect(reply(events, 'req-1')?.error).toContain('the conversation goes on as it was');
+    expect(agent.received.map((message) => message.uuid)).toContain('m3');
   });
 
   it('rewinds the conversation of an agent that cannot be interrupted', async ({ expect }) => {
