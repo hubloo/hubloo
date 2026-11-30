@@ -13,6 +13,10 @@ concurrency:
 permissions:
   contents: read
 
+# Every job stays under two minutes: the jobs run side by side, each with only the tools it needs,
+# the toolchains and caches restored (setup-go keeps the modules and the build cache, setup-node
+# the pnpm store), and the Swift tools come from their release archives rather than Homebrew.
+
 jobs:
   # What a pull request changed, for the jobs it calls for. A push to main runs every job. A job
   # skipped by its condition reports success, so it never holds a pull request.
@@ -38,14 +42,14 @@ jobs:
           swift=true
           if [[ "$EVENT" == pull_request ]]; then
             files="$(git diff --name-only HEAD^1 HEAD)"
-            shared='^(Makefile|\.github/workflows/ci\.yml)$'
-            if ! grep -qE '\.go$|^(go\.mod|go\.sum|\.golangci\.yml|\.mockery\.yml|scripts/coverage\.sh)$' <<<"$files" && ! grep -qE "$shared" <<<"$files"; then
+            shared='^(Makefile|\.github/workflows/ci\.yml|scripts/ci-(swift-tools|mtimes)\.sh)$'
+            if ! grep -qE '\.go$|^(proto/|docs/api/|go\.mod$|go\.sum$|buf\.|\.golangci\.yml$|\.mockery\.yml$|scripts/coverage\.sh$)' <<<"$files" && ! grep -qE "$shared" <<<"$files"; then
               go=false
             fi
-            if ! grep -qE '^(apps/runner/|oxlint\.base\.mts$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.nvmrc$)' <<<"$files" && ! grep -qE "$shared" <<<"$files"; then
+            if ! grep -qE '^(apps/runner/|proto/|buf\.|oxlint\.base\.mts$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.nvmrc$)' <<<"$files" && ! grep -qE "$shared" <<<"$files"; then
               runner=false
             fi
-            if ! grep -qE '^(apps/mac/|swift/|\.swift-format$|\.swiftlint\.yml$)' <<<"$files" && ! grep -qE "$shared" <<<"$files"; then
+            if ! grep -qE '^(apps/mac/|swift/|proto/|buf\.|\.swift-format$|\.swiftlint\.yml$)' <<<"$files" && ! grep -qE "$shared" <<<"$files"; then
               swift=false
             fi
           fi
@@ -58,9 +62,10 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.go == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
+      - run: scripts/ci-mtimes.sh
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
@@ -71,21 +76,58 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.go == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      - run: make lint-go
-      - run: make drift
+      # The prebuilt golangci-lint of the version go.mod pins, rather than a build of it.
+      - uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.15.0
+          install-only: true
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/golangci-lint
+          key: golangci-lint-${{ runner.os }}-${{ hashFiles('go.sum', '.golangci.yml') }}
+          restore-keys: golangci-lint-${{ runner.os }}-
+      - run: make lint-go GOLANGCI_LINT=golangci-lint
+
+  # The code generated from proto/ for Go, TypeScript, Swift and the OpenAPI document, and the
+  # mocks: regenerated, then compared with what is committed.
+  generated:
+    name: generated
+    needs: changes
+    if: ${{ needs.changes.outputs.go == 'true' || needs.changes.outputs.runner == 'true' || needs.changes.outputs.swift == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: bufbuild/buf-action@v1
+        with:
+          setup_only: true
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/buf
+          key: buf-${{ runner.os }}-${{ hashFiles('buf.lock') }}
+      - run: pnpm install --frozen-lockfile
+      - run: make drift BUF=buf
 
   runner:
     name: runner
     needs: changes
     if: ${{ needs.changes.outputs.runner == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
@@ -99,23 +141,59 @@ jobs:
       - run: make test-runner
       - run: make runner && bin/hubloo-runner --version
 
-  swift:
-    name: swift
+  swift-lint:
+    name: swift (lint)
     needs: changes
     if: ${{ needs.changes.outputs.swift == 'true' }}
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
-      - run: brew install xcodegen swiftlint
+      - run: scripts/ci-swift-tools.sh swiftlint
       - run: make lint-swift
+
+  swift-test:
+    name: swift (test)
+    needs: changes
+    if: ${{ needs.changes.outputs.swift == 'true' }}
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - run: scripts/ci-mtimes.sh
+      - uses: actions/cache@v4
+        with:
+          path: |
+            swift/DesignSystem/.build
+            swift/Kit/.build
+          key: swift-test-${{ runner.os }}-${{ hashFiles('swift/*/Package.resolved', 'swift/*/Package.swift') }}-${{ github.sha }}
+          restore-keys: |
+            swift-test-${{ runner.os }}-${{ hashFiles('swift/*/Package.resolved', 'swift/*/Package.swift') }}-
+            swift-test-${{ runner.os }}-
       - run: make test-swift
+
+  mac:
+    name: mac (build)
+    needs: changes
+    if: ${{ needs.changes.outputs.swift == 'true' }}
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - run: scripts/ci-mtimes.sh
+      - run: scripts/ci-swift-tools.sh xcodegen
+      # The derived data of the last build of main: the packages are not compiled again.
+      - uses: actions/cache@v4
+        with:
+          path: .build/mac
+          key: mac-derived-${{ hashFiles('swift/*/Package.resolved') }}-${{ github.sha }}
+          restore-keys: mac-derived-${{ hashFiles('swift/*/Package.resolved') }}-
       - run: make mac
 
   repo:
     name: repo
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
         with:
