@@ -18,3 +18,20 @@ import Testing
         }
     }
 }
+
+@Suite struct ReadingSizeTests {
+    @Test func theReadingSizeScalesEveryRole() {
+        for role in [ReadingRole.text, .code, .heading(1), .heading(3)] {
+            #expect(role.size(at: .small) < role.size(at: .medium))
+            #expect(role.size(at: .medium) < role.size(at: .large))
+        }
+        #expect(ReadingRole.text.size(at: .medium) == TextStyle.text.size)
+        #expect(ReadingRole.code.size(at: .medium) == TextStyle.mono.size)
+    }
+
+    @Test func headingsShrinkByLevelDownToTheText() {
+        let sizes = (1...6).map { ReadingRole.heading($0).size(at: .medium) }
+        #expect(sizes == sizes.sorted(by: >))
+        #expect(sizes.last == ReadingRole.text.size(at: .medium))
+    }
+}
