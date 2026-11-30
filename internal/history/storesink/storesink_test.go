@@ -295,6 +295,36 @@ func TestImportingAgainEmptiesTheSession(t *testing.T) {
 	assert.Empty(t, f.itemsOf(t, sessionID))
 }
 
+func TestTheSessionJournaledKeepsItsSecretsInTheService(t *testing.T) {
+	f := setUp(t)
+	require.NoError(t, f.sink.ImportConversation(t.Context(), owner, conv))
+	ses := f.session(t, conv.ID)
+	ses.Settings = &hubloov1.SessionSettings{
+		Model:              "opus",
+		Env:                map[string]string{"ANTHROPIC_API_KEY": "sk-secret"},
+		Credentials:        map[string]string{"github": "ghu_secret"},
+		ClaudeSettingsJson: `{"env":{"TOKEN":"secret"}}`,
+	}
+	require.NoError(t, f.sessions.Update(t.Context(), owner, ses))
+
+	require.NoError(t, f.sink.AppendEntries(t.Context(), owner, conv, []history.Entry{entry(1, prompt)}, history.Cursor{"": 1}))
+	require.NoError(t, f.sink.ImportConversation(t.Context(), owner, conv))
+
+	journal, err := f.events.After(t.Context(), owner, 0, 0)
+	require.NoError(t, err)
+	require.Len(t, journal, 3)
+	sent := f.published.all()
+	require.Len(t, sent, 3)
+	for _, e := range append(journal[1:], sent[1:]...) {
+		settings := e.GetSession().GetSettings()
+		assert.Equal(t, "opus", settings.GetModel())
+		assert.Equal(t, map[string]string{"ANTHROPIC_API_KEY": ""}, settings.GetEnv())
+		assert.Equal(t, map[string]string{"github": ""}, settings.GetCredentials())
+		assert.Empty(t, settings.GetClaudeSettingsJson())
+	}
+	assert.Equal(t, "sk-secret", f.session(t, conv.ID).GetSettings().GetEnv()["ANTHROPIC_API_KEY"], "kept by the service")
+}
+
 func TestASessionTheImportDoesNotOwnIsLeftAlone(t *testing.T) {
 	f := setUp(t)
 	run := &hubloov1.Session{Kind: claudecode.Kind, Title: "Run by the service"}

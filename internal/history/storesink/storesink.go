@@ -13,7 +13,6 @@ import (
 
 	"github.com/rs/zerolog"
 	"go.uber.org/fx"
-	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
@@ -261,10 +260,11 @@ func openCalls(ctx context.Context, tx store.Tx, userID string, ids map[string]s
 	return open, nil
 }
 
-// journalSession journals the session as it now is, with whether it is live, which the session
-// itself does not keep, and whether its items were reset.
+// journalSession journals the session as it now is, redacted as every session leaving the
+// service, with whether it is live, which the session itself does not keep, and whether its items
+// were reset.
 func journalSession(ctx context.Context, tx store.Tx, userID string, ses *hubloov1.Session, live, reset bool) (*hubloov1.Event, error) {
-	shown := proto.CloneOf(ses)
+	shown := session.Redact(ses)
 	shown.IsLive = live
 	e := &hubloov1.Event{Change: &hubloov1.Event_Session{Session: shown}, ItemsReset: reset}
 	if _, err := tx.Events().Append(ctx, userID, e); err != nil {
