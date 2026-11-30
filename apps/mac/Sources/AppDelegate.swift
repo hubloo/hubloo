@@ -87,13 +87,12 @@ extension Bundle {
         return "\(version) (\(build))"
     }
 
-    /// The build of the service embedded in the app: where the app lies, since the LaunchAgent
-    /// starts the service from there, its version, and the digest of the binaries the embedding
-    /// phase wrote, so that a rebuilt service counts as another build.
+    /// The build of the service embedded in the app, told by the code of the helpers in
+    /// Contents/Helpers, so that a rebuilt service counts as another build.
     var serviceBuild: String {
-        let digest = url(forResource: "service-build", withExtension: nil)
-            .flatMap { try? String(contentsOf: $0, encoding: .utf8) }
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-        return [bundlePath, appBuild, digest].compactMap(\.self).joined(separator: " ")
+        let helpers = bundleURL.appending(path: "Contents/Helpers")
+        return ServiceBuild.describe(
+            appPath: bundlePath, version: appBuild,
+            helpers: [helpers.appending(path: "hubloo"), helpers.appending(path: "hubloo-runner")])
     }
 }
