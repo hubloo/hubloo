@@ -166,6 +166,33 @@ func TestPollerPublishesOnlyChanges(t *testing.T) {
 	})
 }
 
+func TestPollerPublishesAChangeOfTheOverallStatusAlone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		h.conn.set(open, pass)
+		h.conn.mu.Lock()
+		h.conn.checks.Total, h.conn.checks.Overall = 101, connector.CheckRunning
+		h.conn.mu.Unlock()
+		h.watch()
+		h.poller.SetFocus(target, true)
+		synctest.Wait()
+
+		h.advance(connector.FocusedInterval)
+		require.Equal(t, 2, h.pulls(), "running beyond the listed checks keeps the quick pace")
+		h.conn.mu.Lock()
+		h.conn.checks.Overall = connector.CheckFailure
+		h.conn.mu.Unlock()
+		h.advance(connector.FocusedInterval)
+
+		updates := h.published()
+		require.Len(t, updates, 2)
+		assert.Equal(t, connector.CheckFailure, updates[1].Checks.Status())
+		assert.Equal(t, updates[0].Checks.Checks, updates[1].Checks.Checks, "only the overall status changed")
+		h.advance(connector.FocusedInterval)
+		assert.Equal(t, 3, h.pulls(), "a failure leaves the quick pace")
+	})
+}
+
 func TestPollerStopsOnceMergedUntilPoked(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)
@@ -358,6 +385,12 @@ func TestUpdateEqual(t *testing.T) {
 	problem := base
 	problem.Problem = connector.ErrUnavailable
 	assert.False(t, base.Equal(problem))
+	total := base
+	total.Checks.Total = 101
+	assert.False(t, base.Equal(total))
+	overall := base
+	overall.Checks.Overall = connector.CheckFailure
+	assert.False(t, base.Equal(overall))
 }
 
 func TestModuleProvidesTheRegistryAndClosesThePoller(t *testing.T) {

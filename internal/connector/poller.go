@@ -53,7 +53,8 @@ func (u Update) Equal(o Update) bool {
 	if u.PullRequest != nil && *u.PullRequest != *o.PullRequest {
 		return false
 	}
-	return u.Checks.Provider == o.Checks.Provider && slices.Equal(u.Checks.Checks, o.Checks.Checks)
+	return u.Checks.Provider == o.Checks.Provider && u.Checks.Total == o.Checks.Total &&
+		u.Checks.Overall == o.Checks.Overall && slices.Equal(u.Checks.Checks, o.Checks.Checks)
 }
 
 // Poller refreshes the pull request and the checks of the watched targets at an adaptive pace:
