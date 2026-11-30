@@ -122,7 +122,7 @@ func TestModelsTakeTheProviderOfTheEnvironment(t *testing.T) {
 	assert.Equal(t, "vertex", models[0].GetProvider())
 }
 
-func TestCommandsLeaveOutThoseOfTheTerminal(t *testing.T) {
+func TestCommandsLeaveOutThoseOfTheTerminalAndThoseOffTheApp(t *testing.T) {
 	h := startRun(t)
 	lister, ok := h.run.(executor.CommandLister)
 	require.True(t, ok)
@@ -134,6 +134,8 @@ func TestCommandsLeaveOutThoseOfTheTerminal(t *testing.T) {
 			{Name: "pdf", Description: "Reads a PDF", ArgumentHint: "<file>", Skill: true},
 			{Name: "usage", Description: "Shows the usage", Aliases: []string{"cost"}, Builtin: true},
 			{Name: "exit", Builtin: true, TerminalOnly: true},
+			{Name: "heapdump", Builtin: true},
+			{Name: "__remote-workflow", Builtin: true},
 		},
 	}}})
 
