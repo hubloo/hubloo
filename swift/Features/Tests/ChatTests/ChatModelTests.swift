@@ -1,6 +1,7 @@
 import Composer
 import DesignSystem
 import FeatureCore
+import FeatureTesting
 import Testing
 
 @testable import Chat
@@ -10,8 +11,10 @@ import Testing
 final class RecordingHistory: HistoryCommands {
     private(set) var rewinds: [(itemID: String, scope: RewindScope)] = []
     private(set) var forks: [String] = []
+    var fails = false
 
     func rewind(_ sessionID: String, to itemID: String, scope: RewindScope) async throws {
+        if fails { throw HistoryUnavailable() }
         rewinds.append((itemID, scope))
     }
 
@@ -99,10 +102,54 @@ final class NoCommands: SessionCommands {
         await model.perform(.rewind, on: first)
         #expect(copied == ["un"])
         #expect(model.composer.text == "un")
+        #expect(history.rewinds.map(\.itemID) == ["itm_1"], "editing goes back to just before the message")
+        #expect(history.rewinds.map(\.scope) == [.conversation])
         #expect(history.forks == ["itm_1"])
         #expect(forked == ["ses_forked"])
         #expect(model.rewind?.selected.id == "itm_1")
         #expect(model.rewind?.isConfirming == true)
+    }
+
+    @Test func aMessageWhoseRewindFailsStaysOutOfTheComposer() async {
+        history.fails = true
+        let model = model(conversation)
+        await model.perform(.edit, on: UserRow(id: "itm_1", itemID: "itm_1", text: "un"))
+        #expect(model.composer.text.isEmpty)
+        await model.perform(.edit, on: UserRow(id: "msg_p", itemID: nil, text: "en attente"))
+        #expect(model.composer.text == "en attente", "a pending message has nothing to rewind")
+    }
+
+    @Test func theStoreNamesTheMessagesOfTheHistoryCommandsByTheirIdentifier() async throws {
+        let transport = FakeTransport()
+        var message = Hubloo_V1_Item()
+        message.id = "itm_1"
+        message.sessionID = "ses_1"
+        message.userMessage.clientMessageID = "msg_1"
+        var imported = message
+        imported.id = "itm_2"
+        imported.userMessage.clientMessageID = ""
+        transport.on("POST", "/v1/sessions/ses_1/rewind", answer: Hubloo_V1_RewindSessionResponse())
+        transport.on(
+            "POST", "/v1/sessions/ses_1/fork",
+            answer: Hubloo_V1_ForkSessionResponse.with { $0.session.id = "ses_2" })
+        transport.on(
+            "GET", "/v1/sessions/ses_1/items",
+            answer: Hubloo_V1_ListItemsResponse.with { $0.items = [message, imported] })
+        let session = PreviewFixtures.session("ses_1", "Auth", cwd: "/repo", state: .waiting)
+        let store = await Store.connected(machine: "m", transport: transport, sessions: [session])
+        try await store.loadItems(for: "ses_1")
+
+        try await store.rewind("ses_1", to: "itm_1", scope: .code)
+        let forked = try await store.fork("ses_1", from: "itm_1")
+
+        #expect(forked == "ses_2")
+        let rewind = try Hubloo_V1_RewindSessionRequest(
+            serializedBytes: try #require(transport.requests.dropFirst().first).body)
+        #expect(rewind.clientMessageID == "msg_1")
+        #expect(rewind.mode == .code)
+        await #expect(throws: HistoryUnavailable()) { try await store.rewind("ses_1", to: "itm_2", scope: .code) }
+        await #expect(throws: HistoryUnavailable()) { _ = try await store.fork("ses_1", from: "itm_9") }
+        await store.disconnect(machine: "m")
     }
 
     @Test func aSubAgentOpensInPlaceWithoutTheMessagesWaiting() {

@@ -1,4 +1,5 @@
 import Foundation
+import Kit
 
 /// RewindScope is what a rewind restores.
 public enum RewindScope: Sendable, Equatable, CaseIterable {
@@ -17,11 +18,19 @@ public enum RewindScope: Sendable, Equatable, CaseIterable {
         case .code: "Code seul"
         }
     }
+
+    /// The mode of the rewind the service runs.
+    var mode: Hubloo_V1_RewindMode {
+        switch self {
+        case .conversationAndCode: .conversationAndCode
+        case .conversation: .conversation
+        case .code: .code
+        }
+    }
 }
 
 /// HistoryCommands go back in the history of a session: rewind to a message of the user, or start a
-/// new session from it. The service has no route for them yet: UnavailableHistoryCommands refuses
-/// them until it does, and the screens keep their flows ready.
+/// new session from it. The Store sends them to the service of the session; the tests record them.
 @MainActor
 public protocol HistoryCommands: AnyObject {
     /// Goes back to the message itemID, restoring what scope says.
@@ -30,18 +39,23 @@ public protocol HistoryCommands: AnyObject {
     func fork(_ sessionID: String, from itemID: String) async throws -> String
 }
 
-/// HistoryUnavailable is the error of a history command the service cannot run yet.
+/// HistoryUnavailable is the error of a history command on a message the service cannot name: one
+/// it never gave an identifier, such as a message imported from the history.
 public struct HistoryUnavailable: Error, Equatable {}
 
-/// UnavailableHistoryCommands refuses every history command.
-public final class UnavailableHistoryCommands: HistoryCommands {
-    public init() {}
-
+extension Store: HistoryCommands {
     public func rewind(_ sessionID: String, to itemID: String, scope: RewindScope) async throws {
-        throw HistoryUnavailable()
+        try await rewind(sessionID, toMessage: clientMessageID(of: itemID, in: sessionID), mode: scope.mode)
     }
 
     public func fork(_ sessionID: String, from itemID: String) async throws -> String {
-        throw HistoryUnavailable()
+        try await fork(sessionID, fromMessage: clientMessageID(of: itemID, in: sessionID))
+    }
+
+    /// The identifier the app gave the message of the user itemID, by which the service knows it.
+    private func clientMessageID(of itemID: String, in sessionID: String) throws -> String {
+        let message = items(for: sessionID)?.first { $0.id == itemID }?.userMessage
+        guard let id = message?.clientMessageID, !id.isEmpty else { throw HistoryUnavailable() }
+        return id
     }
 }
