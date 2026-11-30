@@ -57,38 +57,34 @@ public struct SessionBlock: View {
     }
 
     public var body: some View {
-        HStack(alignment: project == nil ? .top : .center, spacing: Spacing.s) {
-            VStack(alignment: .leading, spacing: 0) {
-                if let project {
-                    SidebarMetaLine(symbol: .folder, text: project)
-                }
-                Text(session.title)
-                    .textStyle(.heading, tone: .primary, weight: session.status == .unread ? .semibold : .medium)
-                    .lineLimit(1)
-                    .frame(height: Size.sidebarLine)
-                if let branch = session.branch {
-                    SidebarMetaLine(symbol: .branch, text: branch)
-                }
+        SidebarColumns(alignsTop: project == nil) {
+            if let project {
+                SidebarMetaLine(symbol: .folder, text: project)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            VStack(alignment: .trailing, spacing: 0) {
-                Text(session.age)
-                    .textStyle(.subtitle)
-                    .frame(height: Size.sidebarLine)
-                if let status = session.status {
-                    StatusIcon(status).frame(height: Size.sidebarLine)
-                }
-                if session.pullRequest != nil || session.added > 0 || session.removed > 0 {
-                    HStack(spacing: Spacing.xxs) {
-                        if let pullRequest = session.pullRequest {
-                            PullRequestIcon(pullRequest)
-                        }
-                        DiffStats(added: session.added, removed: session.removed)
+            Text(session.title)
+                .textStyle(.heading, tone: .primary, weight: session.status == .unread ? .semibold : .medium)
+                .lineLimit(1)
+                .frame(height: Size.sidebarLine)
+            if let branch = session.branch {
+                SidebarMetaLine(symbol: .branch, text: branch)
+            }
+            Text(session.age)
+                .textStyle(.subtitle)
+                .frame(height: Size.sidebarLine)
+                .sidebarTrailing()
+            if let status = session.status {
+                StatusIcon(status).frame(height: Size.sidebarLine).sidebarTrailing()
+            }
+            if session.pullRequest != nil || session.added > 0 || session.removed > 0 {
+                HStack(spacing: Spacing.xxs) {
+                    if let pullRequest = session.pullRequest {
+                        PullRequestIcon(pullRequest)
                     }
-                    .frame(height: Size.sidebarLine)
+                    DiffStats(added: session.added, removed: session.removed)
                 }
+                .frame(height: Size.sidebarLine)
+                .sidebarTrailing()
             }
-            .fixedSize()
         }
         .modifier(SidebarSelection(isSelected: isSelected))
         .accessibilityElement(children: .ignore)
