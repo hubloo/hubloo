@@ -391,10 +391,10 @@ func (s *service) Update(ctx context.Context, userID string, req *hubloov1.Updat
 		}
 	}
 	if req.Title != nil {
-		switch n := text.Length(strings.TrimSpace(req.GetTitle())); {
-		case n == 0:
+		switch title := strings.TrimSpace(req.GetTitle()); {
+		case title == "":
 			return nil, fmt.Errorf("%w: the title is empty", ErrInvalidArgument)
-		case n > MaxTitleLength:
+		case !text.Fits(title, MaxTitleLength):
 			return nil, fmt.Errorf("%w: the title has more than %d characters", ErrInvalidArgument, MaxTitleLength)
 		}
 	}

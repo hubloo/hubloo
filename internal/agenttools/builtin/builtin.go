@@ -116,7 +116,7 @@ func (t *completeSession) Call(ctx context.Context, inv agenttools.Invocation) (
 
 // cut shortens value to maxLength characters, the last one an ellipsis, when it holds more.
 func cut(value string, maxLength int) string {
-	if text.Length(value) <= maxLength {
+	if text.Fits(value, maxLength) {
 		return value
 	}
 	return strings.TrimRightFunc(text.Head(value, maxLength-1), unicode.IsSpace) + "…"
@@ -125,10 +125,10 @@ func cut(value string, maxLength int) string {
 // bounded trims value and checks it holds 1 to maxLength characters.
 func bounded(field, value string, maxLength int) (string, error) {
 	trimmed := strings.TrimSpace(value)
-	switch n := text.Length(trimmed); {
-	case n == 0:
+	switch {
+	case trimmed == "":
 		return "", fmt.Errorf("%w: the %s is empty", agenttools.ErrInvalidInput, field)
-	case n > maxLength:
+	case !text.Fits(trimmed, maxLength):
 		return "", fmt.Errorf("%w: the %s has more than %d characters", agenttools.ErrInvalidInput, field, maxLength)
 	}
 	return trimmed, nil
