@@ -55,9 +55,11 @@ public struct ServiceClient: Sendable {
         let response = try await transport.send(
             HTTPRequest(method: method, path: path, headers: headers, body: data))
         guard (200..<300).contains(response.status) else {
+            // An empty body decodes as an empty envelope: its code is empty rather than missing.
             let envelope = try? Hubloo_V1_Error(serializedBytes: response.body)
+            let code = envelope?.code ?? ""
             throw APIError(
-                status: response.status, code: envelope?.code ?? "UNKNOWN", message: envelope?.message ?? "")
+                status: response.status, code: code.isEmpty ? "UNKNOWN" : code, message: envelope?.message ?? "")
         }
         return try Answer(serializedBytes: response.body)
     }

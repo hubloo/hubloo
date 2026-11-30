@@ -55,6 +55,14 @@ private struct FakeTransport: Transport {
         }
     }
 
+    @Test func callsAnErrorWithoutEnvelopeUnknown() async {
+        let transport = FakeTransport(
+            expectedPath: "/v1/machine", response: HTTPResponse(status: 502, headers: [:], body: Data()))
+        await #expect(throws: APIError(status: 502, code: "UNKNOWN", message: "")) {
+            try await ServiceClient(transport: transport).machine()
+        }
+    }
+
     @Test func localMachineUsesTheDataDirectory() {
         #expect(UnixSocketTransport.localMachine.path.hasSuffix("Application Support/Hubloo/hubloo.sock"))
     }
