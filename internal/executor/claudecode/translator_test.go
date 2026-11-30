@@ -73,6 +73,14 @@ func TestInitGivesTheSessionOfTheAgentWhenItChanges(t *testing.T) {
 	}, known)
 }
 
+func TestTheInitSaysTheFolderOfTheAgentOnceItChanges(t *testing.T) {
+	tr, _ := newTestTranslator()
+
+	moved := ofType[executor.CwdChanged](feed(t, tr, "init.jsonl"))
+
+	assert.Equal(t, []executor.CwdChanged{{Cwd: "/Users/me/code/api"}}, moved)
+}
+
 func TestAMessageSentWhileIdleStartsATurn(t *testing.T) {
 	tr, _ := newTestTranslator()
 	tr.started()

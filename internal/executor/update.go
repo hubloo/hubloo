@@ -55,6 +55,12 @@ type ModeChanged struct {
 	Mode string
 }
 
+// CwdChanged gives the folder the agent works in now, when it starts and whenever it moves, as
+// into a worktree it made.
+type CwdChanged struct {
+	Cwd string
+}
+
 // TurnEnded says the agent finished its turn and gives the hand back, after the TurnEnded item.
 type TurnEnded struct {
 	// Error tells whether the turn ended on an error.
@@ -105,6 +111,7 @@ func (Live) update()                 {}
 func (StateChanged) update()         {}
 func (PermissionPending) update()    {}
 func (PermissionResolved) update()   {}
+func (CwdChanged) update()           {}
 func (ModeChanged) update()          {}
 func (TurnEnded) update()            {}
 func (Tasks) update()                {}
