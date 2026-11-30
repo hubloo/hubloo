@@ -34,6 +34,8 @@ import (
 	"github.com/hubloo/hubloo/internal/transport/unixsocket"
 	"github.com/hubloo/hubloo/internal/user"
 	usersqlite "github.com/hubloo/hubloo/internal/user/sqlite"
+	"github.com/hubloo/hubloo/internal/workspace/fsnotify"
+	"github.com/hubloo/hubloo/internal/workspace/gitcli"
 	"github.com/hubloo/hubloo/pkg/kit/logger"
 	"github.com/hubloo/hubloo/pkg/kit/system"
 )
@@ -65,6 +67,8 @@ func Modules(cfg config.Config, log zerolog.Logger) fx.Option {
 		api.Module,
 		unixsocket.Module,
 		transport.Module,
+		gitcli.Module,
+		fsnotify.Module,
 	)
 }
 
