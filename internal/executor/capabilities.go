@@ -15,6 +15,27 @@ import (
 // not hold or to files it kept no checkpoint of; the error says why.
 var ErrRefused = errors.New("EXECUTOR_REFUSED")
 
+// RefusalError is ErrRefused with the reason the agent gave. An executor keeps of the reason what
+// names the request, such as the identifier of a message: never a quote, a path, or what the user
+// or the model wrote.
+type RefusalError struct {
+	// Reason is why the agent refused, as it said it.
+	Reason string
+}
+
+func (r *RefusalError) Error() string { return ErrRefused.Error() + ": " + r.Reason }
+
+// Is makes a RefusalError ErrRefused.
+func (r *RefusalError) Is(target error) bool { return target == ErrRefused }
+
+// RefusalReason returns the reason of the refusal err holds, empty when it holds none.
+func RefusalReason(err error) string {
+	if refusal, ok := errors.AsType[*RefusalError](err); ok {
+		return refusal.Reason
+	}
+	return ""
+}
+
 // Describer is an Executor that tells which agent it would start now, such as the path and the
 // version of its executable: what the agent offers changes with it.
 type Describer interface {

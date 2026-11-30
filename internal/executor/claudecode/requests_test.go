@@ -3,6 +3,7 @@ package claudecode_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -328,6 +329,28 @@ func TestARequestTheRunnerRefusesSaysWhy(t *testing.T) {
 	err := <-done
 	require.ErrorIs(t, err, executor.ErrRefused)
 	assert.ErrorContains(t, err, "no message c9 of the user in the session")
+}
+
+func TestTheReasonOfARefusalKeepsNoQuoteNorPath(t *testing.T) {
+	cases := map[string]string{
+		"no message c9 of the user in the session":                           "no message c9 of the user in the session",
+		"ENOENT: no such file, open '/Users/me/.claude/projects/-x/s.jsonl'": "ENOENT: no such file, open <path>",
+		"the agent failed on \"my secret prompt\"\nat line 2":                "the agent failed on … at line 2",
+		"run `rm -rf build` first":                                           "run … first",
+		strings.Repeat("é", 400):                                             strings.Repeat("é", 300) + "…",
+	}
+	for said, kept := range cases {
+		h := startRun(t)
+		forker, ok := h.run.(executor.Forker)
+		require.True(t, ok)
+		done := call(func() error { _, err := forker.Fork(t.Context(), "c9"); return err })
+
+		h.replyTo(t, &runnerv1.Reply{Error: said})
+
+		err := <-done
+		require.ErrorIs(t, err, executor.ErrRefused)
+		assert.Equal(t, kept, executor.RefusalReason(err))
+	}
 }
 
 func TestARequestEndsWhenTheRunnerExits(t *testing.T) {
