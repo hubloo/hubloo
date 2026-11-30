@@ -111,29 +111,76 @@ func agentError(err error, doing string) error {
 }
 
 func (s *service) ListModels(ctx context.Context, userID string, req *hubloov1.ListModelsRequest) (*hubloov1.ListModelsResponse, error) {
-	lister, done, err := asking[executor.ModelLister](ctx, s, userID, req.GetSessionId(), "")
-	if err != nil {
-		return nil, err
-	}
-	defer done()
-	models, err := lister.Models(ctx)
-	if err != nil {
-		return nil, agentError(err, "list the models")
-	}
-	return &hubloov1.ListModelsResponse{Models: models}, nil
+	return menu(ctx, s, userID, req.GetSessionId(), "models",
+		func(ctx context.Context, lister executor.ModelLister) (*hubloov1.ListModelsResponse, error) {
+			models, err := lister.Models(ctx)
+			if err != nil {
+				return nil, agentError(err, "list the models")
+			}
+			return &hubloov1.ListModelsResponse{Models: models}, nil
+		})
 }
 
 func (s *service) ListCommands(ctx context.Context, userID string, req *hubloov1.ListCommandsRequest) (*hubloov1.ListCommandsResponse, error) {
-	lister, done, err := asking[executor.CommandLister](ctx, s, userID, req.GetSessionId(), "")
+	return menu(ctx, s, userID, req.GetSessionId(), "commands",
+		func(ctx context.Context, lister executor.CommandLister) (*hubloov1.ListCommandsResponse, error) {
+			commands, err := lister.Commands(ctx)
+			if err != nil {
+				return nil, agentError(err, "list the commands")
+			}
+			return &hubloov1.ListCommandsResponse{Commands: commands}, nil
+		})
+}
+
+// menu answers a menu of a session with what list gets from its agent, as the capability C. The
+// agent that runs answers, and its answer is kept; when none runs, the menu kept for the same
+// folder and settings answers at once, before an agent is started aside for it.
+func menu[C any, R proto.Message](
+	ctx context.Context, s *service, userID, sessionID, name string, list func(context.Context, C) (R, error),
+) (R, error) {
+	var none R
+	sess, err := s.unarchived(ctx, userID, sessionID)
 	if err != nil {
-		return nil, err
+		return none, err
+	}
+	key, keyed := s.menuKey(ctx, userID, name, sess)
+	if keyed && s.run(sessionID) == nil {
+		if kept, ok := s.menus.get(key, s.now()); ok {
+			return kept.(R), nil //nolint:forcetypeassert // the key names the menu, hence its type
+		}
+	}
+	lister, done, err := asking[C](ctx, s, userID, sessionID, "")
+	if err != nil {
+		return none, err
 	}
 	defer done()
-	commands, err := lister.Commands(ctx)
+	got, err := list(ctx, lister)
 	if err != nil {
-		return nil, agentError(err, "list the commands")
+		return none, err
 	}
-	return &hubloov1.ListCommandsResponse{Commands: commands}, nil
+	if keyed {
+		s.menus.put(key, got, s.now())
+	}
+	return got, nil
+}
+
+// menuKey returns what a menu of a session depends on, and false when the agent it would come from
+// cannot be told, which keeps the menu out of the cache.
+func (s *service) menuKey(ctx context.Context, userID, name string, sess *hubloov1.Session) (menuKey, bool) {
+	exec, err := s.executors.Get(sess.GetKind())
+	if err != nil {
+		return menuKey{}, false
+	}
+	agent := ""
+	if describer, ok := exec.(executor.Describer); ok {
+		if agent, err = describer.Describe(ctx); err != nil {
+			return menuKey{}, false
+		}
+	}
+	return menuKey{
+		menu: name, userID: userID, machineID: sess.GetMachineId(), kind: sess.GetKind(), agent: agent,
+		folder: s.folder(userID, sess), settings: menuSettings(sess.GetSettings()),
+	}, true
 }
 
 func (s *service) SuggestFiles(ctx context.Context, userID string, req *hubloov1.SuggestFilesRequest) (*hubloov1.SuggestFilesResponse, error) {

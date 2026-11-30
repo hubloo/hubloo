@@ -139,6 +139,19 @@ func (c *claudeCode) Start(ctx context.Context, spec executor.Spec) (executor.Ru
 	return startRun(context.WithoutCancel(ctx), process, t, caller, provider, ticks, stopTicks, c.options.ExitWait), nil
 }
 
+// Describe returns the claude executable an agent would run now, with its version when the
+// checker finds it.
+func (c *claudeCode) Describe(ctx context.Context) (string, error) {
+	if c.options.ClaudePath != "" || c.options.Checker == nil {
+		return c.options.ClaudePath, nil
+	}
+	report, err := c.options.Checker.Check(ctx)
+	if err != nil {
+		return "", fmt.Errorf("check claude: %w", err)
+	}
+	return report.ClaudePath + " " + report.ClaudeVersion, nil
+}
+
 // claude returns the claude executable an agent runs: the one of the options, or the one the
 // checker finds, refused when it is missing or too old. A claude newer than the runner was tested
 // with is allowed.

@@ -331,6 +331,57 @@ func TestTheMenusOfAnAgentAsideWithoutThemAreUnsupported(t *testing.T) {
 	require.ErrorIs(t, err, sessionservice.ErrUnsupported)
 }
 
+func TestTheMenusOfIdleSessionsAreKeptForTheirFolderAndSettings(t *testing.T) {
+	e := newEnv(t)
+	s := stopped(t, e, waiting)
+	other := stopped(t, e, done)
+	started := e.exec.count()
+
+	commands, err := e.service.ListCommands(t.Context(), e.owner, &hubloov1.ListCommandsRequest{SessionId: s.GetId()})
+	require.NoError(t, err)
+	e.exec.next(t)
+	models, err := e.service.ListModels(t.Context(), e.owner, &hubloov1.ListModelsRequest{SessionId: s.GetId()})
+	require.NoError(t, err)
+	e.exec.next(t)
+	for _, id := range []string{s.GetId(), other.GetId()} {
+		keptCommands, err := e.service.ListCommands(t.Context(), e.owner, &hubloov1.ListCommandsRequest{SessionId: id})
+		require.NoError(t, err)
+		keptModels, err := e.service.ListModels(t.Context(), e.owner, &hubloov1.ListModelsRequest{SessionId: id})
+		require.NoError(t, err)
+		assert.True(t, proto.Equal(commands, keptCommands))
+		assert.True(t, proto.Equal(models, keptModels))
+	}
+
+	assert.Equal(t, started+2, e.exec.count(), "the menus kept answer without an agent")
+}
+
+func TestTheMenusKeptAreThoseOfTheAgentTheExecutorWouldStart(t *testing.T) {
+	e := newEnv(t)
+	s := stopped(t, e, waiting)
+	e.exec.describeAs("claude 2.1.1", nil)
+	list := func() {
+		t.Helper()
+		_, err := e.service.ListCommands(t.Context(), e.owner, &hubloov1.ListCommandsRequest{SessionId: s.GetId()})
+		require.NoError(t, err)
+	}
+	list()
+	e.exec.next(t)
+	started := e.exec.count()
+
+	e.exec.describeAs("claude 2.1.2", nil)
+	list()
+	e.exec.next(t)
+	list()
+	assert.Equal(t, started+1, e.exec.count(), "another claude gives menus of its own")
+
+	e.exec.describeAs("", errBoom)
+	list()
+	e.exec.next(t)
+	list()
+	e.exec.next(t)
+	assert.Equal(t, started+3, e.exec.count(), "an agent that cannot be told keeps nothing")
+}
+
 func TestForkingAnIdleSessionResumesItsConversationAside(t *testing.T) {
 	e := newEnv(t)
 	s, run := e.create(t)
