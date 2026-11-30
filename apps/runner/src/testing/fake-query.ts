@@ -22,6 +22,7 @@ export interface FakeAgent {
   /** The signals of the permission requests, to abort them as the agent would. */
   aborts: AbortController[];
   toolResults: unknown[];
+  closes: number;
 }
 
 /** How a fake agent behaves. */
@@ -30,6 +31,8 @@ export interface FakeBehaviour {
   failControls?: boolean;
   /** The mode setPermissionMode answers it applied; none by default, as some hosts answer. */
   appliedMode?: string;
+  /** Keeps running once the messages of the user have ended, until it is closed. */
+  lingers?: boolean;
 }
 
 /**
@@ -53,6 +56,7 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
     permissions: [],
     aborts: [],
     toolResults: [],
+    closes: 0,
   };
   const start: QueryFunction = ({ prompt, options }) => {
     agent.options = options;
@@ -98,7 +102,11 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
           message: { content: [{ type: 'text', text: `echo ${text}` }] },
         } as unknown as SDKMessage;
       }
+      if (behaviour.lingers === true) {
+        await closed;
+      }
     }
+    const { promise: closed, resolve: close } = Promise.withResolvers<boolean>();
     const generator = run();
     return Object.assign(generator, {
       interrupt: async () => {
@@ -109,6 +117,10 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
         agent.modes.push(mode);
         await control(behaviour);
         return behaviour.appliedMode === undefined ? undefined : { mode: behaviour.appliedMode };
+      },
+      close: () => {
+        agent.closes += 1;
+        close(true);
       },
       setModel: async (model?: string) => {
         agent.models.push(model);

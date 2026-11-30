@@ -3,17 +3,17 @@ import type { AgentSession } from './session.js';
 
 /**
  * Hands each command of the service to the session: the first must be Start, which runs the agent
- * in the background; the others drive it. Returns once the commands have ended and the agent has
- * stopped.
+ * in the background; the others drive it. When the commands end, the service is gone: it ends the
+ * session and returns once the agent has stopped.
  */
 export async function dispatch(
   commands: AsyncIterable<Command>,
   session: AgentSession,
 ): Promise<void> {
-  let running: Promise<void> | undefined;
   for await (const { command } of commands) {
     if (command.case === 'start') {
-      running ??= session.run(command.value satisfies Start);
+      // The session runs only the first Start; it reports the end of the run itself.
+      void session.run(command.value satisfies Start);
       continue;
     }
     try {
@@ -23,8 +23,7 @@ export async function dispatch(
       // goes on, and it reports its own end with Exited.
     }
   }
-  session.stop();
-  await running;
+  await session.end();
 }
 
 /** Hands a command other than Start to the session. */

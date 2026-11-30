@@ -8,17 +8,17 @@ import {
   StartSchema,
   ToolResultSchema,
 } from './gen/hubloo/runner/v1/runner_pb.js';
-import { AgentSession } from './session.js';
+import { AgentSession, type SessionTiming } from './session.js';
 import { type FakeBehaviour, fakeQuery } from './testing/fake-query.js';
 
-function setup(toolTimeout?: number, behaviour?: FakeBehaviour) {
+function setup(timing?: SessionTiming, behaviour?: FakeBehaviour) {
   const { start, agent } = fakeQuery(behaviour);
   const events: Event[] = [];
   const session = new AgentSession(
     start,
     (event) => events.push(event),
     { PATH: '/bin', KEEP: 'runner' },
-    toolTimeout,
+    timing,
   );
   return { session, agent, events };
 }
@@ -239,13 +239,13 @@ describe.concurrent('AgentSession', () => {
   });
 
   it('reports the mode the agent applies, or keeps it when refused', async ({ expect }) => {
-    const applying = setup(undefined, { appliedMode: 'default' });
+    const applying = setup({}, { appliedMode: 'default' });
     const running = applying.session.run(create(StartSchema, { permissionMode: 'plan' }));
     expect(await applying.session.setPermissionMode('bypassPermissions')).toBe('default');
     applying.session.stop();
     await running;
 
-    const refusing = setup(undefined, { failControls: true });
+    const refusing = setup({}, { failControls: true });
     const refused = refusing.session.run(create(StartSchema, { permissionMode: 'plan' }));
     expect(await refusing.session.setPermissionMode('auto')).toBe('plan');
     refusing.session.stop();
@@ -356,7 +356,7 @@ describe.concurrent('AgentSession', () => {
   });
 
   it('answers with an error when the service does not answer in time', async ({ expect }) => {
-    const { session, agent, events } = setup(5);
+    const { session, agent, events } = setup({ toolTimeout: 5 });
     session.send(send('msg-1', 'call:set_title {"title":"Late"}'));
     const running = session.run(create(StartSchema, { tools: [setTitle] }));
 
@@ -417,5 +417,56 @@ describe.concurrent('AgentSession', () => {
     const stopped = { content: [{ type: 'text', text: 'the session stopped' }], isError: true };
     expect(agent.toolResults).toEqual([stopped, stopped]);
     expect(invocations(events)).toHaveLength(1);
+  });
+
+  it('refuses the pending and later permissions when the session stops', async ({ expect }) => {
+    const { session, agent, events } = setup();
+    session.send(send('msg-1', 'tool:Bash'));
+    session.send(send('msg-2', 'tool:Edit'));
+    const running = session.run(create(StartSchema));
+
+    await waitFor(() => events.some((event) => event.event.case === 'permissionRequest'));
+    session.stop();
+    await running;
+
+    const stopped = { behavior: 'deny', message: 'the session stopped', interrupt: true };
+    expect(agent.permissions).toEqual([stopped, stopped]);
+    const requests = events.flatMap((event) =>
+      event.event.case === 'permissionRequest' ? [event.event.value.requestId] : [],
+    );
+    const cancelled = events.flatMap((event) =>
+      event.event.case === 'permissionCancelled' ? [event.event.value.requestId] : [],
+    );
+    expect(requests).toHaveLength(1);
+    expect(cancelled).toEqual(requests);
+  });
+
+  it('closes an agent that does not stop once the service is gone', async ({ expect }) => {
+    const { session, agent, events } = setup({ closeGrace: 5 }, { lingers: true });
+    const running = session.run(create(StartSchema));
+
+    await session.end();
+    await running;
+
+    expect(agent.closes).toBe(1);
+    expect(events.at(-1)?.event.case).toBe('exited');
+  });
+
+  it('leaves an agent that stops within the grace', async ({ expect }) => {
+    const { session, agent } = setup({ closeGrace: 1000 });
+    void session.run(create(StartSchema));
+
+    await session.end();
+    await session.end();
+
+    expect(agent.closes).toBe(0);
+  });
+
+  it('ends at once when the agent never started', async ({ expect }) => {
+    const { session, events } = setup();
+
+    await session.end();
+
+    expect(events).toEqual([]);
   });
 });
