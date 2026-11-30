@@ -75,7 +75,9 @@ private func machine(_ name: String) -> Hubloo_V1_Machine {
             session("d", cwd: "/Users/me/old", archived: true),
         ]
         var order = ManualOrder()
-        order.projects = ["/Users/me/dev/api", "/Users/me/dev/landing"]
+        order.projects = ["/Users/me/dev/api", "/Users/me/dev/landing"].map {
+            ProjectIndex.key(machineID: "mac", folder: $0)
+        }
         let folders = NewSessionChoices.projects(on: "mac", sessions: sessions, order: order, home: "/Users/me")
         #expect(folders.map(\.name) == ["api", "landing"])
         #expect(folders.map(\.detail) == ["~/dev", "~/dev"])
@@ -134,8 +136,12 @@ private func machine(_ name: String) -> Hubloo_V1_Machine {
             session("a", cwd: "/a", createdMinutesAgo: 10), session("b", cwd: "/b/", createdMinutesAgo: 1),
             session("c", machine: "mini", cwd: "/c", createdMinutesAgo: 0),
         ]
-        #expect(NewSessionChoices.defaultFolder(on: "mac", openProject: "/a", sessions: sessions) == "/a")
-        #expect(NewSessionChoices.defaultFolder(on: "mac", openProject: "/c", sessions: sessions) == "/b")
+        #expect(
+            NewSessionChoices.defaultFolder(
+                on: "mac", openProject: ProjectIndex.key(machineID: "mac", folder: "/a"), sessions: sessions) == "/a")
+        #expect(
+            NewSessionChoices.defaultFolder(
+                on: "mac", openProject: ProjectIndex.key(machineID: "mini", folder: "/c"), sessions: sessions) == "/b")
         #expect(NewSessionChoices.defaultFolder(on: "mac", openProject: nil, sessions: sessions) == "/b")
         #expect(NewSessionChoices.defaultFolder(on: "none", openProject: nil, sessions: sessions) == nil)
     }

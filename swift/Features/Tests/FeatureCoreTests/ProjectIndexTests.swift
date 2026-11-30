@@ -26,7 +26,7 @@ private func session(
         ])
         #expect(projects.map(\.name) == ["api", "landing"])
         #expect(projects[0].sessions.map(\.id) == ["b", "a"])
-        #expect(projects[0].id == "/dev/api")
+        #expect(projects[0].id == ProjectIndex.key(machineID: PreviewFixtures.machineID, folder: "/dev/api"))
     }
 
     @Test func showsTheMostImportantState() {
@@ -85,7 +85,7 @@ private func session(
                 session("a", cwd: "/dev/api", minutesAgo: 30),
                 session("b", cwd: "/dev/api/.worktrees/x", minutesAgo: 5),
             ], lookup: lookup)
-        #expect(projects.map(\.id) == ["github.com/hubloo/api"])
+        #expect(projects.map(\.id) == [ProjectIndex.key(remote: "github.com/hubloo/api")])
         #expect(projects[0].name == "api")
         #expect(projects[0].folder == "/dev/api")
         #expect(projects[0].sessions.map(\.id) == ["b", "a"])
@@ -104,7 +104,7 @@ private func session(
                 ("box", project("prj_box", remote: remote, folder: "/srv/api")),
             ])
         let projects = ProjectIndex.projects(from: [session("a", minutesAgo: 10), other], lookup: lookup)
-        #expect(projects.map(\.id) == [remote])
+        #expect(projects.map(\.id) == [ProjectIndex.key(remote: remote)])
         #expect(projects[0].sessions.map(\.id) == ["b", "a"])
     }
 
@@ -112,7 +112,7 @@ private func session(
         let lookup = lookup(
             [git("a")], projects: [(PreviewFixtures.machineID, project("prj_api", remote: "", folder: "/dev/api"))])
         let projects = ProjectIndex.projects(from: [session("a")], lookup: lookup)
-        #expect(projects.map(\.id) == ["/dev/api"])
+        #expect(projects.map(\.id) == [ProjectIndex.key(machineID: PreviewFixtures.machineID, folder: "/dev/api")])
         #expect(projects[0].summary(now: now).remote == nil)
     }
 
@@ -136,7 +136,15 @@ private func session(
     }
 
     @Test func aSessionWhoseGitIsUnknownCountsItsFolder() {
-        #expect(ProjectLookup().place(of: session("a", cwd: "/dev/api/"))?.key == "/dev/api")
+        #expect(
+            ProjectLookup().place(of: session("a", cwd: "/dev/api/"))?.key
+                == ProjectIndex.key(machineID: PreviewFixtures.machineID, folder: "/dev/api"))
+    }
+
+    @Test func keysALocalProjectByItsMachineAndARemoteByItself() {
+        #expect(ProjectIndex.key(remote: "github.com/hubloo/api") == "remote:github.com/hubloo/api")
+        #expect(ProjectIndex.key(machineID: "mac", folder: "/dev/api/") == "folder:mac:/dev/api")
+        #expect(ProjectIndex.key(machineID: "mac", folder: "/a") != ProjectIndex.key(machineID: "box", folder: "/a"))
     }
 
     @Test func writesTheRemoteAsOwnerAndRepository() {

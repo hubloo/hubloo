@@ -20,6 +20,11 @@ private func session(
         createdMinutesAgo: createdMinutesAgo, now: now)
 }
 
+/// local is the key of the local project of the folder on the machine of the fixtures.
+private func local(_ folder: String) -> String {
+    ProjectIndex.key(machineID: PreviewFixtures.machineID, folder: folder)
+}
+
 private func order(sessions: [String] = [], projects: [String] = []) -> ManualOrder {
     var order = ManualOrder()
     order.sessions = sessions
@@ -81,21 +86,23 @@ private func order(sessions: [String] = [], projects: [String] = []) -> ManualOr
     }
 
     @Test func listsTheProjectsInTheirManualOrder() {
-        let projects = SidebarLists.projects(sessions, order: order(projects: ["/dev/landing", "/dev/api"]))
+        let projects = SidebarLists.projects(
+            sessions, order: order(projects: [local("/dev/landing"), local("/dev/api")]))
         #expect(projects.map(\.name) == ["landing", "api"])
     }
 
     @Test func listsTheSessionsOfAProject() {
-        let listed = SidebarLists.sessions(ofProject: "/dev/api", in: sessions, order: order(sessions: ["a", "c"]))
+        let listed = SidebarLists.sessions(
+            ofProject: local("/dev/api"), in: sessions, order: order(sessions: ["a", "c"]))
         #expect(listed.map(\.id) == ["a", "c"])
     }
 
     @Test func forgetsTheOpenProjectOnceItIsGone() {
-        #expect(SidebarLists.openProject("/dev/api", in: sessions) == "/dev/api")
-        #expect(SidebarLists.openProject("/dev/gone", in: sessions) == nil)
+        #expect(SidebarLists.openProject(local("/dev/api"), in: sessions) == local("/dev/api"))
+        #expect(SidebarLists.openProject(local("/dev/gone"), in: sessions) == nil)
         #expect(SidebarLists.openProject(nil, in: sessions) == nil)
         let archived = [session("x", cwd: "/dev/old", archived: true)]
-        #expect(SidebarLists.openProject("/dev/old", in: archived) == nil)
+        #expect(SidebarLists.openProject(local("/dev/old"), in: archived) == nil)
     }
 
     @Test func stepsThroughWhatTheViewLists() {
@@ -105,7 +112,8 @@ private func order(sessions: [String] = [], projects: [String] = []) -> ManualOr
                 "a", "c", "b",
             ])
         #expect(
-            SidebarLists.visibleSessionIDs(mode: .projects, openProject: "/dev/api", sessions: sessions, order: manual)
+            SidebarLists.visibleSessionIDs(
+                mode: .projects, openProject: local("/dev/api"), sessions: sessions, order: manual)
                 == ["a", "c"])
         #expect(
             SidebarLists.visibleSessionIDs(mode: .search, openProject: nil, sessions: sessions, order: manual) == [
@@ -118,7 +126,7 @@ private func order(sessions: [String] = [], projects: [String] = []) -> ManualOr
     }
 
     @Test func selectsTheProjectOfTheOpenChat() {
-        #expect(SidebarLists.selectedProject(of: "b", in: sessions) == "/dev/landing")
+        #expect(SidebarLists.selectedProject(of: "b", in: sessions) == local("/dev/landing"))
         #expect(SidebarLists.selectedProject(of: "gone", in: sessions) == nil)
         #expect(SidebarLists.selectedProject(of: nil, in: sessions) == nil)
     }
@@ -222,6 +230,12 @@ private func itemHit(_ id: String, in sessionID: String) -> Hubloo_V1_SearchHit 
         #expect(results.rows.count == 3)
     }
 
+    @Test func findsNoProjectOfASubAgent() {
+        var agent = session("agent", cwd: "/Users/me/dev/api")
+        agent.parentSessionID = "a"
+        #expect(SearchResults.grouping([], query: "api", sessions: [agent], now: now, home: "/Users/me").isEmpty)
+    }
+
     @Test func findsTheProjectsByTheirFolder() {
         let sessions = [
             session("a", cwd: "/Users/me/dev/api"), session("b", cwd: "/Users/me/dev/landing"),
@@ -229,7 +243,7 @@ private func itemHit(_ id: String, in sessionID: String) -> Hubloo_V1_SearchHit 
         ]
         let results = SearchResults.grouping([], query: "DEV api", sessions: sessions, now: now, home: "/Users/me")
         #expect(results.projects.map(\.title) == ["api"])
-        #expect(results.projects.map(\.target) == [.project("/Users/me/dev/api")])
+        #expect(results.projects.map(\.target) == [.project(local("/Users/me/dev/api"))])
         #expect(results.projects.map(\.detail) == [[HighlightedSpan("~/dev/api")]])
         #expect(SearchResults.grouping([], query: "old", sessions: sessions, now: now, home: "/Users/me").isEmpty)
     }
