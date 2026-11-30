@@ -346,6 +346,10 @@ func describe(frame *hubloov1.ServerFrame) string {
 		return line
 	}
 	it := event.GetItem()
+	if it == nil {
+		// The modules, the git states and the projects follow the session in the background.
+		return ""
+	}
 	switch content := it.GetContent().(type) {
 	case *hubloov1.Item_UserMessage:
 		return fmt.Sprintf("item user_message %q", content.UserMessage.GetText())
@@ -385,6 +389,18 @@ func requireInOrder(t *testing.T, frames []*hubloov1.ServerFrame, want ...string
 		}
 	}
 	require.Equal(t, len(want), next, "missing %q in:\n%s", want[min(next, len(want)-1)], strings.Join(got, "\n"))
+}
+
+// conversation returns the events of the sessions and their items among evs: the others, the
+// modules, the git states and the projects, are journaled in the background as they change.
+func conversation(evs []*hubloov1.Event) []*hubloov1.Event {
+	var out []*hubloov1.Event
+	for _, event := range evs {
+		if event.GetSession() != nil || event.GetItem() != nil {
+			out = append(out, event)
+		}
+	}
+	return out
 }
 
 // events returns the durable events among frames.

@@ -30,6 +30,7 @@ import (
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/history"
 	"github.com/hubloo/hubloo/internal/importer"
+	"github.com/hubloo/hubloo/internal/inspector"
 	"github.com/hubloo/hubloo/internal/project"
 	"github.com/hubloo/hubloo/internal/runner"
 	"github.com/hubloo/hubloo/internal/sessionservice"
@@ -410,6 +411,14 @@ func TestModulesProvideTheProjects(t *testing.T) {
 
 	err := fx.ValidateApp(app.Modules(config.Config{DataDir: dataDir(t)}, zerolog.Nop()),
 		fx.Populate(&projects, &tracker))
+
+	require.NoError(t, err)
+}
+
+func TestModulesProvideTheInspector(t *testing.T) {
+	var insp inspector.Inspector
+
+	err := fx.ValidateApp(app.Modules(config.Config{DataDir: dataDir(t)}, zerolog.Nop()), fx.Populate(&insp))
 
 	require.NoError(t, err)
 }
