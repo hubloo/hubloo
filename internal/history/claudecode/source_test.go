@@ -376,7 +376,7 @@ func TestReadRefusesACursorOnAVanishedSubagent(t *testing.T) {
 	source := newSource(dir)
 	_, result, err := historytest.ReadAll(t.Context(), source, shopID, nil)
 	require.NoError(t, err)
-	require.Contains(t, result.Cursor, "a1b2c3")
+	require.Contains(t, result.Cursor, "agent-a1b2c3")
 
 	require.NoError(t, os.RemoveAll(filepath.Join(dir, "-work-shop", shopID, "subagents")))
 	_, _, err = historytest.ReadAll(t.Context(), source, shopID, result.Cursor)

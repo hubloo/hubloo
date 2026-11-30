@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -30,7 +31,9 @@ func (s fileState) differs(other fileState) bool {
 }
 
 // convFiles are the files of a conversation: its main file, and the file of each of its
-// sub-agents, under the folder of the session beside it, keyed by the identifier of the agent.
+// sub-agents, under the folder of the session beside it. A sub-agent is keyed by the path of its
+// file under the sub-agents folder, without the extension (agent-<id>,
+// workflows/wf_<id>/agent-<id>): agents of different workflows may share an identifier.
 type convFiles struct {
 	main   fileState
 	agents map[string]fileState
@@ -46,9 +49,14 @@ func (c convFiles) size() int64 {
 	return size
 }
 
-// agentIDs are the sub-agents of the conversation, in a stable order.
-func (c convFiles) agentIDs() []string {
+// agentKeys are the sub-agents of the conversation, in a stable order.
+func (c convFiles) agentKeys() []string {
 	return slices.Sorted(maps.Keys(c.agents))
+}
+
+// agentID is the identifier of the sub-agent keyed by key.
+func agentID(key string) string {
+	return strings.TrimPrefix(path.Base(key), agentPrefix)
 }
 
 // subagentsDir is the folder of the files of the sub-agents of the conversation in path.
@@ -116,7 +124,7 @@ func scanAgents(path string, files *convFiles) {
 		return
 	}
 	files.agents, files.paths = map[string]fileState{}, map[string]string{}
-	addAgents(dir, entries, files)
+	addAgents(dir, "", entries, files)
 	for _, entry := range entries {
 		if !entry.IsDir() || entry.Name() != "workflows" {
 			continue
@@ -131,14 +139,15 @@ func scanAgents(path string, files *convFiles) {
 			}
 			workflowDir := filepath.Join(dir, entry.Name(), workflow.Name())
 			if agents, err := os.ReadDir(workflowDir); err == nil {
-				addAgents(workflowDir, agents, files)
+				addAgents(workflowDir, entry.Name()+"/"+workflow.Name()+"/", agents, files)
 			}
 		}
 	}
 }
 
-// addAgents adds the files of sub-agents among the entries of dir.
-func addAgents(dir string, entries []os.DirEntry, files *convFiles) {
+// addAgents adds the files of sub-agents among the entries of dir, the folder prefix names under
+// the sub-agents folder.
+func addAgents(dir, prefix string, entries []os.DirEntry, files *convFiles) {
 	for _, entry := range entries {
 		name := entry.Name()
 		if !entry.Type().IsRegular() || !strings.HasPrefix(name, agentPrefix) || !strings.HasSuffix(name, extension) {
@@ -148,9 +157,9 @@ func addAgents(dir string, entries []os.DirEntry, files *convFiles) {
 		if err != nil {
 			continue
 		}
-		id := strings.TrimSuffix(strings.TrimPrefix(name, agentPrefix), extension)
-		files.agents[id] = fileState{size: info.Size(), modTime: info.ModTime()}
-		files.paths[id] = filepath.Join(dir, name)
+		key := prefix + strings.TrimSuffix(name, extension)
+		files.agents[key] = fileState{size: info.Size(), modTime: info.ModTime()}
+		files.paths[key] = filepath.Join(dir, name)
 	}
 }
 
