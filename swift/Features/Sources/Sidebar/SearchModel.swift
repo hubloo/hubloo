@@ -1,0 +1,169 @@
+import DesignSystem
+import FeatureCore
+import Foundation
+import Kit
+import Observation
+
+/// SearchHitRow is a row of the results of the search.
+public struct SearchHitRow: Identifiable, Hashable, Sendable {
+    /// Target is what the row opens.
+    public enum Target: Hashable, Sendable {
+        /// A session, by id.
+        case session(String)
+        /// A project, by key.
+        case project(String)
+    }
+
+    public let id: String
+    /// target is what a click opens.
+    public let target: Target
+    /// title is the first line of the row.
+    public let title: String
+    /// detail is the grey line, the words of the query highlighted.
+    public let detail: [HighlightedSpan]
+}
+
+/// SearchResults are the hits of a query, in the three groups of the search view.
+public struct SearchResults: Equatable, Sendable {
+    /// sessions are the sessions whose title matches.
+    public var sessions: [SearchHitRow] = []
+    /// conversations are the passages of the conversations that match.
+    public var conversations: [SearchHitRow] = []
+    /// projects are the projects whose name or folder matches.
+    public var projects: [SearchHitRow] = []
+
+    public init() {}
+
+    /// rows are every row, in the order of the view, for the arrow keys.
+    public var rows: [SearchHitRow] { sessions + conversations + projects }
+
+    /// isEmpty says no group has a row.
+    public var isEmpty: Bool { rows.isEmpty }
+
+    /// grouping sorts the hits of the services into their groups, the best first, and adds the
+    /// projects of the store whose name, or folder relative to home, holds every word of query. A
+    /// session found twice shows once.
+    public static func grouping(
+        _ hits: [SearchResult], query: String, sessions: [Hubloo_V1_Session], now: Date,
+        home: String = NSHomeDirectory()
+    ) -> SearchResults {
+        let known = Dictionary(sessions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var results = SearchResults()
+        var seenSessions: Set<String> = []
+        for result in hits {
+            let hit = result.hit
+            switch hit.target {
+            case .session(let session):
+                guard seenSessions.insert(session.sessionID).inserted else { continue }
+                let place = [
+                    known[session.sessionID].flatMap { ProjectIndex.name(ofFolder: $0.cwd) },
+                    Format.age(of: hit.time.date, now: now),
+                ]
+                results.sessions.append(
+                    SearchHitRow(
+                        id: "session/\(session.sessionID)", target: .session(session.sessionID),
+                        title: session.title.isEmpty ? SessionPresentation.untitled : session.title,
+                        detail: [HighlightedSpan(place.compactMap(\.self).joined(separator: " · "))]))
+            case .item(let item):
+                results.conversations.append(
+                    SearchHitRow(
+                        id: "item/\(item.itemID)", target: .session(item.sessionID),
+                        title: item.sessionTitle.isEmpty ? SessionPresentation.untitled : item.sessionTitle,
+                        detail: quoted(item.snippet)))
+            case nil:
+                continue
+            }
+        }
+        let words = normalized(query).split(separator: " ").map(String.init)
+        results.projects = ProjectIndex.projects(from: sessions.filter { !$0.archived })
+            .filter { project in
+                let haystack = normalized(project.name + " " + relativePath(project.id, home: home))
+                return !words.isEmpty && words.allSatisfy { haystack.contains($0) }
+            }
+            .map { project in
+                SearchHitRow(
+                    id: "project/\(project.id)", target: .project(project.id), title: project.name,
+                    detail: [HighlightedSpan(PathDisplay.abbreviated(project.id, home: home))])
+            }
+        return results
+    }
+
+    /// relativePath is path without the home folder in front, so the words of the home itself, the
+    /// login of the user, match nothing.
+    static func relativePath(_ path: String, home: String) -> String {
+        let abbreviated = PathDisplay.abbreviated(path, home: home)
+        guard abbreviated.hasPrefix("~") else { return path }
+        return String(abbreviated.dropFirst().drop { $0 == "/" })
+    }
+
+    private static func normalized(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+    }
+
+    private static func quoted(_ snippet: [Hubloo_V1_SnippetSpan]) -> [HighlightedSpan] {
+        guard !snippet.isEmpty else { return [] }
+        return [HighlightedSpan("« ")] + snippet.map { HighlightedSpan($0.text, isMatch: $0.match) }
+            + [HighlightedSpan(" »")]
+    }
+}
+
+/// SearchModel runs the search of the sidebar as the user types: it waits for a short pause, asks
+/// every machine, and keeps the hits of the latest query only.
+@MainActor @Observable
+public final class SearchModel {
+    /// query is the text of the field.
+    public var query = ""
+    /// results are the hits of the query, empty while it is empty.
+    public private(set) var results = SearchResults()
+    /// failed says the last query reached no machine.
+    public private(set) var failed = false
+    /// selectedRowID is the row the arrow keys point to.
+    public var selectedRowID: SearchHitRow.ID?
+
+    @ObservationIgnored private let pause: Duration
+    @ObservationIgnored private let now: @Sendable () -> Date
+
+    /// SearchModel waits pause after the last keystroke before it searches.
+    public init(pause: Duration = .milliseconds(180), now: @escaping @Sendable () -> Date = { .now }) {
+        self.pause = pause
+        self.now = now
+    }
+
+    /// run searches the current query in store after the pause; the view runs it again on each
+    /// keystroke, which cancels the search before.
+    public func run(in store: Store) async {
+        let query = query.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty else {
+            results = SearchResults()
+            failed = false
+            selectedRowID = nil
+            return
+        }
+        do {
+            try await Task.sleep(for: pause)
+            let hits = try await store.search(query)
+            try Task.checkCancellation()
+            results = SearchResults.grouping(hits, query: query, sessions: store.sessions(), now: now())
+            failed = false
+        } catch is CancellationError {
+            return
+        } catch {
+            results = SearchResults()
+            failed = true
+        }
+        if !results.rows.contains(where: { $0.id == selectedRowID }) {
+            selectedRowID = results.rows.first?.id
+        }
+    }
+
+    /// moveSelection points the arrow keys to the row before or after the selected one.
+    public func moveSelection(_ direction: Navigation.Direction) {
+        let ids = results.rows.map(\.id)
+        selectedRowID = Navigation.adjacent(to: selectedRowID, in: ids, direction)
+    }
+
+    /// selectedRow is the row the return key opens.
+    public var selectedRow: SearchHitRow? {
+        results.rows.first { $0.id == selectedRowID }
+    }
+}
