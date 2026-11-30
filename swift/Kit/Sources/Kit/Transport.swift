@@ -24,6 +24,19 @@ public struct UnixSocketTransport: Transport {
         return UnixSocketTransport(path: support.appending(path: "Hubloo/hubloo.sock").path(percentEncoded: false))
     }
 
+    /// The reason the app refuses the socket, in words for the user; nil when it is the user's own,
+    /// or missing.
+    public var untrustedReason: String? {
+        do {
+            try SocketOwner.check(path)
+            return nil
+        } catch let error as UntrustedSocketError {
+            return error.reason
+        } catch {
+            return nil
+        }
+    }
+
     /// Sends request; cancelling the task cancels the request, and a request past the timeout throws
     /// TimeoutError. A socket that is not the user's own throws UntrustedSocketError: the request
     /// may carry keys.

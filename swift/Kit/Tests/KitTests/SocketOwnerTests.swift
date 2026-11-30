@@ -80,6 +80,17 @@ import Testing
         #expect(throws: UntrustedSocketError.notASocket) { try SocketOwner.check(dir + "/h.sock") }
     }
 
+    @Test func theTransportSaysWhyItRefusesASocket() throws {
+        let dir = try folder(mode: 0o755)
+        defer { remove(dir) }
+        let descriptor = try listen(at: dir + "/h.sock")
+        defer { close(descriptor) }
+
+        #expect(UnixSocketTransport(path: dir + "/h.sock").untrustedReason == UntrustedSocketError.openFolder.reason)
+        #expect(UnixSocketTransport(path: dir + "/missing.sock").untrustedReason == nil)
+        #expect(Set([UntrustedSocketError.notASocket, .foreignOwner, .openFolder].map(\.reason)).count == 3)
+    }
+
     @Test func theTransportsRefuseAnUntrustedSocket() async throws {
         let dir = try folder(mode: 0o755)
         defer { remove(dir) }
