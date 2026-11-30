@@ -11,19 +11,20 @@ macOS 26) only displays and commands, over a Unix socket today.
 code. If a doc and the code disagree, the doc wins: fix the code, or update the doc in the same
 change.
 
-| Topic                                           | Doc                                                                  |
-| ----------------------------------------------- | -------------------------------------------------------------------- |
-| Architecture, the rule of abstraction           | [docs/conventions/architecture.md](docs/conventions/architecture.md) |
-| Go code: layout, Fx, interfaces, naming, errors | [docs/conventions/go-style.md](docs/conventions/go-style.md)         |
-| TypeScript: the runner                          | [docs/conventions/ts-style.md](docs/conventions/ts-style.md)         |
-| Swift: the app, the packages, the design system | [docs/conventions/swift-style.md](docs/conventions/swift-style.md)   |
-| Storage: repositories, SQL, migrations          | [docs/conventions/persistence.md](docs/conventions/persistence.md)   |
-| Tests, coverage                                 | [docs/conventions/testing.md](docs/conventions/testing.md)           |
-| Comments                                        | [docs/conventions/comments.md](docs/conventions/comments.md)         |
-| Branches, commits, pull requests                | [docs/conventions/git.md](docs/conventions/git.md)                   |
-| Configuration, environment variables            | [docs/conventions/config.md](docs/conventions/config.md)             |
-| Generated code                                  | [docs/conventions/generated.md](docs/conventions/generated.md)       |
-| Connectors: GitHub, the poller, the rate limit  | [docs/connectors.md](docs/connectors.md)                             |
+| Topic                                           | Doc                                                                    |
+| ----------------------------------------------- | ---------------------------------------------------------------------- |
+| Architecture, the rule of abstraction           | [docs/conventions/architecture.md](docs/conventions/architecture.md)   |
+| Go code: layout, Fx, interfaces, naming, errors | [docs/conventions/go-style.md](docs/conventions/go-style.md)           |
+| TypeScript: the runner                          | [docs/conventions/ts-style.md](docs/conventions/ts-style.md)           |
+| Swift: the app, the packages, the design system | [docs/conventions/swift-style.md](docs/conventions/swift-style.md)     |
+| Storage: repositories, SQL, migrations          | [docs/conventions/persistence.md](docs/conventions/persistence.md)     |
+| Tests, coverage                                 | [docs/conventions/testing.md](docs/conventions/testing.md)             |
+| Comments                                        | [docs/conventions/comments.md](docs/conventions/comments.md)           |
+| Branches, commits, pull requests                | [docs/conventions/git.md](docs/conventions/git.md)                     |
+| Configuration, environment variables            | [docs/conventions/config.md](docs/conventions/config.md)               |
+| Generated code                                  | [docs/conventions/generated.md](docs/conventions/generated.md)         |
+| API: evolving proto/, versions, view catalogue  | [docs/conventions/api-evolution.md](docs/conventions/api-evolution.md) |
+| Connectors: GitHub, the poller, the rate limit  | [docs/connectors.md](docs/connectors.md)                               |
 
 ## Layout
 
