@@ -1093,6 +1093,11 @@ components:
           allOf:
             - $ref: '#/components/schemas/hubloo.v1.SessionFailure'
           description: Why the session failed, while it is failed.
+        effort_pending:
+          type: boolean
+          description: |-
+            Whether a new effort waits for its agent: the effort applies only when the agent starts, and
+             the agent working when it changed is started again with it once it waits for the user.
       description: Session is an agent session of the user on this machine.
     hubloo.v1.SessionFailure:
       type: object

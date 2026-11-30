@@ -200,6 +200,13 @@ public nonisolated struct Hubloo_V1_Session: @unchecked Sendable {
   /// Clears the value of `failure`. Subsequent reads from it will return its default value.
   public mutating func clearFailure() {_uniqueStorage()._failure = nil}
 
+  /// Whether a new effort waits for its agent: the effort applies only when the agent starts, and
+  /// the agent working when it changed is started again with it once it waits for the user.
+  public var effortPending: Bool {
+    get {_storage._effortPending}
+    set {_uniqueStorage()._effortPending = newValue}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -790,7 +797,7 @@ nonisolated extension Hubloo_V1_SessionState: SwiftProtobuf._ProtoNameProviding 
 
 nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Session"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}machine_id\0\u{1}kind\0\u{1}title\0\u{1}state\0\u{1}cwd\0\u{1}settings\0\u{1}unread\0\u{1}archived\0\u{3}parent_session_id\0\u{3}create_time\0\u{3}update_time\0\u{4}\u{2}pending_permissions\0\u{1}summary\0\u{1}failure\0\u{b}pending_permission\0\u{c}\u{d}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}machine_id\0\u{1}kind\0\u{1}title\0\u{1}state\0\u{1}cwd\0\u{1}settings\0\u{1}unread\0\u{1}archived\0\u{3}parent_session_id\0\u{3}create_time\0\u{3}update_time\0\u{4}\u{2}pending_permissions\0\u{1}summary\0\u{1}failure\0\u{3}effort_pending\0\u{b}pending_permission\0\u{c}\u{d}\u{1}")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -808,6 +815,7 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
     var _pendingPermissions: [Hubloo_V1_PermissionRequest] = []
     var _summary: String = String()
     var _failure: Hubloo_V1_SessionFailure? = nil
+    var _effortPending: Bool = false
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -833,6 +841,7 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
       _pendingPermissions = source._pendingPermissions
       _summary = source._summary
       _failure = source._failure
+      _effortPending = source._effortPending
     }
   }
 
@@ -866,6 +875,7 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
         case 14: try { try decoder.decodeRepeatedMessageField(value: &_storage._pendingPermissions) }()
         case 15: try { try decoder.decodeSingularStringField(value: &_storage._summary) }()
         case 16: try { try decoder.decodeSingularMessageField(value: &_storage._failure) }()
+        case 17: try { try decoder.decodeSingularBoolField(value: &_storage._effortPending) }()
         default: break
         }
       }
@@ -923,6 +933,9 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
       try { if let v = _storage._failure {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 16)
       } }()
+      if _storage._effortPending != false {
+        try visitor.visitSingularBoolField(value: _storage._effortPending, fieldNumber: 17)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -947,6 +960,7 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
         if _storage._pendingPermissions != rhs_storage._pendingPermissions {return false}
         if _storage._summary != rhs_storage._summary {return false}
         if _storage._failure != rhs_storage._failure {return false}
+        if _storage._effortPending != rhs_storage._effortPending {return false}
         return true
       }
       if !storagesAreEqual {return false}

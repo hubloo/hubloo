@@ -124,7 +124,10 @@ type Session struct {
 	// What the agent did, as it said when it completed the session.
 	Summary string `protobuf:"bytes,15,opt,name=summary,proto3" json:"summary,omitempty"`
 	// Why the session failed, while it is failed.
-	Failure       *SessionFailure `protobuf:"bytes,16,opt,name=failure,proto3" json:"failure,omitempty"`
+	Failure *SessionFailure `protobuf:"bytes,16,opt,name=failure,proto3" json:"failure,omitempty"`
+	// Whether a new effort waits for its agent: the effort applies only when the agent starts, and
+	// the agent working when it changed is started again with it once it waits for the user.
+	EffortPending bool `protobuf:"varint,17,opt,name=effort_pending,json=effortPending,proto3" json:"effort_pending,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -262,6 +265,13 @@ func (x *Session) GetFailure() *SessionFailure {
 		return x.Failure
 	}
 	return nil
+}
+
+func (x *Session) GetEffortPending() bool {
+	if x != nil {
+		return x.EffortPending
+	}
+	return false
 }
 
 // SessionFailure says why a session failed, for the app to explain it in the language of the user.
@@ -1953,7 +1963,7 @@ var File_hubloo_v1_session_proto protoreflect.FileDescriptor
 
 const file_hubloo_v1_session_proto_rawDesc = "" +
 	"\n" +
-	"\x17hubloo/v1/session.proto\x12\thubloo.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x14hubloo/v1/item.proto\x1a\x16hubloo/v1/module.proto\"\xed\x04\n" +
+	"\x17hubloo/v1/session.proto\x12\thubloo.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x14hubloo/v1/item.proto\x1a\x16hubloo/v1/module.proto\"\x94\x05\n" +
 	"\aSession\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -1973,7 +1983,8 @@ const file_hubloo_v1_session_proto_rawDesc = "" +
 	"updateTime\x12M\n" +
 	"\x13pending_permissions\x18\x0e \x03(\v2\x1c.hubloo.v1.PermissionRequestR\x12pendingPermissions\x12\x18\n" +
 	"\asummary\x18\x0f \x01(\tR\asummary\x123\n" +
-	"\afailure\x18\x10 \x01(\v2\x19.hubloo.v1.SessionFailureR\afailureJ\x04\b\r\x10\x0eR\x12pending_permission\"O\n" +
+	"\afailure\x18\x10 \x01(\v2\x19.hubloo.v1.SessionFailureR\afailure\x12%\n" +
+	"\x0eeffort_pending\x18\x11 \x01(\bR\reffortPendingJ\x04\b\r\x10\x0eR\x12pending_permission\"O\n" +
 	"\x0eSessionFailure\x12)\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\x15.hubloo.v1.NoticeKindR\x04kind\x12\x12\n" +
 	"\x04code\x18\x02 \x01(\tR\x04code\"\xc2\x03\n" +
