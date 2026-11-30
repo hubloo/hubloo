@@ -41,22 +41,66 @@ func resumeIn(t *testing.T, projects, cwd string) (string, error) {
 	return l.start.GetCwd(), nil
 }
 
-func TestAConversationRecordedUnderTmpIsResumedThere(t *testing.T) {
-	// A short folder of /tmp, which is /private/tmp on macOS: the session keeps it resolved.
+// resolved returns a new temporary folder resolved through its symbolic links, as a session keeps
+// its folder.
+func resolved(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	return dir
+}
+
+// assertLinked checks that the project folder of cwd links to the conversation kept in folder, and
+// that the original is still the file it was.
+func assertLinked(t *testing.T, projects, folder, cwd string) {
+	t.Helper()
+	original := filepath.Join(projects, folder, conversationID+".jsonl")
+	target, err := os.Readlink(filepath.Join(projects, claudecode.ProjectFolder(cwd), conversationID+".jsonl"))
+	require.NoError(t, err)
+	assert.Equal(t, original, target)
+	info, err := os.Lstat(original)
+	require.NoError(t, err)
+	assert.True(t, info.Mode().IsRegular(), "the original stays where it was")
+}
+
+func TestAConversationRecordedUnderTmpIsLinkedWhereClaudeCodeLooks(t *testing.T) {
+	// A short folder of /tmp, which is /private/tmp on macOS: Claude Code resolves it and looks
+	// in -private-tmp-…, while the conversation was kept in -tmp-….
 	recorded, err := os.MkdirTemp("/tmp", "conv")
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = os.RemoveAll(recorded) })
 	projects := t.TempDir()
-	keepConversation(t, projects, "-tmp-"+filepath.Base(recorded), recorded)
+	folder := "-tmp-" + filepath.Base(recorded)
+	keepConversation(t, projects, folder, recorded)
+	agents := filepath.Join(projects, folder, conversationID, "subagents")
+	require.NoError(t, os.MkdirAll(agents, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(agents, "agent-a1.jsonl"), []byte("{}\n"), 0o600))
+	before, err := os.ReadFile(filepath.Join(projects, folder, conversationID+".jsonl"))
+	require.NoError(t, err)
+	cwd := session.ResolveFolder(recorded)
 
-	cwd, err := resumeIn(t, projects, session.ResolveFolder(recorded))
+	started, err := resumeIn(t, projects, cwd)
 
 	require.NoError(t, err)
-	assert.Equal(t, recorded, cwd, "Claude Code finds the conversation in the project folder of the folder it was recorded in")
+	assert.Equal(t, cwd, started, "Claude Code resumes from the resolved folder")
+	assert.NotEqual(t, folder, claudecode.ProjectFolder(cwd))
+	assertLinked(t, projects, folder, cwd)
+	agentsLink, err := os.Readlink(filepath.Join(projects, claudecode.ProjectFolder(cwd), conversationID))
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(projects, folder, conversationID), agentsLink)
+	after, err := os.ReadFile(filepath.Join(projects, folder, conversationID+".jsonl"))
+	require.NoError(t, err)
+	assert.Equal(t, before, after, "the original is never changed")
+
+	again, err := resumeIn(t, projects, cwd)
+
+	require.NoError(t, err)
+	assert.Equal(t, cwd, again, "a conversation linked already is resumed through its link")
+	assertLinked(t, projects, folder, cwd)
 }
 
-func TestAConversationRecordedThroughALinkIsResumedThroughIt(t *testing.T) {
-	base := t.TempDir()
+func TestAConversationRecordedThroughALinkIsLinkedIntoTheResolvedFolder(t *testing.T) {
+	base := resolved(t)
 	real := filepath.Join(base, "real")
 	require.NoError(t, os.Mkdir(real, 0o700))
 	link := filepath.Join(base, "link")
@@ -64,14 +108,32 @@ func TestAConversationRecordedThroughALinkIsResumedThroughIt(t *testing.T) {
 	projects := t.TempDir()
 	keepConversation(t, projects, claudecode.ProjectFolder(link), link)
 
-	cwd, err := resumeIn(t, projects, session.ResolveFolder(link))
+	cwd, err := resumeIn(t, projects, real)
 
 	require.NoError(t, err)
-	assert.Equal(t, link, cwd)
+	assert.Equal(t, real, cwd)
+	assertLinked(t, projects, claudecode.ProjectFolder(link), real)
+}
+
+func TestWhatTheProjectFolderHoldsAlreadyIsLeftAlone(t *testing.T) {
+	work := resolved(t)
+	projects := t.TempDir()
+	keepConversation(t, projects, "-elsewhere", work)
+	taken := filepath.Join(projects, claudecode.ProjectFolder(work), conversationID+".jsonl")
+	require.NoError(t, os.MkdirAll(filepath.Dir(taken), 0o700))
+	require.NoError(t, os.Symlink(filepath.Join(projects, "-gone", conversationID+".jsonl"), taken))
+
+	cwd, err := resumeIn(t, projects, work)
+
+	require.NoError(t, err)
+	assert.Equal(t, work, cwd)
+	target, err := os.Readlink(taken)
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(projects, "-gone", conversationID+".jsonl"), target, "a link there is never replaced")
 }
 
 func TestAConversationInTheFolderOfTheSessionIsResumedThere(t *testing.T) {
-	work := t.TempDir()
+	work := resolved(t)
 	projects := t.TempDir()
 	keepConversation(t, projects, claudecode.ProjectFolder(work), "/elsewhere")
 
@@ -79,10 +141,13 @@ func TestAConversationInTheFolderOfTheSessionIsResumedThere(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, work, cwd)
+	entries, err := os.ReadDir(filepath.Join(projects, claudecode.ProjectFolder(work)))
+	require.NoError(t, err)
+	assert.Len(t, entries, 1, "nothing is linked")
 }
 
-func TestAConversationRecordedInAnotherFolderKeepsTheFolderOfTheSession(t *testing.T) {
-	work := t.TempDir()
+func TestAConversationRecordedInAnotherFolderIsResumedInTheFolderOfTheSession(t *testing.T) {
+	work := resolved(t)
 	projects := t.TempDir()
 	keepConversation(t, projects, "-elsewhere", t.TempDir())
 	require.NoError(t, os.MkdirAll(filepath.Join(projects, "-silent"), 0o700))
@@ -91,6 +156,7 @@ func TestAConversationRecordedInAnotherFolderKeepsTheFolderOfTheSession(t *testi
 
 	require.NoError(t, err)
 	assert.Equal(t, work, cwd, "an agent never works in a folder the session does not show")
+	assertLinked(t, projects, "-elsewhere", work)
 }
 
 func TestAConversationFoundNowhereCannotBeResumed(t *testing.T) {
