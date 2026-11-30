@@ -450,9 +450,12 @@ type UserMessage struct {
 	ClientMessageId string `protobuf:"bytes,1,opt,name=client_message_id,json=clientMessageId,proto3" json:"client_message_id,omitempty"`
 	Text            string `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
 	// Whether it still waits in the queue for the agent.
-	Queued        bool `protobuf:"varint,3,opt,name=queued,proto3" json:"queued,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Queued bool `protobuf:"varint,3,opt,name=queued,proto3" json:"queued,omitempty"`
+	// Whether it was given to the agent, which has not said yet that it took it: an agent that
+	// stops before then never had it, and the next agent of the session is given it again.
+	Unacknowledged bool `protobuf:"varint,4,opt,name=unacknowledged,proto3" json:"unacknowledged,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *UserMessage) Reset() {
@@ -502,6 +505,13 @@ func (x *UserMessage) GetText() string {
 func (x *UserMessage) GetQueued() bool {
 	if x != nil {
 		return x.Queued
+	}
+	return false
+}
+
+func (x *UserMessage) GetUnacknowledged() bool {
+	if x != nil {
+		return x.Unacknowledged
 	}
 	return false
 }
@@ -916,11 +926,12 @@ const file_hubloo_v1_item_proto_rawDesc = "" +
 	"\n" +
 	"turn_ended\x18\x0e \x01(\v2\x14.hubloo.v1.TurnEndedH\x00R\tturnEnded\x12+\n" +
 	"\x06notice\x18\x0f \x01(\v2\x11.hubloo.v1.NoticeH\x00R\x06noticeB\t\n" +
-	"\acontent\"e\n" +
+	"\acontent\"\x8d\x01\n" +
 	"\vUserMessage\x12*\n" +
 	"\x11client_message_id\x18\x01 \x01(\tR\x0fclientMessageId\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12\x16\n" +
-	"\x06queued\x18\x03 \x01(\bR\x06queued\"\x1f\n" +
+	"\x06queued\x18\x03 \x01(\bR\x06queued\x12&\n" +
+	"\x0eunacknowledged\x18\x04 \x01(\bR\x0eunacknowledged\"\x1f\n" +
 	"\tAgentText\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\"\x9f\x02\n" +
 	"\bToolCall\x12\x1e\n" +
