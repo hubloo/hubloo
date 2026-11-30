@@ -79,8 +79,14 @@ func exitCode(err error) int {
 	return -1
 }
 
-// run runs git in dir and returns its standard output.
-func (g *gitCLI) run(parent context.Context, dir string, args ...string) (string, error) {
+// run runs git in dir and returns its standard output; a failure is logged.
+func (g *gitCLI) run(ctx context.Context, dir string, args ...string) (string, error) {
+	return g.runExpecting(ctx, dir, -1, args...)
+}
+
+// runExpecting is run for a command whose exit with the code expected is an answer, not a
+// failure: it returns that exitError as run does, without logging it.
+func (g *gitCLI) runExpecting(parent context.Context, dir string, expected int, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(parent, g.timeout)
 	defer cancel()
 	// --no-optional-locks keeps git status from rewriting the index, which the Watcher would
@@ -98,25 +104,33 @@ func (g *gitCLI) run(parent context.Context, dir string, args ...string) (string
 	if err == nil {
 		return stdout.String(), nil
 	}
-	g.log.Debug().Err(err).Strs("args", args).Dur("took", time.Since(start)).Msg("git failed")
+	failure := g.failure(parent, ctx, dir, args, err, strings.TrimSpace(stderr.String()))
+	if exitCode(failure) != expected {
+		g.log.Debug().Err(err).Strs("args", args).Dur("took", time.Since(start)).Msg("git failed")
+	}
+	return "", failure
+}
+
+// failure is the error of a git command that failed with err, ctx bounding it within parent.
+func (g *gitCLI) failure(parent, ctx context.Context, dir string, args []string, err error, stderr string) error {
 	if parent.Err() != nil {
-		return "", fmt.Errorf("git %s: %w", args[0], parent.Err())
+		return fmt.Errorf("git %s: %w", args[0], parent.Err())
 	}
 	if ctx.Err() != nil {
-		return "", fmt.Errorf("git %s after %s: %w", args[0], g.timeout, workspace.ErrGitTimeout)
+		return fmt.Errorf("git %s after %s: %w", args[0], g.timeout, workspace.ErrGitTimeout)
 	}
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
-		return "", &exitError{args: args, code: exit.ExitCode(), stderr: strings.TrimSpace(stderr.String())}
+		return &exitError{args: args, code: exit.ExitCode(), stderr: stderr}
 	}
 	var path *fs.PathError
 	if errors.As(err, &path) && path.Op == "chdir" {
-		return "", fmt.Errorf("%s: %w", dir, workspace.ErrDirectoryNotFound)
+		return fmt.Errorf("%s: %w", dir, workspace.ErrDirectoryNotFound)
 	}
 	if errors.Is(err, exec.ErrNotFound) || errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) {
-		return "", fmt.Errorf("run %s: %w: %w", g.binary, workspace.ErrGitNotFound, err)
+		return fmt.Errorf("run %s: %w: %w", g.binary, workspace.ErrGitNotFound, err)
 	}
-	return "", fmt.Errorf("run git %s: %w", args[0], err)
+	return fmt.Errorf("run git %s: %w", args[0], err)
 }
 
 // locate finds the repository of dir: its root and its git directories.
@@ -279,9 +293,12 @@ func (g *gitCLI) diff(ctx context.Context, st *workspace.State) error {
 	return nil
 }
 
-// origin reads the URL and the default branch of origin.
+// noSuchRemote is the exit code of git remote get-url for a remote the repository does not have.
+const noSuchRemote = 2
+
+// origin reads the URL and the default branch of origin; a repository without origin has neither.
 func (g *gitCLI) origin(ctx context.Context, st *workspace.State) error {
-	url, err := g.run(ctx, st.Root, "remote", "get-url", "origin")
+	url, err := g.runExpecting(ctx, st.Root, noSuchRemote, "remote", "get-url", "origin")
 	switch {
 	case err == nil:
 		st.Remote = workspace.NormalizeRemoteURL(url, st.Root)
