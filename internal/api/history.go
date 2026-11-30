@@ -133,7 +133,9 @@ func importSettings(s importer.Settings) *hubloov1.ImportSettings {
 	return out
 }
 
-// decode reads the body of r into msg, in protobuf when its type says so, in JSON otherwise.
+// decode reads the body of r into msg, in protobuf when its type says so, in JSON otherwise. A JSON
+// field the message does not have is refused: the settings it names would stay as they are while
+// the request answers that they changed. The app speaks protobuf, which a newer app may extend.
 func decode(r *http.Request, msg proto.Message) error {
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxBody))
 	if err != nil {
@@ -145,5 +147,5 @@ func decode(r *http.Request, msg proto.Message) error {
 	if len(body) == 0 {
 		return nil
 	}
-	return protojson.UnmarshalOptions{DiscardUnknown: true}.Unmarshal(body, msg) //nolint:wrapcheck // idem
+	return protojson.Unmarshal(body, msg) //nolint:wrapcheck // idem
 }
