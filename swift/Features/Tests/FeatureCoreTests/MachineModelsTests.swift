@@ -63,9 +63,9 @@ private func served(_ id: String, family: String, version: String, order: Int32)
         let models = await MachineModels.load(on: PreviewFixtures.machineID, from: store)
         let options = SettingChoices.modelOptions(keeping: "claude-legacy", served: models)
 
-        #expect(options.map(\.id) == ["", "claude-legacy", "opus", "sonnet"])
-        #expect(options.map(\.title).suffix(2) == ["Opus 5.5", "Sonnet 5.5"])
-        #expect(options.last?.section == "Claude")
+        #expect(options.map(\.id) == ["", "opus", "sonnet", "claude-legacy"])
+        #expect(options.map(\.title).prefix(3) == ["Par défaut", "Opus 5.5", "Sonnet 5.5"])
+        #expect(options[1].section == "Claude")
         #expect(await MachineModels.load(on: "other", from: store).isEmpty, "a machine without a session")
         await store.disconnect(machine: PreviewFixtures.machineID)
     }
@@ -79,6 +79,39 @@ private func served(_ id: String, family: String, version: String, order: Int32)
         #expect(models.isEmpty)
         #expect(SettingChoices.modelOptions(served: models) == SettingChoices.modelOptions())
         await store.disconnect(machine: PreviewFixtures.machineID)
+    }
+
+    @Test func onlyTheFirstAliasOfTheCurrentModelIsChecked() {
+        var opus = served("opus", family: "opus", version: "5.5", order: 0)
+        opus.resolvedID = "claude-opus-5-5"
+        var best = served("best", family: "opus", version: "5.5", order: 1)
+        best.resolvedID = "claude-opus-5-5"
+        let options = SettingChoices.modelOptions(
+            keeping: "claude-opus-5-5", served: [opus, best].map(ModelNaming.choice(for:)))
+        #expect(options.map(\.id) == ["", "claude-opus-5-5", "best"])
+    }
+
+    @Test func aSavedAliasKeepsItsNameWhenNoMachineAnswers() {
+        let options = SettingChoices.modelOptions(keeping: "opus")
+        let alias = options.first { $0.id == "opus" }
+        #expect(alias?.title == "Opus")
+        #expect(alias?.section == "Claude")
+        #expect(options.filter { $0.id == "opus" }.count == 1)
+    }
+
+    @Test func theEffortsFollowTheModelTheMachineServes() {
+        var opus = served("opus", family: "opus", version: "5.5", order: 0)
+        opus.effortLevels = ["low", "high"]
+        let models = [ModelNaming.choice(for: opus)]
+        #expect(
+            SettingChoices.effortOptions(current: "", model: "opus", served: models).map(\.id) == ["", "low", "high"])
+        #expect(
+            SettingChoices.effortOptions(current: "max", model: "opus", served: models).map(\.id)
+                == ["", "low", "high", "max"], "the current effort stays")
+        #expect(
+            SettingChoices.effortOptions(current: "", model: "", served: models).count
+                == Kit.Effort.allCases.count + 1, "the default model takes every effort")
+        #expect(SettingChoices.effortOptions(current: "", model: "opus").count == Kit.Effort.allCases.count + 1)
     }
 
     @Test func aModelAnAliasStandsForIsNotRepeated() {

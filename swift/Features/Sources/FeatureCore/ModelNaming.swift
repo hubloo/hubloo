@@ -1,3 +1,4 @@
+import DesignSystem
 import Foundation
 import Kit
 
@@ -54,11 +55,14 @@ public enum ModelNaming {
     /// provider Claude; an identifier it cannot read keeps itself as its family, under "Autres".
     public static func choice(for id: String) -> ModelChoice {
         let lowered = id.lowercased()
-        let provider = lowered.hasPrefix("claude") ? "Claude" : "Autres"
         let parts = lowered.split(separator: "-").filter { $0 != "claude" }
         guard let family = parts.first(where: { $0.allSatisfy(\.isLetter) }) else {
-            return ModelChoice(id: id, provider: provider, family: id, version: "")
+            return ModelChoice(
+                id: id, provider: lowered.hasPrefix("claude") ? "Claude" : "Autres", family: id, version: "")
         }
+        // An alias such as opus names a family of Claude on its own.
+        let known = familyRank.contains(family.prefix(1).uppercased() + family.dropFirst())
+        let provider = lowered.hasPrefix("claude") || known ? "Claude" : "Autres"
         // A long number is the date of a snapshot, not a part of the version.
         let version = parts.filter { $0.allSatisfy(\.isNumber) && $0.count <= 2 }.joined(separator: ".")
         return ModelChoice(
@@ -118,6 +122,43 @@ public enum ModelNaming {
             if lhsPart != rhsPart { return lhsPart > rhsPart }
         }
         return false
+    }
+}
+
+/// ModelMenu builds the entries of a menu of the models, the chip of the composer as the menus of
+/// the settings and of a new session.
+public enum ModelMenu {
+    /// options are the entries of models: by provider, then by family, current always among them.
+    /// When current is what an alias stands for, the first such alias is checked as current.
+    public static func options(_ models: [ModelChoice], current: String) -> [MenuOption<String>] {
+        var models = models
+        if !current.isEmpty, !models.contains(where: { $0.id == current }) {
+            if let index = models.firstIndex(where: { $0.matches(current) }) {
+                let alias = models[index]
+                models[index] = ModelChoice(
+                    id: current, provider: alias.provider, family: alias.family, version: alias.version,
+                    resolvedID: alias.resolvedID, order: alias.order, efforts: alias.efforts)
+            } else {
+                models.append(ModelNaming.choice(for: current))
+            }
+        }
+        return ModelNaming.ordered(models).map {
+            MenuOption($0.id, title: $0.title, section: $0.provider, group: $0.family)
+        }
+    }
+
+    /// efforts are the efforts the model current takes, nil when models do not say.
+    public static func efforts(of current: String, in models: [ModelChoice]) -> [String]? {
+        (models.first { $0.id == current } ?? models.first { $0.matches(current) })?.efforts
+    }
+
+    /// offered are the efforts a menu offers: those levels names, and current, every effort when
+    /// levels are unknown.
+    public static func offered(levels: [String]?, current: String) -> [Kit.Effort] {
+        Kit.Effort.allCases.filter { effort in
+            guard let levels, !levels.isEmpty else { return true }
+            return levels.contains(effort.rawValue) || effort.rawValue == current
+        }
     }
 }
 

@@ -75,11 +75,9 @@ public enum SessionSettingsMenus {
     /// The entries of the effort chip; an effort left to the machine reads as its default. When the
     /// efforts the model takes are known, the menu offers those, and the current one.
     public static func effortOptions(current: String, levels: [String]? = nil) -> [MenuOption<String>] {
-        let offered = Kit.Effort.allCases.filter { effort in
-            guard let levels, !levels.isEmpty else { return true }
-            return levels.contains(effort.rawValue) || effort.rawValue == current
+        let efforts = ModelMenu.offered(levels: levels, current: current).map {
+            MenuOption($0.rawValue, title: title(of: $0))
         }
-        let efforts = offered.map { MenuOption($0.rawValue, title: title(of: $0)) }
         return Kit.Effort(rawValue: current) == nil ? [MenuOption(current, title: defaultTitle)] + efforts : efforts
     }
 
@@ -91,25 +89,12 @@ public enum SessionSettingsMenus {
     /// The entries of the model chip: by provider, then by family, the current model always in it.
     /// A session that runs the model an alias stands for checks that alias.
     public static func modelOptions(_ models: [ModelChoice], current: String) -> [MenuOption<String>] {
-        var models = models
-        if !current.isEmpty, !models.contains(where: { $0.id == current }) {
-            if let index = models.firstIndex(where: { $0.matches(current) }) {
-                let alias = models[index]
-                models[index] = ModelChoice(
-                    id: current, provider: alias.provider, family: alias.family, version: alias.version,
-                    resolvedID: alias.resolvedID, order: alias.order, efforts: alias.efforts)
-            } else {
-                models.append(ModelNaming.choice(for: current))
-            }
-        }
-        let options = ModelNaming.ordered(models).map {
-            MenuOption($0.id, title: $0.title, section: $0.provider, group: $0.family)
-        }
+        let options = ModelMenu.options(models, current: current)
         return current.isEmpty ? [MenuOption("", title: defaultTitle)] + options : options
     }
 
     /// The efforts the model current takes, nil when the menu does not know it.
     public static func efforts(of current: String, in models: [ModelChoice]) -> [String]? {
-        (models.first { $0.id == current } ?? models.first { $0.matches(current) })?.efforts
+        ModelMenu.efforts(of: current, in: models)
     }
 }

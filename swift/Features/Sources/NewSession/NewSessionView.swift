@@ -174,9 +174,9 @@ public struct NewSessionView: View {
                         }
                     })
                 SettingChip(
-                    SettingChoices.effortOptions,
+                    SettingChoices.effortOptions(current: effortID, model: modelID, served: servedModels),
                     selection: Binding(
-                        get: { model.effort ?? settings.settings.sessions.effort?.rawValue ?? "" },
+                        get: { effortID },
                         set: { model.effort = $0 }), title: "Effort")
                 SettingChip(
                     SettingChoices.modeOptions,
@@ -198,6 +198,10 @@ public struct NewSessionView: View {
 
     private var modelID: String {
         model.model ?? settings.settings.sessions.model
+    }
+
+    private var effortID: String {
+        model.effort ?? settings.settings.sessions.effort?.rawValue ?? ""
     }
 
     /// appearedSessionID is the created session once the store holds it.

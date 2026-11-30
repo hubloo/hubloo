@@ -254,9 +254,10 @@ private func session(
         #expect(options[1].section == "Claude")
         #expect(options[1].group == "Fable")
         #expect(SettingChoices.modelTitle("") == "Par défaut")
-        #expect(SettingChoices.modelOptions(keeping: "custom").map(\.id).prefix(2) == ["", "custom"])
+        #expect(SettingChoices.modelOptions(keeping: "custom").map(\.id).last == "custom")
         #expect(SettingChoices.modelOptions(keeping: "claude-opus-5").count == options.count)
-        #expect(SettingChoices.modelTitle("custom") == "custom")
+        #expect(SettingChoices.modelTitle("custom") == "Custom")
+        #expect(SettingChoices.modelTitle("claude-opus-5-5") == "Opus 5.5")
     }
 
     @Test func listsTheModesAutoFirst() {
