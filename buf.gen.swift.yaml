@@ -1,0 +1,13 @@
+# The Swift code generated from proto/ for the Kit package (`make generate-swift`). The plugin runs
+# on the Buf Schema Registry, pinned to the version of SwiftProtobuf the package depends on: no local
+# protoc-gen-swift to build, on any platform.
+version: v2
+managed:
+  enabled: true
+  disable:
+    - module: buf.build/googleapis/googleapis
+clean: true
+plugins:
+  - remote: buf.build/apple/swift:v1.41.0
+    out: swift/Kit/Sources/Kit/gen
+    opt: [Visibility=Public, FileNaming=PathToUnderscores]
