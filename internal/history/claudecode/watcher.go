@@ -73,6 +73,7 @@ func (w *watcher) poll(ctx context.Context, known map[string]convFiles, changes 
 	defer close(changes)
 	ticker := time.NewTicker(w.opts.Interval)
 	defer ticker.Stop()
+	held := map[string]bool{}
 	for {
 		select {
 		case <-ctx.Done():
@@ -84,15 +85,40 @@ func (w *watcher) poll(ctx context.Context, known map[string]convFiles, changes 
 			w.log.Warn().Err(err).Msg("watch the history")
 			continue
 		}
-		for _, change := range diff(known, current) {
+		var found []history.Change
+		found, known, held = look(known, held, current)
+		for _, change := range found {
 			select {
 			case changes <- change:
 			case <-ctx.Done():
 				return
 			}
 		}
-		known = current
 	}
+}
+
+// look compares a look at the history with the known conversations and returns the changes, the
+// conversations now known and those held back. A conversation seen for the first time is held
+// back, out of the known ones, and reported created only when the next look sees it again: the
+// process that created it, such as the service starting a session, has a whole interval to record
+// it as its own before an import claims it.
+func look(known map[string]convFiles, held map[string]bool, current map[string]convFiles) ([]history.Change, map[string]convFiles, map[string]bool) {
+	var changes []history.Change
+	nextHeld := map[string]bool{}
+	for _, change := range diff(known, current) {
+		if change.Kind == history.ChangeCreated && !held[change.Path] {
+			nextHeld[change.Path] = true
+			continue
+		}
+		changes = append(changes, change)
+	}
+	nextKnown := make(map[string]convFiles, len(current))
+	for path, files := range current {
+		if !nextHeld[path] {
+			nextKnown[path] = files
+		}
+	}
+	return changes, nextKnown, nextHeld
 }
 
 // modTime is when any file of the conversation was last written.
