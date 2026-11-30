@@ -32,12 +32,21 @@ public struct ProgressBar: View {
 public struct ProgressRow: View {
     let label: String
     let fraction: Double
+    let value: String?
+    let tint: Color?
 
-    /// The row of the given label, filled to the given fraction.
-    public init(_ label: String, fraction: Double) {
+    /// The row of the given label, filled to the given fraction, with the value already written on
+    /// the right; the percentage of the fraction when no value is given. The bar is in the accent
+    /// unless tinted with a color of the theme.
+    public init(_ label: String, fraction: Double, value: String? = nil, tint: Color? = nil) {
         self.label = label
         self.fraction = fraction
+        self.value = value
+        self.tint = tint
     }
+
+    /// The text right of the bar: the given value, else the percentage of the fraction.
+    var valueText: String { value ?? Format.percent(fraction) }
 
     public var body: some View {
         HStack(spacing: Spacing.s) {
@@ -45,9 +54,10 @@ public struct ProgressRow: View {
                 .textStyle(.heading, tone: .primary, weight: .regular)
                 .lineLimit(1)
                 .frame(width: Size.labelColumn, alignment: .leading)
-            ProgressBar(fraction: fraction)
-            Text(Format.percent(fraction))
+            ProgressBar(fraction: fraction, tint: tint)
+            Text(valueText)
                 .textStyle(.subtitle)
+                .lineLimit(1)
                 .frame(width: Size.valueColumn, alignment: .trailing)
         }
         .frame(height: Size.progressRow)
