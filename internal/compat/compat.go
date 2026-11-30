@@ -1,0 +1,220 @@
+// Package compat finds the claude executable of the machine and tells whether the runner can drive
+// it: a claude older than the one the runner was tested with is refused, a newer one is allowed.
+package compat
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"go.uber.org/fx"
+
+	"github.com/hubloo/hubloo/internal/runner"
+	"github.com/hubloo/hubloo/pkg/kit/system"
+)
+
+// Module provides the Checker.
+var Module = fx.Module("compat", fx.Provide(NewChecker))
+
+var (
+	// ErrClaudeNotFound is returned when no claude executable can be found.
+	ErrClaudeNotFound = errors.New("CLAUDE_NOT_FOUND")
+	// ErrClaudeTooOld is returned when claude is older than the version the runner was tested with.
+	ErrClaudeTooOld = errors.New("CLAUDE_TOO_OLD")
+	// ErrVersionUnreadable is returned when a version cannot be read or parsed.
+	ErrVersionUnreadable = errors.New("VERSION_UNREADABLE")
+)
+
+// Status is how the claude of the machine compares to the version the runner was tested with.
+type Status string
+
+const (
+	// StatusOK is a claude of the tested version.
+	StatusOK Status = "OK"
+	// StatusNewer is a claude newer than the tested version: allowed, with a warning.
+	StatusNewer Status = "NEWER"
+	// StatusTooOld is a claude older than the tested version: sessions cannot start.
+	StatusTooOld Status = "TOO_OLD"
+	// StatusNotFound is a machine without claude: sessions cannot start.
+	StatusNotFound Status = "NOT_FOUND"
+)
+
+// Report is the result of a check.
+type Report struct {
+	// ClaudePath is the claude executable, its links resolved; empty when it is not found.
+	ClaudePath string
+	// ClaudeVersion is the version of claude, such as 2.1.332.
+	ClaudeVersion string
+	// TestedVersion is the version of Claude Code the runner was tested with.
+	TestedVersion string
+	// Status classifies ClaudeVersion against TestedVersion.
+	Status Status
+}
+
+// Blocking tells whether sessions cannot start with this claude.
+func (r Report) Blocking() bool {
+	return r.Status == StatusNotFound || r.Status == StatusTooOld
+}
+
+// Err returns the error of a blocking status, or nil.
+func (r Report) Err() error {
+	switch r.Status {
+	case StatusNotFound:
+		return ErrClaudeNotFound
+	case StatusTooOld:
+		return fmt.Errorf("claude %s is older than %s: %w", r.ClaudeVersion, r.TestedVersion, ErrClaudeTooOld)
+	case StatusOK, StatusNewer:
+	}
+	return nil
+}
+
+// Checker checks the claude of the machine against the runner.
+type Checker interface {
+	// Check finds claude and classifies its version. A machine without claude is a report with
+	// StatusNotFound, not an error; an error means the versions could not be compared, and the
+	// report holds what was found until then.
+	Check(ctx context.Context) (Report, error)
+}
+
+// commonLocations are where the installers of Claude Code put claude, for a PATH that misses them
+// such as the one of a service started by launchd. The first ones are under the home directory.
+var commonLocations = []string{
+	".local/bin/claude",
+	".claude/local/claude",
+	"/opt/homebrew/bin/claude",
+	"/usr/local/bin/claude",
+}
+
+// versionNumber is the dotted number a version line starts with, such as 2.1.332 in
+// "2.1.332 (Claude Code)".
+var versionNumber = regexp.MustCompile(`^\s*v?(\d+(?:\.\d+)*)`)
+
+// leadingNumber returns the dotted number version starts with, or "".
+func leadingNumber(version string) string {
+	if match := versionNumber.FindStringSubmatch(version); match != nil {
+		return match[1]
+	}
+	return ""
+}
+
+type executableChecker struct {
+	sys     system.System
+	runners runner.Locator
+}
+
+// NewChecker returns the Checker looking for claude on the given system and comparing it to the
+// runner the locator finds.
+func NewChecker(sys system.System, runners runner.Locator) Checker {
+	return &executableChecker{sys: sys, runners: runners}
+}
+
+func (c *executableChecker) Check(ctx context.Context) (Report, error) {
+	path, found := c.findClaude()
+	if !found {
+		return Report{Status: StatusNotFound}, nil
+	}
+	report := Report{ClaudePath: path}
+	out, err := c.sys.Output(ctx, path, "--version")
+	if err != nil {
+		return report, fmt.Errorf("read the version of claude: %w: %w", ErrVersionUnreadable, err)
+	}
+	report.ClaudeVersion = leadingNumber(string(out))
+	if report.ClaudeVersion == "" {
+		return report, fmt.Errorf("parse the version claude printed: %w", ErrVersionUnreadable)
+	}
+	info, err := c.runners.Inspect(ctx)
+	if err != nil {
+		return report, fmt.Errorf("read the version the runner was tested with: %w", err)
+	}
+	report.TestedVersion = info.ClaudeCodeVersion
+	order, err := CompareVersions(report.ClaudeVersion, report.TestedVersion)
+	if err != nil {
+		return report, err
+	}
+	switch {
+	case order < 0:
+		report.Status = StatusTooOld
+	case order > 0:
+		report.Status = StatusNewer
+	default:
+		report.Status = StatusOK
+	}
+	return report, nil
+}
+
+// findClaude returns the first claude of PATH, then of the common locations, its links resolved.
+func (c *executableChecker) findClaude() (string, bool) {
+	candidates := make([]string, 0, 1+len(commonLocations))
+	if path, err := c.sys.LookPath("claude"); err == nil {
+		candidates = append(candidates, path)
+	}
+	home, homeErr := c.sys.HomeDir()
+	for _, location := range commonLocations {
+		if !filepath.IsAbs(location) {
+			if homeErr != nil {
+				continue
+			}
+			location = filepath.Join(home, location)
+		}
+		candidates = append(candidates, location)
+	}
+	for _, candidate := range candidates {
+		resolved, err := c.sys.EvalSymlinks(candidate)
+		if err == nil && c.sys.IsExecutable(resolved) {
+			return resolved, true
+		}
+	}
+	return "", false
+}
+
+// CompareVersions compares two versions on their dotted numbers, a missing number counting as 0:
+// -1 when a is older than b, 0 when they are equal, +1 when a is newer. Anything after the
+// numbers, such as a pre-release suffix, is ignored.
+func CompareVersions(a, b string) (int, error) {
+	left, err := parseVersion(a)
+	if err != nil {
+		return 0, err
+	}
+	right, err := parseVersion(b)
+	if err != nil {
+		return 0, err
+	}
+	for i := range max(len(left), len(right)) {
+		l, r := part(left, i), part(right, i)
+		if l != r {
+			if l < r {
+				return -1, nil
+			}
+			return 1, nil
+		}
+	}
+	return 0, nil
+}
+
+func parseVersion(version string) ([]int, error) {
+	number := leadingNumber(version)
+	if number == "" {
+		return nil, fmt.Errorf("parse the version %q: %w", version, ErrVersionUnreadable)
+	}
+	fields := strings.Split(number, ".")
+	parts := make([]int, len(fields))
+	for i, field := range fields {
+		n, err := strconv.Atoi(field)
+		if err != nil {
+			return nil, fmt.Errorf("parse the version %q: %w: %w", version, ErrVersionUnreadable, err)
+		}
+		parts[i] = n
+	}
+	return parts, nil
+}
+
+func part(parts []int, i int) int {
+	if i < len(parts) {
+		return parts[i]
+	}
+	return 0
+}
