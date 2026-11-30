@@ -21,6 +21,7 @@ import (
 	"github.com/hubloo/hubloo/internal/api"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/machine/mocks"
+	streammocks "github.com/hubloo/hubloo/internal/stream/mocks"
 )
 
 var studio = &hubloov1.Machine{Id: "mch_01", Name: "studio", Os: "darwin", Arch: "arm64", Version: "dev", ApiVersions: []string{"v1"}}
@@ -32,7 +33,7 @@ func get(t *testing.T, machines *mocks.MachineService, path, accept string) *htt
 		req.Header.Set("Accept", accept)
 	}
 	rec := httptest.NewRecorder()
-	api.NewHandler(machines, zerolog.Nop()).ServeHTTP(rec, req)
+	api.NewHandler(machines, streammocks.NewStream(t), zerolog.Nop()).ServeHTTP(rec, req)
 	return rec
 }
 
@@ -99,6 +100,19 @@ func TestARouteNotServedYetAnswersNotImplemented(t *testing.T) {
 	var got hubloov1.Error
 	require.NoError(t, protojson.Unmarshal(rec.Body.Bytes(), &got))
 	assert.Equal(t, "NOT_IMPLEMENTED", got.GetCode())
+}
+
+func TestStreamIsServedByTheStream(t *testing.T) {
+	events := streammocks.NewStream(t)
+	events.EXPECT().ServeHTTP(mock.Anything, mock.Anything).Run(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusSwitchingProtocols)
+	})
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/stream", nil)
+	rec := httptest.NewRecorder()
+
+	api.NewHandler(mocks.NewMachineService(t), events, zerolog.Nop()).ServeHTTP(rec, req)
+
+	assert.Equal(t, http.StatusSwitchingProtocols, rec.Code)
 }
 
 // The routes the API serves are exactly those the services of proto/ declare.
