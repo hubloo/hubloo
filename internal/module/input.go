@@ -1,0 +1,177 @@
+package module
+
+import (
+	"context"
+	"time"
+)
+
+// The sources a block reads. Each is small so the brick that owns the data implements it without
+// knowing the modules: the executor, the git repository, the connectors.
+
+// UsageReader reads how much of its context window a session uses.
+type UsageReader interface {
+	// Usage returns the usage of the session.
+	Usage(ctx context.Context, sessionID string) (Usage, error)
+}
+
+// Usage is the context window a session fills and how long it has worked.
+type Usage struct {
+	// ContextFraction is the share of the context window used, from 0 to 1.
+	ContextFraction float64
+	Duration        time.Duration
+}
+
+// LimitReader reads the limits of the subscription a session runs on.
+type LimitReader interface {
+	// Limits returns the limits; none without a subscription.
+	Limits(ctx context.Context, sessionID string) (Limits, error)
+}
+
+// Limits are the limits of a subscription, as the executor names them.
+type Limits struct {
+	// Reset is when the next limit resets; zero when unknown.
+	Reset time.Time
+	Items []Limit
+}
+
+// Limit is one limit, such as the week or a model.
+type Limit struct {
+	Name string
+	// Fraction is the share used, from 0 to 1.
+	Fraction float64
+}
+
+// AgentReader reads the sub-agents of a session.
+type AgentReader interface {
+	// Agents returns the sub-agents of the session, in the order they started.
+	Agents(ctx context.Context, sessionID string) ([]Agent, error)
+}
+
+// AgentStatus is where a sub-agent stands.
+type AgentStatus int
+
+// The states of a sub-agent.
+const (
+	AgentRunning AgentStatus = iota
+	AgentSucceeded
+	AgentFailed
+)
+
+// Agent is a sub-agent of a session.
+type Agent struct {
+	Name   string
+	Status AgentStatus
+	// Duration is how long it ran, or has been running.
+	Duration time.Duration
+}
+
+// TaskReader reads the tasks the agent of a session keeps.
+type TaskReader interface {
+	// Tasks returns the tasks in their order.
+	Tasks(ctx context.Context, sessionID string) ([]Task, error)
+}
+
+// TaskStatus is where a task stands.
+type TaskStatus int
+
+// The states of a task.
+const (
+	TaskPending TaskStatus = iota
+	TaskActive
+	TaskDone
+)
+
+// Task is a task of the agent.
+type Task struct {
+	Text   string
+	Status TaskStatus
+}
+
+// GitReader reads the state of the repository a session works in.
+type GitReader interface {
+	// Git returns the state of the repository.
+	Git(ctx context.Context, sessionID string) (GitState, error)
+}
+
+// GitState is the repository of a session as the inspector shows it.
+type GitState struct {
+	Branch string
+	// Ahead is the number of commits not pushed.
+	Ahead int
+	// Worktree is the name of the worktree the session works in, empty outside one.
+	Worktree string
+	// ProjectFolder is the name of the folder of the project.
+	ProjectFolder string
+	// Added and Removed are the uncommitted lines, new files included.
+	Added   int
+	Removed int
+	// Commits are the commits of the branch, the most recent first.
+	Commits []Commit
+}
+
+// Commit is a commit of the branch.
+type Commit struct {
+	Hash    string
+	Subject string
+	Time    time.Time
+}
+
+// PullRequestReader reads the pull request of the branch of a session.
+type PullRequestReader interface {
+	// PullRequest returns the pull request of the branch, nil when there is none.
+	PullRequest(ctx context.Context, sessionID string) (*PullRequest, error)
+}
+
+// PullRequestState is where a pull request stands.
+type PullRequestState int
+
+// The states of a pull request.
+const (
+	PullRequestOpen PullRequestState = iota
+	PullRequestDraft
+	PullRequestMerged
+	PullRequestClosed
+)
+
+// PullRequest is the pull request of a branch.
+type PullRequest struct {
+	Number int
+	Title  string
+	State  PullRequestState
+	URL    string
+}
+
+// CheckReader reads the checks of the branch of a session.
+type CheckReader interface {
+	// Checks returns the checks of the last commit of the branch.
+	Checks(ctx context.Context, sessionID string) (Checks, error)
+}
+
+// Checks are the checks of a commit, from one provider.
+type Checks struct {
+	// Provider is the name of the provider, such as GitHub Actions.
+	Provider string
+	Items    []Check
+}
+
+// CheckStatus is where a check stands.
+type CheckStatus int
+
+// The states of a check.
+const (
+	CheckPending CheckStatus = iota
+	CheckRunning
+	CheckSucceeded
+	CheckFailed
+	CheckCancelled
+	CheckSkipped
+)
+
+// Check is one check of a commit.
+type Check struct {
+	Name   string
+	Status CheckStatus
+	// Duration is how long it ran, or has been running.
+	Duration time.Duration
+	URL      string
+}
