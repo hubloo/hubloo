@@ -82,10 +82,18 @@ message PermissionDecision {
   string request_id = 1;
   // Whether the tool may run.
   bool allow = 2;
-  // Whether to allow it from now on, with the suggestions of the request.
+  // Whether to allow it from now on, with the suggestions of the request; updated_permissions_json
+  // replaces them when it is set.
   bool always = 3;
   // Why it is refused, for the agent.
   string message = 4;
+  // The input the tool runs with instead of the one of the request, a JSON object, such as a
+  // question with the answers of the user; empty to keep the input of the request.
+  string updated_input_json = 5;
+  // The permission updates to apply with an allowed tool, a JSON array of the PermissionUpdate of
+  // the SDK, such as the suggestions_json of the request; empty for none, or for the suggestions
+  // when always is set. The runner refuses the tool when it cannot read it, or updated_input_json.
+  string updated_permissions_json = 6;
 }
 
 // SetPermissionMode changes the permission mode of the session.
@@ -197,6 +205,10 @@ message PermissionRequest {
   string tool_use_id = 4;
   // The path that triggered the request, when there is one.
   string blocked_path = 5;
+  // The permission updates the agent suggests to allow the tool from now on, a JSON array of the
+  // PermissionUpdate of the SDK, such as a rule kept in the settings.local.json of the project;
+  // empty when it suggests none.
+  string suggestions_json = 6;
 }
 
 // PermissionCancelled says the agent no longer waits for the decision of a PermissionRequest.
