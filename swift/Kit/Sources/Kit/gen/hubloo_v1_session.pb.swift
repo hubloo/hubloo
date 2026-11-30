@@ -87,6 +87,55 @@ public nonisolated enum Hubloo_V1_SessionState: SwiftProtobuf.Enum, Swift.CaseIt
 
 }
 
+/// PermissionKind is what a PermissionRequest asks for.
+public nonisolated enum Hubloo_V1_PermissionKind: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+  case unspecified // = 0
+
+  /// A tool to allow: allowed once, always, or refused.
+  case tool // = 1
+
+  /// Questions to answer: the answers are given, or the questions refused.
+  case question // = 2
+
+  /// A plan to approve: approved, sent back with what to change, or refused.
+  case plan // = 3
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .tool
+    case 2: self = .question
+    case 3: self = .plan
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .tool: return 1
+    case .question: return 2
+    case .plan: return 3
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Hubloo_V1_PermissionKind] = [
+    .unspecified,
+    .tool,
+    .question,
+    .plan,
+  ]
+
+}
+
 /// Session is an agent session of the user on this machine.
 public nonisolated struct Hubloo_V1_Session: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
@@ -300,6 +349,76 @@ public nonisolated struct Hubloo_V1_PermissionRequest: Sendable {
 
   /// The input of the tool, in JSON: the command, the file, the plan.
   public var inputJson: String = String()
+
+  /// What the agent asks for, which decides how the app answers it.
+  public var kind: Hubloo_V1_PermissionKind = .unspecified
+
+  /// The questions to answer, for a question.
+  public var questions: [Hubloo_V1_Question] = []
+
+  /// The plan to approve, in Markdown, for a plan.
+  public var plan: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// Question is a question the agent asks the user, with the options it proposes; the user may
+/// also answer in their own words.
+public nonisolated struct Hubloo_V1_Question: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The question, in full.
+  public var question: String = String()
+
+  /// A very short label of the question, such as Library.
+  public var header: String = String()
+
+  /// The options proposed.
+  public var options: [Hubloo_V1_QuestionOption] = []
+
+  /// Whether several options may be chosen.
+  public var multiSelect: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// QuestionOption is one of the options of a Question.
+public nonisolated struct Hubloo_V1_QuestionOption: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The text of the option, which the answer gives back.
+  public var label: String = String()
+
+  /// What choosing it means.
+  public var description_p: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// QuestionAnswer is the answer of the user to one Question.
+public nonisolated struct Hubloo_V1_QuestionAnswer: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The question it answers, as the Question says it.
+  public var question: String = String()
+
+  /// The labels of the options chosen.
+  public var labels: [String] = []
+
+  /// What the user wrote in their own words; empty when they only chose options.
+  public var text: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -593,17 +712,25 @@ public nonisolated struct Hubloo_V1_AnswerPermissionRequest: Sendable {
 
   public var requestID: String = String()
 
-  /// Whether the tool may run, or the plan is approved.
+  /// Whether the tool may run, the questions are answered, or the plan is approved.
   public var allow: Bool = false
 
-  /// Whether to allow it from now on.
+  /// Whether to allow the tool from now on, kept where the agent suggests, usually the project's
+  /// local settings.
   public var always: Bool = false
 
-  /// Why it is refused, or what to change in the plan, for the agent.
+  /// Why it is refused, for the agent.
   public var message: String = String()
 
   /// The identifier the app gave the command: giving it again for the session changes nothing.
   public var commandID: String = String()
+
+  /// The answers to the questions, exactly one per question, required with allow for a question.
+  public var answers: [Hubloo_V1_QuestionAnswer] = []
+
+  /// What to change, without allow: the agent is refused the tool and goes on with it, such as a
+  /// plan to rework.
+  public var feedback: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -821,6 +948,10 @@ fileprivate nonisolated let _protobuf_package = "hubloo.v1"
 
 nonisolated extension Hubloo_V1_SessionState: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0SESSION_STATE_UNSPECIFIED\0\u{1}SESSION_STATE_STARTING\0\u{1}SESSION_STATE_WORKING\0\u{1}SESSION_STATE_WAITING\0\u{1}SESSION_STATE_INTERRUPTED\0\u{1}SESSION_STATE_DONE\0\u{1}SESSION_STATE_FAILED\0")
+}
+
+nonisolated extension Hubloo_V1_PermissionKind: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0PERMISSION_KIND_UNSPECIFIED\0\u{1}PERMISSION_KIND_TOOL\0\u{1}PERMISSION_KIND_QUESTION\0\u{1}PERMISSION_KIND_PLAN\0")
 }
 
 nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
@@ -1109,7 +1240,7 @@ nonisolated extension Hubloo_V1_SessionSettings: SwiftProtobuf.Message, SwiftPro
 
 nonisolated extension Hubloo_V1_PermissionRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".PermissionRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{3}tool_name\0\u{3}input_json\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{3}tool_name\0\u{3}input_json\0\u{1}kind\0\u{1}questions\0\u{1}plan\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1120,6 +1251,9 @@ nonisolated extension Hubloo_V1_PermissionRequest: SwiftProtobuf.Message, SwiftP
       case 1: try { try decoder.decodeSingularStringField(value: &self.requestID) }()
       case 2: try { try decoder.decodeSingularStringField(value: &self.toolName) }()
       case 3: try { try decoder.decodeSingularStringField(value: &self.inputJson) }()
+      case 4: try { try decoder.decodeSingularEnumField(value: &self.kind) }()
+      case 5: try { try decoder.decodeRepeatedMessageField(value: &self.questions) }()
+      case 6: try { try decoder.decodeSingularStringField(value: &self.plan) }()
       default: break
       }
     }
@@ -1135,6 +1269,15 @@ nonisolated extension Hubloo_V1_PermissionRequest: SwiftProtobuf.Message, SwiftP
     if !self.inputJson.isEmpty {
       try visitor.visitSingularStringField(value: self.inputJson, fieldNumber: 3)
     }
+    if self.kind != .unspecified {
+      try visitor.visitSingularEnumField(value: self.kind, fieldNumber: 4)
+    }
+    if !self.questions.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.questions, fieldNumber: 5)
+    }
+    if !self.plan.isEmpty {
+      try visitor.visitSingularStringField(value: self.plan, fieldNumber: 6)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -1142,6 +1285,129 @@ nonisolated extension Hubloo_V1_PermissionRequest: SwiftProtobuf.Message, SwiftP
     if lhs.requestID != rhs.requestID {return false}
     if lhs.toolName != rhs.toolName {return false}
     if lhs.inputJson != rhs.inputJson {return false}
+    if lhs.kind != rhs.kind {return false}
+    if lhs.questions != rhs.questions {return false}
+    if lhs.plan != rhs.plan {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_Question: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".Question"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}question\0\u{1}header\0\u{1}options\0\u{3}multi_select\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.question) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.header) }()
+      case 3: try { try decoder.decodeRepeatedMessageField(value: &self.options) }()
+      case 4: try { try decoder.decodeSingularBoolField(value: &self.multiSelect) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.question.isEmpty {
+      try visitor.visitSingularStringField(value: self.question, fieldNumber: 1)
+    }
+    if !self.header.isEmpty {
+      try visitor.visitSingularStringField(value: self.header, fieldNumber: 2)
+    }
+    if !self.options.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.options, fieldNumber: 3)
+    }
+    if self.multiSelect != false {
+      try visitor.visitSingularBoolField(value: self.multiSelect, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_Question, rhs: Hubloo_V1_Question) -> Bool {
+    if lhs.question != rhs.question {return false}
+    if lhs.header != rhs.header {return false}
+    if lhs.options != rhs.options {return false}
+    if lhs.multiSelect != rhs.multiSelect {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_QuestionOption: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".QuestionOption"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}label\0\u{1}description\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.label) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.description_p) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.label.isEmpty {
+      try visitor.visitSingularStringField(value: self.label, fieldNumber: 1)
+    }
+    if !self.description_p.isEmpty {
+      try visitor.visitSingularStringField(value: self.description_p, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_QuestionOption, rhs: Hubloo_V1_QuestionOption) -> Bool {
+    if lhs.label != rhs.label {return false}
+    if lhs.description_p != rhs.description_p {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_QuestionAnswer: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".QuestionAnswer"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}question\0\u{1}labels\0\u{1}text\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.question) }()
+      case 2: try { try decoder.decodeRepeatedStringField(value: &self.labels) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.text) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.question.isEmpty {
+      try visitor.visitSingularStringField(value: self.question, fieldNumber: 1)
+    }
+    if !self.labels.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.labels, fieldNumber: 2)
+    }
+    if !self.text.isEmpty {
+      try visitor.visitSingularStringField(value: self.text, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_QuestionAnswer, rhs: Hubloo_V1_QuestionAnswer) -> Bool {
+    if lhs.question != rhs.question {return false}
+    if lhs.labels != rhs.labels {return false}
+    if lhs.text != rhs.text {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -1606,7 +1872,7 @@ nonisolated extension Hubloo_V1_InterruptSessionResponse: SwiftProtobuf.Message,
 
 nonisolated extension Hubloo_V1_AnswerPermissionRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".AnswerPermissionRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{3}request_id\0\u{1}allow\0\u{1}always\0\u{1}message\0\u{3}command_id\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{3}request_id\0\u{1}allow\0\u{1}always\0\u{1}message\0\u{3}command_id\0\u{1}answers\0\u{1}feedback\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1620,6 +1886,8 @@ nonisolated extension Hubloo_V1_AnswerPermissionRequest: SwiftProtobuf.Message, 
       case 4: try { try decoder.decodeSingularBoolField(value: &self.always) }()
       case 5: try { try decoder.decodeSingularStringField(value: &self.message) }()
       case 6: try { try decoder.decodeSingularStringField(value: &self.commandID) }()
+      case 7: try { try decoder.decodeRepeatedMessageField(value: &self.answers) }()
+      case 8: try { try decoder.decodeSingularStringField(value: &self.feedback) }()
       default: break
       }
     }
@@ -1644,6 +1912,12 @@ nonisolated extension Hubloo_V1_AnswerPermissionRequest: SwiftProtobuf.Message, 
     if !self.commandID.isEmpty {
       try visitor.visitSingularStringField(value: self.commandID, fieldNumber: 6)
     }
+    if !self.answers.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.answers, fieldNumber: 7)
+    }
+    if !self.feedback.isEmpty {
+      try visitor.visitSingularStringField(value: self.feedback, fieldNumber: 8)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -1654,6 +1928,8 @@ nonisolated extension Hubloo_V1_AnswerPermissionRequest: SwiftProtobuf.Message, 
     if lhs.always != rhs.always {return false}
     if lhs.message != rhs.message {return false}
     if lhs.commandID != rhs.commandID {return false}
+    if lhs.answers != rhs.answers {return false}
+    if lhs.feedback != rhs.feedback {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

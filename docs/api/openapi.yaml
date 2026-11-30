@@ -572,16 +572,28 @@ components:
           type: string
         allow:
           type: boolean
-          description: Whether the tool may run, or the plan is approved.
+          description: Whether the tool may run, the questions are answered, or the plan is approved.
         always:
           type: boolean
-          description: Whether to allow it from now on.
+          description: |-
+            Whether to allow the tool from now on, kept where the agent suggests, usually the project's
+             local settings.
         message:
           type: string
-          description: Why it is refused, or what to change in the plan, for the agent.
+          description: Why it is refused, for the agent.
         command_id:
           type: string
           description: 'The identifier the app gave the command: giving it again for the session changes nothing.'
+        answers:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.QuestionAnswer'
+          description: The answers to the questions, exactly one per question, required with allow for a question.
+        feedback:
+          type: string
+          description: |-
+            What to change, without allow: the agent is refused the tool and goes on with it, such as a
+             plan to rework.
     hubloo.v1.AnswerPermissionResponse:
       type: object
       properties: {}
@@ -950,6 +962,18 @@ components:
         input_json:
           type: string
           description: 'The input of the tool, in JSON: the command, the file, the plan.'
+        kind:
+          type: integer
+          description: What the agent asks for, which decides how the app answers it.
+          format: enum
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.Question'
+          description: The questions to answer, for a question.
+        plan:
+          type: string
+          description: The plan to approve, in Markdown, for a plan.
       description: 'PermissionRequest is a question of the agent: a tool it wants to run, or a plan to approve.'
     hubloo.v1.Plan:
       type: object
@@ -1008,6 +1032,51 @@ components:
         Project groups the sessions that work in one git repository. A repository with a remote is known
          by its normalized remote, the same on every machine, so the app merges the projects of its
          machines by remote; a repository without one is local, known by its folder.
+    hubloo.v1.Question:
+      type: object
+      properties:
+        question:
+          type: string
+          description: The question, in full.
+        header:
+          type: string
+          description: A very short label of the question, such as Library.
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.QuestionOption'
+          description: The options proposed.
+        multi_select:
+          type: boolean
+          description: Whether several options may be chosen.
+      description: |-
+        Question is a question the agent asks the user, with the options it proposes; the user may
+         also answer in their own words.
+    hubloo.v1.QuestionAnswer:
+      type: object
+      properties:
+        question:
+          type: string
+          description: The question it answers, as the Question says it.
+        labels:
+          type: array
+          items:
+            type: string
+          description: The labels of the options chosen.
+        text:
+          type: string
+          description: What the user wrote in their own words; empty when they only chose options.
+      description: QuestionAnswer is the answer of the user to one Question.
+    hubloo.v1.QuestionOption:
+      type: object
+      properties:
+        label:
+          type: string
+          description: The text of the option, which the answer gives back.
+        description:
+          type: string
+          description: What choosing it means.
+      description: QuestionOption is one of the options of a Question.
     hubloo.v1.Row:
       type: object
       properties:
