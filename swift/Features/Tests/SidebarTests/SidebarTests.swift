@@ -68,6 +68,14 @@ private func order(sessions: [String] = [], projects: [String] = []) -> ManualOr
         #expect(SidebarLists.inProgress(sessions + [relaunched, newer], order: order).map(\.id) == listed)
     }
 
+    @Test func leavesTheSubAgentsToTheChat() {
+        var agent = session("agent", minutesAgo: 0, createdMinutesAgo: 0)
+        agent.parentSessionID = "a"
+        let all = sessions + [agent]
+        #expect(!SidebarLists.inProgress(all, order: order()).map(\.id).contains("agent"))
+        #expect(!SidebarLists.recents(all).map(\.id).contains("agent"))
+    }
+
     @Test func listsTheRecentsByTime() {
         #expect(SidebarLists.recents(sessions).map(\.id) == ["a", "c", "b"])
     }

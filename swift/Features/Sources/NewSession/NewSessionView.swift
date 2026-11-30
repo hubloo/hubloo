@@ -59,7 +59,8 @@ public struct NewSessionView: View {
         }
         .onChange(of: model.machineID, initial: true) {
             model.folder = NewSessionChoices.defaultFolder(
-                on: model.machineID, openProject: navigation.openProject, sessions: sessions)
+                on: model.machineID, openProject: navigation.openProject, sessions: sessions,
+                lookup: ProjectLookup(store: store, sessions: sessions))
         }
         .task(id: model.isSent) { await play(isSent: model.isSent) }
         .onChange(of: SendChoreography.sessionToOpen(at: stage, appeared: appearedSessionID)) { _, id in
@@ -97,11 +98,13 @@ public struct NewSessionView: View {
     }
 
     private func welcome(machines: [MachineChoice], sessions: [Hubloo_V1_Session]) -> some View {
-        VStack(spacing: Spacing.sm) {
+        let lookup = ProjectLookup(store: store, sessions: sessions)
+        return VStack(spacing: Spacing.sm) {
             LocationLine(
                 model: model, machines: machines,
                 projects: NewSessionChoices.projects(
-                    on: model.machineID, sessions: sessions, order: settings.settings.order))
+                    on: model.machineID, sessions: sessions, order: settings.settings.order, lookup: lookup),
+                recents: NewSessionChoices.recents(on: model.machineID, sessions: sessions, lookup: lookup))
             Text("Sur quoi on travaille ?")
                 .textStyle(.title)
         }

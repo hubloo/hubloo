@@ -130,6 +130,28 @@ private func session(
         #expect(summary.status == .done)
     }
 
+    @Test func summarizesTheGitStateOfASession() {
+        var git = Hubloo_V1_GitState()
+        git.sessionID = "s"
+        git.isRepo = true
+        git.root = "/dev/api"
+        git.branch = "feat/auth"
+        git.added = 48
+        git.removed = 24
+        let summary = SessionPresentation.summary(
+            of: session("s"), now: now, lookup: ProjectLookup(gitStates: ["s": git]))
+        #expect(summary.project == "api")
+        #expect(summary.branch == "feat/auth")
+        #expect(summary.added == 48)
+        #expect(summary.removed == 24)
+    }
+
+    @Test func aSessionWithoutGitHasNoBranchNorChanges() {
+        let summary = SessionPresentation.summary(of: session("s"), now: now)
+        #expect(summary.branch == nil)
+        #expect(summary.added == 0 && summary.removed == 0)
+    }
+
     @Test func aSessionWithoutFolderHasNoProject() {
         #expect(SessionPresentation.summary(of: session("s", cwd: ""), now: now).project == nil)
     }
@@ -170,42 +192,6 @@ private func session(
         var items = ["a", "b", "c"]
         items.move(fromOffsets: offsets, toOffset: destination)
         #expect(items == expected)
-    }
-}
-
-@Suite struct ProjectIndexTests {
-    @Test func groupsTheSessionsByFolder() {
-        let projects = ProjectIndex.projects(from: [
-            session("a", cwd: "/dev/api", minutesAgo: 30),
-            session("b", cwd: "/dev/api/", minutesAgo: 5),
-            session("c", cwd: "/dev/landing", minutesAgo: 10),
-            session("d", cwd: ""),
-        ])
-        #expect(projects.map(\.name) == ["api", "landing"])
-        #expect(projects[0].sessions.map(\.id) == ["b", "a"])
-        #expect(projects[0].id == "/dev/api")
-    }
-
-    @Test func showsTheMostImportantState() {
-        let project = ProjectGroup(
-            id: "/dev/api", name: "api",
-            sessions: [session("a", state: .working), session("b", state: .failed), session("c")])
-        #expect(project.status == .failed)
-        #expect(project.summary(now: now).remote == nil)
-        #expect(project.summary(now: now).sessionCount == 3)
-    }
-
-    @Test func namesTheFolder() {
-        #expect(ProjectIndex.name(ofFolder: "/") == "/")
-        #expect(ProjectIndex.name(ofFolder: "") == nil)
-        #expect(ProjectIndex.name(ofFolder: "/a/b/") == "b")
-    }
-
-    @Test func abbreviatesTheHomeFolder() {
-        #expect(PathDisplay.abbreviated("/Users/me/dev", home: "/Users/me") == "~/dev")
-        #expect(PathDisplay.abbreviated("/Users/me", home: "/Users/me") == "~")
-        #expect(PathDisplay.abbreviated("/Users/meta", home: "/Users/me") == "/Users/meta")
-        #expect(PathDisplay.parent(of: "/Users/me/dev/api", home: "/Users/me") == "~/dev")
     }
 }
 

@@ -81,6 +81,26 @@ private func machine(_ name: String) -> Hubloo_V1_Machine {
         #expect(folders.map(\.detail) == ["~/dev", "~/dev"])
     }
 
+    @Test func listsTheRecentFoldersOutsideTheProjects() {
+        let sessions = [
+            session("a", cwd: "/Users/me/dev/api", createdMinutesAgo: 30),
+            session("b", cwd: "/Users/me/notes", createdMinutesAgo: 10),
+            session("c", cwd: "/Users/me/notes/", createdMinutesAgo: 5),
+            session("d", machine: "other", cwd: "/srv/box"),
+        ]
+        var outside = Hubloo_V1_GitState()
+        outside.isRepo = false
+        var repository = Hubloo_V1_GitState()
+        repository.isRepo = true
+        repository.root = "/Users/me/dev/api"
+        let lookup = ProjectLookup(gitStates: ["a": repository, "b": outside, "c": outside, "d": outside])
+        let recents = NewSessionChoices.recents(on: "mac", sessions: sessions, lookup: lookup, home: "/Users/me")
+        #expect(recents.map(\.id) == ["/Users/me/notes"])
+        #expect(
+            NewSessionChoices.projects(on: "mac", sessions: sessions, order: ManualOrder(), lookup: lookup)
+                .map(\.name) == ["api"])
+    }
+
     @Test func filtersTheFoldersAccentsAndCaseAside() {
         let folders = [
             FolderChoice(path: "/Users/me/dev/Été", home: "/Users/me"),
@@ -114,7 +134,8 @@ private func machine(_ name: String) -> Hubloo_V1_Machine {
             session("a", cwd: "/a", createdMinutesAgo: 10), session("b", cwd: "/b/", createdMinutesAgo: 1),
             session("c", machine: "mini", cwd: "/c", createdMinutesAgo: 0),
         ]
-        #expect(NewSessionChoices.defaultFolder(on: "mac", openProject: "/p", sessions: sessions) == "/p")
+        #expect(NewSessionChoices.defaultFolder(on: "mac", openProject: "/a", sessions: sessions) == "/a")
+        #expect(NewSessionChoices.defaultFolder(on: "mac", openProject: "/c", sessions: sessions) == "/b")
         #expect(NewSessionChoices.defaultFolder(on: "mac", openProject: nil, sessions: sessions) == "/b")
         #expect(NewSessionChoices.defaultFolder(on: "none", openProject: nil, sessions: sessions) == nil)
     }

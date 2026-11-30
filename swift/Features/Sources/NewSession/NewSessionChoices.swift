@@ -50,11 +50,28 @@ public enum NewSessionChoices {
     /// projects are the folders of the projects of machineID, in the manual order of the projects, a new
     /// one on top.
     public static func projects(
-        on machineID: String?, sessions: [Hubloo_V1_Session], order: ManualOrder, home: String = NSHomeDirectory()
+        on machineID: String?, sessions: [Hubloo_V1_Session], order: ManualOrder,
+        lookup: ProjectLookup = ProjectLookup(), home: String = NSHomeDirectory()
     ) -> [FolderChoice] {
-        let groups = ProjectIndex.projects(from: sessions.filter { !$0.archived && $0.machineID == machineID })
+        let groups = ProjectIndex.projects(
+            from: sessions.filter { !$0.archived && $0.machineID == machineID }, lookup: lookup)
         return ManualOrdering.ordered(groups, order: order.projects, id: \.id, created: \.creation)
-            .map { FolderChoice(path: $0.id, home: home) }
+            .map { FolderChoice(path: $0.folder, home: home) }
+    }
+
+    /// recents are the folders outside any project the sessions of machineID worked in, the latest
+    /// first.
+    public static func recents(
+        on machineID: String?, sessions: [Hubloo_V1_Session], lookup: ProjectLookup,
+        home: String = NSHomeDirectory()
+    ) -> [FolderChoice] {
+        var seen: Set<String> = []
+        return
+            sessions
+            .filter { $0.machineID == machineID && !$0.cwd.isEmpty && lookup.place(of: $0) == nil }
+            .sorted { $0.lastChange > $1.lastChange }
+            .map { FolderChoice(path: $0.cwd, home: home) }
+            .filter { seen.insert($0.id).inserted }
     }
 
     /// filter keeps the folders whose name or path holds every word of query, accents and case aside.
@@ -84,14 +101,21 @@ public enum NewSessionChoices {
         return machines.first?.id
     }
 
-    /// defaultFolder is the folder a new session starts in: the project open in the sidebar, else the
-    /// folder of the latest session on machineID.
+    /// defaultFolder is the folder a new session starts in: the folder of the project open in the
+    /// sidebar when machineID has it, else the folder of the project of the latest session on
+    /// machineID, or its own folder outside any project.
     public static func defaultFolder(
-        on machineID: String?, openProject: String?, sessions: [Hubloo_V1_Session]
+        on machineID: String?, openProject: String?, sessions: [Hubloo_V1_Session],
+        lookup: ProjectLookup = ProjectLookup()
     ) -> String? {
-        if let openProject { return openProject }
-        let latest = sessions.filter { $0.machineID == machineID && !$0.cwd.isEmpty }.max { $0.creation < $1.creation }
-        return latest.map { ProjectIndex.key(ofFolder: $0.cwd) }
+        let onMachine = sessions.filter { $0.machineID == machineID && !$0.cwd.isEmpty }
+        if let openProject,
+            let project = onMachine.lazy.compactMap({ lookup.place(of: $0) }).first(where: { $0.key == openProject })
+        {
+            return project.folder
+        }
+        guard let latest = onMachine.max(by: { $0.creation < $1.creation }) else { return nil }
+        return lookup.place(of: latest)?.folder ?? ProjectIndex.key(ofFolder: latest.cwd)
     }
 
     private static func normalized(_ text: String) -> String {

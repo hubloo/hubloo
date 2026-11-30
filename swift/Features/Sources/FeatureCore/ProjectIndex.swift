@@ -4,12 +4,32 @@ import Kit
 
 /// ProjectGroup is a project and the sessions working in it.
 public struct ProjectGroup: Identifiable, Sendable, Equatable {
-    /// id is the folder of the project, which identifies it.
+    /// id is the key of the project: its remote, the same on every machine, or the folder of a local
+    /// one.
     public let id: String
-    /// name is the name of the folder.
+    /// name is the name of the project.
     public let name: String
+    /// folder is the main working tree of the project, where its latest session works.
+    public let folder: String
+    /// remote is the remote of the project as `owner/repo`, nil for a local project.
+    public let remote: String?
+    /// branch is the branch of the main working tree, as its latest session there saw it.
+    public let branch: String?
     /// sessions are its sessions, the most recently changed first.
     public let sessions: [Hubloo_V1_Session]
+
+    /// ProjectGroup describes the project id; folder defaults to id, the key of a local project.
+    public init(
+        id: String, name: String, folder: String? = nil, remote: String? = nil, branch: String? = nil,
+        sessions: [Hubloo_V1_Session]
+    ) {
+        self.id = id
+        self.name = name
+        self.folder = folder ?? id
+        self.remote = remote
+        self.branch = branch
+        self.sessions = sessions
+    }
 
     /// lastActivity is when one of its sessions last changed.
     public var lastActivity: Date { sessions.map(\.lastChange).max() ?? .distantPast }
@@ -27,21 +47,100 @@ public struct ProjectGroup: Identifiable, Sendable, Equatable {
     /// summary is the block of the project in the sidebar at now.
     public func summary(now: Date) -> ProjectSummary {
         ProjectSummary(
-            id: id, name: name, age: Format.age(of: lastActivity, now: now), status: status,
-            sessionCount: sessions.count)
+            id: id, name: name, branch: branch, remote: remote, age: Format.age(of: lastActivity, now: now),
+            status: status, sessionCount: sessions.count)
     }
 }
 
-/// ProjectIndex groups the sessions into projects. The services do not describe the projects yet, so
-/// a project is the folder its sessions work in; it carries no remote, and shows as "local".
+/// ProjectPlace is where a session stands among the projects.
+public struct ProjectPlace: Equatable, Sendable {
+    /// key is the key of its project.
+    public let key: String
+    /// name is the name of its project.
+    public let name: String
+    /// folder is the main working tree of its project.
+    public let folder: String
+    /// remote is the remote of its project as `owner/repo`, nil for a local project.
+    public let remote: String?
+    /// branch is the branch of the session when it works in the main working tree, nil in a worktree.
+    public let branch: String?
+}
+
+/// ProjectLookup knows the git state of the sessions and the projects of the machines, which place a
+/// session in its repository. A session whose git state is still unknown counts its folder as its
+/// project; one known to work outside any repository has none.
+public struct ProjectLookup: Sendable {
+    /// gitStates are the git states of the sessions, by session.
+    public var gitStates: [String: Hubloo_V1_GitState]
+    /// projects are the projects of the machines, by ProjectLookup.projectKey.
+    public var projects: [String: Hubloo_V1_Project]
+
+    /// ProjectLookup knows the given git states and projects; an empty one places every session by
+    /// its folder.
+    public init(gitStates: [String: Hubloo_V1_GitState] = [:], projects: [String: Hubloo_V1_Project] = [:]) {
+        self.gitStates = gitStates
+        self.projects = projects
+    }
+
+    /// ProjectLookup reads in store the git states of sessions and the projects they work in.
+    @MainActor
+    public init(store: Store, sessions: [Hubloo_V1_Session]) {
+        self.init()
+        for session in sessions {
+            guard let git = store.gitState(for: session.id) else { continue }
+            gitStates[session.id] = git
+            if !git.projectID.isEmpty, let project = store.project(git.projectID, of: session.machineID) {
+                projects[Self.projectKey(machineID: session.machineID, projectID: git.projectID)] = project
+            }
+        }
+    }
+
+    /// projectKey is the key of the project projectID of the machine machineID in projects.
+    public static func projectKey(machineID: String, projectID: String) -> String {
+        "\(machineID)/\(projectID)"
+    }
+
+    /// git is the git state of session, nil while unknown.
+    public func git(of session: Hubloo_V1_Session) -> Hubloo_V1_GitState? {
+        gitStates[session.id]
+    }
+
+    /// place is the project session works in, nil outside any project.
+    public func place(of session: Hubloo_V1_Session) -> ProjectPlace? {
+        guard let git = gitStates[session.id] else {
+            guard !session.cwd.isEmpty, let name = ProjectIndex.name(ofFolder: session.cwd) else { return nil }
+            let folder = ProjectIndex.key(ofFolder: session.cwd)
+            return ProjectPlace(key: folder, name: name, folder: folder, remote: nil, branch: nil)
+        }
+        guard git.isRepo else { return nil }
+        let project = projects[Self.projectKey(machineID: session.machineID, projectID: git.projectID)]
+        let candidates = [project?.folder ?? "", git.root, git.cwd, session.cwd]
+        let folder = ProjectIndex.key(ofFolder: candidates.first { !$0.isEmpty } ?? "")
+        guard let folderName = ProjectIndex.name(ofFolder: folder) else { return nil }
+        let remote = project.map(\.remote).flatMap { $0.isEmpty ? nil : $0 }
+        let name = project.map(\.name).flatMap { $0.isEmpty ? nil : $0 } ?? folderName
+        let branch = git.worktree.isEmpty && !git.branch.isEmpty ? git.branch : nil
+        return ProjectPlace(
+            key: remote ?? folder, name: name, folder: folder, remote: remote.map(ProjectIndex.ownerAndRepository),
+            branch: branch)
+    }
+}
+
+/// ProjectIndex groups the sessions into projects: the git repositories they work in, merged by
+/// remote, so the worktrees of a repository and its clones on other machines make one project.
 public enum ProjectIndex {
-    /// projects groups sessions by folder, the most recently active project first.
-    public static func projects(from sessions: [Hubloo_V1_Session]) -> [ProjectGroup] {
-        Dictionary(grouping: sessions.filter { !$0.cwd.isEmpty }, by: { key(ofFolder: $0.cwd) })
-            .map { key, sessions in
-                ProjectGroup(
-                    id: key, name: name(ofFolder: key) ?? key,
-                    sessions: sessions.sorted { $0.lastChange > $1.lastChange })
+    /// projects groups sessions by project, the most recently active project first.
+    public static func projects(
+        from sessions: [Hubloo_V1_Session], lookup: ProjectLookup = ProjectLookup()
+    ) -> [ProjectGroup] {
+        let placed = sessions.compactMap { session in lookup.place(of: session).map { (session, $0) } }
+        return Dictionary(grouping: placed, by: \.1.key)
+            .map { key, members in
+                let sorted = members.sorted { $0.0.lastChange > $1.0.lastChange }
+                let latest = sorted[0].1
+                return ProjectGroup(
+                    id: key, name: latest.name, folder: latest.folder, remote: latest.remote,
+                    branch: sorted.lazy.compactMap(\.1.branch).first, sessions: sorted.map(\.0))
             }
             .sorted { lhs, rhs in
                 lhs.lastActivity != rhs.lastActivity ? lhs.lastActivity > rhs.lastActivity : lhs.id < rhs.id
@@ -60,6 +159,12 @@ public enum ProjectIndex {
         let key = key(ofFolder: path)
         guard !key.isEmpty else { return nil }
         return key == "/" ? "/" : (key as NSString).lastPathComponent
+    }
+
+    /// ownerAndRepository writes a normalized remote, such as github.com/owner/repo, as owner/repo.
+    public static func ownerAndRepository(_ remote: String) -> String {
+        let parts = remote.split(separator: "/")
+        return parts.count > 2 ? parts.dropFirst().joined(separator: "/") : remote
     }
 }
 

@@ -9,11 +9,12 @@ import SwiftUI
 
 /// LocationLine is the "Machine ⌄ / Dossier ⌄" line above the welcome of a new session. Each part
 /// opens its menu: the machines, or the folders with a field to search or paste a path, the projects,
-/// and a way to browse the disk.
+/// the recent folders outside them, and a way to browse the disk.
 struct LocationLine: View {
     @Bindable var model: NewSessionModel
     let machines: [MachineChoice]
     let projects: [FolderChoice]
+    let recents: [FolderChoice]
     @State private var isMachineMenuShown = false
     @State private var isFolderMenuShown = false
 
@@ -41,7 +42,7 @@ struct LocationLine: View {
                 isFolderMenuShown.toggle()
             }
             .popover(isPresented: $isFolderMenuShown, arrowEdge: .bottom) {
-                FolderMenu(selection: model.folder, projects: projects) { folder in
+                FolderMenu(selection: model.folder, projects: projects, recents: recents) { folder in
                     model.folder = folder
                     isFolderMenuShown = false
                 }
@@ -58,10 +59,12 @@ struct LocationLine: View {
     }
 }
 
-/// FolderMenu is the menu of the folder of a new session.
+/// FolderMenu is the menu of the folder of a new session: the projects, then the recent folders
+/// outside any project.
 private struct FolderMenu: View {
     let selection: String?
     let projects: [FolderChoice]
+    let recents: [FolderChoice]
     let onPick: (String) -> Void
     @State private var query = ""
     @FocusState private var isFieldFocused: Bool
@@ -74,16 +77,8 @@ private struct FolderMenu: View {
             if let path = NewSessionChoices.typedPath(query) {
                 MenuItem(path, symbol: .path) { onPick(path) }
             }
-            let shown = NewSessionChoices.filter(projects, query: query)
-            if !shown.isEmpty {
-                SectionLabel("Projets")
-                ForEach(shown) { folder in
-                    MenuItem(
-                        folder.name, symbol: .folder, detail: folder.detail,
-                        isChecked: folder.id == selection
-                    ) { onPick(folder.id) }
-                }
-            }
+            section("Projets", NewSessionChoices.filter(projects, query: query))
+            section("Récents", NewSessionChoices.filter(recents, query: query))
             #if os(macOS)
                 MenuItem("Parcourir…", symbol: .browse) { browse() }
                     .padding(.top, Spacing.xxs)
@@ -94,8 +89,20 @@ private struct FolderMenu: View {
         .onAppear { isFieldFocused = true }
     }
 
+    @ViewBuilder private func section(_ title: String, _ folders: [FolderChoice]) -> some View {
+        if !folders.isEmpty {
+            SectionLabel(title)
+            ForEach(folders) { folder in
+                MenuItem(
+                    folder.name, symbol: .folder, detail: folder.detail,
+                    isChecked: folder.id == selection
+                ) { onPick(folder.id) }
+            }
+        }
+    }
+
     private func pickTypedPathOrFirst() {
-        let matches = NewSessionChoices.filter(projects, query: query)
+        let matches = NewSessionChoices.filter(projects + recents, query: query)
         if let path = NewSessionChoices.typedPath(query) {
             onPick(path)
         } else if let first = matches.first {
