@@ -1,0 +1,110 @@
+import SwiftUI
+
+/// What can be done with a message the user sent, from the icons under its bubble.
+public enum UserMessageAction: CaseIterable, Sendable, Hashable {
+    /// Go back to this message.
+    case rewind
+    /// Edit the message and send it again.
+    case edit
+    /// Start a new session from this message.
+    case fork
+    /// Copy the message.
+    case copy
+
+    /// The name of the action, shown under the pointer.
+    public var title: String {
+        switch self {
+        case .rewind: "Revenir ici"
+        case .edit: "Modifier et renvoyer"
+        case .fork: "Repartir d'ici"
+        case .copy: "Copier"
+        }
+    }
+
+    var symbol: Symbol {
+        switch self {
+        case .rewind: .rewind
+        case .edit: .edit
+        case .fork: .fork
+        case .copy: .copy
+        }
+    }
+}
+
+/// A message of the user: a grey bubble on the right. Under the pointer, the icons of its actions
+/// appear below it, in a space kept for them so the conversation never jumps.
+public struct UserBubble: View {
+    let text: String
+    let onAction: ((UserMessageAction) -> Void)?
+    @State private var isHovered = false
+
+    /// The bubble of the given message; without an action handler, no icons are shown.
+    public init(_ text: String, onAction: ((UserMessageAction) -> Void)? = nil) {
+        self.text = text
+        self.onAction = onAction
+    }
+
+    public var body: some View {
+        VStack(alignment: .trailing, spacing: Spacing.xxs) {
+            HStack(spacing: 0) {
+                Spacer(minLength: Size.bubbleIndent)
+                BubbleText(text: text)
+            }
+            if let onAction {
+                HStack(spacing: Spacing.xxxs) {
+                    ForEach(UserMessageAction.allCases, id: \.self) { action in
+                        PlainIconButton(action.symbol, help: action.title, size: .small) {
+                            onAction(action)
+                        }
+                    }
+                }
+                .opacity(isHovered ? 1 : 0)
+            }
+        }
+        .onHover { hovering in
+            withAnimation(Motion.quick) { isHovered = hovering }
+        }
+    }
+}
+
+/// The grey bubble itself, its tail at the bottom right.
+struct BubbleText: View {
+    let text: String
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Text(text)
+            .textStyle(.text)
+            .textSelection(.enabled)
+            .padding(.vertical, Spacing.s)
+            .padding(.horizontal, Spacing.m)
+            .background(theme.userBubble, in: BubbleShape())
+    }
+}
+
+/// The rounded shape of a bubble, its bottom right corner tighter: the side it was sent from.
+struct BubbleShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        UnevenRoundedRectangle(
+            topLeadingRadius: Radius.card, bottomLeadingRadius: Radius.card, bottomTrailingRadius: Radius.tight,
+            topTrailingRadius: Radius.card, style: .continuous
+        )
+        .path(in: rect)
+    }
+}
+
+#Preview("Light") {
+    VStack(spacing: Spacing.m) {
+        UserBubble("Passe l'auth des routes en middleware et ajoute les tests") { _ in }
+        UserBubble("Super. Ajoute aussi un rate limit sur /login")
+    }
+    .previewSurface(.light, width: Size.chat)
+}
+
+#Preview("Dark") {
+    VStack(spacing: Spacing.m) {
+        UserBubble("Passe l'auth des routes en middleware et ajoute les tests") { _ in }
+        UserBubble("Super. Ajoute aussi un rate limit sur /login")
+    }
+    .previewSurface(.dark, width: Size.chat)
+}
