@@ -341,18 +341,20 @@ type SessionSettings struct {
 	PermissionMode string `protobuf:"bytes,3,opt,name=permission_mode,json=permissionMode,proto3" json:"permission_mode,omitempty"`
 	// The variables added to the environment of the agent: ANTHROPIC_BASE_URL, the API key, and any
 	// override of the configuration of Claude Code. The values are write-only: they hold secrets, so
-	// a session the service answers or emits carries the names of the variables with empty values
-	// (session.Redact, called by the service before a session leaves it).
+	// a session the service answers or emits carries the names of the variables with empty values.
+	// session.Redact empties them and must be called before a session leaves the service.
 	Env map[string]string `protobuf:"bytes,4,rep,name=env,proto3" json:"env,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// Whether the session archives itself once its pull request is merged.
 	ArchiveOnMerge bool `protobuf:"varint,5,opt,name=archive_on_merge,json=archiveOnMerge,proto3" json:"archive_on_merge,omitempty"`
 	// The tokens of the connectors of the service, by connector, such as github. They stay in the
 	// service: never passed to the runner or the agent. Write-only, as env: a session the service
-	// answers or emits carries the connectors with empty tokens.
+	// answers or emits carries the connectors with empty tokens. session.Redact empties them and
+	// must be called before a session leaves the service.
 	Credentials map[string]string `protobuf:"bytes,6,rep,name=credentials,proto3" json:"credentials,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// The settings.json of Claude Code the user wrote in the app, laid over the one of the machine;
 	// empty for none. Write-only, since it may hold keys: a session the service answers or emits
-	// carries it empty.
+	// carries it empty. session.Redact empties it and must be called before a session leaves the
+	// service.
 	ClaudeSettingsJson string `protobuf:"bytes,7,opt,name=claude_settings_json,json=claudeSettingsJson,proto3" json:"claude_settings_json,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache

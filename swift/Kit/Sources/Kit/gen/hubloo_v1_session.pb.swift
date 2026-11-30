@@ -249,8 +249,8 @@ public nonisolated struct Hubloo_V1_SessionSettings: Sendable {
 
   /// The variables added to the environment of the agent: ANTHROPIC_BASE_URL, the API key, and any
   /// override of the configuration of Claude Code. The values are write-only: they hold secrets, so
-  /// a session the service answers or emits carries the names of the variables with empty values
-  /// (session.Redact, called by the service before a session leaves it).
+  /// a session the service answers or emits carries the names of the variables with empty values.
+  /// session.Redact empties them and must be called before a session leaves the service.
   public var env: Dictionary<String,String> = [:]
 
   /// Whether the session archives itself once its pull request is merged.
@@ -258,12 +258,14 @@ public nonisolated struct Hubloo_V1_SessionSettings: Sendable {
 
   /// The tokens of the connectors of the service, by connector, such as github. They stay in the
   /// service: never passed to the runner or the agent. Write-only, as env: a session the service
-  /// answers or emits carries the connectors with empty tokens.
+  /// answers or emits carries the connectors with empty tokens. session.Redact empties them and
+  /// must be called before a session leaves the service.
   public var credentials: Dictionary<String,String> = [:]
 
   /// The settings.json of Claude Code the user wrote in the app, laid over the one of the machine;
   /// empty for none. Write-only, since it may hold keys: a session the service answers or emits
-  /// carries it empty.
+  /// carries it empty. session.Redact empties it and must be called before a session leaves the
+  /// service.
   public var claudeSettingsJson: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
