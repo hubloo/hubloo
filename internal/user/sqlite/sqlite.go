@@ -10,6 +10,7 @@ import (
 
 	"go.uber.org/fx"
 
+	"github.com/hubloo/hubloo/internal/store"
 	"github.com/hubloo/hubloo/internal/user"
 	"github.com/hubloo/hubloo/pkg/kit/id"
 )
@@ -29,6 +30,9 @@ func New(db *sql.DB) user.UserRepository {
 // EnsureDefault looks for the first user and creates it in the same transaction, so two callers
 // starting together end up with the same user.
 func (r *repository) EnsureDefault(ctx context.Context) (*user.User, error) {
+	if err := r.outside(ctx); err != nil {
+		return nil, err
+	}
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("begin: %w", err)
@@ -53,10 +57,16 @@ func (r *repository) EnsureDefault(ctx context.Context) (*user.User, error) {
 }
 
 func (r *repository) Create(ctx context.Context, name string) (*user.User, error) {
+	if err := r.outside(ctx); err != nil {
+		return nil, err
+	}
 	return insert(ctx, r.db.ExecContext, name)
 }
 
 func (r *repository) Get(ctx context.Context, userID string) (*user.User, error) {
+	if err := r.outside(ctx); err != nil {
+		return nil, err
+	}
 	return scan(r.db.QueryRowContext(ctx, "SELECT id, name, created_at FROM users WHERE id = ?", userID))
 }
 
@@ -88,4 +98,10 @@ func scan(row *sql.Row) (*user.User, error) {
 	}
 	found.CreateTime = time.Unix(0, created).UTC()
 	return &found, nil
+}
+
+// outside refuses, with store.ErrNested, the ctx of a unit of work given to the repository outside
+// it: its statements would wait for the transaction of the unit of work, which waits for them.
+func (r *repository) outside(ctx context.Context) error {
+	return store.Outside(ctx)
 }

@@ -18,6 +18,7 @@ import (
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/item"
 	"github.com/hubloo/hubloo/internal/session"
+	"github.com/hubloo/hubloo/internal/store"
 	"github.com/hubloo/hubloo/pkg/kit/id"
 )
 
@@ -26,6 +27,8 @@ var Module = fx.Module("item.sqlite", fx.Provide(New))
 
 type repository struct {
 	conn database.Conn
+	// inTx is set for the repositories of a unit of work.
+	inTx bool
 }
 
 // New returns the ItemRepository stored in db.
@@ -35,12 +38,15 @@ func New(db *sql.DB) item.ItemRepository {
 
 // NewTx returns the ItemRepository whose reads and writes belong to tx.
 func NewTx(tx *sql.Tx) item.ItemRepository {
-	return &repository{conn: tx}
+	return &repository{conn: tx, inTx: true}
 }
 
 // Upsert reads and writes in one transaction, whose write lock keeps two items of a session from
 // taking the same position.
 func (r *repository) Upsert(ctx context.Context, userID string, it *hubloov1.Item) error {
+	if err := r.outside(ctx); err != nil {
+		return err
+	}
 	itemID := it.GetId()
 	if itemID == "" {
 		generated, err := id.New("itm")
@@ -118,6 +124,9 @@ func update(ctx context.Context, tx database.Conn, userID string, it *hubloov1.I
 }
 
 func (r *repository) Get(ctx context.Context, userID, itemID string) (*hubloov1.Item, error) {
+	if err := r.outside(ctx); err != nil {
+		return nil, err
+	}
 	found, err := scan(r.conn.QueryRowContext(ctx,
 		"SELECT id, session_id, position, content, created_at FROM items WHERE id = ? AND user_id = ?",
 		itemID, userID).Scan)
@@ -128,6 +137,9 @@ func (r *repository) Get(ctx context.Context, userID, itemID string) (*hubloov1.
 }
 
 func (r *repository) ListPage(ctx context.Context, userID, sessionID string, before int64, limit int) ([]*hubloov1.Item, bool, error) {
+	if err := r.outside(ctx); err != nil {
+		return nil, false, err
+	}
 	if limit <= 0 {
 		limit = item.DefaultPageLimit
 	}
@@ -202,4 +214,13 @@ func scan(row func(dest ...any) error) (*hubloov1.Item, error) {
 	it.Id, it.SessionId, it.Position = itemID, sessionID, position
 	it.CreateTime = timestamppb.New(time.Unix(0, created))
 	return it, nil
+}
+
+// outside refuses, with store.ErrNested, the ctx of a unit of work given to the repository outside
+// it: its statements would wait for the transaction of the unit of work, which waits for them.
+func (r *repository) outside(ctx context.Context) error {
+	if r.inTx {
+		return nil
+	}
+	return store.Outside(ctx)
 }
