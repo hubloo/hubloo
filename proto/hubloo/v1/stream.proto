@@ -31,6 +31,9 @@ message Subscribe {
 // Ping keeps the connection alive; the service answers Pong.
 message Ping {
   int64 nonce = 1;
+  // Asks for the fingerprint of the state of the user in the Pong, which the app compares with
+  // its own now and then: a change it missed while the sequences stayed whole shows there.
+  bool fingerprint = 2;
 }
 
 // ServerFrame is a frame the service writes.
@@ -130,4 +133,20 @@ message Resync {
 // Pong answers a Ping.
 message Pong {
   int64 nonce = 1;
+  // The fingerprint of the state of the user, when the Ping asked for it: only its cursor while the
+  // events sent on the stream have not reached it, and unset when the service could not read it.
+  StateFingerprint fingerprint = 2;
+}
+
+// StateFingerprint sums up the state of a user the app holds, as it stood after one event. An app
+// that has applied every event up to cursor and computes another sessions digest from what it
+// holds missed a change: it reloads its sessions.
+message StateFingerprint {
+  // The sequence of the last event of the user when the state was read. An app at another
+  // sequence compares nothing: the events in between explain the difference.
+  int64 cursor = 1;
+  // The SHA-256 of the sessions of the user, the archived ones included: for each session in the
+  // increasing order of its id, compared byte by byte in UTF-8, its id, a line feed, its
+  // update_time as nanoseconds since the Unix epoch in decimal, and a line feed.
+  bytes sessions = 2;
 }
