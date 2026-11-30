@@ -31,6 +31,9 @@ public struct Profile: Codable, Sendable, Equatable {
     public var backgroundColorID = "orange"
     /// mascotColorID names one of the colors of the mascots in the design system.
     public var mascotColorID = "white"
+    /// onboarded tells that the user went through the onboarding, on any device: the app shows it
+    /// once, whatever the first name holds.
+    public var onboarded = false
 
     public init() {}
 }
