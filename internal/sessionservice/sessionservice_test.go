@@ -22,6 +22,8 @@ import (
 	"github.com/hubloo/hubloo/internal/database/sqlite/sqlitetest"
 	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/history"
+	historysqlite "github.com/hubloo/hubloo/internal/history/sqlite"
 	itemsqlite "github.com/hubloo/hubloo/internal/item/sqlite"
 	"github.com/hubloo/hubloo/internal/machine"
 	"github.com/hubloo/hubloo/internal/session"
@@ -346,6 +348,115 @@ func TestSendStartsTheStoppedAgentAgainWhereItStopped(t *testing.T) {
 	again := e.exec.next(t)
 	assert.Equal(t, "claude-1", e.exec.spec(1).Resume)
 	assert.Equal(t, []sent{{text: "go on"}}, again.messages())
+}
+
+// terminalPath is the file of the conversation of the imported sessions of the tests.
+const terminalPath = "/history/terminal-1.jsonl"
+
+// imported stores a session as the import of the history leaves it, its conversation in
+// terminalPath.
+func (e *env) imported(t *testing.T, settings *hubloov1.SessionSettings) (*hubloov1.Session, history.ImportRepository) {
+	t.Helper()
+	s := &hubloov1.Session{Kind: sessionservice.DefaultKind, Cwd: "/work", Archived: true, Imported: true, Settings: settings}
+	require.NoError(t, e.sessions.Create(t.Context(), e.owner, s))
+	require.NoError(t, e.sessions.SetExecutorSessionID(t.Context(), e.owner, s.GetId(), "terminal-1"))
+	imports := historysqlite.New(e.db)
+	require.NoError(t, imports.Put(t.Context(), e.owner, history.ImportState{SessionID: s.GetId(), Path: terminalPath, Size: 1}))
+	return s, imports
+}
+
+func TestSendTakesAnImportedSessionBackFromTheImport(t *testing.T) {
+	e := newEnv(t)
+	imported, imports := e.imported(t, nil)
+	app := &hubloov1.SessionSettings{Model: "claude-opus-5-5", PermissionMode: "plan"}
+
+	require.NoError(t, e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{
+		SessionId: imported.GetId(), Text: "go on", Settings: app,
+	}))
+
+	run := e.exec.next(t)
+	assert.Equal(t, "terminal-1", e.exec.spec(0).Resume)
+	assert.Equal(t, "claude-opus-5-5", e.exec.spec(0).Settings.GetModel(), "the agent runs with the settings of the app")
+	assert.Equal(t, []sent{{text: "go on"}}, run.messages())
+	_, err := imports.Get(t.Context(), e.owner, imported.GetId())
+	require.ErrorIs(t, err, history.ErrImportNotFound)
+	got, err := e.sessions.Get(t.Context(), e.owner, imported.GetId())
+	require.NoError(t, err)
+	assert.False(t, got.GetArchived())
+	assert.True(t, got.GetImported())
+	assert.True(t, proto.Equal(app, got.GetSettings()), "got %v", got.GetSettings())
+}
+
+func TestSendKeepsTheSettingsAnImportedSessionHas(t *testing.T) {
+	e := newEnv(t)
+	own := &hubloov1.SessionSettings{Model: "claude-sonnet"}
+	imported, _ := e.imported(t, own)
+
+	require.NoError(t, e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{
+		SessionId: imported.GetId(), Text: "go on", Settings: &hubloov1.SessionSettings{Model: "other"},
+	}))
+
+	e.exec.next(t)
+	got, err := e.sessions.Get(t.Context(), e.owner, imported.GetId())
+	require.NoError(t, err)
+	assert.Equal(t, "claude-sonnet", got.GetSettings().GetModel())
+}
+
+func TestSendRefusesASessionItsTerminalStillWrites(t *testing.T) {
+	e := newEnv(t)
+	imported, imports := e.imported(t, nil)
+	e.watcher.set(terminalPath, true)
+
+	err := e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{
+		SessionId: imported.GetId(), Text: "go on", ClientMessageId: "msg_1",
+		Settings: &hubloov1.SessionSettings{Model: "other"},
+	})
+
+	require.ErrorIs(t, err, sessionservice.ErrSessionLive)
+	assert.Zero(t, e.exec.count())
+	_, err = imports.Get(t.Context(), e.owner, imported.GetId())
+	require.NoError(t, err, "the import still owns the session")
+	got, err := e.sessions.Get(t.Context(), e.owner, imported.GetId())
+	require.NoError(t, err)
+	assert.True(t, got.GetArchived())
+	assert.Empty(t, got.GetSettings().GetModel())
+
+	e.watcher.set(terminalPath, false)
+	require.NoError(t, e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{
+		SessionId: imported.GetId(), Text: "go on", ClientMessageId: "msg_1",
+	}))
+	assert.Equal(t, []sent{{id: "msg_1", text: "go on"}}, e.exec.next(t).messages(), "the refused message is sent once it can")
+}
+
+func TestSendRelaunchesAnImportedSessionAlreadyTakenBack(t *testing.T) {
+	e := newEnv(t)
+	imported, imports := e.imported(t, nil)
+	require.NoError(t, imports.Delete(t.Context(), e.owner, imported.GetId()))
+	e.watcher.set(terminalPath, true)
+
+	require.NoError(t, e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{SessionId: imported.GetId(), Text: "go on"}))
+
+	e.exec.next(t)
+}
+
+func TestSendFailsWhenTheImportCannotLetGo(t *testing.T) {
+	e := newEnv(t)
+	imported, _ := e.imported(t, nil)
+	_, err := e.db.ExecContext(t.Context(), `CREATE TRIGGER refuse BEFORE DELETE ON history_imports
+		BEGIN SELECT RAISE(ABORT, 'refused'); END`)
+	require.NoError(t, err)
+
+	err = e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{SessionId: imported.GetId(), Text: "go on"})
+
+	require.ErrorContains(t, err, "take the session back from the import")
+	_, err = e.db.ExecContext(t.Context(), "DROP TABLE history_imports")
+	require.NoError(t, err)
+	err = e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{SessionId: imported.GetId(), Text: "go on"})
+	require.ErrorContains(t, err, "find the import of the session")
+	got, err := e.service.Get(t.Context(), e.owner, imported.GetId())
+	require.NoError(t, err)
+	assert.True(t, got.GetArchived(), "the unit of work keeps nothing")
+	assert.Zero(t, e.exec.count())
 }
 
 func TestStopFailsWhenTheAgentCannotStop(t *testing.T) {
@@ -741,6 +852,7 @@ func TestModuleProvidesTheServiceAndTheUpdater(t *testing.T) {
 			itemsqlite.New, usersqlite.New,
 			func() executor.Registry { return executor.NewRegistry(nil) },
 			func() machine.MachineService { return fakeMachine{} },
+			func() history.Watcher { return &fakeWatcher{live: map[string]bool{}} },
 		),
 		memory.Module,
 		sessionservice.Module,

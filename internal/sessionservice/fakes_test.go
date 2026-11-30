@@ -17,6 +17,7 @@ import (
 	"github.com/hubloo/hubloo/internal/database/sqlite/sqlitetest"
 	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/history"
 	itemsqlite "github.com/hubloo/hubloo/internal/item/sqlite"
 	"github.com/hubloo/hubloo/internal/session"
 	sessionsqlite "github.com/hubloo/hubloo/internal/session/sqlite"
@@ -243,6 +244,26 @@ func (m fakeMachine) Get(context.Context) (*hubloov1.Machine, error) {
 	return &hubloov1.Machine{Id: "mch_test"}, nil
 }
 
+// fakeWatcher tells the conversations written by another process by their path.
+type fakeWatcher struct {
+	mu   sync.Mutex
+	live map[string]bool
+}
+
+func (w *fakeWatcher) Watch(context.Context) (<-chan history.Change, error) { return nil, nil }
+
+func (w *fakeWatcher) IsLive(_ context.Context, conv history.Conversation) (bool, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.live[conv.Path], nil
+}
+
+func (w *fakeWatcher) set(path string, live bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.live[path] = live
+}
+
 // env is a session service over a database of its own, a memory bus and a fake executor.
 type env struct {
 	db      *sql.DB
@@ -256,6 +277,7 @@ type env struct {
 	sub      bus.Subscription
 	sessions session.SessionRepository
 	users    user.UserRepository
+	watcher  *fakeWatcher
 	owner    string
 	created  int
 }
@@ -279,9 +301,10 @@ func newEnvLogged(t *testing.T, db *sql.DB, m fakeMachine, log zerolog.Logger) *
 	sub := b.Subscribe(owner.ID)
 	t.Cleanup(sub.Close)
 	exec := newFakeExecutor()
+	watcher := &fakeWatcher{live: map[string]bool{}}
 	s := storesqlite.New(db)
 	svc := sessionservice.NewSessionService(s, b, sessionsqlite.New(db), itemsqlite.New(db), users,
-		executor.NewRegistry([]executor.Executor{exec}), m, log)
+		executor.NewRegistry([]executor.Executor{exec}), m, watcher, log)
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), waitFor)
 		defer cancel()
@@ -289,7 +312,7 @@ func newEnvLogged(t *testing.T, db *sql.DB, m fakeMachine, log zerolog.Logger) *
 	})
 	return &env{
 		db: db, service: svc, updater: sessionservice.NewSessionUpdater(s, b), exec: exec, bus: b, sub: sub,
-		sessions: sessionsqlite.New(db), users: users, owner: owner.ID,
+		sessions: sessionsqlite.New(db), users: users, owner: owner.ID, watcher: watcher,
 	}
 }
 
