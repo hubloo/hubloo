@@ -1,0 +1,67 @@
+// Package connector describes the outside services a session works with (GitHub today, GitLab or
+// Linear later): how a user authenticates to them, and the capabilities each offers, such as the
+// pull requests of a branch or the checks of a commit. It knows no technology: the connectors live
+// in sub-packages named after their service.
+package connector
+
+import (
+	"errors"
+	"time"
+)
+
+// The errors a connector answers.
+var (
+	// ErrUnauthorized is a credential the service refuses: missing, revoked or expired.
+	ErrUnauthorized = errors.New("UNAUTHORIZED")
+	// ErrForbidden is a credential that may not read what was asked.
+	ErrForbidden = errors.New("FORBIDDEN")
+	// ErrRateLimited is a service refusing more requests for now; see RateLimitError.
+	ErrRateLimited = errors.New("RATE_LIMITED")
+	// ErrInvalidRepo is a remote that names no repository.
+	ErrInvalidRepo = errors.New("INVALID_REPO")
+)
+
+// RateLimitError is a service refusing more requests until Reset. It is ErrRateLimited.
+type RateLimitError struct {
+	Reset time.Time
+}
+
+func (e *RateLimitError) Error() string {
+	return ErrRateLimited.Error() + " until " + e.Reset.UTC().Format(time.RFC3339)
+}
+
+// Is matches ErrRateLimited.
+func (e *RateLimitError) Is(target error) bool { return target == ErrRateLimited }
+
+// ID identifies a connector, such as "github".
+type ID string
+
+// Capability names what a connector can do. Each matches an interface the connector implements.
+type Capability string
+
+// The capabilities, each implemented by the interface of the same name.
+const (
+	CapabilityPullRequests Capability = "pull_requests"
+	CapabilityChecks       Capability = "checks"
+)
+
+// Connector is an outside service. Its capabilities are separate interfaces (PullRequests, Checks)
+// that the connector also implements; As finds them.
+type Connector interface {
+	// ID identifies the connector.
+	ID() ID
+	// Name is the name the app shows, such as "GitHub".
+	Name() string
+	// Hosts are the hosts of the remotes the connector serves, such as "github.com".
+	Hosts() []string
+	// Auth describes how the app obtains a credential for the connector.
+	Auth() AuthMethod
+	// Capabilities lists the capabilities the connector offers.
+	Capabilities() []Capability
+}
+
+// As returns the capability T of c, and whether c offers it.
+func As[T any](c Connector) (T, bool) {
+	capability, ok := c.(T)
+	return capability, ok
+}
