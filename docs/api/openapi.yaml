@@ -19,6 +19,38 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/hubloo.v1.GetMachineResponse'
+  /v1/projects:
+    get:
+      tags:
+        - ProjectService
+      description: ListProjects returns the projects of the user, the most recently changed first.
+      operationId: ProjectService_ListProjects
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.ListProjectsResponse'
+  /v1/projects/{project_id}:
+    get:
+      tags:
+        - ProjectService
+      description: GetProject returns one project.
+      operationId: ProjectService_GetProject
+      parameters:
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.GetProjectResponse'
   /v1/search:
     get:
       tags:
@@ -411,6 +443,11 @@ components:
             - $ref: '#/components/schemas/hubloo.v1.Machine'
           description: The machine.
       description: GetMachineResponse carries the machine.
+    hubloo.v1.GetProjectResponse:
+      type: object
+      properties:
+        project:
+          $ref: '#/components/schemas/hubloo.v1.Project'
     hubloo.v1.GetSessionResponse:
       type: object
       properties:
@@ -489,6 +526,13 @@ components:
         has_more:
           type: boolean
           description: Whether older items remain.
+    hubloo.v1.ListProjectsResponse:
+      type: object
+      properties:
+        projects:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.Project'
     hubloo.v1.ListSessionsResponse:
       type: object
       properties:
@@ -557,6 +601,35 @@ components:
           type: string
           description: The plan, in Markdown.
       description: Plan is a plan the agent proposes before it works.
+    hubloo.v1.Project:
+      type: object
+      properties:
+        id:
+          type: string
+          description: The identifier, a TypeID with the prefix prj.
+        name:
+          type: string
+          description: 'The name shown: the repository of the remote, or the name of the folder.'
+        remote:
+          type: string
+          description: |-
+            The normalized remote, such as github.com/owner/repo, without any credential; empty for a
+             local project.
+        folder:
+          type: string
+          description: The folder of the main working tree, where a new session of the project starts.
+        create_time:
+          type: string
+          description: When it was first seen.
+          format: date-time
+        update_time:
+          type: string
+          description: When its name or folder last changed.
+          format: date-time
+      description: |-
+        Project groups the sessions that work in one git repository. A repository with a remote is known
+         by its normalized remote, the same on every machine, so the app merges the projects of its
+         machines by remote; a repository without one is local, known by its folder.
     hubloo.v1.RunModuleActionRequest:
       type: object
       properties:
@@ -816,6 +889,10 @@ tags:
     description: MachineService describes the machine whose service answers.
   - name: ModuleService
     description: 'ModuleService runs the actions of the modules of a session: the buttons of their views.'
+  - name: ProjectService
+    description: |-
+      ProjectService lists the projects of the user on this machine: the git repositories its sessions
+       work in. Every call is scoped to the user who makes it.
   - name: SearchService
     description: |-
       SearchService finds the sessions of the user by their title and the items of their
