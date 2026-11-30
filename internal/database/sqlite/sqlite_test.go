@@ -220,6 +220,7 @@ func TestMigrateAppliesEachMigrationOnce(t *testing.T) {
 		"0001_create_users", "0002_create_sessions", "0003_create_items", "0004_create_events",
 		"0005_create_search_index", "0006_list_pending_permissions", "0007_index_search_prefixes",
 		"0008_create_projects", "0009_create_read_cursors", "0010_drop_sessions_unread", "0011_add_sessions_agent_columns", "0012_create_commands", "0013_create_history_imports", "0014_create_machine_user_settings",
+		"0015_index_touched_paths",
 	}, first)
 	assert.Empty(t, second)
 	var count int
@@ -313,6 +314,55 @@ func TestTheSearchIndexesKeepTheirRowsWhenTheyIndexThePrefixes(t *testing.T) {
 		_, err := db.ExecContext(t.Context(), "INSERT INTO "+table+" ("+table+", rank) VALUES ('integrity-check', 1)")
 		require.NoError(t, err, table)
 	}
+}
+
+func TestTheTouchedPathsWaitForTheirBackfillAndTheProjectsAreIndexed(t *testing.T) {
+	db := open(t, filepath.Join(t.TempDir(), "hubloo.db"), newKey(t))
+	before := fstest.MapFS{}
+	entries, err := fs.ReadDir(migrations.SQLite, "sqlite")
+	require.NoError(t, err)
+	for _, entry := range entries {
+		if entry.Name() >= "0015" {
+			break
+		}
+		data, err := fs.ReadFile(migrations.SQLite, "sqlite/"+entry.Name())
+		require.NoError(t, err)
+		before["sqlite/"+entry.Name()] = &fstest.MapFile{Data: data}
+	}
+	_, err = sqlite.Migrate(t.Context(), db, before)
+	require.NoError(t, err)
+	_, err = db.ExecContext(t.Context(), `INSERT INTO users (id, name, created_at) VALUES ('usr_1', 'me', 0);
+		INSERT INTO sessions (id, user_id, machine_id, kind, title, state, cwd, settings, archived,
+			created_at, updated_at) VALUES
+			('ses_1', 'usr_1', '', '', 'With items', 0, '/code/shop', x'', 0, 0, 0),
+			('ses_2', 'usr_1', '', '', 'Without items', 0, '/code/shop', x'', 0, 0, 0);
+		INSERT INTO items (id, session_id, user_id, position, content, text, created_at, updated_at)
+			VALUES ('itm_1', 'ses_1', 'usr_1', 1, x'', '', 0, 0);
+		INSERT INTO projects (id, user_id, name, remote, folder, created_at, updated_at)
+			VALUES ('prj_1', 'usr_1', 'storefront', '', '/code/shop', 0, 0)`)
+	require.NoError(t, err)
+
+	applied, err := sqlite.Migrate(t.Context(), db, migrations.SQLite)
+
+	require.NoError(t, err)
+	assert.Contains(t, applied, "0015_index_touched_paths")
+	var pending string
+	require.NoError(t, db.QueryRowContext(t.Context(), "SELECT group_concat(session_id) FROM session_paths_pending").Scan(&pending))
+	assert.Equal(t, "ses_1", pending, "only a session with items has paths to find")
+	var project string
+	require.NoError(t, db.QueryRowContext(t.Context(),
+		"SELECT project_id FROM projects_search WHERE projects_search MATCH 'store*'").Scan(&project))
+	assert.Equal(t, "prj_1", project)
+	_, err = db.ExecContext(t.Context(), "UPDATE projects SET name = 'boutique' WHERE id = 'prj_1'")
+	require.NoError(t, err)
+	require.NoError(t, db.QueryRowContext(t.Context(),
+		"SELECT group_concat(name) FROM projects_search WHERE project_id = 'prj_1'").Scan(&project))
+	assert.Equal(t, "boutique", project)
+	_, err = db.ExecContext(t.Context(), "DELETE FROM projects WHERE id = 'prj_1'")
+	require.NoError(t, err)
+	var left int
+	require.NoError(t, db.QueryRowContext(t.Context(), "SELECT count(*) FROM projects_search").Scan(&left))
+	assert.Zero(t, left, "the index follows the projects")
 }
 
 func TestMigrateStopsAtABrokenMigration(t *testing.T) {
