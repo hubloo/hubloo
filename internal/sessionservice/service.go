@@ -544,6 +544,10 @@ func (s *service) Send(ctx context.Context, userID string, req *hubloov1.SendMes
 		}
 	}
 	return s.acted(ctx, userID, req.GetSessionId(), req.GetClientMessageId(), func() error {
+		gone, err := s.folderGone(ctx, userID, req.GetSessionId())
+		if err != nil {
+			return err
+		}
 		if err := s.relaunch(ctx, userID, req); err != nil {
 			return err
 		}
@@ -559,8 +563,50 @@ func (s *service) Send(ctx context.Context, userID string, req *hubloov1.SendMes
 		if err := lr.give(ctx, req.GetClientMessageId(), req.GetText(), req.GetNow()); err != nil {
 			return fmt.Errorf("%w: %w", ErrUnavailable, err)
 		}
+		if gone {
+			s.noticeFolderMissing(ctx, lr)
+		}
 		return nil
 	})
+}
+
+// folderGone tells whether the folder of a session is gone while its agent still runs there. With
+// no agent running, it refuses the message as a duplicate or a fork does, changing nothing: a new
+// agent would start in a folder that is not there.
+func (s *service) folderGone(ctx context.Context, userID, sessionID string) (bool, error) {
+	sess, err := s.sessions.Get(ctx, userID, sessionID)
+	if err != nil {
+		return false, err //nolint:wrapcheck // the error of the repository
+	}
+	if sess.GetCwd() == "" {
+		return false, nil
+	}
+	// A folder that takes too long to check, as on a sleeping mount, is not judged gone.
+	checked, err := checkFolderWithin(ctx, sess.GetCwd(), session.FolderTimeout)
+	if !checked || err == nil {
+		return false, nil
+	}
+	if s.run(sessionID) == nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// noticeFolderMissing says in the conversation of a session that its folder is gone while its
+// agent still works there, once for the run.
+func (s *service) noticeFolderMissing(ctx context.Context, lr *liveRun) {
+	s.mu.Lock()
+	noticed := lr.folderNoticed
+	lr.folderNoticed = true
+	s.mu.Unlock()
+	if noticed {
+		return
+	}
+	if err := s.journal.run(ctx, lr.userID, func(w *work) error {
+		return w.notice(lr.sessionID, &hubloov1.Notice{Kind: hubloov1.NoticeKind_NOTICE_KIND_FOLDER_MISSING})
+	}); err != nil {
+		lr.log.Error().Err(err).Msg("say that the folder of the session is gone")
+	}
 }
 
 // relaunch takes back the session a message is written in: out of the archive, and out of the

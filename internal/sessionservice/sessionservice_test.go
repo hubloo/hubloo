@@ -601,6 +601,54 @@ func TestSendFailsWhenTheImportCannotLetGo(t *testing.T) {
 	assert.Zero(t, e.exec.count())
 }
 
+// createIn creates a session working in a folder of its own, which the test may remove.
+func (e *env) createIn(t *testing.T) (*hubloov1.Session, *fakeRun, string) {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	s, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{Cwd: dir, Text: "hello"})
+	require.NoError(t, err)
+	return s, e.exec.next(t), dir
+}
+
+func TestSendRefusesASessionWhoseFolderIsGoneWhenItsAgentWouldStart(t *testing.T) {
+	e := newEnv(t)
+	s, _, dir := e.createIn(t)
+	require.NoError(t, e.service.Stop(t.Context(), e.owner, &hubloov1.StopSessionRequest{SessionId: s.GetId()}))
+	require.NoError(t, os.RemoveAll(dir))
+
+	err := e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{SessionId: s.GetId(), Text: "go on", ClientMessageId: "msg_gone"})
+
+	require.ErrorIs(t, err, sessionservice.ErrInvalidArgument)
+	assert.Equal(t, 1, e.exec.count(), "no agent starts in a folder that is not there")
+	items, err := e.service.ListItems(t.Context(), e.owner, &hubloov1.ListItemsRequest{SessionId: s.GetId()})
+	require.NoError(t, err)
+	assert.NotContains(t, fmt.Sprint(items.GetItems()), "go on")
+}
+
+func TestSendToAnAgentWorkingInAFolderThatIsGoneSaysSoOnce(t *testing.T) {
+	e := newEnv(t)
+	s, run, dir := e.createIn(t)
+	require.NoError(t, os.RemoveAll(dir))
+
+	for _, text := range []string{"one", "two"} {
+		require.NoError(t, e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{SessionId: s.GetId(), Text: text}))
+	}
+
+	assert.Equal(t, []sent{{text: "hello"}, {text: "one"}, {text: "two"}}, run.messages())
+	notice := e.frame(t, isNotice).GetEvent().GetItem().GetNotice()
+	assert.Equal(t, hubloov1.NoticeKind_NOTICE_KIND_FOLDER_MISSING, notice.GetKind())
+	items, err := e.service.ListItems(t.Context(), e.owner, &hubloov1.ListItemsRequest{SessionId: s.GetId()})
+	require.NoError(t, err)
+	notices := 0
+	for _, it := range items.GetItems() {
+		if it.GetNotice().GetKind() == hubloov1.NoticeKind_NOTICE_KIND_FOLDER_MISSING {
+			notices++
+		}
+	}
+	assert.Equal(t, 1, notices)
+}
+
 func TestStopFailsWhenTheAgentCannotStop(t *testing.T) {
 	e := newEnv(t)
 	s, run := e.create(t)
