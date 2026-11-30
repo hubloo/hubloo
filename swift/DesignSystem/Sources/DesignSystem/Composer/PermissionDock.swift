@@ -85,7 +85,7 @@ public struct PermissionDock: View {
     }
 }
 
-private struct DockButton: View {
+struct DockButton: View {
     let action: DockAction
     @Environment(\.theme) private var theme
 

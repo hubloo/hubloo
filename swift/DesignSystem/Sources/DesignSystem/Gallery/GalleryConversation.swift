@@ -95,7 +95,9 @@ struct GalleryComposer: View {
     @State private var selectedSuggestion: Suggestion.ID? = "file"
 
     var body: some View {
-        GalleryItem("QueuedMessageBubble, SuggestionList, ActivityLine, GlassComposer, SettingChip, PermissionDock") {
+        GalleryItem(
+            "QueuedMessageBubble, SuggestionList, ActivityLine, GlassComposer, SettingChip, PermissionDock, QuestionDock"
+        ) {
             VStack(alignment: .leading, spacing: Spacing.m) {
                 QueuedMessageBubble("et ajoute aussi des tests e2e", onSendNow: {}, onCancel: {})
                 SuggestionList(
@@ -113,6 +115,7 @@ struct GalleryComposer: View {
                         DockAction(id: "always", title: "Toujours") {},
                         DockAction(id: "deny", title: "Refuser", key: .escape) {},
                     ])
+                QuestionDockSample()
             }
         }
     }

@@ -97,3 +97,12 @@ import Testing
         #expect(describe("```\n```") == ["code():"])
     }
 }
+
+@Suite struct QuestionDockTests {
+    @Test func aSingleChoiceReplacesTheOtherAndAMultipleOneToggles() {
+        #expect(QuestionDock.choosing(1, in: [0], multiSelect: false) == [1])
+        #expect(QuestionDock.choosing(1, in: [0], multiSelect: true) == [0, 1])
+        #expect(QuestionDock.choosing(0, in: [0, 1], multiSelect: true) == [1])
+        #expect(QuestionDock.choosing(0, in: [0], multiSelect: false).isEmpty)
+    }
+}
