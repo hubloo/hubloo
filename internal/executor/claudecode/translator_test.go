@@ -912,7 +912,7 @@ func TestTheRetriesOfAnUnreachableAPIShowInTheActivityThenEndInANotice(t *testin
 	items := upserts(updates)
 	require.Len(t, items, 2)
 	assert.Equal(t, &hubloov1.Notice{
-		Kind: hubloov1.NoticeKind_NOTICE_KIND_API_ERROR, ApiError: network, Code: "UNKNOWN",
+		Kind: hubloov1.NoticeKind_NOTICE_KIND_API_ERROR, ApiError: network, Code: "NETWORK",
 	}, items[0].GetNotice())
 	assert.True(t, items[1].GetTurnEnded().GetError())
 	for _, item := range items {
@@ -998,6 +998,39 @@ func TestAServerErrorAfterCallsThatCouldNotReachTheAPIIsTheNetwork(t *testing.T)
 
 	require.Len(t, items, 1)
 	assert.Equal(t, hubloov1.ApiErrorKind_API_ERROR_KIND_NETWORK, items[0].GetNotice().GetApiError())
+	assert.Equal(t, "NETWORK", items[0].GetNotice().GetCode())
+}
+
+func TestAServerErrorWhoseTextSaysNoResponseCameIsTheNetworkWithoutRetries(t *testing.T) {
+	for _, text := range []string{
+		"API Error: Unable to connect to API (ConnectionRefused)",
+		"API Error: Connection refused — a firewall or proxy may be blocking it (ECONNREFUSED)",
+		"API Error: Can't reach the API server — check your internet or DNS (ENOTFOUND)",
+		"API Error: No internet route — check your connection or VPN (ENETUNREACH)",
+		"API Error: Connection dropped (ECONNRESET)",
+		"API Error: Connection to the API was lost (ECONNRESET). This is usually temporary — try again.",
+		"API Error: Request timed out.",
+	} {
+		tr, _ := busy(t)
+
+		items := upserts(tr.event(failing("server_error", text)))
+
+		require.Len(t, items, 1, text)
+		assert.Equal(t, hubloov1.ApiErrorKind_API_ERROR_KIND_NETWORK, items[0].GetNotice().GetApiError(), text)
+		assert.Equal(t, "NETWORK", items[0].GetNotice().GetCode(), text)
+	}
+}
+
+func TestAServerErrorWhoseTextSaysNothingOfTheConnectionStaysAServerError(t *testing.T) {
+	for _, text := range []string{"API Error: 500 Internal server error", "Unable to connect to API"} {
+		tr, _ := busy(t)
+
+		items := upserts(tr.event(failing("server_error", text)))
+
+		require.Len(t, items, 1, text)
+		assert.Equal(t, hubloov1.ApiErrorKind_API_ERROR_KIND_SERVER, items[0].GetNotice().GetApiError(), text)
+		assert.Equal(t, "SERVER_ERROR", items[0].GetNotice().GetCode(), text)
+	}
 }
 
 func TestARetryThatWentThroughQualifiesNoLaterFailure(t *testing.T) {

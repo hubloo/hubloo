@@ -472,7 +472,7 @@ func (t *translator) apiFailed(name string, msg apiMessage) bool {
 	}
 	item := t.newItem("")
 	item.Content = &hubloov1.Item_Notice{Notice: &hubloov1.Notice{
-		Kind: hubloov1.NoticeKind_NOTICE_KIND_API_ERROR, ApiError: kind, Code: apiErrorCode(name),
+		Kind: hubloov1.NoticeKind_NOTICE_KIND_API_ERROR, ApiError: kind, Code: failureCode(name, kind),
 	}}
 	t.upsert(item)
 	return true
