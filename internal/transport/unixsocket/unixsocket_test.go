@@ -5,6 +5,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -61,4 +62,21 @@ func TestListenRefusesToRemoveAFile(t *testing.T) {
 	_, err := unixsocket.New(path).Listen(t.Context())
 
 	require.ErrorContains(t, err, "is not a socket")
+}
+
+func TestListenFailsWhenTheDirectoryCannotBeCreated(t *testing.T) {
+	file := filepath.Join(shortDir(t), "file")
+	require.NoError(t, os.WriteFile(file, nil, 0o600))
+
+	_, err := unixsocket.New(filepath.Join(file, "h.sock")).Listen(t.Context())
+
+	require.ErrorContains(t, err, "create the directory of the socket")
+}
+
+func TestListenFailsOnAPathTooLongForASocket(t *testing.T) {
+	long := filepath.Join(shortDir(t), strings.Repeat("d", 120), "h.sock")
+
+	_, err := unixsocket.New(long).Listen(t.Context())
+
+	require.ErrorContains(t, err, "open the socket")
 }
