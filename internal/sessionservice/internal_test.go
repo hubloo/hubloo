@@ -8,6 +8,7 @@ import (
 
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
 	"github.com/hubloo/hubloo/internal/bus/memory"
@@ -15,6 +16,7 @@ import (
 	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/history"
+	inspectormocks "github.com/hubloo/hubloo/internal/inspector/mocks"
 	itemsqlite "github.com/hubloo/hubloo/internal/item/sqlite"
 	sessionsqlite "github.com/hubloo/hubloo/internal/session/sqlite"
 	"github.com/hubloo/hubloo/internal/store"
@@ -43,8 +45,13 @@ func newService(t *testing.T) (*service, *sql.DB, string) {
 	users := usersqlite.New(db)
 	owner, err := users.EnsureDefault(t.Context())
 	require.NoError(t, err)
+	insp := inspectormocks.NewInspector(t)
+	insp.EXPECT().OnMerged(mock.Anything).Return()
+	insp.EXPECT().Follow(mock.Anything, mock.Anything, mock.Anything).Return(nil).Maybe()
+	insp.EXPECT().Unfollow(mock.Anything).Return().Maybe()
+	insp.EXPECT().Apply(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return().Maybe()
 	svc := NewSessionService(storesqlite.New(db), memory.New(memory.Buffer), sessionsqlite.New(db), itemsqlite.New(db),
-		users, executor.NewRegistry(nil), oneMachine{}, quietHistory{}, zerolog.Nop())
+		users, executor.NewRegistry(nil), oneMachine{}, quietHistory{}, insp, zerolog.Nop())
 	s, ok := svc.(*service)
 	require.True(t, ok)
 	t.Cleanup(func() { _ = s.Shutdown(context.Background()) })

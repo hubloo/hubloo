@@ -257,6 +257,75 @@ func (w *fakeWatcher) set(path string, live bool) {
 	w.live[path] = live
 }
 
+// fakeInspector records the sessions it follows and the updates it is given.
+type fakeInspector struct {
+	mu        sync.Mutex
+	followed  map[string]*hubloov1.Session
+	follows   int
+	unfollows []string
+	updates   []executor.Update
+	merged    func(userID, sessionID string)
+	followErr error
+}
+
+func newFakeInspector() *fakeInspector {
+	return &fakeInspector{followed: map[string]*hubloov1.Session{}}
+}
+
+func (f *fakeInspector) Follow(_ context.Context, _ string, s *hubloov1.Session) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.follows++
+	f.followed[s.GetId()] = s
+	return f.followErr
+}
+
+func (f *fakeInspector) Unfollow(sessionID string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.followed, sessionID)
+	f.unfollows = append(f.unfollows, sessionID)
+}
+
+func (f *fakeInspector) Apply(_ context.Context, _, _ string, update executor.Update) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.updates = append(f.updates, update)
+}
+
+func (f *fakeInspector) View(string, bool) {}
+
+func (f *fakeInspector) Action(context.Context, string, string, string, string) error { return nil }
+
+func (f *fakeInspector) OnMerged(fn func(userID, sessionID string)) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.merged = fn
+}
+
+func (f *fakeInspector) Close() {}
+
+// session returns the session followed under an identifier, nil when it is not followed.
+func (f *fakeInspector) session(sessionID string) *hubloov1.Session {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.followed[sessionID]
+}
+
+func (f *fakeInspector) given() []executor.Update {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]executor.Update(nil), f.updates...)
+}
+
+// merge says the pull request of a session merged, as the inspector does.
+func (f *fakeInspector) merge(userID, sessionID string) {
+	f.mu.Lock()
+	fn := f.merged
+	f.mu.Unlock()
+	fn(userID, sessionID)
+}
+
 // env is a session service over a database of its own, a memory bus and a fake executor.
 type env struct {
 	db      *sql.DB
@@ -265,14 +334,15 @@ type env struct {
 		SetTitle(ctx context.Context, userID, sessionID, title string) error
 		Complete(ctx context.Context, userID, sessionID, summary string) error
 	}
-	exec     *fakeExecutor
-	bus      bus.Bus
-	sub      bus.Subscription
-	sessions session.SessionRepository
-	users    user.UserRepository
-	watcher  *fakeWatcher
-	owner    string
-	created  int
+	exec      *fakeExecutor
+	inspector *fakeInspector
+	bus       bus.Bus
+	sub       bus.Subscription
+	sessions  session.SessionRepository
+	users     user.UserRepository
+	watcher   *fakeWatcher
+	owner     string
+	created   int
 }
 
 func newEnv(t *testing.T) *env {
@@ -296,15 +366,17 @@ func newEnvLogged(t *testing.T, db *sql.DB, m fakeMachine, log zerolog.Logger) *
 	exec := newFakeExecutor()
 	watcher := &fakeWatcher{live: map[string]bool{}}
 	s := storesqlite.New(db)
+	insp := newFakeInspector()
 	svc := sessionservice.NewSessionService(s, b, sessionsqlite.New(db), itemsqlite.New(db), users,
-		executor.NewRegistry([]executor.Executor{exec}), m, watcher, log)
+		executor.NewRegistry([]executor.Executor{exec}), m, watcher, insp, log)
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), waitFor)
 		defer cancel()
 		_ = svc.Shutdown(ctx)
 	})
 	return &env{
-		db: db, service: svc, updater: sessionservice.NewSessionUpdater(s, b), exec: exec, bus: b, sub: sub,
+		db: db, service: svc, updater: sessionservice.NewSessionUpdater(s, b), exec: exec, inspector: insp,
+		bus: b, sub: sub,
 		sessions: sessionsqlite.New(db), users: users, owner: owner.ID, watcher: watcher,
 	}
 }

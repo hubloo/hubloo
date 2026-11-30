@@ -139,6 +139,7 @@ func (s *service) start(ctx context.Context, userID, sessionID string, first *hu
 			s.runs[sessionID] = lr
 			s.loops.Add(1)
 			s.mu.Unlock()
+			s.follow(ctx, userID, sess)
 			go s.loop(lr) //nolint:gosec // the updates outlive the request that started the run
 			if sess.GetEffortPending() {
 				// The agent starts with the settings of the session: no effort waits any more.
@@ -225,8 +226,9 @@ func (s *service) loop(lr *liveRun) {
 	s.exited(ctx, lr, exited)
 }
 
-// apply keeps one update of a run.
+// apply keeps one update of a run, and gives it to the inspector.
 func (s *service) apply(ctx context.Context, lr *liveRun, update executor.Update) error {
+	s.inspector.Apply(ctx, lr.userID, lr.sessionID, update)
 	switch u := update.(type) {
 	case executor.ExecutorSessionKnown:
 		//nolint:wrapcheck // the error of the repository
@@ -250,7 +252,7 @@ func (s *service) apply(ctx context.Context, lr *liveRun, update executor.Update
 		s.mu.Unlock()
 		return nil
 	default:
-		// The tasks of the agent are for the inspector, which the modules feed.
+		// The tasks, the usage and the limits are for the inspector only.
 		return nil
 	}
 }
@@ -658,6 +660,9 @@ func (s *service) Resume(ctx context.Context) error {
 			return fmt.Errorf("list the sessions to resume: %w", err)
 		}
 		for _, sess := range sessions {
+			if !sess.GetArchived() {
+				s.follow(ctx, u.ID, sess)
+			}
 			s.recover(ctx, u.ID, sess)
 		}
 	}
