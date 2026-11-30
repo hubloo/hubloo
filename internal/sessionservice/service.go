@@ -785,15 +785,19 @@ func (s *service) Delete(ctx context.Context, userID string, req *hubloov1.Delet
 			return err
 		}
 	}
-	if _, err := s.sessions.Get(ctx, userID, sessionID); err != nil {
+	sess, err := s.sessions.Get(ctx, userID, sessionID)
+	if err != nil {
 		return err //nolint:wrapcheck // the error of the repository
+	}
+	if sess.GetParentSessionId() != "" {
+		return fmt.Errorf("%w: a sub-agent goes with the session it belongs to", ErrInvalidArgument)
 	}
 	if err := s.stopRun(ctx, sessionID); err != nil {
 		return err
 	}
 	s.inspector.Unfollow(sessionID)
 	var deleted []string
-	err := s.journal.run(ctx, userID, func(w *work) error {
+	err = s.journal.run(ctx, userID, func(w *work) error {
 		if err := w.once(sessionID, commandID, ""); err != nil {
 			return err
 		}

@@ -3,6 +3,7 @@ package sessionservice_test
 import (
 	"testing"
 
+	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
@@ -10,8 +11,13 @@ import (
 	"github.com/hubloo/hubloo/internal/event"
 	eventsqlite "github.com/hubloo/hubloo/internal/event/sqlite"
 	"github.com/hubloo/hubloo/internal/executor"
+	"github.com/hubloo/hubloo/internal/executor/claudecode"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/history"
+	"github.com/hubloo/hubloo/internal/history/storesink"
 	"github.com/hubloo/hubloo/internal/session"
+	"github.com/hubloo/hubloo/internal/sessionservice"
+	storesqlite "github.com/hubloo/hubloo/internal/store/sqlite"
 )
 
 func TestDuplicateStartsAnEmptySessionInTheSameFolderWithTheSameSettings(t *testing.T) {
@@ -103,5 +109,39 @@ func TestADeleteWhoseAgentCannotStopCanBeGivenAgain(t *testing.T) {
 	run.mu.Unlock()
 	require.NoError(t, e.service.Delete(t.Context(), e.owner, req))
 	_, err = e.service.Get(t.Context(), e.owner, s.GetId())
+	require.ErrorIs(t, err, session.ErrNotFound)
+}
+
+func TestTheImportLeavesTheConversationOfADeletedSessionAlone(t *testing.T) {
+	e := newEnv(t)
+	s, _ := e.create(t)
+	agentSession, _, err := e.sessions.ExecutorSessionID(t.Context(), e.owner, s.GetId())
+	require.NoError(t, err)
+	require.NotEmpty(t, agentSession)
+	sink := storesink.New(storesqlite.New(e.db), claudecode.NewHistoryTranslator(), e.watcher, fakeMachine{},
+		func(string, []*hubloov1.Event) {}, zerolog.Nop())
+
+	require.NoError(t, e.service.Delete(t.Context(), e.owner, &hubloov1.DeleteSessionRequest{SessionId: s.GetId()}))
+	err = sink.ImportConversation(t.Context(), e.owner, history.Conversation{ID: agentSession, Cwd: "/work"})
+
+	require.ErrorIs(t, err, history.ErrNotImported)
+	sessions, err := e.service.List(t.Context(), e.owner, &hubloov1.ListSessionsRequest{IncludeArchived: true})
+	require.NoError(t, err)
+	assert.Empty(t, sessions.GetSessions())
+}
+
+func TestASubAgentIsDeletedOnlyWithItsSession(t *testing.T) {
+	e := newEnv(t)
+	s, _ := e.create(t)
+	sub := &hubloov1.Session{Kind: "claude_code", Cwd: "/work", ParentSessionId: s.GetId()}
+	require.NoError(t, e.sessions.Create(t.Context(), e.owner, sub))
+
+	err := e.service.Delete(t.Context(), e.owner, &hubloov1.DeleteSessionRequest{SessionId: sub.GetId()})
+	require.ErrorIs(t, err, sessionservice.ErrInvalidArgument)
+	_, err = e.service.Get(t.Context(), e.owner, sub.GetId())
+	require.NoError(t, err)
+
+	require.NoError(t, e.service.Delete(t.Context(), e.owner, &hubloov1.DeleteSessionRequest{SessionId: s.GetId()}))
+	_, err = e.service.Get(t.Context(), e.owner, sub.GetId())
 	require.ErrorIs(t, err, session.ErrNotFound)
 }
