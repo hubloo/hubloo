@@ -106,6 +106,68 @@ describe.concurrent('AgentSession', () => {
     expect(agent.options).toMatchObject({ permissionMode: 'default' });
   });
 
+  it('lays the settings of the user over those of the machine', async ({ expect }) => {
+    const { session, agent } = setup();
+    session.stop();
+
+    await session.run(
+      create(StartSchema, {
+        claudeSettingsJson: JSON.stringify({ permissions: { allow: ['Bash(npm test)'] } }),
+      }),
+    );
+
+    expect(agent.options?.settings).toStrictEqual({ permissions: { allow: ['Bash(npm test)'] } });
+  });
+
+  it('sends the settings in the initialize request, never on the command line', async ({
+    expect,
+  }) => {
+    const { session, agent } = setup();
+    session.stop();
+
+    await session.run(create(StartSchema, { claudeSettingsJson: '{"model":"claude-opus-5-5"}' }));
+
+    expect(agent.options).toHaveProperty('settings');
+    expect(agent.options).toMatchObject({ settingsDelivery: 'initialize' });
+  });
+
+  it('gives no settings when Start has none', async ({ expect }) => {
+    const { session, agent } = setup();
+    session.stop();
+
+    await session.run(create(StartSchema, {}));
+
+    expect(agent.options).not.toHaveProperty('settings');
+    expect(agent.options).not.toHaveProperty('settingsDelivery');
+  });
+
+  it('refuses to start with settings that are not a JSON object, without quoting them', async ({
+    expect,
+  }) => {
+    const cases = [
+      {
+        json: '{"env": {"API_KEY": "sk-secret"',
+        error: 'the Claude Code settings are not valid JSON',
+      },
+      { json: '["sk-secret"]', error: 'the Claude Code settings are not a JSON object' },
+      { json: '"sk-secret"', error: 'the Claude Code settings are not a JSON object' },
+      { json: 'null', error: 'the Claude Code settings are not a JSON object' },
+    ];
+    for (const { json, error } of cases) {
+      const { session, agent, events } = setup();
+      session.stop();
+
+      await session.run(create(StartSchema, { claudeSettingsJson: json }));
+
+      expect(agent.options).toBeUndefined();
+      const exited = events.at(-1)?.event;
+      expect(exited?.case === 'exited' && exited.value).toStrictEqual(
+        expect.objectContaining({ reason: 'failed', error }),
+      );
+      expect(JSON.stringify(events)).not.toContain('sk-secret');
+    }
+  });
+
   it('refuses to start with an unknown permission mode', async ({ expect }) => {
     const { session, agent, events } = setup();
     session.stop();
