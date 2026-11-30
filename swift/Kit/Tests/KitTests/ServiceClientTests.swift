@@ -59,3 +59,31 @@ private struct FakeTransport: Transport {
         #expect(UnixSocketTransport.localMachine.path.hasSuffix("Application Support/Hubloo/hubloo.sock"))
     }
 }
+
+@Suite(.timeLimit(.minutes(1))) struct TimeoutTests {
+    @Test func returnsWhatFinishesInTime() async throws {
+        #expect(try await withTimeout(.seconds(30)) { 42 } == 42)
+    }
+
+    @Test func cancelsWhatTakesTooLong() async {
+        await #expect(throws: TimeoutError()) {
+            try await withTimeout(.milliseconds(5)) { try await Task.sleep(for: .seconds(30)) }
+        }
+    }
+
+    @Test func passesTheErrorOfTheOperation() async {
+        await #expect(throws: HTTPError.malformedResponse) {
+            try await withTimeout(.seconds(30)) { throw HTTPError.malformedResponse }
+        }
+    }
+
+    @Test func aCancelledRequestEndsRightAway() async {
+        let transport = UnixSocketTransport(path: "/nonexistent/hubloo.sock")
+        let task = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await transport.send(HTTPRequest(method: "GET", path: "/v1/health"))
+        }
+
+        await #expect(throws: CancellationError.self) { try await task.value }
+    }
+}
