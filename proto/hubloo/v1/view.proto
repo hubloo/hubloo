@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package hubloo.v1;
 
+import "google/protobuf/timestamp.proto";
+
 // The declarative view language: a tree of the components of the design system, which a module
 // computes on the service and the app renders as it is. Every property may be left empty; the app
 // then shows nothing for it.
@@ -109,6 +111,10 @@ message Row {
   DiffStats trailing_diff = 10;
   // Whether the line steps back in the secondary color, such as a task done.
   bool muted = 11;
+  // When what the line counts started, such as a sub-agent still running: the app writes the time
+  // since, to the minute, and keeps it going between two views. trailing_value is what an app
+  // that does not read it shows.
+  google.protobuf.Timestamp trailing_since = 12;
 }
 
 // ProgressRow is a thin bar between a label and its value.
