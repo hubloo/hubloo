@@ -18,6 +18,7 @@ func TestModuleClosesTheImporterWhenTheServiceStops(t *testing.T) {
 	var (
 		importer history.Importer
 		publish  history.Publisher
+		live     *history.LiveSet
 	)
 	app := fxtest.New(t,
 		fx.Supply(zerolog.Nop()),
@@ -26,10 +27,11 @@ func TestModuleClosesTheImporterWhenTheServiceStops(t *testing.T) {
 			func() history.Sink { return historytest.NewRecordingSink() },
 			func() bus.Bus { return memory.New(1) },
 		),
-		history.Module, fx.Populate(&importer, &publish))
+		history.Module, fx.Populate(&importer, &publish, &live))
 
 	app.RequireStart()
 	require.NotNil(t, publish)
+	require.NotNil(t, live)
 	app.RequireStop()
 
 	require.ErrorIs(t, importer.Import(t.Context(), "usr_1", "a"), history.ErrImporterClosed)

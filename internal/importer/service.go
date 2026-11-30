@@ -67,15 +67,13 @@ type Deps struct {
 	Imports   history.ImportRepository
 	Store     store.Store
 	Publish   history.Publisher
+	// Live holds the conversations whose imported session was shown live, by whatever import
+	// brought them in: the service shows them no longer live once they stop growing.
+	Live *history.LiveSet
 	// DefaultUser is the user the history of the machine belongs to: the account the service runs
 	// under keeps it.
 	DefaultUser identity.DefaultUserID
 	Log         zerolog.Logger
-}
-
-// conversation is a conversation of a user, kept in a file.
-type conversation struct {
-	userID, id, path string
 }
 
 type service struct {
@@ -93,7 +91,6 @@ type service struct {
 	closed  bool
 	running sync.WaitGroup
 	jobs    map[string]history.Job
-	live    map[conversation]struct{}
 	// catchUps holds the catch-up running for each user.
 	catchUps map[string]*catchUp
 	// unsettled holds, for each conversation whose change is being imported or failed to be, when
@@ -119,7 +116,7 @@ func NewServiceWithOptions(deps Deps, opts Options) Service {
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &service{
 		deps: deps, opts: opts.withDefaults(), log: deps.Log, ctx: ctx, cancel: cancel,
-		jobs: map[string]history.Job{}, live: map[conversation]struct{}{}, catchUps: map[string]*catchUp{},
+		jobs: map[string]history.Job{}, catchUps: map[string]*catchUp{},
 		unsettled: map[unsettledKey]time.Time{},
 	}
 	deps.Lifecycle.Append(fx.Hook{OnStart: s.start, OnStop: s.stop})
@@ -308,8 +305,8 @@ func (s *service) owner(ctx context.Context) (string, Settings, error) {
 	return userID, settings, nil
 }
 
-// follow imports a conversation that appeared or grew, when its owner follows the new ones, and
-// keeps an eye on it while another process writes it.
+// follow imports a conversation that appeared or grew, when its owner follows the new ones; the
+// import shows its session live while another process writes it.
 func (s *service) follow(ctx context.Context, change history.Change) {
 	userID, settings, err := s.owner(ctx)
 	if err != nil {
@@ -346,42 +343,29 @@ func (s *service) follow(ctx context.Context, change history.Change) {
 		}
 		return
 	}
-	conv := history.Conversation{ID: change.ConversationID, Path: change.Path}
-	if live, err := s.deps.Watcher.IsLive(ctx, conv); err == nil && live {
-		s.mu.Lock()
-		s.live[conversation{userID: userID, id: conv.ID, path: conv.Path}] = struct{}{}
-		s.mu.Unlock()
-	}
 }
 
-// settle shows no longer live the sessions whose conversation stopped growing.
+// settle shows no longer live the sessions shown live whose conversation stopped growing, whether
+// the following, a catch-up or the import of the existing conversations brought them in.
 func (s *service) settle(ctx context.Context) {
-	s.mu.Lock()
-	watched := make([]conversation, 0, len(s.live))
-	for conv := range s.live {
-		watched = append(watched, conv)
-	}
-	s.mu.Unlock()
-	for _, conv := range watched {
-		if live, err := s.deps.Watcher.IsLive(ctx, history.Conversation{ID: conv.id, Path: conv.path}); err == nil && live {
+	for _, conv := range s.deps.Live.List() {
+		if live, err := s.deps.Watcher.IsLive(ctx, history.Conversation{ID: conv.ID, Path: conv.Path}); err == nil && live {
 			continue
 		}
-		s.mu.Lock()
-		delete(s.live, conv)
-		s.mu.Unlock()
+		s.deps.Live.Remove(conv)
 		if err := s.announce(ctx, conv); err != nil && ctx.Err() == nil {
-			s.log.Warn().Err(err).Str("conversation", conv.id).Msg("show a session no longer live")
+			s.log.Warn().Err(err).Str("conversation", conv.ID).Msg("show a session no longer live")
 		}
 	}
 }
 
 // announce journals the imported session of a conversation as it is, no longer live, and
 // publishes it once kept.
-func (s *service) announce(ctx context.Context, conv conversation) error {
+func (s *service) announce(ctx context.Context, conv history.LiveConversation) error {
 	var journal []*hubloov1.Event
 	err := s.deps.Store.WithTx(ctx, func(ctx context.Context, tx store.Tx) error {
 		journal = nil
-		ses, err := tx.Sessions().GetByExecutorSessionID(ctx, conv.userID, conv.id)
+		ses, err := tx.Sessions().GetByExecutorSessionID(ctx, conv.UserID, conv.ID)
 		if errors.Is(err, session.ErrNotFound) {
 			return nil
 		}
@@ -393,7 +377,7 @@ func (s *service) announce(ctx context.Context, conv conversation) error {
 		}
 		// The user may have taken the session back since, giving it settings that hold keys.
 		e := &hubloov1.Event{Change: &hubloov1.Event_Session{Session: session.Redact(ses)}}
-		if _, err := tx.Events().Append(ctx, conv.userID, e); err != nil {
+		if _, err := tx.Events().Append(ctx, conv.UserID, e); err != nil {
 			return fmt.Errorf("journal the session: %w", err)
 		}
 		journal = append(journal, e)
@@ -403,7 +387,7 @@ func (s *service) announce(ctx context.Context, conv conversation) error {
 		return err //nolint:wrapcheck // says what failed already
 	}
 	if len(journal) > 0 {
-		s.deps.Publish(conv.userID, journal)
+		s.deps.Publish(conv.UserID, journal)
 	}
 	return nil
 }

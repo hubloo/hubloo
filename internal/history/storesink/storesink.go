@@ -33,6 +33,7 @@ type sink struct {
 	watcher    history.Watcher
 	machines   machine.MachineService
 	publish    history.Publisher
+	lives      *history.LiveSet
 	log        zerolog.Logger
 
 	mu        sync.Mutex
@@ -41,12 +42,15 @@ type sink struct {
 
 // New returns the Sink that stores the conversations through st, their entries translated by
 // translator, and hands their events to publish once kept. A session is shown live while watcher
-// says another process writes its conversation.
+// says another process writes its conversation, and its conversation is then kept in lives, so
+// that it is shown no longer live once it stops growing.
 func New(
 	st store.Store, translator history.EntryTranslator, watcher history.Watcher, machines machine.MachineService,
-	publish history.Publisher, log zerolog.Logger,
+	publish history.Publisher, lives *history.LiveSet, log zerolog.Logger,
 ) history.Sink {
-	return &sink{store: st, translator: translator, watcher: watcher, machines: machines, publish: publish, log: log}
+	return &sink{
+		store: st, translator: translator, watcher: watcher, machines: machines, publish: publish, lives: lives, log: log,
+	}
 }
 
 func (s *sink) Imported(ctx context.Context, userID, id string) (history.Imported, bool, error) {
@@ -140,6 +144,14 @@ func (s *sink) Write(ctx context.Context, userID string, w history.Write) error 
 	})
 	if err != nil {
 		return fmt.Errorf("import %s: %w", conv.ID, err)
+	}
+	if len(journal) > 0 {
+		shown := history.LiveConversation{UserID: userID, ID: conv.ID, Path: conv.Path}
+		if live {
+			s.lives.Add(shown)
+		} else {
+			s.lives.Remove(shown)
+		}
 	}
 	s.publish(userID, journal)
 	return nil

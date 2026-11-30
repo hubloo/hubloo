@@ -5,9 +5,10 @@ import (
 )
 
 // Module provides the Importer of the Source into the Sink, closed when the service stops, and
-// the Publisher of the events of the imports on the bus.
+// the Publisher of the events of the imports on the bus, and the LiveSet the imports share with
+// the following of the history.
 var Module = fx.Module("history",
-	fx.Provide(NewMemoryImporter, PublishOnBus),
+	fx.Provide(NewMemoryImporter, PublishOnBus, NewLiveSet),
 	fx.Invoke(closeOnStop),
 )
 
