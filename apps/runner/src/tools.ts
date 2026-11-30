@@ -20,6 +20,8 @@ const serverName = 'hubloo';
 /** How long a call waits for the service by default, in milliseconds. */
 export const defaultToolTimeout = 60_000;
 
+const stoppedText = 'the session stopped';
+
 type ToolOutput = Awaited<ReturnType<SdkMcpToolDefinition['handler']>>;
 
 /** The name the agent knows a tool of the service by, to allow it without asking. */
@@ -34,6 +36,7 @@ export function qualifiedToolName(name: string): string {
 export class AgentTools {
   private readonly pending = new Map<string, (output: ToolOutput) => void>();
   private invocations = 0;
+  private stopped = false;
 
   constructor(
     private readonly emit: (event: Event) => void,
@@ -54,27 +57,37 @@ export class AgentTools {
 
   /** Answers the invocation result names; ignored once answered or timed out. */
   answer(result: ToolResult): void {
-    const resolve = this.pending.get(result.invocationId);
-    if (resolve === undefined) {
-      return;
+    this.pending.get(result.invocationId)?.(output(result.outputText, result.isError));
+  }
+
+  /**
+   * Fails every call still waiting for the service, and every later one: once the session stops,
+   * nothing answers them, and the agent must not wait for their timeout to end.
+   */
+  cancelAll(): void {
+    this.stopped = true;
+    for (const settle of this.pending.values()) {
+      settle(output(stoppedText, true));
     }
-    this.pending.delete(result.invocationId);
-    resolve(output(result.outputText, result.isError));
   }
 
   private async invoke(name: string, input: Record<string, unknown>): Promise<ToolOutput> {
+    if (this.stopped) {
+      return output(stoppedText, true);
+    }
     this.invocations += 1;
     const invocationId = `inv_${String(this.invocations)}`;
     const answer = new Promise<ToolOutput>((resolve) => {
       // The agent waits on the call: a service that never answers must not hang the session.
       const timer = setTimeout(() => {
-        this.pending.delete(invocationId);
-        resolve(output(`the service did not answer within ${String(this.timeout)} ms`, true));
+        settle(output(`the service did not answer within ${String(this.timeout)} ms`, true));
       }, this.timeout);
-      this.pending.set(invocationId, (result) => {
+      const settle = (result: ToolOutput): void => {
+        this.pending.delete(invocationId);
         clearTimeout(timer);
         resolve(result);
-      });
+      };
+      this.pending.set(invocationId, settle);
     });
     this.emit(
       create(EventSchema, {

@@ -151,6 +151,7 @@ export class AgentSession {
   /** Ends the session once the agent has handled what it was given. */
   stop(): void {
     this.inbox.end();
+    this.tools.cancelAll();
   }
 
   private options(start: Start): Options {

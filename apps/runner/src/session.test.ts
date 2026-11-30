@@ -358,9 +358,11 @@ describe.concurrent('AgentSession', () => {
   it('answers with an error when the service does not answer in time', async ({ expect }) => {
     const { session, agent, events } = setup(5);
     session.send(send('msg-1', 'call:set_title {"title":"Late"}'));
-    session.stop();
+    const running = session.run(create(StartSchema, { tools: [setTitle] }));
 
-    await session.run(create(StartSchema, { tools: [setTitle] }));
+    await waitFor(() => agent.toolResults.length === 1);
+    session.stop();
+    await running;
     session.answer(
       create(ToolResultSchema, { invocationId: invocations(events)[0]?.invocationId ?? '' }),
     );
@@ -400,5 +402,20 @@ describe.concurrent('AgentSession', () => {
 
     expect(events.map((event) => event.event.case)).not.toContain('permissionRequest');
     expect(agent.permissions).toEqual([{ behavior: 'deny', message: 'cancelled by the agent' }]);
+  });
+
+  it('fails the calls of tools when the session stops', async ({ expect }) => {
+    const { session, agent, events } = setup();
+    session.send(send('msg-1', 'call:set_title {"title":"Waiting"}'));
+    session.send(send('msg-2', 'call:set_title {"title":"Too late"}'));
+    const running = session.run(create(StartSchema, { tools: [setTitle] }));
+
+    await waitFor(() => invocations(events).length === 1);
+    session.stop();
+    await running;
+
+    const stopped = { content: [{ type: 'text', text: 'the session stopped' }], isError: true };
+    expect(agent.toolResults).toEqual([stopped, stopped]);
+    expect(invocations(events)).toHaveLength(1);
   });
 });
