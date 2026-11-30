@@ -14,10 +14,12 @@ pre-commit:
     - name: runner-lint
       root: apps/runner/
       glob: '*.{ts,mts}'
+      exclude: '**/gen/**'
       run: pnpm exec oxlint --fix --no-error-on-unmatched-pattern {staged_files}
       stage_fixed: true
     - name: swift
       glob: '*.swift'
+      exclude: '**/gen/**'
       run: swift format --in-place {staged_files} && swiftlint lint --strict --quiet {staged_files}
       stage_fixed: true
 
