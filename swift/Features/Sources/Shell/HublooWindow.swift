@@ -80,9 +80,15 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
 
     @ViewBuilder private var center: some View {
         if let id = navigation.selectedSessionID {
+            // The chat is drawn at once under the new session it takes over from, which fades
+            // only once the chat had the time to draw its rows, so the sent message never fades
+            // into an empty card.
             chat(id).id(id)
+                .transition(.asymmetric(insertion: .identity, removal: .opacity))
         } else {
             NewSessionView(secrets: secrets)
+                .zIndex(1)
+                .transition(.asymmetric(insertion: .opacity, removal: .opacity.animation(Motion.handOff)))
         }
     }
 }
