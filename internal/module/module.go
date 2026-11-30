@@ -75,6 +75,10 @@ type Input struct {
 	// Now is the time the views are computed at, for the ages and the durations.
 	Now          time.Time
 	Capabilities []Capability
+	// Unknown are the capabilities whose source has said nothing yet since the service started,
+	// such as the context of a session whose agent has not run since: a block that needs one is
+	// left as the app holds it, neither computed nor removed.
+	Unknown      []Capability
 	Usage        UsageReader
 	Limits       LimitReader
 	Agents       AgentReader
@@ -88,6 +92,17 @@ type Input struct {
 func (in Input) Has(capabilities ...Capability) bool {
 	for _, c := range capabilities {
 		if !slices.Contains(in.Capabilities, c) {
+			return false
+		}
+	}
+	return true
+}
+
+// Knows tells whether every one of the capabilities has a source that has spoken: false when one
+// of them is Unknown.
+func (in Input) Knows(capabilities ...Capability) bool {
+	for _, c := range capabilities {
+		if slices.Contains(in.Unknown, c) {
 			return false
 		}
 	}

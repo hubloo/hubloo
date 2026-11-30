@@ -213,6 +213,25 @@ func TestRunVersionsKeepIncreasingWhenABlockComesBack(t *testing.T) {
 	assert.Less(t, versions[1], versions[2])
 }
 
+func TestRunLeavesABlockWhoseSourceIsUnknownAsTheAppHoldsIt(t *testing.T) {
+	usage := &block{id: "context", requires: []module.Capability{module.CapabilityContext}}
+	git := &block{id: "git", requires: []module.Capability{module.CapabilityGit}}
+	r := newRunner(t, usage, git)
+	in := input(module.CapabilityGit)
+	in.Unknown = []module.Capability{module.CapabilityContext}
+
+	states, err := r.Run(t.Context(), in)
+	require.NoError(t, err)
+	require.Len(t, states, 1, "the context is neither computed nor removed")
+	assert.Equal(t, "git", states[0].GetModuleId())
+
+	usage.view = view.Section("Contexte", "")
+	states, err = r.Run(t.Context(), input(module.CapabilityContext, module.CapabilityGit))
+	require.NoError(t, err)
+	require.Len(t, states, 1, "once known, the block is sent")
+	assert.Equal(t, "context", states[0].GetModuleId())
+}
+
 func TestRunKeepsTheLastStateOfAFailingBlock(t *testing.T) {
 	git := &block{id: "git", view: view.Section("Git", "")}
 	ci := &block{id: "ci", view: view.Section("CI", "")}
@@ -346,6 +365,12 @@ func TestInputHasEveryCapability(t *testing.T) {
 	assert.True(t, in.Has())
 	assert.True(t, in.Has(module.CapabilityGit, module.CapabilityChecks))
 	assert.False(t, in.Has(module.CapabilityGit, module.CapabilityTasks))
+}
+
+func TestInputKnowsWhatIsNotUnknown(t *testing.T) {
+	in := module.Input{Unknown: []module.Capability{module.CapabilityTasks}}
+	assert.True(t, in.Knows(module.CapabilityGit))
+	assert.False(t, in.Knows(module.CapabilityGit, module.CapabilityTasks))
 }
 
 func TestFxCollectsTheBlocks(t *testing.T) {

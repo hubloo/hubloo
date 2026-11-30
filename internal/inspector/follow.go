@@ -65,6 +65,9 @@ type followed struct {
 	// the memory of the service.
 	credentials    map[string]string
 	archiveOnMerge bool
+	// model is the model of the settings of the session, which tells its context window when the
+	// agent does not.
+	model string
 
 	// run serializes the runs of the modules of the session and the journal of their states, so
 	// that the states go out in the order of their versions.
@@ -112,6 +115,7 @@ func (i *inspector) Follow(ctx context.Context, userID string, s *hubloov1.Sessi
 		userID: userID, id: s.GetId(), log: i.log.With().Str("session_id", s.GetId()).Logger(),
 		credentials:    maps.Clone(s.GetSettings().GetCredentials()),
 		archiveOnMerge: s.GetSettings().GetArchiveOnMerge(),
+		model:          s.GetSettings().GetModel(),
 		reported:       newReported(),
 	}
 	i.sessions[s.GetId()] = f
@@ -161,8 +165,9 @@ func (i *inspector) Unfollow(sessionID string) {
 
 func (i *inspector) View(sessionID string, viewed bool) {
 	i.mu.Lock()
-	defer i.mu.Unlock()
-	if i.sessions[sessionID] == nil {
+	f := i.sessions[sessionID]
+	if f == nil {
+		i.mu.Unlock()
 		return
 	}
 	if viewed {
@@ -172,6 +177,10 @@ func (i *inspector) View(sessionID string, viewed bool) {
 	}
 	if target, ok := i.targets[sessionID]; ok {
 		i.poller.SetFocus(target, i.focused(target))
+	}
+	i.mu.Unlock()
+	if viewed {
+		i.restoreOnce(f)
 	}
 }
 
@@ -326,7 +335,7 @@ func (i *inspector) input(f *followed) module.Input {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	snap := &snapshot{
-		now: now, usage: f.usage, worked: f.worked, limits: f.limits, agents: f.agents(now),
+		now: now, usage: f.usage, model: f.model, worked: f.worked, limits: f.limits, agents: f.agents(now),
 		tasks: f.tasks, git: proto.CloneOf(f.git), project: proto.CloneOf(f.project), summary: f.summary,
 	}
 	if f.pr != nil {
@@ -346,7 +355,7 @@ func (i *inspector) input(f *followed) module.Input {
 		capabilities = append(capabilities, module.CapabilityChecks)
 	}
 	return module.Input{
-		SessionID: f.id, Now: now, Capabilities: capabilities,
+		SessionID: f.id, Now: now, Capabilities: capabilities, Unknown: f.unknown(),
 		Usage: snap, Limits: snap, Agents: snap, Tasks: snap, Git: snap, PullRequests: snap, Checks: snap,
 	}
 }
