@@ -30,8 +30,39 @@ enum GallerySample {
              next()
             """)
 
-    static let steps = ["Ajouter `express-rate-limit`", "Limiter /login à 5 essais", "Tester le cas limite"]
-        .map(InlineMarkdown.parse)
+    static let plan = RenderedMarkdown.render(
+        "1. Ajouter `express-rate-limit`\n2. Limiter /login à 5 essais\n3. Tester le cas limite")
+
+    static let markdown = RenderedMarkdown.render(
+        """
+        ## Ce qui change
+        Le middleware `requireAuth` protège **toutes** les routes, *sauf* ~~aucune~~ `/health`. Détails sur \
+        https://github.com/hubloo/hubloo.
+
+        | Fichier | Rôle | Lignes |
+        |:--------|:----:|-------:|
+        | `src/middleware/auth.ts` | **middleware** | 42 |
+        | `src/routes/users.ts` | routes *protégées* | 128 |
+
+        1. Extraire la vérification du token
+           - lire l'en-tête `Authorization`
+           - refuser un token expiré
+        2. Brancher le middleware
+
+        - [x] Tests unitaires
+        - [ ] Tests e2e
+
+        > Les routes publiques restent listées dans `public.ts`.
+
+        ---
+
+        ```swift
+        // Five tries a minute.
+        func limiter(window: Duration = .seconds(60)) -> RateLimit {
+            RateLimit(max: 5, window: window)
+        }
+        ```
+        """)
 
     static let code = CodeSnippet(
         "export const limiter = rateLimit({\n  windowMs: 60_000,\n  max: 5,\n})\n\nrouter.post(\"/login\", limiter, login)",
@@ -77,7 +108,7 @@ struct GalleryChat: View {
         }
         GalleryItem("PlanCard, PastedTextPill, CodeBlock") {
             VStack(alignment: .leading, spacing: Spacing.m) {
-                PlanCard(GallerySample.steps)
+                PlanCard(GallerySample.plan)
                 HStack {
                     Spacer()
                     PastedTextPill(lineCount: 240)
@@ -89,7 +120,7 @@ struct GalleryChat: View {
             VStack(alignment: .leading, spacing: Spacing.m) {
                 EditableTitle("Auth en middleware") { _ in }
                 Breadcrumb(parent: "Auth en middleware", current: "Explore") {}
-                AgentMessage(.render("**Résumé**\n- 12 tests passent\n```sh\nnpm test -- auth\n```"))
+                AgentMessage(GallerySample.markdown)
             }
         }
     }

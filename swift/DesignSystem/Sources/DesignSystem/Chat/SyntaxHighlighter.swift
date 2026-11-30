@@ -7,6 +7,16 @@ public enum SyntaxKind: Sendable, Hashable, CaseIterable {
     case number
     case comment
     case type
+    /// A function called or declared.
+    case function
+    /// A key of JSON or YAML.
+    case property
+    /// An added line of a diff.
+    case inserted
+    /// A removed line of a diff.
+    case deleted
+    /// A header: the hunks and files of a diff, the headings of Markdown.
+    case meta
 }
 
 /// A run of code of one kind, as offsets in the Unicode scalars of the code.
@@ -20,6 +30,10 @@ public struct SyntaxSpan: Sendable, Hashable {
     public init(range: Range<Int>, kind: SyntaxKind) {
         self.range = range
         self.kind = kind
+    }
+
+    func shifted(by offset: Int) -> SyntaxSpan {
+        SyntaxSpan(range: (range.lowerBound + offset)..<(range.upperBound + offset), kind: kind)
     }
 }
 
@@ -49,112 +63,208 @@ extension SyntaxSpan {
     }
 }
 
-/// Colors code by its language with a light tokenizer: comments, strings, numbers, keywords and
-/// type names. It never fails: an unknown language only gets its strings and numbers colored. It
-/// is pure, and runs on any thread.
+/// Where a line of code starts: in plain code, inside a block comment, or inside a string that
+/// runs over several lines.
+public enum LineState: Sendable, Hashable {
+    case code
+    case comment
+    case string(closing: Unicode.Scalar, triple: Bool)
+}
+
+/// Colors code by its language with a light tokenizer, line by line: a line is colored from the
+/// state the line before left, so code that grows is colored again from its last line only. It
+/// never fails: an unknown language gets nothing colored. It is pure, and runs on any thread.
 public enum SyntaxHighlighter {
     /// The colored runs of the code.
     public static func spans(in code: String, language: String?) -> [SyntaxSpan] {
-        var tokenizer = Tokenizer(scalars: Array(code.unicodeScalars), grammar: Grammar(language: language))
-        return tokenizer.spans()
+        CodeSnippet(code, language: language).spans
+    }
+
+    /// The runs of one line, relative to its start, and the state the next line starts in.
+    static func colorLine(
+        _ scalars: [Unicode.Scalar], from state: LineState, grammar: Grammar
+    ) -> (spans: [SyntaxSpan], end: LineState) {
+        var tokenizer = Tokenizer(scalars: scalars, grammar: grammar, state: state)
+        return tokenizer.run()
     }
 }
 
-/// What the tokenizer recognizes in a language.
-struct Grammar {
-    var lineComments: [String] = []
-    var blockComment: (open: String, close: String)?
-    var quotes: Set<Unicode.Scalar> = ["\"", "'"]
-    var keywords: Set<String> = []
-    var colorsTypes = false
-
-    private static let cLike: Set<String> = [
-        "swift", "ts", "tsx", "typescript", "js", "jsx", "javascript", "go", "rust", "rs", "java", "kotlin", "kt",
-        "c", "h", "cpp", "cc", "hpp", "cs", "csharp", "scala", "dart", "php", "objc", "m", "proto", "json",
-    ]
-    private static let hashComments: Set<String> = [
-        "sh", "bash", "zsh", "shell", "console", "python", "py", "ruby", "rb", "yaml", "yml", "toml", "make",
-        "makefile", "dockerfile", "r", "perl", "pl", "ini", "conf",
-    ]
-    private static let dashComments: Set<String> = ["sql", "lua", "haskell", "hs"]
-
-    static let keywordList: Set<String> = [
-        "as", "async", "await", "break", "case", "catch", "class", "const", "continue", "default", "defer", "do",
-        "else", "enum", "export", "extends", "extension", "false", "final", "for", "from", "func", "function", "go",
-        "guard", "if", "impl", "implements", "import", "in", "interface", "is", "let", "match", "mut", "new", "nil",
-        "null", "package", "private", "protocol", "pub", "public", "return", "self", "static", "struct", "super",
-        "switch", "this", "throw", "throws", "true", "try", "type", "typeof", "undefined", "use", "var", "void",
-        "where", "while", "yield", "def", "elif", "except", "lambda", "None", "True", "False", "pass", "raise",
-        "with", "not", "and", "or", "fn", "chan", "map", "range", "select", "then", "fi", "esac", "done", "echo",
-        "local", "readonly", "SELECT", "FROM", "WHERE", "INSERT", "UPDATE", "DELETE", "JOIN", "ON", "AND", "OR",
-        "CREATE", "TABLE", "INTO", "VALUES", "end", "begin", "module", "require", "unless", "until", "elsif",
-    ]
-
-    init(language: String?) {
-        guard let name = language?.lowercased(), !name.isEmpty else { return }
-        keywords = Self.keywordList
-        if Self.cLike.contains(name) {
-            lineComments = ["//"]
-            blockComment = ("/*", "*/")
-            colorsTypes = true
-            if ["ts", "tsx", "typescript", "js", "jsx", "javascript", "go"].contains(name) { quotes.insert("`") }
-        } else if Self.hashComments.contains(name) {
-            lineComments = ["#"]
-            colorsTypes = name == "python" || name == "py" || name == "ruby" || name == "rb"
-            if ["sh", "bash", "zsh", "shell", "console"].contains(name) { quotes.insert("`") }
-        } else if Self.dashComments.contains(name) {
-            lineComments = ["--"]
-        }
-    }
-}
-
-/// One pass over the scalars of the code.
+/// One pass over the scalars of a line.
 struct Tokenizer {
     let scalars: [Unicode.Scalar]
     let grammar: Grammar
+    private var state: LineState
     private var position = 0
     private var result: [SyntaxSpan] = []
 
-    init(scalars: [Unicode.Scalar], grammar: Grammar) {
+    init(scalars: [Unicode.Scalar], grammar: Grammar, state: LineState) {
         self.scalars = scalars
         self.grammar = grammar
+        self.state = state
     }
 
-    mutating func spans() -> [SyntaxSpan] {
+    mutating func run() -> (spans: [SyntaxSpan], end: LineState) {
+        if grammar.isPlain { return ([], state) }
+        switch grammar.family {
+        case .diff: diffLine()
+        case .markdown: markdownLine()
+        case .yaml:
+            yamlKey()
+            code()
+        case .code, .json: code()
+        }
+        return (result, state)
+    }
+
+    private mutating func code() {
+        resume()
         while position < scalars.count {
             let start = position
             let scalar = scalars[position]
             if grammar.lineComments.contains(where: { matches($0) }) {
-                skip { $0 != "\n" }
+                position = scalars.count
                 emit(start, .comment)
             } else if let block = grammar.blockComment, matches(block.open) {
                 position += block.open.unicodeScalars.count
-                while position < scalars.count, !matches(block.close) { position += 1 }
-                position = min(position + block.close.unicodeScalars.count, scalars.count)
-                emit(start, .comment)
+                state = .comment
+                closeComment(from: start)
             } else if grammar.quotes.contains(scalar) {
-                readString(closing: scalar)
-                emit(start, .string)
+                let triple = grammar.tripleQuotes && matches(String(repeating: String(scalar), count: 3))
+                position += triple ? 3 : 1
+                state = .string(closing: scalar, triple: triple)
+                closeString(from: start)
             } else if scalar.properties.numericType != nil, !isIdentifier(before: start) {
                 skip { $0.properties.isAlphabetic || $0.properties.numericType != nil || $0 == "_" || $0 == "." }
                 emit(start, .number)
             } else if Self.isIdentifierStart(scalar) {
                 skip { Self.isIdentifierStart($0) || $0.properties.numericType != nil }
-                let word = String(String.UnicodeScalarView(scalars[start..<position]))
-                if grammar.keywords.contains(word) {
-                    emit(start, .keyword)
-                } else if grammar.colorsTypes, let first = word.unicodeScalars.first, first.properties.isUppercase {
-                    emit(start, .type)
-                }
+                word(from: start)
             } else {
                 position += 1
             }
         }
-        return result
     }
 
-    private func matches(_ token: String) -> Bool {
-        var index = position
+    /// Colors a word: a keyword, a type name, or a call.
+    private mutating func word(from start: Int) {
+        let word = String(String.UnicodeScalarView(scalars[start..<position]))
+        if grammar.keywords.contains(grammar.ignoresCase ? word.lowercased() : word) {
+            emit(start, .keyword)
+        } else if grammar.colorsTypes, let first = word.unicodeScalars.first, first.properties.isUppercase {
+            emit(start, .type)
+        } else if grammar.colorsCalls, position < scalars.count, scalars[position] == "(" {
+            emit(start, .function)
+        }
+    }
+
+    /// Carries on the comment or the string the line starts in.
+    private mutating func resume() {
+        switch state {
+        case .code: return
+        case .comment: closeComment(from: 0)
+        case .string: closeString(from: 0)
+        }
+    }
+
+    private mutating func closeComment(from start: Int) {
+        guard let block = grammar.blockComment else {
+            state = .code
+            return
+        }
+        while position < scalars.count, !matches(block.close) { position += 1 }
+        if position < scalars.count {
+            position += block.close.unicodeScalars.count
+            state = .code
+        }
+        emit(start, .comment)
+    }
+
+    /// Reads a string up to its closing quote, past the escaped ones. A string that cannot run over
+    /// lines stops at the end of its line, so one stray quote never colors the rest of the code.
+    private mutating func closeString(from start: Int) {
+        guard case .string(let closing, let triple) = state else { return }
+        let closer = triple ? String(repeating: String(closing), count: 3) : String(closing)
+        while position < scalars.count {
+            if scalars[position] == "\\" {
+                position += 2
+            } else if matches(closer) {
+                position += closer.unicodeScalars.count
+                state = .code
+                break
+            } else {
+                position += 1
+            }
+        }
+        position = min(position, scalars.count)
+        if case .string = state, !triple, !grammar.multilineQuotes.contains(closing) { state = .code }
+        emit(start, isKey(after: position) ? .property : .string)
+    }
+
+    /// Whether a string just read is the key of a JSON object.
+    private func isKey(after index: Int) -> Bool {
+        guard grammar.family == .json else { return false }
+        var index = index
+        while index < scalars.count, scalars[index] == " " { index += 1 }
+        return index < scalars.count && scalars[index] == ":"
+    }
+
+    /// The key a line of YAML starts with, after its indent and an item dash.
+    private mutating func yamlKey() {
+        skip { $0 == " " }
+        if matches("- ") { position += 2 }
+        let start = position
+        guard position < scalars.count, scalars[position] != "#" else { return }
+        skip { $0 != ":" && $0 != " " && $0 != "\"" && $0 != "'" }
+        let next = position + 1
+        if position > start, position < scalars.count, scalars[position] == ":",
+            next == scalars.count || scalars[next] == " "
+        {
+            emit(start, .property)
+        } else {
+            position = start
+        }
+    }
+
+    private mutating func diffLine() {
+        position = scalars.count
+        if matches("+++", at: 0) || matches("---", at: 0) || matches("@@", at: 0) || matches("diff ", at: 0)
+            || matches("index ", at: 0)
+        {
+            emit(0, .meta)
+        } else if matches("+", at: 0) {
+            emit(0, .inserted)
+        } else if matches("-", at: 0) {
+            emit(0, .deleted)
+        }
+    }
+
+    private mutating func markdownLine() {
+        if state == .code, matches("#", at: 0) {
+            position = scalars.count
+            emit(0, .meta)
+            return
+        }
+        skip { $0 == " " }
+        let start = position
+        if matches("- ") || matches("* ") || matches("+ ") {
+            position += 1
+            emit(start, .keyword)
+        }
+        while position < scalars.count {
+            let start = position
+            if scalars[position] == "`" {
+                position += 1
+                skip { $0 != "`" }
+                position = min(position + 1, scalars.count)
+                emit(start, .string)
+            } else {
+                position += 1
+            }
+        }
+    }
+
+    private func matches(_ token: String, at start: Int? = nil) -> Bool {
+        var index = start ?? position
         for scalar in token.unicodeScalars {
             guard index < scalars.count, scalars[index] == scalar else { return false }
             index += 1
@@ -164,26 +274,6 @@ struct Tokenizer {
 
     private mutating func skip(while condition: (Unicode.Scalar) -> Bool) {
         while position < scalars.count, condition(scalars[position]) { position += 1 }
-    }
-
-    /// Reads a string up to its closing quote, past the escaped ones; a string left open stops at
-    /// the end of its line, so one stray quote never colors the rest of the code.
-    private mutating func readString(closing: Unicode.Scalar) {
-        position += 1
-        while position < scalars.count {
-            let scalar = scalars[position]
-            if scalar == "\\" {
-                position += 2
-            } else if scalar == closing {
-                position += 1
-                return
-            } else if scalar == "\n", closing != "`" {
-                return
-            } else {
-                position += 1
-            }
-        }
-        position = min(position, scalars.count)
     }
 
     private static func isIdentifierStart(_ scalar: Unicode.Scalar) -> Bool {

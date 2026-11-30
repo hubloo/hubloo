@@ -47,6 +47,10 @@ struct Palette: Sendable {
     var syntaxNumber: Swatch
     var syntaxComment: Swatch
     var syntaxType: Swatch
+    var syntaxFunction: Swatch
+    var syntaxProperty: Swatch
+    var syntaxMeta: Swatch
+    var rule: Swatch
 
     static let standard = Palette(
         background: Swatch(light: 0xF2F2F5, dark: 0x18181B),
@@ -79,10 +83,14 @@ struct Palette: Sendable {
         onAccent: Swatch(light: 0xFFFFFF, dark: 0xFFFFFF),
         shadow: Swatch(light: 0x000000, lightOpacity: 0.12, dark: 0x000000, darkOpacity: 0.35),
         cardShadow: Swatch(light: 0x000000, lightOpacity: 0.04, dark: 0x000000, darkOpacity: 0),
-        syntaxKeyword: Swatch(light: 0xAD3DA4, dark: 0xFF7AB2),
-        syntaxString: Swatch(light: 0xC41A16, dark: 0xFC6A5D),
-        syntaxNumber: Swatch(light: 0x1C00CF, dark: 0xD9C97C),
-        syntaxComment: Swatch(light: 0x6C7986, dark: 0x7F8C98),
-        syntaxType: Swatch(light: 0x3900A0, dark: 0xA167E6)
+        syntaxKeyword: Swatch(light: 0xCF222E, dark: 0xFF7B72),
+        syntaxString: Swatch(light: 0x0A3069, dark: 0xA5D6FF),
+        syntaxNumber: Swatch(light: 0x0550AE, dark: 0x79C0FF),
+        syntaxComment: Swatch(light: 0x6E7781, dark: 0x8B949E),
+        syntaxType: Swatch(light: 0x953800, dark: 0xFFA657),
+        syntaxFunction: Swatch(light: 0x8250DF, dark: 0xD2A8FF),
+        syntaxProperty: Swatch(light: 0x116329, dark: 0x7EE787),
+        syntaxMeta: Swatch(light: 0x0550AE, dark: 0x79C0FF),
+        rule: Swatch(light: 0xD0D7DE, dark: 0x3D444D)
     )
 }

@@ -6,8 +6,8 @@ import SwiftUI
     import UIKit
 #endif
 
-/// A block of code ready to draw: its lines are counted and its folded part cut once, by pure code
-/// the caller can run in the background and cache.
+/// A block of code ready to draw: its lines are counted, its folded part cut and its runs colored
+/// once, by pure code the caller can run in the background and cache.
 public struct CodeSnippet: Hashable, Sendable {
     /// The lines a folded block shows.
     public static let visibleLineCount = 6
@@ -22,29 +22,61 @@ public struct CodeSnippet: Hashable, Sendable {
     public let foldedCode: String
     /// The colored runs of the code, by its language.
     public let spans: [SyntaxSpan]
+    /// Where the last line starts, in scalars, the state it starts in and the runs before it: what a
+    /// longer version of the code keeps rather than colors again.
+    private let tailOffset: Int
+    private let tailState: LineState
+    private let tailSpanCount: Int
 
     /// The snippet of the given code: build it off the main thread.
     public init(_ code: String, language: String? = nil) {
-        self.init(code, language: language, colored: true)
+        self.init(code, language: language, extending: nil)
     }
 
-    /// The snippet of the given code, colored or plain: code still being written is drawn plain, and
-    /// colored once complete.
-    public init(_ code: String, language: String?, colored: Bool) {
+    /// The snippet of the given code, reusing the colors of a shorter version of it: code being
+    /// written is colored again from its last line only.
+    public init(_ code: String, language: String?, extending previous: CodeSnippet?) {
         self.code = code
         self.language = language
         let lines = code.split(separator: "\n", omittingEmptySubsequences: false)
         lineCount = lines.count
         foldedCode = lines.prefix(Self.visibleLineCount + 1).joined(separator: "\n")
-        spans = colored ? SyntaxHighlighter.spans(in: code, language: language) : []
+
+        let grammar = Grammar(language: language)
+        var spans: [SyntaxSpan] = []
+        var state = LineState.code
+        var start = 0
+        if let previous, previous.language == language,
+            code.unicodeScalars.starts(with: previous.code.unicodeScalars.prefix(previous.tailOffset))
+        {
+            spans = Array(previous.spans.prefix(previous.tailSpanCount))
+            state = previous.tailState
+            start = previous.tailOffset
+        }
+        let scalars = Array(code.unicodeScalars)
+        var tail = (offset: start, state: state, spanCount: spans.count)
+        while true {
+            let end = scalars[start...].firstIndex(of: "\n") ?? scalars.count
+            tail = (start, state, spans.count)
+            let colored = SyntaxHighlighter.colorLine(Array(scalars[start..<end]), from: state, grammar: grammar)
+            spans += colored.spans.map { $0.shifted(by: start) }
+            state = colored.end
+            guard end < scalars.count else { break }
+            start = end + 1
+        }
+        self.spans = spans
+        tailOffset = tail.offset
+        tailState = tail.state
+        tailSpanCount = tail.spanCount
     }
 
     /// Whether the block is cut until it is unfolded.
     public var isFoldable: Bool { lineCount > Self.visibleLineCount }
 }
 
-/// A block of code in the conversation: its language and "Copier" on top, the code in a well. A
-/// long block lays out only its first lines, under a fade, with "Afficher les N lignes" to unfold.
+/// A block of code in the conversation: its language and "Copier" on top, the code in a well, its
+/// long lines scrolling sideways. A long block lays out only its first lines, under a fade, with
+/// "Afficher les N lignes" to unfold.
 public struct CodeBlock: View {
     let snippet: CodeSnippet
     @State private var isExpanded = false
@@ -61,20 +93,25 @@ public struct CodeBlock: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             VStack(alignment: .leading, spacing: 0) {
-                Text(
-                    SyntaxSpan.attributed(isFolded ? snippet.foldedCode : snippet.code, spans: snippet.spans) {
-                        theme.syntaxColor($0)
-                    }
-                )
-                .textStyle(.mono)
-                .lineSpacing(Spacing.xxxs)
-                .textSelection(.enabled)
-                // Laid out at its full height then clipped, so the fade covers whole lines
-                // rather than a last line cut with an ellipsis.
+                ScrollView(.horizontal) {
+                    Text(
+                        SyntaxSpan.attributed(isFolded ? snippet.foldedCode : snippet.code, spans: snippet.spans) {
+                            theme.syntaxColor($0)
+                        }
+                    )
+                    .readingStyle(.code)
+                    .lineSpacing(Spacing.xxxs)
+                    .textSelection(.enabled)
+                    // Long lines scroll rather than wrap. A folded block is laid out at its full
+                    // height then clipped, so the fade covers whole lines rather than a last line
+                    // cut with an ellipsis.
+                    .fixedSize()
+                    .frame(maxHeight: isFolded ? Size.foldedCode : nil, alignment: .top)
+                    .clipped()
+                }
+                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .frame(maxHeight: isFolded ? Size.foldedCode : nil, alignment: .top)
-                .clipped()
                 .overlay(alignment: .bottom) {
                     if isFolded {
                         LinearGradient(

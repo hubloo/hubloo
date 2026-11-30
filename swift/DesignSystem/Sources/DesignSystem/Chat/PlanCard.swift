@@ -1,16 +1,16 @@
 import SwiftUI
 
-/// The plan the agent proposes: a "Plan" header, then its numbered steps in a well. The steps come
-/// already parsed by `InlineMarkdown`, for the names of packages or headers set as code.
+/// The plan the agent proposes: a "Plan" header, then the plan, Markdown already rendered, in a
+/// well.
 public struct PlanCard: View {
     let title: String
-    let steps: [AttributedString]
+    let plan: RenderedMarkdown
     @Environment(\.theme) private var theme
 
-    /// The card of the given steps, in order.
-    public init(_ steps: [AttributedString], title: String = "Plan") {
+    /// The card of the given plan.
+    public init(_ plan: RenderedMarkdown, title: String = "Plan") {
         self.title = title
-        self.steps = steps
+        self.plan = plan
     }
 
     public var body: some View {
@@ -24,14 +24,7 @@ public struct PlanCard: View {
             .padding(.horizontal, Spacing.sm)
             .padding(.vertical, Spacing.xs)
             DetailWell {
-                ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
-                    HStack(alignment: .firstTextBaseline, spacing: Spacing.xs) {
-                        Text("\(index + 1).")
-                            .textStyle(.heading, tone: .secondary, weight: .regular)
-                            .frame(minWidth: Spacing.l, alignment: .trailing)
-                        Text(step).textStyle(.heading, tone: .primary, weight: .regular)
-                    }
-                }
+                AgentMessage(plan)
             }
         }
         .padding(Spacing.inset)
@@ -39,11 +32,15 @@ public struct PlanCard: View {
     }
 }
 
-private let previewSteps = [
-    "Ajouter `express-rate-limit`", "Limiter /login à 5 essais par minute et par IP",
-    "Renvoyer 429 avec `Retry-After`", "Tester le cas limite",
-].map(InlineMarkdown.parse)
+private let previewPlan = RenderedMarkdown.render(
+    """
+    ### Limiter les essais de connexion
+    1. Ajouter `express-rate-limit`
+    2. Limiter /login à 5 essais par minute et par IP
+    3. Renvoyer 429 avec `Retry-After`
+    4. Tester le cas limite
+    """)
 
-#Preview("Light") { PlanCard(previewSteps).previewSurface(.light, width: Size.chat) }
+#Preview("Light") { PlanCard(previewPlan).previewSurface(.light, width: Size.chat) }
 
-#Preview("Dark") { PlanCard(previewSteps).previewSurface(.dark, width: Size.chat) }
+#Preview("Dark") { PlanCard(previewPlan).previewSurface(.dark, width: Size.chat) }

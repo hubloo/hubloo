@@ -67,6 +67,15 @@ private struct Ground {
                         name: "\(textName) on \(lineName)", text: text, background: palette.surfaceWell, fill: line))
             }
         }
+        for (kind, color) in [
+            ("syntaxKeyword", palette.syntaxKeyword), ("syntaxString", palette.syntaxString),
+            ("syntaxNumber", palette.syntaxNumber), ("syntaxComment", palette.syntaxComment),
+            ("syntaxType", palette.syntaxType), ("syntaxFunction", palette.syntaxFunction),
+            ("syntaxProperty", palette.syntaxProperty), ("syntaxMeta", palette.syntaxMeta),
+        ] {
+            pairs.append(
+                ContrastPair(name: "\(kind) on surfaceWell", text: color, background: palette.surfaceWell, fill: nil))
+        }
         pairs += [
             // A selected segment holds primary icons and names only.
             ContrastPair(
