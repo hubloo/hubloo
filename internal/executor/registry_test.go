@@ -16,6 +16,8 @@ type kind string
 
 func (k kind) Kind() string { return string(k) }
 
+func (k kind) NewSessionID() (string, error) { return "", nil }
+
 func (kind) Start(context.Context, executor.Spec) (executor.Run, error) { return nil, nil }
 
 func TestRegistryFindsTheExecutorOfAKind(t *testing.T) {

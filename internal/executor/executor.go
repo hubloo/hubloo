@@ -31,6 +31,9 @@ type Spec struct {
 	Cwd string
 	// Resume is the identifier of the session of the agent to resume, empty for a new one.
 	Resume string
+	// AgentSessionID is the identifier a new session of the agent takes, from NewSessionID: the
+	// service records it before the agent starts. Ignored when Resume is set.
+	AgentSessionID string
 	// Settings are the settings of the session.
 	Settings *hubloov1.SessionSettings
 	// SystemPromptAppend is text added to the instructions of the agent, after those of the
@@ -42,6 +45,9 @@ type Spec struct {
 type Executor interface {
 	// Kind is the kind of agent it runs, as stored on the session, such as claude_code.
 	Kind() string
+	// NewSessionID returns an identifier for a new session of its agent, in the form the agent
+	// takes, for Spec.AgentSessionID.
+	NewSessionID() (string, error)
 	// Start starts an agent; its Updates are produced until it exits. ctx carries the values of
 	// the call but not its lifetime: the agent runs until Stop or until it exits by itself.
 	Start(ctx context.Context, spec Spec) (Run, error)
