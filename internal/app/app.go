@@ -1,0 +1,68 @@
+// Package app assembles the modules of the hubloo service into a process.
+package app
+
+import (
+	"context"
+	"fmt"
+	"io"
+
+	"github.com/rs/zerolog"
+	"github.com/spf13/cobra"
+	"go.uber.org/fx"
+	"go.uber.org/fx/fxevent"
+
+	"github.com/hubloo/hubloo/internal/api"
+	"github.com/hubloo/hubloo/internal/config"
+	"github.com/hubloo/hubloo/internal/transport"
+	"github.com/hubloo/hubloo/internal/transport/unixsocket"
+	"github.com/hubloo/hubloo/pkg/kit/logger"
+)
+
+// Modules are the modules of the service, wired around the configuration and the logger.
+func Modules(cfg config.Config, log zerolog.Logger) fx.Option {
+	return fx.Options(
+		fx.Supply(cfg, log),
+		fx.WithLogger(func() fxevent.Logger { return fxevent.NopLogger }),
+		api.Module,
+		unixsocket.Module,
+		transport.Module,
+	)
+}
+
+// Run starts the service, keeps it running until ctx is done, then stops it.
+func Run(ctx context.Context, cfg config.Config, log zerolog.Logger) error {
+	app := fx.New(Modules(cfg, log))
+	startCtx, cancelStart := context.WithTimeout(context.WithoutCancel(ctx), app.StartTimeout())
+	defer cancelStart()
+	if err := app.Start(startCtx); err != nil {
+		return fmt.Errorf("start the service: %w", err)
+	}
+	<-ctx.Done()
+	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), app.StopTimeout())
+	defer cancel()
+	if err := app.Stop(stopCtx); err != nil {
+		return fmt.Errorf("stop the service: %w", err)
+	}
+	log.Info().Msg("stopped")
+	return nil
+}
+
+// ServeCommand is `hubloo serve`: it runs the service until interrupted, logging to logs.
+func ServeCommand(logs io.Writer) *cobra.Command {
+	return &cobra.Command{
+		Use:   "serve",
+		Short: "Run the hubloo service",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			cfg, err := config.Load()
+			if err != nil {
+				return err //nolint:wrapcheck // already says what failed
+			}
+			log, err := logger.New(logs, cfg.LogLevel, cfg.LogPretty)
+			if err != nil {
+				return err //nolint:wrapcheck // already says what failed
+			}
+			return Run(cmd.Context(), cfg, log)
+		},
+	}
+}
