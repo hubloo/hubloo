@@ -93,10 +93,11 @@ type Source interface {
 	List(ctx context.Context) ([]Conversation, error)
 	// Get returns the conversation with this identifier.
 	Get(ctx context.Context, id string) (Conversation, error)
-	// Read hands the entries of the conversation written after from (nil for all of them) to
-	// handle, in batches in the order they were written, and stops at the first error of handle.
-	// It returns ErrConversationRewritten, before handing anything, when from is past the end.
-	Read(ctx context.Context, id string, from Cursor, handle func(Batch) error) (ReadResult, error)
+	// Read hands the entries of the conversation, as List or Get described it, written after from
+	// (nil for all of them) to handle, in batches in the order they were written, and stops at
+	// the first error of handle. It returns ErrConversationRewritten, before handing anything,
+	// when from is past the end.
+	Read(ctx context.Context, conv Conversation, from Cursor, handle func(Batch) error) (ReadResult, error)
 }
 
 // ChangeKind tells what happened to a conversation.

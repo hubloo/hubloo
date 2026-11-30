@@ -156,7 +156,7 @@ func (f *files) List(ctx context.Context) ([]history.Conversation, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list the conversations: %w", err)
 	}
-	paths := slices.Sorted(maps.Keys(states))
+	paths := latestOfTwins(states)
 	convs := make([]history.Conversation, 0, len(paths))
 	for _, path := range paths {
 		if err := ctx.Err(); err != nil {
@@ -182,6 +182,20 @@ func (f *files) List(ctx context.Context) ([]history.Conversation, error) {
 	f.forget(states)
 	sort.SliceStable(convs, func(i, j int) bool { return convs[i].UpdatedAt.After(convs[j].UpdatedAt) })
 	return convs, nil
+}
+
+// latestOfTwins returns the paths of the conversations, in order, keeping for an identifier held
+// by several project folders only the most recently written file, the one locate finds: the
+// import is keyed by the identifier, and two files under one key would mix their entries.
+func latestOfTwins(states map[string]convFiles) []string {
+	kept := map[string]string{}
+	for _, path := range slices.Sorted(maps.Keys(states)) {
+		id := conversationID(path)
+		if previous, ok := kept[id]; !ok || states[path].main.modTime.After(states[previous].main.modTime) {
+			kept[id] = path
+		}
+	}
+	return slices.Sorted(maps.Values(kept))
 }
 
 func (f *files) Get(ctx context.Context, id string) (history.Conversation, error) {
@@ -246,8 +260,8 @@ func (f *files) forget(present map[string]convFiles) {
 
 // Read reads the main file of the conversation, then the file of each of its sub-agents. Each
 // batch comes from one file, with the cursor of every file read so far.
-func (f *files) Read(ctx context.Context, id string, from history.Cursor, handle func(history.Batch) error) (history.ReadResult, error) {
-	path, err := locate(f.opts.Dir, id)
+func (f *files) Read(ctx context.Context, desc history.Conversation, from history.Cursor, handle func(history.Batch) error) (history.ReadResult, error) {
+	path, err := resolve(f.opts.Dir, desc)
 	if err != nil {
 		return history.ReadResult{}, err
 	}
@@ -375,6 +389,19 @@ func (f *files) scan(ctx context.Context, path string, offset int64, handle func
 	counts.tooLong = reader.tooLong
 	counts.end = reader.offset
 	return counts, nil
+}
+
+// resolve returns the file of the conversation: the path it was listed with when that is still a
+// conversation file of the projects folder, else the file found by its identifier. Looking it up
+// reads every project folder, which a long history makes slow.
+func resolve(dir string, conv history.Conversation) (string, error) {
+	path := conv.Path
+	if path != "" && filepath.Base(path) == conv.ID+extension && filepath.Dir(filepath.Dir(path)) == filepath.Clean(dir) {
+		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
+			return path, nil
+		}
+	}
+	return locate(dir, conv.ID)
 }
 
 // locate returns the file of the conversation with this identifier; when several project folders

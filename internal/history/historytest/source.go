@@ -60,10 +60,14 @@ func roles(entries []history.Entry) []history.Role {
 	return out
 }
 
-// ReadAll reads the entries of the conversation after from, gathering the batches.
+// ReadAll gets the conversation and reads its entries after from, gathering the batches.
 func ReadAll(ctx context.Context, source history.Source, id string, from history.Cursor) ([]history.Entry, history.ReadResult, error) {
+	conv, err := source.Get(ctx, id)
+	if err != nil {
+		return nil, history.ReadResult{}, err //nolint:wrapcheck // the error of the source under test, as it is
+	}
 	var read []history.Entry
-	result, err := source.Read(ctx, id, from, func(batch history.Batch) error {
+	result, err := source.Read(ctx, conv, from, func(batch history.Batch) error {
 		read = append(read, batch.Entries...)
 		return nil
 	})
@@ -204,7 +208,9 @@ func SourceContract(t *testing.T, newSource NewSource) {
 		seeder.Create(t, id, "/work/alpha", User("One"))
 		refused := errors.New("refused")
 
-		_, err := source.Read(t.Context(), id, nil, func(history.Batch) error { return refused })
+		conv, err := source.Get(t.Context(), id)
+		require.NoError(t, err)
+		_, err = source.Read(t.Context(), conv, nil, func(history.Batch) error { return refused })
 
 		require.ErrorIs(t, err, refused)
 	})

@@ -272,6 +272,53 @@ func TestReadFindsTheLatestOfTwinConversations(t *testing.T) {
 	assert.Equal(t, "new", transcript.Entries[0].UUID)
 }
 
+func TestReadUsesThePathTheConversationWasListedWith(t *testing.T) {
+	dir := t.TempDir()
+	older := writeFile(t, dir, "-old", "a.jsonl", `{"type":"user","uuid":"old"}`+"\n")
+	writeFile(t, dir, "-new", "a.jsonl", `{"type":"user","uuid":"new"}`+"\n")
+	past := time.Now().Add(-time.Hour)
+	require.NoError(t, os.Chtimes(older, past, past))
+	outside := writeFile(t, t.TempDir(), "-w", "a.jsonl", `{"type":"user","uuid":"outside"}`+"\n")
+	source := newSource(dir)
+
+	uuidOf := func(conv history.Conversation) string {
+		var uuid string
+		_, err := source.Read(t.Context(), conv, nil, func(batch history.Batch) error {
+			uuid = batch.Entries[0].UUID
+			return nil
+		})
+		require.NoError(t, err)
+		return uuid
+	}
+
+	assert.Equal(t, "old", uuidOf(history.Conversation{ID: "a", Path: older}))
+	assert.Equal(t, "new", uuidOf(history.Conversation{ID: "a", Path: outside}), "a path outside the history is not read")
+	assert.Equal(t, "new", uuidOf(history.Conversation{ID: "a", Path: filepath.Join(dir, "-gone", "a.jsonl")}))
+}
+
+func TestImportKeepsTheLatestOfTwinConversations(t *testing.T) {
+	dir := t.TempDir()
+	older := writeFile(t, dir, "-old", "a.jsonl", `{"type":"user","uuid":"old"}`+"\n")
+	newer := writeFile(t, dir, "-new", "a.jsonl", `{"type":"user","uuid":"new"}`+"\n"+`{"type":"assistant","uuid":"new2"}`+"\n")
+	past := time.Now().Add(-time.Hour)
+	require.NoError(t, os.Chtimes(older, past, past))
+	source := newSource(dir)
+	sink := historytest.NewRecordingSink()
+	importer := history.NewMemoryImporter(source, sink, zerolog.Nop())
+
+	convs, err := source.List(t.Context())
+	require.NoError(t, err)
+	first := importer.Start(t.Context(), "usr_1")
+	<-first.Done()
+	again := importer.Start(t.Context(), "usr_1")
+	<-again.Done()
+
+	require.Len(t, convs, 1)
+	assert.Equal(t, newer, convs[0].Path)
+	assert.Equal(t, []string{"new", "new2"}, sink.Stored("usr_1", "a"))
+	assert.Equal(t, history.Progress{Total: 1, Done: 1}, again.Progress(), "nothing is imported again")
+}
+
 func TestReadFailsOnABadOffset(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, dir, "-w", "a.jsonl", "{}\n")
@@ -343,7 +390,7 @@ func TestReadHandsBoundedBatches(t *testing.T) {
 	source := newSource(dir)
 
 	var batches []history.Batch
-	result, err := source.Read(t.Context(), "a", nil, func(batch history.Batch) error {
+	result, err := source.Read(t.Context(), history.Conversation{ID: "a"}, nil, func(batch history.Batch) error {
 		batches = append(batches, batch)
 		return nil
 	})
@@ -379,7 +426,7 @@ func TestReadHoldsALargeConversationInBoundedMemory(t *testing.T) {
 	base, peak := stats.HeapAlloc, stats.HeapAlloc
 
 	count := 0
-	_, err = newSource(dir).Read(t.Context(), "a", nil, func(batch history.Batch) error {
+	_, err = newSource(dir).Read(t.Context(), history.Conversation{ID: "a"}, nil, func(batch history.Batch) error {
 		count += len(batch.Entries)
 		runtime.ReadMemStats(&stats)
 		peak = max(peak, stats.HeapAlloc)
