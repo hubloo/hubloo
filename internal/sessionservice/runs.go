@@ -1,0 +1,665 @@
+package sessionservice
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/rs/zerolog"
+	"google.golang.org/protobuf/proto"
+
+	"github.com/hubloo/hubloo/internal/compat"
+	"github.com/hubloo/hubloo/internal/executor"
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/store"
+)
+
+// The codes of the failures a session records, beside those of the errors of claude.
+const (
+	// CodeStartFailed: the agent could not be started.
+	CodeStartFailed = "EXECUTOR_START_FAILED"
+	// CodeAgentFailed: the agent failed while it worked.
+	CodeAgentFailed = "AGENT_FAILED"
+	// CodeAgentLost: the agent stopped unexpectedly too many times in a row.
+	CodeAgentLost = "AGENT_LOST"
+)
+
+// maxLoggedError bounds the error of an agent in the logs: a message of its SDK, which says what
+// failed and never holds a prompt, but may be long.
+const maxLoggedError = 500
+
+// Why a run is stopped by the service rather than ending by itself.
+const (
+	stopNone = iota
+	// stopUser: the user stopped the agent, or archived the session.
+	stopUser
+	// stopShutdown: the service stops; the session stays as it is, for Resume to find.
+	stopShutdown
+)
+
+// liveRun is the agent that runs for a session, and what the service keeps of it while it runs.
+// Only the goroutine reading its updates touches its maps.
+type liveRun struct {
+	userID    string
+	sessionID string
+	run       executor.Run
+	log       zerolog.Logger
+	// done is closed once the last update of the run has been applied.
+	done chan struct{}
+	// stop says why the service stops the run; guarded by the mu of the service.
+	stop int
+
+	// items maps the identifiers the executor gives its items to those the repository gave them.
+	items map[string]string
+	// lengths holds the length of the text of each item text deltas append to, by the identifier
+	// of the repository, which places the next delta.
+	lengths map[string]int64
+	// pending holds the questions the agent waits an answer for, the oldest first.
+	pending []*hubloov1.PermissionRequest
+}
+
+// run returns the agent that runs for a session, nil when none does.
+func (s *service) run(sessionID string) *liveRun {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.runs[sessionID]
+}
+
+// ensureRun returns the agent that runs for a session, starting it when none does: a new agent, or
+// the agent of the session resumed where it stopped. first is the message the agent is to take
+// once started, kept in the conversation when it cannot start; nil when none.
+func (s *service) ensureRun(ctx context.Context, userID, sessionID string, first *hubloov1.UserMessage) (*liveRun, error) {
+	unlock := s.starting.lock(sessionID)
+	defer unlock()
+	s.mu.Lock()
+	lr, closing := s.runs[sessionID], s.closing
+	s.mu.Unlock()
+	if lr != nil {
+		return lr, nil
+	}
+	if closing {
+		return nil, ErrShuttingDown
+	}
+	return s.start(ctx, userID, sessionID, first)
+}
+
+// start starts the agent of a session; the caller holds the lock of the session.
+func (s *service) start(ctx context.Context, userID, sessionID string, first *hubloov1.UserMessage) (*liveRun, error) {
+	sess, err := s.sessions.Get(ctx, userID, sessionID)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the error of the repository
+	}
+	resume, err := s.sessions.ExecutorSessionID(ctx, userID, sessionID)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the error of the repository
+	}
+	log := s.log.With().Str("session_id", sessionID).Logger()
+	exec, err := s.executors.Get(sess.GetKind())
+	if err == nil {
+		var run executor.Run
+		run, err = exec.Start(ctx, executor.Spec{
+			UserID: userID, SessionID: sessionID, Cwd: sess.GetCwd(), Resume: resume,
+			Settings: ExecutorSettings(sess.GetSettings()),
+		})
+		if err == nil {
+			lr := &liveRun{
+				userID: userID, sessionID: sessionID, run: run, log: log, done: make(chan struct{}),
+				items: map[string]string{}, lengths: map[string]int64{},
+			}
+			s.mu.Lock()
+			if s.closing {
+				// The service began to stop meanwhile: this agent would outlive it.
+				s.mu.Unlock()
+				if err := run.Stop(context.WithoutCancel(ctx)); err != nil {
+					log.Warn().Err(err).Msg("stop an agent started while the service stops")
+				}
+				return nil, ErrShuttingDown
+			}
+			s.runs[sessionID] = lr
+			delete(s.stopped, sessionID)
+			s.loops.Add(1)
+			s.mu.Unlock()
+			go s.loop(lr) //nolint:gosec // the updates outlive the request that started the run
+			return lr, nil
+		}
+	}
+	log.Warn().Err(err).Msg("start the agent")
+	s.fail(context.WithoutCancel(ctx), userID, sessionID, startFailure(err), first)
+	return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
+}
+
+// stopRun stops the agent of a session, when one runs, and waits until its last update has been
+// applied.
+func (s *service) stopRun(ctx context.Context, sessionID string) error {
+	unlock := s.starting.lock(sessionID)
+	defer unlock()
+	s.mu.Lock()
+	lr := s.runs[sessionID]
+	if lr != nil && lr.stop == stopNone {
+		lr.stop = stopUser
+	}
+	// A run lost while the user stops it is not started again, even when it ended just before.
+	s.stopped[sessionID] = true
+	delete(s.resumes, sessionID)
+	s.mu.Unlock()
+	if lr == nil {
+		return nil
+	}
+	return s.halt(ctx, lr)
+}
+
+// forgetResumes starts the count of the resumes of a session over, as when the user starts its
+// agent again.
+func (s *service) forgetResumes(sessionID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.resumes, sessionID)
+}
+
+// halt stops a run and waits for its last update.
+func (s *service) halt(ctx context.Context, lr *liveRun) error {
+	if err := lr.run.Stop(ctx); err != nil {
+		return fmt.Errorf("stop the agent: %w", err)
+	}
+	select {
+	case <-lr.done:
+		return nil
+	case <-ctx.Done():
+		return fmt.Errorf("wait for the agent to stop: %w", ctx.Err())
+	}
+}
+
+// loop applies the updates of a run, in order, until its last one. The updates outlive the
+// request that started the run: they are applied whatever happens to it.
+func (s *service) loop(lr *liveRun) {
+	defer s.loops.Done()
+	defer close(lr.done)
+	ctx := context.Background()
+	exited := executor.Exited{Reason: executor.ExitLost}
+	for update := range lr.run.Updates() {
+		if e, ok := update.(executor.Exited); ok {
+			exited = e
+			continue
+		}
+		if err := s.apply(ctx, lr, update); err != nil {
+			lr.log.Error().Err(err).Type("update", update).Msg("keep an update of the agent")
+		}
+	}
+	s.exited(ctx, lr, exited)
+}
+
+// apply keeps one update of a run.
+func (s *service) apply(ctx context.Context, lr *liveRun, update executor.Update) error {
+	switch u := update.(type) {
+	case executor.ExecutorSessionKnown:
+		//nolint:wrapcheck // the error of the repository
+		return s.sessions.SetExecutorSessionID(ctx, lr.userID, lr.sessionID, u.ExecutorSessionID)
+	case executor.ItemUpserted:
+		return s.upsert(ctx, lr, u.Item)
+	case executor.Live:
+		s.live(lr, u.Event)
+		return nil
+	case executor.StateChanged:
+		return s.state(ctx, lr, u.State)
+	case executor.ModeChanged:
+		return s.mode(ctx, lr, u.Mode)
+	case executor.PermissionPending:
+		return s.permissionPending(ctx, lr, u.Request)
+	case executor.PermissionResolved:
+		return s.permissionResolved(ctx, lr, u.Request)
+	case executor.TurnEnded:
+		s.mu.Lock()
+		delete(s.resumes, lr.sessionID)
+		s.mu.Unlock()
+		return nil
+	default:
+		// The tasks of the agent are for the inspector, which the modules feed.
+		return nil
+	}
+}
+
+// upsert keeps an item of the agent and journals it. The repository gives the identifiers: the one
+// of the executor maps to it for the life of the run.
+func (s *service) upsert(ctx context.Context, lr *liveRun, it *hubloov1.Item) error {
+	executorID := it.GetId()
+	stored := proto.CloneOf(it)
+	stored.Id = lr.items[executorID]
+	stored.SessionId = lr.sessionID
+	if stored.GetId() == "" {
+		// The repository dates a new item itself, and positions it after the others.
+		stored.Position = 0
+	}
+	err := s.journal.run(ctx, lr.userID, func(w *work) error {
+		if err := w.tx.Items().Upsert(w.ctx, lr.userID, stored); err != nil {
+			return err //nolint:wrapcheck // the error of the repository
+		}
+		seq, err := w.item(stored)
+		if err != nil {
+			return err
+		}
+		if !agentWrote(stored) {
+			return nil
+		}
+		return w.wrote(lr.sessionID, seq)
+	})
+	if err != nil {
+		return err
+	}
+	lr.items[executorID] = stored.GetId()
+	if text, ok := deltaText(stored); ok {
+		lr.lengths[stored.GetId()] = int64(len(text))
+	}
+	return nil
+}
+
+// agentWrote tells whether an item is something the agent wrote for the user to see: its own
+// answer or a plan; the actions and the sub-agents are not.
+func agentWrote(it *hubloov1.Item) bool {
+	if it.GetAgentId() != "" {
+		return false
+	}
+	switch content := it.GetContent().(type) {
+	case *hubloov1.Item_AgentText:
+		return content.AgentText.GetText() != ""
+	case *hubloov1.Item_Plan:
+		return true
+	default:
+		return false
+	}
+}
+
+// deltaText returns the text of an item the text deltas append to, when it has one.
+func deltaText(it *hubloov1.Item) (string, bool) {
+	switch content := it.GetContent().(type) {
+	case *hubloov1.Item_AgentText:
+		return content.AgentText.GetText(), true
+	case *hubloov1.Item_Plan:
+		return content.Plan.GetText(), true
+	default:
+		return "", false
+	}
+}
+
+// live publishes a passing state without journaling it. A text delta names its item by the
+// identifier of the repository and is placed in its text; one of an item not kept yet is dropped,
+// since the app could not place it.
+func (s *service) live(lr *liveRun, ev *hubloov1.LiveEvent) {
+	out := proto.CloneOf(ev)
+	out.SessionId = lr.sessionID
+	if delta := out.GetTextDelta(); delta != nil {
+		itemID, ok := lr.items[delta.GetItemId()]
+		if !ok {
+			return
+		}
+		delta.ItemId = itemID
+		delta.Offset = lr.lengths[itemID]
+		lr.lengths[itemID] += int64(len(delta.GetText()))
+	}
+	s.journal.bus.Publish(lr.userID, &hubloov1.ServerFrame{Frame: &hubloov1.ServerFrame_Live{Live: out}})
+}
+
+// state records what the session does now.
+func (s *service) state(ctx context.Context, lr *liveRun, state hubloov1.SessionState) error {
+	_, err := s.change(ctx, lr.userID, lr.sessionID, "", func(sess *hubloov1.Session) bool {
+		next := nextState(sess.GetState(), state)
+		if next == sess.GetState() {
+			return false
+		}
+		sess.State = next
+		return true
+	})
+	return err
+}
+
+// mode records the permission mode the agent now runs in, which it may change by itself, as when
+// it leaves plan mode.
+func (s *service) mode(ctx context.Context, lr *liveRun, mode string) error {
+	_, err := s.change(ctx, lr.userID, lr.sessionID, "", func(sess *hubloov1.Session) bool {
+		if sess.GetSettings().GetPermissionMode() == mode {
+			return false
+		}
+		if sess.Settings == nil {
+			sess.Settings = &hubloov1.SessionSettings{}
+		}
+		sess.Settings.PermissionMode = mode
+		return true
+	})
+	return err
+}
+
+// nextState is the state a session goes to when its agent says it is in reported. A session the
+// agent completed stays done when its turn ends, and opens again once the agent works.
+func nextState(current, reported hubloov1.SessionState) hubloov1.SessionState {
+	if current == hubloov1.SessionState_SESSION_STATE_DONE && reported == hubloov1.SessionState_SESSION_STATE_WAITING {
+		return current
+	}
+	return reported
+}
+
+func (s *service) permissionPending(ctx context.Context, lr *liveRun, request *hubloov1.PermissionRequest) error {
+	lr.pending = append(lr.pending, request)
+	return s.journal.run(ctx, lr.userID, func(w *work) error {
+		sess, err := w.get(lr.sessionID)
+		if err != nil {
+			return err
+		}
+		// The agent waits for the answers: the session says so in the same event, before the agent
+		// does.
+		sess.PendingPermissions = clonePending(lr.pending)
+		sess.State = nextState(sess.GetState(), hubloov1.SessionState_SESSION_STATE_WAITING)
+		return w.updateWritten(sess)
+	})
+}
+
+func (s *service) permissionResolved(ctx context.Context, lr *liveRun, request *hubloov1.PermissionRequest) error {
+	for i, p := range lr.pending {
+		if p.GetRequestId() == request.GetRequestId() {
+			lr.pending = append(lr.pending[:i], lr.pending[i+1:]...)
+			break
+		}
+	}
+	_, err := s.change(ctx, lr.userID, lr.sessionID, "", func(sess *hubloov1.Session) bool {
+		if samePending(sess.GetPendingPermissions(), lr.pending) {
+			return false
+		}
+		sess.PendingPermissions = clonePending(lr.pending)
+		return true
+	})
+	return err
+}
+
+// clonePending copies the questions a run waits for, nil for none.
+func clonePending(pending []*hubloov1.PermissionRequest) []*hubloov1.PermissionRequest {
+	if len(pending) == 0 {
+		return nil
+	}
+	out := make([]*hubloov1.PermissionRequest, 0, len(pending))
+	for _, p := range pending {
+		out = append(out, proto.CloneOf(p))
+	}
+	return out
+}
+
+// samePending tells whether two lists of questions are the same, in the same order.
+func samePending(a, b []*hubloov1.PermissionRequest) bool {
+	return slices.EqualFunc(a, b, func(x, y *hubloov1.PermissionRequest) bool { return proto.Equal(x, y) })
+}
+
+// exited forgets a run that ended and leaves its session as the reason of its end says: waiting
+// for the user after a stop, failed after a failure, and interrupted then started again when it
+// was lost.
+func (s *service) exited(ctx context.Context, lr *liveRun, exited executor.Exited) {
+	s.mu.Lock()
+	delete(s.runs, lr.sessionID)
+	stop := lr.stop
+	attempts := s.resumes[lr.sessionID]
+	closing := s.closing
+	s.mu.Unlock()
+	log := lr.log.With().Str("reason", exited.Reason).Logger()
+	if stop == stopShutdown {
+		log.Info().Msg("agent stopped with the service")
+		return
+	}
+	lost := exited.Reason == executor.ExitLost && stop == stopNone
+	if lost {
+		log = log.With().Str("error", truncate(exited.Error, maxLoggedError)).Logger()
+	}
+	// An agent that dies idle, its session waiting, done or failed, is only forgotten: the next
+	// message starts one again. Only an agent at work is started again at once.
+	if lost && !s.working(ctx, lr) {
+		log.Warn().Msg("idle agent lost")
+		lost = false
+	}
+	switch {
+	case exited.Reason == executor.ExitFailed:
+		log.Warn().Str("error", truncate(exited.Error, maxLoggedError)).Msg("agent failed")
+		s.fail(ctx, lr.userID, lr.sessionID, &hubloov1.SessionFailure{
+			Kind: hubloov1.NoticeKind_NOTICE_KIND_FAILED, Code: CodeAgentFailed,
+		}, nil)
+	case lost && attempts >= MaxResumes:
+		log.Warn().Int("attempts", attempts).Msg("agent lost too many times")
+		s.fail(ctx, lr.userID, lr.sessionID, &hubloov1.SessionFailure{
+			Kind: hubloov1.NoticeKind_NOTICE_KIND_LOST, Code: CodeAgentLost,
+		}, nil)
+	case lost && !closing:
+		log.Warn().Int("attempts", attempts).Msg("agent lost, starting it again")
+		s.mu.Lock()
+		s.resumes[lr.sessionID] = attempts + 1
+		s.mu.Unlock()
+		s.setState(ctx, lr, hubloov1.SessionState_SESSION_STATE_INTERRUPTED)
+		s.resume(ctx, lr.userID, lr.sessionID, hubloov1.NoticeKind_NOTICE_KIND_RESUMED_AFTER_CRASH)
+	default:
+		log.Info().Msg("agent ended")
+		if _, err := s.change(ctx, lr.userID, lr.sessionID, "", settle); err != nil {
+			log.Error().Err(err).Msg("record that the agent ended")
+		}
+	}
+}
+
+// working tells whether the session of a run has its agent at work, as its last state says.
+func (s *service) working(ctx context.Context, lr *liveRun) bool {
+	sess, err := s.sessions.Get(ctx, lr.userID, lr.sessionID)
+	if err != nil {
+		lr.log.Error().Err(err).Msg("read the session of a lost agent")
+		return false
+	}
+	return active(sess.GetState())
+}
+
+// setState records the state of a session whose agent ended, which waits for no answer any more.
+func (s *service) setState(ctx context.Context, lr *liveRun, state hubloov1.SessionState) {
+	if _, err := s.change(ctx, lr.userID, lr.sessionID, "", func(sess *hubloov1.Session) bool {
+		sess.State = state
+		sess.PendingPermissions = nil
+		return true
+	}); err != nil {
+		lr.log.Error().Err(err).Msg("record the state of the session")
+	}
+}
+
+// startFailure says why an agent could not start: claude missing or too old, or anything else.
+func startFailure(err error) *hubloov1.SessionFailure {
+	switch {
+	case errors.Is(err, compat.ErrClaudeNotFound):
+		return &hubloov1.SessionFailure{Kind: hubloov1.NoticeKind_NOTICE_KIND_CLAUDE_NOT_FOUND, Code: compat.ErrClaudeNotFound.Error()}
+	case errors.Is(err, compat.ErrClaudeTooOld):
+		return &hubloov1.SessionFailure{Kind: hubloov1.NoticeKind_NOTICE_KIND_CLAUDE_TOO_OLD, Code: compat.ErrClaudeTooOld.Error()}
+	default:
+		return &hubloov1.SessionFailure{Kind: hubloov1.NoticeKind_NOTICE_KIND_START_FAILED, Code: CodeStartFailed}
+	}
+}
+
+// fail records that a session failed and why, and says so in its conversation with a notice of the
+// same kind, in one unit of work; first, the message the agent was to take, comes before it.
+func (s *service) fail(
+	ctx context.Context, userID, sessionID string, failure *hubloov1.SessionFailure, first *hubloov1.UserMessage,
+) {
+	s.forgetResumes(sessionID)
+	notice := &hubloov1.Notice{Kind: failure.GetKind(), Code: failure.GetCode()}
+	err := s.journal.run(ctx, userID, func(w *work) error {
+		sess, err := w.get(sessionID)
+		if err != nil {
+			return err
+		}
+		if first != nil {
+			if err := w.message(sessionID, first); err != nil {
+				return err
+			}
+		}
+		if err := w.notice(sessionID, notice); err != nil {
+			return err
+		}
+		sess.State = hubloov1.SessionState_SESSION_STATE_FAILED
+		sess.Failure = failure
+		sess.PendingPermissions = nil
+		return w.update(sess)
+	})
+	if err != nil {
+		s.log.Error().Err(err).Str("session_id", sessionID).Msg("record that the session failed")
+	}
+}
+
+// keep adds a message of the user the agent never got to the conversation, for the user to see.
+func (s *service) keep(ctx context.Context, userID, sessionID string, message *hubloov1.UserMessage) {
+	if err := s.journal.run(ctx, userID, func(w *work) error {
+		return w.message(sessionID, message)
+	}); err != nil {
+		s.log.Error().Err(err).Str("session_id", sessionID).Msg("keep a message the agent never got")
+	}
+}
+
+// truncate cuts text to at most n bytes.
+func truncate(text string, n int) string {
+	if len(text) <= n {
+		return text
+	}
+	return text[:n]
+}
+
+// resume starts again the agent of an interrupted session where its session stood, says so in its
+// conversation with a notice of kind, and gives it again the messages that waited in the queue of
+// the agent that died. The turn the agent was in is not continued: the user asks again. A session
+// whose agent the user stopped meanwhile is left waiting.
+func (s *service) resume(ctx context.Context, userID, sessionID string, kind hubloov1.NoticeKind) {
+	log := s.log.With().Str("session_id", sessionID).Logger()
+	unlock := s.starting.lock(sessionID)
+	defer unlock()
+	s.mu.Lock()
+	stopped, running, closing := s.stopped[sessionID], s.runs[sessionID] != nil, s.closing
+	delete(s.stopped, sessionID)
+	s.mu.Unlock()
+	if running || closing {
+		return
+	}
+	if stopped {
+		if _, err := s.change(ctx, userID, sessionID, "", settle); err != nil {
+			log.Error().Err(err).Msg("leave a stopped session waiting")
+		}
+		return
+	}
+	var queued []*hubloov1.UserMessage
+	if err := s.journal.run(ctx, userID, func(w *work) error {
+		var err error
+		if queued, err = w.withdrawQueued(sessionID); err != nil {
+			return err
+		}
+		return w.notice(sessionID, &hubloov1.Notice{Kind: kind})
+	}); err != nil {
+		log.Error().Err(err).Msg("say that the agent starts again")
+	}
+	lr, err := s.start(ctx, userID, sessionID, nil)
+	if err != nil {
+		log.Error().Err(err).Msg("start the agent again")
+		for _, m := range queued {
+			s.keep(ctx, userID, sessionID, m)
+		}
+		return
+	}
+	for _, m := range queued {
+		if err := lr.run.Send(ctx, m.GetClientMessageId(), m.GetText(), false); err != nil {
+			log.Warn().Err(err).Msg("give a queued message to the agent started again")
+			s.keep(ctx, userID, sessionID, m)
+		}
+	}
+}
+
+// Resume starts again the agents of the sessions that were working when the service stopped, and
+// drops the questions of the others, whose agent no longer waits for them.
+func (s *service) Resume(ctx context.Context) error {
+	users, err := s.users.List(ctx)
+	if err != nil {
+		return fmt.Errorf("list the users to resume their sessions: %w", err)
+	}
+	for _, u := range users {
+		s.prune(ctx, u.ID)
+		sessions, err := s.sessions.List(ctx, u.ID, true)
+		if err != nil {
+			return fmt.Errorf("list the sessions to resume: %w", err)
+		}
+		for _, sess := range sessions {
+			s.recover(ctx, u.ID, sess)
+		}
+	}
+	return nil
+}
+
+// CommandRetention is how long a command is remembered: an app sends a command again within
+// seconds or minutes, never days later.
+const CommandRetention = 7 * 24 * time.Hour
+
+// prune forgets the commands of a user older than CommandRetention.
+func (s *service) prune(ctx context.Context, userID string) {
+	err := s.journal.store.WithTx(ctx, func(ctx context.Context, tx store.Tx) error {
+		_, err := tx.Commands().Prune(ctx, userID, s.now().Add(-CommandRetention))
+		return err //nolint:wrapcheck // logged below
+	})
+	if err != nil {
+		s.log.Error().Err(err).Msg("prune the commands")
+	}
+}
+
+// active tells whether a session in state has an agent at work.
+func active(state hubloov1.SessionState) bool {
+	return state == hubloov1.SessionState_SESSION_STATE_STARTING ||
+		state == hubloov1.SessionState_SESSION_STATE_WORKING ||
+		state == hubloov1.SessionState_SESSION_STATE_INTERRUPTED
+}
+
+// recover puts a session found when the service starts back on its feet.
+func (s *service) recover(ctx context.Context, userID string, sess *hubloov1.Session) {
+	if active(sess.GetState()) && !sess.GetArchived() {
+		if _, err := s.change(ctx, userID, sess.GetId(), "", func(sess *hubloov1.Session) bool {
+			sess.State = hubloov1.SessionState_SESSION_STATE_INTERRUPTED
+			sess.PendingPermissions = nil
+			return true
+		}); err != nil {
+			s.log.Error().Err(err).Str("session_id", sess.GetId()).Msg("record that the session was interrupted")
+			return
+		}
+		s.resume(ctx, userID, sess.GetId(), hubloov1.NoticeKind_NOTICE_KIND_RESUMED_AFTER_RESTART)
+		return
+	}
+	if len(sess.GetPendingPermissions()) == 0 && !active(sess.GetState()) {
+		return
+	}
+	if _, err := s.change(ctx, userID, sess.GetId(), "", settle); err != nil {
+		s.log.Error().Err(err).Str("session_id", sess.GetId()).Msg("drop the question of a stopped agent")
+	}
+}
+
+// Shutdown stops every agent with the service and waits for their last updates.
+func (s *service) Shutdown(ctx context.Context) error {
+	s.mu.Lock()
+	s.closing = true
+	runs := make([]*liveRun, 0, len(s.runs))
+	for _, lr := range s.runs {
+		lr.stop = stopShutdown
+		runs = append(runs, lr)
+	}
+	s.mu.Unlock()
+	// The agents stop together: each may take the grace period of its runner.
+	errs := make([]error, len(runs))
+	var stopping sync.WaitGroup
+	for i, lr := range runs {
+		stopping.Go(func() {
+			if err := lr.run.Stop(ctx); err != nil {
+				errs[i] = fmt.Errorf("stop the agent of %s: %w", lr.sessionID, err)
+			}
+		})
+	}
+	stopping.Wait()
+	done := make(chan struct{})
+	go func() {
+		s.loops.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-ctx.Done():
+		errs = append(errs, fmt.Errorf("wait for the agents to stop: %w", ctx.Err()))
+	}
+	return errors.Join(errs...)
+}

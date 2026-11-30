@@ -1,0 +1,592 @@
+package sessionservice
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/rs/zerolog"
+
+	"github.com/hubloo/hubloo/internal/bus"
+	"github.com/hubloo/hubloo/internal/executor"
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/item"
+	"github.com/hubloo/hubloo/internal/machine"
+	"github.com/hubloo/hubloo/internal/session"
+	"github.com/hubloo/hubloo/internal/store"
+	"github.com/hubloo/hubloo/internal/user"
+)
+
+// DefaultKind is the kind of a session created without one.
+const DefaultKind = "claude_code"
+
+// MaxResumes is how many times in a row the agent of a session is started again after it was lost
+// while it worked: the next loss fails the session rather than crash forever. A finished turn, a
+// stop, a failure or a message of the user starts the count over.
+const MaxResumes = 3
+
+type service struct {
+	journal   journal
+	sessions  session.SessionRepository
+	items     item.ItemRepository
+	users     user.UserRepository
+	executors executor.Registry
+	machines  machine.MachineService
+	log       zerolog.Logger
+
+	// mu guards runs, resumes and closing; a run is added and removed under it.
+	mu      sync.Mutex
+	runs    map[string]*liveRun
+	resumes map[string]int
+	// stopped marks the sessions whose agent the user stopped since it last started: a run lost
+	// meanwhile is not started again.
+	stopped map[string]bool
+	closing bool
+	// starting serialises the start and the stop of the agent of each session.
+	starting keyedMutex
+	// inflight serialises the runs of one command, so that a repeat waits for the first.
+	inflight keyedMutex
+	// now is the clock, which the pruning of the commands reads.
+	now func() time.Time
+	// loops counts the goroutines reading the updates of the runs.
+	loops sync.WaitGroup
+}
+
+// NewSessionService returns the SessionService that keeps the sessions in s, publishes their events
+// on b and runs their agents on the executors.
+func NewSessionService(
+	s store.Store, b bus.Bus, sessions session.SessionRepository, items item.ItemRepository,
+	users user.UserRepository, executors executor.Registry, machines machine.MachineService,
+	log zerolog.Logger,
+) SessionService {
+	return &service{
+		journal: journal{store: s, bus: b}, sessions: sessions, items: items, users: users,
+		executors: executors, machines: machines, log: log,
+		runs: map[string]*liveRun{}, resumes: map[string]int{}, stopped: map[string]bool{}, now: time.Now,
+	}
+}
+
+// replayedError rolls back a unit of work that found its command already applied.
+type replayedError struct{ result string }
+
+func (e replayedError) Error() string { return "COMMAND_REPLAYED" }
+
+// once records commandID for the session in the unit of work of w, and returns replayedError when
+// it was applied already. A command without an identifier always applies.
+func (w *work) once(sessionID, commandID, result string) error {
+	if commandID == "" {
+		return nil
+	}
+	fresh, earlier, err := w.tx.Commands().Record(w.ctx, w.userID, sessionID, commandID, result)
+	if err != nil {
+		return err //nolint:wrapcheck // the error of the command log
+	}
+	if !fresh {
+		return replayedError{result: earlier}
+	}
+	return nil
+}
+
+// replayed tells whether err says the command was applied already.
+func replayed(err error) bool {
+	var r replayedError
+	return errors.As(err, &r)
+}
+
+// change applies fn to a session in a unit of work, once for commandID, and journals the session
+// when fn reports a change. It returns the session as it is afterwards.
+func (s *service) change(
+	ctx context.Context, userID, sessionID, commandID string, fn func(sess *hubloov1.Session) bool,
+) (*hubloov1.Session, error) {
+	var out *hubloov1.Session
+	err := s.journal.run(ctx, userID, func(w *work) error {
+		sess, err := w.get(sessionID)
+		if err != nil {
+			return err
+		}
+		if err := w.once(sessionID, commandID, ""); err != nil {
+			return err
+		}
+		out = sess
+		if !fn(sess) {
+			return nil
+		}
+		return w.update(sess)
+	})
+	if replayed(err) {
+		return s.Get(ctx, userID, sessionID)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return session.Redact(out), nil
+}
+
+// errLookedUp rolls back the unit of work that only looked a command up.
+var errLookedUp = errors.New("LOOKED_UP")
+
+// recorded tells whether a command of the session was applied already, recording nothing.
+func (s *service) recorded(ctx context.Context, userID, sessionID, commandID string) (bool, error) {
+	seen := false
+	err := s.journal.store.WithTx(ctx, func(ctx context.Context, tx store.Tx) error {
+		fresh, _, err := tx.Commands().Record(ctx, userID, sessionID, commandID, "")
+		if err != nil {
+			return err //nolint:wrapcheck // the error of the command log
+		}
+		seen = !fresh
+		return errLookedUp
+	})
+	if errors.Is(err, errLookedUp) {
+		return seen, nil
+	}
+	return false, err
+}
+
+// acted runs act once for commandID, a command that acts on the agent outside any unit of work:
+// the command is recorded once act has succeeded, so that a failure lets the app try again, and a
+// repeat sent while the first runs waits for its outcome.
+func (s *service) acted(ctx context.Context, userID, sessionID, commandID string, act func() error) error {
+	if _, err := s.sessions.Get(ctx, userID, sessionID); err != nil {
+		return err //nolint:wrapcheck // the error of the repository
+	}
+	if commandID == "" {
+		return act()
+	}
+	unlock := s.inflight.lock(userID + "\x00" + sessionID + "\x00" + commandID)
+	defer unlock()
+	seen, err := s.recorded(ctx, userID, sessionID, commandID)
+	if err != nil || seen {
+		return err
+	}
+	if err := act(); err != nil {
+		return err
+	}
+	err = s.journal.store.WithTx(ctx, func(ctx context.Context, tx store.Tx) error {
+		_, _, err := tx.Commands().Record(ctx, userID, sessionID, commandID, "")
+		return err //nolint:wrapcheck // logged below
+	})
+	if err != nil {
+		// The command applied: the app is told so, and only a repeat would apply it twice.
+		s.log.Error().Err(err).Str("session_id", sessionID).Msg("record a command")
+	}
+	return nil
+}
+
+func (s *service) Create(ctx context.Context, userID string, req *hubloov1.CreateSessionRequest) (*hubloov1.Session, error) {
+	if err := validateCwd(req.GetCwd()); err != nil {
+		return nil, err
+	}
+	if err := validate(req.GetSettings()); err != nil {
+		return nil, err
+	}
+	kind := req.GetKind()
+	if kind == "" {
+		kind = DefaultKind
+	}
+	if _, err := s.executors.Get(kind); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrInvalidArgument, err)
+	}
+	m, err := s.machines.Get(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read the machine: %w", err)
+	}
+	created := &hubloov1.Session{
+		MachineId: m.GetId(), Kind: kind, Cwd: req.GetCwd(),
+		State:    hubloov1.SessionState_SESSION_STATE_STARTING,
+		Settings: req.GetSettings(),
+	}
+	err = s.journal.run(ctx, userID, func(w *work) error {
+		if err := w.tx.Sessions().Create(w.ctx, userID, created); err != nil {
+			return err //nolint:wrapcheck // the error of the repository
+		}
+		if err := w.once("", req.GetClientMessageId(), created.GetId()); err != nil {
+			return err
+		}
+		_, err := w.session(created)
+		return err
+	})
+	var r replayedError
+	if errors.As(err, &r) {
+		return s.Get(ctx, userID, r.result)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("create the session: %w", err)
+	}
+	log := s.log.With().Str("session_id", created.GetId()).Logger()
+	var first *hubloov1.UserMessage
+	if req.GetText() != "" {
+		first = &hubloov1.UserMessage{ClientMessageId: req.GetClientMessageId(), Text: req.GetText()}
+	}
+	lr, err := s.ensureRun(ctx, userID, created.GetId(), first)
+	if err != nil {
+		log.Warn().Err(err).Msg("start the agent of a new session")
+		return s.Get(ctx, userID, created.GetId())
+	}
+	if first != nil {
+		if err := lr.run.Send(ctx, first.GetClientMessageId(), first.GetText(), false); err != nil {
+			// The user sees the message the agent never got, and sends it again.
+			log.Warn().Err(err).Msg("give the first message to the agent")
+			s.keep(context.WithoutCancel(ctx), userID, created.GetId(), first)
+		}
+	}
+	return s.Get(ctx, userID, created.GetId())
+}
+
+func (s *service) Get(ctx context.Context, userID, sessionID string) (*hubloov1.Session, error) {
+	got, err := s.sessions.Get(ctx, userID, sessionID)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the error of the repository
+	}
+	return session.Redact(got), nil
+}
+
+func (s *service) List(ctx context.Context, userID string, req *hubloov1.ListSessionsRequest) (*hubloov1.ListSessionsResponse, error) {
+	page := session.Page{IncludeArchived: req.GetIncludeArchived(), Limit: int(req.GetPageSize())}
+	if token := req.GetPageToken(); token != "" {
+		after, afterID, err := decodePageToken(token)
+		if err != nil {
+			return nil, err
+		}
+		page.AfterUpdateTime, page.AfterID = after, afterID
+	}
+	resp := &hubloov1.ListSessionsResponse{}
+	// The cursor is read with the sessions, in one unit of work that only reads: the stream resumes
+	// after it. Each page carries the cursor of its own read; an app that pages keeps the cursor of
+	// the first page, and the stream replays what changed while it read the others.
+	err := s.journal.store.Read(ctx, func(ctx context.Context, tx store.Tx) error {
+		cursor, err := tx.Events().Cursor(ctx, userID)
+		if err != nil {
+			return err //nolint:wrapcheck // the error of the event log
+		}
+		sessions, more, err := tx.Sessions().ListPage(ctx, userID, page)
+		if err != nil {
+			return err //nolint:wrapcheck // the error of the repository
+		}
+		resp.Cursor = cursor
+		for _, sess := range sessions {
+			resp.Sessions = append(resp.Sessions, session.Redact(sess))
+		}
+		if more {
+			last := sessions[len(sessions)-1]
+			resp.NextPageToken = encodePageToken(last.GetUpdateTime().AsTime(), last.GetId())
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list the sessions: %w", err)
+	}
+	return resp, nil
+}
+
+// encodePageToken names the last session of a page; the token is opaque to the app.
+func encodePageToken(updated time.Time, sessionID string) string {
+	return base64.RawURLEncoding.EncodeToString([]byte(strconv.FormatInt(updated.UnixNano(), 10) + ":" + sessionID))
+}
+
+func decodePageToken(token string) (time.Time, string, error) {
+	raw, err := base64.RawURLEncoding.DecodeString(token)
+	if err != nil {
+		return time.Time{}, "", fmt.Errorf("%w: malformed page token", ErrInvalidArgument)
+	}
+	nanos, sessionID, ok := strings.Cut(string(raw), ":")
+	n, err := strconv.ParseInt(nanos, 10, 64)
+	if !ok || err != nil || sessionID == "" {
+		return time.Time{}, "", fmt.Errorf("%w: malformed page token", ErrInvalidArgument)
+	}
+	return time.Unix(0, n), sessionID, nil
+}
+
+func (s *service) Update(ctx context.Context, userID string, req *hubloov1.UpdateSessionRequest) (*hubloov1.UpdateSessionResponse, error) {
+	if req.Effort != nil {
+		if err := validateEffort(req.GetEffort()); err != nil {
+			return nil, err
+		}
+	}
+	if req.PermissionMode != nil {
+		if err := validatePermissionMode(req.GetPermissionMode()); err != nil {
+			return nil, err
+		}
+	}
+	if req.Title != nil && strings.TrimSpace(req.GetTitle()) == "" {
+		return nil, fmt.Errorf("%w: the title is empty", ErrInvalidArgument)
+	}
+	changed := false
+	updated, err := s.change(ctx, userID, req.GetSessionId(), req.GetCommandId(), func(sess *hubloov1.Session) bool {
+		changed = true
+		if req.Title != nil {
+			sess.Title = strings.TrimSpace(req.GetTitle())
+		}
+		settings := sess.GetSettings()
+		if settings == nil {
+			settings = &hubloov1.SessionSettings{}
+			sess.Settings = settings
+		}
+		if req.Model != nil {
+			settings.Model = req.GetModel()
+		}
+		if req.Effort != nil {
+			settings.Effort = req.GetEffort()
+		}
+		if req.PermissionMode != nil {
+			settings.PermissionMode = req.GetPermissionMode()
+		}
+		return true
+	})
+	if err != nil {
+		return nil, err
+	}
+	resp := &hubloov1.UpdateSessionResponse{Session: updated}
+	if !changed {
+		return resp, nil
+	}
+	resp.EffortPending = s.applySettings(ctx, userID, req, updated)
+	return resp, nil
+}
+
+// applySettings gives the agent that runs the settings a request changes. The settings are kept
+// already: an agent that cannot take one now takes it when it starts again. The effort applies
+// only at a start: a waiting agent is started again with it, a working one takes it at its next
+// start, which applySettings reports.
+func (s *service) applySettings(
+	ctx context.Context, userID string, req *hubloov1.UpdateSessionRequest, sess *hubloov1.Session,
+) bool {
+	lr := s.run(req.GetSessionId())
+	if lr == nil {
+		return false
+	}
+	log := s.log.With().Str("session_id", req.GetSessionId()).Logger()
+	if req.Model != nil {
+		if err := lr.run.SetModel(ctx, req.GetModel()); err != nil {
+			log.Warn().Err(err).Msg("change the model of the agent")
+		}
+	}
+	if req.PermissionMode != nil {
+		if err := lr.run.SetPermissionMode(ctx, req.GetPermissionMode()); err != nil {
+			log.Warn().Err(err).Msg("change the permission mode of the agent")
+		}
+	}
+	if req.Effort == nil {
+		return false
+	}
+	err := lr.run.SetEffort(ctx, req.GetEffort())
+	switch {
+	case err == nil:
+		return false
+	case !errors.Is(err, executor.ErrUnsupported):
+		log.Warn().Err(err).Msg("change the effort of the agent")
+		return false
+	case active(sess.GetState()):
+		return true
+	}
+	if err := s.restart(ctx, userID, req.GetSessionId()); err != nil {
+		log.Warn().Err(err).Msg("start the agent again with its new effort")
+		return true
+	}
+	return false
+}
+
+// restart stops the waiting agent of a session and starts it again where it stood, to take what
+// applies only at a start.
+func (s *service) restart(ctx context.Context, userID, sessionID string) error {
+	if err := s.stopRun(ctx, sessionID); err != nil {
+		return err
+	}
+	_, err := s.ensureRun(ctx, userID, sessionID, nil)
+	return err
+}
+
+func (s *service) Send(ctx context.Context, userID string, req *hubloov1.SendMessageRequest) error {
+	if strings.TrimSpace(req.GetText()) == "" {
+		return fmt.Errorf("%w: the message is empty", ErrInvalidArgument)
+	}
+	return s.acted(ctx, userID, req.GetSessionId(), req.GetClientMessageId(), func() error {
+		// Writing in an archived session brings it back.
+		if _, err := s.change(ctx, userID, req.GetSessionId(), "", func(sess *hubloov1.Session) bool {
+			if !sess.GetArchived() {
+				return false
+			}
+			sess.Archived = false
+			return true
+		}); err != nil {
+			return err
+		}
+		s.forgetResumes(req.GetSessionId())
+		lr, err := s.ensureRun(ctx, userID, req.GetSessionId(), nil)
+		if err != nil {
+			return err
+		}
+		if err := lr.run.Send(ctx, req.GetClientMessageId(), req.GetText(), req.GetNow()); err != nil {
+			return fmt.Errorf("%w: %w", ErrUnavailable, err)
+		}
+		return nil
+	})
+}
+
+func (s *service) Interrupt(ctx context.Context, userID string, req *hubloov1.InterruptSessionRequest) error {
+	return s.acted(ctx, userID, req.GetSessionId(), req.GetCommandId(), func() error {
+		lr := s.run(req.GetSessionId())
+		if lr == nil {
+			return nil
+		}
+		if err := lr.run.Interrupt(ctx); err != nil && !errors.Is(err, executor.ErrStopped) {
+			return fmt.Errorf("%w: %w", ErrUnavailable, err)
+		}
+		return nil
+	})
+}
+
+func (s *service) Answer(ctx context.Context, userID string, req *hubloov1.AnswerPermissionRequest) error {
+	return s.acted(ctx, userID, req.GetSessionId(), req.GetCommandId(), func() error {
+		lr := s.run(req.GetSessionId())
+		if lr == nil {
+			return fmt.Errorf("%w: the agent is not running", ErrPermissionNotFound)
+		}
+		err := lr.run.Answer(ctx, req.GetRequestId(), req.GetAllow(), req.GetAlways(), req.GetMessage())
+		switch {
+		case errors.Is(err, executor.ErrUnknownPermission), errors.Is(err, executor.ErrStopped):
+			return fmt.Errorf("%w: %w", ErrPermissionNotFound, err)
+		case err != nil:
+			return fmt.Errorf("%w: %w", ErrUnavailable, err)
+		}
+		return nil
+	})
+}
+
+func (s *service) Stop(ctx context.Context, userID string, req *hubloov1.StopSessionRequest) error {
+	return s.acted(ctx, userID, req.GetSessionId(), req.GetCommandId(), func() error {
+		if err := s.stopRun(ctx, req.GetSessionId()); err != nil {
+			return err
+		}
+		// Without an agent, nothing works any more: the session waits for the user.
+		_, err := s.change(ctx, userID, req.GetSessionId(), "", settle)
+		return err
+	})
+}
+
+// settle leaves a session whose agent ended waiting for the user, unless it is done or failed,
+// and drops the questions it waited an answer for. It reports whether it changed the session.
+func settle(sess *hubloov1.Session) bool {
+	changed := len(sess.GetPendingPermissions()) > 0
+	sess.PendingPermissions = nil
+	if active(sess.GetState()) || sess.GetState() == hubloov1.SessionState_SESSION_STATE_UNSPECIFIED {
+		sess.State = hubloov1.SessionState_SESSION_STATE_WAITING
+		changed = true
+	}
+	return changed
+}
+
+func (s *service) Complete(ctx context.Context, userID string, req *hubloov1.CompleteSessionRequest) (*hubloov1.Session, error) {
+	return s.change(ctx, userID, req.GetSessionId(), req.GetCommandId(), func(sess *hubloov1.Session) bool {
+		if sess.GetState() == hubloov1.SessionState_SESSION_STATE_DONE {
+			return false
+		}
+		sess.State = hubloov1.SessionState_SESSION_STATE_DONE
+		return true
+	})
+}
+
+func (s *service) MarkRead(ctx context.Context, userID string, req *hubloov1.MarkReadRequest) error {
+	err := s.journal.run(ctx, userID, func(w *work) error {
+		sess, err := w.get(req.GetSessionId())
+		if err != nil {
+			return err
+		}
+		if err := w.once(req.GetSessionId(), req.GetCommandId(), ""); err != nil {
+			return err
+		}
+		cursor, err := w.tx.Events().Cursor(w.ctx, userID)
+		if err != nil {
+			return err //nolint:wrapcheck // the error of the event log
+		}
+		if err := w.tx.ReadCursors().Read(w.ctx, userID, req.GetSessionId(), cursor); err != nil {
+			return err //nolint:wrapcheck // the error of the repository
+		}
+		if !sess.GetUnread() {
+			return nil
+		}
+		sess.Unread = false
+		_, err = w.session(sess)
+		return err
+	})
+	if replayed(err) {
+		return nil
+	}
+	return err
+}
+
+func (s *service) Archive(ctx context.Context, userID string, req *hubloov1.ArchiveSessionRequest) error {
+	return s.acted(ctx, userID, req.GetSessionId(), req.GetCommandId(), func() error {
+		// An archived session runs no agent; its next message starts one again.
+		if err := s.stopRun(ctx, req.GetSessionId()); err != nil {
+			return err
+		}
+		_, err := s.change(ctx, userID, req.GetSessionId(), "", func(sess *hubloov1.Session) bool {
+			changed := settle(sess)
+			if !sess.GetArchived() {
+				sess.Archived, changed = true, true
+			}
+			return changed
+		})
+		return err
+	})
+}
+
+func (s *service) Unarchive(ctx context.Context, userID string, req *hubloov1.UnarchiveSessionRequest) error {
+	_, err := s.change(ctx, userID, req.GetSessionId(), req.GetCommandId(), func(sess *hubloov1.Session) bool {
+		if !sess.GetArchived() {
+			return false
+		}
+		sess.Archived = false
+		return true
+	})
+	return err
+}
+
+func (s *service) ListItems(ctx context.Context, userID string, req *hubloov1.ListItemsRequest) (*hubloov1.ListItemsResponse, error) {
+	items, more, err := s.items.ListPage(ctx, userID, req.GetSessionId(), req.GetBefore(), int(req.GetLimit()))
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the error of the repository
+	}
+	return &hubloov1.ListItemsResponse{Items: items, HasMore: more}, nil
+}
+
+// keyedMutex is a mutex per key, kept while someone holds or waits for it.
+type keyedMutex struct {
+	mu    sync.Mutex
+	locks map[string]*keyedLock
+}
+
+type keyedLock struct {
+	mu      sync.Mutex
+	holders int
+}
+
+// lock locks key and returns the function that unlocks it.
+func (k *keyedMutex) lock(key string) func() {
+	k.mu.Lock()
+	if k.locks == nil {
+		k.locks = map[string]*keyedLock{}
+	}
+	l := k.locks[key]
+	if l == nil {
+		l = &keyedLock{}
+		k.locks[key] = l
+	}
+	l.holders++
+	k.mu.Unlock()
+	l.mu.Lock()
+	return func() {
+		l.mu.Unlock()
+		k.mu.Lock()
+		l.holders--
+		if l.holders == 0 {
+			delete(k.locks, key)
+		}
+		k.mu.Unlock()
+	}
+}

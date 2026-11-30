@@ -1,0 +1,75 @@
+// Package sessionservice drives the agent sessions of the users: it creates them, runs their agent
+// on an executor, keeps what the agent produces as items and durable events, publishes them to
+// the live clients, and answers the commands of the app. Every call is scoped to a user.
+package sessionservice
+
+import (
+	"context"
+	"errors"
+
+	"go.uber.org/fx"
+
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+)
+
+// Module provides the SessionService, which resumes the sessions that were running when the
+// service starts and stops their agents when it stops, and the SessionUpdater of the tools of the
+// agent.
+var Module = fx.Module("sessionservice",
+	fx.Provide(NewSessionService, NewSessionUpdater),
+	fx.Invoke(func(lc fx.Lifecycle, s SessionService) {
+		lc.Append(fx.Hook{OnStart: s.Resume, OnStop: s.Shutdown})
+	}),
+)
+
+var (
+	// ErrInvalidArgument is returned for a request the app got wrong; its text says what.
+	ErrInvalidArgument = errors.New("INVALID_ARGUMENT")
+	// ErrPermissionNotFound is returned for an answer to a question the agent no longer waits for.
+	ErrPermissionNotFound = errors.New("PERMISSION_NOT_FOUND")
+	// ErrUnavailable is returned when the agent of a session cannot be started.
+	ErrUnavailable = errors.New("EXECUTOR_UNAVAILABLE")
+	// ErrShuttingDown is returned for a command that needs an agent while the service stops.
+	ErrShuttingDown = errors.New("SHUTTING_DOWN")
+)
+
+// SessionService creates and drives the sessions of the users. A command that carries the
+// identifier the app gave it applies once per user and session: given again, it changes nothing
+// and answers as the first time.
+type SessionService interface {
+	// Create creates a session, starts its agent and gives it the first message.
+	Create(ctx context.Context, userID string, req *hubloov1.CreateSessionRequest) (*hubloov1.Session, error)
+	// List returns a page of the sessions of the user and the cursor of the stream.
+	List(ctx context.Context, userID string, req *hubloov1.ListSessionsRequest) (*hubloov1.ListSessionsResponse, error)
+	// Get returns a session.
+	Get(ctx context.Context, userID, sessionID string) (*hubloov1.Session, error)
+	// Update renames a session, or changes its model, effort or permission mode, for the agent that
+	// runs and the next ones. The effort applies only when an agent starts: a waiting agent is
+	// started again with it, and the answer says when a working one takes it at its next start.
+	Update(ctx context.Context, userID string, req *hubloov1.UpdateSessionRequest) (*hubloov1.UpdateSessionResponse, error)
+	// Send gives the agent a message, starting it again when it is not running; the message waits
+	// in the queue while the agent works. It brings an archived session back and reopens a done
+	// one.
+	Send(ctx context.Context, userID string, req *hubloov1.SendMessageRequest) error
+	// Interrupt stops what the agent does; the messages in the queue go to it afterwards.
+	Interrupt(ctx context.Context, userID string, req *hubloov1.InterruptSessionRequest) error
+	// Answer answers a question of the agent: a permission, a question, a plan.
+	Answer(ctx context.Context, userID string, req *hubloov1.AnswerPermissionRequest) error
+	// Stop ends the agent of a session; its next message starts it again where it stopped.
+	Stop(ctx context.Context, userID string, req *hubloov1.StopSessionRequest) error
+	// Complete marks a session as done.
+	Complete(ctx context.Context, userID string, req *hubloov1.CompleteSessionRequest) (*hubloov1.Session, error)
+	// MarkRead records that the user has seen the session up to now.
+	MarkRead(ctx context.Context, userID string, req *hubloov1.MarkReadRequest) error
+	// Archive archives a session and ends its agent.
+	Archive(ctx context.Context, userID string, req *hubloov1.ArchiveSessionRequest) error
+	// Unarchive brings an archived session back.
+	Unarchive(ctx context.Context, userID string, req *hubloov1.UnarchiveSessionRequest) error
+	// ListItems returns a page of the items of a session.
+	ListItems(ctx context.Context, userID string, req *hubloov1.ListItemsRequest) (*hubloov1.ListItemsResponse, error)
+	// Resume starts again the agents of the sessions that were working when the service stopped.
+	Resume(ctx context.Context) error
+	// Shutdown stops every agent, leaving their sessions as they are so that Resume finds them, and
+	// waits for them until ctx is done.
+	Shutdown(ctx context.Context) error
+}
