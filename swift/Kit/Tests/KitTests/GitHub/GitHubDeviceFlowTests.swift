@@ -161,10 +161,7 @@ import Testing
         ("file:///etc/passwd", false),
     ])
     func opensOnlyAPageOfGitHub(address: String, opens: Bool) throws {
-        let challenge = GitHubDeviceChallenge(
-            userCode: "A", verificationURI: try #require(URL(string: address)), interval: .seconds(5),
-            expiresIn: .seconds(900), deviceCode: "d", expiresAt: .now + .seconds(900))
-        #expect(challenge.opensInBrowser == opens)
+        #expect(GitHubDeviceFlow.isVerificationPage(try #require(URL(string: address))) == opens)
     }
 
     @Test func refusesAnEmptyClientID() async throws {
