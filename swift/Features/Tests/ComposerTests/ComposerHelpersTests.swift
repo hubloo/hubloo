@@ -212,14 +212,31 @@ import Testing
         #expect(outbox.messages(in: "s").isEmpty)
     }
 
-    @Test func aRefusalThatCannotPassEndsTheRetries() async {
+    @Test func aMessageRefusedForGoodIsMarkedAndTheOthersGoOut() async {
         let outbox = ComposerOutbox { _ in await Task.yield() }
         let commands = RecordingCommands()
         commands.rejected = ["un"]
         outbox.enqueue("un", in: "s")
+        outbox.enqueue("deux", in: "s")
         await outbox.flush("s", through: commands) { .waiting }
         #expect(!outbox.isRetrying("s"))
+        #expect(commands.commands == [.send("deux", now: false)])
         #expect(outbox.messages(in: "s").map(\.text) == ["un"])
+        #expect(outbox.messages(in: "s").map(\.isRefused) == [true])
+        #expect(!outbox.hasSendable(in: "s"))
+        outbox.enqueue("trois", in: "s")
+        await outbox.flush("s", through: commands) { .waiting }
+        #expect(commands.commands.last == .send("trois", now: false))
+        #expect(outbox.messages(in: "s").map(\.text) == ["un"])
+    }
+
+    @Test func aMessageRefusedForGoodWhenSentNowIsMarked() async {
+        let outbox = ComposerOutbox()
+        let commands = RecordingCommands()
+        commands.rejected = ["un"]
+        outbox.enqueue("un", in: "s")
+        await outbox.sendNow(outbox.messages(in: "s")[0].id, in: "s", through: commands)
+        #expect(outbox.messages(in: "s").map(\.isRefused) == [true])
     }
 
     @Test func theRetriesEndWithTheSessionAndItsMessages() async {

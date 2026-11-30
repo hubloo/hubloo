@@ -41,7 +41,8 @@ struct TranscriptRowView: View {
             Text(text).textStyle(.subtitle).frame(maxWidth: .infinity)
         case .queued(let message):
             QueuedMessageBubble(
-                message.text, onSendNow: { Task { await model.composer.sendNow(message) } },
+                message.text, isRefused: message.isRefused,
+                onSendNow: { Task { await model.composer.sendNow(message) } },
                 onCancel: { model.composer.cancel(message) })
         case .streaming:
             StreamingRows(model: model)
