@@ -25,6 +25,7 @@ import (
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/history"
 	"github.com/hubloo/hubloo/internal/runner"
+	"github.com/hubloo/hubloo/internal/transport"
 	"github.com/hubloo/hubloo/internal/user"
 	usermocks "github.com/hubloo/hubloo/internal/user/mocks"
 	"github.com/hubloo/hubloo/internal/workspace"
@@ -116,6 +117,27 @@ func TestRunFailsWhenTheSocketCannotOpen(t *testing.T) {
 	err := app.Run(t.Context(), config.Config{DataDir: dir}, zerolog.Nop())
 
 	require.ErrorContains(t, err, "start the service")
+}
+
+// brokenTransport listens on a listener whose every Accept fails.
+type brokenTransport struct{}
+
+func (brokenTransport) Listen(context.Context) (net.Listener, error) { return brokenListener{}, nil }
+func (brokenTransport) Address() string                              { return "unix:broken" }
+
+type brokenListener struct{}
+
+func (brokenListener) Accept() (net.Conn, error) { return nil, errors.New("broken") }
+func (brokenListener) Close() error              { return nil }
+func (brokenListener) Addr() net.Addr            { return &net.UnixAddr{Name: "broken", Net: "unix"} }
+
+func TestRunFailsWhenTheServerFails(t *testing.T) {
+	cfg := config.Config{DataDir: dataDir(t)}
+
+	err := app.Run(t.Context(), cfg, zerolog.Nop(),
+		fx.Decorate(func(transport.Transport) transport.Transport { return brokenTransport{} }))
+
+	require.ErrorIs(t, err, app.ErrServiceFailed)
 }
 
 func TestServeCommandRefusesAnUnknownLogLevel(t *testing.T) {

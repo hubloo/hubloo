@@ -3,6 +3,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 
@@ -40,6 +41,9 @@ import (
 	"github.com/hubloo/hubloo/pkg/kit/logger"
 	"github.com/hubloo/hubloo/pkg/kit/system"
 )
+
+// ErrServiceFailed is returned by Run when a module shut the service down because it failed.
+var ErrServiceFailed = errors.New("SERVICE_FAILED")
 
 // Modules are the modules of the service, wired around the configuration and the logger.
 func Modules(cfg config.Config, log zerolog.Logger) fx.Option {
@@ -86,19 +90,28 @@ func DefaultUser(users user.UserRepository) identity.DefaultUserID {
 	}
 }
 
-// Run starts the service, keeps it running until ctx is done, then stops it.
-func Run(ctx context.Context, cfg config.Config, log zerolog.Logger) error {
-	app := fx.New(Modules(cfg, log))
+// Run starts the service, keeps it running until ctx is done or a module shuts it down, then stops
+// it. A shutdown with a non-zero exit code is returned as an error. The options are added to the
+// modules, for a test to decorate one of them.
+func Run(ctx context.Context, cfg config.Config, log zerolog.Logger, opts ...fx.Option) error {
+	app := fx.New(Modules(cfg, log), fx.Options(opts...))
 	startCtx, cancelStart := context.WithTimeout(context.WithoutCancel(ctx), app.StartTimeout())
 	defer cancelStart()
 	if err := app.Start(startCtx); err != nil {
 		return fmt.Errorf("start the service: %w", err)
 	}
-	<-ctx.Done()
+	var signal fx.ShutdownSignal
+	select {
+	case <-ctx.Done():
+	case signal = <-app.Wait():
+	}
 	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), app.StopTimeout())
 	defer cancel()
 	if err := app.Stop(stopCtx); err != nil {
 		return fmt.Errorf("stop the service: %w", err)
+	}
+	if signal.ExitCode != 0 {
+		return fmt.Errorf("the service stopped with exit code %d: %w", signal.ExitCode, ErrServiceFailed)
 	}
 	log.Info().Msg("stopped")
 	return nil
