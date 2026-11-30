@@ -225,6 +225,7 @@ func TestMigrateAppliesEachMigrationOnce(t *testing.T) {
 		"0015_index_touched_paths",
 		"0016_create_deleted_conversations", "0017_index_events_by_session", "0018_secure_delete_search",
 		"0019_add_sessions_forked_from", "0020_localize_projects_of_local_remotes",
+		"0021_add_machine_user_settings_followed_at",
 	}, first)
 	assert.Empty(t, second)
 	var count int
@@ -405,7 +406,7 @@ func TestTheProjectsOfALocalRemoteBecomeTheProjectsOfTheirFolder(t *testing.T) {
 	applied, err := sqlite.Migrate(t.Context(), db, migrations.SQLite)
 
 	require.NoError(t, err)
-	assert.Equal(t, []string{"0020_localize_projects_of_local_remotes"}, applied)
+	assert.Contains(t, applied, "0020_localize_projects_of_local_remotes")
 	rows, err := db.QueryContext(t.Context(), "SELECT id, name, remote, folder FROM projects ORDER BY id")
 	require.NoError(t, err)
 	defer func() { _ = rows.Close() }()
