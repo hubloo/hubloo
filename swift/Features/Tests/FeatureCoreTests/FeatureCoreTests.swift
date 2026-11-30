@@ -211,3 +211,31 @@ private func session(
         #expect(SettingChoices.effortOptions.map(\.title) == ["Par défaut", "Low", "Medium", "High", "XHigh", "Max"])
     }
 }
+
+@MainActor @Suite struct ManualOrderKeeperTests {
+    @Test func findsTheArchivedSessionsOfTheOrder() {
+        let sessions = [
+            PreviewFixtures.session("a", "A", cwd: "/a", state: .done, archived: true, now: now),
+            PreviewFixtures.session("b", "B", cwd: "/b", state: .done, now: now),
+            PreviewFixtures.session("c", "C", cwd: "/c", state: .done, archived: true, now: now),
+        ]
+        #expect(ManualOrderKeeper.archivedInOrder(["a", "b", "offline"], sessions: sessions) == ["a"])
+        #expect(ManualOrderKeeper.archivedInOrder([], sessions: sessions).isEmpty)
+    }
+
+    @Test func dropsTheSessionsTheStoreHoldsArchived() async throws {
+        let archived = PreviewFixtures.session("a", "A", cwd: "/a", state: .done, archived: true, now: now)
+        let kept = PreviewFixtures.session("b", "B", cwd: "/b", state: .done, now: now)
+        let store = Store(snapshot: StoreSnapshot(machines: ["m": .init(sessions: [archived, kept])]))
+        let settings = PreviewFixtures.settingsModel()
+        try settings.update { $0.order.sessions = ["a", "b", "offline"] }
+
+        let keeper = Task { await ManualOrderKeeper.run(store: store, settings: settings) }
+        for _ in 0..<100 where settings.settings.order.sessions.contains("a") {
+            await Task.yield()
+        }
+        keeper.cancel()
+
+        #expect(settings.settings.order.sessions == ["b", "offline"])
+    }
+}

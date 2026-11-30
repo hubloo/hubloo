@@ -93,28 +93,11 @@ private func order(sessions: [String] = [], projects: [String] = []) -> ManualOr
         transport.on("POST", "/v1/sessions/a/archive", answer: Hubloo_V1_ArchiveSessionResponse())
         transport.on("POST", "/v1/sessions/a/read", answer: Hubloo_V1_MarkReadResponse())
         let store = await Store.connected(machine: "m", transport: transport, sessions: [session("a")])
-        let settings = PreviewFixtures.settingsModel()
-        try settings.update { $0.order.sessions = ["b", "a", "c"] }
 
-        try await SessionAction.markRead.perform(on: "a", in: store, settings: settings)
-        #expect(settings.settings.order.sessions == ["b", "a", "c"])
-        try await SessionAction.archive.perform(on: "a", in: store, settings: settings)
+        try await SessionAction.markRead.perform(on: "a", in: store)
+        try await SessionAction.archive.perform(on: "a", in: store)
 
         #expect(transport.requests.map(\.path) == ["/v1/sessions/a/read", "/v1/sessions/a/archive"])
-        #expect(settings.settings.order.sessions == ["b", "c"])
-        await store.disconnect(machine: "m")
-    }
-
-    @Test func keepsTheOrderWhenTheServiceRefusesTheArchive() async throws {
-        let store = await Store.connected(machine: "m", transport: FakeTransport(), sessions: [session("a")])
-        let settings = PreviewFixtures.settingsModel()
-        try settings.update { $0.order.sessions = ["a"] }
-
-        await #expect(throws: APIError.self) {
-            try await SessionAction.archive.perform(on: "a", in: store, settings: settings)
-        }
-
-        #expect(settings.settings.order.sessions == ["a"])
         #expect(store.session("a")?.archived == false)
         await store.disconnect(machine: "m")
     }

@@ -32,16 +32,13 @@ public enum SessionAction: String, CaseIterable, Sendable, Identifiable {
     }
 
     /// perform sends the command of the action on sessionID through store. The store changes only
-    /// once the service reflects it. An archived session leaves the manual order of settings, so if it
-    /// comes back, relaunched, it comes on top as a new one.
+    /// once the service reflects it; the ManualOrderKeeper then drops an archived session from the
+    /// manual order.
     @MainActor
-    public func perform(on sessionID: String, in store: Store, settings: SettingsModel) async throws {
+    public func perform(on sessionID: String, in store: Store) async throws {
         switch self {
-        case .markRead:
-            try await store.markRead(sessionID)
-        case .archive:
-            try await store.archive(sessionID)
-            try settings.update { $0.order.sessions.removeAll { $0 == sessionID } }
+        case .markRead: try await store.markRead(sessionID)
+        case .archive: try await store.archive(sessionID)
         }
     }
 }
