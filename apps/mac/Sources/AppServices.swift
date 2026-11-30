@@ -32,6 +32,8 @@ final class AppServices {
     private(set) var secrets: Secrets?
 
     @ObservationIgnored private let settingsStore: KeyValueSettingsStore
+    /// The session link received before the store held its session.
+    @ObservationIgnored private var pendingLink: PendingSessionLink?
 
     init() {
         let store = Store()
@@ -45,11 +47,45 @@ final class AppServices {
         notifications = NotificationController(store: store, navigation: navigation, settings: settings)
     }
 
-    /// open opens the session a hubloo:// link names, when the store holds it; any other link only
-    /// brings the window to the front.
+    /// open opens the session a hubloo:// link names. A link that arrives before the store holds its
+    /// session, as when a click on a notification launches the app, waits for the sessions to load.
+    /// Any other link only brings the window to the front.
     func open(_ url: URL) {
-        guard let sessionID = SessionLink.sessionID(from: url, isKnown: { store.session($0) != nil }) else { return }
-        navigation.open(sessionID)
+        guard let sessionID = SessionLink.sessionID(from: url) else { return }
+        let link = PendingSessionLink(sessionID: sessionID, deadline: .now + PendingSessionLink.timeout)
+        pendingLink = link
+        resolvePendingLink()
+        guard pendingLink == link else { return }
+        Task { [weak self] in
+            try? await Task.sleep(until: link.deadline)
+            self?.resolvePendingLink()
+        }
+    }
+
+    /// resolvePendingLink opens, drops or keeps the pending link, and follows the store while the
+    /// link waits.
+    private func resolvePendingLink() {
+        guard let link = pendingLink else { return }
+        switch link.resolve(isKnown: store.session(link.sessionID) != nil, isLoaded: isLoaded, now: .now) {
+        case .open(let sessionID):
+            pendingLink = nil
+            navigation.open(sessionID)
+        case .drop:
+            pendingLink = nil
+        case .wait:
+            withObservationTracking {
+                _ = store.session(link.sessionID)
+                _ = isLoaded
+            } onChange: {
+                Task { @MainActor [weak self] in self?.resolvePendingLink() }
+            }
+        }
+    }
+
+    /// isLoaded tells whether the store follows a machine and every machine it follows is live, its
+    /// sessions loaded.
+    private var isLoaded: Bool {
+        !store.connectionStates.isEmpty && store.connectionStates.values.allSatisfy { $0 == .live }
     }
 
     /// focus is the session the user looks at, while the window is in front.
