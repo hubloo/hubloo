@@ -37,7 +37,7 @@ type Update struct {
 	SessionID string
 	// Git is the new git state.
 	Git *hubloov1.GitState
-	// Project is the project of the session when it was just found or changed, nil otherwise.
+	// Project is the project of the session when it was just created, nil otherwise.
 	Project *hubloov1.Project
 }
 
