@@ -73,6 +73,14 @@ public struct Theme: Sendable {
     public var syntaxComment: Color
     /// The type names of code.
     public var syntaxType: Color
+    /// The functions of code.
+    public var syntaxFunction: Color
+    /// The keys of JSON and YAML.
+    public var syntaxProperty: Color
+    /// The headers of code: the hunks of a diff, the headings of Markdown.
+    public var syntaxMeta: Color
+    /// The bar of a quote and the horizontal rules of a message.
+    public var rule: Color
 
     /// The theme of the app: light and dark values adapt to the appearance of the Mac.
     public static let standard = Theme(palette: .standard)
@@ -113,6 +121,10 @@ public struct Theme: Sendable {
         syntaxNumber = Color(palette.syntaxNumber)
         syntaxComment = Color(palette.syntaxComment)
         syntaxType = Color(palette.syntaxType)
+        syntaxFunction = Color(palette.syntaxFunction)
+        syntaxProperty = Color(palette.syntaxProperty)
+        syntaxMeta = Color(palette.syntaxMeta)
+        rule = Color(palette.rule)
     }
 
     /// The color of code of the given kind.
@@ -123,6 +135,11 @@ public struct Theme: Sendable {
         case .number: syntaxNumber
         case .comment: syntaxComment
         case .type: syntaxType
+        case .function: syntaxFunction
+        case .property: syntaxProperty
+        case .inserted: addition
+        case .deleted: removal
+        case .meta: syntaxMeta
         }
     }
 }

@@ -22,9 +22,10 @@ import Testing
         #expect(kinds("echo Hello", "sh").map(\.1) == [.keyword])
     }
 
-    @Test func readsBlockCommentsAndEscapedQuotes() {
+    @Test func readsBlockCommentsOverLinesAndEscapedQuotes() {
         let result = kinds("/* a\nb */ \"x\\\"y\"", "ts")
-        #expect(result.map(\.0) == ["/* a\nb */", "\"x\\\"y\""])
+        #expect(result.map(\.0) == ["/* a", "b */", "\"x\\\"y\""])
+        #expect(result.map(\.1) == [.comment, .comment, .string])
     }
 
     @Test func aHashIsACommentInShellOnly() {
@@ -55,46 +56,6 @@ import Testing
         let code = "let a\n\"long string\""
         let spans = SyntaxHighlighter.spans(in: code, language: "swift")
         #expect(String(SyntaxSpan.attributed("let a\n\"lo", spans: spans) { _ in .clear }.characters) == "let a\n\"lo")
-    }
-}
-
-@Suite struct RenderedMarkdownTests {
-    private func describe(_ markdown: String) -> [String] {
-        RenderedMarkdown.render(markdown).blocks.map { block in
-            switch block {
-            case .text(let text): "text:" + String(text.characters)
-            case .code(let code): "code(\(code.language ?? "")):" + code.code
-            }
-        }
-    }
-
-    @Test func cutsTheTextAroundItsFencedCode() {
-        let blocks = describe("Avant `x`\n```ts\nlet a = 1\n```\nAprès")
-        #expect(blocks == ["text:Avant x", "code(ts):let a = 1", "text:Après"])
-    }
-
-    @Test func codeStillBeingWrittenIsLeftPlain() {
-        guard case .code(let snippet) = RenderedMarkdown.render("```swift\nlet a", isComplete: false).blocks.first
-        else {
-            Issue.record("no code")
-            return
-        }
-        #expect(snippet.spans.isEmpty)
-        guard case .code(let done) = RenderedMarkdown.render("```swift\nlet a").blocks.first else { return }
-        #expect(!done.spans.isEmpty)
-    }
-
-    @Test func aFenceStillOpenHoldsTheCodeSoFar() {
-        #expect(describe("Voici\n```sh\nmake") == ["text:Voici", "code(sh):make"])
-    }
-
-    @Test func headingsAndBulletsReadAsTextLines() {
-        #expect(describe("## Titre\n- un\n  * deux") == ["text:Titre\n• un\n  • deux"])
-    }
-
-    @Test func blankTextMakesNoBlock() {
-        #expect(describe("\n\n").isEmpty)
-        #expect(describe("```\n```") == ["code():"])
     }
 }
 

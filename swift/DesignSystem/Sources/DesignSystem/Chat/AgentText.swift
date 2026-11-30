@@ -1,18 +1,7 @@
 import SwiftUI
 
-/// The inline Markdown of the conversation: emphasis, inline code and links. Parsing is pure and
-/// isolated from the main actor, so the caller can run it in the background and cache the result.
-public enum InlineMarkdown {
-    /// The attributed text of the given Markdown; a text that is not valid Markdown is kept as
-    /// written.
-    public static func parse(_ markdown: String) -> AttributedString {
-        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        return (try? AttributedString(markdown: markdown, options: options)) ?? AttributedString(markdown)
-    }
-}
-
-/// The text of the agent in the conversation. It takes a text already parsed by `InlineMarkdown`,
-/// so a redraw never parses again.
+/// The text of the agent in the conversation, at the reading size. It takes a text already parsed
+/// by `InlineMarkdown`, so a redraw never parses again.
 public struct AgentText: View {
     let content: AttributedString
     let tone: TextTone
@@ -24,11 +13,46 @@ public struct AgentText: View {
     }
 
     public var body: some View {
-        Text(content)
-            .textStyle(.text, tone: tone)
-            .lineSpacing(Spacing.xxxs)
-            .textSelection(.enabled)
+        InlineText(content, role: .text, tone: tone)
             .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// A selectable text of a message in one of the reading roles: its inline code laid on a light
+/// fill, its links in the accent.
+struct InlineText: View {
+    let content: AttributedString
+    let role: ReadingRole
+    let tone: TextTone
+    let weight: Font.Weight?
+    @Environment(\.theme) private var theme
+    @Environment(\.readingSize) private var readingSize
+
+    init(_ content: AttributedString, role: ReadingRole, tone: TextTone = .primary, weight: Font.Weight? = nil) {
+        self.content = content
+        self.role = role
+        self.tone = tone
+        self.weight = weight
+    }
+
+    var body: some View {
+        Text(Self.styled(content, codeFont: role.inlineCodeFont(at: readingSize), codeFill: theme.fill))
+            .readingStyle(role, tone: tone, weight: weight)
+            .lineSpacing(Spacing.xxxs)
+            .tint(theme.accentText)
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// The text with its inline code in the given font, laid on the given fill; a text without
+    /// code is kept as is.
+    static func styled(_ content: AttributedString, codeFont: Font, codeFill: Color) -> AttributedString {
+        var styled = content
+        for run in content.runs where run.inlinePresentationIntent?.contains(.code) == true {
+            styled[run.range].font = codeFont
+            styled[run.range].backgroundColor = codeFill
+        }
+        return styled
     }
 }
 

@@ -68,6 +68,8 @@ public enum Size {
     public static let gutter: CGFloat = 24
     /// The room left on the left of a bubble.
     public static let bubbleIndent: CGFloat = 72
+    /// The widest cell of a table before its text wraps.
+    public static let tableCell: CGFloat = 320
     /// The height of a folded code block.
     public static let foldedCode: CGFloat = 110
     /// The height of the fade over a cut content.
