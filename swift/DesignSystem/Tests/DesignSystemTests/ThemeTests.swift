@@ -1,0 +1,107 @@
+import Testing
+
+@testable import DesignSystem
+
+/// A text laid on a background, the background being a translucent fill over a surface when
+/// `fill` is set: a selected row, an open chip, a line of a diff.
+struct ContrastPair: Sendable, CustomTestStringConvertible {
+    let name: String
+    let text: Swatch
+    let background: Swatch
+    let fill: Swatch?
+
+    var testDescription: String { name }
+
+    func contrast(dark: Bool) -> Double {
+        let base = dark ? background.dark : background.light
+        let ground = fill.map { (dark ? $0.dark : $0.light).composited(over: base) } ?? base
+        return (dark ? text.dark : text.light).contrast(with: ground)
+    }
+}
+
+/// A background a text is laid on, with the translucent fill above it if any.
+private struct Ground {
+    let name: String
+    let swatch: Swatch
+    let fill: Swatch?
+}
+
+@Suite struct ThemeTests {
+    static let pairs: [ContrastPair] = {
+        let palette = Palette.standard
+        let grounds = [
+            Ground(name: "background", swatch: palette.background, fill: nil),
+            Ground(name: "surface", swatch: palette.surface, fill: nil),
+            Ground(name: "surfaceSecondary", swatch: palette.surfaceSecondary, fill: nil),
+            Ground(name: "userBubble", swatch: palette.userBubble, fill: nil),
+            Ground(name: "menu", swatch: palette.menu, fill: nil),
+            Ground(name: "selected row", swatch: palette.background, fill: palette.fill),
+            Ground(name: "open chip", swatch: palette.surface, fill: palette.fill),
+        ]
+        var pairs: [ContrastPair] = []
+        for (textName, text) in [("textPrimary", palette.textPrimary), ("textSecondary", palette.textSecondary)] {
+            for ground in grounds {
+                pairs.append(
+                    ContrastPair(
+                        name: "\(textName) on \(ground.name)", text: text, background: ground.swatch, fill: ground.fill)
+                )
+            }
+        }
+        for (textName, text) in [("addition", palette.addition), ("removal", palette.removal)] {
+            for ground in grounds.prefix(3) + [grounds[5]] {
+                pairs.append(
+                    ContrastPair(
+                        name: "\(textName) on \(ground.name)", text: text, background: ground.swatch, fill: ground.fill)
+                )
+            }
+        }
+        for (lineName, line) in [
+            ("added line", palette.additionBackground), ("removed line", palette.removalBackground),
+        ] {
+            for (textName, text) in [("textPrimary", palette.textPrimary), ("textSecondary", palette.textSecondary)] {
+                pairs.append(
+                    ContrastPair(
+                        name: "\(textName) on \(lineName)", text: text, background: palette.surfaceWell, fill: line))
+            }
+        }
+        pairs += [
+            // A selected segment holds primary icons and names only.
+            ContrastPair(
+                name: "textPrimary on segmentSelected", text: palette.textPrimary, background: palette.segmentSelected,
+                fill: nil),
+            ContrastPair(
+                name: "attentionText on surface", text: palette.attentionText, background: palette.surface, fill: nil),
+            ContrastPair(
+                name: "onAccent on accentFill", text: palette.onAccent, background: palette.accentFill, fill: nil),
+            ContrastPair(
+                name: "inverse on textPrimary", text: palette.surface, background: palette.textPrimary, fill: nil),
+        ]
+        return pairs
+    }()
+
+    @Test(arguments: pairs, [false, true])
+    func textsAreReadable(pair: ContrastPair, dark: Bool) {
+        let contrast = pair.contrast(dark: dark)
+        #expect(contrast >= 4.5, "\(pair.name) \(dark ? "dark" : "light"): \(contrast)")
+    }
+
+    @Test func componentsAreReadFromTheHexValue() {
+        let color = RGBA(rgb: 0xFF8000, opacity: 0.5)
+        #expect(color.red == 1)
+        #expect(abs(color.green - 128.0 / 255) < 0.0001)
+        #expect(color.blue == 0)
+        #expect(color.opacity == 0.5)
+    }
+
+    @Test func blackOnWhiteHasTheHighestContrast() {
+        let contrast = RGBA(rgb: 0x000000).contrast(with: RGBA(rgb: 0xFFFFFF))
+        #expect(abs(contrast - 21) < 0.01)
+        #expect(RGBA(rgb: 0x0A84FF).contrast(with: RGBA(rgb: 0x0A84FF)) == 1)
+    }
+
+    @Test func aTranslucentColorMixesWithWhatIsBelow() {
+        let half = RGBA(rgb: 0x000000, opacity: 0.5).composited(over: RGBA(rgb: 0xFFFFFF))
+        #expect(abs(half.red - 0.5) < 0.0001)
+        #expect(half.opacity == 1)
+    }
+}
