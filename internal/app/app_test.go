@@ -42,14 +42,14 @@ func dataDir(t *testing.T) string {
 	return dir
 }
 
-func get(t *testing.T, socket string) int {
+func get(t *testing.T, socket, path string) int {
 	t.Helper()
 	client := http.Client{Transport: &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, "unix", socket)
 		},
 	}}
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://hubloo/v1/health", nil)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://hubloo"+path, nil)
 	require.NoError(t, err)
 	resp, err := client.Do(req)
 	if err != nil {
@@ -66,7 +66,8 @@ func TestRunServesTheHealthUntilCancelled(t *testing.T) {
 
 	go func() { done <- app.Run(ctx, cfg, zerolog.Nop()) }()
 
-	require.Eventually(t, func() bool { return get(t, cfg.SocketPath()) == http.StatusOK }, 5*time.Second, 20*time.Millisecond)
+	require.Eventually(t, func() bool { return get(t, cfg.SocketPath(), "/v1/health") == http.StatusOK }, 5*time.Second, 20*time.Millisecond)
+	assert.Equal(t, http.StatusOK, get(t, cfg.SocketPath(), "/v1/search?query=login"))
 	cancel()
 	require.NoError(t, <-done)
 	for _, path := range []string{cfg.KeyPath(), cfg.DatabasePath()} {
@@ -90,7 +91,7 @@ func TestRunServesTheStream(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() { done <- app.Run(ctx, cfg, zerolog.Nop()) }()
-	require.Eventually(t, func() bool { return get(t, cfg.SocketPath()) == http.StatusOK }, 5*time.Second, 20*time.Millisecond)
+	require.Eventually(t, func() bool { return get(t, cfg.SocketPath(), "/v1/health") == http.StatusOK }, 5*time.Second, 20*time.Millisecond)
 	client := &http.Client{Transport: &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, "unix", cfg.SocketPath())
@@ -118,12 +119,12 @@ func TestRunRefusesADataDirectoryAnotherServiceHolds(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() { done <- app.Run(ctx, cfg, zerolog.Nop()) }()
-	require.Eventually(t, func() bool { return get(t, cfg.SocketPath()) == http.StatusOK }, 5*time.Second, 20*time.Millisecond)
+	require.Eventually(t, func() bool { return get(t, cfg.SocketPath(), "/v1/health") == http.StatusOK }, 5*time.Second, 20*time.Millisecond)
 
 	err := app.Run(t.Context(), cfg, zerolog.Nop())
 
 	require.ErrorIs(t, err, datadir.ErrServiceRunning)
-	assert.Equal(t, http.StatusOK, get(t, cfg.SocketPath()), "the first service keeps serving")
+	assert.Equal(t, http.StatusOK, get(t, cfg.SocketPath(), "/v1/health"), "the first service keeps serving")
 	cancel()
 	require.NoError(t, <-done)
 }
