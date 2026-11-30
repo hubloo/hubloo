@@ -23,6 +23,23 @@
   stay off `Kit`, whose build would double the time of the Swift tests. `apps/mac/Sources` keeps
   the scenes and views.
 
+## Keyboard and accessibility
+
+- Every shortcut is declared once, in `AppShortcut` (`FeatureCore`): the menu bar and the
+  Raccourcis settings list it from that table, so none works unseen nor shows without working. A
+  shortcut of the window holds ⌘ and the menu binds it. A key of the chat (Escape, Return, ⇧Tab)
+  is listed only (`isListedOnly`): the menu shows its command without a key equivalent, enabled
+  while the chat in front can run it (`ChatKeyCommands`), and the view with the focus reads the
+  key, so another window (a confirmation, a popover, a file panel) keeps its own.
+- A control or a state drawn as an icon alone carries a French accessibility label; a decorative
+  symbol beside a text is hidden from VoiceOver. A block that packs several signs (a block of the
+  sidebar, a tool row, a diff, the context) is one element whose sentence `AccessibilityText`
+  writes, and its tests check it.
+- What the pointer reveals (the actions of a message, the swipe of a session) is also offered as
+  accessibility actions.
+- The windows animate only while the Animations setting is on and the Mac does not ask to reduce
+  the motion (`Appearance.animates(reduceMotion:)`).
+
 ## The views of the modules
 
 A module draws its block of the inspector with the declarative view language of `proto/`, which
