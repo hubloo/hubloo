@@ -82,13 +82,16 @@ describe.concurrent('AgentSession', () => {
     });
   });
 
-  it('asks no permission in bypass mode', async ({ expect }) => {
-    const { session, agent } = setup();
-    session.stop();
+  it('keeps asking in bypass mode, and may enter bypass later', async ({ expect }) => {
+    for (const permissionMode of ['bypassPermissions', 'default']) {
+      const { session, agent } = setup();
+      session.stop();
 
-    await session.run(create(StartSchema, { permissionMode: 'bypassPermissions' }));
+      await session.run(create(StartSchema, { permissionMode }));
 
-    expect(agent.options).not.toHaveProperty('canUseTool');
+      expect(agent.options?.canUseTool).toBeTypeOf('function');
+      expect(agent.options).toMatchObject({ allowDangerouslySkipPermissions: true });
+    }
   });
 
   it('leaves out the settings Start does not give', async ({ expect }) => {
