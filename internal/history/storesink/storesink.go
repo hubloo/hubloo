@@ -55,6 +55,9 @@ func (s *sink) Imported(ctx context.Context, userID, id string) (history.Importe
 		found bool
 	)
 	err := s.store.WithTx(ctx, func(ctx context.Context, tx store.Tx) error {
+		if err := notDeleted(ctx, tx, userID, id); err != nil {
+			return err
+		}
 		owned, state, err := owned(ctx, tx, userID, id)
 		if err != nil || owned == nil {
 			return err
@@ -79,6 +82,9 @@ func (s *sink) ImportConversation(ctx context.Context, userID string, conv histo
 	var journal []*hubloov1.Event
 	err = s.store.WithTx(ctx, func(ctx context.Context, tx store.Tx) error {
 		journal = nil
+		if err := notDeleted(ctx, tx, userID, conv.ID); err != nil {
+			return err
+		}
 		ses, err := tx.Sessions().GetByExecutorSessionID(ctx, userID, conv.ID)
 		switch {
 		case errors.Is(err, session.ErrNotFound):
@@ -202,6 +208,19 @@ func (s *sink) AppendEntries(ctx context.Context, userID string, conv history.Co
 		return fmt.Errorf("append to %s: %w", conv.ID, err)
 	}
 	s.publish(userID, journal)
+	return nil
+}
+
+// notDeleted refuses, with ErrNotImported, a conversation whose session the user deleted: the
+// executor keeps it in its history, and importing it would bring the session back.
+func notDeleted(ctx context.Context, tx store.Tx, userID, id string) error {
+	deleted, err := tx.Sessions().ConversationDeleted(ctx, userID, id)
+	if err != nil {
+		return fmt.Errorf("look up a deleted conversation: %w", err)
+	}
+	if deleted {
+		return fmt.Errorf("deleted by the user: %w", history.ErrNotImported)
+	}
 	return nil
 }
 
