@@ -58,7 +58,9 @@ type SessionService interface {
 	Send(ctx context.Context, userID string, req *hubloov1.SendMessageRequest) error
 	// Interrupt stops what the agent does; the messages in the queue go to it afterwards.
 	Interrupt(ctx context.Context, userID string, req *hubloov1.InterruptSessionRequest) error
-	// Answer answers a question of the agent: a permission, a question, a plan.
+	// Answer answers a question of the agent: a tool to allow, questions, a plan. An answer that
+	// does not fit the question is refused with ErrInvalidArgument, one the agent no longer waits
+	// for with ErrPermissionNotFound.
 	Answer(ctx context.Context, userID string, req *hubloov1.AnswerPermissionRequest) error
 	// Stop ends the agent of a session; its next message starts it again where it stopped.
 	Stop(ctx context.Context, userID string, req *hubloov1.StopSessionRequest) error

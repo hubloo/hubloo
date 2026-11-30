@@ -281,6 +281,61 @@ func TestAQuestionOfTheAgentWaitsForItsAnswer(t *testing.T) {
 	run.mu.Unlock()
 }
 
+func TestAnswerGivesTheAgentTheAnswersAndTheFeedbackOnce(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	question := &hubloov1.PermissionRequest{
+		RequestId: "per_1", ToolName: "AskUserQuestion", Kind: hubloov1.PermissionKind_PERMISSION_KIND_QUESTION,
+		Questions: []*hubloov1.Question{{Question: "Which library?", Options: []*hubloov1.QuestionOption{{Label: "luxon"}}}},
+	}
+	plan := &hubloov1.PermissionRequest{RequestId: "per_2", ToolName: "ExitPlanMode", Kind: hubloov1.PermissionKind_PERMISSION_KIND_PLAN, Plan: "## Fix"}
+	run.emit(executor.PermissionPending{Request: question}, executor.PermissionPending{Request: plan})
+	got := e.session(t, s.GetId(), func(s *hubloov1.Session) bool { return len(s.GetPendingPermissions()) == 2 })
+	assert.Equal(t, "Which library?", got.GetPendingPermissions()[0].GetQuestions()[0].GetQuestion())
+	assert.Equal(t, "## Fix", got.GetPendingPermissions()[1].GetPlan())
+	answers := []*hubloov1.QuestionAnswer{{Question: "Which library?", Labels: []string{"luxon"}, Text: "v3"}}
+
+	answered := &hubloov1.AnswerPermissionRequest{SessionId: s.GetId(), RequestId: "per_1", Allow: true, Answers: answers, CommandId: "cmd_a"}
+	require.NoError(t, e.service.Answer(t.Context(), e.owner, answered))
+	require.NoError(t, e.service.Answer(t.Context(), e.owner, answered))
+	run.emit(executor.PermissionResolved{Request: question, Allowed: true})
+	got = e.session(t, s.GetId(), func(s *hubloov1.Session) bool { return len(s.GetPendingPermissions()) == 1 })
+	assert.Equal(t, hubloov1.PermissionKind_PERMISSION_KIND_PLAN, got.GetPendingPermissions()[0].GetKind())
+	sentBack := &hubloov1.AnswerPermissionRequest{SessionId: s.GetId(), RequestId: "per_2", Feedback: "Test it first.", CommandId: "cmd_b"}
+	require.NoError(t, e.service.Answer(t.Context(), e.owner, sentBack))
+
+	run.mu.Lock()
+	defer run.mu.Unlock()
+	require.Len(t, run.answers, 2)
+	assert.Equal(t, "per_1", run.answers[0].RequestID)
+	assert.True(t, run.answers[0].Allow)
+	assert.True(t, proto.Equal(answers[0], run.answers[0].Answers[0]))
+	assert.Equal(t, executor.Answer{RequestID: "per_2", Feedback: "Test it first."}, run.answers[1])
+}
+
+func TestAnAnswerThatDoesNotFitItsQuestionIsRefused(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	answers := []*hubloov1.QuestionAnswer{{Question: "Which library?", Labels: []string{"luxon"}}}
+
+	for _, req := range []*hubloov1.AnswerPermissionRequest{
+		{SessionId: s.GetId(), RequestId: "per_1", Allow: true, Feedback: "later", CommandId: "cmd_a"},
+		{SessionId: s.GetId(), RequestId: "per_1", Answers: answers, CommandId: "cmd_a"},
+	} {
+		require.ErrorIs(t, e.service.Answer(t.Context(), e.owner, req), sessionservice.ErrInvalidArgument)
+	}
+	run.mu.Lock()
+	run.answerErr = executor.ErrInvalidAnswer
+	run.mu.Unlock()
+	req := &hubloov1.AnswerPermissionRequest{SessionId: s.GetId(), RequestId: "per_1", Allow: true, Answers: answers, CommandId: "cmd_a"}
+	require.ErrorIs(t, e.service.Answer(t.Context(), e.owner, req), sessionservice.ErrInvalidArgument)
+	run.mu.Lock()
+	run.answerErr = nil
+	run.mu.Unlock()
+	// The refused command was forgotten: the app may give it again, fixed.
+	require.NoError(t, e.service.Answer(t.Context(), e.owner, req))
+}
+
 func TestAnAnswerTheAgentNoLongerWaitsForIsRefused(t *testing.T) {
 	e := newEnv(t)
 	s, run := e.create(t)
