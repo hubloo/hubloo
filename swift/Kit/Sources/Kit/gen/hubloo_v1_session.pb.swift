@@ -210,12 +210,20 @@ public nonisolated struct Hubloo_V1_SessionSettings: Sendable {
   /// The permission mode: default, acceptEdits, plan, auto or bypassPermissions.
   public var permissionMode: String = String()
 
-  /// The variables added to the environment of the agent: ANTHROPIC_BASE_URL, the key or the token,
-  /// and any override of the configuration of Claude Code.
+  /// The variables added to the environment of the agent: ANTHROPIC_BASE_URL, the API key, and any
+  /// override of the configuration of Claude Code.
   public var env: Dictionary<String,String> = [:]
 
   /// Whether the session archives itself once its pull request is merged.
   public var archiveOnMerge: Bool = false
+
+  /// The tokens of the connectors of the service, by connector, such as github. They stay in the
+  /// service: never passed to the runner or the agent.
+  public var credentials: Dictionary<String,String> = [:]
+
+  /// The settings.json of Claude Code the user wrote in the app, laid over the one of the machine;
+  /// empty for none.
+  public var claudeSettingsJson: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -760,7 +768,7 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
 
 nonisolated extension Hubloo_V1_SessionSettings: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".SessionSettings"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}model\0\u{1}effort\0\u{3}permission_mode\0\u{1}env\0\u{3}archive_on_merge\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}model\0\u{1}effort\0\u{3}permission_mode\0\u{1}env\0\u{3}archive_on_merge\0\u{1}credentials\0\u{3}claude_settings_json\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -773,6 +781,8 @@ nonisolated extension Hubloo_V1_SessionSettings: SwiftProtobuf.Message, SwiftPro
       case 3: try { try decoder.decodeSingularStringField(value: &self.permissionMode) }()
       case 4: try { try decoder.decodeMapField(fieldType: SwiftProtobuf._ProtobufMap<SwiftProtobuf.ProtobufString,SwiftProtobuf.ProtobufString>.self, value: &self.env) }()
       case 5: try { try decoder.decodeSingularBoolField(value: &self.archiveOnMerge) }()
+      case 6: try { try decoder.decodeMapField(fieldType: SwiftProtobuf._ProtobufMap<SwiftProtobuf.ProtobufString,SwiftProtobuf.ProtobufString>.self, value: &self.credentials) }()
+      case 7: try { try decoder.decodeSingularStringField(value: &self.claudeSettingsJson) }()
       default: break
       }
     }
@@ -794,6 +804,12 @@ nonisolated extension Hubloo_V1_SessionSettings: SwiftProtobuf.Message, SwiftPro
     if self.archiveOnMerge != false {
       try visitor.visitSingularBoolField(value: self.archiveOnMerge, fieldNumber: 5)
     }
+    if !self.credentials.isEmpty {
+      try visitor.visitMapField(fieldType: SwiftProtobuf._ProtobufMap<SwiftProtobuf.ProtobufString,SwiftProtobuf.ProtobufString>.self, value: self.credentials, fieldNumber: 6)
+    }
+    if !self.claudeSettingsJson.isEmpty {
+      try visitor.visitSingularStringField(value: self.claudeSettingsJson, fieldNumber: 7)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -803,6 +819,8 @@ nonisolated extension Hubloo_V1_SessionSettings: SwiftProtobuf.Message, SwiftPro
     if lhs.permissionMode != rhs.permissionMode {return false}
     if lhs.env != rhs.env {return false}
     if lhs.archiveOnMerge != rhs.archiveOnMerge {return false}
+    if lhs.credentials != rhs.credentials {return false}
+    if lhs.claudeSettingsJson != rhs.claudeSettingsJson {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

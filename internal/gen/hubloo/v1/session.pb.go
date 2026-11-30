@@ -255,13 +255,19 @@ type SessionSettings struct {
 	Effort string `protobuf:"bytes,2,opt,name=effort,proto3" json:"effort,omitempty"`
 	// The permission mode: default, acceptEdits, plan, auto or bypassPermissions.
 	PermissionMode string `protobuf:"bytes,3,opt,name=permission_mode,json=permissionMode,proto3" json:"permission_mode,omitempty"`
-	// The variables added to the environment of the agent: ANTHROPIC_BASE_URL, the key or the token,
-	// and any override of the configuration of Claude Code.
+	// The variables added to the environment of the agent: ANTHROPIC_BASE_URL, the API key, and any
+	// override of the configuration of Claude Code.
 	Env map[string]string `protobuf:"bytes,4,rep,name=env,proto3" json:"env,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// Whether the session archives itself once its pull request is merged.
 	ArchiveOnMerge bool `protobuf:"varint,5,opt,name=archive_on_merge,json=archiveOnMerge,proto3" json:"archive_on_merge,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The tokens of the connectors of the service, by connector, such as github. They stay in the
+	// service: never passed to the runner or the agent.
+	Credentials map[string]string `protobuf:"bytes,6,rep,name=credentials,proto3" json:"credentials,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// The settings.json of Claude Code the user wrote in the app, laid over the one of the machine;
+	// empty for none.
+	ClaudeSettingsJson string `protobuf:"bytes,7,opt,name=claude_settings_json,json=claudeSettingsJson,proto3" json:"claude_settings_json,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *SessionSettings) Reset() {
@@ -327,6 +333,20 @@ func (x *SessionSettings) GetArchiveOnMerge() bool {
 		return x.ArchiveOnMerge
 	}
 	return false
+}
+
+func (x *SessionSettings) GetCredentials() map[string]string {
+	if x != nil {
+		return x.Credentials
+	}
+	return nil
+}
+
+func (x *SessionSettings) GetClaudeSettingsJson() string {
+	if x != nil {
+		return x.ClaudeSettingsJson
+	}
+	return ""
 }
 
 // PermissionRequest is a question of the agent: a tool it wants to run, or a plan to approve.
@@ -1424,14 +1444,19 @@ const file_hubloo_v1_session_proto_rawDesc = "" +
 	"createTime\x12;\n" +
 	"\vupdate_time\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"updateTime\x12K\n" +
-	"\x12pending_permission\x18\r \x01(\v2\x1c.hubloo.v1.PermissionRequestR\x11pendingPermission\"\x81\x02\n" +
+	"\x12pending_permission\x18\r \x01(\v2\x1c.hubloo.v1.PermissionRequestR\x11pendingPermission\"\xc2\x03\n" +
 	"\x0fSessionSettings\x12\x14\n" +
 	"\x05model\x18\x01 \x01(\tR\x05model\x12\x16\n" +
 	"\x06effort\x18\x02 \x01(\tR\x06effort\x12'\n" +
 	"\x0fpermission_mode\x18\x03 \x01(\tR\x0epermissionMode\x125\n" +
 	"\x03env\x18\x04 \x03(\v2#.hubloo.v1.SessionSettings.EnvEntryR\x03env\x12(\n" +
-	"\x10archive_on_merge\x18\x05 \x01(\bR\x0earchiveOnMerge\x1a6\n" +
+	"\x10archive_on_merge\x18\x05 \x01(\bR\x0earchiveOnMerge\x12M\n" +
+	"\vcredentials\x18\x06 \x03(\v2+.hubloo.v1.SessionSettings.CredentialsEntryR\vcredentials\x120\n" +
+	"\x14claude_settings_json\x18\a \x01(\tR\x12claudeSettingsJson\x1a6\n" +
 	"\bEnvEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a>\n" +
+	"\x10CredentialsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"n\n" +
 	"\x11PermissionRequest\x12\x1d\n" +
@@ -1543,7 +1568,7 @@ func file_hubloo_v1_session_proto_rawDescGZIP() []byte {
 }
 
 var file_hubloo_v1_session_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_hubloo_v1_session_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
+var file_hubloo_v1_session_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
 var file_hubloo_v1_session_proto_goTypes = []any{
 	(SessionState)(0),                // 0: hubloo.v1.SessionState
 	(*Session)(nil),                  // 1: hubloo.v1.Session
@@ -1570,47 +1595,49 @@ var file_hubloo_v1_session_proto_goTypes = []any{
 	(*ListItemsRequest)(nil),         // 22: hubloo.v1.ListItemsRequest
 	(*ListItemsResponse)(nil),        // 23: hubloo.v1.ListItemsResponse
 	nil,                              // 24: hubloo.v1.SessionSettings.EnvEntry
-	(*timestamppb.Timestamp)(nil),    // 25: google.protobuf.Timestamp
-	(*Item)(nil),                     // 26: hubloo.v1.Item
+	nil,                              // 25: hubloo.v1.SessionSettings.CredentialsEntry
+	(*timestamppb.Timestamp)(nil),    // 26: google.protobuf.Timestamp
+	(*Item)(nil),                     // 27: hubloo.v1.Item
 }
 var file_hubloo_v1_session_proto_depIdxs = []int32{
 	0,  // 0: hubloo.v1.Session.state:type_name -> hubloo.v1.SessionState
 	2,  // 1: hubloo.v1.Session.settings:type_name -> hubloo.v1.SessionSettings
-	25, // 2: hubloo.v1.Session.create_time:type_name -> google.protobuf.Timestamp
-	25, // 3: hubloo.v1.Session.update_time:type_name -> google.protobuf.Timestamp
+	26, // 2: hubloo.v1.Session.create_time:type_name -> google.protobuf.Timestamp
+	26, // 3: hubloo.v1.Session.update_time:type_name -> google.protobuf.Timestamp
 	3,  // 4: hubloo.v1.Session.pending_permission:type_name -> hubloo.v1.PermissionRequest
 	24, // 5: hubloo.v1.SessionSettings.env:type_name -> hubloo.v1.SessionSettings.EnvEntry
-	2,  // 6: hubloo.v1.CreateSessionRequest.settings:type_name -> hubloo.v1.SessionSettings
-	1,  // 7: hubloo.v1.CreateSessionResponse.session:type_name -> hubloo.v1.Session
-	1,  // 8: hubloo.v1.ListSessionsResponse.sessions:type_name -> hubloo.v1.Session
-	1,  // 9: hubloo.v1.GetSessionResponse.session:type_name -> hubloo.v1.Session
-	1,  // 10: hubloo.v1.UpdateSessionResponse.session:type_name -> hubloo.v1.Session
-	26, // 11: hubloo.v1.ListItemsResponse.items:type_name -> hubloo.v1.Item
-	4,  // 12: hubloo.v1.SessionService.CreateSession:input_type -> hubloo.v1.CreateSessionRequest
-	6,  // 13: hubloo.v1.SessionService.ListSessions:input_type -> hubloo.v1.ListSessionsRequest
-	8,  // 14: hubloo.v1.SessionService.GetSession:input_type -> hubloo.v1.GetSessionRequest
-	10, // 15: hubloo.v1.SessionService.UpdateSession:input_type -> hubloo.v1.UpdateSessionRequest
-	12, // 16: hubloo.v1.SessionService.SendMessage:input_type -> hubloo.v1.SendMessageRequest
-	14, // 17: hubloo.v1.SessionService.InterruptSession:input_type -> hubloo.v1.InterruptSessionRequest
-	16, // 18: hubloo.v1.SessionService.AnswerPermission:input_type -> hubloo.v1.AnswerPermissionRequest
-	18, // 19: hubloo.v1.SessionService.MarkRead:input_type -> hubloo.v1.MarkReadRequest
-	20, // 20: hubloo.v1.SessionService.ArchiveSession:input_type -> hubloo.v1.ArchiveSessionRequest
-	22, // 21: hubloo.v1.SessionService.ListItems:input_type -> hubloo.v1.ListItemsRequest
-	5,  // 22: hubloo.v1.SessionService.CreateSession:output_type -> hubloo.v1.CreateSessionResponse
-	7,  // 23: hubloo.v1.SessionService.ListSessions:output_type -> hubloo.v1.ListSessionsResponse
-	9,  // 24: hubloo.v1.SessionService.GetSession:output_type -> hubloo.v1.GetSessionResponse
-	11, // 25: hubloo.v1.SessionService.UpdateSession:output_type -> hubloo.v1.UpdateSessionResponse
-	13, // 26: hubloo.v1.SessionService.SendMessage:output_type -> hubloo.v1.SendMessageResponse
-	15, // 27: hubloo.v1.SessionService.InterruptSession:output_type -> hubloo.v1.InterruptSessionResponse
-	17, // 28: hubloo.v1.SessionService.AnswerPermission:output_type -> hubloo.v1.AnswerPermissionResponse
-	19, // 29: hubloo.v1.SessionService.MarkRead:output_type -> hubloo.v1.MarkReadResponse
-	21, // 30: hubloo.v1.SessionService.ArchiveSession:output_type -> hubloo.v1.ArchiveSessionResponse
-	23, // 31: hubloo.v1.SessionService.ListItems:output_type -> hubloo.v1.ListItemsResponse
-	22, // [22:32] is the sub-list for method output_type
-	12, // [12:22] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	25, // 6: hubloo.v1.SessionSettings.credentials:type_name -> hubloo.v1.SessionSettings.CredentialsEntry
+	2,  // 7: hubloo.v1.CreateSessionRequest.settings:type_name -> hubloo.v1.SessionSettings
+	1,  // 8: hubloo.v1.CreateSessionResponse.session:type_name -> hubloo.v1.Session
+	1,  // 9: hubloo.v1.ListSessionsResponse.sessions:type_name -> hubloo.v1.Session
+	1,  // 10: hubloo.v1.GetSessionResponse.session:type_name -> hubloo.v1.Session
+	1,  // 11: hubloo.v1.UpdateSessionResponse.session:type_name -> hubloo.v1.Session
+	27, // 12: hubloo.v1.ListItemsResponse.items:type_name -> hubloo.v1.Item
+	4,  // 13: hubloo.v1.SessionService.CreateSession:input_type -> hubloo.v1.CreateSessionRequest
+	6,  // 14: hubloo.v1.SessionService.ListSessions:input_type -> hubloo.v1.ListSessionsRequest
+	8,  // 15: hubloo.v1.SessionService.GetSession:input_type -> hubloo.v1.GetSessionRequest
+	10, // 16: hubloo.v1.SessionService.UpdateSession:input_type -> hubloo.v1.UpdateSessionRequest
+	12, // 17: hubloo.v1.SessionService.SendMessage:input_type -> hubloo.v1.SendMessageRequest
+	14, // 18: hubloo.v1.SessionService.InterruptSession:input_type -> hubloo.v1.InterruptSessionRequest
+	16, // 19: hubloo.v1.SessionService.AnswerPermission:input_type -> hubloo.v1.AnswerPermissionRequest
+	18, // 20: hubloo.v1.SessionService.MarkRead:input_type -> hubloo.v1.MarkReadRequest
+	20, // 21: hubloo.v1.SessionService.ArchiveSession:input_type -> hubloo.v1.ArchiveSessionRequest
+	22, // 22: hubloo.v1.SessionService.ListItems:input_type -> hubloo.v1.ListItemsRequest
+	5,  // 23: hubloo.v1.SessionService.CreateSession:output_type -> hubloo.v1.CreateSessionResponse
+	7,  // 24: hubloo.v1.SessionService.ListSessions:output_type -> hubloo.v1.ListSessionsResponse
+	9,  // 25: hubloo.v1.SessionService.GetSession:output_type -> hubloo.v1.GetSessionResponse
+	11, // 26: hubloo.v1.SessionService.UpdateSession:output_type -> hubloo.v1.UpdateSessionResponse
+	13, // 27: hubloo.v1.SessionService.SendMessage:output_type -> hubloo.v1.SendMessageResponse
+	15, // 28: hubloo.v1.SessionService.InterruptSession:output_type -> hubloo.v1.InterruptSessionResponse
+	17, // 29: hubloo.v1.SessionService.AnswerPermission:output_type -> hubloo.v1.AnswerPermissionResponse
+	19, // 30: hubloo.v1.SessionService.MarkRead:output_type -> hubloo.v1.MarkReadResponse
+	21, // 31: hubloo.v1.SessionService.ArchiveSession:output_type -> hubloo.v1.ArchiveSessionResponse
+	23, // 32: hubloo.v1.SessionService.ListItems:output_type -> hubloo.v1.ListItemsResponse
+	23, // [23:33] is the sub-list for method output_type
+	13, // [13:23] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_v1_session_proto_init() }
@@ -1626,7 +1653,7 @@ func file_hubloo_v1_session_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hubloo_v1_session_proto_rawDesc), len(file_hubloo_v1_session_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   24,
+			NumMessages:   25,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

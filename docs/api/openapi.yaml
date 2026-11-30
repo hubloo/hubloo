@@ -601,11 +601,23 @@ components:
           additionalProperties:
             type: string
           description: |-
-            The variables added to the environment of the agent: ANTHROPIC_BASE_URL, the key or the token,
-             and any override of the configuration of Claude Code.
+            The variables added to the environment of the agent: ANTHROPIC_BASE_URL, the API key, and any
+             override of the configuration of Claude Code.
         archive_on_merge:
           type: boolean
           description: Whether the session archives itself once its pull request is merged.
+        credentials:
+          type: object
+          additionalProperties:
+            type: string
+          description: |-
+            The tokens of the connectors of the service, by connector, such as github. They stay in the
+             service: never passed to the runner or the agent.
+        claude_settings_json:
+          type: string
+          description: |-
+            The settings.json of Claude Code the user wrote in the app, laid over the one of the machine;
+             empty for none.
       description: |-
         SessionSettings are the settings a session runs with: the app sends them all when it creates
          the session, and the service keeps them, never synced afterwards.
