@@ -18,9 +18,15 @@ final class RecordingCommands: SessionCommands {
     var failsSending = false
     /// The texts the service refuses.
     var refused: Set<String> = []
+    /// The texts the service refuses a number of times before it takes them.
+    var refusals: [String: Int] = [:]
 
     func sendMessage(_ sessionID: String, text: String, now: Bool) async throws {
         if failsSending || refused.contains(text) { throw Failure() }
+        if let left = refusals[text], left > 0 {
+            refusals[text] = left - 1
+            throw Failure()
+        }
         commands.append(.send(text, now: now))
     }
 
