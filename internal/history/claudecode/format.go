@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/hubloo/hubloo/internal/history"
 	kittext "github.com/hubloo/hubloo/pkg/kit/text"
@@ -116,11 +117,11 @@ func (r record) prompt() string {
 
 // cut shortens text to titleLength characters, on a word when it can.
 func cut(text string) string {
-	if kittext.Length(text) <= titleLength {
+	if kittext.Fits(text, titleLength) {
 		return text
 	}
 	short := kittext.Head(text, titleLength)
-	if i := strings.LastIndex(short, " "); i >= 0 && kittext.Length(short[:i]) > titleLength/2 {
+	if i := strings.LastIndexFunc(short, unicode.IsSpace); i >= 0 && kittext.Length(short[:i]) > titleLength/2 {
 		short = short[:i]
 	}
 	return strings.TrimRight(short, " .,;:") + "…"

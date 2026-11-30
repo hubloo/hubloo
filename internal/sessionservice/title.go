@@ -25,11 +25,11 @@ func fallbackTitle(text string) string {
 			break
 		}
 	}
-	if kittext.Length(line) <= fallbackTitleLength {
+	if kittext.Fits(line, fallbackTitleLength) {
 		return line
 	}
 	cut := kittext.Head(line, fallbackTitleLength-1)
-	if i := strings.LastIndex(cut, " "); i >= 0 && kittext.Length(cut[:i]) > fallbackTitleLength/2 {
+	if i := strings.LastIndexFunc(cut, unicode.IsSpace); i >= 0 && kittext.Length(cut[:i]) > fallbackTitleLength/2 {
 		cut = cut[:i]
 	}
 	return strings.TrimRightFunc(cut, func(r rune) bool {

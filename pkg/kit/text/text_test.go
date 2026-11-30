@@ -21,6 +21,16 @@ func TestLengthCountsTheCharactersAReaderSees(t *testing.T) {
 	assert.Equal(t, 1, text.Length("é"), "a letter and its combining accent")
 }
 
+func TestFitsTellsWhetherATextHoldsAtMostNCharacters(t *testing.T) {
+	t.Parallel()
+	assert.True(t, text.Fits("", 0))
+	assert.True(t, text.Fits("abc", 3))
+	assert.False(t, text.Fits("abcd", 3))
+	assert.True(t, text.Fits(strings.Repeat(family, 60), 60))
+	assert.False(t, text.Fits(strings.Repeat(family, 61), 60))
+	assert.False(t, text.Fits(strings.Repeat("a", 16<<20), 200), "a huge text is too long")
+}
+
 func TestHeadNeverCutsACharacterInHalf(t *testing.T) {
 	t.Parallel()
 	assert.Equal(t, "ab"+family, text.Head("ab"+family+"cd", 3))
