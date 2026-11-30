@@ -40,6 +40,12 @@ type Page struct {
 	AfterID         string
 }
 
+// Version names a session as it stands: its identifier and when it last changed.
+type Version struct {
+	ID         string
+	UpdateTime time.Time
+}
+
 // SessionRepository stores the sessions. Every call is scoped to a user: a session of another
 // user does not exist.
 type SessionRepository interface {
@@ -55,6 +61,10 @@ type SessionRepository interface {
 	// ListPage returns a page of the sessions of the user in the order of List, and whether more
 	// follow it.
 	ListPage(ctx context.Context, userID string, page Page) ([]*hubloov1.Session, bool, error)
+	// Versions returns the version of every session of the user, the archived ones included, in
+	// the increasing order of their identifier compared byte by byte. It reads nothing else, for the
+	// fingerprint of the state the app checks now and then.
+	Versions(ctx context.Context, userID string) ([]Version, error)
 	// Update writes what may change in a session (its title, state, folder, settings, archived
 	// flag, pending permissions, summary, failure and pending effort) and sets its update time to
 	// now, in s too. The machine, the kind, the parent, the creation time and whether it was

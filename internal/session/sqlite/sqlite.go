@@ -153,6 +153,33 @@ func (r *repository) List(ctx context.Context, userID string, includeArchived bo
 	return sessions, nil
 }
 
+func (r *repository) Versions(ctx context.Context, userID string) ([]session.Version, error) {
+	if err := r.outside(ctx); err != nil {
+		return nil, err
+	}
+	rows, err := r.conn.QueryContext(ctx, `SELECT id, updated_at FROM sessions WHERE user_id = ? ORDER BY id`, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list the versions of the sessions: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var versions []session.Version
+	for rows.Next() {
+		var (
+			v       session.Version
+			updated int64
+		)
+		if err := rows.Scan(&v.ID, &updated); err != nil {
+			return nil, fmt.Errorf("read the version of a session: %w", err)
+		}
+		v.UpdateTime = time.Unix(0, updated)
+		versions = append(versions, v)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list the versions of the sessions: %w", err)
+	}
+	return versions, nil
+}
+
 func (r *repository) ListPage(ctx context.Context, userID string, page session.Page) ([]*hubloov1.Session, bool, error) {
 	if err := r.outside(ctx); err != nil {
 		return nil, false, err
