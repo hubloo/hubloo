@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -19,6 +20,9 @@ import (
 // Group is the Fx value group the tools are provided in.
 const Group = "agenttools"
 
+// toolName is the name the agents accept for a tool.
+var toolName = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
+
 // Module provides the Registry of the tools provided in Group.
 var Module = fx.Module("agenttools", fx.Provide(NewRegistry))
 
@@ -27,6 +31,8 @@ var (
 	ErrUnknownTool = errors.New("UNKNOWN_TOOL")
 	// ErrDuplicateTool is returned when two tools share a name.
 	ErrDuplicateTool = errors.New("DUPLICATE_TOOL")
+	// ErrInvalidToolName is returned for a tool whose name the agents refuse.
+	ErrInvalidToolName = errors.New("INVALID_TOOL_NAME")
 	// ErrInvalidInput is wrapped by a tool whose input is malformed or out of bounds; its text is
 	// meant for the agent, so it can fix the call.
 	ErrInvalidInput = errors.New("INVALID_INPUT")
@@ -82,10 +88,14 @@ func NewRegistry(p RegistryParams) (Registry, error) {
 	return NewRegistryOf(p.Tools...)
 }
 
-// NewRegistryOf returns the registry of tools, which must have distinct names.
+// NewRegistryOf returns the registry of tools, which must have distinct names of 1 to 64 letters,
+// digits, underscores or hyphens.
 func NewRegistryOf(tools ...Tool) (Registry, error) {
 	byName := make(map[string]Tool, len(tools))
 	for _, t := range tools {
+		if !toolName.MatchString(t.Name()) {
+			return nil, fmt.Errorf("%w: %q", ErrInvalidToolName, t.Name())
+		}
 		if _, ok := byName[t.Name()]; ok {
 			return nil, fmt.Errorf("%w: %s", ErrDuplicateTool, t.Name())
 		}
