@@ -83,14 +83,26 @@ func (l *processLauncher) Launch(ctx context.Context, start *runnerv1.Start) (Pr
 	var readers sync.WaitGroup
 	readers.Go(func() { p.readEvents(pipes.stdoutRead) })
 	readers.Go(func() { p.logStderr(pipes.stderrRead) })
+	pipesClosed := make(chan struct{})
+	go func() {
+		readers.Wait()
+		close(pipesClosed)
+	}()
 	go func() {
 		p.waitErr = cmd.Wait()
 		stopKilling()
-		// The runner is gone: whatever it left behind in its group would hold the pipes open.
-		p.kill()
+		select {
+		case <-pipesClosed:
+			// Nothing of the group holds the pipes anymore: there is nothing left to kill.
+		default:
+			// Whatever the runner left behind in its group holds the pipes open. The group ID
+			// cannot be reused while one of its members lives; once the group is empty, a new
+			// process taking that ID in the instant before the kill is a risk accepted here.
+			p.kill()
+		}
 		close(p.exited)
 		p.closeStdin()
-		readers.Wait()
+		<-pipesClosed
 		close(p.done)
 	}()
 	if err := p.write(ctx, first); err != nil {
@@ -254,7 +266,12 @@ func (p *process) readEvents(stdout *os.File) {
 // protocol, and nothing it says next can be trusted.
 func (p *process) protocolError(err error) {
 	p.log.Error().Err(fmt.Errorf("%w: %w", ErrProtocol, err)).Msg("read the events of the runner")
-	p.kill()
+	select {
+	case <-p.exited:
+		// The runner is already reaped: its group is the business of the waiter.
+	default:
+		p.kill()
+	}
 }
 
 // logStderr logs each line the runner writes on stderr, cut to a bounded length.
