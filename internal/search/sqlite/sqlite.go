@@ -1,5 +1,6 @@
-// Package sqlite searches the full-text index of the SQLite database of the service, which the
-// triggers of the schema keep up to date with the sessions and the items.
+// Package sqlite searches the full-text indexes of the SQLite database of the service, which the
+// triggers of the schema keep up to date with the sessions, their touched paths, the projects and
+// the items.
 package sqlite
 
 import (
@@ -22,12 +23,13 @@ import (
 var Module = fx.Module("search.sqlite", fx.Provide(New))
 
 const (
-	// candidates is the number of the most relevant titles, and of the most relevant items, ranked
-	// by relevance and recency: the full-text index finds them in its own order, which keeps a
-	// word found in many items fast, at the cost of an old hit outside them never coming back.
+	// candidates is the number of the most relevant titles, project names and items, and of the
+	// sessions of the most recent paths: the full-text index finds them in its own order, which
+	// keeps a word found in many rows fast, at the cost of an old hit outside them never coming
+	// back.
 	candidates = 200
-	// titleWeight raises the hits of a title over those of an item, since a title names a whole
-	// session: a heuristic, as is the recency boost.
+	// titleWeight raises the matches of a title over those of a path, a project or an item, since
+	// a title names a whole session: a heuristic, as is the recency boost.
 	titleWeight = 2.0
 	// recencyDecay is the age at which the boost of a recent hit falls to half of its full value.
 	recencyDecay = 30 * 24 * time.Hour
@@ -36,28 +38,56 @@ const (
 	ellipsis      = "…"
 )
 
-// query searches the titles and the texts and ranks both together. The relevance of a hit is its
-// bm25 over the best bm25 of its kind, from 1 down to 0, so titles and items, whose indexes weigh
-// words differently, compare. It is multiplied by a recency boost going from 2 for a hit of now
-// to 1 for a very old one, so recency reorders hits of a close relevance without burying an old
-// exact match. The candidates are materialized and lead the joins, CROSS JOIN fixing their order,
-// so the planner never reads every row of the user instead. The snippets are made for the hits
-// returned only, in one pass over the matches: looking each hit up by its rowid would read the
-// list of the rows of each word once per hit.
+// query searches the titles, the touched paths, the project names and the texts, and ranks them
+// together. The relevance of a title, a project name or a text is its bm25 over the best bm25 of
+// its kind, from 1 down to 0, so kinds whose indexes weigh words differently compare. A path
+// matches with a relevance of 1: words such as a folder name hold in thousands of paths, which a
+// bm25 would rank all of, so the paths are read most recent first, each session once, until
+// enough sessions are found. A session matched by its title, a path or its project is one hit, of
+// its best relevance; the sessions of a project are those working in its folder or below, a range
+// of the index of the folders. The relevance of a hit is multiplied by a recency boost going from
+// 2 for a hit of now to 1 for a very old one, so recency reorders hits of a close relevance
+// without burying an old exact match. The candidates are materialized and lead the joins, CROSS
+// JOIN fixing their order, so the planner never reads every row of the user instead. The snippets
+// are made for the hits returned only, in one pass over the matches: looking each hit up by its
+// rowid would read the list of the rows of each word once per hit.
 const query = `WITH
-	session_candidates AS MATERIALIZED (
+	title_candidates AS MATERIALIZED (
 		SELECT rowid AS rid, rank FROM sessions_search
 		WHERE sessions_search MATCH :match AND user_id = :user ORDER BY rank LIMIT :candidates),
+	path_candidates AS MATERIALIZED (
+		SELECT DISTINCT p.session_id AS session_id
+		FROM (SELECT rowid AS rid FROM session_paths_search
+			WHERE session_paths_search MATCH :match AND user_id = :user ORDER BY rowid DESC) m
+			CROSS JOIN session_paths p ON p.rid = m.rid
+		LIMIT :candidates),
+	project_candidates AS MATERIALIZED (
+		SELECT project_id, rank FROM projects_search
+		WHERE projects_search MATCH :match AND user_id = :user ORDER BY rank LIMIT :candidates),
 	item_candidates AS MATERIALIZED (
 		SELECT rowid AS rid, rank FROM items_search
 		WHERE items_search MATCH :match AND user_id = :user ORDER BY rank LIMIT :candidates),
+	session_matches AS (
+		SELECT s.rid AS rid, c.rank / min(c.rank) OVER () * :title_weight AS relevance
+		FROM title_candidates c CROSS JOIN sessions s ON s.rid = c.rid
+		WHERE s.user_id = :user
+		UNION ALL
+		SELECT s.rid, 1.0
+		FROM path_candidates c CROSS JOIN sessions s ON s.id = c.session_id
+		WHERE s.user_id = :user
+		UNION ALL
+		SELECT s.rid, c.rank / min(c.rank) OVER ()
+		FROM project_candidates c CROSS JOIN projects p ON p.id = c.project_id
+			CROSS JOIN sessions s ON s.user_id = p.user_id
+				AND s.cwd >= p.folder AND s.cwd < p.folder || '0'
+				AND (s.cwd = p.folder OR substr(s.cwd, 1, length(p.folder) + 1) = p.folder || '/')
+		WHERE p.user_id = :user AND p.folder <> ''),
 	hits AS (
 		SELECT s.id AS session_id, s.title AS title, NULL AS item_rid, NULL AS item_id,
-			c.rank / min(c.rank) OVER () * :title_weight
-				* (1.0 + 1.0 / (1.0 + max(:now - s.updated_at, 0) / :decay)) AS score,
+			max(m.relevance) * (1.0 + 1.0 / (1.0 + max(:now - s.updated_at, 0) / :decay)) AS score,
 			s.updated_at AS time
-		FROM session_candidates c CROSS JOIN sessions s ON s.rid = c.rid
-		WHERE s.user_id = :user
+		FROM session_matches m CROSS JOIN sessions s ON s.rid = m.rid
+		GROUP BY s.rid
 		UNION ALL
 		SELECT s.id, s.title, i.rid, i.id,
 			c.rank / min(c.rank) OVER () * (1.0 + 1.0 / (1.0 + max(:now - i.created_at, 0) / :decay)),
