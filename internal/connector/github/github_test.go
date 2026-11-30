@@ -145,7 +145,7 @@ func TestGitHubPassesTheContract(t *testing.T) {
 	flow, ok := conn.Auth().(connector.DeviceFlow)
 	require.True(t, ok)
 	assert.Equal(t, "Iv23liClient", flow.ClientID)
-	assert.Equal(t, "HUBLOO_GITHUB_TOKEN", flow.CredentialKey())
+	assert.Equal(t, "github", flow.CredentialKey())
 	assert.Empty(t, flow.Scopes)
 	assert.Contains(t, flow.Permissions, "checks:read")
 }
