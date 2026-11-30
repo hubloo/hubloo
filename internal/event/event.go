@@ -33,6 +33,8 @@ func SessionID(e *hubloov1.Event) string {
 		return change.Item.GetSessionId()
 	case *hubloov1.Event_Git:
 		return change.Git.GetSessionId()
+	case *hubloov1.Event_Module:
+		return change.Module.GetSessionId()
 	default:
 		return ""
 	}
