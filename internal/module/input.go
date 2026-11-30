@@ -39,7 +39,21 @@ type Limit struct {
 	Name string
 	// Fraction is the share used, from 0 to 1.
 	Fraction float64
+	Level    LimitLevel
 }
+
+// LimitLevel is how close a limit is to stopping the agent, as the executor says it.
+type LimitLevel int
+
+// The levels of a limit. The zero value is the plain one, which a source that knows nothing more
+// gives.
+const (
+	LimitNormal LimitLevel = iota
+	// LimitNear: the agent runs, close to the limit.
+	LimitNear
+	// LimitReached: the agent may not run until the limit resets.
+	LimitReached
+)
 
 // AgentReader reads the sub-agents of a session.
 type AgentReader interface {

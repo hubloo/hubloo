@@ -37,6 +37,12 @@ var limitNames = map[string]string{
 	"overage":                    "Dépassement",
 }
 
+// limitLevels are the levels of the limits the agent reports; a limit it says nothing of is plain.
+var limitLevels = map[executor.LimitStatus]module.LimitLevel{
+	executor.LimitWarning: module.LimitNear,
+	executor.LimitReached: module.LimitReached,
+}
+
 func (s *snapshot) Usage(context.Context, string) (module.Usage, error) {
 	usage := module.Usage{Duration: s.worked}
 	if s.usage.ContextWindow > 0 {
@@ -53,7 +59,12 @@ func (s *snapshot) Limits(context.Context, string) (module.Limits, error) {
 		if name == "" {
 			name = l.Kind
 		}
-		limits.Items = append(limits.Items, module.Limit{Name: name, Fraction: l.Fraction})
+		limit := module.Limit{Name: name, Fraction: l.Fraction, Level: limitLevels[l.Status]}
+		if !l.Reset.IsZero() && !l.Reset.After(s.now) {
+			// The window has reset since the agent said where the limit stood.
+			limit.Level = module.LimitNormal
+		}
+		limits.Items = append(limits.Items, limit)
 		if l.Reset.After(s.now) && (limits.Reset.IsZero() || l.Reset.Before(limits.Reset)) {
 			limits.Reset = l.Reset
 		}

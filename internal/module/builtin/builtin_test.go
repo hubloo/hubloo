@@ -150,6 +150,13 @@ func TestLimits(t *testing.T) {
 			"more than five fold", &source{limits: module.Limits{Items: many}},
 			view.Section("Limites", "", view.CollapsibleList(5, "voir plus", rows...)),
 		},
+		{"a limit near or reached is colored", &source{limits: module.Limits{Items: []module.Limit{
+			{Name: "Session", Fraction: 0.81, Level: module.LimitNear},
+			{Name: "Opus", Fraction: 1, Level: module.LimitReached},
+		}}}, view.Section("Limites", "",
+			view.ProgressRow(&hubloov1.ProgressRow{Label: "Session", Fraction: 0.81, Tone: hubloov1.Tone_TONE_WARNING}),
+			view.ProgressRow(&hubloov1.ProgressRow{Label: "Opus", Fraction: 1, Tone: hubloov1.Tone_TONE_DANGER}),
+		)},
 	})
 }
 

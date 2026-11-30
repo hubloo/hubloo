@@ -72,8 +72,8 @@ func TestWhatTheAgentReportsFeedsItsModules(t *testing.T) {
 		Content: &hubloov1.Item_TurnEnded{TurnEnded: &hubloov1.TurnEnded{DurationMs: 125000}},
 	}})
 	e.inspector.Apply(t.Context(), e.owner, ses, executor.Limits{Limits: []executor.Limit{
-		{Kind: "five_hour", Fraction: 0.5, Reset: epoch.Add(2 * time.Hour)},
-		{Kind: "seven_day", Fraction: 0.25, Reset: epoch.Add(-time.Hour)},
+		{Kind: "five_hour", Fraction: 0.5, Reset: epoch.Add(2 * time.Hour), Status: executor.LimitWarning},
+		{Kind: "seven_day", Fraction: 0.25, Reset: epoch.Add(-time.Hour), Status: executor.LimitReached},
 		{Kind: "a_new_one", Fraction: 0.1},
 	}})
 	e.inspector.Apply(t.Context(), e.owner, ses, executor.Tasks{Tasks: []executor.Task{
@@ -86,6 +86,8 @@ func TestWhatTheAgentReportsFeedsItsModules(t *testing.T) {
 	assert.Contains(t, e.shown(t, ses, "context"), `value:"2"`)
 	limits := e.shown(t, ses, "limits")
 	assert.Contains(t, limits, `label:"Session"`)
+	assert.Contains(t, limits, "tone:TONE_WARNING", "a limit near its end is colored")
+	assert.NotContains(t, limits, "TONE_DANGER", "a status does not outlive its window")
 	assert.Contains(t, limits, `label:"Semaine"`)
 	assert.Contains(t, limits, `label:"a_new_one"`)
 	assert.Contains(t, limits, "trailing_text:", "the reset still to come titles the limits")
