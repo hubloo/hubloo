@@ -13,6 +13,7 @@ import (
 
 	"github.com/hubloo/hubloo/internal/agenttools"
 	"github.com/hubloo/hubloo/internal/api"
+	"github.com/hubloo/hubloo/internal/compat"
 	"github.com/hubloo/hubloo/internal/config"
 	"github.com/hubloo/hubloo/internal/connector"
 	"github.com/hubloo/hubloo/internal/connector/github"
@@ -21,11 +22,13 @@ import (
 	itemsqlite "github.com/hubloo/hubloo/internal/item/sqlite"
 	keystorefile "github.com/hubloo/hubloo/internal/keystore/file"
 	"github.com/hubloo/hubloo/internal/machine"
+	"github.com/hubloo/hubloo/internal/runner"
 	sessionsqlite "github.com/hubloo/hubloo/internal/session/sqlite"
 	"github.com/hubloo/hubloo/internal/transport"
 	"github.com/hubloo/hubloo/internal/transport/unixsocket"
 	usersqlite "github.com/hubloo/hubloo/internal/user/sqlite"
 	"github.com/hubloo/hubloo/pkg/kit/logger"
+	"github.com/hubloo/hubloo/pkg/kit/system"
 )
 
 // Modules are the modules of the service, wired around the configuration and the logger.
@@ -43,6 +46,9 @@ func Modules(cfg config.Config, log zerolog.Logger) fx.Option {
 		agenttools.Module,
 		connector.Module,
 		github.Module,
+		fx.Provide(system.New),
+		runner.Module,
+		compat.Module,
 		api.Module,
 		unixsocket.Module,
 		transport.Module,
