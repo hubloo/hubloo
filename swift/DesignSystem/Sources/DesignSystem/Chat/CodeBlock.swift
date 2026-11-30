@@ -42,6 +42,8 @@ public struct CodeSnippet: Hashable, Sendable {
         lineCount = lines.count
         foldedCode = lines.prefix(Self.visibleLineCount + 1).joined(separator: "\n")
 
+        let signpost = SyntaxHighlighter.signposter.beginInterval("Highlight", "\(code.utf8.count) bytes")
+        defer { SyntaxHighlighter.signposter.endInterval("Highlight", signpost) }
         let grammar = Grammar(language: language)
         var spans: [SyntaxSpan] = []
         var state = LineState.code
