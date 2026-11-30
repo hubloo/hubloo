@@ -91,12 +91,38 @@ func TestDefinitionsDescribeTheTools(t *testing.T) {
 	registry, err := agenttools.NewRegistryOf(tool)
 	require.NoError(t, err)
 
-	definitions := agenttools.Definitions(registry)
+	definitions, err := agenttools.Definitions(registry)
 
+	require.NoError(t, err)
 	require.Len(t, definitions, 1)
 	assert.Equal(t, "set_title", definitions[0].GetName())
 	assert.Equal(t, "Names the session.", definitions[0].GetDescription())
 	assert.JSONEq(t, `{"type":"object"}`, definitions[0].GetInputSchemaJson())
+}
+
+func TestDefinitionsRefuseASchemaThatIsNotAnObject(t *testing.T) {
+	schemas := []string{
+		`not json`,
+		`[]`,
+		`{"type":"string"}`,
+		`{"properties":{}}`,
+		`{"type":"object","properties":[]}`,
+		`{"type":["object"]}`,
+		`{"type":"object","allOf":[{"type":"object"}]}`,
+		`{"type":"object","anyOf":[]}`,
+		`{"type":"object","oneOf":[]}`,
+		`{"$ref":"#/$defs/input"}`,
+	}
+	for _, schema := range schemas {
+		tool := named(t, "set_title")
+		tool.EXPECT().InputSchema().Return(json.RawMessage(schema))
+		registry, err := agenttools.NewRegistryOf(tool)
+		require.NoError(t, err)
+
+		_, err = agenttools.Definitions(registry)
+
+		require.ErrorIs(t, err, agenttools.ErrInvalidInputSchema, schema)
+	}
 }
 
 func TestToolResultAnswersTheRunner(t *testing.T) {

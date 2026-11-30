@@ -31,6 +31,9 @@ var (
 	ErrUnknownTool = errors.New("UNKNOWN_TOOL")
 	// ErrDuplicateTool is returned when two tools share a name.
 	ErrDuplicateTool = errors.New("DUPLICATE_TOOL")
+	// ErrInvalidInputSchema is returned for a tool whose input schema is not the JSON schema of an
+	// object.
+	ErrInvalidInputSchema = errors.New("INVALID_INPUT_SCHEMA")
 	// ErrInvalidToolName is returned for a tool whose name the agents refuse.
 	ErrInvalidToolName = errors.New("INVALID_TOOL_NAME")
 	// ErrInvalidInput is wrapped by a tool whose input is malformed or out of bounds; its text is
@@ -128,18 +131,46 @@ func (r *registry) Call(ctx context.Context, name string, inv Invocation) (Resul
 	return t.Call(ctx, inv)
 }
 
-// Definitions describes the tools of r for a runner.
-func Definitions(r Registry) []*runnerv1.ToolDefinition {
+// Definitions describes the tools of r for a runner. It fails on a tool whose input schema is not
+// the JSON schema of an object, the only input the agents take.
+func Definitions(r Registry) ([]*runnerv1.ToolDefinition, error) {
 	tools := r.Tools()
 	definitions := make([]*runnerv1.ToolDefinition, 0, len(tools))
 	for _, t := range tools {
+		schema := t.InputSchema()
+		if err := checkObjectSchema(schema); err != nil {
+			return nil, fmt.Errorf("%w: %s: %s", ErrInvalidInputSchema, t.Name(), err.Error())
+		}
 		definitions = append(definitions, &runnerv1.ToolDefinition{
 			Name:            t.Name(),
 			Description:     t.Description(),
-			InputSchemaJson: string(t.InputSchema()),
+			InputSchemaJson: string(schema),
 		})
 	}
-	return definitions
+	return definitions, nil
+}
+
+// checkObjectSchema checks that schema is a JSON schema whose root is a plain object: the runner
+// reads the properties of the root, so it cannot take a root that composes or refers to others.
+func checkObjectSchema(schema json.RawMessage) error {
+	var root map[string]json.RawMessage
+	if err := json.Unmarshal(schema, &root); err != nil {
+		return fmt.Errorf("read the schema: %w", err)
+	}
+	for _, keyword := range []string{"allOf", "anyOf", "oneOf", "$ref"} {
+		if _, ok := root[keyword]; ok {
+			return fmt.Errorf("the root uses %s", keyword)
+		}
+	}
+	var rootType string
+	if json.Unmarshal(root["type"], &rootType) != nil || rootType != "object" {
+		return errors.New("the root is not an object")
+	}
+	var properties map[string]json.RawMessage
+	if raw, ok := root["properties"]; ok && json.Unmarshal(raw, &properties) != nil {
+		return errors.New("the properties are not an object")
+	}
+	return nil
 }
 
 // ToolResult answers the invocation invocationID of a runner with what a call returned. The agent
