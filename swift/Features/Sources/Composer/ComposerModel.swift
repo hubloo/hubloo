@@ -28,8 +28,7 @@ public final class ComposerModel {
         didSet {
             guard text != oldValue else { return }
             if sendFailed && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { sendFailed = false }
-            lookup?.cancel()
-            lookup = Task { await refreshSuggestions() }
+            startLookup()
         }
     }
     /// The entries of the open "/" or "@" list, empty when closed.
@@ -330,10 +329,26 @@ public final class ComposerModel {
         selectedSuggestionID = nil
     }
 
-    /// Updates the list for the text being written: closed without a token, else the entries the
-    /// source finds for it. The list shown stays until they come, and a search that a later
-    /// keystroke overtook changes nothing.
+    /// Updates the list for the text being written, in place of the search a keystroke started:
+    /// only one search of the text runs, and the list follows it.
     public func refreshSuggestions() async {
+        await startLookup().value
+    }
+
+    /// Starts the search of the text being written, and cancels the one it overtakes.
+    @discardableResult
+    private func startLookup() -> Task<Void, Never> {
+        lookup?.cancel()
+        let task = Task { await self.search() }
+        lookup = task
+        return task
+    }
+
+    /// Searches the list for the text being written: closed without a token, else the entries the
+    /// source finds for it. The list shown stays until they come. A search a later keystroke
+    /// overtook before it started asks nothing, and one overtaken on its way changes nothing.
+    private func search() async {
+        guard !Task.isCancelled else { return }
         let detected = SuggestionTrigger.detect(in: text)
         trigger = detected
         guard let detected else {
