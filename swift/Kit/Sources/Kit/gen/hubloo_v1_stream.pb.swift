@@ -298,6 +298,14 @@ public nonisolated struct Hubloo_V1_Event: @unchecked Sendable {
     set {_uniqueStorage()._change = .project(newValue)}
   }
 
+  /// Set on a session event when the items of the session changed in bulk, as an import writes
+  /// them, without an event per item: a client holding items of the session reloads its latest
+  /// page.
+  public var itemsReset: Bool {
+    get {_storage._itemsReset}
+    set {_uniqueStorage()._itemsReset = newValue}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public nonisolated enum OneOf_Change: Equatable, Sendable {
@@ -734,12 +742,13 @@ nonisolated extension Hubloo_V1_Hello: SwiftProtobuf.Message, SwiftProtobuf._Mes
 
 nonisolated extension Hubloo_V1_Event: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Event"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}seq\0\u{1}time\0\u{2}\u{8}session\0\u{1}item\0\u{1}module\0\u{1}git\0\u{1}project\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}seq\0\u{1}time\0\u{3}items_reset\0\u{2}\u{7}session\0\u{1}item\0\u{1}module\0\u{1}git\0\u{1}project\0")
 
   fileprivate class _StorageClass {
     var _seq: Int64 = 0
     var _time: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
     var _change: Hubloo_V1_Event.OneOf_Change?
+    var _itemsReset: Bool = false
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -753,6 +762,7 @@ nonisolated extension Hubloo_V1_Event: SwiftProtobuf.Message, SwiftProtobuf._Mes
       _seq = source._seq
       _time = source._time
       _change = source._change
+      _itemsReset = source._itemsReset
     }
   }
 
@@ -773,6 +783,7 @@ nonisolated extension Hubloo_V1_Event: SwiftProtobuf.Message, SwiftProtobuf._Mes
         switch fieldNumber {
         case 1: try { try decoder.decodeSingularInt64Field(value: &_storage._seq) }()
         case 2: try { try decoder.decodeSingularMessageField(value: &_storage._time) }()
+        case 3: try { try decoder.decodeSingularBoolField(value: &_storage._itemsReset) }()
         case 10: try {
           var v: Hubloo_V1_Session?
           var hadOneofValue = false
@@ -856,6 +867,9 @@ nonisolated extension Hubloo_V1_Event: SwiftProtobuf.Message, SwiftProtobuf._Mes
       try { if let v = _storage._time {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
       } }()
+      if _storage._itemsReset != false {
+        try visitor.visitSingularBoolField(value: _storage._itemsReset, fieldNumber: 3)
+      }
       switch _storage._change {
       case .session?: try {
         guard case .session(let v)? = _storage._change else { preconditionFailure() }
@@ -891,6 +905,7 @@ nonisolated extension Hubloo_V1_Event: SwiftProtobuf.Message, SwiftProtobuf._Mes
         if _storage._seq != rhs_storage._seq {return false}
         if _storage._time != rhs_storage._time {return false}
         if _storage._change != rhs_storage._change {return false}
+        if _storage._itemsReset != rhs_storage._itemsReset {return false}
         return true
       }
       if !storagesAreEqual {return false}

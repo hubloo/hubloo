@@ -207,6 +207,19 @@ public nonisolated struct Hubloo_V1_Session: @unchecked Sendable {
     set {_uniqueStorage()._effortPending = newValue}
   }
 
+  /// Whether it was imported from the history the executor keeps outside the service.
+  public var imported: Bool {
+    get {_storage._imported}
+    set {_uniqueStorage()._imported = newValue}
+  }
+
+  /// Whether another process, such as the executor in a terminal, still writes its conversation:
+  /// the app shows it read-only meanwhile.
+  public var isLive: Bool {
+    get {_storage._isLive}
+    set {_uniqueStorage()._isLive = newValue}
+  }
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -799,7 +812,7 @@ nonisolated extension Hubloo_V1_SessionState: SwiftProtobuf._ProtoNameProviding 
 
 nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Session"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}machine_id\0\u{1}kind\0\u{1}title\0\u{1}state\0\u{1}cwd\0\u{1}settings\0\u{1}unread\0\u{1}archived\0\u{3}parent_session_id\0\u{3}create_time\0\u{3}update_time\0\u{4}\u{2}pending_permissions\0\u{1}summary\0\u{1}failure\0\u{3}effort_pending\0\u{b}pending_permission\0\u{c}\u{d}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}machine_id\0\u{1}kind\0\u{1}title\0\u{1}state\0\u{1}cwd\0\u{1}settings\0\u{1}unread\0\u{1}archived\0\u{3}parent_session_id\0\u{3}create_time\0\u{3}update_time\0\u{4}\u{2}pending_permissions\0\u{1}summary\0\u{1}failure\0\u{3}effort_pending\0\u{2}\u{3}imported\0\u{3}is_live\0\u{b}pending_permission\0\u{c}\u{d}\u{1}")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -818,6 +831,8 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
     var _summary: String = String()
     var _failure: Hubloo_V1_SessionFailure? = nil
     var _effortPending: Bool = false
+    var _imported: Bool = false
+    var _isLive: Bool = false
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -844,6 +859,8 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
       _summary = source._summary
       _failure = source._failure
       _effortPending = source._effortPending
+      _imported = source._imported
+      _isLive = source._isLive
     }
   }
 
@@ -878,6 +895,8 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
         case 15: try { try decoder.decodeSingularStringField(value: &_storage._summary) }()
         case 16: try { try decoder.decodeSingularMessageField(value: &_storage._failure) }()
         case 17: try { try decoder.decodeSingularBoolField(value: &_storage._effortPending) }()
+        case 20: try { try decoder.decodeSingularBoolField(value: &_storage._imported) }()
+        case 21: try { try decoder.decodeSingularBoolField(value: &_storage._isLive) }()
         default: break
         }
       }
@@ -938,6 +957,12 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
       if _storage._effortPending != false {
         try visitor.visitSingularBoolField(value: _storage._effortPending, fieldNumber: 17)
       }
+      if _storage._imported != false {
+        try visitor.visitSingularBoolField(value: _storage._imported, fieldNumber: 20)
+      }
+      if _storage._isLive != false {
+        try visitor.visitSingularBoolField(value: _storage._isLive, fieldNumber: 21)
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -963,6 +988,8 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
         if _storage._summary != rhs_storage._summary {return false}
         if _storage._failure != rhs_storage._failure {return false}
         if _storage._effortPending != rhs_storage._effortPending {return false}
+        if _storage._imported != rhs_storage._imported {return false}
+        if _storage._isLive != rhs_storage._isLive {return false}
         return true
       }
       if !storagesAreEqual {return false}
