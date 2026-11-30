@@ -454,6 +454,8 @@ func (s *service) Fork(ctx context.Context, userID string, req *hubloov1.ForkSes
 	if err != nil {
 		return nil, fmt.Errorf("fork the session: %w", err)
 	}
+	// The fork shows the state of its folder and its pull request before its agent starts.
+	s.follow(ctx, userID, fork)
 	got, err := s.Get(ctx, userID, fork.GetId())
 	if err != nil {
 		return nil, err
