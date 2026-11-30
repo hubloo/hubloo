@@ -14,6 +14,7 @@ import (
 	"github.com/hubloo/hubloo/internal/config"
 	"github.com/hubloo/hubloo/internal/machine"
 	"github.com/hubloo/hubloo/pkg/kit/id"
+	"github.com/hubloo/hubloo/pkg/kit/system"
 )
 
 func named(name string) machine.Hostname { return func() (string, error) { return name, nil } }
@@ -132,7 +133,7 @@ func TestGetFailsWhenTheDataDirectoryCannotBeCreated(t *testing.T) {
 }
 
 func TestNewMachineServiceReadsTheHostname(t *testing.T) {
-	got, err := machine.NewMachineService(config.Config{DataDir: t.TempDir()}).Get(t.Context())
+	got, err := machine.NewMachineService(config.Config{DataDir: t.TempDir()}, system.New()).Get(t.Context())
 
 	require.NoError(t, err)
 	assert.NotEmpty(t, got.GetName())
