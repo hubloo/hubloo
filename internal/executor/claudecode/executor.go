@@ -14,9 +14,11 @@ import (
 	"github.com/hubloo/hubloo/pkg/kit/id"
 )
 
-// Module provides the executor of Claude Code to the "executors" group.
+// Module provides the executor of Claude Code to the "executors" group, on the runners of the
+// supervisor of the service.
 var Module = fx.Module("claudecode",
 	fx.Provide(fx.Annotate(NewExecutor, fx.ResultTags(`group:"executors"`))),
+	fx.Provide(NewRunnerLauncher),
 )
 
 // Kind is the kind of the sessions of Claude Code.
