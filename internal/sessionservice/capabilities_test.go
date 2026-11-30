@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -315,9 +316,9 @@ func TestTheMenusOfAnIdleSessionComeFromAnAgentStartedAsideThatChangesNothing(t 
 		models, err := e.service.ListModels(t.Context(), e.owner, &hubloov1.ListModelsRequest{SessionId: s.GetId()})
 		require.NoError(t, err)
 		probe := e.exec.next(t)
+		// The agent aside gave the commands with the models.
 		commands, err := e.service.ListCommands(t.Context(), e.owner, &hubloov1.ListCommandsRequest{SessionId: s.GetId()})
 		require.NoError(t, err)
-		e.exec.next(t)
 
 		assert.Len(t, models.GetModels(), 2, state.String())
 		assert.Len(t, commands.GetCommands(), 1, state.String())
@@ -335,7 +336,7 @@ func TestTheMenusOfAnIdleSessionComeFromAnAgentStartedAsideThatChangesNothing(t 
 		// The next message starts the agent of the session, which no question started.
 		require.NoError(t, e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{SessionId: s.GetId(), Text: "go"}))
 		e.exec.next(t)
-		assert.Equal(t, "claude-1", e.exec.spec(3).Resume)
+		assert.Equal(t, "claude-1", e.exec.spec(2).Resume)
 	}
 }
 
@@ -350,13 +351,12 @@ func TestTheMenusOfAnArchivedSessionAnswerButItsConversationIsRefused(t *testing
 	e.exec.next(t)
 	commands, err := e.service.ListCommands(t.Context(), e.owner, &hubloov1.ListCommandsRequest{SessionId: s.GetId()})
 	require.NoError(t, err)
-	e.exec.next(t)
 	assert.NotEmpty(t, models.GetModels())
 	assert.NotEmpty(t, commands.GetCommands())
 	assert.Empty(t, e.exec.spec(1).Resume, "the agent aside never resumes the archived conversation")
 	_, err = e.service.Fork(t.Context(), e.owner, &hubloov1.ForkSessionRequest{SessionId: s.GetId(), ClientMessageId: "msg_1"})
 	require.ErrorIs(t, err, sessionservice.ErrArchived)
-	assert.Equal(t, 3, e.exec.count(), "no agent starts for the fork")
+	assert.Equal(t, 2, e.exec.count(), "no agent starts for the fork")
 	got, err := e.service.Get(t.Context(), e.owner, s.GetId())
 	require.NoError(t, err)
 	assert.True(t, got.GetArchived())
@@ -397,7 +397,6 @@ func TestTheMenusOfIdleSessionsAreKeptForTheirFolderAndSettings(t *testing.T) {
 	e.exec.next(t)
 	models, err := e.service.ListModels(t.Context(), e.owner, &hubloov1.ListModelsRequest{SessionId: s.GetId()})
 	require.NoError(t, err)
-	e.exec.next(t)
 	for _, id := range []string{s.GetId(), other.GetId()} {
 		keptCommands, err := e.service.ListCommands(t.Context(), e.owner, &hubloov1.ListCommandsRequest{SessionId: id})
 		require.NoError(t, err)
@@ -407,7 +406,95 @@ func TestTheMenusOfIdleSessionsAreKeptForTheirFolderAndSettings(t *testing.T) {
 		assert.True(t, proto.Equal(models, keptModels))
 	}
 
-	assert.Equal(t, started+2, e.exec.count(), "the menus kept answer without an agent")
+	assert.Equal(t, started+1, e.exec.count(), "one agent aside gives every menu, kept since")
+}
+
+func TestTheRequestsForTheMenusOfAnIdleSessionShareOneAgentAside(t *testing.T) {
+	e := newEnv(t)
+	s := stopped(t, e, waiting)
+	started := e.exec.count()
+	gate := make(chan struct{})
+	e.exec.menuGate = gate
+	e.exec.described = make(chan struct{}, 8)
+
+	var asking sync.WaitGroup
+	models := make([]*hubloov1.ListModelsResponse, 2)
+	commands := make([]*hubloov1.ListCommandsResponse, 2)
+	for i := range 2 {
+		asking.Go(func() {
+			got, err := e.service.ListModels(t.Context(), e.owner, &hubloov1.ListModelsRequest{SessionId: s.GetId()})
+			assert.NoError(t, err)
+			models[i] = got
+		})
+		asking.Go(func() {
+			got, err := e.service.ListCommands(t.Context(), e.owner, &hubloov1.ListCommandsRequest{SessionId: s.GetId()})
+			assert.NoError(t, err)
+			commands[i] = got
+		})
+	}
+	probe := e.exec.next(t)
+	// Every request has looked for the menus while the agent aside cannot answer yet.
+	e.exec.describedTimes(t, 4)
+	close(gate)
+	asking.Wait()
+
+	assert.Equal(t, started+1, e.exec.count(), "one agent aside answers every request")
+	for i := range 2 {
+		assert.Len(t, models[i].GetModels(), 2)
+		assert.Len(t, commands[i].GetCommands(), 1)
+	}
+	probe.mu.Lock()
+	defer probe.mu.Unlock()
+	assert.Equal(t, 1, probe.stops)
+}
+
+func TestARequestForTheMenusThatGoesAwayLeavesTheAgentAsideToTheOthers(t *testing.T) {
+	e := newEnv(t)
+	s := stopped(t, e, waiting)
+	started := e.exec.count()
+	gate := make(chan struct{})
+	e.exec.menuGate = gate
+	e.exec.described = make(chan struct{}, 8)
+	ctx, cancel := context.WithCancel(t.Context())
+
+	gone := make(chan error, 1)
+	go func() {
+		_, err := e.service.ListModels(ctx, e.owner, &hubloov1.ListModelsRequest{SessionId: s.GetId()})
+		gone <- err
+	}()
+	e.exec.next(t)
+	cancel()
+	require.ErrorIs(t, <-gone, context.Canceled)
+	waiting := make(chan error, 1)
+	go func() {
+		_, err := e.service.ListCommands(t.Context(), e.owner, &hubloov1.ListCommandsRequest{SessionId: s.GetId()})
+		waiting <- err
+	}()
+	e.exec.describedTimes(t, 2)
+	close(gate)
+
+	require.NoError(t, <-waiting)
+	models, err := e.service.ListModels(t.Context(), e.owner, &hubloov1.ListModelsRequest{SessionId: s.GetId()})
+	require.NoError(t, err)
+	assert.Len(t, models.GetModels(), 2)
+	assert.Equal(t, started+1, e.exec.count())
+}
+
+func TestAMenuTheAgentAsideFailsToGiveIsNotKept(t *testing.T) {
+	e := newEnv(t)
+	s := stopped(t, e, waiting)
+	started := e.exec.count()
+	e.exec.bare = true
+
+	_, err := e.service.ListCommands(t.Context(), e.owner, &hubloov1.ListCommandsRequest{SessionId: s.GetId()})
+	require.ErrorIs(t, err, sessionservice.ErrUnsupported)
+	e.exec.next(t)
+	e.exec.bare = false
+	_, err = e.service.ListCommands(t.Context(), e.owner, &hubloov1.ListCommandsRequest{SessionId: s.GetId()})
+	require.NoError(t, err)
+	e.exec.next(t)
+
+	assert.Equal(t, started+2, e.exec.count())
 }
 
 func TestTheMenusKeptAreThoseOfTheAgentTheExecutorWouldStart(t *testing.T) {

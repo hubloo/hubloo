@@ -2,6 +2,8 @@ package sessionservice
 
 import (
 	"crypto/sha256"
+	"encoding/hex"
+	"strings"
 	"sync"
 	"time"
 
@@ -19,6 +21,11 @@ const menuTTL = 5 * time.Minute
 type menuKey struct {
 	menu, userID, machineID, kind, agent, folder string
 	settings                                     [sha256.Size]byte
+}
+
+// String names what the key names, the settings by their digest.
+func (k menuKey) String() string {
+	return strings.Join([]string{k.menu, k.userID, k.machineID, k.kind, k.agent, k.folder, hex.EncodeToString(k.settings[:])}, "\x00")
 }
 
 type menuEntry struct {
