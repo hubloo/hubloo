@@ -309,6 +309,28 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/hubloo.v1.SendMessageResponse'
+  /v1/sessions/{session_id}/modules:
+    get:
+      tags:
+        - SessionService
+      description: |-
+        ListModules returns the current block of each module active for a session, those with
+         something to show: what an app that reloads, or resyncs, shows until the next module.state
+         events, since a block is sent again only when it changes.
+      operationId: SessionService_ListModules
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.ListModulesResponse'
   /v1/sessions/{session_id}/modules/{module_id}/actions/{action_id}:
     post:
       tags:
@@ -468,6 +490,27 @@ paths:
                 $ref: '#/components/schemas/hubloo.v1.StreamResponse'
 components:
   schemas:
+    hubloo.v1.ActionButton:
+      type: object
+      properties:
+        action_id:
+          type: string
+        label:
+          type: string
+        style:
+          type: integer
+          format: enum
+        disabled:
+          type: boolean
+          description: Whether the button is shown but does not answer, such as a push with nothing to push.
+        confirm:
+          type: string
+          description: |-
+            The question the app asks before running the action, such as Supprimer le worktree ?; the
+             action runs at once when empty.
+      description: |-
+        ActionButton runs an action of the module that holds it, through
+         POST /v1/sessions/{session_id}/modules/{module_id}/actions/{action_id}.
     hubloo.v1.AgentText:
       type: object
       properties:
@@ -507,6 +550,23 @@ components:
     hubloo.v1.ArchiveSessionResponse:
       type: object
       properties: {}
+    hubloo.v1.CollapsibleList:
+      type: object
+      properties:
+        visible_count:
+          type: integer
+          description: How many children show while folded.
+          format: int32
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.View'
+        more_label:
+          type: string
+          description: The text of the line that unfolds the list, such as voir plus or 9 de plus.
+      description: |-
+        CollapsibleList shows its first children and folds the others behind a line in the secondary
+         color with a chevron.
     hubloo.v1.CompleteSessionRequest:
       type: object
       properties:
@@ -546,6 +606,25 @@ components:
       properties:
         session:
           $ref: '#/components/schemas/hubloo.v1.Session'
+    hubloo.v1.DiffStats:
+      type: object
+      properties:
+        added:
+          type: integer
+          format: int32
+        removed:
+          type: integer
+          format: int32
+      description: DiffStats are added and removed lines, in their colors; a zero side is not shown.
+    hubloo.v1.ExternalLink:
+      type: object
+      properties:
+        url:
+          type: string
+        label:
+          type: string
+          description: The text of the link; the URL when empty.
+      description: ExternalLink opens a URL outside the app, marked ↗.
     hubloo.v1.GetMachineResponse:
       type: object
       properties:
@@ -564,6 +643,17 @@ components:
       properties:
         session:
           $ref: '#/components/schemas/hubloo.v1.Session'
+    hubloo.v1.HStack:
+      type: object
+      properties:
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.View'
+        divided:
+          type: boolean
+          description: Whether a thin separator stands between two children.
+      description: HStack lays its children out from left to right.
     hubloo.v1.InterruptSessionRequest:
       type: object
       properties:
@@ -640,6 +730,14 @@ components:
         has_more:
           type: boolean
           description: Whether older items remain.
+    hubloo.v1.ListModulesResponse:
+      type: object
+      properties:
+        modules:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.ModuleState'
+          description: The current states, in the order of the inspector.
     hubloo.v1.ListProjectsResponse:
       type: object
       properties:
@@ -698,6 +796,28 @@ components:
     hubloo.v1.MarkReadResponse:
       type: object
       properties: {}
+    hubloo.v1.ModuleState:
+      type: object
+      properties:
+        module_id:
+          type: string
+          description: The module, such as git or ci.
+        session_id:
+          type: string
+        version:
+          type: string
+          description: |-
+            The version of the state, increasing for the module and the session: the app keeps the
+             highest.
+        view:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.View'
+          description: What the module shows; empty when it has nothing to show, and the block disappears.
+        order:
+          type: integer
+          description: The place of the block in the inspector, the smallest first.
+          format: int32
+      description: 'ModuleState is what a module shows for a session: a block of the inspector.'
     hubloo.v1.Notice:
       type: object
       properties:
@@ -732,6 +852,25 @@ components:
           type: string
           description: The plan, in Markdown.
       description: Plan is a plan the agent proposes before it works.
+    hubloo.v1.ProgressRow:
+      type: object
+      properties:
+        label:
+          type: string
+        fraction:
+          type: number
+          description: How full the bar is, from 0 to 1.
+          format: double
+        value_text:
+          type: string
+          description: |-
+            The value right of the bar when it is not the fraction, such as 3/10. Empty, the app writes the
+             fraction as a percentage in the format of its language: a percentage is never sent as text.
+        tone:
+          type: integer
+          description: The color of the bar; the accent when unspecified.
+          format: enum
+      description: ProgressRow is a thin bar between a label and its value.
     hubloo.v1.Project:
       type: object
       properties:
@@ -761,6 +900,65 @@ components:
         Project groups the sessions that work in one git repository. A repository with a remote is known
          by its normalized remote, the same on every machine, so the app merges the projects of its
          machines by remote; a repository without one is local, known by its folder.
+    hubloo.v1.Row:
+      type: object
+      properties:
+        symbol:
+          type: string
+          description: |-
+            The symbol drawn before the text: the name of the SF Symbol of one of the symbols of the design
+             system that a row may draw. Any other name draws nothing, and the text keeps its place.
+               folder                     a folder
+               arrow.triangle.branch      a branch
+               arrow.triangle.pull        a pull request
+               arrow.triangle.merge       a merged pull request
+               folder.badge.gearshape     a worktree, a folder holding a branch
+               smallcircle.filled.circle  a commit
+               checkmark                  a check mark
+               doc                        a document
+               eye                        a read
+               terminal                   a command
+               globe                      a web page
+               powerplug                  a plugin or an MCP server
+               book.closed                a skill or a manual
+               photo                      an image
+               person.2                   agents
+               list.bullet                a plan
+               clock                      a time
+               magnifyingglass            a search
+               bubble.left                a session
+        text:
+          type: string
+        mono:
+          type: boolean
+          description: Whether the text is set in the mono style, for a branch or a folder.
+        trailing_value:
+          type: string
+          description: 'The value right of the line, such as ↑3, #142 or 2 min.'
+        trailing_tone:
+          type: integer
+          format: enum
+        link:
+          type: string
+          description: The URL the line opens when clicked.
+        symbol_tone:
+          type: integer
+          format: enum
+        status:
+          type: integer
+          description: A state drawn in place of the symbol.
+          format: enum
+        code:
+          type: string
+          description: A short identifier in the mono style before the text, such as the hash of a commit.
+        trailing_diff:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.DiffStats'
+          description: Added and removed lines right of the line, after the trailing value.
+        muted:
+          type: boolean
+          description: Whether the line steps back in the secondary color, such as a task done.
+      description: 'Row is a line: an icon, a text and a value on the right.'
     hubloo.v1.RunModuleActionRequest:
       type: object
       properties:
@@ -803,6 +1001,24 @@ components:
           items:
             $ref: '#/components/schemas/hubloo.v1.SearchHit'
       description: SearchResponse carries the hits, the best first.
+    hubloo.v1.Section:
+      type: object
+      properties:
+        title:
+          type: string
+        trailing_text:
+          type: string
+          description: A short text right of the title, in the secondary color, such as a reset date.
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.View'
+        link:
+          type: string
+          description: |-
+            The http or https URL of a page about the whole block, such as the checks of a commit, opened
+             by a ↗ right of the title. Any other URL is not shown.
+      description: Section is a titled block of the inspector.
     hubloo.v1.SendMessageRequest:
       type: object
       properties:
@@ -947,6 +1163,21 @@ components:
           type: boolean
           description: Whether it is a word of the query.
       description: SnippetSpan is a piece of a snippet, highlighted or not.
+    hubloo.v1.Stack:
+      type: object
+      properties:
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.View'
+      description: Stack lays its children out from top to bottom.
+    hubloo.v1.StatusIcon:
+      type: object
+      properties:
+        kind:
+          type: integer
+          format: enum
+      description: StatusIcon is a state on its own.
     hubloo.v1.StopSessionRequest:
       type: object
       properties:
@@ -962,6 +1193,21 @@ components:
       type: object
       properties: {}
       description: 'StreamResponse is never sent: the stream answers with ServerFrames.'
+    hubloo.v1.Tile:
+      type: object
+      properties:
+        label:
+          type: string
+        value:
+          type: string
+        unit:
+          type: string
+          description: The unit after the value.
+        fraction:
+          type: number
+          description: How full the thin bar under the value is, from 0 to 1; no bar when unset.
+          format: double
+      description: Tile is a labelled value, such as Durée 12 min.
     hubloo.v1.ToolCall:
       type: object
       properties:
@@ -1063,6 +1309,38 @@ components:
           type: boolean
           description: Whether it still waits in the queue for the agent.
       description: UserMessage is a message of the user.
+    hubloo.v1.View:
+      type: object
+      properties:
+        component_version:
+          type: integer
+          description: |-
+            The version of the catalogue the component needs. An app that knows an older version, or does
+             not know the component at all, hides the node rather than render it wrong.
+          format: int32
+        section:
+          $ref: '#/components/schemas/hubloo.v1.Section'
+        row:
+          $ref: '#/components/schemas/hubloo.v1.Row'
+        progress_row:
+          $ref: '#/components/schemas/hubloo.v1.ProgressRow'
+        collapsible_list:
+          $ref: '#/components/schemas/hubloo.v1.CollapsibleList'
+        status_icon:
+          $ref: '#/components/schemas/hubloo.v1.StatusIcon'
+        diff_stats:
+          $ref: '#/components/schemas/hubloo.v1.DiffStats'
+        tile:
+          $ref: '#/components/schemas/hubloo.v1.Tile'
+        external_link:
+          $ref: '#/components/schemas/hubloo.v1.ExternalLink'
+        action_button:
+          $ref: '#/components/schemas/hubloo.v1.ActionButton'
+        stack:
+          $ref: '#/components/schemas/hubloo.v1.Stack'
+        h_stack:
+          $ref: '#/components/schemas/hubloo.v1.HStack'
+      description: 'View is one node of the tree: one component of the catalogue.'
 tags:
   - name: MachineService
     description: MachineService describes the machine whose service answers.
