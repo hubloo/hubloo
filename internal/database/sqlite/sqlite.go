@@ -1,12 +1,5 @@
 // Package sqlite opens the database of the service: one SQLite file, encrypted whole with the key
 // of the service, whose schema is migrated when the service starts.
-//
-// The repositories speak database/sql rather than GORM. Their records are protobuf messages, which
-// GORM cannot map without a second set of structs; their writes lean on SQLite itself (a position
-// assigned inside the INSERT, a sequence returned by RETURNING, a search index kept by triggers),
-// which GORM would only pass through as raw SQL; and its implicit behaviors (timestamps filled on
-// save, zero values skipped on update) would hide what a repository writes. A PostgreSQL
-// implementation brings its own SQL and migrations either way.
 package sqlite
 
 import (
