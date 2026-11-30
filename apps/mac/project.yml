@@ -13,6 +13,8 @@ packages:
     path: ../../swift/Kit
   ServiceSetup:
     path: ServiceSetup
+  Features:
+    path: ../../swift/Features
 settings:
   base:
     SWIFT_VERSION: '6.0'
@@ -37,6 +39,12 @@ targets:
       - package: DesignSystem
       - package: Kit
       - package: ServiceSetup
+      - package: Features
+        product: FeatureCore
+      - package: Features
+        product: Shell
+      - package: Features
+        product: SettingsScreen
     postCompileScripts:
       # The service and the runner of bin/, signed inside the app (Contents/Helpers).
       - name: Embed the service

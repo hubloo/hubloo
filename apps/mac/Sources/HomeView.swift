@@ -1,25 +1,52 @@
 import DesignSystem
 import ServiceSetup
+import Shell
 import SwiftUI
 
-/// The first screen: where the service of this Mac stands.
+/// The main window: the sessions, their chat and their inspector. While the service of this Mac does
+/// not run, its state shows in a corner, and the approval sheet asks the user to allow it; once it
+/// runs, the store follows it.
 struct HomeView: View {
     /// The identifier of the window, for the menu bar to open it again.
     static let windowID = "main"
 
     @Environment(ServiceMonitor.self) private var monitor
-    @Environment(\.theme) private var theme
+    @Environment(AppServices.self) private var services
     @State private var approvalDismissed = false
 
+    @Environment(\.theme) private var theme
+
     var body: some View {
-        VStack(spacing: Spacing.s) {
-            Text("Hubloo").textStyle(.title)
-            ServiceIndicator(health: monitor.health) { approvalDismissed = false }
+        Group {
+            // The window waits for the secret store, which the new session sends its secrets from.
+            if let secrets = services.secrets {
+                HublooWindow(secrets: secrets.store) { sessionID in
+                    ChatPlaceholder(sessionID: sessionID)
+                } inspector: { sessionID in
+                    InspectorPlaceholder(sessionID: sessionID)
+                }
+            } else {
+                theme.background
+            }
         }
-        .padding(Spacing.xl)
-        .frame(minWidth: 480, minHeight: 320)
-        .background(theme.background)
+        .overlay(alignment: .bottomTrailing) {
+            if !isRunning {
+                ServiceIndicator(health: monitor.health) { approvalDismissed = false }
+                    .padding(.vertical, Spacing.xs)
+                    .padding(.horizontal, Spacing.sm)
+                    .surface(.card)
+                    .padding(Spacing.l)
+            }
+        }
         .sheet(isPresented: approvalPresented) { ApprovalSheet() }
+        .task(id: isRunning) {
+            if isRunning { await services.connectLocalMachine() }
+        }
+    }
+
+    private var isRunning: Bool {
+        if case .running = monitor.health { return true }
+        return false
     }
 
     /// The approval sheet shows while the service waits for the user, until they dismiss it.
