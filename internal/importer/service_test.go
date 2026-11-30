@@ -1,0 +1,542 @@
+package importer_test
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/rs/zerolog"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.uber.org/fx"
+	"go.uber.org/fx/fxtest"
+
+	"github.com/hubloo/hubloo/internal/database/sqlite/sqlitetest"
+	eventsqlite "github.com/hubloo/hubloo/internal/event/sqlite"
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/history"
+	"github.com/hubloo/hubloo/internal/history/historytest"
+	historysqlite "github.com/hubloo/hubloo/internal/history/sqlite"
+	"github.com/hubloo/hubloo/internal/identity"
+	"github.com/hubloo/hubloo/internal/importer"
+	importersqlite "github.com/hubloo/hubloo/internal/importer/sqlite"
+	"github.com/hubloo/hubloo/internal/session"
+	sessionsqlite "github.com/hubloo/hubloo/internal/session/sqlite"
+	"github.com/hubloo/hubloo/internal/store"
+	storesqlite "github.com/hubloo/hubloo/internal/store/sqlite"
+	usersqlite "github.com/hubloo/hubloo/internal/user/sqlite"
+)
+
+// wait bounds what a test waits for a goroutine of the service: a deadline, never a pace.
+const wait = 10 * time.Second
+
+// watcher is a Watcher the test writes the changes of, unbuffered: once the service received a
+// change, it is done with the one before.
+type watcher struct {
+	changes  chan history.Change
+	watchErr error
+
+	mu   sync.Mutex
+	live map[string]bool
+}
+
+func newWatcher() *watcher {
+	return &watcher{changes: make(chan history.Change), live: map[string]bool{}}
+}
+
+// Watch hands the service the channel the test writes to: the service selects on its own ctx.
+func (w *watcher) Watch(context.Context) (<-chan history.Change, error) {
+	if w.watchErr != nil {
+		return nil, w.watchErr
+	}
+	return w.changes, nil
+}
+
+// IsLive answers by the identifier of the conversation, else by its path.
+func (w *watcher) IsLive(_ context.Context, conv history.Conversation) (bool, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	key := conv.ID
+	if key == "" {
+		key = conv.Path
+	}
+	live, ok := w.live[key]
+	if !ok {
+		return false, history.ErrConversationNotFound
+	}
+	return live, nil
+}
+
+func (w *watcher) setLive(id string, live bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.live[id] = live
+}
+
+// write hands the service a change, and returns once it took it.
+func (w *watcher) write(t *testing.T, id string) {
+	t.Helper()
+	select {
+	case w.changes <- history.Change{Kind: history.ChangeAppended, ConversationID: id}:
+	case <-time.After(wait):
+		require.FailNow(t, "the service took no change")
+	}
+}
+
+type published struct {
+	mu     sync.Mutex
+	events []*hubloov1.Event
+}
+
+func (p *published) publish(_ string, events []*hubloov1.Event) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.events = append(p.events, events...)
+}
+
+func (p *published) all() []*hubloov1.Event {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]*hubloov1.Event(nil), p.events...)
+}
+
+type fixture struct {
+	db        *sql.DB
+	lc        *fxtest.Lifecycle
+	service   importer.Service
+	source    *historytest.MemorySource
+	sink      *historytest.RecordingSink
+	watcher   *watcher
+	settings  importer.SettingsRepository
+	imports   history.ImportRepository
+	sessions  session.SessionRepository
+	store     store.Store
+	published *published
+	ticks     chan time.Time
+	owner     string
+}
+
+type option func(*importer.Deps)
+
+func setUp(t *testing.T, options ...option) *fixture {
+	t.Helper()
+	db := sqlitetest.Open(t)
+	owner, err := usersqlite.New(db).EnsureDefault(t.Context())
+	require.NoError(t, err)
+	f := &fixture{
+		db: db, lc: fxtest.NewLifecycle(t), source: historytest.NewMemorySource(), sink: historytest.NewRecordingSink(),
+		watcher: newWatcher(), settings: importersqlite.New(db), sessions: sessionsqlite.New(db),
+		imports: historysqlite.New(db),
+		store:   storesqlite.New(db), published: &published{}, ticks: make(chan time.Time), owner: owner.ID,
+	}
+	imports := history.NewMemoryImporter(f.source, f.sink, zerolog.Nop())
+	t.Cleanup(func() { _ = imports.Close(context.Background()) })
+	deps := importer.Deps{
+		Lifecycle: f.lc, Importer: imports, Watcher: f.watcher, Settings: f.settings, Imports: f.imports,
+		Store: f.store, Publish: f.published.publish, DefaultUser: identity.FixedUser(owner.ID), Log: zerolog.Nop(),
+	}
+	for _, opt := range options {
+		opt(&deps)
+	}
+	f.service = importer.NewServiceWithOptions(deps, importer.Options{
+		Every: func(time.Duration) (<-chan time.Time, func()) { return f.ticks, func() {} },
+		Now:   func() time.Time { return time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC) },
+	})
+	return f
+}
+
+func (f *fixture) start(t *testing.T) {
+	t.Helper()
+	f.lc.RequireStart()
+	t.Cleanup(f.lc.RequireStop)
+}
+
+func (f *fixture) tick(t *testing.T) {
+	t.Helper()
+	select {
+	case f.ticks <- time.Now():
+	case <-time.After(wait):
+		require.FailNow(t, "the service took no tick")
+	}
+}
+
+func put(source *historytest.MemorySource, id string) {
+	source.Put(history.Conversation{ID: id, Title: id},
+		history.Entry{UUID: id + "-1", Role: history.RoleUser, Raw: []byte(`{}`)})
+}
+
+func yes() *bool { v := true; return &v }
+func no() *bool  { v := false; return &v }
+
+func finished(t *testing.T, f *fixture) importer.JobStatus {
+	t.Helper()
+	var status importer.JobStatus
+	require.Eventually(t, func() bool {
+		got, ok := f.service.Progress(f.owner)
+		status = got
+		return ok && !got.Running
+	}, wait, time.Millisecond)
+	return status
+}
+
+func TestTheNewConversationsAreImportedByDefault(t *testing.T) {
+	f := setUp(t)
+	put(f.source, "a")
+	f.start(t)
+
+	f.watcher.write(t, "a")
+	f.watcher.write(t, "unknown")
+
+	assert.Equal(t, []string{"a"}, f.sink.Imports())
+}
+
+func TestTheNewConversationsAreLeftWhenTheUserSaysSo(t *testing.T) {
+	f := setUp(t)
+	put(f.source, "a")
+	_, err := f.service.UpdateSettings(t.Context(), f.owner, importer.SettingsChange{AutoImport: no()})
+	require.NoError(t, err)
+	f.start(t)
+
+	f.watcher.write(t, "a")
+	f.watcher.write(t, "a")
+
+	assert.Empty(t, f.sink.Imports())
+}
+
+func TestAConversationTheServiceRunsIsLeftAlone(t *testing.T) {
+	f := setUp(t)
+	put(f.source, "a")
+	f.sink.Fail("a", history.ErrNotImported)
+	f.watcher.setLive("a", true)
+	f.start(t)
+
+	f.watcher.write(t, "a")
+	f.watcher.write(t, "a")
+	f.tick(t)
+	f.tick(t)
+
+	assert.Empty(t, f.published.all())
+}
+
+func TestASessionIsShownNoLongerLiveOnceItsConversationStops(t *testing.T) {
+	f := setUp(t)
+	put(f.source, "a")
+	put(f.source, "b")
+	imported := &hubloov1.Session{Kind: "claude_code", Title: "Imported", Archived: true, Imported: true}
+	require.NoError(t, f.sessions.Create(t.Context(), f.owner, imported))
+	require.NoError(t, f.sessions.SetExecutorSessionID(t.Context(), f.owner, imported.GetId(), "a"))
+	f.watcher.setLive("a", true)
+	f.watcher.setLive("b", false)
+	f.start(t)
+	f.watcher.write(t, "a")
+	f.watcher.write(t, "b")
+
+	f.tick(t)
+	f.tick(t)
+	assert.Empty(t, f.published.all())
+	f.watcher.setLive("a", false)
+	f.tick(t)
+	f.tick(t)
+	f.tick(t)
+
+	sent := f.published.all()
+	require.Len(t, sent, 1)
+	assert.Equal(t, imported.GetId(), sent[0].GetSession().GetId())
+	assert.False(t, sent[0].GetSession().GetIsLive())
+	assert.Equal(t, int64(1), sent[0].GetSeq())
+	journal, err := eventsqlite.New(f.db).After(t.Context(), f.owner, 0, 0)
+	require.NoError(t, err)
+	assert.Len(t, journal, 1)
+}
+
+func TestASessionGoneOrRunByTheServiceIsNotAnnounced(t *testing.T) {
+	f := setUp(t)
+	put(f.source, "gone")
+	put(f.source, "run")
+	run := &hubloov1.Session{Kind: "claude_code"}
+	require.NoError(t, f.sessions.Create(t.Context(), f.owner, run))
+	require.NoError(t, f.sessions.SetExecutorSessionID(t.Context(), f.owner, run.GetId(), "run"))
+	f.watcher.setLive("gone", true)
+	f.watcher.setLive("run", true)
+	f.start(t)
+	f.watcher.write(t, "gone")
+	f.watcher.write(t, "run")
+	f.tick(t)
+	f.watcher.setLive("gone", false)
+	f.watcher.setLive("run", false)
+
+	f.tick(t)
+	f.tick(t)
+
+	assert.Empty(t, f.published.all())
+}
+
+func TestAFailedAnnounceIsLogged(t *testing.T) {
+	f := setUp(t)
+	put(f.source, "a")
+	imported := &hubloov1.Session{Kind: "claude_code", Imported: true}
+	require.NoError(t, f.sessions.Create(t.Context(), f.owner, imported))
+	require.NoError(t, f.sessions.SetExecutorSessionID(t.Context(), f.owner, imported.GetId(), "a"))
+	f.watcher.setLive("a", true)
+	f.start(t)
+	f.watcher.write(t, "a")
+	_, err := f.db.ExecContext(t.Context(), "CREATE TRIGGER refuse BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT, 'refused'); END")
+	require.NoError(t, err)
+	f.watcher.setLive("a", false)
+	f.tick(t)
+	f.tick(t)
+	_, err = f.db.ExecContext(t.Context(), "UPDATE sessions SET settings = x'ff'")
+	require.NoError(t, err)
+	f.watcher.write(t, "a")
+	f.watcher.setLive("a", true)
+	f.watcher.write(t, "a")
+	f.watcher.setLive("a", false)
+	f.tick(t)
+	f.tick(t)
+
+	assert.Empty(t, f.published.all())
+}
+
+func TestAskingForTheExistingConversationsImportsThem(t *testing.T) {
+	f := setUp(t)
+	put(f.source, "a")
+	put(f.source, "b")
+	f.start(t)
+	_, ok := f.service.Progress(f.owner)
+	require.False(t, ok)
+
+	got, err := f.service.UpdateSettings(t.Context(), f.owner, importer.SettingsChange{ImportExisting: yes()})
+
+	require.NoError(t, err)
+	assert.True(t, got.ImportExisting)
+	assert.True(t, got.AutoImport)
+	status := finished(t, f)
+	require.NoError(t, status.Err)
+	assert.Equal(t, history.Progress{Total: 2, Done: 2, Imported: 2}, status.Progress)
+	require.Eventually(t, func() bool {
+		settings, err := f.service.Settings(t.Context(), f.owner)
+		return err == nil && !settings.ExistingImportedAt.IsZero()
+	}, wait, time.Millisecond)
+}
+
+func TestTheImportLeftUnfinishedResumesAtStart(t *testing.T) {
+	f := setUp(t)
+	put(f.source, "a")
+	require.NoError(t, f.settings.Put(t.Context(), f.owner, importer.Settings{ImportExisting: true}))
+
+	f.start(t)
+
+	require.NoError(t, finished(t, f).Err)
+	assert.Equal(t, []string{"a"}, f.sink.Imports())
+}
+
+func TestAFinishedImportDoesNotResume(t *testing.T) {
+	f := setUp(t)
+	put(f.source, "a")
+	done := importer.Settings{ImportExisting: true, AutoImport: true, ExistingImportedAt: time.Now()}
+	require.NoError(t, f.settings.Put(t.Context(), f.owner, done))
+	f.start(t)
+
+	f.watcher.write(t, "unknown")
+
+	_, ok := f.service.Progress(f.owner)
+	assert.False(t, ok)
+}
+
+func TestNoLongerAskingForTheExistingConversationsCancelsTheirImport(t *testing.T) {
+	f := setUp(t)
+	put(f.source, "a")
+	f.source.Hold()
+	f.start(t)
+	_, err := f.service.UpdateSettings(t.Context(), f.owner, importer.SettingsChange{ImportExisting: yes()})
+	require.NoError(t, err)
+	_, err = f.service.UpdateSettings(t.Context(), f.owner, importer.SettingsChange{ImportExisting: yes()})
+	require.NoError(t, err)
+	require.Eventually(t, f.source.Waiting, wait, time.Millisecond)
+	status, ok := f.service.Progress(f.owner)
+	require.True(t, ok)
+	assert.True(t, status.Running)
+
+	got, err := f.service.UpdateSettings(t.Context(), f.owner, importer.SettingsChange{ImportExisting: no()})
+
+	require.NoError(t, err)
+	assert.False(t, got.ImportExisting)
+	require.ErrorIs(t, finished(t, f).Err, context.Canceled)
+	settings, err := f.service.Settings(t.Context(), f.owner)
+	require.NoError(t, err)
+	assert.True(t, settings.ExistingImportedAt.IsZero())
+}
+
+func TestAJobEndingAfterTheSettingChangedRecordsNothing(t *testing.T) {
+	f := setUp(t)
+	put(f.source, "a")
+	gate := f.source.Hold()
+	f.start(t)
+	_, err := f.service.UpdateSettings(t.Context(), f.owner, importer.SettingsChange{ImportExisting: yes()})
+	require.NoError(t, err)
+	require.Eventually(t, f.source.Waiting, wait, time.Millisecond)
+	require.NoError(t, f.settings.Put(t.Context(), f.owner, importer.DefaultSettings))
+
+	gate <- struct{}{}
+
+	require.NoError(t, finished(t, f).Err)
+	settings, err := f.service.Settings(t.Context(), f.owner)
+	require.NoError(t, err)
+	assert.Equal(t, importer.DefaultSettings, settings)
+}
+
+func TestTheStopCancelsTheJobs(t *testing.T) {
+	f := setUp(t)
+	put(f.source, "a")
+	f.source.Hold()
+	f.lc.RequireStart()
+	_, err := f.service.UpdateSettings(t.Context(), f.owner, importer.SettingsChange{ImportExisting: yes()})
+	require.NoError(t, err)
+	require.Eventually(t, f.source.Waiting, wait, time.Millisecond)
+
+	f.lc.RequireStop()
+
+	status, ok := f.service.Progress(f.owner)
+	require.True(t, ok)
+	require.ErrorIs(t, status.Err, context.Canceled)
+	_, err = f.service.UpdateSettings(t.Context(), f.owner, importer.SettingsChange{ImportExisting: yes()})
+	require.NoError(t, err)
+	status, _ = f.service.Progress(f.owner)
+	assert.False(t, status.Running)
+}
+
+func TestTheStopGivesUpWhenItsTimeRunsOut(t *testing.T) {
+	blocking := &blockingJob{done: make(chan struct{})}
+	f := setUp(t, func(d *importer.Deps) { d.Importer = &startOnly{job: blocking} })
+	f.lc.RequireStart()
+	_, err := f.service.UpdateSettings(t.Context(), f.owner, importer.SettingsChange{ImportExisting: yes()})
+	require.NoError(t, err)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	require.ErrorIs(t, f.lc.Stop(ctx), context.Canceled)
+	close(blocking.done)
+}
+
+// startOnly is an Importer whose jobs are given.
+type startOnly struct {
+	history.Importer
+	job history.Job
+}
+
+func (s *startOnly) Start(context.Context, string) history.Job { return s.job }
+
+// blockingJob is a Job that ignores Cancel and ends once done is closed.
+type blockingJob struct{ done chan struct{} }
+
+func (j *blockingJob) Progress() history.Progress { return history.Progress{} }
+func (j *blockingJob) Cancel()                    {}
+func (j *blockingJob) Done() <-chan struct{}      { return j.done }
+func (j *blockingJob) Err() error                 { return nil }
+
+func TestAFailingOwnerOrSettingsAreLogged(t *testing.T) {
+	f := setUp(t, func(d *importer.Deps) {
+		d.DefaultUser = func(context.Context) (string, error) { return "", errors.New("disk") }
+	})
+	put(f.source, "a")
+	f.start(t)
+
+	f.watcher.write(t, "a")
+	f.watcher.write(t, "a")
+
+	assert.Empty(t, f.sink.Imports())
+}
+
+func TestAFailedImportIsLogged(t *testing.T) {
+	f := setUp(t)
+	put(f.source, "a")
+	f.sink.Fail("a", errors.New("disk"))
+	f.start(t)
+
+	f.watcher.write(t, "a")
+	f.watcher.write(t, "a")
+
+	assert.Empty(t, f.sink.Imports())
+}
+
+func TestAHistoryThatCannotBeWatchedStopsOnlyTheFollowing(t *testing.T) {
+	f := setUp(t)
+	f.watcher.watchErr = errors.New("no folder")
+	f.start(t)
+
+	got, err := f.service.Settings(t.Context(), f.owner)
+
+	require.NoError(t, err)
+	assert.Equal(t, importer.DefaultSettings, got)
+}
+
+func TestTheSettingsOfABrokenDatabaseFail(t *testing.T) {
+	f := setUp(t)
+	_, err := f.db.ExecContext(t.Context(), "DROP TABLE machine_user_settings")
+	require.NoError(t, err)
+
+	_, err = f.service.Settings(t.Context(), f.owner)
+	require.ErrorContains(t, err, "read the settings")
+	_, err = f.service.UpdateSettings(t.Context(), f.owner, importer.SettingsChange{})
+	require.ErrorContains(t, err, "read the settings")
+}
+
+func TestTheSettingsOfAnUnknownUserCannotBeStored(t *testing.T) {
+	f := setUp(t)
+
+	_, err := f.service.UpdateSettings(t.Context(), "usr_01jzzzzzzzzzzzzzzzzzzzzzzz", importer.SettingsChange{AutoImport: no()})
+
+	require.ErrorContains(t, err, "store the settings")
+}
+
+func TestMarkLiveShowsTheImportedSessionsStillWritten(t *testing.T) {
+	f := setUp(t)
+	sessions := map[string]*hubloov1.Session{}
+	for _, name := range []string{"live", "quiet", "unknown", "released"} {
+		s := &hubloov1.Session{Kind: "claude_code", Imported: true}
+		require.NoError(t, f.sessions.Create(t.Context(), f.owner, s))
+		require.NoError(t, f.imports.Put(t.Context(), f.owner, history.ImportState{SessionID: s.GetId(), Path: "/history/" + name}))
+		sessions[name] = s
+	}
+	require.NoError(t, f.imports.Delete(t.Context(), f.owner, sessions["released"].GetId()))
+	run := &hubloov1.Session{Kind: "claude_code", IsLive: true}
+	f.watcher.setLive("/history/live", true)
+	f.watcher.setLive("/history/quiet", false)
+	f.watcher.setLive("/history/released", true)
+	sessions["quiet"].IsLive = true
+	sessions["released"].IsLive = true
+
+	require.NoError(t, f.service.MarkLive(t.Context(), f.owner,
+		sessions["live"], sessions["quiet"], sessions["unknown"], sessions["released"], run))
+
+	assert.True(t, sessions["live"].GetIsLive())
+	assert.False(t, sessions["quiet"].GetIsLive())
+	assert.False(t, sessions["unknown"].GetIsLive())
+	assert.False(t, sessions["released"].GetIsLive(), "the service runs a released session")
+	assert.True(t, run.GetIsLive(), "a session the service runs is left as it is")
+	_, err := f.db.ExecContext(t.Context(), "UPDATE history_imports SET cursor = 'nope'")
+	require.NoError(t, err)
+	require.ErrorContains(t, f.service.MarkLive(t.Context(), f.owner, sessions["live"]), "find the import")
+}
+
+func TestModuleProvidesTheService(t *testing.T) {
+	f := setUp(t)
+	var service importer.Service
+	app := fxtest.New(t,
+		fx.Supply(zerolog.Nop(), identity.FixedUser(f.owner)),
+		fx.Provide(
+			func() history.Importer { return history.NewMemoryImporter(f.source, f.sink, zerolog.Nop()) },
+			func() history.Watcher { return f.watcher },
+			func() importer.SettingsRepository { return f.settings },
+			func() history.ImportRepository { return f.imports },
+			func() store.Store { return f.store },
+			func() history.Publisher { return f.published.publish },
+		),
+		importer.Module, fx.Populate(&service))
+	app.RequireStart().RequireStop()
+
+	require.NotNil(t, service)
+}
