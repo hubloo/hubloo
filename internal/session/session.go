@@ -5,6 +5,7 @@ package session
 import (
 	"context"
 	"errors"
+	"time"
 
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 )
@@ -20,6 +21,25 @@ var (
 	ErrIDGiven = errors.New("SESSION_ID_GIVEN")
 )
 
+const (
+	// DefaultPageLimit is the size of a page of sessions when none is asked.
+	DefaultPageLimit = 100
+	// MaxPageLimit is the largest page of sessions.
+	MaxPageLimit = 500
+)
+
+// Page asks for a page of sessions.
+type Page struct {
+	// IncludeArchived includes the archived sessions.
+	IncludeArchived bool
+	// Limit is the size of the page: DefaultPageLimit for 0, MaxPageLimit at most.
+	Limit int
+	// AfterUpdateTime and AfterID name the last session of the previous page, by its update time
+	// and identifier: the page starts after it. A zero AfterID starts at the first session.
+	AfterUpdateTime time.Time
+	AfterID         string
+}
+
 // SessionRepository stores the sessions. Every call is scoped to a user: a session of another
 // user does not exist.
 type SessionRepository interface {
@@ -32,9 +52,13 @@ type SessionRepository interface {
 	// List returns the sessions of the user, the most recently updated first, the archived ones
 	// only when asked.
 	List(ctx context.Context, userID string, includeArchived bool) ([]*hubloov1.Session, error)
-	// Update writes what may change in a session (its title, state, folder, settings, unread and
-	// archived flags and pending permissions) and sets its update time to now, in s too. The
-	// machine, the kind, the parent and the creation time never change.
+	// ListPage returns a page of the sessions of the user in the order of List, and whether more
+	// follow it.
+	ListPage(ctx context.Context, userID string, page Page) ([]*hubloov1.Session, bool, error)
+	// Update writes what may change in a session (its title, state, folder, settings, archived
+	// flag, pending permissions and summary) and sets its update time to now, in s too. The machine,
+	// the kind, the parent and the creation time never change, and the unread flag is derived from
+	// the read cursor of the user.
 	Update(ctx context.Context, userID string, s *hubloov1.Session) error
 	// SetExecutorSessionID records the identifier the executor gave the session, to resume it; an
 	// empty one forgets it.
@@ -45,4 +69,18 @@ type SessionRepository interface {
 	// GetByExecutorSessionID returns the session the executor knows by an identifier, or
 	// ErrNotFound.
 	GetByExecutorSessionID(ctx context.Context, userID, executorSessionID string) (*hubloov1.Session, error)
+}
+
+// ReadCursorRepository keeps, for each user and session, where the user read the session up to and
+// where its agent last wrote something the user has to see, both as sequences of the events of the
+// user. A session is unread when its agent wrote after the last read; each session the
+// SessionRepository returns says so. Every call is scoped to a user, and fails with ErrNotFound
+// when the session is not the user's.
+type ReadCursorRepository interface {
+	// Wrote records that the agent of the session wrote something the user has to see, announced
+	// by the event seq. An older seq than the one recorded changes nothing.
+	Wrote(ctx context.Context, userID, sessionID string, seq int64) error
+	// Read records that the user has seen the session up to the event seq. An older seq than the
+	// one recorded changes nothing.
+	Read(ctx context.Context, userID, sessionID string, seq int64) error
 }

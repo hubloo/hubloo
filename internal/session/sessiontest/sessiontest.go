@@ -18,8 +18,9 @@ import (
 
 // Repositories are the repositories the contract runs against, sharing one store.
 type Repositories struct {
-	Users    user.UserRepository
-	Sessions session.SessionRepository
+	Users       user.UserRepository
+	Sessions    session.SessionRepository
+	ReadCursors session.ReadCursorRepository
 }
 
 // Run runs the contract against the repositories open returns, each set new and empty.
@@ -144,6 +145,97 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		assert.Empty(t, got)
 	})
 
+	t.Run("pages the sessions in the order of the list", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+		same := timestamppb.New(time.Now().Add(-time.Hour))
+		var created []*hubloov1.Session
+		for i := range 5 {
+			s := Full()
+			s.UpdateTime = same
+			if i == 4 {
+				s.Archived = true
+			}
+			require.NoError(t, repos.Sessions.Create(t.Context(), owner, s))
+			created = append(created, s)
+		}
+		all, err := repos.Sessions.List(t.Context(), owner, false)
+		require.NoError(t, err)
+
+		first, more, err := repos.Sessions.ListPage(t.Context(), owner, session.Page{Limit: 3})
+		require.NoError(t, err)
+		assert.True(t, more)
+		last := first[len(first)-1]
+		second, more, err := repos.Sessions.ListPage(t.Context(), owner, session.Page{
+			Limit: 3, AfterUpdateTime: last.GetUpdateTime().AsTime(), AfterID: last.GetId(),
+		})
+		require.NoError(t, err)
+		assert.False(t, more)
+		archived, more, err := repos.Sessions.ListPage(t.Context(), owner, session.Page{IncludeArchived: true})
+		require.NoError(t, err)
+
+		assert.False(t, more)
+		assert.Equal(t, ids(all), append(ids(first), ids(second)...))
+		assert.Len(t, all, 4)
+		assert.Len(t, archived, 5)
+		assert.Contains(t, ids(archived), created[4].GetId())
+	})
+
+	t.Run("pages at most the largest page", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+		require.NoError(t, repos.Sessions.Create(t.Context(), owner, Full()))
+
+		got, more, err := repos.Sessions.ListPage(t.Context(), owner, session.Page{Limit: session.MaxPageLimit + 1})
+
+		require.NoError(t, err)
+		assert.False(t, more)
+		assert.Len(t, got, 1)
+	})
+
+	t.Run("is unread when the agent wrote after the last read", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+		s := Full()
+		require.NoError(t, repos.Sessions.Create(t.Context(), owner, s))
+		unread := func() bool {
+			got, err := repos.Sessions.Get(t.Context(), owner, s.GetId())
+			require.NoError(t, err)
+			listed, err := repos.Sessions.List(t.Context(), owner, true)
+			require.NoError(t, err)
+			require.Len(t, listed, 1)
+			assert.Equal(t, got.GetUnread(), listed[0].GetUnread())
+			return got.GetUnread()
+		}
+
+		assert.False(t, s.GetUnread())
+		assert.False(t, unread())
+		require.NoError(t, repos.ReadCursors.Wrote(t.Context(), owner, s.GetId(), 4))
+		assert.True(t, unread())
+		require.NoError(t, repos.ReadCursors.Read(t.Context(), owner, s.GetId(), 4))
+		assert.False(t, unread())
+		require.NoError(t, repos.ReadCursors.Wrote(t.Context(), owner, s.GetId(), 7))
+		require.NoError(t, repos.ReadCursors.Read(t.Context(), owner, s.GetId(), 5))
+		assert.True(t, unread())
+		// A cursor never goes back.
+		require.NoError(t, repos.ReadCursors.Read(t.Context(), owner, s.GetId(), 9))
+		require.NoError(t, repos.ReadCursors.Read(t.Context(), owner, s.GetId(), 6))
+		require.NoError(t, repos.ReadCursors.Wrote(t.Context(), owner, s.GetId(), 3))
+		assert.False(t, unread())
+	})
+
+	t.Run("moves no cursor of a session that is not the user's", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+		other, err := repos.Users.Create(t.Context(), "other")
+		require.NoError(t, err)
+		s := Full()
+		require.NoError(t, repos.Sessions.Create(t.Context(), owner, s))
+
+		require.ErrorIs(t, repos.ReadCursors.Wrote(t.Context(), other.ID, s.GetId(), 1), session.ErrNotFound)
+		require.ErrorIs(t, repos.ReadCursors.Read(t.Context(), other.ID, s.GetId(), 1), session.ErrNotFound)
+		require.ErrorIs(t, repos.ReadCursors.Wrote(t.Context(), owner, mustID(t), 1), session.ErrNotFound)
+		got, err := repos.Sessions.Get(t.Context(), owner, s.GetId())
+		require.NoError(t, err)
+		assert.False(t, got.GetUnread())
+	})
+
 	t.Run("updates what may change and nothing else", func(t *testing.T) {
 		repos, owner := setUp(t, open)
 		s := Full()
@@ -154,7 +246,7 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		changed.State = hubloov1.SessionState_SESSION_STATE_DONE
 		changed.Cwd = "/elsewhere"
 		changed.Settings = &hubloov1.SessionSettings{Model: "other"}
-		changed.Unread = false
+		changed.Summary = "Fixed it"
 		changed.Archived = true
 		changed.PendingPermissions = nil
 		changed.MachineId = "mch_other"
@@ -245,6 +337,9 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		listed, err := repos.Sessions.List(t.Context(), other.ID, true)
 		require.NoError(t, err)
 		assert.Empty(t, listed)
+		paged, _, err := repos.Sessions.ListPage(t.Context(), other.ID, session.Page{IncludeArchived: true})
+		require.NoError(t, err)
+		assert.Empty(t, paged)
 		require.ErrorIs(t, repos.Sessions.Update(t.Context(), other.ID, proto.CloneOf(s)), session.ErrNotFound)
 		require.ErrorIs(t, repos.Sessions.SetExecutorSessionID(t.Context(), other.ID, s.GetId(), "x"), session.ErrNotFound)
 		_, err = repos.Sessions.ExecutorSessionID(t.Context(), other.ID, s.GetId())
@@ -277,7 +372,7 @@ func Full() *hubloov1.Session {
 			Model: "claude-opus-5-5", Effort: "high", PermissionMode: "plan",
 			Env: map[string]string{"ANTHROPIC_BASE_URL": "https://example.com"}, ArchiveOnMerge: true,
 		},
-		Unread: true,
+		Summary: "Fixed the login",
 		PendingPermissions: []*hubloov1.PermissionRequest{
 			{RequestId: "req_1", ToolName: "Bash", InputJson: `{"command":"ls"}`},
 			{RequestId: "req_2", ToolName: "Edit", InputJson: `{"file_path":"main.go"}`},

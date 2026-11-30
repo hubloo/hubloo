@@ -22,11 +22,16 @@ import (
 	"github.com/hubloo/hubloo/pkg/kit/id"
 )
 
-// Module provides the SessionRepository of the database.
-var Module = fx.Module("session.sqlite", fx.Provide(New))
+// Module provides the SessionRepository and the ReadCursorRepository of the database.
+var Module = fx.Module("session.sqlite", fx.Provide(New, NewReadCursors))
 
-const columns = `id, machine_id, kind, title, state, cwd, settings, unread, archived,
-	parent_session_id, pending_permissions, created_at, updated_at`
+const columns = `id, machine_id, kind, title, state, cwd, settings, archived,
+	parent_session_id, pending_permissions, summary, created_at, updated_at`
+
+// selected adds to the columns whether the session is unread, from the read cursor of its user.
+const selected = columns + `,
+	EXISTS (SELECT 1 FROM read_cursors c WHERE c.user_id = sessions.user_id
+		AND c.session_id = sessions.id AND c.written_seq > c.read_seq)`
 
 type repository struct {
 	conn database.Conn
@@ -82,10 +87,12 @@ func (r *repository) Create(ctx context.Context, userID string, s *hubloov1.Sess
 				return fmt.Errorf("find the parent session: %w", err)
 			}
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO sessions (user_id, `+columns+`)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		// The unread column is not the flag, which the read cursors give: it is filled for its
+		// constraint only.
+		_, err := tx.ExecContext(ctx, `INSERT INTO sessions (user_id, unread, `+columns+`)
+			VALUES (?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			userID, sessionID, s.GetMachineId(), s.GetKind(), s.GetTitle(), int32(s.GetState()), s.GetCwd(),
-			settings, s.GetUnread(), s.GetArchived(), nullable(s.GetParentSessionId()), pending,
+			settings, s.GetArchived(), nullable(s.GetParentSessionId()), pending, s.GetSummary(),
 			s.GetCreateTime().AsTime().UnixNano(), s.GetUpdateTime().AsTime().UnixNano())
 		if database.IsForeignKeyViolation(err) {
 			return fmt.Errorf("user %s: %w", userID, user.ErrNotFound)
@@ -100,7 +107,9 @@ func (r *repository) Create(ctx context.Context, userID string, s *hubloov1.Sess
 	}
 	// The identifier is set once stored, so that s can be given again after a failed Create; the
 	// unit of work that rolls back a Create puts it back itself (store.Store).
+	// A new session has no cursor yet: nothing was written to read.
 	s.Id = sessionID
+	s.Unread = false
 	return nil
 }
 
@@ -109,7 +118,7 @@ func (r *repository) Get(ctx context.Context, userID, sessionID string) (*hubloo
 		return nil, err
 	}
 	return scan(r.conn.QueryRowContext(ctx,
-		"SELECT "+columns+" FROM sessions WHERE id = ? AND user_id = ?", sessionID, userID).Scan)
+		"SELECT "+selected+" FROM sessions WHERE id = ? AND user_id = ?", sessionID, userID).Scan)
 }
 
 func (r *repository) GetByExecutorSessionID(ctx context.Context, userID, executorSessionID string) (*hubloov1.Session, error) {
@@ -117,15 +126,15 @@ func (r *repository) GetByExecutorSessionID(ctx context.Context, userID, executo
 		return nil, err
 	}
 	return scan(r.conn.QueryRowContext(ctx,
-		"SELECT "+columns+" FROM sessions WHERE executor_session_id = ? AND user_id = ?", executorSessionID, userID).Scan)
+		"SELECT "+selected+" FROM sessions WHERE executor_session_id = ? AND user_id = ?", executorSessionID, userID).Scan)
 }
 
 func (r *repository) List(ctx context.Context, userID string, includeArchived bool) ([]*hubloov1.Session, error) {
 	if err := r.outside(ctx); err != nil {
 		return nil, err
 	}
-	rows, err := r.conn.QueryContext(ctx, `SELECT `+columns+` FROM sessions
-		WHERE user_id = ? AND (archived = 0 OR ?) ORDER BY updated_at DESC, rid DESC`,
+	rows, err := r.conn.QueryContext(ctx, `SELECT `+selected+` FROM sessions
+		WHERE user_id = ? AND (archived = 0 OR ?) ORDER BY updated_at DESC, id DESC`,
 		userID, includeArchived)
 	if err != nil {
 		return nil, fmt.Errorf("list the sessions: %w", err)
@@ -145,6 +154,44 @@ func (r *repository) List(ctx context.Context, userID string, includeArchived bo
 	return sessions, nil
 }
 
+func (r *repository) ListPage(ctx context.Context, userID string, page session.Page) ([]*hubloov1.Session, bool, error) {
+	if err := r.outside(ctx); err != nil {
+		return nil, false, err
+	}
+	limit := page.Limit
+	if limit <= 0 {
+		limit = session.DefaultPageLimit
+	}
+	limit = min(limit, session.MaxPageLimit)
+	// The order is total on (updated_at, id), so that a page starts exactly after the last
+	// session of the previous one.
+	rows, err := r.conn.QueryContext(ctx, `SELECT `+selected+` FROM sessions
+		WHERE user_id = ? AND (archived = 0 OR ?)
+			AND (? = '' OR updated_at < ? OR (updated_at = ? AND id < ?))
+		ORDER BY updated_at DESC, id DESC LIMIT ?`,
+		userID, page.IncludeArchived, page.AfterID, page.AfterUpdateTime.UnixNano(),
+		page.AfterUpdateTime.UnixNano(), page.AfterID, limit+1)
+	if err != nil {
+		return nil, false, fmt.Errorf("list the sessions: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var sessions []*hubloov1.Session
+	for rows.Next() {
+		s, err := scan(rows.Scan)
+		if err != nil {
+			return nil, false, err
+		}
+		sessions = append(sessions, s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, false, fmt.Errorf("list the sessions: %w", err)
+	}
+	if len(sessions) > limit {
+		return sessions[:limit], true, nil
+	}
+	return sessions, false, nil
+}
+
 func (r *repository) Update(ctx context.Context, userID string, s *hubloov1.Session) error {
 	if err := r.outside(ctx); err != nil {
 		return err
@@ -155,9 +202,9 @@ func (r *repository) Update(ctx context.Context, userID string, s *hubloov1.Sess
 	}
 	updated := timestamppb.New(time.Now())
 	result, err := r.conn.ExecContext(ctx, `UPDATE sessions SET title = ?, state = ?, cwd = ?,
-		settings = ?, unread = ?, archived = ?, pending_permissions = ?, updated_at = ?
+		settings = ?, archived = ?, pending_permissions = ?, summary = ?, updated_at = ?
 		WHERE id = ? AND user_id = ?`,
-		s.GetTitle(), int32(s.GetState()), s.GetCwd(), settings, s.GetUnread(), s.GetArchived(), pending,
+		s.GetTitle(), int32(s.GetState()), s.GetCwd(), settings, s.GetArchived(), pending, s.GetSummary(),
 		updated.AsTime().UnixNano(), s.GetId(), userID)
 	if err := affected(result, err, "update the session"); err != nil {
 		return err
@@ -260,8 +307,8 @@ func scan(row func(dest ...any) error) (*hubloov1.Session, error) {
 		parent               sql.NullString
 		created, lastUpdated int64
 	)
-	err := row(&s.Id, &s.MachineId, &s.Kind, &s.Title, &state, &s.Cwd, &settings, &s.Unread,
-		&s.Archived, &parent, &pending, &created, &lastUpdated)
+	err := row(&s.Id, &s.MachineId, &s.Kind, &s.Title, &state, &s.Cwd, &settings, &s.Archived,
+		&parent, &pending, &s.Summary, &created, &lastUpdated, &s.Unread)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, session.ErrNotFound
 	}
