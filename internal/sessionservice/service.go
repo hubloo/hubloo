@@ -271,7 +271,7 @@ func (s *service) Create(ctx context.Context, userID string, req *hubloov1.Creat
 		return s.Get(ctx, userID, created.GetId())
 	}
 	if first != nil {
-		if err := lr.run.Send(ctx, first.GetClientMessageId(), first.GetText(), false); err != nil {
+		if err := lr.give(ctx, first.GetClientMessageId(), first.GetText(), false); err != nil {
 			// The user sees the message the agent never got, and sends it again.
 			log.Warn().Err(err).Msg("give the first message to the agent")
 			s.keep(context.WithoutCancel(ctx), userID, created.GetId(), first)
@@ -457,7 +457,7 @@ func (s *service) applySettings(
 func (s *service) restart(ctx context.Context, userID, sessionID string, guard *restartGuard) error {
 	unlock := s.starting.lock(sessionID)
 	defer unlock()
-	if guard != nil && (s.run(sessionID) != guard.run || guard.run.sends.Load() != guard.sends) {
+	if guard != nil && (s.run(sessionID) != guard.run || guard.run.sends.Load() != guard.sends || !guard.run.settled()) {
 		return nil
 	}
 	sess, err := s.sessions.Get(ctx, userID, sessionID)
@@ -516,8 +516,7 @@ func (s *service) Send(ctx context.Context, userID string, req *hubloov1.SendMes
 		if err != nil {
 			return err
 		}
-		lr.sends.Add(1)
-		if err := lr.run.Send(ctx, req.GetClientMessageId(), req.GetText(), req.GetNow()); err != nil {
+		if err := lr.give(ctx, req.GetClientMessageId(), req.GetText(), req.GetNow()); err != nil {
 			return fmt.Errorf("%w: %w", ErrUnavailable, err)
 		}
 		return nil
