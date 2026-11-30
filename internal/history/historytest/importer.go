@@ -241,6 +241,24 @@ func ImporterContract(t *testing.T, newImporter NewImporter) {
 		assert.Equal(t, history.Progress{Total: 1, Done: 1, Imported: 1}, job.Progress())
 	})
 
+	t.Run("lets an import waiting for another give up with its context", func(t *testing.T) {
+		source := NewMemorySource()
+		gate := source.Hold()
+		source.Put(conversation("a", at), entries("1")...)
+		importer := newImporter(t, source, NewRecordingSink())
+		first := make(chan error, 1)
+		go func() { first <- importer.Import(t.Context(), "usr_1", "a") }()
+		require.Eventually(t, source.Waiting, wait, time.Millisecond)
+		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+		defer cancel()
+
+		err := importer.Import(ctx, "usr_1", "a")
+
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		gate <- struct{}{}
+		require.NoError(t, <-first)
+	})
+
 	t.Run("waits for the imports under way when closed", func(t *testing.T) {
 		source, sink := NewMemorySource(), NewRecordingSink()
 		gate := source.Hold()
