@@ -349,7 +349,7 @@ jobs:
           for binary in hubloo hubloo-runner; do
             echo 'int main(void) { return 0; }' | cc -x c -o "bin/$binary" -
           done
-      - run: make mac
+      - run: make mac XCODEBUILD_FLAGS=-skipPackageUpdates
         env:
           HUBLOO_PREBUILT_SERVICE: '1'
       - if: ${{ github.event_name == 'push' && steps.cache.outputs.cache-hit != 'true' }}
