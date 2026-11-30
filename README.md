@@ -108,8 +108,10 @@ in the search. You can change this later in Réglages → Machines.
 
 ## Troubleshooting
 
-- **`hubloo doctor`** checks that the service answers, that Claude Code is found and compatible,
-  that the runner is found and that the data directory is private. In an app, the binary is
+- **`hubloo doctor`** checks that the service answers, that Claude Code is found, compatible and
+  logged in (`claude auth status`, which calls no model), that the runner is found and that the data
+  directory is private. It sees the login from your shell: a key exported there does not reach the
+  service, which launchd starts with its own environment. In an app, the binary is
   `Hubloo.app/Contents/Helpers/hubloo`.
 - **The log of the service** is `~/Library/Logs/Hubloo/hubloo.log`.
 - **The service does not start after a rebuild**: launchd pins the code of the service it

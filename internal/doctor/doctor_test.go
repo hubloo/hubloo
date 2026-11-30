@@ -22,6 +22,7 @@ import (
 	"github.com/hubloo/hubloo/internal/doctor"
 	"github.com/hubloo/hubloo/internal/runner"
 	runnermocks "github.com/hubloo/hubloo/internal/runner/mocks"
+	"github.com/hubloo/hubloo/pkg/kit/system"
 )
 
 // probe is a service that answers err, or its health when err is nil.
@@ -54,7 +55,27 @@ func runnerSaying(t *testing.T, info runner.Info, err error) runner.Locator {
 	return runners
 }
 
+// claudeAuth is a machine whose claude at /opt/claude prints out to claude auth status --json,
+// then fails with err.
+type claudeAuth struct {
+	system.System
+	out string
+	err error
+}
+
+func (c claudeAuth) Output(_ context.Context, path string, args ...string) ([]byte, error) {
+	if path != "/opt/claude" || strings.Join(args, " ") != "auth status --json" {
+		return nil, errors.New("unexpected command")
+	}
+	return []byte(c.out), c.err
+}
+
+// shell ends the line of a login that passes.
+const shell = "as seen from this shell, whose environment the service under launchd does not share"
+
 var (
+	loggedIn = claudeAuth{out: `{"loggedIn":true,"authMethod":"oauth_token","apiProvider":"firstParty",` +
+		`"email":"someone@example.com"}`}
 	healthyClaude = compat.Report{
 		ClaudePath: "/opt/claude", ClaudeVersion: "2.1.332", TestedVersion: "2.1.332", MinimumVersion: "2.1.0",
 		Status: compat.StatusOK,
@@ -65,7 +86,7 @@ var (
 func TestRunPassesOnAHealthyMachine(t *testing.T) {
 	dir := privateDir(t)
 	d := doctor.NewDoctor(config.Config{DataDir: dir}, probe{},
-		checkerSaying(t, healthyClaude, nil), runnerSaying(t, healthyRunner, nil))
+		checkerSaying(t, healthyClaude, nil), runnerSaying(t, healthyRunner, nil), loggedIn)
 	var out bytes.Buffer
 
 	require.NoError(t, d.Run(t.Context(), &out))
@@ -73,6 +94,7 @@ func TestRunPassesOnAHealthyMachine(t *testing.T) {
 	assert.Equal(t, strings.Join([]string{
 		"✓ service  answers on unix:/tmp/hubloo.sock (version 0.4.0)",
 		"✓ claude   2.1.332 at /opt/claude (minimum 2.1.0, tested 2.1.332)",
+		"✓ login    logged in (oauth_token), " + shell,
 		"✓ runner   0.4.0 at /opt/hubloo-runner (tested with claude 2.1.332)",
 		"✓ data     " + dir + ", private to its owner",
 	}, "\n")+"\n", out.String())
@@ -84,7 +106,7 @@ func TestRunPassesOnAHealthyMachine(t *testing.T) {
 func TestRunWarnsWithoutFailingOnANewerClaude(t *testing.T) {
 	newer := compat.Report{ClaudePath: "/opt/claude", ClaudeVersion: "2.2.0", TestedVersion: "2.1.332", Status: compat.StatusNewer}
 	d := doctor.NewDoctor(config.Config{DataDir: privateDir(t)}, probe{},
-		checkerSaying(t, newer, nil), runnerSaying(t, healthyRunner, nil))
+		checkerSaying(t, newer, nil), runnerSaying(t, healthyRunner, nil), loggedIn)
 	var out bytes.Buffer
 
 	require.NoError(t, d.Run(t.Context(), &out))
@@ -115,7 +137,10 @@ func TestRunFailsOnEveryBlockingProblem(t *testing.T) {
 			claude: compat.Report{ClaudePath: "/opt/claude", ClaudeVersion: "2.0.0", TestedVersion: "2.1.332", MinimumVersion: "2.1.0", Status: compat.StatusTooOld},
 			want:   "✗ claude   2.0.0 at /opt/claude is older than the minimum 2.1.0: run claude update",
 		},
-		"unreadable claude": {check: compat.ErrVersionUnreadable, want: "✗ claude   cannot be checked: VERSION_UNREADABLE"},
+		"unreadable claude": {
+			check: compat.ErrVersionUnreadable,
+			want:  "✗ claude   cannot be checked: VERSION_UNREADABLE\n- login    not checked without claude",
+		},
 		"incomparable claude": {
 			claude: compat.Report{ClaudePath: "/opt/claude", ClaudeVersion: "2.1.332"}, check: compat.ErrVersionUnreadable,
 			want: "✗ claude   2.1.332 at /opt/claude cannot be compared: VERSION_UNREADABLE",
@@ -123,7 +148,8 @@ func TestRunFailsOnEveryBlockingProblem(t *testing.T) {
 		"no runner": {
 			claude: compat.Report{ClaudePath: "/opt/claude", ClaudeVersion: "2.1.332"}, check: runner.ErrNotFound,
 			runner: runner.ErrNotFound,
-			want:   "✓ claude   2.1.332 at /opt/claude, not compared: the runner cannot tell its tested version\n✗ runner   RUNNER_NOT_FOUND",
+			want: "✓ claude   2.1.332 at /opt/claude, not compared: the runner cannot tell its tested version\n" +
+				"✓ login    logged in (oauth_token), " + shell + "\n✗ runner   RUNNER_NOT_FOUND",
 		},
 		"no data dir":   {dataDir: filepath.Join(t.TempDir(), "missing"), want: "does not exist: start the service"},
 		"data file":     {dataDir: file, want: "is not a directory"},
@@ -138,14 +164,68 @@ func TestRunFailsOnEveryBlockingProblem(t *testing.T) {
 				tc.dataDir = privateDir(t)
 			}
 			d := doctor.NewDoctor(config.Config{DataDir: tc.dataDir}, probe{err: tc.service},
-				checkerSaying(t, tc.claude, tc.check), runnerSaying(t, healthyRunner, tc.runner))
+				checkerSaying(t, tc.claude, tc.check), runnerSaying(t, healthyRunner, tc.runner), loggedIn)
 			var out bytes.Buffer
 
 			err := d.Run(t.Context(), &out)
 
 			require.ErrorIs(t, err, doctor.ErrChecksFailed)
-			assert.Contains(t, err.Error(), "1 of 4 checks failed")
+			assert.Contains(t, err.Error(), "1 of 5 checks failed")
 			assert.Contains(t, out.String(), tc.want)
+		})
+	}
+}
+
+func TestRunChecksThatClaudeCanAuthenticate(t *testing.T) {
+	for name, tc := range map[string]struct {
+		auth claudeAuth
+		ok   bool
+		want string
+	}{
+		"api key": {
+			auth: claudeAuth{out: `{"loggedIn":true,"authMethod":"api_key","apiKeySource":"ANTHROPIC_API_KEY"}`},
+			ok:   true, want: "✓ login    logged in (api_key), " + shell,
+		},
+		"another provider": {
+			auth: claudeAuth{out: `{"loggedIn":false,"authMethod":"none","apiProvider":"bedrock"}`, err: errors.New("exit status 1")},
+			ok:   true, want: "✓ login    uses bedrock, whose credentials are not checked, " + shell,
+		},
+		"odd method": {
+			auth: claudeAuth{out: `{"loggedIn":true,"authMethod":"Bearer sk-ant-123"}`},
+			ok:   true, want: "✓ login    logged in (unknown), " + shell,
+		},
+		"no login field": {
+			auth: claudeAuth{out: `{"authMethod":"none"}`},
+			want: "✗ login    cannot be checked: claude auth status says nothing of the login: run claude update",
+		},
+		"logged out": {
+			auth: claudeAuth{out: `{"loggedIn":false,"authMethod":"none","apiProvider":"firstParty"}`, err: errors.New("exit status 1")},
+			want: "✗ login    claude is not logged in, so no session can run: run claude auth login",
+		},
+		"no status": {
+			auth: claudeAuth{out: "Usage: claude [options]"},
+			want: "✗ login    cannot be checked: claude auth status printed no status: run claude update",
+		},
+		"auth status fails": {
+			auth: claudeAuth{err: errors.New("exit status 2")},
+			want: "✗ login    cannot be checked: claude auth status failed: exit status 2",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := doctor.NewDoctor(config.Config{DataDir: privateDir(t)}, probe{},
+				checkerSaying(t, healthyClaude, nil), runnerSaying(t, healthyRunner, nil), tc.auth)
+			var out bytes.Buffer
+
+			err := d.Run(t.Context(), &out)
+
+			if tc.ok {
+				require.NoError(t, err)
+			} else {
+				require.ErrorIs(t, err, doctor.ErrChecksFailed)
+			}
+			assert.Contains(t, out.String(), tc.want+"\n")
+			assert.NotContains(t, out.String(), "someone@example.com")
+			assert.NotContains(t, out.String(), "sk-ant")
 		})
 	}
 }
@@ -156,7 +236,7 @@ func TestRunFailsOnADataDirThatCannotBeRead(t *testing.T) {
 	require.NoError(t, os.Chmod(parent, 0o000))
 	t.Cleanup(func() { _ = os.Chmod(parent, 0o700) })
 	d := doctor.NewDoctor(config.Config{DataDir: filepath.Join(parent, "data")}, probe{},
-		checkerSaying(t, healthyClaude, nil), runnerSaying(t, healthyRunner, nil))
+		checkerSaying(t, healthyClaude, nil), runnerSaying(t, healthyRunner, nil), loggedIn)
 	var out bytes.Buffer
 
 	require.ErrorIs(t, d.Run(t.Context(), &out), doctor.ErrChecksFailed)
@@ -169,7 +249,7 @@ func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("closed")
 
 func TestRunReportsAWriterThatFails(t *testing.T) {
 	checker := compatmocks.NewChecker(t)
-	d := doctor.NewDoctor(config.Config{DataDir: privateDir(t)}, probe{}, checker, runnermocks.NewLocator(t))
+	d := doctor.NewDoctor(config.Config{DataDir: privateDir(t)}, probe{}, checker, runnermocks.NewLocator(t), loggedIn)
 
 	require.ErrorContains(t, d.Run(t.Context(), failingWriter{}), "write the report")
 }

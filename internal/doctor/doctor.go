@@ -1,5 +1,6 @@
 // Package doctor checks that the service of this machine can run sessions: the service answers,
-// claude is found and compatible, the runner is found, and the data directory is private. It also
+// claude is found, compatible and logged in, the runner is found, and the data directory is
+// private. It also
 // reads the versions of the runner and of claude that `hubloo version` prints.
 package doctor
 
@@ -13,6 +14,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"regexp"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -49,18 +51,24 @@ type doctor struct {
 	service ServiceProbe
 	checker compat.Checker
 	runners runner.Locator
+	sys     system.System
 }
 
-// NewDoctor returns the Doctor checking the service, claude, the runner and the data directory of
-// the configuration.
-func NewDoctor(cfg config.Config, service ServiceProbe, checker compat.Checker, runners runner.Locator) Doctor {
-	return &doctor{dataDir: cfg.DataDir, service: service, checker: checker, runners: runners}
+// NewDoctor returns the Doctor checking the service, claude and its login, the runner and the data
+// directory of the configuration; sys runs claude to ask for its login.
+func NewDoctor(
+	cfg config.Config, service ServiceProbe, checker compat.Checker, runners runner.Locator, sys system.System,
+) Doctor {
+	return &doctor{dataDir: cfg.DataDir, service: service, checker: checker, runners: runners, sys: sys}
 }
 
 // result is the outcome of one check.
 type result struct {
-	ok     bool
-	detail string
+	ok bool
+	// skipped is a check that could not run because of one that failed before it: it fails
+	// nothing more.
+	skipped bool
+	detail  string
 }
 
 func passed(format string, args ...any) result {
@@ -72,12 +80,19 @@ func failed(format string, args ...any) result {
 }
 
 func (d *doctor) Run(ctx context.Context, w io.Writer) error {
+	// The claude the check of claude found, whose login is checked next; empty when none was.
+	var claude string
 	checks := []struct {
 		name string
 		run  func(context.Context) result
 	}{
 		{"service", d.checkService},
-		{"claude", d.checkClaude},
+		{"claude", func(ctx context.Context) result {
+			res, path := d.checkClaude(ctx)
+			claude = path
+			return res
+		}},
+		{"login", func(ctx context.Context) result { return d.checkLogin(ctx, claude) }},
 		{"runner", d.checkRunner},
 		{"data", d.checkDataDir},
 		// The database and the key of the service get their checks with the bricks that bring them.
@@ -88,7 +103,10 @@ func (d *doctor) Run(ctx context.Context, w io.Writer) error {
 		res := check.run(checkCtx)
 		cancel()
 		mark := "✓"
-		if !res.ok {
+		switch {
+		case res.skipped:
+			mark = "-"
+		case !res.ok:
 			mark = "✗"
 			failures++
 		}
@@ -110,8 +128,13 @@ func (d *doctor) checkService(ctx context.Context) result {
 	return passed("answers on %s (version %s)", d.service.Address(), health.Version)
 }
 
-func (d *doctor) checkClaude(ctx context.Context) result {
+// checkClaude checks the claude of the machine, and returns its path when it found one.
+func (d *doctor) checkClaude(ctx context.Context) (result, string) {
 	report, err := d.checker.Check(ctx)
+	return claudeResult(report, err), report.ClaudePath
+}
+
+func claudeResult(report compat.Report, err error) result {
 	if err != nil && report.ClaudeVersion != "" && runnerFault(err) {
 		// The runner line reports what is wrong with the runner; claude itself was found.
 		return passed("%s at %s, not compared: the runner cannot tell its tested version",
@@ -136,6 +159,57 @@ func (d *doctor) checkClaude(ctx context.Context) result {
 	}
 	return passed("%s at %s (minimum %s, tested %s)",
 		report.ClaudeVersion, report.ClaudePath, report.MinimumVersion, report.TestedVersion)
+}
+
+// authStatus is what claude auth status prints, in JSON, of the login of claude: never a
+// secret, and only the fields the check reads.
+type authStatus struct {
+	// LoggedIn is nil from a claude whose status lacks it.
+	LoggedIn    *bool  `json:"loggedIn"`
+	AuthMethod  string `json:"authMethod"`
+	APIProvider string `json:"apiProvider"`
+}
+
+// shellOnly says that a login seen from the shell of the doctor may not reach the service, which
+// launchd starts with an environment of its own: an API key exported in the shell is one.
+const shellOnly = "as seen from this shell, whose environment the service under launchd does not share"
+
+// shortToken is the form of a value of claude auth status the doctor prints as it is.
+var shortToken = regexp.MustCompile(`^[a-z_.-]{1,32}$`)
+
+// token returns value when it is a short token, "unknown" otherwise: the doctor prints nothing
+// else claude says.
+func token(value string) string {
+	if shortToken.MatchString(value) {
+		return value
+	}
+	return "unknown"
+}
+
+// checkLogin asks the claude at path whether it can authenticate, logged in to an account or
+// given an API key, without calling a model. Its email and its key are never read nor printed.
+func (d *doctor) checkLogin(ctx context.Context, path string) result {
+	if path == "" {
+		return result{skipped: true, detail: "not checked without claude"}
+	}
+	// claude auth status exits with 1 when it is not logged in, after printing its status.
+	out, runErr := d.sys.Output(ctx, path, "auth", "status", "--json")
+	var status authStatus
+	if err := json.Unmarshal(out, &status); err != nil {
+		if runErr != nil {
+			return failed("cannot be checked: claude auth status failed: %v", runErr)
+		}
+		return failed("cannot be checked: claude auth status printed no status: run claude update")
+	}
+	switch {
+	case status.LoggedIn == nil:
+		return failed("cannot be checked: claude auth status says nothing of the login: run claude update")
+	case *status.LoggedIn:
+		return passed("logged in (%s), %s", token(status.AuthMethod), shellOnly)
+	case status.APIProvider != "" && status.APIProvider != "firstParty":
+		return passed("uses %s, whose credentials are not checked, %s", token(status.APIProvider), shellOnly)
+	}
+	return failed("claude is not logged in, so no session can run: run claude auth login")
 }
 
 // runnerFault tells whether a check of claude failed because of the runner.
@@ -230,7 +304,7 @@ func Command() *cobra.Command {
 			}
 			sys := system.New()
 			runners := runner.NewLocator(cfg, sys)
-			d := NewDoctor(cfg, NewSocketProbe(cfg.SocketPath()), compat.NewChecker(sys, runners), runners)
+			d := NewDoctor(cfg, NewSocketProbe(cfg.SocketPath()), compat.NewChecker(sys, runners), runners, sys)
 			return d.Run(cmd.Context(), cmd.OutOrStdout())
 		},
 	}
