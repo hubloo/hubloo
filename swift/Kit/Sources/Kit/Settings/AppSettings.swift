@@ -195,17 +195,41 @@ public struct ManualOrder: Codable, Sendable, Equatable {
     /// maximumSessions is how many sessions the order keeps, from the top, so it stays small in iCloud;
     /// the sessions past it fall back to their natural place.
     public static let maximumSessions = 1000
+    /// maximumRelaunches is how many relaunch times the order keeps, the latest, beside the
+    /// sessions within the size of a section; an older relaunched session falls back to its creation.
+    public static let maximumRelaunches = 200
 
     public var sessions: [String] = []
     public var projects: [String] = []
+    /// relaunches holds when the app relaunched each session imported from the history, by session
+    /// id: a relaunched session comes on top as a new one would, at that fixed time, whatever its
+    /// creation or its later changes.
+    public var relaunches: [String: Date] = [:]
 
     public init() {}
 
-    /// pruned returns the order with at most maximumSessions sessions.
+    private enum CodingKeys: String, CodingKey {
+        case sessions, projects, relaunches
+    }
+
+    /// init(from:) reads a missing list as empty.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        sessions = try container.decodeIfPresent([String].self, forKey: .sessions) ?? []
+        projects = try container.decodeIfPresent([String].self, forKey: .projects) ?? []
+        relaunches = try container.decodeIfPresent([String: Date].self, forKey: .relaunches) ?? [:]
+    }
+
+    /// pruned returns the order with at most maximumSessions sessions and maximumRelaunches
+    /// relaunches, the latest kept.
     public func pruned() -> ManualOrder {
         var order = self
         if order.sessions.count > Self.maximumSessions {
             order.sessions = Array(order.sessions.prefix(Self.maximumSessions))
+        }
+        if order.relaunches.count > Self.maximumRelaunches {
+            let kept = order.relaunches.sorted { $0.value > $1.value }.prefix(Self.maximumRelaunches)
+            order.relaunches = Dictionary(uniqueKeysWithValues: kept.map { ($0.key, $0.value) })
         }
         return order
     }
