@@ -371,6 +371,27 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		Equal(t, changed, got)
 	})
 
+	t.Run("updates a session as of a time given", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+		s := Full()
+		require.NoError(t, repos.Sessions.Create(t.Context(), owner, s))
+		changed := proto.CloneOf(s)
+		changed.Title = "Renamed"
+		at := time.Date(2024, 3, 1, 12, 0, 0, 0, time.UTC)
+
+		require.NoError(t, repos.Sessions.UpdateAt(t.Context(), owner, changed, at))
+		got, err := repos.Sessions.Get(t.Context(), owner, s.GetId())
+		require.NoError(t, err)
+		versions, err := repos.Sessions.Versions(t.Context(), owner)
+		require.NoError(t, err)
+
+		assert.Equal(t, at, changed.GetUpdateTime().AsTime())
+		Equal(t, changed, got)
+		require.Len(t, versions, 1)
+		assert.True(t, versions[0].UpdateTime.Equal(at), "the fingerprint reads the time given")
+		require.ErrorIs(t, repos.Sessions.UpdateAt(t.Context(), owner, &hubloov1.Session{Id: mustID(t)}, at), session.ErrNotFound)
+	})
+
 	t.Run("keeps for good whether the session was imported", func(t *testing.T) {
 		repos, owner := setUp(t, open)
 		s := &hubloov1.Session{Kind: "claude_code", Archived: true, Imported: true}
