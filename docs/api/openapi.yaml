@@ -1,0 +1,58 @@
+# Generated with protoc-gen-openapi
+# https://github.com/google/gnostic/tree/master/cmd/protoc-gen-openapi
+
+openapi: 3.0.3
+info:
+  title: Hubloo
+  description: MachineService describes the machine whose service answers.
+  version: 0.0.1
+paths:
+  /v1/machine:
+    get:
+      tags:
+        - MachineService
+      description: GetMachine returns the identity and the capabilities of the machine.
+      operationId: MachineService_GetMachine
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.GetMachineResponse'
+components:
+  schemas:
+    hubloo.v1.GetMachineResponse:
+      type: object
+      properties:
+        machine:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.Machine'
+          description: The machine.
+      description: GetMachineResponse carries the machine.
+    hubloo.v1.Machine:
+      type: object
+      properties:
+        id:
+          type: string
+          description: The identifier of the machine, a TypeID with the prefix mch.
+        name:
+          type: string
+          description: The name of the machine, as its owner sees it.
+        os:
+          type: string
+          description: 'The operating system: darwin or linux.'
+        arch:
+          type: string
+          description: 'The architecture: arm64 or amd64.'
+        version:
+          type: string
+          description: The version of the service.
+        api_versions:
+          type: array
+          items:
+            type: string
+          description: The versions of the API the service serves, such as v1.
+      description: Machine is the identity of the service of a machine and what it can do.
+tags:
+  - name: MachineService
