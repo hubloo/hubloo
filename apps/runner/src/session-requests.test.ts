@@ -1,0 +1,482 @@
+import { create } from '@bufbuild/protobuf';
+import { describe, it } from 'vitest';
+
+import {
+  type Event,
+  ForkSchema,
+  PermissionDecisionSchema,
+  type Reply,
+  RewindMode,
+  RewindSchema,
+  SendSchema,
+  StartSchema,
+} from './gen/hubloo/runner/v1/runner_pb.js';
+import { AgentSession } from './session.js';
+import { type FakeBehaviour, fakeQuery } from './testing/fake-query.js';
+
+function setup(behaviour?: FakeBehaviour) {
+  const { sdk, agent } = fakeQuery(behaviour);
+  const events: Event[] = [];
+  const session = new AgentSession(sdk, (event) => events.push(event), {});
+  return { session, agent, events };
+}
+
+const send = (id: string, text: string) => create(SendSchema, { id, text });
+
+const rewind = (requestId: string, messageId: string, mode: RewindMode) =>
+  create(RewindSchema, { requestId, messageId, mode });
+
+const replies = (events: Event[]): Reply[] =>
+  events.flatMap((event) => (event.event.case === 'reply' ? [event.event.value] : []));
+
+const reply = (events: Event[], requestId: string): Reply | undefined =>
+  replies(events).find((candidate) => candidate.requestId === requestId);
+
+const answers = (events: Event[]): string[] =>
+  events.flatMap((event) => {
+    if (event.event.case !== 'agentMessage') {
+      return [];
+    }
+    const message = JSON.parse(event.event.value.json) as {
+      type: string;
+      message?: { content: { text: string }[] };
+    };
+    return message.type === 'assistant' ? (message.message?.content.map((c) => c.text) ?? []) : [];
+  });
+
+function waitFor(predicate: () => boolean): Promise<void> {
+  return new Promise((resolve) => {
+    const check = (): void => {
+      if (predicate()) {
+        resolve();
+      } else {
+        setTimeout(check, 1);
+      }
+    };
+    check();
+  });
+}
+
+/** Starts a session in /work whose agent has answered the messages of texts, m1, m2… */
+async function conversation(texts: string[], behaviour?: FakeBehaviour) {
+  const context = setup(behaviour);
+  for (const [index, text] of texts.entries()) {
+    context.session.send(send(`m${String(index + 1)}`, text));
+  }
+  const running = context.session.run(create(StartSchema, { cwd: '/work' }));
+  await waitFor(() => answers(context.events).length === texts.length);
+  return { ...context, running };
+}
+
+describe.concurrent('the requests of AgentSession', () => {
+  it('replies with the models the agent can run', async ({ expect }) => {
+    const { session, events, running } = await conversation([], {
+      models: [
+        {
+          value: 'opus',
+          resolvedModel: 'claude-opus-5-5',
+          displayName: 'Opus',
+          description: 'The most capable',
+          supportedEffortLevels: ['high', 'max'],
+          supportsFastMode: true,
+          supportsAutoMode: true,
+        },
+        { value: 'claude-haiku-5-5', displayName: 'Haiku 5.5', description: 'Fast' },
+      ],
+    });
+
+    await session.listModels('req-1');
+    session.stop();
+    await running;
+
+    const answer = reply(events, 'req-1');
+    expect(answer?.error).toBe('');
+    expect(answer?.result.case === 'models' && answer.result.value.models).toMatchObject([
+      {
+        value: 'opus',
+        resolvedModel: 'claude-opus-5-5',
+        displayName: 'Opus',
+        description: 'The most capable',
+        effortLevels: ['high', 'max'],
+        supportsFastMode: true,
+        supportsAutoMode: true,
+      },
+      {
+        value: 'claude-haiku-5-5',
+        resolvedModel: '',
+        effortLevels: [],
+        supportsFastMode: false,
+        supportsAutoMode: false,
+      },
+    ]);
+  });
+
+  it('replies with the commands, telling the skills and the commands of the terminal', async ({
+    expect,
+  }) => {
+    const { session, events, running } = await conversation(['hello'], {
+      init: { skills: ['pdf'], terminal_slash_commands: ['exit'] },
+      commands: [
+        { name: 'pdf', description: 'Reads a PDF', argumentHint: '<file>' },
+        {
+          name: 'usage',
+          description: 'Shows the usage',
+          argumentHint: '',
+          aliases: ['cost'],
+          builtin: true,
+        },
+        { name: 'exit', description: 'Leaves', argumentHint: '', builtin: true },
+      ],
+    });
+
+    await session.listCommands('req-1');
+    session.stop();
+    await running;
+
+    const answer = reply(events, 'req-1');
+    expect(answer?.result.case === 'commands' && answer.result.value.commands).toMatchObject([
+      { name: 'pdf', argumentHint: '<file>', aliases: [], builtin: false, skill: true },
+      { name: 'usage', aliases: ['cost'], builtin: true, skill: false, terminalOnly: false },
+      { name: 'exit', builtin: true, skill: false, terminalOnly: true },
+    ]);
+  });
+
+  it('replies with an error when the agent has not started or refuses', async ({ expect }) => {
+    const idle = setup();
+    await idle.session.listModels('req-1');
+    await idle.session.listCommands('req-2');
+    await idle.session.rewind(rewind('req-3', 'm1', RewindMode.CODE));
+    await idle.session.fork(create(ForkSchema, { requestId: 'req-4', messageId: 'm1' }));
+
+    expect(replies(idle.events)).toMatchObject([
+      { requestId: 'req-1', error: 'the agent has not started', result: { case: undefined } },
+      { requestId: 'req-2', error: 'the agent has not started' },
+      { requestId: 'req-3', error: 'the agent has not started' },
+      { requestId: 'req-4', error: 'the agent has no session yet' },
+    ]);
+
+    const refusing = await conversation([], { failControls: true });
+    await refusing.session.listModels('req-5');
+    refusing.session.stop();
+    await refusing.running;
+
+    expect(reply(refusing.events, 'req-5')?.error).toBe('the agent has exited');
+  });
+
+  it('rewinds the files only, and the conversation goes on', async ({ expect }) => {
+    const { session, agent, events, running } = await conversation(['one', 'two']);
+
+    await session.rewind(rewind('req-1', 'm2', RewindMode.CODE));
+    session.send(send('m3', 'three'));
+    session.stop();
+    await running;
+
+    expect(agent.rewinds).toEqual(['m2']);
+    expect(agent.starts).toHaveLength(1);
+    const answer = reply(events, 'req-1');
+    expect(answer?.result.case === 'rewound' && answer.result.value).toMatchObject({
+      filesChanged: ['src/a.ts'],
+      insertions: 3,
+      deletions: 1,
+    });
+    expect(answers(events)).toEqual(['echo one', 'echo two', 'echo three']);
+  });
+
+  it('says why the files cannot be rewound', async ({ expect }) => {
+    for (const [result, error] of [
+      [{ canRewind: false, error: 'no checkpoint for m1' }, 'no checkpoint for m1'],
+      [{ canRewind: false }, 'the files cannot be rewound'],
+    ] as const) {
+      const { session, events, running } = await conversation(['one'], { rewind: result });
+
+      await session.rewind(rewind('req-1', 'm1', RewindMode.CONVERSATION_AND_CODE));
+      session.stop();
+      await running;
+
+      expect(reply(events, 'req-1')?.error).toBe(error);
+    }
+  });
+
+  it('resumes the conversation before the message in a new agent', async ({ expect }) => {
+    const { session, agent, events, running } = await conversation(['one', 'two']);
+    await session.setPermissionMode('plan');
+    await session.setModel('claude-haiku-5-5');
+
+    await session.rewind(rewind('req-1', 'm2', RewindMode.CONVERSATION));
+    session.send(send('m3', 'again'));
+    await waitFor(() => answers(events).length === 3);
+    session.stop();
+    await running;
+
+    expect(agent.rewinds).toEqual([]);
+    expect(agent.interrupts).toBe(0);
+    expect(agent.starts).toHaveLength(2);
+    expect(agent.starts[1]).toMatchObject({
+      cwd: '/work',
+      resume: 'fake-1',
+      resumeSessionAt: 'fake-1-a1',
+      permissionMode: 'plan',
+      model: 'claude-haiku-5-5',
+      enableFileCheckpointing: true,
+    });
+    expect(reply(events, 'req-1')).toMatchObject({
+      error: '',
+      result: { case: 'rewound', value: { filesChanged: [] } },
+    });
+    expect(agent.transcripts.get('fake-1')?.map((message) => message.uuid)).toEqual([
+      'm1',
+      'fake-1-a1',
+      'm3',
+      'fake-1-a3',
+    ]);
+    expect(events.filter((event) => event.event.case === 'exited')).toHaveLength(1);
+  });
+
+  it('starts a new session when the rewind goes back before the first message', async ({
+    expect,
+  }) => {
+    const { session, agent, events, running } = await conversation(['one']);
+    await session.setModel('');
+
+    await session.rewind(rewind('req-1', 'm1', RewindMode.CONVERSATION_AND_CODE));
+    session.send(send('m2', 'afresh'));
+    await waitFor(() => answers(events).length === 2);
+    session.stop();
+    await running;
+
+    expect(agent.rewinds).toEqual(['m1']);
+    expect(agent.starts[1]).not.toHaveProperty('resume');
+    expect(agent.starts[1]).not.toHaveProperty('resumeSessionAt');
+    expect(agent.starts[1]).not.toHaveProperty('model');
+    expect(agent.transcripts.get('fake-2')?.map((message) => message.uuid)).toEqual([
+      'm2',
+      'fake-2-a1',
+    ]);
+  });
+
+  it('interrupts the turn under way, and gives the held messages to the next agent', async ({
+    expect,
+  }) => {
+    const { session, agent, events, running } = await conversation(['one']);
+    session.send(send('m2', 'tool:Bash'));
+    await waitFor(() => events.some((event) => event.event.case === 'permissionRequest'));
+    session.send(send('m3', 'waiting'));
+
+    await session.rewind(rewind('req-1', 'm2', RewindMode.CONVERSATION));
+    await waitFor(() => answers(events).includes('echo waiting'));
+    session.stop();
+    await running;
+
+    expect(agent.interrupts).toBe(1);
+    expect(agent.permissions).toEqual([{ behavior: 'deny', message: 'cancelled by the agent' }]);
+    expect(agent.starts).toHaveLength(2);
+    expect(agent.received.map((message) => message.uuid)).toEqual(['m1', 'm2', 'm3']);
+    expect(agent.transcripts.get('fake-1')?.map((message) => message.uuid)).toEqual([
+      'm1',
+      'fake-1-a1',
+      'm3',
+      'fake-1-a3',
+    ]);
+  });
+
+  it('rewinds the conversation of an agent that cannot be interrupted', async ({ expect }) => {
+    const { session, agent, events, running } = await conversation(['one'], {
+      failControls: true,
+    });
+    session.send(send('m2', 'tool:Bash'));
+    await waitFor(() => events.some((event) => event.event.case === 'permissionRequest'));
+
+    const rewinding = session.rewind(rewind('req-1', 'm2', RewindMode.CONVERSATION));
+    await waitFor(() => agent.interrupts === 1);
+    const request = events.find((event) => event.event.case === 'permissionRequest')?.event;
+    const requestId = request?.case === 'permissionRequest' ? request.value.requestId : '';
+    session.decide(create(PermissionDecisionSchema, { requestId, allow: false }));
+    await rewinding;
+    session.stop();
+    await running;
+
+    expect(agent.starts).toHaveLength(2);
+    expect(reply(events, 'req-1')?.error).toBe('');
+  });
+
+  it('is ready once the agent that takes over says init', async ({ expect }) => {
+    const { session, agent, events, running } = await conversation(['one', 'two'], {
+      init: { skills: [] },
+    });
+
+    await session.rewind(rewind('req-1', 'm2', RewindMode.CONVERSATION));
+    session.stop();
+    await running;
+
+    expect(agent.starts).toHaveLength(2);
+    expect(reply(events, 'req-1')?.error).toBe('');
+  });
+
+  it('starts no agent when the session stops before the rewind takes effect', async ({
+    expect,
+  }) => {
+    const { session, agent, events, running } = await conversation(['one']);
+    session.send(send('m2', 'tool:Bash'));
+    await waitFor(() => events.some((event) => event.event.case === 'permissionRequest'));
+
+    const rewinding = session.rewind(rewind('req-1', 'm2', RewindMode.CONVERSATION));
+    session.stop();
+    await rewinding;
+    await running;
+
+    expect(agent.starts).toHaveLength(1);
+    expect(reply(events, 'req-1')?.error).toBe(
+      'the conversation goes on as it was: the session stopped',
+    );
+    expect(events.filter((event) => event.event.case === 'exited')).toHaveLength(1);
+  });
+
+  it('gives the messages of the user one turn at a time', async ({ expect }) => {
+    const { session, agent, events, running } = await conversation([]);
+    session.send(send('m1', 'tool:Bash'));
+    session.send(send('m2', 'two'));
+    await waitFor(() => events.some((event) => event.event.case === 'permissionRequest'));
+
+    expect(agent.received.map((message) => message.uuid)).toEqual(['m1']);
+    await session.interrupt();
+    await waitFor(() => answers(events).includes('echo two'));
+    session.stop();
+    await running;
+
+    expect(agent.received.map((message) => message.uuid)).toEqual(['m1', 'm2']);
+    expect(agent.transcripts.get('fake-1')?.map((message) => message.uuid)).toEqual([
+      'm1',
+      'fake-1-a1',
+      'm2',
+      'fake-1-a3',
+    ]);
+  });
+
+  it('gives a message sent right after a rewind to the agent that takes over', async ({
+    expect,
+  }) => {
+    const { session, agent, events, running } = await conversation(['one', 'two']);
+
+    const rewinding = session.rewind(rewind('req-1', 'm2', RewindMode.CONVERSATION));
+    session.send(send('m3', 'after'));
+    await rewinding;
+    await waitFor(() => answers(events).includes('echo after'));
+    session.stop();
+    await running;
+
+    expect(agent.starts).toHaveLength(2);
+    expect(agent.transcripts.get('fake-1')?.map((message) => message.uuid)).toEqual([
+      'm1',
+      'fake-1-a1',
+      'm3',
+      'fake-1-a3',
+    ]);
+  });
+
+  it('interrupts the turn under way before it rewinds the files', async ({ expect }) => {
+    const { session, agent, events, running } = await conversation(['one'], {
+      rewind: { canRewind: true, filesChanged: ['src/b.ts'], skippedLinks: 2 },
+    });
+    session.send(send('m2', 'tool:Bash'));
+    await waitFor(() => events.some((event) => event.event.case === 'permissionRequest'));
+
+    await session.rewind(rewind('req-1', 'm2', RewindMode.CODE));
+    session.stop();
+    await running;
+
+    expect(agent.interrupts).toBe(1);
+    expect(agent.rewinds).toEqual(['m2']);
+    const cancelled = events.findIndex((event) => event.event.case === 'permissionCancelled');
+    const replied = events.findIndex((event) => event.event.case === 'reply');
+    expect(cancelled).toBeLessThan(replied);
+    expect(reply(events, 'req-1')?.result.value).toMatchObject({
+      filesChanged: ['src/b.ts'],
+      insertions: 0,
+      deletions: 0,
+      skippedLinks: 2,
+    });
+  });
+
+  it('refuses a rewind while another is under way', async ({ expect }) => {
+    const { session, events, running } = await conversation(['one', 'two']);
+
+    const first = session.rewind(rewind('req-1', 'm2', RewindMode.CONVERSATION));
+    await session.rewind(rewind('req-2', 'm1', RewindMode.CODE));
+    await first;
+    session.stop();
+    await running;
+
+    expect(reply(events, 'req-1')?.error).toBe('');
+    expect(reply(events, 'req-2')?.error).toBe('a rewind is under way');
+  });
+
+  it('resumes the session as it was when the agent cannot take over', async ({ expect }) => {
+    const { session, agent, events, running } = await conversation(['one', 'two'], {
+      refuseResumeAt: true,
+    });
+
+    await session.rewind(rewind('req-1', 'm2', RewindMode.CONVERSATION));
+    session.send(send('m3', 'still here'));
+    await waitFor(() => answers(events).includes('echo still here'));
+    session.stop();
+    await running;
+
+    expect(reply(events, 'req-1')?.error).toBe(
+      'the conversation goes on as it was: resume refused',
+    );
+    expect(agent.starts).toHaveLength(3);
+    expect(agent.starts[2]).toMatchObject({ resume: 'fake-1' });
+    expect(agent.starts[2]).not.toHaveProperty('resumeSessionAt');
+    expect(agent.transcripts.get('fake-1')?.map((message) => message.uuid)).toEqual([
+      'm1',
+      'fake-1-a1',
+      'm2',
+      'fake-1-a3',
+      'm3',
+      'fake-1-a5',
+    ]);
+    expect(events.filter((event) => event.event.case === 'exited')).toHaveLength(1);
+  });
+
+  it('changes nothing when the rewind names no message or no mode', async ({ expect }) => {
+    const { session, agent, events, running } = await conversation(['one']);
+
+    await session.rewind(rewind('req-1', 'unknown', RewindMode.CONVERSATION_AND_CODE));
+    await session.rewind(rewind('req-2', 'fake-1-a1', RewindMode.CONVERSATION));
+    await session.rewind(rewind('req-3', 'm1', RewindMode.UNSPECIFIED));
+    session.stop();
+    await running;
+
+    expect(replies(events).map((answer) => answer.error)).toEqual([
+      'no message unknown of the user in the session',
+      'no message fake-1-a1 of the user in the session',
+      'no rewind mode',
+    ]);
+    expect(agent.rewinds).toEqual([]);
+    expect(agent.starts).toHaveLength(1);
+  });
+
+  it('forks the conversation before the message into a new session', async ({ expect }) => {
+    const { session, agent, events, running } = await conversation(['one', 'two']);
+
+    await session.fork(create(ForkSchema, { requestId: 'req-1', messageId: 'm2' }));
+    await session.fork(create(ForkSchema, { requestId: 'req-2', messageId: 'm1' }));
+    await session.fork(create(ForkSchema, { requestId: 'req-3', messageId: 'm9' }));
+    session.stop();
+    await running;
+
+    expect(agent.forks).toEqual([
+      { sessionId: 'fake-1', upToMessageId: 'fake-1-a1', dir: '/work' },
+    ]);
+    expect(replies(events)).toMatchObject([
+      {
+        requestId: 'req-1',
+        error: '',
+        result: { case: 'forked', value: { sessionId: 'fork-of-fake-1' } },
+      },
+      { requestId: 'req-2', error: '', result: { case: 'forked', value: { sessionId: '' } } },
+      { requestId: 'req-3', error: 'no message m9 of the user in the session' },
+    ]);
+    expect(agent.starts).toHaveLength(1);
+  });
+});

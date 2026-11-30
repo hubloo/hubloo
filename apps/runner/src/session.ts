@@ -1,6 +1,9 @@
 import type {
   CanUseTool,
   EffortLevel,
+  forkSession,
+  getSessionMessages,
+  ModelInfo,
   Options,
   PermissionMode,
   PermissionResult,
@@ -9,15 +12,24 @@ import type {
   SDKMessage,
   SDKUserMessage,
   Settings,
+  SlashCommand,
 } from '@anthropic-ai/claude-agent-sdk';
-import { create } from '@bufbuild/protobuf';
+import { create, type MessageInitShape } from '@bufbuild/protobuf';
 
 import {
   type Event,
+  type ModelInfoSchema,
   EventSchema,
+  type Fork,
   type PermissionDecision,
+  ReplySchema,
+  type Rewind,
+  RewindMode,
+  type RewoundSchema,
   type Send,
+  type SlashCommandSchema,
   type Start,
+  StartSchema,
   type ToolResult,
 } from './gen/hubloo/runner/v1/runner_pb.js';
 import { Inbox } from './inbox.js';
@@ -29,6 +41,19 @@ export type QueryFunction = (parameters: {
   prompt: AsyncIterable<SDKUserMessage>;
   options: Options;
 }) => Query;
+
+/** The functions of the SDK the session calls: the real ones, or fakes of them in the tests. */
+export interface AgentSdk {
+  /** Starts the agent. */
+  query: QueryFunction;
+  /** Reads the messages of a session of the agent, in the order of its conversation. */
+  getSessionMessages: typeof getSessionMessages;
+  /** Copies a session of the agent into a new one. */
+  forkSession: typeof forkSession;
+}
+
+/** The result a Reply carries. */
+type ReplyResult = NonNullable<MessageInitShape<typeof ReplySchema>['result']>;
 
 const efforts = new Set<string>(['low', 'medium', 'high', 'xhigh', 'max']);
 const modes = new Set<string>(['default', 'acceptEdits', 'bypassPermissions', 'plan', 'auto']);
@@ -68,6 +93,14 @@ function claudeSettings(json: string): Settings {
   return settings as Settings;
 }
 
+/** A rewind of the conversation waiting for the agent that takes over. */
+interface Restart {
+  /** The entry the new agent resumes the session at; a new session when undefined. */
+  at: string | undefined;
+  /** Settles once the new agent is ready, or failed before. */
+  ready: PromiseWithResolvers<boolean>;
+}
+
 /** A permission request waiting for the decision of the user. */
 interface PendingRequest {
   resolve: (result: PermissionResult) => void;
@@ -78,14 +111,38 @@ interface PendingRequest {
  * One agent session: it starts the agent with the settings of Start, gives it the messages of the
  * user, relays every message it emits, asks the service whether a tool may run and has the service
  * run its own tools.
+ *
+ * The messages of the user are held until the turn under way ends, then given one per turn: each
+ * stays an entry of its own in the conversation, which a rewind or a fork can name, rather than
+ * one the agent folds into a turn a rewind drops.
  */
 export class AgentSession {
-  private readonly inbox = new Inbox<SDKUserMessage>();
   private readonly pending = new Map<string, PendingRequest>();
   private readonly tools: AgentTools;
   private readonly closeGrace: number;
+  /** What the running agent reads; each agent reads its own, which it may wait on once over. */
+  private inbox = new Inbox<SDKUserMessage>();
+  /** The messages of the user waiting for their turn. */
+  private readonly held: SDKUserMessage[] = [];
+  /** The turn of the message last given to the agent, until its result. */
+  private turn: PromiseWithResolvers<boolean> | undefined;
   private agent: Query | undefined;
+  private start: Start = create(StartSchema);
   private running: Promise<void> | undefined;
+  /** Whether a rewind is under way: no message is given to the agent meanwhile. */
+  private rewinding = false;
+  /** The rewind of the conversation the next agent takes over for, once the running one stops. */
+  private restart: Restart | undefined;
+  /** The rewind whose agent runs but is not ready yet. */
+  private starting: Restart | undefined;
+  /** Whether the next agent resumes the session as it is, after one that failed to take over. */
+  private resumePlainly = false;
+  /** The identifier of the session of the agent, empty until it says it, or Start resumes one. */
+  private sessionId = '';
+  /** The model asked for since the agent started, undefined when unchanged. */
+  private model: string | undefined;
+  private skills = new Set<string>();
+  private terminalCommands = new Set<string>();
   private stopped = false;
   private exited = false;
   private mode = 'default';
@@ -94,7 +151,7 @@ export class AgentSession {
   private serviceTools = new Set<string>();
 
   constructor(
-    private readonly startQuery: QueryFunction,
+    private readonly sdk: AgentSdk,
     private readonly emit: (event: Event) => void,
     private readonly environment: Record<string, string | undefined>,
     timing: SessionTiming = {},
@@ -116,9 +173,14 @@ export class AgentSession {
       }),
     );
     try {
-      this.agent = this.startQuery({ prompt: this.inbox, options: this.options(start) });
-      for await (const message of this.agent) {
-        this.relay(message);
+      let options: Options | undefined = this.options(start);
+      this.start = start;
+      this.sessionId = start.resume;
+      // A rewind of the conversation ends the agent and resumes its session at another message:
+      // one agent after the other, until none is asked for.
+      while (options !== undefined) {
+        await this.runAgent(options);
+        options = this.nextOptions();
       }
       this.exit('done', '');
     } catch (error: unknown) {
@@ -126,7 +188,131 @@ export class AgentSession {
     }
   }
 
-  /** Gives the agent a message of the user. */
+  /**
+   * Runs one agent until it stops. One taking over for a rewind is ready once it answers its
+   * initialization or says init; failing before, it fails the rewind, not the session.
+   */
+  private async runAgent(options: Options): Promise<void> {
+    const agent = this.sdk.query({ prompt: this.inbox, options });
+    this.agent = agent;
+    const starting = this.starting;
+    if (starting !== undefined) {
+      agent.initializationResult().then(
+        () => {
+          this.ready(starting);
+        },
+        () => {
+          // The failure ends the agent too, which the loop below reports.
+        },
+      );
+    }
+    try {
+      for await (const message of agent) {
+        this.relay(message);
+      }
+      this.notReady(new Error('the agent stopped before it was ready'));
+    } catch (error: unknown) {
+      if (this.starting === undefined) {
+        throw error;
+      }
+      this.notReady(error);
+    } finally {
+      // A turn the agent never ended will not end any more.
+      this.endTurn();
+    }
+  }
+
+  /** The options of the agent that comes next, undefined when none does. */
+  private nextOptions(): Options | undefined {
+    if (this.stopped) {
+      this.restart?.ready.reject(new Error('the session stopped'));
+      this.restart = undefined;
+      return undefined;
+    }
+    if (this.resumePlainly) {
+      this.resumePlainly = false;
+      // The failed agent may still wait on its inbox: what it took would be lost.
+      this.inbox.end();
+      this.inbox = new Inbox();
+      return this.agentOptions(this.sessionId === '' ? undefined : { resume: this.sessionId });
+    }
+    const restart = this.restart;
+    this.restart = undefined;
+    if (restart === undefined) {
+      return undefined;
+    }
+    this.starting = restart;
+    return this.agentOptions(
+      restart.at === undefined ? undefined : { resume: this.sessionId, at: restart.at },
+    );
+  }
+
+  /**
+   * The options of an agent that takes over, built as it starts: with the mode and the model then
+   * in effect, resuming the session at an entry, or as it is, or a new session.
+   */
+  private agentOptions(resume: { resume: string; at?: string } | undefined): Options {
+    const mode = this.mode;
+    const options = this.options(this.start);
+    this.mode = mode;
+    options.permissionMode = mode as PermissionMode;
+    if (this.model === '') {
+      delete options.model;
+    } else if (this.model !== undefined) {
+      options.model = this.model;
+    }
+    delete options.resume;
+    if (resume !== undefined) {
+      options.resume = resume.resume;
+    }
+    if (resume?.at !== undefined) {
+      options.resumeSessionAt = resume.at;
+    }
+    return options;
+  }
+
+  private ready(starting: Restart): void {
+    if (this.starting === starting) {
+      this.starting = undefined;
+      starting.ready.resolve(true);
+    }
+  }
+
+  /** Fails the rewind whose agent stopped before it was ready: the next resumes the session. */
+  private notReady(error: unknown): void {
+    const starting = this.starting;
+    if (starting === undefined) {
+      return;
+    }
+    this.starting = undefined;
+    this.resumePlainly = true;
+    starting.ready.reject(error);
+  }
+
+  /** Gives the agent the next message held, unless a turn or a rewind is under way. */
+  private release(): void {
+    if (this.turn !== undefined || this.rewinding) {
+      return;
+    }
+    const message = this.held.shift();
+    if (message === undefined) {
+      // A stopped session ends once the agent has handled every message it was given.
+      if (this.stopped) {
+        this.inbox.end();
+      }
+      return;
+    }
+    this.turn = Promise.withResolvers<boolean>();
+    this.inbox.push(message);
+  }
+
+  private endTurn(): void {
+    const turn = this.turn;
+    this.turn = undefined;
+    turn?.resolve(true);
+  }
+
+  /** Gives the agent a message of the user, once the turn under way has ended. */
   send(send: Send): void {
     const message: SDKUserMessage = {
       type: 'user',
@@ -137,7 +323,8 @@ export class AgentSession {
     if (send.id !== '') {
       message.uuid = send.id as NonNullable<SDKUserMessage['uuid']>;
     }
-    this.inbox.push(message);
+    this.held.push(message);
+    this.release();
   }
 
   /** Stops what the agent is doing. */
@@ -192,12 +379,130 @@ export class AgentSession {
   /** Changes the model. */
   async setModel(model: string): Promise<void> {
     await this.agent?.setModel(model === '' ? undefined : model);
+    this.model = model;
+  }
+
+  /** Replies with the models the agent can run. */
+  async listModels(requestId: string): Promise<void> {
+    await this.reply(requestId, async () => {
+      const models = await this.startedAgent().supportedModels();
+      return { case: 'models', value: { models: models.map((model) => modelInfo(model)) } };
+    });
+  }
+
+  /** Replies with the slash commands and the skills the agent offers. */
+  async listCommands(requestId: string): Promise<void> {
+    await this.reply(requestId, async () => {
+      const commands = await this.startedAgent().supportedCommands();
+      return {
+        case: 'commands',
+        value: { commands: commands.map((command) => this.slashCommand(command)) },
+      };
+    });
+  }
+
+  /**
+   * Takes the session back to just before a message of the user, and replies with what changed in
+   * the files. The turn under way is interrupted and its end awaited; the files get back their
+   * content from the checkpoints the agent keeps, which cover the edits of its tools but not what
+   * its commands changed; the conversation resumes in a new agent at the entry before the message,
+   * and the reply waits until that agent is ready. Meanwhile the messages of the user wait for the
+   * new agent, and another rewind is refused.
+   */
+  async rewind(rewind: Rewind): Promise<void> {
+    await this.reply(rewind.requestId, async () => {
+      // Everything up to the swap of the inbox happens before any wait: a Send that follows the
+      // Rewind goes to the agent that takes over.
+      if (this.rewinding) {
+        throw new Error('a rewind is under way');
+      }
+      const agent = this.startedAgent();
+      const both = rewind.mode === RewindMode.CONVERSATION_AND_CODE;
+      const code = both || rewind.mode === RewindMode.CODE;
+      const conversation = both || rewind.mode === RewindMode.CONVERSATION;
+      if (!code && !conversation) {
+        throw new Error('no rewind mode');
+      }
+      this.rewinding = true;
+      const old = this.inbox;
+      if (conversation) {
+        this.inbox = new Inbox();
+      }
+      let handedOver = false;
+      try {
+        const before = await this.messageBefore(rewind.messageId);
+        if (this.turn !== undefined) {
+          try {
+            await agent.interrupt();
+          } catch {
+            // An agent that cannot be interrupted still ends its turn.
+          }
+          await this.turn.promise;
+        }
+        let rewound = {};
+        if (code) {
+          rewound = await this.rewindFiles(agent, rewind.messageId);
+        }
+        if (conversation) {
+          const restart: Restart = { at: before, ready: Promise.withResolvers<boolean>() };
+          this.restart = restart;
+          handedOver = true;
+          // The agent stops once it has read its inbox to the end.
+          old.end();
+          await restart.ready.promise.catch((error: unknown) => {
+            const why = error instanceof Error ? error.message : String(error);
+            throw new Error(`the conversation goes on as it was: ${why}`);
+          });
+        }
+        return { case: 'rewound', value: rewound };
+      } finally {
+        if (!handedOver) {
+          this.inbox = old;
+        }
+        this.rewinding = false;
+        this.release();
+      }
+    });
+  }
+
+  /** Rewinds the files to the message of the user messageId, and says what changed. */
+  private async rewindFiles(
+    agent: Query,
+    messageId: string,
+  ): Promise<MessageInitShape<typeof RewoundSchema>> {
+    const result = await agent.rewindFiles(messageId);
+    if (!result.canRewind) {
+      throw new Error(result.error ?? 'the files cannot be rewound');
+    }
+    return {
+      filesChanged: result.filesChanged ?? [],
+      insertions: result.insertions ?? 0,
+      deletions: result.deletions ?? 0,
+      skippedLinks: result.skippedLinks ?? 0,
+    };
+  }
+
+  /**
+   * Copies the conversation before a message of the user into a new session of the agent, and
+   * replies with its identifier; the running session goes on untouched.
+   */
+  async fork(fork: Fork): Promise<void> {
+    await this.reply(fork.requestId, async () => {
+      const before = await this.messageBefore(fork.messageId);
+      if (before === undefined) {
+        return { case: 'forked', value: {} };
+      }
+      const { sessionId } = await this.sdk.forkSession(this.sessionId, {
+        dir: this.start.cwd,
+        upToMessageId: before,
+      });
+      return { case: 'forked', value: { sessionId } };
+    });
   }
 
   /** Ends the session once the agent has handled what it was given. */
   stop(): void {
     this.stopped = true;
-    this.inbox.end();
     this.tools.cancelAll();
     // Nobody answers a request once the session stops: refusing it lets the agent end its turn.
     for (const [requestId, request] of this.pending) {
@@ -206,6 +511,7 @@ export class AgentSession {
         create(EventSchema, { event: { case: 'permissionCancelled', value: { requestId } } }),
       );
     }
+    this.release();
   }
 
   /** Fails the session at once: says Exited with why, then closes the agent and waits for it. */
@@ -250,6 +556,8 @@ export class AgentSession {
       // leave bypass or enter it at any time: the callback and the right to bypass are always given.
       canUseTool: this.canUseTool,
       allowDangerouslySkipPermissions: true,
+      // The checkpoints of the files are what a rewind brings them back from.
+      enableFileCheckpointing: true,
     };
     if (start.resume !== '') {
       options.resume = start.resume;
@@ -339,7 +647,74 @@ export class AgentSession {
     return answer;
   };
 
+  /** Answers the request requestId with what work returns, or with why it failed. */
+  private async reply(requestId: string, work: () => Promise<ReplyResult>): Promise<void> {
+    let result: ReplyResult = { case: undefined };
+    let failed = '';
+    try {
+      result = await work();
+    } catch (error: unknown) {
+      failed = error instanceof Error ? error.message : String(error);
+    }
+    const reply = create(ReplySchema, { requestId, error: failed, result });
+    this.emit(create(EventSchema, { event: { case: 'reply', value: reply } }));
+  }
+
+  private startedAgent(): Query {
+    if (this.agent === undefined) {
+      throw new Error('the agent has not started');
+    }
+    return this.agent;
+  }
+
+  /**
+   * Returns the identifier of the entry of the conversation right before the message of the user
+   * messageId, undefined when the message opens the conversation.
+   */
+  private async messageBefore(messageId: string): Promise<string | undefined> {
+    if (this.sessionId === '') {
+      throw new Error('the agent has no session yet');
+    }
+    const messages = await this.sdk.getSessionMessages(this.sessionId, {
+      dir: this.start.cwd,
+      includeSystemMessages: true,
+    });
+    const index = messages.findIndex(
+      (message) => message.type === 'user' && message.uuid === messageId,
+    );
+    if (index === -1) {
+      throw new Error(`no message ${messageId} of the user in the session`);
+    }
+    return messages[index - 1]?.uuid;
+  }
+
+  private slashCommand(command: SlashCommand): MessageInitShape<typeof SlashCommandSchema> {
+    return {
+      name: command.name,
+      description: command.description,
+      argumentHint: command.argumentHint,
+      aliases: command.aliases ?? [],
+      builtin: command.builtin ?? false,
+      skill: this.skills.has(command.name),
+      terminalOnly: this.terminalCommands.has(command.name),
+    };
+  }
+
   private relay(message: SDKMessage): void {
+    if ('session_id' in message && message.session_id !== '') {
+      this.sessionId = message.session_id;
+    }
+    if (message.type === 'system' && message.subtype === 'init') {
+      this.skills = new Set(message.skills);
+      this.terminalCommands = new Set(message.terminal_slash_commands);
+      if (this.starting !== undefined) {
+        this.ready(this.starting);
+      }
+    }
+    if (message.type === 'result') {
+      this.endTurn();
+      this.release();
+    }
     // The agent can change its mode on its own, such as when it leaves plan mode: the mode a
     // change of mode reports must be the one in effect.
     if (
@@ -363,4 +738,16 @@ export class AgentSession {
     this.exited = true;
     this.emit(create(EventSchema, { event: { case: 'exited', value: { reason, error } } }));
   }
+}
+
+function modelInfo(model: ModelInfo): MessageInitShape<typeof ModelInfoSchema> {
+  return {
+    value: model.value,
+    resolvedModel: model.resolvedModel ?? '',
+    displayName: model.displayName,
+    description: model.description,
+    effortLevels: model.supportedEffortLevels ?? [],
+    supportsFastMode: model.supportsFastMode ?? false,
+    supportsAutoMode: model.supportsAutoMode ?? false,
+  };
 }

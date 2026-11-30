@@ -77,6 +77,23 @@ async function handle(
       await session.setModel(command.value.model);
       break;
     }
+    // A request answers with its Reply when it is done: the commands after it need not wait.
+    case 'listModels': {
+      void session.listModels(command.value.requestId);
+      break;
+    }
+    case 'listCommands': {
+      void session.listCommands(command.value.requestId);
+      break;
+    }
+    case 'rewind': {
+      void session.rewind(command.value);
+      break;
+    }
+    case 'fork': {
+      void session.fork(command.value);
+      break;
+    }
     case 'stop': {
       session.stop();
       break;

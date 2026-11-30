@@ -12,10 +12,10 @@ import { AgentSession, type SessionTiming } from './session.js';
 import { type FakeBehaviour, fakeQuery } from './testing/fake-query.js';
 
 function setup(timing?: SessionTiming, behaviour?: FakeBehaviour) {
-  const { start, agent } = fakeQuery(behaviour);
+  const { sdk, agent } = fakeQuery(behaviour);
   const events: Event[] = [];
   const session = new AgentSession(
-    start,
+    sdk,
     (event) => events.push(event),
     { PATH: '/bin', KEEP: 'runner' },
     timing,
@@ -189,10 +189,15 @@ describe.concurrent('AgentSession', () => {
 
     await session.run(create(StartSchema));
 
-    expect(events.map((event) => event.event.case)).toEqual(['ready', 'agentMessage', 'exited']);
+    expect(events.map((event) => event.event.case)).toEqual([
+      'ready',
+      'agentMessage',
+      'agentMessage',
+      'exited',
+    ]);
     const relayed = events[1]?.event;
     expect(relayed?.case === 'agentMessage' && relayed.value.json).toContain('echo hello');
-    const exited = events[2]?.event;
+    const exited = events[3]?.event;
     expect(exited?.case === 'exited' && exited.value.reason).toBe('done');
   });
 
@@ -207,6 +212,16 @@ describe.concurrent('AgentSession', () => {
       uuid: 'msg-7',
       message: { role: 'user', content: 'hi' },
     });
+  });
+
+  it('says it is done when the agent stops by itself', async ({ expect }) => {
+    const { session, events } = setup();
+    session.send(send('msg-1', 'exit'));
+
+    await session.run(create(StartSchema));
+
+    const exited = events.at(-1)?.event;
+    expect(exited?.case === 'exited' && exited.value.reason).toBe('done');
   });
 
   it('says it failed when the agent fails', async ({ expect }) => {
@@ -321,7 +336,7 @@ describe.concurrent('AgentSession', () => {
     session.send(send('msg-3', 'system:status'));
     const running = session.run(create(StartSchema));
 
-    await waitFor(() => events.filter((event) => event.event.case === 'agentMessage').length === 6);
+    await waitFor(() => events.filter((event) => event.event.case === 'agentMessage').length === 9);
     expect(await session.setPermissionMode('reckless')).toBe('acceptEdits');
     session.stop();
     await running;
