@@ -127,19 +127,6 @@ func TestTrackSendsTheFirstStateWithItsProject(t *testing.T) {
 	equal(t, u.Git, got)
 }
 
-func TestTheEventsJournalTheProjectBeforeTheGitState(t *testing.T) {
-	h := newHarness(t, nil)
-	h.track(t, "ses_1", api)
-	u := h.next(t)
-
-	events := u.Events()
-
-	require.Len(t, events, 2)
-	equal(t, u.Project, events[0].GetProject())
-	equal(t, u.Git, events[1].GetGit())
-	assert.Len(t, project.Update{Git: u.Git}.Events(), 1)
-}
-
 func TestAPokeSendsOnlyAChange(t *testing.T) {
 	h := newHarness(t, nil)
 	h.repo.gate = make(chan read)

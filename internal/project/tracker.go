@@ -42,16 +42,6 @@ type Update struct {
 	Project *hubloov1.Project
 }
 
-// Events returns the durable events of the update in the order to journal them: the project
-// before the git state that names it.
-func (u Update) Events() []*hubloov1.Event {
-	var events []*hubloov1.Event
-	if u.Project != nil {
-		events = append(events, &hubloov1.Event{Change: &hubloov1.Event_Project{Project: u.Project}})
-	}
-	return append(events, &hubloov1.Event{Change: &hubloov1.Event_Git{Git: u.Git}})
-}
-
 // Tracker follows the git state of the folder each session works in and attaches the session to
 // the project of that folder. It reads the state again after each change of the git directories,
 // when poked, when a command that changes git is observed, and at least every DefaultRefresh,

@@ -173,11 +173,13 @@ func (s *service) change(
 	return s.present(userID, out), nil
 }
 
-// present returns a session as it leaves the service: redacted, with its last git state.
+// present returns a session as it leaves the service: redacted, with its last git state and the
+// pull request of its branch.
 func (s *service) present(userID string, sess *hubloov1.Session) *hubloov1.Session {
 	out := session.Redact(sess)
 	if git, ok := s.tracker.State(userID, sess.GetId()); ok {
 		out.Git = proto.CloneOf(git)
+		out.Git.PullRequest = s.inspector.PullRequest(sess.GetId())
 	}
 	return out
 }

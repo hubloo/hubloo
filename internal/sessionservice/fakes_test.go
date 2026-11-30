@@ -395,6 +395,7 @@ type fakeInspector struct {
 	updates   []executor.Update
 	merged    func(userID, sessionID string)
 	followErr error
+	pulls     map[string]*hubloov1.PullRequest
 }
 
 func newFakeInspector() *fakeInspector {
@@ -423,6 +424,22 @@ func (f *fakeInspector) Apply(_ context.Context, _, _ string, update executor.Up
 }
 
 func (f *fakeInspector) View(string, bool) {}
+
+func (f *fakeInspector) PullRequest(sessionID string) *hubloov1.PullRequest {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.pulls[sessionID]
+}
+
+// setPullRequest sets the pull request of the branch of a session.
+func (f *fakeInspector) setPullRequest(sessionID string, pr *hubloov1.PullRequest) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.pulls == nil {
+		f.pulls = map[string]*hubloov1.PullRequest{}
+	}
+	f.pulls[sessionID] = pr
+}
 
 func (f *fakeInspector) Action(context.Context, string, string, string, string) error { return nil }
 

@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/hubloo/hubloo/internal/connector"
@@ -475,6 +476,106 @@ func TestEveryStateOfAPullRequestShows(t *testing.T) {
 	assert.Contains(t, ci, "queued")
 	assert.Contains(t, ci, "gone")
 	assert.NotContains(t, e.shown(t, ses, "git"), "#1")
+}
+
+// gitStates returns the git states of ses journaled so far, oldest first.
+func (e *env) gitStates(t *testing.T) []*hubloov1.GitState {
+	t.Helper()
+	var out []*hubloov1.GitState
+	for _, event := range e.journal(t) {
+		if git := event.GetGit(); git.GetSessionId() == ses {
+			out = append(out, git)
+		}
+	}
+	return out
+}
+
+func TestTheGitStateCarriesThePullRequestOfTheBranch(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.follow(t, ses, withToken)
+	e.tracker.send(gitOn(ses, "feat/login"))
+	require.Len(t, e.gitStates(t), 1)
+	assert.Nil(t, e.gitStates(t)[0].GetPullRequest(), "none read yet")
+
+	running := connector.CheckSummary{Checks: []connector.Check{{Name: "test", Status: connector.CheckRunning}}}
+	e.poller.send(connector.Update{Target: feature, Checks: running, PullRequest: &connector.PullRequest{
+		Number: 142, State: connector.PullRequestOpen, Draft: true,
+	}})
+	e.poller.send(connector.Update{Target: feature, PullRequest: &connector.PullRequest{
+		Number: 142, State: connector.PullRequestOpen, Draft: true,
+	}, Checks: connector.CheckSummary{Checks: []connector.Check{
+		{Name: "test", Status: connector.CheckRunning}, {Name: "lint", Status: connector.CheckQueued},
+	}}})
+	e.poller.send(connector.Update{Target: feature, PullRequest: &connector.PullRequest{
+		Number: 142, State: connector.PullRequestOpen,
+	}, Checks: connector.CheckSummary{Overall: connector.CheckFailure}})
+
+	states := e.gitStates(t)
+	require.Len(t, states, 3, "checks that sum up the same send no git state")
+	assert.True(t, proto.Equal(&hubloov1.PullRequest{
+		Number: 142, State: hubloov1.PullRequestState_PULL_REQUEST_STATE_DRAFT,
+		Checks: hubloov1.ChecksState_CHECKS_STATE_RUNNING,
+	}, states[1].GetPullRequest()), "%v", states[1].GetPullRequest())
+	assert.Equal(t, "feat/login", states[1].GetBranch())
+	want := &hubloov1.PullRequest{
+		Number: 142, State: hubloov1.PullRequestState_PULL_REQUEST_STATE_OPEN,
+		Checks: hubloov1.ChecksState_CHECKS_STATE_FAILED,
+	}
+	assert.True(t, proto.Equal(want, states[2].GetPullRequest()), "%v", states[2].GetPullRequest())
+	assert.True(t, proto.Equal(want, e.inspector.PullRequest(ses)))
+	assert.Nil(t, e.inspector.PullRequest("ses_unknown"))
+	assert.Contains(t, e.shown(t, ses, "git"), "#142")
+}
+
+func TestAGitStateKeepsThePullRequestUntilTheBranchChanges(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.follow(t, ses, withToken)
+	e.tracker.send(gitOn(ses, "feat/login"))
+	e.poller.send(connector.Update{Target: feature, PullRequest: &connector.PullRequest{
+		Number: 7, State: connector.PullRequestMerged,
+	}, Checks: connector.CheckSummary{Overall: connector.CheckSuccess}})
+
+	dirty := gitOn(ses, "feat/login")
+	dirty.Git.Added = 40
+	e.tracker.send(dirty)
+	e.tracker.send(gitOn(ses, "main"))
+
+	states := e.gitStates(t)
+	require.Len(t, states, 4)
+	assert.Equal(t, int32(40), states[2].GetAdded())
+	assert.Equal(t, hubloov1.PullRequestState_PULL_REQUEST_STATE_MERGED, states[2].GetPullRequest().GetState())
+	assert.Equal(t, hubloov1.ChecksState_CHECKS_STATE_SUCCEEDED, states[2].GetPullRequest().GetChecks())
+	assert.Nil(t, states[3].GetPullRequest(), "the default branch has no pull request")
+	assert.Nil(t, e.inspector.PullRequest(ses))
+}
+
+func TestAGitStateLeftUnjournaledIsSentAgain(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.follow(t, ses, withToken)
+	e.store.setFail(true)
+	e.tracker.send(gitOn(ses, "feat/login"))
+	e.store.setFail(false)
+
+	e.poller.send(connector.Update{Target: feature})
+
+	require.Len(t, e.gitStates(t), 1)
+	assert.Equal(t, "feat/login", e.gitStates(t)[0].GetBranch())
+}
+
+func TestADraftShowsAsOneInTheInspector(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.follow(t, ses, withToken)
+	e.tracker.send(gitOn(ses, "feat/login"))
+
+	e.poller.send(connector.Update{Target: feature, PullRequest: &connector.PullRequest{
+		Number: 3, State: connector.PullRequestOpen, Draft: true,
+	}})
+
+	assert.Contains(t, e.shown(t, ses, "git"), "TONE_SECONDARY")
 }
 
 // merges records the sessions OnMerged names.
