@@ -1,0 +1,353 @@
+package history
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"sync"
+
+	"github.com/rs/zerolog"
+)
+
+// ErrImporterClosed is returned by an importer once closed.
+var ErrImporterClosed = errors.New("IMPORTER_CLOSED")
+
+// Imported is what the sink kept of the last import of a conversation, for an importer that
+// remembers nothing to read on from there.
+type Imported struct {
+	// Cursor is the cursor of the last entries stored; nil when none were.
+	Cursor Cursor
+	// Size and Title are those of the description stored last.
+	Size  int64
+	Title string
+}
+
+// Sink stores what an import brings in; the service implements it. Everything is keyed by the
+// user and the identifier of the conversation, the session of the executor: importing again is
+// harmless.
+//
+// Entries arrive file by file, as the source reads them: the conversation, then each of its
+// sub-agents. The sink orders them for display by their timestamp or their parent, not by their
+// arrival.
+type Sink interface {
+	// ImportConversation creates the conversation for the user, or replaces it and drops the
+	// entries and the cursor stored for it before.
+	ImportConversation(ctx context.Context, userID string, conv Conversation) error
+	// AppendEntries adds entries to an imported conversation, updates its description, and keeps
+	// the cursor right after them; entries may be empty when only the description or the cursor
+	// changed.
+	AppendEntries(ctx context.Context, userID string, conv Conversation, entries []Entry, cursor Cursor) error
+	// Imported returns what was kept of the conversation of the user, and whether it was ever
+	// imported.
+	Imported(ctx context.Context, userID, id string) (Imported, bool, error)
+}
+
+// Progress is how far an import job went.
+type Progress struct {
+	// Total is the number of conversations the job goes through; zero until they are listed.
+	Total int
+	// Done counts the conversations gone through: imported, already up to date or failed.
+	Done int
+	// Imported counts the conversations handed to the sink.
+	Imported int
+	// Failed counts the conversations that could not be read or stored.
+	Failed int
+}
+
+// Job is an import running in the background.
+type Job interface {
+	// Progress returns how far the job went.
+	Progress() Progress
+	// Cancel stops the job after the batch it is importing.
+	Cancel()
+	// Done is closed when the job ends, finished or cancelled.
+	Done() <-chan struct{}
+	// Err is why the job ended early, once Done is closed: context.Canceled when cancelled, the
+	// error of the listing when the history could not be listed, nil otherwise.
+	Err() error
+}
+
+// Importer brings the history of a Source into a Sink.
+type Importer interface {
+	// Start imports every conversation of the source for the user in the background and returns
+	// at once. The job outlives ctx, whose values it keeps: only Cancel stops it. While a job of
+	// the user runs, Start returns that job.
+	Start(ctx context.Context, userID string) Job
+	// Import imports one conversation for the user now, when it changed since its last import:
+	// only what was written since. Imports of one conversation run one at a time.
+	Import(ctx context.Context, userID, id string) error
+	// Close cancels the running jobs and waits for them and for the imports under way to end,
+	// until ctx is done; the importer starts nothing afterwards. The service calls it when it
+	// stops.
+	Close(ctx context.Context) error
+}
+
+// imported is what the last import of a conversation saw, to tell whether it changed since and
+// where to read from.
+type imported struct {
+	// complete is unset while an import stopped halfway, or when the state comes from the sink:
+	// the conversation is read on from the cursor whatever its size.
+	complete bool
+	size     int64
+	title    string
+	cursor   Cursor
+}
+
+type memoryImporter struct {
+	source Source
+	sink   Sink
+	log    zerolog.Logger
+
+	mu       sync.Mutex
+	closed   bool
+	running  sync.WaitGroup
+	jobs     map[string]*job
+	imported map[string]map[string]imported
+	locks    map[string]*sync.Mutex
+}
+
+// NewMemoryImporter returns an Importer that remembers in memory what it imported and where it
+// stopped, so it hands the sink only what was written since. What it does not remember, after a
+// restart, it asks the sink.
+func NewMemoryImporter(source Source, sink Sink, log zerolog.Logger) Importer {
+	return &memoryImporter{
+		source:   source,
+		sink:     sink,
+		log:      log,
+		jobs:     map[string]*job{},
+		imported: map[string]map[string]imported{},
+		locks:    map[string]*sync.Mutex{},
+	}
+}
+
+func (m *memoryImporter) Start(ctx context.Context, userID string) Job {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed {
+		ended := &job{cancel: func() {}, done: make(chan struct{}), err: ErrImporterClosed}
+		close(ended.done)
+		return ended
+	}
+	if running, ok := m.jobs[userID]; ok {
+		return running
+	}
+	jobCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	j := &job{cancel: cancel, done: make(chan struct{})}
+	m.jobs[userID] = j
+	m.running.Add(1)
+	go m.run(jobCtx, userID, j)
+	return j
+}
+
+func (m *memoryImporter) run(ctx context.Context, userID string, j *job) {
+	defer func() {
+		m.mu.Lock()
+		delete(m.jobs, userID)
+		m.mu.Unlock()
+		j.cancel()
+		close(j.done)
+		m.running.Done()
+	}()
+	convs, err := m.source.List(ctx)
+	if err != nil {
+		j.fail(fmt.Errorf("list the conversations: %w", err))
+		return
+	}
+	j.update(func(p *Progress) { p.Total = len(convs) })
+	for _, conv := range convs {
+		sent, err := m.importConversation(ctx, userID, conv)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			j.fail(ctxErr)
+			return
+		}
+		if err != nil {
+			m.log.Warn().Err(err).Str("conversation", conv.ID).Msg("import a conversation")
+		}
+		j.update(func(p *Progress) {
+			p.Done++
+			if err != nil {
+				p.Failed++
+			} else if sent {
+				p.Imported++
+			}
+		})
+	}
+}
+
+func (m *memoryImporter) Close(ctx context.Context) error {
+	m.mu.Lock()
+	m.closed = true
+	for _, j := range m.jobs {
+		j.Cancel()
+	}
+	m.mu.Unlock()
+	ended := make(chan struct{})
+	go func() {
+		m.running.Wait()
+		close(ended)
+	}()
+	select {
+	case <-ended:
+		return nil
+	case <-ctx.Done():
+		return fmt.Errorf("wait for the imports: %w", ctx.Err())
+	}
+}
+
+func (m *memoryImporter) Import(ctx context.Context, userID, id string) error {
+	m.mu.Lock()
+	if m.closed {
+		m.mu.Unlock()
+		return ErrImporterClosed
+	}
+	m.running.Add(1)
+	m.mu.Unlock()
+	defer m.running.Done()
+	conv, err := m.source.Get(ctx, id)
+	if err != nil {
+		return fmt.Errorf("import %s: %w", id, err)
+	}
+	_, err = m.importConversation(ctx, userID, conv)
+	return err
+}
+
+// lock returns the lock of a conversation of a user, which every import of it holds: two
+// imports reading from the same cursor would store the same entries twice.
+func (m *memoryImporter) lock(userID, id string) *sync.Mutex {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	key := userID + "\x00" + id
+	lock, ok := m.locks[key]
+	if !ok {
+		lock = &sync.Mutex{}
+		m.locks[key] = lock
+	}
+	return lock
+}
+
+// last returns what the last import of the conversation saw: from memory, else from the sink.
+func (m *memoryImporter) last(ctx context.Context, userID, id string) (imported, bool, error) {
+	m.mu.Lock()
+	last, seen := m.imported[userID][id]
+	m.mu.Unlock()
+	if seen {
+		return last, true, nil
+	}
+	kept, found, err := m.sink.Imported(ctx, userID, id)
+	if err != nil {
+		return imported{}, false, fmt.Errorf("look up %s: %w", id, err)
+	}
+	return imported{size: kept.Size, title: kept.Title, cursor: kept.Cursor}, found, nil
+}
+
+// importConversation hands the sink what was written in the conversation since its last import,
+// or all of it the first time, and tells whether anything changed. What was imported is looked
+// up once the lock is held, so an import that waited reads on from where the other stopped.
+func (m *memoryImporter) importConversation(ctx context.Context, userID string, conv Conversation) (bool, error) {
+	lock := m.lock(userID, conv.ID)
+	lock.Lock()
+	defer lock.Unlock()
+	last, seen, err := m.last(ctx, userID, conv.ID)
+	if err != nil {
+		return false, err
+	}
+	if seen && last.complete && last.size == conv.Size && last.title == conv.Title {
+		return false, nil
+	}
+	if !seen {
+		if err := m.sink.ImportConversation(ctx, userID, conv); err != nil {
+			return false, fmt.Errorf("store %s: %w", conv.ID, err)
+		}
+	}
+	cursor, changed, err := m.stream(ctx, userID, conv, last)
+	if seen && errors.Is(err, ErrConversationRewritten) {
+		m.log.Info().Str("conversation", conv.ID).Msg("import a rewritten conversation again")
+		if err := m.sink.ImportConversation(ctx, userID, conv); err != nil {
+			return false, fmt.Errorf("store %s: %w", conv.ID, err)
+		}
+		cursor, _, err = m.stream(ctx, userID, conv, imported{})
+		changed = true
+	}
+	if err != nil {
+		return false, err
+	}
+	m.remember(userID, conv.ID, imported{complete: true, size: conv.Size, title: conv.Title, cursor: cursor})
+	return changed || !seen, nil
+}
+
+// stream appends the entries written after the last cursor, batch by batch, and returns where it
+// stopped and whether anything changed. Each stored batch is remembered at once, so an import
+// that fails halfway resumes after it rather than storing it twice. The sink hears of the last
+// cursor and of the description whenever either changed, even without entries.
+func (m *memoryImporter) stream(ctx context.Context, userID string, conv Conversation, last imported) (Cursor, bool, error) {
+	var sent Cursor
+	result, err := m.source.Read(ctx, conv.ID, last.cursor, func(batch Batch) error {
+		if err := m.sink.AppendEntries(ctx, userID, conv, batch.Entries, batch.Cursor); err != nil {
+			return fmt.Errorf("store %s: %w", conv.ID, err)
+		}
+		sent = batch.Cursor
+		m.remember(userID, conv.ID, imported{cursor: batch.Cursor})
+		return nil
+	})
+	if err != nil {
+		return nil, false, fmt.Errorf("read %s: %w", conv.ID, err)
+	}
+	described := last.size == conv.Size && last.title == conv.Title
+	if sent != nil && maps.Equal(sent, result.Cursor) {
+		return result.Cursor, true, nil
+	}
+	if sent == nil && described && maps.Equal(last.cursor, result.Cursor) {
+		return result.Cursor, false, nil
+	}
+	if err := m.sink.AppendEntries(ctx, userID, conv, nil, result.Cursor); err != nil {
+		return nil, false, fmt.Errorf("store %s: %w", conv.ID, err)
+	}
+	return result.Cursor, true, nil
+}
+
+func (m *memoryImporter) remember(userID, id string, seen imported) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.imported[userID] == nil {
+		m.imported[userID] = map[string]imported{}
+	}
+	m.imported[userID][id] = seen
+}
+
+type job struct {
+	cancel context.CancelFunc
+	done   chan struct{}
+
+	mu       sync.Mutex
+	progress Progress
+	err      error
+}
+
+func (j *job) Progress() Progress {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.progress
+}
+
+func (j *job) Cancel() { j.cancel() }
+
+func (j *job) Done() <-chan struct{} { return j.done }
+
+func (j *job) Err() error {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.err
+}
+
+func (j *job) update(change func(*Progress)) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	change(&j.progress)
+}
+
+func (j *job) fail(err error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.err = err
+}
