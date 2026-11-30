@@ -17,6 +17,15 @@
 - The logic of the Mac shell that deserves tests lives in packages next to it, in `apps/mac/`:
   `ServiceSetup` registers the service with launchd. `apps/mac/Sources` keeps the scenes and views.
 
+## The views of the modules
+
+A module draws its block of the inspector with the declarative view language of `proto/`, which
+`Features/ModuleViews` turns into components of the design system. What the app cannot draw is
+hidden, never a crash: an unknown component, a component of a later catalogue version, an unknown
+state, a symbol the design system has not chosen, a link that is not a web page, or a node left
+empty. An unknown value that only qualifies a node (a tone, a button style) falls back to its
+default.
+
 ## The design system
 
 Every screen is an assembly of components of `swift/DesignSystem`, built from its tokens, and a
