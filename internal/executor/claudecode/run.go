@@ -36,7 +36,10 @@ type run struct {
 	exited bool
 	// replies wait for the Reply of each request sent, by request id; closed when the runner
 	// exits first.
-	replies  map[string]chan *runnerv1.Reply
+	replies map[string]chan *runnerv1.Reply
+	// rewinds hold the Rewound each rewind of the conversation posts once its reply comes, by
+	// request id.
+	rewinds  map[string]executor.Rewound
 	requests atomic.Uint64
 
 	outMu   sync.Mutex
@@ -62,6 +65,7 @@ func startRun(
 		exitWait: exitWait,
 		t:        t,
 		replies:  map[string]chan *runnerv1.Reply{},
+		rewinds:  map[string]executor.Rewound{},
 		wake:     make(chan struct{}, 1),
 		updates:  make(chan executor.Update),
 		loopDone: make(chan struct{}),

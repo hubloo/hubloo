@@ -187,6 +187,65 @@ func TestRewindAsksTheRunnerInItsMode(t *testing.T) {
 	}
 }
 
+func TestARewindOfTheConversationSaysSoAfterTheTailOfTheTurn(t *testing.T) {
+	h := startRun(t)
+	rewinder, ok := h.run.(executor.Rewinder)
+	require.True(t, ok)
+	done := call(func() error {
+		_, err := rewinder.Rewind(t.Context(), "c2", hubloov1.RewindMode_REWIND_MODE_CONVERSATION)
+		return err
+	})
+	command := h.awaitRequest(t)
+
+	// The runner writes what the interrupted turn still had before its reply.
+	h.process.events <- &runnerv1.Event{Event: &runnerv1.Event_PermissionRequest{PermissionRequest: &runnerv1.PermissionRequest{
+		RequestId: "per_1", ToolName: "Bash",
+	}}}
+	h.process.events <- &runnerv1.Event{Event: &runnerv1.Event_Reply{Reply: &runnerv1.Reply{
+		RequestId: requestOf(command), Result: &runnerv1.Reply_Rewound{Rewound: &runnerv1.Rewound{}},
+	}}}
+
+	require.NoError(t, <-done)
+	_, pending := h.next(t).(executor.PermissionPending)
+	assert.True(t, pending)
+	var rewound executor.Update
+	for rewound == nil {
+		if u, ok := h.next(t).(executor.Rewound); ok {
+			rewound = u
+		}
+	}
+	assert.Equal(t, executor.Rewound{ClientMessageID: "c2"}, rewound)
+}
+
+func TestARewindOfTheCodeOrARefusedOneLeavesTheConversation(t *testing.T) {
+	for _, c := range []struct {
+		mode  hubloov1.RewindMode
+		reply *runnerv1.Reply
+	}{
+		{hubloov1.RewindMode_REWIND_MODE_CODE, &runnerv1.Reply{Result: &runnerv1.Reply_Rewound{Rewound: &runnerv1.Rewound{}}}},
+		{hubloov1.RewindMode_REWIND_MODE_CONVERSATION, &runnerv1.Reply{Error: "resume refused"}},
+	} {
+		h := startRun(t)
+		rewinder, ok := h.run.(executor.Rewinder)
+		require.True(t, ok)
+		done := call(func() error { _, err := rewinder.Rewind(t.Context(), "c2", c.mode); return err })
+
+		h.replyTo(t, c.reply)
+		err := <-done
+		assert.Equal(t, c.reply.GetError() != "", err != nil)
+		h.process.events <- &runnerv1.Event{Event: &runnerv1.Event_Exited{Exited: &runnerv1.Exited{Reason: "done"}}}
+
+		for {
+			u := h.next(t)
+			_, rewound := u.(executor.Rewound)
+			require.False(t, rewound, c.mode.String())
+			if _, exited := u.(executor.Exited); exited {
+				break
+			}
+		}
+	}
+}
+
 func TestForkReturnsTheNewSessionOfTheAgent(t *testing.T) {
 	h := startRun(t)
 	forker, ok := h.run.(executor.Forker)
