@@ -60,8 +60,11 @@ public struct ActivityLine: View {
         let tint = isStalled ? theme.danger : theme.attention
         HStack(spacing: Spacing.xs) {
             Spinner(size: .small, tint: tint)
+            // The phase takes the very color of the spinner beside it, not the darker text tone of
+            // attention, so the two read as one mark.
             Text(phase.title)
-                .textStyle(.heading, tone: isStalled ? .danger : .attention, weight: .medium)
+                .font(TextStyle.heading.font.weight(.medium))
+                .foregroundStyle(tint)
             Text(([Format.duration(elapsed)] + [detail?.label].compactMap { $0 }).joined(separator: " · "))
                 .textStyle(.heading, tone: .secondary, weight: .regular)
                 .lineLimit(1)
