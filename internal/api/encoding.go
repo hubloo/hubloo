@@ -1,6 +1,8 @@
 package api
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -13,6 +15,10 @@ import (
 
 // ContentTypeProtobuf is the media type of a binary protobuf body, which the app asks for.
 const ContentTypeProtobuf = "application/x-protobuf"
+
+// statusClientClosedRequest answers a request whose client left before the answer, as nginx and
+// gRPC gateways do; nobody reads it, but the logs of the transport show it.
+const statusClientClosedRequest = 499
 
 // contentTypeJSON is the media type of a JSON body, the default for anyone else.
 const contentTypeJSON = "application/json"
@@ -57,4 +63,21 @@ func (e encoder) message(w http.ResponseWriter, r *http.Request, status int, msg
 // error writes the error envelope with the status, its stable code and a sentence.
 func (e encoder) error(w http.ResponseWriter, r *http.Request, status int, code, message string) {
 	e.message(w, r, status, &hubloov1.Error{Code: code, Message: message})
+}
+
+// failure answers a failure to serve the request: CANCELLED when the client left, DEADLINE_EXCEEDED
+// when its deadline passed, which are not failures of the service, and INTERNAL otherwise, logged
+// with what failed.
+func (e encoder) failure(w http.ResponseWriter, r *http.Request, err error, what string) {
+	switch {
+	case errors.Is(err, context.Canceled):
+		e.log.Debug().Err(err).Msg(what)
+		e.error(w, r, statusClientClosedRequest, "CANCELLED", "the request was cancelled")
+	case errors.Is(err, context.DeadlineExceeded):
+		e.log.Debug().Err(err).Msg(what)
+		e.error(w, r, http.StatusGatewayTimeout, "DEADLINE_EXCEEDED", "the request ran out of time")
+	default:
+		e.log.Error().Err(err).Msg(what)
+		e.error(w, r, http.StatusInternalServerError, "INTERNAL", "the request failed")
+	}
 }
