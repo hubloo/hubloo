@@ -1,9 +1,12 @@
 package module
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"sync"
 
 	"google.golang.org/protobuf/proto"
@@ -20,6 +23,9 @@ type Runner interface {
 	Run(ctx context.Context, in Input) ([]*hubloov1.ModuleState, error)
 	// Action runs an action of a block active for the session.
 	Action(ctx context.Context, in Input, moduleID, actionID string) error
+	// States returns the last state sent of each block of the session that has something to
+	// show, in the order of the inspector: what an app that reloads shows until the next run.
+	States(sessionID string) []*hubloov1.ModuleState
 	// Forget drops what the runner remembers of a session, once it is gone.
 	Forget(sessionID string)
 }
@@ -28,6 +34,7 @@ type Runner interface {
 type shown struct {
 	view    *hubloov1.View
 	version int64
+	order   int32
 	// unsure is a block not sent yet to a session the app may already hold a state of.
 	unsure bool
 }
@@ -102,7 +109,7 @@ func (r *runner) Run(ctx context.Context, in Input) ([]*hubloov1.ModuleState, er
 		changed = append(changed, state)
 		// A removal stays recorded with its version, so the block that comes back gets a higher one
 		// than the removal the app kept.
-		last[b.ID()] = shown{view: view, version: state.GetVersion()}
+		last[b.ID()] = shown{view: view, version: state.GetVersion(), order: state.GetOrder()}
 	}
 	return changed, errors.Join(errs...)
 }
@@ -126,6 +133,30 @@ func (r *runner) Action(ctx context.Context, in Input, moduleID, actionID string
 		return fmt.Errorf("module %s action %s: %w", moduleID, actionID, err)
 	}
 	return nil
+}
+
+func (r *runner) States(sessionID string) []*hubloov1.ModuleState {
+	r.mu.Lock()
+	s := r.sessions[sessionID]
+	r.mu.Unlock()
+	if s == nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var states []*hubloov1.ModuleState
+	for moduleID, b := range s.blocks {
+		if b.view == nil {
+			continue
+		}
+		states = append(states, &hubloov1.ModuleState{
+			ModuleId: moduleID, SessionId: sessionID, Version: b.version, View: b.view, Order: b.order,
+		})
+	}
+	slices.SortFunc(states, func(a, b *hubloov1.ModuleState) int {
+		return cmp.Or(cmp.Compare(a.GetOrder(), b.GetOrder()), strings.Compare(a.GetModuleId(), b.GetModuleId()))
+	})
+	return states
 }
 
 func (r *runner) Forget(sessionID string) {

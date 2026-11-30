@@ -91,6 +91,29 @@ func TestTheFirstRunSendsEveryBlock(t *testing.T) {
 	assert.Empty(t, again)
 }
 
+func TestStatesAnswersTheLastBlocksThatShowSomething(t *testing.T) {
+	git := &block{id: "git", order: 50, view: view.Section("Git", "")}
+	ci := &block{id: "ci", order: 50, view: view.Section("CI", "")}
+	tasks := &block{id: "tasks", order: 40, view: view.Section("Tasks", "")}
+	empty := &block{id: "limits", order: 10}
+	r := newRunner(t, git, ci, tasks, empty)
+	assert.Empty(t, r.States("ses_1"))
+	_, err := r.Run(t.Context(), input())
+	require.NoError(t, err)
+	tasks.view = nil
+	_, err = r.Run(t.Context(), input())
+	require.NoError(t, err)
+
+	states := r.States("ses_1")
+
+	assert.Equal(t, []string{"ci", "git"}, ids(states))
+	assert.Equal(t, "ses_1", states[0].GetSessionId())
+	assert.Equal(t, int32(50), states[0].GetOrder())
+	assert.Equal(t, now.UnixMicro(), states[0].GetVersion())
+	assert.True(t, proto.Equal(ci.view, states[0].GetView()))
+	assert.Empty(t, r.States("ses_2"))
+}
+
 func TestRunRemovesAfterForgetWhatTheAppMayStillShow(t *testing.T) {
 	git := &block{id: "git", view: view.Section("Git", "")}
 	r := newRunner(t, git)
