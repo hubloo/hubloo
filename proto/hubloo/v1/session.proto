@@ -563,6 +563,10 @@ message RewindSessionResponse {
   // Whether the agent refused the rewind once it had brought files back, which the counts say:
   // the conversation goes on as it was.
   bool refused = 5;
+  // The messages of the user that waited in the queue when the rewind came: they followed the
+  // message the conversation goes back before, so they left with it and the agent never gets them.
+  // The app may offer them back. The messages sent after the rewind go to the agent.
+  repeated UserMessage dropped = 6;
 }
 
 message ForkSessionRequest {
