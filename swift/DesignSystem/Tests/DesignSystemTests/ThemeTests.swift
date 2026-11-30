@@ -47,7 +47,10 @@ private struct Ground {
                 )
             }
         }
-        for (textName, text) in [("addition", palette.addition), ("removal", palette.removal)] {
+        for (textName, text) in [
+            ("addition", palette.addition), ("removal", palette.removal), ("accentText", palette.accentText),
+            ("mergedText", palette.mergedText),
+        ] {
             for ground in grounds.prefix(3) + [grounds[5]] {
                 pairs.append(
                     ContrastPair(

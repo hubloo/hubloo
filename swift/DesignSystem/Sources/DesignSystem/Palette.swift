@@ -19,11 +19,13 @@ struct Palette: Sendable {
     var textSecondary: Swatch
     var accent: Swatch
     var accentFill: Swatch
+    var accentText: Swatch
     var success: Swatch
     var attention: Swatch
     var attentionText: Swatch
     var danger: Swatch
     var merged: Swatch
+    var mergedText: Swatch
     var addition: Swatch
     var removal: Swatch
     var additionBackground: Swatch
@@ -53,11 +55,13 @@ struct Palette: Sendable {
         textSecondary: Swatch(light: 0x636366, dark: 0x98989D),
         accent: Swatch(light: 0x0A84FF, dark: 0x5E9EFF),
         accentFill: Swatch(light: 0x0064D2, dark: 0x2563D9),
+        accentText: Swatch(light: 0x005BC0, dark: 0x5E9EFF),
         success: Swatch(light: 0x30A14E, dark: 0x30D158),
         attention: Swatch(light: 0xFF9F0A, dark: 0xFF9F0A),
         attentionText: Swatch(light: 0xA84E00, dark: 0xFF9F0A),
         danger: Swatch(light: 0xE5484D, dark: 0xF85149),
         merged: Swatch(light: 0x8250DF, dark: 0xA371F7),
+        mergedText: Swatch(light: 0x7038D0, dark: 0xB083F9),
         addition: Swatch(light: 0x16702F, dark: 0x3FB950),
         removal: Swatch(light: 0xB42318, dark: 0xFF6B61),
         additionBackground: Swatch(light: 0xE8F7EC, dark: 0x3FB950, darkOpacity: 0.13),

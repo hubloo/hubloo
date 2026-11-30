@@ -17,6 +17,8 @@ public struct Theme: Sendable {
     public var accent: Color
     /// The accent behind white text: the highlighted row of a menu or a suggestion list.
     public var accentFill: Color
+    /// The accent as text, darker than the accent so it reads on light surfaces.
+    public var accentText: Color
     /// Success: a check that passed, a finished session.
     public var success: Color
     /// Attention: an unread session.
@@ -27,6 +29,8 @@ public struct Theme: Sendable {
     public var danger: Color
     /// A merged pull request.
     public var merged: Color
+    /// Merged as text, darker than the icon in light and lighter in dark so it reads on every surface.
+    public var mergedText: Color
     /// The added lines of a diff as text, and success written in words.
     public var addition: Color
     /// The removed lines of a diff as text, and danger written in words.
@@ -79,11 +83,13 @@ public struct Theme: Sendable {
         textSecondary = Color(palette.textSecondary)
         accent = Color(palette.accent)
         accentFill = Color(palette.accentFill)
+        accentText = Color(palette.accentText)
         success = Color(palette.success)
         attention = Color(palette.attention)
         attentionText = Color(palette.attentionText)
         danger = Color(palette.danger)
         merged = Color(palette.merged)
+        mergedText = Color(palette.mergedText)
         addition = Color(palette.addition)
         removal = Color(palette.removal)
         additionBackground = Color(palette.additionBackground)

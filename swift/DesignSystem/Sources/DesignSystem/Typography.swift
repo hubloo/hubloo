@@ -48,6 +48,8 @@ public enum TextTone: Sendable {
     case primary
     /// The grey, secondary text.
     case secondary
+    /// The accent, in the darker blue of text.
+    case accent
     /// Text laid on the accent fill.
     case onAccent
     /// Text on the inverse fill of a primary button.
@@ -62,16 +64,20 @@ public enum TextTone: Sendable {
     case addition
     /// The removed lines of a diff.
     case removal
+    /// Merged, in the purple of text.
+    case merged
 
     func color(in theme: Theme) -> Color {
         switch self {
         case .primary: theme.textPrimary
         case .secondary: theme.textSecondary
+        case .accent: theme.accentText
         case .onAccent: theme.onAccent
         case .inverse: theme.surface
         case .success, .addition: theme.addition
         case .attention: theme.attentionText
         case .danger, .removal: theme.removal
+        case .merged: theme.mergedText
         }
     }
 }
