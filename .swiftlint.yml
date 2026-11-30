@@ -16,7 +16,7 @@ opt_in_rules:
   - implicitly_unwrapped_optional
   - sorted_imports
 identifier_name:
-  excluded: [id, s, m, l, xs, xl, xxs]
+  excluded: [id, s, m, l, xs, sm, xl, xxs]
 custom_rules:
   # Every color, font and spacing comes from the design system (swift/DesignSystem), so a theme can
   # change them all and no screen invents its own.
