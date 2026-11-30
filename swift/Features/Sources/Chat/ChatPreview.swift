@@ -1,0 +1,102 @@
+import Composer
+import DesignSystem
+import FeatureCore
+import Kit
+import SwiftUI
+
+#Preview("Light") {
+    ChatScreen(sessionID: ChatPreviewData.sessionID, store: ChatPreviewData.store(), outbox: ComposerOutbox())
+        .frame(width: Size.readableChat, height: Size.readableChat)
+        .previewEnvironment(.light)
+}
+
+#Preview("Dark") {
+    ChatScreen(sessionID: ChatPreviewData.sessionID, store: ChatPreviewData.store(), outbox: ComposerOutbox())
+        .frame(width: Size.readableChat, height: Size.readableChat)
+        .previewEnvironment(.dark)
+}
+
+/// A conversation for the previews of the chat, with each kind of row.
+@MainActor
+enum ChatPreviewData {
+    nonisolated static let sessionID = "ses_preview"
+
+    static func store() -> Store {
+        var session = PreviewFixtures.session(sessionID, "Auth en middleware", cwd: "/repo/api", state: .working)
+        session.settings.model = "claude-opus-5-5"
+        session.settings.effort = "high"
+        session.settings.permissionMode = "auto"
+        return Store(
+            snapshot: StoreSnapshot(machines: [
+                PreviewFixtures.machineID: .init(sessions: [session], items: [sessionID: items()])
+            ]))
+    }
+
+    private static func items() -> [Hubloo_V1_Item] {
+        var builder = ItemBuilder()
+        builder.user("Passe l'auth des routes en middleware et ajoute les tests")
+        builder.text("Je regarde d'abord comment l'auth est faite **aujourd'hui**.")
+        builder.tool("Read", input: #"{"file_path":"src/routes/users.ts"}"#, output: "1\n2\n3")
+        builder.tool("Read", input: #"{"file_path":"src/lib/jwt.ts"}"#, output: "1\n2")
+        builder.tool("Grep", input: #"{"pattern":"authenticate"}"#, output: "src/routes/users.ts:12\nsrc/lib/jwt.ts:3")
+        builder.tool(
+            "Agent", input: #"{"subagent_type":"Explore","description":"où est utilisé jwt ?"}"#, status: .succeeded)
+        builder.tool(
+            "Edit", input: "{}", filePath: "src/middleware/auth.ts",
+            diff:
+                "@@ -10,2 +10,3 @@\n import { verify } from \"../lib/jwt\"\n-// TODO\n+export const requireAuth = () => {}\n+// done"
+        )
+        builder.tool("Bash", input: #"{"command":"npm run build"}"#, output: "error TS2304", status: .failed)
+        builder.tool("Bash", input: #"{"command":"npm test -- auth"}"#, output: "Tests: 12 passed", status: .succeeded)
+        builder.text("C'est fait :\n```ts\nrouter.use(requireAuth)\n```")
+        builder.plan("1. Ajouter `express-rate-limit`\n2. Limiter /login\n3. Tester le cas limite")
+        return builder.items
+    }
+}
+
+/// ItemBuilder writes the items of a preview, one position after the other.
+struct ItemBuilder {
+    private(set) var items: [Hubloo_V1_Item] = []
+
+    private mutating func append(_ content: Hubloo_V1_Item.OneOf_Content) {
+        var item = Hubloo_V1_Item()
+        item.id = "itm_\(items.count + 1)"
+        item.sessionID = ChatPreviewData.sessionID
+        item.position = Int64(items.count + 1)
+        item.content = content
+        items.append(item)
+    }
+
+    mutating func user(_ text: String) {
+        var message = Hubloo_V1_UserMessage()
+        message.text = text
+        append(.userMessage(message))
+    }
+
+    mutating func text(_ text: String) {
+        var agentText = Hubloo_V1_AgentText()
+        agentText.text = text
+        append(.agentText(agentText))
+    }
+
+    mutating func plan(_ text: String) {
+        var plan = Hubloo_V1_Plan()
+        plan.text = text
+        append(.plan(plan))
+    }
+
+    mutating func tool(
+        _ name: String, input: String, output: String = "", filePath: String = "", diff: String = "",
+        status: Hubloo_V1_ToolCallStatus = .succeeded
+    ) {
+        var call = Hubloo_V1_ToolCall()
+        call.toolUseID = "tu_\(items.count + 1)"
+        call.name = name
+        call.inputJson = input
+        call.output = output
+        call.filePath = filePath
+        call.diff = diff
+        call.status = status
+        append(.toolCall(call))
+    }
+}

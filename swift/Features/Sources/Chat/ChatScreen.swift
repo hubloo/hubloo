@@ -1,0 +1,213 @@
+import Composer
+import DesignSystem
+import FeatureCore
+import Kit
+import SwiftUI
+
+/// The chat of a session: its title, editable with a click, the conversation in a lazy list that
+/// loads older pages as it reaches them, and the composer floating over its bottom. The chat of a
+/// sub-agent opens in place, under a breadcrumb back to the session, without title or composer.
+///
+/// It builds its model once, when it first appears: give it an `.id` of its session where the
+/// session changes.
+public struct ChatScreen: View {
+    let sessionID: String
+    let store: Store
+    let outbox: ComposerOutbox
+    @State private var model: ChatModel?
+
+    /// The chat of the session sessionID, reading and commanding through the Store, the messages
+    /// written while the agent works waiting in the outbox of the app.
+    public init(sessionID: String, store: Store, outbox: ComposerOutbox) {
+        self.sessionID = sessionID
+        self.store = store
+        self.outbox = outbox
+    }
+
+    public var body: some View {
+        if let model {
+            ChatContent(model: model)
+        } else {
+            Color.clear.onAppear {
+                model = ChatModel(sessionID: sessionID, store: store, outbox: outbox)
+            }
+        }
+    }
+}
+
+/// The chat drawn from its model.
+struct ChatContent: View {
+    let model: ChatModel
+    @FocusState private var isRewindFocused: Bool
+    @Environment(\.theme) private var theme
+
+    public var body: some View {
+        VStack(spacing: 0) {
+            header
+                .padding(.horizontal, Spacing.xl)
+                .padding(.vertical, Spacing.m)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            TranscriptList(model: model)
+                .safeAreaInset(edge: .bottom) {
+                    if model.openedAgent == nil {
+                        ComposerView(model: model.composer, dock: rewindDock)
+                            .frame(maxWidth: Size.readableChat)
+                            .padding(.horizontal, Spacing.xl)
+                            .padding(.bottom, Spacing.l)
+                    }
+                }
+        }
+        .background(theme.surface)
+        .focusable(model.rewind != nil)
+        .focused($isRewindFocused)
+        .focusEffectDisabled()
+        .onKeyPress(keys: [.upArrow, .downArrow, .return, .escape], action: rewindKey)
+        .onChange(of: model.rewind != nil) { _, isRewinding in isRewindFocused = isRewinding }
+        .task { await model.load() }
+    }
+
+    @ViewBuilder private var header: some View {
+        if let agent = model.openedAgent {
+            Breadcrumb(parent: model.title, current: agent.name) {
+                withAnimation(Motion.standard) { model.closeAgent() }
+            }
+        } else {
+            EditableTitle(model.title) { title in Task { await model.rename(title) } }
+        }
+    }
+
+    /// The dock of the rewind, once a message is chosen: what to restore.
+    private var rewindDock: DockContent? {
+        guard let rewind = model.rewind, rewind.isConfirming else { return nil }
+        let scopes = RewindScope.allCases.enumerated().map { index, scope in
+            DockAction(id: scope.title, title: scope.title, isPrimary: index == 0, key: index == 0 ? .return : nil) {
+                Task { await model.performRewind(scope) }
+            }
+        }
+        return DockContent(
+            question: "Revenir à « \(rewind.selected.text.prefix(80)) »",
+            actions: scopes + [DockAction(id: "cancel", title: "Annuler", key: .escape) { model.cancelRewind() }])
+    }
+
+    private func rewindKey(_ press: KeyPress) -> KeyPress.Result {
+        guard let rewind = model.rewind, !rewind.isConfirming else { return .ignored }
+        switch press.key {
+        case .upArrow: model.moveRewind(by: -1)
+        case .downArrow: model.moveRewind(by: 1)
+        case .return: model.confirmRewind()
+        default: model.cancelRewind()
+        }
+        return .handled
+    }
+}
+
+/// The conversation in a lazy list: it opens on the latest rows, follows the text being written
+/// while the reader is at the bottom, leaves the reader where they are once they scroll up, and keeps
+/// the rows in view when older ones load above them.
+struct TranscriptList: View {
+    let model: ChatModel
+    @State private var position = ScrollPosition(edge: .bottom)
+    @State private var follow = ScrollFollow()
+
+    var body: some View {
+        let rows = model.rows
+        let rewind = model.rewind
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: Spacing.l) {
+                if model.hasOlderItems && model.openedAgent == nil {
+                    Spinner(size: .medium)
+                        .frame(maxWidth: .infinity)
+                        .task { await model.loadOlder() }
+                }
+                ForEach(rows) { row in
+                    TranscriptRowView(row: row, model: model)
+                        .opacity(Self.opacity(of: row, during: rewind))
+                        .id(row.id)
+                }
+            }
+            .frame(maxWidth: Size.readableChat)
+            .padding(.horizontal, Spacing.xl)
+            .padding(.vertical, Spacing.l)
+            .frame(maxWidth: .infinity)
+        }
+        .defaultScrollAnchor(.bottom)
+        .scrollPosition($position)
+        .onScrollGeometryChange(for: ScrollMetrics.self, of: ScrollMetrics.init) { old, new in
+            switch follow.scrolled(from: old, to: new) {
+            case .pinToBottom: position.scrollTo(edge: .bottom)
+            case .moveTo(let offset): position.scrollTo(y: offset)
+            case .none: break
+            }
+        }
+        .onChange(of: rows.first?.id) { old, new in
+            if old != nil, old != new { follow.didPrepend() }
+        }
+        .animation(Motion.quick, value: rewind)
+    }
+
+    /// While the rewind chooses, every row fades but the messages of the user, and the chosen one
+    /// stands out from the others.
+    static func opacity(of row: TranscriptRow, during rewind: RewindState?) -> Double {
+        guard let rewind else { return 1 }
+        guard case .user(let user) = row, user.isConfirmed else { return Opacity.receded }
+        return user.id == rewind.selected.id ? 1 : Opacity.unchosen
+    }
+}
+
+/// ScrollMetrics is what the list needs of the geometry of its scroll view.
+struct ScrollMetrics: Equatable {
+    var offset: CGFloat
+    var contentHeight: CGFloat
+    var containerHeight: CGFloat
+
+    init(offset: CGFloat, contentHeight: CGFloat, containerHeight: CGFloat) {
+        self.offset = offset
+        self.contentHeight = contentHeight
+        self.containerHeight = containerHeight
+    }
+
+    init(_ geometry: ScrollGeometry) {
+        self.init(
+            offset: geometry.contentOffset.y, contentHeight: geometry.contentSize.height,
+            containerHeight: geometry.containerSize.height)
+    }
+
+    /// How far the bottom of the content is below the bottom of the view.
+    var distanceToBottom: CGFloat { contentHeight - offset - containerHeight }
+}
+
+/// ScrollFollow decides where the list goes when its content changes. A reader at the bottom stays
+/// pinned to it as the agent writes; a reader who scrolled up is never moved, and when older rows
+/// load above them the offset grows by their height, so the rows they read stay in place.
+struct ScrollFollow: Equatable {
+    /// Where the list moves.
+    enum Action: Equatable {
+        case none
+        case pinToBottom
+        case moveTo(CGFloat)
+    }
+
+    private(set) var isPinned = true
+    private var isPrepending = false
+
+    /// Older rows were added above the first one: the next growth of the content is theirs.
+    mutating func didPrepend() {
+        isPrepending = true
+    }
+
+    /// What follows a change of the geometry. Only a move of the reader, the content keeping its
+    /// height, changes whether the list is pinned: a growth never unpins it.
+    mutating func scrolled(from old: ScrollMetrics, to new: ScrollMetrics) -> Action {
+        let growth = new.contentHeight - old.contentHeight
+        guard growth != 0 else {
+            isPinned = new.distanceToBottom <= Size.followDistance
+            return .none
+        }
+        if isPinned { return .pinToBottom }
+        if isPrepending, growth > 0 {
+            isPrepending = false
+            return .moveTo(new.offset + growth)
+        }
+        return .none
+    }
+}
