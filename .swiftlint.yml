@@ -33,7 +33,8 @@ custom_rules:
     message: Use a text style of the design system (.textStyle(_:))
     severity: error
   # The settings of a session carry keys and tokens: they never reach a print, a dump or a log.
-  # SessionSnapshot, which redacts them, is what may be shown.
+  # This rule is only a tripwire, blind to a variable of those types; the protection is
+  # SessionSnapshot, which redacts them and keeps the raw message internal to Kit.
   no_logged_session_settings:
     name: No logged session settings
     regex: '(\b(print|debugPrint|dump|NSLog|os_log)\s*\(|\b[lL]ogger\b[^\n]*\()[^\n]*\b(Hubloo_V1_SessionSettings|Hubloo_V1_CreateSessionRequest|CreateSessionRequest)\b'
