@@ -219,6 +219,41 @@ func TestARewindOfTheConversationSaysSoAfterTheTailOfTheTurn(t *testing.T) {
 	assert.Equal(t, executor.Rewound{ClientMessageID: "c2"}, rewound)
 }
 
+func TestARewindOfTheConversationDropsTheMessagesTheRunnerDropped(t *testing.T) {
+	h := startRun(t)
+	for _, id := range []string{"c1", "c2", "c3", "c4"} {
+		require.NoError(t, h.run.Send(t.Context(), id, "text "+id, false))
+	}
+	rewinder, ok := h.run.(executor.Rewinder)
+	require.True(t, ok)
+	done := call(func() error {
+		_, err := rewinder.Rewind(t.Context(), "c1", hubloov1.RewindMode_REWIND_MODE_CONVERSATION)
+		return err
+	})
+
+	h.replyTo(t, &runnerv1.Reply{Result: &runnerv1.Reply_Rewound{Rewound: &runnerv1.Rewound{
+		DroppedMessageIds: []string{"c2", "c3", "unknown"},
+	}}})
+
+	require.NoError(t, <-done)
+	var rewound executor.Update
+	for rewound == nil {
+		if u, ok := h.next(t).(executor.Rewound); ok {
+			rewound = u
+		}
+	}
+	assert.Equal(t, executor.Rewound{ClientMessageID: "c1", Dropped: []string{"c2", "c3"}}, rewound)
+	// A message dropped may be given again: it is sent to the runner anew.
+	require.NoError(t, h.run.Send(t.Context(), "c2", "text c2", false))
+	sends := 0
+	for _, command := range h.process.sent() {
+		if command.GetSend().GetId() == "c2" {
+			sends++
+		}
+	}
+	assert.Equal(t, 2, sends)
+}
+
 func TestARewindOfTheCodeOrARefusedOneLeavesTheConversation(t *testing.T) {
 	for _, c := range []struct {
 		mode  hubloov1.RewindMode

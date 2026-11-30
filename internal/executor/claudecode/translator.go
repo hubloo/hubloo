@@ -189,6 +189,27 @@ func (t *translator) next(key string) {
 	t.queuedNow++
 }
 
+// drop takes the messages of the user under keys out of the queue, as a rewind dropped them, and
+// returns their ClientMessageID; once dropped, a message may be given again.
+func (t *translator) drop(keys []string) []string {
+	var dropped []string
+	for _, key := range keys {
+		index := slices.Index(t.queued, key)
+		if index < 0 {
+			continue
+		}
+		t.queued = slices.Delete(t.queued, index, index+1)
+		if index < t.queuedNow {
+			t.queuedNow--
+		}
+		if id := t.users[key].GetUserMessage().GetClientMessageId(); id != "" {
+			dropped = append(dropped, id)
+		}
+		delete(t.users, key)
+	}
+	return dropped
+}
+
 // knows tells whether a message of the user was already given to the agent.
 func (t *translator) knows(clientMessageID string) bool {
 	if clientMessageID == "" {

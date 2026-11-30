@@ -165,6 +165,7 @@ func (r *run) resolve(reply *runnerv1.Reply) {
 	if rewound, ok := r.rewinds[reply.GetRequestId()]; ok {
 		delete(r.rewinds, reply.GetRequestId())
 		if reply.GetError() == "" {
+			rewound.Dropped = r.t.drop(reply.GetRewound().GetDroppedMessageIds())
 			r.post([]executor.Update{rewound})
 		}
 	}

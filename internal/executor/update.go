@@ -69,6 +69,10 @@ type CwdChanged struct {
 // items of the turn it interrupted come before Rewound, never after.
 type Rewound struct {
 	ClientMessageID string
+	// Dropped are the messages of the user, by their ClientMessageID, that waited in the queue when
+	// the rewind came: they left with the conversation, and the agent never gets them. The messages
+	// queued after the rewind came stay in the queue.
+	Dropped []string
 }
 
 // TurnEnded says the agent finished its turn and gives the hand back, after the TurnEnded item.
