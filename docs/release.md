@@ -67,6 +67,11 @@ gh api -X POST repos/hubloo/hubloo/environments/release/deployment-branch-polici
 
 Every `gh secret set` and `gh variable set` below takes `--env release`.
 
+Keep these secrets and the variable **only** in the `release` environment. A repository-level copy
+of any of them reaches every run, manual runs from any branch included: delete it
+(`gh secret delete <name>`, `gh variable delete SPARKLE_PUBLIC_ED_KEY`), and check that
+`gh secret list` and `gh variable list` show none of them.
+
 | Name                          | Kind     | What                                                         |
 | ----------------------------- | -------- | ------------------------------------------------------------ |
 | `MACOS_CERTIFICATE_P12`       | secret   | the Developer ID Application certificate and its key, base64 |
@@ -94,9 +99,10 @@ How to produce them:
   `gh secret set --env release APP_STORE_CONNECT_KEY_P8 < AuthKey_<id>.p8`,
   `gh secret set --env release APP_STORE_CONNECT_KEY_ID` (the Key ID of the row) and
   `gh secret set --env release APP_STORE_CONNECT_ISSUER_ID` (the Issuer ID above the table).
-- **Sparkle keys**: with `bin/generate_keys` of the Sparkle release pinned in
-  `scripts/release-tools.sh`: `generate_keys` creates the pair in the login keychain and prints the
-  public key, `gh variable set --env release SPARKLE_PUBLIC_ED_KEY --body "<public key>"`; then
+- **Sparkle keys**: only with `bin/generate_keys` of Sparkle 2.10.1, the release pinned in
+  `scripts/release-tools.sh` and the app: its private key is the base64 seed the workflow and
+  `scripts/release-sparkle-key.sh` expect. `generate_keys` creates the pair in the login keychain
+  and prints the public key, `gh variable set --env release SPARKLE_PUBLIC_ED_KEY --body "<public key>"`; then
   `generate_keys -x sparkle.key && gh secret set --env release SPARKLE_ED_PRIVATE_KEY < sparkle.key && rm sparkle.key`.
   Keep a copy of the private key in a password manager: without it, the installed apps accept no
   update.
