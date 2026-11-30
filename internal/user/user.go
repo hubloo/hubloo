@@ -33,4 +33,7 @@ type UserRepository interface {
 	Create(ctx context.Context, name string) (*User, error)
 	// Get returns a user, or ErrNotFound.
 	Get(ctx context.Context, id string) (*User, error)
+	// List returns every user, the first created first: what the service does for all of them,
+	// such as resuming their sessions when it starts, goes through it.
+	List(ctx context.Context) ([]*User, error)
 }

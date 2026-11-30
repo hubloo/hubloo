@@ -18,6 +18,22 @@ import (
 func Run(t *testing.T, open func(t *testing.T) user.UserRepository) {
 	t.Helper()
 
+	t.Run("lists the users, the first created first", func(t *testing.T) {
+		repo := open(t)
+		none, err := repo.List(t.Context())
+		require.NoError(t, err)
+		first, err := repo.EnsureDefault(t.Context())
+		require.NoError(t, err)
+		second, err := repo.Create(t.Context(), "second")
+		require.NoError(t, err)
+
+		got, err := repo.List(t.Context())
+
+		require.NoError(t, err)
+		assert.Empty(t, none)
+		assert.Equal(t, []*user.User{first, second}, got)
+	})
+
 	t.Run("creates the default user once", func(t *testing.T) {
 		repo := open(t)
 

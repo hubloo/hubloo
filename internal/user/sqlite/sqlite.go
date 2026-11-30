@@ -39,7 +39,7 @@ func (r *repository) EnsureDefault(ctx context.Context) (*user.User, error) {
 	}
 	defer func() { _ = tx.Rollback() }()
 	found, err := scan(tx.QueryRowContext(ctx,
-		"SELECT id, name, created_at FROM users ORDER BY created_at, id LIMIT 1"))
+		"SELECT id, name, created_at FROM users ORDER BY created_at, id LIMIT 1").Scan)
 	if err == nil {
 		return found, nil
 	}
@@ -67,7 +67,30 @@ func (r *repository) Get(ctx context.Context, userID string) (*user.User, error)
 	if err := r.outside(ctx); err != nil {
 		return nil, err
 	}
-	return scan(r.db.QueryRowContext(ctx, "SELECT id, name, created_at FROM users WHERE id = ?", userID))
+	return scan(r.db.QueryRowContext(ctx, "SELECT id, name, created_at FROM users WHERE id = ?", userID).Scan)
+}
+
+func (r *repository) List(ctx context.Context) ([]*user.User, error) {
+	if err := r.outside(ctx); err != nil {
+		return nil, err
+	}
+	rows, err := r.db.QueryContext(ctx, "SELECT id, name, created_at FROM users ORDER BY created_at, id")
+	if err != nil {
+		return nil, fmt.Errorf("list the users: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var users []*user.User
+	for rows.Next() {
+		found, err := scan(rows.Scan)
+		if err != nil {
+			return nil, err
+		}
+		users = append(users, found)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list the users: %w", err)
+	}
+	return users, nil
 }
 
 // insert creates a user through the ExecContext of a *sql.DB or a *sql.Tx.
@@ -84,12 +107,13 @@ func insert(ctx context.Context, exec func(context.Context, string, ...any) (sql
 	return created, nil
 }
 
-func scan(row *sql.Row) (*user.User, error) {
+// scan reads a user through the Scan of a *sql.Row or a *sql.Rows.
+func scan(row func(dest ...any) error) (*user.User, error) {
 	var (
 		found   user.User
 		created int64
 	)
-	err := row.Scan(&found.ID, &found.Name, &created)
+	err := row(&found.ID, &found.Name, &created)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, user.ErrNotFound
 	}

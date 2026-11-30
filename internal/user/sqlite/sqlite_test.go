@@ -28,6 +28,19 @@ func TestFailuresOfTheDatabaseAreReturned(t *testing.T) {
 	require.Error(t, err)
 	_, err = repo.Get(t.Context(), "usr_1")
 	require.Error(t, err)
+	_, err = repo.List(t.Context())
+	require.Error(t, err)
+}
+
+func TestListFailsOnACorruptUser(t *testing.T) {
+	db := sqlitetest.Open(t)
+	_, err := db.ExecContext(t.Context(), "CREATE TABLE broken (id TEXT); DROP TABLE users; "+
+		"CREATE TABLE users (id TEXT, name TEXT, created_at TEXT); INSERT INTO users VALUES ('usr_1', 'a', 'soon')")
+	require.NoError(t, err)
+
+	_, err = sqlite.New(db).List(t.Context())
+
+	require.ErrorContains(t, err, "read a user")
 }
 
 func TestEnsureDefaultFailsWithoutItsTable(t *testing.T) {
