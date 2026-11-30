@@ -345,8 +345,11 @@ type Start struct {
 	// The settings.json of Claude Code the user wrote in the app, a JSON object laid over the
 	// settings of the machine; empty for none. The runner refuses to start when it is not one.
 	ClaudeSettingsJson string `protobuf:"bytes,10,opt,name=claude_settings_json,json=claudeSettingsJson,proto3" json:"claude_settings_json,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// The identifier a new session of the agent takes, a UUID the service gave it before the agent
+	// starts; empty lets the agent choose one. Ignored when resume is set.
+	SessionId     string `protobuf:"bytes,11,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Start) Reset() {
@@ -445,6 +448,13 @@ func (x *Start) GetTools() []*ToolDefinition {
 func (x *Start) GetClaudeSettingsJson() string {
 	if x != nil {
 		return x.ClaudeSettingsJson
+	}
+	return ""
+}
+
+func (x *Start) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
 	}
 	return ""
 }
@@ -2227,7 +2237,7 @@ const file_hubloo_runner_v1_runner_proto_rawDesc = "" +
 	" \x01(\v2\x1e.hubloo.runner.v1.ListCommandsH\x00R\flistCommands\x122\n" +
 	"\x06rewind\x18\v \x01(\v2\x18.hubloo.runner.v1.RewindH\x00R\x06rewind\x12,\n" +
 	"\x04fork\x18\f \x01(\v2\x16.hubloo.runner.v1.ForkH\x00R\x04forkB\t\n" +
-	"\acommand\"\xb1\x03\n" +
+	"\acommand\"\xd0\x03\n" +
 	"\x05Start\x12\x10\n" +
 	"\x03cwd\x18\x01 \x01(\tR\x03cwd\x12\x16\n" +
 	"\x06resume\x18\x02 \x01(\tR\x06resume\x12\x14\n" +
@@ -2240,7 +2250,9 @@ const file_hubloo_runner_v1_runner_proto_rawDesc = "" +
 	"\x14system_prompt_append\x18\b \x01(\tR\x12systemPromptAppend\x126\n" +
 	"\x05tools\x18\t \x03(\v2 .hubloo.runner.v1.ToolDefinitionR\x05tools\x120\n" +
 	"\x14claude_settings_json\x18\n" +
-	" \x01(\tR\x12claudeSettingsJson\x1a6\n" +
+	" \x01(\tR\x12claudeSettingsJson\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\v \x01(\tR\tsessionId\x1a6\n" +
 	"\bEnvEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"r\n" +
