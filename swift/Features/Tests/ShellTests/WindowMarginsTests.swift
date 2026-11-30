@@ -79,13 +79,11 @@ import Testing
                 }
         }
         .overlayPreferenceValue(LayoutMarks.self) { anchors in
-            GeometryReader { proxy in
-                Color.clear.onGeometryChange(for: [LayoutMark: CGRect].self) { _ in
-                    let origin = proxy.frame(in: .global).origin
-                    return anchors.mapValues { proxy[$0].offsetBy(dx: origin.x, dy: origin.y) }
-                } action: {
-                    probe.marks = $0
-                }
+            Color.clear.onGeometryChange(for: [LayoutMark: CGRect].self) { proxy in
+                let origin = proxy.frame(in: .global).origin
+                return anchors.mapValues { proxy[$0].offsetBy(dx: origin.x, dy: origin.y) }
+            } action: {
+                probe.marks = $0
             }
         }
         .previewEnvironment(.light, store: store, navigation: Navigation(selection: .session("s1")))

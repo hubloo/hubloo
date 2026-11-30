@@ -33,7 +33,7 @@ final class ChatHarness {
     static let typedMessage = String(repeating: "Peux-tu ajouter les tests et ouvrir la PR ? ", count: 4)
 
     /// Skips a measurement in a debug build, whose numbers say nothing of the app.
-    static func skipInDebug() throws {
+    nonisolated static func skipInDebug() throws {
         #if DEBUG
             throw XCTSkip("measured in release only: make perf-swift")
         #endif

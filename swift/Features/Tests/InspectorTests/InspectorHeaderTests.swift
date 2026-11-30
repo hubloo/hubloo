@@ -2,7 +2,7 @@ import Testing
 
 @testable import Inspector
 
-@Suite struct InspectorHeaderTests {
+@MainActor @Suite struct InspectorHeaderTests {
     @Test func theHeaderNamesTheMachine() {
         #expect(InspectorHeader.name("MacBook Pro") == "MacBook Pro")
     }

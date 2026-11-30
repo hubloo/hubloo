@@ -119,12 +119,12 @@ import Testing
         #expect(commands.commands == [.update(title: nil, model: nil, effort: nil, mode: "acceptEdits")])
     }
 
-    @Test func aToolToAllowReplacesTheComposer() async {
+    @Test func aToolToAllowReplacesTheComposer() async throws {
         let session = Sessions.session(permission: ("Bash", #"{"command":"rm -rf build"}"#))
         let (model, commands) = model(session)
-        let prompt = try? #require(model.prompt)
-        #expect(prompt?.subject == "rm -rf build")
-        if let prompt { await model.answer(prompt, with: .always) }
+        let prompt = try #require(model.prompt)
+        #expect(prompt.subject == "rm -rf build")
+        await model.answer(prompt, with: .always)
         #expect(
             commands.commands == [.answer(requestID: "req_1", allow: true, always: true)])
     }
