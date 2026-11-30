@@ -63,11 +63,34 @@ message Section {
   // A short text right of the title, in the secondary color, such as a reset date.
   string trailing_text = 2;
   repeated View children = 3;
+  // The http or https URL of a page about the whole block, such as the checks of a commit, opened
+  // by a ↗ right of the title. Any other URL is not shown.
+  string link = 4;
 }
 
 // Row is a line: an icon, a text and a value on the right.
 message Row {
-  // The name of an SF Symbol, or of a symbol of the design system, drawn before the text.
+  // The symbol drawn before the text: the name of the SF Symbol of one of the symbols of the design
+  // system that a row may draw. Any other name draws nothing, and the text keeps its place.
+  //   folder                     a folder
+  //   arrow.triangle.branch      a branch
+  //   arrow.triangle.pull        a pull request
+  //   arrow.triangle.merge       a merged pull request
+  //   folder.badge.gearshape     a worktree, a folder holding a branch
+  //   smallcircle.filled.circle  a commit
+  //   checkmark                  a check mark
+  //   doc                        a document
+  //   eye                        a read
+  //   terminal                   a command
+  //   globe                      a web page
+  //   powerplug                  a plugin or an MCP server
+  //   book.closed                a skill or a manual
+  //   photo                      an image
+  //   person.2                   agents
+  //   list.bullet                a plan
+  //   clock                      a time
+  //   magnifyingglass            a search
+  //   bubble.left                a session
   string symbol = 1;
   string text = 2;
   // Whether the text is set in the mono style, for a branch or a folder.
@@ -93,8 +116,11 @@ message ProgressRow {
   string label = 1;
   // How full the bar is, from 0 to 1.
   double fraction = 2;
-  // The value right of the bar, such as 42 %.
+  // The value right of the bar when it is not the fraction, such as 3/10. Empty, the app writes the
+  // fraction as a percentage in the format of its language: a percentage is never sent as text.
   string value_text = 3;
+  // The color of the bar; the accent when unspecified.
+  Tone tone = 4;
 }
 
 // CollapsibleList shows its first children and folds the others behind a line in the secondary
@@ -124,6 +150,8 @@ message Tile {
   string value = 2;
   // The unit after the value.
   string unit = 3;
+  // How full the thin bar under the value is, from 0 to 1; no bar when unset.
+  optional double fraction = 4;
 }
 
 // ExternalLink opens a URL outside the app, marked ↗.
@@ -147,6 +175,11 @@ message ActionButton {
   string action_id = 1;
   string label = 2;
   ActionButtonStyle style = 3;
+  // Whether the button is shown but does not answer, such as a push with nothing to push.
+  bool disabled = 4;
+  // The question the app asks before running the action, such as Supprimer le worktree ?; the
+  // action runs at once when empty.
+  string confirm = 5;
 }
 
 // Stack lays its children out from top to bottom.
