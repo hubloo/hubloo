@@ -21,6 +21,7 @@ import (
 	"github.com/hubloo/hubloo/internal/api"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	identitymocks "github.com/hubloo/hubloo/internal/identity/mocks"
+	importermocks "github.com/hubloo/hubloo/internal/importer/mocks"
 	"github.com/hubloo/hubloo/internal/machine/mocks"
 	modulemocks "github.com/hubloo/hubloo/internal/module/mocks"
 	projectmocks "github.com/hubloo/hubloo/internal/project/mocks"
@@ -35,7 +36,7 @@ func get(t *testing.T, machines *mocks.MachineService, path, accept string) *htt
 	t.Helper()
 	return serve(t, api.NewHandler(machines, streammocks.NewStream(t), searchmocks.NewSearchIndex(t), defaultUser,
 		projectmocks.NewProjectRepository(t),
-		sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), zerolog.Nop()), path, accept)
+		sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), importermocks.NewService(t), zerolog.Nop()), path, accept)
 }
 
 func serve(t *testing.T, handler http.Handler, path, accept string) *httptest.ResponseRecorder {
@@ -53,7 +54,8 @@ func serve(t *testing.T, handler http.Handler, path, accept string) *httptest.Re
 func handler(t *testing.T, machines *mocks.MachineService, events *streammocks.Stream) http.Handler {
 	t.Helper()
 	return api.NewHandler(machines, events, searchmocks.NewSearchIndex(t), identitymocks.NewIdentity(t),
-		projectmocks.NewProjectRepository(t), sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), zerolog.Nop())
+		projectmocks.NewProjectRepository(t), sessionmocks.NewSessionService(t), modulemocks.NewRunner(t),
+		importermocks.NewService(t), zerolog.Nop())
 }
 
 func TestHealthAnswersTheBuild(t *testing.T) {
@@ -133,7 +135,7 @@ func TestStreamIsServedByTheStream(t *testing.T) {
 
 	api.NewHandler(mocks.NewMachineService(t), events, searchmocks.NewSearchIndex(t), defaultUser,
 		projectmocks.NewProjectRepository(t),
-		sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), zerolog.Nop()).ServeHTTP(rec, req)
+		sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), importermocks.NewService(t), zerolog.Nop()).ServeHTTP(rec, req)
 
 	assert.Equal(t, http.StatusSwitchingProtocols, rec.Code)
 }

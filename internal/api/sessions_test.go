@@ -20,6 +20,7 @@ import (
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/identity"
 	identitymocks "github.com/hubloo/hubloo/internal/identity/mocks"
+	importermocks "github.com/hubloo/hubloo/internal/importer/mocks"
 	"github.com/hubloo/hubloo/internal/machine/mocks"
 	modulemocks "github.com/hubloo/hubloo/internal/module/mocks"
 	projectmocks "github.com/hubloo/hubloo/internal/project/mocks"
@@ -50,7 +51,8 @@ func newSessionAPI(t *testing.T) *sessionAPI {
 	}
 	a.identity.EXPECT().UserID(mock.Anything).Return(owner, nil).Maybe()
 	a.handler = api.NewHandler(mocks.NewMachineService(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t),
-		a.identity, projectmocks.NewProjectRepository(t), a.sessions, a.modules, zerolog.Nop())
+		a.identity, projectmocks.NewProjectRepository(t), a.sessions, a.modules,
+		importermocks.NewService(t), zerolog.Nop())
 	return a
 }
 
@@ -246,7 +248,8 @@ func TestARequestOfNoUserIsRefused(t *testing.T) {
 	ids := identitymocks.NewIdentity(t)
 	ids.EXPECT().UserID(mock.Anything).Return("", identity.ErrUnauthenticated)
 	handler := api.NewHandler(mocks.NewMachineService(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t), ids,
-		projectmocks.NewProjectRepository(t), sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), zerolog.Nop())
+		projectmocks.NewProjectRepository(t), sessionmocks.NewSessionService(t), modulemocks.NewRunner(t),
+		importermocks.NewService(t), zerolog.Nop())
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/sessions", nil)
 	rec := httptest.NewRecorder()
 

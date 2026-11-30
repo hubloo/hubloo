@@ -11,6 +11,7 @@ import (
 
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/identity"
+	"github.com/hubloo/hubloo/internal/importer"
 	"github.com/hubloo/hubloo/internal/machine"
 	"github.com/hubloo/hubloo/internal/module"
 	"github.com/hubloo/hubloo/internal/project"
@@ -59,6 +60,9 @@ var routes = []Route{
 	{Method: http.MethodGet, Path: "/v1/search"},
 	{Method: http.MethodGet, Path: "/v1/projects"},
 	{Method: http.MethodGet, Path: "/v1/projects/{project_id}"},
+	{Method: http.MethodGet, Path: "/v1/history/settings"},
+	{Method: http.MethodPatch, Path: "/v1/history/settings"},
+	{Method: http.MethodGet, Path: "/v1/history/progress"},
 }
 
 // Routes returns the routes the API serves.
@@ -71,7 +75,7 @@ func Routes() []Route {
 func NewHandler(
 	machines machine.MachineService, events stream.Stream, index search.SearchIndex, users identity.Identity,
 	projects project.ProjectRepository, sessions sessionservice.SessionService, modules module.Runner,
-	log zerolog.Logger,
+	imports importer.Service, log zerolog.Logger,
 ) http.Handler {
 	enc := encoder{log: log}
 	mux := http.NewServeMux()
@@ -102,6 +106,9 @@ func NewHandler(
 	}
 	for pattern, handler := range (sessionRoutes{enc: enc, identity: users, sessions: sessions, modules: modules}).handlers() {
 		mux.HandleFunc(pattern, handler)
+		served[pattern] = true
+	}
+	for _, pattern := range (historyRoutes{imports: imports, enc: enc}).register(mux, users) {
 		served[pattern] = true
 	}
 	for _, route := range routes {

@@ -1,0 +1,214 @@
+package api_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/rs/zerolog"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
+
+	"github.com/hubloo/hubloo/internal/api"
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/history"
+	"github.com/hubloo/hubloo/internal/identity"
+	identitymocks "github.com/hubloo/hubloo/internal/identity/mocks"
+	"github.com/hubloo/hubloo/internal/importer"
+	importermocks "github.com/hubloo/hubloo/internal/importer/mocks"
+	"github.com/hubloo/hubloo/internal/machine/mocks"
+	modulemocks "github.com/hubloo/hubloo/internal/module/mocks"
+	projectmocks "github.com/hubloo/hubloo/internal/project/mocks"
+	searchmocks "github.com/hubloo/hubloo/internal/search/mocks"
+	sessionmocks "github.com/hubloo/hubloo/internal/sessionservice/mocks"
+	streammocks "github.com/hubloo/hubloo/internal/stream/mocks"
+)
+
+func serveHistory(t *testing.T, imports *importermocks.Service, users identity.Identity, req *http.Request) *httptest.ResponseRecorder {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	api.NewHandler(mocks.NewMachineService(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t), users,
+		projectmocks.NewProjectRepository(t), sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), imports,
+		zerolog.Nop()).ServeHTTP(rec, req)
+	return rec
+}
+
+func request(t *testing.T, method, path, contentType string, body []byte) *http.Request {
+	t.Helper()
+	req := httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(string(body)))
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	return req
+}
+
+func theUser(t *testing.T) identity.Identity {
+	t.Helper()
+	users := identitymocks.NewIdentity(t)
+	users.EXPECT().UserID(mock.Anything).Return("usr_1", nil)
+	return users
+}
+
+func decodeJSON[M proto.Message](t *testing.T, rec *httptest.ResponseRecorder, msg M) M {
+	t.Helper()
+	require.NoError(t, protojson.Unmarshal(rec.Body.Bytes(), msg), rec.Body.String())
+	return msg
+}
+
+func TestGetImportSettingsAnswersTheSettingsOfTheUser(t *testing.T) {
+	imports := importermocks.NewService(t)
+	at := time.Date(2026, 11, 30, 9, 0, 0, 0, time.UTC)
+	imports.EXPECT().Settings(mock.Anything, "usr_1").
+		Return(importer.Settings{ImportExisting: true, AutoImport: true, ExistingImportedAt: at}, nil)
+
+	rec := serveHistory(t, imports, theUser(t), request(t, http.MethodGet, "/v1/history/settings", "", nil))
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	got := decodeJSON(t, rec, &hubloov1.GetImportSettingsResponse{}).GetSettings()
+	assert.True(t, got.GetImportExisting())
+	assert.True(t, got.GetAutoImport())
+	assert.Equal(t, at, got.GetExistingImportTime().AsTime())
+}
+
+func TestGetImportSettingsLeavesOutAnImportNeverFinished(t *testing.T) {
+	imports := importermocks.NewService(t)
+	imports.EXPECT().Settings(mock.Anything, "usr_1").Return(importer.DefaultSettings, nil)
+
+	rec := serveHistory(t, imports, theUser(t), request(t, http.MethodGet, "/v1/history/settings", "", nil))
+
+	got := decodeJSON(t, rec, &hubloov1.GetImportSettingsResponse{}).GetSettings()
+	assert.Nil(t, got.GetExistingImportTime())
+	assert.True(t, got.GetAutoImport())
+}
+
+func TestUpdateImportSettingsChangesWhatIsSet(t *testing.T) {
+	for name, contentType := range map[string]string{"json": "application/json", "protobuf": api.ContentTypeProtobuf} {
+		t.Run(name, func(t *testing.T) {
+			imports := importermocks.NewService(t)
+			imports.EXPECT().UpdateSettings(mock.Anything, "usr_1", mock.MatchedBy(func(c importer.SettingsChange) bool {
+				return c.ImportExisting != nil && *c.ImportExisting && c.AutoImport == nil
+			})).Return(importer.Settings{ImportExisting: true, AutoImport: true}, nil)
+			existing := true
+			req := &hubloov1.UpdateImportSettingsRequest{ImportExisting: &existing}
+			var body []byte
+			var err error
+			if contentType == api.ContentTypeProtobuf {
+				body, err = proto.Marshal(req)
+			} else {
+				body, err = protojson.Marshal(req)
+			}
+			require.NoError(t, err)
+
+			rec := serveHistory(t, imports, theUser(t), request(t, http.MethodPatch, "/v1/history/settings", contentType, body))
+
+			require.Equal(t, http.StatusOK, rec.Code)
+			got := decodeJSON(t, rec, &hubloov1.UpdateImportSettingsResponse{}).GetSettings()
+			assert.True(t, got.GetImportExisting())
+		})
+	}
+}
+
+func TestUpdateImportSettingsWithAnEmptyBodyChangesNothing(t *testing.T) {
+	imports := importermocks.NewService(t)
+	imports.EXPECT().UpdateSettings(mock.Anything, "usr_1", importer.SettingsChange{}).Return(importer.DefaultSettings, nil)
+
+	rec := serveHistory(t, imports, theUser(t), request(t, http.MethodPatch, "/v1/history/settings", "", nil))
+
+	assert.Equal(t, http.StatusOK, rec.Code)
+}
+
+func TestUpdateImportSettingsRefusesAMalformedBody(t *testing.T) {
+	rec := serveHistory(t, importermocks.NewService(t), theUser(t),
+		request(t, http.MethodPatch, "/v1/history/settings", "application/json", []byte(`{"auto_import":"maybe"}`)))
+
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.Equal(t, "INVALID_ARGUMENT", decodeJSON(t, rec, &hubloov1.Error{}).GetCode())
+}
+
+func TestTheFailuresOfTheSettingsAnswerInternal(t *testing.T) {
+	imports := importermocks.NewService(t)
+	imports.EXPECT().Settings(mock.Anything, "usr_1").Return(importer.Settings{}, errors.New("disk"))
+	imports.EXPECT().UpdateSettings(mock.Anything, "usr_1", mock.Anything).Return(importer.Settings{}, errors.New("disk"))
+
+	for _, req := range []*http.Request{
+		request(t, http.MethodGet, "/v1/history/settings", "", nil),
+		request(t, http.MethodPatch, "/v1/history/settings", "application/json", []byte(`{}`)),
+	} {
+		rec := serveHistory(t, imports, theUser(t), req)
+
+		assert.Equal(t, http.StatusInternalServerError, rec.Code)
+		assert.Equal(t, "INTERNAL", decodeJSON(t, rec, &hubloov1.Error{}).GetCode())
+	}
+}
+
+func TestGetImportProgressAnswersTheJob(t *testing.T) {
+	cases := map[string]struct {
+		err  error
+		code string
+	}{
+		"went through": {nil, ""},
+		"cancelled":    {fmt.Errorf("import: %w", context.Canceled), "CANCELLED"},
+		"closed":       {history.ErrImporterClosed, "IMPORTER_CLOSED"},
+		"unreadable":   {errors.New("list the conversations: denied"), "HISTORY_UNREADABLE"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			imports := importermocks.NewService(t)
+			imports.EXPECT().Progress("usr_1").Return(importer.JobStatus{
+				Progress: history.Progress{Total: 4, Done: 3, Imported: 2, Failed: 1}, Err: c.err,
+			}, true)
+
+			rec := serveHistory(t, imports, theUser(t), request(t, http.MethodGet, "/v1/history/progress", "", nil))
+
+			require.Equal(t, http.StatusOK, rec.Code)
+			got := decodeJSON(t, rec, &hubloov1.GetImportProgressResponse{}).GetProgress()
+			assert.True(t, proto.Equal(&hubloov1.ImportProgress{Total: 4, Done: 3, Imported: 2, Failed: 1, Error: c.code}, got), "%v", got)
+		})
+	}
+}
+
+func TestGetImportProgressAnswersNothingWhenNoJobRan(t *testing.T) {
+	imports := importermocks.NewService(t)
+	imports.EXPECT().Progress("usr_1").Return(importer.JobStatus{}, false)
+
+	rec := serveHistory(t, imports, theUser(t), request(t, http.MethodGet, "/v1/history/progress", "", nil))
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Nil(t, decodeJSON(t, rec, &hubloov1.GetImportProgressResponse{}).GetProgress())
+}
+
+func TestTheHistoryRoutesNeedAUser(t *testing.T) {
+	cases := map[string]struct {
+		err    error
+		status int
+		code   string
+	}{
+		"unknown":    {identity.ErrUnauthenticated, http.StatusUnauthorized, "UNAUTHENTICATED"},
+		"unreadable": {errors.New("disk"), http.StatusInternalServerError, "INTERNAL"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			for _, req := range []*http.Request{
+				request(t, http.MethodGet, "/v1/history/settings", "", nil),
+				request(t, http.MethodPatch, "/v1/history/settings", "", nil),
+				request(t, http.MethodGet, "/v1/history/progress", "", nil),
+			} {
+				users := identitymocks.NewIdentity(t)
+				users.EXPECT().UserID(mock.Anything).Return("", c.err)
+
+				rec := serveHistory(t, importermocks.NewService(t), users, req)
+
+				assert.Equal(t, c.status, rec.Code)
+				assert.Equal(t, c.code, decodeJSON(t, rec, &hubloov1.Error{}).GetCode())
+			}
+		})
+	}
+}
