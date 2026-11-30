@@ -23,4 +23,20 @@ import Testing
         #expect(body.text == "start")
         await store.disconnect(machine: "m1")
     }
+
+    @Test func sendsTheIdentifierOfARetry() async throws {
+        let http = FakeHTTPTransport()
+        http.on("POST", "/v1/sessions", answer: Hubloo_V1_CreateSessionResponse.with { $0.session.id = "ses_1" })
+        let store = Store(makeID: { "msg_new" })
+        await store.connect(machine: "m1", client: ServiceClient(transport: http), transport: FakeStreamTransport())
+        let snapshot = SessionSettingsBuilder.build(from: AppSettings(), secrets: SessionSecrets())
+
+        _ = try await store.createSession(
+            on: "m1", cwd: "/src", snapshot: snapshot, text: "start", clientMessageID: "msg_first")
+        _ = try await store.createSession(on: "m1", cwd: "/src", snapshot: snapshot, text: "start")
+
+        let bodies = try http.requests.map { try Hubloo_V1_CreateSessionRequest(serializedBytes: $0.body) }
+        #expect(bodies.map(\.clientMessageID) == ["msg_first", "msg_new"])
+        await store.disconnect(machine: "m1")
+    }
 }
