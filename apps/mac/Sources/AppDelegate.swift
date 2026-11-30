@@ -28,6 +28,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var observingSettings: Task<Void, Never>?
     private var keepingOrder: Task<Void, Never>?
 
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        // Each window of the app is one of a kind: none is ever a tab, so no window draws a tab bar,
+        // and the View menu loses its tab items.
+        NSWindow.allowsAutomaticWindowTabbing = false
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         LoginItem(
             installer: SMAppServiceInstaller.mainApp, record: UserDefaultsRegistrationRecord(),
