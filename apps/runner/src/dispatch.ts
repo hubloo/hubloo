@@ -3,17 +3,29 @@ import type { AgentSession } from './session.js';
 
 /**
  * Hands each command of the service to the session: the first must be Start, which runs the agent
- * in the background; the others drive it. When the commands end, the service is gone: it ends the
- * session and returns once the agent has stopped.
+ * in the background; the others drive it. Returns once the agent has stopped: when the run ends,
+ * the session has said Exited and no command matters any more; when the commands end, the service
+ * is gone, and the session is ended.
  */
 export async function dispatch(
   commands: AsyncIterable<Command>,
   session: AgentSession,
 ): Promise<void> {
-  for await (const { command } of commands) {
+  const iterator = commands[Symbol.asyncIterator]();
+  let exited: Promise<'exited'> | undefined;
+  for (;;) {
+    const next = iterator.next();
+    const result = await (exited === undefined ? next : Promise.race([next, exited]));
+    if (result === 'exited') {
+      return;
+    }
+    if (result.done === true) {
+      break;
+    }
+    const { command } = result.value;
     if (command.case === 'start') {
       // The session runs only the first Start; it reports the end of the run itself.
-      void session.run(command.value satisfies Start);
+      exited ??= session.run(command.value satisfies Start).then(() => 'exited' as const);
       continue;
     }
     try {

@@ -2,8 +2,9 @@ import process from 'node:process';
 
 import { query } from '@anthropic-ai/claude-agent-sdk';
 
-import { eventFrame, readCommands } from './channel.js';
+import { readCommands } from './channel.js';
 import { dispatch } from './dispatch.js';
+import { EventWriter } from './output.js';
 import { AgentSession } from './session.js';
 import { claudeCodeVersion, runnerVersion } from './version.js';
 
@@ -12,10 +13,18 @@ import { claudeCodeVersion, runnerVersion } from './version.js';
 if (process.argv.includes('--version')) {
   process.stdout.write(`hubloo-runner ${runnerVersion} (claude code ${claudeCodeVersion})\n`);
 } else {
+  const writer = new EventWriter(process.stdout);
   const session = new AgentSession(
     query,
-    (event) => process.stdout.write(eventFrame(event)),
+    (event) => {
+      void writer.write(event);
+    },
     process.env,
   );
   await dispatch(readCommands(process.stdin as AsyncIterable<Uint8Array>), session);
+  // The read of stdin may still be pending and keep the process alive: exit once every event
+  // written has reached stdout.
+  await writer.drained();
+  // oxlint-disable-next-line unicorn/no-process-exit -- the runner is the process, nothing else ends it
+  process.exit(0);
 }
