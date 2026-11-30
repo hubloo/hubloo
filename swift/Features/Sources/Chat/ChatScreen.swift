@@ -125,21 +125,30 @@ struct ChatContent: View {
 
 /// The conversation in a lazy list: it opens on the latest rows, follows the text being written
 /// while the reader is at the bottom, leaves the reader where they are once they scroll up, and keeps
-/// the rows in view when older ones load above them.
+/// the rows in view when older ones load above them. It holds the last page of rows of a long
+/// session, and the pages above as the reader reaches them (`TranscriptWindow`).
 struct TranscriptList: View {
     let model: ChatModel
     @State private var position = ScrollPosition(edge: .bottom)
     @State private var follow = ScrollFollow()
+    @State private var window = TranscriptWindow()
 
     var body: some View {
-        let rows = model.rows
+        let all = model.rows
+        let rows = window.rows(of: all)
+        let hidesRows = window.hidesRows(of: all)
         let rewind = model.rewind
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Spacing.l) {
-                if model.hasOlderItems && model.openedAgent == nil {
+                if hidesRows || (model.hasOlderItems && model.openedAgent == nil) {
                     Spinner(size: .medium)
                         .frame(maxWidth: .infinity)
-                        .task { await model.loadOlder() }
+                        // Once each time it comes into view, and again when rows load: the page they
+                        // bring may stand above the rows held. A page brought pushes it out of view,
+                        // so the pages never come several at a time.
+                        .task(id: all.count) {
+                            if hidesRows { window.extend(all) } else { await model.loadOlder() }
+                        }
                 }
                 ForEach(rows) { row in
                     TranscriptRowView(row: row, model: model)
@@ -161,9 +170,17 @@ struct TranscriptList: View {
             case .moveTo(let offset): position.scrollTo(y: offset)
             case .none: break
             }
+            // The window reads where the reader is, not whether the list follows them: sizes still
+            // settling while they scroll leave the follow as it was.
+            if new.distanceToBottom > Size.followDistance {
+                if window.firstID == nil { window.hold(all) }
+            } else if follow.isPinned, window.firstID != nil {
+                window.collapse()
+            }
         }
         .onChange(of: rows.first?.id) { old, new in
-            if old != nil, old != new { follow.didPrepend() }
+            // Rows came above the first one when it is still there, further down.
+            if let old, old != new, rows.contains(where: { $0.id == old }) { follow.didPrepend() }
         }
         .onAppear {
             let follow = $follow
