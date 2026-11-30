@@ -5,7 +5,11 @@
 - swift-format formats (`.swift-format`), SwiftLint lints (`.swiftlint.yml`).
 - Swift 6 with complete concurrency checking. Tests use Swift Testing.
 - Code shared by the Mac and iOS apps lives in the packages of `swift/`: `DesignSystem` (tokens,
-  themes, components) and `Kit` (protocol, transport, client, sync, cache, store).
+  themes, components), `Kit` (protocol, transport, client, sync, cache, store) and `Features` (the
+  screens, one target per feature).
+- A screen reads the Kit store and sends its commands through it; it never writes the state. Its
+  logic lives in view models and helpers tested with Swift Testing; its previews show the light and
+  the dark appearance.
 - The logic of the Mac shell that deserves tests lives in packages next to it, in `apps/mac/`:
   `ServiceSetup` registers the service with launchd. `apps/mac/Sources` keeps the scenes and views.
 

@@ -37,6 +37,7 @@ pkg/kit/            the shared kit: cli, config, logger
 pkg/version/        the build metadata
 swift/DesignSystem/ the tokens, themes and components of the apps
 swift/Kit/          the client of the services: transport, protocol, sync, cache, store
+swift/Features/     the screens of the apps, one target per feature, and the window that holds them
 scripts/            repository scripts
 ```
 
