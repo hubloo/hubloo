@@ -110,6 +110,10 @@ of any of them reaches every run, manual runs from any branch included: delete i
 | `SPARKLE_ED_PRIVATE_KEY`      | secret   | the private EdDSA key the updates are signed with            |
 | `SPARKLE_PUBLIC_ED_KEY`       | variable | its public key, built into the app                           |
 
+The public client id of the GitHub App, `HUBLOO_GITHUB_CLIENT_ID`, is a variable of the repository
+rather than of the environment `release`, so the dry runs log in too, and a signed release fails
+without it (docs/connectors.md).
+
 How to produce them:
 
 - **Certificate**: an Account Holder creates a "Developer ID Application" certificate (Xcode →
