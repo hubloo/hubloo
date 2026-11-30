@@ -40,7 +40,8 @@ public enum ActivityDetail: Sendable, Hashable {
 }
 
 /// The line pinned above the composer while the agent works: a rotating spinner, the phase, the time
-/// spent and a detail. Orange while things move, red once they stall.
+/// spent in whole minutes and a detail. Orange while things move, red once they stall. The time
+/// never counts seconds, so its owner redraws it once a minute at most.
 public struct ActivityLine: View {
     let phase: ActivityPhase
     let elapsed: TimeInterval
@@ -65,11 +66,16 @@ public struct ActivityLine: View {
             Text(phase.title)
                 .font(TextStyle.heading.font.weight(.medium))
                 .foregroundStyle(tint)
-            Text(([Format.duration(elapsed)] + [detail?.label].compactMap { $0 }).joined(separator: " · "))
+            Text(Self.timing(elapsed: elapsed, detail: detail))
                 .textStyle(.heading, tone: .secondary, weight: .regular)
                 .lineLimit(1)
         }
         .accessibilityElement(children: .combine)
+    }
+
+    /// The grey text after the phase: the minutes spent, then the detail. "< 1 min · ↓ 684 tokens".
+    nonisolated static func timing(elapsed: TimeInterval, detail: ActivityDetail?) -> String {
+        ([Format.minutes(elapsed)] + [detail?.label].compactMap { $0 }).joined(separator: " · ")
     }
 }
 
