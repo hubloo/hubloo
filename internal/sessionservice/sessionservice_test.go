@@ -550,6 +550,22 @@ func TestSendRefusesASessionItsTerminalStillWrites(t *testing.T) {
 	assert.Equal(t, []sent{{id: "msg_1", text: "go on"}}, e.exec.next(t).messages(), "the refused message is sent once it can")
 }
 
+func TestARelaunchedSessionChangesWhenItIsRelaunched(t *testing.T) {
+	e := newEnv(t)
+	imported, _ := e.imported(t, &hubloov1.SessionSettings{Model: "claude-sonnet"})
+	imported.Archived = false
+	written := time.Date(2024, 3, 1, 12, 0, 0, 0, time.UTC)
+	require.NoError(t, e.sessions.UpdateAt(t.Context(), e.owner, imported, written))
+	before := time.Now()
+
+	require.NoError(t, e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{SessionId: imported.GetId(), Text: "go on"}))
+
+	e.exec.next(t)
+	got, err := e.sessions.Get(t.Context(), e.owner, imported.GetId())
+	require.NoError(t, err)
+	assert.False(t, got.GetUpdateTime().AsTime().Before(before), "the time of the relaunch, not of the conversation")
+}
+
 func TestSendRelaunchesAnImportedSessionAlreadyTakenBack(t *testing.T) {
 	e := newEnv(t)
 	imported, imports := e.imported(t, nil)
