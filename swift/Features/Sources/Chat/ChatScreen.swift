@@ -215,10 +215,10 @@ struct ScrollFollow: Equatable {
         isPrepending = true
     }
 
-    /// The reader opens or closes a detail: the next change of the content is theirs, and the list
-    /// goes back to the offset it was at, even at the bottom edge, so the content that opens grows
-    /// below the row clicked rather than pushing it from under the pointer. It stays pinned only if
-    /// its bottom is still in view.
+    /// The reader opens or closes a detail: the next change of the geometry is theirs. The list goes
+    /// back to the offset it was at, even at the bottom edge, so the content that opens grows below
+    /// the row clicked rather than pushing it from under the pointer. It stays pinned only if its
+    /// bottom is still in view. A toggle that changes no height ends with that first change.
     mutating func didToggle() {
         isToggling = true
     }
@@ -228,10 +228,14 @@ struct ScrollFollow: Equatable {
     /// agent never unpins it.
     mutating func scrolled(from old: ScrollMetrics, to new: ScrollMetrics) -> Action {
         let growth = new.contentHeight - old.contentHeight
-        if isToggling, growth != 0 {
+        if isToggling {
             isToggling = false
-            isPinned = new.contentHeight - old.offset - new.containerHeight <= Size.followDistance
-            return new.offset == old.offset ? .none : .moveTo(old.offset)
+            if growth != 0 {
+                // A detail closed at the bottom leaves less to scroll: the list keeps what remains.
+                let kept = min(old.offset, max(new.contentHeight - new.containerHeight, 0))
+                isPinned = new.contentHeight - kept - new.containerHeight <= Size.followDistance
+                return new.offset == kept ? .none : .moveTo(kept)
+            }
         }
         guard growth != 0 else {
             isPinned = new.distanceToBottom <= Size.followDistance
