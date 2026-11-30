@@ -41,9 +41,15 @@ struct HublooApp: App {
         .windowStyle(.hiddenTitleBar)
         .windowToolbarStyle(.unified(showsTitle: false))
 
-        MenuBarExtra("Hubloo", systemImage: "point.3.connected.trianglepath.dotted") {
+        MenuBarExtra {
             StatusMenu(updater: delegate.updater)
                 .environment(delegate.monitor)
+        } label: {
+            Label {
+                Text("Hubloo")
+            } icon: {
+                Image(Symbol.appMark)
+            }
         }
     }
 }
