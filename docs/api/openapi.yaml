@@ -519,6 +519,33 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/hubloo.v1.UnarchiveSessionResponse'
+  /v1/sessions/{session_id}/view:
+    post:
+      tags:
+        - ModuleService
+      description: |-
+        ViewSession tells whether the app shows a session, which quickens the refresh of its pull
+         request while its checks run. The app says so when it opens the session and when it leaves it.
+      operationId: ModuleService_ViewSession
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/hubloo.v1.ViewSessionRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.ViewSessionResponse'
   /v1/stream:
     get:
       tags:
@@ -1552,6 +1579,17 @@ components:
         h_stack:
           $ref: '#/components/schemas/hubloo.v1.HStack'
       description: 'View is one node of the tree: one component of the catalogue.'
+    hubloo.v1.ViewSessionRequest:
+      type: object
+      properties:
+        session_id:
+          type: string
+        viewed:
+          type: boolean
+          description: Whether the app shows the session now.
+    hubloo.v1.ViewSessionResponse:
+      type: object
+      properties: {}
 tags:
   - name: HistoryService
     description: |-

@@ -200,6 +200,95 @@ func (*RunModuleActionResponse) Descriptor() ([]byte, []int) {
 	return file_hubloo_v1_module_proto_rawDescGZIP(), []int{2}
 }
 
+type ViewSessionRequest struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	SessionId string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	// Whether the app shows the session now.
+	Viewed        bool `protobuf:"varint,2,opt,name=viewed,proto3" json:"viewed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ViewSessionRequest) Reset() {
+	*x = ViewSessionRequest{}
+	mi := &file_hubloo_v1_module_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ViewSessionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ViewSessionRequest) ProtoMessage() {}
+
+func (x *ViewSessionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_module_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ViewSessionRequest.ProtoReflect.Descriptor instead.
+func (*ViewSessionRequest) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_module_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *ViewSessionRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
+}
+
+func (x *ViewSessionRequest) GetViewed() bool {
+	if x != nil {
+		return x.Viewed
+	}
+	return false
+}
+
+type ViewSessionResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ViewSessionResponse) Reset() {
+	*x = ViewSessionResponse{}
+	mi := &file_hubloo_v1_module_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ViewSessionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ViewSessionResponse) ProtoMessage() {}
+
+func (x *ViewSessionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_module_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ViewSessionResponse.ProtoReflect.Descriptor instead.
+func (*ViewSessionResponse) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_module_proto_rawDescGZIP(), []int{4}
+}
+
 var File_hubloo_v1_module_proto protoreflect.FileDescriptor
 
 const file_hubloo_v1_module_proto_rawDesc = "" +
@@ -217,9 +306,15 @@ const file_hubloo_v1_module_proto_rawDesc = "" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x1b\n" +
 	"\tmodule_id\x18\x02 \x01(\tR\bmoduleId\x12\x1b\n" +
 	"\taction_id\x18\x03 \x01(\tR\bactionId\"\x19\n" +
-	"\x17RunModuleActionResponse2\xb8\x01\n" +
+	"\x17RunModuleActionResponse\"K\n" +
+	"\x12ViewSessionRequest\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x16\n" +
+	"\x06viewed\x18\x02 \x01(\bR\x06viewed\"\x15\n" +
+	"\x13ViewSessionResponse2\xb1\x02\n" +
 	"\rModuleService\x12\xa6\x01\n" +
-	"\x0fRunModuleAction\x12!.hubloo.v1.RunModuleActionRequest\x1a\".hubloo.v1.RunModuleActionResponse\"L\x82\xd3\xe4\x93\x02F:\x01*\"A/v1/sessions/{session_id}/modules/{module_id}/actions/{action_id}B\x9b\x01\n" +
+	"\x0fRunModuleAction\x12!.hubloo.v1.RunModuleActionRequest\x1a\".hubloo.v1.RunModuleActionResponse\"L\x82\xd3\xe4\x93\x02F:\x01*\"A/v1/sessions/{session_id}/modules/{module_id}/actions/{action_id}\x12w\n" +
+	"\vViewSession\x12\x1d.hubloo.v1.ViewSessionRequest\x1a\x1e.hubloo.v1.ViewSessionResponse\")\x82\xd3\xe4\x93\x02#:\x01*\"\x1e/v1/sessions/{session_id}/viewB\x9b\x01\n" +
 	"\rcom.hubloo.v1B\vModuleProtoP\x01Z8github.com/hubloo/hubloo/internal/gen/hubloo/v1;hubloov1\xa2\x02\x03HXX\xaa\x02\tHubloo.V1\xca\x02\tHubloo\\V1\xe2\x02\x15Hubloo\\V1\\GPBMetadata\xea\x02\n" +
 	"Hubloo::V1b\x06proto3"
 
@@ -235,19 +330,23 @@ func file_hubloo_v1_module_proto_rawDescGZIP() []byte {
 	return file_hubloo_v1_module_proto_rawDescData
 }
 
-var file_hubloo_v1_module_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_hubloo_v1_module_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_hubloo_v1_module_proto_goTypes = []any{
 	(*ModuleState)(nil),             // 0: hubloo.v1.ModuleState
 	(*RunModuleActionRequest)(nil),  // 1: hubloo.v1.RunModuleActionRequest
 	(*RunModuleActionResponse)(nil), // 2: hubloo.v1.RunModuleActionResponse
-	(*View)(nil),                    // 3: hubloo.v1.View
+	(*ViewSessionRequest)(nil),      // 3: hubloo.v1.ViewSessionRequest
+	(*ViewSessionResponse)(nil),     // 4: hubloo.v1.ViewSessionResponse
+	(*View)(nil),                    // 5: hubloo.v1.View
 }
 var file_hubloo_v1_module_proto_depIdxs = []int32{
-	3, // 0: hubloo.v1.ModuleState.view:type_name -> hubloo.v1.View
+	5, // 0: hubloo.v1.ModuleState.view:type_name -> hubloo.v1.View
 	1, // 1: hubloo.v1.ModuleService.RunModuleAction:input_type -> hubloo.v1.RunModuleActionRequest
-	2, // 2: hubloo.v1.ModuleService.RunModuleAction:output_type -> hubloo.v1.RunModuleActionResponse
-	2, // [2:3] is the sub-list for method output_type
-	1, // [1:2] is the sub-list for method input_type
+	3, // 2: hubloo.v1.ModuleService.ViewSession:input_type -> hubloo.v1.ViewSessionRequest
+	2, // 3: hubloo.v1.ModuleService.RunModuleAction:output_type -> hubloo.v1.RunModuleActionResponse
+	4, // 4: hubloo.v1.ModuleService.ViewSession:output_type -> hubloo.v1.ViewSessionResponse
+	3, // [3:5] is the sub-list for method output_type
+	1, // [1:3] is the sub-list for method input_type
 	1, // [1:1] is the sub-list for extension type_name
 	1, // [1:1] is the sub-list for extension extendee
 	0, // [0:1] is the sub-list for field type_name
@@ -265,7 +364,7 @@ func file_hubloo_v1_module_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hubloo_v1_module_proto_rawDesc), len(file_hubloo_v1_module_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
