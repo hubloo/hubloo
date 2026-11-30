@@ -64,4 +64,22 @@ extension StoreTests {
         #expect(store.modules(for: "ses_1").isEmpty)
         await store.disconnect(machine: "m1")
     }
+
+    @Test func runsAModuleActionOnTheMachineOfItsSession() async throws {
+        let other = FakeHTTPTransport()
+        let store = await storeWithSession()
+        await store.connect(machine: "m2", client: ServiceClient(transport: other), transport: FakeStreamTransport())
+        store.apply(sessionEvent(1, session("ses_2")), from: "m2")
+        other.on("POST", "/v1/sessions/ses_2/modules/git/actions/push", answer: Hubloo_V1_RunModuleActionResponse())
+
+        try await store.runModuleAction(sessionID: "ses_2", moduleID: "git", actionID: "push")
+
+        #expect(other.requests.map(\.path) == ["/v1/sessions/ses_2/modules/git/actions/push"])
+        #expect(http.requests.isEmpty)
+        await #expect(throws: StoreError.unknownSession("ses_9")) {
+            try await store.runModuleAction(sessionID: "ses_9", moduleID: "git", actionID: "push")
+        }
+        await store.disconnect(machine: "m1")
+        await store.disconnect(machine: "m2")
+    }
 }

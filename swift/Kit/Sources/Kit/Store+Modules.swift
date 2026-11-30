@@ -10,6 +10,12 @@ extension Store {
             .sorted { ($0.order, $0.moduleID) < ($1.order, $1.moduleID) }
     }
 
+    /// Runs the action actionID that the module moduleID offered in its view of the session
+    /// sessionID, on the machine of that session. The service answers with a new state of the module.
+    public func runModuleAction(sessionID: String, moduleID: String, actionID: String) async throws {
+        try await client(for: sessionID).runModuleAction(sessionID: sessionID, moduleID: moduleID, actionID: actionID)
+    }
+
     /// Keeps the state of a module unless a newer one is held: the service numbers them, and a replay
     /// may bring an older one again.
     func apply(_ module: Hubloo_V1_ModuleState) {
