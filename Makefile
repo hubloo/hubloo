@@ -12,6 +12,8 @@ SWIFT_SOURCES = $(shell find apps/mac/Sources $(SWIFT_PACKAGES) -name '*.swift' 
 MAC_DERIVED := .build/mac
 # More flags for xcodebuild: CI skips fetching the packages its restored derived data already holds.
 XCODEBUILD_FLAGS ?=
+# More flags for swift test: CI builds no index, which only an editor reads.
+SWIFT_TEST_FLAGS ?=
 # The tools CI installs prebuilt replace the `go tool` builds of go.mod there.
 BUF ?= go tool buf
 GOLANGCI_LINT ?= go tool golangci-lint
@@ -100,7 +102,7 @@ test-runner: ## Run the tests of the runner with their coverage threshold
 
 .PHONY: test-swift
 test-swift: ## Run the tests of the Swift packages, side by side
-	@scripts/swift-test.sh $(SWIFT_PACKAGES)
+	@scripts/swift-test.sh $(SWIFT_TEST_FLAGS) -- $(SWIFT_PACKAGES)
 
 # The Swift packages, for CI to test each in a job of its own.
 .PHONY: print-swift-packages
