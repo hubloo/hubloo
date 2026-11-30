@@ -24,7 +24,7 @@ public struct SidebarView: View {
         VStack(spacing: Spacing.m) {
             HStack {
                 Spacer()
-                PlainIconButton(.plus, help: "Nouvelle session (⌘N)") {
+                PlainIconButton(.plus, help: "\(AppShortcut.newSession.title) (\(AppShortcut.newSession.label))") {
                     navigation.startNewSession()
                 }
             }

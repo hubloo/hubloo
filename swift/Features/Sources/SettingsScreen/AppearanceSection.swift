@@ -54,19 +54,15 @@ public enum AppearanceChoices {
     }
 }
 
-/// ShortcutsSection lists the shortcuts of the app and of the chat.
+/// ShortcutsSection lists the shortcuts of the app and of the chat, from the table the menu bar binds.
 struct ShortcutsSection: View {
     var body: some View {
-        SettingsGroup("Sessions") {
-            SettingsRow("Nouvelle session") { KeyCap("⌘N") }
-            SettingsRow("Rechercher") { KeyCap("⌘K") }
-            SettingsRow("Session suivante / précédente") { KeyCap("⌘↓ / ⌘↑") }
-        }
-        SettingsGroup("Dans le chat") {
-            SettingsRow("Arrêter Claude / envoyer les messages en attente") { KeyCap("Échap") }
-            SettingsRow("Revenir à un message (rewind)") { KeyCap("Échap Échap") }
-            SettingsRow("Autoriser / valider") { KeyCap("↩") }
-            SettingsRow("Changer de mode") { KeyCap("⇧Tab") }
+        ForEach(AppShortcut.Group.allCases, id: \.self) { group in
+            SettingsGroup(group.title) {
+                ForEach(AppShortcut.shortcuts(in: group)) { shortcut in
+                    SettingsRow(shortcut.title) { KeyCap(shortcut.label, spoken: shortcut.spokenLabel) }
+                }
+            }
         }
     }
 }
