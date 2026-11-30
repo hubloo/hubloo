@@ -24,6 +24,8 @@ public struct NewSessionView: View {
     @Environment(Navigation.self) private var navigation
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The models the machine of the session serves, once it answered; the list of the app until then.
+    @State private var servedModels: [ModelChoice] = []
 
     /// NewSessionView sends the secrets of secrets with the settings of a new session.
     public init(secrets: any SecretStore) {
@@ -59,6 +61,7 @@ public struct NewSessionView: View {
             }
         }
         .onChange(of: model.machineID, initial: true) {
+            servedModels = []
             model.folder = NewSessionChoices.defaultFolder(
                 on: model.machineID, openProject: navigation.openProject, sessions: sessions,
                 lookup: ProjectLookup(store: store, sessions: sessions))
@@ -160,8 +163,16 @@ public struct NewSessionView: View {
                 }
             HStack(spacing: Spacing.xs) {
                 SettingChip(
-                    SettingChoices.modelOptions(keeping: modelID),
-                    selection: Binding(get: { modelID }, set: { model.model = $0 }), title: "Modèle")
+                    SettingChoices.modelOptions(keeping: modelID, served: servedModels),
+                    selection: Binding(get: { modelID }, set: { model.model = $0 }), title: "Modèle",
+                    onOpen: {
+                        // The machine may start an agent to answer: it is asked when the menu opens.
+                        let machineID = model.machineID
+                        Task {
+                            let served = await MachineModels.load(on: machineID, from: store)
+                            if model.machineID == machineID { servedModels = served }
+                        }
+                    })
                 SettingChip(
                     SettingChoices.effortOptions,
                     selection: Binding(

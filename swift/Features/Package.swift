@@ -40,7 +40,7 @@ let package = Package(
     targets: [
         .target(name: "FeatureCore", dependencies: common),
         .target(name: "FeatureTesting", dependencies: common, path: "Tests/FeatureTesting"),
-        .testTarget(name: "FeatureCoreTests", dependencies: ["FeatureCore"] + common),
+        .testTarget(name: "FeatureCoreTests", dependencies: ["FeatureCore", "FeatureTesting"] + common),
         .target(name: "Shell", dependencies: ["FeatureCore"] + common + features.map { .target(name: $0) }),
         .testTarget(
             name: "ChatPerformanceTests", dependencies: ["Chat", "Composer", "FeatureCore", "FeatureTesting"] + common),
