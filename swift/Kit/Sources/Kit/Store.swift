@@ -31,6 +31,7 @@ public final class Store {
     var projectsByMachine: [String: [String: Hubloo_V1_Project]] = [:]
     var importSettingsByMachine: [String: Hubloo_V1_ImportSettings] = [:]
     var importProgressByMachine: [String: Hubloo_V1_ImportProgress] = [:]
+    var liveSessionIDs: Set<String> = []
 
     @ObservationIgnored var machines: [String: Machine] = [:]
     @ObservationIgnored private var lastToken = 0
@@ -138,63 +139,6 @@ public final class Store {
         markForgotten(machineID)
     }
 
-    /// The sessions of every machine, the most recently changed first; the archived ones only when
-    /// asked.
-    public func sessions(includeArchived: Bool = false) -> [Hubloo_V1_Session] {
-        sessionsByID.values
-            .filter { includeArchived || !$0.archived }
-            .sorted { lhs, rhs in
-                let left = lhs.updateTime
-                let right = rhs.updateTime
-                if left != right {
-                    return (left.seconds, left.nanos) > (right.seconds, right.nanos)
-                }
-                return lhs.id < rhs.id
-            }
-    }
-
-    /// The session sessionID.
-    public func session(_ sessionID: String) -> Hubloo_V1_Session? {
-        sessionsByID[sessionID]
-    }
-
-    /// The machine the session sessionID runs on.
-    public func machine(of sessionID: String) -> String? {
-        machineOfSession[sessionID]
-    }
-
-    /// The loaded items of a session, by position; nil until loadItems(for:).
-    public func items(for sessionID: String) -> [Hubloo_V1_Item]? {
-        itemsBySession[sessionID]
-    }
-
-    /// Whether older items of a session remain on the service.
-    public func hasOlderItems(for sessionID: String) -> Bool {
-        sessionsWithOlderItems.contains(sessionID)
-    }
-
-    /// The messages of the user the service has not reflected yet, in the order they were sent.
-    public func pendingMessages(for sessionID: String) -> [PendingMessage] {
-        pending[sessionID] ?? []
-    }
-
-    /// The live state of a session. A view reading it is redrawn by the changes of that session only.
-    public func liveState(for sessionID: String) -> LiveState {
-        liveSession(sessionID).state
-    }
-
-    /// The number of sessions whose live state is held, for the tests.
-    var liveSessionCount: Int { liveSessions.count }
-
-    /// The box of the live state of a session, made when first read so a view observes it before
-    /// anything streams.
-    private func liveSession(_ sessionID: String) -> LiveSession {
-        if let box = liveSessions[sessionID] { return box }
-        let box = LiveSession()
-        liveSessions[sessionID] = box
-        return box
-    }
-
     /// Applies what a connection handed over, unless it is no longer the connection of its machine:
     /// a machine disconnected or connected again shows nothing of the connection it dropped.
     private func apply(_ update: SyncUpdate, from machineID: String, token: Int) {
@@ -228,6 +172,7 @@ public final class Store {
         }
         for session in sessions {
             apply(session, from: machineID, live: false)
+            noteLiveness(of: session)
         }
         cursors[machineID] = cursor
         markReplaced(machineID)
@@ -273,6 +218,7 @@ public final class Store {
         markRemoved(sessionID)
         openedAt[sessionID] = nil
         sessionsByID[sessionID] = nil
+        liveSessionIDs.remove(sessionID)
         machineOfSession[sessionID] = nil
         itemsBySession[sessionID] = nil
         sessionsWithOlderItems.remove(sessionID)
@@ -331,4 +277,64 @@ public final class Store {
 @MainActor @Observable
 final class LiveSession {
     var state = LiveState()
+}
+
+/// What the UI reads of the sessions.
+extension Store {
+    /// The sessions of every machine, the most recently changed first; the archived ones only when
+    /// asked.
+    public func sessions(includeArchived: Bool = false) -> [Hubloo_V1_Session] {
+        sessionsByID.values
+            .filter { includeArchived || !$0.archived }
+            .sorted { lhs, rhs in
+                let left = lhs.updateTime
+                let right = rhs.updateTime
+                if left != right {
+                    return (left.seconds, left.nanos) > (right.seconds, right.nanos)
+                }
+                return lhs.id < rhs.id
+            }
+    }
+
+    /// The session sessionID.
+    public func session(_ sessionID: String) -> Hubloo_V1_Session? {
+        sessionsByID[sessionID]
+    }
+
+    /// The machine the session sessionID runs on.
+    public func machine(of sessionID: String) -> String? {
+        machineOfSession[sessionID]
+    }
+
+    /// The loaded items of a session, by position; nil until loadItems(for:).
+    public func items(for sessionID: String) -> [Hubloo_V1_Item]? {
+        itemsBySession[sessionID]
+    }
+
+    /// Whether older items of a session remain on the service.
+    public func hasOlderItems(for sessionID: String) -> Bool {
+        sessionsWithOlderItems.contains(sessionID)
+    }
+
+    /// The messages of the user the service has not reflected yet, in the order they were sent.
+    public func pendingMessages(for sessionID: String) -> [PendingMessage] {
+        pending[sessionID] ?? []
+    }
+
+    /// The live state of a session. A view reading it is redrawn by the changes of that session only.
+    public func liveState(for sessionID: String) -> LiveState {
+        liveSession(sessionID).state
+    }
+
+    /// The number of sessions whose live state is held, for the tests.
+    var liveSessionCount: Int { liveSessions.count }
+
+    /// The box of the live state of a session, made when first read so a view observes it before
+    /// anything streams.
+    private func liveSession(_ sessionID: String) -> LiveSession {
+        if let box = liveSessions[sessionID] { return box }
+        let box = LiveSession()
+        liveSessions[sessionID] = box
+        return box
+    }
 }

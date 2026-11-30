@@ -49,6 +49,7 @@ extension Store {
     }
 
     /// Sends a message to the agent of a session; it shows as pending until the service reflects it.
+    /// A refusal because another process still writes the session marks it live.
     public func sendMessage(_ sessionID: String, text: String, now: Bool = false) async throws {
         let client = try client(for: sessionID)
         let message = PendingMessage(clientMessageID: makeID(), sessionID: sessionID, text: text)
@@ -59,6 +60,7 @@ extension Store {
             }
         } catch {
             removePending(message.clientMessageID, in: sessionID)
+            noteRefusal(error, of: sessionID)
             throw error
         }
     }
