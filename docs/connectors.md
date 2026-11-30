@@ -120,6 +120,10 @@ The sessions of one branch share one watch, quick while the app shows one of the
 (`POST /v1/sessions/{id}/view`). A shell command of the agent that may change the pull request (a
 push, `gh pr create`, `gh pr merge`) pokes it.
 
+The git state the inspector journals for a session carries the pull request of its branch (its
+number, its state, draft included, and its checks summed up), which the sidebar draws: a new git
+state goes out when the pull request or the sum of its checks changes, not at every check.
+
 A session whose settings archive it on merge is archived when its pull request is seen going from
 open to merged, once the turn of its agent ends. A branch left while its pull request was open, as
 after `gh pr merge --delete-branch`, has its pull request read one last time, since the watch of

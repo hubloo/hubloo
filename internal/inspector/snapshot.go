@@ -145,9 +145,11 @@ func (s *snapshot) PullRequest(context.Context, string) (*module.PullRequest, er
 	if s.pr == nil {
 		return nil, nil
 	}
-	return &module.PullRequest{
-		Number: s.pr.Number, Title: s.pr.Title, URL: s.pr.URL, State: pullRequestStates[s.pr.State],
-	}, nil
+	state := pullRequestStates[s.pr.State]
+	if state == module.PullRequestOpen && s.pr.Draft {
+		state = module.PullRequestDraft
+	}
+	return &module.PullRequest{Number: s.pr.Number, Title: s.pr.Title, URL: s.pr.URL, State: state}, nil
 }
 
 var checkStatuses = map[connector.CheckStatus]module.CheckStatus{

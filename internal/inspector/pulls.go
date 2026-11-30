@@ -2,15 +2,19 @@ package inspector
 
 import (
 	"context"
+	"math"
 
 	"github.com/hubloo/hubloo/internal/connector"
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 )
 
-// watch watches the pull request of w for a session, in place of the one it watched; nil watches
-// none. A target another session already watches gives at once what was last read of it. A
-// session that archives on merge and leaves a branch whose pull request was open, as gh pr merge
-// --delete-branch does, has that pull request read one last time.
-func (i *inspector) watch(f *followed, w *watched) {
+// watch takes the git state of a session and its project, and watches the pull request of w in
+// place of the one it watched; nil watches none. The git state and the pull request change in one
+// step, so a refresh never pairs a new branch with the pull request of the old one. A target
+// another session already watches gives at once what was last read of it. A session that archives
+// on merge and leaves a branch whose pull request was open, as gh pr merge --delete-branch does,
+// has that pull request read one last time.
+func (i *inspector) watch(f *followed, w *watched, git *hubloov1.GitState, p *hubloov1.Project) {
 	i.mu.Lock()
 	if i.sessions[f.id] != f {
 		// Unfollowed meanwhile.
@@ -19,12 +23,16 @@ func (i *inspector) watch(f *followed, w *watched) {
 	}
 	old, had := i.targets[f.id]
 	if (had && w != nil && old == w.target) || (!had && w == nil) {
+		f.mu.Lock()
+		f.git, f.project = git, p
+		f.mu.Unlock()
 		i.mu.Unlock()
 		return
 	}
 	i.release(f.id)
 	watching := w != nil && i.acquire(f.id, w.target)
 	f.mu.Lock()
+	f.git, f.project = git, p
 	leftOpen := had && f.archiveOnMerge && f.pr != nil && f.pr.State == connector.PullRequestOpen
 	f.pulls, f.checks = watching, watching && w.checks
 	f.pr, f.summary = nil, connector.CheckSummary{}
@@ -159,6 +167,38 @@ func (i *inspector) pullChanged(u connector.Update) {
 	for _, f := range merged {
 		i.merge(f)
 	}
+}
+
+// pullRequestOf is a pull request and the checks of its head as the git state carries them; nil
+// without a pull request.
+func pullRequestOf(pr *connector.PullRequest, checks connector.CheckSummary) *hubloov1.PullRequest {
+	if pr == nil {
+		return nil
+	}
+	out := &hubloov1.PullRequest{
+		Number: int32(min(pr.Number, math.MaxInt32)), //nolint:gosec // bounded above
+		State:  pullRequestStateProtos[pr.State],
+		Checks: checksStateProtos[checks.Status()],
+	}
+	if out.GetState() == hubloov1.PullRequestState_PULL_REQUEST_STATE_OPEN && pr.Draft {
+		out.State = hubloov1.PullRequestState_PULL_REQUEST_STATE_DRAFT
+	}
+	return out
+}
+
+var pullRequestStateProtos = map[connector.PullRequestState]hubloov1.PullRequestState{
+	connector.PullRequestOpen:   hubloov1.PullRequestState_PULL_REQUEST_STATE_OPEN,
+	connector.PullRequestMerged: hubloov1.PullRequestState_PULL_REQUEST_STATE_MERGED,
+	connector.PullRequestClosed: hubloov1.PullRequestState_PULL_REQUEST_STATE_CLOSED,
+}
+
+// checksStateProtos sums the statuses up for the sidebar: a check cancelled or skipped as a whole
+// says nothing worth an icon.
+var checksStateProtos = map[connector.CheckStatus]hubloov1.ChecksState{
+	connector.CheckQueued:  hubloov1.ChecksState_CHECKS_STATE_RUNNING,
+	connector.CheckRunning: hubloov1.ChecksState_CHECKS_STATE_RUNNING,
+	connector.CheckSuccess: hubloov1.ChecksState_CHECKS_STATE_SUCCEEDED,
+	connector.CheckFailure: hubloov1.ChecksState_CHECKS_STATE_FAILED,
 }
 
 func clonePullRequest(pr *connector.PullRequest) *connector.PullRequest {

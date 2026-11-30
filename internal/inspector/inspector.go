@@ -52,6 +52,9 @@ type Inspector interface {
 	// Apply feeds what the agent of a followed session produced: its reports for the modules, the
 	// folder it moves to, the commands that may change its git state or its pull request.
 	Apply(ctx context.Context, userID, sessionID string, update executor.Update)
+	// PullRequest returns the pull request of the branch of a followed session as its git state
+	// carries it; nil without one, or for a session not followed.
+	PullRequest(sessionID string) *hubloov1.PullRequest
 	// View tells whether the app shows a session, which quickens the refresh of its pull request
 	// while its checks run.
 	View(sessionID string, viewed bool)

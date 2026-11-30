@@ -10,8 +10,9 @@ import (
 	"github.com/hubloo/hubloo/internal/project"
 )
 
-// gitChanged takes a new git state of a session: it journals it, with its project when found or
-// changed, and the states of the modules it changes, and watches the pull request of its branch.
+// gitChanged takes a new git state of a session: it journals it, after its project when found or
+// changed, with the pull request of its branch and the states of the modules it changes, and
+// watches that pull request.
 func (i *inspector) gitChanged(u project.Update) {
 	if !i.enter() {
 		return
@@ -23,11 +24,12 @@ func (i *inspector) gitChanged(u project.Update) {
 	}
 	ctx := context.Background()
 	p := i.projectOf(ctx, f, u)
-	f.mu.Lock()
-	f.git, f.project = proto.CloneOf(u.Git), p
-	f.mu.Unlock()
-	i.watch(f, i.targetOf(f, u.Git, p))
-	i.refresh(ctx, f, u.Events())
+	i.watch(f, i.targetOf(f, u.Git, p), proto.CloneOf(u.Git), p)
+	var events []*hubloov1.Event
+	if u.Project != nil {
+		events = append(events, &hubloov1.Event{Change: &hubloov1.Event_Project{Project: u.Project}})
+	}
+	i.refresh(ctx, f, events)
 }
 
 // projectOf returns the project of the git state of an update: the one it brings, the one the

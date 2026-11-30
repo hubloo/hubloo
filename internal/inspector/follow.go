@@ -76,6 +76,8 @@ type followed struct {
 	// takes it to mark the session gone, so no state of the session is journaled once it returns.
 	journaling sync.Mutex
 	gone       bool
+	// sentGit is the git state last journaled, with its pull request; guarded by run.
+	sentGit *hubloov1.GitState
 
 	// cwd is the folder the git state is followed in; guarded by the mu of the inspector.
 	cwd string
@@ -278,9 +280,10 @@ func (i *inspector) mergedTo(f *followed) {
 	}
 }
 
-// refresh runs the modules of a session and journals the states that changed, after the events
-// given, then publishes them all. When the journal fails, the runner forgets the session, so that
-// its next run sends every state again.
+// refresh runs the modules of a session and journals, after the events given, its git state when
+// it or its pull request changed and the states of the modules that changed, then publishes them
+// all. When the journal fails, the runner forgets the session, so that its next run sends every
+// state again.
 func (i *inspector) refresh(ctx context.Context, f *followed, events []*hubloov1.Event) {
 	f.run.Lock()
 	defer f.run.Unlock()
@@ -291,6 +294,12 @@ func (i *inspector) refresh(ctx context.Context, f *followed, events []*hubloov1
 	if i.session(f.id) != f {
 		// Unfollowed meanwhile: its modules are not shown any more.
 		return
+	}
+	git := f.gitState()
+	if git != nil && !proto.Equal(git, f.sentGit) {
+		events = append(events, &hubloov1.Event{Change: &hubloov1.Event_Git{Git: git}})
+	} else {
+		git = nil
 	}
 	for _, state := range states {
 		events = append(events, &hubloov1.Event{Change: &hubloov1.Event_Module{Module: state}})
@@ -306,7 +315,34 @@ func (i *inspector) refresh(ctx context.Context, f *followed, events []*hubloov1
 	if err := i.journal(ctx, f.userID, events); err != nil {
 		f.log.Error().Err(err).Msg("journal the modules")
 		i.runner.Forget(f.id)
+		return
 	}
+	if git != nil {
+		f.sentGit = git
+	}
+}
+
+// gitState is the git state of a session with the pull request of its branch; nil until the
+// tracker sends one.
+func (f *followed) gitState() *hubloov1.GitState {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.git == nil {
+		return nil
+	}
+	git := proto.CloneOf(f.git)
+	git.PullRequest = pullRequestOf(f.pr, f.summary)
+	return git
+}
+
+func (i *inspector) PullRequest(sessionID string) *hubloov1.PullRequest {
+	f := i.session(sessionID)
+	if f == nil {
+		return nil
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return pullRequestOf(f.pr, f.summary)
 }
 
 // journal keeps the events in one unit of work, then publishes them, so that a subscriber
