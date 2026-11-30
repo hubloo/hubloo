@@ -228,13 +228,33 @@ private struct HStackView: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        HStack(spacing: Spacing.s) {
-            ForEach(IndexedNode.list(stack.children)) { child in
-                if stack.divided && child.id > 0 {
-                    Rectangle()
-                        .fill(theme.separator)
-                        .frame(width: Spacing.hairline, height: Size.divider)
-                }
+        if stack.drawsTilesInline {
+            // A line too narrow for every value, with room left for its bars, lays them one under
+            // the other.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Spacing.s) { children(divided: stack.divided) }
+                VStack(alignment: .leading, spacing: 0) { children(divided: false) }
+            }
+        } else {
+            HStack(spacing: Spacing.s) { children(divided: stack.divided) }
+        }
+    }
+
+    @ViewBuilder private func children(divided: Bool) -> some View {
+        ForEach(IndexedNode.list(stack.children)) { child in
+            if divided && child.id > 0 {
+                Rectangle()
+                    .fill(theme.separator)
+                    .frame(width: Spacing.hairline, height: Size.divider)
+            }
+            switch (stack.drawsTilesInline, child.node) {
+            case (true, .tile(let tile)):
+                InlineTile(tile.label, value: tile.value, unit: tile.unit, fraction: tile.fraction)
+            case (true, .progressRow(let row)):
+                InlineTile(
+                    row.label, value: row.value ?? Format.percent(row.fraction), fraction: row.fraction,
+                    tint: row.tone?.color(in: theme))
+            default:
                 ModuleNodeView(child.node, module: module, nested: true)
             }
         }

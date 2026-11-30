@@ -178,4 +178,15 @@ public struct ModuleHStack: Equatable, Sendable {
     public var children: [ModuleNode]
     /// Whether a thin separator stands between two children.
     public var divided: Bool
+
+    /// Whether its tiles and progress rows are drawn as labelled values on one line, as the context
+    /// of a session is: beside anything but a tile, a tile in its own box would squeeze the bar of
+    /// a progress row out and stand taller than the line. A stack of tiles alone draws them as boxes
+    /// side by side.
+    public var drawsTilesInline: Bool {
+        children.contains {
+            if case .tile = $0 { return false }
+            return true
+        }
+    }
 }
