@@ -4,8 +4,8 @@ import Kit
 import XCTest
 
 /// The full measurement of the chat, on a long session of 2,000 items and on a short one ending on
-/// a long answer: what opening, scrolling, streaming and typing cost the main thread, and the
-/// signposts of the work behind them. Each test prints a line starting with PERF; none fails on a
+/// a long answer: what opening, scrolling, streaming, typing, opening a detail and resizing cost the
+/// main thread, and the signposts of the work behind them. Each test prints a line starting with PERF; none fails on a
 /// number, which ChatBudgetTests does for a few of them. Built in release: make perf-swift.
 @MainActor
 final class ChatPerformanceTests: XCTestCase {
@@ -58,6 +58,52 @@ final class ChatPerformanceTests: XCTestCase {
         harness.open()
         harness.settle()
         report("type short", frames: try XCTUnwrap(harness.type(ChatHarness.typedMessage)))
+    }
+
+    /// Rendering an answer at each of its deltas, as the row being written does, apart from the
+    /// views.
+    func testRenderStreamingAnswer() {
+        var text = ""
+        let texts = LiveTextScript().deltas.map { delta in
+            text += delta.text
+            return text
+        }
+        report(
+            "render stream",
+            work: (0..<5).map { _ in
+                ChatHarness.work {
+                    let cache = RenderCache()
+                    for text in texts { _ = cache.markdown(text, id: "itm", isStreaming: true) }
+                }
+            })
+    }
+
+    func testToggleDetailsInLongSession() {
+        let harness = ChatHarness()
+        harness.open()
+        harness.settle()
+        report("toggle long", frames: harness.toggleDetails(40))
+    }
+
+    func testToggleDetailsInShortSession() {
+        let harness = ChatHarness(itemCount: 30)
+        harness.open()
+        harness.settle()
+        report("toggle short", frames: harness.toggleDetails(40))
+    }
+
+    func testResizeLongSession() {
+        let harness = ChatHarness()
+        harness.open()
+        harness.settle()
+        report("resize long", frames: harness.resize(frames: 160))
+    }
+
+    func testResizeShortSession() {
+        let harness = ChatHarness(itemCount: 30, endsWithLongAnswer: true)
+        harness.open()
+        harness.settle()
+        report("resize short", frames: harness.resize(frames: 160))
     }
 
     // MARK: - Metrics

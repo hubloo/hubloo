@@ -1,5 +1,4 @@
 import AppKit
-import Chat
 import Composer
 import Darwin
 import DesignSystem
@@ -9,6 +8,8 @@ import Kit
 import QuartzCore
 import SwiftUI
 import XCTest
+
+@testable import Chat
 
 /// ChatHarness shows the chat of a synthetic session in a window of its own, and measures what each
 /// frame costs the main thread: the store taking the live text, the update of the views, their
@@ -40,6 +41,8 @@ final class ChatHarness {
 
     let synthetic: SyntheticSession
     let store: Store
+    /// The model of the chat shown, which the harness drives as the clicks of the reader do.
+    let model: ChatModel
     let stream: ScriptedStreamTransport
     private(set) var window: NSWindow?
     /// The items appended so far, which number the events of the stream.
@@ -57,6 +60,7 @@ final class ChatHarness {
             snapshot: synthetic.snapshot(machine: Self.machine, items: shown.items, session: shown.session),
             flushInterval: .zero)
         stream = ScriptedStreamTransport()
+        model = ChatModel(sessionID: synthetic.session.id, store: store, outbox: ComposerOutbox())
         let transport = FakeTransport()
         transport.on(
             "GET", "/v1/sessions", answer: Hubloo_V1_ListSessionsResponse.with { $0.sessions = [shown.session] })
@@ -88,7 +92,7 @@ final class ChatHarness {
             // The root the main window gives the chat: a frame of its minimum size.
             window.contentView = NSHostingView(
                 rootView: WindowFrame(minWidth: Size.chatMinimum, minHeight: Size.windowMinimumHeight) {
-                    ChatScreen(sessionID: synthetic.session.id, store: store, outbox: ComposerOutbox())
+                    HarnessChat(model: model)
                 })
             window.orderFrontRegardless()
             draw()
@@ -209,6 +213,54 @@ final class ChatHarness {
         }
     }
 
+    /// Opens then closes the detail of each tool line of the last rows of tools, count times in
+    /// all, as the reader clicks them; returns the work of the frame of each click and of the
+    /// frames after it, the list holding the row under the pointer.
+    func toggleDetails(_ count: Int, framesAfter: Int = 3) -> [Duration] {
+        let entries =
+            model.rows.reversed().lazy.compactMap { row -> [ToolEntry]? in
+                if case .tools(_, let entries) = row { entries } else { nil }
+            }.first ?? []
+        guard !entries.isEmpty else { return [] }
+        var durations: [Duration] = []
+        for index in 0..<count {
+            let entry = entries[index / 2 % entries.count]
+            durations.append(
+                Self.work {
+                    model.toggleDetail(entry.id)
+                    RunLoop.main.run(mode: .default, before: .now)
+                    draw()
+                })
+            for _ in 0..<framesAfter {
+                durations.append(
+                    Self.work {
+                        RunLoop.main.run(mode: .default, before: .now)
+                        draw()
+                    })
+            }
+        }
+        return durations
+    }
+
+    /// Resizes the window by step points a frame, narrower then wider, between its width and
+    /// that width less span, for count frames, as the reader drags its edge; returns the work of
+    /// each frame.
+    func resize(step: CGFloat = 8, span: CGFloat = 320, frames count: Int) -> [Duration] {
+        guard let window else { return [] }
+        let start = window.frame.width
+        var width = start
+        var direction: CGFloat = -1
+        return (0..<count).map { _ in
+            if width - step < start - span || width + step > start { direction.negate() }
+            width += direction * step
+            return Self.work {
+                window.setContentSize(CGSize(width: width, height: window.frame.height))
+                RunLoop.main.run(mode: .default, before: .now)
+                draw()
+            }
+        }
+    }
+
     private static func views(in root: NSView?) -> [NSView] {
         guard let root else { return [] }
         return [root] + root.subviews.flatMap { views(in: $0) }
@@ -261,12 +313,28 @@ final class ChatHarness {
     }
 }
 
+/// HarnessChat shows the chat of a model as ChatScreen does: its content once it appears.
+private struct HarnessChat: View {
+    let model: ChatModel
+    @State private var isShown = false
+
+    var body: some View {
+        if isShown {
+            ChatContent(model: model)
+        } else {
+            Color.clear.onAppear { isShown = true }
+        }
+    }
+}
+
 /// FrameStats sums up the frames of a measurement.
 struct FrameStats: CustomStringConvertible {
     let count: Int
     let median: Double
     let p95: Double
     let worst: Double
+    /// The work of all the frames, in milliseconds.
+    let total: Double
     /// The share of the frames over the budget.
     let hitchRate: Double
     /// The time over the budget, in milliseconds per second of frames: the hitch time ratio of
@@ -280,6 +348,7 @@ struct FrameStats: CustomStringConvertible {
         median = milliseconds.isEmpty ? 0 : milliseconds[milliseconds.count / 2]
         p95 = milliseconds.isEmpty ? 0 : milliseconds[min(milliseconds.count - 1, milliseconds.count * 95 / 100)]
         worst = milliseconds.last ?? 0
+        total = milliseconds.reduce(0, +)
         let over = milliseconds.filter { $0 > limit }
         hitchRate = milliseconds.isEmpty ? 0 : Double(over.count) / Double(count)
         let seconds = Double(count) * limit / 1_000
@@ -288,7 +357,7 @@ struct FrameStats: CustomStringConvertible {
 
     var description: String {
         String(
-            format: "frames=%d median=%.2fms p95=%.2fms worst=%.2fms hitches=%.1f%% hitch-time=%.1fms/s", count,
-            median, p95, worst, hitchRate * 100, hitchTimeRatio)
+            format: "frames=%d median=%.2fms p95=%.2fms worst=%.2fms total=%.0fms hitches=%.1f%% hitch-time=%.1fms/s",
+            count, median, p95, worst, total, hitchRate * 100, hitchTimeRatio)
     }
 }

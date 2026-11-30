@@ -33,8 +33,8 @@
 - `ChatPerformanceTests` (`swift/Features`) open a synthetic session of 2,000 items
   (`SyntheticSession`, in `FeatureTesting`) in a window, scroll it, stream an answer into it at the
   pace of a model (`LiveTextScript`, through `ScriptedStreamTransport`, so the text crosses the
-  stream and the store as in the app) and type in its composer; a short session ending on a long
-  answer goes through the same. The harness counts the work of the main thread in each frame, idle
+  stream and the store as in the app), type in its composer, open and close the details of its tool
+  lines and resize its window; a short session ending on a long answer goes through the same. The harness counts the work of the main thread in each frame, idle
   time included: a frame over 8.3 ms, the budget of a 120 Hz display, is a hitch.
 - They are XCTest, for its metrics (clock, CPU, signposts), and built in release: a debug build
   skips the measurements. `make perf-swift` runs them all and prints a `PERF` line per scenario;
