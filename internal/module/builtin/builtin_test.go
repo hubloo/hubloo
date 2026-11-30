@@ -335,6 +335,14 @@ func TestCommits(t *testing.T) {
 			"the others fold", &source{git: module.GitState{Commits: more}},
 			view.Section("Commits", "", view.CollapsibleList(3, "3 de plus", moreRows...)),
 		},
+		{
+			"the fold counts the whole branch", &source{git: module.GitState{Commits: more, CommitCount: 45}},
+			view.Section("Commits", "", view.CollapsibleList(3, "42 de plus", moreRows...)),
+		},
+		{
+			"a count below the commits held is ignored", &source{git: module.GitState{Commits: more, CommitCount: 2}},
+			view.Section("Commits", "", view.CollapsibleList(3, "3 de plus", moreRows...)),
+		},
 	})
 }
 

@@ -2,6 +2,7 @@ package inspector_test
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -217,6 +218,21 @@ func TestTheGitStateIsJournaledWithTheModulesItChanges(t *testing.T) {
 	assert.Contains(t, git, `text:"api"`)
 	assert.Contains(t, e.shown(t, ses, "commits"), "fix the login")
 	assert.Empty(t, e.shown(t, ses, "ci"), "no pull request is read without a credential")
+}
+
+func TestTheCommitsFoldCountsTheWholeBranch(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.follow(t, ses, nil)
+	u := gitOn(ses, "feat/login")
+	for i := range 4 {
+		u.Git.Commits = append(u.Git.Commits, &hubloov1.GitCommit{Sha: fmt.Sprintf("%07d", i), Subject: "older"})
+	}
+	u.Git.CommitCount = 40
+
+	e.tracker.send(u)
+
+	assert.Contains(t, e.shown(t, ses, "commits"), `more_label:"37 de plus"`)
 }
 
 func TestTheProjectOfAGitStateIsReadWhenTheUpdateDoesNotBringIt(t *testing.T) {

@@ -122,6 +122,7 @@ func (s *snapshot) Git(context.Context, string) (module.GitState, error) {
 	state := module.GitState{
 		Branch: g.GetBranch(), Ahead: int(g.GetAhead()), Worktree: g.GetWorktree(),
 		ProjectFolder: s.project.GetName(), Added: int(g.GetAdded()), Removed: int(g.GetRemoved()),
+		CommitCount: int(g.GetCommitCount()),
 	}
 	if state.ProjectFolder == "" {
 		state.ProjectFolder = filepath.Base(g.GetRoot())
