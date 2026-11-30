@@ -444,14 +444,17 @@ func (s *service) live(lr *liveRun, ev *hubloov1.LiveEvent) {
 // state records what the session does now. An agent that becomes idle with an effort waiting for
 // it is started again with it.
 func (s *service) state(ctx context.Context, lr *liveRun, state hubloov1.SessionState) error {
-	// The summary of a completion speaks of the turn it was given in: a new turn drops it.
 	starts := state == hubloov1.SessionState_SESSION_STATE_WORKING && !lr.inTurn
 	if starts {
 		lr.inTurn = true
 	}
 	sess, err := s.change(ctx, lr.userID, lr.sessionID, "", func(sess *hubloov1.Session) bool {
 		changed := false
-		if starts && sess.GetSummary() != "" {
+		// The summary of a completion speaks of the turn it was given in: a new turn drops it,
+		// unless the agent already completed the session in this turn, ahead of its start. The
+		// completion is recorded before its summary is written, so asking within the unit of work
+		// that reads the summary never drops one of this turn.
+		if starts && sess.GetSummary() != "" && !s.completions.pending(lr.sessionID) {
 			sess.Summary, changed = "", true
 		}
 		next := nextState(sess.GetState(), state)
@@ -472,15 +475,15 @@ func (s *service) state(ctx context.Context, lr *liveRun, state hubloov1.Session
 	return nil
 }
 
-// turnEnded marks done the session whose agent completed it during the turn that ends, as its
-// summary says, now that the agent said all it had to say.
+// turnEnded marks done the session whose agent completed it during the turn that ends, now that
+// the agent said all it had to say.
 func (s *service) turnEnded(ctx context.Context, lr *liveRun, ended executor.TurnEnded) error {
 	lr.inTurn = false
-	if ended.Error {
+	if completed := s.completions.take(lr.sessionID); !completed || ended.Error {
 		return nil
 	}
 	_, err := s.change(ctx, lr.userID, lr.sessionID, "", func(sess *hubloov1.Session) bool {
-		if sess.GetSummary() == "" || sess.GetState() == hubloov1.SessionState_SESSION_STATE_DONE {
+		if sess.GetState() == hubloov1.SessionState_SESSION_STATE_DONE {
 			return false
 		}
 		sess.State = hubloov1.SessionState_SESSION_STATE_DONE

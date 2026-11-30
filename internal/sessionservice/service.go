@@ -42,6 +42,8 @@ type service struct {
 	users     user.UserRepository
 	executors executor.Registry
 	machines  machine.MachineService
+	// completions are those the tools of the agents gave in the turn under way.
+	completions *Completions
 	// watcher tells whether another process still writes the conversation of an imported session.
 	watcher   history.Watcher
 	inspector inspector.Inspector
@@ -82,10 +84,11 @@ type service struct {
 func NewSessionService(
 	s store.Store, b bus.Bus, sessions session.SessionRepository, items item.ItemRepository,
 	users user.UserRepository, executors executor.Registry, machines machine.MachineService,
-	watcher history.Watcher, insp inspector.Inspector, tracker project.Tracker, log zerolog.Logger,
+	watcher history.Watcher, insp inspector.Inspector, tracker project.Tracker, completions *Completions,
+	log zerolog.Logger,
 ) SessionService {
 	svc := &service{
-		journal: journal{store: s, bus: b}, sessions: sessions, items: items, users: users,
+		journal: journal{store: s, bus: b}, sessions: sessions, items: items, users: users, completions: completions,
 		executors: executors, machines: machines, watcher: watcher, inspector: insp, tracker: tracker, log: log,
 		runs: map[string]*liveRun{}, resumes: map[string]int{}, stopped: map[string]bool{}, exiting: map[string]bool{}, now: time.Now, every: every,
 	}
