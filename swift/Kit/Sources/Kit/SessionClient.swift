@@ -1,7 +1,7 @@
 import Foundation
 
-/// The calls of the SessionService of a machine. The commands that create something carry the
-/// identifier the app generated, so sending them again after a lost answer changes nothing.
+/// The calls of the SessionService of a machine. Every command carries an identifier the app
+/// generated, a message or a command id, so sending it again after a lost answer changes nothing.
 extension ServiceClient {
     /// Starts a session in cwd with settings and its first message, identified by clientMessageID.
     public func createSession(
@@ -31,7 +31,7 @@ extension ServiceClient {
     /// Changes what is given of the title, the model, the effort and the permission mode of a session.
     public func updateSession(
         _ sessionID: String, title: String? = nil, model: String? = nil, effort: String? = nil,
-        permissionMode: String? = nil
+        permissionMode: String? = nil, commandID: String
     ) async throws -> Hubloo_V1_Session {
         var request = Hubloo_V1_UpdateSessionRequest()
         request.sessionID = sessionID
@@ -39,6 +39,7 @@ extension ServiceClient {
         if let model { request.model = model }
         if let effort { request.effort = effort }
         if let permissionMode { request.permissionMode = permissionMode }
+        request.commandID = commandID
         let response: Hubloo_V1_UpdateSessionResponse = try await call(
             "PATCH", Self.sessionPath(sessionID), body: request)
         return response.session
@@ -59,9 +60,10 @@ extension ServiceClient {
     }
 
     /// Stops what the agent of a session does.
-    public func interrupt(_ sessionID: String) async throws {
+    public func interrupt(_ sessionID: String, commandID: String) async throws {
         var request = Hubloo_V1_InterruptSessionRequest()
         request.sessionID = sessionID
+        request.commandID = commandID
         let _: Hubloo_V1_InterruptSessionResponse = try await call(
             "POST", Self.sessionPath(sessionID, "interrupt"), body: request)
     }
@@ -71,7 +73,7 @@ extension ServiceClient {
     /// says why it is refused; feedback, without allow, sends the plan back with what to change.
     public func answerPermission(
         _ sessionID: String, requestID: String, allow: Bool, always: Bool = false, message: String = "",
-        answers: [Hubloo_V1_QuestionAnswer] = [], feedback: String = ""
+        answers: [Hubloo_V1_QuestionAnswer] = [], feedback: String = "", commandID: String
     ) async throws {
         var request = Hubloo_V1_AnswerPermissionRequest()
         request.sessionID = sessionID
@@ -81,23 +83,54 @@ extension ServiceClient {
         request.message = message
         request.answers = answers
         request.feedback = feedback
+        request.commandID = commandID
         let _: Hubloo_V1_AnswerPermissionResponse = try await call(
             "POST", Self.sessionPath(sessionID, "permissions", requestID), body: request)
     }
 
     /// Records that the user has seen a session up to now.
-    public func markRead(_ sessionID: String) async throws {
+    public func markRead(_ sessionID: String, commandID: String) async throws {
         var request = Hubloo_V1_MarkReadRequest()
         request.sessionID = sessionID
+        request.commandID = commandID
         let _: Hubloo_V1_MarkReadResponse = try await call("POST", Self.sessionPath(sessionID, "read"), body: request)
     }
 
     /// Archives a session.
-    public func archive(_ sessionID: String) async throws {
+    public func archive(_ sessionID: String, commandID: String) async throws {
         var request = Hubloo_V1_ArchiveSessionRequest()
         request.sessionID = sessionID
+        request.commandID = commandID
         let _: Hubloo_V1_ArchiveSessionResponse = try await call(
             "POST", Self.sessionPath(sessionID, "archive"), body: request)
+    }
+
+    /// Brings an archived session back to the views.
+    public func unarchive(_ sessionID: String, commandID: String) async throws {
+        var request = Hubloo_V1_UnarchiveSessionRequest()
+        request.sessionID = sessionID
+        request.commandID = commandID
+        let _: Hubloo_V1_UnarchiveSessionResponse = try await call(
+            "POST", Self.sessionPath(sessionID, "unarchive"), body: request)
+    }
+
+    /// Ends the agent of a session; its next message starts it again where it stopped.
+    public func stop(_ sessionID: String, commandID: String) async throws {
+        var request = Hubloo_V1_StopSessionRequest()
+        request.sessionID = sessionID
+        request.commandID = commandID
+        let _: Hubloo_V1_StopSessionResponse = try await call(
+            "POST", Self.sessionPath(sessionID, "stop"), body: request)
+    }
+
+    /// Marks a session as done by hand; a new message reopens it.
+    public func complete(_ sessionID: String, commandID: String) async throws -> Hubloo_V1_Session {
+        var request = Hubloo_V1_CompleteSessionRequest()
+        request.sessionID = sessionID
+        request.commandID = commandID
+        let response: Hubloo_V1_CompleteSessionResponse = try await call(
+            "POST", Self.sessionPath(sessionID, "complete"), body: request)
+        return response.session
     }
 
     /// Returns a page of the items of a session, oldest first, ending before the position before (0

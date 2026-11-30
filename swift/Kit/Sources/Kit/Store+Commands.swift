@@ -2,7 +2,15 @@ import Foundation
 
 /// The commands of the UI, each sent to the machine of its session. None changes the state of the
 /// store, but a message pending until the service reflects it.
+///
+/// Each action of the user gets one identifier, sent with every attempt: when an answer is lost, the
+/// command is sent again under the same identifier, and the service runs it only once.
 extension Store {
+    /// How many times a command is sent before its error is thrown.
+    static let commandAttempts = 3
+    /// The wait before the second attempt, doubled before each next one.
+    static let commandRetryDelay: Duration = .milliseconds(250)
+
     /// Starts a session on the machine machineID and returns its id; the session appears once its
     /// event arrives. A retry after a lost answer passes the clientMessageID of the first attempt, so
     /// the service starts the session once; nil gives the message a new one.
@@ -11,8 +19,10 @@ extension Store {
         clientMessageID: String? = nil
     ) async throws -> String {
         guard let machine = machines[machineID] else { throw StoreError.unknownMachine(machineID) }
-        let session = try await machine.client.createSession(
-            cwd: cwd, kind: kind, settings: settings, text: text, clientMessageID: clientMessageID ?? makeID())
+        let session = try await retrying(clientMessageID ?? makeID()) { id in
+            try await machine.client.createSession(
+                cwd: cwd, kind: kind, settings: settings, text: text, clientMessageID: id)
+        }
         return session.id
     }
 
@@ -32,8 +42,10 @@ extension Store {
         _ sessionID: String, title: String? = nil, model: String? = nil, effort: String? = nil,
         permissionMode: String? = nil
     ) async throws {
-        _ = try await client(for: sessionID).updateSession(
-            sessionID, title: title, model: model, effort: effort, permissionMode: permissionMode)
+        _ = try await command(sessionID) { client, id in
+            try await client.updateSession(
+                sessionID, title: title, model: model, effort: effort, permissionMode: permissionMode, commandID: id)
+        }
     }
 
     /// Sends a message to the agent of a session; it shows as pending until the service reflects it.
@@ -42,7 +54,9 @@ extension Store {
         let message = PendingMessage(clientMessageID: makeID(), sessionID: sessionID, text: text)
         pending[sessionID, default: []].append(message)
         do {
-            try await client.sendMessage(sessionID, text: text, clientMessageID: message.clientMessageID, now: now)
+            try await retrying(message.clientMessageID) { id in
+                try await client.sendMessage(sessionID, text: text, clientMessageID: id, now: now)
+            }
         } catch {
             removePending(message.clientMessageID, in: sessionID)
             throw error
@@ -51,7 +65,7 @@ extension Store {
 
     /// Stops what the agent of a session does.
     public func interrupt(_ sessionID: String) async throws {
-        try await client(for: sessionID).interrupt(sessionID)
+        try await command(sessionID) { client, id in try await client.interrupt(sessionID, commandID: id) }
     }
 
     /// Answers the question requestID of the agent of a session: allow runs the tool or approves the
@@ -59,38 +73,83 @@ extension Store {
     public func answerPermission(
         _ sessionID: String, requestID: String, allow: Bool, always: Bool = false, message: String = ""
     ) async throws {
-        try await client(for: sessionID).answerPermission(
-            sessionID, requestID: requestID, allow: allow, always: always, message: message)
+        try await command(sessionID) { client, id in
+            try await client.answerPermission(
+                sessionID, requestID: requestID, allow: allow, always: always, message: message, commandID: id)
+        }
     }
 
     /// Answers the questions requestID of the agent of a session, with one answer per question.
     public func answerQuestions(
         _ sessionID: String, requestID: String, answers: [Hubloo_V1_QuestionAnswer]
     ) async throws {
-        try await client(for: sessionID).answerPermission(
-            sessionID, requestID: requestID, allow: true, answers: answers)
+        try await command(sessionID) { client, id in
+            try await client.answerPermission(
+                sessionID, requestID: requestID, allow: true, answers: answers, commandID: id)
+        }
     }
 
     /// Sends the plan requestID of the agent of a session back with feedback, what to change: the
     /// agent reworks it.
     public func sendPlanBack(_ sessionID: String, requestID: String, feedback: String) async throws {
-        try await client(for: sessionID).answerPermission(
-            sessionID, requestID: requestID, allow: false, feedback: feedback)
+        try await command(sessionID) { client, id in
+            try await client.answerPermission(
+                sessionID, requestID: requestID, allow: false, feedback: feedback, commandID: id)
+        }
     }
 
     /// Records that the user has seen a session.
     public func markRead(_ sessionID: String) async throws {
-        try await client(for: sessionID).markRead(sessionID)
+        try await command(sessionID) { client, id in try await client.markRead(sessionID, commandID: id) }
     }
 
     /// Archives a session.
     public func archive(_ sessionID: String) async throws {
-        try await client(for: sessionID).archive(sessionID)
+        try await command(sessionID) { client, id in try await client.archive(sessionID, commandID: id) }
+    }
+
+    /// Brings an archived session back to the views.
+    public func unarchive(_ sessionID: String) async throws {
+        try await command(sessionID) { client, id in try await client.unarchive(sessionID, commandID: id) }
+    }
+
+    /// Ends the agent of a session; its next message starts it again where it stopped.
+    public func stop(_ sessionID: String) async throws {
+        try await command(sessionID) { client, id in try await client.stop(sessionID, commandID: id) }
+    }
+
+    /// Marks a session as done; a new message reopens it.
+    public func complete(_ sessionID: String) async throws {
+        _ = try await command(sessionID) { client, id in try await client.complete(sessionID, commandID: id) }
     }
 
     func client(for sessionID: String) throws -> ServiceClient {
         guard let machineID = machineOfSession[sessionID] else { throw StoreError.unknownSession(sessionID) }
         guard let machine = machines[machineID] else { throw StoreError.unknownMachine(machineID) }
         return machine.client
+    }
+
+    /// Sends a command of the user to the machine of a session under a new command id.
+    @discardableResult
+    func command<Answer>(
+        _ sessionID: String, _ send: (ServiceClient, String) async throws -> Answer
+    ) async throws -> Answer {
+        let client = try client(for: sessionID)
+        return try await retrying(makeID()) { id in try await send(client, id) }
+    }
+
+    /// Sends a command under id until an answer comes back: an error the service answered, or a
+    /// cancellation, is thrown at once; a lost answer sends the command again, with the same id.
+    func retrying<Answer>(_ id: String, _ send: (String) async throws -> Answer) async throws -> Answer {
+        var delay = Self.commandRetryDelay
+        for _ in 1..<Self.commandAttempts {
+            do {
+                return try await send(id)
+            } catch let error where !(error is APIError || error is CancellationError) {
+                try await sleep(delay)
+                delay *= 2
+            }
+        }
+        return try await send(id)
     }
 }
