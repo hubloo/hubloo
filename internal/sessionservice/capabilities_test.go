@@ -2,6 +2,7 @@ package sessionservice_test
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -509,6 +510,7 @@ func TestForkStartsANewSessionWithTheConversationBeforeTheMessage(t *testing.T) 
 	assert.Equal(t, fork.GetId(), again.GetSession().GetId(), "a repeat answers the first fork")
 	assert.Equal(t, work, fork.GetCwd())
 	assert.Equal(t, s.GetId(), fork.GetForkedFromSessionId())
+	assert.Equal(t, "hello", fork.GetTitle(), "named after the first message of its untitled source")
 	assert.Empty(t, fork.GetParentSessionId(), "a fork is no sub-agent")
 	assert.Equal(t, "opus", fork.GetSettings().GetModel())
 	assert.Equal(t, waiting, fork.GetState())
@@ -532,6 +534,7 @@ func TestForkingBeforeTheFirstMessageStartsAfresh(t *testing.T) {
 	forked, err := e.service.Fork(t.Context(), e.owner, &hubloov1.ForkSessionRequest{SessionId: s.GetId(), ClientMessageId: "msg_1"})
 	require.NoError(t, err)
 
+	assert.Empty(t, forked.GetSession().GetTitle(), "the fork keeps no message to be named after")
 	claimed, started, err := e.sessions.ExecutorSessionID(t.Context(), e.owner, forked.GetSession().GetId())
 	require.NoError(t, err)
 	assert.NotEmpty(t, claimed)
@@ -543,4 +546,63 @@ func TestForkingBeforeTheFirstMessageStartsAfresh(t *testing.T) {
 	require.ErrorIs(t, err, sessionservice.ErrInvalidArgument)
 	_, err = e.service.Fork(t.Context(), e.owner, &hubloov1.ForkSessionRequest{SessionId: "ses_x", ClientMessageId: "m"})
 	require.ErrorIs(t, err, session.ErrNotFound)
+}
+
+func TestAnUntitledSessionIsNamedAfterItsFirstMessageOnceATurnEnds(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	run.emit(executor.ItemUpserted{Item: userItem("u1", "msg_1", "\n  Fix   the login\nof the app")}, executor.TurnEnded{})
+	named := e.session(t, s.GetId(), func(s *hubloov1.Session) bool { return s.GetTitle() != "" })
+	assert.Equal(t, "Fix the login", named.GetTitle())
+
+	require.NoError(t, e.updater.SetTitle(t.Context(), e.owner, s.GetId(), "Login"))
+	run.emit(executor.ItemUpserted{Item: userItem("u2", "msg_2", "more")}, executor.TurnEnded{},
+		executor.ItemUpserted{Item: agentItem("a2", "marker")})
+	e.frame(t, func(f *hubloov1.ServerFrame) bool { return f.GetEvent().GetItem().GetAgentText().GetText() == "marker" })
+	kept, err := e.service.Get(t.Context(), e.owner, s.GetId())
+	require.NoError(t, err)
+	assert.Equal(t, "Login", kept.GetTitle(), "the title of the agent stands")
+}
+
+func TestARewindBeforeTheFirstMessageTakesTheTitleAway(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	converse(t, e, run)
+	require.NoError(t, e.updater.SetTitle(t.Context(), e.owner, s.GetId(), "Greetings"))
+
+	_, err := e.service.Rewind(t.Context(), e.owner, &hubloov1.RewindSessionRequest{SessionId: s.GetId(), ClientMessageId: "msg_2"})
+	require.NoError(t, err)
+	kept, err := e.service.Get(t.Context(), e.owner, s.GetId())
+	require.NoError(t, err)
+	assert.Equal(t, "Greetings", kept.GetTitle(), "the first message stays")
+
+	_, err = e.service.Rewind(t.Context(), e.owner, &hubloov1.RewindSessionRequest{SessionId: s.GetId(), ClientMessageId: "msg_1"})
+	require.NoError(t, err)
+	cleared, err := e.service.Get(t.Context(), e.owner, s.GetId())
+	require.NoError(t, err)
+	assert.Empty(t, cleared.GetTitle())
+
+	run.emit(executor.ItemUpserted{Item: userItem("u3", "msg_3", "Another start")}, executor.TurnEnded{})
+	named := e.session(t, s.GetId(), func(s *hubloov1.Session) bool { return s.GetTitle() != "" })
+	assert.Equal(t, "Another start", named.GetTitle())
+}
+
+func TestASessionRewoundAfterALongConversationIsNamedAfterItsNewFirstMessage(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	run.emit(executor.ItemUpserted{Item: userItem("u1", "msg_1", "hello")})
+	for i := range 30 {
+		run.emit(executor.ItemUpserted{Item: agentItem(fmt.Sprintf("a%d", i), "step")})
+	}
+	for range 31 {
+		e.frame(t, isItem)
+	}
+	require.NoError(t, e.updater.SetTitle(t.Context(), e.owner, s.GetId(), "Greetings"))
+	_, err := e.service.Rewind(t.Context(), e.owner, &hubloov1.RewindSessionRequest{SessionId: s.GetId(), ClientMessageId: "msg_1"})
+	require.NoError(t, err)
+
+	run.emit(executor.ItemUpserted{Item: userItem("u2", "msg_2", "Start over")}, executor.TurnEnded{})
+
+	named := e.session(t, s.GetId(), func(s *hubloov1.Session) bool { return s.GetTitle() != "" })
+	assert.Equal(t, "Start over", named.GetTitle())
 }

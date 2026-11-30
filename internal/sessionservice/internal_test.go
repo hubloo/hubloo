@@ -3,6 +3,7 @@ package sessionservice
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"testing"
 	"time"
 
@@ -128,4 +129,21 @@ func TestARewindNobodyWaitsForLeavesNothingBehind(t *testing.T) {
 	forgetAgain()
 	assert.Empty(t, lr.rewinding)
 	assert.Empty(t, again, "no outcome for a rewind forgotten")
+}
+
+func TestFallbackTitle(t *testing.T) {
+	long := "Refactor the authentication middleware so that every route checks the token"
+	cases := map[string]string{
+		"":                                "",
+		"Fix the login":                   "Fix the login",
+		"\n \n  Fix\tthe   login  \nmore": "Fix the login",
+		long:                              "Refactor the authentication middleware so that every route…",
+		strings.Repeat("é", 70):           strings.Repeat("é", 59) + "…",
+		"Pourquoi ça plante, vraiment, dans ce module de synchronisation ?": "Pourquoi ça plante, vraiment, dans ce module de…",
+	}
+	for text, want := range cases {
+		got := fallbackTitle(text)
+		assert.Equal(t, want, got, text)
+		assert.LessOrEqual(t, len([]rune(got)), fallbackTitleLength, text)
+	}
 }

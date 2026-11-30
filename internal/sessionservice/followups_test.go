@@ -59,7 +59,7 @@ func TestAForkTakesOverTheSessionTheImportMadeOfItsConversation(t *testing.T) {
 	assert.Equal(t, s.GetId(), fork.GetForkedFromSessionId())
 	assert.False(t, fork.GetArchived())
 	assert.Equal(t, waiting, fork.GetState())
-	assert.Equal(t, s.GetTitle(), fork.GetTitle())
+	assert.Equal(t, "hello", fork.GetTitle(), "named after the first message of its untitled source")
 	assert.Equal(t, "opus", fork.GetSettings().GetModel())
 	_, err = historysqlite.New(e.db).Get(t.Context(), e.owner, importedID)
 	require.ErrorIs(t, err, history.ErrImportNotFound, "taken back from the import")

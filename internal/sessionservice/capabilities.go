@@ -336,6 +336,9 @@ func (s *service) Fork(ctx context.Context, userID string, req *hubloov1.ForkSes
 			fork = adopted
 			return w.adopt(req, source, fork)
 		}
+		if fork.Title, err = w.forkTitle(source, req.GetClientMessageId()); err != nil {
+			return err
+		}
 		if err := w.tx.Sessions().Create(w.ctx, userID, fork); err != nil {
 			return err //nolint:wrapcheck // the error of the repository
 		}
@@ -428,7 +431,11 @@ func (w *work) adopt(req *hubloov1.ForkSessionRequest, source, fork *hubloov1.Se
 	fork.Archived = false
 	fork.ForkedFromSessionId = source.GetId()
 	fork.State = hubloov1.SessionState_SESSION_STATE_WAITING
-	fork.Title = source.GetTitle()
+	title, err := w.forkTitle(source, req.GetClientMessageId())
+	if err != nil {
+		return err
+	}
+	fork.Title = title
 	fork.Settings = proto.CloneOf(source.GetSettings())
 	if err := w.update(fork); err != nil {
 		return err
@@ -502,12 +509,6 @@ func (w *work) split(sessionID, clientMessageID string) (before, from []*hubloov
 		}
 	}
 	return items, nil, nil
-}
-
-// from returns the items of a session from the message of the user clientMessageID on.
-func (w *work) from(sessionID, clientMessageID string) ([]*hubloov1.Item, error) {
-	_, from, err := w.split(sessionID, clientMessageID)
-	return from, err
 }
 
 // withdraw takes an item out of the conversation and journals it: the app no longer shows it.
