@@ -20,14 +20,23 @@ public struct CodeSnippet: Hashable, Sendable {
     public let lineCount: Int
     /// The first lines, all a folded block lays out; the next one is cut by the fade.
     public let foldedCode: String
+    /// The colored runs of the code, by its language.
+    public let spans: [SyntaxSpan]
 
     /// The snippet of the given code: build it off the main thread.
     public init(_ code: String, language: String? = nil) {
+        self.init(code, language: language, colored: true)
+    }
+
+    /// The snippet of the given code, colored or plain: code still being written is drawn plain, and
+    /// colored once complete.
+    public init(_ code: String, language: String?, colored: Bool) {
         self.code = code
         self.language = language
         let lines = code.split(separator: "\n", omittingEmptySubsequences: false)
         lineCount = lines.count
         foldedCode = lines.prefix(Self.visibleLineCount + 1).joined(separator: "\n")
+        spans = colored ? SyntaxHighlighter.spans(in: code, language: language) : []
     }
 
     /// Whether the block is cut until it is unfolded.
@@ -52,26 +61,30 @@ public struct CodeBlock: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             VStack(alignment: .leading, spacing: 0) {
-                Text(isFolded ? snippet.foldedCode : snippet.code)
-                    .textStyle(.mono)
-                    .lineSpacing(Spacing.xxxs)
-                    .textSelection(.enabled)
-                    // Laid out at its full height then clipped, so the fade covers whole lines
-                    // rather than a last line cut with an ellipsis.
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .frame(maxHeight: isFolded ? Size.foldedCode : nil, alignment: .top)
-                    .clipped()
-                    .overlay(alignment: .bottom) {
-                        if isFolded {
-                            LinearGradient(
-                                colors: [theme.surfaceWell.opacity(0), theme.surfaceWell], startPoint: .top,
-                                endPoint: .bottom
-                            )
-                            .frame(height: Size.fade)
-                            .allowsHitTesting(false)
-                        }
+                Text(
+                    SyntaxSpan.attributed(isFolded ? snippet.foldedCode : snippet.code, spans: snippet.spans) {
+                        theme.syntaxColor($0)
                     }
+                )
+                .textStyle(.mono)
+                .lineSpacing(Spacing.xxxs)
+                .textSelection(.enabled)
+                // Laid out at its full height then clipped, so the fade covers whole lines
+                // rather than a last line cut with an ellipsis.
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxHeight: isFolded ? Size.foldedCode : nil, alignment: .top)
+                .clipped()
+                .overlay(alignment: .bottom) {
+                    if isFolded {
+                        LinearGradient(
+                            colors: [theme.surfaceWell.opacity(0), theme.surfaceWell], startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .frame(height: Size.fade)
+                        .allowsHitTesting(false)
+                    }
+                }
                 if snippet.isFoldable {
                     FoldButton(title: isExpanded ? "Réduire" : "Afficher les \(Format.lines(snippet.lineCount))") {
                         withAnimation(Motion.standard) { isExpanded.toggle() }
