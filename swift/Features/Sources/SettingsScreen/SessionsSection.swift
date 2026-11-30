@@ -15,13 +15,19 @@ struct SessionsSection: View {
             SettingsRow("Modèle") {
                 OptionMenuButton(
                     SettingChoices.modelOptions(keeping: settings.settings.sessions.model, served: served),
-                    selection: settings.binding(\.sessions.model)
+                    selection: settings.binding(\.sessions.model),
+                    onOpen: { Task { await loadModels() } }
                 )
-                .task { served = await MachineModels.load(on: nil, from: store) }
+                // The session that answers changes with the sessions: the menu asks it again then.
+                .task(id: MachineModels.session(on: nil, among: store.sessions(includeArchived: true))) {
+                    await loadModels()
+                }
             }
             SettingsRow("Effort") {
                 OptionMenuButton(
-                    SettingChoices.effortOptions,
+                    SettingChoices.effortOptions(
+                        current: settings.settings.sessions.effort?.rawValue ?? SettingChoices.machineDefault,
+                        model: settings.settings.sessions.model, served: served),
                     selection: Self.effortID(settings.binding(\.sessions.effort)))
             }
             SettingsRow("Mode") {
@@ -41,6 +47,12 @@ struct SessionsSection: View {
                 SettingsToggle("Son", isOn: settings.binding(\.sessions.soundAtEnd))
             }
         }
+    }
+
+    /// loadModels asks the machines for their models; the list of the app stays while none answers.
+    private func loadModels() async {
+        let models = await MachineModels.load(on: nil, from: store)
+        if !models.isEmpty { served = models }
     }
 
     /// effortID reads an effort as the id of its option, the default of the machine being "".

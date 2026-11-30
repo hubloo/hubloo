@@ -113,40 +113,43 @@ public enum SettingChoices {
     ]
 
     /// modelOptions are the entries of the menu of the model: the default of the machine, then each
-    /// provider and its families. The models the machine served come in its order, an alias standing
-    /// for current checked as current; without them, the list of the app. A model neither knows,
-    /// chosen elsewhere, is kept.
+    /// provider and its families. The models the machine served come in its order; without them,
+    /// the list of the app. The current model is always among them, by the name it is known by.
     public static func modelOptions(
         keeping current: String = machineDefault, served: [FeatureCore.ModelChoice] = []
     ) -> [MenuOption<String>] {
-        var options = [MenuOption(machineDefault, title: machineDefaultTitle)]
-        guard !served.isEmpty else {
-            if current != machineDefault, !models.contains(where: { $0.id == current }) {
-                options.append(MenuOption(current, title: current))
-            }
-            return options + models.map { MenuOption($0.id, title: $0.title, section: $0.provider, group: $0.family) }
+        [MenuOption(machineDefault, title: machineDefaultTitle)]
+            + ModelMenu.options(served.isEmpty ? appModels : served, current: current)
+    }
+
+    /// appModels are the models of the app, in the order of its list.
+    static var appModels: [FeatureCore.ModelChoice] {
+        models.enumerated().map { index, model in
+            FeatureCore.ModelChoice(
+                id: model.id, provider: model.provider, family: model.family, version: model.version, order: index)
         }
-        if current != machineDefault, !served.contains(where: { $0.matches(current) }) {
-            options.append(MenuOption(current, title: current))
-        }
-        let checksAlias = current != machineDefault && !served.contains { $0.id == current }
-        return options
-            + ModelNaming.ordered(served).map { model in
-                let id = checksAlias && model.matches(current) ? current : model.id
-                return MenuOption(id, title: model.title, section: model.provider, group: model.family)
-            }
     }
 
     /// modelTitle is the label of the model id.
     public static func modelTitle(_ id: String) -> String {
         guard id != machineDefault else { return machineDefaultTitle }
-        return models.first { $0.id == id }?.title ?? id
+        return models.first { $0.id == id }?.title ?? ModelNaming.choice(for: id).title
     }
 
     /// effortOptions are the entries of the menu of the effort, the default of the machine first.
     public static var effortOptions: [MenuOption<String>] {
-        [MenuOption(machineDefault, title: machineDefaultTitle)]
-            + Kit.Effort.allCases.map { MenuOption($0.rawValue, title: $0.title) }
+        effortOptions(current: machineDefault)
+    }
+
+    /// effortOptions are the entries of the menu of the effort for the model model: the default of
+    /// the machine, then the efforts the model takes as served says, and current; every effort
+    /// while served does not say.
+    public static func effortOptions(
+        current: String, model: String = machineDefault, served: [FeatureCore.ModelChoice] = []
+    ) -> [MenuOption<String>] {
+        let levels = model == machineDefault ? nil : ModelMenu.efforts(of: model, in: served)
+        return [MenuOption(machineDefault, title: machineDefaultTitle)]
+            + ModelMenu.offered(levels: levels, current: current).map { MenuOption($0.rawValue, title: $0.title) }
     }
 
     /// modeOptions are the entries of the menu of the permission mode.
