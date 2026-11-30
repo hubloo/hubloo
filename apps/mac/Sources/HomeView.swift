@@ -1,4 +1,6 @@
+import Chat
 import DesignSystem
+import Inspector
 import ServiceSetup
 import Shell
 import SwiftUI
@@ -21,9 +23,9 @@ struct HomeView: View {
             // The window waits for the secret store, which the new session sends its secrets from.
             if let secrets = services.secrets {
                 HublooWindow(secrets: secrets.store) { sessionID in
-                    ChatPlaceholder(sessionID: sessionID)
+                    ChatScreen(sessionID: sessionID, store: services.store, outbox: services.outbox).id(sessionID)
                 } inspector: { sessionID in
-                    InspectorPlaceholder(sessionID: sessionID)
+                    InspectorScreen(sessionID: sessionID, store: services.store).id(sessionID)
                 }
             } else {
                 theme.background
