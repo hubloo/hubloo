@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file hubloo/runner/v1/runner.proto.
  */
 export const file_hubloo_runner_v1_runner: GenFile = /*@__PURE__*/
-  fileDesc("Ch1odWJsb28vcnVubmVyL3YxL3J1bm5lci5wcm90bxIQaHVibG9vLnJ1bm5lci52MSL6AgoHQ29tbWFuZBIoCgVzdGFydBgBIAEoCzIXLmh1Ymxvby5ydW5uZXIudjEuU3RhcnRIABImCgRzZW5kGAIgASgLMhYuaHVibG9vLnJ1bm5lci52MS5TZW5kSAASMAoJaW50ZXJydXB0GAMgASgLMhsuaHVibG9vLnJ1bm5lci52MS5JbnRlcnJ1cHRIABJDChNwZXJtaXNzaW9uX2RlY2lzaW9uGAQgASgLMiQuaHVibG9vLnJ1bm5lci52MS5QZXJtaXNzaW9uRGVjaXNpb25IABJCChNzZXRfcGVybWlzc2lvbl9tb2RlGAUgASgLMiMuaHVibG9vLnJ1bm5lci52MS5TZXRQZXJtaXNzaW9uTW9kZUgAEi8KCXNldF9tb2RlbBgGIAEoCzIaLmh1Ymxvby5ydW5uZXIudjEuU2V0TW9kZWxIABImCgRzdG9wGAcgASgLMhYuaHVibG9vLnJ1bm5lci52MS5TdG9wSABCCQoHY29tbWFuZCLqAQoFU3RhcnQSCwoDY3dkGAEgASgJEg4KBnJlc3VtZRgCIAEoCRINCgVtb2RlbBgDIAEoCRIOCgZlZmZvcnQYBCABKAkSFwoPcGVybWlzc2lvbl9tb2RlGAUgASgJEi0KA2VudhgGIAMoCzIgLmh1Ymxvby5ydW5uZXIudjEuU3RhcnQuRW52RW50cnkSEwoLY2xhdWRlX3BhdGgYByABKAkSHAoUc3lzdGVtX3Byb21wdF9hcHBlbmQYCCABKAkaKgoIRW52RW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASIgCgRTZW5kEgoKAmlkGAEgASgJEgwKBHRleHQYAiABKAkiCwoJSW50ZXJydXB0IlgKElBlcm1pc3Npb25EZWNpc2lvbhISCgpyZXF1ZXN0X2lkGAEgASgJEg0KBWFsbG93GAIgASgIEg4KBmFsd2F5cxgDIAEoCBIPCgdtZXNzYWdlGAQgASgJIiEKEVNldFBlcm1pc3Npb25Nb2RlEgwKBG1vZGUYASABKAkiGQoIU2V0TW9kZWwSDQoFbW9kZWwYASABKAkiBgoEU3RvcCLiAQoFRXZlbnQSKAoFcmVhZHkYASABKAsyFy5odWJsb28ucnVubmVyLnYxLlJlYWR5SAASNwoNYWdlbnRfbWVzc2FnZRgCIAEoCzIeLmh1Ymxvby5ydW5uZXIudjEuQWdlbnRNZXNzYWdlSAASQQoScGVybWlzc2lvbl9yZXF1ZXN0GAMgASgLMiMuaHVibG9vLnJ1bm5lci52MS5QZXJtaXNzaW9uUmVxdWVzdEgAEioKBmV4aXRlZBgEIAEoCzIYLmh1Ymxvby5ydW5uZXIudjEuRXhpdGVkSABCBwoFZXZlbnQiPAoFUmVhZHkSFgoOcnVubmVyX3ZlcnNpb24YASABKAkSGwoTY2xhdWRlX2NvZGVfdmVyc2lvbhgCIAEoCSIcCgxBZ2VudE1lc3NhZ2USDAoEanNvbhgBIAEoCSJ5ChFQZXJtaXNzaW9uUmVxdWVzdBISCgpyZXF1ZXN0X2lkGAEgASgJEhEKCXRvb2xfbmFtZRgCIAEoCRISCgppbnB1dF9qc29uGAMgASgJEhMKC3Rvb2xfdXNlX2lkGAQgASgJEhQKDGJsb2NrZWRfcGF0aBgFIAEoCSInCgZFeGl0ZWQSDgoGcmVhc29uGAEgASgJEg0KBWVycm9yGAIgASgJQsYBChRjb20uaHVibG9vLnJ1bm5lci52MUILUnVubmVyUHJvdG9QAVo/Z2l0aHViLmNvbS9odWJsb28vaHVibG9vL2ludGVybmFsL2dlbi9odWJsb28vcnVubmVyL3YxO3J1bm5lcnYxogIDSFJYqgIQSHVibG9vLlJ1bm5lci5WMcoCEEh1Ymxvb1xSdW5uZXJcVjHiAhxIdWJsb29cUnVubmVyXFYxXEdQQk1ldGFkYXRh6gISSHVibG9vOjpSdW5uZXI6OlYxYgZwcm90bzM");
+  fileDesc("Ch1odWJsb28vcnVubmVyL3YxL3J1bm5lci5wcm90bxIQaHVibG9vLnJ1bm5lci52MSKvAwoHQ29tbWFuZBIoCgVzdGFydBgBIAEoCzIXLmh1Ymxvby5ydW5uZXIudjEuU3RhcnRIABImCgRzZW5kGAIgASgLMhYuaHVibG9vLnJ1bm5lci52MS5TZW5kSAASMAoJaW50ZXJydXB0GAMgASgLMhsuaHVibG9vLnJ1bm5lci52MS5JbnRlcnJ1cHRIABJDChNwZXJtaXNzaW9uX2RlY2lzaW9uGAQgASgLMiQuaHVibG9vLnJ1bm5lci52MS5QZXJtaXNzaW9uRGVjaXNpb25IABJCChNzZXRfcGVybWlzc2lvbl9tb2RlGAUgASgLMiMuaHVibG9vLnJ1bm5lci52MS5TZXRQZXJtaXNzaW9uTW9kZUgAEi8KCXNldF9tb2RlbBgGIAEoCzIaLmh1Ymxvby5ydW5uZXIudjEuU2V0TW9kZWxIABImCgRzdG9wGAcgASgLMhYuaHVibG9vLnJ1bm5lci52MS5TdG9wSAASMwoLdG9vbF9yZXN1bHQYCCABKAsyHC5odWJsb28ucnVubmVyLnYxLlRvb2xSZXN1bHRIAEIJCgdjb21tYW5kIpsCCgVTdGFydBILCgNjd2QYASABKAkSDgoGcmVzdW1lGAIgASgJEg0KBW1vZGVsGAMgASgJEg4KBmVmZm9ydBgEIAEoCRIXCg9wZXJtaXNzaW9uX21vZGUYBSABKAkSLQoDZW52GAYgAygLMiAuaHVibG9vLnJ1bm5lci52MS5TdGFydC5FbnZFbnRyeRITCgtjbGF1ZGVfcGF0aBgHIAEoCRIcChRzeXN0ZW1fcHJvbXB0X2FwcGVuZBgIIAEoCRIvCgV0b29scxgJIAMoCzIgLmh1Ymxvby5ydW5uZXIudjEuVG9vbERlZmluaXRpb24aKgoIRW52RW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASJOCg5Ub29sRGVmaW5pdGlvbhIMCgRuYW1lGAEgASgJEhMKC2Rlc2NyaXB0aW9uGAIgASgJEhkKEWlucHV0X3NjaGVtYV9qc29uGAMgASgJIiAKBFNlbmQSCgoCaWQYASABKAkSDAoEdGV4dBgCIAEoCSILCglJbnRlcnJ1cHQiWAoSUGVybWlzc2lvbkRlY2lzaW9uEhIKCnJlcXVlc3RfaWQYASABKAkSDQoFYWxsb3cYAiABKAgSDgoGYWx3YXlzGAMgASgIEg8KB21lc3NhZ2UYBCABKAkiIQoRU2V0UGVybWlzc2lvbk1vZGUSDAoEbW9kZRgBIAEoCSIZCghTZXRNb2RlbBINCgVtb2RlbBgBIAEoCSIGCgRTdG9wIkoKClRvb2xSZXN1bHQSFQoNaW52b2NhdGlvbl9pZBgBIAEoCRITCgtvdXRwdXRfdGV4dBgCIAEoCRIQCghpc19lcnJvchgDIAEoCCKfAgoFRXZlbnQSKAoFcmVhZHkYASABKAsyFy5odWJsb28ucnVubmVyLnYxLlJlYWR5SAASNwoNYWdlbnRfbWVzc2FnZRgCIAEoCzIeLmh1Ymxvby5ydW5uZXIudjEuQWdlbnRNZXNzYWdlSAASQQoScGVybWlzc2lvbl9yZXF1ZXN0GAMgASgLMiMuaHVibG9vLnJ1bm5lci52MS5QZXJtaXNzaW9uUmVxdWVzdEgAEioKBmV4aXRlZBgEIAEoCzIYLmh1Ymxvby5ydW5uZXIudjEuRXhpdGVkSAASOwoPdG9vbF9pbnZvY2F0aW9uGAUgASgLMiAuaHVibG9vLnJ1bm5lci52MS5Ub29sSW52b2NhdGlvbkgAQgcKBWV2ZW50IjwKBVJlYWR5EhYKDnJ1bm5lcl92ZXJzaW9uGAEgASgJEhsKE2NsYXVkZV9jb2RlX3ZlcnNpb24YAiABKAkiHAoMQWdlbnRNZXNzYWdlEgwKBGpzb24YASABKAkieQoRUGVybWlzc2lvblJlcXVlc3QSEgoKcmVxdWVzdF9pZBgBIAEoCRIRCgl0b29sX25hbWUYAiABKAkSEgoKaW5wdXRfanNvbhgDIAEoCRITCgt0b29sX3VzZV9pZBgEIAEoCRIUCgxibG9ja2VkX3BhdGgYBSABKAkiSQoOVG9vbEludm9jYXRpb24SFQoNaW52b2NhdGlvbl9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEhIKCmlucHV0X2pzb24YAyABKAkiJwoGRXhpdGVkEg4KBnJlYXNvbhgBIAEoCRINCgVlcnJvchgCIAEoCULGAQoUY29tLmh1Ymxvby5ydW5uZXIudjFCC1J1bm5lclByb3RvUAFaP2dpdGh1Yi5jb20vaHVibG9vL2h1Ymxvby9pbnRlcm5hbC9nZW4vaHVibG9vL3J1bm5lci92MTtydW5uZXJ2MaICA0hSWKoCEEh1Ymxvby5SdW5uZXIuVjHKAhBIdWJsb29cUnVubmVyXFYx4gIcSHVibG9vXFJ1bm5lclxWMVxHUEJNZXRhZGF0YeoCEkh1Ymxvbzo6UnVubmVyOjpWMWIGcHJvdG8z");
 
 /**
  * Command is a frame the service writes to the runner.
@@ -63,6 +63,12 @@ export type Command = Message<"hubloo.runner.v1.Command"> & {
      */
     value: Stop;
     case: "stop";
+  } | {
+    /**
+     * @generated from field: hubloo.runner.v1.ToolResult tool_result = 8;
+     */
+    value: ToolResult;
+    case: "toolResult";
   } | { case: undefined; value?: undefined };
 };
 
@@ -134,6 +140,13 @@ export type Start = Message<"hubloo.runner.v1.Start"> & {
    * @generated from field: string system_prompt_append = 8;
    */
   systemPromptAppend: string;
+
+  /**
+   * The tools of the service the agent may call, without asking the user.
+   *
+   * @generated from field: repeated hubloo.runner.v1.ToolDefinition tools = 9;
+   */
+  tools: ToolDefinition[];
 };
 
 /**
@@ -142,6 +155,41 @@ export type Start = Message<"hubloo.runner.v1.Start"> & {
  */
 export const StartSchema: GenMessage<Start> = /*@__PURE__*/
   messageDesc(file_hubloo_runner_v1_runner, 1);
+
+/**
+ * ToolDefinition describes a tool of the service the agent may call.
+ *
+ * @generated from message hubloo.runner.v1.ToolDefinition
+ */
+export type ToolDefinition = Message<"hubloo.runner.v1.ToolDefinition"> & {
+  /**
+   * The name of the tool, such as set_title.
+   *
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * What the tool does and when to call it, for the agent.
+   *
+   * @generated from field: string description = 2;
+   */
+  description: string;
+
+  /**
+   * The JSON schema of the input of the tool, an object.
+   *
+   * @generated from field: string input_schema_json = 3;
+   */
+  inputSchemaJson: string;
+};
+
+/**
+ * Describes the message hubloo.runner.v1.ToolDefinition.
+ * Use `create(ToolDefinitionSchema)` to create a new message.
+ */
+export const ToolDefinitionSchema: GenMessage<ToolDefinition> = /*@__PURE__*/
+  messageDesc(file_hubloo_runner_v1_runner, 2);
 
 /**
  * Send gives the agent a message of the user.
@@ -169,7 +217,7 @@ export type Send = Message<"hubloo.runner.v1.Send"> & {
  * Use `create(SendSchema)` to create a new message.
  */
 export const SendSchema: GenMessage<Send> = /*@__PURE__*/
-  messageDesc(file_hubloo_runner_v1_runner, 2);
+  messageDesc(file_hubloo_runner_v1_runner, 3);
 
 /**
  * Interrupt stops what the agent is doing; the session stays open.
@@ -184,7 +232,7 @@ export type Interrupt = Message<"hubloo.runner.v1.Interrupt"> & {
  * Use `create(InterruptSchema)` to create a new message.
  */
 export const InterruptSchema: GenMessage<Interrupt> = /*@__PURE__*/
-  messageDesc(file_hubloo_runner_v1_runner, 3);
+  messageDesc(file_hubloo_runner_v1_runner, 4);
 
 /**
  * PermissionDecision answers a PermissionRequest.
@@ -226,7 +274,7 @@ export type PermissionDecision = Message<"hubloo.runner.v1.PermissionDecision"> 
  * Use `create(PermissionDecisionSchema)` to create a new message.
  */
 export const PermissionDecisionSchema: GenMessage<PermissionDecision> = /*@__PURE__*/
-  messageDesc(file_hubloo_runner_v1_runner, 4);
+  messageDesc(file_hubloo_runner_v1_runner, 5);
 
 /**
  * SetPermissionMode changes the permission mode of the session.
@@ -245,7 +293,7 @@ export type SetPermissionMode = Message<"hubloo.runner.v1.SetPermissionMode"> & 
  * Use `create(SetPermissionModeSchema)` to create a new message.
  */
 export const SetPermissionModeSchema: GenMessage<SetPermissionMode> = /*@__PURE__*/
-  messageDesc(file_hubloo_runner_v1_runner, 5);
+  messageDesc(file_hubloo_runner_v1_runner, 6);
 
 /**
  * SetModel changes the model of the session.
@@ -264,7 +312,7 @@ export type SetModel = Message<"hubloo.runner.v1.SetModel"> & {
  * Use `create(SetModelSchema)` to create a new message.
  */
 export const SetModelSchema: GenMessage<SetModel> = /*@__PURE__*/
-  messageDesc(file_hubloo_runner_v1_runner, 6);
+  messageDesc(file_hubloo_runner_v1_runner, 7);
 
 /**
  * Stop ends the session: the runner exits once the agent has stopped.
@@ -279,7 +327,42 @@ export type Stop = Message<"hubloo.runner.v1.Stop"> & {
  * Use `create(StopSchema)` to create a new message.
  */
 export const StopSchema: GenMessage<Stop> = /*@__PURE__*/
-  messageDesc(file_hubloo_runner_v1_runner, 7);
+  messageDesc(file_hubloo_runner_v1_runner, 8);
+
+/**
+ * ToolResult answers a ToolInvocation.
+ *
+ * @generated from message hubloo.runner.v1.ToolResult
+ */
+export type ToolResult = Message<"hubloo.runner.v1.ToolResult"> & {
+  /**
+   * The invocation it answers.
+   *
+   * @generated from field: string invocation_id = 1;
+   */
+  invocationId: string;
+
+  /**
+   * The output of the tool, for the agent.
+   *
+   * @generated from field: string output_text = 2;
+   */
+  outputText: string;
+
+  /**
+   * Whether the tool failed; output_text then says why.
+   *
+   * @generated from field: bool is_error = 3;
+   */
+  isError: boolean;
+};
+
+/**
+ * Describes the message hubloo.runner.v1.ToolResult.
+ * Use `create(ToolResultSchema)` to create a new message.
+ */
+export const ToolResultSchema: GenMessage<ToolResult> = /*@__PURE__*/
+  messageDesc(file_hubloo_runner_v1_runner, 9);
 
 /**
  * Event is a frame the runner writes to the service.
@@ -314,6 +397,12 @@ export type Event = Message<"hubloo.runner.v1.Event"> & {
      */
     value: Exited;
     case: "exited";
+  } | {
+    /**
+     * @generated from field: hubloo.runner.v1.ToolInvocation tool_invocation = 5;
+     */
+    value: ToolInvocation;
+    case: "toolInvocation";
   } | { case: undefined; value?: undefined };
 };
 
@@ -322,7 +411,7 @@ export type Event = Message<"hubloo.runner.v1.Event"> & {
  * Use `create(EventSchema)` to create a new message.
  */
 export const EventSchema: GenMessage<Event> = /*@__PURE__*/
-  messageDesc(file_hubloo_runner_v1_runner, 8);
+  messageDesc(file_hubloo_runner_v1_runner, 10);
 
 /**
  * Ready says the runner runs, and which versions it holds.
@@ -350,7 +439,7 @@ export type Ready = Message<"hubloo.runner.v1.Ready"> & {
  * Use `create(ReadySchema)` to create a new message.
  */
 export const ReadySchema: GenMessage<Ready> = /*@__PURE__*/
-  messageDesc(file_hubloo_runner_v1_runner, 9);
+  messageDesc(file_hubloo_runner_v1_runner, 11);
 
 /**
  * AgentMessage is one message of the agent, as the SDK emitted it.
@@ -371,7 +460,7 @@ export type AgentMessage = Message<"hubloo.runner.v1.AgentMessage"> & {
  * Use `create(AgentMessageSchema)` to create a new message.
  */
 export const AgentMessageSchema: GenMessage<AgentMessage> = /*@__PURE__*/
-  messageDesc(file_hubloo_runner_v1_runner, 10);
+  messageDesc(file_hubloo_runner_v1_runner, 12);
 
 /**
  * PermissionRequest asks whether a tool may run; a PermissionDecision answers it.
@@ -420,7 +509,42 @@ export type PermissionRequest = Message<"hubloo.runner.v1.PermissionRequest"> & 
  * Use `create(PermissionRequestSchema)` to create a new message.
  */
 export const PermissionRequestSchema: GenMessage<PermissionRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_runner_v1_runner, 11);
+  messageDesc(file_hubloo_runner_v1_runner, 13);
+
+/**
+ * ToolInvocation asks the service to run one of the tools of Start; a ToolResult answers it.
+ *
+ * @generated from message hubloo.runner.v1.ToolInvocation
+ */
+export type ToolInvocation = Message<"hubloo.runner.v1.ToolInvocation"> & {
+  /**
+   * The identifier of the invocation.
+   *
+   * @generated from field: string invocation_id = 1;
+   */
+  invocationId: string;
+
+  /**
+   * The name of the tool.
+   *
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * The input of the tool, in JSON.
+   *
+   * @generated from field: string input_json = 3;
+   */
+  inputJson: string;
+};
+
+/**
+ * Describes the message hubloo.runner.v1.ToolInvocation.
+ * Use `create(ToolInvocationSchema)` to create a new message.
+ */
+export const ToolInvocationSchema: GenMessage<ToolInvocation> = /*@__PURE__*/
+  messageDesc(file_hubloo_runner_v1_runner, 14);
 
 /**
  * Exited says the session ended and the runner is about to exit.
@@ -448,5 +572,5 @@ export type Exited = Message<"hubloo.runner.v1.Exited"> & {
  * Use `create(ExitedSchema)` to create a new message.
  */
 export const ExitedSchema: GenMessage<Exited> = /*@__PURE__*/
-  messageDesc(file_hubloo_runner_v1_runner, 12);
+  messageDesc(file_hubloo_runner_v1_runner, 15);
 
