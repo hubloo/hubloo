@@ -131,6 +131,7 @@ func (c *claudeCode) start(spec executor.Spec) (*runnerv1.Start, error) {
 		Env:                settings.GetEnv(),
 		ClaudePath:         c.options.ClaudePath,
 		SystemPromptAppend: prompt,
+		ClaudeSettingsJson: settings.GetClaudeSettingsJson(),
 		Tools:              tools,
 	}, nil
 }
