@@ -31,7 +31,7 @@ struct ProfileSection: View {
                         ColorSwatch(
                             background.color, label: background.title,
                             isSelected: background == avatar.wrappedValue.background
-                        ) { avatar.wrappedValue.background = background }
+                        ) { avatar.wrappedValue = avatar.wrappedValue.on(background) }
                     }
                 }
             }

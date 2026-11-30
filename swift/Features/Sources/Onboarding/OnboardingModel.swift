@@ -29,10 +29,7 @@ public final class OnboardingModel {
     /// pick selects background; a mascot color that would melt into it is swapped for one that
     /// stands out, so the avatar never ends up invisible.
     public func pick(background: MascotBackground) {
-        avatar.background = background
-        if !MascotStyle.isLegible(avatar.color, on: background) {
-            avatar.color = MascotStyle.suggestedColor(on: background)
-        }
+        avatar = avatar.on(background)
     }
 
     /// pick selects the color of the mascot.
