@@ -276,16 +276,17 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		s := Full()
 		require.NoError(t, repos.Sessions.Create(t.Context(), owner, s))
 
-		none, err := repos.Sessions.ExecutorSessionID(t.Context(), owner, s.GetId())
+		none, _, err := repos.Sessions.ExecutorSessionID(t.Context(), owner, s.GetId())
 		require.NoError(t, err)
 		require.NoError(t, repos.Sessions.SetExecutorSessionID(t.Context(), owner, s.GetId(), "claude-1"))
-		recorded, err := repos.Sessions.ExecutorSessionID(t.Context(), owner, s.GetId())
+		recorded, started, err := repos.Sessions.ExecutorSessionID(t.Context(), owner, s.GetId())
 		require.NoError(t, err)
 		found, err := repos.Sessions.GetByExecutorSessionID(t.Context(), owner, "claude-1")
 		require.NoError(t, err)
 
 		assert.Empty(t, none)
 		assert.Equal(t, "claude-1", recorded)
+		assert.True(t, started)
 		Equal(t, s, found)
 	})
 
@@ -296,12 +297,37 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		require.NoError(t, repos.Sessions.SetExecutorSessionID(t.Context(), owner, s.GetId(), "claude-1"))
 
 		require.NoError(t, repos.Sessions.SetExecutorSessionID(t.Context(), owner, s.GetId(), ""))
-		recorded, err := repos.Sessions.ExecutorSessionID(t.Context(), owner, s.GetId())
+		recorded, started, err := repos.Sessions.ExecutorSessionID(t.Context(), owner, s.GetId())
 		require.NoError(t, err)
 		_, err = repos.Sessions.GetByExecutorSessionID(t.Context(), owner, "claude-1")
 
 		assert.Empty(t, recorded)
+		assert.False(t, started)
 		require.ErrorIs(t, err, session.ErrNotFound)
+	})
+
+	t.Run("claims an executor session the agent has not started yet", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+		first, second := Full(), Full()
+		require.NoError(t, repos.Sessions.Create(t.Context(), owner, first))
+		require.NoError(t, repos.Sessions.Create(t.Context(), owner, second))
+
+		require.NoError(t, repos.Sessions.ClaimExecutorSessionID(t.Context(), owner, first.GetId(), "claude-1"))
+		claimed, started, err := repos.Sessions.ExecutorSessionID(t.Context(), owner, first.GetId())
+		require.NoError(t, err)
+		found, err := repos.Sessions.GetByExecutorSessionID(t.Context(), owner, "claude-1")
+		require.NoError(t, err)
+		taken := repos.Sessions.ClaimExecutorSessionID(t.Context(), owner, second.GetId(), "claude-1")
+		require.NoError(t, repos.Sessions.SetExecutorSessionID(t.Context(), owner, first.GetId(), "claude-1"))
+		_, startedNow, err := repos.Sessions.ExecutorSessionID(t.Context(), owner, first.GetId())
+		require.NoError(t, err)
+
+		assert.Equal(t, "claude-1", claimed)
+		assert.False(t, started)
+		assert.Equal(t, first.GetId(), found.GetId())
+		require.ErrorIs(t, taken, session.ErrExists)
+		assert.True(t, startedNow)
+		require.ErrorIs(t, repos.Sessions.ClaimExecutorSessionID(t.Context(), owner, mustID(t), "claude-2"), session.ErrNotFound)
 	})
 
 	t.Run("refuses an executor session two sessions share", func(t *testing.T) {
@@ -321,7 +347,7 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 
 		err := repos.Sessions.SetExecutorSessionID(t.Context(), owner, mustID(t), "claude-1")
 		require.ErrorIs(t, err, session.ErrNotFound)
-		_, err = repos.Sessions.ExecutorSessionID(t.Context(), owner, mustID(t))
+		_, _, err = repos.Sessions.ExecutorSessionID(t.Context(), owner, mustID(t))
 		require.ErrorIs(t, err, session.ErrNotFound)
 	})
 
@@ -343,7 +369,7 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		assert.Empty(t, paged)
 		require.ErrorIs(t, repos.Sessions.Update(t.Context(), other.ID, proto.CloneOf(s)), session.ErrNotFound)
 		require.ErrorIs(t, repos.Sessions.SetExecutorSessionID(t.Context(), other.ID, s.GetId(), "x"), session.ErrNotFound)
-		_, err = repos.Sessions.ExecutorSessionID(t.Context(), other.ID, s.GetId())
+		_, _, err = repos.Sessions.ExecutorSessionID(t.Context(), other.ID, s.GetId())
 		require.ErrorIs(t, err, session.ErrNotFound)
 		_, err = repos.Sessions.GetByExecutorSessionID(t.Context(), other.ID, "claude-1")
 		require.ErrorIs(t, err, session.ErrNotFound)

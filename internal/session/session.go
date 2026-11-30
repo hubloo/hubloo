@@ -60,12 +60,19 @@ type SessionRepository interface {
 	// the kind, the parent and the creation time never change, and the unread flag is derived from
 	// the read cursor of the user.
 	Update(ctx context.Context, userID string, s *hubloov1.Session) error
-	// SetExecutorSessionID records the identifier the executor gave the session, to resume it; an
-	// empty one forgets it.
+	// SetExecutorSessionID records the identifier of the session of an agent that started, to
+	// resume it; an empty one forgets it. It fails with ErrExists when another session of the user
+	// has it.
 	SetExecutorSessionID(ctx context.Context, userID, sessionID, executorSessionID string) error
-	// ExecutorSessionID returns the identifier the executor gave the session, empty when it has
-	// none yet.
-	ExecutorSessionID(ctx context.Context, userID, sessionID string) (string, error)
+	// ClaimExecutorSessionID records the identifier the service gives the agent of the session for
+	// its first start, before it runs: the session is known by it at once, yet its agent starts a new
+	// session rather than resume one. It fails with ErrExists when another session of the user has
+	// it.
+	ClaimExecutorSessionID(ctx context.Context, userID, sessionID, executorSessionID string) error
+	// ExecutorSessionID returns the identifier of the session of the agent, empty when it has none
+	// yet, and whether the agent started it, to resume it, or only had it claimed for its first
+	// start.
+	ExecutorSessionID(ctx context.Context, userID, sessionID string) (string, bool, error)
 	// GetByExecutorSessionID returns the session the executor knows by an identifier, or
 	// ErrNotFound.
 	GetByExecutorSessionID(ctx context.Context, userID, executorSessionID string) (*hubloov1.Session, error)

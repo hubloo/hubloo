@@ -126,7 +126,7 @@ func TestFailuresOfTheDatabaseAreReturned(t *testing.T) {
 	require.Error(t, err)
 	require.Error(t, repo.Update(t.Context(), owner, s))
 	require.Error(t, repo.SetExecutorSessionID(t.Context(), owner, s.GetId(), "x"))
-	_, err = repo.ExecutorSessionID(t.Context(), owner, s.GetId())
+	_, _, err = repo.ExecutorSessionID(t.Context(), owner, s.GetId())
 	require.Error(t, err)
 	_, _, err = repo.ListPage(t.Context(), owner, session.Page{})
 	require.Error(t, err)

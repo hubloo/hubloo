@@ -226,7 +226,7 @@ func TestTheUpdatesOfTheAgentAreKeptAndPublished(t *testing.T) {
 	assert.Equal(t, "Hello world", second.GetAgentText().GetText())
 	got := e.session(t, s.GetId(), inState(waiting))
 	assert.True(t, got.GetUnread())
-	resume, err := e.sessions.ExecutorSessionID(t.Context(), e.owner, s.GetId())
+	resume, _, err := e.sessions.ExecutorSessionID(t.Context(), e.owner, s.GetId())
 	require.NoError(t, err)
 	assert.Equal(t, "claude-1", resume)
 	items, err := e.service.ListItems(t.Context(), e.owner, &hubloov1.ListItemsRequest{SessionId: s.GetId()})

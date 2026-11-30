@@ -212,32 +212,46 @@ func (r *repository) Update(ctx context.Context, userID string, s *hubloov1.Sess
 }
 
 func (r *repository) SetExecutorSessionID(ctx context.Context, userID, sessionID, executorSessionID string) error {
+	return r.recordExecutorSession(ctx, userID, sessionID, executorSessionID, true)
+}
+
+func (r *repository) ClaimExecutorSessionID(ctx context.Context, userID, sessionID, executorSessionID string) error {
+	return r.recordExecutorSession(ctx, userID, sessionID, executorSessionID, false)
+}
+
+// recordExecutorSession records the identifier of the session of the agent, and whether the agent
+// started it.
+func (r *repository) recordExecutorSession(ctx context.Context, userID, sessionID, executorSessionID string, started bool) error {
 	if err := r.outside(ctx); err != nil {
 		return err
 	}
 	result, err := r.conn.ExecContext(ctx,
-		"UPDATE sessions SET executor_session_id = ? WHERE id = ? AND user_id = ?",
-		nullable(executorSessionID), sessionID, userID)
+		"UPDATE sessions SET executor_session_id = ?, executor_session_started = ? WHERE id = ? AND user_id = ?",
+		nullable(executorSessionID), started, sessionID, userID)
 	if database.IsUniqueViolation(err) {
 		return fmt.Errorf("executor session %s: %w", executorSessionID, session.ErrExists)
 	}
 	return affected(result, err, "record the executor session")
 }
 
-func (r *repository) ExecutorSessionID(ctx context.Context, userID, sessionID string) (string, error) {
+func (r *repository) ExecutorSessionID(ctx context.Context, userID, sessionID string) (string, bool, error) {
 	if err := r.outside(ctx); err != nil {
-		return "", err
+		return "", false, err
 	}
-	var executorSessionID sql.NullString
-	err := r.conn.QueryRowContext(ctx, "SELECT executor_session_id FROM sessions WHERE id = ? AND user_id = ?",
-		sessionID, userID).Scan(&executorSessionID)
+	var (
+		executorSessionID sql.NullString
+		started           bool
+	)
+	err := r.conn.QueryRowContext(ctx,
+		"SELECT executor_session_id, executor_session_started FROM sessions WHERE id = ? AND user_id = ?",
+		sessionID, userID).Scan(&executorSessionID, &started)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", session.ErrNotFound
+		return "", false, session.ErrNotFound
 	}
 	if err != nil {
-		return "", fmt.Errorf("read the executor session: %w", err)
+		return "", false, fmt.Errorf("read the executor session: %w", err)
 	}
-	return executorSessionID.String, nil
+	return executorSessionID.String, executorSessionID.Valid && started, nil
 }
 
 // affected turns an update that matched no row into ErrNotFound.
