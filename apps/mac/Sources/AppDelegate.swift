@@ -27,12 +27,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var monitoring: Task<Void, Never>?
     private var observingSettings: Task<Void, Never>?
     private var keepingOrder: Task<Void, Never>?
-    private lazy var notifications = NotificationController(services: services)
     private var notifying: Task<Void, Never>?
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         // Before the launch ends, so that a click on a notification that launched the app reaches it.
-        notifications.install()
+        services.notifications.install()
     }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
@@ -53,7 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         keepingOrder = Task { [services] in
             await ManualOrderKeeper.run(store: services.store, settings: services.settings)
         }
-        notifying = Task { [notifications] in await notifications.run() }
+        notifying = Task { [services] in await services.notifications.run() }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
