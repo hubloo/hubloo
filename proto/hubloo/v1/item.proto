@@ -88,6 +88,12 @@ message TurnEnded {
   int64 duration_ms = 5;
   // Whether the turn ended on an error.
   bool error = 6;
+  // The context the turn left filled: what the last call of the agent read, from the cache or not,
+  // and wrote. The tokens above sum every call of the turn, which reads the context again each
+  // time. Zero when unknown.
+  int64 context_tokens = 7;
+  // The context window of the model of the agent, in tokens. Zero when unknown.
+  int64 context_window = 8;
 }
 
 // Notice is a line of the service in the conversation: the session resumed, the agent restarted.
