@@ -1,7 +1,5 @@
 import DesignSystem
 import FeatureCore
-import Kit
-import Sidebar
 import SwiftUI
 
 /// ChatDropOutcome is what a session dropped on a half of a chat does, which the zone of the drop
@@ -46,15 +44,14 @@ enum ChatDropOutcome: Equatable {
 /// ChatDrop lets a session dragged within the window land on the left or the right half of a chat:
 /// the half it hovers shows what letting go does, forming a group with a chat alone, growing the
 /// group of the chat, or moving a chat within it, and turns red where the window has no room for
-/// one chat more. A drop places the session there as the active chat, the row of its group staying
-/// where it stands in the sidebar; the window widens when the chats need it.
+/// one chat more. A drop places the session there as the active chat, the window keeping the row of
+/// a group it joins where it stands in the sidebar (Navigation.lastPlaced); the window widens when
+/// the chats need it.
 struct ChatDrop: ViewModifier {
     let sessionID: String
     /// fits says the screen holds that many chats side by side.
     let fits: (Int) -> Bool
     @Environment(Navigation.self) private var navigation
-    @Environment(Store.self) private var store
-    @Environment(SettingsModel.self) private var settings
     @State private var hovered: ChatGroups.Side?
     @State private var width: CGFloat = 0
 
@@ -68,8 +65,7 @@ struct ChatDrop: ViewModifier {
             .onDrop(
                 of: [SessionDrag.type],
                 delegate: ChatDropDelegate(
-                    sessionID: sessionID, navigation: navigation, fits: fits, width: width, hovered: $hovered,
-                    placed: keepGroupInPlace)
+                    sessionID: sessionID, navigation: navigation, fits: fits, width: width, hovered: $hovered)
             )
             .overlay(alignment: hovered == .leading ? .leading : .trailing) {
                 if let hovered, let outcome = outcome(on: hovered) {
@@ -83,25 +79,6 @@ struct ChatDrop: ViewModifier {
         guard let dragged = navigation.draggedSessionID else { return nil }
         return ChatDropOutcome.of(dragged, beside: sessionID, side: side, groups: navigation.groups, fits: fits)
     }
-
-    /// land places the session dragged on side of the chat target, and keeps the row of its group
-    /// in place when it joined it: a move within a group changes no one in it, nor the order.
-    static func land(
-        _ dragged: String, beside target: String, side: ChatGroups.Side, in navigation: Navigation,
-        keepGroupInPlace: (String) -> Void
-    ) {
-        if navigation.place(dragged, beside: target, side: side).joins { keepGroupInPlace(dragged) }
-    }
-
-    /// keepGroupInPlace writes the session that joined a group next to it in the manual order, when
-    /// it would otherwise bring the row of the group up with it.
-    private func keepGroupInPlace(_ joined: String) {
-        guard
-            let order = SidebarLists.orderKeepingGroup(
-                joinedBy: joined, groups: navigation.groups, sessions: store.sessions(), order: settings.settings.order)
-        else { return }
-        try? settings.update { $0.order.sessions = order }
-    }
 }
 
 /// ChatDropDelegate follows a drag over a chat: the half it hovers, and the drop.
@@ -112,8 +89,6 @@ private struct ChatDropDelegate: DropDelegate {
     let fits: (Int) -> Bool
     let width: CGFloat
     @Binding var hovered: ChatGroups.Side?
-    /// placed runs once the session dropped took its place in a group.
-    let placed: (String) -> Void
 
     func validateDrop(info: DropInfo) -> Bool {
         navigation.draggedSessionID != nil
@@ -139,7 +114,7 @@ private struct ChatDropDelegate: DropDelegate {
         hovered = nil
         guard let dragged = navigation.draggedSessionID, case .place = outcome(on: side) else { return false }
         navigation.draggedSessionID = nil
-        ChatDrop.land(dragged, beside: sessionID, side: side, in: navigation, keepGroupInPlace: placed)
+        navigation.place(dragged, beside: sessionID, side: side)
         return true
     }
 

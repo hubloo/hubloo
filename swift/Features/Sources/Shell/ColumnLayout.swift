@@ -32,6 +32,12 @@ public enum ColumnLayout {
         max(minimumWidth, sidebarMinimum + chatsMinimum(chats))
     }
 
+    /// chatsThatFit is how many chats side by side a window of width holds at their minimum, one at
+    /// least.
+    public static func chatsThatFit(width: CGFloat) -> Int {
+        max(Int((width - sidebarMinimum) / chatMinimum), 1)
+    }
+
     /// minimumWidthWithInspector is the narrowest window that shows chats side by side and the
     /// inspector beside them, every column at its minimum.
     public static func minimumWidthWithInspector(chats: Int) -> CGFloat {

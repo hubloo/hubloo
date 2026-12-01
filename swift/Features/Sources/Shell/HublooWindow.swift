@@ -6,6 +6,10 @@ import Onboarding
 import Sidebar
 import SwiftUI
 
+#if os(macOS)
+    import AppKit
+#endif
+
 /// HublooWindow is the main window: the sidebar, the chats and the inspector, in three resizable
 /// columns whose widths it remembers, under one header row centred on the traffic lights. The centre
 /// shows the session open, alone, or the chats of its group side by side, each with its own header
@@ -50,8 +54,8 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
     public var body: some View {
         // swiftlint:disable:next redundant_discardable_let
         let _ = BodyCount.record(.window)
-        let shown = navigation.shownSessionIDs
-        let chats = max(shown.count, 1)
+        let columns = navigation.shownColumns
+        let chats = max(columns.count, 1)
         WindowFrame(
             minWidth: room.minimumWidth(ColumnLayout.minimumWidth(chats: chats)), minHeight: ShellLayout.minimumHeight
         ) {
@@ -65,8 +69,8 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
                 ColumnsView(
                     chats: chats,
                     sidebar: { SidebarView(onOpenSettings: { openSettings() }) },
-                    center: { center(shown) },
-                    inspector: isInspectorVisible ? navigation.inspectedSessionID.map { id in { inspector(id) } } : nil
+                    center: { center(columns) },
+                    inspector: isInspectorVisible && navigation.canToggleInspector ? { inspectorColumn } : nil
                 )
                 .environment(\.isFullScreen, isFullScreen)
                 .onGeometryChange(for: Bool.self) { proxy in
@@ -94,6 +98,8 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
         #endif
         // The View menu shows or hides the inspector of this window wherever its focus is.
         .focusedSceneValue(\.inspectorCommand, inspectorCommand(chats: chats))
+        // The File and Session menus run the commands of the chats side by side of this window.
+        .focusedSceneValue(\.chatColumnCommands, columnCommands)
         .ignoresSafeArea(.container, edges: .top)
         .backgroundPreferenceValue(TitleBarControls.self) { anchors in
             #if os(macOS)
@@ -114,6 +120,13 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
         // Chats side by side that the window cannot hold widen it, as far as the screen allows.
         .onChange(of: chats, initial: true) { _, chats in
             room.widen(toAtLeast: ColumnLayout.minimumWidth(chats: chats))
+        }
+        .onChange(of: room.screenWidth, initial: true) { _, width in
+            navigation.chatsThatFit = width.map(ColumnLayout.chatsThatFit(width:)) ?? .max
+        }
+        // A session that joins a group, by a drop, ⌘D or ⌘-click, keeps the row of the group in place.
+        .onChange(of: navigation.lastPlaced) { _, placed in
+            if let placed { keepGroupInPlace(joinedBy: placed.sessionID) }
         }
         .task {
             // A session deleted, archived or gone with its machine leaves no window open on it.
@@ -161,19 +174,88 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
         }
     }
 
-    @ViewBuilder private func center(_ shown: [String]) -> some View {
-        if shown.isEmpty {
+    @ViewBuilder private func center(_ columns: [ChatColumn]) -> some View {
+        if columns.isEmpty {
             NewSessionView(secrets: secrets)
                 .surface(.card)
                 .zIndex(1)
                 .transition(.asymmetric(insertion: .opacity, removal: .opacity.animation(Motion.handOff)))
         } else {
             let room = room
+            let secrets = secrets
             ChatColumns(
-                sessionIDs: shown, activeSessionID: navigation.selectedSessionID,
-                isInspectorShown: isInspectorVisible, fits: { room.fits(ColumnLayout.minimumWidth(chats: $0)) },
-                chat: chat)
+                columns: columns, active: navigation.activeColumn, isInspectorShown: isInspectorVisible,
+                fits: { room.fits(ColumnLayout.minimumWidth(chats: $0)) }, chat: chat,
+                draft: { NewSessionView(secrets: secrets, draft: $0) })
         }
+    }
+
+    /// inspectorColumn is the inspector of the active chat, empty while the active chat is the chat
+    /// beside of ⌘D, which has no session yet: the column keeps its place, so nothing moves.
+    @ViewBuilder private var inspectorColumn: some View {
+        if let id = navigation.inspectedSessionID {
+            inspector(id)
+        } else {
+            theme.background
+        }
+    }
+
+    /// columnCommands are the commands of the chats side by side: ⌘D opens a new chat beside the
+    /// active one, as far as the screen holds it, ⌘⌥← and ⌘⌥→ step between the chats, and ⌘W takes
+    /// the active chat out of its group, or closes the chat beside, while the window shows several.
+    private var columnCommands: ChatColumnCommands {
+        ChatColumnCommands(
+            newChatBeside: newChatBeside, previousChat: stepChat(.previous), nextChat: stepChat(.next),
+            closeChat: closeChat)
+    }
+
+    /// newChatBeside opens a new chat beside the active one, on its machine and in its folder, or
+    /// refuses where the screen holds no chat more; nil without a session open.
+    private var newChatBeside: (@MainActor () -> Void)? {
+        guard let anchor = navigation.selectedSessionID else { return nil }
+        let navigation = navigation
+        let store = store
+        return {
+            if !navigation.openDraft(machineID: store.machine(of: anchor), folder: store.session(anchor)?.cwd) {
+                Self.refuse()
+            }
+        }
+    }
+
+    /// stepChat makes the chat before or after the active one active, nil at an end.
+    private func stepChat(_ direction: ChatGroups.Direction) -> (@MainActor () -> Void)? {
+        guard navigation.adjacentColumn(direction) != nil else { return nil }
+        let navigation = navigation
+        return { navigation.stepChat(direction) }
+    }
+
+    /// closeChat is what ⌘W does while the window shows several chats: close the chat beside when it
+    /// is the active chat, or when it stands beside a session alone, else take the active chat out of
+    /// its group, its agent going on alone.
+    private var closeChat: (@MainActor () -> Void)? {
+        let navigation = navigation
+        if navigation.isDraftActive { return { navigation.closeDraft() } }
+        guard let active = navigation.selectedSessionID, navigation.shownColumns.count > 1 else { return nil }
+        if navigation.shownGroup == nil { return { navigation.closeDraft() } }
+        return { navigation.leaveGroup(active) }
+    }
+
+    /// keepGroupInPlace writes the session that joined a group next to it in the manual order, when
+    /// it would otherwise bring the row of the group up with it.
+    private func keepGroupInPlace(joinedBy sessionID: String) {
+        guard
+            let order = SidebarLists.orderKeepingGroup(
+                joinedBy: sessionID, groups: navigation.groups, sessions: store.sessions(),
+                order: settings.settings.order)
+        else { return }
+        try? settings.update { $0.order.sessions = order }
+    }
+
+    /// refuse tells, with the sound of the Mac, a key that has nothing to do.
+    private static func refuse() {
+        #if os(macOS)
+            NSSound.beep()
+        #endif
     }
 }
 
