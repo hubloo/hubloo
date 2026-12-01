@@ -318,7 +318,7 @@ extension TranscriptTableController {
         let context = RowContext.background(width: batch.width, readingSize: batch.readingSize)
         let cores = ProcessInfo.processInfo.activeProcessorCount
         let threads = max(1, min(batch.jobs.count, batch.kind == .near ? cores / 2 : 2))
-        let isInterrupted = { batch.kind != .near && widthChanges.current != batch.widthChange }
+        let isInterrupted: @Sendable () -> Bool = { batch.kind != .near && widthChanges.current != batch.widthChange }
         DispatchQueue.concurrentPerform(iterations: threads) { thread in
             for index in stride(from: thread, to: batch.jobs.count, by: threads) {
                 if isInterrupted() { return }
