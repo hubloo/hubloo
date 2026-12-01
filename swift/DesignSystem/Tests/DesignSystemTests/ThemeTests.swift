@@ -81,6 +81,10 @@ private struct Ground {
             ContrastPair(
                 name: "textPrimary on segmentSelected", text: palette.textPrimary, background: palette.segmentSelected,
                 fill: nil),
+            // A filled button on a card, under the pointer: its icon turns primary.
+            ContrastPair(
+                name: "textPrimary on strongFill", text: palette.textPrimary, background: palette.surface,
+                fill: palette.strongFill),
             ContrastPair(
                 name: "attentionText on surface", text: palette.attentionText, background: palette.surface, fill: nil),
             ContrastPair(
@@ -106,6 +110,28 @@ private struct Ground {
             let pair = ContrastPair(name: "onAccent icon", text: palette.onAccent, background: fill, fill: nil)
             #expect(pair.contrast(dark: dark) >= 3, "\(dark ? "dark" : "light"): \(pair.contrast(dark: dark))")
         }
+    }
+
+    /// A filled button reads as a button on the background and on a card alike, at rest and under
+    /// the pointer: its fill stands out of what it lies on.
+    @Test(arguments: [false, true])
+    func filledButtonsStandOutOfWhatTheyLieOn(dark: Bool) {
+        let palette = Palette.standard
+        func shade(_ fill: Swatch, over ground: Swatch) -> RGBA {
+            let base = dark ? ground.dark : ground.light
+            return (dark ? fill.dark : fill.light).composited(over: base)
+        }
+        func ground(_ swatch: Swatch) -> RGBA { dark ? swatch.dark : swatch.light }
+        let mode = dark ? "dark" : "light"
+        for (name, surface) in [("background", palette.background), ("card", palette.surface)] {
+            let rest = shade(palette.fill, over: surface).contrast(with: ground(surface))
+            #expect(rest >= 1.1, "fill on the \(name), \(mode): \(rest)")
+        }
+        let hoveredOnCard = shade(palette.strongFill, over: palette.surface)
+        #expect(hoveredOnCard.contrast(with: ground(palette.surface)) >= 1.2, "strongFill on the card, \(mode)")
+        #expect(hoveredOnCard.contrast(with: shade(palette.fill, over: palette.surface)) >= 1.05, "\(mode)")
+        let hoveredOnBackground = ground(palette.segmentSelected).contrast(with: ground(palette.background))
+        #expect(hoveredOnBackground >= 1.05, "segmentSelected on the background, \(mode)")
     }
 
     @Test func componentsAreReadFromTheHexValue() {
