@@ -103,8 +103,111 @@ func keepPaths(ctx context.Context, tx database.Conn, userID, sessionID string, 
 	return nil
 }
 
-// backfillInBackground runs BackfillPaths once the service has started, behind the requests,
-// and stops it when the service stops, before the database closes.
+const (
+	// agentBatchRows and agentBatchBytes bound a batch of the backfill of the agents: the items it
+	// reads before it writes, and the transaction that writes their agents, which rewrites each row.
+	agentBatchRows  = 500
+	agentBatchBytes = 4 << 20
+)
+
+// BackfillAgents keeps the agent of the items of the sessions stored before it was kept, which the
+// schema lists as pending, and returns how many sessions it went through, the most recently
+// updated first since they are the likeliest to be open. It reads and decodes the items of a
+// session in batches outside any transaction, and writes the agents of each batch in a short one,
+// so the writes of the service never wait long and its memory stays bounded whatever the size of
+// a session; the agent of an item never changes, so a batch done again writes the same. A session
+// leaves the pending list once all its items are read. It stops at the first failure or when ctx
+// is done; what it has not done stays pending and is done again from its start.
+func BackfillAgents(ctx context.Context, db *sql.DB) (int, error) {
+	done := 0
+	for {
+		if err := ctx.Err(); err != nil {
+			return done, fmt.Errorf("backfill the agents: %w", err)
+		}
+		var sessionID, userID string
+		err := db.QueryRowContext(ctx, `SELECT p.session_id, p.user_id FROM items_agent_pending p
+			CROSS JOIN sessions s ON s.id = p.session_id ORDER BY s.updated_at DESC, s.id LIMIT 1`).
+			Scan(&sessionID, &userID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return done, nil
+		}
+		if err != nil {
+			return done, fmt.Errorf("find a session to backfill: %w", err)
+		}
+		if err := backfillAgentsOf(ctx, db, userID, sessionID); err != nil {
+			return done, err
+		}
+		done++
+	}
+}
+
+// backfillAgentsOf keeps the agents of the items of a session, batch after batch, then takes the
+// session off the pending list.
+func backfillAgentsOf(ctx context.Context, db *sql.DB, userID, sessionID string) error {
+	var after int64
+	for {
+		agents, last, full, err := readAgents(ctx, db, userID, sessionID, after)
+		if err != nil {
+			return err
+		}
+		if err := database.InTx(ctx, db, func(tx database.Conn) error {
+			for rid, agent := range agents {
+				if _, err := tx.ExecContext(ctx, "UPDATE items SET agent_id = ? WHERE rid = ?", agent, rid); err != nil {
+					return fmt.Errorf("keep the agent of an item: %w", err)
+				}
+			}
+			if full {
+				return nil
+			}
+			if _, err := tx.ExecContext(ctx, "DELETE FROM items_agent_pending WHERE session_id = ? AND user_id = ?",
+				sessionID, userID); err != nil {
+				return fmt.Errorf("take the session off the backfill of the agents: %w", err)
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+		if !full {
+			return nil
+		}
+		after = last
+	}
+}
+
+// readAgents reads a batch of the items of a session after a position and returns the agents of
+// those of a sub-agent by rowid, the position of the last one read, and whether the batch was
+// full, more items possibly left.
+func readAgents(ctx context.Context, db *sql.DB, userID, sessionID string, after int64) (map[int64]string, int64, bool, error) {
+	rows, err := db.QueryContext(ctx, `SELECT rid, position, content FROM items
+		WHERE session_id = ? AND user_id = ? AND position > ? ORDER BY position LIMIT ?`,
+		sessionID, userID, after, agentBatchRows)
+	if err != nil {
+		return nil, 0, false, fmt.Errorf("read the items to backfill: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	agents := map[int64]string{}
+	count, size := 0, 0
+	for size < agentBatchBytes && rows.Next() {
+		var rid int64
+		var content []byte
+		if err := rows.Scan(&rid, &after, &content); err != nil {
+			return nil, 0, false, fmt.Errorf("read an item to backfill: %w", err)
+		}
+		count, size = count+1, size+len(content)
+		it := &hubloov1.Item{}
+		// An item that no longer decodes keeps the session's own agent; the others still get theirs.
+		if proto.Unmarshal(content, it) == nil && it.GetAgentId() != "" {
+			agents[rid] = it.GetAgentId()
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, false, fmt.Errorf("read the items to backfill: %w", err)
+	}
+	return agents, after, count == agentBatchRows || size >= agentBatchBytes, nil
+}
+
+// backfillInBackground runs BackfillPaths, then BackfillAgents, once the service has started,
+// behind the requests, and stops them when the service stops, before the database closes.
 func backfillInBackground(lc fx.Lifecycle, db *sql.DB, log zerolog.Logger) {
 	ctx, cancel := context.WithCancel(context.Background())
 	var wg sync.WaitGroup
@@ -117,6 +220,16 @@ func backfillInBackground(lc fx.Lifecycle, db *sql.DB, log zerolog.Logger) {
 					log.Error().Err(err).Int("sessions", done).Msg("backfill of the touched paths failed")
 				case done > 0:
 					log.Info().Int("sessions", done).Msg("touched paths backfilled")
+				}
+				if ctx.Err() != nil {
+					return
+				}
+				done, err = BackfillAgents(ctx, db)
+				switch {
+				case err != nil && ctx.Err() == nil:
+					log.Error().Err(err).Int("sessions", done).Msg("backfill of the agents of the items failed")
+				case done > 0:
+					log.Info().Int("sessions", done).Msg("agents of the items backfilled")
 				}
 			})
 			return nil
