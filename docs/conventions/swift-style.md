@@ -53,6 +53,17 @@
   drawn again by a change of that entry alone, never by an event of another session. A read that
   needs every entry says so (`gitStates()`, `sessions(includeArchived:)`) and belongs in a model
   that works off the main thread, not in a `body`. A window or a sidebar reads only what it shows.
+- The Store loads the sessions not archived of each machine, never the archived ones: a heavy user
+  holds thousands of archived imports, which would weigh on the launch, the reconnections and the
+  fingerprint. An archived session is read by id when its chat or a link opens it
+  (`fetchSession`, from the machine whose search found it), then kept up to date by its events;
+  the events of an archived session the Store does not hold are left out, and a reload keeps the
+  archived sessions held and reads them again. What a session must answer for its machine, such
+  as the models of the menus, goes through the latest session of the machine, read on demand when
+  the Store holds none (`answeringSessionID`). Anything that names sessions the Store may not hold
+  (the manual order, a link) asks for them rather than read them as gone. The
+  fingerprint compares the digest of the sessions not archived (`active_sessions`); a service
+  that does not send it leaves nothing to compare.
 - The connections of the machines post their updates to an inbox of the Store, which the main
   actor applies about once per frame of the display, in one pass and in the order they came,
   each update with its own rules (the window of the items, the liveness, the resync): twenty
