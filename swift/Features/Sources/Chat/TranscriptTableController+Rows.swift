@@ -236,3 +236,15 @@ extension TranscriptTableController {
         isPinned = distanceToBottom <= Size.followDistance
     }
 }
+
+/// The rows an update compares.
+extension TranscriptTableController {
+    /// The index in all of the first row shown that is still there, nil when none of the first ones
+    /// is.
+    func firstSurvivor(in all: [TranscriptRow]) -> Int? {
+        guard let first = rows.first else { return nil }
+        if let index = all.firstIndex(where: { $0.id == first.id }) { return index }
+        let positions = Dictionary(all.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return rows.prefix(Self.firstRows).lazy.compactMap { positions[$0.id] }.first
+    }
+}

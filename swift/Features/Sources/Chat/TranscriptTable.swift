@@ -71,6 +71,17 @@ final class TranscriptTableController: NSObject {
     var copyText: (CopiedText) -> Void = { $0.write(to: .general) }
     /// What a click on a link does with its address.
     var openLink: (URL) -> Void = { NSWorkspace.shared.open($0) }
+    /// Where the reader's own last move left the top of the view: a move of the conversation
+    /// itself shifts it along, so that the next move of theirs is measured from where they were.
+    var readerTop: CGFloat = 0
+    /// Where the top of the view stands, and where it stood before its last move.
+    var viewTop: CGFloat = 0
+    var topBeforeMove: CGFloat = 0
+    /// The view easing to the bottom or back to an edge after a gesture.
+    var ease: Ease?
+    /// Whether a gesture of the reader moves the view, its momentum and its elastic edge included:
+    /// nothing else moves it meanwhile.
+    var isReaderScrolling = false
     /// Whether the reader moved the view since its bounds last changed.
     var readerMoved = false
     /// Whether the controller itself moves the view: only the moves of the reader unpin it.
@@ -128,10 +139,13 @@ final class TranscriptTableController: NSObject {
         document.configure = { [weak self] canvas, index in self?.configure(canvas, row: index) }
         document.selector = self
         document.onEscape = { [weak model] in model?.escapeInConversation() ?? false }
-        document.onReaderScroll = { [weak self] in self?.readerDidScroll() }
+        document.onReaderScroll = { [weak self] step in self?.readerDidScroll(by: step) }
         document.accessibilityText = { [weak self] index in self?.accessibilityText(of: index) }
         model.didToggleDetail = { [weak self] entryID in self?.detailToggled(entryID) }
         model.renderCache.didRender = { [weak self] id in self?.rendered(id) }
+        let clip = TranscriptClipView()
+        clip.isReaderScrolling = { [weak self] in self?.isReaderScrolling ?? false }
+        scrollView.contentView = clip
         scrollView.documentView = document
         scrollView.drawsBackground = false
         scrollView.hasVerticalScroller = true
@@ -145,14 +159,7 @@ final class TranscriptTableController: NSObject {
         scrollView.contentView.postsBoundsChangedNotifications = true
         scrollView.postsFrameChangedNotifications = true
         document.autoresizingMask = [.width]
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(boundsDidChange), name: NSView.boundsDidChangeNotification,
-            object: scrollView.contentView)
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(frameDidChange), name: NSView.frameDidChangeNotification, object: scrollView)
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(readerDidScroll), name: NSScrollView.didLiveScrollNotification, object: scrollView
-        )
+        observeScrolling()
         updateInsets()
         observe()
     }
@@ -161,6 +168,7 @@ final class TranscriptTableController: NSObject {
     func stop() {
         worker?.cancel()
         worker = nil
+        cancelEase()
         isStopped = true
     }
 
@@ -209,15 +217,6 @@ final class TranscriptTableController: NSObject {
         loadOlderIfNear()
     }
 
-    /// The index in all of the first row shown that is still there, nil when none of the first ones
-    /// is.
-    func firstSurvivor(in all: [TranscriptRow]) -> Int? {
-        guard let first = rows.first else { return nil }
-        if let index = all.firstIndex(where: { $0.id == first.id }) { return index }
-        let positions = Dictionary(all.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
-        return rows.prefix(Self.firstRows).lazy.compactMap { positions[$0.id] }.first
-    }
-
     /// Opens a conversation: its last rows laid out on the spot, the bottom in view, the rows above
     /// laid out in the background.
     func open(_ snapshot: Snapshot) {
@@ -255,7 +254,7 @@ final class TranscriptTableController: NSObject {
     /// keeping the reader where they are: on the row at the top of the view, or at the bottom while
     /// they follow it. A row laid out at another width or reading size is left to the background.
     func update(to shown: [TranscriptRow], snapshot: Snapshot, keepAnchor: Bool) {
-        let wasPinned = isPinned && !keepAnchor
+        let wasPinned = followsBottom && !keepAnchor
         let anchor = wasPinned ? nil : captureAnchor()
         let old = rows
         let change = RowsChange(from: old, to: shown)

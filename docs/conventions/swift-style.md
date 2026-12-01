@@ -26,7 +26,11 @@
   The chat of a session pages the items of its own agent (`ItemScope.main`), the chat of a
   sub-agent those of that agent alone, never the items of every agent, of which an imported session
   holds tens of thousands after its own. The older pages come as the reader nears the top, a few at
-  most without a move of theirs, up to a bound while none of the conversation shows. A rare
+  most without a move of theirs, up to a bound while none of the conversation shows. Nothing but
+  the reader moves the view during their gesture, its momentum and its elastic edges included: the
+  rows that land or grow meanwhile keep the rows they see in place. A reader whose last move left
+  them within a few lines of the bottom, or who did not move up since, follows it: once the
+  gesture ends, the view eases to the very bottom, where the newest text shows. A rare
   view that needs SwiftUI (an open tool detail, a queued message) stands in a slot of its row.
 - The text of the conversation is selected across rows, as in one document: a selection names its
   ends by the id of their row, the order of a text in it and an offset, so it stays on its text as

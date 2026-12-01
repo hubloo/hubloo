@@ -106,8 +106,9 @@ extension TranscriptDocument {
         let clip = scrollView.contentView
         let top = -scrollView.contentInsets.top
         let bottom = max(frame.height + scrollView.contentInsets.bottom - clip.bounds.height, top)
+        let before = clip.bounds.minY
         clip.scroll(to: CGPoint(x: 0, y: min(max(offset, top), bottom)))
         scrollView.reflectScrolledClipView(clip)
-        onReaderScroll?()
+        onReaderScroll?(clip.bounds.minY - before)
     }
 }

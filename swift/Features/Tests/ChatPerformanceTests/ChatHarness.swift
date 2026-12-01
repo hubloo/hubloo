@@ -219,17 +219,26 @@ final class ChatHarness {
     /// as the reader does with a trackpad; returns the work of each frame. What is left of a frame
     /// once drawn is idle time, in which the main thread does what waits for it: that work counts
     /// in the frame too.
-    func scroll(by distance: CGFloat, frames count: Int) -> [Duration] {
+    func scroll(by distance: CGFloat, frames count: Int, legacyWheel: Bool = false) -> [Duration] {
         (0..<count).map { _ in
             let deadline = Date(timeIntervalSinceNow: Self.frameBudget / .seconds(1))
             return Self.work {
                 if let scrollView {
+                    // A move of the wheel, as AppKit tells it: a live scroll of its own, or for the
+                    // wheel of a classic mouse the move alone.
+                    let center = NotificationCenter.default
                     let clip = scrollView.contentView
                     var origin = clip.bounds.origin
                     origin.y = max(0, origin.y + distance)
+                    if !legacyWheel {
+                        center.post(name: NSScrollView.willStartLiveScrollNotification, object: scrollView)
+                    }
                     clip.scroll(to: origin)
                     scrollView.reflectScrolledClipView(clip)
-                    NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: scrollView)
+                    center.post(name: NSScrollView.didLiveScrollNotification, object: scrollView)
+                    if !legacyWheel {
+                        center.post(name: NSScrollView.didEndLiveScrollNotification, object: scrollView)
+                    }
                 }
                 RunLoop.main.run(mode: .default, before: .now)
                 drawFrame()

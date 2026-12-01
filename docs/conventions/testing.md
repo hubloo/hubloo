@@ -50,6 +50,9 @@
   sessions of 20,000 and 76,000 items (their memory, an item that comes, a scroll, an answer
   streaming), `PeerMessageScaleTests` the naming of the recipients of the messages between agents
   in those sessions (a lookup per message left unnamed, never a walk over every row),
+  `ChatBottomTests` a scroll that reaches the bottom (no frame moves the conversation
+  past what the gesture asks while rows land or the agent writes, and the bottom is followed
+  again once it ends),
   `TranscriptListTests` check what the conversation holds and where it scrolls: no row
   in view left undrawn, no jump as rows come above the reader, the bottom followed while the agent
   writes, and `ComposerInputTests` how the text of the composer grows, scrolls and takes its keys

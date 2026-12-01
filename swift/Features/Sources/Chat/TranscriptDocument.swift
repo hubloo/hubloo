@@ -31,8 +31,8 @@ final class TranscriptDocument: NSView {
     var onEscape: (() -> Bool)?
     /// The controller that keeps the document in step with the conversation.
     weak var controller: TranscriptTableController?
-    /// What follows a scroll the reader asked with the keys.
-    var onReaderScroll: (() -> Void)?
+    /// What follows a scroll the reader asked with the keys, by how far it went.
+    var onReaderScroll: ((CGFloat) -> Void)?
 
     private(set) var ids: [String] = []
     private(set) var heights: [CGFloat] = []
