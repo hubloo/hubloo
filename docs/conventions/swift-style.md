@@ -18,6 +18,12 @@
 - A list that grows long, such as the conversation, holds its last page of rows and brings the
   pages above as the reader reaches them: a lazy stack still sizes every row it holds to place its
   bottom and to follow a row that grows.
+- A list of the sidebar, which may hold thousands of rows, is a `TableList` of the design system:
+  a table of AppKit that sizes its rows by their shape and reuses their cells, where a `List`
+  makes each row it brings in. Its ids and shapes are laid out off the main thread
+  (`SidebarModel`), and each row reads its own observable box, so a session that changes redraws
+  its row alone. The views never sort, group or filter the sessions in `body`; the Store keeps the
+  sessions not archived in order as they change (`Store.sessions()`).
 - The logic of the Mac shell that deserves tests lives in packages next to it, in `apps/mac/`:
   `ServiceSetup` registers the service with launchd, `Notifications` shows the notifications. They
   stay off `Kit`, whose build would double the time of the Swift tests. `apps/mac/Sources` keeps

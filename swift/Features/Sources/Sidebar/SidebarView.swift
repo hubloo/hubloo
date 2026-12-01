@@ -12,6 +12,7 @@ public struct SidebarView: View {
     @Environment(SettingsModel.self) private var settings
     @Environment(Navigation.self) private var navigation
     @State private var pager = SidebarPager()
+    @State private var model = SidebarModel()
 
     /// SidebarView opens the settings with onOpenSettings, from the profile bar.
     public init(onOpenSettings: @escaping () -> Void) {
@@ -59,6 +60,9 @@ public struct SidebarView: View {
         .padding(.top, Size.titleBarInset)
         .padding(.horizontal, Spacing.sm)
         .padding(.bottom, Spacing.sm)
+        .environment(model)
+        .onAppear { model.attach(store: store, settings: settings) }
+        .onDisappear { model.detach() }
         .onChange(of: visibleSessionIDs, initial: true) { _, ids in
             navigation.visibleSessionIDs = ids
         }
@@ -70,35 +74,46 @@ public struct SidebarView: View {
     @ViewBuilder private func content(_ mode: SidebarMode) -> some View {
         switch mode {
         case .inProgress:
-            SessionListView(
-                sessions: SidebarLists.inProgress(store.sessions(), order: settings.settings.order),
-                onMove: moveSession, hint: SidebarHint.hint(for: .inProgress))
+            SessionListView(items: model.inProgress, onMove: moveSession, hint: hint(for: .inProgress))
         case .projects:
             ProjectsView()
         case .recents:
-            SessionListView(sessions: SidebarLists.recents(store.sessions()), hint: SidebarHint.hint(for: .recents))
+            SessionListView(items: model.recents, hint: hint(for: .recents))
         case .search:
             SearchView()
         }
     }
 
-    private var keptOpenProject: String? {
-        let sessions = store.sessions()
-        return SidebarLists.openProject(
-            navigation.openProject, in: sessions, lookup: ProjectLookup(store: store, sessions: sessions))
+    /// hint is the hint of an empty view, once the views are laid out: an empty list before that
+    /// is not yet filled.
+    private func hint(for mode: SidebarMode) -> SidebarHint? {
+        model.isLaidOut ? SidebarHint.hint(for: mode) : nil
     }
 
+    /// keptOpenProject is the project the Projets view keeps open: the open one while it still has a
+    /// session, nil once its last one is archived or gone.
+    private var keptOpenProject: String? {
+        guard model.isLaidOut, let project = navigation.openProject else { return navigation.openProject }
+        return model.projectSessions[project] != nil ? project : nil
+    }
+
+    /// visibleSessionIDs are the sessions ⌘↑ and ⌘↓ step through: those listed, or those of En cours
+    /// when the view lists none.
     private var visibleSessionIDs: [String] {
-        let sessions = store.sessions()
-        return SidebarLists.visibleSessionIDs(
-            mode: navigation.sidebarMode, openProject: navigation.openProject, sessions: sessions,
-            order: settings.settings.order, lookup: ProjectLookup(store: store, sessions: sessions))
+        switch navigation.sidebarMode {
+        case .recents:
+            model.recents.map(\.id)
+        case .projects where navigation.openProject != nil:
+            (model.projectSessions[navigation.openProject ?? ""] ?? []).map(\.id)
+        default:
+            model.inProgress.map(\.id)
+        }
     }
 
     private func moveSession(_ offsets: IndexSet, _ destination: Int) {
-        let displayed = SidebarLists.inProgress(store.sessions(), order: settings.settings.order).map(\.id)
         let order = ManualOrdering.moving(
-            displayed, fromOffsets: offsets, toOffset: destination, order: settings.settings.order.sessions)
+            model.inProgress.map(\.id), fromOffsets: offsets, toOffset: destination,
+            order: settings.settings.order.sessions)
         try? settings.update { $0.order.sessions = order }
     }
 }

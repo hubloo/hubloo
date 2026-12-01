@@ -5,29 +5,32 @@ import SwiftUI
 
 /// SessionListView lists sessions as blocks: a click opens one, a swipe to the left or a right click
 /// shows its actions, and, when onMove is given, a drag reorders the list. An empty list shows its
-/// hint.
+/// hint. The list holds ids only: each block reads the row of its session from the SidebarModel, so
+/// a session that changes redraws its block alone.
 struct SessionListView: View {
-    let sessions: [Hubloo_V1_Session]
+    let items: [TableListItem<String>]
     var showsProject = true
     var onMove: ((IndexSet, Int) -> Void)?
     /// hint is the line shown in place of the list while it has no session.
     var hint: SidebarHint?
     @Environment(Store.self) private var store
     @Environment(Navigation.self) private var navigation
+    @Environment(SettingsModel.self) private var settings
+    @Environment(SidebarModel.self) private var model
     @Environment(\.theme) private var theme
     /// The session whose deletion waits for the user to confirm it.
-    @State private var deleting: Hubloo_V1_Session?
+    @State private var deleting: String?
 
     var body: some View {
-        if sessions.isEmpty, let hint {
+        if items.isEmpty, let hint {
             hint.view.frame(maxHeight: .infinity, alignment: .top)
         } else {
             list
                 .confirmationDialog(
                     "Supprimer la session ?", isPresented: isDeleting, titleVisibility: .visible, presenting: deleting
-                ) { session in
+                ) { sessionID in
                     Button(SessionAction.delete.title, role: .destructive) {
-                        run(.delete, on: session.id)
+                        run(.delete, on: sessionID)
                     }
                     Button("Annuler", role: .cancel) {}
                 } message: { _ in
@@ -41,51 +44,22 @@ struct SessionListView: View {
     }
 
     private var list: some View {
-        let lookup = ProjectLookup(store: store, sessions: sessions)
-        return TimelineView(.everyMinute) { context in
-            List {
-                ForEach(sessions, id: \.id) { session in
-                    row(session, now: context.date, lookup: lookup)
-                }
-                .onMove(perform: onMove)
+        TableList(items, onMove: onMove, swipeActions: swipeActions) { id in
+            if let box = model.sessionRow(id) {
+                SessionRowView(box: box, showsProject: showsProject, perform: perform)
+                    .environment(navigation)
+                    .animationsFollowing(settings)
             }
-            .sidebarListStyle()
-            .animation(Motion.standard, value: sessions.map(\.id))
         }
     }
 
-    private func row(_ session: Hubloo_V1_Session, now: Date, lookup: ProjectLookup) -> some View {
-        SessionBlock(
-            SessionPresentation.summary(of: session, now: now, lookup: lookup),
-            isSelected: navigation.selectedSessionID == session.id, showsProject: showsProject
-        )
-        .onTapGesture { navigation.open(session.id) }
-        .sidebarRow()
-        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            ForEach(SessionAction.swiped(for: session).reversed()) { action in
-                Button {
-                    perform(action, on: session)
-                } label: {
-                    Label(action.title, systemImage: action.symbol.rawValue)
-                }
-                .tint(tint(of: action))
-            }
-        }
-        .contextMenu {
-            ForEach(SessionAction.available(for: session)) { action in
-                if action.isDestructive { Divider() }
-                Button(role: action.isDestructive ? .destructive : nil) {
-                    perform(action, on: session)
-                } label: {
-                    Label(action.title, systemImage: action.symbol.rawValue)
-                }
-            }
-        }
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { navigation.open(session.id) }
-        .accessibilityActions {
-            ForEach(SessionAction.available(for: session)) { action in
-                Button(action.title) { perform(action, on: session) }
+    private func swipeActions(_ sessionID: String) -> [TableListAction] {
+        (model.sessionRow(sessionID)?.row.swiped ?? []).map { action in
+            TableListAction(
+                id: action.id, title: action.title, symbol: action.symbol, tint: tint(of: action),
+                isDestructive: action.isDestructive
+            ) {
+                perform(action, on: sessionID)
             }
         }
     }
@@ -99,11 +73,11 @@ struct SessionListView: View {
     }
 
     /// perform runs an action, once the user confirmed it when it cannot be undone.
-    private func perform(_ action: SessionAction, on session: Hubloo_V1_Session) {
+    private func perform(_ action: SessionAction, on sessionID: String) {
         if action.isDestructive {
-            deleting = session
+            deleting = sessionID
         } else {
-            run(action, on: session.id)
+            run(action, on: sessionID)
         }
     }
 
@@ -114,32 +88,46 @@ struct SessionListView: View {
     }
 }
 
-extension View {
-    /// sidebarListStyle strips a list of its own background, separators and selection, so the
-    /// blocks draw everything.
-    func sidebarListStyle() -> some View {
-        listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .scrollIndicators(.never)
-            .environment(\.defaultMinListRowHeight, 0)
-    }
+/// SessionRowView is the block of one session in a list, which follows the row of its box: a click
+/// opens the session, a right click shows its actions.
+private struct SessionRowView: View {
+    let box: SessionRowBox
+    let showsProject: Bool
+    let perform: (SessionAction, String) -> Void
+    @Environment(Navigation.self) private var navigation
 
-    /// sidebarRow lays a block in a list without insets, background or separator.
-    func sidebarRow() -> some View {
-        listRowInsets(EdgeInsets())
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
+    var body: some View {
+        let row = box.row
+        SessionBlock(row.summary, isSelected: navigation.selectedSessionID == row.id, showsProject: showsProject)
+            .onTapGesture { navigation.open(row.id) }
+            .contextMenu {
+                ForEach(row.actions) { action in
+                    if action.isDestructive { Divider() }
+                    Button(role: action.isDestructive ? .destructive : nil) {
+                        perform(action, row.id)
+                    } label: {
+                        Label(action.title, systemImage: action.symbol.rawValue)
+                    }
+                }
+            }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { navigation.open(row.id) }
+            .accessibilityActions {
+                ForEach(row.actions) { action in
+                    Button(action.title) { perform(action, row.id) }
+                }
+            }
     }
 }
 
 #Preview("Light") {
-    SessionListView(sessions: PreviewFixtures.sessions())
+    SidebarView {}
         .frame(width: Size.sidebar, height: Size.settingsHeight)
         .previewEnvironment(.light, navigation: Navigation(selection: .session("s1")))
 }
 
 #Preview("Dark") {
-    SessionListView(sessions: PreviewFixtures.sessions())
+    SidebarView {}
         .frame(width: Size.sidebar, height: Size.settingsHeight)
         .previewEnvironment(.dark, navigation: Navigation(selection: .session("s1")))
 }

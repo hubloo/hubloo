@@ -40,6 +40,25 @@ public struct SearchResults: Equatable, Sendable {
     /// isEmpty says no group has a row.
     public var isEmpty: Bool { rows.isEmpty }
 
+    /// headerPrefix starts the id of the title of a group in items.
+    static let headerPrefix = "header/"
+
+    /// items are the rows of the list of the hits: each group with a row under its title. The shape
+    /// of a title is 0, of a hit with a detail line 1, of a hit without 2.
+    public var items: [TableListItem<String>] {
+        [("Sessions", sessions), ("Dans les conversations", conversations), ("Projets", projects)]
+            .filter { !$0.1.isEmpty }
+            .flatMap { title, rows in
+                [TableListItem(id: Self.headerPrefix + title, shape: 0)]
+                    + rows.map { TableListItem(id: $0.id, shape: $0.detail.isEmpty ? 2 : 1) }
+            }
+    }
+
+    /// title is the title of the group of the item id, nil for a hit.
+    public static func title(ofItem id: String) -> String? {
+        id.hasPrefix(headerPrefix) ? String(id.dropFirst(headerPrefix.count)) : nil
+    }
+
     /// grouping sorts the hits of the services into their groups, the best first, and adds the
     /// projects lookup places the sessions in whose name, or folder relative to home, holds every
     /// word of query. A session found twice shows once.
@@ -114,14 +133,24 @@ public struct SearchResults: Equatable, Sendable {
 public final class SearchModel {
     /// query is the text of the field.
     public var query = ""
-    /// results are the hits of the query, empty while it is empty.
-    public private(set) var results = SearchResults()
     /// searchedQuery is the query results answer, behind query while a search runs.
     public private(set) var searchedQuery = ""
     /// failed says the last query reached no machine.
     public private(set) var failed = false
     /// selectedRowID is the row the arrow keys point to.
     public var selectedRowID: SearchHitRow.ID?
+    /// items are the rows of the list of the hits, titles of the groups included.
+    public private(set) var items: [TableListItem<String>] = []
+
+    private var rowsByID: [SearchHitRow.ID: SearchHitRow] = [:]
+
+    /// results are the hits of the query, empty while it is empty.
+    public private(set) var results = SearchResults() {
+        didSet {
+            items = results.items
+            rowsByID = Dictionary(results.rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        }
+    }
 
     @ObservationIgnored private let pause: Duration
     @ObservationIgnored private let now: @Sendable () -> Date
@@ -148,9 +177,14 @@ public final class SearchModel {
             let hits = try await store.search(query)
             try Task.checkCancellation()
             let sessions = store.sessions()
-            results = SearchResults.grouping(
-                hits, query: query, sessions: sessions, now: now(),
-                lookup: ProjectLookup(store: store, sessions: sessions))
+            let lookup = ProjectLookup(store: store, sessions: sessions)
+            let now = now()
+            // The hits are grouped off the main thread: the projects walk every session.
+            let grouped = await Task.detached(priority: .userInitiated) {
+                SearchResults.grouping(hits, query: query, sessions: sessions, now: now, lookup: lookup)
+            }.value
+            try Task.checkCancellation()
+            results = grouped
             searchedQuery = query
             failed = false
         } catch is CancellationError {
@@ -181,6 +215,11 @@ public final class SearchModel {
 
     /// selectedRow is the row the return key opens.
     public var selectedRow: SearchHitRow? {
-        results.rows.first { $0.id == selectedRowID }
+        selectedRowID.flatMap { row($0) }
+    }
+
+    /// row is the hit id of the results.
+    public func row(_ id: SearchHitRow.ID) -> SearchHitRow? {
+        rowsByID[id]
     }
 }
