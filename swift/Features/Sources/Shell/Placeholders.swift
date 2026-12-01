@@ -50,7 +50,7 @@ public struct InspectorPlaceholder: View {
             Spacer()
         }
         .frame(height: Size.titleBar)
-        .padding(.top, Spacing.m)
+        .padding(.top, Size.titleBarInset)
         .padding(.horizontal, Spacing.xs)
         .padding(.trailing, ShellLayout.gutter)
     }
