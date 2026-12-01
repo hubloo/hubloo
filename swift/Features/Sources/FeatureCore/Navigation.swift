@@ -58,6 +58,9 @@ public final class Navigation: SessionFocus {
     public var isWindowActive = false
     /// searchFocusRequest goes up each time ⌘K asks the search field for the focus.
     public private(set) var searchFocusRequest = 0
+    /// newSessionFocusRequest goes up each time the new session is asked for, ⌘N or the "+", so
+    /// its field takes the focus back even where the new session already shows.
+    public private(set) var newSessionFocusRequest = 0
     /// mainChatRequest is the last request for the conversation of a session, which the chat of
     /// that session follows.
     public private(set) var mainChatRequest: MainChatRequest?
@@ -105,9 +108,10 @@ public final class Navigation: SessionFocus {
         defaults?.set(isInspectorShown, forKey: Self.inspectorShownKey)
     }
 
-    /// startNewSession shows the empty session of ⌘N.
+    /// startNewSession shows the empty session of ⌘N, its field ready for the first message.
     public func startNewSession() {
         selection = .newSession
+        newSessionFocusRequest += 1
     }
 
     /// open shows the session sessionID.
