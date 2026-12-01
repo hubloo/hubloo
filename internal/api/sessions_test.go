@@ -411,8 +411,32 @@ func TestABodyThatIsNotAMessageIsRefused(t *testing.T) {
 		assert.Equal(t, "INVALID_ARGUMENT", errorCode(t, rec))
 	}
 	assert.Equal(t, http.StatusBadRequest, a.do(t, http.MethodPatch, "/v1/sessions/ses_1", "[").Code)
-	huge := a.do(t, http.MethodPost, "/v1/sessions", `{"text":"`+strings.Repeat("a", 5<<20)+`"}`)
+	huge := a.do(t, http.MethodPost, "/v1/sessions/ses_1/interrupt", `{"command_id":"`+strings.Repeat("a", 5<<20)+`"}`)
 	assert.Equal(t, http.StatusBadRequest, huge.Code)
+	for _, path := range []string{"/v1/sessions", "/v1/sessions/ses_1/messages"} {
+		rec := a.do(t, http.MethodPost, path, `{"text":"`+strings.Repeat("a", 25<<20)+`"}`)
+
+		assert.Equal(t, http.StatusBadRequest, rec.Code, path)
+	}
+}
+
+func TestAMessageCarriesImagesBeyondTheBoundOfOtherBodies(t *testing.T) {
+	a := newSessionAPI(t)
+	image := bytes.Repeat([]byte{0x89}, 3<<20)
+	a.sessions.EXPECT().Send(mock.Anything, owner, mock.MatchedBy(func(r *hubloov1.SendMessageRequest) bool {
+		return len(r.GetImages()) == 2 && bytes.Equal(r.GetImages()[1].GetData(), image)
+	})).Return(nil)
+	a.sessions.EXPECT().Create(mock.Anything, owner, mock.MatchedBy(func(r *hubloov1.CreateSessionRequest) bool {
+		return len(r.GetImages()) == 2
+	})).Return(demo, nil)
+	images := []*hubloov1.ImageAttachment{{MediaType: "image/png", Data: image}, {MediaType: "image/png", Data: image}}
+	send, err := protojson.Marshal(&hubloov1.SendMessageRequest{Text: "look", Images: images})
+	require.NoError(t, err)
+	create, err := protojson.Marshal(&hubloov1.CreateSessionRequest{Cwd: "/work", Images: images})
+	require.NoError(t, err)
+
+	assert.Equal(t, http.StatusOK, a.do(t, http.MethodPost, "/v1/sessions/ses_1/messages", string(send)).Code)
+	assert.Equal(t, http.StatusOK, a.do(t, http.MethodPost, "/v1/sessions", string(create)).Code)
 }
 
 func TestABodyThatCannotBeReadIsRefused(t *testing.T) {

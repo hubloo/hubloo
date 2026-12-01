@@ -25,8 +25,12 @@ import (
 	"github.com/hubloo/hubloo/internal/user"
 )
 
-// maxBody bounds the body of a request: a message of the user and its settings fit well within.
+// maxBody bounds the body of a request: settings, a command or a text fit well within.
 const maxBody = 4 << 20
+
+// maxMessageBody bounds the body of a request that carries a message of the user: its images,
+// 15 MB at most, fit within in JSON, which writes them in base64.
+const maxMessageBody = 24 << 20
 
 var unmarshalJSON = protojson.UnmarshalOptions{DiscardUnknown: true}
 
@@ -47,7 +51,7 @@ func (s sessionRoutes) handlers() map[string]http.HandlerFunc {
 	return map[string]http.HandlerFunc{
 		"POST /v1/sessions": s.serve(func(r *http.Request, userID string) (proto.Message, error) {
 			req := &hubloov1.CreateSessionRequest{}
-			if err := s.decode(r, req); err != nil {
+			if err := s.decodeWithin(r, req, maxMessageBody); err != nil {
 				return nil, err
 			}
 			created, err := s.sessions.Create(r.Context(), userID, req)
@@ -86,7 +90,7 @@ func (s sessionRoutes) handlers() map[string]http.HandlerFunc {
 		}),
 		"POST /v1/sessions/{session_id}/messages": s.serve(func(r *http.Request, userID string) (proto.Message, error) {
 			req := &hubloov1.SendMessageRequest{}
-			if err := s.decode(r, req); err != nil {
+			if err := s.decodeWithin(r, req, maxMessageBody); err != nil {
 				return nil, err
 			}
 			req.SessionId = r.PathValue("session_id")
@@ -277,11 +281,16 @@ func (s sessionRoutes) serve(fn func(r *http.Request, userID string) (proto.Mess
 // decode reads the body of r into msg, in protobuf when it says so and in JSON otherwise; an empty
 // body leaves msg empty.
 func (s sessionRoutes) decode(r *http.Request, msg proto.Message) error {
-	body, err := io.ReadAll(io.LimitReader(r.Body, maxBody+1))
+	return s.decodeWithin(r, msg, maxBody)
+}
+
+// decodeWithin is decode for a body of at most limit bytes.
+func (s sessionRoutes) decodeWithin(r *http.Request, msg proto.Message, limit int) error {
+	body, err := io.ReadAll(io.LimitReader(r.Body, int64(limit)+1))
 	if err != nil {
 		return fmt.Errorf("%w: the body cannot be read", sessionservice.ErrInvalidArgument)
 	}
-	if len(body) > maxBody {
+	if len(body) > limit {
 		return fmt.Errorf("%w: the body is too large", sessionservice.ErrInvalidArgument)
 	}
 	if len(body) == 0 {
