@@ -40,6 +40,7 @@ struct Palette: Sendable {
     var glass: Swatch
     var highlight: Swatch
     var onAccent: Swatch
+    var actionNeutral: Swatch
     var shadow: Swatch
     var cardShadow: Swatch
     var syntaxKeyword: Swatch
@@ -81,6 +82,7 @@ struct Palette: Sendable {
         glass: Swatch(light: 0xFFFFFF, lightOpacity: 0.35, dark: 0x323237, darkOpacity: 0.35),
         highlight: Swatch(light: 0xFFCC00, lightOpacity: 0.35, dark: 0xFFCC00, darkOpacity: 0.35),
         onAccent: Swatch(light: 0xFFFFFF, dark: 0xFFFFFF),
+        actionNeutral: Swatch(light: 0x636366, dark: 0x5A5A5E),
         shadow: Swatch(light: 0x000000, lightOpacity: 0.12, dark: 0x000000, darkOpacity: 0.35),
         cardShadow: Swatch(light: 0x000000, lightOpacity: 0.04, dark: 0x000000, darkOpacity: 0),
         syntaxKeyword: Swatch(light: 0xCF222E, dark: 0xFF7B72),

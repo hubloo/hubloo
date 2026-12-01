@@ -97,6 +97,17 @@ private struct Ground {
         #expect(contrast >= 4.5, "\(pair.name) \(dark ? "dark" : "light"): \(contrast)")
     }
 
+    /// The icons laid on a fill alone, the round buttons of a swipe, reach the contrast of a
+    /// graphic: 3 to 1.
+    @Test(arguments: [false, true])
+    func iconsOnTheirFillsAreSeen(dark: Bool) {
+        let palette = Palette.standard
+        for fill in [palette.actionNeutral, palette.danger] {
+            let pair = ContrastPair(name: "onAccent icon", text: palette.onAccent, background: fill, fill: nil)
+            #expect(pair.contrast(dark: dark) >= 3, "\(dark ? "dark" : "light"): \(pair.contrast(dark: dark))")
+        }
+    }
+
     @Test func componentsAreReadFromTheHexValue() {
         let color = RGBA(rgb: 0xFF8000, opacity: 0.5)
         #expect(color.red == 1)
