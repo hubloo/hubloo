@@ -18,8 +18,12 @@
 - The conversation is drawn by AppKit, not by a SwiftUI list: a lazy stack sizes every row it holds
   at each change and estimates those it has not sized, which made it jump and stutter. Each row is
   laid out by the layouts of `DesignSystem/Transcript` (TextKit, away from the main thread), placed
-  at the sum of the heights above it, and drawn into layers of a few hundred points (`RowCanvas`):
-  a scroll moves layers on the render server and lays out nothing. Every row keeps its height, the
+  at the sum of the heights above it, and shown in bands of a few hundred points (`RowCanvas`).
+  The image of a band is drawn away from the main thread as the band comes within a screen of the
+  view, so a scroll lays out and draws nothing on the main thread: it moves layers on the render
+  server. A band in view draws on the spot when it has no image yet, or when its row moves what it
+  shows, takes another width or another appearance; the end of a row growing, as the text being
+  written does, draws away from the main thread too. Every row keeps its height, the
   rows near the view alone their layout, so a session of tens of thousands of items holds a few
   hundred layouts. An item that comes rebuilds the rows of the items after the last one that
   closes a group, which the Store tells from the edits of its list (`itemsChange(for:scope:since:)`),

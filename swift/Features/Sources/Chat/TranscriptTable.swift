@@ -235,9 +235,11 @@ final class TranscriptTableController: NSObject {
         rows = Array(all[split...])
         for row in rows { layOutOnMain(row, state: state(for: row, snapshot: snapshot)) }
         rewind = snapshot.rewind
-        placeRows()
         isPinned = true
-        scrollToBottom()
+        document.batch {
+            placeRows()
+            scrollToBottom()
+        }
         wake()
         // A conversation shorter than the view has no row hidden above to wait for: the page
         // before it comes at once.
@@ -279,22 +281,25 @@ final class TranscriptTableController: NSObject {
         }
         touched = []
         let heights = layOut(candidates, of: shown, snapshot: snapshot)
-        switch change {
-        case .inserted(let range, _):
-            document.insert(shown[range].map(\.id), heights: shown[range].map { height(of: $0) }, at: range.lowerBound)
-            document.setHeights(heights.filter { !range.contains($0.0) })
-        case .replaced:
-            placeRows()
-            prune(keeping: Set(shown.map(\.id)), previous: Set(old.map(\.id)))
-        case .same, .changed:
-            document.setHeights(heights)
-        }
-        if case .same = change {} else { keepSelectionValid() }
-        for index in candidates { document.reconfigure(index) }
-        if wasPinned {
-            scrollToBottom()
-        } else if let anchor {
-            restore(anchor)
+        document.batch {
+            switch change {
+            case .inserted(let range, _):
+                document.insert(
+                    shown[range].map(\.id), heights: shown[range].map { height(of: $0) }, at: range.lowerBound)
+                document.setHeights(heights.filter { !range.contains($0.0) })
+            case .replaced:
+                placeRows()
+                prune(keeping: Set(shown.map(\.id)), previous: Set(old.map(\.id)))
+            case .same, .changed:
+                document.setHeights(heights)
+            }
+            if case .same = change {} else { keepSelectionValid() }
+            for index in candidates { document.reconfigure(index) }
+            if wasPinned {
+                scrollToBottom()
+            } else if let anchor {
+                restore(anchor)
+            }
         }
     }
 

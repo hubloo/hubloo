@@ -40,8 +40,13 @@
                 let rgba = isDark ? swatch.dark : swatch.light
                 return NSColor(srgbRed: rgba.red, green: rgba.green, blue: rgba.blue, alpha: rgba.opacity)
             }
-            Self.cache.withLock { $0[self] = color }
-            return color
+            // The threads that lay out and draw rows ask at once: the first color kept is the one
+            // every one of them takes, so the same color compares equal wherever it was asked.
+            return Self.cache.withLock { cache in
+                if let kept = cache[self] { return kept }
+                cache[self] = color
+                return color
+            }
         }
 
         private static let cache = Mutex<[NativeColor: NSColor]>([:])

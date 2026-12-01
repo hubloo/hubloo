@@ -144,9 +144,11 @@ extension TranscriptTableController {
         else { return }
         let anchor = followsBottom ? nil : captureAnchor()
         let laid = layOutOnMain(info.row, state: info.state)
-        document.setHeight(laid.height + Spacing.l, at: index)
-        document.reconfigure(index)
-        if followsBottom { scrollToBottom() } else if let anchor { restore(anchor) }
+        document.batch {
+            document.setHeight(laid.height + Spacing.l, at: index)
+            document.reconfigure(index)
+            if followsBottom { scrollToBottom() } else if let anchor { restore(anchor) }
+        }
     }
 
     // MARK: - A new width or reading size
@@ -164,9 +166,11 @@ extension TranscriptTableController {
             let laid = layOutOnMain(info.row, state: info.state)
             changes.append((index, laid.height + Spacing.l))
         }
-        document.setHeights(changes)
-        for index in visible { document.reconfigure(index) }
-        if followsBottom { scrollToBottom() } else if let anchor { restore(anchor) }
+        document.batch {
+            document.setHeights(changes)
+            for index in visible { document.reconfigure(index) }
+            if followsBottom { scrollToBottom() } else if let anchor { restore(anchor) }
+        }
         wake()
     }
 
@@ -300,8 +304,7 @@ extension TranscriptTableController {
     func deliver(_ layouts: [RowLayout], of batch: Batch) {
         guard !isStopped, batch.width == width, batch.readingSize == readingSize else { return }
         let anchor = followsBottom ? nil : captureAnchor()
-        switch batch.kind {
-        case .hidden:
+        if case .hidden = batch.kind {
             let ids = batch.jobs.map(\.row.id)
             guard hidden.suffix(ids.count).map(\.id) == ids else { return }
             // The last rows of the page stand right above those shown, where a reader scrolling up
@@ -314,12 +317,16 @@ extension TranscriptTableController {
             }
             hidden.removeLast(ids.count)
             rows.insert(contentsOf: batch.jobs.map(\.row), at: 0)
-            placeRows()
-            loadOlderIfNear()
-        case .near, .stale:
-            deliverShown(layouts, of: batch)
         }
-        if followsBottom { scrollToBottom() } else if let anchor { restore(anchor) }
+        document.batch {
+            if case .hidden = batch.kind {
+                placeRows()
+                loadOlderIfNear()
+            } else {
+                deliverShown(layouts, of: batch)
+            }
+            if followsBottom { scrollToBottom() } else if let anchor { restore(anchor) }
+        }
     }
 
     /// Takes the layouts of rows shown, still as they were laid out. The rows take their height

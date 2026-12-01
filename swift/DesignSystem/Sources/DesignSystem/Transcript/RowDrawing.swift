@@ -1,7 +1,88 @@
 #if os(macOS)
     import AppKit
+    import Synchronization
 
-    extension RowCanvas {
+    /// RowPaint is what a band of a row draws, taken on the main thread and drawn on any: the
+    /// layout, where it stands in the row, what the pointer and the selection show of it.
+    struct RowPaint: @unchecked Sendable {
+        let layout: RowLayout
+        let origin: CGPoint
+        let hovered: Int?
+        let isHovered: Bool
+        let selectedRanges: [Int: NSRange]
+        /// The appearance the colors resolve in.
+        let appearance: NSAppearance
+        /// The scale of the screen the image shows on.
+        let scale: CGFloat
+        /// The color space of the window the image shows in.
+        let colorSpace: CGColorSpace
+    }
+
+    /// RowPainter draws a row from its layout, on any thread: the bands of a row render it away from
+    /// the main thread.
+    enum RowPainter {
+        /// Draws the part of the row in a rectangle of the row, into the current context.
+        static func paint(_ paint: RowPaint, dirty dirtyRect: CGRect, in context: CGContext) {
+            let layout = paint.layout
+            context.saveGState()
+            context.translateBy(x: paint.origin.x, y: paint.origin.y)
+            let dirty = dirtyRect.offsetBy(dx: -paint.origin.x, dy: -paint.origin.y)
+            if let hovered = paint.hovered, layout.hits.indices.contains(hovered),
+                let fill = layout.hits[hovered].hoverFill
+            {
+                let hit = layout.hits[hovered]
+                Self.fill(hit.frame, radius: hit.radius, color: fill.nsColor)
+            }
+            var order = 0
+            for item in layout.items {
+                if case .text(let block, let point, let clip) = item, block.isSelectable {
+                    if let range = paint.selectedRanges[order], range.length > 0 {
+                        NativeColor.selection.nsColor.setFill()
+                        // A folded text draws its selection within its fold, as it draws its text.
+                        for rect in block.rects(for: range) {
+                            let placed = rect.offsetBy(dx: point.x, dy: point.y)
+                            (clip.map { placed.intersection($0) } ?? placed).fill()
+                        }
+                    }
+                    order += 1
+                }
+                Self.draw(item, in: context, dirty: dirty)
+            }
+            if paint.isHovered {
+                for item in layout.hoverItems { Self.draw(item, in: context, dirty: dirty) }
+            }
+            context.restoreGState()
+        }
+
+        /// The image of a band of a row: the part of the row in frame, given in the coordinates of
+        /// the row, drawn at a scale and in a color space, its first row of pixels the top of the band.
+        static func image(of paint: RowPaint, in frame: CGRect) -> CGImage? {
+            let scale = paint.scale
+            let width = Int((frame.width * scale).rounded(.up))
+            let height = Int((frame.height * scale).rounded(.up))
+            guard width > 0, height > 0,
+                let context = CGContext(
+                    data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                    space: paint.colorSpace,
+                    bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+            else { return nil }
+            // The glyphs as SwiftUI draws the text of the design system, the same weight: smoothed
+            // into an eight-bit backing.
+            context.setAllowsFontSmoothing(true)
+            context.setShouldSmoothFonts(true)
+            // The coordinates of the row, flipped: y grows down from the top of the band.
+            context.translateBy(x: 0, y: CGFloat(height))
+            context.scaleBy(x: scale, y: -scale)
+            context.translateBy(x: -frame.minX, y: -frame.minY)
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+            paint.appearance.performAsCurrentDrawingAppearance {
+                Self.paint(paint, dirty: frame, in: context)
+            }
+            NSGraphicsContext.restoreGraphicsState()
+            return context.makeImage()
+        }
+
         // One case per kind of item: the switch grows with them, and stays exhaustive.
         // swiftlint:disable:next cyclomatic_complexity
         static func draw(_ item: DrawItem, in context: CGContext, dirty: CGRect) {
@@ -90,19 +171,36 @@
         }
     }
 
-    /// RowBand is a slice of a row with a layer of its own, which draws the part of the row it
-    /// covers. It takes no click: the row under it does.
+    /// RowBand is a slice of a row with a layer of its own, which shows an image of the part of the
+    /// row it covers: the image is drawn away from the main thread, so a band coming into reach as
+    /// the reader scrolls costs the main thread nothing to draw, nor Core Animation anything to
+    /// rasterize. It takes no click: the row under it does.
     final class RowBand: NSView {
-        private weak var canvas: RowCanvas?
+        /// The version of what the band shows; an image drawn for an older one is let go.
+        let ticket = BandTicket()
 
-        init(canvas: RowCanvas) {
-            self.canvas = canvas
-            super.init(frame: .zero)
+        /// The layer the image goes in, as large as the band.
+        private let imageLayer = CALayer()
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
             wantsLayer = true
-            layerContentsRedrawPolicy = .onSetNeedsDisplay
-            // The band records its drawing, which the render server's threads draw: a band coming
-            // into reach costs the main thread the recording alone.
-            layer?.drawsAsynchronously = true
+            layerContentsRedrawPolicy = .never
+            // The image covers the part of the band the row reaches, from its top: a row shorter
+            // than a band draws no more than itself.
+            imageLayer.contentsGravity = .top
+            imageLayer.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull()]
+            layer?.addSublayer(imageLayer)
+        }
+
+        override func layout() {
+            super.layout()
+            imageLayer.frame = bounds
+        }
+
+        override func setFrameSize(_ newSize: NSSize) {
+            super.setFrameSize(newSize)
+            imageLayer.frame = bounds
         }
 
         @available(*, unavailable)
@@ -110,31 +208,115 @@
             fatalError("init(coder:) is not used")
         }
 
+        deinit {
+            // A band let go, as a conversation closes, lets go of the drawings still to come.
+            ticket.advance()
+        }
+
         override var isFlipped: Bool { true }
         override var isOpaque: Bool { false }
+        override var wantsUpdateLayer: Bool { true }
+        override func updateLayer() {}
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-        /// The part of the band marked for drawing since it last drew, for the tests.
-        private(set) var marked = CGRect.null
+        /// Whether the band shows an image.
+        var hasImage: Bool { imageLayer.contents != nil }
 
-        override func setNeedsDisplay(_ invalidRect: NSRect) {
-            marked = marked.union(invalidRect)
-            super.setNeedsDisplay(invalidRect)
+        /// The height, from the top of the band, the image it shows covers.
+        var shownHeight: CGFloat {
+            guard let image else { return 0 }
+            return CGFloat(image.height) / imageLayer.contentsScale
         }
 
-        override func draw(_ dirtyRect: NSRect) {
-            marked = .null
-            guard let context = NSGraphicsContext.current?.cgContext else { return }
-            context.saveGState()
-            context.translateBy(x: -frame.minX, y: -frame.minY)
-            canvas?.drawContent(dirtyRect.offsetBy(dx: frame.minX, dy: frame.minY))
-            context.restoreGState()
+        /// Shows an image drawn at a scale, its first row of pixels at the top of the band.
+        func show(_ image: CGImage, scale: CGFloat) {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            imageLayer.frame = bounds
+            // The layers of a flipped view flip what they show: the image layer flips it back.
+            if imageLayer.contentsAreFlipped() { imageLayer.isGeometryFlipped.toggle() }
+            imageLayer.contentsScale = scale
+            imageLayer.contents = image
+            CATransaction.commit()
+        }
+
+        /// Lets go of the image.
+        func clear() {
+            ticket.advance()
+            imageLayer.contents = nil
+        }
+
+        /// The image the band shows, for the tests.
+        var image: CGImage? {
+            guard let contents = imageLayer.contents else { return nil }
+            return (contents as! CGImage)  // swiftlint:disable:this force_cast
         }
     }
 
-    /// SymbolImages keeps the images of the symbols the rows draw, by symbol, size and color.
-    @MainActor
+    /// BandTicket counts the versions of what a band shows, read by the threads that draw it: a
+    /// drawing done for an older version is let go.
+    final class BandTicket: Sendable {
+        private let version = Mutex(0)
+
+        /// A new version; the drawings of the older ones are let go.
+        @discardableResult
+        func advance() -> Int {
+            version.withLock {
+                $0 += 1
+                return $0
+            }
+        }
+
+        /// Whether a version is still the latest.
+        func isCurrent(_ candidate: Int) -> Bool {
+            version.withLock { $0 == candidate }
+        }
+    }
+
+    /// BandRenderer draws the images of the bands on a few threads, the latest version of each band
+    /// alone.
+    enum BandRenderer {
+        private static let queue: OperationQueue = {
+            let queue = OperationQueue()
+            queue.name = "Transcript bands"
+            queue.qualityOfService = .userInteractive
+            queue.maxConcurrentOperationCount = 2
+            return queue
+        }()
+
+        /// Draws the image of a band on a thread of its own, then shows it on the main thread if the
+        /// band still wants it.
+        @MainActor
+        static func render(
+            _ paint: RowPaint, in frame: CGRect, for band: RowBand, priority: Operation.QueuePriority
+        ) {
+            let ticket = band.ticket
+            let version = ticket.advance()
+            let operation = BlockOperation { [weak band] in
+                guard ticket.isCurrent(version), let image = RowPainter.image(of: paint, in: frame) else { return }
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        guard ticket.isCurrent(version) else { return }
+                        band?.show(image, scale: paint.scale)
+                    }
+                }
+            }
+            operation.queuePriority = priority
+            queue.addOperation(operation)
+        }
+
+        /// Draws the image of a band on the spot, for a band in view that shows nothing yet.
+        @MainActor
+        static func renderNow(_ paint: RowPaint, in frame: CGRect, for band: RowBand) {
+            band.ticket.advance()
+            guard let image = RowPainter.image(of: paint, in: frame) else { return }
+            band.show(image, scale: paint.scale)
+        }
+    }
+
+    /// SymbolImages keeps the images of the symbols the rows draw, by symbol, size and color, for
+    /// every thread that draws a band.
     enum SymbolImages {
         private struct Key: Hashable {
             let symbol: Symbol
@@ -142,10 +324,13 @@
             let color: NativeColor
         }
 
-        private static var images: [Key: NSImage] = [:]
+        private nonisolated(unsafe) static var images: [Key: NSImage] = [:]
+        private static let lock = NSLock()
 
         static func image(_ symbol: Symbol, size: IconSize, color: NativeColor) -> NSImage? {
             let key = Key(symbol: symbol, size: size, color: color)
+            lock.lock()
+            defer { lock.unlock() }
             if let image = images[key] { return image }
             let configuration = NSImage.SymbolConfiguration(pointSize: size.points, weight: .medium)
                 .applying(NSImage.SymbolConfiguration(paletteColors: [color.nsColor]))

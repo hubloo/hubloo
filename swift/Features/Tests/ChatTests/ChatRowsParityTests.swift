@@ -209,7 +209,17 @@ import Testing
 
     // MARK: - The tests
 
-    @Test(arguments: 0..<40) func randomEditsBuildTheRowsOfAWholeBuild(seed: Int) {
+    /// The seeds run: a few in a debug build, whose slow rows hold the main actor from the other
+    /// tests, all of them in release.
+    nonisolated static let seeds: Range<Int> = {
+        #if DEBUG
+            0..<6
+        #else
+            0..<40
+        #endif
+    }()
+
+    @Test(arguments: seeds) func randomEditsBuildTheRowsOfAWholeBuild(seed: Int) {
         let session = Session(seed: seed)
         for _ in 0..<60 { append(session) }
         #expect(session.model.rows == session.whole, "opened")

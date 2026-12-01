@@ -86,6 +86,29 @@ final class TranscriptListTests: XCTestCase {
         XCTAssertEqual(harness.scrollOffset - document.offsets[moved], into, accuracy: 0.5)
     }
 
+    func testDrawsNoRowItLetsGoOfAsTheRowsAboveAreLaidOut() throws {
+        // At the bottom, then up in the conversation: each page laid out above moves the rows the
+        // reader sees, which are tiled where the view ends up, not where it was.
+        for distance: CGFloat in [0, -300] {
+            let harness = ChatHarness(itemCount: 600)
+            harness.open()
+            if distance != 0 { _ = harness.scroll(by: distance, frames: 1) }
+            let document = try XCTUnwrap(harness.document)
+            let configure = document.configure
+            var configured: Set<String> = []
+            document.configure = { canvas, index in
+                configured.insert(document.ids[index])
+                configure?(canvas, index)
+            }
+            let before = Set(document.canvasesInUse.keys)
+            harness.settleUntilLaidOut()
+            XCTAssertGreaterThan(document.count, before.count, "rows came above")
+            let drawnAndLetGo = configured.subtracting(document.canvasesInUse.keys)
+            XCTAssertEqual(drawnAndLetGo, [], "\(distance): rows drawn, then let go")
+            harness.close()
+        }
+    }
+
     func testKeepsTheRowsInViewWhileRowsAreAppendedBelowAReaderWhoScrolledUp() throws {
         let harness = ChatHarness(itemCount: 600)
         harness.open()

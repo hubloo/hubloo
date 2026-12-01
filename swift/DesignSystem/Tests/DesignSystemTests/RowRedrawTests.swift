@@ -4,8 +4,8 @@ import Testing
 @testable import DesignSystem
 
 /// What a row draws again when its layout changes: every item that changed, wherever it stands in
-/// the row and whatever its order among the items, down to the bottom of the bands, whatever height
-/// the row has yet.
+/// the row and whatever its order among the items, down to the bottom of the layout, whatever
+/// height the row has yet.
 @MainActor
 @Suite struct RowRedrawTests {
     private let width: CGFloat = 640
@@ -39,10 +39,17 @@ import Testing
         return tops.min()
     }
 
-    /// Whether a band was marked for drawing over the whole of its top part, down to height.
-    private func covered(_ band: RowBand, from top: CGFloat = 0, upTo height: CGFloat) -> Bool {
-        let wanted = CGRect(x: 0, y: top, width: band.bounds.width, height: min(height, band.bounds.height) - top)
-        return band.marked.contains(wanted)
+    /// Whether the row comes to show its drawing down to a height, other than an image it showed
+    /// before, within a time: the bands of a row in view draw away from the main thread too.
+    private func drawn(_ canvas: RowCanvas, upTo height: CGFloat, replacing old: CGImage? = nil) async -> Bool {
+        let rect = CGRect(x: 0, y: 0, width: width, height: height)
+        let deadline = ContinuousClock.now + .seconds(2)
+        while ContinuousClock.now < deadline {
+            let band = canvas.subviews.compactMap { $0 as? RowBand }.first { $0.frame.minY == 0 }
+            if canvas.isDrawn(in: rect), band?.image !== old { return true }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        return false
     }
 
     @Test(arguments: documents)
@@ -100,25 +107,44 @@ import Testing
         #expect(RowCanvas.changedTop(from: old, to: new) != nil)
     }
 
+    @Test func aChangeRightBelowABandDrawsThatBandToo() async throws {
+        // The ink of an item may reach above its frame, into the band above the one it stands in.
+        var before = RowLayout(width: width, height: 900)
+        before.items = [.fill(CGRect(x: 0, y: 514, width: width, height: 20), radius: 0, color: .addition)]
+        var after = before
+        after.items = [.fill(CGRect(x: 0, y: 514, width: width, height: 20), radius: 0, color: .removal)]
+        let canvas = RowCanvas(frame: CGRect(x: 0, y: 0, width: width, height: 900))
+        canvas.rowLayout = before
+        canvas.inView = canvas.bounds
+        canvas.reach = canvas.bounds
+        let above = try #require(canvas.subviews.compactMap { $0 as? RowBand }.first { $0.frame.minY == 0 })
+        let first = try #require(above.image)
+        canvas.rowLayout = after
+        let deadline = ContinuousClock.now + .seconds(2)
+        while above.image === first, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(above.image !== first, "the band above draws again")
+    }
+
     /// As the conversation lays a row out in the background: the canvas, still at the height
     /// estimated for its row, takes the layout, then grows to its height.
-    @Test func aRowLaidOutTallerThanItsEstimateDrawsAllItsText() throws {
+    @Test func aRowLaidOutTallerThanItsEstimateDrawsAllItsText() async throws {
         let markdown = (1...12).map { "Paragraph \($0) of the answer." }.joined(separator: "\n\n")
         let laid = MarkdownLayout(readingSize: .medium, key: "m").layout(.render(markdown), width: width)
         let canvas = RowCanvas(frame: CGRect(x: 0, y: 0, width: width, height: 20 + Spacing.l))
         canvas.rowLayout = .empty(width: width)
+        canvas.inView = CGRect(x: 0, y: 0, width: width, height: 4000)
         canvas.reach = CGRect(x: 0, y: 0, width: width, height: 4000)
         canvas.layout()
-        let band = try #require(canvas.subviews.compactMap { $0 as? RowBand }.first)
-        band.display()
         canvas.rowLayout = laid
         canvas.frame.size.height = laid.height + Spacing.l
         canvas.layout()
-        #expect(covered(band, upTo: laid.height), "the text below the estimate draws")
+        #expect(await drawn(canvas, upTo: laid.height), "the text below the estimate draws")
     }
 
     /// The same, when what changed starts below the bottom the canvas still has.
-    @Test func aChangeBelowTheStaleBottomOfTheCanvasDraws() throws {
+    @Test func aChangeBelowTheStaleBottomOfTheCanvasDraws() async throws {
         let markdown = (1...4).map { "Paragraph \($0) of the answer." }.joined(separator: "\n\n")
         let memo = MarkdownMemoLayout()
         let before = MarkdownLayout(readingSize: .medium, key: "m").layout(.render(markdown), width: width, memo: memo)
@@ -126,15 +152,36 @@ import Testing
             .render(markdown + "\n\n" + markdown), width: width, memo: memo)
         let canvas = RowCanvas(frame: CGRect(x: 0, y: 0, width: width, height: 30))
         canvas.rowLayout = before
+        canvas.inView = CGRect(x: 0, y: 0, width: width, height: 4000)
         canvas.reach = CGRect(x: 0, y: 0, width: width, height: 4000)
         canvas.layout()
         let band = try #require(canvas.subviews.compactMap { $0 as? RowBand }.first)
-        band.display()
+        let first = try #require(band.image)
         let top = try #require(RowCanvas.changedTop(from: before, to: after))
         #expect(top >= 30, "the change starts below the bottom the canvas has")
         canvas.rowLayout = after
         canvas.frame.size.height = after.height + Spacing.l
         canvas.layout()
-        #expect(covered(band, from: top, upTo: after.height), "the change draws")
+        #expect(await drawn(canvas, upTo: after.height, replacing: first), "the change draws")
+    }
+
+    @Test func aBandThatChangesDrawsItsImageAgain() async throws {
+        // The text written further changes the bottom of a band: the band draws its image again.
+        let paragraphs = (1...12).map { "Paragraph \($0) of the answer." }.joined(separator: "\n\n")
+        let before = MarkdownLayout(readingSize: .medium, key: "m").layout(.render(paragraphs), width: width)
+        let after = MarkdownLayout(readingSize: .medium, key: "m").layout(
+            .render(paragraphs + "\n\nOne more."), width: width)
+        let canvas = RowCanvas(frame: CGRect(x: 0, y: 0, width: width, height: after.height))
+        canvas.rowLayout = before
+        canvas.inView = canvas.bounds
+        canvas.reach = canvas.bounds
+        let band = try #require(canvas.subviews.compactMap { $0 as? RowBand }.first)
+        let first = try #require(band.image)
+        canvas.rowLayout = after
+        let deadline = ContinuousClock.now + .seconds(2)
+        while band.image === first, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(band.image !== first, "the band shows the new layout")
     }
 }

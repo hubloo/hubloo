@@ -168,9 +168,24 @@ final class TranscriptDocument: NSView {
         }
     }
 
+    /// Whether changes of the rows leave their tiling to the end of a batch.
+    private var isBatching = false
+
+    /// Changes the rows and moves the view, then tiles the rows once, where the view ends up: rows
+    /// coming or growing above the view move the rows the reader sees, and tiling at the place the
+    /// view leaves would take back their canvases, then draw them again once the view comes back.
+    func batch(_ changes: () -> Void) {
+        guard !isBatching else { return changes() }
+        isBatching = true
+        changes()
+        isBatching = false
+        tile()
+    }
+
     /// Puts a canvas on each row in view or within a screen of it, and takes back the others; each
     /// canvas keeps the bands of its row in that reach alone.
     func tile() {
+        guard !isBatching else { return }
         let visible = enclosingScrollView?.contentView.bounds ?? visibleRect
         let reach = visible.insetBy(dx: 0, dy: -visible.height * Self.overscan)
         let wanted = indices(in: reach)
@@ -188,6 +203,7 @@ final class TranscriptDocument: NSView {
             configure?(canvas, index)
         }
         for canvas in canvases.values {
+            canvas.inView = visible.offsetBy(dx: -canvas.frame.minX, dy: -canvas.frame.minY)
             canvas.reach = reach.offsetBy(dx: -canvas.frame.minX, dy: -canvas.frame.minY)
         }
     }

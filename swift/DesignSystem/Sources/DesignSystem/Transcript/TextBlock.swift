@@ -2,8 +2,9 @@
     import AppKit
 
     /// TextBlock is a text laid out by TextKit at a width, once, ready to draw as many times as its
-    /// row comes back into view. It is built on any thread and then only read: the row that holds
-    /// it draws it on the main thread.
+    /// row comes back into view. It is built on any thread and then only read: the bands of its row
+    /// draw it away from the main thread while the main thread asks where a point falls in it, one
+    /// at a time, under its lock.
     public final class TextBlock: @unchecked Sendable {
         /// The text, with its fonts, colors and links.
         public let text: NSAttributedString
@@ -17,6 +18,8 @@
         private let storage: NSTextStorage
         private let layoutManager: NSLayoutManager
         private let container: NSTextContainer
+        /// Keeps one thread at a time in the layout manager.
+        private let lock = NSLock()
 
         /// The text laid out within width; maximumLines cuts it with the given break mode, which
         /// truncates the last line it keeps.
@@ -49,6 +52,8 @@
         /// Draws the text with its top left corner at origin, in a flipped context; only the lines
         /// crossing rect, given from that corner, when given.
         public func draw(at origin: CGPoint, in rect: CGRect? = nil) {
+            lock.lock()
+            defer { lock.unlock() }
             let glyphs =
                 if let rect { layoutManager.glyphRange(forBoundingRect: rect, in: container) } else {
                     layoutManager.glyphRange(for: container)
@@ -60,6 +65,8 @@
 
         /// The rectangles a range of characters covers, from the top left corner of the text.
         public func rects(for range: NSRange) -> [CGRect] {
+            lock.lock()
+            defer { lock.unlock() }
             let glyphs = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
             var rects: [CGRect] = []
             layoutManager.enumerateEnclosingRects(
@@ -74,6 +81,8 @@
         public func characterIndex(at point: CGPoint) -> Int {
             if point.y < 0 { return 0 }
             if point.y > size.height { return length }
+            lock.lock()
+            defer { lock.unlock() }
             var fraction: CGFloat = 0
             let index = layoutManager.characterIndex(
                 for: point, in: container, fractionOfDistanceBetweenInsertionPoints: &fraction)
@@ -83,6 +92,8 @@
         /// The link under a point given from the top left corner of the text, if any.
         public func link(at point: CGPoint) -> URL? {
             guard point.x >= 0, point.y >= 0, point.x <= size.width, point.y <= size.height else { return nil }
+            lock.lock()
+            defer { lock.unlock() }
             var fraction: CGFloat = 0
             let index = layoutManager.characterIndex(
                 for: point, in: container, fractionOfDistanceBetweenInsertionPoints: &fraction)
@@ -102,6 +113,8 @@
         /// lines up with.
         public var firstBaseline: CGFloat {
             guard length > 0 else { return 0 }
+            lock.lock()
+            defer { lock.unlock() }
             let fragment = layoutManager.lineFragmentRect(forGlyphAt: 0, effectiveRange: nil)
             return fragment.minY + layoutManager.location(forGlyphAt: 0).y
         }
