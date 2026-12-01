@@ -142,7 +142,7 @@ func (m apiMessage) blocks() []contentBlock {
 	return blocks
 }
 
-// contentBlock is a block of content: text, thinking, tool_use or tool_result.
+// contentBlock is a block of content: text, thinking, image, tool_use or tool_result.
 type contentBlock struct {
 	Type      string          `json:"type"`
 	Text      string          `json:"text"`
@@ -152,6 +152,20 @@ type contentBlock struct {
 	ToolUseID string          `json:"tool_use_id"`
 	Content   json.RawMessage `json:"content"`
 	IsError   bool            `json:"is_error"`
+	// Source is where the content of an image or a document block is, read only by those who need
+	// it: another kind of block may give the name another shape, which would leave the blocks of
+	// its message unreadable.
+	Source json.RawMessage `json:"source"`
+}
+
+// imageSource is the source of an image block that holds its image, in base64, as those of the
+// images the user gave.
+type imageSource struct {
+	Type      string `json:"type"`
+	MediaType string `json:"media_type"`
+	// Data is the image in base64, decoded only by those who read it: an image that does not decode
+	// leaves the others of its message readable.
+	Data string `json:"data"`
 }
 
 // streamEvent is an event of the streaming Messages API.

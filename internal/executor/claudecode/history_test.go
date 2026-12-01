@@ -1,6 +1,11 @@
 package claudecode_test
 
 import (
+	"bytes"
+	"encoding/base64"
+	"fmt"
+	"image"
+	"image/png"
 	"testing"
 	"time"
 
@@ -11,6 +16,48 @@ import (
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/history"
 )
+
+// pngOf returns, in base64, an opaque PNG of width by height.
+func pngOf(t *testing.T, width, height int) string {
+	t.Helper()
+	img := image.NewGray(image.Rect(0, 0, width, height))
+	var b bytes.Buffer
+	require.NoError(t, png.Encode(&b, img))
+	return base64.StdEncoding.EncodeToString(b.Bytes())
+}
+
+// imageBlock is an image block of a message of the user, its image in base64.
+func imageBlock(mediaType, data string) string {
+	return fmt.Sprintf(`{"type":"image","source":{"type":"base64","media_type":%q,"data":%q}}`, mediaType, data)
+}
+
+func TestTranslateKeepsAPreviewOfTheImagesTheUserGave(t *testing.T) {
+	shot := pngOf(t, 800, 400)
+	withText := `{"type":"user","uuid":"u1","message":{"role":"user","content":[` +
+		`{"type":"text","text":"What is wrong in [Image #1]?"},` + imageBlock("image/png", shot) + `,` +
+		imageBlock("image/png", "not base64!") + `,` + imageBlock("image/jpeg", shot) + `,` +
+		`{"type":"image","source":{"type":"url","url":"https://example.com/a.png"}},` +
+		`{"type":"image","source":"elsewhere"},{"type":"search_result","source":"https://example.com"}]}}`
+	alone := `{"type":"user","uuid":"u2","message":{"role":"user","content":[` + imageBlock("image/png", shot) + `]}}`
+	toolImage := `{"type":"user","uuid":"u3","message":{"role":"user","content":[{"type":"tool_result",` +
+		`"tool_use_id":"toolu_9","content":[` + imageBlock("image/png", shot) + `]}]}}`
+	fromAgent := subagent(line(3, alone), "agent-1")
+
+	items := claudecode.NewHistoryTranslator().Translate("ses_1", []history.Entry{
+		line(0, withText), line(1, alone), line(2, toolImage), fromAgent,
+	}, map[string]*hubloov1.Item{})
+
+	require.Len(t, items, 2)
+	first := items[0].GetUserMessage()
+	assert.Equal(t, "What is wrong in [Image #1]?", first.GetText())
+	require.Len(t, first.GetImages(), 1, "only the image that makes a preview is kept")
+	assert.Equal(t, "image/jpeg", first.GetImages()[0].GetMediaType())
+	assert.Equal(t, int32(800), first.GetImages()[0].GetWidth())
+	assert.Equal(t, int32(400), first.GetImages()[0].GetHeight())
+	second := items[1].GetUserMessage()
+	assert.Empty(t, second.GetText())
+	assert.Len(t, second.GetImages(), 1, "a message of images alone is a message")
+}
 
 var start = time.Date(2026, 11, 2, 9, 0, 0, 0, time.UTC)
 

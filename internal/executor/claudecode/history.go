@@ -1,11 +1,13 @@
 package claudecode
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/hubloo/hubloo/internal/attachment"
 	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/history"
@@ -74,9 +76,9 @@ func (historyTranslator) Translate(sessionID string, entries []history.Entry, op
 		case "assistant":
 			t.assistant(&m)
 		case "user":
-			if text := line.prompt(); text != "" && agent == "" {
+			if text, images := line.prompt(); (text != "" || len(images) > 0) && agent == "" {
 				item := t.newItem("")
-				item.Content = &hubloov1.Item_UserMessage{UserMessage: &hubloov1.UserMessage{Text: text}}
+				item.Content = &hubloov1.Item_UserMessage{UserMessage: &hubloov1.UserMessage{Text: text, Images: images}}
 				t.upsert(item)
 			}
 			t.user(&m)
@@ -135,30 +137,55 @@ func collect(t *translator, open map[string]*hubloov1.Item) []*hubloov1.Item {
 	return items
 }
 
-// prompt returns what the user typed in the line: none for the context Claude Code injects (meta
-// lines, the summary of a compaction, commands and their output, all wrapped in tags) or for a line
-// that only carries the results of tools.
-func (l historyLine) prompt() string {
+// prompt returns what the user typed in the line and the previews of the images they gave with it:
+// none for the context Claude Code injects (meta lines, the summary of a compaction, commands and
+// their output, all wrapped in tags) or for a line that only carries the results of tools, whose
+// images are the tools' own.
+func (l historyLine) prompt() (string, []*hubloov1.ImagePreview) {
 	if l.IsMeta || l.IsCompactSummary {
-		return ""
+		return "", nil
 	}
 	var msg apiMessage
 	if json.Unmarshal(l.Message, &msg) != nil {
-		return ""
+		return "", nil
 	}
 	var text string
+	var images []*hubloov1.ImagePreview
 	if json.Unmarshal(msg.Content, &text) != nil {
 		var parts []string
 		for _, block := range msg.blocks() {
-			if block.Type == "text" {
+			switch block.Type {
+			case "text":
 				parts = append(parts, block.Text)
+			case "image":
+				if preview := previewOf(block.Source); preview != nil {
+					images = append(images, preview)
+				}
 			}
 		}
 		text = strings.Join(parts, "\n")
 	}
 	text = strings.TrimSpace(text)
 	if strings.HasPrefix(text, "<") {
-		return ""
+		return "", nil
 	}
-	return text
+	return text, images
+}
+
+// previewOf returns the preview of the image of an image block, nil when the block does not hold
+// one that makes a preview: the conversation shows what it can of the message.
+func previewOf(raw json.RawMessage) *hubloov1.ImagePreview {
+	var source imageSource
+	if json.Unmarshal(raw, &source) != nil || source.Type != "base64" {
+		return nil
+	}
+	data, err := base64.StdEncoding.DecodeString(source.Data)
+	if err != nil {
+		return nil
+	}
+	preview, err := attachment.Preview(source.MediaType, data)
+	if err != nil {
+		return nil
+	}
+	return preview
 }
