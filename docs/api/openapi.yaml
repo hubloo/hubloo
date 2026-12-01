@@ -455,6 +455,19 @@ paths:
           schema:
             type: integer
             format: int32
+        - name: agent_scope
+          in: query
+          description: |-
+            The agent whose items the page holds, every agent's when unspecified. The page and has_more
+             count only those items, so the chat of an agent never reads the items of the others.
+          schema:
+            type: integer
+            format: enum
+        - name: agent_id
+          in: query
+          description: The sub-agent of AGENT_SCOPE_AGENT, as the agent_id of its items; read with no other scope.
+          schema:
+            type: string
       responses:
         '200':
           description: OK
@@ -1239,7 +1252,7 @@ components:
           description: The items, oldest first.
         has_more:
           type: boolean
-          description: Whether older items remain.
+          description: Whether older items remain, among those of the agent the request picked.
     hubloo.v1.ListModelsResponse:
       type: object
       properties:
