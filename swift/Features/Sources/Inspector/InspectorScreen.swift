@@ -24,15 +24,21 @@ public struct InspectorScreen<ModuleContent: View>: View {
     }
 
     public var body: some View {
-        ScrollView {
+        // The header stays on the line of the traffic lights and the blocks scroll under it, never
+        // into the title bar, where a double click zooms the window.
+        VStack(spacing: Spacing.s) {
             if store.session(sessionID) != nil {
-                VStack(spacing: Spacing.s) {
-                    InspectorHeader(machineName: InspectorHeader.machineName(of: sessionID, in: store))
-                    modules(store.modules(for: sessionID))
+                InspectorHeader(machineName: InspectorHeader.machineName(of: sessionID, in: store))
+                    .padding([.top, .horizontal], Spacing.m)
+                ScrollView {
+                    VStack(spacing: Spacing.s) {
+                        modules(store.modules(for: sessionID))
+                    }
+                    .padding([.bottom, .horizontal], Spacing.m)
                 }
-                .padding(Spacing.m)
             }
         }
+        .frame(maxHeight: .infinity, alignment: .top)
         .background(theme.background)
     }
 }

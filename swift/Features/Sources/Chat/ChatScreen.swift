@@ -53,6 +53,7 @@ struct ChatContent: View {
     public var body: some View {
         VStack(spacing: 0) {
             header
+                .titleBarControl()
                 .layoutMark(.chatTitle)
                 .padding(.horizontal, Spacing.xl)
                 .padding(.top, Spacing.l)

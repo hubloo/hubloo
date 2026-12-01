@@ -3,14 +3,15 @@ import FeatureCore
 import Kit
 import SwiftUI
 
-/// SidebarView is the left column of the window: the small "+" of a new session on the line of the
-/// traffic lights, the switcher of the four views, the view itself, which slides in the direction of
-/// the switch, and the profile bar.
+/// SidebarView is the left column of the window: the name of the app and the small "+" of a new
+/// session on the line of the traffic lights, the switcher of the four views, the view itself, which
+/// slides in the direction of the switch, and the profile bar.
 public struct SidebarView: View {
     let onOpenSettings: () -> Void
     @Environment(Store.self) private var store
     @Environment(SettingsModel.self) private var settings
     @Environment(Navigation.self) private var navigation
+    @Environment(\.trafficLightsInset) private var trafficLightsInset
     @State private var pager = SidebarPager()
 
     /// SidebarView opens the settings with onOpenSettings, from the profile bar.
@@ -21,11 +22,23 @@ public struct SidebarView: View {
     public var body: some View {
         @Bindable var navigation = navigation
         VStack(spacing: Spacing.m) {
-            HStack {
-                Spacer()
+            HStack(spacing: Spacing.s) {
+                // A label alone, past the traffic lights: a click on it is the window's, to drag or
+                // to zoom it.
+                Text(verbatim: "Hubloo")
+                    .textStyle(.heading, tone: .secondary, weight: .semibold)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .allowsHitTesting(false)
+                    .accessibilityAddTraits(.isHeader)
+                    .layoutMark(.appName)
+                    .padding(.leading, max(trafficLightsInset - Spacing.sm, 0))
+                Spacer(minLength: 0)
                 PlainIconButton(.plus, help: "\(AppShortcut.newSession.title) (\(AppShortcut.newSession.label))") {
                     navigation.startNewSession()
                 }
+                .titleBarControl()
+                .layoutPriority(1)
             }
             .frame(height: Size.titleBar)
             ViewSwitcher(selection: $navigation.sidebarMode)

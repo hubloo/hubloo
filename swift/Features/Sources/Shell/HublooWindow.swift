@@ -22,6 +22,7 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
     @Environment(\.openSettings) private var openSettings
     @Environment(\.appearsActive) private var appearsActive
     @Environment(\.theme) private var theme
+    @State private var trafficLightsInset = Size.trafficLights
 
     /// HublooWindow builds the chat and the inspector of the open session with chat and inspector;
     /// secrets go with the settings of a new session.
@@ -51,6 +52,16 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
         }
         .background(theme.background)
         .ignoresSafeArea(.container, edges: .top)
+        .backgroundPreferenceValue(TitleBarControls.self) { anchors in
+            #if os(macOS)
+                GeometryReader { proxy in
+                    TitleBarDoubleClick(
+                        stripHeight: ShellLayout.titleBarStrip, controls: anchors.map { proxy[$0] },
+                        onTrafficLights: { trafficLightsInset = $0 })
+                }
+            #endif
+        }
+        .environment(\.trafficLightsInset, trafficLightsInset)
         .appearance(of: settings.settings)
         .onChange(of: appearsActive, initial: true) { _, isActive in
             navigation.isWindowActive = isActive
@@ -154,6 +165,9 @@ public enum ShellLayout {
     public static let minimumHeight = Size.windowMinimumHeight
     /// gutter is the gap around the card of the chat.
     public static let gutter = Spacing.s
+    /// titleBarStrip is the height of the top of the window a double click zooms, as a title bar
+    /// does: down to the line of the traffic lights and the "+" of the sidebar.
+    public static let titleBarStrip = Spacing.m + Size.titleBar
 }
 
 #Preview("Light", traits: .fixedLayout(width: Size.windowWidth, height: Size.windowHeight)) {
