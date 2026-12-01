@@ -17,6 +17,8 @@ struct SearchView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: Spacing.xs) {
+                // Each key goes to the model, whose query no body reads: a key draws the field
+                // alone, and the hits once they land.
                 SearchField(String(localized: "Search", bundle: #bundle), isFocused: $isFieldFocused, onKey: key) {
                     model.query = $0
                 }
@@ -41,8 +43,11 @@ struct SearchView: View {
                 }
             }
         }
-        .task(id: model.query) { await model.run(in: store) }
-        .onAppear { isFieldFocused = true }
+        .onAppear {
+            model.attach(to: store)
+            isFieldFocused = true
+        }
+        .onDisappear { model.detach() }
         .onChange(of: navigation.searchFocusRequest) { isFieldFocused = true }
     }
 
