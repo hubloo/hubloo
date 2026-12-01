@@ -275,6 +275,17 @@
         }
       }
     },
+    "Not delivered" : {
+      "comment" : "The title of why a message between agents was not delivered.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non remis"
+          }
+        }
+      }
+    },
     "Not enough credit on the API account: top it up, then send your message again." : {
       "localizations" : {
         "fr" : {
@@ -291,6 +302,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "OK"
+          }
+        }
+      }
+    },
+    "Plan approved" : {
+      "comment" : "A message approving the plan of another agent.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plan approuvé"
+          }
+        }
+      }
+    },
+    "Plan rejected" : {
+      "comment" : "A message rejecting the plan of another agent.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plan refusé"
           }
         }
       }
@@ -331,6 +364,72 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "Reply" : {
+      "comment" : "The title of the reply a message between agents got.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réponse"
+          }
+        }
+      }
+    },
+    "Reply from %@" : {
+      "comment" : "The title of the reply an agent, named, gave a message.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réponse de %@"
+          }
+        }
+      }
+    },
+    "Sent by the main agent" : {
+      "comment" : "The header of the prompt at the top of the chat of a sub-agent.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envoyé par l’agent principal"
+          }
+        }
+      }
+    },
+    "Shutdown approved" : {
+      "comment" : "A message accepting a request to shut down.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrêt accepté"
+          }
+        }
+      }
+    },
+    "Shutdown denied" : {
+      "comment" : "A message refusing a request to shut down.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrêt refusé"
+          }
+        }
+      }
+    },
+    "Shutdown requested" : {
+      "comment" : "A message asking another agent to shut down.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrêt demandé"
           }
         }
       }
@@ -482,6 +581,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le dossier de la session n’existe plus : l’agent tourne encore, mais ce qu’il y fait risque d’échouer."
+          }
+        }
+      }
+    },
+    "To %@" : {
+      "comment" : "The header of a message an agent sent another agent, named.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour %@"
+          }
+        }
+      }
+    },
+    "To a sub-agent" : {
+      "comment" : "The header of a message to a sub-agent the chat cannot name.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour un sous-agent"
+          }
+        }
+      }
+    },
+    "To an agent" : {
+      "comment" : "The header of a message whose recipient cannot be read.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour un agent"
+          }
+        }
+      }
+    },
+    "To the main agent" : {
+      "comment" : "The header of a report a sub-agent hands to the agent that started it.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour l’agent principal"
           }
         }
       }

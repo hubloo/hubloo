@@ -15,14 +15,22 @@ public struct TranscriptBuilder: Sendable {
     public var pending: [UserRow] = []
     /// The messages waiting in the outbox.
     public var queued: [QueuedMessage] = []
+    /// The prompt the agent of the session sent the sub-agent whose chat is shown, which opens it;
+    /// empty for none, or while the first items of the sub-agent are still to load.
+    public var agentPrompt = ""
+    /// What the messages to the sub-agents started out of the rows call them, by their handles:
+    /// for the chat of a sub-agent, those the agent of the session started.
+    public var agentDirectory: [String: String] = [:]
 
     public init(
         agentID: String = "", pending: [UserRow] = [],
-        queued: [QueuedMessage] = []
+        queued: [QueuedMessage] = [], agentPrompt: String = "", agentDirectory: [String: String] = [:]
     ) {
         self.agentID = agentID
         self.pending = pending
         self.queued = queued
+        self.agentPrompt = agentPrompt
+        self.agentDirectory = agentDirectory
     }
 
     /// The rows of the given items, in their order, the last text among them following its live
@@ -34,19 +42,36 @@ public struct TranscriptBuilder: Sendable {
 
     /// The rows of the given items alone, in their order, as they stand before the live text and
     /// the messages not received yet are added.
-    func assemble(_ items: ArraySlice<Hubloo_V1_Item>) -> [TranscriptRow] {
-        var assembly = Assembly()
+    func assemble(_ items: ArraySlice<Hubloo_V1_Item>) -> AssembledRows {
+        var assembly = Assembly(known: agentDirectory)
         for item in items where item.agentID == agentID {
             add(item, to: &assembly)
         }
         assembly.closeGroups()
-        return assembly.rows
+        return assembly.assembled
     }
 
-    /// The rows assembled, the last text among them following its live text, then the streaming
-    /// row, the pending messages and the queued ones.
-    func finish(_ assembled: [TranscriptRow]) -> [TranscriptRow] {
-        var rows = assembled
+    /// The rows assembled, after the prompt of a sub-agent, their messages naming the sub-agents
+    /// they go to, the last text among them following its live text, then the streaming row, the
+    /// pending messages and the queued ones. The rows are copied once.
+    func finish(_ assembled: AssembledRows) -> [TranscriptRow] {
+        var rows: [TranscriptRow] = []
+        rows.reserveCapacity(assembled.rows.count + pending.count + queued.count + 2)
+        var dropsFirst = false
+        if !agentID.isEmpty, !agentPrompt.isEmpty {
+            rows.append(.agentPrompt(id: "prompt:\(agentID)", text: agentPrompt))
+            // The service keeps the prompt of a sub-agent in the call that started it, not among the
+            // items of the sub-agent; one that came as its first message shows once, as the prompt.
+            if case .user(let user) = assembled.rows.first {
+                dropsFirst =
+                    user.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    == agentPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+        }
+        // A row assembled at index i stands at i + offset: the message dropped is no message to name.
+        let offset = rows.count - (dropsFirst ? 1 : 0)
+        rows += dropsFirst ? assembled.rows.dropFirst() : assembled.rows[...]
+        assembled.resolve(&rows, offset: offset, known: agentDirectory)
         if let last = rows.lastIndex(where: \.isText) { rows[last] = rows[last].followingLive() }
         rows.append(.streaming)
         rows += pending.map { .user($0) }
@@ -56,9 +81,9 @@ public struct TranscriptBuilder: Sendable {
 
     /// The index of the first message of the user among the items, and that of its row: the rows
     /// from it on stay as they are when older items come before it.
-    func firstMessage(of items: [Hubloo_V1_Item], assembled: [TranscriptRow]) -> (item: Int, row: Int)? {
+    func firstMessage(of items: [Hubloo_V1_Item], assembled: AssembledRows) -> (item: Int, row: Int)? {
         guard let item = items.firstIndex(where: { $0.agentID == agentID && $0.content.isUserMessage }),
-            let row = assembled.firstIndex(where: { $0.id == items[item].id })
+            let row = assembled.rows.firstIndex(where: { $0.id == items[item].id })
         else { return nil }
         return (item, row)
     }
@@ -66,11 +91,20 @@ public struct TranscriptBuilder: Sendable {
     /// The rows of the items before the last message of the user among them, which items coming
     /// after never change: a message of the user closes the groups before it. Nil when no message
     /// of the user stands among them.
-    func prefix(of items: [Hubloo_V1_Item], assembled: [TranscriptRow]) -> TranscriptPrefix? {
+    func prefix(of items: [Hubloo_V1_Item], assembled: AssembledRows) -> TranscriptPrefix? {
         guard let item = items.lastIndex(where: { $0.agentID == agentID && $0.content.isUserMessage }),
-            let row = assembled.lastIndex(where: { $0.id == items[item].id })
+            let row = assembled.rows.lastIndex(where: { $0.id == items[item].id })
         else { return nil }
-        return TranscriptPrefix(itemCount: item, rows: Array(assembled[..<row]))
+        return TranscriptPrefix(itemCount: item, rows: assembled.prefix(row))
+    }
+
+    /// What messages call the given sub-agents, by their handles.
+    public static func directory(of agents: some Sequence<AgentEntry>) -> [String: String] {
+        var directory: [String: String] = [:]
+        for agent in agents {
+            for handle in agent.handles { directory[handle] = agent.label }
+        }
+        return directory
     }
 
     /// The sub-agents started in the given items, by the id of their call.
@@ -112,6 +146,8 @@ public struct TranscriptBuilder: Sendable {
             assembly.append(.file(id: item.id, call: call))
         } else if ToolKinds.agents.contains(call.name) {
             assembly.addAgent(AgentEntry(call), itemID: item.id)
+        } else if ToolKinds.messages.contains(call.name) {
+            assembly.addMessage(PeerMessage(call, id: item.id))
         } else {
             assembly.addTool(call, itemID: item.id)
         }
@@ -123,7 +159,7 @@ public struct TranscriptBuilder: Sendable {
 struct TranscriptPrefix {
     /// The number of items the rows come from.
     let itemCount: Int
-    let rows: [TranscriptRow]
+    let rows: AssembledRows
 }
 
 extension Hubloo_V1_Item.OneOf_Content? {
@@ -133,15 +169,31 @@ extension Hubloo_V1_Item.OneOf_Content? {
     }
 }
 
-/// The rows being assembled, with the group of tool rows or agents still open.
+/// The rows being assembled, with the group of tool rows or agents still open, and the sub-agents
+/// started so far, which name the messages after them.
 private struct Assembly {
-    var rows: [TranscriptRow] = []
+    var assembled = AssembledRows()
+    /// The sub-agents known from out of the rows.
+    let known: [String: String]
     private var tools: (id: String, entries: [ToolEntry])?
     private var agents: (id: String, entries: [AgentEntry])?
 
+    init(known: [String: String]) {
+        self.known = known
+    }
+
     mutating func append(_ row: TranscriptRow) {
         closeGroups()
-        rows.append(row)
+        assembled.rows.append(row)
+    }
+
+    /// Adds a message, named by the sub-agents seen so far; one still unnamed is kept for the
+    /// agents that come after it.
+    mutating func addMessage(_ message: PeerMessage) {
+        let directory = assembled.directory
+        let message = message.resolved { directory[$0] ?? known[$0] }
+        append(.peerMessage(message))
+        if message.isUnresolved { assembled.unresolved.append(assembled.rows.count - 1) }
     }
 
     mutating func addTool(_ call: Hubloo_V1_ToolCall, itemID: String) {
@@ -160,6 +212,7 @@ private struct Assembly {
         var group = agents ?? (itemID, [])
         group.entries.append(agent)
         agents = group
+        for handle in agent.handles { assembled.directory[handle] = agent.label }
     }
 
     mutating func closeGroups() {
@@ -168,12 +221,12 @@ private struct Assembly {
     }
 
     private mutating func closeTools() {
-        if let tools { rows.append(.tools(id: tools.id, entries: tools.entries)) }
+        if let tools { assembled.rows.append(.tools(id: tools.id, entries: tools.entries)) }
         tools = nil
     }
 
     private mutating func closeAgents() {
-        if let agents { rows.append(.agents(id: agents.id, entries: agents.entries)) }
+        if let agents { assembled.rows.append(.agents(id: agents.id, entries: agents.entries)) }
         agents = nil
     }
 }
@@ -183,9 +236,21 @@ extension AgentEntry {
     init(_ call: Hubloo_V1_ToolCall) {
         let input = ToolInput(call.inputJson)
         let task = input.string(anyOf: ["description", "prompt"]) ?? ""
+        let name = input.string("subagent_type") ?? (task.isEmpty ? "Agent" : task)
+        let nickname = input.string("name")
         self.init(
-            id: call.toolUseID, name: input.string("subagent_type") ?? (task.isEmpty ? "Agent" : task), task: task,
-            status: ActivityStatus(call.status))
+            id: call.toolUseID, name: name, task: task, status: ActivityStatus(call.status),
+            prompt: input.string("prompt") ?? "",
+            handles: [Self.agentID(in: call.output), nickname].compactMap { $0 },
+            label: nickname ?? (input.string("description") ?? name))
+    }
+
+    /// The id of the agent the result of its call gives, which messages to it name it by:
+    /// "agentId: a45a20496a42c0c07 (…)".
+    static func agentID(in output: String) -> String? {
+        guard let marker = output.range(of: "agentId: ") else { return nil }
+        let id = output[marker.upperBound...].prefix { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
+        return id.isEmpty ? nil : String(id)
     }
 }
 

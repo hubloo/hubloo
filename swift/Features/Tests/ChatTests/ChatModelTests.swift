@@ -251,6 +251,24 @@ final class NoCommands: SessionCommands {
         #expect(model.rows.count == 6)
     }
 
+    @Test func aSubAgentChatOpensOnThePromptOfItsCallOnceItsFirstPageCame() async {
+        var builder = ItemBuilder()
+        builder.user("go")
+        builder.tool("Agent", input: #"{"description":"audit","prompt":"Audit the routes.","subagent_type":"Explore"}"#)
+        builder.text("found")
+        var items = builder.items
+        items[2].agentID = "tu_2"
+        let model = model(items)
+        model.openAgent("tu_2")
+        #expect(model.openedAgent?.prompt == "Audit the routes.")
+        // Not before its first page came, which says whether older items remain above.
+        #expect(model.rows.map(\.id) == ["itm_3", "streaming"])
+        for _ in 0..<1_000 where model.rows.count < 3 { await Task.yield() }
+        #expect(model.rows.map(\.id) == ["prompt:tu_2", "itm_3", "streaming"])
+        model.closeAgent()
+        #expect(!model.rows.contains { $0.id.hasPrefix("prompt:") })
+    }
+
     @Test func renamingSendsTheTitle() async {
         let model = model([])
         await model.rename("Nouveau")

@@ -77,6 +77,7 @@ extension TranscriptTableController {
             return entries.map { AccessibilityText.tool(ToolPresentation.row(for: $0)) }.joined(separator: "\n")
         case .file(_, let call): return ToolPresentation.path(of: call)
         case .agents(_, let entries): return entries.map { "\($0.name) : \($0.task)" }.joined(separator: "\n")
+        case .agentPrompt, .peerMessage: return PeerMessageText.content(of: row).map(PeerMessageText.accessibility)
         case .notice(_, let text): return text
         case .compaction: return NoticeText.compactedLine
         case .queued(let message): return message.text
@@ -172,6 +173,8 @@ extension TranscriptTableController {
     func performOnRow(_ command: String, rowID: String) {
         if command.hasPrefix("tool/toggle/") {
             model.toggleDetail(String(command.dropFirst("tool/toggle/".count)))
+        } else if command.hasPrefix("agent/prompt/") {
+            model.toggleDetail(String(command.dropFirst("agent/prompt/".count)))
         } else if command.hasPrefix("agent/open/") {
             let id = String(command.dropFirst("agent/open/".count))
             withAnimation(Motion.standard) { model.openAgent(id) }
@@ -188,6 +191,7 @@ extension TranscriptTableController {
             switch row {
             case .tools(_, let entries): entries.contains { $0.id == entryID }
             case .compaction(let id, _): id == entryID
+            case .agents(_, let entries): entries.contains { $0.id == entryID }
             default: false
             }
         }

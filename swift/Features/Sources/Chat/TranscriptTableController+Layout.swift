@@ -92,11 +92,27 @@ extension TranscriptTableController {
             state.streaming = snapshot.streaming
             state.isStreaming = true
         case .compaction(let id, _):
-            if snapshot.openTools.contains(id) { state.openTools[id] = 0 }
-        case .agents, .notice:
+            state.openTools = Self.opened([id], in: snapshot)
+        case .agents(_, let entries):
+            state.openTools = Self.opened(entries.map(\.id), in: snapshot)
+        case .notice, .agentPrompt, .peerMessage:
             break
         }
+        addCodeStates(of: row, to: &state)
         return state
+    }
+
+    /// The blocks of code unfolded and copied of each text of a row that holds several.
+    private func addCodeStates(of row: TranscriptRow, to state: inout RowState) {
+        for key in PeerMessageText.textKeys(of: row) {
+            state.unfoldedByKey[key] = unfoldedCode[key]
+            state.copiedByKey[key] = copiedCode[key]
+        }
+    }
+
+    /// The contents among ids the reader opened, which hold no view of their own.
+    static func opened(_ ids: [String], in snapshot: Snapshot) -> [String: CGFloat] {
+        Dictionary(ids.filter(snapshot.openTools.contains).map { ($0, 0) }, uniquingKeysWith: { first, _ in first })
     }
 
     /// The state of a text of the agent: its blocks of code opened or copied, and the live text it
@@ -119,7 +135,7 @@ extension TranscriptTableController {
                 switch row {
                 case .agentText(let rowID, _, _), .plan(let rowID, _, _), .compaction(let rowID, _): rowID == id
                 case .streaming: true
-                default: false
+                default: PeerMessageText.textKeys(of: row).contains(id)
                 }
             }), let info = infos[rows[index].id]
         else { return }
