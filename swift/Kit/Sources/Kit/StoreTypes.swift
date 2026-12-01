@@ -8,6 +8,15 @@ public struct PendingMessage: Sendable, Equatable, Identifiable {
     public let clientMessageID: String
     public let sessionID: String
     public let text: String
+    /// The images it carries, whose previews show until the item of the service shows its own.
+    public let images: [MessageImage]
+
+    public init(clientMessageID: String, sessionID: String, text: String, images: [MessageImage] = []) {
+        self.clientMessageID = clientMessageID
+        self.sessionID = sessionID
+        self.text = text
+        self.images = images
+    }
 
     public var id: String { clientMessageID }
 }

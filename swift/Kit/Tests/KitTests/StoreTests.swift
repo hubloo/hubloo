@@ -373,3 +373,19 @@ func itemEvent(_ seq: Int64, _ item: Hubloo_V1_Item) -> SyncUpdate {
     }
 
 }
+
+/// The images of a message pending until its item arrives.
+extension StoreTests {
+    @Test func showsTheImagesOfAPendingMessage() async throws {
+        let store = await storeWithSession()
+        http.on("POST", "/v1/sessions/ses_1/messages", answer: Hubloo_V1_SendMessageResponse())
+        let image = MessageImage(mediaType: "image/png", data: Data([1]), width: 1, height: 1, preview: Data([2]))
+
+        try await store.sendMessage("ses_1", text: "", images: [image])
+
+        let body = try Hubloo_V1_SendMessageRequest(serializedBytes: try #require(http.requests.last).body)
+        #expect(body.images.map(\.data) == [Data([1])])
+        #expect(store.pendingMessages(for: "ses_1").map(\.images) == [[image]])
+        await store.disconnect(machine: "m1")
+    }
+}
