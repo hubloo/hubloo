@@ -9,7 +9,8 @@ import os
 
 /// AppServices holds what the windows share, created once for the app by its delegate: the store of
 /// the sessions, the settings, the secrets, the navigation, which is the SessionFocus of the app, the
-/// actions of the views of the modules, and the notifications of the sessions.
+/// zoom of the interface, the actions of the views of the modules, and the notifications of the
+/// sessions.
 /// It connects the store to the service of this Mac.
 @MainActor @Observable
 final class AppServices {
@@ -26,6 +27,8 @@ final class AppServices {
     /// navigation keeps whether the inspector shows and the groups of chats in the defaults of the
     /// app, between launches.
     let navigation = Navigation(defaults: .standard)
+    /// zoom keeps the zoom of the interface in the defaults of the app, between launches.
+    let zoom = InterfaceZoom(defaults: .standard)
     /// moduleActions runs the buttons of the views of the modules through the store.
     let moduleActions: ModuleActions
     let settings: SettingsModel
