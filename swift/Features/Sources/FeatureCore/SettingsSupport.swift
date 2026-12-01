@@ -116,7 +116,7 @@ extension Kit.PermissionMode {
         case .plan: "Plan"
         case .acceptEdits: String(localized: "Accept edits", bundle: #bundle)
         case .default: String(localized: "Ask", bundle: #bundle)
-        case .bypassPermissions: "Bypass permissions"
+        case .bypassPermissions: String(localized: "Bypass Permissions", bundle: #bundle)
         }
     }
 

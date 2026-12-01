@@ -65,7 +65,7 @@ public struct SendButton: View {
 /// The sample settings of the previews and the gallery. The real ones belong to the app, which
 /// gives the composer its entries.
 enum ComposerSample {
-    static let modes = ["Auto", "Plan", "Accept edits", "Bypass permissions"].map { MenuOption($0, title: $0) }
+    static let modes = ["Auto", "Plan", "Accept edits", "Bypass Permissions"].map { MenuOption($0, title: $0) }
 }
 
 /// A complete composer for the previews and the gallery: the field, then the attachment, the

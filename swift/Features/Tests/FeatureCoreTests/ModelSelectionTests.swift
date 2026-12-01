@@ -168,3 +168,25 @@ private func selection(
         #expect(content.titles.options == "Options of the model")
     }
 }
+
+@Suite struct ModelOrderTests {
+    @Test func otherComesLastWhateverItsNameInTheLanguageOfTheApp() {
+        for other in ["Other", "Autres"] {
+            let models = ["xAI", other, "Google Vertex AI", "Anthropic", "Amazon Bedrock"].map {
+                ModelChoice(id: $0, provider: $0, family: $0, version: "")
+            }
+            #expect(
+                ModelNaming.ordered(models, other: other).map(\.provider) == [
+                    "Anthropic", "Amazon Bedrock", "Google Vertex AI", "xAI", other,
+                ])
+        }
+    }
+
+    @Test func aModelOfNoKnownProviderIsListedLast() {
+        let bedrock = ModelChoice(
+            id: "anthropic.claude-sonnet", provider: "Amazon Bedrock", family: "Sonnet", version: "5")
+        let models = ModelNaming.ordered(ModelNaming.choices(ids: ["gpt", "claude-opus-5"]) + [bedrock])
+        #expect(models.map(\.id) == ["claude-opus-5", "anthropic.claude-sonnet", "gpt"])
+        #expect(models.last?.provider == ModelNaming.other)
+    }
+}

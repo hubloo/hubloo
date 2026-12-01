@@ -48,18 +48,21 @@ public enum ModelNaming {
     /// The provider of the models of Anthropic, listed first.
     static let anthropic = "Anthropic"
 
+    /// The heading of the models of no provider the menu knows.
+    static var other: String { String(localized: "Other", bundle: #bundle) }
+
     /// The model of the given identifier: "claude-sonnet-4-5-20250929" is Sonnet 4.5 of the
-    /// provider Anthropic; an identifier it cannot read keeps itself as its family, under "Autres".
+    /// provider Anthropic; an identifier it cannot read keeps itself as its family, under Other.
     public static func choice(for id: String) -> ModelChoice {
         let lowered = ContextWindow.base(of: id).lowercased()
         let parts = lowered.split(separator: "-").filter { $0 != "claude" }
         guard let family = parts.first(where: { $0.allSatisfy(\.isLetter) }) else {
             return ModelChoice(
-                id: id, provider: lowered.hasPrefix("claude") ? anthropic : "Autres", family: id, version: "")
+                id: id, provider: lowered.hasPrefix("claude") ? anthropic : other, family: id, version: "")
         }
         // An alias such as opus names a family of Claude on its own.
         let known = familyRank.contains(family.prefix(1).uppercased() + family.dropFirst())
-        let provider = lowered.hasPrefix("claude") || known ? anthropic : "Autres"
+        let provider = lowered.hasPrefix("claude") || known ? anthropic : other
         // A long number is the date of a snapshot, not a part of the version.
         let version = parts.filter { $0.allSatisfy(\.isNumber) && $0.count <= 2 }.joined(separator: ".")
         return ModelChoice(
@@ -93,13 +96,26 @@ public enum ModelNaming {
         Set(ids.filter { !$0.isEmpty }).map(choice(for:))
     }
 
-    /// The models in the order of their menu: the order the service gave, or by provider, then by
-    /// family from the most to the least capable, then from the newest version.
+    /// The models in the order of their menu: the order the service gave, or by provider, Anthropic
+    /// first and Other last, then by family from the most to the least capable, then from the newest
+    /// version.
     public static func ordered(_ models: [ModelChoice]) -> [ModelChoice] {
-        models.sorted { lhs, rhs in
+        ordered(models, other: other)
+    }
+
+    /// The models in the order of their menu, other being the heading of the models of no known
+    /// provider: Anthropic first, then the providers by name, then other, whatever its name in the
+    /// language of the app.
+    static func ordered(_ models: [ModelChoice], other: String) -> [ModelChoice] {
+        func rank(_ provider: String) -> Int {
+            provider == anthropic ? 0 : provider == other ? 2 : 1
+        }
+        return models.sorted { lhs, rhs in
             if let lhsOrder = lhs.order, let rhsOrder = rhs.order { return lhsOrder < rhsOrder }
             if lhs.provider != rhs.provider {
-                return lhs.provider == anthropic || (rhs.provider != anthropic && lhs.provider < rhs.provider)
+                let lhsRank = rank(lhs.provider)
+                let rhsRank = rank(rhs.provider)
+                return lhsRank != rhsRank ? lhsRank < rhsRank : lhs.provider < rhs.provider
             }
             let lhsRank = familyRank.firstIndex(of: lhs.family) ?? familyRank.count
             let rhsRank = familyRank.firstIndex(of: rhs.family) ?? familyRank.count

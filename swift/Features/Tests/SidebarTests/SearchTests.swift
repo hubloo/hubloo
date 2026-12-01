@@ -64,8 +64,8 @@ private func itemHit(_ id: String, in sessionID: String) -> Hubloo_V1_SearchHit 
         #expect(results.conversations.map(\.target) == [.session("b")])
         #expect(
             results.conversations[0].detail == [
-                HighlightedSpan("« "), HighlightedSpan("…dans un "), HighlightedSpan("middleware", isMatch: true),
-                HighlightedSpan(" »"),
+                HighlightedSpan("“"), HighlightedSpan("…dans un "), HighlightedSpan("middleware", isMatch: true),
+                HighlightedSpan("”"),
             ])
         #expect(results.projects.isEmpty)
         #expect(results.rows.count == 3)

@@ -116,7 +116,7 @@ import Testing
         #expect(ModelNaming.choice(for: "claude-sonnet-4-5-20250929").name == "Sonnet 4.5")
         #expect(ModelNaming.choice(for: "claude-opus-5-5[1m]").name == "Opus 5.5", "the window aside")
         #expect(ModelNaming.choice(for: "gpt").name == "Gpt")
-        #expect(ModelNaming.choice(for: "gpt").provider == "Autres")
+        #expect(ModelNaming.choice(for: "gpt").provider == "Other")
     }
 
     @Test func theMenuGoesFromTheMostCapableFamilyAndTheNewestVersion() {
@@ -127,7 +127,7 @@ import Testing
             setting: ModelSetting(model: "claude-opus-5"), models: ModelNaming.choices(ids: ids + [""]), defaults: nil)
         let models = selection.content.models
         #expect(models.map(\.title) == ["Fable 5", "Opus 5.10", "Opus 5.5", "Opus 5", "Sonnet 5", "Local 1"])
-        #expect(models.map(\.section) == ["Anthropic", "Anthropic", "Anthropic", "Anthropic", "Anthropic", "Autres"])
+        #expect(models.map(\.section) == ["Anthropic", "Anthropic", "Anthropic", "Anthropic", "Anthropic", "Other"])
         #expect(
             models.map(\.group) == [nil, "Opus", "Opus", "Opus", nil, nil], "a family of one model needs no heading")
         #expect(selection.content.model == "claude-opus-5")
@@ -149,7 +149,7 @@ import Testing
         #expect(SessionSettingsMenus.mode(after: .bypassPermissions) == .auto)
         #expect(
             SessionSettingsMenus.modeOptions.map(\.title) == [
-                "Auto", "Plan", "Accept edits", "Ask", "Bypass permissions",
+                "Auto", "Plan", "Accept edits", "Ask", "Bypass Permissions",
             ])
     }
 }

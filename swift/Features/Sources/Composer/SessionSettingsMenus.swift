@@ -88,7 +88,7 @@ public enum SessionSettingsMenus {
         case .plan: "Plan"
         case .acceptEdits: String(localized: "Accept edits", bundle: #bundle)
         case .default: String(localized: "Ask", bundle: #bundle)
-        case .bypassPermissions: "Bypass permissions"
+        case .bypassPermissions: String(localized: "Bypass Permissions", bundle: #bundle)
         }
     }
 
@@ -98,7 +98,7 @@ public enum SessionSettingsMenus {
         Kit.PermissionMode(rawValue: value) ?? fallback
     }
 
-    /// The mode ⇧Tab switches to: the next one of the menu, past Bypass permissions, which is only
+    /// The mode ⇧Tab switches to: the next one of the menu, past Bypass Permissions, which is only
     /// ever chosen from the menu.
     public static func mode(after current: Kit.PermissionMode) -> Kit.PermissionMode {
         let cycle = modes.filter { $0 != .bypassPermissions }
