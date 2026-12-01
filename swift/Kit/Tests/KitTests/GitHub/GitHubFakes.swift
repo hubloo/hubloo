@@ -88,13 +88,13 @@ let deviceCode = """
     """
 let pending = #"{"error":"authorization_pending"}"#
 let slowDown = #"{"error":"slow_down"}"#
-let granted = #"{"access_token":"ghu_secret","token_type":"bearer","scope":""}"#
+let granted = #"{"access_token":"gho_secret","token_type":"bearer","scope":"repo"}"#
 let user = #"{"login":"octocat","avatar_url":"https://avatars.githubusercontent.com/u/1"}"#
 let octocat = GitHubAccount(
     login: "octocat", avatarURL: URL(string: "https://avatars.githubusercontent.com/u/1"))
 
 func makeFlow(
-    _ client: FakeWebClient, clock: FakeClock = FakeClock(), clientID: String = "Iv1.hubloo",
+    _ client: FakeWebClient, clock: FakeClock = FakeClock(), clientID: String = "Ov23liHubloo",
     sleep: (@Sendable (Duration) async throws -> Void)? = nil
 ) -> GitHubDeviceFlow {
     GitHubDeviceFlow(

@@ -10,7 +10,7 @@
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `HUBLOO_DATA_DIR`            | `~/Library/Application Support/Hubloo` (macOS), `~/.local/share/hubloo`                                           |
 | `HUBLOO_RUNNER_PATH`         | `hubloo-runner` next to the `hubloo` executable, then in `PATH`                                                   |
-| `HUBLOO_GITHUB_CLIENT_ID`    | none: the public client id of the GitHub App the app logs in to                                                   |
+| `HUBLOO_GITHUB_CLIENT_ID`    | none: the public client id of the OAuth App the app logs in to                                                    |
 | `HUBLOO_CLAUDE_PROJECTS_DIR` | `$CLAUDE_CONFIG_DIR/projects`, else `~/.claude/projects`: the history the claudecode executor imports and resumes |
 | `CLAUDE_CONFIG_DIR`          | none: the configuration folder of Claude Code, as Claude Code reads it                                            |
 | `LOG_LEVEL`                  | `info`                                                                                                            |

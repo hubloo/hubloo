@@ -25,7 +25,7 @@ APP_VERSION = $(if $(shell [[ "$(VERSION)" =~ ^[0-9]+\.[0-9]+\.[0-9]+$$ ]] && ec
 SIGN_IDENTITY ?= -
 # The public EdDSA key of the Sparkle updates; without it the app never checks for updates.
 SPARKLE_PUBLIC_ED_KEY ?=
-# The public client id of the GitHub App the app logs in to. Set, it wins over the one of
+# The public client id of the OAuth App the app logs in to. Set, it wins over the one of
 # apps/mac/Local.xcconfig; unset, xcodebuild reads that file.
 HUBLOO_GITHUB_CLIENT_ID ?=
 MAC_GITHUB_FLAGS = $(if $(HUBLOO_GITHUB_CLIENT_ID),HUBLOO_GITHUB_CLIENT_ID='$(HUBLOO_GITHUB_CLIENT_ID)')
