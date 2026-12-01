@@ -705,6 +705,39 @@
         }
       }
     },
+    "Copied" : {
+      "comment" : "A block of code was just copied.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copié"
+          }
+        }
+      }
+    },
+    "Copy" : {
+      "comment" : "Copies a block of code.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copier"
+          }
+        }
+      }
+    },
+    "Copy the code" : {
+      "comment" : "VoiceOver label of the button that copies a block of code.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copier le code"
+          }
+        }
+      }
+    },
     "Cream" : {
       "comment" : "A color of the avatar.",
       "localizations" : {
@@ -1051,6 +1084,17 @@
         }
       }
     },
+    "Plan" : {
+      "comment" : "The title of the plan of the agent.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plan"
+          }
+        }
+      }
+    },
     "Projects" : {
       "comment" : "A view of the sidebar.",
       "localizations" : {
@@ -1314,6 +1358,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "voir plus"
+          }
+        }
+      }
+    },
+    "Show the pasted text" : {
+      "comment" : "VoiceOver label of the pill of a pasted text.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher le texte collé"
           }
         }
       }

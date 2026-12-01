@@ -53,7 +53,7 @@ public struct PastedTextPill: View {
 
     /// The title of the pill of a pasted text of lineCount lines, in the language of locale: the
     /// one every view of a pasted text writes, "Pasted text · 3 lines".
-    public static func title(lineCount: Int, locale: Locale = .current) -> String {
+    public nonisolated static func title(lineCount: Int, locale: Locale = .current) -> String {
         LocalizedStringResource("Pasted text · \(lineCount) lines", bundle: #bundle).string(in: locale)
     }
 }
