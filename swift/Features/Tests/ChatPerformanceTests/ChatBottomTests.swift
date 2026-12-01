@@ -1,4 +1,5 @@
 import AppKit
+import DesignSystem
 import FeatureTesting
 import XCTest
 
@@ -127,6 +128,28 @@ final class ChatBottomTests: XCTestCase {
         XCTAssertFalse(harness.controller?.isPinned ?? true, "the wheel up let go of the bottom")
         XCTAssertNotNil(harness.stream(LiveTextScript(tokenCount: 150)))
         harness.settle()
+        XCTAssertEqual(harness.scrollOffset, offset, accuracy: Self.tolerance, "the text written moved the reader")
+    }
+
+    func testShortNotchesOfAWheelWhileTheAgentWritesLetGoOfTheBottom() throws {
+        let harness = ChatHarness(itemCount: 2_000, streaming: true)
+        harness.open()
+        harness.settleUntilLaidOut(timeout: 60)
+        let tokens = harness.tokens()
+        // Notches no longer than the distance that follows the bottom, a token landing after each.
+        for _ in 0..<20 {
+            let offset = harness.scrollOffset
+            _ = harness.scroll(by: -Size.followDistance, frames: 1, legacyWheel: true)
+            XCTAssertFalse(harness.controller?.isPinned ?? true, "a notch up let go of the bottom")
+            XCTAssertLessThan(harness.scrollOffset, offset, "the notch moved the reader up")
+            tokens(4)
+            harness.settle(frames: 2)
+        }
+        let offset = harness.scrollOffset
+        for _ in 0..<30 {
+            tokens(4)
+            harness.settle(frames: 1)
+        }
         XCTAssertEqual(harness.scrollOffset, offset, accuracy: Self.tolerance, "the text written moved the reader")
     }
 
