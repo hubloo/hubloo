@@ -116,6 +116,10 @@ as its localizations, and macOS picks. There is no language setting.
     missing from its catalog, when the catalog holds one the code no longer uses, when one has no
     French translation, or when a plural lacks its `other` case. It only sees what Xcode would
     extract: `Text`, the SwiftUI titles, `String(localized:)` and `LocalizedStringResource`.
+  - It reads the keys without the types of their placeholders. The app looks a string up by the
+    key the compiler types (`%lld` for an `Int`, `%d` for an `Int32`), so CI also runs
+    `make check-string-keys` after the build of the app: it compares the keys the compiler wrote
+    in the derived data with each catalog, exactly. Interpolate an `Int` in a counted string.
 - The tests of a package run with the English of the code: the native build of SwiftPM copies a
   catalog without compiling it. The packages whose tests check the French (`SWIFT_BUILD_PACKAGES`
   in the Makefile, the design system) build with Swift Build, which compiles it as Xcode does.
