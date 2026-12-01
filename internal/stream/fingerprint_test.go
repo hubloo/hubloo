@@ -79,6 +79,23 @@ func TestStoreStateSourceReadsTheCursorAndTheSessionsAtOnce(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, int64(42), got.GetCursor())
 	assert.Equal(t, stream.SessionsDigest(listed), got.GetSessions())
+	assert.Equal(t, stream.SessionsDigest(listed), got.GetActiveSessions())
+}
+
+func TestStoreStateSourceDigestsTheSessionsNotArchivedApart(t *testing.T) {
+	st, events, sessions := stateStore(t)
+	active, archived := sessionAt("ses_a", 1), sessionAt("ses_b", 2)
+	held := versions(active, archived)
+	held[1].Archived = true
+	events.EXPECT().Cursor(mock.Anything, "usr_a").Return(7, nil)
+	sessions.EXPECT().Versions(mock.Anything, "usr_a").Return(held, nil)
+
+	got, err := stream.NewStoreStateSource(st).Fingerprint(t.Context(), "usr_a")
+
+	require.NoError(t, err)
+	assert.Equal(t, stream.SessionsDigest([]*hubloov1.Session{active, archived}), got.GetSessions())
+	assert.Equal(t, stream.SessionsDigest([]*hubloov1.Session{active}), got.GetActiveSessions())
+	assert.Len(t, held, 2, "the versions read stay whole")
 }
 
 func TestStoreStateSourceReadsTheSessionsAgainOnlyOnceTheCursorMoved(t *testing.T) {
