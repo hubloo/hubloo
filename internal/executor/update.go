@@ -75,6 +75,25 @@ type Rewound struct {
 	Dropped []string
 }
 
+// Withdrawn says a message of the user left the queue before the agent took it, as the user asked:
+// the agent never gets it.
+type Withdrawn struct {
+	ClientMessageID string
+	// ItemID is the item of the message, as ItemUpserted identified it.
+	ItemID string
+}
+
+// Untaken says the agent let a message of the user go before it took it, though nobody withdrew
+// it: the agent never read it, and the message is to be given again.
+type Untaken struct {
+	ClientMessageID string
+	// ItemID is the item of the message, as ItemUpserted identified it.
+	ItemID string
+	// Text and Images are what the message holds, its images as the previews its item kept.
+	Text   string
+	Images []*hubloov1.ImagePreview
+}
+
 // TurnEnded says the agent finished its turn and gives the hand back, after the TurnEnded item.
 type TurnEnded struct {
 	// Error tells whether the turn ended on an error.
@@ -180,6 +199,8 @@ func (StateChanged) update()         {}
 func (PermissionPending) update()    {}
 func (PermissionResolved) update()   {}
 func (Rewound) update()              {}
+func (Withdrawn) update()            {}
+func (Untaken) update()              {}
 func (CwdChanged) update()           {}
 func (ModeChanged) update()          {}
 func (TurnEnded) update()            {}

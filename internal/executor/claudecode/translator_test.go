@@ -1302,6 +1302,81 @@ func TestAMessageQueuedIsTakenAsItLeavesTheQueue(t *testing.T) {
 	assert.False(t, items[0].GetUserMessage().GetUnacknowledged())
 }
 
+func TestAMessageTheAgentTakesDuringItsTurnLeavesTheQueueAtOnce(t *testing.T) {
+	tr, _ := busy(t)
+	tr.userSent("c2", "c2", "Stop, stop everything")
+
+	assert.Empty(t, upserts(tr.event(agentEvent(`{"type":"command_lifecycle","command_uuid":"c2","state":"queued"}`))))
+	updates := tr.event(agentEvent(`{"type":"command_lifecycle","command_uuid":"c2","state":"started"}`))
+
+	items := upserts(updates)
+	require.Len(t, items, 1, "the agent took it in between two steps, before it answers")
+	assert.False(t, items[0].GetUserMessage().GetQueued())
+	assert.True(t, items[0].GetUserMessage().GetUnacknowledged(), "kept by the agent once it answers")
+	assert.Empty(t, upserts(tr.event(agentEvent(`{"type":"command_lifecycle","command_uuid":"c2","state":"completed"}`))))
+	assert.Equal(t, []string{"itm_1", "itm_2"},
+		taken(tr.event(agentEvent(`{"type":"result","subtype":"success","is_error":false,"user_message_uuids":["c1","c2"]}`))),
+		"the turn kept both")
+}
+
+func TestAMessageTheAgentLetGoIsWithdrawnOrGivenAgain(t *testing.T) {
+	tr, _ := busy(t)
+	tr.event(agentEvent(`{"type":"command_lifecycle","command_uuid":"c1","state":"started"}`))
+	preview := &hubloov1.ImagePreview{MediaType: "image/png", Data: []byte("p")}
+	tr.userSent("c2", "c2", "never mind")
+	tr.userSent("c3", "c3", "and this", preview)
+	dropped := func(id string, withdrawn bool) []executor.Update {
+		return tr.event(&runnerv1.Event{Event: &runnerv1.Event_MessageDropped{
+			MessageDropped: &runnerv1.MessageDropped{MessageId: id, Withdrawn: withdrawn},
+		}})
+	}
+
+	assert.Equal(t, []executor.Withdrawn{{ClientMessageID: "c2", ItemID: "itm_2"}},
+		ofType[executor.Withdrawn](dropped("c2", true)))
+	untaken := ofType[executor.Untaken](dropped("c3", false))
+	require.Len(t, untaken, 1)
+	assert.Equal(t, "c3", untaken[0].ClientMessageID)
+	assert.Equal(t, "itm_3", untaken[0].ItemID)
+	assert.Equal(t, "and this", untaken[0].Text)
+	assert.Equal(t, []*hubloov1.ImagePreview{preview}, untaken[0].Images)
+	assert.Empty(t, dropped("c1", false), "a message the agent took leaves no queue")
+	assert.False(t, tr.knows("c3"), "a message let go may be given again")
+}
+
+func TestATurnWhoseMessageLeftBeforeTheAgentTookItEnds(t *testing.T) {
+	for _, withdrawn := range []bool{false, true} {
+		tr, _ := busy(t)
+		tr.userSent("c2", "c2", "and this")
+
+		updates := tr.event(&runnerv1.Event{Event: &runnerv1.Event_MessageDropped{
+			MessageDropped: &runnerv1.MessageDropped{MessageId: "c1", Withdrawn: withdrawn},
+		}})
+
+		if withdrawn {
+			assert.Equal(t, []executor.Withdrawn{{ClientMessageID: "c1", ItemID: "itm_1"}}, ofType[executor.Withdrawn](updates))
+		} else {
+			untaken := ofType[executor.Untaken](updates)
+			require.Len(t, untaken, 1)
+			assert.Equal(t, "c1", untaken[0].ClientMessageID)
+			assert.Equal(t, "itm_1", untaken[0].ItemID)
+		}
+		assert.Equal(t, []hubloov1.SessionState{waiting}, states(updates), "no result ends the turn it opened")
+		assert.False(t, tr.knows("c1"))
+		assert.True(t, tr.knows("c2"), "the message queued behind it still waits")
+	}
+}
+
+func TestATurnWhoseMessageTheAgentTookEndsWithItsResult(t *testing.T) {
+	tr, _ := busy(t)
+	tr.event(agentEvent(`{"type":"stream_event","event":{"type":"message_start","message":{"id":"m"}}}`))
+
+	updates := tr.event(&runnerv1.Event{Event: &runnerv1.Event_MessageDropped{
+		MessageDropped: &runnerv1.MessageDropped{MessageId: "c1"},
+	}})
+
+	assert.Empty(t, updates, "the agent answers it: it left no queue")
+}
+
 func TestTheEndOfATurnTakesTheMessagesItWasGiven(t *testing.T) {
 	tr, _ := newTestTranslator()
 	tr.started()

@@ -92,8 +92,10 @@ type Executor interface {
 // Run is one running agent.
 type Run interface {
 	// Send gives the agent a message of the user, its text and its images, which the agent reads
-	// before the text and whose previews its item carries. A message waits in the queue while the
-	// agent works, unless now interrupts it. Sending the same clientMessageID again changes nothing.
+	// before the text and whose previews its item carries. While the agent works, the message waits
+	// in the queue until the agent takes it, in between two steps of its turn or once the turn
+	// ends, unless now interrupts the turn for it. Sending the same clientMessageID again changes
+	// nothing.
 	Send(ctx context.Context, clientMessageID, text string, images []Image, now bool) error
 	// Interrupt stops what the agent does; the messages in the queue are given to it afterwards.
 	Interrupt(ctx context.Context) error

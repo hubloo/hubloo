@@ -96,11 +96,15 @@ type translator struct {
 	// unacked holds the keys of the messages of the user the agent has not said it took, in the
 	// order they were given.
 	unacked []string
-	tools   map[string]*hubloov1.Item
-	running []string
-	hidden  map[string]bool
-	refused map[string]bool
-	streams map[string]*stream
+	// opener is the key of the message of the user that opened the turn under way, until the agent
+	// shows it took it; openerLeft says it left before, so that no result ends the turn.
+	opener     string
+	openerLeft bool
+	tools      map[string]*hubloov1.Item
+	running    []string
+	hidden     map[string]bool
+	refused    map[string]bool
+	streams    map[string]*stream
 	// byMessage holds, by uuid of a message of the agent, the items it produced, to withdraw them
 	// when a later message supersedes it.
 	byMessage map[string][]*hubloov1.Item
@@ -201,6 +205,7 @@ func (t *translator) userSent(
 	if t.working {
 		t.queued = append(t.queued, key)
 	} else {
+		t.opener = key
 		t.beginTurn()
 	}
 	return t.flush(), true
@@ -217,18 +222,24 @@ func (t *translator) next(key string) {
 	t.queuedNow++
 }
 
-// drop takes the messages of the user under keys out of the queue, as a rewind dropped them, and
-// returns their ClientMessageID; once dropped, a message may be given again.
+// drop takes the messages of the user under keys out of the queue, or out of the turn they opened
+// before the agent took them, as a rewind dropped them, and returns their ClientMessageID; once
+// dropped, a message may be given again.
 func (t *translator) drop(keys []string) []string {
 	var dropped []string
 	for _, key := range keys {
 		index := slices.Index(t.queued, key)
-		if index < 0 {
+		if index < 0 && (key != t.opener || !slices.Contains(t.unacked, key)) {
 			continue
 		}
-		t.queued = slices.Delete(t.queued, index, index+1)
-		if index < t.queuedNow {
-			t.queuedNow--
+		if index >= 0 {
+			t.queued = slices.Delete(t.queued, index, index+1)
+			if index < t.queuedNow {
+				t.queuedNow--
+			}
+		}
+		if key == t.opener {
+			t.opener, t.openerLeft = "", true
 		}
 		if id := t.users[key].GetUserMessage().GetClientMessageId(); id != "" {
 			dropped = append(dropped, id)
@@ -237,6 +248,46 @@ func (t *translator) drop(keys []string) []string {
 		delete(t.users, key)
 	}
 	return dropped
+}
+
+// takeBack takes the message of the user under key out of the queue as the user asked, and says
+// so; nothing when it no longer waits there.
+func (t *translator) takeBack(key string) []executor.Update {
+	item := t.users[key]
+	for _, id := range t.drop([]string{key}) {
+		t.out = append(t.out, executor.Withdrawn{ClientMessageID: id, ItemID: item.GetId()})
+	}
+	t.endLeftTurn()
+	return t.flush()
+}
+
+// endLeftTurn ends the turn whose opening message left before the agent took it: no result will
+// end it.
+func (t *translator) endLeftTurn() {
+	if !t.openerLeft {
+		return
+	}
+	t.openerLeft = false
+	if t.working {
+		t.endTurn(false)
+	}
+}
+
+// dropped takes out of the queue the message of the user under key the agent let go before it
+// took it: withdrawn as the user asked, or to be given again.
+func (t *translator) dropped(key string, withdrawn bool) {
+	if withdrawn {
+		t.out = append(t.out, t.takeBack(key)...)
+		return
+	}
+	item := t.users[key]
+	m := item.GetUserMessage()
+	for _, id := range t.drop([]string{key}) {
+		t.out = append(t.out, executor.Untaken{
+			ClientMessageID: id, ItemID: item.GetId(), Text: m.GetText(), Images: m.GetImages(),
+		})
+	}
+	t.endLeftTurn()
 }
 
 // knows tells whether a message of the user was already given to the agent.
@@ -314,6 +365,8 @@ func (t *translator) event(ev *runnerv1.Event) []executor.Update {
 		t.resolve(e.PermissionCancelled.GetRequestId(), false, false)
 	case *runnerv1.Event_PermissionModeChanged:
 		t.out = append(t.out, executor.ModeChanged{Mode: e.PermissionModeChanged.GetMode()})
+	case *runnerv1.Event_MessageDropped:
+		t.dropped(e.MessageDropped.GetMessageId(), e.MessageDropped.GetWithdrawn())
 	case *runnerv1.Event_Exited:
 		return t.exited(runnerExit(e.Exited))
 	}
@@ -417,6 +470,13 @@ func (t *translator) message(raw []byte) {
 	case "tool_progress":
 		t.frame()
 		return
+	case "command_lifecycle":
+		// The queue of the agent changes as the user writes, whether the model answers or not: no
+		// frame of the agent.
+		if json.Unmarshal(raw, &m) == nil {
+			t.lifecycle(&m)
+		}
+		return
 	default:
 		return
 	}
@@ -425,6 +485,10 @@ func (t *translator) message(raw []byte) {
 		// The model answers: the call the agent retried went through.
 		t.activity.retry = apiRetry{}
 		t.retried = hubloov1.ApiErrorKind_API_ERROR_KIND_UNSPECIFIED
+	}
+	if envelope.Type == "assistant" || envelope.Type == "stream_event" || envelope.Type == "result" {
+		// The agent answers: it took the message that opened its turn.
+		t.opener = ""
 	}
 	switch envelope.Type {
 	case "assistant":
@@ -1173,6 +1237,15 @@ func (t *translator) endTurn(failed bool) {
 		t.setState(hubloov1.SessionState_SESSION_STATE_FAILED)
 	default:
 		t.setState(hubloov1.SessionState_SESSION_STATE_WAITING)
+	}
+}
+
+// lifecycle follows a message of the queue of the agent: one it takes into a turn, its own or the
+// one under way in between two steps, leaves the queue then, before the agent answers it.
+func (t *translator) lifecycle(m *sdkMessage) {
+	if m.State == "started" {
+		t.opener = ""
+		t.take([]string{m.CommandUUID})
 	}
 }
 

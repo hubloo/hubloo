@@ -34,6 +34,8 @@ func requestOf(command *runnerv1.Command) string {
 		return c.Rewind.GetRequestId()
 	case *runnerv1.Command_Fork:
 		return c.Fork.GetRequestId()
+	case *runnerv1.Command_Withdraw:
+		return c.Withdraw.GetRequestId()
 	default:
 		return ""
 	}
@@ -369,6 +371,88 @@ func TestARewindOfTheConversationDropsTheMessagesTheRunnerDropped(t *testing.T) 
 		}
 	}
 	assert.Equal(t, 2, sends)
+}
+
+func TestWithdrawTakesAMessageOutOfTheQueueOfTheAgent(t *testing.T) {
+	h := startRun(t)
+	require.NoError(t, h.run.Send(t.Context(), "c1", "first", nil, false))
+	require.NoError(t, h.run.Send(t.Context(), "c2", "never mind", nil, false))
+	withdrawer, ok := h.run.(executor.Withdrawer)
+	require.True(t, ok)
+	done := make(chan bool, 1)
+	go func() {
+		withdrawn, err := withdrawer.Withdraw(t.Context(), "c2")
+		assert.NoError(t, err)
+		done <- withdrawn
+	}()
+
+	h.replyTo(t, &runnerv1.Reply{Result: &runnerv1.Reply_Withdrawn{Withdrawn: &runnerv1.Withdrawn{Withdrawn: true}}})
+
+	assert.True(t, <-done)
+	var withdrawn executor.Update
+	for withdrawn == nil {
+		if u, ok := h.next(t).(executor.Withdrawn); ok {
+			withdrawn = u
+		}
+	}
+	assert.Equal(t, executor.Withdrawn{ClientMessageID: "c2", ItemID: "itm_2"}, withdrawn)
+	assert.Equal(t, "c2", h.process.sent()[len(h.process.sent())-1].GetWithdraw().GetMessageId())
+	again, err := withdrawer.Withdraw(t.Context(), "c2")
+	require.NoError(t, err)
+	assert.True(t, again, "a repeat finds it withdrawn, without asking the runner")
+	// A message withdrawn may be given again.
+	require.NoError(t, h.run.Send(t.Context(), "c2", "never mind", nil, false))
+}
+
+func TestAMessageTheRunnerSaysWithdrawnLateIsFoundWithdrawn(t *testing.T) {
+	h := startRun(t)
+	require.NoError(t, h.run.Send(t.Context(), "c1", "first", nil, false))
+	require.NoError(t, h.run.Send(t.Context(), "c2", "never mind", nil, false))
+	withdrawer, ok := h.run.(executor.Withdrawer)
+	require.True(t, ok)
+
+	h.process.events <- &runnerv1.Event{Event: &runnerv1.Event_MessageDropped{
+		MessageDropped: &runnerv1.MessageDropped{MessageId: "c2", Withdrawn: true},
+	}}
+
+	var withdrawn executor.Update
+	for withdrawn == nil {
+		if u, ok := h.next(t).(executor.Withdrawn); ok {
+			withdrawn = u
+		}
+	}
+	assert.Equal(t, executor.Withdrawn{ClientMessageID: "c2", ItemID: "itm_2"}, withdrawn)
+	again, err := withdrawer.Withdraw(t.Context(), "c2")
+	require.NoError(t, err)
+	assert.True(t, again, "a repeat finds it withdrawn")
+}
+
+func TestWithdrawingAMessageTheAgentTookChangesNothing(t *testing.T) {
+	h := startRun(t)
+	require.NoError(t, h.run.Send(t.Context(), "c1", "first", nil, false))
+	withdrawer, ok := h.run.(executor.Withdrawer)
+	require.True(t, ok)
+	nothing, err := withdrawer.Withdraw(t.Context(), "")
+	require.NoError(t, err)
+	assert.False(t, nothing, "a message without identifier is no message of the queue")
+	done := make(chan bool, 1)
+	go func() {
+		withdrawn, err := withdrawer.Withdraw(t.Context(), "c1")
+		assert.NoError(t, err)
+		done <- withdrawn
+	}()
+
+	h.replyTo(t, &runnerv1.Reply{Result: &runnerv1.Reply_Withdrawn{Withdrawn: &runnerv1.Withdrawn{}}})
+
+	assert.False(t, <-done)
+	require.NoError(t, h.run.Send(t.Context(), "c1", "first", nil, false))
+	sends := 0
+	for _, command := range h.process.sent() {
+		if command.GetSend().GetId() == "c1" {
+			sends++
+		}
+	}
+	assert.Equal(t, 1, sends, "the message stays given")
 }
 
 func TestARewindOfTheCodeOrARefusedOneLeavesTheConversation(t *testing.T) {
