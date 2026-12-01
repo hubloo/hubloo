@@ -15,10 +15,12 @@ final class ChatScaleTests: XCTestCase {
     /// store, in megabytes: the heights of every row and the layouts of the rows near the view.
     static let memory: [Int: Double] = [20_000: 96, 76_000: 256]
     /// The median work of the main thread for an item that comes, until it is drawn, in
-    /// milliseconds: about three times what it takes at each size (1.5 and 4 ms), the rows built
-    /// again from the items that changed alone, and compared from the first that changed. The best
-    /// of two runs: a busy machine slows one, a regression slows both.
-    static let appendMedian: [Int: Double] = [20_000: 5, 76_000: 15]
+    /// milliseconds: about half a millisecond at either size, the rows built again from the items
+    /// that changed alone, sharing the others with the rows before, and compared from the first
+    /// that changed. The budget leaves room for a busy machine, and for the frame of a message
+    /// leaving the queue, about twice that of an item. The best of two runs: a busy machine slows
+    /// one, a regression slows both.
+    static let appendMedian: [Int: Double] = [20_000: 2, 76_000: 3]
     /// The 95th percentile of a scroll of a large session, in milliseconds.
     static let scrollP95: Double = 8.3
     /// The share of hitches while an answer streams into a large session.
