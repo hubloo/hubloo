@@ -28,6 +28,8 @@ public struct NewSessionView: View {
     @State private var servedModels: [ModelChoice] = []
     /// The model and the effort the machine of the session runs a session that names none with.
     @State private var defaults: ModelDefaults?
+    /// Whether defaults are those the machine told last.
+    @State private var defaultsAreCurrent = true
 
     /// NewSessionView sends the secrets of secrets with the settings of a new session.
     public init(secrets: any SecretStore) {
@@ -171,7 +173,8 @@ public struct NewSessionView: View {
                     SettingChoices.modelOptions(keeping: modelID, served: servedModels, defaults: defaults),
                     selection: Binding(get: { modelID }, set: { model.model = $0 }),
                     title: String(localized: "Model", bundle: #bundle),
-                    label: .known(ShownSettings.model(named: modelID, defaults: defaults, in: servedModels)),
+                    label: ShownSettings.modelLabel(
+                        named: modelID, defaults: defaults, current: defaultsAreCurrent, in: servedModels),
                     onOpen: {
                         // The machine may start an agent to answer: it is asked when the menu opens.
                         let machineID = model.machineID
@@ -189,8 +192,8 @@ public struct NewSessionView: View {
                     selection: Binding(
                         get: { effortID },
                         set: { model.effort = $0 }), title: String(localized: "Effort", bundle: #bundle),
-                    label: .known(
-                        ShownSettings.effort(named: effortID, model: modelID, defaults: defaults, running: nil)))
+                    label: ShownSettings.effortLabel(
+                        named: effortID, model: modelID, defaults: defaults, current: defaultsAreCurrent))
                 SettingChip(
                     SettingChoices.modeOptions,
                     selection: Binding(
@@ -226,13 +229,17 @@ public struct NewSessionView: View {
     }
 
     /// Asks the machine which model and effort a session that names none runs, for the chips to show
-    /// them. The session still names none: the settings of the machine decide as it starts.
+    /// them, again a few times while it tells none current. The session still names none: the
+    /// settings of the machine decide as it starts.
     private func loadDefaults(on machineID: String?) async {
         defaults = MachineModels.defaults(on: machineID, from: store)
-        let served = await MachineModels.load(on: machineID, from: store)
-        guard model.machineID == machineID else { return }
-        if !served.isEmpty { servedModels = served }
-        defaults = MachineModels.defaults(on: machineID, from: store) ?? defaults
+        defaultsAreCurrent = MachineModels.defaultsAreCurrent(on: machineID, from: store)
+        await MachineModels.loadDefaults(on: machineID, from: store) { served in
+            guard model.machineID == machineID else { return }
+            if !served.isEmpty { servedModels = served }
+            defaults = MachineModels.defaults(on: machineID, from: store) ?? defaults
+            defaultsAreCurrent = MachineModels.defaultsAreCurrent(on: machineID, from: store)
+        }
     }
 
     /// appearedSessionID is the created session once the store holds it.

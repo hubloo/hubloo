@@ -218,6 +218,33 @@ public enum MachineModels {
     public static func defaults(on machineID: String?, from store: Store) -> ModelDefaults? {
         store.keptModelDefaults(onMachine: machineID)
     }
+
+    /// defaultsAreCurrent tells whether the defaults of machineID, any machine when nil, are those
+    /// its session that answers told last, rather than the last known standing in while it tells
+    /// none.
+    @MainActor
+    public static func defaultsAreCurrent(on machineID: String?, from store: Store) -> Bool {
+        guard let sessionID = store.latestSessionID(on: machineID) else { return true }
+        return store.keptModelDefaultsAreCurrent(for: sessionID)
+    }
+
+    /// loadDefaults asks machineID, any machine when nil, for its models and its defaults, and asks
+    /// again a few times, a pause apart, while it tells no defaults or none current; onAnswer gets
+    /// each answer. The menus show the last known meanwhile.
+    @MainActor
+    public static func loadDefaults(
+        on machineID: String?, from store: Store, attempts: Int = 4, pause: Duration = .seconds(Store.menuRetryDelay),
+        onAnswer: ([ModelChoice]) -> Void
+    ) async {
+        for attempt in 0..<attempts {
+            if attempt > 0 {
+                let settled =
+                    defaults(on: machineID, from: store) != nil && defaultsAreCurrent(on: machineID, from: store)
+                guard !settled, (try? await Task.sleep(for: pause)) != nil else { return }
+            }
+            onAnswer(await load(on: machineID, from: store))
+        }
+    }
 }
 
 /// ShownSettings are the model and the effort a session shows: those it names, else those its
@@ -255,6 +282,27 @@ public enum ShownSettings {
             ? running ?? (model.isEmpty ? defaults?.effort : nil) : (model.isEmpty ? defaults?.effort : nil)
         guard let machine, !machine.isEmpty else { return nil }
         return machine
+    }
+
+    /// What the chip of a model shows: the model a setting names, else the one the machine runs, in
+    /// grey while it is the last known default the machine no longer confirms.
+    public static func modelLabel(named: String, defaults: ModelDefaults?, current: Bool, in models: [ModelChoice])
+        -> ChipLabel
+    {
+        label(model(named: named, defaults: defaults, in: models), fromDefaults: named.isEmpty, current: current)
+    }
+
+    /// What the chip of an effort shows, as that of the model, for a setting no agent runs yet.
+    public static func effortLabel(named: String, model: String, defaults: ModelDefaults?, current: Bool) -> ChipLabel {
+        label(
+            effort(named: named, model: model, defaults: defaults, running: nil),
+            fromDefaults: named.isEmpty && model.isEmpty, current: current)
+    }
+
+    /// The label of a chip showing text, tentative when it comes from defaults no longer current.
+    static func label(_ text: String?, fromDefaults: Bool, current: Bool) -> ChipLabel {
+        guard let text, fromDefaults, !current else { return .known(text) }
+        return .tentative(text)
     }
 
     /// The entries of a menu of the models, after the entry that leaves the model to the settings

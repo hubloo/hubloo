@@ -210,4 +210,56 @@ private func served(_ id: String, family: String, version: String, order: Int32)
         #expect(ShownSettings.machineEffort(model: "haiku", effort: "", defaults: defaults, running: "high") == "high")
         #expect(SettingChoices.effortOptions(current: "", machine: nil).first?.title == "Claude Code config")
     }
+
+    @Test func aDefaultTheMachineNoLongerConfirmsShowsInGrey() {
+        let defaults = ModelDefaults(model: "claude-opus-5-5", effort: "medium")
+
+        #expect(ShownSettings.modelLabel(named: "", defaults: defaults, current: true, in: []) == .known("Opus 5.5"))
+        #expect(
+            ShownSettings.modelLabel(named: "", defaults: defaults, current: false, in: []) == .tentative("Opus 5.5"))
+        #expect(
+            ShownSettings.modelLabel(named: "haiku", defaults: defaults, current: false, in: []) == .known("Haiku"),
+            "a chosen model is no default")
+        #expect(ShownSettings.modelLabel(named: "", defaults: nil, current: false, in: []) == .known(nil))
+        #expect(
+            ShownSettings.effortLabel(named: "", model: "", defaults: defaults, current: false) == .tentative("Medium"))
+        #expect(
+            ShownSettings.effortLabel(named: "high", model: "", defaults: defaults, current: false) == .known("High"))
+    }
+
+    @Test func theDefaultsOfAMachineAreAskedAgainUntilItConfirmsThem() async {
+        let transport = FakeTransport()
+        let answer = { (model: String) in
+            transport.on(
+                "GET", "/v1/sessions/ses_1/models",
+                answer: Hubloo_V1_ListModelsResponse.with {
+                    $0.models = [served("opus", family: "opus", version: "5.5", order: 0)]
+                    $0.defaultModel = model
+                    $0.defaultEffort = model.isEmpty ? "" : "medium"
+                })
+        }
+        answer("claude-opus-5-5")
+        let store = await Store.connected(
+            machine: PreviewFixtures.machineID, transport: transport, sessions: [session("ses_1", minutesAgo: 1)])
+        var now = Date(timeIntervalSince1970: 1_000)
+        store.menuClock = { now }
+        _ = await MachineModels.load(on: PreviewFixtures.machineID, from: store)
+        answer("")
+        now += Store.menuRefreshInterval
+        var answers = 0
+
+        await MachineModels.loadDefaults(on: PreviewFixtures.machineID, from: store, attempts: 1) { _ in answers += 1 }
+        #expect(!MachineModels.defaultsAreCurrent(on: PreviewFixtures.machineID, from: store))
+        #expect(MachineModels.defaults(on: PreviewFixtures.machineID, from: store)?.model == "claude-opus-5-5")
+        answer("claude-sonnet-5-5")
+        now += Store.menuRetryDelay
+        let count: ([ModelChoice]) -> Void = { _ in answers += 1 }
+        await MachineModels.loadDefaults(
+            on: PreviewFixtures.machineID, from: store, attempts: 3, pause: .milliseconds(1), onAnswer: count)
+
+        #expect(MachineModels.defaultsAreCurrent(on: PreviewFixtures.machineID, from: store))
+        #expect(MachineModels.defaults(on: PreviewFixtures.machineID, from: store)?.model == "claude-sonnet-5-5")
+        #expect(answers == 2, "a machine that confirms its defaults is asked no more")
+        await store.disconnect(machine: PreviewFixtures.machineID)
+    }
 }
