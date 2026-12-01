@@ -18,6 +18,9 @@ type sdkMessage struct {
 	Message          json.RawMessage `json:"message"`
 	Event            json.RawMessage `json:"event"`
 	ToolUseResult    json.RawMessage `json:"tool_use_result"`
+	// IsCompactSummary marks the message of the user that hands the agent the summary of the
+	// conversation it compacted.
+	IsCompactSummary bool `json:"isCompactSummary"`
 
 	// system init
 	Model string `json:"model"`

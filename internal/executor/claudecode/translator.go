@@ -73,6 +73,9 @@ type translator struct {
 	stamps bool
 	// compacting says the agent compacts its conversation, which may take minutes without a frame.
 	compacting bool
+	// compaction is the notice of the compaction the agent last made, until the summary it wrote
+	// completes it.
+	compaction *hubloov1.Item
 
 	activity activity
 	sent     activity
@@ -475,6 +478,11 @@ func (t *translator) system(m *sdkMessage) {
 			t.thinkingEstimate = max(t.thinkingEstimate, m.EstimatedTokens)
 			t.estimateOutput()
 		}
+	case "compact_boundary":
+		// A sub-agent compacts a conversation of its own, not the one the user reads.
+		if m.ParentToolUseID == "" {
+			t.compacted()
+		}
 	case "permission_denied":
 		t.refuse(m.ToolUseID)
 	case "api_retry":
@@ -688,10 +696,98 @@ func (t *translator) user(m *sdkMessage) {
 	if json.Unmarshal(m.Message, &msg) != nil {
 		return
 	}
+	if m.ParentToolUseID == "" && (m.IsCompactSummary || t.compaction != nil) {
+		if summary, ok := compactSummary(msg); ok {
+			t.summarize(summary)
+			return
+		}
+	}
 	for _, block := range msg.blocks() {
 		if block.Type == "tool_result" {
 			t.toolResult(m.ParentToolUseID, block, m.ToolUseResult)
 		}
+	}
+}
+
+// compacted adds the notice of a compaction of the conversation: the items before it stay, the
+// agent reads its summary in their place from now on.
+func (t *translator) compacted() {
+	item := t.newItem("")
+	item.Content = &hubloov1.Item_Notice{Notice: &hubloov1.Notice{Kind: hubloov1.NoticeKind_NOTICE_KIND_COMPACTED}}
+	t.compaction = item
+	t.upsert(item)
+}
+
+// summarize completes the notice of the last compaction with the summary the agent wrote; a
+// summary that comes without the boundary before it, as in an older history, adds its own notice.
+func (t *translator) summarize(summary string) {
+	if t.compaction == nil {
+		t.compacted()
+	}
+	t.compaction.GetNotice().Summary = summary
+	t.upsert(t.compaction)
+	t.compaction = nil
+}
+
+// compactPreamble opens the message through which Claude Code hands the agent the summary of the
+// conversation it compacted.
+const compactPreamble = "This session is being continued from a previous conversation"
+
+// compactSummary returns the summary a message of the user carries after a compaction, without the
+// sentences and the context Claude Code wraps it in; false for any other message.
+func compactSummary(msg apiMessage) (string, bool) {
+	var text string
+	if json.Unmarshal(msg.Content, &text) != nil {
+		var parts []string
+		for _, block := range msg.blocks() {
+			if block.Type == "text" {
+				parts = append(parts, block.Text)
+			}
+		}
+		text = strings.Join(parts, "\n")
+	}
+	text = strings.TrimSpace(text)
+	if !strings.HasPrefix(text, compactPreamble) {
+		return "", false
+	}
+	text = withoutReminders(text)
+	if _, after, ok := strings.Cut(text, "Summary:"); ok {
+		text = after
+	} else if _, after, ok := strings.Cut(text, "\n\n"); ok {
+		text = after
+	} else {
+		text = ""
+	}
+	for _, marker := range compactTrailers {
+		if before, _, ok := strings.Cut(text, marker); ok {
+			text = before
+		}
+	}
+	return strings.TrimSpace(text), true
+}
+
+// compactTrailers open the sentences Claude Code adds after the summary, meant for the agent: where
+// the full transcript lies, how to resume, what the kept messages are. The summary ends at the
+// first of them.
+var compactTrailers = []string{
+	"\n\nIf you need specific details from before compaction",
+	"Continue the conversation from where it left off",
+	"The messages after this summary",
+}
+
+// withoutReminders takes the system reminders out of a text, which are context for the agent.
+func withoutReminders(text string) string {
+	const open, closing = "<system-reminder>", "</system-reminder>"
+	for {
+		start := strings.Index(text, open)
+		if start < 0 {
+			return text
+		}
+		end := strings.Index(text[start:], closing)
+		if end < 0 {
+			return text[:start]
+		}
+		text = text[:start] + text[start+end+len(closing):]
 	}
 }
 
