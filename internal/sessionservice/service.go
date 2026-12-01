@@ -273,6 +273,10 @@ func (s *service) Create(ctx context.Context, userID string, req *hubloov1.Creat
 	if err := validate(req.GetSettings()); err != nil {
 		return nil, err
 	}
+	images, err := checkImages(req.GetImages())
+	if err != nil {
+		return nil, err
+	}
 	kind := req.GetKind()
 	if kind == "" {
 		kind = DefaultKind
@@ -322,8 +326,10 @@ func (s *service) Create(ctx context.Context, userID string, req *hubloov1.Creat
 	}
 	log := s.log.With().Str("session_id", created.GetId()).Logger()
 	var first *hubloov1.UserMessage
-	if req.GetText() != "" {
-		first = &hubloov1.UserMessage{ClientMessageId: req.GetClientMessageId(), Text: req.GetText()}
+	if req.GetText() != "" || len(images) > 0 {
+		first = &hubloov1.UserMessage{
+			ClientMessageId: req.GetClientMessageId(), Text: req.GetText(), Images: previews(images),
+		}
 	}
 	lr, err := s.ensureRun(ctx, userID, created.GetId(), first)
 	if err != nil {
@@ -331,7 +337,7 @@ func (s *service) Create(ctx context.Context, userID string, req *hubloov1.Creat
 		return s.Get(ctx, userID, created.GetId())
 	}
 	if first != nil {
-		if err := lr.give(ctx, first.GetClientMessageId(), first.GetText(), false); err != nil {
+		if err := lr.give(ctx, first.GetClientMessageId(), first.GetText(), images, false); err != nil {
 			// The user sees the message the agent never got, and sends it again.
 			log.Warn().Err(err).Msg("give the first message to the agent")
 			s.keep(context.WithoutCancel(ctx), userID, created.GetId(), first)
@@ -600,8 +606,12 @@ func (s *service) queued(ctx context.Context, userID, sessionID string) (bool, e
 }
 
 func (s *service) Send(ctx context.Context, userID string, req *hubloov1.SendMessageRequest) error {
-	if strings.TrimSpace(req.GetText()) == "" {
+	if strings.TrimSpace(req.GetText()) == "" && len(req.GetImages()) == 0 {
 		return fmt.Errorf("%w: the message is empty", ErrInvalidArgument)
+	}
+	images, err := checkImages(req.GetImages())
+	if err != nil {
+		return err
 	}
 	// The settings are refused before anything is done, as when a session is created: a relaunch
 	// would store them.
@@ -624,7 +634,9 @@ func (s *service) Send(ctx context.Context, userID string, req *hubloov1.SendMes
 		unlock := s.starting.lock(req.GetSessionId())
 		defer unlock()
 		// An agent that cannot start fails the session, the message kept in its conversation.
-		first := &hubloov1.UserMessage{ClientMessageId: req.GetClientMessageId(), Text: req.GetText()}
+		first := &hubloov1.UserMessage{
+			ClientMessageId: req.GetClientMessageId(), Text: req.GetText(), Images: previews(images),
+		}
 		lr, err := s.ensureRunLocked(ctx, userID, req.GetSessionId(), first)
 		if err != nil {
 			return err
@@ -632,7 +644,7 @@ func (s *service) Send(ctx context.Context, userID string, req *hubloov1.SendMes
 		if gone {
 			s.noticeFolderMissing(lr, req.GetClientMessageId())
 		}
-		if err := lr.give(ctx, req.GetClientMessageId(), req.GetText(), req.GetNow()); err != nil {
+		if err := lr.give(ctx, req.GetClientMessageId(), req.GetText(), images, req.GetNow()); err != nil {
 			s.forgetFolderNotice(lr)
 			return fmt.Errorf("%w: %w", ErrUnavailable, err)
 		}
