@@ -166,8 +166,7 @@ struct TranscriptList: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Spacing.l) {
                 if hidesRows || (model.hasOlderItems && model.openedAgent == nil) {
-                    Spinner(size: .medium)
-                        .frame(maxWidth: .infinity)
+                    PageMark(isLoading: !hidesRows)
                         // Once each time it comes into view, and again when rows load: the page they
                         // bring may stand above the rows held. A page brought pushes it out of view,
                         // so the pages never come several at a time.
@@ -224,6 +223,22 @@ struct TranscriptList: View {
         guard let rewind else { return 1 }
         guard case .user(let user) = row, user.isConfirmed else { return Opacity.receded }
         return user.id == rewind.selected.id ? 1 : Opacity.unchosen
+    }
+}
+
+/// The mark at the top of the list that brings the page above when it comes into view. The rows
+/// the window holds back come at once, so it shows nothing for them; it turns while the items above
+/// come from the service. A spinner left turning out of view, once a page pushed it up, kept the
+/// main thread busy for frames on end, while the reader scrolled.
+private struct PageMark: View {
+    let isLoading: Bool
+
+    var body: some View {
+        if isLoading {
+            Spinner(size: .medium).frame(maxWidth: .infinity)
+        } else {
+            Color.clear.frame(maxWidth: .infinity).frame(height: IconSize.medium.points)
+        }
     }
 }
 

@@ -70,6 +70,21 @@ final class TranscriptListTests: XCTestCase {
         XCTAssertLessThan(document.frame.height - page, page * 1.6)
     }
 
+    func testKeepsTheViewportOnTheRowsThroughALongScroll() throws {
+        let harness = ChatHarness(itemCount: 600)
+        harness.open()
+        harness.settle()
+        let scrollView = try XCTUnwrap(harness.scrollView)
+        for _ in 0..<240 {
+            _ = harness.scroll(by: -80, frames: 1)
+            let document = try XCTUnwrap(scrollView.documentView).frame
+            let visible = scrollView.contentView.bounds
+            // The view never stands past either end of the rows: nothing would be drawn in it.
+            XCTAssertGreaterThanOrEqual(visible.minY, document.minY - 1)
+            XCTAssertLessThanOrEqual(visible.maxY, document.maxY + scrollView.contentInsets.bottom + 1)
+        }
+    }
+
     func testFollowsTheTextStreamedWhileAtTheBottom() throws {
         let harness = ChatHarness(itemCount: 300, streaming: true)
         harness.open()
