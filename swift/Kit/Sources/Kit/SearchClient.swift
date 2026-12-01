@@ -50,21 +50,22 @@ extension Store {
         var results: [SearchResult] = []
         var failure: (any Error)?
         var answered = 0
-        await withTaskGroup(of: (String, Result<[Hubloo_V1_SearchHit], any Error>).self) { group in
+        await withTaskGroup(of: MachineSearch.self) { group in
             for (machineID, client) in clients {
                 group.addTask {
                     do {
-                        return (machineID, .success(try await client.search(query, limit: limit)))
+                        return MachineSearch(
+                            machineID: machineID, result: .success(try await client.search(query, limit: limit)))
                     } catch {
-                        return (machineID, .failure(error))
+                        return MachineSearch(machineID: machineID, result: .failure(error))
                     }
                 }
             }
-            for await (machineID, result) in group {
-                switch result {
+            for await search in group {
+                switch search.result {
                 case .success(let hits):
                     answered += 1
-                    results += hits.map { SearchResult(machineID: machineID, hit: $0) }
+                    results += hits.map { SearchResult(machineID: search.machineID, hit: $0) }
                 case .failure(let error):
                     failure = error
                 }
@@ -77,4 +78,12 @@ extension Store {
         if limit > 0, results.count > Int(limit) { results.removeLast(results.count - Int(limit)) }
         return results
     }
+}
+
+/// MachineSearch is the answer of one machine to a search. With a tuple of a String and a Result as
+/// its element type, the task group of Store.search loses its elements once optimized (a compiler
+/// bug of Swift 6.3), so it yields this struct.
+private struct MachineSearch: Sendable {
+    let machineID: String
+    let result: Result<[Hubloo_V1_SearchHit], any Error>
 }
