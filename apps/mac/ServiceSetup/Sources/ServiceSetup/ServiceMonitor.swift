@@ -47,23 +47,34 @@ public final class ServiceMonitor {
     /// The registration of the service with launchd.
     public let setup: ServiceSetup
 
+    /// What the app knows of the service besides the probes, read before each pause: the app sets
+    /// it once the store exists.
+    @ObservationIgnored public var signals: @MainActor () -> ServiceSignals = {
+        ServiceSignals(streamLive: false, active: true)
+    }
+
     private let probe: @Sendable () async -> MachineIdentity?
     private let diagnose: @Sendable () -> String?
     private let timeout: Duration
+    private let sleep: (@Sendable (Duration) async throws -> Void)?
     private var silentProbes = 0
     private var answered = false
     private var registeredAgain = false
 
     /// A monitor installing the service through setup, asking it who it is with probe, which
     /// answers nil when the service is silent. A probe that takes longer than timeout counts as
-    /// silence. diagnose says why a service is unreachable, when it can tell.
+    /// silence. diagnose says why a service is unreachable, when it can tell. sleep waits between
+    /// the probes: the app passes the clock of Kit, which this package stays off; without one, the
+    /// monitor calls Task.sleep itself rather than store a closure of its own.
     public init(
         setup: ServiceSetup, timeout: Duration = .seconds(1),
         diagnose: @escaping @Sendable () -> String? = { nil },
+        sleep: (@Sendable (Duration) async throws -> Void)? = nil,
         probe: @escaping @Sendable () async -> MachineIdentity?
     ) {
         self.setup = setup
         self.timeout = timeout
+        self.sleep = sleep
         self.diagnose = diagnose
         self.probe = probe
     }
@@ -74,12 +85,36 @@ public final class ServiceMonitor {
         unreachableReason = diagnose()
     }
 
-    /// Installs the service, then checks it every interval until cancelled.
-    public func run(every interval: Duration = .seconds(2)) async {
+    /// Installs the service, then checks it at the pace of polling until cancelled. Between two
+    /// probes it looks at the signals every fast tick, and asks at once when they changed: a stream
+    /// that broke, or the app back in front.
+    public func run(polling: ServicePolling = ServicePolling()) async {
         await setup.install()
         while !Task.isCancelled {
             await check()
-            try? await Task.sleep(for: interval)
+            guard await pause(polling) else { return }
+        }
+    }
+
+    /// Waits until the next probe is due, or the signals changed; false once cancelled.
+    private func pause(_ polling: ServicePolling) async -> Bool {
+        let probed = signals()
+        var waited = Duration.zero
+        while true {
+            do {
+                if let sleep {
+                    try await sleep(polling.fast)
+                } else {
+                    try await Task.sleep(for: polling.fast)
+                }
+            } catch {
+                return false
+            }
+            waited += polling.fast
+            let now = signals()
+            if now != probed || waited >= polling.interval(health: health, missed: silentProbes > 0, signals: now) {
+                return true
+            }
         }
     }
 
@@ -115,7 +150,7 @@ public final class ServiceMonitor {
             return
         }
         unreachable()
-        if setup.isRebuilt {
+        if await setup.isRebuilt {
             await registerAgain(install: true)
         } else if !answered && !registeredAgain && silentProbes > Self.repairProbes {
             registeredAgain = true

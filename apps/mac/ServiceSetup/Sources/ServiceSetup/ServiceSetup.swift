@@ -29,14 +29,15 @@ public final class ServiceSetup {
 
     private let installer: any ServiceInstaller
     private let record: any RegistrationRecord
-    private let build: @MainActor () -> String
+    private let build: @Sendable () -> String
     private var failure: String?
 
     /// A setup registering, with installer, the build of the service embedded in the app, which
-    /// build reads anew each time: the helpers may be rebuilt while the app runs.
+    /// build reads anew each time, off the main actor: the helpers may be rebuilt while the app
+    /// runs, and reading their signatures takes a while.
     public init(
         installer: any ServiceInstaller, record: any RegistrationRecord,
-        build: @escaping @MainActor () -> String
+        build: @escaping @Sendable () -> String
     ) {
         self.installer = installer
         self.record = record
@@ -50,25 +51,40 @@ public final class ServiceSetup {
 
     /// Whether the app embeds another build than the one registered.
     public var isRebuilt: Bool {
-        record.registeredBuild(of: Self.label) != build()
+        get async {
+            let embedded = await embeddedBuild()
+            return record.registeredBuild(of: Self.label) != embedded
+        }
     }
 
-    /// Registers the service unless the build embedded in the app is already registered.
+    /// Registers the service unless the build embedded in the app is already registered. The build
+    /// is read once, after the state says the service is being installed.
     public func install() async {
-        await register(again: isRebuilt)
+        startInstalling()
+        let build = await embeddedBuild()
+        await register(build, again: record.registeredBuild(of: Self.label) != build)
+    }
+
+    /// The build embedded in the app, read off the main actor.
+    private func embeddedBuild() async -> String {
+        let build = build
+        return await Task.detached(priority: .utility) { build() }.value
     }
 
     /// Registers the service again, whatever build is recorded: launchd may hold a job it will
     /// never start, such as one booted out by hand, or one whose launch constraint it failed to
     /// repair after refusing the code of the service, and only a new registration replaces it.
     public func registerAgain() async {
-        await register(again: true)
+        startInstalling()
+        await register(await embeddedBuild(), again: true)
     }
 
-    private func register(again: Bool) async {
-        let build = build()
+    private func startInstalling() {
         state = .installing
         failure = nil
+    }
+
+    private func register(_ build: String, again: Bool) async {
         var stale = false
         do {
             switch installer.status {
