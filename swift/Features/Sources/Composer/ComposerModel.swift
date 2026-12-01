@@ -36,9 +36,9 @@ public final class ComposerModel {
     /// The number of the next paste.
     @ObservationIgnored var nextPasteID = 0
     /// The entries of the open "/" or "@" list, empty when closed.
-    public private(set) var suggestions: [Suggestion] = []
+    public internal(set) var suggestions: [Suggestion] = []
     /// The highlighted entry, which Return picks.
-    public private(set) var selectedSuggestionID: Suggestion.ID?
+    public internal(set) var selectedSuggestionID: Suggestion.ID?
     /// Whether the composer is back, over a plan, to say what to change in it.
     public internal(set) var isRevisingPlan = false
     /// What the user chose and wrote in the question dock, for the request it answers. It is kept
@@ -62,10 +62,10 @@ public final class ComposerModel {
     @ObservationIgnored let suggestionSource: any SuggestionSource
     /// The settings of the app, read as they change; nil leaves every setting to its default.
     @ObservationIgnored let settings: SettingsModel?
-    @ObservationIgnored private var trigger: SuggestionTrigger?
+    @ObservationIgnored var trigger: SuggestionTrigger?
     /// The search of the entries of the list for the text being written; the next keystroke
     /// cancels it.
-    @ObservationIgnored private var lookup: Task<Void, Never>?
+    @ObservationIgnored var lookup: Task<Void, Never>?
     @ObservationIgnored private var escapes = EscapeTracker()
     @ObservationIgnored private let logger = Logger(subsystem: "com.hubloo.app", category: "composer")
 
@@ -82,8 +82,10 @@ public final class ComposerModel {
         self.store = store
         self.commands = commands ?? store
         self.outbox = outbox
-        self.catalog = catalog ?? StoreModelCatalog(store: store)
+        let catalog = catalog ?? StoreModelCatalog(store: store)
+        self.catalog = catalog
         suggestionSource = suggestions ?? SessionSuggestionSource(store: store)
+        models = catalog.keptModels(for: sessionID) ?? []
     }
 
     // MARK: - What the composer shows
@@ -142,15 +144,17 @@ public final class ComposerModel {
         return settings?.settings.sessions.permissionMode ?? AppSettings().sessions.permissionMode
     }
 
-    /// The models of the model menu, once loadModels asked for them.
+    /// The models of the model menu: the last known for the session or its folder, then those
+    /// loadModels gets.
     public private(set) var models: [ModelChoice] = []
 
     /// The efforts the model of the session takes, nil when unknown.
     public var efforts: [String]? { SessionSettingsMenus.efforts(of: model, in: models) }
 
-    /// Asks the catalog for the models of the menu: when the menu opens, since the machine may start
-    /// the agent to answer.
+    /// Asks the catalog for the models of the menu when it opens; the models last known show
+    /// meanwhile.
     public func loadModels() async {
+        if let kept = catalog.keptModels(for: sessionID) { models = kept }
         models = await catalog.models(for: sessionID)
     }
 
@@ -313,73 +317,6 @@ public final class ComposerModel {
             return false
         }
         return true
-    }
-
-    /// ↑ and ↓ in an open list: moves the highlight, round the list. It returns whether a list was
-    /// open.
-    @discardableResult
-    public func moveSelection(by offset: Int) -> Bool {
-        guard !suggestions.isEmpty else { return false }
-        let index = suggestions.firstIndex { $0.id == selectedSuggestionID } ?? 0
-        let count = suggestions.count
-        selectedSuggestionID = suggestions[((index + offset) % count + count) % count].id
-        return true
-    }
-
-    /// Completes the token of the list with the given entry: a file by its whole path. A folder
-    /// leaves the list open on what it holds.
-    public func accept(_ suggestion: Suggestion) {
-        guard let trigger else { return }
-        let isFolder = trigger.kind == .file && suggestion.id.hasSuffix("/")
-        let completion = trigger.kind == .file ? "@" + suggestion.id : suggestion.name
-        dismissSuggestions()
-        text = trigger.complete(text, with: completion, isOpen: isFolder)
-    }
-
-    /// Highlights the entry under the pointer, which Return then picks.
-    public func highlight(_ suggestionID: Suggestion.ID) {
-        selectedSuggestionID = suggestionID
-    }
-
-    /// Closes the list, and drops a search still running, so it never opens it again.
-    private func dismissSuggestions() {
-        lookup?.cancel()
-        suggestions = []
-        selectedSuggestionID = nil
-    }
-
-    /// Updates the list for the text being written, in place of the search a keystroke started:
-    /// only one search of the text runs, and the list follows it.
-    public func refreshSuggestions() async {
-        await startLookup().value
-    }
-
-    /// Starts the search of the text being written, and cancels the one it overtakes.
-    @discardableResult
-    private func startLookup() -> Task<Void, Never> {
-        lookup?.cancel()
-        let task = Task { await self.search() }
-        lookup = task
-        return task
-    }
-
-    /// Searches the list for the text being written: closed without a token, else the entries the
-    /// source finds for it. The list shown stays until they come. A search a later keystroke
-    /// overtook before it started asks nothing, and one overtaken on its way changes nothing.
-    private func search() async {
-        guard !Task.isCancelled else { return }
-        let detected = SuggestionTrigger.detect(in: text)
-        trigger = detected
-        guard let detected else {
-            dismissSuggestions()
-            return
-        }
-        let found = await suggestionSource.suggestions(for: detected, in: sessionID)
-        guard !Task.isCancelled, trigger == detected else { return }
-        suggestions = found
-        if !suggestions.contains(where: { $0.id == selectedSuggestionID }) {
-            selectedSuggestionID = suggestions.first?.id
-        }
     }
 
     /// Sends an answer to the request requestID, and keeps whether it went through.

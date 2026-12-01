@@ -8,10 +8,18 @@ import Kit
 public protocol ModelCatalog {
     /// The models, in any order, for the session sessionID.
     func models(for sessionID: String) async -> [ModelChoice]
+    /// The models last known for the session sessionID, shown at once while models(for:) asks
+    /// again; nil when none are known.
+    func keptModels(for sessionID: String) -> [ModelChoice]?
 }
 
-/// StoreModelCatalog asks the machine of the session for its models. When the machine cannot
-/// answer, it offers the models the sessions of the Store run with.
+extension ModelCatalog {
+    public func keptModels(for sessionID: String) -> [ModelChoice]? { nil }
+}
+
+/// StoreModelCatalog asks the machine of the session for its models, which the Store keeps and asks
+/// again at most every Store.menuRefreshInterval. When the machine cannot answer and none are kept,
+/// it offers the models the sessions of the Store run with.
 public struct StoreModelCatalog: ModelCatalog {
     let store: Store
 
@@ -20,10 +28,15 @@ public struct StoreModelCatalog: ModelCatalog {
     }
 
     public func models(for sessionID: String) async -> [ModelChoice] {
-        if let models = try? await store.models(for: sessionID), !models.isEmpty {
+        if let models = await store.refreshModels(for: sessionID), !models.isEmpty {
             return models.map(ModelNaming.choice(for:))
         }
         return ModelNaming.choices(ids: store.sessions(includeArchived: true).map(\.settings.model))
+    }
+
+    public func keptModels(for sessionID: String) -> [ModelChoice]? {
+        guard let models = store.keptModels(for: sessionID), !models.isEmpty else { return nil }
+        return models.map(ModelNaming.choice(for:))
     }
 }
 
