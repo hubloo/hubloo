@@ -11,8 +11,8 @@ import XCTest
 
 @testable import Sidebar
 
-/// SidebarHarness shows the sidebar of a heavy user, the sessions of SyntheticSidebar, in a window
-/// of its own, and measures what each frame costs the main thread, as ChatHarness does for the chat:
+/// SidebarHarness shows the sidebar of a heavy user, the sessions of SyntheticSidebar with ten
+/// groups of chats among them, in a window of its own, and measures what each frame costs the main thread, as ChatHarness does for the chat:
 /// the updates of the store, of the views, their layout and drawing, and the idle time of the
 /// frame, in which the main thread does what waits for it. A frame that works longer than the
 /// budget of a 120 Hz display is a hitch.
@@ -50,7 +50,7 @@ final class SidebarHarness {
             sessionCount: sessionCount, workingCount: workingCount,
             archivedCount: max(0, SyntheticSidebar.heavyUserTotal - sessionCount))
         store = Store(snapshot: synthetic.snapshot, flushInterval: .zero)
-        navigation = Navigation(sidebarMode: mode)
+        navigation = Navigation(sidebarMode: mode, groups: Self.groups(of: synthetic))
         settings = PreviewFixtures.settingsModel()
         for machine in SyntheticSidebar.machines {
             let transport = FakeTransport()
@@ -67,6 +67,16 @@ final class SidebarHarness {
             }
         }
         spin { SyntheticSidebar.machines.allSatisfy { self.store.connectionState(of: $0) == .live } }
+    }
+
+    /// groups are the groups of chats of the heavy user: ten groups of three of the sessions listed,
+    /// each shown as one row.
+    static func groups(of synthetic: SyntheticSidebar) -> ChatGroups {
+        let listed = synthetic.sessions.filter { !$0.archived && $0.parentSessionID.isEmpty }.map(\.id)
+        let grouped = stride(from: 0, to: min(listed.count, 30) - 2, by: 3).map { start in
+            ChatGroup(id: "grp_perf_\(start)", sessionIDs: Array(listed[start..<start + 3]))
+        }
+        return ChatGroups(grouped)
     }
 
     /// Opens the sidebar in a window and draws frames until its list shows; returns the work of the
