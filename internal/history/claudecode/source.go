@@ -128,6 +128,9 @@ func (s *summary) add(rec record) {
 	if s.prompt == "" {
 		s.prompt = rec.prompt()
 	}
+	if tokens, model, ok := rec.context(); ok {
+		s.conv.ContextTokens, s.conv.Model = tokens, model
+	}
 }
 
 // conversation is the description of the summarised conversation; one without any time is as
