@@ -1,14 +1,15 @@
 import SwiftUI
 
 /// The three springs of the app. Every animation uses one of them, so the app moves with one
-/// rhythm; nothing pulses, and only a spinner loops, with `rotation`.
+/// rhythm; nothing pulses, and only a spinner loops, with `rotation`. None overshoots: a column, a
+/// page or a card that springs past its place and back reads as a jolt, not a movement.
 public enum Motion {
     /// Small state changes: a hover, a chevron that turns.
     public static let quick: Animation = .spring(duration: 0.2, bounce: 0)
     /// Content that appears or moves: a list that grows, a menu, a pasted text that opens.
-    public static let standard: Animation = .spring(duration: 0.35, bounce: 0.1)
+    public static let standard: Animation = .spring(duration: 0.3, bounce: 0)
     /// The large moves of a whole screen: a sent message that rises, an inspector that slides in.
-    public static let ample: Animation = .spring(duration: 0.55, bounce: 0.2)
+    public static let ample: Animation = .spring(duration: 0.45, bounce: 0)
 
     /// The gap between two steps of a chained movement: short enough that the chain reads as one
     /// gesture, long enough that each step is seen to follow the one before.
