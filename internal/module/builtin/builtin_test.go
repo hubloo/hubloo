@@ -8,12 +8,15 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/fx"
 	"go.uber.org/fx/fxtest"
 	"google.golang.org/protobuf/encoding/prototext"
 
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/machine"
+	machinemocks "github.com/hubloo/hubloo/internal/machine/mocks"
 	"github.com/hubloo/hubloo/internal/module"
 	"github.com/hubloo/hubloo/internal/module/builtin"
 	"github.com/hubloo/hubloo/internal/module/view"
@@ -103,6 +106,47 @@ func TestContext(t *testing.T) {
 		{"the bar", &source{usage: module.Usage{ContextFraction: 0.42}}, bar("Contexte", 0.42)},
 		{"a full context", &source{usage: module.Usage{ContextFraction: 1.3}}, bar("Contexte", 1)},
 	})
+}
+
+func machines(t *testing.T, name string, err error) *machinemocks.MachineService {
+	t.Helper()
+	m := machinemocks.NewMachineService(t)
+	m.EXPECT().Get(mock.Anything).Return(&hubloov1.Machine{Name: name}, err).Once()
+	return m
+}
+
+func TestMachine(t *testing.T) {
+	b := builtin.NewMachine(machines(t, "MacBook Pro de Maxime", nil))
+	assert.Empty(t, b.Requires(), "every session of the service runs on its machine")
+
+	got, err := b.Compute(t.Context(), module.Input{SessionID: "ses_1", Now: now})
+	require.NoError(t, err)
+	assertView(t, view.Section("Machine", "",
+		row(&hubloov1.Row{Symbol: view.SymbolMachine, Text: "MacBook Pro de Maxime"})), got)
+
+	// The name is read once: the mock answers a single call.
+	again, err := b.Compute(t.Context(), module.Input{SessionID: "ses_2", Now: now})
+	require.NoError(t, err)
+	assertView(t, got, again)
+}
+
+func TestMachineWithoutANameShowsNothingAndReadsItAgain(t *testing.T) {
+	m := machinemocks.NewMachineService(t)
+	m.EXPECT().Get(mock.Anything).Return(&hubloov1.Machine{Name: "  "}, nil).Once()
+	m.EXPECT().Get(mock.Anything).Return(nil, errDisk).Once()
+	m.EXPECT().Get(mock.Anything).Return(&hubloov1.Machine{Name: " Studio "}, nil).Once()
+	b := builtin.NewMachine(m)
+
+	blank, err := b.Compute(t.Context(), module.Input{SessionID: "ses_1", Now: now})
+	require.NoError(t, err)
+	assert.Nil(t, blank)
+
+	_, err = b.Compute(t.Context(), module.Input{SessionID: "ses_1", Now: now})
+	require.ErrorIs(t, err, errDisk)
+
+	named, err := b.Compute(t.Context(), module.Input{SessionID: "ses_1", Now: now})
+	require.NoError(t, err)
+	assertView(t, view.Section("Machine", "", row(&hubloov1.Row{Symbol: view.SymbolMachine, Text: "Studio"})), named)
 }
 
 func TestLimits(t *testing.T) {
@@ -334,14 +378,19 @@ func TestCommits(t *testing.T) {
 
 func TestTheBlocksAreDistinctAndRequireCapabilities(t *testing.T) {
 	var registry module.Registry
-	app := fxtest.New(t, module.Module, builtin.Module, fx.Populate(&registry))
+	app := fxtest.New(t, module.Module, builtin.Module,
+		fx.Supply(fx.Annotate(machinemocks.NewMachineService(t), fx.As(new(machine.MachineService)))),
+		fx.Populate(&registry))
 	app.RequireStart()
 	defer app.RequireStop()
 
 	var ids []string
 	for _, b := range registry.Blocks() {
 		ids = append(ids, b.ID())
-		assert.NotEmpty(t, b.Requires(), b.ID())
+		// The machine is the one block every session has.
+		if b.ID() != "machine" {
+			assert.NotEmpty(t, b.Requires(), b.ID())
+		}
 	}
-	assert.Equal(t, []string{"context", "limits", "agents", "tasks", "git", "ci", "commits"}, ids)
+	assert.Equal(t, []string{"context", "limits", "machine", "agents", "tasks", "git", "ci", "commits"}, ids)
 }
