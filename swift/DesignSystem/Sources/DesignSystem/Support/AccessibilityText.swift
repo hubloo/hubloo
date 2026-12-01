@@ -16,6 +16,11 @@ public enum AccessibilityText {
         return sentence(parts).nilIfEmpty
     }
 
+    /// images says how many images a message carries: "2 images".
+    public static func images(_ count: Int, locale: Locale = .current) -> String {
+        LocalizedStringResource("\(count) images", bundle: #bundle).string(in: locale)
+    }
+
     /// age says a compact age of `Format.age`, in English or in French, in words: "2m" is "2 minutes
     /// ago". A text it does not read is said as it is.
     public static func age(_ compact: String, locale: Locale = .current) -> String {

@@ -35,6 +35,13 @@
             RowLayout(width: width, height: 0)
         }
 
+        /// The number of images the row draws.
+        public var imageCount: Int {
+            items.reduce(0) { count, item in
+                if case .image = item { count + 1 } else { count }
+            }
+        }
+
         /// The texts of the row, where they stand.
         public var texts: [(block: TextBlock, origin: CGPoint)] {
             items.compactMap { item in
@@ -74,6 +81,8 @@
         case fade(CGRect, color: NativeColor)
         /// A spinner turning in a rectangle: the render server turns it, the row draws nothing.
         case spinner(CGRect, color: NativeColor)
+        /// An image filling a rounded rectangle, cropped to it.
+        case image(RowImage, frame: CGRect, radius: CGFloat)
 
         /// The rectangle the item covers.
         public var frame: CGRect {
@@ -81,6 +90,7 @@
             case .fill(let rect, _, _), .bubble(let rect, _), .fade(let rect, _), .spinner(let rect, _): rect
             case .symbol(_, let rect, _, _, _): rect
             case .text(let block, let point, let clip): clip ?? CGRect(origin: point, size: block.size)
+            case .image(_, let rect, _): rect
             }
         }
 
@@ -104,6 +114,8 @@
                 left == right && leftColor == rightColor
             case (.spinner(let left, let leftColor), .spinner(let right, let rightColor)):
                 left == right && leftColor == rightColor
+            case (.image(let left, let leftFrame, let leftRadius), .image(let right, let rightFrame, let rightRadius)):
+                left === right && leftFrame == rightFrame && leftRadius == rightRadius
             default: false
             }
         }
@@ -121,6 +133,8 @@
                 .symbol(symbol, frame: rect.offsetBy(dx: right, dy: down), size: size, color: color, rotation: rotation)
             case .fade(let rect, let color): .fade(rect.offsetBy(dx: right, dy: down), color: color)
             case .spinner(let rect, let color): .spinner(rect.offsetBy(dx: right, dy: down), color: color)
+            case .image(let image, let rect, let radius):
+                .image(image, frame: rect.offsetBy(dx: right, dy: down), radius: radius)
             }
         }
     }
