@@ -146,8 +146,8 @@ perf-swift: ## Measure the chat in release: every scenario prints its frames, th
 	cd swift/Features && swift test -c release -Xswiftc -enable-testing $(SWIFT_TEST_FLAGS) --filter '$(PERF_FILTER)'
 
 .PHONY: perf-swift-budget
-perf-swift-budget: ## Hold the chat and the lists of the sidebar to their budgets in release
-	cd swift/Features && swift test -c release -Xswiftc -enable-testing $(SWIFT_TEST_FLAGS) --filter 'ChatBudgetTests|ChatScaleTests|TranscriptListTests|ComposerInputTests|SidebarBudgetTests'
+perf-swift-budget: ## Hold the chat, the lists of the sidebar and the window to their budgets in release
+	cd swift/Features && swift test -c release -Xswiftc -enable-testing $(SWIFT_TEST_FLAGS) --filter 'ChatBudgetTests|ChatScaleTests|TranscriptListTests|ComposerInputTests|SidebarBudgetTests|WindowBudgetTests'
 
 # The Swift packages, for CI to cache the build of each.
 .PHONY: print-swift-packages

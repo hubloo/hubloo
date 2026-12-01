@@ -72,6 +72,25 @@
   their spinners turn by Core Animation, as in the app.
 - The work of the sidebar carries the signpost `BuildSidebar` (category `sidebar`).
 
+## Performance of the window
+
+- `WindowPerformanceTests` (`swift/Features`) show the main window of a heavy user, the sidebar,
+  the chat and the inspector of one session among 9,000 held (`SyntheticSidebar`, 300 listed, the
+  others archived imports), while twenty agents work: each streams about thirty deltas of text a
+  second, finishes an item every second and a half, tells its activity every second, changes its
+  session every three seconds and its git state every five, through the stream of its machine
+  (`ScriptedStreamTransport`, the frames encoded before the measure). They measure the work of the
+  main thread per second, at rest, with the agents in the background and with the session open
+  among them, and count the bodies of the window, the sidebar, the inspector and the composer
+  evaluated per second (`BodyCount`, in `FeatureCore`, which counts nothing until a test turns it
+  on). `make perf-swift PERF_FILTER=WindowPerformanceTests` prints a `PERF` line per scenario.
+- `WindowBudgetTests`, run by `make perf-swift-budget`, fail when an agent in the background draws
+  any of those views, when the session open draws them more than its changes ask, or when the work
+  of the main thread passes about three times what an Apple silicon Mac measures.
+- The window of the harness is borderless, lies off every screen and is never ordered in. A test
+  keeps it until the process ends rather than free it.
+- A batch of updates applied by the store carries the signpost `ApplyBatch` (category `store`).
+
 ## The slides of the sidebar
 
 - `SidebarPagesTests` and `SidebarRealPagesTests` (`swift/Features`) hold the slide between two

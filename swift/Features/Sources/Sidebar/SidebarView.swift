@@ -20,6 +20,8 @@ public struct SidebarView: View {
     }
 
     public var body: some View {
+        // swiftlint:disable:next redundant_discardable_let
+        let _ = BodyCount.record(.sidebar)
         @Bindable var navigation = navigation
         VStack(spacing: Spacing.m) {
             // The line of the traffic lights, then the name of the app. The name keeps the room of

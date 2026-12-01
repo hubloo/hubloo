@@ -24,6 +24,8 @@ public struct InspectorScreen<ModuleContent: View>: View {
     }
 
     public var body: some View {
+        // swiftlint:disable:next redundant_discardable_let
+        let _ = BodyCount.record(.inspector)
         // The header stays on the line of the traffic lights and the blocks scroll under it, never
         // into the title bar, where a double click zooms the window.
         VStack(spacing: Spacing.s) {

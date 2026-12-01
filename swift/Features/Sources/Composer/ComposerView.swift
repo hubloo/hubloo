@@ -64,6 +64,8 @@ public struct ComposerView: View {
     }
 
     public var body: some View {
+        // swiftlint:disable:next redundant_discardable_let
+        let _ = BodyCount.record(.composer)
         VStack(alignment: .leading, spacing: Spacing.s) {
             SuggestionList(
                 model.suggestions, selectedID: model.selectedSuggestionID, onHighlight: { model.highlight($0) },
