@@ -228,6 +228,21 @@ final class TranscriptListTests: XCTestCase {
         XCTAssertGreaterThan(try XCTUnwrap(harness.document).frame.height, height * 1.2)
     }
 
+    func testShowsNoRowInViewCutAsTheWindowResizesAtALargeZoom() throws {
+        // At 150 %, a row laid out again at a narrower width grows past the image it shows until
+        // its new one comes: the band draws on the spot rather than show the row cut for a frame.
+        let harness = ChatHarness(itemCount: 600, endsWithLongAnswer: true)
+        harness.open(size: CGSize(width: 1_600, height: 1_000))
+        harness.settleUntilLaidOut()
+        _ = harness.zoom(to: Zoom(percent: 150))
+        XCTAssertTrue(harness.settleUntilBackgroundRests())
+        _ = harness.scroll(by: -2_000, frames: 1)
+        harness.settle()
+        var cut = 0
+        _ = harness.resize(frames: 120) { cut += harness.rowsInViewAreDrawn ? 0 : 1 }
+        XCTAssertEqual(cut, 0, "frames showing a row in view cut")
+    }
+
     func testAZoomDuringAResizeLaysOutEveryRowAtTheLastWidthAndZoom() throws {
         let harness = ChatHarness(itemCount: 600)
         harness.open()
