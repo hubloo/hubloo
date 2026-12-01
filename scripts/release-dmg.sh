@@ -3,11 +3,16 @@
 # with the identity of the app unless it is ad hoc (a disk image carries no ad hoc signature).
 #
 #   scripts/release-dmg.sh dist/Hubloo.app dist/Hubloo-1.2.0.dmg [identity]
+#
+# Without an identity, the one the app is signed with.
 set -euo pipefail
 
 app="$1"
 dmg="$2"
-identity="${3:--}"
+identity="${3:-}"
+if [[ -z "$identity" ]]; then
+  identity="$("$(dirname "$0")/release-identity.sh" "$app")"
+fi
 
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT

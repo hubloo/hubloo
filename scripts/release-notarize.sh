@@ -1,20 +1,29 @@
 #!/usr/bin/env bash
-# Notarizes the app or the disk image with the App Store Connect API key of the environment, waits
-# for Apple's verdict, then staples the ticket so Gatekeeper accepts it offline.
+# Notarizes the app or the disk image, waits for Apple's verdict, then staples the ticket so
+# Gatekeeper accepts it offline. It authenticates with the keychain profile of notarytool
+# NOTARY_PROFILE (xcrun notarytool store-credentials), or else with the App Store Connect API key of
+# the environment.
 #
+#   NOTARY_PROFILE=hubloo-notary scripts/release-notarize.sh dist/Hubloo.app|dist/Hubloo-1.2.0.dmg
 #   APP_STORE_CONNECT_KEY_ID=… APP_STORE_CONNECT_ISSUER_ID=… APP_STORE_CONNECT_KEY_P8=… \
 #     scripts/release-notarize.sh dist/Hubloo.app|dist/Hubloo-1.2.0.dmg
 #
-# The release workflow runs it; it prints Apple's log when the submission is refused.
+# make release-app and make dmg run it with the HUBLOO_NOTARY_PROFILE of apps/mac/Local.xcconfig; it
+# prints Apple's log when the submission is refused.
 set -euo pipefail
 
 path="$1"
-: "${APP_STORE_CONNECT_KEY_ID:?}" "${APP_STORE_CONNECT_ISSUER_ID:?}" "${APP_STORE_CONNECT_KEY_P8:?}"
-
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
-key="$work/AuthKey.p8"
-(umask 077 && printf '%s\n' "$APP_STORE_CONNECT_KEY_P8" >"$key")
+
+if [[ -n "${NOTARY_PROFILE:-}" ]]; then
+  auth=(--keychain-profile "$NOTARY_PROFILE")
+else
+  : "${APP_STORE_CONNECT_KEY_ID:?}" "${APP_STORE_CONNECT_ISSUER_ID:?}" "${APP_STORE_CONNECT_KEY_P8:?}"
+  key="$work/AuthKey.p8"
+  (umask 077 && printf '%s\n' "$APP_STORE_CONNECT_KEY_P8" >"$key")
+  auth=(--key "$key" --key-id "$APP_STORE_CONNECT_KEY_ID" --issuer "$APP_STORE_CONNECT_ISSUER_ID")
+fi
 
 # notarytool takes a zip, a disk image or a package: an app is zipped first.
 submission="$path"
@@ -23,7 +32,6 @@ if [[ "$path" == *.app ]]; then
   ditto -c -k --keepParent "$path" "$submission"
 fi
 
-auth=(--key "$key" --key-id "$APP_STORE_CONNECT_KEY_ID" --issuer "$APP_STORE_CONNECT_ISSUER_ID")
 result="$work/result.json"
 # notarytool exits non-zero for a refused submission too: its verdict is read from the result, and
 # only a submission that never got an id fails here.

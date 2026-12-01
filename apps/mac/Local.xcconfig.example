@@ -28,7 +28,8 @@
 // PROVISIONING_PROFILE_SPECIFIER[config=Release] = Your Developer ID profile name
 
 // The keychain profile of notarytool the release is notarized with, created once with
-// xcrun notarytool store-credentials <profile> --apple-id <id> --team-id <team>.
+// xcrun notarytool store-credentials <profile> --apple-id <id> --team-id <team>. It takes no
+// [config=…]: it only serves the release.
 // HUBLOO_NOTARY_PROFILE = your-notary-profile
 
 // The updates by Sparkle: your feed and the public EdDSA key its updates are signed with. Without
