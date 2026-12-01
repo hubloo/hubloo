@@ -534,6 +534,17 @@ message ListModelsRequest {
 message ListModelsResponse {
   // The models, in the order of the menu.
   repeated Model models = 1;
+  // The model a session that names none runs on its machine, as its agent resolves it from the
+  // settings of the machine and of the account, such as claude-opus-5-5, with [1m] when it runs
+  // with a context window of a million tokens; empty when unknown. It is for display only: a
+  // session that names no model keeps naming none and follows the settings of the machine.
+  string default_model = 2;
+  // The effort a session that names neither a model nor an effort runs with, such as medium; empty
+  // when unknown or when the default model takes no effort. For display only, as default_model.
+  string default_effort = 3;
+  // The effort the agent of the session runs with now, when it runs and the session names no
+  // effort; empty otherwise. For display only.
+  string running_effort = 4;
 }
 
 message ListCommandsRequest {

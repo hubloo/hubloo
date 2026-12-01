@@ -262,6 +262,16 @@ message Reply {
 // ModelList answers ListModels, in the order the agent gives them.
 message ModelList {
   repeated ModelInfo models = 1;
+  // The model the agent runs with now, as Claude Code applies it after the settings of the machine,
+  // of the session and of the account, such as claude-opus-5-5; empty when it does not say. It
+  // drops the suffix of a context window, such as [1m], which configured_model keeps.
+  string applied_model = 2;
+  // The effort the agent runs with now, as Claude Code applies it and sends it with each turn;
+  // empty when it does not say or the model takes no effort.
+  string applied_effort = 3;
+  // The model the settings of the machine name, as written there, such as opus[1m]; empty when
+  // they name none or Claude Code does not say.
+  string configured_model = 4;
 }
 
 // ModelInfo is a model the agent can run, as the SDK describes it.
