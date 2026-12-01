@@ -27,14 +27,15 @@ struct SessionListView: View {
         } else {
             list
                 .confirmationDialog(
-                    "Supprimer la session ?", isPresented: isDeleting, titleVisibility: .visible, presenting: deleting
+                    LocalizedStringResource("Delete the session?", bundle: #bundle), isPresented: isDeleting,
+                    titleVisibility: .visible, presenting: deleting
                 ) { sessionID in
                     Button(SessionAction.delete.title, role: .destructive) {
                         run(.delete, on: sessionID)
                     }
-                    Button("Annuler", role: .cancel) {}
+                    Button(LocalizedStringResource("Cancel", bundle: #bundle), role: .cancel) {}
                 } message: { _ in
-                    Text("La conversation sera supprimée définitivement.")
+                    Text("The conversation will be deleted for good.", bundle: #bundle)
                 }
         }
     }

@@ -17,7 +17,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 # The sources whose strings are not localized yet: they are left out until they are.
-pending='^swift/Features/Sources/(Chat|Composer|Sidebar)/|^swift/Features/Sources/FeatureCore/(ManualOrdering|ModelNaming|ProjectIndex|SettingsSupport)\.swift$|^swift/Features/Sources/Shell/ShellCommands\.swift$|^swift/Features/Sources/SettingsScreen/SessionsSection\.swift$|^swift/DesignSystem/Sources/DesignSystem/(Metrics|Motion)\.swift$|^swift/DesignSystem/Sources/DesignSystem/Sidebar/(ProjectBlock|SessionBlock)\.swift$|^swift/DesignSystem/Sources/DesignSystem/Chat/(AgentMessage|AgentText|CodeBlock|UserBubble)\.swift$|^swift/DesignSystem/Sources/DesignSystem/(Lists|Selection)/'
+pending='^swift/Features/Sources/Composer/|^swift/Features/Sources/FeatureCore/(ModelNaming|SettingsSupport)\.swift$|^swift/Features/Sources/SettingsScreen/SessionsSection\.swift$'
 
 # The key of a string without the type of its placeholders: %lld, %@, %1$@ and %arg all read %@.
 normalize() {

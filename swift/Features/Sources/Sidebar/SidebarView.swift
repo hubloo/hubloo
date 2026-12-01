@@ -28,7 +28,12 @@ public struct SidebarView: View {
             VStack(spacing: Spacing.xxs) {
                 HStack {
                     Spacer()
-                    PlainIconButton(.plus, help: "\(AppShortcut.newSession.title) (\(AppShortcut.newSession.label))") {
+                    PlainIconButton(
+                        .plus,
+                        help: String(
+                            localized: "\(AppShortcut.newSession.title) (\(AppShortcut.newSession.label))",
+                            bundle: #bundle)
+                    ) {
                         navigation.startNewSession()
                     }
                     .titleBarControl()

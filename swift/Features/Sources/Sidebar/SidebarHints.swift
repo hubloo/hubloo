@@ -15,15 +15,16 @@ public struct SidebarHint: Equatable, Sendable {
         switch mode {
         case .inProgress:
             SidebarHint(
-                message: "Aucune session en cours — ouvre un nouveau chat", symbol: .inProgress,
+                message: String(localized: "No session in progress — open a new chat", bundle: #bundle),
+                symbol: .inProgress,
                 shortcut: AppShortcut.newSession.label)
         case .projects:
             SidebarHint(
-                message: "Aucun projet — ouvre un chat dans un dossier", symbol: .folder,
+                message: String(localized: "No project — open a chat in a folder", bundle: #bundle), symbol: .folder,
                 shortcut: AppShortcut.newSession.label)
         case .recents:
             SidebarHint(
-                message: "Aucune session récente — ouvre un nouveau chat", symbol: .clock,
+                message: String(localized: "No recent session — open a new chat", bundle: #bundle), symbol: .clock,
                 shortcut: AppShortcut.newSession.label)
         case .search:
             searchHint(query: query, failed: failed)
@@ -32,7 +33,7 @@ public struct SidebarHint: Equatable, Sendable {
 
     private static func searchHint(query: String, failed: Bool) -> SidebarHint? {
         if failed || query.trimmingCharacters(in: .whitespaces).isEmpty { return nil }
-        return SidebarHint(message: "Aucun résultat", symbol: .search, shortcut: nil)
+        return SidebarHint(message: String(localized: "No results", bundle: #bundle), symbol: .search, shortcut: nil)
     }
 }
 

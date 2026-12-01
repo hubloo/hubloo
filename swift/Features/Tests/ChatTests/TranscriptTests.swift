@@ -134,10 +134,10 @@ import Testing
 
     @Test func mergedReadsSayHowManyFilesAreReadThenWereRead() {
         let running = ToolPresentation.row(for: reads([.succeeded, .running]))
-        #expect(running.subject == "Lecture de 2 fichiers")
+        #expect(running.subject == "Reading 2 files")
         #expect(running.result == .running)
         let done = ToolPresentation.row(for: reads([.succeeded, .succeeded, .succeeded]))
-        #expect(done.subject == "3 fichiers lus")
+        #expect(done.subject == "3 files read")
         #expect(done.result == nil)
     }
 

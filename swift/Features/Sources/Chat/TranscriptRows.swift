@@ -28,7 +28,7 @@ struct ToolDetailView: View {
                 if isRunning { RunningLine() }
             case .lines(let entries, let more):
                 ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in line(entry) }
-                if more > 0 { DetailLine("+ \(Format.count(more)) autres", mono: false) }
+                if more > 0 { DetailLine(String(localized: "+ \(more) more", bundle: #bundle), mono: false) }
                 if isRunning { RunningLine() }
             case .output(let command, let lines):
                 LongOutput(command: command, lines: lines, isRunning: isRunning)

@@ -46,12 +46,16 @@ public struct SearchResults: Equatable, Sendable {
     /// items are the rows of the list of the hits: each group with a row under its title. The shape
     /// of a title is 0, of a hit with a detail line 1, of a hit without 2.
     public var items: [TableListItem<String>] {
-        [("Sessions", sessions), ("Dans les conversations", conversations), ("Projets", projects)]
-            .filter { !$0.1.isEmpty }
-            .flatMap { title, rows in
-                [TableListItem(id: Self.headerPrefix + title, shape: 0)]
-                    + rows.map { TableListItem(id: $0.id, shape: $0.detail.isEmpty ? 2 : 1) }
-            }
+        [
+            (String(localized: "Sessions", bundle: #bundle), sessions),
+            (String(localized: "In conversations", bundle: #bundle), conversations),
+            (String(localized: "Projects", bundle: #bundle), projects),
+        ]
+        .filter { !$0.1.isEmpty }
+        .flatMap { title, rows in
+            [TableListItem(id: Self.headerPrefix + title, shape: 0)]
+                + rows.map { TableListItem(id: $0.id, shape: $0.detail.isEmpty ? 2 : 1) }
+        }
     }
 
     /// title is the title of the group of the item id, nil for a hit.

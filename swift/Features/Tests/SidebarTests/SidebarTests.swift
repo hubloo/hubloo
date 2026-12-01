@@ -311,7 +311,7 @@ private func itemHit(_ id: String, in sessionID: String) -> Hubloo_V1_SearchHit 
         #expect(model.hint == nil)
 
         await model.run(in: store)
-        #expect(model.hint?.message == "Aucun résultat")
+        #expect(model.hint?.message == "No results")
         model.query = "auth webhook"
         #expect(model.hint == nil)
         await store.disconnect(machine: "m")
@@ -363,7 +363,7 @@ private func itemHit(_ id: String, in sessionID: String) -> Hubloo_V1_SearchHit 
 
     @Test func theSearchSaysNothingUntilTypedThenThatItFoundNothing() {
         #expect(SidebarHint.hint(for: .search, query: " ") == nil, "the placeholder of the field invites to type")
-        #expect(SidebarHint.hint(for: .search, query: "auth")?.message == "Aucun résultat")
+        #expect(SidebarHint.hint(for: .search, query: "auth")?.message == "No results")
         #expect(SidebarHint.hint(for: .search, query: "auth")?.shortcut == nil)
     }
 

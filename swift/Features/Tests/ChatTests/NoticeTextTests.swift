@@ -19,14 +19,14 @@ import Testing
     }
 
     @Test func aTurnCutShort() {
-        #expect(NoticeText.line(of: notice(.resumedAfterRestart)).contains("interrompu"))
-        #expect(NoticeText.line(of: notice(.resumedAfterCrash)).contains("interrompu"))
-        #expect(NoticeText.line(of: notice(.questionLost)).contains("question est perdue"))
+        #expect(NoticeText.line(of: notice(.resumedAfterRestart)).contains("cut short"))
+        #expect(NoticeText.line(of: notice(.resumedAfterCrash)).contains("cut short"))
+        #expect(NoticeText.line(of: notice(.questionLost)).contains("question is lost"))
     }
 
     @Test func aMissingConversationOrFolderSaysSo() {
-        #expect(NoticeText.line(of: notice(.conversationNotFound)).hasPrefix("Conversation introuvable"))
-        #expect(NoticeText.line(of: notice(.folderMissing)).contains("n’existe plus"))
+        #expect(NoticeText.line(of: notice(.conversationNotFound)).hasPrefix("Conversation not found"))
+        #expect(NoticeText.line(of: notice(.folderMissing)).contains("no longer exists"))
     }
 
     @Test func aFailureOfTheAPISaysWhatFailedAndNeverTheTextOfTheService() {
@@ -43,10 +43,10 @@ import Testing
             failure.apiError = kind
             return NoticeText.line(of: failure)
         }
-        #expect(line(.network).contains("injoignable"))
-        #expect(line(.promptTooLong) == "La conversation est trop longue : lance /compact puis renvoie ton message.")
-        #expect(line(.billing).hasPrefix("Crédit insuffisant"))
-        #expect(line(.modelNotFound).contains("modèle"))
+        #expect(line(.network).contains("can’t be reached"))
+        #expect(line(.promptTooLong) == "The conversation is too long: run /compact, then send your message again.")
+        #expect(line(.billing).hasPrefix("Not enough credit"))
+        #expect(line(.modelNotFound).contains("model"))
     }
 
     @Test func aNoticeWithoutAKindSaysItsOwnText() {

@@ -127,7 +127,7 @@ public final class RenderCache {
     public func diff(_ unified: String, path: String, isNew: Bool, id: String) -> FileDiff {
         _ = slot(id).version
         if let cached = diffs[id], cached.source == unified { return cached.file }
-        let tag = isNew ? "nouveau" : nil
+        let tag = isNew ? String(localized: "new", bundle: #bundle) : nil
         if unified.utf8.count <= Self.inlineLimit * 4 {
             let file = Self.parse(unified, path: path, tag: tag)
             diffs[id] = (unified, file)

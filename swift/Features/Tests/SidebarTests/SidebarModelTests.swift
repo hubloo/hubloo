@@ -208,9 +208,9 @@ extension SidebarModelTests {
             SearchHitRow(id: "project/p", target: .project("p"), title: "P", detail: [HighlightedSpan("~/p")])
         ]
 
-        #expect(results.items.map(\.id) == ["header/Sessions", "session/a", "header/Projets", "project/p"])
+        #expect(results.items.map(\.id) == ["header/Sessions", "session/a", "header/Projects", "project/p"])
         #expect(results.items.map(\.shape) == [0, 2, 0, 1])
-        #expect(SearchResults.title(ofItem: "header/Projets") == "Projets")
+        #expect(SearchResults.title(ofItem: "header/Projects") == "Projects")
         #expect(SearchResults.title(ofItem: "session/a") == nil)
     }
 }

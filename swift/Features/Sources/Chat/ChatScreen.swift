@@ -61,8 +61,11 @@ struct ChatContent: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             if model.loadFailed {
                 // Above the conversation rather than over it: the first row stays in sight.
-                FailureLine("Conversation non chargée", retry: { Task { await model.load() } })
-                    .padding(.bottom, Spacing.s)
+                FailureLine(
+                    String(localized: "Conversation not loaded", bundle: #bundle),
+                    retry: { Task { await model.load() } }
+                )
+                .padding(.bottom, Spacing.s)
             }
             TranscriptList(model: model)
                 // The composer reads Escape while it has the focus; anywhere else in the
@@ -96,7 +99,7 @@ struct ChatContent: View {
         .onKeyPress(keys: [.upArrow, .downArrow, .return, .escape], action: rewindKey)
         .onChange(of: model.rewind != nil) { _, isRewinding in isRewindFocused = isRewinding }
         .alert(model.failure ?? "", isPresented: isFailing) {
-            Button("OK", role: .cancel) { model.dismissFailure() }
+            Button(LocalizedStringResource("OK", bundle: #bundle), role: .cancel) { model.dismissFailure() }
         }
         .task { await model.load() }
         .task(id: model.isReadOnly) { await model.followLiveness() }
@@ -121,8 +124,12 @@ struct ChatContent: View {
             }
         }
         return DockContent(
-            question: "Revenir à « \(rewind.selected.text.prefix(80)) »",
-            actions: scopes + [DockAction(id: "cancel", title: "Annuler", key: .escape) { model.cancelRewind() }])
+            question: String(localized: "Go back to “\(String(rewind.selected.text.prefix(80)))”", bundle: #bundle),
+            actions: scopes + [
+                DockAction(id: "cancel", title: String(localized: "Cancel", bundle: #bundle), key: .escape) {
+                    model.cancelRewind()
+                }
+            ])
     }
 
     /// The command the menu bar runs while the focus is in the conversation, out of the composer.
