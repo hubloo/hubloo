@@ -34,9 +34,11 @@ struct ItemList: Hashable {
 }
 
 extension [Hubloo_V1_Item] {
-    /// Inserts item at its position, or replaces the item of the same id; the index it took.
+    /// Inserts item at its position, or replaces the item of the same id; the index it took. An
+    /// item the caller knows is not held (mayBeHeld false) is inserted without being looked for
+    /// among the others, which a long session would compare one by one.
     @discardableResult
-    mutating func upsert(_ item: Hubloo_V1_Item) -> Int {
+    mutating func upsert(_ item: Hubloo_V1_Item, mayBeHeld: Bool = true) -> Int {
         var low = 0
         var high = count
         while low < high {
@@ -46,7 +48,7 @@ extension [Hubloo_V1_Item] {
         if low < count, self[low].id == item.id {
             self[low] = item
             return low
-        } else if let index = firstIndex(where: { $0.id == item.id }) {
+        } else if mayBeHeld, let index = firstIndex(where: { $0.id == item.id }) {
             self[index] = item
             return index
         } else {
@@ -161,7 +163,7 @@ extension Store {
             var items = held
             let known = Set(items.map(\.id))
             for item in older where !known.contains(item.id) {
-                items.upsert(item)
+                items.upsert(item, mayBeHeld: false)
             }
             itemLists[list] = items
         }
