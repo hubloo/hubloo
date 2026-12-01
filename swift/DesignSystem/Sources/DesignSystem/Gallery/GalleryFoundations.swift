@@ -9,7 +9,8 @@ struct GalleryTokens: View {
             ("background", theme.background), ("surface", theme.surface), ("surfaceSecondary", theme.surfaceSecondary),
             ("textPrimary", theme.textPrimary), ("textSecondary", theme.textSecondary), ("accent", theme.accent),
             ("accentFill", theme.accentFill), ("activeOutline", theme.activeOutline), ("groupFill", theme.groupFill),
-            ("groupShownFill", theme.groupShownFill), ("success", theme.success),
+            ("groupShownFill", theme.groupShownFill), ("dropFill", theme.dropFill),
+            ("dropRefusedFill", theme.dropRefusedFill), ("success", theme.success),
             ("attention", theme.attention),
             ("attentionText", theme.attentionText), ("danger", theme.danger), ("dangerFill", theme.dangerFill),
             ("merged", theme.merged),
@@ -67,6 +68,13 @@ struct GalleryTokens: View {
                 }
                 .padding(Spacing.s)
                 .background(theme.background)
+            }
+            GalleryItem("DropZone") {
+                HStack(spacing: Spacing.s) {
+                    DropZone("Add to group")
+                    DropZone("No room", isRefused: true)
+                }
+                .frame(height: Size.largeAvatar)
             }
             GalleryItem("Spacings, radii, icons") {
                 HStack(alignment: .bottom, spacing: Spacing.l) {

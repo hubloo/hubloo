@@ -23,6 +23,10 @@ public struct Theme: Sendable {
     public var groupFill: Color
     /// The fill of the block of the group of chats the window shows, tinted by the accent.
     public var groupShownFill: Color
+    /// The tint over a place a drag hovers, where it may land.
+    public var dropFill: Color
+    /// The tint over a place a drag hovers, where it may not land.
+    public var dropRefusedFill: Color
     /// The accent as text, darker than the accent so it reads on light surfaces.
     public var accentText: Color
     /// Success: a check that passed, a finished session.
@@ -112,6 +116,8 @@ public struct Theme: Sendable {
         activeOutline = Color(palette.activeOutline)
         groupFill = Color(palette.groupFill)
         groupShownFill = Color(palette.groupShownFill)
+        dropFill = Color(palette.dropFill)
+        dropRefusedFill = Color(palette.dropRefusedFill)
         accentText = Color(palette.accentText)
         success = Color(palette.success)
         attention = Color(palette.attention)
