@@ -36,6 +36,9 @@ type Config struct {
 	// RunnerStderrPath, a file readable by its owner alone; the logs only ever hold its size. A
 	// switch for the developers of hubloo, never for a user.
 	DebugRunner bool `env:"HUBLOO_DEBUG_RUNNER"`
+	// HomeDir is the home directory of the user the service runs as, which Load fills; empty when
+	// it cannot be found and nothing else needed it.
+	HomeDir string
 }
 
 // SocketPath is the Unix socket the service listens on, inside the data directory.
@@ -74,10 +77,13 @@ func Load() (Config, error) {
 	if cfg.ClaudeProjectsDir == "" && cfg.ClaudeConfigDir != "" {
 		cfg.ClaudeProjectsDir = filepath.Join(cfg.ClaudeConfigDir, "projects")
 	}
+	home, err := os.UserHomeDir()
+	if err == nil {
+		cfg.HomeDir = home
+	}
 	if cfg.DataDir != "" && cfg.ClaudeProjectsDir != "" {
 		return cfg, nil
 	}
-	home, err := os.UserHomeDir()
 	if err != nil {
 		return cfg, fmt.Errorf("find the home directory: %w", err)
 	}

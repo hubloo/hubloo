@@ -510,7 +510,7 @@ func newEnv(t *testing.T) *env {
 	}
 	e.restart = func() inspector.Inspector {
 		i := inspector.NewInspectorWithClock(module.NewRunner(registry), e.tracker, e.poller,
-			connector.NewRegistry(e.github, fakeGitLab{}), e.projects, e.limits, e.conversations, e.store, b,
+			connector.NewRegistry(e.github, fakeGitLab{}), e.projects, e.limits, inspector.NewAccounts("/Users/me", ""), e.conversations, e.store, b,
 			zerolog.Nop(), e.clock)
 		t.Cleanup(i.Close)
 		return i
