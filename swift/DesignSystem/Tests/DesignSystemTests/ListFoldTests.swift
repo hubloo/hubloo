@@ -45,8 +45,9 @@ import Testing
         #expect(FoldLabel.count.title(hiddenCount: 9, isExpanded: false, locale: english) == "9 more")
         #expect(FoldLabel.more.title(hiddenCount: 9, isExpanded: false, locale: english) == "Show more")
         #expect(FoldLabel.count.title(hiddenCount: 0, isExpanded: true, locale: english) == "Show less")
-        #expect(FoldLabel.count.title(hiddenCount: 9, isExpanded: false, locale: french) == "9 de plus")
-        #expect(FoldLabel.more.title(hiddenCount: 9, isExpanded: false, locale: french) == "voir plus")
+        #expect(FoldLabel.count.title(hiddenCount: 9, isExpanded: false, locale: french) == "9 autres")
+        #expect(FoldLabel.count.title(hiddenCount: 1, isExpanded: false, locale: french) == "1 autre")
+        #expect(FoldLabel.more.title(hiddenCount: 9, isExpanded: false, locale: french) == "Voir plus")
         #expect(FoldLabel.count.title(hiddenCount: 0, isExpanded: true, locale: french) == "Réduire")
     }
 
