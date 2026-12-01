@@ -54,7 +54,10 @@
   past them, about three times what an Apple silicon Mac measures (a scroll of the long session
   keeps its 95th percentile under the 8.3 ms of a frame, its rows drawn, and so does a resize of
   its window as wide as a large display; the opening and the scroll of one whose messages carry the
-  thumbnails of images keep the budgets of the long session), `ChatScaleTests` the
+  thumbnails of images keep the budgets of the long session), `GroupBudgetTests` the chats of a group
+  side by side (two and three conversations of 2,000 items whose agents all write at once, and a
+  scroll of one of them while the two others write, each frame within the 8.3 ms of a frame),
+  `ChatScaleTests` the
   sessions of 20,000 and 76,000 items (their memory, an item that comes, a scroll, an answer
   streaming, a zoom), `PeerMessageScaleTests` the naming of the recipients of the messages between agents
   in those sessions (a lookup per message left unnamed, never a walk over every row),
