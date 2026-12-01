@@ -14,11 +14,10 @@ type UsageReader interface {
 	Usage(ctx context.Context, sessionID string) (Usage, error)
 }
 
-// Usage is the context window a session fills and how long it has worked.
+// Usage is the context window a session fills.
 type Usage struct {
 	// ContextFraction is the share of the context window used, from 0 to 1.
 	ContextFraction float64
-	Duration        time.Duration
 }
 
 // LimitReader reads the limits of the subscription a session runs on.

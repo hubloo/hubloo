@@ -25,6 +25,7 @@ type inspector struct {
 	poller     connector.Poller
 	connectors connector.Registry
 	projects   project.ProjectRepository
+	limitRepo  LimitRepository
 	store      store.Store
 	bus        bus.Bus
 	log        zerolog.Logger
@@ -50,10 +51,14 @@ type inspector struct {
 	targets map[string]connector.Target
 	// last holds the last update of each watched target, for a session that joins its watchers.
 	last map[connector.Target]connector.Update
-	// viewed holds the sessions the app shows.
+	// viewed holds the sessions the app shows, followed or not yet.
 	viewed map[string]bool
-	merged []func(userID, sessionID string)
-	closed bool
+	// accounts holds the limits of each account of each user.
+	accounts map[accountKey]*account
+	// putLimits serializes the writes of the limits, so that the last reported is the one kept.
+	putLimits sync.Mutex
+	merged    []func(userID, sessionID string)
+	closed    bool
 }
 
 // followed is a followed session and what its modules read.
@@ -68,6 +73,10 @@ type followed struct {
 	// model is the model of the settings of the session, which tells its context window when the
 	// agent does not.
 	model string
+	// account names the account the agent runs on, which its limits belong to; subscribed is false
+	// for an agent sent to the API, which has no limits.
+	account    string
+	subscribed bool
 
 	// run serializes the runs of the modules of the session and the journal of their states, so
 	// that the states go out in the order of their versions.
@@ -113,15 +122,32 @@ func (i *inspector) Follow(ctx context.Context, userID string, s *hubloov1.Sessi
 		i.mu.Unlock()
 		return nil
 	}
+	i.mu.Unlock()
+	account, subscribed := accountOf(s.GetSettings())
 	f := &followed{
 		userID: userID, id: s.GetId(), log: i.log.With().Str("session_id", s.GetId()).Logger(),
 		credentials:    maps.Clone(s.GetSettings().GetCredentials()),
 		archiveOnMerge: s.GetSettings().GetArchiveOnMerge(),
 		model:          s.GetSettings().GetModel(),
-		reported:       newReported(),
+		account:        account, subscribed: subscribed,
+		reported: newReported(),
+	}
+	i.loadLimits(ctx, f)
+	i.mu.Lock()
+	if i.closed || i.sessions[s.GetId()] != nil {
+		closed := i.closed
+		i.mu.Unlock()
+		if closed {
+			return ErrClosed
+		}
+		return nil
 	}
 	i.sessions[s.GetId()] = f
+	viewed := i.viewed[s.GetId()]
 	i.mu.Unlock()
+	if viewed {
+		i.show(f)
+	}
 	return i.move(ctx, f, s.GetCwd())
 }
 
@@ -167,8 +193,7 @@ func (i *inspector) Unfollow(sessionID string) {
 
 func (i *inspector) View(sessionID string, viewed bool) {
 	i.mu.Lock()
-	f := i.sessions[sessionID]
-	if f == nil {
+	if i.closed {
 		i.mu.Unlock()
 		return
 	}
@@ -177,12 +202,13 @@ func (i *inspector) View(sessionID string, viewed bool) {
 	} else {
 		delete(i.viewed, sessionID)
 	}
+	f := i.sessions[sessionID]
 	if target, ok := i.targets[sessionID]; ok {
 		i.poller.SetFocus(target, i.focused(target))
 	}
 	i.mu.Unlock()
-	if viewed {
-		i.restoreOnce(f)
+	if viewed && f != nil {
+		i.show(f)
 	}
 }
 
@@ -368,10 +394,11 @@ func (i *inspector) journal(ctx context.Context, userID string, events []*hubloo
 // input is what the modules of a session read now.
 func (i *inspector) input(f *followed) module.Input {
 	now := i.now()
+	limits, limitsKnown := i.limitsOf(f)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	snap := &snapshot{
-		now: now, usage: f.usage, model: f.model, worked: f.worked, limits: f.limits, agents: f.agents(now),
+		now: now, usage: f.usage, model: f.model, limits: limits, agents: f.agents(now),
 		tasks: f.tasks, git: proto.CloneOf(f.git), project: proto.CloneOf(f.project), summary: f.summary,
 	}
 	if f.pr != nil {
@@ -391,7 +418,7 @@ func (i *inspector) input(f *followed) module.Input {
 		capabilities = append(capabilities, module.CapabilityChecks)
 	}
 	return module.Input{
-		SessionID: f.id, Now: now, Capabilities: capabilities, Unknown: f.unknown(),
+		SessionID: f.id, Now: now, Capabilities: capabilities, Unknown: f.unknown(limitsKnown),
 		Usage: snap, Limits: snap, Agents: snap, Tasks: snap, Git: snap, PullRequests: snap, Checks: snap,
 	}
 }

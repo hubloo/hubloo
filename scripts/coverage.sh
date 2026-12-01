@@ -19,6 +19,7 @@ suites=(
   connector/connectortest
   history/historytest
   importer/importertest
+  inspector/inspectortest
   workspace/workspacetest
   search/searchtest
   identity/identitytest

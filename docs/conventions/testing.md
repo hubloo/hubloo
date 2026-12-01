@@ -12,7 +12,7 @@
 - Left out of the coverage, since the tests of the implementations run them, and listed one by one
   in `scripts/coverage.sh`: the contract suites `keystoretest`, `usertest`, `sessiontest`,
   `itemtest`, `eventtest`, `storetest`, `projecttest`, `commandtest`, `connectortest`,
-  `historytest`, `importertest`, `workspacetest`, `searchtest`, `identitytest` and `executortest`
+  `historytest`, `importertest`, `inspectortest`, `workspacetest`, `searchtest`, `identitytest` and `executortest`
   (under `internal/<domain>/`), and the database of the SQLite tests,
   `internal/database/sqlite/sqlitetest`. A new suite is added to both lists; any other test helper
   counts.
