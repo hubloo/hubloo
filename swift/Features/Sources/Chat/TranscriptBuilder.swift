@@ -66,6 +66,8 @@ public struct TranscriptBuilder: Sendable {
             add(call, of: item, to: &assembly)
         case .plan(let plan):
             assembly.append(.plan(id: item.id, text: plan.text, followsLive: false))
+        case .notice(let notice) where notice.kind == .compacted:
+            assembly.append(.compaction(id: item.id, summary: notice.summary))
         case .notice(let notice):
             assembly.append(.notice(id: item.id, text: NoticeText.line(of: notice)))
         case .turnEnded, nil:

@@ -81,6 +81,14 @@ struct ItemBuilder {
         append(.agentText(agentText))
     }
 
+    /// compaction writes the notice of a compaction of the conversation, with its summary.
+    mutating func compaction(summary: String) {
+        var notice = Hubloo_V1_Notice()
+        notice.kind = .compacted
+        notice.summary = summary
+        append(.notice(notice))
+    }
+
     mutating func plan(_ text: String) {
         var plan = Hubloo_V1_Plan()
         plan.text = text
