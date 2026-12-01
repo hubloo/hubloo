@@ -89,4 +89,28 @@ import Testing
         let runs = RowList.runs(shown, built, in: 0..<(Self.size * 2))
         #expect(runs.map(\.old.count).reduce(0, +) == Self.size * 2)
     }
+
+    @Test func keepsNoRoomPastAChunkWhetherRowsComeBeforeOrAfter() {
+        // The rows of a conversation as it opens, the older ones put before them page after page,
+        // and as a build finishes them, row after row and run after run.
+        var opened = RowList(rows(40_802..<40_832))
+        var next = 40_802
+        while next > 0 {
+            let start = max(next - 400, 0)
+            opened.prepend(contentsOf: rows(start..<next))
+            next = start
+        }
+        var built = RowList()
+        for start in stride(from: 0, to: 40_832, by: 7) {
+            built.append(contentsOf: rows(start..<min(start + 6, 40_832)))
+            built.append(.streaming)
+        }
+        var chunk: [TranscriptRow] = []
+        chunk.reserveCapacity(Self.size)
+
+        #expect(ids(opened) == rows(0..<40_832).map(\.id))
+        for list in [opened, built] {
+            #expect(list.capacity <= list.chunks.count * chunk.capacity, "room for \(list.capacity) of \(list.count)")
+        }
+    }
 }
