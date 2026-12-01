@@ -182,14 +182,18 @@ func (t *translator) started() []executor.Update {
 }
 
 // userSent records a message of the user given to the agent under key, the identifier the agent
-// echoes when it takes it. It reports false for a message already given.
-func (t *translator) userSent(key, clientMessageID, text string) ([]executor.Update, bool) {
+// echoes when it takes it, with the previews of its images. It reports false for a message
+// already given.
+func (t *translator) userSent(
+	key, clientMessageID, text string, previews ...*hubloov1.ImagePreview,
+) ([]executor.Update, bool) {
 	if _, ok := t.users[key]; ok {
 		return nil, false
 	}
 	item := t.newItem("")
 	item.Content = &hubloov1.Item_UserMessage{UserMessage: &hubloov1.UserMessage{
 		ClientMessageId: clientMessageID, Text: text, Queued: t.working, Unacknowledged: true,
+		Images: previews,
 	}}
 	t.users[key] = item
 	t.unacked = append(t.unacked, key)

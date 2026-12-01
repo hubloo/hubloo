@@ -339,7 +339,7 @@ func TestARewindOfTheConversationSaysSoAfterTheTailOfTheTurn(t *testing.T) {
 func TestARewindOfTheConversationDropsTheMessagesTheRunnerDropped(t *testing.T) {
 	h := startRun(t)
 	for _, id := range []string{"c1", "c2", "c3", "c4"} {
-		require.NoError(t, h.run.Send(t.Context(), id, "text "+id, false))
+		require.NoError(t, h.run.Send(t.Context(), id, "text "+id, nil, false))
 	}
 	rewinder, ok := h.run.(executor.Rewinder)
 	require.True(t, ok)
@@ -361,7 +361,7 @@ func TestARewindOfTheConversationDropsTheMessagesTheRunnerDropped(t *testing.T) 
 	}
 	assert.Equal(t, executor.Rewound{ClientMessageID: "c1", Dropped: []string{"c2", "c3"}}, rewound)
 	// A message dropped may be given again: it is sent to the runner anew.
-	require.NoError(t, h.run.Send(t.Context(), "c2", "text c2", false))
+	require.NoError(t, h.run.Send(t.Context(), "c2", "text c2", nil, false))
 	sends := 0
 	for _, command := range h.process.sent() {
 		if command.GetSend().GetId() == "c2" {

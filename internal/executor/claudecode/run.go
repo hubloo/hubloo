@@ -10,6 +10,7 @@ import (
 
 	"github.com/hubloo/hubloo/internal/executor"
 	runnerv1 "github.com/hubloo/hubloo/internal/gen/hubloo/runner/v1"
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 )
 
 // run is a Claude Code agent in its runner. One goroutine reads the runner and the clock into the
@@ -216,7 +217,7 @@ func (r *run) pump() {
 
 func (r *run) Updates() <-chan executor.Update { return r.updates }
 
-func (r *run) Send(ctx context.Context, clientMessageID, text string, now bool) error {
+func (r *run) Send(ctx context.Context, clientMessageID, text string, images []executor.Image, now bool) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.exited {
@@ -231,13 +232,17 @@ func (r *run) Send(ctx context.Context, clientMessageID, text string, now bool) 
 	if key == "" {
 		key = newMessageID()
 	}
+	send := &runnerv1.Send{Id: key, Text: text, Now: now}
+	var previews []*hubloov1.ImagePreview
+	for _, img := range images {
+		send.Images = append(send.Images, &runnerv1.Image{MediaType: img.MediaType, Data: img.Data})
+		previews = append(previews, img.Preview)
+	}
 	// The runner gives a message sent now next, interrupting the turn under way if there is one.
-	if err := r.send(ctx, &runnerv1.Command{Command: &runnerv1.Command_Send{
-		Send: &runnerv1.Send{Id: key, Text: text, Now: now},
-	}}); err != nil {
+	if err := r.send(ctx, &runnerv1.Command{Command: &runnerv1.Command_Send{Send: send}}); err != nil {
 		return err
 	}
-	updates, _ := r.t.userSent(key, clientMessageID, text)
+	updates, _ := r.t.userSent(key, clientMessageID, text, previews...)
 	if now {
 		r.t.next(key)
 	}

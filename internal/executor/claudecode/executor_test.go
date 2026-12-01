@@ -380,7 +380,7 @@ func TestTheDefaultIdentifiersAreItemTypeIDs(t *testing.T) {
 	require.NoError(t, err)
 	<-run.Updates()
 
-	require.NoError(t, run.Send(t.Context(), "c1", "hello", false))
+	require.NoError(t, run.Send(t.Context(), "c1", "hello", nil, false))
 
 	up, ok := (<-run.Updates()).(executor.ItemUpserted)
 	require.True(t, ok)
@@ -391,8 +391,8 @@ func TestTheDefaultIdentifiersAreItemTypeIDs(t *testing.T) {
 func TestSendGivesTheMessageAndAddsItsItem(t *testing.T) {
 	h := startRun(t)
 
-	require.NoError(t, h.run.Send(t.Context(), "c1", "Fix the login", false))
-	require.NoError(t, h.run.Send(t.Context(), "c1", "Fix the login", false))
+	require.NoError(t, h.run.Send(t.Context(), "c1", "Fix the login", nil, false))
+	require.NoError(t, h.run.Send(t.Context(), "c1", "Fix the login", nil, false))
 
 	up, ok := h.next(t).(executor.ItemUpserted)
 	require.True(t, ok)
@@ -405,11 +405,37 @@ func TestSendGivesTheMessageAndAddsItsItem(t *testing.T) {
 	assert.Equal(t, "Fix the login", commands[0].GetSend().GetText())
 }
 
+func TestSendGivesTheImagesAndKeepsTheirPreviewsOnItsItem(t *testing.T) {
+	h := startRun(t)
+	preview := &hubloov1.ImagePreview{MediaType: "image/jpeg", Data: []byte("small"), Width: 1200, Height: 800}
+	images := []executor.Image{
+		{MediaType: "image/png", Data: []byte("first"), Preview: preview},
+		{MediaType: "image/webp", Data: []byte("second"), Preview: preview},
+	}
+
+	require.NoError(t, h.run.Send(t.Context(), "c1", "What is wrong here?", images, false))
+
+	up, ok := h.next(t).(executor.ItemUpserted)
+	require.True(t, ok)
+	got := up.Item.GetUserMessage()
+	assert.Equal(t, "What is wrong here?", got.GetText())
+	require.Len(t, got.GetImages(), 2)
+	assert.True(t, proto.Equal(preview, got.GetImages()[0]))
+	commands := h.process.sent()
+	require.Len(t, commands, 1)
+	sent := commands[0].GetSend().GetImages()
+	require.Len(t, sent, 2)
+	assert.Equal(t, "image/png", sent[0].GetMediaType())
+	assert.Equal(t, []byte("first"), sent[0].GetData())
+	assert.Equal(t, "image/webp", sent[1].GetMediaType())
+	assert.Equal(t, []byte("second"), sent[1].GetData())
+}
+
 func TestSendNowAsksTheRunnerForTheNextTurn(t *testing.T) {
 	h := startRun(t)
-	require.NoError(t, h.run.Send(t.Context(), "c1", "Fix the login", false))
+	require.NoError(t, h.run.Send(t.Context(), "c1", "Fix the login", nil, false))
 
-	require.NoError(t, h.run.Send(t.Context(), "c2", "Stop, do this instead", true))
+	require.NoError(t, h.run.Send(t.Context(), "c2", "Stop, do this instead", nil, true))
 
 	commands := h.process.sent()
 	require.Len(t, commands, 2)
@@ -421,7 +447,7 @@ func TestSendNowAsksTheRunnerForTheNextTurn(t *testing.T) {
 func TestSendNowLeavesAnIdleAgentAlone(t *testing.T) {
 	h := startRun(t)
 
-	require.NoError(t, h.run.Send(t.Context(), "c1", "Fix the login", true))
+	require.NoError(t, h.run.Send(t.Context(), "c1", "Fix the login", nil, true))
 
 	commands := h.process.sent()
 	require.Len(t, commands, 1)
@@ -432,11 +458,11 @@ func TestSendFailsWhenTheRunnerDoesNotListen(t *testing.T) {
 	h := startRun(t)
 	h.process.sendErr = errors.New("broken pipe")
 
-	err := h.run.Send(t.Context(), "c1", "hello", false)
+	err := h.run.Send(t.Context(), "c1", "hello", nil, false)
 
 	require.ErrorContains(t, err, "send a command to the runner: broken pipe")
 	h.process.sendErr = nil
-	require.NoError(t, h.run.Send(t.Context(), "c1", "hello", false))
+	require.NoError(t, h.run.Send(t.Context(), "c1", "hello", nil, false))
 	up, ok := h.next(t).(executor.ItemUpserted)
 	require.True(t, ok)
 	assert.Equal(t, "hello", up.Item.GetUserMessage().GetText())
@@ -630,7 +656,7 @@ func TestAnswerFailsWhenTheRunnerDoesNotListen(t *testing.T) {
 
 func TestTheClockMakesTheAgentStall(t *testing.T) {
 	h := startRun(t)
-	require.NoError(t, h.run.Send(t.Context(), "c1", "hello", false))
+	require.NoError(t, h.run.Send(t.Context(), "c1", "hello", nil, false))
 	h.next(t)
 	h.next(t)
 	h.next(t)
@@ -653,7 +679,7 @@ func TestTheRunEndsWithExited(t *testing.T) {
 	assert.Equal(t, executor.ExecutorSessionKnown{ExecutorSessionID: "9d3c", Model: "claude-opus-5-5"}, h.next(t))
 	assert.Equal(t, executor.Exited{Reason: executor.ExitDone}, h.next(t))
 	h.closed(t)
-	require.ErrorIs(t, h.run.Send(t.Context(), "c1", "hello", false), executor.ErrStopped)
+	require.ErrorIs(t, h.run.Send(t.Context(), "c1", "hello", nil, false), executor.ErrStopped)
 	require.ErrorIs(t, h.run.Interrupt(t.Context()), executor.ErrStopped)
 	require.ErrorIs(t, h.run.Answer(t.Context(), executor.Answer{RequestID: "per_1", Allow: true}), executor.ErrStopped)
 	h.process.close()

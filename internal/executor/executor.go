@@ -66,6 +66,16 @@ type Answer struct {
 	Feedback string
 }
 
+// Image is an image given to the agent with a message of the user.
+type Image struct {
+	// MediaType is the type of the image: image/png, image/jpeg, image/gif or image/webp.
+	MediaType string
+	// Data is the image the agent reads.
+	Data []byte
+	// Preview is the small copy of the image the conversation keeps in its place.
+	Preview *hubloov1.ImagePreview
+}
+
 // Executor starts agents of one kind.
 type Executor interface {
 	// Kind is the kind of agent it runs, as stored on the session, such as claude_code.
@@ -81,9 +91,10 @@ type Executor interface {
 
 // Run is one running agent.
 type Run interface {
-	// Send gives the agent a message of the user. A message waits in the queue while the agent
-	// works, unless now interrupts it. Sending the same clientMessageID again changes nothing.
-	Send(ctx context.Context, clientMessageID, text string, now bool) error
+	// Send gives the agent a message of the user, its text and its images, which the agent reads
+	// before the text and whose previews its item carries. A message waits in the queue while the
+	// agent works, unless now interrupts it. Sending the same clientMessageID again changes nothing.
+	Send(ctx context.Context, clientMessageID, text string, images []Image, now bool) error
 	// Interrupt stops what the agent does; the messages in the queue are given to it afterwards.
 	Interrupt(ctx context.Context) error
 	// Answer answers a pending permission request: a tool, questions or a plan.
