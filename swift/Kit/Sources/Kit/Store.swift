@@ -20,6 +20,11 @@ public final class Store {
     public private(set) var machineInfo: [String: Hubloo_V1_Machine] = [:]
 
     var sessionsByID: [String: Hubloo_V1_Session] = [:]
+    /// The sessions not archived, the most recently changed first, kept in that order as they
+    /// change: the lists read them without sorting thousands of sessions, most of them archived.
+    var activeSessionList: [Hubloo_V1_Session] = []
+    /// The session that answers for each machine, by machine id, and for any machine under "".
+    var latestSessionIDs: [String: String] = [:]
     var machineOfSession: [String: String] = [:]
     var itemsBySession: [String: [Hubloo_V1_Item]] = [:]
     var sessionsWithOlderItems: Set<String> = []
@@ -198,6 +203,7 @@ public final class Store {
     func apply(_ session: Hubloo_V1_Session, from machineID: String, live: Bool) {
         let previous = sessionsByID[session.id]
         sessionsByID[session.id] = session
+        reindex(previous: previous, current: session)
         machineOfSession[session.id] = machineID
         markCache(machineID) { $0.sessions.insert(session.id) }
         if session.state != .working && session.state != .starting {
@@ -230,7 +236,8 @@ public final class Store {
         }
         markRemoved(sessionID)
         openedAt[sessionID] = nil
-        sessionsByID[sessionID] = nil
+        let previous = sessionsByID.removeValue(forKey: sessionID)
+        reindex(previous: previous, current: nil)
         liveSessionIDs.remove(sessionID)
         machineOfSession[sessionID] = nil
         itemsBySession[sessionID] = nil
@@ -306,16 +313,9 @@ extension Store {
     /// The sessions of every machine, the most recently changed first; the archived ones only when
     /// asked.
     public func sessions(includeArchived: Bool = false) -> [Hubloo_V1_Session] {
-        sessionsByID.values
-            .filter { includeArchived || !$0.archived }
-            .sorted { lhs, rhs in
-                let left = lhs.updateTime
-                let right = rhs.updateTime
-                if left != right {
-                    return (left.seconds, left.nanos) > (right.seconds, right.nanos)
-                }
-                return lhs.id < rhs.id
-            }
+        guard includeArchived else { return activeSessionList }
+        return sessionsByID.values
+            .sorted(by: Self.isListedBefore)
     }
 
     /// The session sessionID.
