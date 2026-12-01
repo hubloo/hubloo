@@ -38,10 +38,10 @@ func (h *harness) settle(t *testing.T, name string) []executor.Update {
 func TestUpdatesLeaveInTheOrderTheyHappen(t *testing.T) {
 	for i := range 50 {
 		h := startRun(t)
-		require.NoError(t, h.run.Send(t.Context(), "c1", "first", false))
+		require.NoError(t, h.run.Send(t.Context(), "c1", "first", nil, false))
 		var wg sync.WaitGroup
 		wg.Go(func() { h.process.events <- agentMessage(resultJSON) })
-		wg.Go(func() { assert.NoError(t, h.run.Send(t.Context(), "c2", "second", false)) })
+		wg.Go(func() { assert.NoError(t, h.run.Send(t.Context(), "c2", "second", nil, false)) })
 		wg.Wait()
 
 		turnEndedAt, secondAt := -1, -1
@@ -73,7 +73,7 @@ func TestUpdatesLeaveInTheOrderTheyHappen(t *testing.T) {
 
 func TestTheRunnerGoneWhileWorkingEndsWithOneExited(t *testing.T) {
 	h := startRun(t)
-	require.NoError(t, h.run.Send(t.Context(), "c1", "hello", false))
+	require.NoError(t, h.run.Send(t.Context(), "c1", "hello", nil, false))
 	h.settle(t, "working")
 
 	h.process.close()
@@ -87,7 +87,7 @@ func TestTheRunnerGoneWhileWorkingEndsWithOneExited(t *testing.T) {
 
 func TestAStoppedRunnerGoneWhileWorkingWasStopped(t *testing.T) {
 	h := startRun(t)
-	require.NoError(t, h.run.Send(t.Context(), "c1", "hello", false))
+	require.NoError(t, h.run.Send(t.Context(), "c1", "hello", nil, false))
 	h.settle(t, "working")
 
 	require.NoError(t, h.run.Stop(t.Context()))
@@ -118,9 +118,9 @@ func TestARunnerDoneAfterStopWasStopped(t *testing.T) {
 
 func TestAMessageWithoutIdentifierLeavesTheQueueWhenTaken(t *testing.T) {
 	h := startRun(t)
-	require.NoError(t, h.run.Send(t.Context(), "c1", "first", false))
-	require.NoError(t, h.run.Send(t.Context(), "", "second", false))
-	require.NoError(t, h.run.Send(t.Context(), "", "third", false))
+	require.NoError(t, h.run.Send(t.Context(), "c1", "first", nil, false))
+	require.NoError(t, h.run.Send(t.Context(), "", "second", nil, false))
+	require.NoError(t, h.run.Send(t.Context(), "", "third", nil, false))
 	commands := h.process.sent()
 	require.Len(t, commands, 3)
 	key := commands[1].GetSend().GetId()
