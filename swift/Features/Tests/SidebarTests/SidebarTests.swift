@@ -298,6 +298,7 @@ private func itemHit(_ id: String, in sessionID: String) -> Hubloo_V1_SearchHit 
         #expect(model.results.isEmpty)
         #expect(model.searchedQuery.isEmpty)
         #expect(model.selectedRowID == nil)
+        #expect(model.hint == nil, "an empty search shows its field alone")
         #expect(transport.requests.count == 1)
         await store.disconnect(machine: "m")
     }
@@ -305,7 +306,7 @@ private func itemHit(_ id: String, in sessionID: String) -> Hubloo_V1_SearchHit 
     @Test func hintsNothingWhileANewerQueryRuns() async {
         let (store, _) = await store(answering: [])
         let model = SearchModel(pause: .zero)
-        #expect(model.hint?.shortcut == "⌘K")
+        #expect(model.hint == nil)
         model.query = "auth"
         #expect(model.hint == nil)
 
@@ -360,8 +361,8 @@ private func itemHit(_ id: String, in sessionID: String) -> Hubloo_V1_SearchHit 
         }
     }
 
-    @Test func theSearchInvitesToTypeThenSaysItFoundNothing() {
-        #expect(SidebarHint.hint(for: .search, query: " ")?.shortcut == "⌘K")
+    @Test func theSearchSaysNothingUntilTypedThenThatItFoundNothing() {
+        #expect(SidebarHint.hint(for: .search, query: " ") == nil, "the placeholder of the field invites to type")
         #expect(SidebarHint.hint(for: .search, query: "auth")?.message == "Aucun résultat")
         #expect(SidebarHint.hint(for: .search, query: "auth")?.shortcut == nil)
     }
