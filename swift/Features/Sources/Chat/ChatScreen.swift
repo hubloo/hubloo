@@ -157,6 +157,8 @@ struct TranscriptList: View {
     @State private var position = ScrollPosition(edge: .bottom)
     @State private var follow = ScrollFollow()
     @State private var window = TranscriptWindow()
+    /// The selection of the texts of the conversation, across its messages.
+    @State private var selection = TextSelectionGroup()
 
     var body: some View {
         let all = model.rows
@@ -175,12 +177,16 @@ struct TranscriptList: View {
                             if hidesRows { window.extend(all) } else { await model.loadOlder() }
                         }
                 }
-                ForEach(rows) { row in
+                // Each row reads at its place in the whole conversation, so a selection runs from
+                // one message into the next.
+                ForEach(Array(zip(rows.indices, rows)), id: \.1.id) { index, row in
                     TranscriptRowView(row: row, model: model)
+                        .selectionIndex(index)
                         .opacity(Self.opacity(of: row, during: rewind))
                         .id(row.id)
                 }
             }
+            .environment(\.textSelectionGroup, selection)
             .frame(maxWidth: Size.readableChat)
             .padding(.horizontal, Spacing.xl)
             .padding(.top, Spacing.xl)
@@ -214,6 +220,8 @@ struct TranscriptList: View {
         .onAppear {
             let follow = $follow
             model.willToggleDetail = { follow.wrappedValue.didToggle() }
+            // A selected text has the focus out of SwiftUI: Escape still stops the agent there.
+            selection.onEscape = { [model] in model.escapeInConversation() }
         }
         .animation(Motion.quick, value: rewind)
     }
