@@ -16,7 +16,7 @@ struct SessionsSection: View {
 
     var body: some View {
         SettingsGroup(String(localized: "New sessions", bundle: #bundle)) {
-            SettingsRow("Modèle") {
+            SettingsRow(String(localized: "Model", bundle: #bundle)) {
                 OptionMenuButton(
                     SettingChoices.modelOptions(
                         keeping: settings.settings.sessions.model, served: served, defaults: defaults),
@@ -32,7 +32,7 @@ struct SessionsSection: View {
                     await loadModels()
                 }
             }
-            SettingsRow("Effort") {
+            SettingsRow(String(localized: "Effort", bundle: #bundle)) {
                 OptionMenuButton(
                     SettingChoices.effortOptions(
                         current: settings.settings.sessions.effort?.rawValue ?? "",
@@ -47,21 +47,26 @@ struct SessionsSection: View {
                         model: settings.settings.sessions.model, defaults: defaults, current: defaultsAreCurrent),
                     placeholder: String(localized: "Effort", bundle: #bundle))
             }
-            SettingsRow("Mode") {
+            SettingsRow(String(localized: "Mode", bundle: #bundle)) {
                 OptionMenuButton(
                     SettingChoices.modeOptions,
                     selection: Self.modeID(settings.binding(\.sessions.permissionMode)))
             }
         }
-        SettingsGroup("Comportement") {
-            SettingsRow("Archiver quand la PR est mergée") {
-                SettingsToggle("Archiver quand la PR est mergée", isOn: settings.binding(\.sessions.archiveOnMerge))
+        SettingsGroup(String(localized: "Behavior", bundle: #bundle)) {
+            SettingsRow(String(localized: "Archive when the PR is merged", bundle: #bundle)) {
+                SettingsToggle(
+                    String(localized: "Archive when the PR is merged", bundle: #bundle),
+                    isOn: settings.binding(\.sessions.archiveOnMerge))
             }
-            SettingsRow("Notification quand Claude attend ta réponse") {
-                SettingsToggle("Notification", isOn: settings.binding(\.sessions.notifyWhenWaiting))
+            SettingsRow(String(localized: "Notify when Claude is waiting for your reply", bundle: #bundle)) {
+                SettingsToggle(
+                    String(localized: "Notification", bundle: #bundle),
+                    isOn: settings.binding(\.sessions.notifyWhenWaiting))
             }
-            SettingsRow("Son à la fin d'une session") {
-                SettingsToggle("Son", isOn: settings.binding(\.sessions.soundAtEnd))
+            SettingsRow(String(localized: "Sound at the end of a session", bundle: #bundle)) {
+                SettingsToggle(
+                    String(localized: "Sound", bundle: #bundle), isOn: settings.binding(\.sessions.soundAtEnd))
             }
         }
     }

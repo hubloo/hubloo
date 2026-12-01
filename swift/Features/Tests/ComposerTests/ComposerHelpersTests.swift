@@ -18,7 +18,7 @@ import Testing
     @Test func aCommandIsAskedWithItsCode() {
         let prompt = prompt("Bash", #"{"command":"npm test"}"#)
         #expect(prompt.kind == .tool)
-        #expect(prompt.question == "Exécuter cette commande ?")
+        #expect(prompt.question == "Run this command?")
         #expect(prompt.subject == "npm test")
         #expect(prompt.isCode)
     }
@@ -26,7 +26,7 @@ import Testing
     @Test func aPlanIsSummedUpByItsTitleAndItsSteps() {
         let prompt = prompt("ExitPlanMode", #"{"plan":"Rate limit sur /login\n1. a\n2. b\n3. c\n4. d"}"#)
         #expect(prompt.kind == .plan)
-        #expect(prompt.subject == "Rate limit sur /login · 4 étapes")
+        #expect(prompt.subject == "Rate limit sur /login · 4 steps")
     }
 
     @Test func questionsAreReadFromWhatTheServiceCarries() {
@@ -67,11 +67,11 @@ import Testing
         var request = Hubloo_V1_PermissionRequest()
         request.kind = .plan
         request.plan = "Cache\n1. a\n2. b"
-        #expect(PermissionPrompt(request).subject == "Cache · 2 étapes")
+        #expect(PermissionPrompt(request).subject == "Cache · 2 steps")
     }
 
     @Test func anMCPToolIsNamedWithItsServer() {
-        #expect(prompt("mcp__github__create_pull_request", "{}").question == "Utiliser github · create_pull_request ?")
+        #expect(prompt("mcp__github__create_pull_request", "{}").question == "Use github · create_pull_request?")
     }
 
     @Test func aMalformedInputAsksWithoutSubject() {
@@ -80,17 +80,17 @@ import Testing
 
     @Test func eachToolOfFilesAndOfTheWebAsksWithItsSubject() {
         let write = prompt("Write", #"{"path":"/repo/new.ts"}"#)
-        #expect(write.question == "Créer ce fichier ?")
+        #expect(write.question == "Create this file?")
         #expect(write.subject == "/repo/new.ts")
         let edit = prompt("NotebookEdit", #"{"notebook_path":"/repo/a.ipynb"}"#)
-        #expect(edit.question == "Modifier ce fichier ?")
+        #expect(edit.question == "Edit this file?")
         #expect(edit.subject == "/repo/a.ipynb")
         #expect(prompt("MultiEdit", #"{"file_path":"/repo/b.ts"}"#).subject == "/repo/b.ts")
         let fetch = prompt("WebFetch", #"{"url":"https://example.com"}"#)
-        #expect(fetch.question == "Ouvrir cette page ?")
+        #expect(fetch.question == "Open this page?")
         #expect(fetch.isCode)
         let search = prompt("WebSearch", #"{"query":"swift testing"}"#)
-        #expect(search.question == "Chercher sur le web ?")
+        #expect(search.question == "Search the web?")
         #expect(search.subject == "swift testing")
         #expect(!search.isCode, "a query reads as text")
     }
@@ -146,7 +146,7 @@ import Testing
             SessionSettingsMenus.effortOptions(current: "xhigh").dropFirst().map(\.title) == [
                 "Low", "Medium", "High", "XHigh", "Max",
             ])
-        #expect(SessionSettingsMenus.mode("") == .default, "the agent starts in Demander when given no mode")
+        #expect(SessionSettingsMenus.mode("") == .default, "the agent starts in Ask when given no mode")
     }
 
     @Test func shiftTabGoesRoundWithoutBypass() {
@@ -155,7 +155,7 @@ import Testing
         #expect(SessionSettingsMenus.mode(after: .bypassPermissions) == .auto)
         #expect(
             SessionSettingsMenus.modeOptions.map(\.title) == [
-                "Auto", "Plan", "Accepter les modifs", "Demander", "Bypass permissions",
+                "Auto", "Plan", "Accept edits", "Ask", "Bypass permissions",
             ])
     }
 }

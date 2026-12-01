@@ -114,8 +114,8 @@ extension Kit.PermissionMode {
         switch self {
         case .auto: "Auto"
         case .plan: "Plan"
-        case .acceptEdits: "Accepter les modifs"
-        case .default: "Demander"
+        case .acceptEdits: String(localized: "Accept edits", bundle: #bundle)
+        case .default: String(localized: "Ask", bundle: #bundle)
         case .bypassPermissions: "Bypass permissions"
         }
     }

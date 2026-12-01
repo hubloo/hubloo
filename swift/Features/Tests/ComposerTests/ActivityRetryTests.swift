@@ -14,11 +14,11 @@ import Testing
         let reading = ActivityReading(activity)
         #expect(reading?.isStalled == true)
         #expect(reading?.phase == .waiting)
-        #expect(reading?.detail == .text("API injoignable · nouvelle tentative 3/10"))
+        #expect(reading?.detail == .text("API unreachable · retry 3/10"))
 
         activity.retry.kind = .unspecified
         activity.retry.maxRetries = 0
-        #expect(ActivityReading(activity)?.detail == .text("nouvelle tentative 3"))
+        #expect(ActivityReading(activity)?.detail == .text("retry 3"))
 
         activity.clearRetry()
         #expect(ActivityReading(activity)?.isStalled == false)
@@ -39,6 +39,6 @@ import Testing
             return ActivityReading.retryDetail(retry)
         }
         #expect(Set(details).count == kinds.count)
-        #expect(details.allSatisfy { $0.hasSuffix("nouvelle tentative 1/10") })
+        #expect(details.allSatisfy { $0.hasSuffix("retry 1/10") })
     }
 }

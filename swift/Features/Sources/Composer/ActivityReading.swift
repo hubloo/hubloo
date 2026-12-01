@@ -49,25 +49,26 @@ public struct ActivityReading: Sendable, Equatable {
     }
 
     /// The detail of a call to the API the agent tries again: why the last one failed, and which
-    /// try comes, as "API injoignable · nouvelle tentative 3/10".
+    /// try comes, as "API unreachable · retry 3/10".
     static func retryDetail(_ retry: Hubloo_V1_ApiRetry) -> String {
         let attempt =
             retry.maxRetries > 0
-            ? "nouvelle tentative \(retry.attempt)/\(retry.maxRetries)" : "nouvelle tentative \(retry.attempt)"
+            ? String(localized: "retry \(Int(retry.attempt))/\(Int(retry.maxRetries))", bundle: #bundle)
+            : String(localized: "retry \(Int(retry.attempt))", bundle: #bundle)
         guard let cause = cause(of: retry.kind) else { return attempt }
         return "\(cause) · \(attempt)"
     }
 
     private static func cause(of kind: Hubloo_V1_ApiErrorKind) -> String? {
         switch kind {
-        case .network: "API injoignable"
-        case .authentication: "authentification refusée"
-        case .rateLimit: "trop de requêtes"
-        case .overloaded: "API surchargée"
-        case .server: "erreur de l’API"
-        case .promptTooLong: "conversation trop longue"
-        case .billing: "crédit insuffisant"
-        case .modelNotFound: "modèle introuvable"
+        case .network: String(localized: "API unreachable", bundle: #bundle)
+        case .authentication: String(localized: "authentication refused", bundle: #bundle)
+        case .rateLimit: String(localized: "too many requests", bundle: #bundle)
+        case .overloaded: String(localized: "API overloaded", bundle: #bundle)
+        case .server: String(localized: "API error", bundle: #bundle)
+        case .promptTooLong: String(localized: "conversation too long", bundle: #bundle)
+        case .billing: String(localized: "not enough credit", bundle: #bundle)
+        case .modelNotFound: String(localized: "model not found", bundle: #bundle)
         case .unspecified, .UNRECOGNIZED: nil
         }
     }

@@ -21,7 +21,7 @@ extension ComposerModel {
         undoManager?.registerUndo(withTarget: self) { model in
             MainActor.assumeIsolated { model.insertPaste(paste, at: index, undoManager: undoManager) }
         }
-        undoManager?.setActionName("Retirer le texte collé")
+        undoManager?.setActionName(String(localized: "Remove Pasted Text", bundle: #bundle))
     }
 
     private func insertPaste(_ paste: PastedSnippet, at index: Int, undoManager: UndoManager?) {
@@ -29,7 +29,7 @@ extension ComposerModel {
         undoManager?.registerUndo(withTarget: self) { model in
             MainActor.assumeIsolated { model.removePaste(paste.id, undoManager: undoManager) }
         }
-        undoManager?.setActionName("Coller")
+        undoManager?.setActionName(String(localized: "Paste", bundle: #bundle))
     }
 
     /// Lays a paste in the text, after what is written, to edit it there. With undoManager, Undo
@@ -39,7 +39,7 @@ extension ComposerModel {
         let separator = text.isEmpty || text.hasSuffix("\n") ? "" : "\n"
         text += separator + paste.text
         removePaste(id, undoManager: undoManager)
-        undoManager?.setActionName("Afficher dans le texte")
+        undoManager?.setActionName(String(localized: "Show in the Text", bundle: #bundle))
     }
 
     /// The message of a text and its pastes: the text, then each paste, separated by an empty line.

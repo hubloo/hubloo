@@ -85,14 +85,14 @@ public enum SessionSettingsMenus {
         switch mode {
         case .auto: "Auto"
         case .plan: "Plan"
-        case .acceptEdits: "Accepter les modifs"
-        case .default: "Demander"
+        case .acceptEdits: String(localized: "Accept edits", bundle: #bundle)
+        case .default: String(localized: "Ask", bundle: #bundle)
         case .bypassPermissions: "Bypass permissions"
         }
     }
 
     /// The mode a session runs in: an empty or unknown value is fallback, by default the mode the
-    /// agent starts in when it is given none, Demander.
+    /// agent starts in when it is given none, Ask.
     public static func mode(_ value: String, default fallback: Kit.PermissionMode = .default) -> Kit.PermissionMode {
         Kit.PermissionMode(rawValue: value) ?? fallback
     }
