@@ -11,8 +11,9 @@ public enum PastedImage: Sendable, Equatable {
     case data(Data)
     case file(URL)
 
-    /// The image ready for the service and its thumbnail; nil when it is no image ImageIO reads.
-    func prepared() -> AttachedImage? {
+    /// The image ready for the service and its thumbnail, a preview of an image or not; nil when it
+    /// is no image ImageIO reads.
+    func prepared(isPreview: Bool = false) -> AttachedImage? {
         let image: MessageImage? =
             switch self {
             case .data(let data): ImagePreparation.prepare(data)
@@ -21,7 +22,7 @@ public enum PastedImage: Sendable, Equatable {
         guard let image, let thumbnail = RowImage.decode(image.preview, maxPixelSize: RowImages.maxPixelSize) else {
             return nil
         }
-        return AttachedImage(image: image, thumbnail: thumbnail)
+        return AttachedImage(image: image, thumbnail: thumbnail, isPreview: isPreview)
     }
 
     /// Whether a file is an image, by its type.
@@ -38,6 +39,15 @@ public enum PastedImage: Sendable, Equatable {
 public struct AttachedImage: Identifiable, Sendable, Equatable {
     public let image: MessageImage
     public let thumbnail: RowImage
+    /// Whether it is the preview the service kept of an image, brought back by an edit: it is sent
+    /// at the size of the preview.
+    public let isPreview: Bool
+
+    public init(image: MessageImage, thumbnail: RowImage, isPreview: Bool = false) {
+        self.image = image
+        self.thumbnail = thumbnail
+        self.isPreview = isPreview
+    }
 
     public var id: UUID { image.id }
 
@@ -64,12 +74,13 @@ public final class ImageAttachments {
     public var holdsAny: Bool { !images.isEmpty || preparing > 0 }
 
     /// Prepares images and attaches those ImageIO reads, in their order, after those attached
-    /// already, as far as a message holds them (`MessageImage.Limits`).
-    public func attach(_ pasted: [PastedImage]) {
+    /// already, as far as a message holds them (`MessageImage.Limits`); previews when they are the
+    /// previews the service kept of images.
+    public func attach(_ pasted: [PastedImage], asPreviews: Bool = false) {
         guard !pasted.isEmpty else { return }
         preparing += 1
         let preparation = Task { [weak self] in
-            let prepared = await Self.prepare(pasted)
+            let prepared = await Self.prepare(pasted, asPreviews: asPreviews)
             guard let self else { return }
             for image in prepared where MessageImage.fit(images.map(\.image) + [image.image]) {
                 images.append(image)
@@ -104,8 +115,10 @@ public final class ImageAttachments {
     }
 
     /// The images of pasted ready for the service, decoded and encoded away from the main thread.
-    private nonisolated static func prepare(_ pasted: [PastedImage]) async -> [AttachedImage] {
-        await Task.detached(priority: .userInitiated) { pasted.compactMap { $0.prepared() } }.value
+    private nonisolated static func prepare(_ pasted: [PastedImage], asPreviews: Bool) async -> [AttachedImage] {
+        await Task.detached(priority: .userInitiated) {
+            pasted.compactMap { $0.prepared(isPreview: asPreviews) }
+        }.value
     }
 }
 
