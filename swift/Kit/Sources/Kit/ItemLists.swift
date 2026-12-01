@@ -23,6 +23,10 @@ public struct ItemsChange: Equatable, Sendable {
 final class ItemLists {
     private let lists = ObservedEntries<ItemList, [Hubloo_V1_Item]>()
     private var edits: [ItemList: Edits] = [:]
+    /// The ids each list holds, from the first item that came to it since it was set whole: an
+    /// item that comes is told apart from those held without comparing it with each of them, tens
+    /// of thousands in a long session.
+    private var heldIDs: [ItemList: Set<String>] = [:]
     /// The last revision given, across every list: a list set again never takes a revision it had.
     private var revision = 0
 
@@ -53,6 +57,7 @@ final class ItemLists {
         get { lists[list] }
         set {
             lists[list] = newValue
+            heldIDs[list] = nil
             revision += 1
             edits[list] = newValue == nil ? nil : Edits(base: revision)
         }
@@ -60,7 +65,8 @@ final class ItemLists {
 
     /// Inserts an item at its position in a list, or replaces the item of the same id.
     func upsert(_ item: Hubloo_V1_Item, in list: ItemList) {
-        let index = lists[list, default: []].upsert(item)
+        let isNew = heldIDs[list, default: Set((lists[list] ?? []).lazy.map(\.id))].insert(item.id).inserted
+        let index = lists[list, default: []].upsert(item, mayBeHeld: !isNew)
         record(.changed(from: index), in: list)
     }
 
@@ -68,6 +74,7 @@ final class ItemLists {
     func prepend(_ older: [Hubloo_V1_Item], in list: ItemList) {
         guard !older.isEmpty else { return }
         lists[list] = older + (lists[list] ?? [])
+        heldIDs[list]?.formUnion(older.lazy.map(\.id))
         record(.prepended(older.count), in: list)
     }
 
