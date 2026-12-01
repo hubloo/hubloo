@@ -58,7 +58,7 @@ public struct ShellCommands: Commands {
         case .search: { navigation.focusSearch() }
         case .previousSession: { navigation.step(.previous) }
         case .nextSession: { navigation.step(.next) }
-        case .toggleInspector: inspector?.toggle
+        case .toggleInspector: inspector.flatMap { $0.isEnabled ? $0.toggle : nil }
         case .actualSize, .zoomIn, .zoomOut: zoom.command(for: shortcut)
         case .stop, .rewind, .validate, .cycleMode:
             (focusedChat ?? ChatKeyCommands()).merging(dock).command(for: shortcut)

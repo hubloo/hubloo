@@ -3,11 +3,14 @@ import FeatureCore
 import Kit
 import SwiftUI
 
-/// ColumnsView lays the sidebar, the card of the centre and the inspector side by side. The edges of
-/// the sidebar and of the inspector are dragged to resize them; the widths are kept between launches,
-/// at the actual size, and follow the zoom.
-/// The handles are invisible: only the pointer tells them.
+/// ColumnsView lays the sidebar, the cards of the centre and the inspector side by side. The edges
+/// of the sidebar and of the inspector are dragged to resize them; the widths are kept between
+/// launches, at the actual size, and follow the zoom. The handles are invisible: only the pointer
+/// tells them. The centre lays its own cards, as many as chats share it, each kept at its minimum
+/// width.
 struct ColumnsView<Sidebar: View, Center: View, Inspector: View>: View {
+    /// chats is how many chats share the centre.
+    var chats = 1
     let sidebar: () -> Sidebar
     let center: () -> Center
     let inspector: (() -> Inspector)?
@@ -21,7 +24,7 @@ struct ColumnsView<Sidebar: View, Center: View, Inspector: View>: View {
         GeometryReader { geometry in
             let total = geometry.size.width
             let widths = ColumnLayout.resolve(
-                total: total, sidebar: sidebarWidth, inspector: inspector == nil ? nil : inspectorWidth)
+                total: total, sidebar: sidebarWidth, inspector: inspector == nil ? nil : inspectorWidth, chats: chats)
             HStack(spacing: 0) {
                 sidebar()
                     .frame(width: widths.sidebar)
@@ -29,7 +32,6 @@ struct ColumnsView<Sidebar: View, Center: View, Inspector: View>: View {
                 center()
                     .column(.center)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .surface(.card)
                     .padding(.vertical, ShellLayout.gutter)
                     .padding(.trailing, ShellLayout.gutter)
                     .frame(width: widths.chat)
@@ -38,12 +40,12 @@ struct ColumnsView<Sidebar: View, Center: View, Inspector: View>: View {
                             sidebarWidth = Double(
                                 ColumnLayout.sidebarWidth(
                                     proposed: (dragStart ?? widths.sidebar) + translation, total: total,
-                                    inspector: widths.inspector))
+                                    inspector: widths.inspector, chats: chats))
                         } start: {
                             widths.sidebar
                         }
                     }
-                if let inspector {
+                if let inspector, widths.inspector > 0 {
                     inspector()
                         .column(.inspector)
                         .frame(width: widths.inspector)
@@ -53,7 +55,7 @@ struct ColumnsView<Sidebar: View, Center: View, Inspector: View>: View {
                                 inspectorWidth = Double(
                                     ColumnLayout.inspectorWidth(
                                         proposed: (dragStart ?? widths.inspector) - translation, total: total,
-                                        sidebar: widths.sidebar))
+                                        sidebar: widths.sidebar, chats: chats))
                             } start: {
                                 widths.inspector
                             }

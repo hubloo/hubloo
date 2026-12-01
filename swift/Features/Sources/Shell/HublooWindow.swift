@@ -6,12 +6,16 @@ import Onboarding
 import Sidebar
 import SwiftUI
 
-/// HublooWindow is the main window: the sidebar, the chat and the inspector, in three resizable
-/// columns whose widths it remembers, under one header row centred on the traffic lights. The chat
-/// and the inspector of a session are slots, given the id of the session open; the new session of ⌘N
-/// fills the centre and hides the inspector. The button at the end of the header row, or ⌥⌘I, hides
-/// the inspector of a session and shows it again. On the first launch, the onboarding comes first,
-/// then the import options of each machine added, once.
+/// HublooWindow is the main window: the sidebar, the chats and the inspector, in three resizable
+/// columns whose widths it remembers, under one header row centred on the traffic lights. The centre
+/// shows the session open, alone, or the chats of its group side by side, each with its own header
+/// and composer, the active one outlined; the inspector follows the active chat. The chat and the
+/// inspector of a session are slots, given the id of the session; the new session of ⌘N fills the
+/// centre and hides the inspector. The button at the end of the header row, or ⌥⌘I, hides the
+/// inspector of a session and shows it again. Chats side by side keep their minimum width: when the
+/// window cannot hold them, the inspector hides for that view, then the window widens as far as its
+/// screen allows. On the first launch, the onboarding comes first, then the import options of each
+/// machine added, once.
 ///
 /// It reads the Store, the SettingsModel and the Navigation from the environment.
 public struct HublooWindow<Chat: View, Inspector: View>: View {
@@ -27,9 +31,13 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// isFullScreen says the window is in full screen, as its toolbar tells.
     @State private var isFullScreen = false
+    /// inspectorFits says the window holds the inspector beside the chats shown.
+    @State private var inspectorFits = true
+    /// room is the room the screen leaves the window.
+    @State private var room = WindowRoom()
 
-    /// HublooWindow builds the chat and the inspector of the open session with chat and inspector;
-    /// secrets go with the settings of a new session.
+    /// HublooWindow builds the chat and the inspector of a session with chat and inspector; secrets
+    /// go with the settings of a new session.
     public init(
         secrets: any SecretStore, @ViewBuilder chat: @escaping (String) -> Chat,
         @ViewBuilder inspector: @escaping (String) -> Inspector
@@ -42,7 +50,11 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
     public var body: some View {
         // swiftlint:disable:next redundant_discardable_let
         let _ = BodyCount.record(.window)
-        WindowFrame(minWidth: ColumnLayout.minimumWidth, minHeight: ShellLayout.minimumHeight) {
+        let shown = navigation.shownSessionIDs
+        let chats = max(shown.count, 1)
+        WindowFrame(
+            minWidth: room.minimumWidth(ColumnLayout.minimumWidth(chats: chats)), minHeight: ShellLayout.minimumHeight
+        ) {
             if !settings.settings.profile.onboarded {
                 OnboardingView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -51,18 +63,26 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ColumnsView(
+                    chats: chats,
                     sidebar: { SidebarView(onOpenSettings: { openSettings() }) },
-                    center: { center },
-                    inspector: navigation.inspectedSessionID.map { id in { inspector(id) } }
+                    center: { center(shown) },
+                    inspector: isInspectorVisible ? navigation.inspectedSessionID.map { id in { inspector(id) } } : nil
                 )
                 .environment(\.isFullScreen, isFullScreen)
+                .onGeometryChange(for: Bool.self) { proxy in
+                    ColumnLayout.fitsInspector(total: proxy.size.width, chats: chats)
+                } action: { fits in
+                    inspectorFits = fits
+                }
                 .overlay(alignment: .topTrailing) {
-                    // Over the header of the inspector, or over the card of the chat once the
+                    // Over the header of the inspector, or over the card of the last chat once the
                     // inspector is hidden: at the same place either way.
                     if navigation.canToggleInspector {
-                        InspectorToggle(isShown: navigation.isInspectorShown) { navigation.toggleInspector() }
-                            .padding(.top, Size.titleBarInset)
-                            .padding(.trailing, ShellLayout.inspectorToggleInset)
+                        InspectorToggle(isShown: isInspectorVisible, isEnabled: canToggleInspector(chats: chats)) {
+                            toggleInspector(chats: chats)
+                        }
+                        .padding(.top, Size.titleBarInset)
+                        .padding(.trailing, ShellLayout.inspectorToggleInset)
                     }
                 }
             }
@@ -70,9 +90,10 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
         .background(theme.background)
         #if os(macOS)
             .background { WindowToolbar { isFullScreen = $0 } }
+            .background { WindowRoomReader(room: room) }
         #endif
         // The View menu shows or hides the inspector of this window wherever its focus is.
-        .focusedSceneValue(\.inspectorCommand, InspectorCommand.of(navigation))
+        .focusedSceneValue(\.inspectorCommand, inspectorCommand(chats: chats))
         .ignoresSafeArea(.container, edges: .top)
         .backgroundPreferenceValue(TitleBarControls.self) { anchors in
             #if os(macOS)
@@ -90,29 +111,47 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
         .onChange(of: appearsActive, initial: true) { _, isActive in
             navigation.isWindowActive = isActive
         }
+        // Chats side by side that the window cannot hold widen it, as far as the screen allows.
+        .onChange(of: chats, initial: true) { _, chats in
+            room.widen(toAtLeast: ColumnLayout.minimumWidth(chats: chats))
+        }
         .task {
             // A session deleted, archived or gone with its machine leaves no window open on it.
             await navigation.followRemovals(of: store)
         }
-        .task(id: readTrigger) {
-            guard let id = readTrigger.sessionID, readTrigger.needsMarking else { return }
-            await ReadTracking.markRead { try await store.markRead(id) }
+    }
+
+    /// isInspectorVisible says the inspector shows: a session is open, the user did not hide it, and
+    /// the window holds it beside the chats.
+    private var isInspectorVisible: Bool {
+        navigation.isInspectorShown && inspectorFits
+    }
+
+    /// canToggleInspector says the inspector can be hidden, or shown again: the window holds it beside
+    /// the chats, or its screen lets it widen to.
+    private func canToggleInspector(chats: Int) -> Bool {
+        isInspectorVisible || inspectorFits || room.fits(ColumnLayout.minimumWidthWithInspector(chats: chats))
+    }
+
+    /// toggleInspector hides the inspector, or shows it again: where the window cannot hold it beside
+    /// the chats, it widens as far as the screen allows.
+    private func toggleInspector(chats: Int) {
+        if isInspectorVisible {
+            navigation.toggleInspector()
+            return
         }
-        .task(id: viewTrigger) {
-            guard let id = viewTrigger.viewedSessionID else { return }
-            // The call captures the store alone, not the generic view, so it stays sendable.
-            let store = store
-            await ViewTracking.show { viewed in try await store.viewSession(id, viewed: viewed) }
+        if !navigation.isInspectorShown { navigation.toggleInspector() }
+        if !inspectorFits {
+            room.widen(toAtLeast: ColumnLayout.minimumWidthWithInspector(chats: chats))
         }
     }
 
-    /// viewTrigger changes when the open session changes, appears in the store, or its machine
-    /// connects again, so the service, which forgets it when it restarts, is told again.
-    private var viewTrigger: ViewTracking.Trigger {
-        let id = navigation.selectedSessionID
-        let machine = id.flatMap { store.session($0) != nil ? store.machine(of: $0) : nil }
-        return ViewTracking.Trigger(
-            sessionID: id, isReachable: machine.map { store.connectionState(of: $0) == .live } ?? false)
+    /// inspectorCommand is what the View menu offers for the inspector, nil on the new session.
+    private func inspectorCommand(chats: Int) -> InspectorCommand? {
+        guard navigation.canToggleInspector else { return nil }
+        return InspectorCommand(isShown: isInspectorVisible, isEnabled: canToggleInspector(chats: chats)) {
+            toggleInspector(chats: chats)
+        }
     }
 
     /// offeredMachine is the connected machine whose import options were never offered.
@@ -122,56 +161,43 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
         }
     }
 
-    /// readTrigger changes when the open session appears, turns unread or the window comes to the
-    /// front, so the session is marked read again each time it gets something new while it is seen.
-    private var readTrigger: ReadTracking.Trigger {
-        let id = navigation.selectedSessionID
-        return ReadTracking.Trigger(
-            sessionID: id, isUnread: id.flatMap { store.session($0)?.unread } ?? false,
-            isWindowActive: navigation.isWindowActive)
-    }
-
-    @ViewBuilder private var center: some View {
-        if let id = navigation.selectedSessionID {
-            // The chat is drawn at once under the new session it takes over from, which fades
-            // only once the chat had the time to draw its rows, so the sent message never fades
-            // into an empty card.
-            chat(id).id(id)
-                .environment(\.titleBarTopInset, ShellLayout.cardHeaderInset)
-                .environment(
-                    \.titleBarTrailingInset, navigation.isInspectorShown ? 0 : ShellLayout.hiddenInspectorHeaderInset
-                )
-                .transition(.asymmetric(insertion: .identity, removal: .opacity))
-        } else {
+    @ViewBuilder private func center(_ shown: [String]) -> some View {
+        if shown.isEmpty {
             NewSessionView(secrets: secrets)
+                .surface(.card)
                 .zIndex(1)
                 .transition(.asymmetric(insertion: .opacity, removal: .opacity.animation(Motion.handOff)))
+        } else {
+            ChatColumns(
+                sessionIDs: shown, activeSessionID: navigation.selectedSessionID,
+                isInspectorShown: isInspectorVisible, chat: chat)
         }
     }
 }
 
-/// ReadTracking decides when the session open in the window is recorded as seen: whenever it holds
-/// something unread while the window is in front, be it when it opens, when it appears in the store
-/// after being opened, or when the agent writes to it while the user watches.
+/// ReadTracking decides when a session the window shows is recorded as seen, alone or beside the
+/// other chats of its group: whenever it holds something unread while the window is in front, be it
+/// when it shows, when it appears in the store after being opened, or when the agent writes to it
+/// while the user watches.
 public enum ReadTracking {
     /// Trigger is what the decision depends on; the window marks the session again each time it
     /// changes.
     public struct Trigger: Hashable, Sendable {
-        /// sessionID is the session open, nil on the new session.
+        /// sessionID is the session shown, nil on the new session.
         public var sessionID: String?
         /// isUnread tells the store holds the session and has it unread.
         public var isUnread: Bool
         /// isWindowActive tells the window is in front.
         public var isWindowActive: Bool
 
-        /// Trigger describes the open session and the window.
+        /// Trigger describes the session shown and the window.
         public init(sessionID: String?, isUnread: Bool, isWindowActive: Bool) {
             self.sessionID = sessionID
             self.isUnread = isUnread
             self.isWindowActive = isWindowActive
         }
 
-        /// needsMarking says the open session has something unread that the user sees.
+        /// needsMarking says the session shown has something unread that the user sees.
         public var needsMarking: Bool {
             sessionID != nil && isUnread && isWindowActive
         }
@@ -200,25 +226,25 @@ public enum ReadTracking {
     }
 }
 
-/// ViewTracking tells the service which session the window shows: the service brings its inspector
-/// up to date as soon as it is shown, the context its last turn left and the limits of the account
+/// ViewTracking tells the service which sessions the window shows, alone or side by side: the
+/// service brings the inspector of each up to date as soon as it is shown, the context its last turn left and the limits of the account
 /// included, before any message is sent.
 public enum ViewTracking {
     /// Trigger is what the telling depends on; the window tells the service again each time it
     /// changes.
     public struct Trigger: Hashable, Sendable {
-        /// sessionID is the session open, nil on the new session.
+        /// sessionID is the session shown, nil on the new session.
         public var sessionID: String?
         /// isReachable tells the store holds the session and its machine is connected.
         public var isReachable: Bool
 
-        /// Trigger describes the open session and its machine.
+        /// Trigger describes the session shown and its machine.
         public init(sessionID: String?, isReachable: Bool) {
             self.sessionID = sessionID
             self.isReachable = isReachable
         }
 
-        /// viewedSessionID is the session to tell the service about: the one open, once it can be
+        /// viewedSessionID is the session to tell the service about: the one shown, once it can be
         /// reached.
         public var viewedSessionID: String? {
             isReachable ? sessionID : nil

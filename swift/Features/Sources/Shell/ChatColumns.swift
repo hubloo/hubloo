@@ -1,0 +1,229 @@
+import DesignSystem
+import FeatureCore
+import Kit
+import SwiftUI
+
+#if os(macOS)
+    import AppKit
+#endif
+
+/// ChatColumns lays the chats the window shows side by side, each in its card, sharing the centre
+/// equally: the session open alone, or the chats of its group, the active one outlined. A press in a
+/// chat of a group, or the focus landing in it, by a click or a key, makes it the active chat; a
+/// press that leaves the focus out of it gives the focus to its composer. Each chat tells the service it is shown,
+/// and marks its session read while the window is in front.
+struct ChatColumns<Chat: View>: View {
+    /// sessionIDs are the sessions shown, from left to right.
+    let sessionIDs: [String]
+    /// activeSessionID is the active chat.
+    let activeSessionID: String?
+    /// isInspectorShown says the inspector shows beside the chats: the last chat leaves the button
+    /// of the inspector room in its header otherwise.
+    let isInspectorShown: Bool
+    let chat: (String) -> Chat
+    @Environment(Navigation.self) private var navigation
+
+    var body: some View {
+        EqualColumns(spacing: ShellLayout.gutter) {
+            ForEach(sessionIDs, id: \.self) { id in
+                card(id)
+            }
+        }
+    }
+
+    private func card(_ id: String) -> some View {
+        let isActive = id == activeSessionID
+        let isGrouped = sessionIDs.count > 1
+        return chat(id)
+            .environment(\.titleBarTopInset, ShellLayout.cardHeaderInset)
+            .environment(
+                \.titleBarTrailingInset,
+                id == sessionIDs.last && !isInspectorShown ? ShellLayout.hiddenInspectorHeaderInset : 0
+            )
+            .environment(\.isActiveChat, isActive)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .surface(.card)
+            .activeOutline(isGrouped && isActive)
+            .background { ShownSession(sessionID: id) }
+            .background {
+                #if os(macOS)
+                    if isGrouped {
+                        ChatActivation {
+                            navigation.activate(id)
+                        } focusComposer: {
+                            navigation.focusComposer(of: id)
+                        }
+                    }
+                #endif
+            }
+            // The chat is drawn at once under the new session it takes over from, which fades only
+            // once the chat had the time to draw its rows, so the sent message never fades into an
+            // empty card.
+            .transition(.asymmetric(insertion: .identity, removal: .opacity))
+    }
+}
+
+/// EqualColumns lays its views side by side in columns of one width, spacing apart, each as high
+/// as the space: chats share the centre equally, whatever they hold. It asks its views for no size.
+struct EqualColumns: Layout {
+    let spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (index, frame) in Self.frames(in: bounds, count: subviews.count, spacing: spacing).enumerated() {
+            subviews[index].place(at: frame.origin, proposal: ProposedViewSize(frame.size))
+        }
+    }
+
+    /// frames are the frames of count columns spacing apart in bounds, from left to right.
+    static func frames(in bounds: CGRect, count: Int, spacing: CGFloat) -> [CGRect] {
+        guard count > 0 else { return [] }
+        let width = max((bounds.width - spacing * CGFloat(count - 1)) / CGFloat(count), 0)
+        return (0..<count).map { index in
+            CGRect(
+                x: bounds.minX + CGFloat(index) * (width + spacing), y: bounds.minY, width: width,
+                height: bounds.height)
+        }
+    }
+}
+
+/// ShownSession tells the service the session is shown, again as its machine connects, and marks
+/// the session read each time it holds something unread while the window is in front. It draws
+/// nothing; it reads the session apart from its chat, so a change of the session draws it alone.
+struct ShownSession: View {
+    let sessionID: String
+    @Environment(Store.self) private var store
+    @Environment(Navigation.self) private var navigation
+
+    var body: some View {
+        Color.clear
+            .task(id: readTrigger) {
+                guard readTrigger.needsMarking else { return }
+                let store = store
+                let sessionID = sessionID
+                await ReadTracking.markRead { try await store.markRead(sessionID) }
+            }
+            .task(id: viewTrigger) {
+                guard viewTrigger.viewedSessionID != nil else { return }
+                // The call captures the store alone, not the view, so it stays sendable.
+                let store = store
+                let sessionID = sessionID
+                await ViewTracking.show { viewed in try await store.viewSession(sessionID, viewed: viewed) }
+            }
+    }
+
+    /// viewTrigger changes when the session appears in the store, or its machine connects again, so
+    /// the service, which forgets it when it restarts, is told again.
+    private var viewTrigger: ViewTracking.Trigger {
+        let machine = store.session(sessionID) != nil ? store.machine(of: sessionID) : nil
+        return ViewTracking.Trigger(
+            sessionID: sessionID, isReachable: machine.map { store.connectionState(of: $0) == .live } ?? false)
+    }
+
+    /// readTrigger changes when the session appears, turns unread or the window comes to the front.
+    private var readTrigger: ReadTracking.Trigger {
+        ReadTracking.Trigger(
+            sessionID: sessionID, isUnread: store.session(sessionID)?.unread ?? false,
+            isWindowActive: navigation.isWindowActive)
+    }
+}
+
+#if os(macOS)
+    /// ChatActivation makes a chat of a group the active one as the user turns to it: a press of the
+    /// mouse in its bounds, before the view under the pointer takes it, or the focus of the keyboard
+    /// landing in it, by a click or a key such as Tab. A press that leaves the focus outside its bounds
+    /// gives the focus to its composer. It lies behind a chat: it draws nothing, is never hit, and lets
+    /// every event through.
+    struct ChatActivation: NSViewRepresentable {
+        let activate: @MainActor () -> Void
+        let focusComposer: @MainActor () -> Void
+
+        init(activate: @escaping @MainActor () -> Void, focusComposer: @escaping @MainActor () -> Void) {
+            self.activate = activate
+            self.focusComposer = focusComposer
+        }
+
+        func makeNSView(context: Context) -> WatcherView {
+            let view = WatcherView()
+            view.activate = activate
+            view.focusComposer = focusComposer
+            return view
+        }
+
+        func updateNSView(_ view: WatcherView, context: Context) {
+            view.activate = activate
+            view.focusComposer = focusComposer
+        }
+
+        static func dismantleNSView(_ view: WatcherView, coordinator: ()) {
+            view.stopWatching()
+        }
+
+        /// WatcherView watches the presses of its window through a local monitor of the app, and the
+        /// view that holds the focus of its window.
+        final class WatcherView: NSView {
+            var activate: @MainActor () -> Void = {}
+            var focusComposer: @MainActor () -> Void = {}
+            // Read by the deinit, which runs on no actor.
+            nonisolated(unsafe) private var monitor: Any?
+            nonisolated(unsafe) private var responder: NSKeyValueObservation?
+
+            deinit {
+                if let monitor { NSEvent.removeMonitor(monitor) }
+                responder?.invalidate()
+            }
+
+            override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+            override func viewDidMoveToWindow() {
+                super.viewDidMoveToWindow()
+                stopWatching()
+                guard let window else { return }
+                let watched: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown]
+                monitor = NSEvent.addLocalMonitorForEvents(matching: watched) { [weak self] event in
+                    MainActor.assumeIsolated { self?.take(event) }
+                    return event
+                }
+                responder = window.observe(\.firstResponder) { [weak self] _, _ in
+                    // Told as the focus moves, the chat turns active once the move is done.
+                    Task { @MainActor in
+                        guard let self, self.holdsFocus else { return }
+                        self.activate()
+                    }
+                }
+            }
+
+            func stopWatching() {
+                if let monitor { NSEvent.removeMonitor(monitor) }
+                monitor = nil
+                responder?.invalidate()
+                responder = nil
+            }
+
+            private func take(_ event: NSEvent) {
+                guard let window, event.window === window,
+                    bounds.contains(convert(event.locationInWindow, from: nil))
+                else { return }
+                activate()
+                // Once the view under the pointer had the press, and took the focus if it takes it.
+                RunLoop.main.perform(inModes: [.default]) { [weak self] in
+                    MainActor.assumeIsolated {
+                        guard let self, !self.holdsFocus else { return }
+                        self.focusComposer()
+                    }
+                }
+            }
+
+            /// holdsFocus says the view that has the focus of its window lies within its bounds.
+            var holdsFocus: Bool {
+                guard let window, let responder = window.firstResponder as? NSView, responder !== window.contentView
+                else { return false }
+                let visible = responder.convert(responder.visibleRect, to: nil)
+                return convert(bounds, to: nil).contains(CGPoint(x: visible.midX, y: visible.midY))
+            }
+        }
+    }
+#endif

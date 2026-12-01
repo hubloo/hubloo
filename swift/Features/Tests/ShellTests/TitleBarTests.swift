@@ -227,6 +227,9 @@ import Testing
     @Test func saysWhatAClickDoesWithItsShortcut() {
         #expect(InspectorToggle.help(isShown: true) == "Hide inspector (⌥⌘I)")
         #expect(InspectorToggle.help(isShown: false) == "Show inspector (⌥⌘I)")
+        #expect(
+            InspectorToggle.help(isShown: false, isEnabled: false) == "No room for the inspector beside these chats",
+            "a button the screen leaves no room says why it does nothing")
         #expect(InspectorToggle.menuTitle(isShown: true) == "Hide inspector")
         #expect(InspectorToggle.menuTitle(isShown: false) == "Show inspector")
     }
