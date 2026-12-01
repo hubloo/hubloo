@@ -7,6 +7,8 @@ public struct SessionSummary: Identifiable, Hashable, Sendable {
     public let id: String
     /// The name of the project, absent for a session outside any project.
     public var project: String?
+    /// The name of the folder the session works in, shown in place of a project it lacks.
+    public var folder: String?
     /// The title of the session.
     public var title: String
     /// The branch, absent outside git.
@@ -24,12 +26,13 @@ public struct SessionSummary: Identifiable, Hashable, Sendable {
 
     /// The summary of a session.
     public init(
-        id: String, project: String? = nil, title: String, branch: String? = nil, age: String,
-        status: ActivityStatus? = nil,
-        pullRequest: PullRequestState? = nil, added: Int = 0, removed: Int = 0
+        id: String, project: String? = nil, folder: String? = nil, title: String, branch: String? = nil,
+        age: String, status: ActivityStatus? = nil, pullRequest: PullRequestState? = nil, added: Int = 0,
+        removed: Int = 0
     ) {
         self.id = id
         self.project = project
+        self.folder = folder
         self.title = title
         self.branch = branch
         self.age = age
@@ -41,18 +44,24 @@ public struct SessionSummary: Identifiable, Hashable, Sendable {
 }
 
 extension SessionSummary {
+    /// place is the first line of its block, when shown: its project, or else its folder.
+    public func place(showsProject: Bool = true) -> String? {
+        showsProject ? project ?? folder : nil
+    }
+
     /// lineCount is the number of lines of its block, which sets its height: the longer of its two
-    /// columns, the project line counting only when shown.
+    /// columns, the line of the project or the folder counting only when shown.
     public func lineCount(showsProject: Bool = true) -> Int {
-        let leading = (showsProject && project != nil ? 1 : 0) + 1 + (branch != nil ? 1 : 0)
+        let leading = (place(showsProject: showsProject) != nil ? 1 : 0) + 1 + (branch != nil ? 1 : 0)
         let trailing = 1 + (status != nil ? 1 : 0) + (pullRequest != nil || added > 0 || removed > 0 ? 1 : 0)
         return max(leading, trailing)
     }
 }
 
 /// The block of a session in the sidebar, in two vertically centered columns. On the left the
-/// project, the title and the branch; on the right the age, the state, and the pull request with
-/// the uncommitted changes. Without a project, the title moves up to the first line, beside the age.
+/// project, or the folder of a session outside any project, the title and the branch; on the right
+/// the age, the state, and the pull request with the uncommitted changes. Without either, the title
+/// moves up to the first line, beside the age.
 public struct SessionBlock: View {
     let session: SessionSummary
     let isSelected: Bool
@@ -67,9 +76,9 @@ public struct SessionBlock: View {
     }
 
     public var body: some View {
-        SidebarColumns(alignsTop: project == nil) {
-            if let project {
-                SidebarMetaLine(symbol: .folder, text: project)
+        SidebarColumns(alignsTop: place == nil) {
+            if let place {
+                SidebarMetaLine(symbol: .folder, text: place)
             }
             Text(session.title)
                 .textStyle(.heading, tone: .primary, weight: session.status == .unread ? .semibold : .medium)
@@ -102,8 +111,8 @@ public struct SessionBlock: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    private var project: String? {
-        showsProject ? session.project : nil
+    private var place: String? {
+        session.place(showsProject: showsProject)
     }
 }
 
@@ -121,7 +130,8 @@ private let previewSessions = [
         id: "3", project: "scraper", title: "Retry with backoff", branch: "fix/retry-backoff", age: "3h", status: .done,
         pullRequest: .merged),
     SessionSummary(id: "4", project: "docs", title: "Review the install guide", age: "4h", status: .working),
-    SessionSummary(id: "5", title: "Check disk and RAM", age: "5h", status: .done),
+    SessionSummary(id: "5", folder: "finder-kit", title: "Map the finder kit", age: "5h", status: .done),
+    SessionSummary(id: "6", title: "Check disk and RAM", age: "5h", status: .done),
 ]
 
 private struct SessionBlockPreview: View {

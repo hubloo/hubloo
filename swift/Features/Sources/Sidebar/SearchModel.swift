@@ -91,7 +91,7 @@ public struct SearchResults: Equatable, Sendable {
             case .session(let session):
                 guard seenSessions.insert(session.sessionID).inserted else { continue }
                 let place = [
-                    known[session.sessionID].flatMap { lookup.place(of: $0)?.name },
+                    known[session.sessionID].flatMap { SessionPresentation.place(of: $0, lookup: lookup) },
                     Format.age(of: hit.time.date, now: now),
                 ]
                 results.sessions.append(

@@ -74,7 +74,10 @@ struct GallerySidebar: View {
                         SessionSummary(
                             id: "2", project: "api", title: "Paginate the users", branch: "feat/users-pagination",
                             age: "14m", status: .working, pullRequest: .open, added: 6, removed: 2))
-                    SessionBlock(SessionSummary(id: "3", title: "Check disk and RAM", age: "5h", status: .done))
+                    SessionBlock(
+                        SessionSummary(
+                            id: "3", folder: "finder-kit", title: "Map the finder kit", age: "1h", status: .done))
+                    SessionBlock(SessionSummary(id: "4", title: "Check disk and RAM", age: "5h", status: .done))
                     ProjectBlock(
                         ProjectSummary(
                             id: "api", name: "api", branch: "main", remote: "hubloo/api", age: "2m", status: .unread,

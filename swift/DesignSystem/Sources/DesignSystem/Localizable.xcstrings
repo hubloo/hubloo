@@ -1655,6 +1655,17 @@
         }
       }
     },
+    "folder %@" : {
+      "comment" : "VoiceOver: the folder of a session outside any project.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "dossier %@"
+          }
+        }
+      }
+    },
     "local" : {
       "comment" : "VoiceOver: a project without a remote.",
       "localizations" : {

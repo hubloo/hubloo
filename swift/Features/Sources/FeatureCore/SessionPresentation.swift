@@ -51,17 +51,32 @@ public enum SessionPresentation {
     }
 
     /// summary is the block of a session in the sidebar at now: its project and its git state as
-    /// lookup knows them. The branch shows once git names one, the pull request once its branch has
-    /// one, and the lines not committed once there are some.
+    /// lookup knows them, or the folder it works in when it is in no project. The branch shows once
+    /// git names one, the pull request once its branch has one, and the lines not committed once
+    /// there are some.
     public static func summary(
         of session: Hubloo_V1_Session, now: Date, lookup: ProjectLookup = ProjectLookup()
     ) -> SessionSummary {
         let git = lookup.git(of: session).flatMap { $0.isRepo ? $0 : nil }
+        let project = lookup.place(of: session)?.name
         return SessionSummary(
-            id: session.id, project: lookup.place(of: session)?.name, title: title(of: session),
+            id: session.id, project: project, folder: project == nil ? folder(of: session) : nil,
+            title: title(of: session),
             branch: git.flatMap { $0.branch.isEmpty ? nil : $0.branch },
             age: Format.age(of: session.updateTime.date, now: now), status: status(of: session),
             pullRequest: git.flatMap(pullRequest(of:)), added: Int(git?.added ?? 0), removed: Int(git?.removed ?? 0))
+    }
+
+    /// folder is the name of the folder session works in, the last component of its path; nil
+    /// without one.
+    public static func folder(of session: Hubloo_V1_Session) -> String? {
+        ProjectIndex.name(ofFolder: session.cwd)
+    }
+
+    /// place is where session works, as a line of the sidebar says it: its project, or else its
+    /// folder.
+    public static func place(of session: Hubloo_V1_Session, lookup: ProjectLookup) -> String? {
+        lookup.place(of: session)?.name ?? folder(of: session)
     }
 
     /// pullRequest is the state of the pull request of the branch of git, nil without one or in a

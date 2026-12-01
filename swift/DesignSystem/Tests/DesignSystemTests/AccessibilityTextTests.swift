@@ -50,6 +50,14 @@ import Testing
                 + "48 lignes ajoutées, 24 lignes supprimées, il y a 2 minutes")
     }
 
+    @Test func aSessionOutsideAProjectSaysItsFolder() {
+        let session = SessionSummary(id: "1", folder: "finder-kit", title: "Map the kit", age: "5h")
+        #expect(AccessibilityText.session(session, locale: english) == "Map the kit, folder finder-kit, 5 hours ago")
+        #expect(
+            AccessibilityText.session(session, locale: french) == "Map the kit, dossier finder-kit, il y a 5 heures")
+        #expect(AccessibilityText.session(session, showsProject: false, locale: english) == "Map the kit, 5 hours ago")
+    }
+
     @Test func aQuietSessionSaysItsTitleAndAgeOnly() {
         let session = SessionSummary(id: "1", title: "Check the disk", age: "5h")
         #expect(AccessibilityText.session(session, locale: english) == "Check the disk, 5 hours ago")
