@@ -85,15 +85,23 @@ public enum StoreError: Error, Equatable {
 }
 
 extension Store {
-    /// Shows what snapshot holds.
+    /// Shows what snapshot holds, but the archived sessions whose items it does not hold: the store
+    /// reads those on demand, and they leave the cache, which a store paging every session had
+    /// filled with thousands of archived imports.
     func hold(_ snapshot: StoreSnapshot) {
         for (machineID, machine) in snapshot.machines {
             cursors[machineID] = machine.cursor
             if !machine.identity.isEmpty { identities[machineID] = machine.identity }
+            var leftOut: Set<String> = []
             for session in machine.sessions {
+                guard !session.archived || machine.items[session.id] != nil else {
+                    leftOut.insert(session.id)
+                    continue
+                }
                 sessionsByID[session.id] = session
                 machineOfSession[session.id] = machineID
             }
+            if !leftOut.isEmpty { markCache(machineID) { $0.removedSessions.formUnion(leftOut) } }
             for (sessionID, items) in machine.items where sessionsByID[sessionID] != nil {
                 let list = ItemList(sessionID: sessionID, scope: machine.itemScopes[sessionID] ?? .all)
                 itemLists[list] = items.sorted { $0.position < $1.position }

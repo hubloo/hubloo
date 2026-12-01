@@ -59,7 +59,6 @@ extension StoreTests {
         let restored = Store(snapshot: store.snapshot())
 
         #expect(restored.modules(for: "ses_1").map(\.version) == [4])
-        store.apply(sessionEvent(3, session("ses_1", archived: true)), from: "m1")
         store.apply(.reload(sessions: [], cursor: 9), from: "m1")
         #expect(store.modules(for: "ses_1").isEmpty)
         await store.disconnect(machine: "m1")

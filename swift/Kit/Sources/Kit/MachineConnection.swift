@@ -40,8 +40,8 @@ public enum SyncUpdate: Sendable {
 public actor MachineConnection {
     /// Sleep waits for a duration; tests replace it to drive time by hand.
     public typealias Sleep = @Sendable (Duration) async throws -> Void
-    /// Fingerprint returns the digest of the sessions the owner holds, as StateFingerprint describes
-    /// it (SessionsDigest), or nil to compare nothing.
+    /// Fingerprint returns the digest of the sessions not archived the owner holds, as
+    /// StateFingerprint describes it (SessionsDigest), or nil to compare nothing.
     public typealias Fingerprint = @Sendable () async -> Data?
 
     private enum Drop: Error {
@@ -260,7 +260,7 @@ public actor MachineConnection {
 
     /// Reloads the sessions; the stream then resumes after their cursor.
     private func reload(_ generation: Int) async throws {
-        let response = try await client.listAllSessions(includeArchived: true)
+        let response = try await client.listAllSessions(includeArchived: false)
         try await deliver(.reload(sessions: response.sessions, cursor: response.cursor), generation)
         lastSeq = response.cursor
         needsReload = false
@@ -368,13 +368,14 @@ extension MachineConnection {
     }
 
     /// Tells whether the fingerprint of pong shows a change missed: the owner, having applied every
-    /// event up to its cursor, holds other sessions. At another cursor, the events in between explain
-    /// the difference.
+    /// event up to its cursor, holds other sessions not archived. At another cursor, the events in
+    /// between explain the difference. A service that does not digest the sessions not archived
+    /// apart leaves nothing to compare: the owner holds the archived sessions only on demand.
     private func missedAChange(_ pong: Hubloo_V1_Pong) async -> Bool {
         guard pong.hasFingerprint, pong.fingerprint.cursor == lastSeq, let fingerprint else { return false }
-        guard reloadedForFingerprint != lastSeq else { return false }
+        guard !pong.fingerprint.activeSessions.isEmpty, reloadedForFingerprint != lastSeq else { return false }
         guard let held = await fingerprint() else { return false }
-        guard held != pong.fingerprint.sessions else {
+        guard held != pong.fingerprint.activeSessions else {
             mismatches = 0
             return false
         }

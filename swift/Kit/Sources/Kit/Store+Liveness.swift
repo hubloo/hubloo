@@ -9,6 +9,9 @@ extension Store {
     /// sessionLiveCode is the code of the error the service answers to a message for a session
     /// another process still writes.
     public nonisolated static let sessionLiveCode = "SESSION_LIVE"
+    /// sessionNotFoundCode is the code of the error the service answers for a session it does not
+    /// have, deleted or never there; "NOT_FOUND" only says a route is unknown.
+    public nonisolated static let sessionNotFoundCode = "SESSION_NOT_FOUND"
 
     /// isLive tells whether another process still writes the conversation of the session sessionID,
     /// as the last read of the service or a refused message said.

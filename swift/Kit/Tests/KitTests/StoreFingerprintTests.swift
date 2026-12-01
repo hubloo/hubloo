@@ -33,7 +33,7 @@ extension StoreTests {
 
         #expect(
             await store.sessionsDigest(of: "m1")
-                == SessionsDigest.of([session("ses_1", updated: 1), session("ses_old", archived: true)]))
+                == SessionsDigest.of([session("ses_1", updated: 1)]))
         #expect(await store.sessionsDigest(of: "m2") == SessionsDigest.of([session("ses_2", updated: 2)]))
     }
 
@@ -59,7 +59,7 @@ extension StoreTests {
                     $0.nonce = 1
                     $0.fingerprint = .with {
                         $0.cursor = 5
-                        $0.sessions = SessionsDigest.of([session("ses_1", updated: 2)])
+                        $0.activeSessions = SessionsDigest.of([session("ses_1", updated: 2)])
                     }
                 }))
 

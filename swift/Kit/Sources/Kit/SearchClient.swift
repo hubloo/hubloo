@@ -39,7 +39,8 @@ public struct SearchResult: Sendable, Equatable {
     }
 }
 
-/// The search across the machines. It reads the services and changes nothing in the store.
+/// The search across the machines. It reads the services and changes nothing the store shows: it
+/// only remembers which machine found each session, for an archived one opened from a hit.
 extension Store {
     /// search asks every machine for the hits of query at once and merges them, the best score
     /// first, keeping limit of them (0 for the default of the services). A machine that fails is left
@@ -76,6 +77,7 @@ extension Store {
             lhs.hit.score != rhs.hit.score ? lhs.hit.score > rhs.hit.score : lhs.machineID < rhs.machineID
         }
         if limit > 0, results.count > Int(limit) { results.removeLast(results.count - Int(limit)) }
+        rememberMachines(of: results)
         return results
     }
 }
