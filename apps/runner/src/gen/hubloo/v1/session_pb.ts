@@ -145,8 +145,9 @@ export type Session = Message<"hubloo.v1.Session"> & {
   failure?: SessionFailure | undefined;
 
   /**
-   * Whether a new effort waits for its agent: the effort applies only when the agent starts, and
-   * the agent working when it changed is started again with it once it waits for the user.
+   * Whether a new effort, or a model left to the settings of the machine, waits for its agent: they
+   * apply only when the agent starts, and the agent working when they changed is started again
+   * with them once it waits for the user.
    *
    * @generated from field: bool effort_pending = 17;
    */
@@ -676,8 +677,9 @@ export type UpdateSessionResponse = Message<"hubloo.v1.UpdateSessionResponse"> &
   session?: Session | undefined;
 
   /**
-   * Whether the new effort waits for the next start of the agent: the agent works now, and takes
-   * it when it starts again. A waiting agent is started again with it at once.
+   * Whether the new effort, or the model left to the settings of the machine, waits for the next
+   * start of the agent: the agent works now, and takes it when it starts again. A waiting agent is
+   * started again with it at once.
    *
    * @generated from field: bool effort_pending = 2;
    */
