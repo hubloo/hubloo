@@ -43,9 +43,14 @@ struct SidebarPages<Content: View>: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            content(pager.shown ?? mode)
-                .id(pager.shown ?? mode)
-                .transition(pager.transition)
+            // Each view in a stack of its own: a view whose body is a condition with transitions of
+            // its own, as the levels of the Projets view, would otherwise pass them up as the
+            // transition of the whole view, in place of the slide of the pager.
+            ZStack(alignment: .top) {
+                content(pager.shown ?? mode)
+            }
+            .id(pager.shown ?? mode)
+            .transition(pager.transition)
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .clipped()
@@ -62,11 +67,8 @@ struct SidebarPageTransition: Transition {
     let pager: SidebarPager
 
     func body(content: Content, phase: TransitionPhase) -> some View {
-        let offset = Self.offset(of: phase, slide: pager.slide)
         content
-            .visualEffect { effect, proxy in
-                effect.offset(x: proxy.size.width * offset)
-            }
+            .modifier(SidebarSlideEffect(widths: Self.offset(of: phase, slide: pager.slide)))
             .opacity(phase.isIdentity ? 1 : 0)
     }
 
@@ -78,5 +80,20 @@ struct SidebarPageTransition: Transition {
         case .willAppear: slide.insertion == .trailing ? 1 : -1
         case .didDisappear: slide.removal == .trailing ? 1 : -1
         }
+    }
+}
+
+/// SidebarSlideEffect moves a view across by a number of its widths, which the slide animates
+/// between the places of the transition, as a move does.
+struct SidebarSlideEffect: GeometryEffect {
+    var widths: CGFloat
+
+    var animatableData: CGFloat {
+        get { widths }
+        set { widths = newValue }
+    }
+
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        ProjectionTransform(CGAffineTransform(translationX: size.width * widths, y: 0))
     }
 }

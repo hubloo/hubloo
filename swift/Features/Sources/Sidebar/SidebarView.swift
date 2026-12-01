@@ -49,7 +49,9 @@ public struct SidebarView: View {
             ViewSwitcher(selection: $navigation.sidebarMode)
                 .layoutMark(.viewSwitcher)
                 .padding(.horizontal, Spacing.xxxs)
-            SidebarPages(mode: navigation.sidebarMode, pager: pager, animation: Motion.standard) { content($0) }
+            SidebarPages(mode: navigation.sidebarMode, pager: pager, animation: Motion.standard) {
+                SidebarPage(mode: $0)
+            }
             ProfileBar(
                 name: settings.settings.profile.firstName, avatar: MascotStyle(profile: settings.settings.profile),
                 onProfile: onOpenSettings, onSettings: onOpenSettings
@@ -71,25 +73,6 @@ public struct SidebarView: View {
         }
     }
 
-    @ViewBuilder private func content(_ mode: SidebarMode) -> some View {
-        switch mode {
-        case .inProgress:
-            SessionListView(items: model.inProgress, onMove: moveSession, hint: hint(for: .inProgress))
-        case .projects:
-            ProjectsView()
-        case .recents:
-            SessionListView(items: model.recents, hint: hint(for: .recents))
-        case .search:
-            SearchView()
-        }
-    }
-
-    /// hint is the hint of an empty view, once the views are laid out: an empty list before that
-    /// is not yet filled.
-    private func hint(for mode: SidebarMode) -> SidebarHint? {
-        model.isLaidOut ? SidebarHint.hint(for: mode) : nil
-    }
-
     /// keptOpenProject is the project the Projets view keeps open: the open one while it still has a
     /// session, nil once its last one is archived or gone.
     private var keptOpenProject: String? {
@@ -108,6 +91,33 @@ public struct SidebarView: View {
         default:
             model.inProgress.map(\.id)
         }
+    }
+}
+
+/// SidebarPage is one view of the sidebar, as the switcher names it, drawn from the SidebarModel of
+/// the environment.
+struct SidebarPage: View {
+    let mode: SidebarMode
+    @Environment(SidebarModel.self) private var model
+    @Environment(SettingsModel.self) private var settings
+
+    var body: some View {
+        switch mode {
+        case .inProgress:
+            SessionListView(items: model.inProgress, onMove: moveSession, hint: hint(for: .inProgress))
+        case .projects:
+            ProjectsView()
+        case .recents:
+            SessionListView(items: model.recents, hint: hint(for: .recents))
+        case .search:
+            SearchView()
+        }
+    }
+
+    /// hint is the hint of an empty view, once the views are laid out: an empty list before that
+    /// is not yet filled.
+    private func hint(for mode: SidebarMode) -> SidebarHint? {
+        model.isLaidOut ? SidebarHint.hint(for: mode) : nil
     }
 
     private func moveSession(_ offsets: IndexSet, _ destination: Int) {

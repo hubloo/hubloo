@@ -1,5 +1,7 @@
 import AppKit
 import DesignSystem
+import FeatureCore
+import Kit
 import SwiftUI
 import Testing
 
@@ -63,7 +65,8 @@ import Testing
 /// come from the side of its place in the switcher, whatever the switch before it. The slide is held
 /// at its middle by an animation that never moves on, so the frame looked at does not depend on the
 /// pace of the machine.
-@MainActor @Suite struct SidebarPagesTests {
+@MainActor @Suite(.enabled("the Mac draws a move held halfway off screen") { await OffscreenDrawing.drawsMovesHalfway })
+struct SidebarPagesTests {
     /// A switch looked at halfway, after the switches before it.
     struct Case: Sendable, CustomTestStringConvertible {
         let before: [SidebarMode]
@@ -165,5 +168,165 @@ private struct PagesProbe: View {
         SidebarPages(mode: model.mode, pager: pager, animation: model.animation) { mode in
             Rectangle().fill(mode == model.painted ? Theme.standard.textPrimary : .clear)
         }
+    }
+}
+
+/// SidebarRealPagesTests slide between the very views of the sidebar, with the store of the
+/// previews, held halfway as SidebarPagesTests hold theirs. Halfway, the view leaving must have gone
+/// half a width toward the edge it leaves by and the view coming half a width in from the other one:
+/// the frame drawn must be the two settled views, each shifted by half the width, at half their
+/// opacity. A view that slides on its own as it comes or goes, whatever the pager says, breaks it.
+@MainActor @Suite(.enabled("the Mac draws a move held halfway off screen") { await OffscreenDrawing.drawsMovesHalfway })
+struct SidebarRealPagesTests {
+    @Test(arguments: [
+        (SidebarMode.inProgress, SidebarMode.projects), (.projects, .inProgress), (.projects, .recents),
+        (.recents, .projects), (.inProgress, .recents), (.recents, .inProgress), (.projects, .search),
+        (.search, .projects), (.inProgress, .search), (.search, .inProgress),
+    ])
+    func theTwoViewsSlideTogetherTheWayOfTheSwitch(_ from: SidebarMode, _ target: SidebarMode) throws {
+        let leaving = try RealPagesHost(showing: from).profile()
+        let coming = try RealPagesHost(showing: target).profile()
+        // The switch before, the other way, leaves its slide on the pager.
+        let host = RealPagesHost(showing: target)
+        host.show(from, animation: nil)
+        host.show(target, animation: Animation(Halfway()))
+        let halfway = try host.profile()
+
+        let forward = SidebarSlide.between(from, target) == .forward
+        let width = halfway.count
+        let shift = width / 2
+        var expected = [Double](repeating: 0, count: width)
+        for column in 0..<width {
+            let leavingColumn = forward ? column + shift : column - shift
+            let comingColumn = forward ? column - shift : column + shift
+            if leaving.indices.contains(leavingColumn) { expected[column] += leaving[leavingColumn] / 2 }
+            if coming.indices.contains(comingColumn) { expected[column] += coming[comingColumn] / 2 }
+        }
+        let error = zip(halfway, expected).map { abs($0 - $1) }.reduce(0, +) / max(expected.reduce(0, +), 1)
+        func runs(_ profile: [Double]) -> String {
+            stride(from: 0, to: profile.count, by: max(profile.count / 13, 1)).map { String(Int(profile[$0])) }
+                .joined(separator: " ")
+        }
+        #expect(
+            error < 0.15,
+            "\(from) → \(target): the frame halfway is \(Int(error * 100)) % off the slide; halfway \(runs(halfway)), expected \(runs(expected)), leaving \(runs(leaving)), coming \(runs(coming))"
+        )
+    }
+}
+
+/// RealPagesHost draws the views of the sidebar in SidebarPages, in a borderless window laid off
+/// every screen and never ordered front, with the store, the settings and the navigation of the
+/// previews.
+@MainActor private final class RealPagesHost {
+    private let size = CGSize(width: 260, height: 320)
+    private let model = PagesModel()
+    private let host: NSView
+    private let window: NSWindow
+
+    init(showing mode: SidebarMode) {
+        model.mode = mode
+        window = NSWindow(
+            contentRect: CGRect(origin: CGPoint(x: -20_000, y: -20_000), size: size), styleMask: [.borderless],
+            backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let store = PreviewFixtures.store()
+        let settings = PreviewFixtures.settingsModel()
+        let lists = SidebarModel()
+        lists.attach(store: store, settings: settings)
+        host = NSHostingView(
+            rootView: RealPagesProbe(model: model).environment(store).environment(settings).environment(lists)
+                .environment(Navigation(selection: .session("s1"))))
+        window.contentView = host
+        draw()
+    }
+
+    /// show switches to mode as the switcher does, with animation, or at once without one.
+    func show(_ mode: SidebarMode, animation: Animation?) {
+        model.animation = animation
+        model.mode = mode
+        draw()
+    }
+
+    /// profile is how much is drawn in each column of pixels: the sum of the opacity down it.
+    func profile() throws -> [Double] {
+        let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        return (0..<bitmap.pixelsWide).map { column in
+            (0..<bitmap.pixelsHigh).reduce(0.0) { sum, row in
+                sum + Double(bitmap.colorAt(x: column, y: row)?.alphaComponent ?? 0)
+            }
+        }
+    }
+
+    private func draw() {
+        for _ in 0..<10 {
+            host.layoutSubtreeIfNeeded()
+            host.display()
+            RunLoop.main.run(until: .now.addingTimeInterval(0.01))
+        }
+    }
+}
+
+private struct RealPagesProbe: View {
+    let model: PagesModel
+    @State private var pager = SidebarPager()
+
+    var body: some View {
+        SidebarPages(mode: model.mode, pager: pager, animation: model.animation) { SidebarPage(mode: $0) }
+    }
+}
+
+/// OffscreenDrawing tells what this Mac draws of a window laid off screen. The macOS runners of CI
+/// draw a view coming in where its transition ends, whatever the animation, so a slide held halfway
+/// cannot be seen there: the tests that look at one only run where it can. The probe uses the move
+/// of SwiftUI itself, so a fault of the pager can never skip them.
+@MainActor enum OffscreenDrawing {
+    /// drawsMovesHalfway says a view coming in with a move held halfway by its animation is drawn
+    /// halfway, off screen.
+    static let drawsMovesHalfway: Bool = {
+        let size = CGSize(width: 40, height: 10)
+        let window = NSWindow(
+            contentRect: CGRect(origin: CGPoint(x: -20_000, y: -20_000), size: size), styleMask: [.borderless],
+            backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let model = MoveProbe()
+        let host = NSHostingView(rootView: MoveProbeView(model: model))
+        window.contentView = host
+        func draw() {
+            for _ in 0..<5 {
+                host.layoutSubtreeIfNeeded()
+                host.display()
+                RunLoop.main.run(until: .now.addingTimeInterval(0.01))
+            }
+        }
+        draw()
+        withAnimation(Animation(Halfway())) { model.shown = true }
+        draw()
+        guard let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return false }
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        let scale = CGFloat(bitmap.pixelsWide) / size.width
+        func painted(_ column: CGFloat) -> Bool {
+            (bitmap.colorAt(x: Int(column * scale), y: Int(size.height / 2 * scale))?.alphaComponent ?? 0) > 0.5
+        }
+        // The bar comes in from past the trailing edge: halfway, it covers the trailing half.
+        return painted(30) && !painted(10)
+    }()
+}
+
+@MainActor @Observable private final class MoveProbe {
+    var shown = false
+}
+
+private struct MoveProbeView: View {
+    let model: MoveProbe
+
+    var body: some View {
+        ZStack {
+            if model.shown {
+                Rectangle().fill(Theme.standard.textPrimary).transition(.move(edge: .trailing))
+            }
+        }
+        .frame(width: 40, height: 10)
+        .clipped()
     }
 }
