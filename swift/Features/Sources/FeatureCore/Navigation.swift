@@ -13,10 +13,10 @@ public protocol SessionFocus: AnyObject {
     var isWindowActive: Bool { get }
 }
 
-/// Navigation is what the window shows: the session open in the centre or the new session, the view
-/// of the sidebar, the project opened in it, whether the inspector shows. It is the state of the
-/// interface alone; the state of the sessions lives in the Kit store. The app creates one, and it is
-/// the SessionFocus of the app.
+/// Navigation is what the window shows: the session open in the centre or the new session, the groups
+/// of chats and the one shown, the view of the sidebar, the project opened in it, whether the
+/// inspector shows. It is the state of the interface alone; the state of the sessions lives in the
+/// Kit store. The app creates one, and it is the SessionFocus of the app.
 @MainActor @Observable
 public final class Navigation: SessionFocus {
     /// Selection is what the centre of the window shows.
@@ -43,8 +43,15 @@ public final class Navigation: SessionFocus {
         let serial: Int
     }
 
-    /// selection is what the centre shows.
-    public var selection: Selection
+    /// selection is what the centre shows: a session of a group shows its group, of which it is the
+    /// active chat.
+    public var selection: Selection {
+        didSet {
+            if case .session(let id) = selection { updateGroups { $0.activate(id) } }
+        }
+    }
+    /// groups are the groups of chats, kept on this Mac between launches.
+    public private(set) var groups: ChatGroups
     /// sidebarMode is the view of the sidebar.
     public var sidebarMode: SidebarMode
     /// openProject is the key of the project whose sessions the Projets view shows, nil for the list
@@ -72,16 +79,23 @@ public final class Navigation: SessionFocus {
 
     /// inspectorShownKey is the key of isInspectorShown in the defaults.
     public static let inspectorShownKey = "hubloo.window.inspectorShown"
+    /// chatGroupsKey is the key of the groups of chats in the defaults.
+    public static let chatGroupsKey = "hubloo.window.chatGroups"
 
-    /// Navigation starts on the given selection and view of the sidebar, the inspector shown as
-    /// defaults kept it, shown when they keep nothing.
+    /// Navigation starts on the given selection and view of the sidebar, the inspector shown and the
+    /// groups of chats as defaults kept them, or as given when they keep nothing.
     public init(
-        selection: Selection = .newSession, sidebarMode: SidebarMode = .inProgress, defaults: UserDefaults? = nil
+        selection: Selection = .newSession, sidebarMode: SidebarMode = .inProgress, groups: ChatGroups = ChatGroups(),
+        defaults: UserDefaults? = nil
     ) {
         self.selection = selection
         self.sidebarMode = sidebarMode
         self.defaults = defaults
         isInspectorShown = defaults?.object(forKey: Self.inspectorShownKey) as? Bool ?? true
+        self.groups =
+            defaults?.data(forKey: Self.chatGroupsKey).flatMap { try? JSONDecoder().decode(ChatGroups.self, from: $0) }
+            ?? groups
+        if case .session(let id) = selection { self.groups.activate(id) }
     }
 
     /// selectedSessionID is the session open in the centre, nil on the new session.
@@ -94,6 +108,18 @@ public final class Navigation: SessionFocus {
     /// not hidden.
     public var inspectedSessionID: String? {
         isInspectorShown ? selectedSessionID : nil
+    }
+
+    /// shownGroup is the group of the session open, which the centre shows side by side; nil for a
+    /// session alone or the new session.
+    public var shownGroup: ChatGroup? {
+        selectedSessionID.flatMap { groups.group(of: $0) }
+    }
+
+    /// shownSessionIDs are the sessions the centre shows, from left to right: those of the group
+    /// shown, or the session open alone.
+    public var shownSessionIDs: [String] {
+        shownGroup?.sessionIDs ?? selectedSessionID.map { [$0] } ?? []
     }
 
     /// canToggleInspector says the window has an inspector to hide or show: a session is open.
@@ -168,6 +194,51 @@ public final class Navigation: SessionFocus {
             latest = (id, change)
         }
         return latest?.id
+    }
+
+    /// place puts the session sessionID on side of the chat target, in the group of target or in a
+    /// group the two form, and opens it there as the active chat. It returns what it did.
+    @discardableResult
+    public func place(_ sessionID: String, beside target: String, side: ChatGroups.Side) -> ChatGroups.Placement {
+        var placement = ChatGroups.Placement.none
+        updateGroups { placement = $0.place(sessionID, beside: target, side: side) }
+        if placement != .none { selection = .session(sessionID) }
+        return placement
+    }
+
+    /// leaveGroup takes the session sessionID out of its group, its agent going on alone. When it
+    /// was the active chat, its neighbour in the group takes its place, alone once the group
+    /// dissolves.
+    public func leaveGroup(_ sessionID: String) {
+        guard let neighbour = groups.group(of: sessionID)?.neighbour(of: sessionID) else { return }
+        updateGroups { $0.remove(sessionID) }
+        if selectedSessionID == sessionID { selection = .session(neighbour) }
+    }
+
+    /// dissolveGroup undoes the group id, each of its sessions going on alone: the active chat stays
+    /// open, alone.
+    public func dissolveGroup(_ id: String) {
+        updateGroups { $0.dissolve(id) }
+    }
+
+    /// forget takes sessionIDs out of their groups, gone or archived: the window moves off them on
+    /// its own.
+    public func forget(_ sessionIDs: some Sequence<String>) {
+        updateGroups { $0.remove(sessionIDs) }
+    }
+
+    /// updateGroups applies change to the groups and keeps them in the defaults when it changed them.
+    private func updateGroups(_ change: (inout ChatGroups) -> Void) {
+        var next = groups
+        change(&next)
+        guard next != groups else { return }
+        groups = next
+        guard let defaults else { return }
+        if next.isEmpty {
+            defaults.removeObject(forKey: Self.chatGroupsKey)
+        } else if let data = try? JSONEncoder().encode(next) {
+            defaults.set(data, forKey: Self.chatGroupsKey)
+        }
     }
 
     /// focusSearch opens the search of the sidebar and gives its field the focus.
