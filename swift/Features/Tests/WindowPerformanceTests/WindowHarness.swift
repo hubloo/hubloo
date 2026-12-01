@@ -160,6 +160,12 @@ final class WindowHarness {
             events: planned.map(\.count).reduce(0, +))
     }
 
+    /// Sets the zoom of the app, as ⌘+ and ⌘- do; returns the work of the frame that takes it, then
+    /// of framesAfter frames.
+    func zoom(to zoom: Zoom, framesAfter: Int) -> [Duration] {
+        [frame { Zoom.apply(zoom) }] + (0..<framesAfter).map { _ in frame {} }
+    }
+
     /// Runs one frame: body, the run loop, the drawing, then the run loop until the frame ends.
     private func frame(_ body: () -> Void) -> Duration {
         let deadline = Date(timeIntervalSinceNow: Self.frameBudget / .seconds(1))

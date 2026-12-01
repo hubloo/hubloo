@@ -1,4 +1,5 @@
 import Darwin
+import DesignSystem
 import FeatureTesting
 import XCTest
 
@@ -29,13 +30,22 @@ final class ChatScaleTests: XCTestCase {
     /// The work of the main thread to copy the whole of a large session: the budget of a frame,
     /// the rows far from the view read in the background.
     static let copyAll: Duration = .milliseconds(8)
+    /// The work of the main thread for the frame that takes a new zoom, in milliseconds: the rows in
+    /// view laid out again on the spot, the others left to the background.
+    static let zoomChange: Double = 60
+    /// The share of hitches among the frames after a zoom, while the background lays out every row
+    /// of a large session again and hands it over, the reader kept on their row.
+    static let zoomHitchRate = 0.1
 
     override func setUpWithError() throws {
         try ChatHarness.skipInDebug()
     }
 
     override func tearDown() async throws {
-        await MainActor.run { ChatHarness.closeAll() }
+        await MainActor.run {
+            ChatHarness.closeAll()
+            Zoom.apply(.actualSize)
+        }
     }
 
     func testASessionOf20000ItemsStaysInBudget() throws {
@@ -61,6 +71,35 @@ final class ChatScaleTests: XCTestCase {
         print("PERF scale 20k copy all main=\(work) ready=\(clock.now - start) characters=\(text.utf16.count)")
         XCTAssertLessThanOrEqual(work, Self.copyAll)
         XCTAssertEqual(text, controller.selectedText, "the text read in the background is the selection's")
+    }
+
+    func testZoomingASessionOf20000ItemsStaysInBudget() throws {
+        let harness = ChatHarness(itemCount: 20_000)
+        harness.open()
+        harness.settleUntilLaidOut(timeout: 120)
+        _ = harness.scroll(by: -20_000, frames: 1)
+        harness.settle()
+        let document = try XCTUnwrap(harness.document)
+        let id = document.ids[try XCTUnwrap(document.index(at: harness.scrollOffset))]
+        var changes: [Duration] = []
+        var after: [Duration] = []
+        var relayouts: [Duration] = []
+        for zoom in [Zoom(percent: 110), .actualSize] {
+            let start = ContinuousClock.now
+            let frames = harness.zoom(to: zoom, framesAfter: 120)
+            changes.append(frames[0])
+            after += frames.dropFirst()
+            XCTAssertTrue(harness.settleUntilBackgroundRests())
+            relayouts.append(ContinuousClock.now - start)
+            XCTAssertEqual(document.ids[try XCTUnwrap(document.index(at: harness.scrollOffset))], id)
+        }
+        let change = FrameStats(changes)
+        let following = FrameStats(after)
+        print("PERF scale 20k zoom change \(change)")
+        print("PERF scale 20k zoom after \(following)")
+        print("PERF scale 20k zoom every row laid out again in \(relayouts.map { $0 / .milliseconds(1) }) ms")
+        XCTAssertLessThan(change.worst, Self.zoomChange)
+        XCTAssertLessThanOrEqual(following.hitchRate, Self.zoomHitchRate)
     }
 
     func testAFlingThroughALargeSessionShowsAlmostNoRowEmpty() throws {
