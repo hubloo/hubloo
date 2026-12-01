@@ -506,11 +506,18 @@ func (s *service) Progress(userID string) (JobStatus, bool) {
 	return status, true
 }
 
-// MarkLive asks the watcher about the file of each session the import owns; a session the import
+// MarkLive answers from the conversations the imports showed live, which the following looks at
+// until they stop growing: a page of sessions reads neither the database nor the history for the
+// others. The watcher tells about the file of each session shown live; a session the import
 // released, or a conversation the watcher cannot tell about, is not live.
 func (s *service) MarkLive(ctx context.Context, userID string, sessions ...*hubloov1.Session) error {
+	shown := s.deps.Live.Sessions(userID)
 	for _, ses := range sessions {
 		if !ses.GetImported() {
+			continue
+		}
+		if !shown[ses.GetId()] {
+			ses.IsLive = false
 			continue
 		}
 		state, err := s.deps.Imports.Get(ctx, userID, ses.GetId())

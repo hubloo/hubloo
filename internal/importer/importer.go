@@ -69,8 +69,8 @@ type Service interface {
 	// the service started, and whether there is one.
 	Progress(userID string) (JobStatus, bool)
 	// MarkLive sets IsLive on the imported sessions of the user whose conversation another
-	// process still writes, and clears it on the others: the service does not keep it, so the
-	// session service calls MarkLive on every session it answers, for the app to show those
-	// read-only.
+	// process still writes, among those an import showed live, and clears it on the others: the
+	// service does not keep it, so the session service calls MarkLive on every session it
+	// answers, for the app to show those read-only.
 	MarkLive(ctx context.Context, userID string, sessions ...*hubloov1.Session) error
 }

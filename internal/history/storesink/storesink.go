@@ -95,7 +95,10 @@ func (s *sink) Write(ctx context.Context, userID string, w history.Write) error 
 	if w.Replace || w.Last {
 		cwd = s.resolve(ctx, conv)
 	}
-	var journal []*hubloov1.Event
+	var (
+		journal   []*hubloov1.Event
+		sessionID string
+	)
 	err := s.store.WithTx(ctx, func(ctx context.Context, tx store.Tx) error {
 		journal = nil
 		var (
@@ -143,14 +146,14 @@ func (s *sink) Write(ctx context.Context, userID string, w history.Write) error 
 		if err != nil {
 			return err
 		}
-		journal = append(journal, e)
+		journal, sessionID = append(journal, e), ses.GetId()
 		return nil
 	})
 	if err != nil {
 		return fmt.Errorf("import %s: %w", conv.ID, err)
 	}
 	if len(journal) > 0 {
-		shown := history.LiveConversation{UserID: userID, ID: conv.ID, Path: conv.Path}
+		shown := history.LiveConversation{UserID: userID, ID: conv.ID, Path: conv.Path, SessionID: sessionID}
 		if live {
 			s.lives.Add(shown)
 		} else {

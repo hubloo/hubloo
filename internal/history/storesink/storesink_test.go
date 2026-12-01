@@ -255,11 +255,13 @@ func TestEachWriteJournalsTheSessionAloneAndPublishesItOnceKept(t *testing.T) {
 
 func TestASessionShownLiveIsKeptAmongTheLiveOnesUntilShownNoLongerLive(t *testing.T) {
 	f := setUp(t)
-	shown := history.LiveConversation{UserID: owner, ID: conv.ID, Path: conv.Path}
 	f.live[conv.ID] = true
 
 	require.NoError(t, f.sink.Write(t.Context(), owner, replaced(conv)))
+	sessionID := f.session(t, conv.ID).GetId()
+	shown := history.LiveConversation{UserID: owner, ID: conv.ID, Path: conv.Path, SessionID: sessionID}
 	assert.Equal(t, []history.LiveConversation{shown}, f.lives.List())
+	assert.Equal(t, map[string]bool{sessionID: true}, f.lives.Sessions(owner))
 
 	f.live[conv.ID] = false
 	require.NoError(t, f.sink.Write(t.Context(), owner, appended(conv, nil, history.Cursor{"": 2})))

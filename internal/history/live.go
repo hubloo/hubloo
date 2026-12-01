@@ -7,6 +7,8 @@ type LiveConversation struct {
 	UserID string
 	ID     string
 	Path   string
+	// SessionID is the imported session of the conversation.
+	SessionID string
 }
 
 // LiveSet holds the conversations whose imported session was journaled live, whatever import
@@ -46,4 +48,17 @@ func (l *LiveSet) List() []LiveConversation {
 		convs = append(convs, conv)
 	}
 	return convs
+}
+
+// Sessions returns the identifiers of the sessions of the user shown live.
+func (l *LiveSet) Sessions(userID string) map[string]bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	sessions := map[string]bool{}
+	for conv := range l.convs {
+		if conv.UserID == userID {
+			sessions[conv.SessionID] = true
+		}
+	}
+	return sessions
 }
