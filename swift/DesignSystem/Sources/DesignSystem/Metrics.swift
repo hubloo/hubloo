@@ -16,6 +16,9 @@ public enum Spacing {
     public static let m: CGFloat = 12
     public static let l: CGFloat = 16
     public static let xl: CGFloat = 24
+    /// The room on each side of the chat in its card, its title and its conversation: the text of
+    /// the conversation runs the whole width between, so it never touches the edges of the card.
+    public static let chatSide: CGFloat = xl
 }
 
 /// The corner radii of the app.
@@ -96,8 +99,8 @@ public enum Size {
     public static let sidebar: CGFloat = 260
     public static let inspector: CGFloat = 280
     public static let chat: CGFloat = 560
-    /// The widest the composer runs, at the bottom of a session or of a new one, and the
-    /// conversation above it.
+    /// The widest the composer runs, at the bottom of a session or of a new one: the conversation
+    /// above it takes the whole width of the card.
     public static let composer: CGFloat = 720
     /// How close to the bottom of the conversation the reader still follows the text being written.
     public static let followDistance: CGFloat = 40

@@ -130,6 +130,50 @@ import Testing
         #expect(layout(.compaction(id: "d", summary: "")).hits.isEmpty)
     }
 
+    @MainActor @Test(arguments: [CGFloat(440), 1_200, 2_560])
+    func theRowsTakeTheWidthOfTheConversationLessItsSides(width: CGFloat) {
+        #expect(TranscriptTableController.contentWidth(for: width) == width - Spacing.chatSide * 2)
+    }
+
+    /// The right edge of what a row draws, of where a click acts and of its slots.
+    private func rightEdge(_ layout: RowLayout) -> CGFloat {
+        (layout.items.map(\.frame.maxX) + layout.hits.map(\.frame.maxX) + layout.slots.map(\.frame.maxX)).max() ?? 0
+    }
+
+    @Test(arguments: [CGFloat(392), 1_000, 2_512])
+    func everyKindOfRowRunsTheWholeWidthItIsLaidOutAt(width: CGFloat) {
+        let words = String(repeating: "Le texte court sur toute la largeur de la conversation. ", count: 120)
+        let code = String(repeating: "let value = compute(value) ", count: 120)
+        let read = Hubloo_V1_ToolCall.with {
+            $0.name = "Read"
+            $0.inputJson = #"{"file_path":"src/main.swift"}"#
+            $0.status = .succeeded
+        }
+        let edit = Hubloo_V1_ToolCall.with {
+            $0.name = "Edit"
+            $0.filePath = "/a.swift"
+            $0.diff = "@@ -1,1 +1,1 @@\n-\(code)\n+\(code)\n"
+        }
+        let agent = AgentEntry(
+            id: "ag", name: "Explore", task: "where is the auth?", status: .working, prompt: "", handles: [],
+            label: "Explore")
+        let rows: [TranscriptRow] = [
+            .agentText(id: "text", text: words, followsLive: false),
+            .agentText(id: "code", text: "```swift\n\(code)\n```", followsLive: false),
+            .tools(id: "tools", entries: [ToolEntry(id: "e", calls: [read])]),
+            .file(id: "file", call: edit),
+            .agents(id: "agents", entries: [agent]),
+            .plan(id: "plan", text: "1. \(words)\n2. Test", followsLive: false),
+        ]
+        for row in rows {
+            let laid = NativeRows.layout(row, state: RowState(), in: .background(width: width, readingSize: .medium))
+            let edge = rightEdge(laid)
+            // A paragraph wraps short of the end by a word at most; a card runs to it.
+            let slack: CGFloat = row.id == "text" ? Size.bubbleIndent : 0.5
+            #expect(edge <= width + 0.5 && edge > width - slack, "\(row.id) ends at \(edge) of \(width)")
+        }
+    }
+
     @Test func aShortDiffStartsOpenAndALongOneFolded() {
         let short = Hubloo_V1_ToolCall.with {
             $0.name = "Edit"

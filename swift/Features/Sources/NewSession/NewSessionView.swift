@@ -44,18 +44,19 @@ public struct NewSessionView: View {
                 Spacer(minLength: 0)
                 welcome(machines: machines, sessions: sessions)
                     .padding(.bottom, Spacing.m)
+                    .padding(.horizontal, Spacing.xl)
                     .transition(.move(edge: .top).combined(with: .opacity))
             } else {
                 conversation
             }
             composer
                 .frame(maxWidth: stage.isDocked ? Size.composer : Size.chat)
+                .padding(.horizontal, Spacing.xl)
             if stage.showsWelcome {
                 Spacer(minLength: 0)
                 Spacer(minLength: 0)
             }
         }
-        .padding(.horizontal, Spacing.xl)
         .padding(.top, stage.showsWelcome ? Spacing.l : 0)
         .padding(.bottom, Spacing.l)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -120,7 +121,7 @@ public struct NewSessionView: View {
     }
 
     /// conversation is the room the sent message rises into, laid as the chat lays its title and its
-    /// first row.
+    /// first row: the whole width, less the sides of the chat.
     private var conversation: some View {
         VStack(alignment: .leading, spacing: 0) {
             // The room of the title of the chat, with its paddings.
@@ -139,11 +140,15 @@ public struct NewSessionView: View {
                 TimelineView(.periodic(from: sentAt, by: 60)) { context in
                     ActivityLine(phase: .sending, elapsed: context.date.timeIntervalSince(sentAt))
                 }
+                // Over the start of the composer, as the chat shows it.
+                .frame(maxWidth: Size.composer, alignment: .leading)
+                .frame(maxWidth: .infinity)
                 .padding(.bottom, Spacing.m)
                 .transition(.opacity)
             }
         }
-        .frame(maxWidth: Size.composer, maxHeight: .infinity, alignment: .top)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .padding(.horizontal, Spacing.chatSide)
         .transition(.opacity)
     }
 

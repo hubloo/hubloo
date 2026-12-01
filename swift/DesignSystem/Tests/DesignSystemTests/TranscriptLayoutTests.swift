@@ -109,6 +109,21 @@ import Testing
         #expect(bubble.width > Size.bubble(in: width) - Size.bubbleIndent)
     }
 
+    @Test(arguments: [CGFloat(392), 1_000, 2_512])
+    func aParagraphAndABlockOfCodeRunTheWholeWidth(width: CGFloat) {
+        let paragraph = String(repeating: "Le texte de la réponse court sur toute la largeur. ", count: 120)
+        let code = String(repeating: "let value = compute(value) ", count: 120)
+        let rendered = RenderedMarkdown.render("\(paragraph)\n\n```swift\n\(code)\n```")
+        let layout = MarkdownLayout(readingSize: .medium, key: "m").layout(rendered, width: width)
+        let text = layout.texts.first { $0.block.text.string.hasPrefix("Le texte") }
+        #expect((text?.block.size.width ?? 0) > width - Size.bubbleIndent)
+        #expect((text?.block.size.width ?? .infinity) <= width + 0.5)
+        let fills = layout.items.compactMap { item -> CGRect? in
+            if case .fill(let rect, _, _) = item { rect } else { nil }
+        }
+        #expect(fills.contains { abs($0.minX) < 0.5 && abs($0.maxX - width) < 0.5 }, "\(fills)")
+    }
+
     @Test func aPendingMessageHasNoActions() {
         let layout = ConversationLayouts.userMessage(
             text: "Bonjour", pastedLineCount: nil, actions: [.copy], showsActions: false, width: width)
