@@ -229,7 +229,8 @@ func key(userID, id string) string { return userID + "/" + id }
 
 // Write records the write and keeps its entries, after dropping those kept before when it
 // replaces them. A replacing write announces the session, and the last write of an import
-// announces it with its items reset when any write since the last reset changed them.
+// announces it, with its items reset when a write since the last reset replaced them or stored
+// some while the size kept was zero, that of a replacing import not through.
 func (s *RecordingSink) Write(_ context.Context, userID string, w history.Write) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -252,7 +253,7 @@ func (s *RecordingSink) Write(_ context.Context, userID string, w history.Write)
 		s.changed[k] = true
 	}
 	s.stored[k] = append(s.stored[k], w.Entries...)
-	if len(w.Entries) > 0 {
+	if len(w.Entries) > 0 && s.kept[k].Size == 0 {
 		s.changed[k] = true
 	}
 	s.kept[k] = history.Imported{Cursor: maps.Clone(w.Cursor), Path: conv.Path, Size: conv.Size, Title: conv.Title}

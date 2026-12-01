@@ -1,7 +1,8 @@
 // Package storesink stores what an import of the history brings in through the units of work of the
 // service: each conversation becomes an archived session of the user, its entries the items of the
-// session. Each write journals one event, of the session, telling the clients to reload its items
-// when they changed, and publishes it once kept.
+// session. An import that appends to a conversation, as another process writes it, journals an
+// event per item it adds or changes; one that replaces the conversation journals its session with
+// its items reset, telling the clients to reload them. Every event is published once kept.
 package storesink
 
 import (
@@ -14,6 +15,7 @@ import (
 
 	"github.com/rs/zerolog"
 	"go.uber.org/fx"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
@@ -80,6 +82,12 @@ func (s *sink) Imported(ctx context.Context, userID, id string) (history.Importe
 // conversation the import does not own is the service's, left alone. The last write of an import
 // describes the session and journals it; a replacing write journals the session it creates or
 // empties, and the writes in between only add items, which change no session.
+//
+// An import that appends to a conversation imported in full journals each item it stores, in
+// every write, so that a client holding the items adds them to those it has. An import that
+// replaces the conversation announces its items in bulk: its writes keep a size of zero in the
+// import state, and the last write, of this import or of the one that resumes it, journals the
+// session with its items reset.
 func (s *sink) Write(ctx context.Context, userID string, w history.Write) error {
 	conv := w.Conversation
 	var machineID string
@@ -100,16 +108,15 @@ func (s *sink) Write(ctx context.Context, userID string, w history.Write) error 
 		sessionID string
 	)
 	err := s.store.WithTx(ctx, func(ctx context.Context, tx store.Tx) error {
-		journal = nil
+		journal, sessionID = nil, ""
 		var (
 			ses   *hubloov1.Session
 			state history.ImportState
-			reset bool
 			err   error
 		)
 		if w.Replace {
 			ses, err = s.replace(ctx, tx, userID, machineID, conv, cwd)
-			state, reset = history.ImportState{SessionID: ses.GetId()}, true
+			state = history.ImportState{SessionID: ses.GetId()}
 		} else {
 			ses, state, err = owned(ctx, tx, userID, conv.ID)
 			if err == nil && ses == nil {
@@ -119,30 +126,34 @@ func (s *sink) Write(ctx context.Context, userID string, w history.Write) error 
 					err = history.ErrNotImported
 				}
 			}
-			// The size kept is that of the last complete import: a conversation that grew since
-			// may hold entries that writes of an import cut short stored without announcing them.
-			reset = state.Size != conv.Size
 		}
 		if err != nil {
 			return err
 		}
-		if err := s.keep(ctx, tx, userID, ses, &state, w); err != nil {
+		// A size of zero marks a session created or emptied whose import is not through yet.
+		bulk := state.Size == 0
+		stored, err := s.keep(ctx, tx, userID, ses, &state, w)
+		if err != nil {
 			return err
+		}
+		if !bulk {
+			if journal, err = journalItems(ctx, tx, userID, stored); err != nil {
+				return err
+			}
 		}
 		switch {
 		case w.Last:
 			if err := describe(ctx, tx, userID, ses, conv, cwd, lastActivity(ses, conv, w.Entries)); err != nil {
 				return err
 			}
-			reset = reset || len(w.Entries) > 0
 		case w.Replace:
 			// The session was created or emptied: it is journaled at once, as every write of a
 			// session, its items reset by the last write of the import.
-			reset = false
+			bulk = false
 		default:
 			return nil
 		}
-		e, err := journalSession(ctx, tx, userID, ses, live, reset)
+		e, err := journalSession(ctx, tx, userID, ses, live, bulk)
 		if err != nil {
 			return err
 		}
@@ -152,7 +163,7 @@ func (s *sink) Write(ctx context.Context, userID string, w history.Write) error 
 	if err != nil {
 		return fmt.Errorf("import %s: %w", conv.ID, err)
 	}
-	if len(journal) > 0 {
+	if sessionID != "" {
 		shown := history.LiveConversation{UserID: userID, ID: conv.ID, Path: conv.Path, SessionID: sessionID}
 		if live {
 			s.lives.Add(shown)
@@ -188,15 +199,17 @@ func (s *sink) replace(ctx context.Context, tx store.Tx, userID, machineID strin
 	return ses, nil
 }
 
-// keep stores the items the entries make and the state of the import after them.
-func (s *sink) keep(ctx context.Context, tx store.Tx, userID string, ses *hubloov1.Session, state *history.ImportState, w history.Write) error {
+// keep stores the items the entries make and the state of the import after them, and returns the
+// items stored.
+func (s *sink) keep(ctx context.Context, tx store.Tx, userID string, ses *hubloov1.Session, state *history.ImportState, w history.Write) ([]*hubloov1.Item, error) {
 	open, err := openCalls(ctx, tx, userID, state.Open)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	for _, it := range s.translator.Translate(ses.GetId(), w.Entries, open) {
+	stored := s.translator.Translate(ses.GetId(), w.Entries, open)
+	for _, it := range stored {
 		if err := tx.Items().Upsert(ctx, userID, it); err != nil {
-			return fmt.Errorf("store an item: %w", err)
+			return nil, fmt.Errorf("store an item: %w", err)
 		}
 	}
 	conv := w.Conversation
@@ -206,9 +219,9 @@ func (s *sink) keep(ctx context.Context, tx store.Tx, userID string, ses *hubloo
 		state.Open[toolUseID] = it.GetId()
 	}
 	if err := tx.Imports().Put(ctx, userID, *state); err != nil {
-		return fmt.Errorf("keep the import: %w", err)
+		return nil, fmt.Errorf("keep the import: %w", err)
 	}
-	return nil
+	return stored, nil
 }
 
 func (s *sink) create(ctx context.Context, tx store.Tx, userID, machineID string, conv history.Conversation, cwd string) (*hubloov1.Session, error) {
@@ -310,6 +323,19 @@ func openCalls(ctx context.Context, tx store.Tx, userID string, ids map[string]s
 		open[toolUseID] = it
 	}
 	return open, nil
+}
+
+// journalItems journals each item stored, in the order they were stored.
+func journalItems(ctx context.Context, tx store.Tx, userID string, items []*hubloov1.Item) ([]*hubloov1.Event, error) {
+	events := make([]*hubloov1.Event, 0, len(items))
+	for _, it := range items {
+		e := &hubloov1.Event{Change: &hubloov1.Event_Item{Item: proto.CloneOf(it)}}
+		if _, err := tx.Events().Append(ctx, userID, e); err != nil {
+			return nil, fmt.Errorf("journal an item: %w", err)
+		}
+		events = append(events, e)
+	}
+	return events, nil
 }
 
 // journalSession journals the session as it now is, redacted as every session leaving the

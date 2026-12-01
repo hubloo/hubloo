@@ -226,7 +226,7 @@ func ImporterContract(t *testing.T, newImporter NewImporter) {
 		assert.True(t, first[2].Last)
 		assert.Equal(t, int64(5), first[2].Conversation.Size)
 		assert.Equal(t, 3, sink.Announced("usr_1", "a"), "created, imported, then appended")
-		assert.Equal(t, 2, sink.Resets("usr_1", "a"))
+		assert.Equal(t, 1, sink.Resets("usr_1", "a"), "an append of one write announces its items, nothing to reload")
 		assert.Equal(t, []string{"1", "2", "3", "4", "5", "6"}, sink.Stored("usr_1", "a"))
 	})
 

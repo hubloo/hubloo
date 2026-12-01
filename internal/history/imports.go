@@ -32,7 +32,8 @@ type ImportState struct {
 	// result may come in a later import.
 	Open map[string]string
 	// Path, Size and Title are those of the description stored last: the path tells where to look
-	// whether another process still writes the conversation.
+	// whether another process still writes the conversation. Size is zero while an import that
+	// replaces the conversation is not through: its items are announced in bulk once it is.
 	Path  string
 	Size  int64
 	Title string
