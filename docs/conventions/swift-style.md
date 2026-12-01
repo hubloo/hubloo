@@ -108,7 +108,7 @@ component, and each has previews in light and dark.
 - States are icons, never words; nothing pulses.
 - Nothing is shown when there is nothing to show: no "none", no zero counters. The one exception
   is a list of the sidebar left empty, which shows one discreet `EmptyListHint` saying how to fill
-  it, with its shortcut.
+  it, with its shortcut. The search shows its field alone until the user types.
 - Every clickable row of the sidebar takes the same faint fill under the pointer, lighter than the
   fill of the selected row.
 - SF Symbols only.

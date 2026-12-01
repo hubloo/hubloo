@@ -10,7 +10,7 @@ public struct SidebarHint: Equatable, Sendable {
 
     /// hint is the line of the view mode while it lists nothing. In the search, query is the text of
     /// the field and failed says the last query reached no machine, which the field already shows
-    /// with its own icon.
+    /// with its own icon; an empty field says nothing, its placeholder inviting to type.
     public static func hint(for mode: SidebarMode, query: String = "", failed: Bool = false) -> SidebarHint? {
         switch mode {
         case .inProgress:
@@ -31,12 +31,7 @@ public struct SidebarHint: Equatable, Sendable {
     }
 
     private static func searchHint(query: String, failed: Bool) -> SidebarHint? {
-        if failed { return nil }
-        if query.trimmingCharacters(in: .whitespaces).isEmpty {
-            return SidebarHint(
-                message: "Cherche une session, un passage ou un projet", symbol: .search,
-                shortcut: AppShortcut.search.label)
-        }
+        if failed || query.trimmingCharacters(in: .whitespaces).isEmpty { return nil }
         return SidebarHint(message: "Aucun résultat", symbol: .search, shortcut: nil)
     }
 }
