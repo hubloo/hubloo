@@ -29,11 +29,10 @@ type DeviceFlow struct {
 	DeviceCodeURL string
 	// TokenURL exchanges the device code for a token once the user approved.
 	TokenURL string
-	// Scopes are the OAuth scopes to ask for; empty when the application declares its permissions
-	// itself.
+	// Scopes are the OAuth scopes to ask for.
 	Scopes []string
-	// Permissions are those the application is granted, in the words of the service, for the app to
-	// show what the user authorizes.
+	// Permissions are what the connector does with the token, in the words of the service, for the
+	// app to show; a scope may grant more than the connector uses.
 	Permissions []string
 	// Key is the key of the credentials of the settings snapshot holding the token.
 	Key string
