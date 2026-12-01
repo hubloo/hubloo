@@ -585,6 +585,57 @@ func TestToolsDeniedWithoutAskingAreRefused(t *testing.T) {
 	assert.Equal(t, refused, items[3].GetToolCall().GetStatus())
 }
 
+// readUse is the assistant message of a Read of the agent, and readResult its answer.
+func readUse(id, path string) string {
+	return `{"type":"assistant","message":{"id":"msg_` + id + `","content":[{"type":"tool_use","id":"` + id +
+		`","name":"Read","input":{"file_path":"` + path + `"}}]},"parent_tool_use_id":null}`
+}
+
+func readResult(id, content string, isError bool) string {
+	errorField := ""
+	if isError {
+		errorField = `,"is_error":true`
+	}
+	return `{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"` + id +
+		`","content":"` + content + `"` + errorField + `}]},"parent_tool_use_id":null}`
+}
+
+func TestACallThatAnswersWithoutAnErrorRanDespiteADenial(t *testing.T) {
+	tr, _ := busy(t)
+	tr.event(agentEvent(readUse("toolu_R1", "/w/cart.go")))
+	tr.event(agentEvent(`{"type":"system","subtype":"permission_denied","tool_name":"Read","tool_use_id":"toolu_R1","message":"denied"}`))
+
+	items := final(tr.event(agentEvent(readResult("toolu_R1", "package cart", false))))
+
+	assert.Equal(t, succeeded, toolCall(t, items, "toolu_R1").GetStatus())
+}
+
+func TestAReadOfAFileUnchangedSinceItWasReadSucceeds(t *testing.T) {
+	tr, _ := busy(t)
+	var updates []executor.Update
+	for id, content := range map[string]string{
+		"toolu_U1": "File unchanged since last read. The content from the earlier Read tool_result is still current.",
+		"toolu_U2": "Wasted call \\u2014 file unchanged since your last Read. Refer to that earlier tool_result instead.",
+		"toolu_U3": "<system-reminder>This file is already in your context</system-reminder>",
+		"toolu_F1": "<tool_use_error>File does not exist.</tool_use_error>",
+	} {
+		updates = append(updates, tr.event(agentEvent(readUse(id, "/w/cart.go")))...)
+		updates = append(updates, tr.event(agentEvent(readResult(id, content, true)))...)
+	}
+
+	items := final(updates)
+	assert.Equal(t, succeeded, toolCall(t, items, "toolu_U1").GetStatus())
+	assert.Equal(t, succeeded, toolCall(t, items, "toolu_U2").GetStatus())
+	assert.Equal(t, succeeded, toolCall(t, items, "toolu_U3").GetStatus())
+	assert.Equal(t, failed, toolCall(t, items, "toolu_F1").GetStatus())
+}
+
+func TestOnlyAReadFindsItsFileUnchanged(t *testing.T) {
+	assert.True(t, alreadyRead("Read", "  File unchanged since last read."))
+	assert.False(t, alreadyRead("Bash", "File unchanged since last read."))
+	assert.False(t, alreadyRead("Read", "File does not exist."))
+}
+
 func permissionEvent(requestID, toolUseID string) *runnerv1.Event {
 	return &runnerv1.Event{Event: &runnerv1.Event_PermissionRequest{PermissionRequest: &runnerv1.PermissionRequest{
 		RequestId: requestID, ToolName: "Bash", InputJson: `{"command":"rm -rf build"}`, ToolUseId: toolUseID,
