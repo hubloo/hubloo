@@ -205,10 +205,10 @@ func (r *repository) listPage(ctx context.Context, userID, sessionID string, age
 	limit = min(limit, item.MaxPageLimit)
 	var (
 		from    int64
-		pending bool
+		pending sql.NullBool
 	)
 	err := r.conn.QueryRowContext(ctx, `SELECT s.items_from,
-			EXISTS (SELECT 1 FROM items_agent_pending p WHERE p.session_id = s.id)
+			(SELECT p.read FROM items_agent_pending p WHERE p.session_id = s.id)
 		FROM sessions s WHERE s.id = ? AND s.user_id = ? AND s.deleted = 0`,
 		sessionID, userID).Scan(&from, &pending)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -220,9 +220,16 @@ func (r *repository) listPage(ctx context.Context, userID, sessionID string, age
 	// One more row than asked tells whether older items remain. The items of a session whose agents
 	// the backfill has not kept yet are read whatever their agent, and kept by their content.
 	query, args := pageQuery(userID, sessionID, agent, before, from, limit+1)
-	unindexed := pending && agent != nil
+	unindexed := pending.Valid && agent != nil
 	if unindexed {
 		query, args = pageQuery(userID, sessionID, nil, before, from, -1)
+	}
+	if unindexed && !pending.Bool {
+		// The backfill takes this session first: its next pages read the index.
+		if _, err := r.conn.ExecContext(ctx, "UPDATE items_agent_pending SET read = 1 WHERE session_id = ? AND user_id = ?",
+			sessionID, userID); err != nil {
+			return nil, false, fmt.Errorf("hasten the backfill of the session: %w", err)
+		}
 	}
 	rows, err := r.conn.QueryContext(ctx, query, args...)
 	if err != nil {

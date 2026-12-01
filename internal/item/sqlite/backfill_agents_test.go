@@ -16,6 +16,8 @@ import (
 	"github.com/hubloo/hubloo/internal/item"
 	"github.com/hubloo/hubloo/internal/item/itemtest"
 	"github.com/hubloo/hubloo/internal/item/sqlite"
+	"github.com/hubloo/hubloo/internal/session/sessiontest"
+	sessionsqlite "github.com/hubloo/hubloo/internal/session/sqlite"
 )
 
 // forgetAgents puts a session back as the migration left it: its items stored, their agents not
@@ -177,4 +179,37 @@ func TestTheModuleBackfillsTheAgentsOnceStarted(t *testing.T) {
 
 	sub, _ := pageIDs(t, repo, owner, sessionID, "toolu_1", 0, 0)
 	assert.Len(t, sub, 1)
+}
+
+// A session whose page of one agent is read while it waits is backfilled before the others, those
+// updated last first: until then each of its pages reads every item of the session.
+func TestBackfillAgentsTakesTheSessionsReadFirst(t *testing.T) {
+	db, repo, owner, read := setUp(t)
+	storeImported(t, repo, owner, read, 1, 1)
+	forgetAgents(t, db, owner, read)
+	recent := sessiontest.Full()
+	require.NoError(t, sessionsqlite.New(db).Create(t.Context(), owner, recent))
+	_, err := db.ExecContext(t.Context(), "UPDATE sessions SET updated_at = updated_at + 1000000000 WHERE id = ?",
+		recent.GetId())
+	require.NoError(t, err)
+	storeImported(t, repo, owner, recent.GetId(), 1, 1)
+	forgetAgents(t, db, owner, recent.GetId())
+
+	next, _, err := sqlite.NextAgentsPending(t.Context(), db)
+	require.NoError(t, err)
+	assert.Equal(t, recent.GetId(), next, "the session updated last")
+	_, _, err = repo.ListPage(t.Context(), owner, read, 0, 10)
+	require.NoError(t, err)
+	next, _, err = sqlite.NextAgentsPending(t.Context(), db)
+	require.NoError(t, err)
+	assert.Equal(t, recent.GetId(), next, "a page of every agent reads the index")
+
+	for range 2 {
+		sub, _ := pageIDs(t, repo, owner, read, "toolu_1", 0, 10)
+		assert.Len(t, sub, 1)
+	}
+
+	next, _, err = sqlite.NextAgentsPending(t.Context(), db)
+	require.NoError(t, err)
+	assert.Equal(t, read, next)
 }
