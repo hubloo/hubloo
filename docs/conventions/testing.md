@@ -43,7 +43,7 @@
   (`SyntheticSession`, in `FeatureTesting`) in a window, scroll it, stream an answer into it at the
   pace of a model (`LiveTextScript`, through `ScriptedStreamTransport`, so the text crosses the
   stream and the store as in the app), type in its composer and move its caret through a draft of 500 lines, open and close the details of its tool
-  lines and resize its window; a short session ending on a long answer goes through the same. Both
+  lines, resize its window and zoom it; a short session ending on a long answer goes through the same. Both
   also open in the window of a large display (`ChatHarness.wideWindow`), where the conversation
   runs the whole width of the card, to resize it, and the long one to scroll and stream. The harness counts the work of the main thread in each frame, idle
   time included: a frame over 8.3 ms, the budget of a 120 Hz display, is a hitch.
@@ -56,14 +56,14 @@
   its window as wide as a large display; the opening and the scroll of one whose messages carry the
   thumbnails of images keep the budgets of the long session), `ChatScaleTests` the
   sessions of 20,000 and 76,000 items (their memory, an item that comes, a scroll, an answer
-  streaming), `PeerMessageScaleTests` the naming of the recipients of the messages between agents
+  streaming, a zoom), `PeerMessageScaleTests` the naming of the recipients of the messages between agents
   in those sessions (a lookup per message left unnamed, never a walk over every row),
   `ChatBottomTests` a scroll that reaches the bottom (no frame moves the conversation
   past what the gesture asks while rows land or the agent writes, and the bottom is followed
   again once it ends),
   `TranscriptListTests` check what the conversation holds and where it scrolls: no row
   in view left undrawn, no jump as rows come above the reader, the bottom followed while the agent
-  writes, and `ComposerInputTests` how the text of the composer grows, scrolls and takes its keys
+  writes, the reader kept on their row through a zoom, and `ComposerInputTests` how the text of the composer grows, scrolls and takes its keys
   and pastes (those run in debug too). `ChatRowsParityTests` runs there with all its seeds: a debug
   build runs a few, its slow rows holding the main actor from the other tests. A measure prints its
   median, 95th and 99th percentiles, worst frame and share of hitches.
@@ -97,7 +97,7 @@
   main thread per second, at rest, with the agents in the background and with the session open
   among them, and count the bodies of the window, the sidebar, the inspector and the composer
   evaluated per second (`BodyCount`, in `FeatureCore`, which counts nothing until a test turns it
-  on). `make perf-swift PERF_FILTER=WindowPerformanceTests` prints a `PERF` line per scenario.
+  on), and what the frame of a zoom costs the whole window. `make perf-swift PERF_FILTER=WindowPerformanceTests` prints a `PERF` line per scenario.
 - `WindowBudgetTests`, run by `make perf-swift-budget`, fail when an agent in the background draws
   any of those views, when the session open draws them more than its changes ask, or when the work
   of the main thread passes about three times what an Apple silicon Mac measures.

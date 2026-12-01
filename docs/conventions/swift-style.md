@@ -44,6 +44,13 @@
   gesture ends, the view eases to the very bottom, where the newest text shows. A notch of a
   wheel or a key up lets go of the bottom however short it is. A rare
   view that needs SwiftUI (an open tool detail, a queued message) stands in a slot of its row.
+  A new zoom, which comes once rather than frame after frame, lays the rows in view out again at
+  once, at its width too, on every core while the main thread waits (on the main thread, from the
+  render cache, those whose text is being written or still renders), pass after pass until a zoom
+  out has filled the view, the others in the background; the reader stays on the row they read, at
+  the same share of it. A batch laid out at a zoom the conversation left is let go whole, a row in
+  view at another width alone being taken, as a resize goes on. A row draws at the zoom it was laid
+  out at (`RowLayout.zoom`), whatever the zoom of the app meanwhile.
 - The text of the conversation is selected across rows, as in one document: a selection names its
   ends by the id of their row, the order of a text in it and an offset, so it stays on its text as
   rows come above, leave the view or grow. Its highlight and its copy are read from the layouts of
@@ -117,8 +124,10 @@
 ## Keyboard and accessibility
 
 - Every shortcut is declared once, in `AppShortcut` (`FeatureCore`): the menu bar and the
-  Raccourcis settings list it from that table, so none works unseen nor shows without working. A
-  shortcut of the window holds ⌘ and the menu binds it. A key of the chat (Escape, Return, ⇧Tab)
+  Raccourcis settings list it from that table, so none works unseen nor shows without working,
+  but for an alias (`aliases`): the key a sign shares with another, as ⌘= for the ⌘+ of the zoom,
+  which runs its shortcut without being shown, as in the apps of the Mac; no menu item binds it,
+  `ShortcutAliases` (`Shell`) reads it. A shortcut of the window holds ⌘ and the menu binds it. A key of the chat (Escape, Return, ⇧Tab)
   is listed only (`isListedOnly`): the menu shows its command without a key equivalent, enabled
   while the chat in front can run it (`ChatKeyCommands`), and the view with the focus reads the
   key, so another window (a confirmation, a popover, a file panel) keeps its own. Escape stops the
@@ -205,13 +214,16 @@ default.
 Every screen is an assembly of components of `swift/DesignSystem`, built from its tokens, and a
 view writes no number of its own:
 
-- six text styles only, in whole points: title 22, section title 17 (the titles a step under the
-  name of the app in the header row of the window: "Session" and the title of the conversation),
-  heading 12, text 13, subtitle 11, mono 11 (`.textStyle(_:)`), with a tone of the theme and a
-  weight when a text needs one (`.textStyle(_:tone:weight:)`);
+- six text styles only, in whole points at every zoom: title 22, section title 17 (the titles a
+  step under the name of the app in the header row of the window: "Session" and the title of the
+  conversation), heading 12, text 13, subtitle 11, mono 11 (`.textStyle(_:)`), with a tone of the
+  theme and a weight when a text needs one (`.textStyle(_:tone:weight:)`);
 - the messages of the conversation alone are read at the size the reader chose in the settings
   (S, M, L): their text, code and Markdown headings take `.readingStyle(_:)`, which scales the
-  text and mono styles by the `readingSize` of the environment;
+  text and mono styles by the `readingSize` of the environment. The reading size picks the size of
+  a message at the actual size, which the zoom then scales as it scales every text: the two
+  multiply, so a large message at 150 % takes (13 + 2) × 1.5, 23 points. The reading size is a
+  setting iCloud syncs, the zoom a choice of each Mac;
 - colors named by role, read from the theme of the environment (`@Environment(\.theme)`); every
   text reaches a contrast of 4.5 on the surfaces it is laid on, which a test checks, but for the
   phase of the activity line, which takes the very color of the spinner beside it;
@@ -231,6 +243,27 @@ view writes no number of its own:
   rotation for the spinner;
 - the surfaces (`.surface(_:)`): a card, a grey group, and the well a nested content sits in;
 - numbers, durations and ages written by `Format`.
+
+Every token follows the zoom of the app (`Zoom`): 85, 90, 100, 110, 120, 135 or 150 %, which the
+reader steps through with ⌘+ (or ⌘=) and ⌘- and puts back with ⌘0, in the View menu. Each Mac
+keeps its own in its defaults (`InterfaceZoom`, `FeatureCore`), not in the settings iCloud syncs:
+the right zoom depends on the display. The tokens are static and read in a thousand places, in
+bodies, in the spacing of stacks and in the layouts of the conversation away from the main thread,
+which no value of the environment reaches: each token is computed from `Zoom.current`, an
+observable value, so a body that reads a token is drawn again when the zoom changes, and a view
+never scales a number itself. Texts and symbols round to the whole point, the other measures to the
+half point. The measures of the windows keep their size (the size of a window, the least widths
+of its columns, the gap around the card of the chat and the header row AppKit draws): a zoom
+changes what a window shows, never its frame. The header of the card of the chat stands on the
+line of the traffic lights until the controls of a large zoom fill the header row; it then starts
+at the top of the card. The room on the sides of the conversation (`Spacing.chatSide`), the
+widest bubble and the width of the composer (`Size.composer`) follow the zoom. The widths the reader gives the columns are kept at the actual size and follow the zoom
+within those least widths (`ColumnLayout`), so a larger zoom gives the sidebar the room its text
+takes. A view of AppKit inside SwiftUI (the conversation, a
+`TableList`, the composer) takes the zoom from the environment (`\.zoom`, which the root of each
+window sets with `followingZoom()`) and lays out again when it changes. Code away from the main
+thread binds the zoom it works at with `Zoom.with`, as the layouts of the conversation do; so do
+the Swift Testing tests, which never change the zoom of the app, that the tests beside them read.
 
 The design system defines no type of the domain: a component takes plain values, or options it
 draws without knowing what they mean. Parsing is pure and kept out of the views (`RenderedMarkdown`,
