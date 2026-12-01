@@ -70,7 +70,11 @@ public final class UserNotificationNotifier: NSObject, Notifier {
             UserNotification.Category.allCases.map { category in
                 UNNotificationCategory(
                     identifier: category.rawValue,
-                    actions: [UNNotificationAction(identifier: openAction, title: "Ouvrir", options: [.foreground])],
+                    actions: [
+                        UNNotificationAction(
+                            identifier: openAction, title: String(localized: "Open", bundle: #bundle),
+                            options: [.foreground])
+                    ],
                     intentIdentifiers: [])
             })
     }

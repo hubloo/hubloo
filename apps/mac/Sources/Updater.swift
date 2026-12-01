@@ -46,7 +46,7 @@ struct CheckForUpdatesButton: View {
 
     var body: some View {
         if updater.isConfigured {
-            Button("Rechercher les mises à jour…") { updater.checkForUpdates() }
+            Button("Check for Updates…") { updater.checkForUpdates() }
                 .disabled(!updater.canCheck)
         }
     }

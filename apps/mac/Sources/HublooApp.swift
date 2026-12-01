@@ -11,7 +11,7 @@ struct HublooApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
     var body: some Scene {
-        Window("Hubloo", id: HomeView.windowID) {
+        Window(Text(verbatim: "Hubloo"), id: HomeView.windowID) {
             HomeView()
                 .environment(delegate.monitor)
                 .environment(delegate.services)
@@ -46,7 +46,7 @@ struct HublooApp: App {
                 .environment(delegate.monitor)
         } label: {
             Label {
-                Text("Hubloo")
+                Text(verbatim: "Hubloo")
             } icon: {
                 Image(Symbol.appMark)
             }

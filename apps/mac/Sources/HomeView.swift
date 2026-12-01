@@ -98,15 +98,21 @@ struct ServiceIndicator: View {
             case .installing:
                 ProgressView()
                     .controlSize(.small)
-                    .accessibilityLabel("Installation du service")
+                    .accessibilityLabel("Installing the service")
             case .requiresApproval:
-                icon("exclamationmark.triangle.fill", theme.attention, label: "Le service attend ton autorisation")
-                Button("Autoriser…", action: approve)
+                icon(
+                    "exclamationmark.triangle.fill", theme.attention,
+                    label: String(localized: "The service is waiting for your approval"))
+                Button("Allow…", action: approve)
             case .running(let machine):
-                icon("checkmark.circle.fill", theme.success, label: "Le service de ce Mac répond")
-                Text("\(machine.name) · \(machine.version)").textStyle(.subtitle)
+                icon(
+                    "checkmark.circle.fill", theme.success, label: String(localized: "This Mac’s service is responding")
+                )
+                Text(verbatim: "\(machine.name) · \(machine.version)").textStyle(.subtitle)
             case .unreachable:
-                icon("xmark.circle.fill", theme.danger, label: reason ?? "Le service de ce Mac ne répond pas")
+                icon(
+                    "xmark.circle.fill", theme.danger,
+                    label: reason ?? String(localized: "This Mac’s service isn’t responding"))
                 if let reason {
                     Text(reason).textStyle(.subtitle, tone: .secondary)
                 }

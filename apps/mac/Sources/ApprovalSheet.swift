@@ -10,21 +10,21 @@ struct ApprovalSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.m) {
-            Text("Autoriser le service de Hubloo").textStyle(.heading)
+            Text("Allow the Hubloo service").textStyle(.heading)
             Text(
                 """
-                Hubloo fait tourner un service en arrière-plan sur ce Mac : il garde tes sessions \
-                et pilote les agents, même fenêtre fermée. Active Hubloo dans Réglages Système, \
-                Général, Ouverture et extensions.
+                Hubloo runs a background service on this Mac: it keeps your sessions and drives \
+                the agents, even with the window closed. Turn Hubloo on in System Settings, \
+                General, Login Items & Extensions.
                 """
             )
             .textStyle(.text)
             .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: Spacing.s) {
                 Spacer()
-                Button("Plus tard") { dismiss() }
+                Button("Later") { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button("Ouvrir les Réglages") {
+                Button("Open Settings") {
                     SMAppServiceInstaller.openSystemSettings()
                     dismiss()
                 }

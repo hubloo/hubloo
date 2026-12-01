@@ -3,10 +3,11 @@ import PackageDescription
 
 let package = Package(
     name: "Notifications",
+    defaultLocalization: "en",
     platforms: [.macOS(.v26)],
     products: [.library(name: "Notifications", targets: ["Notifications"])],
     targets: [
-        .target(name: "Notifications"),
+        .target(name: "Notifications", resources: [.process("Localizable.xcstrings")]),
         .testTarget(name: "NotificationsTests", dependencies: ["Notifications"]),
     ]
 )

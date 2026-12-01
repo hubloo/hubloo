@@ -12,11 +12,11 @@ struct StatusMenu: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        Button("Ouvrir Hubloo") {
+        Button("Open Hubloo") {
             openWindow(id: HomeView.windowID)
             NSApp.activate()
         }
-        Button("Réglages…") {
+        Button("Settings…") {
             // The app may run without a window in front: the settings come to the front with it.
             NSApp.activate()
             openSettings()
@@ -28,11 +28,11 @@ struct StatusMenu: View {
             Image(Self.symbol(of: monitor.health.sign))
         }
         if monitor.health == .requiresApproval {
-            Button("Autoriser le service…") { SMAppServiceInstaller.openSystemSettings() }
+            Button("Allow the Hubloo Service…") { SMAppServiceInstaller.openSystemSettings() }
         }
         Divider()
         CheckForUpdatesButton(updater: updater)
-        Button("Quitter Hubloo") { NSApp.terminate(nil) }
+        Button("Quit Hubloo") { NSApp.terminate(nil) }
             .keyboardShortcut("q")
     }
 
