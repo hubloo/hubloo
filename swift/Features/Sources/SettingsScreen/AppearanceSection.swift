@@ -44,9 +44,11 @@ public enum AppearanceChoices {
     /// textSizes are the options of the size of the text of the chat, letters read alike in every
     /// language.
     public static let textSizes = [
+        // swiftlint:disable design_system_text
         MenuOption(Appearance.TextSize.small.rawValue, title: "S"),
         MenuOption(Appearance.TextSize.medium.rawValue, title: "M"),
         MenuOption(Appearance.TextSize.large.rawValue, title: "L"),
+        // swiftlint:enable design_system_text
     ]
 
     /// id reads a choice as the id of its option; an unknown id changes nothing.

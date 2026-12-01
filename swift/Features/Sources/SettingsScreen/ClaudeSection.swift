@@ -25,6 +25,8 @@ struct ClaudeSection: View {
                             .foregroundStyle(theme.danger)
                             .accessibilityLabel(LocalizedStringResource("Failed", bundle: #bundle))
                     }
+                    // The shape of a key, the same in every language.
+                    // swiftlint:disable:next design_system_text
                     InputField("sk-ant-…", text: $model.apiKey, mono: true, isSecret: true)
                         .onSubmit { Task { await model.saveAPIKey() } }
                         .frame(width: Size.field)
