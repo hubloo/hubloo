@@ -66,6 +66,69 @@ import Testing
         let kept = ColumnLayout.sidebarWidth(proposed: 300, total: 1400, inspector: 420, zoom: large)
         #expect(ColumnLayout.resolve(total: 1400, sidebar: kept, inspector: 280, zoom: large).sidebar == 300)
     }
+
+    @Test func chatsKeepTheirMinimumAtEveryZoom() {
+        let large = Zoom(percent: 150)
+        #expect(
+            ColumnLayout.resolve(total: 1400, sidebar: 260, inspector: 280, chats: 2, zoom: large)
+                == ColumnWidths(sidebar: 280, chat: 880, inspector: 240), "the inspector, then the sidebar, give way")
+        #expect(
+            ColumnLayout.resolve(total: 1300, sidebar: 260, inspector: 280, chats: 2, zoom: large)
+                == ColumnWidths(sidebar: 390, chat: 910, inspector: 0), "the inspector hides for two chats")
+        #expect(
+            ColumnLayout.resolve(total: 1100, sidebar: 260, inspector: nil, chats: 2, zoom: large)
+                == ColumnWidths(sidebar: 220, chat: 880, inspector: 0), "the sidebar gives way to their minimum")
+        #expect(ColumnLayout.sidebarWidth(proposed: 900, total: 1300, inspector: 0, chats: 2, zoom: large) == 280)
+    }
+
+    @Test func chatsSideBySideKeepTheirMinimumWithoutTheInspector() {
+        #expect(ColumnLayout.minimumWidth(chats: 1) == 900)
+        #expect(ColumnLayout.minimumWidth(chats: 2) == 1100)
+        #expect(ColumnLayout.minimumWidth(chats: 3) == 1540)
+        #expect(ColumnLayout.fitsInspector(total: 900, chats: 1))
+        #expect(!ColumnLayout.fitsInspector(total: 1339, chats: 2))
+        #expect(ColumnLayout.fitsInspector(total: 1340, chats: 2))
+        #expect(ColumnLayout.minimumWidthWithInspector(chats: 2) == 1340)
+    }
+
+    @Test func theInspectorHidesForChatsTheWindowCannotHoldBesideIt() {
+        #expect(
+            ColumnLayout.resolve(total: 1200, sidebar: 260, inspector: 280, chats: 2)
+                == ColumnWidths(sidebar: 260, chat: 940, inspector: 0))
+        #expect(
+            ColumnLayout.resolve(total: 1500, sidebar: 260, inspector: 280, chats: 2)
+                == ColumnWidths(sidebar: 260, chat: 960, inspector: 280))
+        #expect(
+            ColumnLayout.resolve(total: 1360, sidebar: 260, inspector: 280, chats: 2)
+                == ColumnWidths(sidebar: 240, chat: 880, inspector: 240), "the inspector, then the sidebar, give way")
+        #expect(ColumnLayout.sidebarWidth(proposed: 900, total: 1200, inspector: 0, chats: 2) == 320)
+        #expect(ColumnLayout.inspectorWidth(proposed: 900, total: 1500, sidebar: 260, chats: 2) == 360)
+    }
+
+    @Test func chatsShareTheCentreEqually() {
+        let bounds = CGRect(x: 10, y: 0, width: 1000, height: 500)
+        #expect(
+            EqualColumns.frames(in: bounds, count: 2, spacing: Spacing.s) == [
+                CGRect(x: 10, y: 0, width: 496, height: 500), CGRect(x: 514, y: 0, width: 496, height: 500),
+            ])
+        #expect(EqualColumns.frames(in: bounds, count: 1, spacing: Spacing.s) == [bounds])
+        #expect(EqualColumns.frames(in: bounds, count: 0, spacing: Spacing.s).isEmpty)
+    }
+
+    @Test func theWindowWidensWithinItsScreen() {
+        let screen = CGRect(x: 0, y: 0, width: 1512, height: 900)
+        let frame = CGRect(x: 100, y: 50, width: 1000, height: 800)
+        #expect(
+            WindowRoom.widened(frame, toContent: 1100, chrome: 0, within: screen)
+                == CGRect(x: 100, y: 50, width: 1100, height: 800), "to the right while the screen goes on")
+        #expect(
+            WindowRoom.widened(frame.offsetBy(dx: 500, dy: 0), toContent: 1100, chrome: 0, within: screen)
+                == CGRect(x: 412, y: 50, width: 1100, height: 800), "to the left where the screen ends")
+        #expect(
+            WindowRoom.widened(frame, toContent: 1540, chrome: 0, within: screen)
+                == CGRect(x: 0, y: 50, width: 1512, height: 800), "as far as the screen allows")
+        #expect(WindowRoom.widened(frame, toContent: 900, chrome: 0, within: screen) == frame)
+    }
 }
 
 @Suite struct ShellTests {

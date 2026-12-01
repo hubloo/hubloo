@@ -45,6 +45,16 @@
         }
       }
     },
+    "No room for the inspector beside these chats" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas de place pour l’inspecteur à côté de ces chats"
+          }
+        }
+      }
+    },
     "Session" : {
       "comment" : "The heading of the inspector.",
       "localizations" : {

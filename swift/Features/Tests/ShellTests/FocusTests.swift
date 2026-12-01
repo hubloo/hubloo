@@ -11,7 +11,8 @@ import Testing
 @testable import Shell
 
 /// The field of the new session takes the focus whichever way the screen comes, and the composer
-/// of a chat as a session opens, so the user types at once.
+/// of a chat as a session opens, so the user types at once; among chats side by side, the composer
+/// of the active one.
 @MainActor @Suite struct FocusTests {
     @Test func theAppOpensOnTheNewSessionReadyToType() async throws {
         let app = FocusWindow(on: .newSession)
@@ -54,6 +55,49 @@ import Testing
         app.navigation.open("s3")
         try await app.settle { $0.focusedField.map { $0 !== composer } ?? false }
     }
+
+    @Test func aGroupOpensWithTheComposerOfItsActiveChatReadyToType() async throws {
+        let app = FocusWindow(on: .session("s3"), groups: [ChatGroup(id: "g", sessionIDs: ["s1", "s3"])])
+        try await app.settle { $0.fields.count == 2 && $0.focusedField != nil }
+        #expect(app.focusedField === app.fields.last, "the chat on the right is active")
+    }
+
+    @Test func theKeysMoveTheFocusToTheChatTheyActivate() async throws {
+        let app = FocusWindow(on: .session("s3"), groups: [ChatGroup(id: "g", sessionIDs: ["s1", "s3"])])
+        try await app.settle { $0.fields.count == 2 && $0.focusedField != nil }
+        let left = try #require(app.fields.first)
+        app.navigation.activate("s1", focus: true)
+        try await app.settle { $0.focusedField === left }
+        #expect(app.navigation.selectedSessionID == "s1")
+    }
+
+    @Test func theFocusLandingInAChatMakesItActive() async throws {
+        let app = FocusWindow(on: .session("s3"), groups: [ChatGroup(id: "g", sessionIDs: ["s1", "s3"])])
+        try await app.settle { $0.fields.count == 2 && $0.focusedField != nil }
+        let left = try #require(app.fields.first)
+        app.window.makeFirstResponder(left)
+        try await app.settle { $0.navigation.selectedSessionID == "s1" }
+        #expect(app.navigation.shownSessionIDs == ["s1", "s3"])
+    }
+
+    @Test func theFocusReachingTheConversationOfAChatMakesItActive() async throws {
+        let app = FocusWindow(on: .session("s3"), groups: [ChatGroup(id: "g", sessionIDs: ["s1", "s3"])])
+        try await app.settle { $0.fields.count == 2 && $0.conversations.count == 2 }
+        let left = try #require(app.conversations.first)
+        app.window.makeFirstResponder(left)
+        try await app.settle { $0.navigation.selectedSessionID == "s1" }
+        #expect(app.window.firstResponder === left, "the focus stays in the conversation")
+    }
+
+    @Test func aChatLeavingItsGroupGivesTheFocusToItsNeighbour() async throws {
+        let app = FocusWindow(
+            on: .session("s2"), groups: [ChatGroup(id: "g", sessionIDs: ["s1", "s2", "s3"])])
+        try await app.settle { $0.fields.count == 3 && $0.focusedField != nil }
+        let left = try #require(app.fields.first)
+        app.navigation.leaveGroup("s2")
+        try await app.settle { $0.fields.count == 2 && $0.focusedField === left }
+        #expect(app.navigation.shownSessionIDs == ["s1", "s3"])
+    }
 }
 
 /// FocusWindow hosts the main window in a window off every screen, never ordered in.
@@ -64,12 +108,15 @@ import Testing
     let store: Store
     private let host: NSView
 
-    init(on selection: Navigation.Selection, sessions: [Hubloo_V1_Session]? = nil, onboarded: Bool = true) {
+    init(
+        on selection: Navigation.Selection, sessions: [Hubloo_V1_Session]? = nil, onboarded: Bool = true,
+        groups: [ChatGroup] = []
+    ) {
         window = NSWindow(
             contentRect: CGRect(x: -20_000, y: -20_000, width: 1200, height: 800),
             styleMask: [.titled, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        navigation = Navigation(selection: selection)
+        navigation = Navigation(selection: selection, groups: ChatGroups(groups))
         settings = PreviewFixtures.settingsModel(firstName: onboarded ? "Maxime" : "")
         let store = Store(
             snapshot: StoreSnapshot(
@@ -85,12 +132,21 @@ import Testing
         window.contentView = host
     }
 
-    /// The text of every composer in the window.
+    /// The text of every composer in the window, from left to right.
     var fields: [InputTextView] {
         func find(_ view: NSView) -> [InputTextView] {
             (view as? InputTextView).map { [$0] } ?? view.subviews.flatMap(find)
         }
-        return find(host)
+        return find(host).sorted { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
+    }
+
+    /// The conversation of every chat in the window, from left to right.
+    var conversations: [NSView] {
+        func find(_ view: NSView) -> [NSView] {
+            let found = String(describing: type(of: view)) == "TranscriptDocument" ? [view] : []
+            return found + view.subviews.flatMap(find)
+        }
+        return find(host).sorted { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
     }
 
     /// The text of a composer that holds the focus of the window.

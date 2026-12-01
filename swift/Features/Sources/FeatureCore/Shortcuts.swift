@@ -273,12 +273,16 @@ public struct ChatKeyCommands {
 public struct InspectorCommand {
     /// isShown says the inspector shows, so the menu offers to hide it.
     public var isShown: Bool
+    /// isEnabled says the toggle can run: an inspector hidden for want of room, which the screen
+    /// cannot give it, cannot show.
+    public var isEnabled: Bool
     /// toggle hides the inspector, or shows it again.
     public var toggle: @MainActor () -> Void
 
-    /// InspectorCommand offers toggle for an inspector shown or not.
-    public init(isShown: Bool, toggle: @escaping @MainActor () -> Void) {
+    /// InspectorCommand offers toggle for an inspector shown or not, while isEnabled.
+    public init(isShown: Bool, isEnabled: Bool = true, toggle: @escaping @MainActor () -> Void) {
         self.isShown = isShown
+        self.isEnabled = isEnabled
         self.toggle = toggle
     }
 
