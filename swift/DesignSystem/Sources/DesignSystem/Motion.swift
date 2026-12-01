@@ -26,4 +26,6 @@ public enum Motion {
     /// The seconds of one steady turn of a spinner, the one animation that loops. Core Animation
     /// plays it, rather than SwiftUI, so it costs the main thread nothing.
     public static let rotationPeriod: Double = 0.9
+    /// The time of a quick change, for what AppKit animates: a fade of the conversation.
+    public static let quickDuration: TimeInterval = 0.2
 }

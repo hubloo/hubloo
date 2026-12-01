@@ -66,7 +66,7 @@ custom_rules:
       - swift/DesignSystem/Sources/DesignSystem/(Metrics|Motion)\.swift
       - swift/DesignSystem/Sources/DesignSystem/Sidebar/(ProjectBlock|SessionBlock)\.swift
       - swift/DesignSystem/Sources/DesignSystem/Chat/(AgentMessage|AgentText|CodeBlock|UserBubble)\.swift
-      - swift/DesignSystem/Sources/DesignSystem/(Lists|Selection|Transcript)/
+      - swift/DesignSystem/Sources/DesignSystem/(Lists|Selection)/
     message: Write the string in English and put its French in the catalog of the target
     severity: error
   # A package looks its strings up in its own catalog: without a bundle, SwiftUI would look in the
@@ -85,7 +85,7 @@ custom_rules:
       - swift/DesignSystem/Sources/DesignSystem/(Metrics|Motion)\.swift
       - swift/DesignSystem/Sources/DesignSystem/Sidebar/(ProjectBlock|SessionBlock)\.swift
       - swift/DesignSystem/Sources/DesignSystem/Chat/(AgentMessage|AgentText|CodeBlock|UserBubble)\.swift
-      - swift/DesignSystem/Sources/DesignSystem/(Lists|Selection|Transcript)/
+      - swift/DesignSystem/Sources/DesignSystem/(Lists|Selection)/
     message: 'Look the string up in the catalog of the package, Text("…", bundle: #bundle), or show it as it is, Text(verbatim:)'
     severity: error
   # The components of the design system take their text as a String, which they show as it is: a

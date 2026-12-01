@@ -1,0 +1,187 @@
+#if os(macOS)
+    import AppKit
+
+    /// RowLayout is a row of the conversation laid out at a width: what to draw, where a click does
+    /// something, and its height. It is computed once, on any thread, so the row only draws it: a
+    /// scroll lays nothing out.
+    public struct RowLayout: Sendable {
+        /// The width the row was laid out at.
+        public var width: CGFloat
+        /// The height of the row.
+        public var height: CGFloat
+        /// What the row draws, in order, from its top left corner.
+        public var items: [DrawItem]
+        /// What the row draws while the pointer is over it: the actions of a message.
+        public var hoverItems: [DrawItem]
+        /// Where a click does something.
+        public var hits: [RowHit]
+        /// Where a view of its own stands in the row, drawn by SwiftUI: an open detail.
+        public var slots: [RowSlot]
+
+        public init(
+            width: CGFloat, height: CGFloat, items: [DrawItem] = [], hoverItems: [DrawItem] = [], hits: [RowHit] = [],
+            slots: [RowSlot] = []
+        ) {
+            self.width = width
+            self.height = height
+            self.items = items
+            self.hoverItems = hoverItems
+            self.hits = hits
+            self.slots = slots
+        }
+
+        /// An empty row.
+        public static func empty(width: CGFloat) -> RowLayout {
+            RowLayout(width: width, height: 0)
+        }
+
+        /// The texts of the row, where they stand.
+        public var texts: [(block: TextBlock, origin: CGPoint)] {
+            items.compactMap { item in
+                if case .text(let block, let origin, _) = item { (block, origin) } else { nil }
+            }
+        }
+
+        /// The row moved right and down, to sit inside another.
+        public func offset(right: CGFloat = 0, down: CGFloat = 0) -> RowLayout {
+            RowLayout(
+                width: width, height: height, items: items.map { $0.offset(right: right, down: down) },
+                hoverItems: hoverItems.map { $0.offset(right: right, down: down) },
+                hits: hits.map { $0.offset(right: right, down: down) },
+                slots: slots.map { RowSlot(key: $0.key, frame: $0.frame.offsetBy(dx: right, dy: down)) })
+        }
+
+        /// Appends what another layout draws and does, as it stands.
+        public mutating func append(_ other: RowLayout) {
+            items += other.items
+            hoverItems += other.hoverItems
+            hits += other.hits
+            slots += other.slots
+        }
+    }
+
+    /// DrawItem is one thing a row draws.
+    public enum DrawItem: Sendable {
+        /// A rounded rectangle filled with a color.
+        case fill(CGRect, radius: CGFloat, color: NativeColor)
+        /// The bubble of a message of the user: its bottom right corner tighter.
+        case bubble(CGRect, color: NativeColor)
+        /// A text with its top left corner at a point, clipped to a rectangle when given.
+        case text(TextBlock, origin: CGPoint, clip: CGRect?)
+        /// A symbol centered in a rectangle, turned by an angle in degrees.
+        case symbol(Symbol, frame: CGRect, size: IconSize, color: NativeColor, rotation: CGFloat)
+        /// A fade from clear at the top to a color at the bottom, over a cut content.
+        case fade(CGRect, color: NativeColor)
+        /// A spinner turning in a rectangle: the render server turns it, the row draws nothing.
+        case spinner(CGRect, color: NativeColor)
+
+        /// The rectangle the item covers.
+        public var frame: CGRect {
+            switch self {
+            case .fill(let rect, _, _), .bubble(let rect, _), .fade(let rect, _), .spinner(let rect, _): rect
+            case .symbol(_, let rect, _, _, _): rect
+            case .text(let block, let point, let clip): clip ?? CGRect(origin: point, size: block.size)
+            }
+        }
+
+        /// Whether the item draws the same as another: the same text at the same place, or the same
+        /// shape.
+        public func isSame(as other: DrawItem) -> Bool {
+            switch (self, other) {
+            case (.text(let left, let leftPoint, let leftClip), .text(let right, let rightPoint, let rightClip)):
+                left === right && leftPoint == rightPoint && leftClip == rightClip
+            case (.fill(let left, let leftRadius, let leftColor), .fill(let right, let rightRadius, let rightColor)):
+                left == right && leftRadius == rightRadius && leftColor == rightColor
+            case (.bubble(let left, let leftColor), .bubble(let right, let rightColor)):
+                left == right && leftColor == rightColor
+            case (
+                .symbol(let leftSymbol, let left, let leftSize, let leftColor, let leftTurn),
+                .symbol(let rightSymbol, let right, let rightSize, let rightColor, let rightTurn)
+            ):
+                leftSymbol == rightSymbol && left == right && leftSize == rightSize && leftColor == rightColor
+                    && leftTurn == rightTurn
+            case (.fade(let left, let leftColor), .fade(let right, let rightColor)):
+                left == right && leftColor == rightColor
+            case (.spinner(let left, let leftColor), .spinner(let right, let rightColor)):
+                left == right && leftColor == rightColor
+            default: false
+            }
+        }
+
+        func offset(right: CGFloat, down: CGFloat) -> DrawItem {
+            switch self {
+            case .fill(let rect, let radius, let color):
+                .fill(rect.offsetBy(dx: right, dy: down), radius: radius, color: color)
+            case .bubble(let rect, let color): .bubble(rect.offsetBy(dx: right, dy: down), color: color)
+            case .text(let block, let point, let clip):
+                .text(
+                    block, origin: CGPoint(x: point.x + right, y: point.y + down),
+                    clip: clip?.offsetBy(dx: right, dy: down))
+            case .symbol(let symbol, let rect, let size, let color, let rotation):
+                .symbol(symbol, frame: rect.offsetBy(dx: right, dy: down), size: size, color: color, rotation: rotation)
+            case .fade(let rect, let color): .fade(rect.offsetBy(dx: right, dy: down), color: color)
+            case .spinner(let rect, let color): .spinner(rect.offsetBy(dx: right, dy: down), color: color)
+            }
+        }
+    }
+
+    /// RowHit is a place of a row a click acts on, and how it shows under the pointer.
+    public struct RowHit: Sendable {
+        public var frame: CGRect
+        public var action: RowAction
+        /// The fill it takes under the pointer, nil for none.
+        public var hoverFill: NativeColor?
+        /// The radius of that fill.
+        public var radius: CGFloat
+        /// Whether it acts only while the pointer is over the row, as the actions it shows then.
+        public var onlyWhileHovered: Bool
+        /// What VoiceOver reads of it.
+        public var label: String
+        /// The tooltip it shows under the pointer, for an action drawn as an icon alone.
+        public var help: String?
+        /// Whether what it opens is open, for what opens and closes; nil for the rest.
+        public var isExpanded: Bool?
+
+        public init(
+            _ frame: CGRect, action: RowAction, label: String, hoverFill: NativeColor? = nil,
+            radius: CGFloat = Radius.tight, onlyWhileHovered: Bool = false, help: String? = nil,
+            isExpanded: Bool? = nil
+        ) {
+            self.frame = frame
+            self.action = action
+            self.label = label
+            self.help = help
+            self.isExpanded = isExpanded
+            self.hoverFill = hoverFill
+            self.radius = radius
+            self.onlyWhileHovered = onlyWhileHovered
+        }
+
+        func offset(right: CGFloat, down: CGFloat) -> RowHit {
+            var hit = self
+            hit.frame = frame.offsetBy(dx: right, dy: down)
+            return hit
+        }
+    }
+
+    /// RowAction is what a click on a row does: a command of the screen, named by a key it reads,
+    /// or a text copied.
+    public enum RowAction: Sendable, Hashable {
+        /// A command the screen holding the row runs.
+        case command(String)
+        /// Copies a text, then runs the command of the key so the row can say it was copied.
+        case copy(String, key: String)
+    }
+
+    /// RowSlot is a place of a row where a view of its own stands.
+    public struct RowSlot: Sendable, Hashable {
+        /// What stands there, as the screen names it.
+        public var key: String
+        public var frame: CGRect
+
+        public init(key: String, frame: CGRect) {
+            self.key = key
+            self.frame = frame
+        }
+    }
+#endif
