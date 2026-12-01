@@ -136,7 +136,8 @@ private let suspendedUntilCancelled: @Sendable (Duration) async throws -> Void =
         #expect(outbox.messages(in: "s").map(\.isRefused) == [true, false])
     }
 
-    @Test func retriesOnTheSystemClock() async throws {
+    // A retry that never ends fails the test rather than hanging the run.
+    @Test(.timeLimit(.minutes(1))) func retriesOnTheSystemClock() async throws {
         let outbox = ComposerOutbox()
         let commands = RecordingCommands()
         commands.refusals = ["un": 1]
