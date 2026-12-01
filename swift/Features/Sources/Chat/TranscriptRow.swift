@@ -89,20 +89,27 @@ public struct UserRow: Equatable, Sendable {
     /// The item of the message; nil while it is pending.
     public let itemID: String?
     public let text: String
+    /// The previews of the images it carries, in their order.
+    public let images: [TranscriptImage]
     /// Whether the service knows the message by the identifier the app gave it, which a rewind and
     /// a fork name it by; a message imported from the history has none.
     public let isAddressable: Bool
 
-    public init(id: String, itemID: String?, text: String, isAddressable: Bool = true) {
+    public init(
+        id: String, itemID: String?, text: String, images: [TranscriptImage] = [], isAddressable: Bool = true
+    ) {
         self.id = id
         self.itemID = itemID
         self.text = text
+        self.images = images
         self.isAddressable = isAddressable
     }
 
-    /// The row of a message the service has not reflected yet.
+    /// The row of a message the service has not reflected yet, showing the previews the app made.
     public init(pending message: PendingMessage) {
-        self.init(id: message.clientMessageID, itemID: nil, text: message.text)
+        self.init(
+            id: message.clientMessageID, itemID: nil, text: message.text,
+            images: TranscriptImage.previews(message.images.map(\.preview), of: message.clientMessageID))
     }
 
     /// Whether the message was confirmed by the service, and so can be rewound to or forked from.
@@ -114,6 +121,34 @@ public struct UserRow: Equatable, Sendable {
     /// The actions of its bubble: copy alone for a message the service cannot name.
     public var actions: [UserMessageAction] {
         canGoBack ? UserMessageAction.allCases : [.copy]
+    }
+}
+
+/// TranscriptImage is the preview of an image a message carried, named by its message and its
+/// place in it: the previews of a message never change, so the name alone compares them and keeps
+/// their decoded image (`RowImages`).
+public struct TranscriptImage: Equatable, Sendable {
+    public let key: String
+    public let data: Data
+
+    public init(key: String, data: Data) {
+        self.key = key
+        self.data = data
+    }
+
+    public static func == (lhs: TranscriptImage, rhs: TranscriptImage) -> Bool {
+        lhs.key == rhs.key
+    }
+
+    /// The previews of the message owner, in their order.
+    static func previews(_ previews: [Data], of owner: String) -> [TranscriptImage] {
+        previews.enumerated().map { TranscriptImage(key: "\(owner)/\($0.offset)", data: $0.element) }
+    }
+
+    /// The image decoded, from the images decoded already when it is among them; nil when its data
+    /// is no image.
+    var decoded: RowImage? {
+        RowImages.shared.image(for: key, data: data)
     }
 }
 

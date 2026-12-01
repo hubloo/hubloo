@@ -137,8 +137,9 @@ enum NativeRows {
         let pasted = PastedText(user.text, lineLimit: ChatMetrics.pastedLineLimit)
         let isCut = pasted.pastedLineCount != nil && !state.pastedExpanded
         return ConversationLayouts.userMessage(
-            text: isCut ? pasted.lead : user.text, pastedLineCount: isCut ? pasted.pastedLineCount : nil,
-            actions: user.actions, showsActions: user.isConfirmed, width: width)
+            text: isCut ? pasted.lead : user.text, images: user.images.compactMap(\.decoded),
+            pastedLineCount: isCut ? pasted.pastedLineCount : nil, actions: user.actions,
+            showsActions: user.isConfirmed, width: width)
     }
 
     private static func tools(_ entries: [ToolEntry], state: RowState, width: CGFloat) -> RowLayout {

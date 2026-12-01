@@ -67,10 +67,17 @@ struct ItemBuilder {
         items.append(item)
     }
 
-    /// user writes a message of the user; an imported one has no identifier of the app.
-    mutating func user(_ text: String, imported: Bool = false) {
+    /// user writes a message of the user, with the previews of its images; an imported one has no
+    /// identifier of the app.
+    mutating func user(_ text: String, imported: Bool = false, previews: [Data] = []) {
         var message = Hubloo_V1_UserMessage()
         message.text = text
+        message.images = previews.map { data in
+            var preview = Hubloo_V1_ImagePreview()
+            preview.mediaType = "image/jpeg"
+            preview.data = data
+            return preview
+        }
         if !imported { message.clientMessageID = "msg_\(items.count + 1)" }
         append(.userMessage(message))
     }

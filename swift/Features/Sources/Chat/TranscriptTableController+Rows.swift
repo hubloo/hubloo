@@ -101,6 +101,7 @@ extension TranscriptTableController {
     func queuedHeight(_ message: QueuedMessage) -> CGFloat {
         var content = Hasher()
         content.combine(message.text)
+        content.combine(message.images.map(\.id))
         content.combine(message.isRefused)
         return hostedHeight(key: message.id.uuidString, content: content.finalize()) {
             self.queuedView(message)
@@ -111,7 +112,10 @@ extension TranscriptTableController {
         let composer = model.composer
         return AnyView(
             QueuedMessageBubble(
-                message.text, isRefused: message.isRefused,
+                message.text,
+                images: TranscriptImage.previews(message.images.map(\.preview), of: message.id.uuidString)
+                    .compactMap { $0.decoded?.image },
+                isRefused: message.isRefused,
                 onSendNow: { Task { await composer.sendNow(message) } },
                 onCancel: { composer.cancel(message) }
             )
