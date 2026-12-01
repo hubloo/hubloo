@@ -106,6 +106,7 @@ extension Store {
                 projectsByMachine[machineID] = Dictionary(machine.projects.map { ($0.id, $0) }) { $1 }
             }
         }
+        rebuildSessionIndex()
     }
 
     /// What the store holds, for a cache to save.

@@ -9,6 +9,17 @@ extension Store {
         gitBySession[sessionID]
     }
 
+    /// The git states of every session, by session id: a lookup of many sessions reads them at once
+    /// rather than one by one.
+    public func gitStates() -> [String: Hubloo_V1_GitState] {
+        gitBySession
+    }
+
+    /// The projects of every machine, by machine id then project id.
+    public func projectsByMachineID() -> [String: [String: Hubloo_V1_Project]] {
+        projectsByMachine
+    }
+
     /// The projects the machine machineID found, by name.
     public func projects(of machineID: String) -> [Hubloo_V1_Project] {
         (projectsByMachine[machineID]?.values ?? [:].values)
