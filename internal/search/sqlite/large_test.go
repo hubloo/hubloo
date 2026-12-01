@@ -26,8 +26,8 @@ const (
 	largeBudget = 500 * time.Millisecond
 )
 
-// The search stays fast on a large index: for a word in a tenth of the items, the first keystroke
-// of a word, the first two, a word of one item and a word of none.
+// The search stays fast on a large index: for a word in a tenth of the items, a word in all of
+// them, the first keystroke of a word, the first two, a word of one item and a word of none.
 func TestSearchStaysFastOnALargeIndex(t *testing.T) {
 	if testing.Short() {
 		t.Skip("fills a large index")
@@ -55,7 +55,7 @@ func TestSearchStaysFastOnALargeIndex(t *testing.T) {
 	t.Logf("filled in %s", time.Since(filled))
 	index := sqlite.New(db)
 
-	for _, query := range []string{"login", "w", "wo", "word123", "nowhere"} {
+	for _, query := range []string{"login", "the agent", "w", "wo", "word123", "nowhere"} {
 		start := time.Now()
 		hits, err := index.Search(t.Context(), owner.ID, query, search.MaxLimit)
 		took := time.Since(start)

@@ -28,6 +28,14 @@ const (
 	// keeps a word found in many rows fast, at the cost of an old hit outside them never coming
 	// back.
 	candidates = 200
+	// recentItems is the number of the items of the user holding the words that are ranked, the
+	// last stored first: bm25 reads the positions of the words in each row it ranks, which for a
+	// word in most items takes seconds. Last stored is the order of the rowids, not the age of the
+	// items: an import stores old items after newer ones. A hit stored before them never comes
+	// back; a rarer word has fewer matches anyway. Only the items the user sees count, so that the
+	// items of another user, or of a session deleted that the purge has yet to remove, never take
+	// their place.
+	recentItems = 2000
 	// titleWeight raises the matches of a title over those of a path, a project or an item, since
 	// a title names a whole session: a heuristic, as is the recency boost.
 	titleWeight = 2.0
@@ -63,13 +71,19 @@ const query = `WITH
 			CROSS JOIN session_paths p ON p.rid = m.rid
 			CROSS JOIN sessions s ON s.id = p.session_id
 		WHERE s.deleted = 0 AND NOT EXISTS (SELECT 1 FROM cleared_paths c WHERE c.rid = p.rid)
-		LIMIT :candidates),
+		LIMIT :others),
 	project_candidates AS MATERIALIZED (
 		SELECT project_id, rank FROM projects_search
-		WHERE projects_search MATCH :match AND user_id = :user ORDER BY rank LIMIT :candidates),
+		WHERE projects_search MATCH :match AND user_id = :user ORDER BY rank LIMIT :others),
 	item_candidates AS MATERIALIZED (
-		SELECT rowid AS rid, rank FROM items_search
-		WHERE items_search MATCH :match AND user_id = :user ORDER BY rank LIMIT :candidates),
+		SELECT rid, rank FROM (
+			SELECT m.rowid AS rid, m.rank AS rank FROM items_search m
+				CROSS JOIN items i ON i.rid = m.rowid
+				CROSS JOIN sessions s ON s.id = i.session_id
+			WHERE items_search MATCH :match AND i.user_id = :user AND s.deleted = 0
+				AND i.position >= s.items_from
+			ORDER BY m.rowid DESC LIMIT :recent)
+		ORDER BY rank LIMIT :others),
 	session_matches AS (
 		SELECT s.rid AS rid, c.rank / min(c.rank) OVER () * :title_weight AS relevance
 		FROM title_candidates c CROSS JOIN sessions s ON s.rid = c.rid
@@ -120,9 +134,16 @@ func (x *index) Search(ctx context.Context, userID, text string, limit int) ([]*
 	if err := search.CheckLength(text); err != nil {
 		return nil, err
 	}
-	match := expression(text)
+	words, prefix := search.Words(text)
+	match := expression(words, prefix)
 	if match == "" {
 		return []*hubloov1.SearchHit{}, nil
+	}
+	// A query of single characters looks at no path, project or item: LIMIT 0 ends their
+	// candidates before they read the index.
+	others := candidates
+	if search.TitlesOnly(words) {
+		others = 0
 	}
 	marks, err := newMarks()
 	if err != nil {
@@ -132,6 +153,8 @@ func (x *index) Search(ctx context.Context, userID, text string, limit int) ([]*
 		sql.Named("match", match),
 		sql.Named("user", userID),
 		sql.Named("candidates", candidates),
+		sql.Named("others", others),
+		sql.Named("recent", recentItems),
 		sql.Named("title_weight", titleWeight),
 		sql.Named("now", time.Now().UnixNano()),
 		sql.Named("decay", float64(recencyDecay.Nanoseconds())),
@@ -179,12 +202,12 @@ func scan(rows *sql.Rows, m marks) (*hubloov1.SearchHit, error) {
 	return hit, nil
 }
 
-// expression returns the FTS5 expression finding every word of a query, empty when it has none.
+// expression returns the FTS5 expression finding every word of a query, as search.Words splits
+// it, empty when it has none.
 // Each word becomes a quoted string, its quotes doubled, so that nothing the user types is read as
 // an operator (AND, OR, NOT, NEAR, -, ^, *, :, parentheses); the last one ends with the prefix
 // star when it may be the beginning of a word.
-func expression(text string) string {
-	words, prefix := search.Words(text)
+func expression(words []string, prefix bool) string {
 	terms := make([]string, len(words))
 	for i, word := range words {
 		terms[i] = `"` + strings.ReplaceAll(word, `"`, `""`) + `"`

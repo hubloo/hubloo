@@ -50,3 +50,14 @@ func TestCheckLengthCountsCharacters(t *testing.T) {
 	require.NoError(t, search.CheckLength(strings.Repeat("é", search.MaxQueryLength)))
 	require.ErrorIs(t, search.CheckLength(strings.Repeat("é", search.MaxQueryLength+1)), search.ErrQueryTooLong)
 }
+
+func TestTitlesOnlyHoldsForTheQueriesOfSingleCharacters(t *testing.T) {
+	for query, want := range map[string]bool{
+		"t": true, "a b": true, "a-b": true, "é": true, "": true,
+		"te": false, "a bc": false, "x-12": false, "2026": false,
+	} {
+		words, _ := search.Words(query)
+
+		assert.Equal(t, want, search.TitlesOnly(words), "query %q", query)
+	}
+}

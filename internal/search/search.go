@@ -39,7 +39,11 @@ type SearchIndex interface {
 	// characters or more, unless query ends with a space; shorter, it matches as a whole word. No
 	// character of query is an operator. The archived sessions, imported ones included, and their
 	// items match like the others: the search is the one place they appear. A query without a word
-	// has no hit; one longer than MaxQueryLength fails with ErrQueryTooLong.
+	// has no hit; one longer than MaxQueryLength fails with ErrQueryTooLong. A query whose words
+	// are too short to search anything else (TitlesOnly) finds the titles only. Among the items
+	// holding the words, the last stored are ranked, a few thousand at most, so that a word found
+	// in most of them stays fast: an item stored before them never comes back. Last stored is not
+	// the most recent: an import stores old items after newer ones.
 	Search(ctx context.Context, userID, query string, limit int) ([]*hubloov1.SearchHit, error)
 }
 
@@ -87,6 +91,25 @@ func lastRunLength(word string) int {
 		run = word[start+size:]
 	}
 	return utf8.RuneCountInString(run)
+}
+
+// TitlesOnly tells whether the words of a query find the titles only, which they do when none of
+// them holds a run of MinPrefixLength letters or digits: a single character is in too many texts
+// and paths to rank them in time, while the titles are a few thousand at most.
+func TitlesOnly(words []string) bool {
+	for _, word := range words {
+		run := 0
+		for _, r := range word {
+			if !isWordRune(r) {
+				run = 0
+				continue
+			}
+			if run++; run >= MinPrefixLength {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // CheckLength fails with ErrQueryTooLong for a query longer than MaxQueryLength.
