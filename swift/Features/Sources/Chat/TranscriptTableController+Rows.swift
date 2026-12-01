@@ -123,10 +123,10 @@ extension TranscriptTableController {
     }
 
     /// The height of a view of its own at the width of the rows, measured again only when its
-    /// content, the width or the reading size change.
+    /// content, the width, the reading size or the zoom change.
     func hostedHeight(key: String, content: Int, view: () -> AnyView) -> CGFloat {
         if let measured = hostedHeights[key], hosted[key] != nil, measured.content == content,
-            measured.width == width, measured.readingSize == readingSize
+            measured.width == width, measured.readingSize == readingSize, measured.zoom == zoom
         {
             return measured.height
         }
@@ -141,7 +141,8 @@ extension TranscriptTableController {
         }
         hosting.frame.size = CGSize(width: width, height: hosting.frame.height)
         let height = ceil(hosting.fittingSize.height)
-        hostedHeights[key] = HostedHeight(content: content, width: width, readingSize: readingSize, height: height)
+        hostedHeights[key] = HostedHeight(
+            content: content, width: width, readingSize: readingSize, zoom: zoom, height: height)
         return height
     }
 
@@ -274,5 +275,31 @@ extension TranscriptTableController {
             if let index = document.index(of: id), !indices.contains(index) { indices.append(index) }
         }
         return indices
+    }
+}
+
+extension TranscriptTableController {
+    /// Forgets what rows gone from the conversation left: their layouts, memos and views of their
+    /// own.
+    func prune(keeping kept: Set<String>, previous: Set<String>) {
+        for id in previous.subtracting(kept) {
+            staleIDs.remove(id)
+            infos[id] = nil
+            cache.remove(id)
+            memos[id] = nil
+            lastRendered[id] = nil
+        }
+        let entries = Set(
+            rows.flatMap { row -> [String] in
+                switch row {
+                case .tools(_, let entries): entries.map { "detail:\($0.id)" }
+                case .queued(let message): [message.id.uuidString]
+                default: []
+                }
+            })
+        for key in hosted.keys where !entries.contains(key) {
+            hosted[key] = nil
+            hostedHeights[key] = nil
+        }
     }
 }

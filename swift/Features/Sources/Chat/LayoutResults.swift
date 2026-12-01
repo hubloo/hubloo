@@ -2,9 +2,11 @@ import DesignSystem
 import Foundation
 import Synchronization
 
-/// LayoutResults collects the layouts of a batch, each written by one thread at its index.
+/// LayoutResults collects the layouts of a batch, each written by one thread at its index, and the
+/// indices of the rows whose Markdown was not at hand.
 final class LayoutResults: @unchecked Sendable {
     private var slots: [RowLayout?]
+    private var missedIndices: Set<Int> = []
     private let lock = NSLock()
 
     init(count: Int) {
@@ -15,14 +17,24 @@ final class LayoutResults: @unchecked Sendable {
         lock.withLock { slots[index] = layout }
     }
 
+    /// Notes that the row at index asked for a Markdown not at hand.
+    func miss(at index: Int) {
+        _ = lock.withLock { missedIndices.insert(index) }
+    }
+
     var layouts: [RowLayout] {
         lock.withLock { slots.map { $0 ?? .empty(width: 0) } }
     }
+
+    /// The indices of the rows that asked for a Markdown not at hand.
+    var missed: Set<Int> {
+        lock.withLock { missedIndices }
+    }
 }
 
-/// WidthChanges counts the new widths of the conversation, which a batch laid out away from the
-/// view reads as it runs: one that comes stops it, so the rows in view, laid out again at once,
-/// wait for nothing.
+/// WidthChanges counts the new widths of the conversation, a new zoom among them, which a batch
+/// laid out away from the view reads as it runs: one that comes stops it, so the rows in view, laid
+/// out again at once, wait for nothing.
 final class WidthChanges: Sendable {
     private let count = Atomic<Int>(0)
 

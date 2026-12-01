@@ -27,7 +27,7 @@ import UniformTypeIdentifiers
     }
 
     private func layout(_ row: TranscriptRow) -> RowLayout {
-        NativeRows.layout(row, state: RowState(), in: .background(width: 500, readingSize: .medium))
+        NativeRows.layout(row, state: RowState(), in: .background(width: 500, readingSize: .medium, zoom: .actualSize))
     }
 
     @Test func aMessageRowCarriesThePreviewsOfItsImages() throws {

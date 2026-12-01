@@ -158,11 +158,13 @@ final class ChatHarness {
         self.window = window
         Self.openWindows.append(window)
         return Self.work {
-            // The root the main window gives the chat: a frame of its minimum size.
+            // The root the main window gives the chat: a frame of its minimum size, following the
+            // zoom of the app.
             window.contentView = NSHostingView(
                 rootView: WindowFrame(minWidth: Size.chatMinimum, minHeight: Size.windowMinimumHeight) {
                     HarnessChat(model: model)
-                })
+                }
+                .followingZoom())
             window.orderFrontRegardless()
             drawFrame()
             for _ in 0..<Self.openFrameLimit where scrollView == nil {

@@ -78,7 +78,7 @@ import Testing
 
 @Suite struct NativeRowsTests {
     private func layout(_ row: TranscriptRow, state: RowState = RowState()) -> RowLayout {
-        NativeRows.layout(row, state: state, in: .background(width: 500, readingSize: .medium))
+        NativeRows.layout(row, state: state, in: .background(width: 500, readingSize: .medium, zoom: .actualSize))
     }
 
     @Test func aPastedMessageShowsItsLeadAndAPill() {
@@ -166,7 +166,8 @@ import Testing
             .plan(id: "plan", text: "1. \(words)\n2. Test", followsLive: false),
         ]
         for row in rows {
-            let laid = NativeRows.layout(row, state: RowState(), in: .background(width: width, readingSize: .medium))
+            let laid = NativeRows.layout(
+                row, state: RowState(), in: .background(width: width, readingSize: .medium, zoom: .actualSize))
             let edge = rightEdge(laid)
             // A paragraph wraps short of the end by a word at most; a card runs to it.
             let slack: CGFloat = row.id == "text" ? Size.bubbleIndent : 0.5
@@ -205,7 +206,8 @@ import Testing
                 row: .agentText(id: "t\(index)", text: "Un paragraphe \(index).", followsLive: false), state: RowState()
             )
         }
-        return Controller.Batch(kind: kind, jobs: jobs, width: 400, readingSize: .medium, widthChange: widthChange)
+        return Controller.Batch(
+            kind: kind, jobs: jobs, width: 400, readingSize: .medium, zoom: .actualSize, widthChange: widthChange)
     }
 
     @Test func aBatchAwayFromTheViewStopsAtANewWidth() {

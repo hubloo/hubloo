@@ -126,7 +126,7 @@ final class TranscriptPointerTests: XCTestCase {
         harness.open()
         harness.settleUntilLaidOut()
         let controller = try XCTUnwrap(harness.controller)
-        controller.configure(readingSize: controller.readingSize, bottomInset: 200)
+        controller.configure(readingSize: controller.readingSize, zoom: controller.zoom, bottomInset: 200)
         harness.settle()
         // Within the bottom 200 points of the view, where the composer floats.
         _ = try standPointer(in: harness, at: 0.9)

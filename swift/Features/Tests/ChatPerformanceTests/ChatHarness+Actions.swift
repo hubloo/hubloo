@@ -1,4 +1,5 @@
 import AppKit
+import DesignSystem
 import FeatureTesting
 import Kit
 import XCTest
@@ -60,6 +61,31 @@ extension ChatHarness {
                         drawFrame()
                     })
             }
+        }
+        return durations
+    }
+
+    /// Sets the zoom of the app, as ⌘+ and ⌘- do, and draws the frame that takes it, then
+    /// framesAfter frames as the background lays out the rows again; returns the work of each frame,
+    /// the zoom's first.
+    func zoom(to zoom: Zoom, framesAfter: Int = 0) -> [Duration] {
+        var durations = [
+            Self.work {
+                Zoom.apply(zoom)
+                RunLoop.main.run(mode: .default, before: .now)
+                drawFrame()
+            }
+        ]
+        for _ in 0..<framesAfter {
+            let deadline = Date(timeIntervalSinceNow: Self.frameBudget / .seconds(1))
+            durations.append(
+                Self.work {
+                    RunLoop.main.run(mode: .default, before: .now)
+                    drawFrame()
+                    while Date() < deadline {
+                        RunLoop.main.run(mode: .default, before: deadline)
+                    }
+                })
         }
         return durations
     }
