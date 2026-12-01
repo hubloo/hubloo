@@ -900,7 +900,7 @@ components:
           description: The settings of the session.
         text:
           type: string
-          description: The first message of the user.
+          description: 'The first message of the user: at most 4 MiB, or INVALID_ARGUMENT.'
         client_message_id:
           type: string
           description: |-
@@ -1140,8 +1140,8 @@ components:
       description: |-
         ImageAttachment is an image the user gives the agent with a message: PNG, JPEG, GIF or WebP, at
          most 2,000 pixels on each side and 3.75 MB, which the model takes as it is however many images
-         its conversation holds; anything else is refused with INVALID_ARGUMENT. A message carries at most
-         20 images and 15 MB of them.
+         its conversation holds; anything else is refused with INVALID_IMAGE, whose message says which
+         rule it breaks. A message carries at most 20 images and 15 MB of them.
     hubloo.v1.ImagePreview:
       type: object
       properties:
@@ -1797,7 +1797,9 @@ components:
           description: 'The identifier the app gave the message: sending it again changes nothing.'
         text:
           type: string
-          description: The text of the message; empty only when the message carries images.
+          description: |-
+            The text of the message: empty only when the message carries images, and at most 4 MiB, or
+             INVALID_ARGUMENT.
         now:
           type: boolean
           description: Whether to interrupt the agent and give it the message now, rather than after its step.

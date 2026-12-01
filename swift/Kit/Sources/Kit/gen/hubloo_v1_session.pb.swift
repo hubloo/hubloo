@@ -531,7 +531,7 @@ public nonisolated struct Hubloo_V1_CreateSessionRequest: Sendable {
   /// Clears the value of `settings`. Subsequent reads from it will return its default value.
   public mutating func clearSettings() {self._settings = nil}
 
-  /// The first message of the user.
+  /// The first message of the user: at most 4 MiB, or INVALID_ARGUMENT.
   public var text: String = String()
 
   /// The identifier the app gave the first message, which also identifies the command: creating
@@ -550,8 +550,8 @@ public nonisolated struct Hubloo_V1_CreateSessionRequest: Sendable {
 
 /// ImageAttachment is an image the user gives the agent with a message: PNG, JPEG, GIF or WebP, at
 /// most 2,000 pixels on each side and 3.75 MB, which the model takes as it is however many images
-/// its conversation holds; anything else is refused with INVALID_ARGUMENT. A message carries at most
-/// 20 images and 15 MB of them.
+/// its conversation holds; anything else is refused with INVALID_IMAGE, whose message says which
+/// rule it breaks. A message carries at most 20 images and 15 MB of them.
 public nonisolated struct Hubloo_V1_ImageAttachment: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -755,7 +755,8 @@ public nonisolated struct Hubloo_V1_SendMessageRequest: Sendable {
   /// The identifier the app gave the message: sending it again changes nothing.
   public var clientMessageID: String = String()
 
-  /// The text of the message; empty only when the message carries images.
+  /// The text of the message: empty only when the message carries images, and at most 4 MiB, or
+  /// INVALID_ARGUMENT.
   public var text: String = String()
 
   /// Whether to interrupt the agent and give it the message now, rather than after its step.
