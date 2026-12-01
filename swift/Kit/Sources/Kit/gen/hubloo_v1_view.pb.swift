@@ -366,6 +366,7 @@ public nonisolated struct Hubloo_V1_Row: Sendable {
   ///   clock                      a time
   ///   magnifyingglass            a search
   ///   bubble.left                a session
+  ///   laptopcomputer             a machine
   public var symbol: String = String()
 
   public var text: String = String()

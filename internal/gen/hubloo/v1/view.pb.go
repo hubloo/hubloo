@@ -547,6 +547,7 @@ type Row struct {
 	//   clock                      a time
 	//   magnifyingglass            a search
 	//   bubble.left                a session
+	//   laptopcomputer             a machine
 	Symbol string `protobuf:"bytes,1,opt,name=symbol,proto3" json:"symbol,omitempty"`
 	Text   string `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
 	// Whether the text is set in the mono style, for a branch or a folder.
