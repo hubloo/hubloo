@@ -23,8 +23,8 @@ import Testing
         let labels = Dictionary(uniqueKeysWithValues: AppShortcut.allCases.map { ($0, $0.label) })
         #expect(
             labels == [
-                .newSession: "⌘N", .search: "⌘K", .previousSession: "⌘↑", .nextSession: "⌘↓", .stop: "Esc",
-                .rewind: "Esc Esc", .validate: "↩", .cycleMode: "⇧Tab",
+                .newSession: "⌘N", .search: "⌘K", .previousSession: "⌘↑", .nextSession: "⌘↓",
+                .toggleInspector: "⌥⌘I", .stop: "Esc", .rewind: "Esc Esc", .validate: "↩", .cycleMode: "⇧Tab",
             ])
     }
 
@@ -37,6 +37,7 @@ import Testing
     @Test func voiceOverReadsTheShortcutsInWords() {
         #expect(AppShortcut.newSession.spokenLabel == "Command N")
         #expect(AppShortcut.previousSession.spokenLabel == "Command Up Arrow")
+        #expect(AppShortcut.toggleInspector.spokenLabel == "Option Command I")
         #expect(AppShortcut.rewind.spokenLabel == "Escape, Escape")
         #expect(AppShortcut.validate.spokenLabel == "Return")
         #expect(AppShortcut.cycleMode.spokenLabel == "Shift Tab")
@@ -52,6 +53,7 @@ import Testing
         #expect(listed == AppShortcut.shortcuts(in: .chat))
         #expect(listed.allSatisfy { $0.keyboardShortcut == nil })
         #expect(AppShortcut.shortcuts(in: .sessions).allSatisfy { $0.keyboardShortcut != nil })
+        #expect(AppShortcut.shortcuts(in: .view).allSatisfy { $0.keyboardShortcut != nil })
         #expect(AppShortcut.validate.label == "↩")
     }
 
@@ -62,7 +64,7 @@ import Testing
     }
 
     @Test func theShortcutsOfTheWindowHoldCommandSoTypingNeverTriggersThem() {
-        for shortcut in AppShortcut.shortcuts(in: .sessions) {
+        for shortcut in AppShortcut.shortcuts(in: .sessions) + AppShortcut.shortcuts(in: .view) {
             #expect(shortcut.combo.modifiers.contains(.command), "\(shortcut)")
         }
     }
@@ -71,6 +73,7 @@ import Testing
         let listed = AppShortcut.Group.allCases.flatMap(AppShortcut.shortcuts(in:))
         #expect(listed == AppShortcut.allCases)
         #expect(AppShortcut.shortcuts(in: .chat) == [.stop, .rewind, .validate, .cycleMode])
+        #expect(AppShortcut.shortcuts(in: .view) == [.toggleInspector])
         #expect(Set(AppShortcut.allCases.map(\.title)).count == AppShortcut.allCases.count)
     }
 
@@ -81,6 +84,9 @@ import Testing
         #expect(AppShortcut.newSession.keyboardShortcut?.key == KeyEquivalent("n"))
         #expect(AppShortcut.cycleMode.combo.keyboardShortcut.key == .tab)
         #expect(AppShortcut.cycleMode.combo.keyboardShortcut.modifiers == .shift)
+        let inspector = try #require(AppShortcut.toggleInspector.keyboardShortcut)
+        #expect(inspector.key == KeyEquivalent("i"))
+        #expect(inspector.modifiers == [.command, .option])
     }
 
     @MainActor @Test func theChatCommandsAnswerTheirShortcutsOnly() {
@@ -92,6 +98,7 @@ import Testing
         #expect(commands.command(for: .rewind) == nil)
         #expect(commands.command(for: .validate) == nil)
         #expect(commands.command(for: .newSession) == nil)
+        #expect(commands.command(for: .toggleInspector) == nil)
     }
 
     @MainActor @Test func theCommandsOfTheFocusComeBeforeThoseOfTheDock() {

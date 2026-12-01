@@ -301,6 +301,16 @@
         }
       }
     },
+    "Show or hide the inspector" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher ou masquer l’inspecteur"
+          }
+        }
+      }
+    },
     "Stop Claude and send the waiting messages" : {
       "localizations" : {
         "fr" : {
@@ -328,6 +338,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Flèche haut"
+          }
+        }
+      }
+    },
+    "View" : {
+      "comment" : "The group of the shortcuts that change what the window shows, named as the View menu of the Mac.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Présentation"
           }
         }
       }

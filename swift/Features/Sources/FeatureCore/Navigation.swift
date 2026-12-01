@@ -13,8 +13,9 @@ public protocol SessionFocus: AnyObject {
 }
 
 /// Navigation is what the window shows: the session open in the centre or the new session, the view
-/// of the sidebar, the project opened in it. It is the state of the interface alone; the state of the
-/// sessions lives in the Kit store. The app creates one, and it is the SessionFocus of the app.
+/// of the sidebar, the project opened in it, whether the inspector shows. It is the state of the
+/// interface alone; the state of the sessions lives in the Kit store. The app creates one, and it is
+/// the SessionFocus of the app.
 @MainActor @Observable
 public final class Navigation: SessionFocus {
     /// Selection is what the centre of the window shows.
@@ -63,17 +64,48 @@ public final class Navigation: SessionFocus {
     /// mainChatRequest is the last request for the conversation of a session, which the chat of
     /// that session follows.
     public private(set) var mainChatRequest: MainChatRequest?
+    /// isInspectorShown says the inspector of an open session shows: the user hides it, and shows it
+    /// again, with the button at the end of the header row or ⌥⌘I.
+    public private(set) var isInspectorShown: Bool
+    /// defaults keep isInspectorShown between launches; nil keeps it in memory alone.
+    @ObservationIgnored private let defaults: UserDefaults?
 
-    /// Navigation starts on the given selection and view of the sidebar.
-    public init(selection: Selection = .newSession, sidebarMode: SidebarMode = .inProgress) {
+    /// inspectorShownKey is the key of isInspectorShown in the defaults.
+    public static let inspectorShownKey = "hubloo.window.inspectorShown"
+
+    /// Navigation starts on the given selection and view of the sidebar, the inspector shown as
+    /// defaults kept it, shown when they keep nothing.
+    public init(
+        selection: Selection = .newSession, sidebarMode: SidebarMode = .inProgress, defaults: UserDefaults? = nil
+    ) {
         self.selection = selection
         self.sidebarMode = sidebarMode
+        self.defaults = defaults
+        isInspectorShown = defaults?.object(forKey: Self.inspectorShownKey) as? Bool ?? true
     }
 
     /// selectedSessionID is the session open in the centre, nil on the new session.
     public var selectedSessionID: String? {
         if case .session(let id) = selection { return id }
         return nil
+    }
+
+    /// inspectedSessionID is the session whose inspector shows: the one open, while the inspector is
+    /// not hidden.
+    public var inspectedSessionID: String? {
+        isInspectorShown ? selectedSessionID : nil
+    }
+
+    /// canToggleInspector says the window has an inspector to hide or show: a session is open.
+    public var canToggleInspector: Bool {
+        selectedSessionID != nil
+    }
+
+    /// toggleInspector hides the inspector, or shows it again, and keeps the choice for the next
+    /// launches.
+    public func toggleInspector() {
+        isInspectorShown.toggle()
+        defaults?.set(isInspectorShown, forKey: Self.inspectorShownKey)
     }
 
     /// startNewSession shows the empty session of ⌘N.
