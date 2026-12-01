@@ -62,6 +62,18 @@ private func items(_ ids: [String], shapes: [String: Int] = [:]) -> [TableListIt
     }
 }
 
+@Suite struct SessionLineCountTests {
+    @Test func theFolderOfASessionOutsideAProjectTakesTheFirstLine() {
+        let inFolder = SessionSummary(id: "1", folder: "finder-kit", title: "Map the kit", age: "2m")
+        #expect(inFolder.place() == "finder-kit")
+        #expect(inFolder.lineCount() == 2)
+        #expect(inFolder.lineCount(showsProject: false) == 1)
+        let inProject = SessionSummary(id: "2", project: "api", folder: "api", title: "Auth", age: "2m")
+        #expect(inProject.place() == "api")
+        #expect(SessionSummary(id: "3", title: "Check the disk", age: "5h").lineCount() == 1)
+    }
+}
+
 #if os(macOS)
     /// The rows of one shape must share one height, the list measuring only the first of them.
     @MainActor @Suite struct BlockShapeTests {
@@ -78,6 +90,8 @@ private func items(_ ids: [String], shapes: [String: Int] = [:]) -> [TableListIt
                     id: "4", project: "api", title: "Titre", branch: "feat/x", age: "1h", status: .unread,
                     pullRequest: .open, added: 3),
                 SessionSummary(id: "5", title: "Titre", age: "3j", status: .failed, added: 1, removed: 2),
+                SessionSummary(id: "6", folder: "finder-kit", title: "Titre", age: "2m"),
+                SessionSummary(id: "7", folder: "finder-kit", title: "Titre", age: "2m", status: .done, added: 3),
             ]
             var heights: [Int: Set<CGFloat>] = [:]
             for session in sessions {

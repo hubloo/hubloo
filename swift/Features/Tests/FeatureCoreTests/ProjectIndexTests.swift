@@ -144,11 +144,24 @@ private func session(
         #expect(projects[0].summary(now: now).remote == nil)
     }
 
-    @Test func aSessionOutsideARepositoryHasNoProject() {
+    @Test func aSessionOutsideARepositoryShowsItsFolder() {
         let lookup = lookup([git("a", isRepo: false)])
-        #expect(ProjectIndex.projects(from: [session("a", cwd: "/tmp/notes")], lookup: lookup).isEmpty)
-        #expect(
-            SessionPresentation.summary(of: session("a", cwd: "/tmp/notes"), now: now, lookup: lookup).project == nil)
+        let session = session("a", cwd: "/Users/maxime/Desktop/finder-kit/")
+        #expect(ProjectIndex.projects(from: [session], lookup: lookup).isEmpty)
+        let summary = SessionPresentation.summary(of: session, now: now, lookup: lookup)
+        #expect(summary.project == nil)
+        #expect(summary.folder == "finder-kit")
+        #expect(summary.branch == nil)
+        #expect(summary.place() == "finder-kit")
+        #expect(SessionPresentation.place(of: session, lookup: lookup) == "finder-kit")
+    }
+
+    @Test func aSessionInAProjectShowsItsProjectNotItsFolder() {
+        let lookup = lookup(
+            [git("a")], projects: [(PreviewFixtures.machineID, project("prj_api", remote: "", folder: "/dev/api"))])
+        let summary = SessionPresentation.summary(of: session("a"), now: now, lookup: lookup)
+        #expect(summary.project != nil)
+        #expect(summary.folder == nil)
     }
 
     @MainActor @Test func readsTheGitStatesAndTheProjectsOfTheStore() {

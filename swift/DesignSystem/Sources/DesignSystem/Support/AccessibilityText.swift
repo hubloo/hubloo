@@ -41,22 +41,27 @@ public enum AccessibilityText {
         return resource.string(in: locale)
     }
 
-    /// session says a block of the sidebar: the title, the project when shown, the branch, the
-    /// state, the pull request, the uncommitted changes and the age.
+    /// session says a block of the sidebar: the title, the project or the folder when shown, the
+    /// branch, the state, the pull request, the uncommitted changes and the age.
     public static func session(_ session: SessionSummary, showsProject: Bool = true, locale: Locale = .current)
         -> String
     {
         sentence([
             session.title,
-            showsProject
-                ? session.project.map { LocalizedStringResource("project \($0)", bundle: #bundle).string(in: locale) }
-                : nil,
+            showsProject ? place(of: session, locale: locale) : nil,
             session.branch.map { LocalizedStringResource("branch \($0)", bundle: #bundle).string(in: locale) },
             session.status?.label(in: locale),
             session.pullRequest.map { pullRequest($0, locale: locale) },
             diff(added: session.added, removed: session.removed, locale: locale),
             age(session.age, locale: locale),
         ])
+    }
+
+    private static func place(of session: SessionSummary, locale: Locale) -> String? {
+        if let project = session.project {
+            return LocalizedStringResource("project \(project)", bundle: #bundle).string(in: locale)
+        }
+        return session.folder.map { LocalizedStringResource("folder \($0)", bundle: #bundle).string(in: locale) }
     }
 
     /// project says a block of a project: its name, branch, remote, state, counts and age.

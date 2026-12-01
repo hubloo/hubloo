@@ -178,7 +178,10 @@ private func session(
     }
 
     @Test func aSessionWithoutFolderHasNoProject() {
-        #expect(SessionPresentation.summary(of: session("s", cwd: ""), now: now).project == nil)
+        let summary = SessionPresentation.summary(of: session("s", cwd: ""), now: now)
+        #expect(summary.project == nil)
+        #expect(summary.folder == nil, "no line rather than a placeholder")
+        #expect(summary.place() == nil)
     }
 }
 

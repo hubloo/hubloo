@@ -4,7 +4,8 @@ import SwiftProtobuf
 
 /// SyntheticSidebar is the sessions of a heavy user made up for the performance tests of the lists:
 /// sessions spread over a few machines and many projects, most in a git repository with a branch,
-/// some with a pull request and uncommitted lines, then thousands of archived sessions imported from
+/// some with a pull request and uncommitted lines, some in a folder outside any repository, then
+/// thousands of archived sessions imported from
 /// the history, which no list shows but the store holds. The same seed always gives the same
 /// sessions, so two measurements compare.
 ///
@@ -54,9 +55,18 @@ public struct SyntheticSidebar: Sendable {
                 id: "ses_\(index)", machine: machine, folder: project?.folder,
                 changed: now.addingTimeInterval(-minutesAgo * 60), random: &random)
             if index < workingCount { session.state = .working }
+            // One session in ten works in a folder outside any repository, which its row names.
+            guard let project, random.next(in: 0...9) > 0 else {
+                session.cwd = "/Users/perf/Desktop/scratch-\(index)"
+                gitStates[session.id] = .with {
+                    $0.sessionID = session.id
+                    $0.cwd = session.cwd
+                    $0.isRepo = false
+                }
+                sessions.append(session)
+                continue
+            }
             sessions.append(session)
-            // One session in ten works outside any repository.
-            guard let project, random.next(in: 0...9) > 0 else { continue }
             gitStates[session.id] = Self.makeGitState(
                 of: session, in: project, number: index + 1, random: &random)
         }
