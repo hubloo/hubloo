@@ -17,6 +17,8 @@ final class RecordingCommands: SessionCommands {
     struct Failure: Error {}
 
     private(set) var commands: [Command] = []
+    /// The images of each message sent, in order.
+    private(set) var sentImages: [[MessageImage]] = []
     /// Whether each message sent carried the settings of the app, in order.
     private(set) var carriedSettings: [Bool] = []
     var failsSending = false
@@ -33,7 +35,7 @@ final class RecordingCommands: SessionCommands {
     /// What happens while a message is on its way, before the service answers.
     var whileSending: (@MainActor () -> Void)?
 
-    func sendMessage(_ sessionID: String, text: String, now: Bool) async throws {
+    func sendMessage(_ sessionID: String, text: String, images: [MessageImage], now: Bool) async throws {
         whileSending?()
         if rejected.contains(text) { throw StoreError.unknownSession(sessionID) }
         if failsSending || refused.contains(text) { throw Failure() }
@@ -42,10 +44,13 @@ final class RecordingCommands: SessionCommands {
             throw Failure()
         }
         commands.append(.send(text, now: now))
+        sentImages.append(images)
     }
 
-    func sendMessage(_ sessionID: String, text: String, now: Bool, snapshot: SessionSnapshot?) async throws {
-        try await sendMessage(sessionID, text: text, now: now)
+    func sendMessage(
+        _ sessionID: String, text: String, images: [MessageImage], now: Bool, snapshot: SessionSnapshot?
+    ) async throws {
+        try await sendMessage(sessionID, text: text, images: images, now: now)
         carriedSettings.append(snapshot != nil)
     }
 

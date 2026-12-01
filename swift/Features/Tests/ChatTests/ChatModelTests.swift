@@ -40,7 +40,7 @@ final class NoCommands: SessionCommands {
     private(set) var titles: [String] = []
     private(set) var interrupts = 0
 
-    func sendMessage(_ sessionID: String, text: String, now: Bool) async throws {}
+    func sendMessage(_ sessionID: String, text: String, images: [MessageImage], now: Bool) async throws {}
     func interrupt(_ sessionID: String) async throws { interrupts += 1 }
     func answerPermission(_ sessionID: String, requestID: String, allow: Bool, always: Bool, message: String)
         async throws

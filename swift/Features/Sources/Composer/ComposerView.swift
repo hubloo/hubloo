@@ -131,8 +131,11 @@ public struct ComposerView: View {
 
     private var bubble: some View {
         GlassComposer {
-            if !model.pastes.isEmpty {
+            if !model.pastes.isEmpty || !model.images.isEmpty {
                 FlowLayout {
+                    ForEach(model.images) { image in
+                        ImageChip(image.thumbnail.image) { model.removeImage(image.id) }
+                    }
                     ForEach(model.pastes) { paste in
                         PastedTextPill(
                             lineCount: paste.lineCount, help: String(localized: "Show in the text", bundle: #bundle),
@@ -141,15 +144,11 @@ public struct ComposerView: View {
                     }
                 }
             }
-            ComposerInput(
-                String(localized: "Write to Claude…", bundle: #bundle), text: $model.text, isFocused: $isFocused,
-                onKey: key,
-                onPaste: { model.paste($0, undoManager: undoManager) }
-            )
-            .focusedValue(\.chatKeyCommands, isFocused ? keyCommands : nil)
-            // The text is a view of AppKit: the scene carries its commands too, while it has the
-            // focus, in case the focus of SwiftUI does not reach into it.
-            .focusedSceneValue(\.chatKeyCommands, isFocused ? keyCommands : nil)
+            input
+                .focusedValue(\.chatKeyCommands, isFocused ? keyCommands : nil)
+                // The text is a view of AppKit: the scene carries its commands too, while it has the
+                // focus, in case the focus of SwiftUI does not reach into it.
+                .focusedSceneValue(\.chatKeyCommands, isFocused ? keyCommands : nil)
             HStack(spacing: Spacing.xs) {
                 PlainIconButton(.paperclip, help: String(localized: "Attach", bundle: #bundle)) { isImporting = true }
                 ModelPicker(
@@ -168,7 +167,31 @@ public struct ComposerView: View {
         }
         .fileImporter(
             isPresented: $isImporting, allowedContentTypes: [.item], allowsMultipleSelection: true,
-            onCompletion: attach)
+            onCompletion: attach
+        )
+        .onDrop(of: DroppedImages.types, isTargeted: nil) { providers in
+            DroppedImages.load(providers) { model.attach($0) }
+        }
+    }
+
+    /// The text of the composer, which hands the images of a paste or a drop to the model.
+    private var input: ComposerInput {
+        #if canImport(AppKit)
+            ComposerInput(
+                String(localized: "Write to Claude…", bundle: #bundle), text: $model.text, isFocused: $isFocused,
+                onKey: key,
+                onPaste: { model.paste($0, undoManager: undoManager) },
+                images: ComposerImages(
+                    holds: PasteboardImages.holds,
+                    paste: { attach(PasteboardImages.read($0)) },
+                    drop: { attach(PasteboardImages.read($0, dropped: true)) })
+            )
+        #else
+            ComposerInput(
+                String(localized: "Write to Claude…", bundle: #bundle), text: $model.text, isFocused: $isFocused,
+                onKey: key,
+                onPaste: { model.paste($0, undoManager: undoManager) })
+        #endif
     }
 
     /// Takes a key of the text before it does: Return sends, Escape closes or stops, ↑ and ↓ move
@@ -185,9 +208,19 @@ public struct ComposerView: View {
         return true
     }
 
+    /// Attaches the images of a paste or a drop, and returns whether there were any.
+    private func attach(_ images: [PastedImage]?) -> Bool {
+        guard let images else { return false }
+        model.attach(images)
+        return true
+    }
+
+    /// Attaches the images the paperclip picked, and mentions the other files in the text.
     private func attach(_ result: Result<[URL], any Error>) {
         guard case .success(let urls) = result else { return }
-        model.text = Attachments.appending(urls.map(\.path), to: model.text)
+        let split = Attachments.split(urls)
+        model.attach(split.images.map(PastedImage.file))
+        model.text = Attachments.appending(split.others.map(\.path), to: model.text)
     }
 
     /// A binding that shows the value of the session and sends a command when the menu picks
@@ -245,8 +278,14 @@ public struct ComposerView: View {
     }
 }
 
-/// Attachments mentions the files the paperclip picked in the text, as the agent reads them.
+/// Attachments takes the files the paperclip picked: the images go with the message, the others
+/// are mentioned in the text, as the agent reads them.
 enum Attachments {
+    /// The images among urls, and the other files, each in their order.
+    static func split(_ urls: [URL]) -> (images: [URL], others: [URL]) {
+        (urls.filter(PastedImage.isImage), urls.filter { !PastedImage.isImage($0) })
+    }
+
     /// The text with an "@path" per file after it, separated by spaces.
     static func appending(_ paths: [String], to text: String) -> String {
         guard !paths.isEmpty else { return text }

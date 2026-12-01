@@ -33,6 +33,12 @@ public final class ComposerModel {
     }
     /// The long texts pasted, shown as pills and sent after the text, in the order they came.
     public internal(set) var pastes: [PastedSnippet] = []
+    /// The images attached to the message, shown as chips and sent with it, in the order they came.
+    public internal(set) var images: [AttachedImage] = []
+    /// The number of pastes or drops of images still being prepared.
+    public internal(set) var preparingImages = 0
+    /// The preparations of images under way, which a send waits for.
+    @ObservationIgnored var preparations: [Task<Void, Never>] = []
     /// The number of the next paste.
     @ObservationIgnored var nextPasteID = 0
     /// The entries of the open "/" or "@" list, empty when closed.
@@ -113,8 +119,8 @@ public final class ComposerModel {
         return ActivityReading(activity)
     }
 
-    /// Whether the text, or a paste, holds something to send.
-    public var canSend: Bool { !pastes.isEmpty || !Self.isBlank(text) }
+    /// Whether the text, a paste or an image holds something to send.
+    public var canSend: Bool { !pastes.isEmpty || !images.isEmpty || preparingImages > 0 || !Self.isBlank(text) }
 
     /// Whether the round button stops the agent rather than sends.
     public var showsStop: Bool { isBusy && !canSend }
@@ -224,21 +230,26 @@ public final class ComposerModel {
 
     // MARK: - Sending
 
-    /// Return: picks the highlighted suggestion, or sends the text. While the agent works, the
-    /// message waits in the outbox; over a plan being revised, it is what to change.
+    /// Return: picks the highlighted suggestion, or sends the text and the images, once those
+    /// being prepared are ready. While the agent works, the message waits in the outbox; over a
+    /// plan being revised, the text is what to change, and the images wait in the composer.
     public func submit() async {
         if let selected = suggestions.first(where: { $0.id == selectedSuggestionID }) {
             accept(selected)
             return
         }
+        await imagesPrepared()
         let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let pasted = pastes
         let message = Self.message(typed: typed, pastes: pasted)
-        guard !message.isEmpty else { return }
+        let revising = isRevisingPlan ? session?.pendingPermissions.first : nil
+        let attached = revising == nil ? images : []
+        guard !message.isEmpty || !attached.isEmpty else { return }
         sendFailed = false
         text = ""
         pastes = []
-        if isRevisingPlan, let request = session?.pendingPermissions.first {
+        images.removeAll { attached.contains($0) }
+        if let request = revising {
             isRevisingPlan = false
             let sent = await update {
                 try await $0.sendPlanBack(self.sessionID, requestID: request.requestID, feedback: message)
@@ -249,24 +260,26 @@ public final class ComposerModel {
                 giveBack(typed: typed, pasted: pasted)
             }
         } else if isBusy {
-            outbox.enqueue(message, in: sessionID)
+            outbox.enqueue(message, images: attached.map(\.image), in: sessionID)
             outbox.watch(sessionID, in: store, through: commands)
         } else {
             do {
                 let snapshot = try await relaunchSnapshot()
-                try await commands.sendMessage(sessionID, text: message, now: false, snapshot: snapshot)
+                try await commands.sendMessage(
+                    sessionID, text: message, images: attached.map(\.image), now: false, snapshot: snapshot)
                 if snapshot != nil { relaunch?.relaunched(sessionID) }
             } catch {
-                giveBack(typed: typed, pasted: pasted)
+                giveBack(typed: typed, pasted: pasted, images: attached)
                 logger.error("send a message: \(error.localizedDescription, privacy: .public)")
             }
         }
     }
 
-    /// Puts back in the composer a message that did not go through, and says so. What the user typed
-    /// or pasted while it was on its way stays, after it.
-    private func giveBack(typed: String, pasted: [PastedSnippet]) {
+    /// Puts back in the composer a message that did not go through, and says so. What the user typed,
+    /// pasted or attached while it was on its way stays, after it.
+    private func giveBack(typed: String, pasted: [PastedSnippet], images attached: [AttachedImage] = []) {
         pastes = pasted + pastes
+        images = attached + images
         text = Self.draft(joining: [typed, text])
         sendFailed = true
     }
