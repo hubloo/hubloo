@@ -51,8 +51,10 @@ extension Store {
     }
 
     /// The digest of the sessions of the machine machineID the store holds, read on the main actor
-    /// and hashed off it.
+    /// and hashed off it. The connection asks once it handed over every event up to the cursor of
+    /// the fingerprint: the batch waiting is applied first.
     func sessionsDigest(of machineID: String) async -> Data {
-        await SessionsDigest.computed(versions: sessionVersions(of: machineID))
+        drainInbox()
+        return await SessionsDigest.computed(versions: sessionVersions(of: machineID))
     }
 }

@@ -64,7 +64,7 @@ extension StoreTests {
                 }))
 
         await eventually("the second subscription") { second.subscriptions == [5] }
-        #expect(store.session("ses_1")?.updateTime.seconds == 2)
+        await eventually("the reload") { store.session("ses_1")?.updateTime.seconds == 2 }
         await store.disconnect(machine: "m1")
     }
 }

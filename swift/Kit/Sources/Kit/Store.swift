@@ -80,11 +80,18 @@ public final class Store {
     @ObservationIgnored var importRequests: [String: String] = [:]
     @ObservationIgnored var importPolls: [String: ImportPoll] = [:]
     @ObservationIgnored let importPollInterval: Duration
+    /// What the connections handed over and the store has not applied yet.
+    @ObservationIgnored let inbox = UpdateInbox()
+    /// The time between two batches of updates: a frame of the display.
+    @ObservationIgnored var batchInterval: Duration { flushInterval }
+    /// When the last batch was applied; nil before the first.
+    @ObservationIgnored var lastDrain: ContinuousClock.Instant?
 
     /// Creates a store holding snapshot, writing what changes to cache at most every
-    /// cacheInterval. The live text is shown at most every flushInterval, a frame of the display, and
-    /// the progress of an import read every importPollInterval while it runs; sleep and makeID are
-    /// replaced by the tests.
+    /// cacheInterval. The updates of the connections are applied in batches, at most every
+    /// flushInterval, a frame of the display, and the live text shown with them; the progress of an
+    /// import is read every importPollInterval while it runs. sleep and makeID are replaced by the
+    /// tests.
     public init(
         snapshot: StoreSnapshot = StoreSnapshot(), cache: (any Cache)? = nil, cacheInterval: Duration = .seconds(1),
         flushInterval: Duration = .milliseconds(16), importPollInterval: Duration = .seconds(1),
@@ -114,7 +121,7 @@ public final class Store {
             client: client, transport: transport, lastSeq: cursors[machineID] ?? 0,
             identity: identities[machineID] ?? "", policy: policy, sleep: sleep,
             fingerprint: { [weak self] in await self?.sessionsDigest(of: machineID) },
-            onUpdate: { [weak self] update in await self?.apply(update, from: machineID, token: token) }
+            onUpdate: handler(for: machineID, token: token)
         )
         machines[machineID] = Machine(client: client, connection: connection, token: token)
         await connection.start()
@@ -159,13 +166,6 @@ public final class Store {
         }
         menus.forget(machineID: machineID)
         markForgotten(machineID)
-    }
-
-    /// Applies what a connection handed over, unless it is no longer the connection of its machine:
-    /// a machine disconnected or connected again shows nothing of the connection it dropped.
-    private func apply(_ update: SyncUpdate, from machineID: String, token: Int) {
-        guard machines[machineID]?.token == token else { return }
-        apply(update, from: machineID)
     }
 
     /// Applies what the connection of the machine machineID handed over.
@@ -292,9 +292,17 @@ public final class Store {
         let sleep = sleep
         let interval = flushInterval
         flushTask = Task { [weak self] in
-            try? await sleep(interval)
+            guard (try? await sleep(interval)) != nil else { return }
             self?.flushLive()
         }
+    }
+
+    /// Shows the live text buffered now rather than at the end of the wait: a batch of updates shows
+    /// the text it brought in the same pass.
+    func flushLiveNow() {
+        guard let flushTask else { return }
+        flushTask.cancel()
+        flushLive()
     }
 
     /// Shows the live text and activities buffered since the last flush, in one change.
