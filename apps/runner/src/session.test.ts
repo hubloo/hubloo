@@ -326,6 +326,38 @@ describe.concurrent('AgentSession', () => {
     });
   });
 
+  it('gives the agent the images of a message before its text', async ({ expect }) => {
+    const { session, agent } = setup();
+    session.send(
+      create(SendSchema, {
+        id: 'msg-1',
+        text: 'What is wrong here?',
+        images: [
+          { mediaType: 'image/png', data: new Uint8Array([1, 2, 3]) },
+          { mediaType: 'image/webp', data: new Uint8Array([4, 5]) },
+        ],
+      }),
+    );
+    session.send(
+      create(SendSchema, {
+        id: 'msg-2',
+        images: [{ mediaType: 'image/jpeg', data: new Uint8Array([6]) }],
+      }),
+    );
+    session.stop();
+
+    await session.run(create(StartSchema));
+
+    expect(agent.received.map((message) => message.message.content)).toEqual([
+      [
+        { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AQID' } },
+        { type: 'image', source: { type: 'base64', media_type: 'image/webp', data: 'BAU=' } },
+        { type: 'text', text: 'What is wrong here?' },
+      ],
+      [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'Bg==' } }],
+    ]);
+  });
+
   it('says it is done when the agent stops by itself', async ({ expect }) => {
     const { session, events } = setup();
     session.send(send('msg-1', 'exit'));
