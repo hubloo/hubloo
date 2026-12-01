@@ -37,9 +37,11 @@ import Testing
         #expect(DockAction(id: "t", title: "T") {}.boundKey == nil)
     }
 
-    @Test func theActivityLineCountsWholeMinutes() {
-        #expect(ActivityLine.timing(elapsed: 59, detail: nil) == "<\u{202F}1 min")
+    @Test func theActivityLineCountsSecondsThenMinutes() {
+        #expect(ActivityLine.timing(elapsed: 4, detail: nil) == "4 s")
+        #expect(ActivityLine.timing(elapsed: 59, detail: nil) == "59 s")
         #expect(ActivityLine.timing(elapsed: 60, detail: nil) == "1 min")
-        #expect(ActivityLine.timing(elapsed: 179, detail: .received(684)) == "2 min · ↓ 684 tokens")
+        #expect(ActivityLine.timing(elapsed: 65, detail: .received(684)) == "1 min 05 s · ↓ 684 tokens")
+        #expect(ActivityLine.timing(elapsed: 725, detail: nil) == "12 min")
     }
 }

@@ -38,8 +38,8 @@ import Testing
     }
 
     static let durations: [(TimeInterval, String)] = [
-        (0, "0 s"), (48.9, "48 s"), (60, "1 min"), (72, "1 min 12"), (103, "1 min 43"), (65, "1 min 05"),
-        (599, "9 min 59"), (600, "10 min"), (725, "12 min"), (3600, "1 h"), (7500, "2 h 05"), (-5, "0 s"),
+        (0, "0 s"), (48.9, "48 s"), (60, "1 min"), (72, "1 min 12 s"), (103, "1 min 43 s"), (65, "1 min 05 s"),
+        (599, "9 min 59 s"), (600, "10 min"), (725, "12 min"), (3600, "1 h"), (7500, "2 h 05"), (-5, "0 s"),
     ]
 
     static let ages: [(TimeInterval, String)] = [

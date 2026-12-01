@@ -1,7 +1,7 @@
 import Foundation
 
 /// The French formatting of the numbers, durations and ages the components show, so every screen
-/// writes "42 %", "1 min 43" or "1 240 lignes" the same way.
+/// writes "42 %", "1 min 43 s" or "1 240 lignes" the same way.
 public enum Format {
     /// The narrow no-break space French puts before "%" and between groups of digits.
     static let narrowSpace = "\u{202F}"
@@ -36,8 +36,8 @@ public enum Format {
         "\(Format.count(count)) \(count > 1 ? "lignes" : "ligne")"
     }
 
-    /// A duration as the activity line and the inspector write it: "48 s", "1 min 43", "12 min",
-    /// "2 h 05". Seconds are dropped past ten minutes, where they no longer tell anything.
+    /// A duration as the activity line writes it: "48 s", "1 min 43 s", "12 min", "2 h 05".
+    /// Seconds are dropped past ten minutes, where they no longer tell anything.
     public static func duration(_ interval: TimeInterval) -> String {
         let seconds = interval.isFinite ? max(0, Int(interval.rounded(.down))) : 0
         switch seconds {
@@ -45,7 +45,7 @@ public enum Format {
             return "\(seconds) s"
         case ..<600:
             let rest = seconds % 60
-            return rest == 0 ? "\(seconds / 60) min" : "\(seconds / 60) min \(twoDigits(rest))"
+            return rest == 0 ? "\(seconds / 60) min" : "\(seconds / 60) min \(twoDigits(rest)) s"
         case ..<3600:
             return "\(seconds / 60) min"
         default:
