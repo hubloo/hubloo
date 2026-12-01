@@ -237,7 +237,7 @@ extension TranscriptTableController {
     }
 }
 
-/// The rows an update compares.
+/// The rows an update compares and lays out again.
 extension TranscriptTableController {
     /// The index in all of the first row shown that is still there, nil when none of the first ones
     /// is.
@@ -246,5 +246,29 @@ extension TranscriptTableController {
         if let index = all.firstIndex(where: { $0.id == first.id }) { return index }
         let positions = Dictionary(all.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
         return rows.prefix(Self.firstRows).lazy.compactMap { positions[$0.id] }.first
+    }
+
+    /// The rows that may have changed when no item came: those following the live text, and those
+    /// the reader touched.
+    func changeable(_ shown: [TranscriptRow], snapshot: Snapshot) -> [Int] {
+        var indices: [Int] = []
+        // The streaming row and the queued messages close the rows, after the rows of items.
+        for index in shown.indices.reversed() {
+            switch shown[index] {
+            case .streaming, .queued: indices.append(index)
+            case .user(let user) where !user.isConfirmed: continue
+            default: break
+            }
+            if shown[index].isItem { break }
+        }
+        // The one row that follows the live text, which the model points at.
+        if let liveRow = snapshot.liveRow {
+            let index = liveRow - (snapshot.rows.count - shown.count)
+            if shown.indices.contains(index), !indices.contains(index) { indices.append(index) }
+        }
+        for id in touched {
+            if let index = document.index(of: id), !indices.contains(index) { indices.append(index) }
+        }
+        return indices
     }
 }

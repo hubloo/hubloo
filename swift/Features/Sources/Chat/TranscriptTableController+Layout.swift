@@ -15,12 +15,15 @@ extension TranscriptTableController {
         let context = RowContext(
             width: width, readingSize: readingSize,
             markdown: { [weak self] text, id, isStreaming in
-                let rendered = cache.markdown(text, id: id, isStreaming: isStreaming)
-                if isStreaming {
-                    if let rendered { self?.lastRendered[id] = rendered }
-                    return rendered ?? self?.lastRendered[id]
+                // A layout on the main thread reads the cache of the main thread.
+                MainActor.assumeIsolated {
+                    let rendered = cache.markdown(text, id: id, isStreaming: isStreaming)
+                    if isStreaming {
+                        if let rendered { self?.lastRendered[id] = rendered }
+                        return rendered ?? self?.lastRendered[id]
+                    }
+                    return rendered
                 }
-                return rendered
             }, memo: memo(for: row.id))
         let layout = NativeRows.layout(row, state: state, in: context)
         mainLayoutCount += 1
@@ -253,16 +256,27 @@ extension TranscriptTableController {
         return Batch(kind: kind, jobs: jobs, width: width, readingSize: readingSize)
     }
 
-    /// The rows near the view whose layout is missing or stale, the nearest first.
+    /// The rows near the view whose layout is missing or stale, the nearest first. A fast scroll
+    /// reaches further ahead, as far as its last step goes in a few frames, and those ahead come
+    /// first.
     func nearRows() -> [Int] {
         let bounds = scrollView.contentView.bounds
-        let region = bounds.insetBy(dx: 0, dy: -bounds.height * Self.nearScreens)
-        let center = bounds.midY
+        var region = bounds.insetBy(dx: 0, dy: -bounds.height * Self.nearScreens)
+        let ahead = scrollStep * Self.framesAhead
+        if ahead < 0 {
+            region = CGRect(x: region.minX, y: region.minY + ahead, width: region.width, height: region.height - ahead)
+        } else {
+            region.size.height += ahead
+        }
+        let center = bounds.midY + scrollStep * Self.framesAhead / 4
         return document.indices(in: region).filter { index in
             guard rows.indices.contains(index), let info = infos[rows[index].id] else { return false }
             return isStale(info) || layout(of: rows[index].id) == nil
         }.sorted { abs(document.offsets[$0] - center) < abs(document.offsets[$1] - center) }
     }
+
+    /// How many frames of the last step of a scroll the background lays out ahead of the view.
+    static let framesAhead: CGFloat = 12
 
     /// Lays out a batch on a few threads: the rows near the view on half the cores, so they show
     /// soon; the others on two, so laying out a long session in the background leaves the machine
@@ -290,8 +304,13 @@ extension TranscriptTableController {
         case .hidden:
             let ids = batch.jobs.map(\.row.id)
             guard hidden.suffix(ids.count).map(\.id) == ids else { return }
-            for (job, layout) in zip(batch.jobs, layouts) {
-                keep(layout, of: job.row, state: job.state, width: width, readingSize: readingSize, caching: false)
+            // The last rows of the page stand right above those shown, where a reader scrolling up
+            // comes first: they keep their layout.
+            let nearTop = batch.jobs.count - Self.nearBatch
+            for (index, (job, layout)) in zip(batch.jobs, layouts).enumerated() {
+                keep(
+                    layout, of: job.row, state: job.state, width: width, readingSize: readingSize,
+                    caching: index >= nearTop)
             }
             hidden.removeLast(ids.count)
             rows.insert(contentsOf: batch.jobs.map(\.row), at: 0)

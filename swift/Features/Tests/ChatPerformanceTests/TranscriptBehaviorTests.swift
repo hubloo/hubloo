@@ -35,6 +35,24 @@ final class TranscriptBehaviorTests: XCTestCase {
         }
     }
 
+    func testTheRowsShownAreThoseOfTheModelAfterItemsComeOneByOne() throws {
+        let harness = ChatHarness(itemCount: 600)
+        harness.open()
+        harness.settleUntilLaidOut()
+        let controller = try XCTUnwrap(harness.controller)
+        for index in 0..<12 {
+            harness.append(text: "Réponse \(index)")
+            harness.settle(frames: 2)
+        }
+        harness.settle()
+        let rows = harness.model.rows
+        XCTAssertEqual(controller.rows.map(\.id), rows.map(\.id))
+        // Every row the conversation knows stands as the model built it, those it did not compare
+        // again included.
+        let stale = rows.filter { row in controller.infos[row.id].map { $0.row != row } ?? false }
+        XCTAssertEqual(stale.map(\.id), [])
+    }
+
     func testRowsInViewDrawTheirNewLayoutAfterAResize() throws {
         let harness = ChatHarness(itemCount: 300)
         harness.open(size: CGSize(width: 700, height: 900))

@@ -27,6 +27,15 @@ struct AssembledRows {
         AssembledRows(rows: Array(rows[..<count]), unresolved: unresolved.filter { $0 < count }, directory: directory)
     }
 
+    /// Keeps the rows before count and puts those of a later run after them, in place: the agents
+    /// of the later run win, as with `+`.
+    mutating func replaceRows(from count: Int, with later: AssembledRows) {
+        rows.removeSubrange(count...)
+        rows += later.rows
+        unresolved = unresolved.filter { $0 < count } + later.unresolved.map { $0 + count }
+        directory.merge(later.directory) { _, new in new }
+    }
+
     /// The rows from start on.
     func suffix(from start: Int) -> AssembledRows {
         AssembledRows(

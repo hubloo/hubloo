@@ -47,6 +47,14 @@ public enum TranscriptRow: Identifiable, Equatable, Sendable {
     }
 
     /// Whether the row is text of the agent or a plan, which live text extends.
+    /// Whether the row follows the live text of its item.
+    var followsLiveText: Bool {
+        switch self {
+        case .agentText(_, _, let follows), .plan(_, _, let follows): follows
+        default: false
+        }
+    }
+
     var isText: Bool {
         switch self {
         case .agentText, .plan: true
@@ -65,11 +73,11 @@ public enum TranscriptRow: Identifiable, Equatable, Sendable {
         }
     }
 
-    /// The row following its live text.
-    func followingLive() -> TranscriptRow {
+    /// The row following its live text, or not.
+    func followingLive(_ follows: Bool = true) -> TranscriptRow {
         switch self {
-        case .agentText(let id, let text, _): .agentText(id: id, text: text, followsLive: true)
-        case .plan(let id, let text, _): .plan(id: id, text: text, followsLive: true)
+        case .agentText(let id, let text, _): .agentText(id: id, text: text, followsLive: follows)
+        case .plan(let id, let text, _): .plan(id: id, text: text, followsLive: follows)
         default: self
         }
     }

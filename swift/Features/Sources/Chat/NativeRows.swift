@@ -38,12 +38,12 @@ struct StreamingText: Hashable, Sendable {
 
 /// RowContext is what every row is laid out with: the width, the reading size, and how its
 /// Markdown renders, which a row laid out on the main thread takes from the render cache.
-struct RowContext {
+struct RowContext: Sendable {
     let width: CGFloat
     let readingSize: ReadingSize
     /// The Markdown of a text by its id, or nil while a long one renders, which shows the plain
     /// text.
-    let markdown: (_ text: String, _ id: String, _ isStreaming: Bool) -> RenderedMarkdown?
+    let markdown: @Sendable (_ text: String, _ id: String, _ isStreaming: Bool) -> RenderedMarkdown?
     /// What the text being written keeps of the blocks a token did not change.
     var memo: MarkdownMemoLayout?
 

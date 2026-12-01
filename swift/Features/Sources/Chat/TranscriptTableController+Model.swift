@@ -67,28 +67,31 @@ extension TranscriptTableController {
         var openTools: Set<String>
         var rewind: RewindState?
         var openedAgent: String?
+        /// The revision of the rows, which changes with them.
+        var rowsRevision: Int
+        /// The index among the rows of the one that follows the live text.
+        var liveRow: Int?
     }
 
     func snapshot() -> Snapshot {
         let rows = model.rows
+        let liveRow = model.rowsBuilder.liveRow
         var live: [String: String] = [:]
-        var hasStreaming = false
-        // The rows following the live text and the texts streaming stand after the last message of
-        // the user, among the last rows.
-        for row in rows.reversed() {
-            switch row {
+        // The one row following the live text, which the rows builder points at.
+        if let liveRow, rows.indices.contains(liveRow) {
+            switch rows[liveRow] {
             case .agentText(let id, _, true), .plan(let id, _, true): live[id] = model.liveText(of: id)
-            case .streaming: hasStreaming = true
             default: break
             }
-            if case .user(let user) = row, user.isConfirmed { break }
         }
         // The details open are toggled through the conversation itself, which lays out the row:
         // they are read, not observed.
         let openTools = model.openDetails
-        let streaming = hasStreaming ? model.streamingTexts.map { StreamingText(id: $0.id, text: $0.text) } : []
+        // The rows always end on the streaming row, which shows the text of items not received yet.
+        let streaming = model.streamingTexts.map { StreamingText(id: $0.id, text: $0.text) }
         return Snapshot(
             rows: rows, live: live, streaming: streaming, isBusy: model.isBusy, openTools: openTools,
-            rewind: model.rewind, openedAgent: model.openedAgent?.id)
+            rewind: model.rewind, openedAgent: model.openedAgent?.id, rowsRevision: model.rowsBuilder.revision,
+            liveRow: liveRow)
     }
 }
