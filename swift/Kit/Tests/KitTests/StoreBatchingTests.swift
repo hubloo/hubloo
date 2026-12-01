@@ -17,7 +17,12 @@ import Testing
             snapshot: StoreSnapshot(machines: ["m1": .init(sessions: [session("ses_1")], cursor: 1)]),
             flushInterval: flushInterval, sleep: sleeper.sleep)
         await store.connect(machine: "m1", client: ServiceClient(transport: http), transport: stream)
-        await eventually("live") { store.connectionState(of: "m1") == .live }
+        // The updates of the opening may come in two batches, the second waiting for the frame after
+        // the first: drained here, the store goes live whatever its interval.
+        await eventually("live") {
+            store.drainInbox()
+            return store.connectionState(of: "m1") == .live
+        }
         return (store, connection)
     }
 
@@ -87,7 +92,9 @@ import Testing
     @Test func appliesALoneEventAtOnce() async {
         let (store, connection) = await connectedStore(flushInterval: .seconds(30))
         store.drainInbox()
-        store.lastDrain = .now - .seconds(60)
+        store.lastDrain = nil
+        // Within the two seconds of eventually, far from the thirty of the interval: the event is
+        // applied without waiting for a frame.
         connection.push(
             .event(
                 .with {
