@@ -42,9 +42,13 @@ public enum CacheKeyStoreError: Error, Equatable {
 public struct KeychainCacheKeyStore: CacheKeyStore {
     /// service names the item of the key in the keychain.
     public let service: String
+    /// accessGroup is the keychain group of the item (KeychainAccessGroup), nil for the default
+    /// group of the app.
+    public let accessGroup: String?
 
-    public init(service: String = "com.hubloo.cache") {
+    public init(service: String = "com.hubloo.cache", accessGroup: String? = nil) {
         self.service = service
+        self.accessGroup = accessGroup
     }
 
     public func key() throws -> SymmetricKey {
@@ -94,13 +98,17 @@ public struct KeychainCacheKeyStore: CacheKeyStore {
         }
     }
 
-    private var query: [CFString: Any] {
-        [
+    /// query finds the item of the key, in accessGroup when there is one: without it the keychain
+    /// takes the first group of the entitlements of the app.
+    var query: [CFString: Any] {
+        var query: [CFString: Any] = [
             kSecClass: kSecClassGenericPassword,
             kSecAttrService: service,
             kSecAttrAccount: "cache-key",
             kSecAttrSynchronizable: false,
             kSecUseDataProtectionKeychain: true,
         ]
+        if let accessGroup { query[kSecAttrAccessGroup] = accessGroup }
+        return query
     }
 }
