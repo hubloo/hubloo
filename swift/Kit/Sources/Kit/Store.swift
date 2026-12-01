@@ -29,7 +29,7 @@ public final class Store {
     @ObservationIgnored let latestSessionIDs = ObservedEntries<String, String>()
     @ObservationIgnored let machineOfSession = ObservedEntries<String, String>()
     /// The items held, by list: a session holds a list per scope it loaded.
-    @ObservationIgnored let itemLists = ObservedEntries<ItemList, [Hubloo_V1_Item]>()
+    @ObservationIgnored let itemLists = ItemLists()
     @ObservationIgnored let listsWithOlderItems = ObservedSet<ItemList>()
     /// The text streamed per session, by item id, and what the agent of each session does: apart, so
     /// the activity line is not redrawn by every token.
@@ -219,7 +219,7 @@ public final class Store {
                 continue
             }
             loadingLatest[list]?.insert(item.id)
-            itemLists[list, default: []].upsert(item)
+            itemLists.upsert(item, in: list)
             if list == cachedList(of: item.sessionID) { markItem(item) }
         }
     }
