@@ -175,6 +175,9 @@ func connect(path string, key []byte) (*sql.DB, error) {
 		if err := restrict(path); err != nil {
 			return err
 		}
+		if err := registerFunctions(c); err != nil {
+			return err
+		}
 		return fts5.Register(c) //nolint:wrapcheck // registers a module, only fails out of memory
 	})
 	if err != nil {

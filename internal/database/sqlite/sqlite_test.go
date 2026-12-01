@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -19,12 +20,14 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/fx"
 	"go.uber.org/fx/fxtest"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/hubloo/hubloo/internal/config"
 	"github.com/hubloo/hubloo/internal/database/migrations"
 	"github.com/hubloo/hubloo/internal/database/sqlite"
 	"github.com/hubloo/hubloo/internal/database/sqlite/sqlitetest"
 	"github.com/hubloo/hubloo/internal/datadir"
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/keystore"
 )
 
@@ -411,6 +414,38 @@ func TestTheSessionsWithItemsWaitForTheBackfillOfTheirAgents(t *testing.T) {
 	assert.Equal(t, "ses_1", pending, "only a session with items has agents to find")
 	require.NoError(t, db.QueryRowContext(t.Context(), "SELECT agent_id FROM items").Scan(&agent))
 	assert.Empty(t, agent, "the backfill of the service reads the agent, not the migration")
+}
+
+func TestItemAgentReadsTheAgentOfAnEncodedItem(t *testing.T) {
+	db := open(t, filepath.Join(t.TempDir(), "hubloo.db"), newKey(t))
+	encode := func(it *hubloov1.Item) []byte {
+		content, err := proto.Marshal(it)
+		require.NoError(t, err)
+		return content
+	}
+	own := encode(&hubloov1.Item{Content: &hubloov1.Item_AgentText{AgentText: &hubloov1.AgentText{Text: "done"}}})
+	sub := encode(&hubloov1.Item{AgentId: "tu_1", Content: &hubloov1.Item_ToolCall{ToolCall: &hubloov1.ToolCall{
+		Name: "Read", Output: strings.Repeat("output ", 20_000),
+	}}})
+	another := encode(&hubloov1.Item{AgentId: "tu_2"})
+
+	for name, test := range map[string]struct {
+		content []byte
+		agent   string
+	}{
+		"of the session's own agent":     {own, ""},
+		"of a sub-agent":                 {sub, "tu_1"},
+		"of a sub-agent after a content": {append(slices.Clone(own), another...), "tu_2"},
+		"named twice, the last wins":     {append(slices.Clone(sub), another...), "tu_2"},
+		"empty":                          {[]byte{}, ""},
+		"cut in a content":               {sub[:len(sub)-1], ""},
+		"cut in its agent":               {another[:len(another)-1], ""},
+		"of an invalid field":            {[]byte{0}, ""},
+	} {
+		var agent string
+		require.NoError(t, db.QueryRowContext(t.Context(), "SELECT item_agent(?)", test.content).Scan(&agent), name)
+		assert.Equal(t, test.agent, agent, name)
+	}
 }
 
 func TestTheProjectsOfALocalRemoteBecomeTheProjectsOfTheirFolder(t *testing.T) {
