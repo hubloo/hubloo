@@ -80,7 +80,7 @@ struct ModelPickerPanel: View {
     }
 
     /// The width of the two columns and the gap between them, which the switch at the foot spans.
-    static let width = Size.modelList + Spacing.xxs + Size.modelOptions
+    static var width: CGFloat { Size.modelList + Spacing.xxs + Size.modelOptions }
 
     // MARK: - The models
 

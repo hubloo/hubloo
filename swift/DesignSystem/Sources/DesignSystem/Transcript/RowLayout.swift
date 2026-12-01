@@ -17,10 +17,14 @@
         public var hits: [RowHit]
         /// Where a view of its own stands in the row, drawn by SwiftUI: an open detail.
         public var slots: [RowSlot]
+        /// The zoom the row was laid out at, which its drawing reads too: the radii and the symbols
+        /// a row draws on any thread match its frames, whatever the zoom of the app meanwhile.
+        public var zoom: Zoom
 
+        /// RowLayout is a row at the zoom of the code laying it out.
         public init(
             width: CGFloat, height: CGFloat, items: [DrawItem] = [], hoverItems: [DrawItem] = [], hits: [RowHit] = [],
-            slots: [RowSlot] = []
+            slots: [RowSlot] = [], zoom: Zoom = .current
         ) {
             self.width = width
             self.height = height
@@ -28,6 +32,7 @@
             self.hoverItems = hoverItems
             self.hits = hits
             self.slots = slots
+            self.zoom = zoom
         }
 
         /// An empty row.
@@ -55,7 +60,7 @@
                 width: width, height: height, items: items.map { $0.offset(right: right, down: down) },
                 hoverItems: hoverItems.map { $0.offset(right: right, down: down) },
                 hits: hits.map { $0.offset(right: right, down: down) },
-                slots: slots.map { RowSlot(key: $0.key, frame: $0.frame.offsetBy(dx: right, dy: down)) })
+                slots: slots.map { RowSlot(key: $0.key, frame: $0.frame.offsetBy(dx: right, dy: down)) }, zoom: zoom)
         }
 
         /// Appends what another layout draws and does, as it stands.

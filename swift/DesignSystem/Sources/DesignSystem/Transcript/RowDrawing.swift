@@ -19,10 +19,14 @@
     }
 
     /// RowPainter draws a row from its layout, on any thread: the bands of a row render it away from
-    /// the main thread.
+    /// the main thread, at the zoom the row was laid out at.
     enum RowPainter {
         /// Draws the part of the row in a rectangle of the row, into the current context.
         static func paint(_ paint: RowPaint, dirty dirtyRect: CGRect, in context: CGContext) {
+            Zoom.with(paint.layout.zoom) { paintAtZoom(paint, dirty: dirtyRect, in: context) }
+        }
+
+        private static func paintAtZoom(_ paint: RowPaint, dirty dirtyRect: CGRect, in context: CGContext) {
             let layout = paint.layout
             context.saveGState()
             context.translateBy(x: paint.origin.x, y: paint.origin.y)
@@ -357,12 +361,12 @@
         }
     }
 
-    /// SymbolImages keeps the images of the symbols the rows draw, by symbol, size and color, for
-    /// every thread that draws a band.
+    /// SymbolImages keeps the images of the symbols the rows draw, by symbol, point size and color,
+    /// for every thread that draws a band: a size of icon takes another point size at each zoom.
     enum SymbolImages {
         private struct Key: Hashable {
             let symbol: Symbol
-            let size: IconSize
+            let points: CGFloat
             let color: NativeColor
         }
 
@@ -370,11 +374,11 @@
         private static let lock = NSLock()
 
         static func image(_ symbol: Symbol, size: IconSize, color: NativeColor) -> NSImage? {
-            let key = Key(symbol: symbol, size: size, color: color)
+            let key = Key(symbol: symbol, points: size.points, color: color)
             lock.lock()
             defer { lock.unlock() }
             if let image = images[key] { return image }
-            let configuration = NSImage.SymbolConfiguration(pointSize: size.points, weight: .medium)
+            let configuration = NSImage.SymbolConfiguration(pointSize: key.points, weight: .medium)
                 .applying(NSImage.SymbolConfiguration(paletteColors: [color.nsColor]))
             let image = NSImage(systemSymbolName: symbol.rawValue, accessibilityDescription: nil)?
                 .withSymbolConfiguration(configuration)

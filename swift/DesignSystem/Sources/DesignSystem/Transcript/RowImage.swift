@@ -43,13 +43,15 @@
     }
 
     /// RowImages keeps the images of the rows decoded by a key the screen gives, such as the item of
-    /// a message and the place of the image in it: a row laid out again, at another width or once
-    /// scrolled back, decodes nothing. It holds a bounded number of them, the oldest let go first.
+    /// a message and the place of the image in it, and by the size they are decoded at, which follows
+    /// the zoom: a row laid out again, at another width or once scrolled back, decodes nothing. It
+    /// holds a bounded number of them, the oldest let go first.
     public final class RowImages: Sendable {
         /// The images of every conversation of the app.
         public static let shared = RowImages()
-        /// The longest side the images are decoded at: the box of a thumbnail on a Retina screen.
-        public static let maxPixelSize = Int(max(Size.messageImageWidth, Size.messageImageHeight) * 2)
+        /// The longest side the images are decoded at: the box of a thumbnail on a Retina screen, at
+        /// the zoom of the code running.
+        public static var maxPixelSize: Int { Int(max(Size.messageImageWidth, Size.messageImageHeight) * 2) }
 
         private struct Held {
             var images: [String: RowImage] = [:]
@@ -66,9 +68,11 @@
 
         /// The image of key, decoded from data the first time; nil when data is no image.
         public func image(for key: String, data: Data) -> RowImage? {
+            let pixels = Self.maxPixelSize
+            let key = "\(key)@\(pixels)"
             if let image = held.withLock({ $0.images[key] }) { return image }
             // Decoded outside the lock: two threads may decode the same image, never wait on each other.
-            guard let image = RowImage.decode(data, maxPixelSize: Self.maxPixelSize) else { return nil }
+            guard let image = RowImage.decode(data, maxPixelSize: pixels) else { return nil }
             held.withLock { held in
                 guard held.images[key] == nil else { return }
                 held.images[key] = image

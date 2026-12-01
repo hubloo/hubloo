@@ -30,7 +30,7 @@
         }
 
         /// The gap between the lines of a message, as SwiftUI sets it in the bubbles and the code.
-        static let lineSpacing = Spacing.xxxs
+        static var lineSpacing: CGFloat { Spacing.xxxs }
 
         /// The text of inline Markdown, its emphasis, code, strikethrough and links set.
         public static func reading(_ content: AttributedString, style: Style) -> NSAttributedString {

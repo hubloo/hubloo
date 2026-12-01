@@ -141,7 +141,7 @@
         }
 
         /// The padding of a cell of a table.
-        private static let cellPadding = CGSize(width: Spacing.s, height: Spacing.xs)
+        private static var cellPadding: CGSize { CGSize(width: Spacing.s, height: Spacing.xs) }
 
         private func cellStyle(_ table: MarkdownTable, column: Int, tone: NativeColor, bold: Bool) -> NativeText.Style {
             let alignment: NSTextAlignment =
