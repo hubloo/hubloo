@@ -14,11 +14,22 @@ import {
 import { AgentSession, type SessionTiming } from './session.js';
 import { type FakeBehaviour, fakeQuery } from './testing/fake-query.js';
 
-function setup(behaviour?: FakeBehaviour, timing?: SessionTiming) {
+function setup(
+  behaviour?: FakeBehaviour,
+  timing?: SessionTiming,
+  environment: Record<string, string | undefined> = {},
+) {
   const { sdk, agent } = fakeQuery(behaviour);
   const events: Event[] = [];
-  const session = new AgentSession(sdk, (event) => events.push(event), {}, timing);
-  return { session, agent, events };
+  const logs: string[] = [];
+  const session = new AgentSession(
+    sdk,
+    (event) => events.push(event),
+    environment,
+    timing,
+    (line) => logs.push(line),
+  );
+  return { session, agent, events, logs };
 }
 
 const send = (id: string, text: string) => create(SendSchema, { id, text });
@@ -72,6 +83,134 @@ async function conversation(
   await waitFor(() => answers(context.events).length === texts.length);
   return { ...context, running };
 }
+
+describe.concurrent('the model of an agent that resumes its conversation', () => {
+  /** A machine whose settings name opus[1m], with a conversation that last ran Sonnet. */
+  const resumed: FakeBehaviour = {
+    conversationModel: 'claude-sonnet-5-5',
+    settings: { applied: { effort: 'xhigh' }, effective: { model: 'opus[1m]' } },
+  };
+
+  it('is the one the settings name, for a session that names none', async ({ expect }) => {
+    const { session, agent, events } = setup(resumed);
+    const running = session.run(create(StartSchema, { cwd: '/work', resume: 'sess-1' }));
+    session.send(send('m1', 'hello'));
+    await waitFor(() => answers(events).length === 1);
+
+    await session.listModels('req-1');
+    session.stop();
+    await running;
+
+    expect(agent.models).toEqual(['opus[1m]']);
+    expect(agent.turnModels, 'the first message runs it, not the model resumed').toEqual([
+      'opus[1m]',
+    ]);
+    const answer = reply(events, 'req-1');
+    expect(answer?.result.case === 'models' && answer.result.value.appliedModel).toBe('opus[1m]');
+  });
+
+  /** Resumes sess-1 with start, sends a message and waits for its answer, then stops. */
+  async function resume(context: ReturnType<typeof setup>, start = create(StartSchema)) {
+    const running = context.session.run(
+      create(StartSchema, { ...start, cwd: '/work', resume: 'sess-1' }),
+    );
+    context.session.send(send('m1', 'hello'));
+    await waitFor(() => answers(context.events).length === 1);
+    context.session.stop();
+    await running;
+  }
+
+  it('is the default of the account when the settings name none', async ({ expect }) => {
+    const context = setup({ ...resumed, settings: { applied: {}, effective: {} } });
+
+    await resume(context);
+
+    expect(context.agent.models, 'as a new agent of the machine runs').toEqual(['default']);
+    expect(context.agent.turnModels).toEqual(['default']);
+  });
+
+  it('is the one the session names, as it resumed', async ({ expect }) => {
+    const context = setup(resumed);
+
+    await resume(context, create(StartSchema, { model: 'sonnet' }));
+
+    expect(context.agent.models).toEqual([]);
+    expect(context.agent.turnModels).toEqual(['sonnet']);
+  });
+
+  it('is the one the environment names, which Claude Code reads as it resumes', async ({
+    expect,
+  }) => {
+    const ofTheRunner = setup(resumed, {}, { ANTHROPIC_MODEL: 'haiku' });
+    const ofTheSession = setup(resumed);
+    const empty = setup(resumed, {}, { ANTHROPIC_MODEL: '' });
+
+    await resume(ofTheRunner);
+    await resume(ofTheSession, create(StartSchema, { env: { ANTHROPIC_MODEL: 'haiku' } }));
+    await resume(empty);
+
+    expect(ofTheRunner.agent.models, 'the settings never override the environment').toEqual([]);
+    expect(ofTheSession.agent.models).toEqual([]);
+    expect(empty.agent.models, 'an empty variable names no model').toEqual(['opus[1m]']);
+  });
+
+  it('goes on with the model resumed when the agent tells its settings too late', async ({
+    expect,
+  }) => {
+    const context = setup({ ...resumed, settings: 'stalls' }, { followTimeout: 20 });
+
+    await resume(context);
+
+    expect(context.agent.models).toEqual([]);
+    expect(context.agent.turnModels, 'the message waits no longer').toEqual(['claude-sonnet-5-5']);
+    expect(context.logs).toEqual([
+      'the resumed agent told no settings within 20 ms: it keeps the model it resumed',
+    ]);
+  });
+
+  it('goes on when the agent takes the model too late, or refuses it', async ({ expect }) => {
+    const stalled = setup({ ...resumed, setModel: 'stalls' }, { followTimeout: 20 });
+    const refused = setup({ ...resumed, setModel: 'refuses' });
+
+    await resume(stalled);
+    await resume(refused);
+
+    expect(stalled.agent.turnModels).toEqual(['claude-sonnet-5-5']);
+    expect(stalled.logs).toEqual([
+      'the resumed agent took no model within 20 ms: it keeps the model it resumed',
+    ]);
+    expect(refused.agent.turnModels).toEqual(['claude-sonnet-5-5']);
+    expect(refused.logs).toEqual([
+      'the resumed agent refused the model of the machine: it keeps the model it resumed',
+    ]);
+  });
+
+  it('takes the model the session changes to after the one of the settings', async ({ expect }) => {
+    const { session, agent, events } = setup(resumed);
+    const running = session.run(create(StartSchema, { cwd: '/work', resume: 'sess-1' }));
+
+    await session.setModel('haiku');
+    session.send(send('m1', 'hello'));
+    await waitFor(() => answers(events).length === 1);
+    session.stop();
+    await running;
+
+    expect(agent.models).toEqual(['opus[1m]', 'haiku']);
+    expect(agent.turnModels).toEqual(['haiku']);
+  });
+
+  it('stays the one resumed when the agent cannot tell its settings', async ({ expect }) => {
+    const { session, agent, events } = setup({ ...resumed, failControls: true });
+    const running = session.run(create(StartSchema, { cwd: '/work', resume: 'sess-1' }));
+
+    session.send(send('m1', 'hello'));
+    await waitFor(() => answers(events).length === 1);
+    session.stop();
+    await running;
+
+    expect(agent.turnModels, 'the message still goes').toEqual(['claude-sonnet-5-5']);
+  });
+});
 
 describe.concurrent('the requests of AgentSession', () => {
   it('replies with the model and the effort the agent runs with', async ({ expect }) => {

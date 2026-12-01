@@ -25,6 +25,8 @@ export interface FakeAgent {
   interrupts: number;
   modes: string[];
   models: (string | undefined)[];
+  /** The model each message of the user was taken with, as getSettings would tell it. */
+  turnModels: (string | undefined)[];
   permissions: PermissionResult[];
   /** The signals of the permission requests, to abort them as the agent would. */
   aborts: AbortController[];
@@ -69,6 +71,13 @@ export interface FakeBehaviour {
   /** What getSettings answers, which the agent serves only when set; 'refused' makes it fail, and
    * 'stalls' never answers. */
   settings?: unknown;
+  /**
+   * The model a conversation resumed without one runs, as Claude Code goes back to the model the
+   * conversation last ran: getSettings tells it as the model applied until setModel changes it.
+   */
+  conversationModel?: string;
+  /** How setModel answers, but for its other controls: never, or with a refusal. */
+  setModel?: 'stalls' | 'refuses';
   /** What supportedCommands answers. */
   commands?: SlashCommand[];
   /** Fails an agent that resumes a session at an entry, before it is ready. */
@@ -123,6 +132,7 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
     interrupts: 0,
     modes: [],
     models: [],
+    turnModels: [],
     permissions: [],
     aborts: [],
     toolResults: [],
@@ -138,6 +148,8 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
     agent.options = options;
     agent.starts.push(options);
     const sessionId = options.resume ?? options.sessionId ?? `fake-${String(agent.starts.length)}`;
+    let model =
+      options.model ?? (options.resume === undefined ? undefined : behaviour.conversationModel);
     // As Claude Code, it refuses to name a session it resumes, or one that exists.
     const named =
       options.sessionId !== undefined &&
@@ -191,6 +203,7 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
       for await (const message of read) {
         turning = true;
         agent.received.push(message);
+        agent.turnModels.push(model);
         if (behaviour.announces !== undefined) {
           yield {
             type: 'system',
@@ -368,9 +381,16 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
         agent.closes += 1;
         close(true);
       },
-      setModel: async (model?: string) => {
-        agent.models.push(model);
+      setModel: async (next?: string) => {
+        agent.models.push(next);
         await control(behaviour);
+        if (behaviour.setModel === 'stalls') {
+          await new Promise(() => {});
+        }
+        if (behaviour.setModel === 'refuses') {
+          throw new Error('the agent refused the model');
+        }
+        model = next;
       },
       supportedModels: async () => {
         await control(behaviour);
@@ -387,7 +407,7 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
               if (behaviour.settings === 'refused') {
                 throw new Error('the agent refused to give its settings');
               }
-              return behaviour.settings;
+              return applying(behaviour.settings, model, behaviour.conversationModel);
             },
           }),
       supportedCommands: async () => {
@@ -435,6 +455,22 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
     return new Map(agent.links.get(sessionId));
   };
   return { sdk: { query, getSessionMessages, forkSession, forkLinks }, agent };
+}
+
+/**
+ * The settings getSettings tells: those of the behaviour, with the model the agent runs as the
+ * model applied once a behaviour that restores the model of a conversation is given.
+ */
+function applying(
+  settings: unknown,
+  model: string | undefined,
+  conversationModel: string | undefined,
+): unknown {
+  if (conversationModel === undefined || typeof settings !== 'object' || settings === null) {
+    return settings;
+  }
+  const told = settings as { applied?: Record<string, unknown> };
+  return { ...told, applied: { ...told.applied, model: model ?? '' } };
 }
 
 /** Answers a control of the agent, or rejects it as an agent that has exited would. */
