@@ -197,6 +197,25 @@
   key, so another window (a confirmation, a popover, a file panel) keeps its own. Escape stops the
   agent wherever the focus is in the conversation: the composer reads it while it has the focus,
   the conversation (a selected text, say) otherwise.
+- The keys of the chats side by side are offered by the main window while it is in front
+  (`ChatColumnCommands`). ⌘D opens a new chat to the right of the active one, on its machine and in
+  its folder, its field focused (`Navigation.draft`, a `NewSessionView` in a column); its first
+  message makes it a chat of the group, and from a session alone forms the group. It waits beside
+  its chat while the window shows something else, and what is written in it is kept until it is
+  sent or closed, until the app quits (`draftTexts`): ⌘D beside another chat opens a new one, and
+  ⌘D again beside the first gets its text back. ⌥⌘← and ⌥⌘→ make
+  the chat before or after the active one active, its field focused. ⌘W keeps the meaning the Mac
+  gives it, close, applied to what the window shows: while the window shows several chats, it takes
+  the active chat out of its group, its agent going on alone, or closes the chat beside of ⌘D;
+  with a chat alone, the new session, or another window in front, it closes the window. ⌘↑ and ⌘↓
+  step through the sidebar, a group one row, unless the text with the focus of the window in front
+  holds something, whatever the text (a composer, the field of a new session or of a chat beside,
+  the search, a title being renamed): they then move its caret to its start and its end, as in any
+  text of the Mac. The menu takes the key before any view, so the choice is made as the key runs,
+  from the view that has the focus (`SessionStep`); an empty text has nowhere to move, so they step. ⌘-click on a session of the sidebar adds it to the right of the
+  active chat. A placement the screen has no room for is refused with the sound of the Mac, and one
+  that brings a session into a group, by a drop, ⌘D or ⌘-click, keeps the row of the group in place
+  in the sidebar (`Navigation.lastPlaced`, which the window follows).
 - A dialog that asks before an action runs is a `Confirmation` of the design system
   (`.confirmation(_:subject:perform:)`): a sheet the app draws, never `confirmationDialog` nor
   `alert`, whose alert of AppKit takes Return away from a destructive button. Return presses the
