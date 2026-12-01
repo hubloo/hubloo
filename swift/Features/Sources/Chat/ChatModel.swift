@@ -48,7 +48,7 @@ public final class ChatModel {
     /// then on, once whether older items remain is known.
     var loadedAgent: String?
     /// What messages call the sub-agents of the session, for the chat of one of them.
-    @ObservationIgnored var agentDirectory: [String: String] = [:]
+    @ObservationIgnored let agentDirectory = AgentDirectory()
     /// The rewind in progress.
     public private(set) var rewind: RewindState?
     /// The tool rows whose detail is open, by the id of their entry. The model keeps them rather than
@@ -116,7 +116,7 @@ public final class ChatModel {
             pending: isMain ? store.pendingMessages(for: sessionID).map(UserRow.init(pending:)) : [],
             queued: isMain ? composer.queuedMessages : [],
             agentPrompt: openedAgent.map { $0.id == loadedAgent && !hasOlderItems ? $0.prompt : "" } ?? "",
-            agentDirectory: isMain ? [:] : agentDirectory)
+            agentDirectory: isMain ? [:] : agentDirectory.directory(of: items(in: .main)))
         if let cached = rowsCache, cached.key == key {
             // The store may hold equal items in another array: the cache takes it, so the next
             // comparison finds the same storage at once rather than comparing every item.
