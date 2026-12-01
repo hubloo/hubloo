@@ -6,13 +6,13 @@ import Foundation
 extension Store {
     /// The latest git state of a session; nil until its service sends one.
     public func gitState(for sessionID: String) -> Hubloo_V1_GitState? {
-        gitBySession[sessionID]
+        gitBySession.observed(sessionID)
     }
 
     /// The git states of every session, by session id: a lookup of many sessions reads them at once
     /// rather than one by one.
     public func gitStates() -> [String: Hubloo_V1_GitState] {
-        gitBySession
+        gitBySession.observedAll()
     }
 
     /// The projects of every machine, by machine id then project id.

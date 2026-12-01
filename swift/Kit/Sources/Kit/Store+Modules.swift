@@ -5,7 +5,7 @@ extension Store {
     /// The blocks of the inspector of a session: the modules that have something to show, in their
     /// order.
     public func modules(for sessionID: String) -> [Hubloo_V1_ModuleState] {
-        (modulesBySession[sessionID]?.values ?? [:].values)
+        (modulesBySession.observed(sessionID)?.values ?? [:].values)
             .filter { $0.hasView && $0.view.component != nil }
             .sorted { ($0.order, $0.moduleID) < ($1.order, $1.moduleID) }
     }

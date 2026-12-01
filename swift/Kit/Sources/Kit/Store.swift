@@ -19,26 +19,29 @@ public final class Store {
     /// What each machine said of itself when it opened its stream, by machine id.
     public private(set) var machineInfo: [String: Hubloo_V1_Machine] = [:]
 
-    var sessionsByID: [String: Hubloo_V1_Session] = [:]
+    // What the store holds of each session is observed entry by entry (ObservedEntries): a view of
+    // one session is redrawn by the events of that session alone, and by the part of it it reads.
+    @ObservationIgnored var sessionsByID = ObservedEntries<String, Hubloo_V1_Session>()
     /// The sessions not archived, the most recently changed first, kept in that order as they
     /// change: the lists read them without sorting thousands of sessions, most of them archived.
     var activeSessionList: [Hubloo_V1_Session] = []
     /// The session that answers for each machine, by machine id, and for any machine under "".
-    var latestSessionIDs: [String: String] = [:]
-    var machineOfSession: [String: String] = [:]
+    @ObservationIgnored var latestSessionIDs = ObservedEntries<String, String>()
+    @ObservationIgnored var machineOfSession = ObservedEntries<String, String>()
     /// The items held, by list: a session holds a list per scope it loaded.
-    var itemLists: [ItemList: [Hubloo_V1_Item]] = [:]
-    var listsWithOlderItems: Set<ItemList> = []
-    /// The live state of each session, each in its own observable box so a view following one
-    /// session is not redrawn by the text another one streams.
-    @ObservationIgnored private var liveSessions: [String: LiveSession] = [:]
-    var pending: [String: [PendingMessage]] = [:]
-    var modulesBySession: [String: [String: Hubloo_V1_ModuleState]] = [:]
-    var gitBySession: [String: Hubloo_V1_GitState] = [:]
+    @ObservationIgnored var itemLists = ObservedEntries<ItemList, [Hubloo_V1_Item]>()
+    @ObservationIgnored var listsWithOlderItems = ObservedSet<ItemList>()
+    /// The text streamed per session, by item id, and what the agent of each session does: apart, so
+    /// the activity line is not redrawn by every token.
+    @ObservationIgnored var liveText = ObservedEntries<String, [String: String]>()
+    @ObservationIgnored var activities = ObservedEntries<String, Hubloo_V1_Activity>()
+    @ObservationIgnored var pending = ObservedEntries<String, [PendingMessage]>()
+    @ObservationIgnored var modulesBySession = ObservedEntries<String, [String: Hubloo_V1_ModuleState]>()
+    @ObservationIgnored var gitBySession = ObservedEntries<String, Hubloo_V1_GitState>()
     var projectsByMachine: [String: [String: Hubloo_V1_Project]] = [:]
     var importSettingsByMachine: [String: Hubloo_V1_ImportSettings] = [:]
     var importProgressByMachine: [String: Hubloo_V1_ImportProgress] = [:]
-    var liveSessionIDs: Set<String> = []
+    @ObservationIgnored var liveSessionIDs = ObservedSet<String>()
     /// The menus of the composer the machines gave, by session and by folder. The composer asks for
     /// them rather than observe them: a menu that changes draws nothing until it is asked for.
     @ObservationIgnored var menus = ComposerMenus()
@@ -213,7 +216,7 @@ public final class Store {
         markCache(machineID) { $0.sessions.insert(session.id) }
         if session.state != .working && session.state != .starting {
             bufferedActivity[session.id] = nil
-            if liveSessions[session.id]?.state.activity != nil { liveSessions[session.id]?.state.activity = nil }
+            activities.removeValue(forKey: session.id)
         }
         publish(SessionChange(machineID: machineID, previous: previous, current: session, live: live))
     }
@@ -242,8 +245,8 @@ public final class Store {
     /// Drops the live text of item: the durable item holds the text streamed so far.
     func dropLiveText(of item: Hubloo_V1_Item) {
         bufferedText[item.sessionID]?[item.id] = nil
-        if liveSessions[item.sessionID]?.state.text[item.id] != nil {
-            liveSessions[item.sessionID]?.state.text[item.id] = nil
+        if liveText[item.sessionID]?[item.id] != nil {
+            liveText[item.sessionID]?[item.id] = nil
         }
     }
 
@@ -262,9 +265,8 @@ public final class Store {
             listsWithOlderItems.remove(list)
             olderBefore[list] = nil
         }
-        // The views of a session forgotten are gone with it: its box goes too, rather than stay empty.
-        liveSessions[sessionID]?.state = LiveState()
-        liveSessions[sessionID] = nil
+        liveText[sessionID] = nil
+        activities[sessionID] = nil
         pending[sessionID] = nil
         modulesBySession[sessionID] = nil
         menus.forget(sessionID: sessionID)
@@ -301,15 +303,13 @@ public final class Store {
         guard !bufferedText.isEmpty || !bufferedActivity.isEmpty else { return }
         let signpost = StoreSignposts.signposter.beginInterval("ApplyLiveText")
         defer { StoreSignposts.signposter.endInterval("ApplyLiveText", signpost) }
-        let touched = Set(bufferedText.keys).union(bufferedActivity.keys).filter { sessionsByID[$0] != nil }
-        for sessionID in touched {
-            let box = liveSession(sessionID)
-            var state = box.state
-            for (itemID, text) in bufferedText[sessionID] ?? [:] {
-                state.text[itemID, default: ""] += text
+        for (sessionID, texts) in bufferedText where sessionsByID[sessionID] != nil {
+            for (itemID, text) in texts {
+                liveText[sessionID, default: [:]][itemID, default: ""] += text
             }
-            if let activity = bufferedActivity[sessionID] { state.activity = activity }
-            box.state = state
+        }
+        for (sessionID, activity) in bufferedActivity where sessionsByID[sessionID] != nil {
+            if activities[sessionID] != activity { activities[sessionID] = activity }
         }
         bufferedText = [:]
         bufferedActivity = [:]
@@ -322,35 +322,30 @@ enum StoreSignposts {
     static let signposter = OSSignposter(subsystem: "com.hubloo.app", category: "store")
 }
 
-/// LiveSession holds the live state of one session, observed on its own.
-@MainActor @Observable
-final class LiveSession {
-    var state = LiveState()
-}
-
-/// What the UI reads of the sessions.
+/// What the UI reads of the sessions. A read of one session observes that session alone, and only
+/// the part of it read.
 extension Store {
     /// The sessions of every machine, the most recently changed first; the archived ones only when
     /// asked.
     public func sessions(includeArchived: Bool = false) -> [Hubloo_V1_Session] {
         guard includeArchived else { return activeSessionList }
-        return sessionsByID.values
+        return sessionsByID.observedAll().values
             .sorted(by: Self.isListedBefore)
     }
 
     /// The session sessionID.
     public func session(_ sessionID: String) -> Hubloo_V1_Session? {
-        sessionsByID[sessionID]
+        sessionsByID.observed(sessionID)
     }
 
     /// The machine the session sessionID runs on.
     public func machine(of sessionID: String) -> String? {
-        machineOfSession[sessionID]
+        machineOfSession.observed(sessionID)
     }
 
     /// The loaded items of a session in scope, by position; nil until loadItems(for:scope:).
     public func items(for sessionID: String, scope: ItemScope = .all) -> [Hubloo_V1_Item]? {
-        itemLists[ItemList(sessionID: sessionID, scope: scope)]
+        itemLists.observed(ItemList(sessionID: sessionID, scope: scope))
     }
 
     /// The items of the session's own agent the store holds, by position: its `.main` list, or until
@@ -363,28 +358,25 @@ extension Store {
 
     /// Whether older items of a session in scope remain on the service.
     public func hasOlderItems(for sessionID: String, scope: ItemScope = .all) -> Bool {
-        listsWithOlderItems.contains(ItemList(sessionID: sessionID, scope: scope))
+        listsWithOlderItems.observedContains(ItemList(sessionID: sessionID, scope: scope))
     }
 
     /// The messages of the user the service has not reflected yet, in the order they were sent.
     public func pendingMessages(for sessionID: String) -> [PendingMessage] {
-        pending[sessionID] ?? []
+        pending.observed(sessionID) ?? []
     }
 
     /// The live state of a session. A view reading it is redrawn by the changes of that session only.
     public func liveState(for sessionID: String) -> LiveState {
-        liveSession(sessionID).state
+        LiveState(activity: activities.observed(sessionID), text: liveText.observed(sessionID) ?? [:])
+    }
+
+    /// What the agent of a session does, when the service said. A view reading it is redrawn when
+    /// the activity changes, not by the text streamed.
+    public func activity(for sessionID: String) -> Hubloo_V1_Activity? {
+        activities.observed(sessionID)
     }
 
     /// The number of sessions whose live state is held, for the tests.
-    var liveSessionCount: Int { liveSessions.count }
-
-    /// The box of the live state of a session, made when first read so a view observes it before
-    /// anything streams.
-    private func liveSession(_ sessionID: String) -> LiveSession {
-        if let box = liveSessions[sessionID] { return box }
-        let box = LiveSession()
-        liveSessions[sessionID] = box
-        return box
-    }
+    var liveSessionCount: Int { Set(liveText.keys).union(activities.keys).count }
 }

@@ -193,7 +193,8 @@ extension Store {
             if dirt.replaces || dirt.identity { changes.identity = identities[machineID] ?? "" }
             if dirt.replaces || dirt.cursor { changes.cursor = cursors[machineID] ?? 0 }
             let owned = { (sessionID: String) in self.machineOfSession[sessionID] == machineID }
-            let sessionIDs = dirt.replaces ? Set(machineOfSession.filter { $0.value == machineID }.keys) : dirt.sessions
+            let sessionIDs =
+                dirt.replaces ? Set(machineOfSession.dictionary.filter { $0.value == machineID }.keys) : dirt.sessions
             changes.sessions = sessionIDs.filter(owned).compactMap { sessionsByID[$0] }
             if !dirt.replaces { changes.removedSessions = dirt.removedSessions }
             for sessionID in dirt.replaces ? sessionIDs : dirt.modules where owned(sessionID) {
