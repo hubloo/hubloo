@@ -16,7 +16,7 @@ public enum UserMessageAction: CaseIterable, Sendable, Hashable {
         switch self {
         case .rewind: String(localized: "Go back here", bundle: #bundle)
         case .edit: String(localized: "Edit and resend", bundle: #bundle)
-        case .fork: String(localized: "Start over from here", bundle: #bundle)
+        case .fork: String(localized: "Fork from here", bundle: #bundle)
         case .copy: String(localized: "Copy", bundle: #bundle)
         }
     }

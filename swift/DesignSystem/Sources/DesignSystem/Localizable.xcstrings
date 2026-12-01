@@ -857,6 +857,17 @@
         }
       }
     },
+    "Fork from here" : {
+      "comment" : "An action on a message of the user: fork the conversation from it.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repartir d’ici"
+          }
+        }
+      }
+    },
     "Ghost" : {
       "comment" : "A mascot.",
       "localizations" : {
@@ -1456,17 +1467,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ciel"
-          }
-        }
-      }
-    },
-    "Start over from here" : {
-      "comment" : "An action on a message of the user: fork the conversation from it.",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Repartir d’ici"
           }
         }
       }
