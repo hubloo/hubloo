@@ -250,11 +250,12 @@ private func session(
 
     @Test func listsTheModelsTheMostCapableFirst() {
         let options = SettingChoices.modelOptions()
-        #expect(options.first?.title == "Par défaut")
+        #expect(options.first?.title == "Claude Code config", "the settings of Claude Code, not known yet")
+        #expect(options.first?.section == "Claude Code config")
         #expect(options.dropFirst().prefix(3).map(\.title) == ["Fable 5", "Opus 5.5", "Opus 5"])
+        #expect(options.filter { $0.id.isEmpty }.count == 1)
         #expect(options[1].section == "Claude")
         #expect(options[1].group == "Fable")
-        #expect(SettingChoices.modelTitle("") == "Par défaut")
         #expect(SettingChoices.modelOptions(keeping: "custom").map(\.id).last == "custom")
         #expect(SettingChoices.modelOptions(keeping: "claude-opus-5").count == options.count)
         #expect(SettingChoices.modelTitle("custom") == "Custom")
@@ -264,7 +265,10 @@ private func session(
     @Test func listsTheModesAutoFirst() {
         #expect(SettingChoices.modeOptions.map(\.title).first == "Auto")
         #expect(SettingChoices.modeOptions.count == Kit.PermissionMode.allCases.count)
-        #expect(SettingChoices.effortOptions.map(\.title) == ["Par défaut", "Low", "Medium", "High", "XHigh", "Max"])
+        #expect(
+            SettingChoices.effortOptions(current: "").dropFirst().map(\.title) == [
+                "Low", "Medium", "High", "XHigh", "Max",
+            ])
     }
 }
 

@@ -65,8 +65,8 @@ private func served(_ id: String, family: String, version: String, order: Int32)
         let models = await MachineModels.load(on: PreviewFixtures.machineID, from: store)
         let options = SettingChoices.modelOptions(keeping: "claude-legacy", served: models)
 
-        #expect(options.map(\.id) == ["", "opus", "sonnet", "claude-legacy"])
-        #expect(options.map(\.title).prefix(3) == ["Par défaut", "Opus 5.5", "Sonnet 5.5"])
+        #expect(options.dropFirst().map(\.id) == ["opus", "sonnet", "claude-legacy"])
+        #expect(options.dropFirst().map(\.title).prefix(2) == ["Opus 5.5", "Sonnet 5.5"])
         #expect(options[1].section == "Claude")
         #expect(await MachineModels.load(on: "other", from: store).isEmpty, "a machine without a session")
         await store.disconnect(machine: PreviewFixtures.machineID)
@@ -90,7 +90,7 @@ private func served(_ id: String, family: String, version: String, order: Int32)
         best.resolvedID = "claude-opus-5-5"
         let options = SettingChoices.modelOptions(
             keeping: "claude-opus-5-5", served: [opus, best].map(ModelNaming.choice(for:)))
-        #expect(options.map(\.id) == ["", "claude-opus-5-5", "best"])
+        #expect(options.dropFirst().map(\.id) == ["claude-opus-5-5", "best"])
     }
 
     @Test func aSavedAliasKeepsItsNameWhenNoMachineAnswers() {
@@ -106,14 +106,16 @@ private func served(_ id: String, family: String, version: String, order: Int32)
         opus.effortLevels = ["low", "high"]
         let models = [ModelNaming.choice(for: opus)]
         #expect(
-            SettingChoices.effortOptions(current: "", model: "opus", served: models).map(\.id) == ["", "low", "high"])
+            SettingChoices.effortOptions(current: "", model: "opus", served: models).dropFirst().map(\.id) == [
+                "low", "high",
+            ])
         #expect(
-            SettingChoices.effortOptions(current: "max", model: "opus", served: models).map(\.id)
-                == ["", "low", "high", "max"], "the current effort stays")
+            SettingChoices.effortOptions(current: "max", model: "opus", served: models).dropFirst().map(\.id)
+                == ["low", "high", "max"], "the current effort stays")
         #expect(
-            SettingChoices.effortOptions(current: "", model: "", served: models).count
-                == Kit.Effort.allCases.count + 1, "the default model takes every effort")
-        #expect(SettingChoices.effortOptions(current: "", model: "opus").count == Kit.Effort.allCases.count + 1)
+            SettingChoices.effortOptions(current: "", model: "", served: models).dropFirst().count
+                == Kit.Effort.allCases.count, "a model not known yet takes every effort")
+        #expect(SettingChoices.effortOptions(current: "", model: "opus").dropFirst().count == Kit.Effort.allCases.count)
     }
 
     @Test func aModelAnAliasStandsForIsNotRepeated() {
@@ -121,7 +123,91 @@ private func served(_ id: String, family: String, version: String, order: Int32)
         opus.resolvedID = "claude-opus-5-5"
         let options = SettingChoices.modelOptions(
             keeping: "claude-opus-5-5", served: [ModelNaming.choice(for: opus)])
-        #expect(options.map(\.id) == ["", "claude-opus-5-5"], "the alias is checked for the model it stands for")
+        #expect(
+            options.dropFirst().map(\.id) == ["claude-opus-5-5"], "the alias is checked for the model it stands for")
         #expect(options.last?.title == "Opus 5.5")
+    }
+
+    @Test func theDefaultsOfTheMachineComeWithItsModels() async {
+        let transport = FakeTransport()
+        transport.on(
+            "GET", "/v1/sessions/ses_1/models",
+            answer: Hubloo_V1_ListModelsResponse.with {
+                $0.models = [served("opus", family: "opus", version: "5.5", order: 0)]
+                $0.defaultModel = "claude-opus-5-5"
+                $0.defaultEffort = "medium"
+            })
+        let store = await Store.connected(
+            machine: PreviewFixtures.machineID, transport: transport, sessions: [session("ses_1", minutesAgo: 1)])
+        #expect(MachineModels.defaults(on: PreviewFixtures.machineID, from: store) == nil)
+
+        _ = await MachineModels.load(on: PreviewFixtures.machineID, from: store)
+
+        #expect(
+            MachineModels.defaults(on: PreviewFixtures.machineID, from: store)
+                == ModelDefaults(model: "claude-opus-5-5", effort: "medium"))
+        #expect(MachineModels.defaults(on: "other", from: store) == nil)
+        await store.disconnect(machine: PreviewFixtures.machineID)
+    }
+
+    @Test func aSettingThatNamesNoModelShowsWhatTheMachineRuns() {
+        let opus = ModelNaming.choice(
+            for: Hubloo_V1_Model.with {
+                $0.id = "opus"
+                $0.resolvedID = "claude-opus-5-5"
+                $0.family = "opus"
+                $0.version = "5.5"
+            })
+        let defaults = ModelDefaults(model: "claude-opus-5-5[1m]", effort: "medium")
+
+        #expect(ShownSettings.model(named: "", defaults: defaults, in: [opus]) == "Opus 5.5 · 1M")
+        #expect(ShownSettings.model(named: "", defaults: defaults, in: []) == "Opus 5.5 · 1M")
+        #expect(ShownSettings.model(named: "opus", defaults: defaults, in: [opus]) == "Opus 5.5")
+        #expect(ShownSettings.model(named: "", defaults: nil, in: [opus]) == nil, "nothing known, nothing shown")
+        let options = SettingChoices.modelOptions(keeping: "", served: [opus], defaults: defaults)
+        #expect(options.map(\.id) == ["", "opus"], "the way back to the settings of Claude Code comes first")
+        #expect(options.first?.title == "Opus 5.5 · 1M")
+        #expect(options.first?.subtitle == "Claude Code config")
+        #expect(options.first?.section == "Claude Code config")
+        let chosen = SettingChoices.modelOptions(keeping: "opus", served: [opus], defaults: defaults)
+        #expect(chosen.map(\.id) == ["", "opus"], "it stays once a model is chosen, the way back")
+        #expect(chosen.first?.title == "Opus 5.5 · 1M", "even when another entry reads alike")
+        let unknown = SettingChoices.modelOptions(keeping: "", served: [opus])
+        #expect(unknown.first?.title == "Claude Code config", "the note alone while the model is not known")
+        #expect(unknown.first?.subtitle == nil)
+    }
+
+    @Test func theDefaultEffortGoesWithTheDefaultModelOnly() {
+        let defaults = ModelDefaults(model: "claude-opus-5-5[1m]", effort: "medium")
+
+        #expect(ShownSettings.effort(named: "", model: "", defaults: defaults, running: nil) == "Medium")
+        #expect(ShownSettings.effort(named: "low", model: "", defaults: defaults, running: "high") == "Low")
+        #expect(
+            ShownSettings.effort(named: "", model: "haiku", defaults: defaults, running: nil) == nil,
+            "a chosen model may run another effort than the default one")
+        #expect(ShownSettings.effort(named: "", model: "haiku", defaults: defaults, running: "high") == "High")
+        #expect(ShownSettings.effort(named: "", model: "", defaults: nil, running: nil) == nil)
+    }
+
+    @Test func theEffortMenuOffersTheSettingsOfClaudeCodeFirst() {
+        let defaults = ModelDefaults(model: "claude-opus-5-5[1m]", effort: "medium")
+        let machine = ShownSettings.machineEffort(model: "", effort: "", defaults: defaults, running: nil)
+
+        let options = SettingChoices.effortOptions(current: "", machine: machine)
+
+        #expect(options.first?.id == "", "checked while the setting names no effort")
+        #expect(options.first?.title == "Medium")
+        #expect(options.first?.subtitle == "Claude Code config")
+        #expect(options.first?.section == "Claude Code config")
+        #expect(options.dropFirst().allSatisfy { $0.section == "Effort" }, "the levels sit under their own heading")
+        let chosen = SettingChoices.effortOptions(
+            current: "high",
+            machine: ShownSettings.machineEffort(model: "", effort: "high", defaults: defaults, running: nil))
+        #expect(chosen.first?.title == "Medium", "the way back stays once an effort is chosen")
+        #expect(
+            ShownSettings.machineEffort(model: "haiku", effort: "", defaults: defaults, running: nil) == nil,
+            "a chosen model takes no default effort it did not tell")
+        #expect(ShownSettings.machineEffort(model: "haiku", effort: "", defaults: defaults, running: "high") == "high")
+        #expect(SettingChoices.effortOptions(current: "", machine: nil).first?.title == "Claude Code config")
     }
 }

@@ -132,8 +132,9 @@ import Testing
         await model.loadModels()
 
         let options = SessionSettingsMenus.modelOptions(model.models, current: model.model)
-        #expect(options.map(\.id) == ["claude-opus-5-5", "haiku"], "the session runs what the alias stands for")
-        #expect(options.map(\.title) == ["Opus", "Haiku 5.5"])
+        #expect(
+            options.dropFirst().map(\.id) == ["claude-opus-5-5", "haiku"], "the session runs what the alias stands for")
+        #expect(options.dropFirst().map(\.title) == ["Opus", "Haiku 5.5"])
         #expect(model.efforts == ["low", "high"])
     }
 
@@ -264,11 +265,11 @@ import Testing
     @Test func theModelsOfTheServiceKeepItsOrderAndItsNames() {
         let alias = ModelNaming.choice(
             for: .with {
-                $0.id = "default"
-                $0.displayName = "Par défaut (recommandé)"
+                $0.id = "best"
+                $0.displayName = "Meilleur (recommandé)"
                 $0.order = 1
             })
-        #expect(alias.title == "Par défaut (recommandé)")
+        #expect(alias.title == "Meilleur (recommandé)")
         let bedrock = ModelNaming.choice(
             for: .with {
                 $0.id = "anthropic.claude-sonnet"
@@ -279,15 +280,15 @@ import Testing
             })
         #expect(bedrock.title == "Sonnet 5")
         #expect(bedrock.provider == "Amazon Bedrock")
-        #expect(ModelNaming.ordered([alias, bedrock]).map(\.id) == ["anthropic.claude-sonnet", "default"])
+        #expect(ModelNaming.ordered([alias, bedrock]).map(\.id) == ["anthropic.claude-sonnet", "best"])
     }
 
     @Test func theEffortMenuOffersWhatTheModelTakes() {
         #expect(
             SessionSettingsMenus.effortOptions(current: "high", levels: ["low", "medium"]).map(\.id) == [
-                "low", "medium", "high",
+                "", "low", "medium", "high",
             ])
-        #expect(SessionSettingsMenus.effortOptions(current: "low", levels: nil).count == Kit.Effort.allCases.count)
-        #expect(SessionSettingsMenus.effortOptions(current: "low", levels: []).count == Kit.Effort.allCases.count)
+        #expect(SessionSettingsMenus.effortOptions(current: "low", levels: nil).count == Kit.Effort.allCases.count + 1)
+        #expect(SessionSettingsMenus.effortOptions(current: "low", levels: []).count == Kit.Effort.allCases.count + 1)
     }
 }

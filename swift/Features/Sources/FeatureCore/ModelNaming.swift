@@ -19,6 +19,8 @@ public struct ModelChoice: Identifiable, Hashable, Sendable {
     public let order: Int?
     /// The efforts the model takes, nil when unknown.
     public let efforts: [String]?
+    /// The context window the identifier asks for, such as 1M for [1m]; nil for the usual one.
+    public let contextWindow: String?
 
     public init(
         id: String, provider: String, family: String, version: String, resolvedID: String = "", order: Int? = nil,
@@ -31,6 +33,7 @@ public struct ModelChoice: Identifiable, Hashable, Sendable {
         self.resolvedID = resolvedID
         self.order = order
         self.efforts = efforts
+        contextWindow = ModelNaming.contextWindow(of: id)
     }
 
     /// Whether the session runs this model when its setting is value: its identifier, or the one
@@ -39,9 +42,10 @@ public struct ModelChoice: Identifiable, Hashable, Sendable {
         !value.isEmpty && (id == value || resolvedID == value)
     }
 
-    /// The label of the model: "Opus 5.5".
+    /// The label of the model: "Opus 5.5", "Opus 5.5 · 1M" with a context window of a million tokens.
     public var title: String {
-        version.isEmpty ? family : "\(family) \(version)"
+        let name = version.isEmpty ? family : "\(family) \(version)"
+        return contextWindow.map { "\(name) · \($0)" } ?? name
     }
 }
 
@@ -54,7 +58,7 @@ public enum ModelNaming {
     /// The model of the given identifier: "claude-sonnet-4-5-20250929" is Sonnet 4.5 of the
     /// provider Claude; an identifier it cannot read keeps itself as its family, under "Autres".
     public static func choice(for id: String) -> ModelChoice {
-        let lowered = id.lowercased()
+        let lowered = withoutContextWindow(id).lowercased()
         let parts = lowered.split(separator: "-").filter { $0 != "claude" }
         guard let family = parts.first(where: { $0.allSatisfy(\.isLetter) }) else {
             return ModelChoice(
@@ -78,6 +82,33 @@ public enum ModelNaming {
             id: model.id, provider: providerTitle(model.provider), family: family.isEmpty ? shown : family,
             version: family.isEmpty ? "" : model.version, resolvedID: model.resolvedID, order: Int(model.order),
             efforts: model.effortLevels)
+    }
+
+    /// The context window an identifier asks for after its name, such as 1M for claude-opus-5-5[1m];
+    /// nil when it asks for none.
+    static func contextWindow(of id: String) -> String? {
+        guard id.hasSuffix("]"), let open = id.lastIndex(of: "[") else { return nil }
+        let window = id[id.index(after: open)..<id.index(before: id.endIndex)].uppercased()
+        return window.isEmpty ? nil : window
+    }
+
+    /// The identifier without the context window it asks for.
+    static func withoutContextWindow(_ id: String) -> String {
+        guard contextWindow(of: id) != nil, let open = id.lastIndex(of: "[") else { return id }
+        return String(id[..<open])
+    }
+
+    /// The label of the model of the identifier id, as the menu of models names it when it lists
+    /// it: "Opus 5.5 · 1M" for claude-opus-5-5[1m].
+    public static func title(of id: String, in models: [ModelChoice]) -> String {
+        if let listed = models.first(where: { $0.id == id }) { return listed.title }
+        let bare = withoutContextWindow(id)
+        if let alias = models.first(where: { $0.matches(bare) && $0.contextWindow == nil }) {
+            let window = contextWindow(of: id)
+            let name = alias.version.isEmpty ? alias.family : "\(alias.family) \(alias.version)"
+            return window.map { "\(name) · \($0)" } ?? name
+        }
+        return choice(for: id).title
     }
 
     /// The heading of a provider in the menu.
@@ -147,9 +178,13 @@ public enum ModelMenu {
         }
     }
 
-    /// efforts are the efforts the model current takes, nil when models do not say.
+    /// efforts are the efforts the model current takes, a context window aside, nil when models do
+    /// not say.
     public static func efforts(of current: String, in models: [ModelChoice]) -> [String]? {
-        (models.first { $0.id == current } ?? models.first { $0.matches(current) })?.efforts
+        let bare = ModelNaming.withoutContextWindow(current)
+        return
+            (models.first { $0.id == current } ?? models.first { $0.matches(current) }
+            ?? models.first { $0.matches(bare) })?.efforts
     }
 
     /// offered are the efforts a menu offers: those levels names, and current, every effort when
@@ -167,12 +202,89 @@ public enum ModelMenu {
 /// the settings and of a new session, ask through a session of the machine.
 public enum MachineModels {
     /// load returns the models of machineID, any machine when nil, as the service lists them; empty
-    /// when it has no session or cannot answer, for the menu to fall back to its own list.
+    /// when it has no session or cannot answer, for the menu to fall back to its own list. The model
+    /// and the effort a session that names none runs with come with them, which the Store keeps.
     @MainActor
     public static func load(on machineID: String?, from store: Store) async -> [ModelChoice] {
         guard let sessionID = store.latestSessionID(on: machineID),
-            let models = try? await store.models(for: sessionID)
+            let models = await store.refreshModels(for: sessionID)
         else { return [] }
         return models.map(ModelNaming.choice(for:))
+    }
+
+    /// defaults are the model and the effort a session that names none runs with on machineID, any
+    /// machine when nil, as the Store last kept them; nil while no machine told.
+    @MainActor
+    public static func defaults(on machineID: String?, from store: Store) -> ModelDefaults? {
+        store.keptModelDefaults(onMachine: machineID)
+    }
+}
+
+/// ShownSettings are the model and the effort a session shows: those it names, else those its
+/// machine runs it with, which a setting left to the machine resolves to. A session never shows a
+/// default whose value it does not know: nil leaves the chip to its placeholder until the machine
+/// tells.
+public enum ShownSettings {
+    /// The heading of the entries that leave a setting to the settings of Claude Code on the
+    /// machine, and the note beside the value they resolve to.
+    public static var configTitle: String { String(localized: "Claude Code config", bundle: #bundle) }
+
+    /// The label of the model a session runs: the one it names, else the one its machine runs it
+    /// with, as its agent or the menu of its machine tells it.
+    public static func model(named: String, defaults: ModelDefaults?, in models: [ModelChoice]) -> String? {
+        if !named.isEmpty { return ModelNaming.title(of: named, in: models) }
+        return defaults.map { ModelNaming.title(of: $0.model, in: models) }
+    }
+
+    /// The label of the effort a session runs with: the one it names, else the one its machine
+    /// gives it (see machineEffort).
+    public static func effort(named: String, model: String, defaults: ModelDefaults?, running: String?) -> String? {
+        let effort =
+            !named.isEmpty ? named : machineEffort(model: model, effort: named, defaults: defaults, running: running)
+        return effort.map(title(ofEffort:))
+    }
+
+    /// The effort the machine gives a session that names none: the one its agent says it runs
+    /// with, when one runs with none named; else, for a session that names no model either, the
+    /// default effort of the machine; nil while unknown, as for a chosen model no agent runs yet.
+    public static func machineEffort(model: String, effort: String, defaults: ModelDefaults?, running: String?)
+        -> String?
+    {
+        let machine =
+            effort.isEmpty
+            ? running ?? (model.isEmpty ? defaults?.effort : nil) : (model.isEmpty ? defaults?.effort : nil)
+        guard let machine, !machine.isEmpty else { return nil }
+        return machine
+    }
+
+    /// The entries of a menu of the models, after the entry that leaves the model to the settings
+    /// of Claude Code, in its own section: titled with the model they resolve to beside a note, such
+    /// as Opus 5.5 · 1M for opus[1m], or with the note alone while unknown. Always there, it is the
+    /// way back to the settings once a model was chosen.
+    public static func modelOptions(
+        _ options: [MenuOption<String>], defaults: ModelDefaults?, in models: [ModelChoice]
+    ) -> [MenuOption<String>] {
+        [configOption(defaults.map { ModelNaming.title(of: $0.model, in: models) })] + options
+    }
+
+    /// The entries of a menu of the efforts, after the entry that leaves the effort to the settings
+    /// of Claude Code, in its own section, titled as that of the models (see modelOptions).
+    public static func effortOptions(_ options: [MenuOption<String>], machine: String?) -> [MenuOption<String>] {
+        let heading = String(localized: "Effort", bundle: #bundle)
+        return [configOption(machine.map(title(ofEffort:)))]
+            + options.map {
+                MenuOption($0.id, title: $0.title, subtitle: $0.subtitle, section: heading, group: $0.group)
+            }
+    }
+
+    /// The entry that leaves a setting to the settings of Claude Code, which resolve to resolved.
+    static func configOption(_ resolved: String?) -> MenuOption<String> {
+        MenuOption(
+            "", title: resolved ?? configTitle, subtitle: resolved == nil ? nil : configTitle, section: configTitle)
+    }
+
+    /// The label of an effort.
+    static func title(ofEffort effort: String) -> String {
+        Kit.Effort(rawValue: effort)?.title ?? effort
     }
 }

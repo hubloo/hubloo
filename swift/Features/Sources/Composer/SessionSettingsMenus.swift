@@ -11,10 +11,21 @@ public protocol ModelCatalog {
     /// The models last known for the session sessionID, shown at once while models(for:) asks
     /// again; nil when none are known.
     func keptModels(for sessionID: String) -> [ModelChoice]?
+    /// The model and the effort the session sessionID runs with when it names none, as last known;
+    /// nil while unknown.
+    func keptDefaults(for sessionID: String) -> ModelDefaults?
+    /// The effort the agent of the session sessionID runs with, as last known, when the session
+    /// names none; nil while unknown.
+    func keptRunningEffort(for sessionID: String) -> String?
+    /// Whether the defaults kept for the session sessionID are those its machine told last.
+    func defaultsAreCurrent(for sessionID: String) -> Bool
 }
 
 extension ModelCatalog {
     public func keptModels(for sessionID: String) -> [ModelChoice]? { nil }
+    public func keptDefaults(for sessionID: String) -> ModelDefaults? { nil }
+    public func keptRunningEffort(for sessionID: String) -> String? { nil }
+    public func defaultsAreCurrent(for sessionID: String) -> Bool { true }
 }
 
 /// StoreModelCatalog asks the machine of the session for its models, which the Store keeps and asks
@@ -38,14 +49,23 @@ public struct StoreModelCatalog: ModelCatalog {
         guard let models = store.keptModels(for: sessionID), !models.isEmpty else { return nil }
         return models.map(ModelNaming.choice(for:))
     }
+
+    public func keptDefaults(for sessionID: String) -> ModelDefaults? {
+        store.keptModelDefaults(for: sessionID)
+    }
+
+    public func keptRunningEffort(for sessionID: String) -> String? {
+        store.keptRunningEffort(for: sessionID)
+    }
+
+    public func defaultsAreCurrent(for sessionID: String) -> Bool {
+        store.keptModelDefaultsAreCurrent(for: sessionID)
+    }
 }
 
 /// SessionSettingsMenus builds the entries of the three chips of the composer from the values the
 /// service expects: the effort and the permission mode of Kit, and the models of a catalog.
 public enum SessionSettingsMenus {
-    /// The label of a setting the session leaves to the default of its machine.
-    public static let defaultTitle = "Par défaut"
-
     /// The modes in the order of their menu, which ⇧Tab also follows.
     public static let modes: [Kit.PermissionMode] = [.auto, .plan, .acceptEdits, .default, .bypassPermissions]
 
@@ -85,13 +105,15 @@ public enum SessionSettingsMenus {
         return cycle[(index + 1) % cycle.count]
     }
 
-    /// The entries of the effort chip; an effort left to the machine reads as its default. When the
-    /// efforts the model takes are known, the menu offers those, and the current one.
-    public static func effortOptions(current: String, levels: [String]? = nil) -> [MenuOption<String>] {
-        let efforts = ModelMenu.offered(levels: levels, current: current).map {
-            MenuOption($0.rawValue, title: title(of: $0))
-        }
-        return Kit.Effort(rawValue: current) == nil ? [MenuOption(current, title: defaultTitle)] + efforts : efforts
+    /// The entries of the effort chip, after the one that leaves the effort to the settings of Claude
+    /// Code, which resolve to machine. When the efforts the model takes are known, the menu offers
+    /// those, and the current one.
+    public static func effortOptions(current: String, levels: [String]? = nil, machine: String? = nil)
+        -> [MenuOption<String>]
+    {
+        ShownSettings.effortOptions(
+            ModelMenu.offered(levels: levels, current: current).map { MenuOption($0.rawValue, title: title(of: $0)) },
+            machine: machine)
     }
 
     /// The entries of the mode chip.
@@ -100,10 +122,12 @@ public enum SessionSettingsMenus {
     }
 
     /// The entries of the model chip: by provider, then by family, the current model always in it.
-    /// A session that runs the model an alias stands for checks that alias.
-    public static func modelOptions(_ models: [ModelChoice], current: String) -> [MenuOption<String>] {
-        let options = ModelMenu.options(models, current: current)
-        return current.isEmpty ? [MenuOption("", title: defaultTitle)] + options : options
+    /// A session that runs the model an alias stands for checks that alias. The entry that leaves
+    /// the model to the settings of Claude Code comes first, checked while the session names none.
+    public static func modelOptions(_ models: [ModelChoice], current: String, defaults: ModelDefaults? = nil)
+        -> [MenuOption<String>]
+    {
+        ShownSettings.modelOptions(ModelMenu.options(models, current: current), defaults: defaults, in: models)
     }
 
     /// The efforts the model current takes, nil when the menu does not know it.
