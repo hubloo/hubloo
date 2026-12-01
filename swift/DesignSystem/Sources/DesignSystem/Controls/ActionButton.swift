@@ -8,6 +8,10 @@ public enum ActionButtonStyle: Sendable, Hashable, CaseIterable {
     case secondary
     /// A grey button with a red label, for an action that removes or stops something.
     case destructive
+    /// The filled accent button of the default action of a sheet, which Return presses.
+    case prominent
+    /// The filled red button of the default action of a sheet when it cannot be undone.
+    case prominentDestructive
 }
 
 /// A capsule button with a short label: the actions a block of the inspector offers. While its
@@ -36,17 +40,17 @@ public struct ActionButton: View {
     public var body: some View {
         Button(action: action) {
             Text(title)
-                .textStyle(.heading, tone: tone, weight: style == .primary ? .semibold : .regular)
+                .textStyle(.heading, tone: tone, weight: isFilled ? .semibold : .regular)
                 .lineLimit(1)
                 .opacity(isRunning ? 0 : 1)
                 .overlay {
                     if isRunning {
-                        Spinner(size: .small, tint: style == .primary ? theme.surface : nil)
+                        Spinner(size: .small, tint: isFilled ? tone.color(in: theme) : nil)
                     }
                 }
                 .padding(.vertical, Spacing.xxs)
                 .padding(.horizontal, Spacing.sm)
-                .background(style == .primary ? theme.textPrimary : theme.surfaceSecondary, in: .capsule)
+                .background(fill, in: .capsule)
                 .contentShape(.capsule)
         }
         .buttonStyle(.plain)
@@ -55,11 +59,29 @@ public struct ActionButton: View {
         .accessibilityLabel(title)
     }
 
+    /// isFilled tells a button drawn on a strong fill rather than the grey one.
+    private var isFilled: Bool {
+        switch style {
+        case .primary, .prominent, .prominentDestructive: true
+        case .secondary, .destructive: false
+        }
+    }
+
+    private var fill: Color {
+        switch style {
+        case .primary: theme.textPrimary
+        case .secondary, .destructive: theme.surfaceSecondary
+        case .prominent: theme.accentFill
+        case .prominentDestructive: theme.dangerFill
+        }
+    }
+
     private var tone: TextTone {
         switch style {
         case .primary: .inverse
         case .secondary: .primary
         case .destructive: .danger
+        case .prominent, .prominentDestructive: .onAccent
         }
     }
 }
@@ -72,6 +94,8 @@ private struct ActionButtonPreview: View {
             ActionButton("Push", style: .primary) {}
             ActionButton("Rerun") {}
             ActionButton("Cancel", style: .destructive) {}
+            ActionButton("Push", style: .prominent) {}
+            ActionButton("Delete", style: .prominentDestructive) {}
             ActionButton("Push", style: .primary, isRunning: true) {}
             ActionButton("Push", style: .primary, isDisabled: true) {}
         }

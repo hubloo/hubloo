@@ -90,6 +90,8 @@ private struct Ground {
             ContrastPair(
                 name: "onAccent on accentFill", text: palette.onAccent, background: palette.accentFill, fill: nil),
             ContrastPair(
+                name: "onAccent on dangerFill", text: palette.onAccent, background: palette.dangerFill, fill: nil),
+            ContrastPair(
                 name: "inverse on textPrimary", text: palette.surface, background: palette.textPrimary, fill: nil),
         ]
         return pairs

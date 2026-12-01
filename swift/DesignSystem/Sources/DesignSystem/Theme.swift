@@ -27,6 +27,8 @@ public struct Theme: Sendable {
     public var attentionText: Color
     /// Danger: a failure.
     public var danger: Color
+    /// Danger behind white text: the filled button of an action that cannot be undone.
+    public var dangerFill: Color
     /// A merged pull request.
     public var merged: Color
     /// Merged as text, darker than the icon in light and lighter in dark so it reads on every surface.
@@ -106,6 +108,7 @@ public struct Theme: Sendable {
         attention = Color(palette.attention)
         attentionText = Color(palette.attentionText)
         danger = Color(palette.danger)
+        dangerFill = Color(palette.dangerFill)
         merged = Color(palette.merged)
         mergedText = Color(palette.mergedText)
         addition = Color(palette.addition)

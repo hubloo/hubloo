@@ -24,6 +24,7 @@ struct Palette: Sendable {
     var attention: Swatch
     var attentionText: Swatch
     var danger: Swatch
+    var dangerFill: Swatch
     var merged: Swatch
     var mergedText: Swatch
     var addition: Swatch
@@ -68,6 +69,7 @@ struct Palette: Sendable {
         attention: Swatch(light: 0xFF9F0A, dark: 0xFF9F0A),
         attentionText: Swatch(light: 0xA84E00, dark: 0xFF9F0A),
         danger: Swatch(light: 0xE5484D, dark: 0xF85149),
+        dangerFill: Swatch(light: 0xD1242F, dark: 0xDA3633),
         merged: Swatch(light: 0x8250DF, dark: 0xA371F7),
         mergedText: Swatch(light: 0x7038D0, dark: 0xB083F9),
         addition: Swatch(light: 0x16702F, dark: 0x3FB950),

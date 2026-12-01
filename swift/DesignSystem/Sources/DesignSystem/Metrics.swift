@@ -136,6 +136,8 @@ public enum Size {
     public static let editorHeight: CGFloat = 400
     /// The card of the onboarding.
     public static let onboarding: CGFloat = 520
+    /// The sheet of a confirmation, as narrow as an alert of AppKit.
+    public static let confirmation: CGFloat = 320
     /// The avatar at the top of the onboarding.
     public static let welcomeAvatar: CGFloat = 84
     /// A mascot drawn in a tile of the picker.
