@@ -172,6 +172,7 @@ import Testing
             app.navigation.focusSearch()
             try await app.settle { $0.searchHasFocus }
             try await app.holds { $0.searchHasFocus }
+            #expect(app.navigation.selectedSessionID == "s3", "the active chat stays active")
         }
 
         @Test(arguments: [false, true])
