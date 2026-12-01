@@ -43,7 +43,12 @@ public final class ChatModel {
     /// The Markdown and diffs already rendered.
     public let renderCache = RenderCache()
     /// The sub-agent whose chat is open, nil for the chat of the session.
-    public private(set) var openedAgent: AgentEntry?
+    public internal(set) var openedAgent: AgentEntry?
+    /// The sub-agent whose first page of items came, or failed to: its chat shows its prompt from
+    /// then on, once whether older items remain is known.
+    var loadedAgent: String?
+    /// What messages call the sub-agents of the session, for the chat of one of them.
+    @ObservationIgnored var agentDirectory: [String: String] = [:]
     /// The rewind in progress.
     public private(set) var rewind: RewindState?
     /// The tool rows whose detail is open, by the id of their entry. The model keeps them rather than
@@ -69,7 +74,7 @@ public final class ChatModel {
     @ObservationIgnored private var escapes = EscapeTracker()
     /// Whether the detail of each tool row is open, one slot a row, which only that row observes.
     @ObservationIgnored private var details: [String: DetailSlot] = [:]
-    @ObservationIgnored private let logger = Logger(subsystem: "com.hubloo.app", category: "chat")
+    @ObservationIgnored let logger = Logger(subsystem: "com.hubloo.app", category: "chat")
 
     /// The chat of the session sessionID. The commands and the history commands default to the
     /// Store, the outbox to the one of the app; copy writes to the pasteboard; relaunch serves a
@@ -104,10 +109,14 @@ public final class ChatModel {
     /// or the open agent change; the live text never rebuilds them.
     public var rows: [TranscriptRow] {
         let isMain = openedAgent == nil
+        // The prompt opens the chat of a sub-agent once its first page came and holds its first
+        // items, never above a gap nor before it is known.
         let key = RowsKey(
             items: items(in: scope), agentID: openedAgent?.id ?? "",
             pending: isMain ? store.pendingMessages(for: sessionID).map(UserRow.init(pending:)) : [],
-            queued: isMain ? composer.queuedMessages : [])
+            queued: isMain ? composer.queuedMessages : [],
+            agentPrompt: openedAgent.map { $0.id == loadedAgent && !hasOlderItems ? $0.prompt : "" } ?? "",
+            agentDirectory: isMain ? [:] : agentDirectory)
         if let cached = rowsCache, cached.key == key {
             // The store may hold equal items in another array: the cache takes it, so the next
             // comparison finds the same storage at once rather than comparing every item.
@@ -116,7 +125,9 @@ public final class ChatModel {
         }
         let state = ChatSignposts.signposter.beginInterval("BuildTranscript")
         defer { ChatSignposts.signposter.endInterval("BuildTranscript", state) }
-        let builder = TranscriptBuilder(agentID: key.agentID, pending: key.pending, queued: key.queued)
+        let builder = TranscriptBuilder(
+            agentID: key.agentID, pending: key.pending, queued: key.queued, agentPrompt: key.agentPrompt,
+            agentDirectory: key.agentDirectory)
         let assembled =
             rowsCache.flatMap { $0.reassembled(for: key, with: builder) } ?? builder.assemble(key.items[...])
         let rows = builder.finish(assembled)
@@ -265,26 +276,6 @@ public final class ChatModel {
                 self.onFork?(forked)
             }
         }
-    }
-
-    /// Opens the chat of a sub-agent.
-    public func openAgent(_ agentID: String) {
-        openedAgent = TranscriptBuilder.agents(in: items(in: .main))[agentID]
-        guard openedAgent != nil else { return }
-        let store = store
-        let sessionID = sessionID
-        Task {
-            do {
-                try await store.loadItems(for: sessionID, scope: .agent(agentID))
-            } catch {
-                logger.error("load the items of a sub-agent: \(error.localizedDescription, privacy: .public)")
-            }
-        }
-    }
-
-    /// Goes back to the chat of the session.
-    public func closeAgent() {
-        openedAgent = nil
     }
 
     /// Whether the detail of a tool row is open. A row observes its own detail alone, so a click

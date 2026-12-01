@@ -8,6 +8,8 @@ struct RowsKey: Equatable {
     let agentID: String
     let pending: [UserRow]
     let queued: [QueuedMessage]
+    let agentPrompt: String
+    let agentDirectory: [String: String]
 }
 
 /// RowsCache keeps the rows last built and the items they came from, with the rows of the items
@@ -16,7 +18,7 @@ struct RowsKey: Equatable {
 struct RowsCache {
     let key: RowsKey
     let rows: [TranscriptRow]
-    let assembled: [TranscriptRow]
+    let assembled: AssembledRows
     /// The ids of the items from the last message of the user on.
     let itemIDs: Set<String>
     /// The rows of the items before the last message of the user.
@@ -24,7 +26,7 @@ struct RowsCache {
     /// The index of the first message of the user among the items, and that of its row.
     let firstMessage: (item: Int, row: Int)?
 
-    init(key: RowsKey, rows: [TranscriptRow], assembled: [TranscriptRow], builder: TranscriptBuilder) {
+    init(key: RowsKey, rows: [TranscriptRow], assembled: AssembledRows, builder: TranscriptBuilder) {
         self.key = key
         self.rows = rows
         self.assembled = assembled
@@ -52,8 +54,9 @@ struct RowsCache {
     /// The rows of the new items built again from the rows kept: from the last message of the user
     /// on when items were appended, up to the first one when a page came before them. Nil when the
     /// items changed otherwise.
-    func reassembled(for new: RowsKey, with builder: TranscriptBuilder) -> [TranscriptRow]? {
-        guard new.agentID == key.agentID else { return nil }
+    func reassembled(for new: RowsKey, with builder: TranscriptBuilder) -> AssembledRows? {
+        // The rows kept name their messages by the agents known when they were assembled.
+        guard new.agentID == key.agentID, new.agentDirectory == key.agentDirectory else { return nil }
         let old = key.items
         if let head, new.items.count >= head.itemCount,
             Self.same(new.items[..<head.itemCount], old[..<head.itemCount])
@@ -65,7 +68,7 @@ struct RowsCache {
             let kept = old[firstMessage.item...]
             if Self.same(new.items[(added + firstMessage.item)...], kept) {
                 return builder.assemble(new.items[..<(added + firstMessage.item)])
-                    + assembled[firstMessage.row...]
+                    + assembled.suffix(from: firstMessage.row)
             }
         }
         return nil

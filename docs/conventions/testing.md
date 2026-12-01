@@ -48,7 +48,9 @@
   past them, about three times what an Apple silicon Mac measures (a scroll of the long session
   keeps its 95th percentile under the 8.3 ms of a frame, its rows drawn), `ChatScaleTests` the
   sessions of 20,000 and 76,000 items (their memory, an item that comes, a scroll, an answer
-  streaming), `TranscriptListTests` check what the conversation holds and where it scrolls: no row
+  streaming), `PeerMessageScaleTests` the naming of the recipients of the messages between agents
+  in those sessions (a lookup per message left unnamed, never a walk over every row),
+  `TranscriptListTests` check what the conversation holds and where it scrolls: no row
   in view left undrawn, no jump as rows come above the reader, the bottom followed while the agent
   writes, and `ComposerInputTests` how the text of the composer grows, scrolls and takes its keys
   and pastes (those run in debug too). A measure prints its median, 95th and 99th percentiles,

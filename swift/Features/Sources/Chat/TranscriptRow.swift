@@ -17,6 +17,10 @@ public enum TranscriptRow: Identifiable, Equatable, Sendable {
     case file(id: String, call: Hubloo_V1_ToolCall)
     /// Consecutive sub-agents, grouped in one block.
     case agents(id: String, entries: [AgentEntry])
+    /// The prompt the agent of the session sent the sub-agent whose chat is open, at its top.
+    case agentPrompt(id: String, text: String)
+    /// A message the agent sent another agent, with the reply it got.
+    case peerMessage(PeerMessage)
     /// A plan the agent proposes, in Markdown; the last one follows its live text too.
     case plan(id: String, text: String, followsLive: Bool)
     /// A line of the service.
@@ -35,6 +39,8 @@ public enum TranscriptRow: Identifiable, Equatable, Sendable {
         case .agentText(let id, _, _), .plan(let id, _, _), .tools(let id, _), .file(let id, _), .agents(let id, _),
             .notice(let id, _), .compaction(let id, _):
             id
+        case .agentPrompt(let id, _): id
+        case .peerMessage(let message): message.id
         case .queued(let message): message.id.uuidString
         case .streaming: "streaming"
         }
@@ -49,10 +55,11 @@ public enum TranscriptRow: Identifiable, Equatable, Sendable {
     }
 
     /// Whether the row comes from an item of the session, rather than from a message not received
-    /// yet or the text streaming.
+    /// yet, the text streaming or the prompt of a sub-agent, which its chat shows before its items
+    /// come.
     var isItem: Bool {
         switch self {
-        case .streaming, .queued: false
+        case .streaming, .queued, .agentPrompt: false
         case .user(let user): user.isConfirmed
         default: true
         }
@@ -121,6 +128,13 @@ public struct AgentEntry: Identifiable, Equatable, Sendable {
     /// What it was asked to do.
     public let task: String
     public let status: ActivityStatus
+    /// The whole prompt the agent sent it, empty when the call carries none.
+    public let prompt: String
+    /// The names a message reaches it by: the id of the agent its result gives, and the name the
+    /// call gave it.
+    public let handles: [String]
+    /// What a message to it calls it: the name the call gave it, else what it was asked.
+    public let label: String
 }
 
 /// ToolKinds sorts the tools by how the chat shows them.
@@ -129,6 +143,9 @@ enum ToolKinds {
     static let files: Set<String> = ["Edit", "Write", "MultiEdit", "NotebookEdit"]
     /// The tools that start a sub-agent.
     static let agents: Set<String> = ["Agent", "Task"]
+    /// The tools through which an agent writes to another, shown as messages: SendMessage reaches
+    /// an agent by its name, SubagentHandback hands a report to the agent that started the sender.
+    static let messages: Set<String> = ["SendMessage", "SubagentHandback"]
     /// The tools never shown in the chat: the tasks go to the inspector, the plan to its card, and
     /// the tools of the app work unseen.
     static let hidden: Set<String> = [

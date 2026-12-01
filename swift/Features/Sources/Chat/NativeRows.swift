@@ -18,6 +18,10 @@ struct RowState: Hashable, Sendable {
     /// The blocks of code unfolded, and those just copied.
     var unfoldedCode: Set<Int> = []
     var copiedCode: Set<Int> = []
+    /// The same, by the key of each text of a row that holds several: a card of a message between
+    /// agents, the prompts of sub-agents.
+    var unfoldedByKey: [String: Set<Int>] = [:]
+    var copiedByKey: [String: Set<Int>] = [:]
     /// Whether a pasted message shows whole.
     var pastedExpanded = false
     /// The height of a row drawn by SwiftUI: a queued message.
@@ -72,13 +76,8 @@ enum NativeRows {
             return tools(entries, state: state, width: width)
         case .file(_, let call):
             return file(call, state: state, width: width)
-        case .agents(_, let entries):
-            return ConversationLayouts.agents(
-                title: entries.count > 1
-                    ? String(localized: "\(entries.count) sub-agents in parallel", bundle: #bundle)
-                    : String(localized: "Sub-agent", bundle: #bundle),
-                agents: entries.map { SubagentSummary(id: $0.id, name: $0.name, task: $0.task, status: $0.status) },
-                width: width)
+        case .agents, .agentPrompt, .peerMessage:
+            return agentRow(row, state: state, in: context)
         case .notice(_, let text):
             return ConversationLayouts.notice(text, width: width)
         case .compaction(let id, let summary):
@@ -89,6 +88,49 @@ enum NativeRows {
             let frame = CGRect(x: 0, y: 0, width: width, height: state.hostedHeight)
             return RowLayout(width: width, height: state.hostedHeight, slots: [RowSlot(key: hostedSlot, frame: frame)])
         }
+    }
+
+    /// A row of the agents: the block of the sub-agents, their prompts open in it, or a card of a
+    /// message between agents. Their texts are Markdown, as the agents write them.
+    private static func agentRow(_ row: TranscriptRow, state: RowState, in context: RowContext) -> RowLayout {
+        let width = context.width
+        if case .agents(_, let entries) = row {
+            let promptWidth = ConversationLayouts.agentPromptWidth(width)
+            var prompts: [String: RowLayout] = [:]
+            for entry in entries where state.openTools[entry.id] != nil && !entry.prompt.isEmpty {
+                prompts[entry.id] = keyed(
+                    entry.prompt, key: PeerMessageText.promptKey(entry.id), state: state, in: context,
+                    width: promptWidth)
+            }
+            return ConversationLayouts.agents(
+                title: entries.count > 1
+                    ? String(localized: "\(entries.count) sub-agents in parallel", bundle: #bundle)
+                    : String(localized: "Sub-agent", bundle: #bundle),
+                agents: entries.map {
+                    SubagentSummary(id: $0.id, name: $0.name, task: $0.task, status: $0.status, prompt: $0.prompt)
+                },
+                prompts: prompts, width: width)
+        }
+        guard let content = PeerMessageText.content(of: row) else { return .empty(width: width) }
+        let body = keyed(
+            content.text, key: content.textKey, state: state, in: context,
+            width: ConversationLayouts.peerBodyWidth(width))
+        let reply = content.reply.map {
+            keyed(
+                $0, key: content.replyKey, state: state, in: context, width: ConversationLayouts.peerReplyWidth(width))
+        }
+        return ConversationLayouts.peerMessage(content.card, body: body, reply: reply, width: width)
+    }
+
+    /// A text of a row holding several, as Markdown, with its own blocks of code folded or copied.
+    private static func keyed(
+        _ text: String, key: String, state: RowState, in context: RowContext, width: CGFloat
+    ) -> RowLayout {
+        var own = RowState()
+        own.unfoldedCode = state.unfoldedByKey[key] ?? []
+        own.copiedCode = state.copiedByKey[key] ?? []
+        let inner = RowContext(width: width, readingSize: context.readingSize, markdown: context.markdown, memo: nil)
+        return message(text, id: key, state: own, in: inner)
     }
 
     private static func userMessage(_ user: UserRow, state: RowState, width: CGFloat) -> RowLayout {
