@@ -16,11 +16,11 @@ public enum SessionAction: String, CaseIterable, Sendable, Identifiable {
     /// title is the label of the action in the menu.
     public var title: String {
         switch self {
-        case .markRead: "Marquer comme lu"
-        case .complete: "Marquer comme terminée"
-        case .duplicate: "Dupliquer"
-        case .archive: "Archiver"
-        case .delete: "Supprimer"
+        case .markRead: String(localized: "Mark as Read", bundle: #bundle)
+        case .complete: String(localized: "Mark as Finished", bundle: #bundle)
+        case .duplicate: String(localized: "Duplicate", bundle: #bundle)
+        case .archive: String(localized: "Archive", bundle: #bundle)
+        case .delete: String(localized: "Delete", bundle: #bundle)
         }
     }
 

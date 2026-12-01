@@ -41,7 +41,10 @@ public enum ToolPresentation {
         if entry.calls.count > 1 {
             let count = entry.calls.count
             return ToolRowContent(
-                kind: .read, subject: entry.isRunning ? "Lecture de \(count) fichiers" : "\(count) fichiers lus",
+                kind: .read,
+                subject: entry.isRunning
+                    ? String(localized: "Reading \(count) files", bundle: #bundle)
+                    : String(localized: "\(count) files read", bundle: #bundle),
                 result: result(entry.calls))
         }
         return row(for: call)

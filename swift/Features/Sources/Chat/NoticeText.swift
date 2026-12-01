@@ -1,3 +1,4 @@
+import Foundation
 import Kit
 
 /// NoticeText writes the line of a notice of the service in the language of the user: the service
@@ -21,19 +22,22 @@ enum NoticeText {
     }
 
     /// The title of the mark of a compaction, which opens the summary the agent wrote.
-    static let compactedLine = "Conversation compactée"
+    static var compactedLine: String { String(localized: "Conversation compacted", bundle: #bundle) }
 
     /// The line of an agent that could not start, and why.
     private static func startLine(of kind: Hubloo_V1_NoticeKind) -> String {
         switch kind {
         case .claudeNotFound:
-            "Claude Code est introuvable sur cette machine : l’agent ne peut pas démarrer."
+            String(localized: "Claude Code isn’t on this machine: the agent can’t start.", bundle: #bundle)
         case .claudeTooOld:
-            "Claude Code est trop ancien sur cette machine : mets-le à jour pour démarrer l’agent."
+            String(localized: "Claude Code is too old on this machine: update it to start the agent.", bundle: #bundle)
         case .conversationNotFound:
-            "Conversation introuvable : Claude Code ne retrouve pas son historique, l’agent ne peut pas reprendre cette session."
+            String(
+                localized:
+                    "Conversation not found: Claude Code can’t find its history, so the agent can’t resume this session.",
+                bundle: #bundle)
         case .startFailed:
-            "L’agent n’a pas pu démarrer."
+            String(localized: "The agent couldn’t start.", bundle: #bundle)
         // line(of:) writes the others elsewhere.
         case .resumedAfterCrash, .resumedAfterRestart, .questionLost, .failed, .lost, .folderMissing, .apiError,
             .compacted, .unspecified, .UNRECOGNIZED:
@@ -45,17 +49,30 @@ enum NoticeText {
     private static func runLine(of kind: Hubloo_V1_NoticeKind) -> String {
         switch kind {
         case .resumedAfterCrash:
-            "L’agent s’est arrêté de façon inattendue et a été relancé, mais son tour en cours a été interrompu sans reprendre."
+            String(
+                localized:
+                    "The agent stopped unexpectedly and was restarted, but its turn was cut short and won’t resume.",
+                bundle: #bundle)
         case .resumedAfterRestart:
-            "Le service a redémarré pendant que l’agent travaillait : il a été relancé, mais son tour en cours a été interrompu sans reprendre."
+            String(
+                localized:
+                    "The service restarted while the agent was working: the agent was restarted, but its turn was cut short and won’t resume.",
+                bundle: #bundle)
         case .questionLost:
-            "Le service a redémarré pendant que l’agent attendait ta réponse : sa question est perdue, renvoie ton message pour continuer."
+            String(
+                localized:
+                    "The service restarted while the agent was waiting for your answer: its question is lost, send your message again to continue.",
+                bundle: #bundle)
         case .lost:
-            "L’agent s’est arrêté trop de fois de suite : il n’est plus relancé."
+            String(
+                localized: "The agent stopped too many times in a row: it won’t be restarted again.", bundle: #bundle)
         case .folderMissing:
-            "Le dossier de la session n’existe plus : l’agent tourne encore, mais ce qu’il y fait risque d’échouer."
+            String(
+                localized:
+                    "The session’s folder no longer exists: the agent is still running, but what it does there may fail.",
+                bundle: #bundle)
         case .failed:
-            "L’agent a échoué pendant son travail."
+            String(localized: "The agent failed while working.", bundle: #bundle)
         // line(of:) writes the others elsewhere.
         case .claudeNotFound, .claudeTooOld, .startFailed, .conversationNotFound, .apiError, .compacted,
             .unspecified, .UNRECOGNIZED:
@@ -67,23 +84,38 @@ enum NoticeText {
     private static func apiErrorLine(of kind: Hubloo_V1_ApiErrorKind) -> String {
         switch kind {
         case .network:
-            "L’API est injoignable : vérifie ta connexion, puis renvoie ton message."
+            String(
+                localized: "The API can’t be reached: check your connection, then send your message again.",
+                bundle: #bundle)
         case .authentication:
-            "L’API a refusé l’authentification : vérifie ta clé ou ton compte, puis renvoie ton message."
+            String(
+                localized:
+                    "The API refused the authentication: check your key or your account, then send your message again.",
+                bundle: #bundle)
         case .rateLimit:
-            "Trop de requêtes envoyées à l’API : attends un peu, puis renvoie ton message."
+            String(
+                localized: "Too many requests sent to the API: wait a little, then send your message again.",
+                bundle: #bundle)
         case .overloaded:
-            "L’API est surchargée : renvoie ton message dans quelques instants."
+            String(localized: "The API is overloaded: send your message again in a few moments.", bundle: #bundle)
         case .server:
-            "L’API a rencontré une erreur de son côté : renvoie ton message dans quelques instants."
+            String(
+                localized: "The API hit an error on its side: send your message again in a few moments.",
+                bundle: #bundle)
         case .promptTooLong:
-            "La conversation est trop longue : lance /compact puis renvoie ton message."
+            String(
+                localized: "The conversation is too long: run /compact, then send your message again.", bundle: #bundle)
         case .billing:
-            "Crédit insuffisant sur le compte de l’API : recharge-le, puis renvoie ton message."
+            String(
+                localized: "Not enough credit on the API account: top it up, then send your message again.",
+                bundle: #bundle)
         case .modelNotFound:
-            "L’API ne connaît pas ce modèle ou ne te l’ouvre pas : choisis-en un autre, puis renvoie ton message."
+            String(
+                localized:
+                    "The API doesn’t know this model or doesn’t give you access to it: pick another one, then send your message again.",
+                bundle: #bundle)
         case .unspecified, .UNRECOGNIZED:
-            "L’API a renvoyé une erreur : le tour s’est arrêté."
+            String(localized: "The API returned an error: the turn stopped.", bundle: #bundle)
         }
     }
 }

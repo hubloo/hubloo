@@ -1,6 +1,46 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%lld files read" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld file read"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld files read"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld fichier lu"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld fichiers lus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld sub-agents in parallel" : {
       "comment" : "The title of the sub-agents the agent started at once.",
       "localizations" : {
@@ -42,6 +82,86 @@
         }
       }
     },
+    "+ %lld more" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "+ %lld more"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "+ %lld more"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "+ %lld autre"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "+ %lld autres"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Cancel" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Annuler"
+          }
+        }
+      }
+    },
+    "Claude Code is too old on this machine: update it to start the agent." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code est trop ancien sur cette machine : mets-le à jour pour démarrer l’agent."
+          }
+        }
+      }
+    },
+    "Claude Code isn’t on this machine: the agent can’t start." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code est introuvable sur cette machine : l’agent ne peut pas démarrer."
+          }
+        }
+      }
+    },
+    "Code only" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code seul"
+          }
+        }
+      }
+    },
     "Conversation" : {
       "comment" : "VoiceOver label of the conversation of a chat.",
       "localizations" : {
@@ -53,6 +173,157 @@
         }
       }
     },
+    "Conversation and code" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conversation et code"
+          }
+        }
+      }
+    },
+    "Conversation compacted" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conversation compactée"
+          }
+        }
+      }
+    },
+    "Conversation not found: Claude Code can’t find its history, so the agent can’t resume this session." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conversation introuvable : Claude Code ne retrouve pas son historique, l’agent ne peut pas reprendre cette session."
+          }
+        }
+      }
+    },
+    "Conversation not loaded" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conversation non chargée"
+          }
+        }
+      }
+    },
+    "Conversation only" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conversation seule"
+          }
+        }
+      }
+    },
+    "Couldn’t go back to this message to edit it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de revenir à ce message pour le modifier."
+          }
+        }
+      }
+    },
+    "Couldn’t go back to this message." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de revenir à ce message."
+          }
+        }
+      }
+    },
+    "Couldn’t start over from this message." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de repartir de ce message."
+          }
+        }
+      }
+    },
+    "Go back to “%@”" : {
+      "comment" : "The question of the rewind dock, quoting the start of the message chosen.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revenir à « %@ »"
+          }
+        }
+      }
+    },
+    "Not enough credit on the API account: top it up, then send your message again." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crédit insuffisant sur le compte de l’API : recharge-le, puis renvoie ton message."
+          }
+        }
+      }
+    },
+    "OK" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK"
+          }
+        }
+      }
+    },
+    "Reading %lld files" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Reading %lld file"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Reading %lld files"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Lecture de %lld fichier"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Lecture de %lld fichiers"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Sub-agent" : {
       "comment" : "The title of a sub-agent the agent started.",
       "localizations" : {
@@ -60,6 +331,156 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sous-agent"
+          }
+        }
+      }
+    },
+    "The API can’t be reached: check your connection, then send your message again." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’API est injoignable : vérifie ta connexion, puis renvoie ton message."
+          }
+        }
+      }
+    },
+    "The API doesn’t know this model or doesn’t give you access to it: pick another one, then send your message again." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’API ne connaît pas ce modèle ou ne te l’ouvre pas : choisis-en un autre, puis renvoie ton message."
+          }
+        }
+      }
+    },
+    "The API hit an error on its side: send your message again in a few moments." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’API a rencontré une erreur de son côté : renvoie ton message dans quelques instants."
+          }
+        }
+      }
+    },
+    "The API is overloaded: send your message again in a few moments." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’API est surchargée : renvoie ton message dans quelques instants."
+          }
+        }
+      }
+    },
+    "The API refused the authentication: check your key or your account, then send your message again." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’API a refusé l’authentification : vérifie ta clé ou ton compte, puis renvoie ton message."
+          }
+        }
+      }
+    },
+    "The API returned an error: the turn stopped." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’API a renvoyé une erreur : le tour s’est arrêté."
+          }
+        }
+      }
+    },
+    "The agent couldn’t start." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’agent n’a pas pu démarrer."
+          }
+        }
+      }
+    },
+    "The agent failed while working." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’agent a échoué pendant son travail."
+          }
+        }
+      }
+    },
+    "The agent stopped too many times in a row: it won’t be restarted again." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’agent s’est arrêté trop de fois de suite : il n’est plus relancé."
+          }
+        }
+      }
+    },
+    "The agent stopped unexpectedly and was restarted, but its turn was cut short and won’t resume." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’agent s’est arrêté de façon inattendue et a été relancé, mais son tour en cours a été interrompu sans reprendre."
+          }
+        }
+      }
+    },
+    "The conversation is too long: run /compact, then send your message again." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La conversation est trop longue : lance /compact puis renvoie ton message."
+          }
+        }
+      }
+    },
+    "The service restarted while the agent was waiting for your answer: its question is lost, send your message again to continue." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le service a redémarré pendant que l’agent attendait ta réponse : sa question est perdue, renvoie ton message pour continuer."
+          }
+        }
+      }
+    },
+    "The service restarted while the agent was working: the agent was restarted, but its turn was cut short and won’t resume." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le service a redémarré pendant que l’agent travaillait : il a été relancé, mais son tour en cours a été interrompu sans reprendre."
+          }
+        }
+      }
+    },
+    "The session’s folder no longer exists: the agent is still running, but what it does there may fail." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le dossier de la session n’existe plus : l’agent tourne encore, mais ce qu’il y fait risque d’échouer."
+          }
+        }
+      }
+    },
+    "Too many requests sent to the API: wait a little, then send your message again." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trop de requêtes envoyées à l’API : attends un peu, puis renvoie ton message."
           }
         }
       }

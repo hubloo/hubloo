@@ -39,9 +39,9 @@ import Testing
         #expect(shape(TranscriptBuilder().rows(for: builder.items)) == ["text:C'est fait.", "compaction:"])
     }
 
-    @Test func theMarkOfACompactionSaysItInFrench() {
+    @Test func theMarkOfACompactionSaysSo() {
         var notice = Hubloo_V1_Notice()
         notice.kind = .compacted
-        #expect(NoticeText.line(of: notice) == "Conversation compactée")
+        #expect(NoticeText.line(of: notice) == "Conversation compacted")
     }
 }

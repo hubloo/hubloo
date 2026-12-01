@@ -21,7 +21,7 @@ public struct ShellCommands: Commands {
         CommandGroup(replacing: .newItem) {
             item(.newSession)
         }
-        CommandMenu("Session") {
+        CommandMenu(Text("Session", bundle: #bundle)) {
             ForEach(AppShortcut.shortcuts(in: .sessions).filter { $0 != .newSession }) { item($0) }
             Divider()
             ForEach(AppShortcut.shortcuts(in: .chat)) { item($0) }

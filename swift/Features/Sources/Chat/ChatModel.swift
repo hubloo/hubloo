@@ -352,9 +352,11 @@ public final class ChatModel {
         failure = nil
     }
 
-    static let editRefused = "Impossible de revenir à ce message pour le modifier."
-    static let forkRefused = "Impossible de repartir de ce message."
-    static let rewindRefused = "Impossible de revenir à ce message."
+    static var editRefused: String {
+        String(localized: "Couldn’t go back to this message to edit it.", bundle: #bundle)
+    }
+    static var forkRefused: String { String(localized: "Couldn’t start over from this message.", bundle: #bundle) }
+    static var rewindRefused: String { String(localized: "Couldn’t go back to this message.", bundle: #bundle) }
 
     /// run runs a command; when given, refusal is the failure shown if it fails.
     private func run(refusal: String? = nil, _ command: @MainActor () async throws -> Void) async {

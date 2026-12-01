@@ -17,12 +17,13 @@ struct SearchView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: Spacing.xs) {
-                SearchField("Rechercher", text: $model.query, isFocused: $isFieldFocused)
+                SearchField(
+                    String(localized: "Search", bundle: #bundle), text: $model.query, isFocused: $isFieldFocused)
                 if model.failed {
                     Image(.alert)
                         .iconSize(.small)
                         .foregroundStyle(theme.danger)
-                        .accessibilityLabel("Recherche impossible")
+                        .accessibilityLabel(LocalizedStringResource("Search failed", bundle: #bundle))
                 }
             }
             .padding(.horizontal, Spacing.xxxs)

@@ -22,7 +22,7 @@ enum ChatPreviewData {
     nonisolated static let sessionID = "ses_preview"
 
     static func store() -> Store {
-        var session = PreviewFixtures.session(sessionID, "Auth en middleware", cwd: "/repo/api", state: .working)
+        var session = PreviewFixtures.session(sessionID, "Auth in a middleware", cwd: "/repo/api", state: .working)
         session.settings.model = "claude-opus-5-5"
         session.settings.effort = "high"
         session.settings.permissionMode = "auto"
@@ -34,13 +34,13 @@ enum ChatPreviewData {
 
     private static func items() -> [Hubloo_V1_Item] {
         var builder = ItemBuilder()
-        builder.user("Passe l'auth des routes en middleware et ajoute les tests")
-        builder.text("Je regarde d'abord comment l'auth est faite **aujourd'hui**.")
+        builder.user("Move the route auth into a middleware and add the tests")
+        builder.text("First I look at how the auth works **today**.")
         builder.tool("Read", input: #"{"file_path":"src/routes/users.ts"}"#, output: "1\n2\n3")
         builder.tool("Read", input: #"{"file_path":"src/lib/jwt.ts"}"#, output: "1\n2")
         builder.tool("Grep", input: #"{"pattern":"authenticate"}"#, output: "src/routes/users.ts:12\nsrc/lib/jwt.ts:3")
         builder.tool(
-            "Agent", input: #"{"subagent_type":"Explore","description":"où est utilisé jwt ?"}"#, status: .succeeded)
+            "Agent", input: #"{"subagent_type":"Explore","description":"where is jwt used?"}"#, status: .succeeded)
         builder.tool(
             "Edit", input: "{}", filePath: "src/middleware/auth.ts",
             diff:
@@ -48,8 +48,8 @@ enum ChatPreviewData {
         )
         builder.tool("Bash", input: #"{"command":"npm run build"}"#, output: "error TS2304", status: .failed)
         builder.tool("Bash", input: #"{"command":"npm test -- auth"}"#, output: "Tests: 12 passed", status: .succeeded)
-        builder.text("C'est fait :\n```ts\nrouter.use(requireAuth)\n```")
-        builder.plan("1. Ajouter `express-rate-limit`\n2. Limiter /login\n3. Tester le cas limite")
+        builder.text("Done:\n```ts\nrouter.use(requireAuth)\n```")
+        builder.plan("1. Add `express-rate-limit`\n2. Limit /login\n3. Test the edge case")
         return builder.items
     }
 }
