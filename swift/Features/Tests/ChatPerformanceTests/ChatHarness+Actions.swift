@@ -92,8 +92,10 @@ extension ChatHarness {
 
     /// Resizes the window by step points a frame, narrower then wider, between its width and
     /// that width less span, for count frames, as the reader drags its edge; returns the work of
-    /// each frame.
-    func resize(step: CGFloat = 8, span: CGFloat = 320, frames count: Int) -> [Duration] {
+    /// each frame. afterEach runs once each frame is drawn, out of its work.
+    func resize(
+        step: CGFloat = 8, span: CGFloat = 320, frames count: Int, afterEach: () -> Void = {}
+    ) -> [Duration] {
         guard let window else { return [] }
         let start = window.frame.width
         var width = start
@@ -102,11 +104,13 @@ extension ChatHarness {
             let next = width + direction * step
             if next < start - span || next > start { direction.negate() }
             width += direction * step
-            return Self.work {
+            let work = Self.work {
                 window.setContentSize(CGSize(width: width, height: window.frame.height))
                 RunLoop.main.run(mode: .default, before: .now)
                 drawFrame()
             }
+            afterEach()
+            return work
         }
     }
 }
