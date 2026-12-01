@@ -246,7 +246,8 @@ versioned disk image again only if the bucket lacks it, and refuses one that dif
 
 The uploads go through the S3 API of R2 with the curl of macOS, which signs the requests itself
 (`--aws-sigv4`): nothing to install, nothing to pin, and the credentials reach it on its standard
-input, never on a command line.
+input, never on a command line. No other tool sees a secret in its environment: the private
+Sparkle key goes to the two calls that sign only.
 
 ### A colleague's first install
 

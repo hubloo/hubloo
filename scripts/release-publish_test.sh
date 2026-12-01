@@ -36,9 +36,6 @@ cat >"$fakes/make" <<'EOF'
 # a tar archive the fake hdiutil mounts.
 set -euo pipefail
 echo "make $*" >>"$FAKE_LOG"
-if env | grep -qE '^(SPARKLE_ED_PRIVATE_KEY|R2_ACCESS_KEY_ID|R2_SECRET_ACCESS_KEY)='; then
-  echo "make saw a secret" >>"$FAKE_LOG"
-fi
 target=""
 for argument in "$@"; do
   case "$argument" in
@@ -340,6 +337,16 @@ else
 fi
 printf 200
 EOF
+# Every fake but sign_update, which release-appcast.sh hands the private key, tells when a secret
+# reached its environment.
+for fake in "$fakes"/*; do
+  if [[ "$fake" != */sign_update ]]; then
+    # shellcheck disable=SC2016 # the line runs in the fake, which expands it
+    sed -i '' '1a\
+if env | grep -qE "^(SPARKLE_ED_PRIVATE_KEY|R2_ACCESS_KEY_ID|R2_SECRET_ACCESS_KEY)="; then echo "$(basename "$0") saw a secret" >>"$FAKE_LOG"; fi
+' "$fake"
+  fi
+done
 chmod +x "$fakes"/*
 
 # feed version [folder]: the live feed of the bucket, offering the version.
@@ -419,7 +426,7 @@ expect_no_secret() {
     ! grep -qF -- "$secret" <<<"$output" || die "a secret was printed"
     ! grep -qF -- "$secret" "$FAKE_LOG" || die "a secret reached the arguments of a tool"
   done
-  ! grep -q 'make saw a secret' "$FAKE_LOG" || die "the build saw a secret in its environment"
+  ! grep -q 'saw a secret' "$FAKE_LOG" || die "a secret reached the environment of a tool: $(grep 'saw a secret' "$FAKE_LOG")"
 }
 
 test_publishes_the_disk_image_then_the_latest_copy_then_the_feed() {
