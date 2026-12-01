@@ -23,4 +23,5 @@ const (
 	SymbolClock     = "clock"
 	SymbolSearch    = "magnifyingglass"
 	SymbolSessions  = "bubble.left"
+	SymbolMachine   = "laptopcomputer"
 )
