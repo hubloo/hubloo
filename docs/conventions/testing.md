@@ -87,8 +87,9 @@
 - `WindowBudgetTests`, run by `make perf-swift-budget`, fail when an agent in the background draws
   any of those views, when the session open draws them more than its changes ask, or when the work
   of the main thread passes about three times what an Apple silicon Mac measures.
-- The window of the harness is borderless, lies off every screen and is never ordered in. A test
-  keeps it until the process ends rather than free it.
+- The window of the harness is borderless, lies off every screen and is never ordered in. A
+  harness whose machines do not all connect, or whose store applies nothing of what streams,
+  fails rather than measure a window with nothing to draw.
 - A batch of updates applied by the store carries the signpost `ApplyBatch` (category `store`).
 
 ## The slides of the sidebar

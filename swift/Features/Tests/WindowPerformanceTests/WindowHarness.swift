@@ -74,7 +74,9 @@ final class WindowHarness {
                 await store.connect(machine: machine, client: ServiceClient(transport: transport), transport: stream)
             }
         }
-        spin { SyntheticSidebar.machines.allSatisfy { self.store.connectionState(of: $0) == .live } }
+        let live = spin { SyntheticSidebar.machines.allSatisfy { self.store.connectionState(of: $0) == .live } }
+        // A machine that never connects streams nothing: a window drawn for nothing would pass.
+        if !live { XCTFail("the machines are not all live") }
         script = AgentScript(sessions: synthetic.sessions.filter { $0.state == .working }, now: synthetic.now)
     }
 
@@ -107,15 +109,15 @@ final class WindowHarness {
         settle(frames: 120)
     }
 
-    /// The windows of the harnesses, kept until the process ends.
+    /// The windows of the harnesses still open, which a test closes when it ends.
     private static var openWindows: [NSWindow] = []
 
-    /// Stops every harness drawing. The windows are kept rather than freed: the watcher of the
-    /// title bar, freed in a job of the main actor while a test tears down, makes the runtime abort.
+    /// Closes the windows every harness opened.
     static func closeAll() {
         for window in openWindows {
-            window.contentView?.isHidden = true
+            window.contentView = nil
         }
+        openWindows = []
     }
 
     /// Draws count frames, the agents at rest.
@@ -130,6 +132,12 @@ final class WindowHarness {
     func measure(seconds: Int, streaming: Bool) -> WindowStats {
         let frames = seconds * Self.framesPerSecond
         let planned = streaming ? (0..<frames).map { _ in script.nextFrame(sequences: &sequences) } : []
+        let activities = workingActivities()
+        defer {
+            // The agents say their activity every second: a store that applied none of it measured
+            // a window that had nothing to draw.
+            if streaming, workingActivities() == activities { XCTFail("the store applied nothing that streamed") }
+        }
         BodyCount.reset()
         BodyCount.isCounting = true
         defer { BodyCount.isCounting = false }
@@ -165,12 +173,24 @@ final class WindowHarness {
         }
     }
 
-    /// Runs the main thread until done says so, for at most timeout seconds.
-    func spin(timeout: TimeInterval = 5, until done: () -> Bool) {
+    /// The activities the store holds of the sessions that work, by session id.
+    private func workingActivities() -> [String: Hubloo_V1_Activity] {
+        var activities: [String: Hubloo_V1_Activity] = [:]
+        for session in synthetic.sessions where session.state == .working {
+            activities[session.id] = store.activity(for: session.id)
+        }
+        return activities
+    }
+
+    /// Runs the main thread until done says so, for at most timeout seconds; returns whether done
+    /// said so.
+    @discardableResult
+    func spin(timeout: TimeInterval = 5, until done: () -> Bool) -> Bool {
         let deadline = Date(timeIntervalSinceNow: timeout)
         while !done(), Date() < deadline {
             RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.000_5))
         }
+        return done()
     }
 
     private func draw() {
