@@ -14,9 +14,9 @@ public enum UntrustedSocketError: Error, Equatable, Sendable {
     /// reason says, in words for the user, why the app does not talk to the service.
     public var reason: String {
         switch self {
-        case .notASocket: "Le chemin du service ne mène pas à un socket"
-        case .foreignOwner: "Le socket du service appartient à un autre compte"
-        case .openFolder: "Le dossier du service est ouvert à d’autres comptes"
+        case .notASocket: String(localized: "The service path doesn’t lead to a socket", bundle: #bundle)
+        case .foreignOwner: String(localized: "The service socket belongs to another account", bundle: #bundle)
+        case .openFolder: String(localized: "The service folder is open to other accounts", bundle: #bundle)
         }
     }
 }

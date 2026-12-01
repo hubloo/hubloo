@@ -10,8 +10,11 @@ extension PlannedNotification {
         case .session(let alert, _):
             alert.reason.title
         case .summary(let alerts, _):
-            alerts.allSatisfy(\.reason.isWaiting)
-                ? "\(alerts.count) sessions attendent ta réponse" : "\(alerts.count) sessions ont changé"
+            if alerts.allSatisfy(\.reason.isWaiting) {
+                String(localized: "\(alerts.count) sessions are waiting for you", bundle: #bundle)
+            } else {
+                String(localized: "\(alerts.count) sessions changed", bundle: #bundle)
+            }
         }
     }
 
@@ -36,12 +39,12 @@ extension SessionAlert {
 extension NotificationReason {
     var title: String {
         switch self {
-        case .permission: "Claude demande une autorisation"
-        case .question: "Claude te pose une question"
-        case .plan: "Claude propose un plan"
-        case .reply: "Claude attend ta réponse"
-        case .completed: "Session terminée"
-        case .failed: "Session en échec"
+        case .permission: String(localized: "Claude is asking for permission", bundle: #bundle)
+        case .question: String(localized: "Claude has a question for you", bundle: #bundle)
+        case .plan: String(localized: "Claude is proposing a plan", bundle: #bundle)
+        case .reply: String(localized: "Claude is waiting for your reply", bundle: #bundle)
+        case .completed: String(localized: "Session finished", bundle: #bundle)
+        case .failed: String(localized: "Session failed", bundle: #bundle)
         }
     }
 }
