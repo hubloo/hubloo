@@ -113,6 +113,9 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.hubloo.app
+        # The compiler writes the keys of the strings it localizes, typed, for
+        # scripts/check-string-keys.sh; the packages write theirs already.
+        SWIFT_EMIT_LOC_STRINGS: YES
         GENERATE_INFOPLIST_FILE: NO
         # The embedding phase declares every file it reads and writes: it runs sandboxed.
         ENABLE_USER_SCRIPT_SANDBOXING: YES
