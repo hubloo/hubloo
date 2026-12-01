@@ -25,6 +25,8 @@ public struct ShellCommands: Commands {
         CommandGroup(after: .sidebar) {
             ForEach(AppShortcut.shortcuts(in: .view)) { item($0) }
         }
+        // The toolbar of the window holds no item: nothing to show, hide or customize.
+        CommandGroup(replacing: .toolbar) {}
         CommandMenu(Text("Session", bundle: #bundle)) {
             ForEach(AppShortcut.shortcuts(in: .sessions).filter { $0 != .newSession }) { item($0) }
             Divider()

@@ -30,4 +30,7 @@ extension EnvironmentValues {
     /// control of the window lies over in the header row, such as the button of the inspector while
     /// the inspector is hidden: the header of the card leaves it free.
     @Entry public var titleBarTrailingInset: CGFloat = 0
+    /// isFullScreen says the window is in full screen, where the traffic lights hide: the header row
+    /// starts from the edge of the window.
+    @Entry public var isFullScreen = false
 }
