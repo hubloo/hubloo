@@ -81,9 +81,10 @@ public struct ComposerView: View {
                 }
                 .padding(.leading, Spacing.l)
             }
-            if model.sendFailed && dock == nil && model.prompt == nil {
+            if let failure = model.sendFailure, dock == nil, model.prompt == nil {
+                // A refused image stays refused: the user takes it out, then sends.
                 FailureLine(
-                    String(localized: "Message not sent", bundle: #bundle), retry: { Task { await model.retrySend() } }
+                    failure.text, retry: failure == .imageRefused ? nil : { Task { await model.retrySend() } }
                 )
                 .padding(.leading, Spacing.l)
             }
@@ -181,10 +182,7 @@ public struct ComposerView: View {
                 String(localized: "Write to Claude…", bundle: #bundle), text: $model.text, isFocused: $isFocused,
                 onKey: key,
                 onPaste: { model.paste($0, undoManager: undoManager) },
-                images: ComposerImages(
-                    holds: PasteboardImages.holds,
-                    paste: { attach(PasteboardImages.read($0)) },
-                    drop: { attach(PasteboardImages.read($0, dropped: true)) })
+                images: .attaching(to: model.attachments)
             )
         #else
             ComposerInput(
@@ -205,13 +203,6 @@ public struct ComposerView: View {
         case .downArrow: return model.moveSelection(by: 1)
         case .backtab: Task { await model.cycleMode() }
         }
-        return true
-    }
-
-    /// Attaches the images of a paste or a drop, and returns whether there were any.
-    private func attach(_ images: [PastedImage]?) -> Bool {
-        guard let images else { return false }
-        model.attach(images)
         return true
     }
 
@@ -275,23 +266,6 @@ public struct ComposerView: View {
     static func validation(in actions: [DockAction]) -> (@MainActor () -> Void)? {
         guard let primary = actions.first(where: { $0.boundKey == .return }) else { return nil }
         return { primary.action() }
-    }
-}
-
-/// Attachments takes the files the paperclip picked: the images go with the message, the others
-/// are mentioned in the text, as the agent reads them.
-enum Attachments {
-    /// The images among urls, and the other files, each in their order.
-    static func split(_ urls: [URL]) -> (images: [URL], others: [URL]) {
-        (urls.filter(PastedImage.isImage), urls.filter { !PastedImage.isImage($0) })
-    }
-
-    /// The text with an "@path" per file after it, separated by spaces.
-    static func appending(_ paths: [String], to text: String) -> String {
-        guard !paths.isEmpty else { return text }
-        let mentions = paths.map { "@" + $0 }.joined(separator: " ")
-        let separator = text.isEmpty || text.hasSuffix(" ") || text.hasSuffix("\n") ? "" : " "
-        return text + separator + mentions + " "
     }
 }
 

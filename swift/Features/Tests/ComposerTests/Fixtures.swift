@@ -1,6 +1,7 @@
 import Composer
 import FeatureCore
-import Kit
+
+@testable import Kit
 
 /// RecordingCommands records the commands a screen sends, in order, and fails them when told.
 @MainActor
@@ -22,6 +23,8 @@ final class RecordingCommands: SessionCommands {
     /// Whether each message sent carried the settings of the app, in order.
     private(set) var carriedSettings: [Bool] = []
     var failsSending = false
+    /// Whether the service refuses the images of a message.
+    var refusesImages = false
     /// Whether the service refuses what to change in a plan.
     var failsPlanBack = false
     /// Whether the service refuses the answers to questions, as while the agent restarts.
@@ -39,6 +42,9 @@ final class RecordingCommands: SessionCommands {
         whileSending?()
         if rejected.contains(text) { throw StoreError.unknownSession(sessionID) }
         if failsSending || refused.contains(text) { throw Failure() }
+        if refusesImages, !images.isEmpty {
+            throw APIError(status: 400, code: MessageImage.refusedCode, message: "image 1 cannot be decoded")
+        }
         if let left = refusals[text], left > 0 {
             refusals[text] = left - 1
             throw Failure()

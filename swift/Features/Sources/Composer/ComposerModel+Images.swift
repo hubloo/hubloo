@@ -1,42 +1,28 @@
+import FeatureCore
 import Foundation
 import Kit
 
-/// The images attached to the message: pasted, dropped or picked, prepared for the service away
-/// from the main thread, then shown as chips until the message goes.
+/// The images attached to the message, which attachments holds.
 extension ComposerModel {
-    /// Prepares images and attaches those ImageIO reads, in their order, after those attached
-    /// already, as far as a message holds them (`MessageImage.Limits`).
+    /// The images attached, in the order they came.
+    public var images: [AttachedImage] { attachments.images }
+
+    /// The number of pastes or drops of images still being prepared.
+    public var preparingImages: Int { attachments.preparing }
+
+    /// Prepares images and attaches those ImageIO reads, as far as a message holds them.
     public func attach(_ pasted: [PastedImage]) {
-        guard !pasted.isEmpty else { return }
-        preparingImages += 1
-        let preparation = Task { [weak self] in
-            let prepared = await Self.prepare(pasted)
-            guard let self else { return }
-            for image in prepared where MessageImage.fit(images.map(\.image) + [image.image]) {
-                images.append(image)
-            }
-            preparingImages -= 1
-        }
-        preparations.append(preparation)
+        attachments.attach(pasted)
     }
 
-    /// Takes an image out of the message.
+    /// Takes an image out of the message; the image the service refused may be that one.
     public func removeImage(_ id: AttachedImage.ID) {
-        images.removeAll { $0.id == id }
-        if sendFailed && !canSend { sendFailed = false }
+        attachments.remove(id)
+        if sendFailure == .imageRefused || (sendFailed && !canSend) { sendFailure = nil }
     }
 
     /// Returns once the images pasted so far are prepared and attached.
     func imagesPrepared() async {
-        while !preparations.isEmpty {
-            let waiting = preparations
-            preparations = []
-            for preparation in waiting { await preparation.value }
-        }
-    }
-
-    /// The images of pasted ready for the service, decoded and encoded away from the main thread.
-    private nonisolated static func prepare(_ pasted: [PastedImage]) async -> [AttachedImage] {
-        await Task.detached(priority: .userInitiated) { pasted.compactMap { $0.prepared() } }.value
+        await attachments.prepared()
     }
 }
