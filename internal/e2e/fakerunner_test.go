@@ -9,8 +9,9 @@ package e2e_test
 // check what reached the runner. It names a new session with the identifier the service claimed for
 // it. The first turn of a new session streams a text, names the session with set_title, then runs
 // Bash once the user allows it; every other turn answers with a text that tells whether the agent
-// was resumed, but for two: "Complete" completes the session with complete_session before its last
-// words, and "Ask" asks a question it waits an answer for until it stops. Stop, or the end of
+// was resumed, but for three: "Complete" completes the session with complete_session before its
+// last words, "Ask" asks a question it waits an answer for until it stops, and "Stream" streams a
+// long answer word by word, at the pace of a model, its last word once the test saw the first. Stop, or the end of
 // stdin, ends the session as the runner does once the agent has stopped.
 
 import (
@@ -22,6 +23,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -40,7 +42,20 @@ const (
 const (
 	completeText = "Complete"
 	askText      = "Ask"
+	streamText   = "Stream"
 	summary      = "Completed by the fake agent."
+)
+
+// longAnswer is what the agent streams to "Stream", a word every wordPace, and longAnswerTokens the
+// output the API counts for it. The agent writes its last word only once the test opened the gate,
+// a file streamGate in the folder of the session, or fails after gateWait.
+const (
+	longAnswer = "Salut ! Comment puis-je t'aider aujourd'hui ? Je peux lire le code, lancer les tests, " +
+		"corriger un bug ou ouvrir une pull request : dis-moi simplement ce dont tu as besoin."
+	longAnswerTokens = 60
+	wordPace         = 15 * time.Millisecond
+	streamGate       = "stream-gate"
+	gateWait         = 10 * time.Second
 )
 
 // deltas are the pieces of the text the first turn streams.
@@ -108,6 +123,8 @@ func (a *fakeAgent) turn(send *runnerv1.Send) {
 		a.completeTurn(send)
 	case send.GetText() == askText:
 		a.askTurn()
+	case send.GetText() == streamText:
+		a.streamTurn(send)
 	case a.turns == 1 && a.start.GetResume() == "":
 		a.firstTurn(send)
 	default:
@@ -169,6 +186,32 @@ func (a *fakeAgent) completeTurn(send *runnerv1.Send) {
 	a.assistant("", map[string]any{"type": "text", "text": "Done."})
 }
 
+// streamTurn streams longAnswer word by word, then the message that holds it whole.
+func (a *fakeAgent) streamTurn(send *runnerv1.Send) {
+	words := strings.SplitAfter(longAnswer, " ")
+	id := fmt.Sprintf("msg_stream_%d", a.turns)
+	before := func(i int) {
+		time.Sleep(wordPace)
+		if i == len(words)-1 {
+			a.awaitGate()
+		}
+	}
+	a.streamWith(id, words, before, longAnswerTokens)
+	a.assistantMessage(id, send.GetId(), map[string]any{"type": "text", "text": longAnswer})
+}
+
+// awaitGate waits for the test to open the gate of the stream.
+func (a *fakeAgent) awaitGate() {
+	deadline := time.Now().Add(gateWait)
+	for time.Now().Before(deadline) {
+		if _, err := os.Stat(filepath.Join(a.start.GetCwd(), streamGate)); err == nil {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	fakeFail("the gate of the stream never opened: no delta reached the stream before the last word")
+}
+
 // askTurn asks to run Bash and waits for an answer that never comes: only a stop ends it.
 func (a *fakeAgent) askTurn() {
 	a.assistant("", map[string]any{
@@ -192,15 +235,30 @@ func (a *fakeAgent) await(match func(*runnerv1.Command) bool) *runnerv1.Command 
 
 // stream streams a text block of the message messageID, delta by delta.
 func (a *fakeAgent) stream(messageID string, pieces []string) {
+	a.streamWith(messageID, pieces, nil, 0)
+}
+
+// streamWith streams a text block of the message messageID, calling before, when given, ahead of
+// each delta; the usage of the message counts outputTokens when not zero.
+func (a *fakeAgent) streamWith(messageID string, pieces []string, before func(int), outputTokens int) {
 	a.event(map[string]any{"type": "message_start", "message": map[string]any{
 		"id": messageID, "type": "message", "role": "assistant", "content": []any{},
 		"usage": map[string]any{"input_tokens": 10, "output_tokens": 1},
 	}})
 	a.event(map[string]any{"type": "content_block_start", "index": 0, "content_block": map[string]any{"type": "text", "text": ""}})
-	for _, delta := range pieces {
+	for i, delta := range pieces {
+		if before != nil {
+			before(i)
+		}
 		a.event(map[string]any{"type": "content_block_delta", "index": 0, "delta": map[string]any{"type": "text_delta", "text": delta}})
 	}
 	a.event(map[string]any{"type": "content_block_stop", "index": 0})
+	if outputTokens > 0 {
+		a.event(map[string]any{
+			"type": "message_delta", "delta": map[string]any{"stop_reason": "end_turn"},
+			"usage": map[string]any{"output_tokens": outputTokens},
+		})
+	}
 	a.event(map[string]any{"type": "message_stop"})
 }
 

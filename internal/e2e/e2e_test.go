@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -386,4 +387,53 @@ func TestASessionIsDoneOnceItsTurnEndsAndAQuestionARestartDropsIsTold(t *testing
 	assert.Equal(t, hubloov1.NoticeKind_NOTICE_KIND_QUESTION_LOST, last.GetNotice().GetKind())
 	h.stop()
 	assert.NotContains(t, string(h.logs.Bytes()), `"level":"error"`)
+}
+
+func TestTheTextOfALongAnswerReachesTheStreamAsTheAgentWritesIt(t *testing.T) {
+	h := newHarness(t)
+	cwd := t.TempDir()
+	h.start()
+	live, _ := h.dial()
+	live.subscribe(0)
+	create := &hubloov1.CreateSessionRequest{
+		Cwd: cwd, Text: streamText, ClientMessageId: "66666666-6666-4666-8666-666666666666",
+		Settings: &hubloov1.SessionSettings{PermissionMode: "default"},
+	}
+	h.call(http.MethodPost, "/v1/sessions", create, nil)
+
+	// The agent writes its last word only once the first reached the stream: it fails otherwise.
+	var streamed strings.Builder
+	deltas, complete := 0, -1
+	var tokens []int64
+	ended := false
+	live.until(func(frame *hubloov1.ServerFrame) bool {
+		if delta := frame.GetLive().GetTextDelta(); delta != nil {
+			if deltas == 0 {
+				require.NoError(t, os.WriteFile(filepath.Join(cwd, streamGate), nil, 0o600))
+			}
+			deltas++
+			assert.Equal(t, int64(streamed.Len()), delta.GetOffset())
+			streamed.WriteString(delta.GetText())
+		}
+		if activity := frame.GetLive().GetActivity(); activity != nil && activity.GetPhase() != hubloov1.ActivityPhase_ACTIVITY_PHASE_SENDING {
+			tokens = append(tokens, activity.GetOutputTokens())
+		}
+		if frame.GetEvent().GetItem().GetAgentText().GetText() == longAnswer && complete < 0 {
+			complete = deltas
+		}
+		if frame.GetEvent().GetItem().GetTurnEnded() != nil {
+			ended = true
+		}
+		return ended && frame.GetEvent().GetSession().GetState() == hubloov1.SessionState_SESSION_STATE_WAITING
+	})
+
+	words := strings.SplitAfter(longAnswer, " ")
+	assert.Equal(t, len(words), deltas, "a delta for each word")
+	assert.Equal(t, len(words), complete, "every delta before the answer completes")
+	assert.Equal(t, longAnswer, streamed.String())
+	// The tokens received grow as the text streams, up to the count of the API, never going down.
+	require.NotEmpty(t, tokens)
+	assert.True(t, slices.IsSorted(tokens), "the tokens received go down: %v", tokens)
+	assert.Equal(t, int64(longAnswerTokens), tokens[len(tokens)-1], "the count of the API ends the turn: %v", tokens)
+	h.stop()
 }
