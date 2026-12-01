@@ -1,5 +1,5 @@
 // Package github is the connector of GitHub: the pull request of a branch and the checks of a
-// commit, read from the GraphQL API with the token of a GitHub App the user authorized in the app.
+// commit, read from the GraphQL API with the token of the OAuth App the user authorized in the app.
 package github
 
 import (
@@ -57,7 +57,7 @@ var errNotFound = errors.New("NOT_FOUND")
 
 // Options tune the connector; the zero value of each field is its default.
 type Options struct {
-	// ClientID is the client identifier of the GitHub App, for the device flow of the app.
+	// ClientID is the client identifier of the OAuth App, for the device flow of the app.
 	ClientID string
 	// BaseURL is the root of the API, such as that of a GitHub Enterprise Server.
 	BaseURL string
@@ -131,14 +131,17 @@ func (g *github) Name() string { return "GitHub" }
 
 func (g *github) Hosts() []string { return []string{"github.com"} }
 
-// Auth is the device flow of the GitHub App: its permissions are declared on the app, so the flow
-// asks for no scope, and its tokens do not expire.
+// Auth is the device flow of the OAuth App, whose tokens do not expire. OAuth has no read-only scope
+// for private repositories: repo is the narrowest that reads their pull requests, checks and
+// statuses, those of the organizations of the user included, with no installation per
+// organization. It grants writing too; the connector only reads.
 func (g *github) Auth() connector.AuthMethod {
 	return connector.DeviceFlow{ //nolint:gosec // public endpoints and a public client identifier
 		ClientID:      g.opts.ClientID,
 		DeviceCodeURL: "https://github.com/login/device/code",
 		TokenURL:      "https://github.com/login/oauth/access_token",
-		Permissions:   []string{"metadata:read", "contents:read", "pull_requests:read", "checks:read", "statuses:read"},
+		Scopes:        []string{"repo"},
+		Permissions:   []string{"pull_requests:read", "checks:read", "statuses:read", "contents:read"},
 		Key:           CredentialKey,
 	}
 }

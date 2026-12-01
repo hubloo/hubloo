@@ -13,13 +13,13 @@ import (
 func TestLoadUsesTheGivenDataDir(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("HUBLOO_DATA_DIR", dir)
-	t.Setenv("HUBLOO_GITHUB_CLIENT_ID", "Iv23liClient")
+	t.Setenv("HUBLOO_GITHUB_CLIENT_ID", "Ov23liClient")
 
 	cfg, err := config.Load()
 
 	require.NoError(t, err)
 	assert.Equal(t, dir, cfg.DataDir)
-	assert.Equal(t, "Iv23liClient", cfg.GitHubClientID)
+	assert.Equal(t, "Ov23liClient", cfg.GitHubClientID)
 	assert.Equal(t, filepath.Join(dir, "hubloo.sock"), cfg.SocketPath())
 	assert.Equal(t, filepath.Join(dir, "key"), cfg.KeyPath())
 	assert.Equal(t, filepath.Join(dir, "hubloo.lock"), cfg.LockPath())

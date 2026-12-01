@@ -136,7 +136,7 @@ func newConnector(t *testing.T, s *server, c *clock) pullsAndChecks {
 func newClock() *clock { return &clock{now: time.Date(2026, 11, 30, 9, 0, 0, 0, time.UTC)} }
 
 func TestGitHubPassesTheContract(t *testing.T) {
-	conn := github.New(config.Config{GitHubClientID: "Iv23liClient"}, zerolog.Nop())
+	conn := github.New(config.Config{GitHubClientID: "Ov23liClient"}, zerolog.Nop())
 
 	connectortest.Run(t, conn)
 	assert.Equal(t, github.ID, conn.ID())
@@ -144,10 +144,12 @@ func TestGitHubPassesTheContract(t *testing.T) {
 	assert.Equal(t, []string{"github.com"}, conn.Hosts())
 	flow, ok := conn.Auth().(connector.DeviceFlow)
 	require.True(t, ok)
-	assert.Equal(t, "Iv23liClient", flow.ClientID)
+	assert.Equal(t, "Ov23liClient", flow.ClientID)
 	assert.Equal(t, "github", flow.CredentialKey())
-	assert.Empty(t, flow.Scopes)
-	assert.Contains(t, flow.Permissions, "checks:read")
+	assert.Equal(t, []string{"repo"}, flow.Scopes)
+	for _, permission := range flow.Permissions {
+		assert.True(t, strings.HasSuffix(permission, ":read"), permission)
+	}
 }
 
 func TestForBranchReadsTheOpenPullRequestAndItsChecksInOneRequest(t *testing.T) {
