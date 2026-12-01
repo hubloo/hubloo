@@ -128,11 +128,27 @@
                 }
             case .spinner:
                 return
+            case .image(let image, let rect, let radius):
+                guard rect.intersects(dirty) else { return }
+                draw(image, in: rect, radius: radius, context: context)
             case .fade(let rect, let color):
                 guard rect.intersects(dirty) else { return }
                 let resolved = color.nsColor
                 NSGradient(starting: resolved.withAlphaComponent(0), ending: resolved)?.draw(in: rect, angle: 90)
             }
+        }
+
+        /// Draws an image filling a rounded rectangle, cropped to it.
+        static func draw(_ image: RowImage, in rect: CGRect, radius: CGFloat, context: CGContext) {
+            context.saveGState()
+            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).addClip()
+            // The row is drawn flipped, y growing down: the image is flipped back about its frame.
+            let drawn = image.filling(rect)
+            context.translateBy(x: 0, y: drawn.minY + drawn.maxY)
+            context.scaleBy(x: 1, y: -1)
+            context.interpolationQuality = .high
+            context.draw(image.image, in: drawn)
+            context.restoreGState()
         }
 
         static func fill(_ rect: CGRect, radius: CGFloat, color: NSColor) {

@@ -21,16 +21,24 @@
         /// The command that opens a pasted text.
         public static let expandPastedCommand = "user/expand"
 
-        /// A message of the user: a grey bubble on the right, its actions under it while the pointer
-        /// is over it, in a room kept for them. A pasted text shows as a pill under what was typed.
+        /// A message of the user: the thumbnails of its images on the right, a grey bubble under
+        /// them, its actions under it while the pointer is over it, in a room kept for them. A pasted
+        /// text shows as a pill under what was typed.
         public static func userMessage(
-            text: String, pastedLineCount: Int?, actions: [UserMessageAction], showsActions: Bool, width: CGFloat
+            text: String, images: [RowImage] = [], pastedLineCount: Int?, actions: [UserMessageAction],
+            showsActions: Bool, width: CGFloat
         ) -> RowLayout {
             var result = RowLayout(width: width, height: 0)
             var top: CGFloat = 0
             let padding = CGSize(width: Spacing.m, height: Spacing.s)
             let maximum = max(width - Size.bubbleIndent - padding.width * 2, 1)
+            if !images.isEmpty {
+                let thumbnails = messageImages(images, right: width, maximum: max(width - Size.bubbleIndent, 1))
+                result.append(thumbnails)
+                top = thumbnails.height
+            }
             if !text.isEmpty {
+                if top > 0 { top += Spacing.xs }
                 let block = TextBlock(NativeText.label(text, style: .text), width: maximum)
                 let bubble = CGRect(
                     x: width - block.size.width - padding.width * 2, y: top,
@@ -51,6 +59,56 @@
                 top += Spacing.xxs
                 result.append(actionIcons(actions, right: width, top: top))
                 top += Size.smallControl
+            }
+            result.height = top
+            return result
+        }
+
+        /// The size of the thumbnail of an image of a message: the image fit in the box of
+        /// messageImageWidth by messageImageHeight, no side shorter than messageImageMinimum.
+        public static func messageImageSize(aspect: CGFloat) -> CGSize {
+            let box = CGSize(width: Size.messageImageWidth, height: Size.messageImageHeight)
+            let aspect = aspect.isFinite && aspect > 0 ? aspect : 1
+            let fit =
+                aspect >= box.width / box.height
+                ? CGSize(width: box.width, height: box.width / aspect)
+                : CGSize(width: box.height * aspect, height: box.height)
+            return CGSize(
+                width: max(fit.width, Size.messageImageMinimum).rounded(),
+                height: max(fit.height, Size.messageImageMinimum).rounded())
+        }
+
+        /// The thumbnails of the images of a message, in their order, in lines no wider than maximum,
+        /// each line ending at right.
+        private static func messageImages(_ images: [RowImage], right: CGFloat, maximum: CGFloat) -> RowLayout {
+            var lines: [[CGSize]] = [[]]
+            var lineWidth: CGFloat = 0
+            for image in images {
+                let size = messageImageSize(aspect: image.aspect)
+                let added = lines[lines.count - 1].isEmpty ? size.width : lineWidth + Spacing.xs + size.width
+                if added > maximum, !lines[lines.count - 1].isEmpty {
+                    lines.append([size])
+                    lineWidth = size.width
+                } else {
+                    lines[lines.count - 1].append(size)
+                    lineWidth = added
+                }
+            }
+            var result = RowLayout(width: right, height: 0)
+            var top: CGFloat = 0
+            var index = 0
+            for line in lines {
+                let height = line.map(\.height).max() ?? 0
+                let total = line.map(\.width).reduce(0, +) + Spacing.xs * CGFloat(max(line.count - 1, 0))
+                var left = right - total
+                if top > 0 { top += Spacing.xs }
+                for size in line {
+                    let frame = CGRect(x: left, y: top + height - size.height, width: size.width, height: size.height)
+                    result.items.append(.image(images[index], frame: frame, radius: Radius.card))
+                    left += size.width + Spacing.xs
+                    index += 1
+                }
+                top += height
             }
             result.height = top
             return result
