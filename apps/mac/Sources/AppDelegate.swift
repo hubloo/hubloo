@@ -29,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var monitoring: Task<Void, Never>?
     private var observingSettings: Task<Void, Never>?
     private var keepingOrder: Task<Void, Never>?
+    private var keepingGroups: Task<Void, Never>?
     private var notifying: Task<Void, Never>?
     private var terminationAllowed = false
 
@@ -55,6 +56,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         observingSettings = Task { [services] in await services.settings.observe() }
         keepingOrder = Task { [services] in
             await ManualOrderKeeper.run(store: services.store, settings: services.settings)
+        }
+        keepingGroups = Task { [services] in
+            await ChatGroupKeeper.run(store: services.store, navigation: services.navigation)
         }
         notifying = Task { [services] in await services.notifications.run() }
     }
@@ -93,6 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         monitoring?.cancel()
         observingSettings?.cancel()
         keepingOrder?.cancel()
+        keepingGroups?.cancel()
         notifying?.cancel()
     }
 }
