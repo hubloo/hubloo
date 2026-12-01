@@ -293,9 +293,11 @@ public final class Navigation: SessionFocus {
     /// leave moves off the session sessionID when it is the one open: to its neighbour in its group,
     /// which it leaves, else to the most recent of the other sessions the sidebar lists, or to the
     /// new session when it lists no other. session gives the sessions the store holds: one it no
-    /// longer holds, or holds archived, is passed over.
+    /// longer holds, or holds archived, is passed over. The chat beside of the session goes with it,
+    /// and so does what was written in it.
     public func leave(_ sessionID: String, session: (String) -> Hubloo_V1_Session?) {
         if draft?.anchorSessionID == sessionID { draft = nil }
+        draftTexts[sessionID] = nil
         guard selectedSessionID == sessionID else { return }
         if groups.group(of: sessionID) != nil {
             leaveGroup(sessionID)
