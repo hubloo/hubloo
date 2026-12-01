@@ -169,14 +169,46 @@ extension Store {
 
     /// Asks the machine of a session for its models, unless the session got them less than
     /// menuRefreshInterval ago or failed to less than menuRetryDelay ago, and returns those kept
-    /// afterwards. A failure keeps what the session got.
+    /// afterwards. A failure keeps what the session got. force asks however recent the models kept
+    /// are, as once the agent switched model, which changes the effort it runs with.
     @discardableResult
-    public func refreshModels(for sessionID: String) async -> [Hubloo_V1_Model]? {
-        await refresh(\.models, name: "models", for: sessionID, keep: Self.keptModels) { [weak self] in
+    public func refreshModels(for sessionID: String, force: Bool = false) async -> [Hubloo_V1_Model]? {
+        let fetch: @MainActor () async throws -> Hubloo_V1_ListModelsResponse? = { [weak self] in
             guard let self else { return nil }
             return try await client(for: sessionID).listModelMenu(sessionID)
         }
+        await refresh(\.models, name: "models", for: sessionID, force: force, keep: Self.keptModels, fetch: fetch)
         return keptModels(for: sessionID)
+    }
+
+    /// The context window the agent of a session reported at the end of its last turn, in tokens;
+    /// nil before it ends one.
+    public func contextWindow(of sessionID: String) -> Int64? {
+        contextWindows.observed(sessionID)
+    }
+
+    /// Keeps the context window an item of the agent of its session reports, when it is an end of a
+    /// turn newer than any the store read: a page of older items, or the same end read again, tells
+    /// no window.
+    func keepContextWindow(of item: Hubloo_V1_Item) {
+        guard item.agentID.isEmpty, case .turnEnded(let ended) = item.content, ended.contextWindow > 0,
+            item.position > contextWindowPositions[item.sessionID] ?? -1
+        else { return }
+        contextWindowPositions[item.sessionID] = item.position
+        if contextWindows[item.sessionID] != ended.contextWindow {
+            contextWindows[item.sessionID] = ended.contextWindow
+        }
+    }
+
+    /// Forgets the context window of a session whose model changed or whose agent starts again:
+    /// the window told was that of the agent that ran before, which a model of another window may
+    /// follow. The next end of a turn tells the window again.
+    func forgetContextWindow(between previous: Hubloo_V1_Session?, and session: Hubloo_V1_Session) {
+        guard let previous, contextWindows[session.id] != nil else { return }
+        let restarts = session.state == .starting && previous.state != .starting
+        if restarts || previous.settings.model != session.settings.model {
+            contextWindows[session.id] = nil
+        }
     }
 
     /// Asks the machine of a session for its commands, unless the session got them less than
@@ -252,10 +284,12 @@ extension Store {
     }
 
     /// Loads a menu of a session through fetch, unless the session got it less than
-    /// menuRefreshInterval ago or failed to less than menuRetryDelay ago; the requests that come
-    /// during a load wait for it rather than ask again.
+    /// menuRefreshInterval ago or failed to less than menuRetryDelay ago, which force overrides;
+    /// the requests that come during a load wait for it rather than ask again, but a forced one,
+    /// which asks again after it.
     private func refresh<Value>(
         _ path: WritableKeyPath<ComposerMenus, [String: KeptMenu<Value>]>, name: String, for sessionID: String,
+        force: Bool = false,
         keep: @escaping @MainActor (_ new: Value, _ old: Value?) -> KeptLoad<Value> = { new, _ in
             KeptLoad(own: new, shared: new, complete: true)
         },
@@ -263,15 +297,15 @@ extension Store {
     ) async {
         let loadKey = ComposerMenus.loadKey(name, sessionID)
         let now = menuClock()
-        if let own = menus[keyPath: path][ComposerMenus.sessionKey(sessionID)],
+        if !force, let own = menus[keyPath: path][ComposerMenus.sessionKey(sessionID)],
             now.timeIntervalSince(own.fetchedAt) < Self.menuRefreshInterval
         {
             return
         }
-        if let retryAt = menus.retryAt[loadKey], now < retryAt { return }
+        if !force, let retryAt = menus.retryAt[loadKey], now < retryAt { return }
         if let load = menuLoads[loadKey] {
             await load.value
-            return
+            guard force, menuLoads[loadKey] == nil else { return }
         }
         let load = Task { [weak self] in
             let value = try? await fetch()

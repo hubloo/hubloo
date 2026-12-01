@@ -122,6 +122,7 @@ extension Store {
             items.upsert(item)
             dropLiveText(of: item)
             reconcile(item)
+            keepContextWindow(of: item)
         }
         itemLists[list] = items
         markItems(of: list.sessionID)

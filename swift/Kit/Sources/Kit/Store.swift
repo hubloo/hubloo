@@ -38,6 +38,10 @@ public final class Store {
     @ObservationIgnored let pending = ObservedEntries<String, [PendingMessage]>()
     @ObservationIgnored let modulesBySession = ObservedEntries<String, [String: Hubloo_V1_ModuleState]>()
     @ObservationIgnored let gitBySession = ObservedEntries<String, Hubloo_V1_GitState>()
+    /// The context window the agent of each session reported at the end of its last turn, in
+    /// tokens, and the position of the item that told it.
+    @ObservationIgnored let contextWindows = ObservedEntries<String, Int64>()
+    @ObservationIgnored var contextWindowPositions: [String: Int64] = [:]
     var projectsByMachine: [String: [String: Hubloo_V1_Project]] = [:]
     var importSettingsByMachine: [String: Hubloo_V1_ImportSettings] = [:]
     var importProgressByMachine: [String: Hubloo_V1_ImportProgress] = [:]
@@ -203,6 +207,7 @@ public final class Store {
         session.clearGit()
         let previous = sessionsByID[session.id]
         sessionsByID[session.id] = session
+        forgetContextWindow(between: previous, and: session)
         reindex(previous: previous, current: session)
         machineOfSession[session.id] = machineID
         markCache(machineID) { $0.sessions.insert(session.id) }
@@ -221,6 +226,7 @@ public final class Store {
     func apply(_ item: Hubloo_V1_Item) {
         dropLiveText(of: item)
         reconcile(item)
+        keepContextWindow(of: item)
         for scope in ItemScope.lists(holding: item) {
             let list = ItemList(sessionID: item.sessionID, scope: scope)
             guard itemLists[list] != nil else { continue }
@@ -265,6 +271,8 @@ public final class Store {
         menus.forget(sessionID: sessionID)
         gitBySession[sessionID] = nil
         gitEventSeqs[sessionID] = nil
+        contextWindows[sessionID] = nil
+        contextWindowPositions[sessionID] = nil
         bufferedText[sessionID] = nil
         bufferedActivity[sessionID] = nil
     }

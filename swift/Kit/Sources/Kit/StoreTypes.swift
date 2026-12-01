@@ -105,6 +105,7 @@ extension Store {
             for (sessionID, items) in machine.items where sessionsByID[sessionID] != nil {
                 let list = ItemList(sessionID: sessionID, scope: machine.itemScopes[sessionID] ?? .all)
                 itemLists[list] = items.sorted { $0.position < $1.position }
+                items.forEach(keepContextWindow(of:))
                 if machine.sessionsWithOlderItems.contains(sessionID) { listsWithOlderItems.insert(list) }
             }
             openedAt.merge(machine.openedAt) { $1 }

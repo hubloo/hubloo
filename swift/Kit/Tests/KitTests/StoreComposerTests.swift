@@ -205,6 +205,93 @@ extension StoreTests {
         await store.disconnect(machine: "m1")
     }
 
+    @Test func aForcedRefreshAsksTheModelsAgainWhateverTheirAge() async throws {
+        let store = await storeWithSession()
+        store.menuClock = { Date(timeIntervalSince1970: 1_000) }
+        let answer = { (effort: String) in
+            self.http.on(
+                "GET", "/v1/sessions/ses_1/models",
+                answer: Hubloo_V1_ListModelsResponse.with {
+                    $0.models = [.with { $0.id = "opus" }]
+                    $0.runningEffort = effort
+                })
+        }
+        answer("xhigh")
+        await store.refreshModels(for: "ses_1")
+        answer("medium")
+
+        await store.refreshModels(for: "ses_1")
+        #expect(store.keptRunningEffort(for: "ses_1") == "xhigh", "fresh: not asked again")
+        await store.refreshModels(for: "ses_1", force: true)
+
+        #expect(store.keptRunningEffort(for: "ses_1") == "medium", "the effort of the model the agent switched to")
+        #expect(http.requests.filter { $0.path.hasSuffix("/models") }.count == 2)
+        await store.disconnect(machine: "m1")
+    }
+
+    @Test func keepsTheContextWindowTheLastTurnOfTheAgentReported() async throws {
+        let store = await storeWithSession()
+        func ended(_ position: Int64, window: Int64, agent: String = "") -> Hubloo_V1_Item {
+            var ended = item("itm_\(position)", at: position)
+            ended.agentID = agent
+            ended.turnEnded = .with { $0.contextWindow = window }
+            return ended
+        }
+        #expect(store.contextWindow(of: "ses_1") == nil, "no turn ended yet")
+
+        store.apply(itemEvent(2, ended(5, window: 200_000)), from: "m1")
+        store.apply(itemEvent(3, ended(9, window: 1_000_000)), from: "m1")
+        store.apply(itemEvent(4, ended(7, window: 200_000)), from: "m1")
+        store.apply(itemEvent(5, ended(12, window: 400_000, agent: "toolu_01Sub")), from: "m1")
+        store.apply(itemEvent(6, ended(13, window: 0)), from: "m1")
+
+        #expect(store.contextWindow(of: "ses_1") == 1_000_000, "the last turn of the session's own agent")
+        await store.disconnect(machine: "m1")
+    }
+
+    @Test func aCachedContextWindowGoesWhenTheModelChangedWhileTheAppWasClosed() {
+        var cached = session("ses_1")
+        cached.settings.model = "opus"
+        var ended = item("itm_5", at: 5)
+        ended.turnEnded = .with { $0.contextWindow = 1_000_000 }
+        let store = makeStore(
+            snapshot: StoreSnapshot(machines: ["m1": .init(sessions: [cached], items: ["ses_1": [ended]])]))
+        #expect(store.contextWindow(of: "ses_1") == 1_000_000, "the window of the last turn the cache holds")
+
+        var changed = cached
+        changed.settings.model = "haiku"
+        store.apply(.reload(sessions: [changed], cursor: 5), from: "m1")
+
+        #expect(store.contextWindow(of: "ses_1") == nil, "the service tells the model changed since")
+    }
+
+    @Test func forgetsTheContextWindowWhenTheModelChangesOrTheAgentStartsAgain() async throws {
+        let store = await storeWithSession()
+        func ended(_ position: Int64) -> Hubloo_V1_Item {
+            var ended = item("itm_\(position)", at: position)
+            ended.turnEnded = .with { $0.contextWindow = 1_000_000 }
+            return ended
+        }
+        var current = try #require(store.session("ses_1"))
+        func change(_ seq: Int64, _ edit: (inout Hubloo_V1_Session) -> Void) {
+            edit(&current)
+            store.apply(sessionEvent(seq, current), from: "m1")
+        }
+        store.apply(itemEvent(2, ended(5)), from: "m1")
+
+        change(3) { $0.title = "renamed" }
+        #expect(store.contextWindow(of: "ses_1") == 1_000_000, "a change of the title tells nothing of it")
+        change(4) { $0.settings.model = "haiku" }
+        #expect(store.contextWindow(of: "ses_1") == nil, "another model may run another window")
+        store.apply(itemEvent(5, ended(5)), from: "m1")
+        #expect(store.contextWindow(of: "ses_1") == nil, "the end of a turn read before tells it no more")
+        store.apply(itemEvent(6, ended(9)), from: "m1")
+        #expect(store.contextWindow(of: "ses_1") == 1_000_000)
+        change(7) { $0.state = .starting }
+        #expect(store.contextWindow(of: "ses_1") == nil, "the agent starts again")
+        await store.disconnect(machine: "m1")
+    }
+
     @Test func aMenuWithoutDefaultsKeepsThoseKnownAndIsAskedAgainSoon() async throws {
         let store = await storeWithSession()
         var now = Date(timeIntervalSince1970: 1_000)
