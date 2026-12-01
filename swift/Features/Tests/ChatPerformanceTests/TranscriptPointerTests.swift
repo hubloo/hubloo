@@ -136,35 +136,92 @@ final class TranscriptPointerTests: XCTestCase {
         XCTAssertNil(document.pointer.hovered)
     }
 
-    func testCrossingIntoTheComposerLeavesTheArrowOnce() throws {
+    /// Points of the window over the composer, as the window finds them: one over its background,
+    /// out of its text, at the top of its room, and one over its text.
+    private func composerPoints(in harness: ChatHarness) throws -> (background: CGPoint, text: CGPoint) {
+        let window = try XCTUnwrap(harness.window)
+        let scrollView = try XCTUnwrap(harness.scrollView)
+        let editor = try XCTUnwrap(harness.composerEditor)
+        let clip = scrollView.contentView
+        let background = clip.convert(
+            CGPoint(x: clip.bounds.midX, y: clip.bounds.maxY - scrollView.contentInsets.bottom + 2), to: nil)
+        let text = editor.convert(CGPoint(x: editor.bounds.midX, y: editor.visibleRect.midY), to: nil)
+        let hitTest = TranscriptPointer().hitTest
+        XCTAssertFalse(hitTest(window, background) is NSTextView, "the background is out of the text")
+        XCTAssertTrue(hitTest(window, text) is NSTextView, "the window finds the text there")
+        return (background, text)
+    }
+
+    /// Counts the arrows the conversation sets.
+    private func countArrows(of document: TranscriptDocument) -> () -> Int {
+        var arrows = 0
+        document.pointer.setCursor = { cursor in if cursor == .arrow { arrows += 1 } }
+        return { arrows }
+    }
+
+    func testCrossingIntoTheComposerLeavesTheArrowOnceUnlessOntoItsText() throws {
         let harness = ChatHarness(itemCount: 600)
         harness.open()
         harness.settleUntilLaidOut()
-        let controller = try XCTUnwrap(harness.controller)
-        controller.configure(readingSize: controller.readingSize, bottomInset: 200)
-        harness.settle()
         let document = try XCTUnwrap(harness.document)
         let window = try XCTUnwrap(harness.window)
         let clip = try XCTUnwrap(harness.scrollView?.contentView)
-        var arrows = 0
-        document.pointer.setCursor = { cursor in if cursor == .arrow { arrows += 1 } }
-        func move(to share: CGFloat) throws {
-            let inWindow = clip.convert(
-                CGPoint(x: clip.bounds.midX, y: clip.bounds.minY + clip.bounds.height * share), to: nil)
+        let composer = try composerPoints(in: harness)
+        let row = clip.convert(CGPoint(x: clip.bounds.midX, y: clip.bounds.midY), to: nil)
+        let arrows = countArrows(of: document)
+        func move(to point: CGPoint) throws {
             let event = try XCTUnwrap(
                 NSEvent.mouseEvent(
-                    with: .mouseMoved, location: inWindow, modifierFlags: [], timestamp: 0,
+                    with: .mouseMoved, location: point, modifierFlags: [], timestamp: 0,
                     windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
             document.mouseMoved(with: event)
         }
-        // Over a row, whose own cursor it sets, then down into the composer a few points a move.
-        try move(to: 0.5)
-        XCTAssertEqual(arrows, 0)
-        for share in stride(from: 0.85, through: 0.98, by: 0.01) { try move(to: share) }
-        XCTAssertEqual(arrows, 1, "the arrow, once, as the pointer crossed in")
-        try move(to: 0.5)
-        try move(to: 0.9)
-        try move(to: 0.95)
-        XCTAssertEqual(arrows, 2, "and once again as it crossed in again")
+        // Over a row, whose own cursor it sets, then onto the background of the composer, a move at
+        // once, and on over it.
+        try move(to: row)
+        XCTAssertEqual(arrows(), 0)
+        try move(to: composer.background)
+        XCTAssertEqual(arrows(), 1, "the arrow, once, as the pointer crossed in")
+        try move(to: CGPoint(x: composer.background.x + 20, y: composer.background.y))
+        XCTAssertEqual(arrows(), 1)
+        // From a row straight onto the text of the composer, which keeps its I-beam.
+        try move(to: row)
+        try move(to: composer.text)
+        XCTAssertEqual(arrows(), 1, "the arrow over the I-beam of the text")
+        try move(to: row)
+        try move(to: composer.background)
+        XCTAssertEqual(arrows(), 2, "and once again as it crossed in again")
+    }
+
+    func testTheComposerGrowingUnderAStillPointerLeavesTheArrowUnlessItsTextCoversThePointer() throws {
+        let harness = ChatHarness(itemCount: 600)
+        harness.open()
+        harness.settleUntilLaidOut()
+        let document = try XCTUnwrap(harness.document)
+        document.pointer.isAppActive = { true }
+        let arrows = countArrows(of: document)
+        // Where the composer stands once a draft of several lines grows it, then shrinks back.
+        let draft = (1...8).map { "Line \($0) of the draft" }.joined(separator: "\n")
+        harness.fill(draft)
+        let grown = try composerPoints(in: harness)
+        harness.fill("")
+        // At the bottom, which the conversation follows as the composer grows, then up in the
+        // conversation, which stays where it is.
+        for place in ["bottom", "up"] {
+            if place == "up" { _ = harness.scroll(by: -400, frames: 1) }
+            for (name, point, expected) in [("text", grown.text, 0), ("background", grown.background, 1)] {
+                document.pointer.location = { _ in point }
+                document.pointer.isInside = true
+                document.refreshPointer()
+                XCTAssertNotNil(document.pointer.hovered, "\(place), \(name): the pointer stands over a row")
+                let before = arrows()
+                // The draft grows the composer under the still pointer.
+                harness.fill(draft)
+                harness.spin(timeout: 1) { document.pointer.restsAt == nil && document.pointer.timer == nil }
+                XCTAssertNil(document.pointer.hovered, "\(place), \(name): the composer covers the pointer")
+                XCTAssertEqual(arrows() - before, expected, "\(place), \(name)")
+                harness.fill("")
+            }
+        }
     }
 }

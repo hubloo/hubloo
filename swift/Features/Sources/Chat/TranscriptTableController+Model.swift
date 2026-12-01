@@ -13,6 +13,8 @@ extension TranscriptTableController {
             self.bottomInset = bottomInset
             updateInsets()
             if followsBottom { scrollToBottom() }
+            // The edge of the composer moved, under a pointer that may not have.
+            document.rowsMovedUnderPointer()
         }
         if readingSize != self.readingSize {
             self.readingSize = readingSize
