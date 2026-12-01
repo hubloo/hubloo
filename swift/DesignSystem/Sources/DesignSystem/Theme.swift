@@ -17,6 +17,8 @@ public struct Theme: Sendable {
     public var accent: Color
     /// The accent behind white text: the highlighted row of a menu or a suggestion list.
     public var accentFill: Color
+    /// The faint accent line around the active chat of a group of chats.
+    public var activeOutline: Color
     /// The accent as text, darker than the accent so it reads on light surfaces.
     public var accentText: Color
     /// Success: a check that passed, a finished session.
@@ -103,6 +105,7 @@ public struct Theme: Sendable {
         textSecondary = Color(palette.textSecondary)
         accent = Color(palette.accent)
         accentFill = Color(palette.accentFill)
+        activeOutline = Color(palette.activeOutline)
         accentText = Color(palette.accentText)
         success = Color(palette.success)
         attention = Color(palette.attention)

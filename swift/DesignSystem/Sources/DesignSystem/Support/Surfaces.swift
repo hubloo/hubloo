@@ -41,6 +41,12 @@ extension View {
         modifier(SurfaceModifier(style: style))
     }
 
+    /// Outlines a card with the faint accent line of the active chat of a group of chats while
+    /// isActive: a card is never framed otherwise.
+    public func activeOutline(_ isActive: Bool) -> some View {
+        modifier(ActiveOutlineModifier(isActive: isActive))
+    }
+
     /// Gives the view one of the shadows of the design system.
     public func elevation(_ style: ShadowStyle) -> some View {
         modifier(ElevationModifier(style: style))
@@ -71,5 +77,21 @@ private struct ElevationModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content.shadow(color: style == .card ? theme.cardShadow : theme.shadow, radius: style.radius, y: style.offset)
+    }
+}
+
+private struct ActiveOutlineModifier: ViewModifier {
+    let isActive: Bool
+    @Environment(\.theme) private var theme
+
+    func body(content: Content) -> some View {
+        content.overlay {
+            if isActive {
+                RoundedRectangle(cornerRadius: Radius.card)
+                    .strokeBorder(theme.activeOutline, lineWidth: Size.activeOutline)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
     }
 }

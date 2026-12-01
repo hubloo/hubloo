@@ -8,7 +8,8 @@ struct GalleryTokens: View {
         [
             ("background", theme.background), ("surface", theme.surface), ("surfaceSecondary", theme.surfaceSecondary),
             ("textPrimary", theme.textPrimary), ("textSecondary", theme.textSecondary), ("accent", theme.accent),
-            ("accentFill", theme.accentFill), ("success", theme.success), ("attention", theme.attention),
+            ("accentFill", theme.accentFill), ("activeOutline", theme.activeOutline), ("success", theme.success),
+            ("attention", theme.attention),
             ("attentionText", theme.attentionText), ("danger", theme.danger), ("dangerFill", theme.dangerFill),
             ("merged", theme.merged),
             ("addition", theme.addition), ("removal", theme.removal), ("additionBackground", theme.additionBackground),
@@ -52,6 +53,19 @@ struct GalleryTokens: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
+            }
+            GalleryItem("Cards: the active chat of a group outlined") {
+                HStack(spacing: Spacing.s) {
+                    ForEach([true, false], id: \.self) { isActive in
+                        Text(verbatim: isActive ? "Active" : "Idle")
+                            .textStyle(.subtitle)
+                            .frame(maxWidth: .infinity, minHeight: Size.largeAvatar)
+                            .surface(.card)
+                            .activeOutline(isActive)
+                    }
+                }
+                .padding(Spacing.s)
+                .background(theme.background)
             }
             GalleryItem("Spacings, radii, icons") {
                 HStack(alignment: .bottom, spacing: Spacing.l) {
