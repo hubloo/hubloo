@@ -37,4 +37,7 @@ extension EnvironmentValues {
     /// the inspector follow: a chat alone is. Only the active chat takes the focus as it appears and
     /// offers the window the commands of its dock.
     @Entry public var isActiveChat = true
+    /// isInGroup says the chat shows beside the other chats of its group: its title may be dragged
+    /// onto another chat, to move it there, or onto the sidebar, to take it out of the group.
+    @Entry public var isInGroup = false
 }

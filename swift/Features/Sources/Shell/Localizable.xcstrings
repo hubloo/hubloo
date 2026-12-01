@@ -1,6 +1,16 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Add to group" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter au groupe"
+          }
+        }
+      }
+    },
     "Conversation" : {
       "comment" : "What VoiceOver calls the column of the chat.",
       "localizations" : {
@@ -8,6 +18,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Conversation"
+          }
+        }
+      }
+    },
+    "Create a group" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Créer un groupe"
           }
         }
       }
@@ -41,6 +61,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Inspecteur"
+          }
+        }
+      }
+    },
+    "Move here" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déplacer ici"
+          }
+        }
+      }
+    },
+    "No room" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plus de place"
           }
         }
       }

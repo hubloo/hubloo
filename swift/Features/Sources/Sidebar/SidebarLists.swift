@@ -75,6 +75,22 @@ public enum SidebarLists {
         return lookup.place(of: session)?.key
     }
 
+    /// orderKeepingGroup is the manual order once the session sessionID joined its group in groups,
+    /// so the row of the group stays where it stood in En cours: a session listed above the others of
+    /// its group, as a new one is, would bring the row up with it, so it moves right after the first
+    /// of them, as a drag would put it. Nil when the row stays where it stands without a change.
+    public static func orderKeepingGroup(
+        joinedBy sessionID: String, groups: ChatGroups, sessions: [Hubloo_V1_Session], order: ManualOrder
+    ) -> [String]? {
+        guard let group = groups.group(of: sessionID) else { return nil }
+        let listed = inProgress(sessions, order: order).map(\.id)
+        guard let joined = listed.firstIndex(of: sessionID),
+            let first = listed.firstIndex(where: { $0 != sessionID && group.contains($0) }), joined < first
+        else { return nil }
+        return ManualOrdering.moving(
+            listed, fromOffsets: IndexSet(integer: joined), toOffset: first + 1, order: order.sessions)
+    }
+
     /// active are the sessions the views list: neither archived nor a sub-agent, which lives in the
     /// chat of its session.
     private static func active(_ sessions: [Hubloo_V1_Session]) -> [Hubloo_V1_Session] {

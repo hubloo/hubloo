@@ -10,8 +10,9 @@ import SwiftUI
 /// ChatColumns lays the chats the window shows side by side, each in its card, sharing the centre
 /// equally: the session open alone, or the chats of its group, the active one outlined. A press in a
 /// chat of a group, or the focus landing in it, by a click or a key, makes it the active chat; a
-/// press that leaves the focus out of it gives the focus to its composer. Each chat tells the service it is shown,
-/// and marks its session read while the window is in front.
+/// press that leaves the focus out of it gives the focus to its composer. A session dragged onto a
+/// half of a chat lands there (ChatDrop). Each chat tells the service it is shown, and marks its
+/// session read while the window is in front.
 struct ChatColumns<Chat: View>: View {
     /// sessionIDs are the sessions shown, from left to right.
     let sessionIDs: [String]
@@ -20,6 +21,8 @@ struct ChatColumns<Chat: View>: View {
     /// isInspectorShown says the inspector shows beside the chats: the last chat leaves the button
     /// of the inspector room in its header otherwise.
     let isInspectorShown: Bool
+    /// fits says the screen holds that many chats side by side.
+    let fits: (Int) -> Bool
     let chat: (String) -> Chat
     @Environment(Navigation.self) private var navigation
 
@@ -41,9 +44,11 @@ struct ChatColumns<Chat: View>: View {
                 id == sessionIDs.last && !isInspectorShown ? ShellLayout.hiddenInspectorHeaderInset : 0
             )
             .environment(\.isActiveChat, isActive)
+            .environment(\.isInGroup, isGrouped)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .surface(.card)
             .activeOutline(isGrouped && isActive)
+            .modifier(ChatDrop(sessionID: id, fits: fits))
             .background { ShownSession(sessionID: id) }
             .background {
                 #if os(macOS)

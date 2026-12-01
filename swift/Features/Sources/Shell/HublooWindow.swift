@@ -168,9 +168,11 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
                 .zIndex(1)
                 .transition(.asymmetric(insertion: .opacity, removal: .opacity.animation(Motion.handOff)))
         } else {
+            let room = room
             ChatColumns(
                 sessionIDs: shown, activeSessionID: navigation.selectedSessionID,
-                isInspectorShown: isInspectorVisible, chat: chat)
+                isInspectorShown: isInspectorVisible, fits: { room.fits(ColumnLayout.minimumWidth(chats: $0)) },
+                chat: chat)
         }
     }
 }

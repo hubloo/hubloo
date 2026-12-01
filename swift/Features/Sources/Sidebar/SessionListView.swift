@@ -37,7 +37,7 @@ struct SessionListView: View {
     }
 
     private var list: some View {
-        TableList(items, onMove: onMove, swipeActions: swipeActions) { id in
+        TableList(items, onMove: onMove, onDrag: drag, swipeActions: swipeActions) { id in
             if SidebarRowID.groupID(of: id) != nil {
                 if let box = model.groupRow(id) {
                     GroupRowView(box: box, model: model, perform: perform)
@@ -50,6 +50,14 @@ struct SessionListView: View {
                     .animationsFollowing(settings)
             }
         }
+    }
+
+    /// drag carries a session alone out of the list, onto a chat; a group stays in the list.
+    private func drag(_ rowID: String) -> TableListDrag? {
+        guard SidebarRowID.groupID(of: rowID) == nil else { return nil }
+        navigation.draggedSessionID = rowID
+        navigation.isDraggingTitle = false
+        return TableListDrag(type: SessionDrag.typeIdentifier, value: rowID)
     }
 
     private func swipeActions(_ rowID: String) -> [TableListAction] {
