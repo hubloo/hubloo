@@ -65,6 +65,12 @@ final class TranscriptTableController: NSObject {
     var bottomInset: CGFloat = 0
     /// Whether the reader follows the bottom of the conversation.
     var isPinned = true
+    /// The text the reader selected.
+    var selection: TranscriptSelection?
+    /// What a copy writes the text it takes to: the general pasteboard, or what a test reads.
+    var copyText: (CopiedText) -> Void = { $0.write(to: .general) }
+    /// What a click on a link does with its address.
+    var openLink: (URL) -> Void = { NSWorkspace.shared.open($0) }
     /// Whether the reader moved the view since its bounds last changed.
     var readerMoved = false
     /// Whether the controller itself moves the view: only the moves of the reader unpin it.
@@ -96,7 +102,7 @@ final class TranscriptTableController: NSObject {
 
     /// RowInfo is what a row was laid out from: its content and state, the width and the reading
     /// size, and the height the layout took.
-    struct RowInfo {
+    struct RowInfo: Sendable {
         let row: TranscriptRow
         let state: RowState
         let width: CGFloat
@@ -120,6 +126,7 @@ final class TranscriptTableController: NSObject {
         super.init()
         document.controller = self
         document.configure = { [weak self] canvas, index in self?.configure(canvas, row: index) }
+        document.selector = self
         document.onEscape = { [weak model] in model?.escapeInConversation() ?? false }
         document.onReaderScroll = { [weak self] in self?.readerDidScroll() }
         document.accessibilityText = { [weak self] index in self?.accessibilityText(of: index) }
@@ -240,6 +247,7 @@ final class TranscriptTableController: NSObject {
         cache = LayoutCache()
         memos = [:]
         isPinned = true
+        selection = nil
         placeRows()
     }
 
@@ -272,6 +280,7 @@ final class TranscriptTableController: NSObject {
         case .same, .changed:
             document.setHeights(heights)
         }
+        if case .same = change {} else { keepSelectionValid() }
         for index in candidates { document.reconfigure(index) }
         if wasPinned {
             scrollToBottom()

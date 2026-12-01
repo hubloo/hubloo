@@ -2,7 +2,7 @@
     import AppKit
 
     extension MarkdownContext {
-        /// A block of code: its language and "Copier" on top, the code in a well, a long block cut
+        /// A block of code: its language and "Copy" on top, the code in a well, a long block cut
         /// to its first lines under a fade until it is unfolded.
         mutating func code(_ snippet: CodeSnippet, order: Int, width: CGFloat) -> RowLayout {
             let inset = Spacing.inset
@@ -19,7 +19,7 @@
             return result
         }
 
-        /// The language of a block of code and "Copier", whose height is where they end.
+        /// The language of a block of code and "Copy", whose height is where they end.
         private func codeHeader(_ snippet: CodeSnippet, order: Int, width: CGFloat) -> RowLayout {
             var result = RowLayout(width: width, height: 0)
             let inset = Spacing.inset
@@ -27,12 +27,13 @@
             let title =
                 layout.copied.contains(order)
                 ? String(localized: "Copied", bundle: #bundle) : String(localized: "Copy", bundle: #bundle)
-            let copy = TextBlock(NativeText.label(title, style: .subtitle, color: .textSecondary), width: width)
+            let copy = TextBlock(
+                NativeText.label(title, style: .subtitle, color: .textSecondary), width: width, selectable: false)
             var height = copy.size.height
             if let language = snippet.language {
                 let label = TextBlock(
                     NativeText.label(language, style: .mono, color: .textSecondary), width: width / 2, maximumLines: 1,
-                    lineBreak: .byTruncatingTail)
+                    lineBreak: .byTruncatingTail, selectable: false)
                 height = max(height, label.size.height)
                 result.items.append(.text(label, origin: CGPoint(x: inset + Spacing.sm, y: top), clip: nil))
             }

@@ -34,10 +34,6 @@
                 perform(rowLayout.hits[pressed].action)
                 return
             }
-            if pressed == nil, event.clickCount == 1, let url = link(at: point) {
-                onLink?(url)
-                return
-            }
             super.mouseUp(with: event)
         }
     }

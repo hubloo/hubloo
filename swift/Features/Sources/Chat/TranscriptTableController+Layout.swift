@@ -353,4 +353,9 @@ struct LayoutCache {
     mutating func remove(_ id: String) {
         entries[id] = nil
     }
+
+    /// The layouts kept by the id of their row, with their versions, without marking them used.
+    var kept: [String: (layout: RowLayout, version: Int)] {
+        entries.mapValues { ($0.layout, $0.version) }
+    }
 }

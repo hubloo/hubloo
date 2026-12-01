@@ -61,7 +61,7 @@
             var result = RowLayout(width: right, height: 0)
             let label = TextBlock(
                 NativeText.label(PastedTextPill.title(lineCount: lineCount), style: .heading, weight: .regular),
-                width: maximum)
+                width: maximum, selectable: false)
             let height = max(label.size.height, IconSize.medium.points) + Spacing.xs * 2
             let width = Spacing.sm * 2 + IconSize.medium.points + Spacing.xs + label.size.width
             let pill = CGRect(x: right - width, y: top, width: width, height: height)

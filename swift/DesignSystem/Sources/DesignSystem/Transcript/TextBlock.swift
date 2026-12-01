@@ -11,6 +11,9 @@
         public let size: CGSize
         /// The width of its widest line alone, whatever its alignment: its natural width.
         public let usedWidth: CGFloat
+        /// Whether the reader selects and copies the text: a message, code, a cell, not a label of
+        /// the row such as "Copy" or the marker of a list.
+        public let isSelectable: Bool
         private let storage: NSTextStorage
         private let layoutManager: NSLayoutManager
         private let container: NSTextContainer
@@ -19,9 +22,10 @@
         /// truncates the last line it keeps.
         public init(
             _ text: NSAttributedString, width: CGFloat, maximumLines: Int = 0,
-            lineBreak: NSLineBreakMode = .byWordWrapping
+            lineBreak: NSLineBreakMode = .byWordWrapping, selectable: Bool = true
         ) {
             self.text = text
+            isSelectable = selectable
             storage = NSTextStorage(attributedString: text)
             layoutManager = NSLayoutManager()
             // Glyphs laid out ahead of time would be laid out again when drawn: none is deferred.

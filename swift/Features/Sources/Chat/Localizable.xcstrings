@@ -53,6 +53,17 @@
         }
       }
     },
+    "Copy" : {
+      "comment" : "Copies the text selected in the conversation.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copier"
+          }
+        }
+      }
+    },
     "Sub-agent" : {
       "comment" : "The title of a sub-agent the agent started.",
       "localizations" : {

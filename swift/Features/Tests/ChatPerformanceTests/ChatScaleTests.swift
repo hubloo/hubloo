@@ -22,6 +22,9 @@ final class ChatScaleTests: XCTestCase {
     static let scrollP95: Double = 8.3
     /// The share of hitches while an answer streams into a large session.
     static let streamHitchRate = 0.05
+    /// The work of the main thread to copy the whole of a large session: the budget of a frame,
+    /// the rows far from the view read in the background.
+    static let copyAll: Duration = .milliseconds(8)
 
     override func setUpWithError() throws {
         try ChatHarness.skipInDebug()
@@ -37,6 +40,21 @@ final class ChatScaleTests: XCTestCase {
 
     func testASessionOf76000ItemsStaysInBudget() throws {
         try measure(itemCount: 76_000)
+    }
+
+    func testCopyingAllOfASessionOf20000ItemsStaysInAFrame() throws {
+        let harness = ChatHarness(itemCount: 20_000)
+        harness.open()
+        harness.settleUntilLaidOut(timeout: 120)
+        let controller = try XCTUnwrap(harness.controller)
+        controller.selectAllText()
+        var copied: CopiedText?
+        controller.copyText = { copied = $0 }
+        let work = ContinuousClock().measure { controller.copySelection() }
+        let text = try XCTUnwrap(copied).wait()
+        print("PERF scale 20k copy all main=\(work) characters=\(text.utf16.count)")
+        XCTAssertLessThanOrEqual(work, Self.copyAll)
+        XCTAssertEqual(text, controller.selectedText, "the text read in the background is the selection's")
     }
 
     private func measure(itemCount: Int) throws {
