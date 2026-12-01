@@ -95,6 +95,24 @@ extension StoreTests {
         #expect(store.gitState(for: "ses_1")?.branch == "feat")
     }
 
+    @Test func anAnswerReadAfterAGitEventKeepsItsState() async throws {
+        let http = FakeHTTPTransport()
+        let store = Store(sleep: sleeper.sleep)
+        await store.connect(machine: "m1", client: ServiceClient(transport: http), transport: FakeStreamTransport())
+        http.on(
+            "GET", "/v1/sessions/ses_old",
+            answer: Hubloo_V1_GetSessionResponse.with {
+                $0.session = withGit(session("ses_old", updated: 1, archived: true), branch: "feat")
+            })
+
+        // The stream tells the branch fix, then the service, asked after it, answers feat: the fresher.
+        store.apply(gitEvent(8, branch: "fix", sessionID: "ses_old"), from: "m1")
+        try await store.fetchSession("ses_old")
+
+        #expect(store.gitState(for: "ses_old")?.branch == "feat")
+        await store.disconnect(machine: "m1")
+    }
+
     @Test func anAnswerReadBeforeAGitEventLeavesTheEventsState() async throws {
         let http = FakeHTTPTransport()
         let store = Store(sleep: sleeper.sleep)
