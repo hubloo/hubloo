@@ -102,8 +102,11 @@ in the search. You can change this later in Réglages → Machines.
   the composer to answer it: allow or refuse, choose the answers, run, revise or refuse the plan.
 - **History**: rewind to one of your messages (conversation and code, conversation only, or code
   only), fork a new session from it, or edit it and send it again.
-- **Queue**: the messages you write while the agent works wait in the chat until its turn ends;
-  send one right away (interrupting the agent) or cancel it.
+- **Queue**: a message you write while the agent works reaches it at once, and the agent reads it
+  at its next step, between two of its actions, or once its turn ends when none is left. Until
+  then it waits at the end of the chat behind a clock, each in full with its images and in the order
+  you wrote them: send one right away (the agent stops to read it), edit it, its images back in the
+  composer, or remove it.
 - **Model, effort and mode**: switch the model, the effort and the permission mode of a session
   from the composer; the settings hold the defaults of new sessions.
 - **Inspector**: the context window, the limits of your subscription, the machine the session runs
