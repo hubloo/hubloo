@@ -178,8 +178,8 @@ func change(
         #expect(planner.receive(change(agentSession(.done), nil, live: false), context: context) == ["ses_1"])
     }
 
-    @Test func leavesOutTheSessionVisibleInTheFocusedWindow() {
-        let visible = NotificationContext(visibleSessionID: "ses_1")
+    @Test func leavesOutTheSessionsVisibleInTheFocusedWindow() {
+        let visible = NotificationContext(visibleSessionIDs: ["ses_0", "ses_1"])
         #expect(plan([change(working, agentSession(.waiting))], context: visible).isEmpty)
 
         var planner = NotificationPlanner()
@@ -258,7 +258,8 @@ func change(
         var settings = SessionDefaults()
         settings.notifyWhenWaiting = false
         settings.soundAtEnd = true
-        let context = NotificationContext(visibleSessionID: "ses_1", settings: settings)
-        #expect(context == NotificationContext(visibleSessionID: "ses_1", notifyWhenWaiting: false, soundAtEnd: true))
+        let context = NotificationContext(visibleSessionIDs: ["ses_1"], settings: settings)
+        #expect(
+            context == NotificationContext(visibleSessionIDs: ["ses_1"], notifyWhenWaiting: false, soundAtEnd: true))
     }
 }

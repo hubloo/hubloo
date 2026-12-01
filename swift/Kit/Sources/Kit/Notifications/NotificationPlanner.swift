@@ -74,23 +74,23 @@ public enum PlannedNotification: Sendable, Equatable {
 
 /// NotificationContext is what the planner needs to know of the app when it decides.
 public struct NotificationContext: Sendable, Equatable {
-    /// The session open in the focused window, which the user sees already.
-    public var visibleSessionID: String?
+    /// The sessions the focused window shows, side by side or alone, which the user sees already.
+    public var visibleSessionIDs: Set<String>
     /// Whether to notify when the agent waits for the user.
     public var notifyWhenWaiting: Bool
     /// Whether the end of a session plays a sound.
     public var soundAtEnd: Bool
 
-    public init(visibleSessionID: String? = nil, notifyWhenWaiting: Bool = true, soundAtEnd: Bool = false) {
-        self.visibleSessionID = visibleSessionID
+    public init(visibleSessionIDs: Set<String> = [], notifyWhenWaiting: Bool = true, soundAtEnd: Bool = false) {
+        self.visibleSessionIDs = visibleSessionIDs
         self.notifyWhenWaiting = notifyWhenWaiting
         self.soundAtEnd = soundAtEnd
     }
 
-    /// The context of the settings of the user, with the session visible.
-    public init(visibleSessionID: String?, settings: SessionDefaults) {
+    /// The context of the settings of the user, with the sessions visible.
+    public init(visibleSessionIDs: Set<String>, settings: SessionDefaults) {
         self.init(
-            visibleSessionID: visibleSessionID, notifyWhenWaiting: settings.notifyWhenWaiting,
+            visibleSessionIDs: visibleSessionIDs, notifyWhenWaiting: settings.notifyWhenWaiting,
             soundAtEnd: settings.soundAtEnd)
     }
 }
@@ -176,7 +176,7 @@ public struct NotificationPlanner: Sendable {
     private static func allows(_ reason: NotificationReason, _ sessionID: String, _ context: NotificationContext)
         -> Bool
     {
-        sessionID != context.visibleSessionID && (!reason.isWaiting || context.notifyWhenWaiting)
+        !context.visibleSessionIDs.contains(sessionID) && (!reason.isWaiting || context.notifyWhenWaiting)
     }
 
     /// Why session calls for the user, if it does. A sub-agent never does: its session does for it.
