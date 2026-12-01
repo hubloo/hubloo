@@ -109,7 +109,7 @@ public struct NewSessionView: View {
                 projects: NewSessionChoices.projects(
                     on: model.machineID, sessions: sessions, order: settings.settings.order, lookup: lookup),
                 recents: NewSessionChoices.recents(on: model.machineID, sessions: sessions, lookup: lookup))
-            Text("Sur quoi on travaille ?")
+            Text("What are we working on?", bundle: #bundle)
                 .textStyle(.title)
         }
     }
@@ -144,7 +144,7 @@ public struct NewSessionView: View {
 
     private var composer: some View {
         GlassComposer {
-            TextField(stage.showsWelcome ? "Écris à Claude…" : "", text: $model.text, axis: .vertical)
+            TextField(placeholder, text: $model.text, axis: .vertical)
                 .textFieldStyle(.plain)
                 .textStyle(.text)
                 .lineLimit(1...8)
@@ -166,7 +166,8 @@ public struct NewSessionView: View {
             HStack(spacing: Spacing.xs) {
                 SettingChip(
                     SettingChoices.modelOptions(keeping: modelID, served: servedModels),
-                    selection: Binding(get: { modelID }, set: { model.model = $0 }), title: "Modèle",
+                    selection: Binding(get: { modelID }, set: { model.model = $0 }),
+                    title: String(localized: "Model", bundle: #bundle),
                     onOpen: {
                         // The machine may start an agent to answer: it is asked when the menu opens.
                         let machineID = model.machineID
@@ -179,23 +180,28 @@ public struct NewSessionView: View {
                     SettingChoices.effortOptions(current: effortID, model: modelID, served: servedModels),
                     selection: Binding(
                         get: { effortID },
-                        set: { model.effort = $0 }), title: "Effort")
+                        set: { model.effort = $0 }), title: String(localized: "Effort", bundle: #bundle))
                 SettingChip(
                     SettingChoices.modeOptions,
                     selection: Binding(
                         get: { model.permissionMode ?? settings.settings.sessions.permissionMode.rawValue },
-                        set: { model.permissionMode = $0 }), title: "Mode")
+                        set: { model.permissionMode = $0 }), title: String(localized: "Mode", bundle: #bundle))
                 Spacer(minLength: Spacing.s)
                 if model.phase == .failed {
                     Image(.alert)
                         .iconSize(.medium)
                         .foregroundStyle(theme.danger)
-                        .help("La session n'a pas pu démarrer")
-                        .accessibilityLabel("La session n'a pas pu démarrer")
+                        .help(LocalizedStringResource("The session could not start", bundle: #bundle))
+                        .accessibilityLabel(LocalizedStringResource("The session could not start", bundle: #bundle))
                 }
                 SendButton(isRunning: false, isEnabled: model.canSend, action: send)
             }
         }
+    }
+
+    /// placeholder invites the first message while the welcome shows.
+    private var placeholder: String {
+        stage.showsWelcome ? String(localized: "Write to Claude…", bundle: #bundle) : ""
     }
 
     private var modelID: String {

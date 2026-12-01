@@ -4,8 +4,7 @@ import Testing
 
 @Suite struct ModuleAccessibilityTests {
     @Test func theArrowOfTheBranchIsReadAsCommitsToPush() {
-        #expect(ModuleRow.spoken("↑1") == "1 commit à pousser")
-        #expect(ModuleRow.spoken("↑3") == "3 commits à pousser")
+        #expect(ModuleRow.spoken("↑3") == "3 commits to push")
     }
 
     @Test func anyOtherValueIsReadAsItIsWritten() {

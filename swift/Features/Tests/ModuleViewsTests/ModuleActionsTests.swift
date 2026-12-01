@@ -130,13 +130,13 @@ private struct Refused: Error {}
 
         await actions.perform(push)
 
-        #expect(actions.failureHelp(push) == "Échec : no such action")
+        #expect(actions.failureHelp(push) == "Failed: no such action")
         #expect(actions.failureHelp(pull) == nil)
     }
 
     @Test func explainsAFailureWithoutMessageInOneWord() async {
         let actions = ModuleActions { _ in throw Refused() }
         await actions.perform(push)
-        #expect(actions.failureHelp(push) == "Échec")
+        #expect(actions.failureHelp(push) == "Failed")
     }
 }

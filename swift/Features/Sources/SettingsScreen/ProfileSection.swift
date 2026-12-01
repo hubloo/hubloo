@@ -18,20 +18,20 @@ struct ProfileSection: View {
                 .textStyle(.heading)
         }
         SettingsGroup {
-            SettingsRow("Prénom") {
-                InputField("Prénom", text: firstNameField)
+            SettingsRow(String(localized: "First name", bundle: #bundle)) {
+                InputField(String(localized: "First name", bundle: #bundle), text: firstNameField)
                     .frame(width: Size.field)
                     .onSubmit { firstName = nil }
                     .onDisappear { firstName = nil }
             }
-            SettingsRow("Mascotte") {
+            SettingsRow(String(localized: "Mascot", bundle: #bundle)) {
                 OptionMenuButton(
                     Mascot.allCases.map { MenuOption($0.rawValue, title: $0.title) },
                     selection: Binding(
                         get: { avatar.wrappedValue.mascot.rawValue },
                         set: { id in Mascot(rawValue: id).map { avatar.wrappedValue.mascot = $0 } }))
             }
-            SettingsRow("Fond") {
+            SettingsRow(String(localized: "Background", bundle: #bundle)) {
                 HStack(spacing: Spacing.s) {
                     ForEach(MascotBackground.allCases, id: \.self) { background in
                         ColorSwatch(
@@ -41,7 +41,7 @@ struct ProfileSection: View {
                     }
                 }
             }
-            SettingsRow("Mascotte (couleur)") {
+            SettingsRow(String(localized: "Mascot color", bundle: #bundle)) {
                 HStack(spacing: Spacing.s) {
                     ForEach(MascotColor.allCases, id: \.self) { color in
                         ColorSwatch(

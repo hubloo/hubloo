@@ -242,7 +242,7 @@ private final class FakeConnector: GitHubConnector {
 @Suite struct GitHubRowContentTests {
     @Test func saysTheBuildIsNotConfiguredWithoutAClientID() {
         #expect(GitHubRowContent(login: nil, phase: nil) == .notConfigured)
-        #expect(GitHubRowContent.notConfiguredTitle == "Non configuré dans cette version")
+        #expect(GitHubRowContent.notConfiguredTitle == "Not set up in this build")
         #expect(GitHubRowContent.notConfiguredDetail.contains("pull requests"))
     }
 
@@ -324,13 +324,13 @@ private final class FakeConnector: GitHubConnector {
         var theme = Appearance.Theme.auto
         AppearanceChoices.id(Binding(get: { theme }, set: { theme = $0 })).wrappedValue = "dark"
         #expect(theme == .dark)
-        #expect(AppearanceChoices.themes.map(\.title) == ["Clair", "Sombre", "Auto"])
+        #expect(AppearanceChoices.themes.map(\.title) == ["Light", "Dark", "Auto"])
     }
 
     @Test func everySectionHasATitleAndASymbol() {
         #expect(
             SettingsSectionID.allCases.map(\.title) == [
-                "Profil", "Claude", "Sessions", "Intégrations", "Machines", "Apparence", "Raccourcis",
+                "Profile", "Claude", "Sessions", "Integrations", "Machines", "Appearance", "Shortcuts",
             ])
         #expect(!SettingsSectionID.shortcuts.isSynced)
     }

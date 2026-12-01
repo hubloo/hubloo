@@ -23,23 +23,23 @@ import Testing
         let labels = Dictionary(uniqueKeysWithValues: AppShortcut.allCases.map { ($0, $0.label) })
         #expect(
             labels == [
-                .newSession: "⌘N", .search: "⌘K", .previousSession: "⌘↑", .nextSession: "⌘↓", .stop: "Échap",
-                .rewind: "Échap Échap", .validate: "↩", .cycleMode: "⇧Tab",
+                .newSession: "⌘N", .search: "⌘K", .previousSession: "⌘↑", .nextSession: "⌘↓", .stop: "Esc",
+                .rewind: "Esc Esc", .validate: "↩", .cycleMode: "⇧Tab",
             ])
     }
 
     @Test func theModifiersFollowTheOrderOfTheMenusOfTheMac() {
         let combo = KeyCombo(.character("p"), modifiers: [.command, .shift, .option, .control])
         #expect(combo.label == "⌃⌥⇧⌘P")
-        #expect(combo.spokenLabel == "Contrôle Option Maj Commande P")
+        #expect(combo.spokenLabel == "Control Option Shift Command P")
     }
 
     @Test func voiceOverReadsTheShortcutsInWords() {
-        #expect(AppShortcut.newSession.spokenLabel == "Commande N")
-        #expect(AppShortcut.previousSession.spokenLabel == "Commande Flèche haut")
-        #expect(AppShortcut.rewind.spokenLabel == "Échap, Échap")
-        #expect(AppShortcut.validate.spokenLabel == "Retour")
-        #expect(AppShortcut.cycleMode.spokenLabel == "Maj Tab")
+        #expect(AppShortcut.newSession.spokenLabel == "Command N")
+        #expect(AppShortcut.previousSession.spokenLabel == "Command Up Arrow")
+        #expect(AppShortcut.rewind.spokenLabel == "Escape, Escape")
+        #expect(AppShortcut.validate.spokenLabel == "Return")
+        #expect(AppShortcut.cycleMode.spokenLabel == "Shift Tab")
     }
 
     @Test func noTwoShortcutsTheMenuBindsShareAKey() {

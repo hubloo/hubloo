@@ -33,9 +33,9 @@ public final class ModuleActions {
     public func failureHelp(_ action: ModuleAction) -> String? {
         guard let failure = lastFailure, failure.action == action else { return nil }
         if let error = failure.error as? APIError, !error.message.isEmpty {
-            return "Échec : \(error.message)"
+            return String(localized: "Failed: \(error.message)", bundle: #bundle)
         }
-        return "Échec"
+        return String(localized: "Failed", bundle: #bundle)
     }
 
     /// Whether action is running.

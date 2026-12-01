@@ -47,16 +47,19 @@ public struct KeyCombo: Hashable, Sendable {
         case .character(let character): String(character).uppercased()
         case .upArrow: "↑"
         case .downArrow: "↓"
-        case .escape: "Échap"
+        case .escape: String(localized: "Esc", bundle: #bundle)
         case .return: "↩"
         case .tab: "Tab"
         }
     }
 
-    /// spokenLabel says the combination in words, as VoiceOver reads it: "Commande N".
+    /// spokenLabel says the combination in words, as VoiceOver reads it: "Command N".
     public var spokenLabel: String {
         let order: [(EventModifiers, String)] = [
-            (.control, "Contrôle"), (.option, "Option"), (.shift, "Maj"), (.command, "Commande"),
+            (.control, String(localized: "Control", bundle: #bundle)),
+            (.option, String(localized: "Option", bundle: #bundle)),
+            (.shift, String(localized: "Shift", bundle: #bundle)),
+            (.command, String(localized: "Command", bundle: #bundle)),
         ]
         return (order.filter { modifiers.contains($0.0) }.map(\.1) + [spokenKey]).joined(separator: " ")
     }
@@ -64,11 +67,11 @@ public struct KeyCombo: Hashable, Sendable {
     private var spokenKey: String {
         switch key {
         case .character(let character): String(character).uppercased()
-        case .upArrow: "Flèche haut"
-        case .downArrow: "Flèche bas"
-        case .escape: "Échap"
-        case .return: "Retour"
-        case .tab: "Tab"
+        case .upArrow: String(localized: "Up Arrow", bundle: #bundle)
+        case .downArrow: String(localized: "Down Arrow", bundle: #bundle)
+        case .escape: String(localized: "Escape", bundle: #bundle)
+        case .return: String(localized: "Return", bundle: #bundle)
+        case .tab: String(localized: "Tab", bundle: #bundle)
         }
     }
 
@@ -109,8 +112,8 @@ public enum AppShortcut: String, CaseIterable, Identifiable, Sendable {
         /// title is the title of the group in the settings.
         public var title: String {
             switch self {
-            case .sessions: "Sessions"
-            case .chat: "Dans le chat"
+            case .sessions: String(localized: "Sessions", bundle: #bundle)
+            case .chat: String(localized: "In the chat", bundle: #bundle)
             }
         }
     }
@@ -120,14 +123,14 @@ public enum AppShortcut: String, CaseIterable, Identifiable, Sendable {
     /// title names what the shortcut does, in the menu and in the settings.
     public var title: String {
         switch self {
-        case .newSession: "Nouvelle session"
-        case .search: "Rechercher"
-        case .previousSession: "Session précédente"
-        case .nextSession: "Session suivante"
-        case .stop: "Arrêter Claude et envoyer les messages en attente"
-        case .rewind: "Revenir à un message"
-        case .validate: "Autoriser / valider"
-        case .cycleMode: "Changer de mode"
+        case .newSession: String(localized: "New session", bundle: #bundle)
+        case .search: String(localized: "Search", bundle: #bundle)
+        case .previousSession: String(localized: "Previous session", bundle: #bundle)
+        case .nextSession: String(localized: "Next session", bundle: #bundle)
+        case .stop: String(localized: "Stop Claude and send the waiting messages", bundle: #bundle)
+        case .rewind: String(localized: "Go back to a message", bundle: #bundle)
+        case .validate: String(localized: "Allow / confirm", bundle: #bundle)
+        case .cycleMode: String(localized: "Change mode", bundle: #bundle)
         }
     }
 
@@ -157,12 +160,12 @@ public enum AppShortcut: String, CaseIterable, Identifiable, Sendable {
         self == .rewind ? 2 : 1
     }
 
-    /// label writes the shortcut, each press of the combination after the other: "Échap Échap".
+    /// label writes the shortcut, each press of the combination after the other: "Esc Esc".
     public var label: String {
         Array(repeating: combo.label, count: presses).joined(separator: " ")
     }
 
-    /// spokenLabel says the shortcut in words, each press after the other: "Échap, Échap".
+    /// spokenLabel says the shortcut in words, each press after the other: "Escape, Escape".
     public var spokenLabel: String {
         Array(repeating: combo.spokenLabel, count: presses).joined(separator: ", ")
     }

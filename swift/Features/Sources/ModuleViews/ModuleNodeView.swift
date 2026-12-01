@@ -211,7 +211,7 @@ private struct ActionButtonView: View {
             Button(button.label, role: button.style == .destructive ? .destructive : nil) {
                 if button.tap != .ignore { run(action) }
             }
-            Button("Annuler", role: .cancel) {}
+            Button(LocalizedStringResource("Cancel", bundle: #bundle), role: .cancel) {}
         }
     }
 

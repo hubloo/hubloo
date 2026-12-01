@@ -195,7 +195,7 @@ import Testing
 
     @Test func readsOpenTheirFilesWithTheLinesRead() {
         let read = entry("Read", input: #"{"file_path":"/r/a.ts"}"#, output: "1\n2\n3\n")
-        #expect(ToolPresentation.detail(for: read) == .files([DetailEntry(file: "/r/a.ts", value: "3 lignes")]))
+        #expect(ToolPresentation.detail(for: read) == .files([DetailEntry(file: "/r/a.ts", value: "3 lines")]))
         var call = Hubloo_V1_ToolCall()
         call.name = "Read"
         call.filePath = "/r/b.ts"

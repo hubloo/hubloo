@@ -12,13 +12,13 @@ public enum SettingsSectionID: String, CaseIterable, Sendable, Identifiable {
     /// title is the name of the section.
     public var title: String {
         switch self {
-        case .profile: "Profil"
+        case .profile: String(localized: "Profile", bundle: #bundle)
         case .claude: "Claude"
-        case .sessions: "Sessions"
-        case .integrations: "Intégrations"
-        case .machines: "Machines"
-        case .appearance: "Apparence"
-        case .shortcuts: "Raccourcis"
+        case .sessions: String(localized: "Sessions", bundle: #bundle)
+        case .integrations: String(localized: "Integrations", bundle: #bundle)
+        case .machines: String(localized: "Machines", bundle: #bundle)
+        case .appearance: String(localized: "Appearance", bundle: #bundle)
+        case .shortcuts: String(localized: "Shortcuts", bundle: #bundle)
         }
     }
 
@@ -38,11 +38,11 @@ public enum SettingsSectionID: String, CaseIterable, Sendable, Identifiable {
     /// subtitle says what the section applies to.
     public var subtitle: String {
         switch self {
-        case .profile, .appearance, .integrations: "Synchronisé"
-        case .claude: "Synchronisé · s'applique à toutes les sessions, sur toutes les machines"
-        case .sessions: "Valeurs de départ de chaque nouvelle session"
-        case .machines: "Les machines où tes sessions peuvent tourner"
-        case .shortcuts: "Les raccourcis du terminal, et ceux de l'app"
+        case .profile, .appearance, .integrations: String(localized: "Synced", bundle: #bundle)
+        case .claude: String(localized: "Synced · applies to every session, on every machine", bundle: #bundle)
+        case .sessions: String(localized: "What every new session starts with", bundle: #bundle)
+        case .machines: String(localized: "The machines your sessions can run on", bundle: #bundle)
+        case .shortcuts: String(localized: "The shortcuts of the terminal, and those of the app", bundle: #bundle)
         }
     }
 

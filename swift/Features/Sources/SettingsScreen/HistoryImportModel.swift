@@ -49,8 +49,8 @@ public enum ImportFailure: Equatable, Sendable {
     /// message says what failed, on hover of the alert icon.
     public var message: String {
         switch self {
-        case .read: "Les réglages d'import n'ont pas pu être lus"
-        case .change: "Le réglage n'a pas pu être changé"
+        case .read: String(localized: "The import settings could not be read", bundle: #bundle)
+        case .change: String(localized: "The setting could not be changed", bundle: #bundle)
         }
     }
 }

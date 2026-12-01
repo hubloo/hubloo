@@ -95,9 +95,9 @@ enum ShellColumn: CaseIterable {
     /// title is what VoiceOver calls the column.
     var title: String {
         switch self {
-        case .sidebar: "Barre latérale"
-        case .center: "Conversation"
-        case .inspector: "Inspecteur"
+        case .sidebar: String(localized: "Sidebar", bundle: #bundle)
+        case .center: String(localized: "Conversation", bundle: #bundle)
+        case .inspector: String(localized: "Inspector", bundle: #bundle)
         }
     }
 }
