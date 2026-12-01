@@ -43,9 +43,13 @@ public struct RowList: RandomAccessCollection, Sendable {
         return (1 + rest >> Self.chunkShift, rest & (Self.chunkSize - 1))
     }
 
+    /// The rows the chunks have room for, those they hold included.
+    var capacity: Int { chunks.reduce(0) { $0 + $1.capacity } }
+
     /// Puts a row after the others.
     public mutating func append(_ row: TranscriptRow) {
         if let last = chunks.indices.last, chunks[last].count < Self.chunkSize {
+            makeRoom(in: last, for: chunks[last].count + 1)
             chunks[last].append(row)
             if last == 0 { firstCount += 1 }
         } else {
@@ -62,6 +66,7 @@ public struct RowList: RandomAccessCollection, Sendable {
             let room = chunks.last.map { Self.chunkSize - $0.count } ?? 0
             let part = rest.prefix(room > 0 ? room : Self.chunkSize)
             if room > 0 {
+                makeRoom(in: chunks.count - 1, for: Self.chunkSize - room + part.count)
                 chunks[chunks.count - 1].append(contentsOf: part)
             } else {
                 chunks.append(Array(part))
@@ -78,6 +83,7 @@ public struct RowList: RandomAccessCollection, Sendable {
         guard !chunks.isEmpty else { return append(contentsOf: rows) }
         var rest = rows[...]
         let filling = rest.suffix(Self.chunkSize - firstCount)
+        makeRoom(in: 0, for: firstCount + filling.count)
         chunks[0].insert(contentsOf: filling, at: 0)
         firstCount += filling.count
         count += filling.count
@@ -92,6 +98,15 @@ public struct RowList: RandomAccessCollection, Sendable {
         guard !front.isEmpty else { return }
         chunks.insert(contentsOf: front.reversed(), at: 0)
         firstCount = chunks[0].count
+    }
+
+    /// Makes room in a chunk for count rows, by doubling as an array grows but never past the
+    /// rows of a chunk: an array left to grow on its own takes room for half as many rows again,
+    /// which no row ever takes, as the rows above fill the first chunk page after page.
+    private mutating func makeRoom(in chunk: Int, for count: Int) {
+        let capacity = chunks[chunk].capacity
+        guard count > capacity else { return }
+        chunks[chunk].reserveCapacity(Swift.min(Swift.max(count, 2 * capacity), Self.chunkSize))
     }
 
     /// Drops the rows from position on.
