@@ -209,8 +209,9 @@ message Session {
   string summary = 15;
   // Why the session failed, while it is failed.
   SessionFailure failure = 16;
-  // Whether a new effort waits for its agent: the effort applies only when the agent starts, and
-  // the agent working when it changed is started again with it once it waits for the user.
+  // Whether a new effort, or a model left to the settings of the machine, waits for its agent: they
+  // apply only when the agent starts, and the agent working when they changed is started again
+  // with them once it waits for the user.
   bool effort_pending = 17;
   // Whether it was imported from the history the executor keeps outside the service.
   bool imported = 20;
@@ -377,8 +378,9 @@ message UpdateSessionRequest {
 
 message UpdateSessionResponse {
   Session session = 1;
-  // Whether the new effort waits for the next start of the agent: the agent works now, and takes
-  // it when it starts again. A waiting agent is started again with it at once.
+  // Whether the new effort, or the model left to the settings of the machine, waits for the next
+  // start of the agent: the agent works now, and takes it when it starts again. A waiting agent is
+  // started again with it at once.
   bool effort_pending = 2;
 }
 
