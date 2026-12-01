@@ -1234,7 +1234,9 @@ components:
             The passage of the text around the words found, cut to a few words, in order: joined, the
              spans give the passage, and those marked as a match are the words of the query to highlight.
              A cut is shown by an ellipsis (…) in the text of the first or last span.
-      description: ItemHit is an item whose text matches.
+      description: |-
+        ItemHit is an item whose text matches, of the session's own agent: a hit leads to the
+         conversation of the session, and the items of its sub-agents never match.
     hubloo.v1.ListCommandsResponse:
       type: object
       properties:
@@ -1704,7 +1706,7 @@ components:
         item:
           allOf:
             - $ref: '#/components/schemas/hubloo.v1.ItemHit'
-          description: An item whose text matches.
+          description: An item of the session's own agent whose text matches.
         score:
           type: number
           description: |-
@@ -2170,8 +2172,9 @@ tags:
   - name: SearchService
     description: |-
       SearchService finds the sessions of the user by their title, the files their agent read or
-       changed and their project, and the items of their conversations by their text. It is the one
-       place the archived and imported sessions appear.
+       changed and their project, and the items of their conversations by their text: those of the
+       session's own agent, never those of its sub-agents. It is the one place the archived and
+       imported sessions appear.
   - name: SessionService
     description: |-
       SessionService creates and drives the agent sessions of the user on this machine. Every call is
