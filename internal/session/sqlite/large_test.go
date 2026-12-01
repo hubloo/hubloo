@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/hubloo/hubloo/internal/database/sqlite/sqlitetest"
 	"github.com/hubloo/hubloo/internal/item/itemtest"
 	itemsqlite "github.com/hubloo/hubloo/internal/item/sqlite"
 	"github.com/hubloo/hubloo/internal/session/sessiontest"
@@ -82,6 +83,17 @@ func TestDeletingKeepsTheWritesFlowingOnALargeSession(t *testing.T) {
 		t.Skip("fills a large session")
 	}
 	before := oneTransaction(t)
+	sqlitetest.AssertWritesFlowed(t, func(t *testing.T) ([]time.Duration, time.Duration) {
+		t.Helper()
+		waits := deleteLarge(t)
+		return waits, max(before, oneTransaction(t)) / largeWaitShare
+	})
+}
+
+// deleteLarge deletes a large session and returns how long each write of another session waited
+// while the purge removed its rows.
+func deleteLarge(t *testing.T) []time.Duration {
+	t.Helper()
 	db, repo, owner := setUp(t)
 	// One connection, whose memory SQLite bounds: the writes wait for it as they would for the lock.
 	db.SetMaxOpenConns(1)
@@ -108,7 +120,7 @@ func TestDeletingKeepsTheWritesFlowingOnALargeSession(t *testing.T) {
 		purged <- err
 	}()
 	items := itemsqlite.New(db)
-	var longest time.Duration
+	var waits []time.Duration
 	for done := false; !done; {
 		select {
 		case err := <-purged:
@@ -117,14 +129,11 @@ func TestDeletingKeepsTheWritesFlowingOnALargeSession(t *testing.T) {
 		case <-time.After(20 * time.Millisecond):
 			write := time.Now()
 			require.NoError(t, items.Upsert(t.Context(), owner, itemtest.Text(other.GetId(), "still written")))
-			longest = max(longest, time.Since(write))
+			waits = append(waits, time.Since(write))
 		}
 	}
-	purge := time.Since(start)
-	baseline := max(before, oneTransaction(t))
-	t.Logf("purged in %s, the longest write waited %s, a one-transaction purge takes %s",
-		purge, longest, baseline)
-	assert.Less(t, longest, baseline/largeWaitShare)
+	t.Logf("purged in %s", time.Since(start))
 	assert.Zero(t, count(t, db, "SELECT count(*) FROM items WHERE session_id = ?", large.GetId()))
 	assert.Zero(t, count(t, db, "SELECT count(*) FROM sessions WHERE id = ?", large.GetId()))
+	return waits
 }

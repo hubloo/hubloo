@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/hubloo/hubloo/internal/database/sqlite/sqlitetest"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/item"
 	"github.com/hubloo/hubloo/internal/item/itemtest"
@@ -93,6 +94,17 @@ func TestBackfillingTheAgentsKeepsTheWritesFlowingOnALargeSession(t *testing.T) 
 		t.Skip("fills a large session")
 	}
 	before := agentsInOneTransaction(t)
+	sqlitetest.AssertWritesFlowed(t, func(t *testing.T) ([]time.Duration, time.Duration) {
+		t.Helper()
+		waits := backfillLarge(t)
+		return waits, max(before, agentsInOneTransaction(t)) / largeAgentWaitShare
+	})
+}
+
+// backfillLarge backfills the agents of a large session and returns how long each write of another
+// session waited meanwhile.
+func backfillLarge(t *testing.T) []time.Duration {
+	t.Helper()
 	db, items, owner, large, other := newLargeImport(t)
 	// One connection, whose memory SQLite bounds: the writes wait for it as they would for the lock.
 	db.SetMaxOpenConns(1)
@@ -111,7 +123,7 @@ func TestBackfillingTheAgentsKeepsTheWritesFlowingOnALargeSession(t *testing.T) 
 		_, err := sqlite.BackfillAgents(ctx, db)
 		backfilled <- err
 	}()
-	var longest time.Duration
+	var waits []time.Duration
 	for done := false; !done; {
 		select {
 		case err := <-backfilled:
@@ -120,13 +132,10 @@ func TestBackfillingTheAgentsKeepsTheWritesFlowingOnALargeSession(t *testing.T) 
 		case <-time.After(20 * time.Millisecond):
 			write := time.Now()
 			require.NoError(t, items.Upsert(t.Context(), owner, itemtest.Text(other, "still written")))
-			longest = max(longest, time.Since(write))
+			waits = append(waits, time.Since(write))
 		}
 	}
-	backfill := time.Since(start)
-	baseline := max(before, agentsInOneTransaction(t))
-	t.Logf("backfilled in %s, the longest write waited %s, one transaction takes %s", backfill, longest, baseline)
-	assert.Less(t, longest, baseline/largeAgentWaitShare)
+	t.Logf("backfilled in %s", time.Since(start))
 	var kept int
 	require.NoError(t, db.QueryRowContext(t.Context(),
 		"SELECT count(*) FROM items WHERE session_id = ? AND agent_id = 'toolu_1'", large).Scan(&kept))
@@ -135,4 +144,5 @@ func TestBackfillingTheAgentsKeepsTheWritesFlowingOnALargeSession(t *testing.T) 
 	require.NoError(t, err)
 	assert.Empty(t, main)
 	assert.False(t, more)
+	return waits
 }
