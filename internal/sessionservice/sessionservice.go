@@ -57,7 +57,8 @@ var (
 // identifier the app gave it applies once per user and session: given again, it changes nothing
 // and answers as the first time.
 type SessionService interface {
-	// Create creates a session, starts its agent and gives it the first message.
+	// Create creates a session, starts its agent and gives it the first message, its images as Send
+	// gives them.
 	Create(ctx context.Context, userID string, req *hubloov1.CreateSessionRequest) (*hubloov1.Session, error)
 	// List returns a page of the sessions of the user and the cursor of the stream.
 	List(ctx context.Context, userID string, req *hubloov1.ListSessionsRequest) (*hubloov1.ListSessionsResponse, error)
@@ -68,7 +69,9 @@ type SessionService interface {
 	// started again with it, and the answer says when a working one takes it at its next start.
 	Update(ctx context.Context, userID string, req *hubloov1.UpdateSessionRequest) (*hubloov1.UpdateSessionResponse, error)
 	// Send gives the agent a message, starting it again when it is not running; the message waits
-	// in the queue while the agent works. It brings an archived session back and reopens a done
+	// in the queue while the agent works. Its images go to the agent and their previews to its
+	// item; images beyond the limits the model takes (attachment.Check) refuse the message with
+	// ErrInvalidArgument. It brings an archived session back and reopens a done
 	// one. It takes an imported session back from the import, with the settings of the request
 	// when it has none, and refuses it with ErrSessionLive while another process writes its
 	// conversation. A session whose folder is gone is refused with ErrFolderMissing when its agent

@@ -90,10 +90,10 @@ type liveRun struct {
 	applied atomic.Int64
 }
 
-// give gives the agent of a run a message of the user, counted for the restarts.
-func (lr *liveRun) give(ctx context.Context, clientMessageID, text string, now bool) error {
+// give gives the agent of a run a message of the user and its images, counted for the restarts.
+func (lr *liveRun) give(ctx context.Context, clientMessageID, text string, images []executor.Image, now bool) error {
 	lr.sends.Add(1)
-	if err := lr.run.Send(ctx, clientMessageID, text, now); err != nil {
+	if err := lr.run.Send(ctx, clientMessageID, text, images, now); err != nil {
 		lr.sends.Add(-1)
 		return err //nolint:wrapcheck // the error of the executor, which its callers wrap
 	}
@@ -942,6 +942,8 @@ func (s *service) startWithQueue(ctx context.Context, userID, sessionID string, 
 
 // giveQueued gives lr the messages that waited in the queue of an agent that is gone; err is the
 // error of starting lr. A message the agent cannot take is kept in the conversation for the user.
+// The images of a message go again as their previews: the service never keeps the images
+// themselves, which only the conversation of the agent that took them holds.
 func (s *service) giveQueued(
 	ctx context.Context, userID, sessionID string, lr *liveRun, err error, queued []*hubloov1.UserMessage,
 ) {
@@ -955,7 +957,7 @@ func (s *service) giveQueued(
 		return
 	}
 	for _, m := range queued {
-		if err := lr.give(ctx, m.GetClientMessageId(), m.GetText(), false); err != nil {
+		if err := lr.give(ctx, m.GetClientMessageId(), m.GetText(), fromPreviews(m.GetImages()), false); err != nil {
 			log.Warn().Err(err).Msg("give a queued message to the agent started again")
 			s.keep(ctx, userID, sessionID, m)
 		}

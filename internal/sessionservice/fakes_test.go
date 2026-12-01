@@ -183,6 +183,7 @@ type bareRun struct{ executor.Run }
 // sent is a message a fakeRun was given.
 type sent struct {
 	id, text string
+	images   []executor.Image
 	now      bool
 }
 
@@ -228,7 +229,7 @@ type fakeRun struct {
 	closeOnce                                  sync.Once
 }
 
-func (r *fakeRun) Send(_ context.Context, id, text string, now bool) error {
+func (r *fakeRun) Send(_ context.Context, id, text string, images []executor.Image, now bool) error {
 	if r.gate != nil {
 		<-r.gate
 	}
@@ -237,7 +238,7 @@ func (r *fakeRun) Send(_ context.Context, id, text string, now bool) error {
 	if r.sendErr != nil {
 		return r.sendErr
 	}
-	r.sends = append(r.sends, sent{id: id, text: text, now: now})
+	r.sends = append(r.sends, sent{id: id, text: text, images: images, now: now})
 	return nil
 }
 
