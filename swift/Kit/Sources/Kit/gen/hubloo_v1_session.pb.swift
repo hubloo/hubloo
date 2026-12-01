@@ -1104,6 +1104,20 @@ public nonisolated struct Hubloo_V1_ListModelsResponse: Sendable {
   /// The models, in the order of the menu.
   public var models: [Hubloo_V1_Model] = []
 
+  /// The model a session that names none runs on its machine, as its agent resolves it from the
+  /// settings of the machine and of the account, such as claude-opus-5-5, with [1m] when it runs
+  /// with a context window of a million tokens; empty when unknown. It is for display only: a
+  /// session that names no model keeps naming none and follows the settings of the machine.
+  public var defaultModel: String = String()
+
+  /// The effort a session that names neither a model nor an effort runs with, such as medium; empty
+  /// when unknown or when the default model takes no effort. For display only, as default_model.
+  public var defaultEffort: String = String()
+
+  /// The effort the agent of the session runs with now, when it runs and the session names no
+  /// effort; empty otherwise. For display only.
+  public var runningEffort: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -2879,7 +2893,7 @@ nonisolated extension Hubloo_V1_ListModelsRequest: SwiftProtobuf.Message, SwiftP
 
 nonisolated extension Hubloo_V1_ListModelsResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ListModelsResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}models\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}models\0\u{3}default_model\0\u{3}default_effort\0\u{3}running_effort\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2888,6 +2902,9 @@ nonisolated extension Hubloo_V1_ListModelsResponse: SwiftProtobuf.Message, Swift
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
       case 1: try { try decoder.decodeRepeatedMessageField(value: &self.models) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.defaultModel) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.defaultEffort) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.runningEffort) }()
       default: break
       }
     }
@@ -2897,11 +2914,23 @@ nonisolated extension Hubloo_V1_ListModelsResponse: SwiftProtobuf.Message, Swift
     if !self.models.isEmpty {
       try visitor.visitRepeatedMessageField(value: self.models, fieldNumber: 1)
     }
+    if !self.defaultModel.isEmpty {
+      try visitor.visitSingularStringField(value: self.defaultModel, fieldNumber: 2)
+    }
+    if !self.defaultEffort.isEmpty {
+      try visitor.visitSingularStringField(value: self.defaultEffort, fieldNumber: 3)
+    }
+    if !self.runningEffort.isEmpty {
+      try visitor.visitSingularStringField(value: self.runningEffort, fieldNumber: 4)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Hubloo_V1_ListModelsResponse, rhs: Hubloo_V1_ListModelsResponse) -> Bool {
     if lhs.models != rhs.models {return false}
+    if lhs.defaultModel != rhs.defaultModel {return false}
+    if lhs.defaultEffort != rhs.defaultEffort {return false}
+    if lhs.runningEffort != rhs.runningEffort {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
