@@ -144,7 +144,10 @@ func (c *claudeCode) Start(ctx context.Context, spec executor.Spec) (executor.Ru
 	ticks, stopTicks := c.options.Every(c.options.StallAfter / 4)
 	caller := toolCaller{registry: c.tools, userID: spec.UserID, sessionID: spec.SessionID}
 	provider := providerOf(spec.Settings.GetEnv())
-	return startRun(context.WithoutCancel(ctx), process, t, caller, provider, ticks, stopTicks, c.options.ExitWait), nil
+	r := startRun(context.WithoutCancel(ctx), process, t, caller, provider, ticks, stopTicks, c.options.ExitWait)
+	r.namedModel.Store(spec.Settings.GetModel() != "")
+	r.namedEffort.Store(spec.Settings.GetEffort() != "")
+	return r, nil
 }
 
 // Describe returns the claude executable an agent would run now, with its version when the

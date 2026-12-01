@@ -84,7 +84,11 @@ func TestModelsComeInTheOrderOfTheMenu(t *testing.T) {
 	lister, ok := h.run.(executor.ModelLister)
 	require.True(t, ok)
 	var models []*hubloov1.Model
-	done := call(func() (err error) { models, err = lister.Models(t.Context()); return err })
+	done := call(func() error {
+		got, err := lister.Models(t.Context())
+		models = got.GetModels()
+		return err
+	})
 
 	h.replyTo(t, &runnerv1.Reply{Result: &runnerv1.Reply_Models{Models: &runnerv1.ModelList{
 		Models: []*runnerv1.ModelInfo{
@@ -112,7 +116,11 @@ func TestModelsTakeTheProviderOfTheEnvironment(t *testing.T) {
 	lister, ok := h.run.(executor.ModelLister)
 	require.True(t, ok)
 	var models []*hubloov1.Model
-	done := call(func() (err error) { models, err = lister.Models(t.Context()); return err })
+	done := call(func() error {
+		got, err := lister.Models(t.Context())
+		models = got.GetModels()
+		return err
+	})
 
 	h.replyTo(t, &runnerv1.Reply{Result: &runnerv1.Reply_Models{Models: &runnerv1.ModelList{
 		Models: []*runnerv1.ModelInfo{{Value: "claude-opus-5-5"}},
@@ -121,6 +129,103 @@ func TestModelsTakeTheProviderOfTheEnvironment(t *testing.T) {
 	require.NoError(t, <-done)
 	require.Len(t, models, 1)
 	assert.Equal(t, "vertex", models[0].GetProvider())
+}
+
+// listModels asks the run for its models, the test answering as the runner with list.
+func listModels(t *testing.T, h *harness, list *runnerv1.ModelList) *hubloov1.ListModelsResponse {
+	t.Helper()
+	lister, ok := h.run.(executor.ModelLister)
+	require.True(t, ok)
+	var got *hubloov1.ListModelsResponse
+	done := call(func() (err error) { got, err = lister.Models(t.Context()); return err })
+	h.replyTo(t, &runnerv1.Reply{Result: &runnerv1.Reply_Models{Models: list}})
+	require.NoError(t, <-done)
+	return got
+}
+
+func TestTheDefaultIsTheModelAndTheEffortAnAgentGivenNoneRuns(t *testing.T) {
+	h := startRun(t)
+
+	got := listModels(t, h, &runnerv1.ModelList{
+		Models: []*runnerv1.ModelInfo{
+			{Value: "default", ResolvedModel: "claude-sonnet-5-5", DisplayName: "Default (recommended)"},
+			{Value: "opus", ResolvedModel: "claude-opus-5-5", DisplayName: "Opus"},
+		},
+		AppliedModel: "claude-opus-5-5", AppliedEffort: "medium", ConfiguredModel: "opus[1m]",
+	})
+
+	assert.Len(t, got.GetModels(), 1, "the row of the default names no model")
+	assert.Equal(t, "opus", got.GetModels()[0].GetId())
+	assert.Equal(t, "claude-opus-5-5[1m]", got.GetDefaultModel(), "the settings of the machine name the window")
+	assert.Equal(t, "medium", got.GetDefaultEffort())
+	assert.Equal(t, "medium", got.GetRunningEffort())
+}
+
+func TestTheWindowOfTheSettingsGoesOnlyWithTheModelTheyName(t *testing.T) {
+	h := startRun(t)
+	rows := []*runnerv1.ModelInfo{
+		{Value: "opus", ResolvedModel: "claude-opus-5-5"},
+		{Value: "sonnet", ResolvedModel: "claude-sonnet-5-5"},
+	}
+
+	sonnet := listModels(t, h, &runnerv1.ModelList{
+		Models: rows, AppliedModel: "claude-sonnet-5-5", ConfiguredModel: "opus[1m]",
+	})
+	full := listModels(t, h, &runnerv1.ModelList{
+		Models: rows, AppliedModel: "claude-opus-5-5", ConfiguredModel: "claude-opus-5-5[1m]",
+	})
+
+	assert.Equal(t, "claude-sonnet-5-5", sonnet.GetDefaultModel(), "the environment of the session runs another model")
+	assert.Equal(t, "claude-opus-5-5[1m]", full.GetDefaultModel())
+}
+
+func TestAnAgentThatDoesNotSayIsNeverGivenTheDefaultRow(t *testing.T) {
+	h := startRun(t)
+
+	got := listModels(t, h, &runnerv1.ModelList{Models: []*runnerv1.ModelInfo{
+		{Value: "default", ResolvedModel: "claude-sonnet-5-5"},
+	}})
+
+	assert.Empty(t, got.GetModels())
+	assert.Empty(t, got.GetDefaultModel(), "the default row resolves to the account, not to the settings")
+	assert.Empty(t, got.GetDefaultEffort())
+}
+
+func TestAnAgentThatDoesNotSayTellsTheModelItDeclaredAsItsTurnStarted(t *testing.T) {
+	h := startRun(t)
+	h.process.events <- agentMessage(`{"type":"system","subtype":"init","session_id":"claude-1","model":"claude-opus-5-5"}`)
+	h.next(t)
+
+	got := listModels(t, h, &runnerv1.ModelList{})
+
+	assert.Equal(t, "claude-opus-5-5", got.GetDefaultModel())
+}
+
+func TestAnAgentGivenAModelTellsOnlyTheEffortItRuns(t *testing.T) {
+	h := startRunAs(t, executor.Spec{SessionID: "ses_1", Settings: &hubloov1.SessionSettings{Model: "haiku"}})
+	applied := &runnerv1.ModelList{AppliedModel: "claude-haiku-5-5", AppliedEffort: "low"}
+
+	got := listModels(t, h, applied)
+
+	assert.Empty(t, got.GetDefaultModel())
+	assert.Empty(t, got.GetDefaultEffort(), "the default effort goes with the default model")
+	assert.Equal(t, "low", got.GetRunningEffort())
+}
+
+func TestAnAgentGivenAnEffortOrSwitchedToAModelTellsNoDefault(t *testing.T) {
+	h := startRunAs(t, executor.Spec{SessionID: "ses_1", Settings: &hubloov1.SessionSettings{Effort: "low"}})
+	applied := &runnerv1.ModelList{AppliedModel: "claude-opus-5-5", AppliedEffort: "low"}
+	got := listModels(t, h, applied)
+	assert.Equal(t, "claude-opus-5-5", got.GetDefaultModel())
+	assert.Empty(t, got.GetDefaultEffort())
+	assert.Empty(t, got.GetRunningEffort(), "the session names its effort")
+
+	h = startRun(t)
+	require.NoError(t, h.run.SetModel(t.Context(), "haiku"))
+	got = listModels(t, h, applied)
+	assert.Empty(t, got.GetDefaultModel(), "a model switched to is no default")
+	assert.Empty(t, got.GetDefaultEffort())
+	assert.Equal(t, "low", got.GetRunningEffort())
 }
 
 func TestCommandsLeaveOutThoseOfTheTerminalAndThoseOffTheApp(t *testing.T) {
