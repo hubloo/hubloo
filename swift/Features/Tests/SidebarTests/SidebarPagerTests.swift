@@ -59,29 +59,44 @@ import Testing
 }
 
 /// SidebarPagesTests switch the views of the sidebar in the very container the sidebar draws them
-/// in, hosted off screen, and look at a frame drawn halfway through the slide: the view that comes
-/// in must come from the side of its place in the switcher, whatever the switch before it.
+/// in, hosted off screen, and look at the frame the slide draws halfway: the view that comes in must
+/// come from the side of its place in the switcher, whatever the switch before it. The slide is held
+/// at its middle by an animation that never moves on, so the frame looked at does not depend on the
+/// pace of the machine.
 @MainActor @Suite struct SidebarPagesTests {
-    @Test func theViewComingInComesFromTheSideOfItsPlaceInTheSwitcher() throws {
-        let host = try PagesHost()
-        host.show(.inProgress, settle: true)
+    /// A switch looked at halfway, after the switches before it.
+    struct Case: Sendable, CustomTestStringConvertible {
+        let before: [SidebarMode]
+        let target: SidebarMode
+        let side: Edge
+
+        var testDescription: String { "\(before.map(\.rawValue)) → \(target.rawValue)" }
+    }
+
+    @Test(arguments: [
         // In progress, then Projects to its right: Projects comes in from the trailing edge.
-        host.show(.projects)
-        #expect(try host.paintedSide(of: .projects) == .trailing)
-        host.settle()
-        // Back to In progress, to its left: it comes in from the leading edge.
-        host.show(.inProgress)
-        #expect(try host.paintedSide(of: .inProgress) == .leading)
-        host.settle()
-        // And again forward, then forward once more past it, then back over two places.
-        host.show(.projects)
-        #expect(try host.paintedSide(of: .projects) == .trailing)
-        host.settle()
-        host.show(.recents)
-        #expect(try host.paintedSide(of: .recents) == .trailing)
-        host.settle()
-        host.show(.inProgress)
-        #expect(try host.paintedSide(of: .inProgress) == .leading)
+        Case(before: [.inProgress], target: .projects, side: .trailing),
+        // Back to In progress, to its left: it comes in from the leading edge, after a forward switch.
+        Case(before: [.inProgress, .projects], target: .inProgress, side: .leading),
+        // Forward again after going back.
+        Case(before: [.inProgress, .projects, .inProgress], target: .projects, side: .trailing),
+        // Forward past it, then back over two places.
+        Case(before: [.inProgress, .projects], target: .recents, side: .trailing),
+        Case(before: [.inProgress, .projects, .recents], target: .inProgress, side: .leading),
+        Case(before: [.search], target: .inProgress, side: .leading),
+    ])
+    func theViewComingInComesFromTheSideOfItsPlaceInTheSwitcher(_ test: Case) throws {
+        let host = PagesHost()
+        for mode in test.before { host.show(mode, animation: nil) }
+        host.show(test.target, animation: Animation(Halfway()))
+        #expect(try host.paintedSide(of: test.target) == test.side)
+    }
+}
+
+/// Halfway holds an animation at its middle, forever: the slide it drives stays where it is half done.
+private struct Halfway: CustomAnimation {
+    func animate<V: VectorArithmetic>(value: V, time: TimeInterval, context: inout AnimationContext<V>) -> V? {
+        value.scaled(by: 0.5)
     }
 }
 
@@ -93,29 +108,25 @@ import Testing
     private let host: NSHostingView<PagesProbe>
     private let window: NSWindow
 
-    init() throws {
+    init() {
         window = NSWindow(
             contentRect: CGRect(origin: CGPoint(x: -20_000, y: -20_000), size: size), styleMask: [.borderless],
             backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         host = NSHostingView(rootView: PagesProbe(model: model))
         window.contentView = host
+        draw()
     }
 
-    /// show switches to mode as the switcher does; settle lets the slide end first.
-    func show(_ mode: SidebarMode, settle: Bool = false) {
+    /// show switches to mode as the switcher does, with animation, or at once without one.
+    func show(_ mode: SidebarMode, animation: Animation?) {
+        model.animation = animation
         model.painted = mode
         model.mode = mode
-        run(for: .milliseconds(90))
-        if settle { self.settle() }
+        draw()
     }
 
-    /// settle lets the slide under way end.
-    func settle() {
-        run(for: .milliseconds(900))
-    }
-
-    /// paintedSide is the half of the sidebar the page of mode covers most, halfway through its slide.
+    /// paintedSide is the half of the sidebar the page of mode covers most.
     func paintedSide(of mode: SidebarMode) throws -> Edge? {
         let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
         host.cacheDisplay(in: host.bounds, to: bitmap)
@@ -130,12 +141,12 @@ import Testing
         return leading > trailing ? .leading : .trailing
     }
 
-    private func run(for duration: Duration) {
-        let end = Date.now.addingTimeInterval(Double(duration.components.attoseconds) / 1e18)
-        while Date.now < end {
+    /// draw lets the host update and draw a few frames; what it draws no longer depends on time.
+    private func draw() {
+        for _ in 0..<10 {
             host.layoutSubtreeIfNeeded()
             host.display()
-            RunLoop.main.run(until: .now.addingTimeInterval(0.005))
+            RunLoop.main.run(until: .now.addingTimeInterval(0.01))
         }
     }
 }
@@ -143,6 +154,7 @@ import Testing
 @MainActor @Observable private final class PagesModel {
     var mode = SidebarMode.inProgress
     var painted = SidebarMode.inProgress
+    var animation: Animation?
 }
 
 private struct PagesProbe: View {
@@ -150,7 +162,7 @@ private struct PagesProbe: View {
     @State private var pager = SidebarPager()
 
     var body: some View {
-        SidebarPages(mode: model.mode, pager: pager, animation: Motion.standard) { mode in
+        SidebarPages(mode: model.mode, pager: pager, animation: model.animation) { mode in
             Rectangle().fill(mode == model.painted ? Theme.standard.textPrimary : .clear)
         }
     }
