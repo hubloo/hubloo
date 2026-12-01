@@ -111,8 +111,9 @@ const (
 )
 
 // BackfillAgents keeps the agent of the items of the sessions stored before it was kept, which the
-// schema lists as pending, and returns how many sessions it went through, the most recently
-// updated first since they are the likeliest to be open. It reads and decodes the items of a
+// schema lists as pending, and returns how many sessions it went through: those whose pages of
+// one agent were read first, since they are read without the index meanwhile, then the most
+// recently updated, the likeliest to be open. It reads and decodes the items of a
 // session in batches outside any transaction, and writes the agents of each batch in a short one,
 // so the writes of the service never wait long and its memory stays bounded whatever the size of
 // a session; the agent of an item never changes, so a batch done again writes the same. A session
@@ -124,21 +125,29 @@ func BackfillAgents(ctx context.Context, db *sql.DB) (int, error) {
 		if err := ctx.Err(); err != nil {
 			return done, fmt.Errorf("backfill the agents: %w", err)
 		}
-		var sessionID, userID string
-		err := db.QueryRowContext(ctx, `SELECT p.session_id, p.user_id FROM items_agent_pending p
-			CROSS JOIN sessions s ON s.id = p.session_id ORDER BY s.updated_at DESC, s.id LIMIT 1`).
-			Scan(&sessionID, &userID)
+		sessionID, userID, err := nextAgentsPending(ctx, db)
 		if errors.Is(err, sql.ErrNoRows) {
 			return done, nil
 		}
 		if err != nil {
-			return done, fmt.Errorf("find a session to backfill: %w", err)
+			return done, err
 		}
 		if err := backfillAgentsOf(ctx, db, userID, sessionID); err != nil {
 			return done, err
 		}
 		done++
 	}
+}
+
+// nextAgentsPending returns the session the backfill of the agents takes next, or sql.ErrNoRows.
+func nextAgentsPending(ctx context.Context, db *sql.DB) (sessionID, userID string, err error) {
+	err = db.QueryRowContext(ctx, `SELECT p.session_id, p.user_id FROM items_agent_pending p
+		CROSS JOIN sessions s ON s.id = p.session_id ORDER BY p.read DESC, s.updated_at DESC, s.id LIMIT 1`).
+		Scan(&sessionID, &userID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", "", fmt.Errorf("find a session to backfill: %w", err)
+	}
+	return sessionID, userID, err //nolint:wrapcheck // sql.ErrNoRows says nothing is left
 }
 
 // backfillAgentsOf keeps the agents of the items of a session, batch after batch, then takes the
