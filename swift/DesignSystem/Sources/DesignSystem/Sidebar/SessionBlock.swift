@@ -109,17 +109,17 @@ public struct SessionBlock: View {
 
 private let previewSessions = [
     SessionSummary(
-        id: "1", project: "api", title: "Auth en middleware", branch: "feat/auth-middleware", age: "2m",
+        id: "1", project: "api", title: "Auth in a middleware", branch: "feat/auth-middleware", age: "2m",
         status: .unread,
         added: 48, removed: 24),
     SessionSummary(
-        id: "2", project: "api", title: "Pagination des users", branch: "feat/users-pagination", age: "14m",
+        id: "2", project: "api", title: "Users pagination", branch: "feat/users-pagination", age: "14m",
         status: .working, pullRequest: .open, added: 6, removed: 2),
     SessionSummary(
-        id: "3", project: "scraper", title: "Retry avec backoff", branch: "fix/retry-backoff", age: "3h", status: .done,
+        id: "3", project: "scraper", title: "Retry with backoff", branch: "fix/retry-backoff", age: "3h", status: .done,
         pullRequest: .merged),
-    SessionSummary(id: "4", project: "docs", title: "Relecture du guide d'install", age: "4h", status: .working),
-    SessionSummary(id: "5", title: "Vérif disque et RAM", age: "5h", status: .done),
+    SessionSummary(id: "4", project: "docs", title: "Review the install guide", age: "4h", status: .working),
+    SessionSummary(id: "5", title: "Check disk and RAM", age: "5h", status: .done),
 ]
 
 private struct SessionBlockPreview: View {

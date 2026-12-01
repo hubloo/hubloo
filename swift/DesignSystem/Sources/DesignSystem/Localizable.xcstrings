@@ -782,6 +782,17 @@
         }
       }
     },
+    "Edit and resend" : {
+      "comment" : "An action on a message of the user.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modifier et renvoyer"
+          }
+        }
+      }
+    },
     "Expanded" : {
       "localizations" : {
         "fr" : {
@@ -843,6 +854,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fantôme"
+          }
+        }
+      }
+    },
+    "Go back here" : {
+      "comment" : "An action on a message of the user: rewind the conversation to it.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revenir ici"
           }
         }
       }
@@ -1402,6 +1424,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ciel"
+          }
+        }
+      }
+    },
+    "Start over from here" : {
+      "comment" : "An action on a message of the user: fork the conversation from it.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repartir d’ici"
           }
         }
       }

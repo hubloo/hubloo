@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import DesignSystem
@@ -41,8 +42,12 @@ import Testing
     }
 
     @Test func aCutContentOffersItsLinesThenToFoldAgain() {
-        #expect(ContentFold.title(lineCount: 42, isExpanded: false) == "Afficher les \(Format.lines(42))")
-        #expect(ContentFold.title(lineCount: 42, isExpanded: true) == "Réduire")
+        let english = Locale(identifier: "en")
+        let french = Locale(identifier: "fr")
+        #expect(ContentFold.title(lineCount: 42, isExpanded: false, locale: english) == "Show all 42 lines")
+        #expect(ContentFold.title(lineCount: 42, isExpanded: true, locale: english) == "Show less")
+        #expect(ContentFold.title(lineCount: 42, isExpanded: false, locale: french) == "Voir les 42 lignes")
+        #expect(ContentFold.title(lineCount: 42, isExpanded: true, locale: french) == "Réduire")
     }
 
     @Test func invalidMarkdownIsKeptAsWritten() {

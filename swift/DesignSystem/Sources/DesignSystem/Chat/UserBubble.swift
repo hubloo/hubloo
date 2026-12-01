@@ -14,10 +14,10 @@ public enum UserMessageAction: CaseIterable, Sendable, Hashable {
     /// The name of the action, shown under the pointer.
     public var title: String {
         switch self {
-        case .rewind: "Revenir ici"
-        case .edit: "Modifier et renvoyer"
-        case .fork: "Repartir d'ici"
-        case .copy: "Copier"
+        case .rewind: String(localized: "Go back here", bundle: #bundle)
+        case .edit: String(localized: "Edit and resend", bundle: #bundle)
+        case .fork: String(localized: "Start over from here", bundle: #bundle)
+        case .copy: String(localized: "Copy", bundle: #bundle)
         }
     }
 
@@ -132,16 +132,16 @@ struct BubbleShape: Shape {
 
 #Preview("Light") {
     VStack(spacing: Spacing.m) {
-        UserBubble("Passe l'auth des routes en middleware et ajoute les tests") { _ in }
-        UserBubble("Super. Ajoute aussi un rate limit sur /login")
+        UserBubble("Move the route auth into a middleware and add the tests") { _ in }
+        UserBubble("Great. Add a rate limit on /login too")
     }
     .previewSurface(.light, width: Size.chat)
 }
 
 #Preview("Dark") {
     VStack(spacing: Spacing.m) {
-        UserBubble("Passe l'auth des routes en middleware et ajoute les tests") { _ in }
-        UserBubble("Super. Ajoute aussi un rate limit sur /login")
+        UserBubble("Move the route auth into a middleware and add the tests") { _ in }
+        UserBubble("Great. Add a rate limit on /login too")
     }
     .previewSurface(.dark, width: Size.chat)
 }
