@@ -88,7 +88,7 @@ extension TranscriptDocument {
     /// The key code of Escape.
     static let escapeKey: UInt16 = 53
     /// How far an arrow key scrolls.
-    static let lineStep = Spacing.xl * 2
+    static var lineStep: CGFloat { Spacing.xl * 2 }
 
     private func scrollBy(page: CGFloat) {
         guard let clip = enclosingScrollView?.contentView else { return }

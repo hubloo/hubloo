@@ -67,7 +67,7 @@ final class TranscriptBehaviorTests: XCTestCase {
         harness.open()
         harness.settleUntilLaidOut()
         let controller = try XCTUnwrap(harness.controller)
-        controller.configure(readingSize: .large, bottomInset: controller.bottomInset)
+        controller.configure(readingSize: .large, zoom: controller.zoom, bottomInset: controller.bottomInset)
         harness.settle()
         try assertCanvasesDrawTheirLayouts(harness)
     }

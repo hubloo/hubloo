@@ -54,7 +54,7 @@ extension TranscriptTableController: TranscriptSelector {
         }
         let ids = document.ids
         let infos = infos
-        let context = RowContext.background(width: width, readingSize: readingSize)
+        let context = RowContext.background(width: width, readingSize: readingSize, zoom: zoom)
         let copied = CopiedText()
         Task.detached(priority: .userInitiated) {
             // The rows far from the view are laid out again on every core: a paste that comes
@@ -138,7 +138,8 @@ extension TranscriptTableController: TranscriptSelector {
     func selectionLayout(of id: String) -> RowLayout? {
         if let kept = layout(of: id) { return kept }
         guard let info = infos[id] else { return nil }
-        return NativeRows.layout(info.row, state: info.state, in: .background(width: width, readingSize: readingSize))
+        return NativeRows.layout(
+            info.row, state: info.state, in: .background(width: width, readingSize: readingSize, zoom: zoom))
     }
 
     private func rowIndex(of id: String) -> Int? {

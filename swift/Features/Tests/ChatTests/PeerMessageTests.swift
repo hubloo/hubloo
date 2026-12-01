@@ -32,7 +32,7 @@ import Testing
         """
 
     private func layout(_ row: TranscriptRow, state: RowState = RowState()) -> RowLayout {
-        NativeRows.layout(row, state: state, in: .background(width: 500, readingSize: .medium))
+        NativeRows.layout(row, state: state, in: .background(width: 500, readingSize: .medium, zoom: .actualSize))
     }
 
     private func texts(_ layout: RowLayout) -> [String] {

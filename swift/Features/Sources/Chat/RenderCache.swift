@@ -43,6 +43,12 @@ public final class RenderCache {
     /// The number of rendered chunks kept, for the tests of the eviction.
     var chunkCount: Int { chunks.values.reduce(0) { $0 + $1.count } }
 
+    /// renderedMessages is the Markdown of the complete texts rendered whole, as the cache holds it
+    /// now, for the rows laid out away from the main thread.
+    var renderedMessages: RenderedMessages {
+        RenderedMessages(messages: messages)
+    }
+
     /// The rendered Markdown of a text, or nil while a large part of it renders.
     ///
     /// The text is cut into its paragraphs and fenced blocks, each rendered once and kept by its
@@ -215,6 +221,18 @@ public final class RenderCache {
 @MainActor @Observable
 final class RenderSlot {
     var version = 0
+}
+
+/// RenderedMessages is the Markdown of the complete texts a render cache held at a moment, which any
+/// thread reads.
+struct RenderedMessages: Sendable {
+    let messages: [String: (source: String, rendered: RenderedMarkdown)]
+
+    /// The Markdown of text by its id, nil unless the cache held it rendered from that very text.
+    func markdown(_ text: String, id: String) -> RenderedMarkdown? {
+        guard let kept = messages[id], kept.source == text else { return nil }
+        return kept.rendered
+    }
 }
 
 /// Written is what the render of a message being written keeps for the next one: its text, where

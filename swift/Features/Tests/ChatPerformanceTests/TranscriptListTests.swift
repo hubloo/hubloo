@@ -1,4 +1,5 @@
 import AppKit
+import DesignSystem
 import FeatureTesting
 import XCTest
 
@@ -12,7 +13,10 @@ final class TranscriptListTests: XCTestCase {
     static let rowHeight: CGFloat = 16
 
     override func tearDown() async throws {
-        await MainActor.run { ChatHarness.closeAll() }
+        await MainActor.run {
+            ChatHarness.closeAll()
+            Zoom.apply(.actualSize)
+        }
     }
 
     func testOpensOnTheLastRowsAtTheBottomThenLaysOutTheRowsAbove() throws {
@@ -171,6 +175,91 @@ final class TranscriptListTests: XCTestCase {
         // A row out of view reads the text it would draw.
         let first = try XCTUnwrap(children.first as? NSAccessibilityElement)
         XCTAssertFalse((first.accessibilityLabel() ?? "").isEmpty)
+    }
+
+    func testAZoomKeepsTheReaderOnTheRowTheyReadAndLaysOutEveryRowAgain() throws {
+        let harness = ChatHarness(itemCount: 600)
+        harness.open()
+        harness.settleUntilLaidOut()
+        _ = harness.scroll(by: -3_000, frames: 1)
+        harness.settle()
+        let document = try XCTUnwrap(harness.document)
+        let controller = try XCTUnwrap(harness.controller)
+        let scrollView = try XCTUnwrap(harness.scrollView)
+        // The reader reads a row partway: the zoom keeps that row at the top, at the same share.
+        let top = harness.scrollOffset
+        let index = try XCTUnwrap(document.index(at: top))
+        let id = document.ids[index]
+        let share = { (top: CGFloat) -> CGFloat in
+            let row = document.ids.firstIndex(of: id) ?? 0
+            return (top - document.offsets[row]) / (controller.infos[id]?.height ?? 1)
+        }
+        let read = share(top)
+        for zoom in [Zoom(percent: 150), Zoom(percent: 85), .actualSize] {
+            _ = harness.zoom(to: zoom)
+            XCTAssertEqual(controller.zoom, zoom, "\(zoom.percent): the conversation takes the zoom of the app")
+            let atTop = try XCTUnwrap(document.index(at: harness.scrollOffset))
+            XCTAssertEqual(document.ids[atTop], id, "\(zoom.percent): the reader is on their row at once")
+            XCTAssertEqual(share(harness.scrollOffset), read, accuracy: 0.05, "\(zoom.percent)")
+            XCTAssertTrue(harness.rowsInViewAreDrawn, "\(zoom.percent): the rows in view are drawn")
+            for index in document.indices(in: scrollView.contentView.bounds) {
+                XCTAssertEqual(controller.infos[document.ids[index]]?.zoom, zoom, "\(zoom.percent): row \(index)")
+            }
+            XCTAssertTrue(harness.settleUntilBackgroundRests())
+            XCTAssertTrue(controller.infos.values.allSatisfy { $0.zoom == zoom }, "\(zoom.percent): every row")
+            XCTAssertEqual(document.ids[try XCTUnwrap(document.index(at: harness.scrollOffset))], id)
+            XCTAssertEqual(share(harness.scrollOffset), read, accuracy: 0.05, "\(zoom.percent): once laid out")
+            XCTAssertEqual(scrollView.contentInsets.top, Zoom.with(zoom) { Spacing.xl })
+            XCTAssertEqual(
+                controller.width,
+                Zoom.with(zoom) { TranscriptTableController.contentWidth(for: scrollView.contentSize.width) })
+        }
+    }
+
+    func testAZoomKeepsAReaderAtTheBottomAtTheBottom() throws {
+        let harness = ChatHarness(itemCount: 300)
+        harness.open()
+        harness.settleUntilLaidOut()
+        let height = try XCTUnwrap(harness.document).frame.height
+        _ = harness.zoom(to: Zoom(percent: 135))
+        XCTAssertEqual(harness.distanceToBottom, 0, accuracy: 1)
+        XCTAssertTrue(harness.settleUntilBackgroundRests())
+        XCTAssertEqual(harness.distanceToBottom, 0, accuracy: 1)
+        XCTAssertGreaterThan(try XCTUnwrap(harness.document).frame.height, height * 1.2)
+    }
+
+    func testAZoomDuringAResizeLaysOutEveryRowAtTheLastWidthAndZoom() throws {
+        let harness = ChatHarness(itemCount: 600)
+        harness.open()
+        harness.settleUntilLaidOut()
+        _ = harness.scroll(by: -3_000, frames: 1)
+        harness.settle()
+        let document = try XCTUnwrap(harness.document)
+        let controller = try XCTUnwrap(harness.controller)
+        let scrollView = try XCTUnwrap(harness.scrollView)
+        let id = document.ids[try XCTUnwrap(document.index(at: harness.scrollOffset))]
+        let zoom = Zoom(percent: 120)
+        _ = harness.resize(step: 40, span: 200, frames: 3)
+        _ = harness.zoom(to: zoom)
+        // Halfway through the resize, the rows in view take the zoom at once, at the width of the
+        // frame; a batch laid out at the zoom before lands nowhere.
+        for index in document.indices(in: scrollView.contentView.bounds) {
+            let info = try XCTUnwrap(controller.infos[document.ids[index]])
+            XCTAssertEqual(info.zoom, zoom, "row \(index)")
+            XCTAssertEqual(info.width, controller.width, "row \(index)")
+        }
+        _ = harness.resize(step: 40, span: 200, frames: 3)
+        harness.settle(frames: 2)
+        XCTAssertTrue(
+            document.indices(in: scrollView.contentView.bounds).allSatisfy {
+                controller.infos[document.ids[$0]]?.zoom == zoom
+            }, "a resize leaves the rows in view at the zoom")
+        XCTAssertTrue(harness.settleUntilBackgroundRests())
+        XCTAssertTrue(controller.infos.values.allSatisfy { $0.zoom == zoom && $0.width == controller.width })
+        XCTAssertTrue(controller.staleIDs.isEmpty)
+        XCTAssertTrue(harness.rowsInViewAreDrawn)
+        let row = try XCTUnwrap(document.ids.firstIndex(of: id))
+        XCTAssertTrue(document.frame(of: row).insetBy(dx: 0, dy: -1).contains(CGPoint(x: 1, y: harness.scrollOffset)))
     }
 
     func testKeepsTheReaderOnTheirRowAsTheWindowNarrows() throws {

@@ -7,8 +7,10 @@ import SwiftUI
 extension TranscriptTableController {
     // MARK: - Configuration
 
-    /// Takes what SwiftUI gives the conversation: the reading size and the room of the composer.
-    func configure(readingSize: ReadingSize, bottomInset: CGFloat) {
+    /// Takes what SwiftUI gives the conversation: the reading size, the zoom and the room of the
+    /// composer.
+    func configure(readingSize: ReadingSize, zoom: Zoom, bottomInset: CGFloat) {
+        if zoom != self.zoom { zoomChanged(to: zoom) }
         if bottomInset != self.bottomInset {
             self.bottomInset = bottomInset
             updateInsets()
@@ -23,9 +25,24 @@ extension TranscriptTableController {
         }
     }
 
+    /// Lays the conversation out again at a new zoom, the reader kept where they read: the
+    /// insets, the readable width and every row follow it.
+    func zoomChanged(to zoom: Zoom) {
+        let anchor = followsBottom ? nil : captureAnchor()
+        self.zoom = zoom
+        rowGap = Zoom.with(zoom) { Spacing.l }
+        memos = [:]
+        updateInsets()
+        if !isStopped, width > 0 { width = contentWidth(for: scrollView.contentSize.width) }
+        // The batches of rows away from the view, laid out at the zoom before, stop.
+        widthChanges.advance()
+        relayoutForNewSize(keeping: anchor, scalingAnchor: true)
+    }
+
     func updateInsets() {
         // Each row keeps the gap under it, the last one too, which stands in for the bottom margin.
-        scrollView.contentInsets = NSEdgeInsets(top: Spacing.xl, left: 0, bottom: bottomInset, right: 0)
+        let top = Zoom.with(zoom) { Spacing.xl }
+        scrollView.contentInsets = NSEdgeInsets(top: top, left: 0, bottom: bottomInset, right: 0)
     }
 
     /// The width the rows are laid out at: the whole width of the conversation, less its sides.
@@ -33,10 +50,17 @@ extension TranscriptTableController {
         max(width - Spacing.chatSide * 2, 1)
     }
 
+    /// The width the rows are laid out at in a view of the given width, at the zoom of the rows.
+    func contentWidth(for width: CGFloat) -> CGFloat {
+        Zoom.with(zoom) { Self.contentWidth(for: width) }
+    }
+
     @objc func frameDidChange() {
-        let width = Self.contentWidth(for: scrollView.contentSize.width)
+        let width = contentWidth(for: scrollView.contentSize.width)
         guard width != self.width else {
-            if followsBottom { scrollToBottom() }
+            // A view grown taller as the window takes a new zoom shows rows still at the zoom before:
+            // they lay out on the spot. Rows at a width before wait for the background.
+            if hasRowInViewAtAnotherScale { relayoutForNewSize() } else if followsBottom { scrollToBottom() }
             return
         }
         let isFirst = self.width == 0

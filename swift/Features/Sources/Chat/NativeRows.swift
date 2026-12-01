@@ -36,11 +36,14 @@ struct StreamingText: Hashable, Sendable {
     let text: String
 }
 
-/// RowContext is what every row is laid out with: the width, the reading size, and how its
-/// Markdown renders, which a row laid out on the main thread takes from the render cache.
+/// RowContext is what every row is laid out with: the width, the reading size, the zoom, and how
+/// its Markdown renders, which a row laid out on the main thread takes from the render cache.
 struct RowContext: Sendable {
-    let width: CGFloat
+    var width: CGFloat
     let readingSize: ReadingSize
+    /// The zoom the tokens of the layout read, whatever the zoom of the app meanwhile: a row laid out
+    /// in the background as the zoom changes is laid out whole at the zoom it was asked at.
+    let zoom: Zoom
     /// The Markdown of a text by its id, or nil while a long one renders, which shows the plain
     /// text.
     let markdown: @Sendable (_ text: String, _ id: String, _ isStreaming: Bool) -> RenderedMarkdown?
@@ -48,8 +51,16 @@ struct RowContext: Sendable {
     var memo: MarkdownMemoLayout?
 
     /// The context of a layout away from the main thread, which renders the Markdown on the spot.
-    static func background(width: CGFloat, readingSize: ReadingSize) -> RowContext {
-        RowContext(width: width, readingSize: readingSize, markdown: NativeRows.render)
+    static func background(width: CGFloat, readingSize: ReadingSize, zoom: Zoom) -> RowContext {
+        RowContext(width: width, readingSize: readingSize, zoom: zoom, markdown: NativeRows.render)
+    }
+
+    /// The same context at another width, keeping no memo.
+    func inner(width: CGFloat) -> RowContext {
+        var inner = self
+        inner.width = width
+        inner.memo = nil
+        return inner
     }
 }
 
@@ -59,8 +70,12 @@ enum NativeRows {
     /// The slot of a row drawn whole by SwiftUI.
     static let hostedSlot = "hosted"
 
-    /// The row laid out in its state.
+    /// The row laid out in its state, at the zoom of the context.
     static func layout(_ row: TranscriptRow, state: RowState, in context: RowContext) -> RowLayout {
+        Zoom.with(context.zoom) { layoutAtZoom(row, state: state, in: context) }
+    }
+
+    private static func layoutAtZoom(_ row: TranscriptRow, state: RowState, in context: RowContext) -> RowLayout {
         let width = context.width
         switch row {
         case .user(let user):
@@ -68,9 +83,8 @@ enum NativeRows {
         case .agentText(let id, let text, _):
             return message(text + state.live, id: id, state: state, in: context)
         case .plan(let id, let text, _):
-            let inner = RowContext(
-                width: ConversationLayouts.planBodyWidth(width), readingSize: context.readingSize,
-                markdown: context.markdown, memo: context.memo)
+            var inner = context
+            inner.width = ConversationLayouts.planBodyWidth(width)
             return ConversationLayouts.plan(message(text + state.live, id: id, state: state, in: inner), width: width)
         case .tools(_, let entries):
             return tools(entries, state: state, width: width)
@@ -129,8 +143,7 @@ enum NativeRows {
         var own = RowState()
         own.unfoldedCode = state.unfoldedByKey[key] ?? []
         own.copiedCode = state.copiedByKey[key] ?? []
-        let inner = RowContext(width: width, readingSize: context.readingSize, markdown: context.markdown, memo: nil)
-        return message(text, id: key, state: own, in: inner)
+        return message(text, id: key, state: own, in: context.inner(width: width))
     }
 
     private static func userMessage(_ user: UserRow, state: RowState, width: CGFloat) -> RowLayout {
@@ -163,9 +176,7 @@ enum NativeRows {
     /// The mark of a compaction, its summary laid out while it is open.
     private static func compaction(id: String, summary: String, state: RowState, in context: RowContext) -> RowLayout {
         let isOpen = state.openTools[id] != nil
-        let inner = RowContext(
-            width: ConversationLayouts.wellBodyWidth(context.width), readingSize: context.readingSize,
-            markdown: context.markdown, memo: nil)
+        let inner = context.inner(width: ConversationLayouts.wellBodyWidth(context.width))
         let body = isOpen && !summary.isEmpty ? message(summary, id: id, state: state, in: inner) : nil
         return ConversationLayouts.compaction(
             title: NoticeText.compactedLine, summary: summary.isEmpty ? nil : body ?? .empty(width: inner.width),

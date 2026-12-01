@@ -21,7 +21,8 @@ struct TranscriptTable: NSViewRepresentable {
     }
 
     func updateNSView(_ view: NSScrollView, context: Context) {
-        context.coordinator.configure(readingSize: context.environment.readingSize, bottomInset: bottomInset)
+        context.coordinator.configure(
+            readingSize: context.environment.readingSize, zoom: context.environment.zoom, bottomInset: bottomInset)
     }
 
     static func dismantleNSView(_ view: NSScrollView, coordinator: TranscriptTableController) {
@@ -55,7 +56,7 @@ final class TranscriptTableController: NSObject {
     /// What each row shown was laid out from, and its height: every row has one, few keep their
     /// layout.
     var infos: [String: RowInfo] = [:]
-    /// The rows laid out at another width or reading size than the conversation's, which the
+    /// The rows laid out at another width, reading size or zoom than the conversation's, which the
     /// background lays out again.
     var staleIDs: Set<String> = []
     /// Whether rows went stale that staleIDs does not name yet: a new width makes every row stale,
@@ -66,6 +67,11 @@ final class TranscriptTableController: NSObject {
     /// The layouts kept: the rows near the view, and the last ones used.
     var cache = LayoutCache()
     var readingSize: ReadingSize = .medium
+    /// The zoom every row is laid out at, the zoom of the app.
+    var zoom = Zoom.actualSize
+    /// The gap each row keeps under it, at the zoom of the rows: read for every row as they are
+    /// placed, it is kept rather than computed again.
+    var rowGap = Zoom.with(.actualSize) { Spacing.l }
     var width: CGFloat = 0
     var bottomInset: CGFloat = 0
     /// Whether the reader follows the bottom of the conversation.
@@ -121,13 +127,14 @@ final class TranscriptTableController: NSObject {
     var hosted: [String: NSHostingView<AnyView>] = [:]
     var hostedHeights: [String: HostedHeight] = [:]
 
-    /// RowInfo is what a row was laid out from: its content and state, the width and the reading
-    /// size, and the height the layout took.
+    /// RowInfo is what a row was laid out from: its content and state, the width, the reading size
+    /// and the zoom, and the height the layout took.
     struct RowInfo: Sendable {
         let row: TranscriptRow
         let state: RowState
         let width: CGFloat
         let readingSize: ReadingSize
+        let zoom: Zoom
         let height: CGFloat
         let version: Int
     }
@@ -137,6 +144,7 @@ final class TranscriptTableController: NSObject {
         let content: Int
         let width: CGFloat
         let readingSize: ReadingSize
+        let zoom: Zoom
         let height: CGFloat
     }
 
@@ -270,7 +278,8 @@ final class TranscriptTableController: NSObject {
 
     /// Moves the conversation to the given rows, laying out those whose content or state changed,
     /// keeping the reader where they are: on the row at the top of the view, or at the bottom while
-    /// they follow it. A row laid out at another width or reading size is left to the background.
+    /// they follow it. A row laid out at another width, reading size or zoom is left to the
+    /// background.
     func update(to shown: [TranscriptRow], snapshot: Snapshot, keepAnchor: Bool, knownSame: Int = 0) {
         let wasPinned = followsBottom && !keepAnchor
         let anchor = wasPinned ? nil : captureAnchor()
@@ -325,7 +334,7 @@ final class TranscriptTableController: NSObject {
                 continue
             }
             let info = layOutOnMain(row, state: state)
-            if before != nil, before != info.height { heights.append((index, info.height + Spacing.l)) }
+            if before != nil, before != info.height { heights.append((index, info.height + rowGap)) }
         }
         return heights
     }
@@ -336,31 +345,7 @@ final class TranscriptTableController: NSObject {
     }
 
     func height(of row: TranscriptRow) -> CGFloat {
-        guard let info = infos[row.id] else { return Spacing.l }
-        return info.height + Spacing.l
-    }
-
-    /// Forgets what rows gone from the conversation left: their layouts, memos and views of their
-    /// own.
-    func prune(keeping kept: Set<String>, previous: Set<String>) {
-        for id in previous.subtracting(kept) {
-            staleIDs.remove(id)
-            infos[id] = nil
-            cache.remove(id)
-            memos[id] = nil
-            lastRendered[id] = nil
-        }
-        let entries = Set(
-            rows.flatMap { row -> [String] in
-                switch row {
-                case .tools(_, let entries): entries.map { "detail:\($0.id)" }
-                case .queued(let message): [message.id.uuidString]
-                default: []
-                }
-            })
-        for key in hosted.keys where !entries.contains(key) {
-            hosted[key] = nil
-            hostedHeights[key] = nil
-        }
+        guard let info = infos[row.id] else { return rowGap }
+        return info.height + rowGap
     }
 }
