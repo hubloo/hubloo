@@ -59,4 +59,29 @@ import Testing
         #expect(
             recipients() == [.agent("a00000000000000b2", label: "Routes"), .agent("a00000000000000c3", label: "Docs")])
     }
+
+    @Test func aReloadThatChangesTheMiddleOfTheItemsIsReadWhole() {
+        func agent(_ id: String, description: String, agentID: String) -> Hubloo_V1_Item {
+            var builder = ItemBuilder()
+            builder.tool(
+                "Agent", input: #"{"description":"\#(description)","prompt":"Go."}"#,
+                output: "Done.\nagentId: \(agentID) (internal ID)")
+            var item = builder.items[0]
+            item.id = id
+            return item
+        }
+        var builder = ItemBuilder()
+        builder.user("go")
+        builder.text("between")
+        builder.text("last")
+        let ends = builder.items
+        let directory = AgentDirectory()
+        let before = [
+            ends[0], agent("itm_routes", description: "Routes", agentID: "a00000000000000b2"), ends[1], ends[2],
+        ]
+        #expect(directory.directory(of: before) == ["a00000000000000b2": "Routes"])
+        // The same count and the same ends, another middle: the call of Routes went, Docs came.
+        let after = [ends[0], ends[1], agent("itm_docs", description: "Docs", agentID: "a00000000000000c3"), ends[2]]
+        #expect(directory.directory(of: after) == ["a00000000000000c3": "Docs"])
+    }
 }
