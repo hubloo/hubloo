@@ -104,7 +104,7 @@ func setUp(t *testing.T) *fixture {
 	t.Helper()
 	db := open(t)
 	f := &fixture{
-		db: db, sessions: sessionsqlite.New(db), items: itemsqlite.New(db), events: eventsqlite.New(db),
+		db: db, sessions: sessionsqlite.New(db), items: itemsqlite.New(db, zerolog.Nop()), events: eventsqlite.New(db),
 		imports: historysqlite.New(db), published: &published{}, live: map[string]bool{},
 		lives: history.NewLiveSet(),
 	}

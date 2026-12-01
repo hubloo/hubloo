@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rs/zerolog"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -119,7 +121,7 @@ func deleteLarge(t *testing.T) []time.Duration {
 		_, err := sqlite.Purge(ctx, db)
 		purged <- err
 	}()
-	items := itemsqlite.New(db)
+	items := itemsqlite.New(db, zerolog.Nop())
 	var waits []time.Duration
 	for done := false; !done; {
 		select {

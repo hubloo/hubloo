@@ -68,7 +68,7 @@ func newService(t *testing.T) (*service, *sql.DB, string) {
 	insp.EXPECT().Follow(mock.Anything, mock.Anything, mock.Anything).Return(nil).Maybe()
 	insp.EXPECT().Unfollow(mock.Anything).Return().Maybe()
 	insp.EXPECT().Apply(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return().Maybe()
-	svc := NewSessionService(storesqlite.New(db), memory.New(memory.Buffer), sessionsqlite.New(db), itemsqlite.New(db),
+	svc := NewSessionService(storesqlite.New(db), memory.New(memory.Buffer), sessionsqlite.New(db), itemsqlite.New(db, zerolog.Nop()),
 		users, executor.NewRegistry(nil), oneMachine{}, quietHistory{}, insp, idleTracker{}, NewCompletions(), menusqlite.New(db), zerolog.Nop())
 	s, ok := svc.(*service)
 	require.True(t, ok)

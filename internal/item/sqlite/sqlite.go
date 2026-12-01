@@ -26,7 +26,7 @@ import (
 
 // Module provides the ItemRepository of the database, and backfills the touched paths and the
 // agents of the items stored before they were kept.
-var Module = fx.Module("item.sqlite", fx.Provide(newLogged), fx.Invoke(backfillInBackground))
+var Module = fx.Module("item.sqlite", fx.Provide(New), fx.Invoke(backfillInBackground))
 
 type repository struct {
 	conn database.Conn
@@ -36,17 +36,14 @@ type repository struct {
 	log zerolog.Logger
 }
 
-// New returns the ItemRepository stored in db.
-func New(db *sql.DB) item.ItemRepository {
-	return newLogged(db, zerolog.Nop())
-}
-
-// newLogged returns the ItemRepository stored in db, which logs to log.
-func newLogged(db *sql.DB, log zerolog.Logger) item.ItemRepository {
+// New returns the ItemRepository stored in db, which logs to log what it fails to do besides
+// what it is asked.
+func New(db *sql.DB, log zerolog.Logger) item.ItemRepository {
 	return &repository{conn: db, log: log}
 }
 
-// NewTx returns the ItemRepository whose reads and writes belong to tx.
+// NewTx returns the ItemRepository whose reads and writes belong to tx. It logs nothing: the one
+// thing the repository logs comes with a page of one agent, which no unit of work reads.
 func NewTx(tx *sql.Tx) item.ItemRepository {
 	return &repository{conn: tx, inTx: true, log: zerolog.Nop()}
 }

@@ -54,7 +54,7 @@ func toolCall(sessionID, path string) *hubloov1.Item {
 
 func TestADeletedSessionIsHiddenAtOnceAndPurgedInTheBackground(t *testing.T) {
 	db, repo, owner := setUp(t)
-	items := itemsqlite.New(db)
+	items := itemsqlite.New(db, zerolog.Nop())
 	parent, child, kept := sessiontest.Full(), sessiontest.Full(), sessiontest.Full()
 	require.NoError(t, repo.Create(t.Context(), owner, parent))
 	child.ParentSessionId = parent.GetId()
@@ -103,7 +103,7 @@ func TestADeletedSessionIsHiddenAtOnceAndPurgedInTheBackground(t *testing.T) {
 func TestTheItemsAClearHidesArePurgedAndTheNextOnesKept(t *testing.T) {
 	db, repo, owner := setUp(t)
 	items := itemtest.Text
-	store := itemsqlite.New(db)
+	store := itemsqlite.New(db, zerolog.Nop())
 	s := sessiontest.Full()
 	require.NoError(t, repo.Create(t.Context(), owner, s))
 	for _, text := range []string{"one", "two", "three"} {
@@ -131,7 +131,7 @@ func TestTheItemsAClearHidesArePurgedAndTheNextOnesKept(t *testing.T) {
 
 func TestAPurgeBatchRemovesAtMostItsLimit(t *testing.T) {
 	db, repo, owner := setUp(t)
-	store := itemsqlite.New(db)
+	store := itemsqlite.New(db, zerolog.Nop())
 	s := sessiontest.Full()
 	require.NoError(t, repo.Create(t.Context(), owner, s))
 	for range 5 {
@@ -158,7 +158,7 @@ func TestThePurgeStopsAtTheFirstFailure(t *testing.T) {
 	db, repo, owner := setUp(t)
 	s := sessiontest.Full()
 	require.NoError(t, repo.Create(t.Context(), owner, s))
-	require.NoError(t, itemsqlite.New(db).Upsert(t.Context(), owner, itemtest.Text(s.GetId(), "x")))
+	require.NoError(t, itemsqlite.New(db, zerolog.Nop()).Upsert(t.Context(), owner, itemtest.Text(s.GetId(), "x")))
 	_, err := repo.Delete(t.Context(), owner, s.GetId())
 	require.NoError(t, err)
 	_, err = db.ExecContext(t.Context(), "CREATE TRIGGER refuse BEFORE DELETE ON items BEGIN SELECT RAISE(ABORT, 'refused'); END")
@@ -182,7 +182,7 @@ func TestTheModulePurgesInTheBackground(t *testing.T) {
 	db, repo, owner := setUp(t)
 	s := sessiontest.Full()
 	require.NoError(t, repo.Create(t.Context(), owner, s))
-	require.NoError(t, itemsqlite.New(db).Upsert(t.Context(), owner, itemtest.Text(s.GetId(), "x")))
+	require.NoError(t, itemsqlite.New(db, zerolog.Nop()).Upsert(t.Context(), owner, itemtest.Text(s.GetId(), "x")))
 	_, err := repo.Delete(t.Context(), owner, s.GetId())
 	require.NoError(t, err)
 
