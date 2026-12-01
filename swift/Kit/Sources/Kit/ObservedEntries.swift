@@ -28,11 +28,12 @@ final class ObservedEntries<Key: Hashable, Value>: @MainActor Sequence {
     subscript(key: Key) -> Value? {
         get { dictionary[key] }
         set {
-            let box = boxes[key]
+            // An entry removed gives up its box before its readers are told: a reader that watches
+            // it again at once gets a new box, which tells it when the entry comes back.
+            let box = newValue == nil ? boxes.removeValue(forKey: key) : boxes[key]
             box?.willChange()
             all.willChange()
             dictionary[key] = newValue
-            if newValue == nil { boxes[key] = nil }
             box?.didChange()
             all.didChange()
         }
