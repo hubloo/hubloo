@@ -73,7 +73,8 @@ extension ChatHarness {
         var width = start
         var direction: CGFloat = -1
         return (0..<count).map { _ in
-            if width - step < start - span || width + step > start { direction.negate() }
+            let next = width + direction * step
+            if next < start - span || next > start { direction.negate() }
             width += direction * step
             return Self.work {
                 window.setContentSize(CGSize(width: width, height: window.frame.height))
