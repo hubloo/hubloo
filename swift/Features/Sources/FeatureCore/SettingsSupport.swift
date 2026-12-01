@@ -125,13 +125,9 @@ extension Kit.PermissionMode {
 }
 
 /// SettingChoices are the options of the menus of the model, the effort and the mode, for the
-/// setting chips of a new session and the popups of the settings.
+/// setting chips of a new session and the popups of the settings. None of them leaves a setting to
+/// a default: each names the concrete model or effort a session runs.
 public enum SettingChoices {
-    /// machineDefault is the id of the option that leaves a setting to the machine.
-    public static let machineDefault = ""
-    /// machineDefaultTitle is the label of that option.
-    public static let machineDefaultTitle = "Par défaut"
-
     /// ModelChoice is a model the menu offers.
     public struct ModelChoice: Sendable, Equatable {
         /// id is what the service expects.
@@ -156,14 +152,15 @@ public enum SettingChoices {
         ModelChoice(id: "claude-haiku-5-5", provider: "Claude", family: "Haiku", version: "5.5"),
     ]
 
-    /// modelOptions are the entries of the menu of the model: the default of the machine, then each
-    /// provider and its families. The models the machine served come in its order; without them,
-    /// the list of the app. The current model is always among them, by the name it is known by.
+    /// modelOptions are the entries of the menu of the model: each provider and its families. The
+    /// models the machine served come in its order; without them, the list of the app. The current
+    /// model is always among them, by the name it is known by. The entry that leaves the model to the
+    /// settings of Claude Code comes first, in its own section (see ShownSettings.modelOptions).
     public static func modelOptions(
-        keeping current: String = machineDefault, served: [FeatureCore.ModelChoice] = []
+        keeping current: String = "", served: [FeatureCore.ModelChoice] = [], defaults: ModelDefaults? = nil
     ) -> [MenuOption<String>] {
-        [MenuOption(machineDefault, title: machineDefaultTitle)]
-            + ModelMenu.options(served.isEmpty ? appModels : served, current: current)
+        let models = served.isEmpty ? appModels : served
+        return ShownSettings.modelOptions(ModelMenu.options(models, current: current), defaults: defaults, in: models)
     }
 
     /// appModels are the models of the app, in the order of its list.
@@ -176,24 +173,20 @@ public enum SettingChoices {
 
     /// modelTitle is the label of the model id.
     public static func modelTitle(_ id: String) -> String {
-        guard id != machineDefault else { return machineDefaultTitle }
-        return models.first { $0.id == id }?.title ?? ModelNaming.choice(for: id).title
+        models.first { $0.id == id }?.title ?? ModelNaming.choice(for: id).title
     }
 
-    /// effortOptions are the entries of the menu of the effort, the default of the machine first.
-    public static var effortOptions: [MenuOption<String>] {
-        effortOptions(current: machineDefault)
-    }
-
-    /// effortOptions are the entries of the menu of the effort for the model model: the default of
-    /// the machine, then the efforts the model takes as served says, and current; every effort
-    /// while served does not say.
+    /// effortOptions are the entries of the menu of the effort for the model model: the entry that
+    /// leaves the effort to the settings of Claude Code, which resolve to machine, then the efforts
+    /// the model takes as served says, and current; every effort while served does not say.
     public static func effortOptions(
-        current: String, model: String = machineDefault, served: [FeatureCore.ModelChoice] = []
+        current: String, model: String = "", served: [FeatureCore.ModelChoice] = [], machine: String? = nil
     ) -> [MenuOption<String>] {
-        let levels = model == machineDefault ? nil : ModelMenu.efforts(of: model, in: served)
-        return [MenuOption(machineDefault, title: machineDefaultTitle)]
-            + ModelMenu.offered(levels: levels, current: current).map { MenuOption($0.rawValue, title: $0.title) }
+        let levels = model.isEmpty ? nil : ModelMenu.efforts(of: model, in: served)
+        let options = ModelMenu.offered(levels: levels, current: current).map {
+            MenuOption($0.rawValue, title: $0.title)
+        }
+        return ShownSettings.effortOptions(options, machine: machine)
     }
 
     /// modeOptions are the entries of the menu of the permission mode.

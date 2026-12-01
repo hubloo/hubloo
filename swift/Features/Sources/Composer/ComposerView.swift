@@ -100,6 +100,9 @@ public struct ComposerView: View {
         }
         .animation(Motion.standard, value: model.prompt)
         .onAppear { isFocused = true }
+        // The chips show the model and the effort the session runs, which its machine tells when
+        // the session names none.
+        .task(id: model.sessionID) { await model.loadDefaultsIfNeeded() }
         .focusedSceneValue(\.chatDockCommands, dockCommands)
     }
 
@@ -145,12 +148,14 @@ public struct ComposerView: View {
             HStack(spacing: Spacing.xs) {
                 PlainIconButton(.paperclip, help: "Joindre") { isImporting = true }
                 SettingChip(
-                    SessionSettingsMenus.modelOptions(model.models, current: model.model),
+                    SessionSettingsMenus.modelOptions(model.models, current: model.model, defaults: model.defaults),
                     selection: selection(model.model) { await model.selectModel($0) }, title: "Modèle",
-                    onOpen: { Task { await model.loadModels() } })
+                    label: model.modelLabel, onOpen: { Task { await model.loadModels() } })
                 SettingChip(
-                    SessionSettingsMenus.effortOptions(current: model.effort, levels: model.efforts),
-                    selection: selection(model.effort) { await model.selectEffort($0) }, title: "Effort")
+                    SessionSettingsMenus.effortOptions(
+                        current: model.effort, levels: model.efforts, machine: model.machineEffort),
+                    selection: selection(model.effort) { await model.selectEffort($0) }, title: "Effort",
+                    label: model.effortLabel)
                 SettingChip(
                     SessionSettingsMenus.modeOptions,
                     selection: selection(model.mode.rawValue) { await model.selectMode($0) }, title: "Mode")

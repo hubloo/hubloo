@@ -123,20 +123,27 @@ import Testing
             "claude-sonnet-5", "claude-opus-5", "local-1", "claude-opus-5-5", "claude-fable-5", "claude-opus-5-10",
         ]
         let options = SessionSettingsMenus.modelOptions(ModelNaming.choices(ids: ids + [""]), current: "claude-opus-5")
-        #expect(options.map(\.title) == ["Fable 5", "Opus 5.10", "Opus 5.5", "Opus 5", "Sonnet 5", "Local 1"])
-        #expect(options.map(\.section) == ["Claude", "Claude", "Claude", "Claude", "Claude", "Autres"])
-        #expect(options[1].group == "Opus")
+        #expect(options.first?.id == "", "the settings of Claude Code come first")
+        #expect(
+            options.dropFirst().map(\.title) == ["Fable 5", "Opus 5.10", "Opus 5.5", "Opus 5", "Sonnet 5", "Local 1"])
+        #expect(options.dropFirst().map(\.section) == ["Claude", "Claude", "Claude", "Claude", "Claude", "Autres"])
+        #expect(options[2].group == "Opus")
     }
 
     @Test func theCurrentModelIsAlwaysInTheMenu() {
-        #expect(SessionSettingsMenus.modelOptions([], current: "claude-haiku-5-5").map(\.title) == ["Haiku 5.5"])
+        #expect(
+            SessionSettingsMenus.modelOptions([], current: "claude-haiku-5-5").dropFirst().map(\.title) == ["Haiku 5.5"]
+        )
     }
 
-    @Test func emptySettingsReadAsTheDefault() {
-        #expect(SessionSettingsMenus.modelOptions([], current: "").map(\.title) == ["Par défaut"])
-        #expect(SessionSettingsMenus.effortOptions(current: "").first?.title == "Par défaut")
+    @Test func noEntryLeavesASettingToADefault() {
+        #expect(SessionSettingsMenus.modelOptions([], current: "").map(\.title) == ["Claude Code config"])
         #expect(
-            SessionSettingsMenus.effortOptions(current: "xhigh").map(\.title) == [
+            SessionSettingsMenus.effortOptions(current: "").map(\.title) == [
+                "Claude Code config", "Low", "Medium", "High", "XHigh", "Max",
+            ])
+        #expect(
+            SessionSettingsMenus.effortOptions(current: "xhigh").dropFirst().map(\.title) == [
                 "Low", "Medium", "High", "XHigh", "Max",
             ])
         #expect(SessionSettingsMenus.mode("") == .default, "the agent starts in Demander when given no mode")

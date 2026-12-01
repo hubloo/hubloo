@@ -9,13 +9,19 @@ struct SessionsSection: View {
     @Environment(Store.self) private var store
     /// The models the machines serve, once one answered; the list of the app until then.
     @State private var served: [ModelChoice] = []
+    /// The model and the effort the machines run a session that names none with, once one told.
+    @State private var defaults: ModelDefaults?
 
     var body: some View {
-        SettingsGroup("Par défaut") {
+        SettingsGroup(String(localized: "New sessions", bundle: #bundle)) {
             SettingsRow("Modèle") {
                 OptionMenuButton(
-                    SettingChoices.modelOptions(keeping: settings.settings.sessions.model, served: served),
+                    SettingChoices.modelOptions(
+                        keeping: settings.settings.sessions.model, served: served, defaults: defaults),
                     selection: settings.binding(\.sessions.model),
+                    label: .known(
+                        ShownSettings.model(named: settings.settings.sessions.model, defaults: defaults, in: served)),
+                    placeholder: String(localized: "Model", bundle: #bundle),
                     onOpen: { Task { await loadModels() } }
                 )
                 // The session that answers changes with the sessions: the menu asks it again then.
@@ -26,9 +32,18 @@ struct SessionsSection: View {
             SettingsRow("Effort") {
                 OptionMenuButton(
                     SettingChoices.effortOptions(
-                        current: settings.settings.sessions.effort?.rawValue ?? SettingChoices.machineDefault,
-                        model: settings.settings.sessions.model, served: served),
-                    selection: Self.effortID(settings.binding(\.sessions.effort)))
+                        current: settings.settings.sessions.effort?.rawValue ?? "",
+                        model: settings.settings.sessions.model, served: served,
+                        machine: ShownSettings.machineEffort(
+                            model: settings.settings.sessions.model,
+                            effort: settings.settings.sessions.effort?.rawValue ?? "", defaults: defaults, running: nil)
+                    ),
+                    selection: Self.effortID(settings.binding(\.sessions.effort)),
+                    label: .known(
+                        ShownSettings.effort(
+                            named: settings.settings.sessions.effort?.rawValue ?? "",
+                            model: settings.settings.sessions.model, defaults: defaults, running: nil)),
+                    placeholder: String(localized: "Effort", bundle: #bundle))
             }
             SettingsRow("Mode") {
                 OptionMenuButton(
@@ -50,15 +65,19 @@ struct SessionsSection: View {
     }
 
     /// loadModels asks the machines for their models; the list of the app stays while none answers.
+    /// A setting that names no model or no effort stays so, the settings of the machines deciding:
+    /// the menus show what they resolve to.
     private func loadModels() async {
+        defaults = MachineModels.defaults(on: nil, from: store) ?? defaults
         let models = await MachineModels.load(on: nil, from: store)
         if !models.isEmpty { served = models }
+        defaults = MachineModels.defaults(on: nil, from: store) ?? defaults
     }
 
-    /// effortID reads an effort as the id of its option, the default of the machine being "".
+    /// effortID reads an effort as the id of its option.
     static func effortID(_ effort: Binding<Kit.Effort?>) -> Binding<String> {
         Binding(
-            get: { effort.wrappedValue?.rawValue ?? SettingChoices.machineDefault },
+            get: { effort.wrappedValue?.rawValue ?? "" },
             set: { effort.wrappedValue = Kit.Effort(rawValue: $0) })
     }
 

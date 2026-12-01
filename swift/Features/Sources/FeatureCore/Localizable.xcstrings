@@ -21,6 +21,16 @@
         }
       }
     },
+    "Claude Code config" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Config Claude Code"
+          }
+        }
+      }
+    },
     "Command" : {
       "comment" : "The Command modifier, as VoiceOver reads a shortcut.",
       "localizations" : {
@@ -49,6 +59,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Flèche bas"
+          }
+        }
+      }
+    },
+    "Effort" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Effort"
           }
         }
       }

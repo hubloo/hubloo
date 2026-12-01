@@ -196,6 +196,16 @@
         }
       }
     },
+    "Effort" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Effort"
+          }
+        }
+      }
+    },
     "Environment variables" : {
       "localizations" : {
         "fr" : {
@@ -321,6 +331,16 @@
         }
       }
     },
+    "Model" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modèle"
+          }
+        }
+      }
+    },
     "NAME" : {
       "comment" : "Placeholder of the name of an environment variable.",
       "localizations" : {
@@ -328,6 +348,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "NOM"
+          }
+        }
+      }
+    },
+    "New sessions" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nouvelles sessions"
           }
         }
       }
