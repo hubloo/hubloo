@@ -27,21 +27,25 @@ final class GroupBudgetTests: XCTestCase {
     }
 
     func testTwoChatsWritingSideBySideStayInBudget() throws {
-        let best = try bestOfTwo { try XCTUnwrap(GroupHarness(chats: 2).opened().stream(Self.answer)) }
+        let best = try bestOfTwo(within: Self.streamBudget) {
+            try XCTUnwrap(GroupHarness(chats: 2).opened().stream(Self.answer))
+        }
         print("PERF budget group of 2 streaming \(best)")
         XCTAssertLessThan(best.p95, Self.streamP95)
         XCTAssertLessThanOrEqual(best.hitchRate, Self.streamHitchRate)
     }
 
     func testThreeChatsWritingSideBySideStayInBudget() throws {
-        let best = try bestOfTwo { try XCTUnwrap(GroupHarness(chats: 3).opened().stream(Self.answer)) }
+        let best = try bestOfTwo(within: Self.streamBudget) {
+            try XCTUnwrap(GroupHarness(chats: 3).opened().stream(Self.answer))
+        }
         print("PERF budget group of 3 streaming \(best)")
         XCTAssertLessThan(best.p95, Self.streamP95)
         XCTAssertLessThanOrEqual(best.hitchRate, Self.streamHitchRate)
     }
 
     func testScrollingAChatBesideTwoWritingStaysInBudget() throws {
-        let best = try bestOfTwo {
+        let best = try bestOfTwo(within: FrameBudget(p95: Self.scrollP95, p99: Self.scrollP99)) {
             let harness = GroupHarness(chats: 3).opened()
             XCTAssertEqual(harness.scrollViews.count, 3, "the three conversations show")
             let start = harness.scrollOffset(of: 0)
@@ -58,15 +62,14 @@ final class GroupBudgetTests: XCTestCase {
     /// at the pace of a model.
     static let answer = LiveTextScript(tokenCount: 300)
 
-    /// The run of the lowest 95th percentile of two: a busy machine slows one run, a regression
-    /// slows them both.
-    private func bestOfTwo(_ measure: () throws -> [Duration]) throws -> FrameStats {
-        var runs: [FrameStats] = []
-        for _ in 0..<2 {
-            runs.append(FrameStats(try measure()))
-            GroupHarness.closeAll()
-        }
-        return try XCTUnwrap(runs.min { $0.p95 < $1.p95 })
+    /// The budget of the frames while every agent of the group writes.
+    static var streamBudget: FrameBudget {
+        FrameBudget(p95: streamP95, hitchRate: streamHitchRate)
+    }
+
+    /// The best of two runs (bestRun), the windows of the first closed before the second.
+    private func bestOfTwo(within budget: FrameBudget, _ measure: () throws -> [Duration]) throws -> FrameStats {
+        try bestRun(of: 2, within: budget, between: GroupHarness.closeAll) { FrameStats(try measure()) }
     }
 }
 

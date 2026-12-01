@@ -43,7 +43,7 @@ final class ChatBudgetTests: XCTestCase {
     }
 
     func testOpeningTheLongSessionStaysInBudget() {
-        let work = (0..<3).map { _ in ChatHarness().open() }.min() ?? .zero
+        let work = openLong { ChatHarness() }
         print("PERF budget open long \(work / .milliseconds(1))ms")
         XCTAssertLessThan(work, Self.openLong)
     }
@@ -72,26 +72,34 @@ final class ChatBudgetTests: XCTestCase {
     }
 
     func testOpeningALongSessionOfImagesStaysInBudget() {
-        let work = (0..<3).map { _ in ChatHarness(imageEvery: 3).open() }.min() ?? .zero
+        let work = openLong { ChatHarness(imageEvery: 3) }
         print("PERF budget open images \(work / .milliseconds(1))ms")
         XCTAssertLessThan(work, Self.openLong)
     }
 
-    /// The run of the lowest 99th percentile of three scrolls of a long session up, each drawing
-    /// the rows it scrolled to.
+    /// The work of the opening of a long session, the best of three (bestRun).
+    private func openLong(_ make: () -> ChatHarness) -> Duration {
+        bestRun(of: 3, within: WorkBudget(Self.openLong)) { make().open() }
+    }
+
+    /// The budget of a scroll of the long session.
+    private static var scrollBudget: FrameBudget {
+        FrameBudget(p95: scrollP95, p99: scrollP99, hitchRate: scrollHitchRate)
+    }
+
+    /// A scroll of a long session up, each run drawing the rows it scrolled to, the best of three
+    /// (bestRun).
     private func scrollLong(_ make: () -> ChatHarness) -> FrameStats {
-        // The best of three runs: a busy machine slows one run, a regression slows them all.
-        var runs: [FrameStats] = []
-        for _ in 0..<3 {
+        bestRun(of: 3, within: Self.scrollBudget) {
             let harness = make()
             harness.open()
             harness.settleUntilLaidOut()
-            runs.append(FrameStats(harness.scroll(by: -60, frames: 300)))
+            let stats = FrameStats(harness.scroll(by: -60, frames: 300))
             harness.settle(frames: 2)
             XCTAssertTrue(harness.rowsInViewAreDrawn, "the rows scrolled are drawn")
             harness.close()
+            return stats
         }
-        return runs.min { $0.p99 < $1.p99 } ?? FrameStats([])
     }
 
     private func assertScrollInBudget(_ stats: FrameStats, file: StaticString = #filePath, line: UInt = #line) {
@@ -100,35 +108,32 @@ final class ChatBudgetTests: XCTestCase {
         XCTAssertLessThanOrEqual(stats.hitchRate, Self.scrollHitchRate, file: file, line: line)
     }
 
-    func testResizingTheLongSessionStaysInBudget() throws {
-        // The best of three runs, in the wide window of a large display, where the conversation
-        // runs the whole width of the card.
-        var runs: [FrameStats] = []
-        for _ in 0..<3 {
+    func testResizingTheLongSessionStaysInBudget() {
+        // The best of three runs (bestRun), in the wide window of a large display, where the
+        // conversation runs the whole width of the card.
+        let best = bestRun(of: 3, within: FrameBudget(p95: Self.resizeP95, hitchRate: Self.resizeHitchRate)) {
             let harness = ChatHarness()
             harness.open(size: ChatHarness.wideWindow)
             harness.settle()
-            runs.append(FrameStats(harness.resize(frames: 160)))
+            let stats = FrameStats(harness.resize(frames: 160))
             harness.settle()
             XCTAssertTrue(harness.rowsInViewAreDrawn, "the rows resized are drawn")
             harness.close()
+            return stats
         }
-        let best = try XCTUnwrap(runs.min { $0.p95 < $1.p95 })
         print("PERF budget resize wide long \(best)")
         XCTAssertLessThan(best.p95, Self.resizeP95)
         XCTAssertLessThanOrEqual(best.hitchRate, Self.resizeHitchRate)
     }
 
     func testTypingOverAShortSessionStaysInBudget() throws {
-        // The best of three runs: a busy machine slows one run, a regression slows them all.
-        var runs: [FrameStats] = []
-        for _ in 0..<3 {
+        // The best of three runs (bestRun).
+        let best = try bestRun(of: 3, within: FrameBudget(p95: Self.typeP95, hitchRate: Self.typeHitchRate)) {
             let harness = ChatHarness(itemCount: 30, endsWithLongAnswer: true)
             harness.open()
             harness.settle()
-            runs.append(FrameStats(try XCTUnwrap(harness.type(ChatHarness.typedMessage))))
+            return FrameStats(try XCTUnwrap(harness.type(ChatHarness.typedMessage)))
         }
-        let best = try XCTUnwrap(runs.min { $0.p95 < $1.p95 })
         print("PERF budget type short \(best)")
         XCTAssertLessThanOrEqual(best.hitchRate, Self.typeHitchRate)
         XCTAssertLessThan(best.p95, Self.typeP95)
@@ -146,17 +151,16 @@ final class ChatBudgetTests: XCTestCase {
         XCTAssertLessThan(best.p95, Self.longDraftP95)
     }
 
-    /// The run of the lowest 95th percentile of three, each over a short session whose composer
-    /// holds a draft of 500 lines, the caret in its middle.
+    /// The best of three runs (bestRun), each over a short session whose composer holds a draft
+    /// of 500 lines, the caret in its middle.
     private func bestOfThree(_ measure: (ChatHarness) -> [Duration]?) throws -> FrameStats {
-        var runs: [FrameStats] = []
-        for _ in 0..<3 {
+        try bestRun(of: 3, within: FrameBudget(p95: Self.longDraftP95)) {
             let harness = ChatHarness(itemCount: 30, endsWithLongAnswer: true)
             harness.open()
             harness.fill(ChatHarness.longDraft())
-            runs.append(FrameStats(try XCTUnwrap(measure(harness))))
+            let stats = FrameStats(try XCTUnwrap(measure(harness)))
             harness.close()
+            return stats
         }
-        return try XCTUnwrap(runs.min { $0.p95 < $1.p95 })
     }
 }

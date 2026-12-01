@@ -1,4 +1,5 @@
 import FeatureCore
+import FeatureTesting
 import XCTest
 
 /// The budgets of the main window of a heavy user, 9,000 sessions held and twenty agents at work
@@ -32,13 +33,24 @@ final class WindowBudgetTests: XCTestCase {
         await MainActor.run { WindowHarness.closeAll() }
     }
 
-    /// bestOf measures again once when the first run misses the budget of its work: a busy machine
-    /// slows one run, a regression slows them both. The bodies counted do not depend on the machine.
+    /// bestOf measures again once when the first run misses the budget of its work, and keeps the
+    /// run closest to it (bestRun): a busy machine slows one run, a regression slows them both. The
+    /// bodies counted do not depend on the machine.
     private func bestOf(_ measure: () -> WindowStats, within work: Double) -> WindowStats {
-        let first = measure()
-        guard first.workPerSecond >= work else { return first }
-        let second = measure()
-        return second.workPerSecond < first.workPerSecond ? second : first
+        bestRun(of: 2, within: WindowWork(perSecond: work), measure)
+    }
+
+    /// WindowWork bounds the work of the main thread per second of a measure of the window.
+    private struct WindowWork: RunBudget {
+        let perSecond: Double
+
+        func holds(_ stats: WindowStats) -> Bool {
+            stats.workPerSecond < perSecond
+        }
+
+        func overrun(_ stats: WindowStats) -> Double {
+            stats.workPerSecond / perSecond
+        }
     }
 
     func testTheWindowAtRestStaysInBudget() {
