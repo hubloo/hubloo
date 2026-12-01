@@ -112,9 +112,10 @@ import Testing
 
 @Suite struct SettingsMenusTests {
     @Test func modelsAreNamedByFamilyAndVersion() {
-        #expect(ModelNaming.choice(for: "claude-opus-5-5").title == "Opus 5.5")
-        #expect(ModelNaming.choice(for: "claude-sonnet-4-5-20250929").title == "Sonnet 4.5")
-        #expect(ModelNaming.choice(for: "gpt").title == "Gpt")
+        #expect(ModelNaming.choice(for: "claude-opus-5-5").name == "Opus 5.5")
+        #expect(ModelNaming.choice(for: "claude-sonnet-4-5-20250929").name == "Sonnet 4.5")
+        #expect(ModelNaming.choice(for: "claude-opus-5-5[1m]").name == "Opus 5.5", "the window aside")
+        #expect(ModelNaming.choice(for: "gpt").name == "Gpt")
         #expect(ModelNaming.choice(for: "gpt").provider == "Autres")
     }
 
@@ -122,30 +123,23 @@ import Testing
         let ids = [
             "claude-sonnet-5", "claude-opus-5", "local-1", "claude-opus-5-5", "claude-fable-5", "claude-opus-5-10",
         ]
-        let options = SessionSettingsMenus.modelOptions(ModelNaming.choices(ids: ids + [""]), current: "claude-opus-5")
-        #expect(options.first?.id == "", "the settings of Claude Code come first")
+        let selection = ModelSelection(
+            setting: ModelSetting(model: "claude-opus-5"), models: ModelNaming.choices(ids: ids + [""]), defaults: nil)
+        let models = selection.content.models
+        #expect(models.map(\.title) == ["Fable 5", "Opus 5.10", "Opus 5.5", "Opus 5", "Sonnet 5", "Local 1"])
+        #expect(models.map(\.section) == ["Anthropic", "Anthropic", "Anthropic", "Anthropic", "Anthropic", "Autres"])
         #expect(
-            options.dropFirst().map(\.title) == ["Fable 5", "Opus 5.10", "Opus 5.5", "Opus 5", "Sonnet 5", "Local 1"])
-        #expect(options.dropFirst().map(\.section) == ["Claude", "Claude", "Claude", "Claude", "Claude", "Autres"])
-        #expect(options[2].group == "Opus")
+            models.map(\.group) == [nil, "Opus", "Opus", "Opus", nil, nil], "a family of one model needs no heading")
+        #expect(selection.content.model == "claude-opus-5")
     }
 
     @Test func theCurrentModelIsAlwaysInTheMenu() {
-        #expect(
-            SessionSettingsMenus.modelOptions([], current: "claude-haiku-5-5").dropFirst().map(\.title) == ["Haiku 5.5"]
-        )
+        let selection = ModelSelection(setting: ModelSetting(model: "claude-haiku-5-5"), models: [], defaults: nil)
+        #expect(selection.content.models.map(\.title) == ["Haiku 5.5"])
+        #expect(selection.content.model == "claude-haiku-5-5")
     }
 
-    @Test func noEntryLeavesASettingToADefault() {
-        #expect(SessionSettingsMenus.modelOptions([], current: "").map(\.title) == ["Claude Code config"])
-        #expect(
-            SessionSettingsMenus.effortOptions(current: "").map(\.title) == [
-                "Claude Code config", "Low", "Medium", "High", "XHigh", "Max",
-            ])
-        #expect(
-            SessionSettingsMenus.effortOptions(current: "xhigh").dropFirst().map(\.title) == [
-                "Low", "Medium", "High", "XHigh", "Max",
-            ])
+    @Test func aModeLeftEmptyIsTheOneTheAgentStartsIn() {
         #expect(SessionSettingsMenus.mode("") == .default, "the agent starts in Ask when given no mode")
     }
 

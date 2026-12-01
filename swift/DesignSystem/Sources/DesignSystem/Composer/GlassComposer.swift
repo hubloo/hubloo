@@ -65,24 +65,13 @@ public struct SendButton: View {
 /// The sample settings of the previews and the gallery. The real ones belong to the app, which
 /// gives the composer its entries.
 enum ComposerSample {
-    static let models = [
-        MenuOption("fable-5.2", title: "Fable 5.2", section: "Provider", group: "Fable"),
-        MenuOption("fable-5", title: "Fable 5", section: "Provider", group: "Fable"),
-        MenuOption("opus-5.5", title: "Opus 5.5", section: "Provider", group: "Opus"),
-        MenuOption("opus-5", title: "Opus 5", section: "Provider", group: "Opus"),
-        MenuOption("sonnet-5.5", title: "Sonnet 5.5", section: "Provider", group: "Sonnet"),
-        MenuOption("haiku-5.5", title: "Haiku 5.5", section: "Provider", group: "Haiku"),
-    ]
-    static let efforts = ["Low", "Medium", "High", "XHigh", "Max"].map { MenuOption($0, title: $0) }
     static let modes = ["Auto", "Plan", "Accept edits", "Bypass permissions"].map { MenuOption($0, title: $0) }
 }
 
 /// A complete composer for the previews and the gallery: the field, then the attachment, the
-/// three settings and the send button.
+/// model picker, the mode and the send button.
 struct ComposerSampleView: View {
     @State private var text = ""
-    @State private var model = ComposerSample.models[2].id
-    @State private var effort = ComposerSample.efforts[2].id
     @State private var mode = ComposerSample.modes[0].id
     let isRunning: Bool
 
@@ -91,8 +80,7 @@ struct ComposerSampleView: View {
             ComposerInput("Write to the agent…", text: $text, isFocused: .constant(false))
             HStack(spacing: Spacing.xs) {
                 PlainIconButton(.paperclip, help: "Attach") {}
-                SettingChip(ComposerSample.models, selection: $model)
-                SettingChip(ComposerSample.efforts, selection: $effort)
+                ModelPicker(ModelPickerSample.content(), title: "Model") { _ in }
                 SettingChip(ComposerSample.modes, selection: $mode)
                 Spacer()
                 SendButton(isRunning: isRunning, isEnabled: !text.isEmpty) {}

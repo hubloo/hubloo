@@ -1,3 +1,4 @@
+import DesignSystem
 import FeatureCore
 import FeatureTesting
 import Foundation
@@ -207,6 +208,40 @@ private func machine(_ name: String) -> Hubloo_V1_Machine {
         #expect(request.settings.effort == "max")
         #expect(request.settings.env["ANTHROPIC_BASE_URL"] == "https://proxy.local")
         #expect(request.settings.env["ANTHROPIC_API_KEY"] == "sk-1")
+        await store.disconnect(machine: "mac")
+    }
+
+    @Test func aSessionNamingTheModelOfTheConfigStartsWithItsWindow() async throws {
+        let transport = FakeTransport()
+        transport.on("POST", "/v1/sessions", answer: Hubloo_V1_CreateSessionResponse.with { $0.session.id = "ses_1" })
+        let store = await Store.connected(machine: "mac", transport: transport)
+        let model = ready()
+        let served = ["opus", "sonnet"].enumerated().map { index, id in
+            ModelNaming.choice(
+                for: Hubloo_V1_Model.with {
+                    $0.id = id
+                    $0.resolvedID = "claude-\(id)-5-5"
+                    $0.family = id
+                    $0.version = "5.5"
+                    $0.order = Int32(index)
+                })
+        }
+        let config = ModelDefaults(model: "claude-opus-5-5[1m]", effort: "medium")
+        func pick(_ choice: ModelPickerChoice) {
+            let shown = model.selection(
+                over: SessionDefaults(), models: served, defaults: config, defaultsAreCurrent: true)
+            model.choose(choice, in: shown)
+        }
+
+        pick(.follow(false))
+        #expect(model.model == "opus[1m]", "the model the config runs, with the window its config asks for")
+        #expect(model.effort == "", "the effort still follows the config of Claude Code")
+        await model.send(
+            in: store, settings: AppSettings(), builder: SessionSettingsBuilder(secrets: InMemorySecretStore()))
+
+        let request = try Hubloo_V1_CreateSessionRequest(serializedBytes: try #require(transport.requests.last).body)
+        #expect(request.settings.model == "opus[1m]")
+        #expect(request.settings.effort.isEmpty)
         await store.disconnect(machine: "mac")
     }
 

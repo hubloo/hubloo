@@ -216,16 +216,6 @@
         }
       }
     },
-    "Effort" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Effort"
-          }
-        }
-      }
-    },
     "Environment variables" : {
       "localizations" : {
         "fr" : {

@@ -134,6 +134,13 @@ public enum Size {
     public static let machineMenu: CGFloat = 200
     /// The menu of a popup of the settings.
     public static let popupMenu: CGFloat = 170
+    /// The column of the models of the model picker.
+    public static let modelList: CGFloat = 196
+    /// The column of the efforts of the model picker.
+    public static let modelOptions: CGFloat = 176
+    /// The height of the two columns of the model picker, which holds every effort a model takes
+    /// without scrolling.
+    public static let modelPicker: CGFloat = 196
 }
 
 /// The opacities of the app, for what fades rather than changes color.

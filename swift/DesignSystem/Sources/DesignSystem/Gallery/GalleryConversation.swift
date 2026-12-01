@@ -138,7 +138,7 @@ struct GalleryComposer: View {
 
     var body: some View {
         GalleryItem(
-            "QueuedMessageBubble, SuggestionList, ActivityLine, FailureLine, GlassComposer, SettingChip, PermissionDock, QuestionDock"
+            "QueuedMessageBubble, SuggestionList, ActivityLine, FailureLine, GlassComposer, ModelPicker, SettingChip, PermissionDock, QuestionDock"
         ) {
             VStack(alignment: .leading, spacing: Spacing.m) {
                 QueuedMessageBubble("and add e2e tests too", onSendNow: {}, onCancel: {})

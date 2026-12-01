@@ -1,4 +1,5 @@
 import Composer
+import DesignSystem
 import FeatureCore
 import FeatureTesting
 import Foundation
@@ -35,18 +36,23 @@ import Testing
         unnamed.settings.effort = ""
         let store = await Store.connected(machine: PreviewFixtures.machineID, transport: transport, sessions: [unnamed])
         let model = Self.composer(of: store)
-        #expect(model.shownModel == nil, "nothing is known before the machine answers: the chip is a placeholder")
+        #expect(
+            model.selection.summary == .known(nil), "nothing is known before the machine answers: a placeholder")
 
         await model.loadDefaultsIfNeeded(attempts: 1)
 
         #expect(model.model.isEmpty, "the session still names no model: the settings of the machine decide")
         #expect(model.effort.isEmpty)
-        #expect(model.shownModel == "Opus 5.5 · 1M")
-        #expect(model.shownEffort == "Medium")
-        let options = SessionSettingsMenus.modelOptions(model.models, current: model.model, defaults: model.defaults)
-        #expect(options.first { $0.id == model.model }?.title == "Opus 5.5 · 1M")
-        #expect(model.efforts == ["low", "medium", "high"], "the efforts of the model the session runs")
-        #expect(Self.composer(of: store).shownModel == "Opus 5.5 · 1M", "another composer shows the last known at once")
+        let content = model.selection.content
+        #expect(content.summary == .known("Opus 5.5 · Medium"), "no turn told the window yet")
+        #expect(content.follows)
+        #expect(content.model == "opus", "the alias the model the machine runs stands for is checked")
+        #expect(content.models.first?.subtitle == "config")
+        #expect(content.efforts.map(\.id) == ["low", "medium", "high"], "the efforts of the model the session runs")
+        #expect(content.effort == "medium")
+        #expect(
+            Self.composer(of: store).selection.summary == .known("Opus 5.5 · Medium"),
+            "another composer shows the last known at once")
     }
 
     @Test func aChosenModelShowsTheEffortItsAgentRuns() async {
@@ -66,7 +72,7 @@ import Testing
 
         await model.loadDefaultsIfNeeded(attempts: 1)
 
-        #expect(model.shownEffort == "High", "not the default effort, which goes with the default model")
+        #expect(model.selection.shownEffort == "high", "not the default effort, which goes with the default model")
     }
 
     @Test func aSessionThatNamesItsModelAsksNothing() async {
@@ -108,13 +114,14 @@ import Testing
 
         let asking = Task { await model.loadDefaultsIfNeeded(attempts: 2, pause: .milliseconds(1)) }
         await asking.value
-        #expect(model.shownModel == "Opus 5.5", "the last known shows while the machine tells none")
-        #expect(model.modelLabel == .tentative("Opus 5.5"), "in grey: the machine no longer confirms it")
+        #expect(model.selection.shownModel == "claude-opus-5-5", "the last known shows while the machine tells none")
+        #expect(
+            model.selection.summary == .tentative("Opus 5.5 · Medium"), "in grey: the machine no longer confirms it")
         answer("claude-sonnet-5-5")
         now += Store.menuRetryDelay
         await model.loadDefaultsIfNeeded(attempts: 2, pause: .milliseconds(1))
 
-        #expect(model.shownModel == "Sonnet 5.5", "the next answer replaces them")
-        #expect(model.modelLabel == .known("Sonnet 5.5"))
+        #expect(model.selection.shownModel == "claude-sonnet-5-5", "the next answer replaces them")
+        #expect(model.selection.summary == .known("Sonnet 5.5 · Medium"))
     }
 }

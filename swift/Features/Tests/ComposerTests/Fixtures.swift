@@ -121,6 +121,36 @@ enum Sessions {
     }
 }
 
+/// ListedModels is a catalog of the given models, known at once.
+@MainActor
+final class ListedModels: ModelCatalog {
+    let listed: [ModelChoice]
+    /// The effort the agent of the session runs with, as the machine tells it.
+    var running: String?
+    /// How many times the models were asked again however recent.
+    private(set) var reloads = 0
+
+    init(_ ids: [String], running: String? = nil) {
+        listed = ids.enumerated().map { index, id in
+            let model = ModelNaming.choice(for: id)
+            return ModelChoice(
+                id: id, provider: model.provider, family: model.family, version: model.version, order: index)
+        }
+        self.running = running
+    }
+
+    func models(for sessionID: String) async -> [ModelChoice] { listed }
+
+    func reloadModels(for sessionID: String) async -> [ModelChoice] {
+        reloads += 1
+        return listed
+    }
+
+    func keptModels(for sessionID: String) -> [ModelChoice]? { listed }
+
+    func keptRunningEffort(for sessionID: String) -> String? { running }
+}
+
 /// StateBox holds a session state a test changes while an outbox reads it.
 @MainActor
 final class StateBox {

@@ -1,3 +1,4 @@
+import DesignSystem
 import FeatureTesting
 import Foundation
 import Kit
@@ -65,11 +66,11 @@ private func served(_ id: String, family: String, version: String, order: Int32)
             machine: PreviewFixtures.machineID, transport: transport, sessions: [session("ses_1", minutesAgo: 1)])
 
         let models = await MachineModels.load(on: PreviewFixtures.machineID, from: store)
-        let options = SettingChoices.modelOptions(keeping: "claude-legacy", served: models)
+        let listed = picker(named: "claude-legacy", models: SettingChoices.models(served: models)).models
 
-        #expect(options.dropFirst().map(\.id) == ["opus", "sonnet", "claude-legacy"])
-        #expect(options.dropFirst().map(\.title).prefix(2) == ["Opus 5.5", "Sonnet 5.5"])
-        #expect(options[1].section == "Claude")
+        #expect(listed.map(\.id) == ["opus", "sonnet", "claude-legacy"])
+        #expect(listed.map(\.title).prefix(2) == ["Opus 5.5", "Sonnet 5.5"])
+        #expect(listed[0].section == "Anthropic")
         #expect(await MachineModels.load(on: "other", from: store).isEmpty, "a machine without a session")
         await store.disconnect(machine: PreviewFixtures.machineID)
     }
@@ -102,7 +103,7 @@ private func served(_ id: String, family: String, version: String, order: Int32)
         let models = await MachineModels.load(on: PreviewFixtures.machineID, from: store)
 
         #expect(models.isEmpty)
-        #expect(SettingChoices.modelOptions(served: models) == SettingChoices.modelOptions())
+        #expect(SettingChoices.models(served: models) == SettingChoices.models)
         await store.disconnect(machine: PreviewFixtures.machineID)
     }
 
@@ -111,44 +112,45 @@ private func served(_ id: String, family: String, version: String, order: Int32)
         opus.resolvedID = "claude-opus-5-5"
         var best = served("best", family: "opus", version: "5.5", order: 1)
         best.resolvedID = "claude-opus-5-5"
-        let options = SettingChoices.modelOptions(
-            keeping: "claude-opus-5-5", served: [opus, best].map(ModelNaming.choice(for:)))
-        #expect(options.dropFirst().map(\.id) == ["claude-opus-5-5", "best"])
+        let content = picker(named: "claude-opus-5-5", models: [opus, best].map(ModelNaming.choice(for:)))
+        #expect(content.models.map(\.id) == ["opus", "best"])
+        #expect(content.model == "opus")
     }
 
     @Test func aSavedAliasKeepsItsNameWhenNoMachineAnswers() {
-        let options = SettingChoices.modelOptions(keeping: "opus")
-        let alias = options.first { $0.id == "opus" }
+        let models = picker(named: "opus", models: SettingChoices.models).models
+        let alias = models.first { $0.id == "opus" }
         #expect(alias?.title == "Opus")
-        #expect(alias?.section == "Claude")
-        #expect(options.filter { $0.id == "opus" }.count == 1)
+        #expect(alias?.section == "Anthropic")
+        #expect(models.filter { $0.id == "opus" }.count == 1)
     }
 
     @Test func theEffortsFollowTheModelTheMachineServes() {
         var opus = served("opus", family: "opus", version: "5.5", order: 0)
         opus.effortLevels = ["low", "high"]
         let models = [ModelNaming.choice(for: opus)]
+        #expect(picker(named: "opus", models: models).efforts.map(\.id) == ["low", "high"])
         #expect(
-            SettingChoices.effortOptions(current: "", model: "opus", served: models).dropFirst().map(\.id) == [
-                "low", "high",
-            ])
+            picker(named: "opus", effort: "max", models: models).efforts.map(\.id) == ["low", "high", "max"],
+            "the current effort stays")
         #expect(
-            SettingChoices.effortOptions(current: "max", model: "opus", served: models).dropFirst().map(\.id)
-                == ["low", "high", "max"], "the current effort stays")
-        #expect(
-            SettingChoices.effortOptions(current: "", model: "", served: models).dropFirst().count
-                == Kit.Effort.allCases.count, "a model not known yet takes every effort")
-        #expect(SettingChoices.effortOptions(current: "", model: "opus").dropFirst().count == Kit.Effort.allCases.count)
+            picker(named: "", models: models).efforts.count == Kit.Effort.allCases.count,
+            "a model not known yet takes every effort")
+        #expect(picker(named: "opus", models: SettingChoices.models).efforts.count == Kit.Effort.allCases.count)
     }
 
     @Test func aModelAnAliasStandsForIsNotRepeated() {
         var opus = served("opus", family: "opus", version: "5.5", order: 0)
         opus.resolvedID = "claude-opus-5-5"
-        let options = SettingChoices.modelOptions(
-            keeping: "claude-opus-5-5", served: [ModelNaming.choice(for: opus)])
-        #expect(
-            options.dropFirst().map(\.id) == ["claude-opus-5-5"], "the alias is checked for the model it stands for")
-        #expect(options.last?.title == "Opus 5.5")
+        let content = picker(named: "claude-opus-5-5", models: [ModelNaming.choice(for: opus)])
+        #expect(content.models.map(\.id) == ["opus"], "the alias is checked for the model it stands for")
+        #expect(content.models.last?.title == "Opus 5.5")
+        #expect(content.heading == "Opus 5.5")
+    }
+
+    /// The content of the picker of a setting naming model and effort among models.
+    private func picker(named model: String, effort: String = "", models: [ModelChoice]) -> ModelPickerContent {
+        ModelSelection(setting: ModelSetting(model: model, effort: effort), models: models, defaults: nil).content
     }
 
     @Test func theDefaultsOfTheMachineComeWithItsModels() async {
@@ -182,72 +184,55 @@ private func served(_ id: String, family: String, version: String, order: Int32)
                 $0.version = "5.5"
             })
         let defaults = ModelDefaults(model: "claude-opus-5-5[1m]", effort: "medium")
+        func summary(_ model: String, _ defaults: ModelDefaults?, _ models: [ModelChoice]) -> ChipLabel {
+            ModelSelection(setting: ModelSetting(model: model), models: models, defaults: defaults).summary
+        }
 
-        #expect(ShownSettings.model(named: "", defaults: defaults, in: [opus]) == "Opus 5.5 · 1M")
-        #expect(ShownSettings.model(named: "", defaults: defaults, in: []) == "Opus 5.5 · 1M")
-        #expect(ShownSettings.model(named: "opus", defaults: defaults, in: [opus]) == "Opus 5.5")
-        #expect(ShownSettings.model(named: "", defaults: nil, in: [opus]) == nil, "nothing known, nothing shown")
-        let options = SettingChoices.modelOptions(keeping: "", served: [opus], defaults: defaults)
-        #expect(options.map(\.id) == ["", "opus"], "the way back to the settings of Claude Code comes first")
-        #expect(options.first?.title == "Opus 5.5 · 1M")
-        #expect(options.first?.subtitle == "Claude Code config")
-        #expect(options.first?.section == "Claude Code config")
-        let chosen = SettingChoices.modelOptions(keeping: "opus", served: [opus], defaults: defaults)
-        #expect(chosen.map(\.id) == ["", "opus"], "it stays once a model is chosen, the way back")
-        #expect(chosen.first?.title == "Opus 5.5 · 1M", "even when another entry reads alike")
-        let unknown = SettingChoices.modelOptions(keeping: "", served: [opus])
-        #expect(unknown.first?.title == "Claude Code config", "the note alone while the model is not known")
-        #expect(unknown.first?.subtitle == nil)
+        #expect(summary("", defaults, [opus]) == .known("Opus 5.5 · Medium"))
+        #expect(summary("", defaults, []) == .known("Opus 5.5 · Medium"))
+        #expect(summary("opus", defaults, [opus]) == .known("Opus 5.5 · Medium"), "the model of the config, named")
+        #expect(summary("haiku", defaults, [opus]) == .known("Haiku"), "another model runs an effort not told yet")
+        #expect(summary("", nil, [opus]) == .known(nil), "nothing known, nothing shown")
+        let content = ModelSelection(setting: ModelSetting(), models: [opus], defaults: defaults).content
+        #expect(content.models.map(\.id) == ["opus"], "no entry of its own for the settings of Claude Code")
+        #expect(content.models.first?.subtitle == "config")
+        #expect(content.follows)
     }
 
     @Test func theDefaultEffortGoesWithTheDefaultModelOnly() {
         let defaults = ModelDefaults(model: "claude-opus-5-5[1m]", effort: "medium")
+        func effort(_ effort: String, model: String, _ defaults: ModelDefaults?, running: String?) -> String? {
+            ModelSelection(
+                setting: ModelSetting(model: model, effort: effort), models: [], defaults: defaults,
+                runningEffort: running
+            ).shownEffort
+        }
 
-        #expect(ShownSettings.effort(named: "", model: "", defaults: defaults, running: nil) == "Medium")
-        #expect(ShownSettings.effort(named: "low", model: "", defaults: defaults, running: "high") == "Low")
+        #expect(effort("", model: "", defaults, running: nil) == "medium")
+        #expect(effort("low", model: "", defaults, running: "high") == "low")
         #expect(
-            ShownSettings.effort(named: "", model: "haiku", defaults: defaults, running: nil) == nil,
+            effort("", model: "haiku", defaults, running: nil) == nil,
             "a chosen model may run another effort than the default one")
-        #expect(ShownSettings.effort(named: "", model: "haiku", defaults: defaults, running: "high") == "High")
-        #expect(ShownSettings.effort(named: "", model: "", defaults: nil, running: nil) == nil)
-    }
-
-    @Test func theEffortMenuOffersTheSettingsOfClaudeCodeFirst() {
-        let defaults = ModelDefaults(model: "claude-opus-5-5[1m]", effort: "medium")
-        let machine = ShownSettings.machineEffort(model: "", effort: "", defaults: defaults, running: nil)
-
-        let options = SettingChoices.effortOptions(current: "", machine: machine)
-
-        #expect(options.first?.id == "", "checked while the setting names no effort")
-        #expect(options.first?.title == "Medium")
-        #expect(options.first?.subtitle == "Claude Code config")
-        #expect(options.first?.section == "Claude Code config")
-        #expect(options.dropFirst().allSatisfy { $0.section == "Effort" }, "the levels sit under their own heading")
-        let chosen = SettingChoices.effortOptions(
-            current: "high",
-            machine: ShownSettings.machineEffort(model: "", effort: "high", defaults: defaults, running: nil))
-        #expect(chosen.first?.title == "Medium", "the way back stays once an effort is chosen")
-        #expect(
-            ShownSettings.machineEffort(model: "haiku", effort: "", defaults: defaults, running: nil) == nil,
-            "a chosen model takes no default effort it did not tell")
-        #expect(ShownSettings.machineEffort(model: "haiku", effort: "", defaults: defaults, running: "high") == "high")
-        #expect(SettingChoices.effortOptions(current: "", machine: nil).first?.title == "Claude Code config")
+        #expect(effort("", model: "haiku", defaults, running: "high") == "high")
+        #expect(effort("", model: "", nil, running: nil) == nil)
     }
 
     @Test func aDefaultTheMachineNoLongerConfirmsShowsInGrey() {
         let defaults = ModelDefaults(model: "claude-opus-5-5", effort: "medium")
+        func summary(_ model: String, effort: String = "", _ defaults: ModelDefaults?, current: Bool) -> ChipLabel {
+            ModelSelection(
+                setting: ModelSetting(model: model, effort: effort), models: [], defaults: defaults,
+                defaultsAreCurrent: current
+            ).summary
+        }
 
-        #expect(ShownSettings.modelLabel(named: "", defaults: defaults, current: true, in: []) == .known("Opus 5.5"))
+        #expect(summary("", defaults, current: true) == .known("Opus 5.5 · Medium"))
+        #expect(summary("", defaults, current: false) == .tentative("Opus 5.5 · Medium"))
+        #expect(summary("haiku", defaults, current: false) == .known("Haiku"), "a chosen model is no default")
+        #expect(summary("", nil, current: false) == .known(nil))
         #expect(
-            ShownSettings.modelLabel(named: "", defaults: defaults, current: false, in: []) == .tentative("Opus 5.5"))
-        #expect(
-            ShownSettings.modelLabel(named: "haiku", defaults: defaults, current: false, in: []) == .known("Haiku"),
-            "a chosen model is no default")
-        #expect(ShownSettings.modelLabel(named: "", defaults: nil, current: false, in: []) == .known(nil))
-        #expect(
-            ShownSettings.effortLabel(named: "", model: "", defaults: defaults, current: false) == .tentative("Medium"))
-        #expect(
-            ShownSettings.effortLabel(named: "high", model: "", defaults: defaults, current: false) == .known("High"))
+            summary("", effort: "high", defaults, current: false) == .tentative("Opus 5.5 · High"),
+            "the model still comes from the defaults")
     }
 
     @Test func theDefaultsOfAMachineAreAskedAgainUntilItConfirmsThem() async {

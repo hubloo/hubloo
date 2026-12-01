@@ -17,35 +17,19 @@ struct SessionsSection: View {
     var body: some View {
         SettingsGroup(String(localized: "New sessions", bundle: #bundle)) {
             SettingsRow(String(localized: "Model", bundle: #bundle)) {
-                OptionMenuButton(
-                    SettingChoices.modelOptions(
-                        keeping: settings.settings.sessions.model, served: served, defaults: defaults),
-                    selection: settings.binding(\.sessions.model),
-                    label: ShownSettings.modelLabel(
-                        named: settings.settings.sessions.model, defaults: defaults, current: defaultsAreCurrent,
-                        in: served),
-                    placeholder: String(localized: "Model", bundle: #bundle),
-                    onOpen: { Task { await loadModels() } }
+                let selection = selection
+                ModelPicker(
+                    selection.content, title: String(localized: "Model", bundle: #bundle), style: .field,
+                    onOpen: { Task { await loadModels() } },
+                    onChoose: { choice in
+                        let next = selection.applying(choice)
+                        try? settings.update { Self.apply(next, to: &$0.sessions) }
+                    }
                 )
-                // The session that answers changes with the sessions: the menu asks it again then.
+                // The session that answers changes with the sessions: the picker asks it again then.
                 .task(id: store.latestSessionID(on: nil)) {
                     await loadModels()
                 }
-            }
-            SettingsRow(String(localized: "Effort", bundle: #bundle)) {
-                OptionMenuButton(
-                    SettingChoices.effortOptions(
-                        current: settings.settings.sessions.effort?.rawValue ?? "",
-                        model: settings.settings.sessions.model, served: served,
-                        machine: ShownSettings.machineEffort(
-                            model: settings.settings.sessions.model,
-                            effort: settings.settings.sessions.effort?.rawValue ?? "", defaults: defaults, running: nil)
-                    ),
-                    selection: Self.effortID(settings.binding(\.sessions.effort)),
-                    label: ShownSettings.effortLabel(
-                        named: settings.settings.sessions.effort?.rawValue ?? "",
-                        model: settings.settings.sessions.model, defaults: defaults, current: defaultsAreCurrent),
-                    placeholder: String(localized: "Effort", bundle: #bundle))
             }
             SettingsRow(String(localized: "Mode", bundle: #bundle)) {
                 OptionMenuButton(
@@ -73,7 +57,7 @@ struct SessionsSection: View {
 
     /// loadModels asks the machines for their models; the list of the app stays while none answers.
     /// A setting that names no model or no effort stays so, the settings of the machines deciding:
-    /// the menus show what they resolve to.
+    /// the picker shows what they resolve to.
     private func loadModels() async {
         defaults = MachineModels.defaults(on: nil, from: store) ?? defaults
         let models = await MachineModels.load(on: nil, from: store)
@@ -82,11 +66,20 @@ struct SessionsSection: View {
         defaultsAreCurrent = MachineModels.defaultsAreCurrent(on: nil, from: store)
     }
 
-    /// effortID reads an effort as the id of its option.
-    static func effortID(_ effort: Binding<Kit.Effort?>) -> Binding<String> {
-        Binding(
-            get: { effort.wrappedValue?.rawValue ?? "" },
-            set: { effort.wrappedValue = Kit.Effort(rawValue: $0) })
+    /// apply writes what the model picker names into the defaults of new sessions: an empty model
+    /// or effort leaves it to the machines.
+    static func apply(_ setting: ModelSetting, to sessions: inout SessionDefaults) {
+        sessions.model = setting.model
+        sessions.effort = Kit.Effort(rawValue: setting.effort)
+    }
+
+    /// selection is what the model picker shows: the model and the effort new sessions name, else
+    /// those the machines run a session that names none with.
+    private var selection: ModelSelection {
+        ModelSelection(
+            setting: ModelSetting(
+                model: settings.settings.sessions.model, effort: settings.settings.sessions.effort?.rawValue ?? ""),
+            models: SettingChoices.models(served: served), defaults: defaults, defaultsAreCurrent: defaultsAreCurrent)
     }
 
     /// modeID reads a permission mode as the id of its option.

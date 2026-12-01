@@ -48,7 +48,7 @@ public struct ComposerScreen: View {
 }
 
 /// The composer of a session: the "/" and "@" lists and the activity line above a glass bubble that
-/// holds the text, the paperclip, the Model, Effort and Mode chips and the round button. A question
+/// holds the text, the paperclip, the model picker, the Mode chip and the round button. A question
 /// of the agent, or the dock of another screen, replaces the bubble until it is answered.
 public struct ComposerView: View {
     @Bindable private var model: ComposerModel
@@ -104,7 +104,7 @@ public struct ComposerView: View {
         }
         .animation(Motion.standard, value: model.prompt)
         .onAppear { isFocused = true }
-        // The chips show the model and the effort the session runs, which its machine tells when
+        // The picker shows the model and the effort the session runs, which its machine tells when
         // the session names none.
         .task(id: model.sessionID) { await model.loadDefaultsIfNeeded() }
         .focusedSceneValue(\.chatDockCommands, dockCommands)
@@ -152,17 +152,10 @@ public struct ComposerView: View {
             .focusedSceneValue(\.chatKeyCommands, isFocused ? keyCommands : nil)
             HStack(spacing: Spacing.xs) {
                 PlainIconButton(.paperclip, help: String(localized: "Attach", bundle: #bundle)) { isImporting = true }
-                SettingChip(
-                    SessionSettingsMenus.modelOptions(model.models, current: model.model, defaults: model.defaults),
-                    selection: selection(model.model) { await model.selectModel($0) },
-                    title: String(localized: "Model", bundle: #bundle),
-                    label: model.modelLabel, onOpen: { Task { await model.loadModels() } })
-                SettingChip(
-                    SessionSettingsMenus.effortOptions(
-                        current: model.effort, levels: model.efforts, machine: model.machineEffort),
-                    selection: selection(model.effort) { await model.selectEffort($0) },
-                    title: String(localized: "Effort", bundle: #bundle),
-                    label: model.effortLabel)
+                ModelPicker(
+                    model.selection.content, title: String(localized: "Model", bundle: #bundle),
+                    onOpen: { Task { await model.loadModels() } },
+                    onChoose: { choice in Task { await model.choose(choice) } })
                 SettingChip(
                     SessionSettingsMenus.modeOptions,
                     selection: selection(model.mode.rawValue) { await model.selectMode($0) },

@@ -96,14 +96,14 @@ extension SettingsModel {
 }
 
 extension Kit.Effort {
-    /// title is the label of the effort, as the agent names it.
+    /// title is the label of the effort.
     public var title: String {
         switch self {
-        case .low: "Low"
-        case .medium: "Medium"
-        case .high: "High"
-        case .xhigh: "XHigh"
-        case .max: "Max"
+        case .low: String(localized: "Low", bundle: #bundle)
+        case .medium: String(localized: "Medium", bundle: #bundle)
+        case .high: String(localized: "High", bundle: #bundle)
+        case .xhigh: String(localized: "Extra high", bundle: #bundle)
+        case .max: String(localized: "Max", bundle: #bundle)
         }
     }
 }
@@ -124,69 +124,23 @@ extension Kit.PermissionMode {
     public static let menuOrder: [Kit.PermissionMode] = [.auto, .plan, .acceptEdits, .default, .bypassPermissions]
 }
 
-/// SettingChoices are the options of the menus of the model, the effort and the mode, for the
-/// setting chips of a new session and the popups of the settings. None of them leaves a setting to
-/// a default: each names the concrete model or effort a session runs.
+/// SettingChoices are the choices of the settings of a session the machines do not list: the
+/// models while none answered, and the permission modes.
 public enum SettingChoices {
-    /// ModelChoice is a model the menu offers.
-    public struct ModelChoice: Sendable, Equatable {
-        /// id is what the service expects.
-        public let id: String
-        /// provider, family and version place the model in the menu.
-        public let provider: String
-        public let family: String
-        public let version: String
-
-        /// title is the label of the model: "Opus 5.5".
-        public var title: String { "\(family) \(version)" }
-    }
-
-    /// models are the models offered while the services do not list theirs, grouped by provider and
-    /// family, the most capable family first and the newest version first.
+    /// models are the models offered while no machine lists its own, by family from the most
+    /// capable, the newest version first.
     public static let models: [ModelChoice] = [
-        ModelChoice(id: "claude-fable-5", provider: "Claude", family: "Fable", version: "5"),
-        ModelChoice(id: "claude-opus-5-5", provider: "Claude", family: "Opus", version: "5.5"),
-        ModelChoice(id: "claude-opus-5", provider: "Claude", family: "Opus", version: "5"),
-        ModelChoice(id: "claude-sonnet-5-5", provider: "Claude", family: "Sonnet", version: "5.5"),
-        ModelChoice(id: "claude-sonnet-5", provider: "Claude", family: "Sonnet", version: "5"),
-        ModelChoice(id: "claude-haiku-5-5", provider: "Claude", family: "Haiku", version: "5.5"),
-    ]
-
-    /// modelOptions are the entries of the menu of the model: each provider and its families. The
-    /// models the machine served come in its order; without them, the list of the app. The current
-    /// model is always among them, by the name it is known by. The entry that leaves the model to the
-    /// settings of Claude Code comes first, in its own section (see ShownSettings.modelOptions).
-    public static func modelOptions(
-        keeping current: String = "", served: [FeatureCore.ModelChoice] = [], defaults: ModelDefaults? = nil
-    ) -> [MenuOption<String>] {
-        let models = served.isEmpty ? appModels : served
-        return ShownSettings.modelOptions(ModelMenu.options(models, current: current), defaults: defaults, in: models)
+        ("claude-fable-5", "Fable", "5"), ("claude-opus-5-5", "Opus", "5.5"), ("claude-opus-5", "Opus", "5"),
+        ("claude-sonnet-5-5", "Sonnet", "5.5"), ("claude-sonnet-5", "Sonnet", "5"),
+        ("claude-haiku-5-5", "Haiku", "5.5"),
+    ].enumerated().map { index, model in
+        ModelChoice(id: model.0, provider: ModelNaming.anthropic, family: model.1, version: model.2, order: index)
     }
 
-    /// appModels are the models of the app, in the order of its list.
-    static var appModels: [FeatureCore.ModelChoice] {
-        models.enumerated().map { index, model in
-            FeatureCore.ModelChoice(
-                id: model.id, provider: model.provider, family: model.family, version: model.version, order: index)
-        }
-    }
-
-    /// modelTitle is the label of the model id.
-    public static func modelTitle(_ id: String) -> String {
-        models.first { $0.id == id }?.title ?? ModelNaming.choice(for: id).title
-    }
-
-    /// effortOptions are the entries of the menu of the effort for the model model: the entry that
-    /// leaves the effort to the settings of Claude Code, which resolve to machine, then the efforts
-    /// the model takes as served says, and current; every effort while served does not say.
-    public static func effortOptions(
-        current: String, model: String = "", served: [FeatureCore.ModelChoice] = [], machine: String? = nil
-    ) -> [MenuOption<String>] {
-        let levels = model.isEmpty ? nil : ModelMenu.efforts(of: model, in: served)
-        let options = ModelMenu.offered(levels: levels, current: current).map {
-            MenuOption($0.rawValue, title: $0.title)
-        }
-        return ShownSettings.effortOptions(options, machine: machine)
+    /// models(served:) are the models a picker offers: those the machine served, else the list of
+    /// the app.
+    public static func models(served: [ModelChoice]) -> [ModelChoice] {
+        served.isEmpty ? models : served
     }
 
     /// modeOptions are the entries of the menu of the permission mode.

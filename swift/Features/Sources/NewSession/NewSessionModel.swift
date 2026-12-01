@@ -1,3 +1,4 @@
+import DesignSystem
 import FeatureCore
 import Foundation
 import Kit
@@ -87,6 +88,26 @@ public final class NewSessionModel {
     /// canSend says there is a message, a machine and a folder, and nothing is on its way.
     public var canSend: Bool {
         !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && machineID != nil && folder != nil && !isSent
+    }
+
+    /// selection is what the model picker shows: the model and the effort the session will name,
+    /// those chosen here, else those of the sessions settings; empty leaves them to the config of
+    /// Claude Code on the machine, which defaults tells, among models.
+    public func selection(
+        over sessions: SessionDefaults, models: [ModelChoice], defaults: ModelDefaults?, defaultsAreCurrent: Bool
+    ) -> ModelSelection {
+        ModelSelection(
+            setting: ModelSetting(
+                model: model ?? sessions.model, effort: effort ?? sessions.effort?.rawValue ?? ""),
+            models: models, defaults: defaults, defaultsAreCurrent: defaultsAreCurrent)
+    }
+
+    /// choose applies a choice of the model picker, which selection shows: the model and the effort
+    /// it leaves override those of the settings for this session.
+    public func choose(_ choice: ModelPickerChoice, in selection: ModelSelection) {
+        let next = selection.applying(choice)
+        model = next.model
+        effort = next.effort
     }
 
     /// settings are the settings of the user with the choices of this session laid over them.

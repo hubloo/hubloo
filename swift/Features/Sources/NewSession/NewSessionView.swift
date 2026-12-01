@@ -169,31 +169,18 @@ public struct NewSessionView: View {
                     }
                 }
             HStack(spacing: Spacing.xs) {
-                SettingChip(
-                    SettingChoices.modelOptions(keeping: modelID, served: servedModels, defaults: defaults),
-                    selection: Binding(get: { modelID }, set: { model.model = $0 }),
-                    title: String(localized: "Model", bundle: #bundle),
-                    label: ShownSettings.modelLabel(
-                        named: modelID, defaults: defaults, current: defaultsAreCurrent, in: servedModels),
+                let selection = selection
+                ModelPicker(
+                    selection.content, title: String(localized: "Model", bundle: #bundle),
                     onOpen: {
-                        // The machine may start an agent to answer: it is asked when the menu opens.
+                        // The machine may start an agent to answer: it is asked when the panel opens.
                         let machineID = model.machineID
                         Task {
                             let served = await MachineModels.load(on: machineID, from: store)
-                            if model.machineID == machineID { servedModels = served }
+                            if model.machineID == machineID, !served.isEmpty { servedModels = served }
                         }
-                    })
-                SettingChip(
-                    SettingChoices.effortOptions(
-                        current: effortID, model: modelID.isEmpty ? defaults?.model ?? "" : modelID,
-                        served: servedModels,
-                        machine: ShownSettings.machineEffort(
-                            model: modelID, effort: effortID, defaults: defaults, running: nil)),
-                    selection: Binding(
-                        get: { effortID },
-                        set: { model.effort = $0 }), title: String(localized: "Effort", bundle: #bundle),
-                    label: ShownSettings.effortLabel(
-                        named: effortID, model: modelID, defaults: defaults, current: defaultsAreCurrent))
+                    },
+                    onChoose: { model.choose($0, in: selection) })
                 SettingChip(
                     SettingChoices.modeOptions,
                     selection: Binding(
@@ -217,19 +204,16 @@ public struct NewSessionView: View {
         stage.showsWelcome ? String(localized: "Write to Claude…", bundle: #bundle) : ""
     }
 
-    /// The model the session will name: the one chosen here, else the one of the settings; empty
-    /// leaves it to the settings of the machine, whose model the chip shows.
-    private var modelID: String {
-        model.model ?? settings.settings.sessions.model
+    /// What the model picker shows: the model and the effort the session will name, among the
+    /// models of its machine, else those of the app.
+    private var selection: ModelSelection {
+        model.selection(
+            over: settings.settings.sessions, models: SettingChoices.models(served: servedModels), defaults: defaults,
+            defaultsAreCurrent: defaultsAreCurrent)
     }
 
-    /// The effort the session will name, chosen as its model is.
-    private var effortID: String {
-        model.effort ?? settings.settings.sessions.effort?.rawValue ?? ""
-    }
-
-    /// Asks the machine which model and effort a session that names none runs, for the chips to show
-    /// them, again a few times while it tells none current. The session still names none: the
+    /// Asks the machine which model and effort a session that names none runs, for the picker to
+    /// show them, again a few times while it tells none current. The session still names none: the
     /// settings of the machine decide as it starts.
     private func loadDefaults(on machineID: String?) async {
         defaults = MachineModels.defaults(on: machineID, from: store)
