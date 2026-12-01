@@ -1,3 +1,5 @@
+import Foundation
+
 /// ServiceSign is the sign the menu bar draws beside the service: the app turns it into a symbol of
 /// the design system.
 public enum ServiceSign: Equatable, Sendable {
@@ -25,7 +27,7 @@ extension ServiceHealth {
     /// line is the line of the service in the menu bar: the machine and the build of a service that
     /// answers, else the word alone, the sign telling the rest.
     public var line: String {
-        guard case .running(let machine) = self else { return "Service" }
+        guard case .running(let machine) = self else { return String(localized: "Service", bundle: #bundle) }
         return "\(machine.name) · \(machine.version)"
     }
 }

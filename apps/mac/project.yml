@@ -6,6 +6,8 @@ options:
   deploymentTarget:
     macOS: '26.0'
   createIntermediateGroups: true
+  # English is the language of the code; the catalogs translate it into French.
+  developmentLanguage: en
 # The settings kept out of the repository: the client id of the GitHub App, the signing, the
 # notarization and the updates (Hubloo.xcconfig). They are set there only: a setting of this file
 # would win over them.
@@ -83,6 +85,10 @@ targets:
       path: Sources/Info.plist
       properties:
         CFBundleDisplayName: Hubloo
+        # The languages of the app: macOS shows the first of the preferred languages of the Mac
+        # that the app has, English when it has none.
+        CFBundleDevelopmentRegion: en
+        CFBundleLocalizations: [en, fr]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.developer-tools

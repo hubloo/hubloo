@@ -180,7 +180,7 @@ func notification(
 
         #expect(Set(center.categories.map(\.identifier)) == ["session.waiting", "session.ended"])
         for category in center.categories {
-            #expect(category.actions.map(\.title) == ["Ouvrir"])
+            #expect(category.actions.map(\.title) == ["Open"])
             #expect(category.actions.first?.options.contains(.foreground) == true)
         }
     }
