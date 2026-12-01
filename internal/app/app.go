@@ -46,6 +46,7 @@ import (
 	menusqlite "github.com/hubloo/hubloo/internal/menu/sqlite"
 	"github.com/hubloo/hubloo/internal/module"
 	modulebuiltin "github.com/hubloo/hubloo/internal/module/builtin"
+	"github.com/hubloo/hubloo/internal/profiling"
 	"github.com/hubloo/hubloo/internal/project"
 	projectsqlite "github.com/hubloo/hubloo/internal/project/sqlite"
 	"github.com/hubloo/hubloo/internal/runner"
@@ -116,6 +117,7 @@ func Modules(cfg config.Config, log zerolog.Logger) fx.Option {
 		project.Module,
 		inspectorsqlite.Module,
 		inspector.Module,
+		profiling.Module,
 	)
 }
 
