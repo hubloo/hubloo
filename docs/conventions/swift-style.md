@@ -93,6 +93,27 @@
   stay off `Kit`, whose build would double the time of the Swift tests. `apps/mac/Sources` keeps
   the scenes and views.
 
+## Groups of chats
+
+- A group of chats is several sessions the centre of the window shows side by side, from left to
+  right, one of them active (`ChatGroups`, `FeatureCore`). A session belongs to one group at most,
+  and a group holds two at least: one left alone dissolves. No change of a group stops an agent:
+  a session that leaves its group, or whose group dissolves, goes on alone in the sidebar.
+- The open session is the active chat: `Navigation.selection` names it, and the centre shows its
+  group, or the session alone when it has none (`shownGroup`, `shownSessionIDs`). Opening a session
+  of a group makes it the active chat of the group, which a click opens again as it was left; the
+  inspector, the shortcuts and the Session menu follow it.
+- The groups are a layout of the window, kept per Mac in its defaults (`Navigation.chatGroupsKey`),
+  as the widths of the columns and the hidden inspector are: they name sessions of the machines this
+  Mac follows, which another device may not see, and the service has nothing to do with them. The
+  manual order of the sidebar alone is synced.
+- `ChatGroupKeeper` takes out of the groups the sessions the user is done with: deleted, gone with
+  their machine, or archived by the user, here or on another device. A session the service archived
+  on its own, as its pull request merged, stays in its group, which reopens as it was left, as a
+  session alone stays open (`SessionChange.movesReaderOff`). The store holds no archived session and
+  nothing before it loads, so a session of a group it does not hold is asked for once a machine is
+  live, and taken out only when no machine has it or it comes archived by the user.
+
 ## Keyboard and accessibility
 
 - Every shortcut is declared once, in `AppShortcut` (`FeatureCore`): the menu bar and the
