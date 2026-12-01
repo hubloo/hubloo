@@ -5,6 +5,7 @@ import Kit
 import ModuleViews
 import Notifications
 import Observation
+import os
 
 /// AppServices holds what the windows share, created once for the app by its delegate: the store of
 /// the sessions, the settings, the secrets, the navigation, which is the SessionFocus of the app, the
@@ -91,28 +92,33 @@ final class AppServices {
     /// focus is the session the user looks at, while the window is in front.
     var focus: any SessionFocus { navigation }
 
-    /// prepare chooses the secret store, then builds what depends on it. The keychain refuses an app
-    /// signed without its entitlement: the secrets are then kept in memory for this launch, so a
-    /// session can still start.
+    /// prepare chooses the secret store, then builds what depends on it: the iCloud Keychain, or,
+    /// for an app signed without its keychain entitlement, the login keychain of this Mac, or memory
+    /// when no keychain takes writes (KeychainSecretStore.chosen). The probes of the keychains block,
+    /// so they run off the main actor.
     func prepare() async {
         guard secrets == nil else { return }
-        let keychain = KeychainSecretStore()
-        let store: any SecretStore
-        do {
-            _ = try await keychain.secret(.anthropicAPIKey)
-            store = keychain
-        } catch SecretStoreError.keychain(errSecMissingEntitlement) {
-            store = InMemorySecretStore()
-        } catch {
-            store = keychain
-        }
+        let store = await Task.detached { KeychainSecretStore.chosen() }.value
+        guard secrets == nil else { return }
         let gitHubLogin = Self.gitHubClientID.map { clientID in
             GitHubLogin(flow: GitHubDeviceFlow(clientID: clientID), secrets: store, settings: settingsStore)
         }
         secrets = Secrets(store: store, gitHubLogin: gitHubLogin)
+        if let gitHubLogin {
+            Task {
+                do {
+                    try await gitHubLogin.restore()
+                } catch {
+                    Self.logger.error(
+                        "could not read the GitHub account of the stored token: \(error, privacy: .public)")
+                }
+            }
+        }
     }
 
-    /// The client id of the GitHub App, from the Info.plist; without one, the app cannot log in to
+    private static let logger = Logger(subsystem: "com.hubloo.app", category: "github")
+
+    /// The client id of the OAuth App, from the Info.plist; without one, the app cannot log in to
     /// GitHub and the settings say this build is not configured for it.
     private static var gitHubClientID: String? {
         GitHubAppConfiguration.clientID(in: Bundle.main.infoDictionary)

@@ -35,11 +35,126 @@ func runSecretStoreContract(_ store: some SecretStore) async throws {
         try await runSecretStoreContract(InMemorySecretStore())
     }
 
-    /// The real keychain needs a signed process with the keychain entitlements, so it runs only when
+    /// The iCloud Keychain needs a signed process with the keychain entitlements, so it runs only when
     /// HUBLOO_KEYCHAIN_TESTS=1.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["HUBLOO_KEYCHAIN_TESTS"] == "1"))
-    func keychainKeepsTheContract() async throws {
+    func iCloudKeychainKeepsTheContract() async throws {
         try await runSecretStoreContract(KeychainSecretStore(service: "com.hubloo.secrets.tests"))
+    }
+
+    /// The login keychain writes into the keychain of the user, so it runs only when
+    /// HUBLOO_KEYCHAIN_TESTS=1 too.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["HUBLOO_KEYCHAIN_TESTS"] == "1"))
+    func loginKeychainKeepsTheContract() async throws {
+        try await runSecretStoreContract(KeychainSecretStore(service: "com.hubloo.secrets.tests", scope: .thisDevice))
+    }
+
+    @Test func aMissingEntitlementFallsBackToTheLoginKeychain() {
+        #expect(
+            chooseSecretStore(iCloud: { errSecMissingEntitlement }, thisDevice: { errSecItemNotFound }) == .thisDevice)
+        #expect(chooseSecretStore(iCloud: { errSecMissingEntitlement }, thisDevice: { errSecSuccess }) == .thisDevice)
+    }
+
+    @Test func aFailingLoginKeychainFallsBackToMemory() {
+        let place = chooseSecretStore(iCloud: { errSecMissingEntitlement }, thisDevice: { errSecInteractionNotAllowed })
+        #expect(place == .memory(errSecInteractionNotAllowed))
+    }
+
+    @Test(arguments: [errSecItemNotFound, errSecSuccess, errSecInteractionNotAllowed, errSecNotAvailable])
+    func anyOtherAnswerOfTheICloudKeychainKeepsIt(status: OSStatus) {
+        var probedThisDevice = false
+        let place = chooseSecretStore(
+            iCloud: { status },
+            thisDevice: {
+                probedThisDevice = true
+                return errSecItemNotFound
+            })
+        #expect(place == .iCloud)
+        #expect(!probedThisDevice)
+    }
+
+    @Test func theProbesDeleteAnItemNoStoreWrites() {
+        #expect(!SecretKey.allCases.map(\.rawValue).contains(KeychainSecretStore.probeAccount))
+    }
+
+    @Test(arguments: [
+        (errSecSuccess, false, KeychainSecretStore.LoginKeychainPlan.update),
+        (errSecSuccess, true, .delete),
+        (errSecItemNotFound, false, .add),
+        (errSecItemNotFound, true, .nothing),
+        (errSecNotAvailable, false, .fail(.keychain(errSecNotAvailable))),
+        (errSecAuthFailed, false, .reclaim),
+        (errSecAuthFailed, true, .reclaim),
+        (errSecInteractionNotAllowed, false, .reclaim),
+        (errSecInteractionNotAllowed, true, .reclaim),
+    ])
+    func anUnlockedLoginKeychainChangesAsTheReadSays(
+        read: OSStatus, removing: Bool, plan: KeychainSecretStore.LoginKeychainPlan
+    ) {
+        #expect(KeychainSecretStore.plan(read: read, removing: removing, unlocked: { true }) == plan)
+    }
+
+    @Test(arguments: [errSecAuthFailed, errSecInteractionNotAllowed], [false, true])
+    func aLockedLoginKeychainFailsTheChangeWithoutDeleting(read: OSStatus, removing: Bool) {
+        let plan = KeychainSecretStore.plan(read: read, removing: removing, unlocked: { false })
+        #expect(plan == .fail(.keychain(errSecInteractionNotAllowed)))
+    }
+
+    @Test func theLockIsOnlyCheckedForAWithheldItem() {
+        var checked = false
+        let unlocked = {
+            checked = true
+            return true
+        }
+        for read in [errSecSuccess, errSecItemNotFound, errSecNotAvailable] {
+            _ = KeychainSecretStore.plan(read: read, removing: false, unlocked: unlocked)
+        }
+        #expect(!checked)
+    }
+
+    @Test func anItemOfAnotherBuildThatStaysFailsTheChange() {
+        typealias Store = KeychainSecretStore
+        #expect(Store.reclaimError(delete: errSecSuccess) == nil)
+        #expect(Store.reclaimError(delete: errSecItemNotFound) == nil)
+        #expect(Store.reclaimError(delete: errSecInvalidOwnerEdit) == .ownedByAnotherBuild)
+        #expect(Store.reclaimError(delete: errSecAuthFailed) == .ownedByAnotherBuild)
+        #expect(Store.reclaimError(delete: errSecNotAvailable) == .keychain(errSecNotAvailable))
+    }
+
+    @Test func theItemOfAnotherBuildSaysWhereToRemoveIt() {
+        #expect(SecretStoreError.ownedByAnotherBuild.description.contains("Keychain Access"))
+        #expect(SecretStoreError.ownedByAnotherBuild.description.contains("com.hubloo.secrets"))
+    }
+
+    @Test func onlyTheLoginKeychainWithholdsWithoutAsking() {
+        #expect(KeychainSecretStore.isWithheld(errSecInteractionNotAllowed))
+        #expect(KeychainSecretStore.isWithheld(errSecAuthFailed))
+        #expect(!KeychainSecretStore.isWithheld(errSecItemNotFound))
+    }
+
+    @Test func iCloudItemsAreSynchronizableItemsOfTheDataProtectionKeychain() {
+        let query = KeychainSecretStore(service: "svc").query(.gitHubToken)
+        #expect(query[kSecClass] as? String == kSecClassGenericPassword as String)
+        #expect(query[kSecAttrService] as? String == "svc")
+        #expect(query[kSecAttrAccount] as? String == "github-token")
+        #expect(query[kSecAttrSynchronizable] as? Bool == true)
+        #expect(query[kSecUseDataProtectionKeychain] as? Bool == true)
+    }
+
+    @Test func thisDeviceItemsStayInTheLoginKeychain() {
+        let query = KeychainSecretStore(service: "svc", scope: .thisDevice).query(.gitHubToken)
+        #expect(query[kSecAttrAccount] as? String == "github-token")
+        #expect(query[kSecAttrSynchronizable] == nil)
+        #expect(query[kSecUseDataProtectionKeychain] == nil)
+        #expect(query[kSecUseAuthenticationUI] as? String == kSecUseAuthenticationUIFail as String)
+    }
+
+    @Test func itemsAreReadableAfterTheFirstUnlockOnEveryDevice() {
+        for scope in [KeychainSecretStore.Scope.iCloud, .thisDevice] {
+            let attributes = KeychainSecretStore(scope: scope).attributes(Data("gho_x".utf8))
+            #expect(attributes[kSecAttrAccessible] as? String == kSecAttrAccessibleAfterFirstUnlock as String)
+            #expect(attributes[kSecValueData] as? Data == Data("gho_x".utf8))
+        }
     }
 
     @Test func keychainErrorsNameTheStatus() {
