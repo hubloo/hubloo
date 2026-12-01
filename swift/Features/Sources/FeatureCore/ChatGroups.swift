@@ -81,6 +81,12 @@ public struct ChatGroups: Codable, Equatable, Sendable {
         case move
         /// Nothing changes: the session is the chat itself, or already stands on that side of it.
         case none
+
+        /// joins says the session came into a group, forming it or growing it: a move within a group
+        /// changes no one in it.
+        public var joins: Bool {
+            self == .create || self == .add
+        }
     }
 
     /// groups are the groups, in the order they were made.

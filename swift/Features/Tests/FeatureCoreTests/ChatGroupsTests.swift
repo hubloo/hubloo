@@ -92,6 +92,13 @@ import Testing
         #expect(group.adjacent(to: "z", .next) == nil)
     }
 
+    @Test func onlyAGroupFormedOrGrownTakesASessionIn() {
+        #expect(ChatGroups.Placement.create.joins)
+        #expect(ChatGroups.Placement.add.joins)
+        #expect(!ChatGroups.Placement.move.joins)
+        #expect(!ChatGroups.Placement.none.joins)
+    }
+
     @Test func dissolvesAGroupWhole() {
         var groups = ChatGroups([
             ChatGroup(id: "g1", sessionIDs: ["a", "b", "c"]), ChatGroup(id: "g2", sessionIDs: ["d", "e"]),

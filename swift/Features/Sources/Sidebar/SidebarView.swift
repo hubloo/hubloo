@@ -58,6 +58,7 @@ public struct SidebarView: View {
             SidebarPages(mode: navigation.sidebarMode, pager: pager, animation: Motion.standard) {
                 SidebarPage(mode: $0)
             }
+            .modifier(LeaveGroupDrop())
             ProfileBar(
                 name: settings.settings.profile.firstName, avatar: MascotStyle(profile: settings.settings.profile),
                 onProfile: onOpenSettings, onSettings: onOpenSettings

@@ -100,6 +100,50 @@ private func session(_ id: String, cwd: String = "/dev/api", minutesAgo: Double 
     }
 }
 
+@Suite struct GroupJoinTests {
+    @Test func aNewSessionJoiningAGroupLeavesItsRowWhereItStands() throws {
+        let sessions = [
+            session("a", minutesAgo: 30), session("b", minutesAgo: 20), session("c", minutesAgo: 10),
+            session("new", minutesAgo: 0),
+        ]
+        var manual = ManualOrder()
+        manual.sessions = ["a", "b", "c"]
+        var groups = ChatGroups([ChatGroup(id: "g", sessionIDs: ["b", "c"])])
+        groups.place("new", beside: "c", side: .trailing)
+        #expect(
+            SidebarSnapshot(SidebarInput(sessions: sessions, order: manual, now: now, groups: groups)).inProgress
+                .map(\.id) == [SidebarRowID.group("g"), "a"], "a session never ordered comes on top, its group too")
+
+        let order = try #require(
+            SidebarLists.orderKeepingGroup(joinedBy: "new", groups: groups, sessions: sessions, order: manual))
+        #expect(order == ["a", "b", "new", "c"])
+        manual.sessions = order
+        #expect(
+            SidebarSnapshot(SidebarInput(sessions: sessions, order: manual, now: now, groups: groups)).inProgress
+                .map(\.id) == ["a", SidebarRowID.group("g")])
+    }
+
+    @Test func aSessionBelowItsGroupChangesNoOrder() {
+        let sessions = [session("a", minutesAgo: 30), session("b", minutesAgo: 20), session("c", minutesAgo: 10)]
+        var manual = ManualOrder()
+        manual.sessions = ["a", "b", "c"]
+        var groups = ChatGroups()
+        groups.place("c", beside: "a", side: .leading)
+        #expect(SidebarLists.orderKeepingGroup(joinedBy: "c", groups: groups, sessions: sessions, order: manual) == nil)
+        #expect(
+            SidebarLists.orderKeepingGroup(joinedBy: "b", groups: groups, sessions: sessions, order: manual) == nil,
+            "a session alone has no group to keep")
+    }
+
+    @Test func onlyTheTitleOfAChatOfAGroupLeavesItByADropOnTheSidebar() {
+        let groups = ChatGroups([ChatGroup(id: "g", sessionIDs: ["a", "b"])])
+        #expect(LeaveGroupDrop.leaves("a", fromTitle: true, groups: groups))
+        #expect(!LeaveGroupDrop.leaves("a", fromTitle: false, groups: groups), "a row of Projets stays in its group")
+        #expect(!LeaveGroupDrop.leaves("c", fromTitle: true, groups: groups))
+        #expect(!LeaveGroupDrop.leaves(nil, fromTitle: true, groups: groups))
+    }
+}
+
 @Suite struct GroupOrderTests {
     @Test func aGroupMovesItsSessionsTogether() {
         let members = { (row: String) in row == "group" ? ["d", "b"] : [row] }

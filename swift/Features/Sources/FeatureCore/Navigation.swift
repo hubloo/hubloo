@@ -88,6 +88,12 @@ public final class Navigation: SessionFocus {
     /// composerFocusRequest is the last request for the focus of a composer, which the composer of
     /// that session follows.
     public private(set) var composerFocusRequest: ComposerFocusRequest?
+    /// draggedSessionID is the session the last drag within the window carried (SessionDrag): the
+    /// places it hovers read it to say what a drop would do. Nothing draws from it.
+    @ObservationIgnored public var draggedSessionID: String?
+    /// isDraggingTitle says that drag started on the title of a chat, which the sidebar takes to put
+    /// its session out of its group; a row of the sidebar dragged leaves its group be.
+    @ObservationIgnored public var isDraggingTitle = false
     /// isInspectorShown says the inspector of an open session shows: the user hides it, and shows it
     /// again, with the button at the end of the header row or ⌥⌘I.
     public private(set) var isInspectorShown: Bool

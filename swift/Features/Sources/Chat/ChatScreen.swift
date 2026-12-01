@@ -55,6 +55,8 @@ struct ChatContent: View {
     /// the room a control of the window takes over its end.
     @Environment(\.titleBarTopInset) private var titleBarTopInset
     @Environment(\.titleBarTrailingInset) private var titleBarTrailingInset
+    /// Whether the chat shows beside the other chats of its group: its title may be dragged then.
+    @Environment(\.isInGroup) private var isInGroup
 
     public var body: some View {
         VStack(spacing: 0) {
@@ -118,6 +120,14 @@ struct ChatContent: View {
             Breadcrumb(parent: model.title, current: agent.name) {
                 withAnimation(Motion.standard) { model.closeAgent() }
             }
+        } else if isInGroup {
+            // Dragged onto another chat, the chat moves there; onto the sidebar, it leaves its group.
+            EditableTitle(model.title) { title in Task { await model.rename(title) } }
+                .onDrag {
+                    navigation?.draggedSessionID = model.sessionID
+                    navigation?.isDraggingTitle = true
+                    return SessionDrag.provider(for: model.sessionID)
+                }
         } else {
             EditableTitle(model.title) { title in Task { await model.rename(title) } }
         }
