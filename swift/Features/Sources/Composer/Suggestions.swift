@@ -40,18 +40,24 @@ public struct SuggestionTrigger: Sendable, Equatable {
 public protocol SuggestionSource {
     /// The entries for the trigger, in the session sessionID.
     func suggestions(for trigger: SuggestionTrigger, in sessionID: String) async -> [Suggestion]
+    /// Asks again for the commands of the session sessionID when they are old, and tells whether
+    /// the list of commands changed.
+    func refreshCommands(in sessionID: String) async -> Bool
+}
+
+extension SuggestionSource {
+    public func refreshCommands(in sessionID: String) async -> Bool { false }
 }
 
 /// SessionSuggestionSource asks the machine of the session for its commands, its skills and the
-/// files of its folder. The commands are asked once, then filtered as the user types; the files
-/// are searched on each keystroke. When the machine cannot answer, it suggests what the session
-/// already used: the files the agent read or changed, the skills it loaded.
+/// files of its folder. The commands last known for the session or its folder, which the Store
+/// keeps, answer at once and are filtered as the user types; they are asked again at most every
+/// Store.menuRefreshInterval. The files are searched on each keystroke. When the machine cannot
+/// answer, it suggests what the session already used: the files the agent read or changed, the
+/// skills it loaded.
 @MainActor
 public final class SessionSuggestionSource: SuggestionSource {
     let store: Store
-    /// The commands asked of the machine: asked once, the keystrokes that come meanwhile waiting
-    /// for the same answer, and asked again only when it fails.
-    private var commands: Task<[Hubloo_V1_Command]?, Never>?
 
     public init(store: Store) {
         self.store = store
@@ -60,7 +66,9 @@ public final class SessionSuggestionSource: SuggestionSource {
     public func suggestions(for trigger: SuggestionTrigger, in sessionID: String) async -> [Suggestion] {
         switch trigger.kind {
         case .command:
-            if let commands = await commands(of: sessionID), !commands.isEmpty {
+            var commands = store.keptCommands(for: sessionID)
+            if commands == nil { commands = await store.refreshCommands(for: sessionID) }
+            if let commands, !commands.isEmpty {
                 return SessionSuggestions.suggestions(for: trigger.query, commands: commands)
             }
         case .file:
@@ -73,12 +81,9 @@ public final class SessionSuggestionSource: SuggestionSource {
         return SessionSuggestions.suggestions(for: trigger, items: store.items(for: sessionID) ?? [])
     }
 
-    private func commands(of sessionID: String) async -> [Hubloo_V1_Command]? {
-        let load = commands ?? Task { [store] in try? await store.commands(for: sessionID) }
-        commands = load
-        let found = await load.value
-        if found == nil { commands = nil }
-        return found
+    public func refreshCommands(in sessionID: String) async -> Bool {
+        let before = store.keptCommands(for: sessionID)
+        return await store.refreshCommands(for: sessionID) != before
     }
 }
 

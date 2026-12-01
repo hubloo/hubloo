@@ -2,6 +2,7 @@ import Composer
 import DesignSystem
 import FeatureCore
 import FeatureTesting
+import Foundation
 import Kit
 import Testing
 
@@ -134,6 +135,104 @@ import Testing
         #expect(options.map(\.id) == ["claude-opus-5-5", "haiku"], "the session runs what the alias stands for")
         #expect(options.map(\.title) == ["Opus", "Haiku 5.5"])
         #expect(model.efforts == ["low", "high"])
+    }
+
+    /// A store of session ses_1 on a machine that answers through transport.
+    private func store(_ transport: FakeTransport) async -> Store {
+        await Store.connected(machine: PreviewFixtures.machineID, transport: transport, sessions: [Sessions.session()])
+    }
+
+    private func composer(of store: Store) -> ComposerModel {
+        ComposerModel(sessionID: Sessions.id, store: store, outbox: ComposerOutbox(), commands: RecordingCommands())
+    }
+
+    private func answerCommands(_ names: [String], on transport: FakeTransport) {
+        transport.on(
+            "GET", "/v1/sessions/ses_1/commands",
+            answer: Hubloo_V1_ListCommandsResponse.with { $0.commands = names.map { command($0) } })
+    }
+
+    @Test func aComposerOpenedAgainShowsTheMenusKnownWithoutAsking() async {
+        let transport = FakeTransport()
+        transport.on(
+            "GET", "/v1/sessions/ses_1/models",
+            answer: Hubloo_V1_ListModelsResponse.with { $0.models = [.with { $0.id = "opus" }] })
+        answerCommands(["review"], on: transport)
+        let store = await store(transport)
+        let first = composer(of: store)
+        await first.loadModels()
+        first.text = "/"
+        await first.refreshSuggestions()
+        let asked = transport.requests.count
+
+        let again = composer(of: store)
+        #expect(again.models.map(\.id) == ["opus"], "the models show before the menu opens")
+        await again.loadModels()
+        again.text = "/"
+        await again.refreshSuggestions()
+
+        #expect(again.suggestions.map(\.name) == ["/review"])
+        #expect(transport.requests.count == asked, "switching back to a session asks its machine nothing")
+    }
+
+    @Test func anOpenListTakesTheFreshCommandsOnceTheyCome() async {
+        let transport = FakeTransport()
+        answerCommands(["review"], on: transport)
+        let store = await store(transport)
+        var now = Date(timeIntervalSince1970: 1_000)
+        store.menuClock = { now }
+        let model = composer(of: store)
+        model.text = "/"
+        await model.refreshSuggestions()
+        #expect(model.suggestions.map(\.name) == ["/review"])
+
+        answerCommands(["review", "pdf"], on: transport)
+        now += Store.menuRefreshInterval
+        model.text = "/p"
+        await model.refreshSuggestions()
+
+        #expect(model.suggestions.map(\.name) == ["/pdf"])
+        #expect(transport.requests.filter { $0.path.hasSuffix("/commands") }.count == 2)
+    }
+
+    @Test func theCommandsKeptStayWhenTheMachineCannotAnswer() async {
+        let transport = FakeTransport()
+        answerCommands(["review"], on: transport)
+        let store = await store(transport)
+        var now = Date(timeIntervalSince1970: 1_000)
+        store.menuClock = { now }
+        let model = composer(of: store)
+        model.text = "/"
+        await model.refreshSuggestions()
+
+        transport.on("GET", "/v1/sessions/ses_1/commands") { _ in throw URLError(.cannotConnectToHost) }
+        now += Store.menuRefreshInterval
+        model.text = "/r"
+        await model.refreshSuggestions()
+
+        #expect(model.suggestions.map(\.name) == ["/review"])
+    }
+
+    @Test func aMachineThatIsDownIsAskedOnceWhileTheUserTypes() async {
+        let transport = FakeTransport()
+        let store = await store(transport)
+        var now = Date(timeIntervalSince1970: 1_000)
+        store.menuClock = { now }
+        let model = composer(of: store)
+        let asked = { transport.requests.filter { $0.path.hasSuffix("/commands") }.count }
+
+        for typed in ["/", "/r", "/re"] {
+            model.text = typed
+            await model.refreshSuggestions()
+        }
+        #expect(asked() == 1)
+
+        answerCommands(["review"], on: transport)
+        now += Store.menuRetryDelay
+        model.text = "/rev"
+        await model.refreshSuggestions()
+        #expect(model.suggestions.map(\.name) == ["/review"])
+        #expect(asked() == 2)
     }
 
     @Test func commandsThatStartWithWhatWasTypedComeFirst() {
