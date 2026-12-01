@@ -5,8 +5,9 @@ import Vision
 @testable import DesignSystem
 
 /// The same view, drawn off screen in the locale of its environment, then read back as text: it
-/// speaks English, French, and English again for a language the app lacks.
-@MainActor @Suite struct LanguageTests {
+/// speaks English, French, and English again for a language the app lacks. The cases run one at a
+/// time: drawing off screen and reading back with Vision, several at once, has crashed the process.
+@MainActor @Suite(.serialized) struct LanguageTests {
     @Test(arguments: [("en", true), ("fr", false), ("de", true), ("fr-CA", false)])
     func aViewSpeaksTheLanguageOfItsLocale(identifier: String, speaksEnglish: Bool) async throws {
         let text = try await read(PastedTextPill(lineCount: 3), locale: Locale(identifier: identifier))
