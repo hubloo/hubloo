@@ -91,10 +91,8 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
             navigation.isWindowActive = isActive
         }
         .task {
-            // A session deleted, or gone with its machine, leaves no window open on it.
-            for await change in store.sessionChanges() where change.current == nil {
-                navigation.leave(change.sessionID)
-            }
+            // A session deleted, archived or gone with its machine leaves no window open on it.
+            await navigation.followRemovals(of: store)
         }
         .task(id: readTrigger) {
             guard let id = readTrigger.sessionID, readTrigger.needsMarking else { return }

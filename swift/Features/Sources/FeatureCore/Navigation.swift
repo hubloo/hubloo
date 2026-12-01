@@ -1,5 +1,6 @@
 import DesignSystem
 import Foundation
+import Kit
 import Observation
 
 /// SessionFocus tells which session the user looks at: the one open in the window, while the window
@@ -49,13 +50,9 @@ public final class Navigation: SessionFocus {
     /// openProject is the key of the project whose sessions the Projets view shows, nil for the list
     /// of the projects.
     public var openProject: String?
-    /// visibleSessionIDs are the sessions the sidebar lists, in their order, for ⌘↑ and ⌘↓.
-    public var visibleSessionIDs: [String] = [] {
-        didSet { if oldValue != visibleSessionIDs { previousVisibleSessionIDs = oldValue } }
-    }
-    /// previousVisibleSessionIDs are the sessions the sidebar listed before its last change: the
-    /// place of a session gone may be known by them alone.
-    @ObservationIgnored private var previousVisibleSessionIDs: [String] = []
+    /// visibleSessionIDs are the sessions the sidebar lists, in their order, for ⌘↑ and ⌘↓, and to
+    /// take the place of the session open once it leaves.
+    public var visibleSessionIDs: [String] = []
     /// isWindowActive says the window is the key window of the active app; the window keeps it up to
     /// date.
     public var isWindowActive = false
@@ -125,25 +122,48 @@ public final class Navigation: SessionFocus {
         mainChatRequest = MainChatRequest(sessionID: sessionID, serial: (mainChatRequest?.serial ?? 0) + 1)
     }
 
-    /// leave moves off the session sessionID, gone from the store, when it is the one open: to the
-    /// session after it in the sidebar, or the one before it at the end of the list, or to the new
-    /// session when the sidebar lists no other.
-    public func leave(_ sessionID: String) {
+    /// followRemovals moves off the session open each time the store takes it out of the sidebar,
+    /// until the task that runs it is cancelled: see follow(_:session:).
+    public func followRemovals(of store: Store) async {
+        for await change in store.sessionChanges() {
+            follow(change, session: store.session)
+        }
+    }
+
+    /// follow moves off the session open when change takes it from under the reader: deleted, gone
+    /// with its machine, or archived by the user, here or on another device. A session the service
+    /// archived on its own, as its pull request merged, stays open, as does an archived session the
+    /// store reads on demand, such as one opened from a search hit. session gives the sessions the
+    /// store holds, among which the one that takes its place.
+    public func follow(_ change: SessionChange, session: (String) -> Hubloo_V1_Session?) {
+        guard change.movesReaderOff else { return }
+        leave(change.sessionID, session: session)
+    }
+
+    /// leave moves off the session sessionID when it is the one open: to the most recent of the
+    /// other sessions the sidebar lists, or to the new session when it lists no other. session gives
+    /// the sessions the store holds: one it no longer holds, or holds archived, is passed over.
+    public func leave(_ sessionID: String, session: (String) -> Hubloo_V1_Session?) {
         guard selectedSessionID == sessionID else { return }
-        let order = visibleSessionIDs.contains(sessionID) ? visibleSessionIDs : previousVisibleSessionIDs
-        if let next = Self.successor(of: sessionID, in: order, among: Set(visibleSessionIDs)) {
+        let others = visibleSessionIDs.filter { $0 != sessionID }
+        if let next = Self.mostRecent(of: others, session: session) {
             selection = .session(next)
         } else {
             startNewSession()
         }
     }
 
-    /// successor returns the session of shown that takes the place of id in order: the first after
-    /// it, else the last before it; the first of order that shown holds when order lacks id.
-    public static func successor(of id: String, in order: [String], among shown: Set<String>) -> String? {
-        let kept = { (candidate: String) in candidate != id && shown.contains(candidate) }
-        guard let index = order.firstIndex(of: id) else { return order.first(where: kept) }
-        return order[(index + 1)...].first(where: kept) ?? order[..<index].last(where: kept)
+    /// mostRecent returns the session of ids that changed last, among those session gives not
+    /// archived, the first by id of those that changed at the same time, as Récents orders them.
+    public static func mostRecent(of ids: [String], session: (String) -> Hubloo_V1_Session?) -> String? {
+        var latest: (id: String, change: Date)?
+        for id in ids {
+            guard let candidate = session(id), !candidate.archived else { continue }
+            let change = candidate.lastChange
+            if let best = latest, best.change > change || (best.change == change && best.id < id) { continue }
+            latest = (id, change)
+        }
+        return latest?.id
     }
 
     /// focusSearch opens the search of the sidebar and gives its field the focus.
@@ -169,5 +189,15 @@ public final class Navigation: SessionFocus {
         case .previous: return ids[max(index - 1, 0)]
         case .next: return ids[min(index + 1, ids.count - 1)]
         }
+    }
+}
+
+extension SessionChange {
+    /// movesReaderOff says the change takes its session from under the reader: the store forgot
+    /// it, or the user archived it. An archive the service made on its own leaves the reader where
+    /// they are, and an archived session the store reads, or reads again, was not listed before.
+    public var movesReaderOff: Bool {
+        guard let current else { return true }
+        return current.archived && !current.archivedAutomatically && previous?.archived == false
     }
 }
