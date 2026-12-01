@@ -28,6 +28,12 @@ struct TranscriptTable: NSViewRepresentable {
     static func dismantleNSView(_ view: NSScrollView, coordinator: TranscriptTableController) {
         coordinator.stop()
     }
+
+    /// The conversation takes the room it is offered: answering here spares SwiftUI asking Auto
+    /// Layout, at each change of the chat, the size of a scroll view holding hundreds of rows.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSScrollView, context: Context) -> CGSize? {
+        proposal.replacingUnspecifiedDimensions()
+    }
 }
 
 /// TranscriptTableController keeps the conversation in step with its model: it lays out the rows
