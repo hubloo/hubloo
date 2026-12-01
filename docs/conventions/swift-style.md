@@ -168,9 +168,10 @@ default.
 Every screen is an assembly of components of `swift/DesignSystem`, built from its tokens, and a
 view writes no number of its own:
 
-- five text styles only, in whole points: title 22, heading 12, text 13, subtitle 11, mono 11
-  (`.textStyle(_:)`), with a tone of the theme and a weight when a text needs one
-  (`.textStyle(_:tone:weight:)`);
+- six text styles only, in whole points: title 22, section title 17 (the titles a step under the
+  name of the app in the header row of the window: "Session" and the title of the conversation),
+  heading 12, text 13, subtitle 11, mono 11 (`.textStyle(_:)`), with a tone of the theme and a
+  weight when a text needs one (`.textStyle(_:tone:weight:)`);
 - the messages of the conversation alone are read at the size the reader chose in the settings
   (S, M, L): their text, code and Markdown headings take `.readingStyle(_:)`, which scales the
   text and mono styles by the `readingSize` of the environment;
@@ -218,3 +219,12 @@ component, and each has previews in light and dark.
 - Every clickable row of the sidebar takes the same faint fill under the pointer, lighter than the
   fill of the selected row.
 - SF Symbols only.
+- The main window has one header row, as high as the unified toolbar of AppKit (`Size.titleBar`),
+  which centres the traffic lights: the window gives itself an empty toolbar (`WindowToolbar`)
+  rather than move the buttons of AppKit, and lays its content under it. Everything in the row
+  shares the centre of the traffic lights: the name of the app beside them and the "+" at the end
+  of the sidebar, the title of the conversation in its card (`titleBarTopInset`), "Session" and the
+  button that hides the inspector at the ends of the inspector. That button never moves and looks
+  the same either way: once the inspector is hidden, the card of the chat runs under it, and its
+  header leaves it room (`titleBarTrailingInset`). A double click on the row out of its controls
+  fills the screen.
