@@ -36,6 +36,9 @@ type Config struct {
 	// RunnerStderrPath, a file readable by its owner alone; the logs only ever hold its size. A
 	// switch for the developers of hubloo, never for a user.
 	DebugRunner bool `env:"HUBLOO_DEBUG_RUNNER"`
+	// Pprof serves the profiles of the service (net/http/pprof) on PprofSocketPath, a Unix socket
+	// only its owner opens. A switch for the developers of hubloo, never for a user.
+	Pprof bool `env:"HUBLOO_PPROF"`
 	// HomeDir is the home directory of the user the service runs as, which Load fills; empty when
 	// it cannot be found and nothing else needed it.
 	HomeDir string
@@ -60,6 +63,12 @@ func (c Config) KeyPath() string {
 // on, inside the data directory.
 func (c Config) RunnerStderrPath() string {
 	return filepath.Join(c.DataDir, "runner-stderr.log")
+}
+
+// PprofSocketPath is the Unix socket serving the profiles of the service when Pprof is on, inside
+// the data directory.
+func (c Config) PprofSocketPath() string {
+	return filepath.Join(c.DataDir, "pprof.sock")
 }
 
 // DatabasePath is the database of the service, inside the data directory.

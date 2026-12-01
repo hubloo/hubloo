@@ -14,6 +14,7 @@ func TestLoadUsesTheGivenDataDir(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("HUBLOO_DATA_DIR", dir)
 	t.Setenv("HUBLOO_GITHUB_CLIENT_ID", "Ov23liClient")
+	t.Setenv("HUBLOO_PPROF", "false")
 
 	cfg, err := config.Load()
 
@@ -25,7 +26,9 @@ func TestLoadUsesTheGivenDataDir(t *testing.T) {
 	assert.Equal(t, filepath.Join(dir, "hubloo.lock"), cfg.LockPath())
 	assert.Equal(t, filepath.Join(dir, "hubloo.db"), cfg.DatabasePath())
 	assert.Equal(t, filepath.Join(dir, "runner-stderr.log"), cfg.RunnerStderrPath())
+	assert.Equal(t, filepath.Join(dir, "pprof.sock"), cfg.PprofSocketPath())
 	assert.Equal(t, "info", cfg.LogLevel)
+	assert.False(t, cfg.Pprof, "the profiles are off by default")
 }
 
 func TestLoadDefaultsTheDataDir(t *testing.T) {
@@ -104,4 +107,14 @@ func TestLoadReadsTheRunnerPath(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, "/opt/hubloo/hubloo-runner", cfg.RunnerPath)
+}
+
+func TestLoadTurnsTheProfilesOn(t *testing.T) {
+	t.Setenv("HUBLOO_DATA_DIR", t.TempDir())
+	t.Setenv("HUBLOO_PPROF", "true")
+
+	cfg, err := config.Load()
+
+	require.NoError(t, err)
+	assert.True(t, cfg.Pprof)
 }
