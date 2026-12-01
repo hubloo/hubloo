@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// A small icon button without a background: grey, with a light fill under the pointer. The "+"
-/// of the sidebar, the "↗" of a block.
+/// A small icon button without a background: grey, with a light fill under the pointer. The clip of
+/// the composer, the copy of a field.
 public struct PlainIconButton: View {
     let symbol: Symbol
     let help: String
@@ -74,7 +74,7 @@ public struct ExternalLinkButton: View {
 // swiftlint:disable design_system_text
 #Preview("Light") {
     HStack(spacing: Spacing.l) {
-        PlainIconButton(.plus, help: "New session (⌘N)") {}
+        PlainIconButton(.paperclip, help: "Attach") {}
         ExternalLinkButton {}
     }
     .previewSurface(.light, on: .background)
@@ -82,7 +82,7 @@ public struct ExternalLinkButton: View {
 
 #Preview("Dark") {
     HStack(spacing: Spacing.l) {
-        PlainIconButton(.plus, help: "New session (⌘N)") {}
+        PlainIconButton(.paperclip, help: "Attach") {}
         ExternalLinkButton {}
     }
     .previewSurface(.dark, on: .background)

@@ -1,20 +1,15 @@
 import SwiftUI
 
 /// The bar at the bottom of the sidebar, in two separate blocks: on the leading edge the avatar and
-/// the first name of the user, as wide as the name and cut past a maximum; on the trailing edge a
+/// the first name of the user, as wide as the name and cut past a maximum; on the trailing edge the
 /// square gear button that opens the settings.
 public struct ProfileBar: View {
     let name: String
     let avatar: MascotStyle
     let onProfile: () -> Void
     let onSettings: () -> Void
-    @State private var hovered: Block?
+    @State private var isProfileHovered = false
     @Environment(\.theme) private var theme
-
-    private enum Block {
-        case profile
-        case settings
-    }
 
     /// The bar of the given user, with the actions of its two blocks.
     public init(
@@ -40,31 +35,19 @@ public struct ProfileBar: View {
                     .padding(.trailing, Spacing.sm)
                     .frame(height: Size.profileBlock)
                 }
-                .background(fill(.profile), in: .rect(cornerRadius: Radius.small))
+                .background(
+                    isProfileHovered ? theme.segmentSelected : theme.fill, in: .rect(cornerRadius: Radius.small)
+                )
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .onHover { hovered = $0 ? .profile : nil }
+            .onHover { hovering in
+                withAnimation(Motion.quick) { isProfileHovered = hovering }
+            }
             .help(name)
             Spacer(minLength: 0)
-            Button(action: onSettings) {
-                Image(.settings)
-                    .iconSize(.large)
-                    .foregroundStyle(hovered == .settings ? theme.textPrimary : theme.textSecondary)
-                    .frame(width: Size.profileBlock, height: Size.profileBlock)
-                    .background(fill(.settings), in: .rect(cornerRadius: Radius.small))
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .onHover { hovered = $0 ? .settings : nil }
-            .help(LocalizedStringResource("Settings", bundle: #bundle))
-            .accessibilityLabel(LocalizedStringResource("Settings", bundle: #bundle))
+            SquareIconButton(.settings, help: String(localized: "Settings", bundle: #bundle), action: onSettings)
         }
-        .animation(Motion.quick, value: hovered)
-    }
-
-    private func fill(_ block: Block) -> Color {
-        hovered == block ? theme.segmentSelected : theme.fill
     }
 }
 
