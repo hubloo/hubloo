@@ -152,10 +152,18 @@ mac-project: ## Generate the Xcode project of the Mac app (XcodeGen)
 	mkdir -p $(MAC_RESOLVED)
 	ln -sfh ../../../../Package.resolved $(MAC_RESOLVED)/Package.resolved
 
+# The app of every day is optimized, its packages too: unoptimized, it decodes the sessions forty
+# times slower. It keeps the Debug configuration and its development signing (docs/release.md).
+# make mac-debug leaves the code as the debugger reads it.
+MAC_OPTIMIZATION ?= SWIFT_OPTIMIZATION_LEVEL=-O GCC_OPTIMIZATION_LEVEL=s ENABLE_TESTABILITY=NO
 .PHONY: mac
-mac: mac-project $(if $(HUBLOO_PREBUILT_SERVICE),,mac-service) ## Build the Mac app, with the service it embeds
-	xcodebuild -project apps/mac/Hubloo.xcodeproj -scheme Hubloo -configuration Debug -derivedDataPath $(MAC_DERIVED) $(XCODEBUILD_FLAGS) $(MAC_GITHUB_FLAGS) build
+mac: mac-project $(if $(HUBLOO_PREBUILT_SERVICE),,mac-service) ## Build the Mac app, optimized, with the service it embeds
+	xcodebuild -project apps/mac/Hubloo.xcodeproj -scheme Hubloo -configuration Debug -derivedDataPath $(MAC_DERIVED) $(MAC_OPTIMIZATION) $(XCODEBUILD_FLAGS) $(MAC_GITHUB_FLAGS) build
 	codesign --verify --deep --strict $(MAC_DERIVED)/Build/Products/Debug/Hubloo.app
+
+.PHONY: mac-debug
+mac-debug: ## Build the Mac app unoptimized, for the debugger, with the service it embeds
+	@$(MAKE) --no-print-directory mac MAC_OPTIMIZATION=
 
 # The binaries the app embeds. HUBLOO_PREBUILT_SERVICE=1 embeds bin/ as it is: CI puts stubs there.
 .PHONY: mac-service

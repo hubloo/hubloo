@@ -45,7 +45,8 @@ scripts/            repository scripts
 ## Everyday commands
 
 `make help` lists them. The ones you need most: `make build`, `make lint`, `make test`,
-`make generate`, `make drift`, `make mac`.
+`make generate`, `make drift`, `make mac`. `make mac` builds the app optimized, as the owner runs it;
+`make mac-debug` builds it unoptimized, for the debugger.
 
 `make generate-swift` runs the `protoc-gen-swift` of the version of SwiftProtobuf the Kit package
 pins, which `scripts/ci-swift-tools.sh protoc-gen-swift` builds into `~/.local/opt`, as CI does.

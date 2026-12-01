@@ -327,12 +327,12 @@ jobs:
             echo 'int main(void) { return 0; }' | cc -x c -o "bin/$binary" -
           done
           log="$RUNNER_TEMP/mac.log"
-          make mac XCODEBUILD_FLAGS="$XCODEBUILD_FLAGS" >"$log" 2>&1 &
+          make mac-debug XCODEBUILD_FLAGS="$XCODEBUILD_FLAGS" >"$log" 2>&1 &
           mac=$!
           status=0
           make test-swift SWIFT_TEST_FLAGS=--disable-index-store || status=1
           if wait "$mac"; then result=passed; else result=failed; status=1; fi
-          echo "=== make mac: $result"
+          echo "=== make mac-debug: $result"
           cat "$log"
           exit "$status"
       - if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
