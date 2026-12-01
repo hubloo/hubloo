@@ -321,3 +321,20 @@ final class NoCommands: SessionCommands {
         #expect(changed.happened)
     }
 }
+
+/// Editing a message of images.
+extension ChatModelTests {
+    @Test func editingAMessageBringsBackThePreviewsOfItsImages() async {
+        let model = model(conversation)
+        let preview = TranscriptImageTests.preview(width: 384, height: 216)
+        let row = UserRow(
+            id: "itm_3", itemID: "itm_3", text: "deux", images: [TranscriptImage(key: "itm_3/0", data: preview)])
+
+        await model.perform(.edit, on: row)
+        await model.composer.attachments.prepared()
+
+        #expect(model.composer.text == "deux")
+        #expect(model.composer.images.map(\.image.data) == [preview], "a preview is sent as it is")
+        #expect(model.composer.images.map(\.image.width) == [384])
+    }
+}

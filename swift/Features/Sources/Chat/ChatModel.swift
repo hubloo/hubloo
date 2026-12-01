@@ -260,7 +260,9 @@ public final class ChatModel {
                     return
                 }
             }
-            composer.edit(row.text)
+            // The service keeps the previews of the images of a message, never the images: the
+            // message comes back with its previews, which go as its images if it is sent again.
+            composer.edit(row.text, images: row.images.map { .data($0.data) })
             composer.restore(dropped)
         case .rewind:
             guard row.canGoBack, var state = RewindState(candidates: rewindCandidates) else { return }
