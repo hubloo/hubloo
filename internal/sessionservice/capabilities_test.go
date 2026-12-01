@@ -452,6 +452,21 @@ func TestTheRequestsForTheMenusOfAnIdleSessionShareOneAgentAside(t *testing.T) {
 	assert.Equal(t, 1, probe.stops)
 }
 
+// A request that found no menu kept, then asks for them once the refresh of another request has
+// kept them, gets those rather than start an agent aside of its own.
+func TestARequestForTheMenusAfterTheRefreshOfAnotherStartsNoAgent(t *testing.T) {
+	e := newEnv(t)
+	s := stopped(t, e, waiting)
+	started := e.exec.count()
+	_, err := e.service.ListModels(t.Context(), e.owner, &hubloov1.ListModelsRequest{SessionId: s.GetId()})
+	require.NoError(t, err)
+	e.exec.next(t)
+
+	require.NoError(t, sessionservice.RefreshMenusAfterAMiss(t.Context(), e.service, e.owner, s.GetId()))
+
+	assert.Equal(t, started+1, e.exec.count(), "the menus kept answer the request that came late")
+}
+
 func TestARequestForTheMenusThatGoesAwayLeavesTheAgentAsideToTheOthers(t *testing.T) {
 	e := newEnv(t)
 	s := stopped(t, e, waiting)

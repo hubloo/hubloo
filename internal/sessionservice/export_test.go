@@ -1,6 +1,21 @@
 package sessionservice
 
-import "time"
+import (
+	"context"
+	"time"
+)
+
+// RefreshMenusAfterAMiss asks for the menus of a session as a request that found none kept and no
+// agent running does, and waits for them.
+func RefreshMenusAfterAMiss(ctx context.Context, s SessionService, userID, sessionID string) error {
+	svc := s.(*service)
+	sess, err := svc.sessions.Get(ctx, userID, sessionID)
+	if err != nil {
+		return err
+	}
+	key, _ := svc.menuKey(ctx, userID, menuModels, sess)
+	return (<-svc.refreshMenus(userID, sess, key, nil, true)).Err
+}
 
 // WaitResumed waits until the background work of Resume has ended.
 func WaitResumed(s SessionService) {
