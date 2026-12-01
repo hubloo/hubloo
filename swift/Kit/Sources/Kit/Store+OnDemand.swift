@@ -23,9 +23,15 @@ extension Store {
         }
         for session in sessions {
             // A reload after a resync mostly brings back the sessions held: only those that differ
-            // are applied, so the views and the observers of the changes see only what changed.
-            if sessionsByID[session.id] != session || machineOfSession[session.id] != machineID {
-                apply(session, from: machineID, live: false)
+            // are applied, so the views and the observers of the changes see only what changed. The
+            // session held has no git state, kept apart: it is compared without it, and the git
+            // state answered is kept when it differs.
+            var held = session
+            held.clearGit()
+            if sessionsByID[session.id] != held || machineOfSession[session.id] != machineID {
+                apply(session, from: machineID, live: false, gitReadAfter: cursor)
+            } else {
+                keepGit(of: session, readAfter: cursor)
             }
             noteLiveness(of: session)
         }
@@ -42,10 +48,11 @@ extension Store {
     func readAgain(_ sessionIDs: [String], of machineID: String, through client: ServiceClient) async {
         for sessionID in sessionIDs {
             do {
+                let askedAt = cursors[machineID] ?? 0
                 let session = try await client.getSession(sessionID)
                 guard machineOfSession[sessionID] == machineID, Self.isNewer(session, than: sessionsByID[sessionID])
                 else { continue }
-                apply(session, from: machineID, live: false)
+                apply(session, from: machineID, live: false, gitReadAfter: askedAt)
                 noteLiveness(of: session)
             } catch let error as APIError where error.code == Self.sessionNotFoundCode {
                 if machineOfSession[sessionID] == machineID { forget(sessionID) }
@@ -90,6 +97,7 @@ extension Store {
         var failure: (any Error)?
         for machineID in candidates {
             guard let client = machines[machineID]?.client else { continue }
+            let askedAt = cursors[machineID] ?? 0
             let session: Hubloo_V1_Session
             do {
                 session = try await client.getSession(sessionID)
@@ -101,7 +109,7 @@ extension Store {
             // dropped meanwhile shows nothing of it.
             if let held = sessionsByID[sessionID], !Self.isNewer(session, than: held) { return held }
             guard machines[machineID] != nil else { return nil }
-            apply(session, from: machineID, live: false)
+            apply(session, from: machineID, live: false, gitReadAfter: askedAt)
             noteLiveness(of: session)
             return session
         }
@@ -117,12 +125,13 @@ extension Store {
         if let sessionID = latestSessionID(on: machineID) { return sessionID }
         let candidates = machineID.map { [$0] } ?? machines.keys.sorted()
         for machineID in candidates {
+            let askedAt = cursors[machineID] ?? 0
             guard let client = machines[machineID]?.client,
                 let latest = try? await client.listSessions(includeArchived: true, pageSize: 1).sessions.first
             else { continue }
             if sessionsByID[latest.id] == nil || Self.isNewer(latest, than: sessionsByID[latest.id]) {
                 guard machines[machineID] != nil else { continue }
-                apply(latest, from: machineID, live: false)
+                apply(latest, from: machineID, live: false, gitReadAfter: askedAt)
                 noteLiveness(of: latest)
             }
             return latest.id

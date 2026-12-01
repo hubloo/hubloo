@@ -83,6 +83,9 @@ public final class Store {
     /// The machine whose service found each session of the last search, which an archived session
     /// opened from a hit is read from.
     @ObservationIgnored var foundOn: [String: String] = [:]
+    /// The sequence of the last git event of each session: an answer of the service read before it
+    /// keeps the git state the event brought.
+    @ObservationIgnored var gitEventSeqs: [String: Int64] = [:]
     /// What the connections handed over and the store has not applied yet.
     @ObservationIgnored let inbox = UpdateInbox()
     /// The time between two batches of updates: a frame of the display.
@@ -190,12 +193,20 @@ public final class Store {
         }
     }
 
-    func apply(_ session: Hubloo_V1_Session, from machineID: String, live: Bool) {
+    /// Applies session as the machine machineID describes it. An answer of the service carries the
+    /// git state of the session, which the stream sends apart as git events: it is kept as they are,
+    /// so the sidebar places the session before any of them, unless a git event came after
+    /// gitReadAfter, the cursor of the machine when the answer was asked; nil keeps it only for a
+    /// session no git event placed yet.
+    func apply(_ answered: Hubloo_V1_Session, from machineID: String, live: Bool, gitReadAfter: Int64? = nil) {
+        var session = answered
+        session.clearGit()
         let previous = sessionsByID[session.id]
         sessionsByID[session.id] = session
         reindex(previous: previous, current: session)
         machineOfSession[session.id] = machineID
         markCache(machineID) { $0.sessions.insert(session.id) }
+        keepGit(of: answered, readAfter: gitReadAfter)
         if session.state != .working && session.state != .starting {
             bufferedActivity[session.id] = nil
             activities.removeValue(forKey: session.id)
@@ -253,6 +264,7 @@ public final class Store {
         modulesBySession[sessionID] = nil
         menus.forget(sessionID: sessionID)
         gitBySession[sessionID] = nil
+        gitEventSeqs[sessionID] = nil
         bufferedText[sessionID] = nil
         bufferedActivity[sessionID] = nil
     }
