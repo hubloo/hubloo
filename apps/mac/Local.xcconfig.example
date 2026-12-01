@@ -4,8 +4,8 @@
 //
 // In an xcconfig, // starts a comment: write a URL https:/$()/host/path.
 
-// The public client id of your GitHub App, for the GitHub connection (docs/connectors.md).
-// HUBLOO_GITHUB_CLIENT_ID = Iv23liXXXXXXXXXXXXXX
+// The public client id of your OAuth App, for the GitHub connection (docs/connectors.md).
+// HUBLOO_GITHUB_CLIENT_ID = Ov23liXXXXXXXXXXXXXX
 
 // Your Apple Developer team (developer.apple.com → Account → Membership details → Team ID). Once
 // set, the app holds the keychain group <team>.com.hubloo and keeps its secrets in the iCloud

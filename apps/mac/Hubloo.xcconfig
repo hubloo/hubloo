@@ -8,7 +8,7 @@
 HUBLOO_GITHUB_CLIENT_ID =
 
 // The signing of the app. Without a team it is signed ad hoc: it runs on the Mac that built it,
-// without the data protection keychain, so its secrets last one launch.
+// without the iCloud Keychain, so its secrets stay in the login keychain of the Mac, unsynced.
 DEVELOPMENT_TEAM =
 CODE_SIGN_STYLE = Manual
 CODE_SIGN_IDENTITY = -
