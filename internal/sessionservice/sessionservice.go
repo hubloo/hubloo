@@ -114,7 +114,8 @@ type SessionService interface {
 	Rewind(ctx context.Context, userID string, req *hubloov1.RewindSessionRequest) (*hubloov1.RewindSessionResponse, error)
 	// Fork starts a new session with the conversation of a session before a message of the user.
 	Fork(ctx context.Context, userID string, req *hubloov1.ForkSessionRequest) (*hubloov1.ForkSessionResponse, error)
-	// ListItems returns a page of the items of a session.
+	// ListItems returns a page of the items of a session, of every agent or of the one its scope
+	// picks; it fails with ErrInvalidArgument for the scope of a sub-agent without one.
 	ListItems(ctx context.Context, userID string, req *hubloov1.ListItemsRequest) (*hubloov1.ListItemsResponse, error)
 	// Resume starts again the agents of the sessions that were working when the service stopped.
 	// It returns once their state is right; the following of the sessions and the start of their
