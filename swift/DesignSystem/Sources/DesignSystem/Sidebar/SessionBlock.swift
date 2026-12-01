@@ -40,6 +40,16 @@ public struct SessionSummary: Identifiable, Hashable, Sendable {
     }
 }
 
+extension SessionSummary {
+    /// lineCount is the number of lines of its block, which sets its height: the longer of its two
+    /// columns, the project line counting only when shown.
+    public func lineCount(showsProject: Bool = true) -> Int {
+        let leading = (showsProject && project != nil ? 1 : 0) + 1 + (branch != nil ? 1 : 0)
+        let trailing = 1 + (status != nil ? 1 : 0) + (pullRequest != nil || added > 0 || removed > 0 ? 1 : 0)
+        return max(leading, trailing)
+    }
+}
+
 /// The block of a session in the sidebar, in two vertically centered columns. On the left the
 /// project, the title and the branch; on the right the age, the state, and the pull request with
 /// the uncommitted changes. Without a project, the title moves up to the first line, beside the age.

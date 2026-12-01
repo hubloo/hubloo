@@ -36,6 +36,16 @@ public struct ProjectSummary: Identifiable, Hashable, Sendable {
     }
 }
 
+extension ProjectSummary {
+    /// lineCount is the number of lines of its block, which sets its height: the longer of its two
+    /// columns.
+    public var lineCount: Int {
+        let leading = 1 + (branch != nil ? 1 : 0) + 1
+        let trailing = 1 + (status != nil ? 1 : 0) + (sessionCount > 0 || pullRequestCount > 0 ? 1 : 0)
+        return max(leading, trailing)
+    }
+}
+
 /// The block of a project in the sidebar: the name in bold, the branch and the remote on the left;
 /// the age, the state and the neutral counts of sessions and pull requests on the right.
 public struct ProjectBlock: View {
