@@ -6,7 +6,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Autoriser le service…"
+            "value" : "Autoriser le service de Hubloo…"
           }
         }
       }
@@ -46,7 +46,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hubloo fait tourner un service en arrière-plan sur ce Mac : il garde tes sessions et pilote les agents, même fenêtre fermée. Active Hubloo dans Réglages Système, Général, Ouverture et extensions."
+            "value" : "Hubloo fait tourner un service en arrière-plan sur ce Mac : il garde tes sessions et pilote les agents, même fenêtre fermée. Active Hubloo dans Réglages Système, Général, Ouverture et extensions."
           }
         }
       }
