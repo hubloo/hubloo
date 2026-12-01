@@ -94,10 +94,13 @@ export interface SessionTiming {
   closeGrace?: number;
   /** How long an agent aside may take to announce the skills and the commands of the terminal. */
   announceTimeout?: number;
+  /** How long the agent may take to tell the settings it applies, before the menu goes without. */
+  settingsTimeout?: number;
 }
 
 const defaultCloseGrace = 5000;
 const defaultAnnounceTimeout = 30_000;
+const defaultSettingsTimeout = 2000;
 
 /**
  * Reads the settings.json of Claude Code the user wrote in the app. The errors never quote it,
@@ -260,6 +263,7 @@ export class AgentSession {
   private readonly tools: AgentTools;
   private readonly closeGrace: number;
   private readonly announceTimeout: number;
+  private readonly settingsTimeout: number;
   /** What the running agent reads; each agent reads its own, which it may wait on once over. */
   private inbox = new Inbox<SDKUserMessage>();
   /** The messages of the user waiting for their turn. */
@@ -307,6 +311,7 @@ export class AgentSession {
     this.tools = new AgentTools(emit, timing.toolTimeout ?? defaultToolTimeout);
     this.closeGrace = timing.closeGrace ?? defaultCloseGrace;
     this.announceTimeout = timing.announceTimeout ?? defaultAnnounceTimeout;
+    this.settingsTimeout = timing.settingsTimeout ?? defaultSettingsTimeout;
   }
 
   /** Starts the agent once and relays its messages until it stops. */
@@ -563,11 +568,26 @@ export class AgentSession {
     this.model = model;
   }
 
-  /** Replies with the models the agent can run. */
+  /**
+   * Replies with the models the agent can run, the model and the effort it runs with, and the model
+   * the settings of the machine name.
+   */
   async listModels(requestId: string): Promise<void> {
     await this.reply(requestId, async () => {
-      const models = await this.startedAgent().supportedModels();
-      return { case: 'models', value: { models: models.map((model) => modelInfo(model)) } };
+      const agent = this.startedAgent();
+      const [models, applied] = await Promise.all([
+        agent.supportedModels(),
+        appliedSettings(agent, this.settingsTimeout),
+      ]);
+      return {
+        case: 'models',
+        value: {
+          models: models.map((model) => modelInfo(model)),
+          appliedModel: applied.model,
+          appliedEffort: applied.effort,
+          configuredModel: applied.configured,
+        },
+      };
     });
   }
 
@@ -1105,6 +1125,60 @@ function slashCommand(
     skill: announced.skills.has(command.name),
     terminalOnly: announced.terminalCommands.has(command.name),
   };
+}
+
+/** What Claude Code applies of the settings of an agent, and the model its settings name. */
+interface Applied {
+  model: string;
+  effort: string;
+  configured: string;
+}
+
+const nothingApplied: Applied = { model: '', effort: '', configured: '' };
+
+/**
+ * Reads the model and the effort Claude Code applies to an agent, after the settings of the
+ * machine, of the session and of the account: the values the agent runs with, which a default
+ * names nowhere else; and the model the settings name as written, which keeps the context window
+ * the applied model drops. The SDK serves them without typing them, and a Claude Code that
+ * predates them answers nothing, as one that takes longer than timeout: each value is then empty.
+ */
+async function appliedSettings(agent: Query, timeout: number): Promise<Applied> {
+  const reader = agent as unknown as { getSettings?: () => Promise<unknown> };
+  if (typeof reader.getSettings !== 'function') {
+    return nothingApplied;
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<false>((resolve) => {
+    timer = setTimeout(() => {
+      resolve(false);
+    }, timeout);
+  });
+  try {
+    const settings = await Promise.race([reader.getSettings(), late]);
+    if (!isRecord(settings)) {
+      return nothingApplied;
+    }
+    const applied = isRecord(settings['applied']) ? settings['applied'] : {};
+    const effective = isRecord(settings['effective']) ? settings['effective'] : {};
+    return {
+      model: text(applied['model']),
+      effort: text(applied['effort']),
+      configured: text(effective['model']),
+    };
+  } catch {
+    return nothingApplied;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function text(value: unknown): string {
+  return typeof value === 'string' ? value : '';
 }
 
 function modelInfo(model: ModelInfo): MessageInitShape<typeof ModelInfoSchema> {

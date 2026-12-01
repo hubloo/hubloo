@@ -66,6 +66,9 @@ export interface FakeBehaviour {
   exitsWithError?: boolean;
   /** What supportedModels answers. */
   models?: ModelInfo[];
+  /** What getSettings answers, which the agent serves only when set; 'refused' makes it fail, and
+   * 'stalls' never answers. */
+  settings?: unknown;
   /** What supportedCommands answers. */
   commands?: SlashCommand[];
   /** Fails an agent that resumes a session at an entry, before it is ready. */
@@ -373,6 +376,20 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
         await control(behaviour);
         return behaviour.models ?? [];
       },
+      ...(behaviour.settings === undefined
+        ? {}
+        : {
+            getSettings: async () => {
+              await control(behaviour);
+              if (behaviour.settings === 'stalls') {
+                await new Promise(() => {});
+              }
+              if (behaviour.settings === 'refused') {
+                throw new Error('the agent refused to give its settings');
+              }
+              return behaviour.settings;
+            },
+          }),
       supportedCommands: async () => {
         await control(behaviour);
         return behaviour.commands ?? [];
