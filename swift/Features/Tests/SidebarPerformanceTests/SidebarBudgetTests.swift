@@ -29,14 +29,27 @@ final class SidebarBudgetTests: XCTestCase {
         await MainActor.run { SidebarHarness.closeAll() }
     }
 
-    /// bestOf measures again once when the first run misses the budget: a busy machine slows one run,
-    /// a regression slows them both.
+    /// The runs of a measure, at most: the first that holds its budget ends them.
+    static let attempts = 3
+    /// The rest between two runs, so the second does not land in the same burst of the machine.
+    static let restBetweenRuns: TimeInterval = 5
+
+    /// bestOf measures until a run holds the budget, at most `attempts` times, resting between runs,
+    /// and keeps the run with the fewest hitches. The work of a frame is the time the main thread
+    /// works, and a machine whose other processes load its memory and caches, as a build beside the
+    /// tests does for a minute or two, stretches every frame alike: these frames, about a third of
+    /// the budget of a frame on a machine at rest, then cross it by the tens of percent. A run right
+    /// after one that missed lands in the same burst, one a few seconds later often does not; a
+    /// regression slows every run.
     private func bestOf(_ measure: () -> FrameStats, within budget: (FrameStats) -> Bool) -> FrameStats {
-        let first = measure()
-        guard !budget(first) else { return first }
-        SidebarHarness.closeAll()
-        let second = measure()
-        return second.hitchRate < first.hitchRate ? second : first
+        var best = measure()
+        for _ in 1..<Self.attempts where !budget(best) {
+            SidebarHarness.closeAll()
+            SidebarHarness.rest(for: Self.restBetweenRuns)
+            let next = measure()
+            if next.hitchRate < best.hitchRate { best = next }
+        }
+        return best
     }
 
     func testScrollingInProgressStaysInBudget() {
