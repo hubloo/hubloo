@@ -144,6 +144,38 @@ import Testing
         #expect(texts(layout).contains("Explore"))
     }
 
+    private func body(_ text: String, width: CGFloat) -> RowLayout {
+        MarkdownLayout(readingSize: .medium, key: "b").layout(RenderedMarkdown.render(text), width: width)
+    }
+
+    @Test func theChevronOfASubAgentShowsItsPromptUnderItsLine() {
+        let agent = SubagentSummary(
+            id: "x", name: "Explore", task: "lire le module", status: .done, prompt: "Lis le module auth.")
+        let closed = ConversationLayouts.agents(title: "Sub-agent", agents: [agent], width: width)
+        #expect(closed.hits.last?.action == .command(ConversationLayouts.toggleAgentPromptCommand("x")))
+        #expect(closed.hits.last?.label == "Prompt of Explore")
+        #expect(!texts(closed).contains(agent.prompt))
+        let prompt = body(agent.prompt, width: ConversationLayouts.agentPromptWidth(width))
+        let open = ConversationLayouts.agents(title: "Sub-agent", agents: [agent], prompts: ["x": prompt], width: width)
+        #expect(texts(open).contains(agent.prompt))
+        #expect(open.height > closed.height)
+        #expect(SelectionText.blocks(of: open).map(\.block.text.string) == [agent.prompt])
+    }
+
+    @Test func aMessageBetweenAgentsStacksItsHeaderTextAndReply() {
+        let card = ConversationLayouts.PeerMessageCard(
+            header: "To reviewer", replyHeader: "Reply from reviewer", status: .done)
+        let text = body("Regarde login.go.", width: ConversationLayouts.peerBodyWidth(width))
+        let reply = body("C’est échappé.", width: ConversationLayouts.peerReplyWidth(width))
+        let layout = ConversationLayouts.peerMessage(card, body: text, reply: reply, width: width)
+        #expect(texts(layout) == ["To reviewer", "Regarde login.go.", "Reply from reviewer", "C’est échappé."])
+        let tops = layout.texts.map(\.origin.y)
+        #expect(tops == tops.sorted())
+        #expect(SelectionText.blocks(of: layout).map(\.block.text.string) == ["Regarde login.go.", "C’est échappé."])
+        let bare = ConversationLayouts.peerMessage(card, body: text, reply: nil, width: width)
+        #expect(bare.height < layout.height)
+    }
+
     @Test func anItemIsTheSameAsItselfOnly() {
         let block = TextBlock(NSAttributedString(string: "a"), width: 100)
         let other = TextBlock(NSAttributedString(string: "a"), width: 100)

@@ -10,13 +10,16 @@ public struct SubagentSummary: Identifiable, Hashable, Sendable {
     public var task: String
     /// Its state.
     public var status: ActivityStatus
+    /// The whole prompt the agent sent it, empty when unknown.
+    public var prompt: String
 
     /// The summary of a sub-agent.
-    public init(id: String, name: String, task: String, status: ActivityStatus) {
+    public init(id: String, name: String, task: String, status: ActivityStatus, prompt: String = "") {
         self.id = id
         self.name = name
         self.task = task
         self.status = status
+        self.prompt = prompt
     }
 }
 

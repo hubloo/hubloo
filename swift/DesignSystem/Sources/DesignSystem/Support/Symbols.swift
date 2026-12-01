@@ -69,6 +69,7 @@ public enum Symbol: String, CaseIterable, Sendable {
     case history = "clock.arrow.circlepath"
     case appMark = "point.3.connected.trianglepath.dotted"
     case compacted = "arrow.down.right.and.arrow.up.left"
+    case message = "paperplane"
 }
 
 extension Image {
