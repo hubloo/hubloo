@@ -295,6 +295,42 @@ func TestANewEffortStartsAWaitingAgentAgain(t *testing.T) {
 	assert.Equal(t, "claude-1", spec.Resume)
 }
 
+func TestAModelLeftToTheMachineStartsAWaitingAgentAgain(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	run.emit(executor.ExecutorSessionKnown{ExecutorSessionID: "claude-1"}, executor.StateChanged{State: waiting})
+	e.session(t, s.GetId(), inState(waiting))
+	model := ""
+
+	resp, err := e.service.Update(t.Context(), e.owner, &hubloov1.UpdateSessionRequest{SessionId: s.GetId(), Model: &model})
+
+	require.NoError(t, err)
+	assert.False(t, resp.GetEffortPending())
+	e.exec.next(t)
+	spec := e.exec.spec(1)
+	assert.Empty(t, spec.Settings.GetModel(), "the agent reads the model of the settings of the machine as it starts")
+	assert.Equal(t, "claude-1", spec.Resume)
+}
+
+func TestAModelLeftToTheMachineWaitsForTheAgentAtWork(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	run.emit(executor.ExecutorSessionKnown{ExecutorSessionID: "claude-1"}, executor.ItemUpserted{Item: helloItem()},
+		executor.StateChanged{State: working})
+	e.session(t, s.GetId(), inState(working))
+	model := ""
+
+	resp, err := e.service.Update(t.Context(), e.owner, &hubloov1.UpdateSessionRequest{SessionId: s.GetId(), Model: &model})
+
+	require.NoError(t, err)
+	assert.True(t, resp.GetEffortPending(), "the agent at work takes it at its next start")
+	assert.Equal(t, 1, e.exec.count())
+	run.emit(executor.StateChanged{State: waiting})
+	e.exec.next(t)
+	assert.Empty(t, e.exec.spec(1).Settings.GetModel())
+	e.session(t, s.GetId(), func(s *hubloov1.Session) bool { return !s.GetEffortPending() })
+}
+
 func TestAnAgentThatCannotStartAgainFailsAndKeepsTheQueue(t *testing.T) {
 	e := newEnv(t)
 	s, run := e.create(t)

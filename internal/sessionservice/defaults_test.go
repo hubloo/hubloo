@@ -87,6 +87,28 @@ func TestTheMenuTellsTheEffortTheAgentOfASessionNamingAModelRuns(t *testing.T) {
 	assert.Empty(t, listModels(t, e, named.GetId()).GetRunningEffort(), "a session that names its effort shows it")
 }
 
+func TestTheMenuTellsTheEffortOfTheModelTheAgentSwitchedTo(t *testing.T) {
+	e := newEnv(t)
+	e.withDefaults("xhigh")
+	s, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{
+		Cwd: work, Text: "hello", ClientMessageId: "msg_switch", Settings: &hubloov1.SessionSettings{Model: "opus"},
+	})
+	require.NoError(t, err)
+	run := e.exec.next(t)
+	require.Eventually(t, func() bool { return listModels(t, e, s.GetId()).GetRunningEffort() == "xhigh" },
+		waitFor, 5*time.Millisecond)
+	run.mu.Lock()
+	run.runningEffort = "medium"
+	run.mu.Unlock()
+	model := "sonnet"
+
+	_, err = e.service.Update(t.Context(), e.owner, &hubloov1.UpdateSessionRequest{SessionId: s.GetId(), Model: &model})
+
+	require.NoError(t, err)
+	assert.Equal(t, "medium", listModels(t, e, s.GetId()).GetRunningEffort(),
+		"the effort the model switched to applies, told as the change answers")
+}
+
 func TestStaleDefaultsAreNeverShown(t *testing.T) {
 	e := newEnv(t)
 	clock := newTestClock(t, e)

@@ -463,7 +463,8 @@ func (s *service) Update(ctx context.Context, userID string, req *hubloov1.Updat
 	if !s.applySettings(ctx, userID, req, updated) {
 		return resp, nil
 	}
-	// The effort waits for the agent at work, which the session says until it starts again.
+	// The effort, or the model left to the machine, waits for the agent at work, which the session
+	// says until it starts again.
 	resp.EffortPending = true
 	pending, err := s.change(ctx, userID, req.GetSessionId(), "", func(sess *hubloov1.Session) bool {
 		if sess.GetEffortPending() {
@@ -480,9 +481,10 @@ func (s *service) Update(ctx context.Context, userID string, req *hubloov1.Updat
 }
 
 // applySettings gives the agent that runs the settings a request changes. The settings are kept
-// already: an agent that cannot take one now takes it when it starts again. The effort applies
-// only at a start: an idle agent is started again with it, a busy one, at work or waiting for an
-// answer, takes it once it is idle, which applySettings reports.
+// already: an agent that cannot take one now takes it when it starts again. The effort, and a
+// model left to the settings of the machine, apply only at a start: an idle agent is started again
+// with them, a busy one, at work or waiting for an answer, takes them once it is idle, which
+// applySettings reports.
 func (s *service) applySettings(
 	ctx context.Context, userID string, req *hubloov1.UpdateSessionRequest, sess *hubloov1.Session,
 ) bool {
@@ -491,8 +493,15 @@ func (s *service) applySettings(
 		return false
 	}
 	log := s.log.With().Str("session_id", req.GetSessionId()).Logger()
+	atStart := false
 	if req.Model != nil {
-		if err := lr.run.SetModel(ctx, req.GetModel()); err != nil {
+		err := lr.run.SetModel(ctx, req.GetModel())
+		switch {
+		case err == nil:
+			s.relearnEffort(ctx, lr, sess)
+		case errors.Is(err, executor.ErrUnsupported):
+			atStart = true
+		default:
 			log.Warn().Err(err).Msg("change the model of the agent")
 		}
 	}
@@ -501,25 +510,50 @@ func (s *service) applySettings(
 			log.Warn().Err(err).Msg("change the permission mode of the agent")
 		}
 	}
-	if req.Effort == nil {
+	if req.Effort != nil {
+		err := lr.run.SetEffort(ctx, req.GetEffort())
+		switch {
+		case err == nil:
+		case errors.Is(err, executor.ErrUnsupported):
+			atStart = true
+		default:
+			log.Warn().Err(err).Msg("change the effort of the agent")
+		}
+	}
+	if !atStart {
 		return false
 	}
-	err := lr.run.SetEffort(ctx, req.GetEffort())
-	switch {
-	case err == nil:
-		return false
-	case !errors.Is(err, executor.ErrUnsupported):
-		log.Warn().Err(err).Msg("change the effort of the agent")
-		return false
-	case busy(sess):
+	if busy(sess) {
 		return true
 	}
 	if err := s.restart(ctx, userID, req.GetSessionId(), nil); err != nil {
-		log.Warn().Err(err).Msg("start the agent again with its new effort")
+		log.Warn().Err(err).Msg("start the agent again with its new settings")
 		return true
 	}
 	return false
 }
+
+// relearnEffort asks the agent of a session that names no effort which one it runs with once it
+// switched model, which applies the effort of the model it switched to: the menu of the models
+// tells it at once, rather than the effort of the model it left.
+func (s *service) relearnEffort(ctx context.Context, lr *liveRun, sess *hubloov1.Session) {
+	lr.effort.Store(nil)
+	lister, ok := lr.run.(executor.ModelLister)
+	if !ok || sess.GetSettings().GetEffort() != "" {
+		return
+	}
+	askCtx, cancel := context.WithTimeout(ctx, relearnTimeout)
+	defer cancel()
+	models, err := lister.Models(askCtx)
+	if err != nil {
+		lr.log.Debug().Err(err).Msg("ask the agent the effort it runs with")
+		return
+	}
+	lr.keepRunning(models)
+}
+
+// relearnTimeout bounds how long a change of model waits for the agent to tell its effort.
+const relearnTimeout = 5 * time.Second
 
 // restart stops the idle agent of a session and starts it again where it stood, to take what
 // applies only at a start. It holds the lock of the session throughout, so that no message slips
