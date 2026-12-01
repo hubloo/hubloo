@@ -227,7 +227,9 @@
   chat as a session opens. It takes the focus of its own window and never brings the window
   forward, so another window keeps the keys; while a sheet is open on the window, a confirmation
   say, it waits for the sheet to close, and a window that takes the keys after the text showed
-  gives it the focus then, unless another view took it meanwhile.
+  gives it the focus then, unless another view took it meanwhile. A view that takes the focus from
+  the text keeps it, as the field of the search does on ⌘K from a chat, a group or the new session:
+  the text reads whether it holds the focus as it is now, never from the last body of its view.
 - A control or a state drawn as an icon alone carries an accessibility label; a decorative
   symbol beside a text is hidden from VoiceOver. A block that packs several signs (a block of the
   sidebar, a tool row, a diff, the context) is one element whose sentence `AccessibilityText`
