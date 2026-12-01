@@ -63,6 +63,62 @@ module and spawns Claude Code as a separate executable. `scripts/release-sign.sh
 from the inside out and refuses a build that is not arm64, lacks `allow-jit` on the runner, or
 allows debugging anywhere.
 
+### The keychain entitlement, not wired yet
+
+The secrets of the user, the GitHub token among them, are synchronizable items of the data
+protection keychain (`KeychainSecretStore` in `swift/Kit`), so the iCloud Keychain shares them
+between the Macs of the user: a GitHub login made on one serves them all, and disconnecting removes
+the token everywhere. Without an application identifier and a keychain access group, that keychain
+finds nothing on a read but answers `errSecMissingEntitlement` (-34018) to every write and delete.
+At launch the app probes it by deleting an item that never exists, which reads and destroys
+nothing (`chooseSecretStore`): -34018 sends the secrets to the login keychain of the Mac, unsynced;
+a login keychain that fails that probe too leaves them in memory for one launch; any other answer,
+as `errSecInteractionNotAllowed` before the first unlock, keeps the iCloud Keychain. A fallback is
+logged (subsystem `com.hubloo.kit`, category `secrets`), never with a secret. A secret written to
+the login keychain is not moved to the iCloud Keychain once the entitlement comes: the user logs in
+again.
+
+An item of the login keychain trusts the signature of the app that wrote it. An ad hoc signature
+changes at every build, so the next build would have macOS ask "Hubloo wants to use your
+confidential information" for every secret. The store never lets it ask: its queries of the login
+keychain fail instead of prompting (`kSecUseAuthenticationUIFail`), and a secret another build wrote
+reads as missing, with a warning in the log. That build may still update the item, though it cannot
+read the new value back, but may neither delete it (`errSecInvalidOwnerEdit`) nor add another, so
+every save and every removal reads the item first: an item it cannot read fails the change with
+`SecretStoreError.ownedByAnotherBuild` rather than passing for a success. A locked login keychain
+withholds the items of this build the same way, yet lets them be deleted: before deleting an item it
+cannot read, the store checks that the keychain is unlocked, and while it is locked the change fails
+with `errSecInteractionNotAllowed`, deleting nothing. The way out is to remove the
+`com.hubloo.secrets` items in Keychain Access, then to enter the API key and log in to GitHub again.
+A build signed with a team (Apple Development or Developer ID) keeps a stable signature and keeps
+its secrets.
+
+For the release to sync the secrets, `Hubloo.app` (and only it: the service and the runner never
+touch the keychain) needs:
+
+- the entitlements of `apps/mac/Hubloo.entitlements` (its keychain access group is
+  `$(TeamIdentifierPrefix)com.hubloo`, shared by the secrets and the key of the cache), passed to
+  `codesign --entitlements` for `Hubloo.app` in `scripts/release-sign.sh`, with the identifiers of
+  the team filled in:
+
+  | Entitlement                           | Value                      |
+  | ------------------------------------- | -------------------------- |
+  | `com.apple.application-identifier`    | `<TEAM_ID>.com.hubloo.app` |
+  | `com.apple.developer.team-identifier` | `<TEAM_ID>`                |
+  | `keychain-access-groups`              | `[<TEAM_ID>.com.hubloo]`   |
+
+- a Developer ID provisioning profile, since those entitlements are restricted: without the profile
+  macOS refuses to launch the app. On developer.apple.com, Certificates, Identifiers & Profiles:
+  an explicit App ID `com.hubloo.app` (Identifiers → +), then Profiles → + → Distribution →
+  Developer ID → that App ID → the Developer ID Application certificate of `MACOS_CERTIFICATE_P12`.
+  The downloaded `.provisionprofile` goes, base64-encoded, into a secret of the environment
+  `release` (`MACOS_PROVISIONING_PROFILE`), and the run copies it to
+  `Hubloo.app/Contents/embedded.provisionprofile` before signing. The profile expires with the
+  certificate and is renewed with it.
+
+The user needs iCloud Keychain turned on (System Settings → Apple Account → iCloud → Passwords and
+Keychain) for the items to reach the other Macs.
+
 ## The workflow
 
 - The `release` job builds and signs with a read-only token (`contents: read`, checkout without
@@ -110,7 +166,7 @@ of any of them reaches every run, manual runs from any branch included: delete i
 | `SPARKLE_ED_PRIVATE_KEY`      | secret   | the private EdDSA key the updates are signed with            |
 | `SPARKLE_PUBLIC_ED_KEY`       | variable | its public key, built into the app                           |
 
-The public client id of the GitHub App, `HUBLOO_GITHUB_CLIENT_ID`, is a variable of the repository
+The public client id of the OAuth App, `HUBLOO_GITHUB_CLIENT_ID`, is a variable of the repository
 rather than of the environment `release`, so the dry runs log in too, and a signed release fails
 without it (docs/connectors.md).
 
