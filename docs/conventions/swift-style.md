@@ -15,9 +15,19 @@
   its slots. Its commands go through a protocol the Store implements, so its tests record them
   rather than build a service. Heavy work (Markdown, diffs, syntax colors) runs off the main thread
   through the pure helpers of the design system, is cached, and is timed with signposts.
-- A list that grows long, such as the conversation, holds its last page of rows and brings the
-  pages above as the reader reaches them: a lazy stack still sizes every row it holds to place its
-  bottom and to follow a row that grows.
+- The conversation is drawn by AppKit, not by a SwiftUI list: a lazy stack sizes every row it holds
+  at each change and estimates those it has not sized, which made it jump and stutter. Each row is
+  laid out by the layouts of `DesignSystem/Transcript` (TextKit, away from the main thread), placed
+  at the sum of the heights above it, and drawn into layers of a few hundred points (`RowCanvas`):
+  a scroll moves layers on the render server and lays out nothing. Every row keeps its height, the
+  rows near the view alone their layout, so a session of tens of thousands of items holds a few
+  hundred layouts. The main thread lays out only what changed, the text being written from the block
+  a token lands in, within the budget of a frame; the rest goes to the background on a few threads.
+  The chat of a session pages the items of its own agent (`ItemScope.main`), the chat of a
+  sub-agent those of that agent alone, never the items of every agent, of which an imported session
+  holds tens of thousands after its own. The older pages come as the reader nears the top, a few at
+  most without a move of theirs, up to a bound while none of the conversation shows. A rare
+  view that needs SwiftUI (an open tool detail, a queued message) stands in a slot of its row.
 - A list of the sidebar, which may hold thousands of rows, is a `TableList` of the design system:
   a table of AppKit that sizes its rows by their shape and reuses their cells, where a `List`
   makes each row it brings in. Its ids and shapes are laid out off the main thread

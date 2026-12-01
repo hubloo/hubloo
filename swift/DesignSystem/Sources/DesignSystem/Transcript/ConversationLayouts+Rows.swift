@@ -112,6 +112,61 @@
             max(width - Spacing.inset * 2 - Spacing.m * 2, 1)
         }
 
+        /// The command that opens or closes the summary under the mark of a compaction.
+        public static let toggleCompactionCommand = "compaction/toggle"
+
+        /// The mark across the conversation where the agent compacted it: a hairline on each side
+        /// of its title, and under it, while it is open, the summary the agent reads in place of the
+        /// rows above, laid out at `wellBodyWidth`. A mark without a summary opens nothing.
+        public static func compaction(title: String, summary: RowLayout?, isOpen: Bool, width: CGFloat) -> RowLayout {
+            var result = RowLayout(width: width, height: 0)
+            let label = TextBlock(NativeText.label(title, style: .subtitle, color: .textSecondary), width: width)
+            let icon = IconSize.small.points
+            let height = max(label.size.height, icon) + Spacing.xxs * 2
+            let hasSummary = summary != nil
+            let middle = icon + Spacing.xxs + label.size.width + (hasSummary ? Spacing.xxs + icon : 0)
+            let middleLeft = ((width - middle) / 2).rounded(.down)
+            let ruleWidth = max(middleLeft - Spacing.s, 0)
+            let ruleTop = (height / 2).rounded(.down)
+            result.items += [
+                .fill(
+                    CGRect(x: 0, y: ruleTop, width: ruleWidth, height: Spacing.hairline), radius: 0, color: .separator),
+                .fill(
+                    CGRect(x: width - ruleWidth, y: ruleTop, width: ruleWidth, height: Spacing.hairline), radius: 0,
+                    color: .separator),
+                .symbol(
+                    .compacted, frame: CGRect(x: middleLeft, y: 0, width: icon, height: height), size: .small,
+                    color: .textSecondary, rotation: 0),
+                .text(
+                    label, origin: CGPoint(x: middleLeft + icon + Spacing.xxs, y: (height - label.size.height) / 2),
+                    clip: nil),
+            ]
+            if hasSummary {
+                let chevron = CGRect(x: middleLeft + middle - icon, y: 0, width: icon, height: height)
+                result.items.append(
+                    .symbol(
+                        isOpen ? .chevronUp : .chevronDown, frame: chevron, size: .small, color: .textSecondary,
+                        rotation: 0))
+                result.hits.append(
+                    RowHit(
+                        CGRect(x: 0, y: 0, width: width, height: height), action: .command(toggleCompactionCommand),
+                        label: title, isExpanded: isOpen))
+            }
+            result.height = height
+            if isOpen, let summary {
+                let well = CGRect(x: 0, y: height + Spacing.s, width: width, height: summary.height + Spacing.s * 2)
+                result.items.append(.fill(well, radius: Radius.well, color: .surfaceWell))
+                result.append(summary.offset(right: Spacing.m, down: well.minY + Spacing.s))
+                result.height = well.maxY
+            }
+            return result
+        }
+
+        /// The width of the content of a well laid out at width.
+        public static func wellBodyWidth(_ width: CGFloat) -> CGFloat {
+            max(width - Spacing.m * 2, 1)
+        }
+
         /// A line of the service, grey and centered.
         public static func notice(_ text: String, width: CGFloat) -> RowLayout {
             let paragraph = NSMutableParagraphStyle()

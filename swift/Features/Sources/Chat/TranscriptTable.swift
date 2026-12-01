@@ -1,0 +1,354 @@
+import AppKit
+import Composer
+import DesignSystem
+import Kit
+import SwiftUI
+
+/// TranscriptTable shows the conversation in AppKit: each row is laid out away from the main thread
+/// and placed at a height known exactly, and only the rows near the view keep their layout and are
+/// drawn, into layers, so a scroll moves layers on the render server and lays out nothing.
+struct TranscriptTable: NSViewRepresentable {
+    let model: ChatModel
+    /// The height the composer floating over the bottom of the conversation takes.
+    var bottomInset: CGFloat
+
+    func makeCoordinator() -> TranscriptTableController {
+        TranscriptTableController(model: model)
+    }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        context.coordinator.scrollView
+    }
+
+    func updateNSView(_ view: NSScrollView, context: Context) {
+        context.coordinator.configure(readingSize: context.environment.readingSize, bottomInset: bottomInset)
+    }
+
+    static func dismantleNSView(_ view: NSScrollView, coordinator: TranscriptTableController) {
+        coordinator.stop()
+    }
+}
+
+/// TranscriptTableController keeps the conversation in step with its model: it lays out the rows
+/// that change, keeps the reader where they are, or at the bottom while they follow the text being
+/// written, and lays out in the background the older rows as the session opens, the rows coming near
+/// the view and those a new width left stale.
+@MainActor
+final class TranscriptTableController: NSObject {
+    /// The rows laid out on the spot when a session opens: about two screens of a conversation.
+    static let firstRows = 30
+    /// The time an update lays out new rows on the main thread before it leaves the others to the
+    /// background.
+    static let mainBudget: Duration = .milliseconds(4)
+    /// How long a block of code says it was copied.
+    static let copiedDelay: Duration = .seconds(1.5)
+
+    let model: ChatModel
+    let scrollView: NSScrollView
+    let document: TranscriptDocument
+
+    /// The rows shown: the last rows of the conversation, all of them once the older ones are laid
+    /// out.
+    var rows: [TranscriptRow] = []
+    /// The rows above those shown, still laid out in the background.
+    var hidden: [TranscriptRow] = []
+    /// What each row shown was laid out from, and its height: every row has one, few keep their
+    /// layout.
+    var infos: [String: RowInfo] = [:]
+    /// The rows laid out at another width or reading size than the conversation's, which the
+    /// background lays out again.
+    var staleIDs: Set<String> = []
+    /// The layouts kept: the rows near the view, and the last ones used.
+    var cache = LayoutCache()
+    var readingSize: ReadingSize = .medium
+    var width: CGFloat = 0
+    var bottomInset: CGFloat = 0
+    /// Whether the reader follows the bottom of the conversation.
+    var isPinned = true
+    /// Whether the reader moved the view since its bounds last changed.
+    var readerMoved = false
+    /// Whether the controller itself moves the view: only the moves of the reader unpin it.
+    var isAdjusting = false
+    var version = 0
+    /// The loop laying out rows in the background, while it has some to lay out.
+    var worker: Task<Void, Never>?
+    var openedAgent: String?
+    var isLoadingOlder = false
+    /// The rows laid out on the main thread so far, which the tests count.
+    var mainLayoutCount = 0
+    /// The older pages brought since the reader last moved the view.
+    var olderPagesUnasked = 0
+    var rewind: RewindState?
+    /// The rows the reader changed something in since the last update.
+    var touched: Set<String> = []
+
+    // What the reader opened, by the id of the row or of the message.
+    var expandedFiles: [String: Bool] = [:]
+    var fileAllLines: Set<String> = []
+    var unfoldedCode: [String: Set<Int>] = [:]
+    var copiedCode: [String: Set<Int>] = [:]
+    var expandedPasted: Set<String> = []
+
+    var memos: [String: MarkdownMemoLayout] = [:]
+    var lastRendered: [String: RenderedMarkdown] = [:]
+    var hosted: [String: NSHostingView<AnyView>] = [:]
+    var hostedHeights: [String: HostedHeight] = [:]
+
+    /// RowInfo is what a row was laid out from: its content and state, the width and the reading
+    /// size, and the height the layout took.
+    struct RowInfo {
+        let row: TranscriptRow
+        let state: RowState
+        let width: CGFloat
+        let readingSize: ReadingSize
+        let height: CGFloat
+        let version: Int
+    }
+
+    /// HostedHeight is the height a view of its own took, with what it was measured for.
+    struct HostedHeight: Equatable {
+        let content: Int
+        let width: CGFloat
+        let readingSize: ReadingSize
+        let height: CGFloat
+    }
+
+    init(model: ChatModel) {
+        self.model = model
+        document = TranscriptDocument(frame: .zero)
+        scrollView = NSScrollView()
+        super.init()
+        document.controller = self
+        document.configure = { [weak self] canvas, index in self?.configure(canvas, row: index) }
+        document.onEscape = { [weak model] in model?.escapeInConversation() ?? false }
+        document.onReaderScroll = { [weak self] in self?.readerDidScroll() }
+        document.accessibilityText = { [weak self] index in self?.accessibilityText(of: index) }
+        model.didToggleDetail = { [weak self] entryID in self?.detailToggled(entryID) }
+        model.renderCache.didRender = { [weak self] id in self?.rendered(id) }
+        scrollView.documentView = document
+        scrollView.drawsBackground = false
+        scrollView.hasVerticalScroller = true
+        scrollView.hasHorizontalScroller = false
+        scrollView.autohidesScrollers = true
+        scrollView.scrollerStyle = .overlay
+        scrollView.verticalScrollElasticity = .allowed
+        scrollView.automaticallyAdjustsContentInsets = false
+        scrollView.wantsLayer = true
+        scrollView.contentView.wantsLayer = true
+        scrollView.contentView.postsBoundsChangedNotifications = true
+        scrollView.postsFrameChangedNotifications = true
+        document.autoresizingMask = [.width]
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(boundsDidChange), name: NSView.boundsDidChangeNotification,
+            object: scrollView.contentView)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(frameDidChange), name: NSView.frameDidChangeNotification, object: scrollView)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(readerDidScroll), name: NSScrollView.didLiveScrollNotification, object: scrollView
+        )
+        updateInsets()
+        observe()
+    }
+
+    /// Stops the work in the background, the conversation leaving the window.
+    func stop() {
+        worker?.cancel()
+        worker = nil
+        isStopped = true
+    }
+
+    /// Whether the conversation left the window: nothing is laid out anymore.
+    var isStopped = false
+
+    // MARK: - Updates
+
+    /// Brings the conversation in step with the model.
+    func apply() {
+        guard width > 0, !isStopped else { return }
+        let snapshot = snapshot()
+        if snapshot.openedAgent != openedAgent {
+            openedAgent = snapshot.openedAgent
+            reset()
+        }
+        // A conversation that held no item yet opens on the first that come, as when it opened.
+        if hidden.isEmpty, !rows.contains(where: \.isItem), snapshot.rows.contains(where: \.isItem) {
+            rows = []
+        }
+        if rows.isEmpty, hidden.isEmpty {
+            open(snapshot)
+            return
+        }
+        let all = snapshot.rows
+        // The rows above those shown stay hidden while the background lays them out. The first row
+        // shown may be gone, a group of tools taking the older items of its page under another id:
+        // the first row still there stands for it.
+        let firstShown = firstSurvivor(in: all)
+        // All the rows shown are the model's own array, which a comparison takes by its storage.
+        let shown = firstShown.map { $0 == 0 ? all : Array(all[$0...]) } ?? all
+        if firstShown == nil {
+            hidden = []
+        } else if let firstShown,
+            hidden.count != firstShown || (firstShown > 0 && hidden.last?.id != all[firstShown - 1].id)
+        {
+            // Older rows came above the hidden ones: they are laid out with them.
+            hidden = Array(all[..<firstShown])
+            wake()
+        }
+        update(to: shown, snapshot: snapshot, keepAnchor: false)
+        if snapshot.rewind != rewind {
+            rewind = snapshot.rewind
+            updateOpacity()
+        }
+        loadOlderIfNear()
+    }
+
+    /// The index in all of the first row shown that is still there, nil when none of the first ones
+    /// is.
+    func firstSurvivor(in all: [TranscriptRow]) -> Int? {
+        guard let first = rows.first else { return nil }
+        if let index = all.firstIndex(where: { $0.id == first.id }) { return index }
+        let positions = Dictionary(all.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return rows.prefix(Self.firstRows).lazy.compactMap { positions[$0.id] }.first
+    }
+
+    /// Opens a conversation: its last rows laid out on the spot, the bottom in view, the rows above
+    /// laid out in the background.
+    func open(_ snapshot: Snapshot) {
+        let all = snapshot.rows
+        let split = max(all.count - Self.firstRows, 0)
+        hidden = Array(all[..<split])
+        rows = Array(all[split...])
+        for row in rows { layOutOnMain(row, state: state(for: row, snapshot: snapshot)) }
+        rewind = snapshot.rewind
+        placeRows()
+        isPinned = true
+        scrollToBottom()
+        wake()
+        // A conversation shorter than the view has no row hidden above to wait for: the page
+        // before it comes at once.
+        loadOlderIfNear()
+    }
+
+    func reset() {
+        worker?.cancel()
+        worker = nil
+        rows = []
+        hidden = []
+        infos = [:]
+        staleIDs = []
+        olderPagesUnasked = 0
+        cache = LayoutCache()
+        memos = [:]
+        isPinned = true
+        placeRows()
+    }
+
+    /// Moves the conversation to the given rows, laying out those whose content or state changed,
+    /// keeping the reader where they are: on the row at the top of the view, or at the bottom while
+    /// they follow it. A row laid out at another width or reading size is left to the background.
+    func update(to shown: [TranscriptRow], snapshot: Snapshot, keepAnchor: Bool) {
+        let wasPinned = isPinned && !keepAnchor
+        let anchor = wasPinned ? nil : captureAnchor()
+        let old = rows
+        let change = RowsChange(from: old, to: shown)
+        rows = shown
+        // Rows equal to those shown compare their strings by their storage: an update that brings
+        // no new item checks only the rows that follow the live text and those the reader touched.
+        var candidates = Set(changeable(shown, snapshot: snapshot))
+        switch change {
+        case .same: break
+        case .changed(let indices), .inserted(_, let indices): candidates.formUnion(indices)
+        case .replaced: candidates.formUnion(shown.indices.filter { infos[shown[$0].id]?.row != shown[$0] })
+        }
+        touched = []
+        let heights = layOut(candidates, of: shown, snapshot: snapshot)
+        switch change {
+        case .inserted(let range, _):
+            document.insert(shown[range].map(\.id), heights: shown[range].map { height(of: $0) }, at: range.lowerBound)
+            document.setHeights(heights.filter { !range.contains($0.0) })
+        case .replaced:
+            placeRows()
+            prune(keeping: Set(shown.map(\.id)), previous: Set(old.map(\.id)))
+        case .same, .changed:
+            document.setHeights(heights)
+        }
+        for index in candidates { document.reconfigure(index) }
+        if wasPinned {
+            scrollToBottom()
+        } else if let anchor {
+            restore(anchor)
+        }
+    }
+
+    /// Lays out the rows of candidates whose content or state changed, the last first; past the
+    /// budget of a frame, a row never laid out takes a height to come and is left to the
+    /// background, the reader kept on their row when it lands. Returns the heights that changed.
+    func layOut(_ candidates: Set<Int>, of shown: [TranscriptRow], snapshot: Snapshot) -> [(Int, CGFloat)] {
+        var heights: [(Int, CGFloat)] = []
+        let start = ContinuousClock.now
+        for index in candidates.sorted().reversed() {
+            let row = shown[index]
+            let state = state(for: row, snapshot: snapshot)
+            if let info = infos[row.id], info.state == state, info.row == row { continue }
+            let before = infos[row.id]?.height
+            if before == nil, ContinuousClock.now - start > Self.mainBudget {
+                estimate(row, state: state)
+                continue
+            }
+            let info = layOutOnMain(row, state: state)
+            if before != nil, before != info.height { heights.append((index, info.height + Spacing.l)) }
+        }
+        return heights
+    }
+
+    /// The rows that may have changed when no item came: those following the live text, and those
+    /// the reader touched.
+    func changeable(_ shown: [TranscriptRow], snapshot: Snapshot) -> [Int] {
+        var indices: [Int] = []
+        for index in shown.indices.reversed() {
+            switch shown[index] {
+            case .agentText(_, _, true), .plan(_, _, true), .streaming, .queued: indices.append(index)
+            default: break
+            }
+            if case .user(let user) = shown[index], user.isConfirmed { break }
+        }
+        for id in touched {
+            if let index = document.index(of: id), !indices.contains(index) { indices.append(index) }
+        }
+        return indices
+    }
+
+    /// Gives the document every row and its height.
+    func placeRows() {
+        document.setRows(rows.map(\.id), heights: rows.map { height(of: $0) })
+    }
+
+    func height(of row: TranscriptRow) -> CGFloat {
+        guard let info = infos[row.id] else { return Spacing.l }
+        return info.height + Spacing.l
+    }
+
+    /// Forgets what rows gone from the conversation left: their layouts, memos and views of their
+    /// own.
+    func prune(keeping kept: Set<String>, previous: Set<String>) {
+        for id in previous.subtracting(kept) {
+            staleIDs.remove(id)
+            infos[id] = nil
+            cache.remove(id)
+            memos[id] = nil
+            lastRendered[id] = nil
+        }
+        let entries = Set(
+            rows.flatMap { row -> [String] in
+                switch row {
+                case .tools(_, let entries): entries.map { "detail:\($0.id)" }
+                case .queued(let message): [message.id.uuidString]
+                default: []
+                }
+            })
+        for key in hosted.keys where !entries.contains(key) {
+            hosted[key] = nil
+            hostedHeights[key] = nil
+        }
+    }
+}

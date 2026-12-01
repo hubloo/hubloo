@@ -48,6 +48,16 @@ public enum TranscriptRow: Identifiable, Equatable, Sendable {
         }
     }
 
+    /// Whether the row comes from an item of the session, rather than from a message not received
+    /// yet or the text streaming.
+    var isItem: Bool {
+        switch self {
+        case .streaming, .queued: false
+        case .user(let user): user.isConfirmed
+        default: true
+        }
+    }
+
     /// The row following its live text.
     func followingLive() -> TranscriptRow {
         switch self {

@@ -269,7 +269,7 @@ final class NoCommands: SessionCommands {
         builder.tool("Bash", input: #"{"command":"sleep 30"}"#, status: .running)
         let model = model(builder.items)
         var toggles = 0
-        model.willToggleDetail = { toggles += 1 }
+        model.didToggleDetail = { _ in toggles += 1 }
         guard case .tools(_, let entries) = model.rows.first, let entry = entries.first else {
             Issue.record("no tool row")
             return

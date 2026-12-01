@@ -1,0 +1,233 @@
+import AppKit
+import Composer
+import DesignSystem
+import Kit
+import SwiftUI
+
+extension TranscriptTableController {
+    /// Gives a canvas the layout of its row. A row whose layout the background has yet to bring
+    /// shows empty, at its height, for the few frames it takes.
+    func configure(_ canvas: RowCanvas, row index: Int) {
+        guard rows.indices.contains(index), let info = infos[rows[index].id] else { return }
+        let row = rows[index]
+        if canvas.layoutVersion != info.version {
+            if let layout = layout(of: row.id) {
+                canvas.layoutVersion = info.version
+                canvas.rowLayout = layout
+            } else {
+                canvas.layoutVersion = -1
+                canvas.rowLayout = .empty(width: width)
+                wake()
+            }
+        }
+        canvas.alphaValue = TranscriptList.opacity(of: row, during: rewind)
+        canvas.onAction = { [weak self] action in self?.perform(action, on: row.id) }
+        canvas.onLink = { url in NSWorkspace.shared.open(url) }
+        installSlots(in: canvas, row: row, layout: canvas.rowLayout)
+    }
+
+    /// Puts the views of their own of a row in their slots, and takes out those of another row.
+    func installSlots(in canvas: RowCanvas, row: TranscriptRow, layout: RowLayout) {
+        var keep: Set<ObjectIdentifier> = []
+        for slot in layout.slots {
+            guard let hosting = hosting(for: slot, in: row) else { continue }
+            keep.insert(ObjectIdentifier(hosting))
+            if hosting.superview !== canvas { canvas.addSubview(hosting) }
+            let origin = canvas.contentOrigin
+            hosting.frame = slot.frame.offsetBy(dx: origin.x, dy: origin.y)
+        }
+        for subview in canvas.hostedViews where !keep.contains(ObjectIdentifier(subview)) {
+            subview.removeFromSuperview()
+        }
+    }
+
+    func hosting(for slot: RowSlot, in row: TranscriptRow) -> NSHostingView<AnyView>? {
+        switch row {
+        case .queued(let message): hosted[message.id.uuidString]
+        case .tools(_, let entries):
+            entries.first { ConversationLayouts.detailSlot($0.id) == slot.key }.flatMap { hosted["detail:\($0.id)"] }
+        default: nil
+        }
+    }
+
+    func updateOpacity() {
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = Motion.quickDuration
+            for (id, canvas) in document.canvasesInUse {
+                guard let row = infos[id]?.row else { continue }
+                canvas.animator().alphaValue = TranscriptList.opacity(of: row, during: rewind)
+            }
+        }
+    }
+
+    /// What VoiceOver reads of a row, from its content: a row out of view keeps no layout.
+    func accessibilityText(of index: Int) -> String? {
+        guard rows.indices.contains(index) else { return nil }
+        return accessibilityText(of: rows[index])
+    }
+
+    /// What VoiceOver reads of a row, from its content.
+    func accessibilityText(of row: TranscriptRow) -> String? {
+        switch row {
+        case .user(let user): return user.text
+        case .agentText(let id, let text, _), .plan(let id, let text, _):
+            return text + (infos[id]?.state.live ?? "")
+        case .tools(_, let entries):
+            return entries.map { AccessibilityText.tool(ToolPresentation.row(for: $0)) }.joined(separator: "\n")
+        case .file(_, let call): return ToolPresentation.path(of: call)
+        case .agents(_, let entries): return entries.map { "\($0.name) : \($0.task)" }.joined(separator: "\n")
+        case .notice(_, let text): return text
+        case .compaction: return NoticeText.compactedLine
+        case .queued(let message): return message.text
+        case .streaming: return infos["streaming"]?.state.streaming.map(\.text).joined(separator: "\n\n")
+        }
+    }
+
+    // MARK: - Views of their own
+
+    func detailHeight(_ entry: ToolEntry) -> CGFloat {
+        let detail = ToolPresentation.detail(for: entry)
+        var content = Hasher()
+        content.combine(String(describing: detail))
+        content.combine(entry.isRunning)
+        return hostedHeight(key: "detail:\(entry.id)", content: content.finalize()) {
+            AnyView(
+                ToolDetailView(detail: detail, isRunning: entry.isRunning).environment(\.readingSize, self.readingSize))
+        }
+    }
+
+    func queuedHeight(_ message: QueuedMessage) -> CGFloat {
+        var content = Hasher()
+        content.combine(message.text)
+        content.combine(message.isRefused)
+        return hostedHeight(key: message.id.uuidString, content: content.finalize()) {
+            self.queuedView(message)
+        }
+    }
+
+    func queuedView(_ message: QueuedMessage) -> AnyView {
+        let composer = model.composer
+        return AnyView(
+            QueuedMessageBubble(
+                message.text, isRefused: message.isRefused,
+                onSendNow: { Task { await composer.sendNow(message) } },
+                onCancel: { composer.cancel(message) }
+            )
+            .environment(\.readingSize, readingSize))
+    }
+
+    /// The height of a view of its own at the width of the rows, measured again only when its
+    /// content, the width or the reading size change.
+    func hostedHeight(key: String, content: Int, view: () -> AnyView) -> CGFloat {
+        if let measured = hostedHeights[key], hosted[key] != nil, measured.content == content,
+            measured.width == width, measured.readingSize == readingSize
+        {
+            return measured.height
+        }
+        let hosting: NSHostingView<AnyView>
+        if let existing = hosted[key] {
+            hosting = existing
+            hosting.rootView = view()
+        } else {
+            hosting = NSHostingView(rootView: view())
+            hosting.sizingOptions = []
+            hosted[key] = hosting
+        }
+        hosting.frame.size = CGSize(width: width, height: hosting.frame.height)
+        let height = ceil(hosting.fittingSize.height)
+        hostedHeights[key] = HostedHeight(content: content, width: width, readingSize: readingSize, height: height)
+        return height
+    }
+
+    // MARK: - Actions
+
+    /// Runs what a click on a row asks.
+    func perform(_ action: RowAction, on rowID: String) {
+        let command: String
+        switch action {
+        case .command(let name): command = name
+        case .copy(_, let key): command = key
+        }
+        if performOnCode(command, rowID: rowID) { return }
+        switch command {
+        case ConversationLayouts.toggleFileCommand:
+            let current = infos[rowID]?.state.fileExpanded ?? defaultFileExpanded(rowID)
+            expandedFiles[rowID] = !current
+            relayout(rowID)
+        case ConversationLayouts.toggleAllLinesCommand:
+            fileAllLines.formSymmetricDifference([rowID])
+            relayout(rowID)
+        case ConversationLayouts.toggleCompactionCommand:
+            model.toggleDetail(rowID)
+        case ConversationLayouts.expandPastedCommand:
+            expandedPasted.insert(rowID)
+            relayout(rowID)
+        default:
+            performOnRow(command, rowID: rowID)
+        }
+    }
+
+    /// Opens a tool line or a sub-agent, or runs an action on a message of the user.
+    func performOnRow(_ command: String, rowID: String) {
+        if command.hasPrefix("tool/toggle/") {
+            model.toggleDetail(String(command.dropFirst("tool/toggle/".count)))
+        } else if command.hasPrefix("agent/open/") {
+            let id = String(command.dropFirst("agent/open/".count))
+            withAnimation(Motion.standard) { model.openAgent(id) }
+        } else if let action = UserMessageAction.allCases.first(where: {
+            ConversationLayouts.actionCommand($0) == command
+        }), let row = rows.first(where: { $0.id == rowID }), case .user(let user) = row {
+            Task { await model.perform(action, on: user) }
+        }
+    }
+
+    /// Lays out the row of a tool line whose detail opened or closed.
+    func detailToggled(_ entryID: String) {
+        let row = rows.first { row in
+            switch row {
+            case .tools(_, let entries): entries.contains { $0.id == entryID }
+            case .compaction(let id, _): id == entryID
+            default: false
+            }
+        }
+        if let row { relayout(row.id) }
+    }
+
+    /// Folds, unfolds or marks as copied a block of code of a message, when the command is one of
+    /// those.
+    func performOnCode(_ command: String, rowID: String) -> Bool {
+        let parts = command.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 3, let order = Int(parts[2]) else { return false }
+        let key = parts[0]
+        switch parts[1] {
+        case "code-fold":
+            unfoldedCode[key, default: []].formSymmetricDifference([order])
+            relayout(rowID)
+        case "code-copy":
+            copiedCode[key, default: []].insert(order)
+            relayout(rowID)
+            Task { [weak self] in
+                try? await Task.sleep(for: Self.copiedDelay)
+                self?.copiedCode[key]?.remove(order)
+                self?.relayout(rowID)
+            }
+        default:
+            return false
+        }
+        return true
+    }
+
+    func defaultFileExpanded(_ rowID: String) -> Bool {
+        guard case .file(_, let call) = rows.first(where: { $0.id == rowID }) else { return false }
+        return DiffLine.parse(call.diff).count <= FileFold.expandedLineLimit
+    }
+
+    /// Lays one row out again after the reader opened or closed something in it: the row stays
+    /// where it is and what opens grows below it, and the conversation follows the bottom only if it
+    /// is still in view.
+    func relayout(_ rowID: String) {
+        touched.insert(rowID)
+        update(to: rows, snapshot: snapshot(), keepAnchor: true)
+        isPinned = distanceToBottom <= Size.followDistance
+    }
+}

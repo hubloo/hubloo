@@ -39,19 +39,21 @@ final class ChatHarness {
         #endif
     }
 
-    let synthetic: SyntheticSession
+    /// The session shown.
+    let sessionID: String
     let store: Store
     /// The model of the chat shown, which the harness drives as the clicks of the reader do.
     let model: ChatModel
     let stream: ScriptedStreamTransport
     private(set) var window: NSWindow?
     /// The items appended so far, which number the events of the stream.
-    private var appended = 0
+    var appended = 0
 
     /// A harness on a session of itemCount items, its agent writing into a last item when streaming,
     /// its stream live.
     init(itemCount: Int = 2_000, endsWithLongAnswer: Bool = false, streaming: Bool = false) {
-        synthetic = SyntheticSession(itemCount: itemCount, endsWithLongAnswer: endsWithLongAnswer)
+        let synthetic = SyntheticSession(itemCount: itemCount, endsWithLongAnswer: endsWithLongAnswer)
+        sessionID = synthetic.session.id
         let shown =
             streaming
             ? synthetic.streaming(into: Self.streamingItemID) : (session: synthetic.session, items: synthetic.items)
@@ -60,19 +62,84 @@ final class ChatHarness {
             snapshot: synthetic.snapshot(machine: Self.machine, items: shown.items, session: shown.session),
             flushInterval: .zero)
         stream = ScriptedStreamTransport()
-        model = ChatModel(sessionID: synthetic.session.id, store: store, outbox: ComposerOutbox())
+        model = ChatModel(sessionID: sessionID, store: store, outbox: ComposerOutbox())
         let transport = FakeTransport()
         transport.on(
             "GET", "/v1/sessions", answer: Hubloo_V1_ListSessionsResponse.with { $0.sessions = [shown.session] })
-        transport.on(
-            "GET", "/v1/sessions/\(synthetic.session.id)/items",
-            answer: Hubloo_V1_ListItemsResponse.with { $0.items = Array(shown.items.suffix(50)) })
+        let items = shown.items
+        transport.on("GET", "/v1/sessions/\(sessionID)/items") { request in
+            Self.page(of: items, query: request.path, pageSize: 50)
+        }
         let store = store
         let stream = stream
         Task {
             await store.connect(machine: Self.machine, client: ServiceClient(transport: transport), transport: stream)
         }
         spin { store.connectionState(of: Self.machine) == .live }
+    }
+
+    /// A harness on a session the store has not loaded yet, its items served by pages of pageSize,
+    /// the latest first, as the service serves them; those of every agent when the service does not
+    /// know scopes.
+    init(session: Hubloo_V1_Session, items: [Hubloo_V1_Item], pageSize: Int = 100, knowsScopes: Bool = true) {
+        sessionID = session.id
+        store = Store(
+            snapshot: StoreSnapshot(machines: [Self.machine: .init(sessions: [session])]), flushInterval: .zero)
+        stream = ScriptedStreamTransport()
+        model = ChatModel(sessionID: session.id, store: store, outbox: ComposerOutbox())
+        let transport = FakeTransport()
+        transport.on("GET", "/v1/sessions", answer: Hubloo_V1_ListSessionsResponse.with { $0.sessions = [session] })
+        transport.on("GET", "/v1/sessions/\(session.id)") { _ in
+            Hubloo_V1_GetSessionResponse.with { $0.session = session }
+        }
+        transport.on("GET", "/v1/sessions/\(session.id)/items") { request in
+            Self.page(of: items, query: request.path, pageSize: pageSize, knowsScopes: knowsScopes)
+        }
+        let store = store
+        let stream = stream
+        Task {
+            await store.connect(machine: Self.machine, client: ServiceClient(transport: transport), transport: stream)
+        }
+        spin { store.connectionState(of: Self.machine) == .live }
+    }
+
+    /// A harness on a session of a running service, reached on its Unix socket as the app reaches
+    /// it: its items come in pages from the service itself.
+    init(socket path: String, sessionID: String) {
+        self.sessionID = sessionID
+        store = Store(snapshot: StoreSnapshot(machines: [:]), flushInterval: .zero)
+        stream = ScriptedStreamTransport()
+        model = ChatModel(sessionID: sessionID, store: store, outbox: ComposerOutbox())
+        let store = store
+        Task {
+            await store.connect(
+                machine: Self.machine, client: ServiceClient(transport: UnixSocketTransport(path: path)),
+                transport: UnixSocketStreamTransport(path: path))
+        }
+        spin(timeout: 30) { store.session(sessionID) != nil }
+    }
+
+    /// The page of items a request asks, as the service answers it: the latest before a position.
+    nonisolated static func page(
+        of items: [Hubloo_V1_Item], query path: String, pageSize: Int, knowsScopes: Bool = true
+    ) -> Hubloo_V1_ListItemsResponse {
+        let query = URLComponents(string: path)?.queryItems ?? []
+        let before = query.first { $0.name == "before" }.flatMap { Int64($0.value ?? "") } ?? 0
+        let limit = query.first { $0.name == "limit" }.flatMap { Int($0.value ?? "") } ?? pageSize
+        let scope = knowsScopes ? query.first { $0.name == "agent_scope" }?.value : nil
+        let agent = query.first { $0.name == "agent_id" }?.value ?? ""
+        let scoped =
+            switch scope {
+            case "AGENT_SCOPE_MAIN": items.filter { $0.agentID.isEmpty }
+            case "AGENT_SCOPE_AGENT": items.filter { $0.agentID == agent }
+            default: items
+            }
+        let older = before > 0 ? scoped.filter { $0.position < before } : scoped
+        let page = older.suffix(limit)
+        return Hubloo_V1_ListItemsResponse.with {
+            $0.items = Array(page)
+            $0.hasMore_p = older.count > page.count
+        }
     }
 
     /// Opens the chat in a window and draws frames until its conversation shows; returns the work
@@ -95,10 +162,10 @@ final class ChatHarness {
                     HarnessChat(model: model)
                 })
             window.orderFrontRegardless()
-            draw()
+            drawFrame()
             for _ in 0..<Self.openFrameLimit where scrollView == nil {
                 RunLoop.main.run(mode: .default, before: .now)
-                draw()
+                drawFrame()
             }
         }
     }
@@ -126,16 +193,22 @@ final class ChatHarness {
     func settle(frames count: Int = 30) {
         for _ in 0..<count {
             RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.005))
-            draw()
+            drawFrame()
         }
     }
 
     /// The scroll view of the conversation: the tallest in the window.
     var scrollView: NSScrollView? {
-        Self.views(in: window?.contentView).compactMap { $0 as? NSScrollView }.max {
+        if let found = foundScrollView, found.window === window { return found }
+        let found = Self.views(in: window?.contentView).compactMap { $0 as? NSScrollView }.max {
             ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0)
         }
+        // The conversation keeps its scroll view: once it holds rows, it is found once.
+        if (found?.documentView?.frame.height ?? 0) > 0 { foundScrollView = found }
+        return found
     }
+
+    private weak var foundScrollView: NSScrollView?
 
     /// The offset of the conversation from its top.
     var scrollOffset: CGFloat {
@@ -159,87 +232,10 @@ final class ChatHarness {
                     NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: scrollView)
                 }
                 RunLoop.main.run(mode: .default, before: .now)
-                draw()
+                drawFrame()
                 while Date() < deadline {
                     RunLoop.main.run(mode: .default, before: deadline)
                 }
-            }
-        }
-    }
-
-    /// Plays script into the streaming item, one frame of a 120 Hz display at a time; returns the
-    /// work of every frame, or nil when the text stopped reaching the store.
-    func stream(_ script: LiveTextScript) -> [Duration]? {
-        var durations: [Duration] = []
-        var next = 0
-        var now = Duration.zero
-        var expected = 0
-        while next < script.deltas.count {
-            now += Self.frameBudget
-            var arrived = true
-            durations.append(
-                Self.work {
-                    while next < script.deltas.count, script.deltas[next].time <= now {
-                        let delta = script.deltas[next]
-                        stream.connection.pushText(
-                            delta.text, offset: delta.offset, item: Self.streamingItemID,
-                            session: synthetic.session.id)
-                        next += 1
-                        expected = delta.offset + delta.text.utf8.count
-                    }
-                    spin(timeout: 1) { liveTextLength >= expected }
-                    arrived = liveTextLength >= expected
-                    draw()
-                })
-            if !arrived { return nil }
-        }
-        return durations
-    }
-
-    /// Opens then closes the detail of each tool line of the last rows of tools, count times in
-    /// all, as the reader clicks them; returns the work of the frame of each click and of the
-    /// frames after it, the list holding the row under the pointer.
-    func toggleDetails(_ count: Int, framesAfter: Int = 3) -> [Duration] {
-        let entries =
-            model.rows.reversed().lazy.compactMap { row -> [ToolEntry]? in
-                if case .tools(_, let entries) = row { entries } else { nil }
-            }.first ?? []
-        guard !entries.isEmpty else { return [] }
-        var durations: [Duration] = []
-        for index in 0..<count {
-            let entry = entries[index / 2 % entries.count]
-            durations.append(
-                Self.work {
-                    model.toggleDetail(entry.id)
-                    RunLoop.main.run(mode: .default, before: .now)
-                    draw()
-                })
-            for _ in 0..<framesAfter {
-                durations.append(
-                    Self.work {
-                        RunLoop.main.run(mode: .default, before: .now)
-                        draw()
-                    })
-            }
-        }
-        return durations
-    }
-
-    /// Resizes the window by step points a frame, narrower then wider, between its width and
-    /// that width less span, for count frames, as the reader drags its edge; returns the work of
-    /// each frame.
-    func resize(step: CGFloat = 8, span: CGFloat = 320, frames count: Int) -> [Duration] {
-        guard let window else { return [] }
-        let start = window.frame.width
-        var width = start
-        var direction: CGFloat = -1
-        return (0..<count).map { _ in
-            if width - step < start - span || width + step > start { direction.negate() }
-            width += direction * step
-            return Self.work {
-                window.setContentSize(CGSize(width: width, height: window.frame.height))
-                RunLoop.main.run(mode: .default, before: .now)
-                draw()
             }
         }
     }
@@ -252,25 +248,32 @@ final class ChatHarness {
     /// Makes the agent answer count messages, each a row appended to the conversation, and waits
     /// for the store to hold them.
     func append(_ count: Int) {
-        let sessionID = synthetic.session.id
-        let start = (store.items(for: sessionID) ?? []).count
+        let sessionID = sessionID
+        let start = (store.items(for: sessionID, scope: .main) ?? []).count
         for index in 0..<count {
-            appended += 1
-            stream.connection.pushItem(
-                .with {
-                    $0.id = "itm_appended_\(appended)"
-                    $0.sessionID = sessionID
-                    $0.position = Int64(100_000 + appended)
-                    $0.agentText = .with { $0.text = "Réponse \(index) : c'est fait." }
-                }, seq: Int64(appended))
+            append(text: "Réponse \(index) : c'est fait.")
         }
-        spin { (store.items(for: sessionID) ?? []).count >= start + count }
+        spin { (store.items(for: sessionID, scope: .main) ?? []).count >= start + count }
         settle()
+    }
+
+    /// Makes the agent answer one message, an item pushed on the stream.
+    func append(text: String) {
+        appended += 1
+        let number = appended
+        let sessionID = sessionID
+        stream.connection.pushItem(
+            .with {
+                $0.id = "itm_appended_\(number)"
+                $0.sessionID = sessionID
+                $0.position = Int64(100_000_000 + number)
+                $0.agentText = .with { $0.text = text }
+            }, seq: Int64(number))
     }
 
     /// The live text the store holds.
     var liveTextLength: Int {
-        store.liveState(for: synthetic.session.id).text[Self.streamingItemID]?.utf8.count ?? 0
+        store.liveState(for: sessionID).text[Self.streamingItemID]?.utf8.count ?? 0
     }
 
     /// Runs the main thread until done says so, for at most timeout seconds.
@@ -281,7 +284,7 @@ final class ChatHarness {
         }
     }
 
-    func draw() {
+    func drawFrame() {
         guard let window, let view = window.contentView else { return }
         view.layoutSubtreeIfNeeded()
         view.displayIfNeeded()

@@ -149,74 +149,18 @@ struct ChatContent: View {
     }
 }
 
-/// The conversation in a lazy list: it opens on the latest rows, follows the text being written
-/// while the reader is at the bottom, leaves the reader where they are once they scroll up, and keeps
-/// the rows in view when older ones load above them. It holds the last page of rows of a long
-/// session, and the pages above as the reader reaches them (`TranscriptWindow`).
+/// The conversation, in an AppKit table that lays out each row once and scrolls on the render
+/// server (`TranscriptTable`): it opens on the latest rows, follows the text being written while the
+/// reader is at the bottom, and leaves the reader where they are once they scroll up. It runs under
+/// the composer, which floats over its bottom.
 struct TranscriptList: View {
     let model: ChatModel
-    @State private var position = ScrollPosition(edge: .bottom)
-    @State private var follow = ScrollFollow()
-    @State private var window = TranscriptWindow()
 
     var body: some View {
-        let all = model.rows
-        let rows = window.rows(of: all)
-        let hidesRows = window.hidesRows(of: all)
-        let rewind = model.rewind
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: Spacing.l) {
-                if hidesRows || (model.hasOlderItems && model.openedAgent == nil) {
-                    PageMark(isLoading: !hidesRows)
-                        // Once each time it comes into view, and again when rows load: the page they
-                        // bring may stand above the rows held. A page brought pushes it out of view,
-                        // so the pages never come several at a time.
-                        .task(id: all.count) {
-                            if hidesRows { window.extend(all) } else { await model.loadOlder() }
-                        }
-                }
-                ForEach(rows) { row in
-                    TranscriptRowView(row: row, model: model)
-                        .opacity(Self.opacity(of: row, during: rewind))
-                        .id(row.id)
-                }
-            }
-            .frame(maxWidth: Size.readableChat)
-            .padding(.horizontal, Spacing.xl)
-            .padding(.top, Spacing.xl)
-            .padding(.bottom, Spacing.l)
-            .frame(maxWidth: .infinity)
+        GeometryReader { proxy in
+            TranscriptTable(model: model, bottomInset: proxy.safeAreaInsets.bottom)
+                .ignoresSafeArea(edges: .bottom)
         }
-        // The bottom anchors where the list opens, never a change of size: the list follows the text
-        // and keeps the rows in view itself, so a detail opening under a chip never moves it. A
-        // conversation shorter than the view starts at its top, where the new session left the
-        // first message.
-        .defaultScrollAnchor(.bottom, for: .initialOffset)
-        .defaultScrollAnchor(.top, for: .alignment)
-        .scrollPosition($position)
-        .onScrollGeometryChange(for: ScrollMetrics.self, of: ScrollMetrics.init) { old, new in
-            switch follow.scrolled(from: old, to: new) {
-            case .pinToBottom: position.scrollTo(edge: .bottom)
-            case .moveTo(let offset): position.scrollTo(y: offset)
-            case .none: break
-            }
-            // The window reads where the reader is, not whether the list follows them: sizes still
-            // settling while they scroll leave the follow as it was.
-            if new.distanceToBottom > Size.followDistance {
-                if window.firstID == nil { window.hold(all) }
-            } else if follow.isPinned, window.firstID != nil {
-                window.collapse()
-            }
-        }
-        .onChange(of: rows.first?.id) { old, new in
-            // Rows came above the first one when it is still there, further down.
-            if let old, old != new, rows.contains(where: { $0.id == old }) { follow.didPrepend() }
-        }
-        .onAppear {
-            let follow = $follow
-            model.willToggleDetail = { follow.wrappedValue.didToggle() }
-        }
-        .animation(Motion.quick, value: rewind)
     }
 
     /// While the rewind chooses, every row fades but the messages of the user, and the chosen one
@@ -225,98 +169,5 @@ struct TranscriptList: View {
         guard let rewind else { return 1 }
         guard case .user(let user) = row, user.isConfirmed else { return Opacity.receded }
         return user.id == rewind.selected.id ? 1 : Opacity.unchosen
-    }
-}
-
-/// The mark at the top of the list that brings the page above when it comes into view. The rows
-/// the window holds back come at once, so it shows nothing for them; it turns while the items above
-/// come from the service. A spinner left turning out of view, once a page pushed it up, kept the
-/// main thread busy for frames on end, while the reader scrolled.
-private struct PageMark: View {
-    let isLoading: Bool
-
-    var body: some View {
-        if isLoading {
-            Spinner(size: .medium).frame(maxWidth: .infinity)
-        } else {
-            Color.clear.frame(maxWidth: .infinity).frame(height: IconSize.medium.points)
-        }
-    }
-}
-
-/// ScrollMetrics is what the list needs of the geometry of its scroll view.
-struct ScrollMetrics: Equatable {
-    var offset: CGFloat
-    var contentHeight: CGFloat
-    var containerHeight: CGFloat
-
-    init(offset: CGFloat, contentHeight: CGFloat, containerHeight: CGFloat) {
-        self.offset = offset
-        self.contentHeight = contentHeight
-        self.containerHeight = containerHeight
-    }
-
-    init(_ geometry: ScrollGeometry) {
-        self.init(
-            offset: geometry.contentOffset.y, contentHeight: geometry.contentSize.height,
-            containerHeight: geometry.containerSize.height)
-    }
-
-    /// How far the bottom of the content is below the bottom of the view.
-    var distanceToBottom: CGFloat { contentHeight - offset - containerHeight }
-}
-
-/// ScrollFollow decides where the list goes when its content changes. A reader at the bottom stays
-/// pinned to it as the agent writes; a reader who scrolled up is never moved, and when older rows
-/// load above them the offset grows by their height, so the rows they read stay in place.
-struct ScrollFollow: Equatable {
-    /// Where the list moves.
-    enum Action: Equatable {
-        case none
-        case pinToBottom
-        case moveTo(CGFloat)
-    }
-
-    private(set) var isPinned = true
-    private var isPrepending = false
-    private var isToggling = false
-
-    /// Older rows were added above the first one: the next growth of the content is theirs.
-    mutating func didPrepend() {
-        isPrepending = true
-    }
-
-    /// The reader opens or closes a detail: the next change of the geometry is theirs. The list goes
-    /// back to the offset it was at, even at the bottom edge, so the content that opens grows below
-    /// the row clicked rather than pushing it from under the pointer. It stays pinned only if its
-    /// bottom is still in view. A toggle that changes no height ends with that first change.
-    mutating func didToggle() {
-        isToggling = true
-    }
-
-    /// What follows a change of the geometry. Only a move of the reader, the content keeping its
-    /// height, or a detail they open or close, changes whether the list is pinned: a growth of the
-    /// agent never unpins it.
-    mutating func scrolled(from old: ScrollMetrics, to new: ScrollMetrics) -> Action {
-        let growth = new.contentHeight - old.contentHeight
-        if isToggling {
-            isToggling = false
-            if growth != 0 {
-                // A detail closed at the bottom leaves less to scroll: the list keeps what remains.
-                let kept = min(old.offset, max(new.contentHeight - new.containerHeight, 0))
-                isPinned = new.contentHeight - kept - new.containerHeight <= Size.followDistance
-                return new.offset == kept ? .none : .moveTo(kept)
-            }
-        }
-        guard growth != 0 else {
-            isPinned = new.distanceToBottom <= Size.followDistance
-            return .none
-        }
-        if isPinned { return .pinToBottom }
-        if isPrepending, growth > 0 {
-            isPrepending = false
-            return .moveTo(new.offset + growth)
-        }
-        return .none
     }
 }

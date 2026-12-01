@@ -8,6 +8,8 @@ public struct FrameStats: CustomStringConvertible, Sendable {
     public let median: Double
     /// The work of the frame at the 95th percentile, in milliseconds.
     public let p95: Double
+    /// The work of the frame at the 99th percentile, in milliseconds.
+    public let p99: Double
     /// The work of the longest frame, in milliseconds.
     public let worst: Double
     /// The work of all the frames, in milliseconds.
@@ -25,6 +27,7 @@ public struct FrameStats: CustomStringConvertible, Sendable {
         count = milliseconds.count
         median = milliseconds.isEmpty ? 0 : milliseconds[milliseconds.count / 2]
         p95 = milliseconds.isEmpty ? 0 : milliseconds[min(milliseconds.count - 1, milliseconds.count * 95 / 100)]
+        p99 = milliseconds.isEmpty ? 0 : milliseconds[min(milliseconds.count - 1, milliseconds.count * 99 / 100)]
         worst = milliseconds.last ?? 0
         total = milliseconds.reduce(0, +)
         let over = milliseconds.filter { $0 > limit }
@@ -36,7 +39,8 @@ public struct FrameStats: CustomStringConvertible, Sendable {
     /// description is the line a measurement prints.
     public var description: String {
         String(
-            format: "frames=%d median=%.2fms p95=%.2fms worst=%.2fms total=%.0fms hitches=%.1f%% hitch-time=%.1fms/s",
-            count, median, p95, worst, total, hitchRate * 100, hitchTimeRatio)
+            format:
+                "frames=%d median=%.2fms p95=%.2fms p99=%.2fms worst=%.2fms total=%.0fms hitches=%.1f%% hitch-time=%.1fms/s",
+            count, median, p95, p99, worst, total, hitchRate * 100, hitchTimeRatio)
     }
 }

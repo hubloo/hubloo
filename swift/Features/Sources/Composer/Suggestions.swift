@@ -78,7 +78,7 @@ public final class SessionSuggestionSource: SuggestionSource {
                 return files.map(SessionSuggestions.suggestion(for:))
             }
         }
-        return SessionSuggestions.suggestions(for: trigger, items: store.items(for: sessionID) ?? [])
+        return SessionSuggestions.suggestions(for: trigger, items: store.ownItems(of: sessionID))
     }
 
     public func refreshCommands(in sessionID: String) async -> Bool {

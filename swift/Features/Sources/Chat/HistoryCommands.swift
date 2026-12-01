@@ -58,7 +58,7 @@ extension Store: HistoryCommands {
 
     /// The identifier the app gave the message of the user itemID, by which the service knows it.
     private func clientMessageID(of itemID: String, in sessionID: String) throws -> String {
-        let message = items(for: sessionID)?.first { $0.id == itemID }?.userMessage
+        let message = ownItems(of: sessionID).first { $0.id == itemID }?.userMessage
         guard let id = message?.clientMessageID, !id.isEmpty else { throw HistoryUnavailable() }
         return id
     }

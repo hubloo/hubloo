@@ -56,9 +56,9 @@ public final class ChatModel {
     public private(set) var loadFailed = false
     /// What opens a session forked from a message.
     @ObservationIgnored public var onFork: (@MainActor (String) -> Void)?
-    /// What the list does just before a detail opens or closes: it holds its rows where they are, so
-    /// the row clicked stays under the pointer.
-    @ObservationIgnored var willToggleDetail: (@MainActor () -> Void)?
+    /// What the conversation does once a detail opened or closed: it lays out the row of the entry,
+    /// which stays under the pointer.
+    @ObservationIgnored var didToggleDetail: (@MainActor (String) -> Void)?
 
     @ObservationIgnored let store: Store
     @ObservationIgnored let commands: any SessionCommands
@@ -105,15 +105,22 @@ public final class ChatModel {
     public var rows: [TranscriptRow] {
         let isMain = openedAgent == nil
         let key = RowsKey(
-            items: store.items(for: sessionID) ?? [], agentID: openedAgent?.id ?? "",
+            items: items(in: scope), agentID: openedAgent?.id ?? "",
             pending: isMain ? store.pendingMessages(for: sessionID).map(UserRow.init(pending:)) : [],
             queued: isMain ? composer.queuedMessages : [])
-        if let cached = rowsCache, cached.key == key { return cached.rows }
+        if let cached = rowsCache, cached.key == key {
+            // The store may hold equal items in another array: the cache takes it, so the next
+            // comparison finds the same storage at once rather than comparing every item.
+            rowsCache = cached.with(key: key)
+            return cached.rows
+        }
         let state = ChatSignposts.signposter.beginInterval("BuildTranscript")
         defer { ChatSignposts.signposter.endInterval("BuildTranscript", state) }
-        let rows = TranscriptBuilder(agentID: key.agentID, pending: key.pending, queued: key.queued)
-            .rows(for: key.items)
-        rowsCache = RowsCache(key: key, rows: rows, itemIDs: Set(key.items.map(\.id)))
+        let builder = TranscriptBuilder(agentID: key.agentID, pending: key.pending, queued: key.queued)
+        let assembled =
+            rowsCache.flatMap { $0.reassembled(for: key, with: builder) } ?? builder.assemble(key.items[...])
+        let rows = builder.finish(assembled)
+        rowsCache = RowsCache(key: key, rows: rows, assembled: assembled, builder: builder)
         return rows
     }
 
@@ -158,7 +165,25 @@ public final class ChatModel {
     }
 
     /// Whether older items remain to load above the first row.
-    public var hasOlderItems: Bool { store.hasOlderItems(for: sessionID) }
+    public var hasOlderItems: Bool { store.hasOlderItems(for: sessionID, scope: scope) }
+
+    /// The items of scope the store holds; those of every agent, kept from before the store paged by
+    /// agent, stand in for them until the page of the scope comes, filtered once per array.
+    func items(in scope: ItemScope) -> [Hubloo_V1_Item] {
+        if let items = store.items(for: sessionID, scope: scope) { return items }
+        guard let all = store.items(for: sessionID, scope: .all) else { return [] }
+        return scopedItems.items(in: scope, of: all)
+    }
+
+    /// The items of the open chat taken from those of every agent.
+    @ObservationIgnored private let scopedItems = ScopedItems()
+
+    /// The items the open chat pages: the session's own agent's, or the sub-agent's open, never
+    /// those of every agent, which a session imported from the history holds by the tens of
+    /// thousands after its own.
+    public var scope: ItemScope {
+        openedAgent.map { .agent($0.id) } ?? .main
+    }
 
     // MARK: - Loading
 
@@ -166,7 +191,7 @@ public final class ChatModel {
     public func load() async {
         loadFailed = false
         do {
-            try await store.loadItems(for: sessionID)
+            try await store.loadItems(for: sessionID, scope: .main)
         } catch {
             loadFailed = true
             logger.error("load a session: \(error.localizedDescription, privacy: .public)")
@@ -190,7 +215,7 @@ public final class ChatModel {
     /// Loads the page before the oldest row, when the list reaches it.
     public func loadOlder() async {
         do {
-            try await store.loadOlderItems(for: sessionID)
+            try await store.loadOlderItems(for: sessionID, scope: scope)
         } catch {
             logger.error("load older items: \(error.localizedDescription, privacy: .public)")
         }
@@ -244,7 +269,17 @@ public final class ChatModel {
 
     /// Opens the chat of a sub-agent.
     public func openAgent(_ agentID: String) {
-        openedAgent = TranscriptBuilder.agents(in: store.items(for: sessionID) ?? [])[agentID]
+        openedAgent = TranscriptBuilder.agents(in: items(in: .main))[agentID]
+        guard openedAgent != nil else { return }
+        let store = store
+        let sessionID = sessionID
+        Task {
+            do {
+                try await store.loadItems(for: sessionID, scope: .agent(agentID))
+            } catch {
+                logger.error("load the items of a sub-agent: \(error.localizedDescription, privacy: .public)")
+            }
+        }
     }
 
     /// Goes back to the chat of the session.
@@ -260,8 +295,8 @@ public final class ChatModel {
 
     /// Opens the detail of a tool row, or closes it when it is open.
     public func toggleDetail(_ entryID: String) {
-        willToggleDetail?()
         detail(entryID).isOpen.toggle()
+        didToggleDetail?(entryID)
     }
 
     private func detail(_ entryID: String) -> DetailSlot {
@@ -345,21 +380,6 @@ public final class ChatModel {
 @MainActor @Observable
 private final class DetailSlot {
     var isOpen = false
-}
-
-/// RowsKey is what the rows of a chat are built from.
-private struct RowsKey: Equatable {
-    let items: [Hubloo_V1_Item]
-    let agentID: String
-    let pending: [UserRow]
-    let queued: [QueuedMessage]
-}
-
-/// RowsCache keeps the rows last built and the items they came from.
-private struct RowsCache {
-    let key: RowsKey
-    let rows: [TranscriptRow]
-    let itemIDs: Set<String>
 }
 
 /// Pasteboard writes the text a message action copies.

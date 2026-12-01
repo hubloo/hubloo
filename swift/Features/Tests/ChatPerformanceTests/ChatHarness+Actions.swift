@@ -1,0 +1,85 @@
+import AppKit
+import FeatureTesting
+import Kit
+import XCTest
+
+@testable import Chat
+
+extension ChatHarness {
+    /// Plays script into the streaming item, one frame of a 120 Hz display at a time; returns the
+    /// work of every frame, or nil when the text stopped reaching the store.
+    func stream(_ script: LiveTextScript) -> [Duration]? {
+        var durations: [Duration] = []
+        var next = 0
+        var now = Duration.zero
+        var expected = 0
+        while next < script.deltas.count {
+            now += Self.frameBudget
+            var arrived = true
+            durations.append(
+                Self.work {
+                    while next < script.deltas.count, script.deltas[next].time <= now {
+                        let delta = script.deltas[next]
+                        stream.connection.pushText(
+                            delta.text, offset: delta.offset, item: Self.streamingItemID,
+                            session: sessionID)
+                        next += 1
+                        expected = delta.offset + delta.text.utf8.count
+                    }
+                    spin(timeout: 1) { liveTextLength >= expected }
+                    arrived = liveTextLength >= expected
+                    drawFrame()
+                })
+            if !arrived { return nil }
+        }
+        return durations
+    }
+
+    /// Opens then closes the detail of each tool line of the last rows of tools, count times in
+    /// all, as the reader clicks them; returns the work of the frame of each click and of the
+    /// frames after it, the list holding the row under the pointer.
+    func toggleDetails(_ count: Int, framesAfter: Int = 3) -> [Duration] {
+        let entries =
+            model.rows.reversed().lazy.compactMap { row -> [ToolEntry]? in
+                if case .tools(_, let entries) = row { entries } else { nil }
+            }.first ?? []
+        guard !entries.isEmpty else { return [] }
+        var durations: [Duration] = []
+        for index in 0..<count {
+            let entry = entries[index / 2 % entries.count]
+            durations.append(
+                Self.work {
+                    model.toggleDetail(entry.id)
+                    RunLoop.main.run(mode: .default, before: .now)
+                    drawFrame()
+                })
+            for _ in 0..<framesAfter {
+                durations.append(
+                    Self.work {
+                        RunLoop.main.run(mode: .default, before: .now)
+                        drawFrame()
+                    })
+            }
+        }
+        return durations
+    }
+
+    /// Resizes the window by step points a frame, narrower then wider, between its width and
+    /// that width less span, for count frames, as the reader drags its edge; returns the work of
+    /// each frame.
+    func resize(step: CGFloat = 8, span: CGFloat = 320, frames count: Int) -> [Duration] {
+        guard let window else { return [] }
+        let start = window.frame.width
+        var width = start
+        var direction: CGFloat = -1
+        return (0..<count).map { _ in
+            if width - step < start - span || width + step > start { direction.negate() }
+            width += direction * step
+            return Self.work {
+                window.setContentSize(CGSize(width: width, height: window.frame.height))
+                RunLoop.main.run(mode: .default, before: .now)
+                drawFrame()
+            }
+        }
+    }
+}
