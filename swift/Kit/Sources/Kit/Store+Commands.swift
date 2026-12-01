@@ -16,12 +16,12 @@ extension Store {
     /// the service starts the session once; nil gives the message a new one.
     public func createSession(
         on machineID: String, cwd: String, kind: String = "", settings: Hubloo_V1_SessionSettings, text: String,
-        clientMessageID: String? = nil
+        images: [MessageImage] = [], clientMessageID: String? = nil
     ) async throws -> String {
         guard let machine = machines[machineID] else { throw StoreError.unknownMachine(machineID) }
         let session = try await retrying(clientMessageID ?? makeID()) { id in
             try await machine.client.createSession(
-                cwd: cwd, kind: kind, settings: settings, text: text, clientMessageID: id)
+                cwd: cwd, kind: kind, settings: settings, text: text, images: images, clientMessageID: id)
         }
         return session.id
     }
@@ -30,10 +30,10 @@ extension Store {
     /// one form of the settings the interface holds, and returns its id; clientMessageID is as above.
     public func createSession(
         on machineID: String, cwd: String, kind: String = "", snapshot: SessionSnapshot, text: String,
-        clientMessageID: String? = nil
+        images: [MessageImage] = [], clientMessageID: String? = nil
     ) async throws -> String {
         try await createSession(
-            on: machineID, cwd: cwd, kind: kind, settings: snapshot.message, text: text,
+            on: machineID, cwd: cwd, kind: kind, settings: snapshot.message, text: text, images: images,
             clientMessageID: clientMessageID)
     }
 
@@ -48,22 +48,27 @@ extension Store {
         }
     }
 
-    /// Sends a message to the agent of a session; it shows as pending until the service reflects it.
-    public func sendMessage(_ sessionID: String, text: String, now: Bool = false) async throws {
-        try await sendMessage(sessionID, text: text, now: now, snapshot: nil)
+    /// Sends a message to the agent of a session, with the images it carries; it shows as pending
+    /// until the service reflects it.
+    public func sendMessage(
+        _ sessionID: String, text: String, images: [MessageImage] = [], now: Bool = false
+    ) async throws {
+        try await sendMessage(sessionID, text: text, images: images, now: now, snapshot: nil)
     }
 
     /// Sends a message to the agent of a session with the snapshot of the settings of the user, which
     /// a session imported from the history, which has none, takes when the message relaunches it. A
     /// refusal because another process still writes the session marks it live.
-    public func sendMessage(_ sessionID: String, text: String, now: Bool, snapshot: SessionSnapshot?) async throws {
+    public func sendMessage(
+        _ sessionID: String, text: String, images: [MessageImage] = [], now: Bool, snapshot: SessionSnapshot?
+    ) async throws {
         let client = try client(for: sessionID)
-        let message = PendingMessage(clientMessageID: makeID(), sessionID: sessionID, text: text)
+        let message = PendingMessage(clientMessageID: makeID(), sessionID: sessionID, text: text, images: images)
         pending[sessionID, default: []].append(message)
         do {
             try await retrying(message.clientMessageID) { id in
                 try await client.sendMessage(
-                    sessionID, text: text, clientMessageID: id, now: now, settings: snapshot?.message)
+                    sessionID, text: text, images: images, clientMessageID: id, now: now, settings: snapshot?.message)
             }
         } catch {
             removePending(message.clientMessageID, in: sessionID)

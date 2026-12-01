@@ -3,15 +3,18 @@ import Foundation
 /// The calls of the SessionService of a machine. Every command carries an identifier the app
 /// generated, a message or a command id, so sending it again after a lost answer changes nothing.
 extension ServiceClient {
-    /// Starts a session in cwd with settings and its first message, identified by clientMessageID.
+    /// Starts a session in cwd with settings and its first message, identified by clientMessageID,
+    /// with the images it carries.
     public func createSession(
-        cwd: String, kind: String = "", settings: Hubloo_V1_SessionSettings, text: String, clientMessageID: String
+        cwd: String, kind: String = "", settings: Hubloo_V1_SessionSettings, text: String,
+        images: [MessageImage] = [], clientMessageID: String
     ) async throws -> Hubloo_V1_Session {
         var request = Hubloo_V1_CreateSessionRequest()
         request.cwd = cwd
         request.kind = kind
         request.settings = settings
         request.text = text
+        request.images = images.map(\.attachment)
         request.clientMessageID = clientMessageID
         let response: Hubloo_V1_CreateSessionResponse = try await call("POST", "/v1/sessions", body: request)
         return response.session
@@ -76,16 +79,17 @@ extension ServiceClient {
         return response.session
     }
 
-    /// Gives the agent of a session a message identified by clientMessageID; now interrupts the agent
-    /// to give it right away. settings are the settings of the app, which a session imported from
-    /// the history takes when the message relaunches it.
+    /// Gives the agent of a session a message identified by clientMessageID, with the images it
+    /// carries; now interrupts the agent to give it right away. settings are the settings of the
+    /// app, which a session imported from the history takes when the message relaunches it.
     public func sendMessage(
-        _ sessionID: String, text: String, clientMessageID: String, now: Bool = false,
+        _ sessionID: String, text: String, images: [MessageImage] = [], clientMessageID: String, now: Bool = false,
         settings: Hubloo_V1_SessionSettings? = nil
     ) async throws {
         var request = Hubloo_V1_SendMessageRequest()
         request.sessionID = sessionID
         request.text = text
+        request.images = images.map(\.attachment)
         request.clientMessageID = clientMessageID
         request.now = now
         if let settings { request.settings = settings }

@@ -140,6 +140,36 @@ import Testing
         #expect(body.now)
     }
 
+    @Test func sendsTheImagesOfAMessageInTheirOrder() async throws {
+        transport.on("POST", "/v1/sessions/ses_1/messages", answer: Hubloo_V1_SendMessageResponse())
+        let images = [
+            MessageImage(mediaType: "image/png", data: Data([1, 2, 3]), width: 3, height: 1, preview: Data([9])),
+            MessageImage(mediaType: "image/jpeg", data: Data([4, 5]), width: 2, height: 1, preview: Data([8])),
+        ]
+
+        try await client.sendMessage("ses_1", text: "", images: images, clientMessageID: "msg_2")
+
+        let body = try Hubloo_V1_SendMessageRequest(serializedBytes: try #require(transport.requests.first).body)
+        #expect(body.text.isEmpty)
+        #expect(body.images.map(\.mediaType) == ["image/png", "image/jpeg"])
+        #expect(body.images.map(\.data) == [Data([1, 2, 3]), Data([4, 5])])
+    }
+
+    @Test func createsASessionWithTheImagesOfItsFirstMessage() async throws {
+        var answer = Hubloo_V1_CreateSessionResponse()
+        answer.session = session("ses_1")
+        transport.on("POST", "/v1/sessions", answer: answer)
+        let image = MessageImage(mediaType: "image/gif", data: Data([7]), width: 1, height: 1, preview: Data([6]))
+
+        _ = try await client.createSession(
+            cwd: "/src", settings: Hubloo_V1_SessionSettings(), text: "look", images: [image], clientMessageID: "msg_1")
+
+        let body = try Hubloo_V1_CreateSessionRequest(serializedBytes: try #require(transport.requests.first).body)
+        #expect(body.images.count == 1)
+        #expect(body.images.first?.mediaType == "image/gif")
+        #expect(body.images.first?.data == Data([7]))
+    }
+
     @Test func answersAPermission() async throws {
         transport.on("POST", "/v1/sessions/ses_1/permissions/req_1", answer: Hubloo_V1_AnswerPermissionResponse())
 
