@@ -87,7 +87,7 @@ private struct Unreachable: Error {}
         while model.hasOlderItems {
             _ = model.rows
             await model.loadOlder()
-            #expect(model.rows == TranscriptBuilder().rows(for: store.items(for: "ses_1", scope: .main) ?? []))
+            #expect(Array(model.rows) == TranscriptBuilder().rows(for: store.items(for: "ses_1", scope: .main) ?? []))
         }
         #expect(store.items(for: "ses_1", scope: .main)?.count == items.count)
         // Items appended after the last message of the user rebuild the rows from it alone.
@@ -101,7 +101,7 @@ private struct Unreachable: Error {}
                 $0.toolUseID = "toolu_new_\(index)"
             }
             store.apply(item)
-            #expect(model.rows == TranscriptBuilder().rows(for: store.items(for: "ses_1", scope: .main) ?? []))
+            #expect(Array(model.rows) == TranscriptBuilder().rows(for: store.items(for: "ses_1", scope: .main) ?? []))
         }
         await store.disconnect(machine: PreviewFixtures.machineID)
     }

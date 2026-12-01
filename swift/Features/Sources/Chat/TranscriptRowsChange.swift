@@ -19,13 +19,8 @@ extension TranscriptTableController {
         static let splicedLimit = 64
 
         /// How the rows changed, the first knownSame rows known to be the same in both.
-        init(from old: [TranscriptRow], to new: [TranscriptRow], knownSame: Int = 0) {
-            let shared = old.withUnsafeBufferPointer { left in
-                new.withUnsafeBufferPointer { right in
-                    left.baseAddress == right.baseAddress && left.count == right.count
-                }
-            }
-            if shared {
+        init(from old: RowList, to new: RowList, knownSame: Int = 0) {
+            if old.isCopy(of: new) {
                 self = .same
                 return
             }
@@ -40,11 +35,11 @@ extension TranscriptTableController {
             }
             let differs = { (oldIndex: Int, newIndex: Int) in old[oldIndex] != new[newIndex] }
             if prefix == old.count, old.count == new.count {
-                self = .changed(Self.changes(old[known...], new[known...], from: known))
+                self = .changed(Self.changes(old, new, in: known..<old.count))
             } else if prefix + suffix <= old.count, old.count - prefix - suffix <= Self.splicedLimit {
                 let inserted = prefix..<(new.count - suffix)
                 let kept =
-                    Self.changes(old[known..<prefix], new[known..<prefix], from: known)
+                    Self.changes(old, new, in: known..<prefix)
                     + (0..<suffix).compactMap { offset in
                         differs(old.count - 1 - offset, new.count - 1 - offset) ? new.count - 1 - offset : nil
                     }
@@ -56,6 +51,12 @@ extension TranscriptTableController {
             } else {
                 self = .replaced
             }
+        }
+
+        /// The rows of a range of two lists that differ, by their index, compared run by run of
+        /// rows in one chunk of each.
+        static func changes(_ old: RowList, _ new: RowList, in range: Range<Int>) -> [Int] {
+            RowList.runs(old, new, in: range).flatMap { changes($0.old, $0.new, from: $0.start) }
         }
 
         /// The rows of two runs of the same length that differ, by their index from start. A run
@@ -82,7 +83,7 @@ extension TranscriptTableController {
 extension TranscriptTableController {
     /// Gives the document the rows as they changed, with the heights of the rows laid out again, and
     /// forgets what the rows gone left.
-    func place(_ change: RowsChange, from old: [TranscriptRow], to shown: [TranscriptRow], heights: [(Int, CGFloat)]) {
+    func place(_ change: RowsChange, from old: RowList, to shown: RowList, heights: [(Int, CGFloat)]) {
         switch change {
         case .inserted(let range, _):
             document.insert(shown[range].map(\.id), heights: shown[range].map { height(of: $0) }, at: range.lowerBound)
@@ -101,7 +102,7 @@ extension TranscriptTableController {
 
     /// Forgets what rows gone from the conversation left, but those kept: their layouts, memos and
     /// views of their own.
-    func forget(_ gone: ArraySlice<TranscriptRow>, keeping kept: Set<String>) {
+    func forget(_ gone: some Sequence<TranscriptRow>, keeping kept: Set<String>) {
         for row in gone where !kept.contains(row.id) {
             staleIDs.remove(row.id)
             infos[row.id] = nil

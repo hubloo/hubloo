@@ -250,7 +250,7 @@ extension TranscriptTableController {
 extension TranscriptTableController {
     /// The index in all of the first row shown that is still there, nil when none of the first ones
     /// is.
-    func firstSurvivor(in all: [TranscriptRow]) -> Int? {
+    func firstSurvivor(in all: RowList) -> Int? {
         guard let first = rows.first else { return nil }
         if let index = all.firstIndex(where: { $0.id == first.id }) { return index }
         let positions = Dictionary(all.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -259,7 +259,7 @@ extension TranscriptTableController {
 
     /// The rows that may have changed when no item came: those following the live text, and those
     /// the reader touched.
-    func changeable(_ shown: [TranscriptRow], snapshot: Snapshot) -> [Int] {
+    func changeable(_ shown: RowList, snapshot: Snapshot) -> [Int] {
         var indices: [Int] = []
         // The streaming row and the queued messages close the rows, after the rows of items.
         for index in shown.indices.reversed() {

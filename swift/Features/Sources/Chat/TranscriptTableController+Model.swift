@@ -86,7 +86,7 @@ extension TranscriptTableController {
 
     /// Snapshot is what the conversation reads of the model.
     struct Snapshot {
-        var rows: [TranscriptRow]
+        var rows: RowList
         var live: [String: String]
         var streaming: [StreamingText]
         var isBusy: Bool

@@ -305,7 +305,7 @@ extension TranscriptTableController {
                 keep(layout, of: job.row, state: job.state, caching: index >= nearTop)
             }
             hidden.removeLast(ids.count)
-            rows.insert(contentsOf: batch.jobs.map(\.row), at: 0)
+            rows.prepend(contentsOf: batch.jobs.map(\.row))
         }
         document.batch {
             if case .hidden = batch.kind {
