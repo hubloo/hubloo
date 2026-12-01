@@ -8,7 +8,8 @@
 #     scripts/release-appcast.sh dist/Hubloo-1.2.0.dmg 1.2.0 dist/CHANGELOG.md dist/appcast.xml
 #
 # Without SPARKLE_ED_PRIVATE_KEY neither carries an EdDSA signature, and the app refuses the feed:
-# only a dry run goes without.
+# only a dry run goes without. SPARKLE_DOWNLOAD_URL is the folder the disk image is served from, for
+# a feed hosted elsewhere than the GitHub releases of GITHUB_REPOSITORY.
 set -euo pipefail
 
 dmg="$1"
@@ -16,7 +17,7 @@ version="$2"
 notes="$3"
 out="$4"
 repository="${GITHUB_REPOSITORY:-hubloo/hubloo}"
-url="https://github.com/$repository/releases/download/v$version/$(basename "$dmg")"
+url="${SPARKLE_DOWNLOAD_URL:-https://github.com/$repository/releases/download/v$version}/$(basename "$dmg")"
 length="$(stat -f %z "$dmg")"
 
 signature=""

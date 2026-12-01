@@ -21,10 +21,17 @@ MAC_RESOLVED := apps/mac/Hubloo.xcodeproj/project.xcworkspace/xcshareddata/swift
 RELEASE_DERIVED := .build/release
 # The version the app shows and Sparkle compares: the release, 0.0.0 for a development build.
 APP_VERSION = $(if $(shell [[ "$(VERSION)" =~ ^[0-9]+\.[0-9]+\.[0-9]+$$ ]] && echo release),$(VERSION),0.0.0)
-# The identity the release is signed with: a Developer ID in the release workflow, ad hoc here.
-SIGN_IDENTITY ?= -
-# The public EdDSA key of the Sparkle updates; without it the app never checks for updates.
+# The identity the release is signed with; unset, the one Xcode signed it with, from the signing
+# settings of apps/mac/Local.xcconfig, ad hoc without them.
+SIGN_IDENTITY ?=
+# The public EdDSA key of the Sparkle updates. Set, it wins over the one of apps/mac/Local.xcconfig;
+# a build without a key and a feed never checks for updates.
 SPARKLE_PUBLIC_ED_KEY ?=
+MAC_SPARKLE_FLAGS = $(if $(SPARKLE_PUBLIC_ED_KEY),SPARKLE_PUBLIC_ED_KEY='$(SPARKLE_PUBLIC_ED_KEY)')
+# The keychain profile of notarytool the release is notarized with. Unset, the
+# HUBLOO_NOTARY_PROFILE of the Release build settings, as Xcode reads apps/mac/Local.xcconfig;
+# empty, nothing is notarized.
+NOTARY_PROFILE ?=
 # The public client id of the OAuth App the app logs in to. Set, it wins over the one of
 # apps/mac/Local.xcconfig; unset, xcodebuild reads that file.
 HUBLOO_GITHUB_CLIENT_ID ?=
@@ -155,7 +162,7 @@ mac-service:
 	@$(MAKE) --no-print-directory build
 
 .PHONY: release-app
-release-app: mac-project ## Build the release app into dist/ (VERSION, SIGN_IDENTITY: ad hoc by default)
+release-app: mac-project ## Build the release app into dist/, signed and notarized as apps/mac/Local.xcconfig says (ad hoc without it)
 	@for tool in go bun node; do command -v $$tool >/dev/null || { echo "$$tool is missing: the app embeds the service and the runner built with it" >&2; exit 1; }; done
 	GOOS=darwin GOARCH=arm64 $(MAKE) --no-print-directory build
 	@# The Swift packages ignore the ARCHS of the project: without it on the command line, a build
@@ -163,15 +170,17 @@ release-app: mac-project ## Build the release app into dist/ (VERSION, SIGN_IDEN
 	xcodebuild -project apps/mac/Hubloo.xcodeproj -scheme Hubloo -configuration Release \
 		-derivedDataPath $(RELEASE_DERIVED) -destination 'generic/platform=macOS' \
 		ARCHS=arm64 MARKETING_VERSION=$(APP_VERSION) CURRENT_PROJECT_VERSION=$(APP_VERSION) \
-		SPARKLE_PUBLIC_ED_KEY='$(SPARKLE_PUBLIC_ED_KEY)' $(MAC_GITHUB_FLAGS) build
+		$(MAC_SPARKLE_FLAGS) $(MAC_GITHUB_FLAGS) $(XCODEBUILD_FLAGS) build
 	rm -rf dist/Hubloo.app
 	mkdir -p dist
 	ditto $(RELEASE_DERIVED)/Build/Products/Release/Hubloo.app dist/Hubloo.app
 	scripts/release-sign.sh dist/Hubloo.app '$(SIGN_IDENTITY)'
+	NOTARY_PROFILE='$(NOTARY_PROFILE)' scripts/release-notarize-local.sh dist/Hubloo.app
 
 .PHONY: dmg
 dmg: release-app ## Build the release app, then its disk image dist/Hubloo-<version>.dmg
 	scripts/release-dmg.sh dist/Hubloo.app dist/Hubloo-$(APP_VERSION).dmg '$(SIGN_IDENTITY)'
+	NOTARY_PROFILE='$(NOTARY_PROFILE)' scripts/release-notarize-local.sh dist/Hubloo-$(APP_VERSION).dmg
 
 GENERATED_PROTO := '**/mocks/**' internal/gen apps/runner/src/gen docs/api
 GENERATED_SWIFT := swift/Kit/Sources/Kit/gen
