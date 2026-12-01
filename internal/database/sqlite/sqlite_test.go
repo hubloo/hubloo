@@ -226,7 +226,7 @@ func TestMigrateAppliesEachMigrationOnce(t *testing.T) {
 		"0016_create_deleted_conversations", "0017_index_events_by_session", "0018_secure_delete_search",
 		"0019_add_sessions_forked_from", "0020_localize_projects_of_local_remotes",
 		"0021_add_machine_user_settings_followed_at", "0022_create_user_limits", "0023_create_menus",
-		"0024_index_sessions_by_update",
+		"0024_index_sessions_by_update", "0025_purge_sessions_in_background",
 	}, first)
 	assert.Empty(t, second)
 	var count int

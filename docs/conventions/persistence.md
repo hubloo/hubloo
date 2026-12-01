@@ -39,14 +39,28 @@ A PostgreSQL implementation brings its own SQL and migrations, and passes the sa
   on SQLite by the write lock every transaction takes when it begins (`_txlock=immediate`). An
   engine whose writers run side by side, such as PostgreSQL, keeps a counter row per user and locks
   it (`SELECT … FOR UPDATE`) in the transaction of the append.
-- A deleted session leaves nothing of the user behind: its row goes with its sub-agents, and their
-  items, touched paths, read cursors and import states with them (`ON DELETE CASCADE`, and the
-  search indexes by their triggers). Its events cannot go, or the numbering would have a gap: each is replaced with the
-  session event marked `deleted`, keeping its sequence and time, and one more such event is
-  appended. A client replaying them forgets the session and reads nothing of it. The executor
-  keeps the conversation in its own history: `deleted_conversations` keeps only the identifier the
-  executor knows it by, and the import of the history refuses it from then on. `secure_delete`,
-  on the connection and on the search indexes, overwrites what the deletion frees.
+- A deleted session leaves nothing of the user behind. Its unit of work marks it and its
+  sub-agents `deleted`, empties their rows of the title, folder, settings and everything else of
+  the user but their items and touched paths, and removes their read cursors and import states;
+  every query skips a session marked so. The purge (`internal/session/sqlite`) then removes their
+  items and touched paths, and the search indexes follow by their triggers, then their rows. Its
+  events cannot go, or the numbering would have a gap: each is replaced with the session event
+  marked `deleted`, keeping its sequence and time, and one more such event is appended. A client
+  replaying them forgets the session and reads nothing of it. The executor keeps the conversation
+  in its own history: `deleted_conversations` keeps only the identifier the executor knows it by,
+  and the import of the history refuses it from then on. `secure_delete`, on the connection and
+  on the search indexes, overwrites what the deletion frees.
+- Removing a row from a search index that overwrites what it removes costs from a fraction of a
+  millisecond to a few, with the words of the row: too long for the thousands of items of a
+  session to go in one transaction, which would hold the write lock for minutes and the memory of
+  all of it. So a deletion, and the clear of the items an import replaces, only mark the rows in
+  their unit of work: the items a clear hides are those below the `items_from` of their session,
+  its touched paths are listed in `cleared_paths`. Every query skips what is marked, and the
+  purge, which answers no user and so works on the marks of all of them, removes it in the
+  background, in transactions sized to hold the lock about 200 ms, then the rows of the sessions
+  deleted; it resumes after a restart from the marks. The search indexes keep overwriting what
+  they remove: the text of a session deleted leaves the file within minutes, never readable
+  through the service meanwhile.
 
 ## The cache of the app
 

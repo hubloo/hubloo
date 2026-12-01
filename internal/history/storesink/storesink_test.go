@@ -584,7 +584,7 @@ func TestTheFailuresOfAnImportAreReturned(t *testing.T) {
 func TestReimportingFailsWhenTheSessionCannotBeEmptied(t *testing.T) {
 	f := setUp(t)
 	require.NoError(t, f.sink.Write(t.Context(), owner, replaced(conv)))
-	_, err := f.db.ExecContext(t.Context(), "CREATE TRIGGER refuse BEFORE DELETE ON items BEGIN SELECT RAISE(ABORT, 'refused'); END")
+	_, err := f.db.ExecContext(t.Context(), "CREATE TRIGGER refuse BEFORE UPDATE OF items_from ON sessions BEGIN SELECT RAISE(ABORT, 'refused'); END")
 	require.NoError(t, err)
 	require.NoError(t, f.sink.Write(t.Context(), owner, appended(conv, []history.Entry{entry(1, prompt)}, history.Cursor{"": 1})))
 

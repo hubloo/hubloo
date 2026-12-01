@@ -22,8 +22,9 @@ import (
 	"github.com/hubloo/hubloo/pkg/kit/id"
 )
 
-// Module provides the SessionRepository and the ReadCursorRepository of the database.
-var Module = fx.Module("session.sqlite", fx.Provide(New, NewReadCursors))
+// Module provides the SessionRepository and the ReadCursorRepository of the database, and purges
+// in the background the rows the sessions deleted or cleared hide.
+var Module = fx.Module("session.sqlite", fx.Provide(New, NewReadCursors), fx.Invoke(purgeInBackground))
 
 const columns = `id, machine_id, kind, title, state, cwd, settings, archived,
 	parent_session_id, pending_permissions, summary, failure, effort_pending, created_at, updated_at, imported,
@@ -80,7 +81,7 @@ func (r *repository) Create(ctx context.Context, userID string, s *hubloov1.Sess
 		// missing.
 		if parent := s.GetParentSessionId(); parent != "" {
 			var found int
-			err := tx.QueryRowContext(ctx, "SELECT 1 FROM sessions WHERE id = ? AND user_id = ?", parent, userID).Scan(&found)
+			err := tx.QueryRowContext(ctx, "SELECT 1 FROM sessions WHERE id = ? AND user_id = ? AND deleted = 0", parent, userID).Scan(&found)
 			if errors.Is(err, sql.ErrNoRows) {
 				return fmt.Errorf("parent session %s: %w", parent, session.ErrNotFound)
 			}
@@ -118,7 +119,7 @@ func (r *repository) Get(ctx context.Context, userID, sessionID string) (*hubloo
 		return nil, err
 	}
 	return scan(r.conn.QueryRowContext(ctx,
-		"SELECT "+selected+" FROM sessions WHERE id = ? AND user_id = ?", sessionID, userID).Scan)
+		"SELECT "+selected+" FROM sessions WHERE id = ? AND user_id = ? AND deleted = 0", sessionID, userID).Scan)
 }
 
 func (r *repository) GetByExecutorSessionID(ctx context.Context, userID, executorSessionID string) (*hubloov1.Session, error) {
@@ -126,7 +127,7 @@ func (r *repository) GetByExecutorSessionID(ctx context.Context, userID, executo
 		return nil, err
 	}
 	return scan(r.conn.QueryRowContext(ctx,
-		"SELECT "+selected+" FROM sessions WHERE executor_session_id = ? AND user_id = ?", executorSessionID, userID).Scan)
+		"SELECT "+selected+" FROM sessions WHERE executor_session_id = ? AND user_id = ? AND deleted = 0", executorSessionID, userID).Scan)
 }
 
 func (r *repository) List(ctx context.Context, userID string, includeArchived bool) ([]*hubloov1.Session, error) {
@@ -141,7 +142,7 @@ func (r *repository) Versions(ctx context.Context, userID string) ([]session.Ver
 	if err := r.outside(ctx); err != nil {
 		return nil, err
 	}
-	rows, err := r.conn.QueryContext(ctx, `SELECT id, updated_at FROM sessions WHERE user_id = ? ORDER BY id`, userID)
+	rows, err := r.conn.QueryContext(ctx, `SELECT id, updated_at FROM sessions WHERE user_id = ? AND deleted = 0 ORDER BY id`, userID)
 	if err != nil {
 		return nil, fmt.Errorf("list the versions of the sessions: %w", err)
 	}
@@ -191,7 +192,7 @@ func (r *repository) ListPage(ctx context.Context, userID string, page session.P
 // ones, sessions_by_user, rather than sort every session of the user. The order is total on
 // (updated_at, id), so that a page starts exactly after the last session of the previous one.
 func listQuery(userID string, page session.Page) (string, []any) {
-	query := `SELECT ` + selected + ` FROM sessions WHERE user_id = ?`
+	query := `SELECT ` + selected + ` FROM sessions WHERE user_id = ? AND deleted = 0`
 	args := []any{userID}
 	if !page.IncludeArchived {
 		query += ` AND archived = 0`
@@ -240,7 +241,7 @@ func (r *repository) UpdateAt(ctx context.Context, userID string, s *hubloov1.Se
 	result, err := r.conn.ExecContext(ctx, `UPDATE sessions SET title = ?, state = ?, cwd = ?,
 		settings = ?, archived = ?, pending_permissions = ?, summary = ?, failure = ?, effort_pending = ?,
 		forked_from_session_id = ?, updated_at = ?
-		WHERE id = ? AND user_id = ?`,
+		WHERE id = ? AND user_id = ? AND deleted = 0`,
 		s.GetTitle(), int32(s.GetState()), s.GetCwd(), settings, s.GetArchived(), pending, s.GetSummary(), failure,
 		s.GetEffortPending(), s.GetForkedFromSessionId(), updated.AsTime().UnixNano(), s.GetId(), userID)
 	if err := affected(result, err, "update the session"); err != nil {
@@ -251,12 +252,17 @@ func (r *repository) UpdateAt(ctx context.Context, userID string, s *hubloov1.Se
 }
 
 // tree selects the identifiers of a session and of its sub-agents at any depth, given the session
-// and the user three times.
+// and the user three times. A deleted session, sub-agent or not, is gone already: it is no part of
+// a tree.
 const tree = `WITH RECURSIVE tree (id) AS (
-		SELECT id FROM sessions WHERE id = ? AND user_id = ?
+		SELECT id FROM sessions WHERE id = ? AND user_id = ? AND deleted = 0
 		UNION SELECT s.id FROM sessions s JOIN tree ON s.parent_session_id = tree.id AND s.user_id = ?
+			AND s.deleted = 0
 	)`
 
+// Delete marks the session and its sub-agents deleted, which hides them, empties their rows of
+// everything of the user but their items and touched paths, and leaves those to the purge:
+// removing thousands of rows from the search indexes takes seconds, too long to hold the write lock.
 func (r *repository) Delete(ctx context.Context, userID, sessionID string) ([]string, error) {
 	if err := r.outside(ctx); err != nil {
 		return nil, err
@@ -270,9 +276,17 @@ func (r *repository) Delete(ctx context.Context, userID, sessionID string) ([]st
 			sessionID, userID, userID, time.Now().UnixNano(), userID); err != nil {
 			return fmt.Errorf("remember the deleted conversations: %w", err)
 		}
-		// The session and its sub-agents go in one statement: the foreign key of a sub-agent on its
-		// parent is checked once the statement ends, when both are gone.
-		rows, err := tx.QueryContext(ctx, tree+`DELETE FROM sessions WHERE user_id = ? AND id IN (SELECT id FROM tree)
+		for _, table := range []string{"read_cursors", "history_imports", "session_paths_pending"} {
+			if _, err := tx.ExecContext(ctx, tree+`DELETE FROM `+table+` WHERE user_id = ? AND session_id IN (SELECT id FROM tree)`,
+				sessionID, userID, userID, userID); err != nil {
+				return fmt.Errorf("delete the %s of the session: %w", table, err)
+			}
+		}
+		// The title leaves the search index through its trigger.
+		rows, err := tx.QueryContext(ctx, tree+`UPDATE sessions SET deleted = 1, purge = 1, title = '', cwd = '',
+			settings = x'', pending_permissions = NULL, summary = '', failure = NULL, effort_pending = 0,
+			executor_session_id = NULL, forked_from_session_id = ''
+			WHERE user_id = ? AND id IN (SELECT id FROM tree)
 			RETURNING id`, sessionID, userID, userID, userID)
 		if err != nil {
 			return fmt.Errorf("delete the session: %w", err)
@@ -337,14 +351,14 @@ func (r *repository) recordExecutorSession(ctx context.Context, userID, sessionI
 		if executorSessionID != "" {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO deleted_conversations (user_id, executor_session_id, deleted_at)
 				SELECT user_id, executor_session_id, ? FROM sessions
-				WHERE id = ? AND user_id = ? AND executor_session_id IS NOT NULL AND executor_session_id <> ?
+				WHERE id = ? AND user_id = ? AND deleted = 0 AND executor_session_id IS NOT NULL AND executor_session_id <> ?
 				ON CONFLICT DO NOTHING`,
 				time.Now().UnixNano(), sessionID, userID, executorSessionID); err != nil {
 				return fmt.Errorf("remember the conversation given up: %w", err)
 			}
 		}
 		result, err := tx.ExecContext(ctx,
-			"UPDATE sessions SET executor_session_id = ?, executor_session_started = ? WHERE id = ? AND user_id = ?",
+			"UPDATE sessions SET executor_session_id = ?, executor_session_started = ? WHERE id = ? AND user_id = ? AND deleted = 0",
 			nullable(executorSessionID), started, sessionID, userID)
 		if database.IsUniqueViolation(err) {
 			return fmt.Errorf("executor session %s: %w", executorSessionID, session.ErrExists)
@@ -362,7 +376,7 @@ func (r *repository) ExecutorSessionID(ctx context.Context, userID, sessionID st
 		started           bool
 	)
 	err := r.conn.QueryRowContext(ctx,
-		"SELECT executor_session_id, executor_session_started FROM sessions WHERE id = ? AND user_id = ?",
+		"SELECT executor_session_id, executor_session_started FROM sessions WHERE id = ? AND user_id = ? AND deleted = 0",
 		sessionID, userID).Scan(&executorSessionID, &started)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", false, session.ErrNotFound

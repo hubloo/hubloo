@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/fx"
@@ -191,7 +192,8 @@ func TestThePagesOfTheListReadAnIndexInOrder(t *testing.T) {
 func TestModuleProvidesTheRepository(t *testing.T) {
 	var repo session.SessionRepository
 	var cursors session.ReadCursorRepository
-	fxtest.New(t, fx.Supply(sqlitetest.Open(t)), sqlite.Module, fx.Populate(&repo, &cursors)).RequireStart().RequireStop()
+	fxtest.New(t, fx.Supply(sqlitetest.Open(t), zerolog.Nop()), sqlite.Module, fx.Populate(&repo, &cursors)).
+		RequireStart().RequireStop()
 
 	assert.NotNil(t, repo)
 }

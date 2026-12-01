@@ -166,12 +166,12 @@ func TestFailuresOfTheReadsAreReturned(t *testing.T) {
 	require.ErrorContains(t, repo.Upsert(t.Context(), owner, known), "find the item")
 	_, _, err = repo.ListPage(t.Context(), owner, sessionID, 0, 10)
 	require.ErrorContains(t, err, "list the items")
-	require.ErrorContains(t, repo.Clear(t.Context(), owner, sessionID), "clear the items")
+	require.ErrorContains(t, repo.Clear(t.Context(), owner, sessionID), "clear the session")
 	_, err = db.ExecContext(t.Context(), "ALTER TABLE sessions RENAME TO gone_too")
 	require.NoError(t, err)
 	_, _, err = repo.ListPage(t.Context(), owner, sessionID, 0, 10)
 	require.ErrorContains(t, err, "find the session")
-	require.ErrorContains(t, repo.Clear(t.Context(), owner, sessionID), "find the session")
+	require.ErrorContains(t, repo.Clear(t.Context(), owner, sessionID), "clear the session")
 }
 
 func TestModuleProvidesTheRepository(t *testing.T) {

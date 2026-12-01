@@ -50,7 +50,8 @@ const (
 // without burying an old exact match. The candidates are materialized and lead the joins, CROSS
 // JOIN fixing their order, so the planner never reads every row of the user instead. The snippets
 // are made for the hits returned only, in one pass over the matches: looking each hit up by its
-// rowid would read the list of the rows of each word once per hit.
+// rowid would read the list of the rows of each word once per hit. The sessions deleted, and the
+// items and paths cleared, which the purge has yet to remove from the indexes, never match.
 const query = `WITH
 	title_candidates AS MATERIALIZED (
 		SELECT rowid AS rid, rank FROM sessions_search
@@ -60,6 +61,8 @@ const query = `WITH
 		FROM (SELECT rowid AS rid FROM session_paths_search
 			WHERE session_paths_search MATCH :match AND user_id = :user ORDER BY rowid DESC) m
 			CROSS JOIN session_paths p ON p.rid = m.rid
+			CROSS JOIN sessions s ON s.id = p.session_id
+		WHERE s.deleted = 0 AND NOT EXISTS (SELECT 1 FROM cleared_paths c WHERE c.rid = p.rid)
 		LIMIT :candidates),
 	project_candidates AS MATERIALIZED (
 		SELECT project_id, rank FROM projects_search
@@ -70,7 +73,7 @@ const query = `WITH
 	session_matches AS (
 		SELECT s.rid AS rid, c.rank / min(c.rank) OVER () * :title_weight AS relevance
 		FROM title_candidates c CROSS JOIN sessions s ON s.rid = c.rid
-		WHERE s.user_id = :user
+		WHERE s.user_id = :user AND s.deleted = 0
 		UNION ALL
 		SELECT s.rid, 1.0
 		FROM path_candidates c CROSS JOIN sessions s ON s.id = c.session_id
@@ -81,7 +84,7 @@ const query = `WITH
 			CROSS JOIN sessions s ON s.user_id = p.user_id
 				AND s.cwd >= p.folder AND s.cwd < p.folder || '0'
 				AND (s.cwd = p.folder OR substr(s.cwd, 1, length(p.folder) + 1) = p.folder || '/')
-		WHERE p.user_id = :user AND p.folder <> ''),
+		WHERE p.user_id = :user AND p.folder <> '' AND s.deleted = 0),
 	hits AS (
 		SELECT s.id AS session_id, s.title AS title, NULL AS item_rid, NULL AS item_id,
 			max(m.relevance) * (1.0 + 1.0 / (1.0 + max(:now - s.updated_at, 0) / :decay)) AS score,
@@ -94,7 +97,7 @@ const query = `WITH
 			i.created_at
 		FROM item_candidates c CROSS JOIN items i ON i.rid = c.rid
 			CROSS JOIN sessions s ON s.id = i.session_id AND s.user_id = i.user_id
-		WHERE i.user_id = :user),
+		WHERE i.user_id = :user AND s.deleted = 0 AND i.position >= s.items_from),
 	best AS MATERIALIZED (SELECT * FROM hits ORDER BY score DESC, time DESC LIMIT :limit),
 	snippets AS MATERIALIZED (
 		SELECT rowid AS rid, snippet(items_search, 0, :open, :close, :ellipsis, :tokens) AS snippet
