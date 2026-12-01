@@ -70,9 +70,9 @@ type SessionService interface {
 	Update(ctx context.Context, userID string, req *hubloov1.UpdateSessionRequest) (*hubloov1.UpdateSessionResponse, error)
 	// Send gives the agent a message, starting it again when it is not running; the message waits
 	// in the queue while the agent works. Its images go to the agent and their previews to its
-	// item; images beyond the limits the model takes (attachment.Check) refuse the message with
-	// ErrInvalidArgument. It brings an archived session back and reopens a done
-	// one. It takes an imported session back from the import, with the settings of the request
+	// item; images beyond the limits the model takes (attachment.Check), or a text longer than
+	// MaxText, refuse the message with ErrInvalidArgument. It brings an archived session back and
+	// reopens a done one. It takes an imported session back from the import, with the settings of the request
 	// when it has none, and refuses it with ErrSessionLive while another process writes its
 	// conversation. A session whose folder is gone is refused with ErrFolderMissing when its agent
 	// would start. An agent that cannot start fails the session, the message kept in its

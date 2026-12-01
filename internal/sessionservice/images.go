@@ -8,6 +8,18 @@ import (
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 )
 
+// MaxText is the most bytes the text of a message weighs: the bound the body of a request set
+// before it took images, which a message of the user never came near.
+const MaxText = 4 << 20
+
+// checkText refuses the text of a message longer than MaxText.
+func checkText(text string) error {
+	if len(text) > MaxText {
+		return fmt.Errorf("%w: the text of a message weighs at most %d bytes", ErrInvalidArgument, MaxText)
+	}
+	return nil
+}
+
 // checkImages checks the images of a message against the limits of the model and makes their
 // previews, before anything is written: an image refused, with ErrInvalidArgument, leaves the
 // session as it was. None when the message carries none.

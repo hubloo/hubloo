@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/jpeg"
 	"image/png"
+	"strings"
 	"testing"
 	"time"
 
@@ -92,6 +93,26 @@ func TestSendRefusesImagesTheModelWouldNotTake(t *testing.T) {
 		assert.Contains(t, err.Error(), "image", name)
 	}
 	assert.Len(t, run.messages(), 1, "no refused message reaches the agent")
+}
+
+func TestATextLongerThanItsBoundIsRefused(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	long := strings.Repeat("a", sessionservice.MaxText+1)
+
+	err := e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{
+		SessionId: s.GetId(), ClientMessageId: "msg_2", Text: long,
+	})
+	require.ErrorIs(t, err, sessionservice.ErrInvalidArgument)
+	_, err = e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{
+		Cwd: work, ClientMessageId: "msg_9", Text: long,
+	})
+	require.ErrorIs(t, err, sessionservice.ErrInvalidArgument)
+
+	require.NoError(t, e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{
+		SessionId: s.GetId(), ClientMessageId: "msg_3", Text: long[:sessionservice.MaxText],
+	}))
+	assert.Len(t, run.messages(), 2, "a text at its bound is sent")
 }
 
 func TestCreateGivesTheFirstMessageItsImages(t *testing.T) {

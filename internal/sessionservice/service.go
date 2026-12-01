@@ -274,6 +274,9 @@ func (s *service) Create(ctx context.Context, userID string, req *hubloov1.Creat
 	if err := validate(req.GetSettings()); err != nil {
 		return nil, err
 	}
+	if err := checkText(req.GetText()); err != nil {
+		return nil, err
+	}
 	images, err := checkImages(req.GetImages())
 	if err != nil {
 		return nil, err
@@ -609,6 +612,9 @@ func (s *service) queued(ctx context.Context, userID, sessionID string) (bool, e
 func (s *service) Send(ctx context.Context, userID string, req *hubloov1.SendMessageRequest) error {
 	if strings.TrimSpace(req.GetText()) == "" && len(req.GetImages()) == 0 {
 		return fmt.Errorf("%w: the message is empty", ErrInvalidArgument)
+	}
+	if err := checkText(req.GetText()); err != nil {
+		return err
 	}
 	images, err := checkImages(req.GetImages())
 	if err != nil {
