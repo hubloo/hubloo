@@ -181,8 +181,10 @@
                     // a resize brings a new width frame after frame, which drawing every band in
                     // view on the spot would not keep up with. Its image shows meanwhile, kept at
                     // its top and centred, where the row stood at its former width, and so does
-                    // each drawing of a width between them as it comes.
-                    if resized { render(band, now: now, isProgression: !now) }
+                    // each drawing of a width between them as it comes. A row grown past what that
+                    // image covers, where the reader sees it, draws the band on the spot rather than
+                    // show it cut.
+                    if resized { render(band, now: now || leavesUncovered(band), isProgression: !now) }
                 } else {
                     let band = RowBand(frame: frame)
                     addSubview(band, positioned: .below, relativeTo: nil)
@@ -363,6 +365,19 @@
                 if let url = block.link(at: CGPoint(x: point.x - origin.x, y: point.y - origin.y)) { return url }
             }
             return nil
+        }
+    }
+
+    extension RowCanvas {
+        /// Whether the image a band shows leaves part of the row in view without drawing: the row
+        /// reaches lower in the band than the image covers.
+        private func leavesUncovered(_ band: RowBand) -> Bool {
+            guard band.hasImage else { return false }
+            let covered = band.frame.minY + band.shownHeight
+            let needed = band.frame.minY + neededExtent(of: band)
+            return needed > covered + 0.5
+                && inView.intersects(
+                    CGRect(x: band.frame.minX, y: covered, width: band.frame.width, height: needed - covered))
         }
     }
 
