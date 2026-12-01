@@ -30,7 +30,7 @@ A key without `[config=…]` applies to both configurations. Every key is option
 app never checks for updates and shows no menu item for it. The settings are read from
 `Hubloo.xcconfig` only: `project.yml` sets none of them, since a setting of the project would win
 over the file. `make` passes `HUBLOO_GITHUB_CLIENT_ID`, `SPARKLE_PUBLIC_ED_KEY`, `SIGN_IDENTITY`
-and `NOTARY_PROFILE` given on its command line over the file.
+and `NOTARY_PROFILE` given on its command line over the file; `NOTARY_PROFILE=-` notarizes nothing.
 
 ## Build it yourself
 

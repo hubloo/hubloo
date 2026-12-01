@@ -3,6 +3,7 @@
 # notarytool, then checks that Gatekeeper accepts it; does nothing without a profile. The profile is
 # NOTARY_PROFILE, else the HUBLOO_NOTARY_PROFILE of the Release build settings, which Xcode reads
 # from apps/mac/Local.xcconfig as it reads any setting, comments and includes resolved.
+# NOTARY_PROFILE=- notarizes nothing, whatever that file says: an ad hoc build cannot be notarized.
 #
 #   scripts/release-notarize-local.sh dist/Hubloo.app|dist/Hubloo-1.2.0.dmg
 set -euo pipefail
@@ -17,6 +18,10 @@ if [[ -z "$profile" ]]; then
 fi
 if [[ -z "$profile" ]]; then
   echo "not notarized: no HUBLOO_NOTARY_PROFILE in apps/mac/Local.xcconfig"
+  exit 0
+fi
+if [[ "$profile" == - ]]; then
+  echo "not notarized: NOTARY_PROFILE=-"
   exit 0
 fi
 

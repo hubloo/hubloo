@@ -32,8 +32,8 @@ SIGN_IDENTITY ?=
 SPARKLE_PUBLIC_ED_KEY ?=
 MAC_SPARKLE_FLAGS = $(if $(SPARKLE_PUBLIC_ED_KEY),SPARKLE_PUBLIC_ED_KEY='$(SPARKLE_PUBLIC_ED_KEY)')
 # The keychain profile of notarytool the release is notarized with. Unset, the
-# HUBLOO_NOTARY_PROFILE of the Release build settings, as Xcode reads apps/mac/Local.xcconfig;
-# empty, nothing is notarized.
+# HUBLOO_NOTARY_PROFILE of the Release build settings, as Xcode reads apps/mac/Local.xcconfig, and
+# nothing is notarized when that is empty; -, nothing is notarized whatever it says.
 NOTARY_PROFILE ?=
 # The public client id of the OAuth App the app logs in to. Set, it wins over the one of
 # apps/mac/Local.xcconfig; unset, xcodebuild reads that file.
