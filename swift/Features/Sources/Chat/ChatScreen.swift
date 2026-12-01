@@ -49,6 +49,8 @@ struct ChatContent: View {
     let model: ChatModel
     @FocusState private var isRewindFocused: Bool
     @Environment(\.theme) private var theme
+    /// The navigation of the window, absent from a preview.
+    @Environment(Navigation.self) private var navigation: Navigation?
 
     public var body: some View {
         VStack(spacing: 0) {
@@ -101,6 +103,7 @@ struct ChatContent: View {
         .alert(model.failure ?? "", isPresented: isFailing) {
             Button(LocalizedStringResource("OK", bundle: #bundle), role: .cancel) { model.dismissFailure() }
         }
+        .onChange(of: navigation?.mainChatRequest) { _, request in model.follow(request) }
         .task { await model.load() }
         .task(id: model.isReadOnly) { await model.followLiveness() }
     }

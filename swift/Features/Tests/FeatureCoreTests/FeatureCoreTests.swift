@@ -82,8 +82,25 @@ private func session(
         #expect(navigation.selectedSessionID == nil)
         navigation.open("a")
         #expect(navigation.selectedSessionID == "a")
+        #expect(navigation.mainChatRequest == nil, "a session opened keeps the chat it shows")
         navigation.startNewSession()
         #expect(navigation.selection == .newSession)
+    }
+
+    @Test func asksForTheConversationOfTheSessionItOpensEachTime() {
+        let navigation = Navigation(selection: .session("a"))
+
+        navigation.openMainChat("a")
+        let first = navigation.mainChatRequest
+        navigation.openMainChat("a")
+
+        #expect(navigation.selection == .session("a"))
+        #expect(first?.sessionID == "a")
+        #expect(navigation.mainChatRequest?.sessionID == "a")
+        #expect(navigation.mainChatRequest != first, "the same session asked again is a new request")
+        navigation.openMainChat("b")
+        #expect(navigation.selection == .session("b"))
+        #expect(navigation.mainChatRequest?.sessionID == "b")
     }
 }
 

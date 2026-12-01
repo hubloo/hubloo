@@ -55,16 +55,11 @@ struct SearchView: View {
     }
 
     private func open(_ row: SearchHitRow?) {
-        guard let row else { return }
-        model.selectedRowID = row.id
-        switch row.target {
-        case .session(let sessionID):
-            navigation.open(sessionID)
-        case .project(let projectID):
-            withAnimation(Motion.standard) {
-                navigation.openProject = projectID
-                navigation.sidebarMode = .projects
-            }
+        // The Projets view slides in; a chat opens at once.
+        if case .project = row?.target {
+            withAnimation(Motion.standard) { model.open(row, in: navigation) }
+        } else {
+            model.open(row, in: navigation)
         }
     }
 }
