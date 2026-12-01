@@ -16,6 +16,7 @@ suites=(
   store/storetest
   project/projecttest
   command/commandtest
+  menu/menutest
   connector/connectortest
   history/historytest
   importer/importertest
