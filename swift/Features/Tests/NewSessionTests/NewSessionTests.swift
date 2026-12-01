@@ -263,6 +263,9 @@ private func machine(_ name: String) -> Hubloo_V1_Machine {
 
         await model.send(in: store, settings: AppSettings(), builder: builder)
         #expect(model.phase == .failed)
+        // The second attempt is answered: a main actor kept busy by other suites never makes it
+        // time out.
+        model.timeout = .seconds(30)
         await model.send(in: store, settings: AppSettings(), builder: builder)
 
         #expect(model.phase == .created("ses_1"))
