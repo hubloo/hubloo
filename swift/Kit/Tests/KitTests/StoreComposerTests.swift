@@ -257,7 +257,39 @@ extension StoreTests {
 
         #expect(kept?.defaults.model == "claude-opus-5-5")
         #expect(kept?.isCurrent == true, "the folder that holds them told them last")
-        #expect(!store.keptModelDefaultsAreCurrent(for: "ses_2"), "another folder told none")
+        #expect(
+            !store.keptModelDefaultsAreCurrent(for: "ses_2"),
+            "defaults borrowed from another folder are not confirmed for this one")
+        await store.disconnect(machine: "m1")
+    }
+
+    @Test func aSessionReadsItsDefaultsAndWhetherTheyAreCurrentFromOneEntry() async throws {
+        let store = await storeWithSession()
+        var now = Date(timeIntervalSince1970: 1_000)
+        store.menuClock = { now }
+        let answer = { (model: String) in
+            self.http.on(
+                "GET", "/v1/sessions/ses_1/models",
+                answer: Hubloo_V1_ListModelsResponse.with { $0.defaultModel = model })
+        }
+        answer("claude-opus-5-5")
+        await store.refreshModels(for: "ses_1")
+        #expect(store.keptSessionModelDefaults(for: "ses_1")?.isCurrent == true)
+
+        http.on("GET", "/v1/sessions/ses_1/models") { _ in throw URLError(.cannotConnectToHost) }
+        now += Store.menuRefreshInterval
+        await store.refreshModels(for: "ses_1")
+        #expect(
+            store.keptModelDefaultsAreCurrent(for: "ses_1"),
+            "a load that failed changes no entry: the defaults it holds are still the last told")
+
+        answer("")
+        now += Store.menuRetryDelay
+        await store.refreshModels(for: "ses_1")
+        let kept = store.keptSessionModelDefaults(for: "ses_1")
+        #expect(kept?.defaults.model == "claude-opus-5-5")
+        #expect(kept?.isCurrent == false, "the machine told none since")
+        #expect(!store.keptModelDefaultsAreCurrent(for: "ses_1"))
         await store.disconnect(machine: "m1")
     }
 }
