@@ -292,7 +292,28 @@ jobs:
       - if: ${{ needs.changes.outputs.swift-generated == 'true' }}
         run: make drift-swift BUF=buf
       - run: scripts/ci-mtimes.sh
+      # swiftlint and xcodegen, keyed on their pinned versions: a hit downloads nothing, and the
+      # script still runs to put them on the PATH. The plugin above keeps its own cache, which only
+      # the jobs that regenerate the Swift code restore. A pull request only restores; main saves.
+      - id: swift-tools
+        run: |
+          versions="$(sed -n -E 's/^(SWIFTLINT|XCODEGEN)_(VERSION|SHA256)=//p' scripts/ci-swift-tools.sh | tr -d '\n')"
+          echo "key=swift-tools-$RUNNER_OS-$RUNNER_ARCH-$versions" >> "$GITHUB_OUTPUT"
+      - id: tools
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.local/bin/swiftlint
+            ~/.local/opt/xcodegen
+          key: ${{ steps.swift-tools.outputs.key }}
       - run: scripts/ci-swift-tools.sh xcodegen swiftlint
+      - if: ${{ steps.tools.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.local/bin/swiftlint
+            ~/.local/opt/xcodegen
+          key: ${{ steps.tools.outputs.cache-primary-key }}
       - run: make lint-swift
       # The builds of main: the .build of each package of the Makefile and the derived data of the
       # app, keyed on the pinned packages, then on every Swift source. A pull request or a manual run
