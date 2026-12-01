@@ -4,11 +4,11 @@ Hubloo is a native macOS app to drive Claude Code agents. Each Mac runs the hubl
 keeps its sessions in its own database and runs each agent session in a runner process; the app
 displays the sessions and sends your commands to the service, over a Unix socket.
 
-- `apps/mac`: the SwiftUI app, for macOS 26.
-- `apps/hubloo`: the service and its command line, one binary (`hubloo serve`, `hubloo doctor`,
-  `hubloo version`, `hubloo events`).
-- `apps/runner`: the runner of one agent session, in TypeScript compiled by Bun, on the Claude Agent
-  SDK. It starts Claude Code as a separate executable.
+- The app, in SwiftUI, for macOS 26.
+- The service and its command line, one binary (`hubloo serve`, `hubloo doctor`, `hubloo version`,
+  `hubloo events`).
+- The runner of one agent session, in TypeScript compiled by Bun, on the Claude Agent SDK. It
+  starts Claude Code as a separate executable.
 
 The app is in French for now.
 
@@ -38,8 +38,8 @@ make install   # the JS dependencies and the git hooks
 make mac       # the runner, the service, then the app that embeds them, optimized
 ```
 
-The app lands in `.build/mac/Build/Products/Debug/Hubloo.app`, optimized: unoptimized, it decodes
-the sessions forty times slower; `make mac-debug` builds it so, for the debugger. It is signed ad
+`make mac` builds the app optimized: unoptimized, it decodes the sessions forty times slower;
+`make mac-debug` builds it so, for the debugger. It is signed ad
 hoc: it runs on the Mac that built it, and keeps your API key, GitHub token and session environment
 in the login keychain of this Mac, unsynced, since the iCloud Keychain serves only an app signed by
 a team; after a rebuild it cannot read them back (see Privacy and security). `make help` lists
@@ -56,10 +56,10 @@ Apple Developer certificate: Hubloo ships none.
    of it, and install that profile.
 3. Store your notarization credentials once:
    `xcrun notarytool store-credentials <profile> --apple-id <your Apple ID> --team-id <team>`.
-4. `cp apps/mac/Local.xcconfig.example apps/mac/Local.xcconfig` (git ignores it), then fill in your
+4. Copy the example local configuration of the app (git ignores your copy), then fill in your
    team, the identities, the profile and the notarization profile.
 5. `make mac XCODEBUILD_FLAGS=-allowProvisioningUpdates` the first time, `make mac` afterwards.
-6. `make dmg VERSION=X.Y.Z`: a signed, notarized and stapled `dist/Hubloo-X.Y.Z.dmg`.
+6. `make dmg VERSION=X.Y.Z`: a signed, notarized and stapled disk image.
 
 [Releases](docs/release.md) explains every key, the keychain group, and how to serve your own
 updates through Sparkle; without a feed, the app never checks for updates.
@@ -78,7 +78,7 @@ The app also registers itself as a login item, once, so that it opens when you l
 it off in the same System Settings page.
 
 Then **history import**: the app offers to import the conversations Claude Code already holds on
-this Mac (`~/.claude/projects`), and the new ones as you write them in the terminal, so they show up
+this Mac, and the new ones as you write them in the terminal, so they show up
 in the search. You can change this later in Réglages → Machines.
 
 ## Features
@@ -113,7 +113,7 @@ in the search. You can change this later in Réglages → Machines.
 ## Privacy and security
 
 - Your sessions stay on your Mac: the service keeps them in an SQLite database encrypted whole with
-  a key of its own, in a file only you can read, in `~/Library/Application Support/Hubloo`.
+  a key of its own, in a file only you can read, in its own data folder.
 - The app reaches the service only through a Unix socket in that folder, which only you can open
   (`0600`).
 - No telemetry. Hubloo itself talks to no server of its own: only Claude Code reaches Anthropic,
@@ -123,7 +123,7 @@ in the search. You can change this later in Réglages → Machines.
   without the keychain entitlement, as an ad hoc build, keeps them in the login keychain of the Mac
   instead, unsynced. An ad hoc build cannot read those another build wrote and never has macOS ask
   for them: remove the `com.hubloo.secrets` items in Keychain Access, then enter them again
-  (docs/release.md). The other settings sync through iCloud. With each session, the app sends the
+  ([Releases](docs/release.md)). The other settings sync through iCloud. With each session, the app sends the
   service a snapshot of them, which the service keeps with the session in its encrypted database:
   the environment of the session with your API key, your connector tokens, and the `settings.json`
   of Claude Code. The service logs no prompt, response, key or token; `HUBLOO_DEBUG_RUNNER`, a switch
@@ -135,9 +135,8 @@ in the search. You can change this later in Réglages → Machines.
 - **`hubloo doctor`** checks that the service answers, that Claude Code is found, compatible and
   logged in (`claude auth status`, which calls no model), that the runner is found and that the data
   directory is private. It sees the login from your shell: a key exported there does not reach the
-  service, which launchd starts with its own environment. In an app, the binary is
-  `Hubloo.app/Contents/Helpers/hubloo`.
-- **The log of the service** is `~/Library/Logs/Hubloo/hubloo.log`.
+  service, which launchd starts with its own environment. The app embeds the command line.
+- **The log of the service**: Console shows it, under Log Reports, in the Hubloo folder.
 - **The service does not start after a rebuild**: launchd pins the code of the service it
   registered. The app registers it again when its build changes; if the service still stays
   silent, read [the service of a development build](docs/release.md#the-service-of-a-development-build).
