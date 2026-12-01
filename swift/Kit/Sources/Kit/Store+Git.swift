@@ -46,12 +46,25 @@ extension Store {
         case .module(let module):
             apply(module)
         case .git(let git):
+            gitEventSeqs[git.sessionID] = event.seq
             apply(git)
         case .project(let project):
             apply(project, from: machineID)
         case nil:
             break
         }
+    }
+
+    /// keepGit keeps the git state answered carries, when it has one that differs from the one held
+    /// and no git event came after readAfter, the cursor of its machine when it was asked; nil keeps
+    /// it only for a session no git event placed yet.
+    func keepGit(of answered: Hubloo_V1_Session, readAfter: Int64?) {
+        guard answered.hasGit else { return }
+        if let seq = gitEventSeqs[answered.id], seq > (readAfter ?? Int64.min) { return }
+        var git = answered.git
+        git.sessionID = answered.id
+        guard gitBySession[answered.id] != git else { return }
+        apply(git)
     }
 
     /// Keeps the git state of a session: the events come in order, so the last is the latest.
