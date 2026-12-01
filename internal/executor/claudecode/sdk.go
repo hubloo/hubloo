@@ -158,8 +158,9 @@ type streamEvent struct {
 	Message      apiMessage   `json:"message"`
 	ContentBlock contentBlock `json:"content_block"`
 	Delta        struct {
-		Type string `json:"type"`
-		Text string `json:"text"`
+		Type        string `json:"type"`
+		Text        string `json:"text"`
+		PartialJSON string `json:"partial_json"`
 	} `json:"delta"`
 	Usage sdkUsage `json:"usage"`
 }

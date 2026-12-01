@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -73,11 +74,17 @@ type translator struct {
 	// compacting says the agent compacts its conversation, which may take minutes without a frame.
 	compacting bool
 
-	activity    activity
-	sent        activity
+	activity activity
+	sent     activity
+	// sentAt is when the activity last went out: a change of its tokens alone waits for
+	// activityTokenInterval after it.
+	sentAt      time.Time
 	stalledFrom hubloov1.ActivityPhase
 	// The tokens of the turn: those of its finished requests, and the output of the one streaming.
 	messageOutput int64
+	// What the output of the message streaming is estimated from until its usage comes: the output
+	// its start reported, the estimate of its thinking and the characters it streamed since.
+	startOutput, thinkingEstimate, streamedChars int64
 
 	users  map[string]*hubloov1.Item
 	queued []string
@@ -266,8 +273,11 @@ func (t *translator) resolve(requestID string, allow, refused bool) {
 
 // tick decides whether the agent stalled: it works, no question waits, and nothing came from the
 // model for stallAfter. A running tool is never stalled, a build may run for minutes, nor is a
-// compaction.
+// compaction. It also sends the tokens of the activity a quiet agent left waiting.
 func (t *translator) tick(now time.Time) []executor.Update {
+	if t.working && t.current() != t.sent && now.Sub(t.lastFrame) < t.stallAfter {
+		return t.flush()
+	}
 	if !t.working || t.compacting || len(t.permissions) > 0 || now.Sub(t.lastFrame) < t.stallAfter {
 		return nil
 	}
@@ -462,7 +472,8 @@ func (t *translator) system(m *sdkMessage) {
 	case "thinking_tokens":
 		if t.working {
 			t.setPhase(hubloov1.ActivityPhase_ACTIVITY_PHASE_THINKING, "")
-			t.messageOutput = max(t.messageOutput, m.EstimatedTokens)
+			t.thinkingEstimate = max(t.thinkingEstimate, m.EstimatedTokens)
+			t.estimateOutput()
 		}
 	case "permission_denied":
 		t.refuse(m.ToolUseID)
@@ -769,7 +780,8 @@ func (t *translator) streamEvent(m *sdkMessage) {
 		s.messageID, s.texts = ev.Message.ID, map[int]*hubloov1.Item{}
 		if main {
 			t.activity.inputTokens += ev.Message.Usage.input()
-			t.messageOutput = ev.Message.Usage.OutputTokens
+			t.messageOutput, t.startOutput, t.thinkingEstimate, t.streamedChars = 0, ev.Message.Usage.OutputTokens, 0, 0
+			t.estimateOutput()
 		}
 	case "content_block_start":
 		switch ev.ContentBlock.Type {
@@ -805,12 +817,17 @@ func (t *translator) streamEvent(m *sdkMessage) {
 				}},
 			}})
 			t.setMainPhase(main, hubloov1.ActivityPhase_ACTIVITY_PHASE_RECEIVING)
+			t.countStreamed(main, ev.Delta.Text)
+		case "input_json_delta":
+			t.countStreamed(main, ev.Delta.PartialJSON)
 		case "thinking_delta":
 			t.setMainPhase(main, hubloov1.ActivityPhase_ACTIVITY_PHASE_THINKING)
 		}
 	case "message_delta":
-		if main {
-			t.messageOutput = max(t.messageOutput, ev.Usage.OutputTokens)
+		if main && ev.Usage.OutputTokens > 0 {
+			// The usage the API counted replaces the estimate made as the text came, and goes out
+			// at once: no other token of the message follows.
+			t.messageOutput, t.sentAt = ev.Usage.OutputTokens, time.Time{}
 		}
 	case "message_stop":
 		if main {
@@ -818,6 +835,26 @@ func (t *translator) streamEvent(m *sdkMessage) {
 			t.messageOutput = 0
 		}
 	}
+}
+
+// charsPerToken is about how many characters a token of text holds, for the estimate of the tokens
+// of a message the API has not counted yet.
+const charsPerToken = 4
+
+// countStreamed counts what the main agent streamed of its message, its text or the input of a tool: the
+// usage of the message comes only once it ends, and until then the tokens received grow with it.
+func (t *translator) countStreamed(main bool, text string) {
+	if !main {
+		return
+	}
+	t.streamedChars += int64(utf8.RuneCountInString(text))
+	t.estimateOutput()
+}
+
+// estimateOutput estimates the output of the message streaming: the estimate of its thinking, then
+// a token for every charsPerToken characters streamed. It never goes down while the message streams.
+func (t *translator) estimateOutput() {
+	t.messageOutput = max(t.messageOutput, t.startOutput, t.thinkingEstimate+t.streamedChars/charsPerToken)
 }
 
 // request records a call of the agent itself: what it read and wrote is the context it fills. A
@@ -981,7 +1018,7 @@ func (t *translator) beginTurn() {
 	t.working = true
 	t.lastFrame = t.now()
 	t.activity = activity{phase: hubloov1.ActivityPhase_ACTIVITY_PHASE_SENDING, since: t.now()}
-	t.messageOutput = 0
+	t.messageOutput, t.startOutput, t.thinkingEstimate, t.streamedChars = 0, 0, 0, 0
 	t.retried = hubloov1.ApiErrorKind_API_ERROR_KIND_UNSPECIFIED
 	if !t.stamps && len(t.queued) > 0 {
 		t.take(t.queued[:1:1])
@@ -1141,12 +1178,30 @@ func (t *translator) upsert(item *hubloov1.Item) {
 	t.out = append(t.out, executor.ItemUpserted{Item: proto.CloneOf(item)})
 }
 
-// flush returns the updates of the last call, closed by the activity when it changed.
-func (t *translator) flush() []executor.Update {
+// activityTokenInterval is how long a change of the tokens of the activity alone waits after the
+// activity last went out: the tokens grow with every delta, which would double the frames of the
+// stream, while a reader sees a few changes a second.
+const activityTokenInterval = 150 * time.Millisecond
+
+// current is the activity as it shows now.
+func (t *translator) current() activity {
 	current := t.activity
 	current.outputTokens += t.messageOutput
-	if current != t.sent {
-		t.sent = current
+	return current
+}
+
+// tokensWait tells whether the activity changed in its tokens alone, too soon after it last went
+// out.
+func (t *translator) tokensWait(current activity) bool {
+	tokensOnly := current
+	tokensOnly.inputTokens, tokensOnly.outputTokens = t.sent.inputTokens, t.sent.outputTokens
+	return tokensOnly == t.sent && t.now().Sub(t.sentAt) < activityTokenInterval
+}
+
+// flush returns the updates of the last call, closed by the activity when it changed.
+func (t *translator) flush() []executor.Update {
+	if current := t.current(); current != t.sent && !t.tokensWait(current) {
+		t.sent, t.sentAt = current, t.now()
 		t.out = append(t.out, executor.Live{Event: &hubloov1.LiveEvent{
 			SessionId: t.sessionID,
 			Change: &hubloov1.LiveEvent_Activity{Activity: &hubloov1.Activity{

@@ -2,6 +2,7 @@ package claudecode
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -123,9 +124,9 @@ func TestMessagesWithoutIdentifierAreAllKept(t *testing.T) {
 }
 
 func TestStreamedTextIsDeltasThenTheFullItem(t *testing.T) {
-	tr, _ := busy(t)
+	tr, c := busy(t)
 
-	updates := feed(t, tr, "text_streamed.jsonl")
+	updates := feedPaced(t, tr, c, "text_streamed.jsonl")
 
 	items := upserts(updates)
 	require.Len(t, items, 3)
@@ -145,11 +146,102 @@ func TestStreamedTextIsDeltasThenTheFullItem(t *testing.T) {
 	assert.Equal(t, []executor.TurnEnded{{Error: false}}, ofType[executor.TurnEnded](updates))
 	assert.Equal(t, []hubloov1.SessionState{waiting}, states(updates))
 	acts := activities(updates)
-	assert.Equal(t, []hubloov1.ActivityPhase{sending, receiving, receiving, idle}, phases(updates))
+	// The tokens received grow with each delta, until the usage of the message replaces the estimate.
+	assert.Equal(t, []hubloov1.ActivityPhase{sending, receiving, receiving, receiving, receiving, idle}, phases(updates))
+	assert.Equal(t, []int64{1, 1, 3, 10, 14, 14}, outputTokens(acts))
 	last := acts[len(acts)-1]
 	assert.Equal(t, int64(4312), last.GetInputTokens())
 	assert.Equal(t, int64(14), last.GetOutputTokens())
 	assert.Equal(t, epoch, last.GetSince().AsTime())
+}
+
+func TestEveryDeltaOfALongAnswerIsLiveBeforeItsItemCompletes(t *testing.T) {
+	tr, c := busy(t)
+
+	updates := feedPaced(t, tr, c, "text_many_deltas.jsonl")
+
+	const answer = "Salut ! Comment puis-je t'aider aujourd'hui ? Je peux lire le code, lancer les tests, " +
+		"corriger un bug ou ouvrir une pull request : dis-moi simplement ce dont tu as besoin."
+	words := strings.Split(answer, " ")
+	got := deltas(updates)
+	require.Len(t, got, len(words), "one live delta per text delta of the agent, none batched")
+	var streamed strings.Builder
+	for _, delta := range got {
+		streamed.WriteString(delta.GetText())
+	}
+	assert.Equal(t, answer, streamed.String())
+	// The item shows empty before the first delta, and holds its text only after the last.
+	first, last, completed := -1, -1, -1
+	for i, u := range updates {
+		switch u := u.(type) {
+		case executor.Live:
+			if u.Event.GetTextDelta() != nil {
+				if first < 0 {
+					first = i
+				}
+				last = i
+			}
+		case executor.ItemUpserted:
+			if u.Item.GetAgentText().GetText() == answer && completed < 0 {
+				completed = i
+			}
+		}
+	}
+	assert.Less(t, last, completed, "every delta comes before the complete item")
+	assert.Less(t, first, last)
+	// The tokens received grow as the text streams and never go down, the usage that replaces the
+	// estimate at the end included.
+	var received []int64
+	for _, activity := range activities(updates) {
+		if activity.GetPhase() == receiving {
+			received = append(received, activity.GetOutputTokens())
+		}
+	}
+	require.Greater(t, len(received), len(words)/2, "the tokens received show as the text streams")
+	assert.True(t, slices.IsSorted(outputTokens(activities(updates))), "the tokens received go down: %v", received)
+	assert.Greater(t, received[len(received)-2], received[0])
+	assert.Equal(t, int64(61), received[len(received)-1], "the usage of the message replaces the estimate")
+}
+
+func TestTheTokensAloneGoOutAFewTimesASecond(t *testing.T) {
+	tr, c := busy(t)
+	feedPaced(t, tr, c, "text_streamed.jsonl")
+	_, ok := tr.userSent("c2", "c2", "Again")
+	require.True(t, ok)
+	tr.event(agentEvent(`{"type":"stream_event","event":{"type":"message_start","message":{"id":"m2"}}}`))
+	started := tr.event(agentEvent(`{"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"text"}}}`))
+	require.Equal(t, []hubloov1.ActivityPhase{receiving}, phases(started))
+
+	// Deltas a few milliseconds apart change the tokens alone: they wait for the interval.
+	var updates []executor.Update
+	for range 10 {
+		c.advance(10 * time.Millisecond)
+		updates = append(updates, tr.event(agentEvent(
+			`{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"twelve chars"}}}`))...)
+	}
+	assert.Len(t, deltas(updates), 10)
+	assert.Empty(t, activities(updates), "the tokens alone went out with every delta")
+	c.advance(activityTokenInterval)
+	late := tr.event(agentEvent(
+		`{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"twelve chars"}}}`))
+	require.Len(t, activities(late), 1)
+	assert.Equal(t, int64(33), activities(late)[0].GetOutputTokens())
+
+	// A quiet agent leaves no tokens waiting: the tick sends them.
+	c.advance(10 * time.Millisecond)
+	assert.Empty(t, activities(tr.event(agentEvent(
+		`{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"file_path\":\"a.go\"}"}}}`))))
+	c.advance(activityTokenInterval)
+	ticked := activities(tr.tick(c.now()))
+	require.Len(t, ticked, 1)
+	assert.Equal(t, int64(38), ticked[0].GetOutputTokens(), "the input of a tool counts too")
+
+	// The count of the API goes out at once, however soon after.
+	c.advance(10 * time.Millisecond)
+	counted := activities(tr.event(agentEvent(
+		`{"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":45}}}`)))
+	require.Len(t, counted, 1)
+	assert.Equal(t, int64(45), counted[0].GetOutputTokens())
 }
 
 func TestDeltasAreLiveEventsOfTheSession(t *testing.T) {
@@ -260,16 +352,17 @@ func TestSubAgentItemsCarryTheirAgent(t *testing.T) {
 }
 
 func TestThinkingAndTokensShowInTheActivity(t *testing.T) {
-	tr, _ := busy(t)
+	tr, c := busy(t)
 
-	updates := feed(t, tr, "thinking.jsonl")
+	updates := feedPaced(t, tr, c, "thinking.jsonl")
 
 	assert.Empty(t, upserts(updates))
-	assert.Equal(t, []hubloov1.ActivityPhase{sending, thinking, thinking, receiving, receiving}, phases(updates))
+	assert.Equal(t, []hubloov1.ActivityPhase{sending, thinking, thinking, receiving, receiving, receiving}, phases(updates))
 	acts := activities(updates)
 	assert.Equal(t, int64(250), acts[2].GetOutputTokens())
-	assert.Equal(t, int64(1020), acts[4].GetInputTokens())
-	assert.Equal(t, int64(300), acts[4].GetOutputTokens())
+	assert.Equal(t, int64(255), acts[4].GetOutputTokens(), "the input of the tool counts as it streams")
+	assert.Equal(t, int64(1020), acts[5].GetInputTokens())
+	assert.Equal(t, int64(300), acts[5].GetOutputTokens())
 }
 
 func TestAFailedTurnStillWaitsForTheUser(t *testing.T) {

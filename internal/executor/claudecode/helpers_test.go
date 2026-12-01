@@ -43,6 +43,20 @@ func newTestTranslator() (*translator, *clock) {
 // feed gives the translator every message of a fixture, one per line.
 func feed(t *testing.T, tr *translator, fixture string) []executor.Update {
 	t.Helper()
+	return feedEvery(t, tr, nil, 0, fixture)
+}
+
+// feedPaced gives the translator every message of a fixture, one per line, each after the
+// activity may send its tokens again: every change of the activity goes out.
+func feedPaced(t *testing.T, tr *translator, c *clock, fixture string) []executor.Update {
+	t.Helper()
+	return feedEvery(t, tr, c, activityTokenInterval, fixture)
+}
+
+// feedEvery gives the translator every message of a fixture, one per line, moving the clock by step
+// before each.
+func feedEvery(t *testing.T, tr *translator, c *clock, step time.Duration, fixture string) []executor.Update {
+	t.Helper()
 	file, err := os.Open(filepath.Join("testdata", fixture))
 	require.NoError(t, err)
 	defer file.Close()
@@ -51,6 +65,9 @@ func feed(t *testing.T, tr *translator, fixture string) []executor.Update {
 	scanner.Buffer(make([]byte, 0, 1<<20), 1<<20)
 	for scanner.Scan() {
 		if line := strings.TrimSpace(scanner.Text()); line != "" {
+			if c != nil {
+				c.advance(step)
+			}
 			updates = append(updates, tr.event(agentEvent(line))...)
 		}
 	}
@@ -110,6 +127,14 @@ func phases(updates []executor.Update) []hubloov1.ActivityPhase {
 	var out []hubloov1.ActivityPhase
 	for _, a := range activities(updates) {
 		out = append(out, a.GetPhase())
+	}
+	return out
+}
+
+func outputTokens(acts []*hubloov1.Activity) []int64 {
+	out := make([]int64, 0, len(acts))
+	for _, a := range acts {
+		out = append(out, a.GetOutputTokens())
 	}
 	return out
 }
