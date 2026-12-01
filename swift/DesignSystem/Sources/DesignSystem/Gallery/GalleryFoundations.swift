@@ -8,7 +8,8 @@ struct GalleryTokens: View {
         [
             ("background", theme.background), ("surface", theme.surface), ("surfaceSecondary", theme.surfaceSecondary),
             ("textPrimary", theme.textPrimary), ("textSecondary", theme.textSecondary), ("accent", theme.accent),
-            ("accentFill", theme.accentFill), ("activeOutline", theme.activeOutline), ("success", theme.success),
+            ("accentFill", theme.accentFill), ("activeOutline", theme.activeOutline), ("groupFill", theme.groupFill),
+            ("groupShownFill", theme.groupShownFill), ("success", theme.success),
             ("attention", theme.attention),
             ("attentionText", theme.attentionText), ("danger", theme.danger), ("dangerFill", theme.dangerFill),
             ("merged", theme.merged),

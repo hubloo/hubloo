@@ -46,13 +46,15 @@ public enum AccessibilityText {
         return resource.string(in: locale)
     }
 
-    /// session says a block of the sidebar: the title, the project or the folder when shown, the
-    /// branch, the state, the pull request, the uncommitted changes and the age.
-    public static func session(_ session: SessionSummary, showsProject: Bool = true, locale: Locale = .current)
-        -> String
-    {
+    /// session says a block of the sidebar: the title, that it is in a group when that shows, the
+    /// project or the folder when shown, the branch, the state, the pull request, the uncommitted
+    /// changes and the age.
+    public static func session(
+        _ session: SessionSummary, showsProject: Bool = true, showsGroup: Bool = false, locale: Locale = .current
+    ) -> String {
         sentence([
             session.title,
+            showsGroup ? LocalizedStringResource("in a group", bundle: #bundle).string(in: locale) : nil,
             showsProject ? place(of: session, locale: locale) : nil,
             session.branch.map { LocalizedStringResource("branch \($0)", bundle: #bundle).string(in: locale) },
             session.status?.label(in: locale),

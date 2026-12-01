@@ -66,13 +66,19 @@ public struct SessionBlock: View {
     let session: SessionSummary
     let isSelected: Bool
     let showsProject: Bool
+    let showsGroup: Bool
+    @Environment(\.theme) private var theme
 
     /// The block of the given session. Inside a project, whose name is already above, the project
-    /// line is hidden.
-    public init(_ session: SessionSummary, isSelected: Bool = false, showsProject: Bool = true) {
+    /// line is hidden. showsGroup marks, beside the age, a session that belongs to a group of chats
+    /// where the list shows it apart from its group.
+    public init(
+        _ session: SessionSummary, isSelected: Bool = false, showsProject: Bool = true, showsGroup: Bool = false
+    ) {
         self.session = session
         self.isSelected = isSelected
         self.showsProject = showsProject
+        self.showsGroup = showsGroup
     }
 
     public var body: some View {
@@ -87,10 +93,14 @@ public struct SessionBlock: View {
             if let branch = session.branch {
                 SidebarMetaLine(symbol: .branch, text: branch)
             }
-            Text(session.age)
-                .textStyle(.subtitle)
-                .frame(height: Size.sidebarLine)
-                .sidebarTrailing()
+            HStack(spacing: Spacing.xxs) {
+                if showsGroup {
+                    Image(.group).iconSize(.small).foregroundStyle(theme.textSecondary)
+                }
+                Text(session.age).textStyle(.subtitle)
+            }
+            .frame(height: Size.sidebarLine)
+            .sidebarTrailing()
             if let status = session.status {
                 StatusIcon(status).frame(height: Size.sidebarLine).sidebarTrailing()
             }
@@ -107,7 +117,7 @@ public struct SessionBlock: View {
         }
         .modifier(SidebarSelection(isSelected: isSelected))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(AccessibilityText.session(session, showsProject: showsProject))
+        .accessibilityLabel(AccessibilityText.session(session, showsProject: showsProject, showsGroup: showsGroup))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
@@ -138,7 +148,8 @@ private struct SessionBlockPreview: View {
     var body: some View {
         VStack(spacing: Spacing.hairline) {
             ForEach(previewSessions) { session in
-                SessionBlock(session, isSelected: session.id == previewSessions.first?.id)
+                SessionBlock(
+                    session, isSelected: session.id == previewSessions.first?.id, showsGroup: session.id == "2")
             }
         }
     }

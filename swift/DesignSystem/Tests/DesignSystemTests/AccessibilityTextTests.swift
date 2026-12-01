@@ -58,6 +58,16 @@ import Testing
         #expect(AccessibilityText.session(session, showsProject: false, locale: english) == "Map the kit, 5 hours ago")
     }
 
+    @Test func aSessionOfAGroupSaysSoWhereItShowsApart() {
+        let session = SessionSummary(id: "6", title: "Check the disk", age: "5h")
+        #expect(
+            AccessibilityText.session(session, showsGroup: true, locale: english)
+                == "Check the disk, in a group, 5 hours ago")
+        #expect(
+            AccessibilityText.session(session, showsGroup: true, locale: french)
+                == "Check the disk, dans un groupe, il y a 5 heures")
+    }
+
     @Test func aQuietSessionSaysItsTitleAndAgeOnly() {
         let session = SessionSummary(id: "1", title: "Check the disk", age: "5h")
         #expect(AccessibilityText.session(session, locale: english) == "Check the disk, 5 hours ago")

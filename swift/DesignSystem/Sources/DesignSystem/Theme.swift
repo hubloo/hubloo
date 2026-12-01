@@ -19,6 +19,10 @@ public struct Theme: Sendable {
     public var accentFill: Color
     /// The faint accent line around the active chat of a group of chats.
     public var activeOutline: Color
+    /// The soft fill of the block of a group of chats in the sidebar.
+    public var groupFill: Color
+    /// The fill of the block of the group of chats the window shows, tinted by the accent.
+    public var groupShownFill: Color
     /// The accent as text, darker than the accent so it reads on light surfaces.
     public var accentText: Color
     /// Success: a check that passed, a finished session.
@@ -106,6 +110,8 @@ public struct Theme: Sendable {
         accent = Color(palette.accent)
         accentFill = Color(palette.accentFill)
         activeOutline = Color(palette.activeOutline)
+        groupFill = Color(palette.groupFill)
+        groupShownFill = Color(palette.groupShownFill)
         accentText = Color(palette.accentText)
         success = Color(palette.success)
         attention = Color(palette.attention)
