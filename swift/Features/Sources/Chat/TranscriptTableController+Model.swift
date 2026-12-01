@@ -28,9 +28,9 @@ extension TranscriptTableController {
         scrollView.contentInsets = NSEdgeInsets(top: Spacing.xl, left: 0, bottom: bottomInset, right: 0)
     }
 
-    /// The width the rows are laid out at: the readable width of the conversation, less its sides.
+    /// The width the rows are laid out at: the whole width of the conversation, less its sides.
     static func contentWidth(for width: CGFloat) -> CGFloat {
-        max(min(Size.composer, width - Spacing.xl * 2), 1)
+        max(width - Spacing.chatSide * 2, 1)
     }
 
     @objc func frameDidChange() {

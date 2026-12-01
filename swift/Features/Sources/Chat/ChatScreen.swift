@@ -61,8 +61,8 @@ struct ChatContent: View {
             header
                 .titleBarControl()
                 .layoutMark(.chatTitle)
-                .padding(.leading, Spacing.xl)
-                .padding(.trailing, max(Spacing.xl, titleBarTrailingInset))
+                .padding(.leading, Spacing.chatSide)
+                .padding(.trailing, max(Spacing.chatSide, titleBarTrailingInset))
                 // On the line of the traffic lights, with "Hubloo" and "Session".
                 .frame(height: Size.profileBlock)
                 .padding(.top, titleBarTopInset)
