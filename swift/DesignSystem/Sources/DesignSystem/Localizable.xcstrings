@@ -1644,6 +1644,16 @@
         }
       }
     },
+    "not known yet" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "pas encore connu"
+          }
+        }
+      }
+    },
     "open pull request" : {
       "localizations" : {
         "fr" : {
