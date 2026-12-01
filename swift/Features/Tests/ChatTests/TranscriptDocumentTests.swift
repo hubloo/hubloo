@@ -192,3 +192,40 @@ import Testing
         #expect(!folded.texts.contains { $0.block.text.string.contains("x1") })
     }
 }
+
+/// The batches the background lays out: a new width that comes once a batch of rows away from the
+/// view is made, before it runs or while it does, leaves its layouts nothing to stand for, while a
+/// batch near the view lands whatever the width.
+@Suite struct LayoutBatchTests {
+    typealias Controller = TranscriptTableController
+
+    private func batch(_ kind: Controller.BatchKind, madeAt widthChange: Int) -> Controller.Batch {
+        let jobs = (0..<8).map { index in
+            Controller.Job(
+                row: .agentText(id: "t\(index)", text: "Un paragraphe \(index).", followsLive: false), state: RowState()
+            )
+        }
+        return Controller.Batch(kind: kind, jobs: jobs, width: 400, readingSize: .medium, widthChange: widthChange)
+    }
+
+    @Test func aBatchAwayFromTheViewStopsAtANewWidth() {
+        let changes = WidthChanges()
+        let made = changes.current
+        for kind in [Controller.BatchKind.stale, .hidden] {
+            #expect(Controller.layOut(batch(kind, madeAt: made), widthChanges: changes)?.count == 8)
+        }
+        changes.advance()
+        for kind in [Controller.BatchKind.stale, .hidden] {
+            #expect(Controller.layOut(batch(kind, madeAt: made), widthChanges: changes) == nil, "\(kind)")
+        }
+    }
+
+    @Test func aBatchNearTheViewLandsAtANewWidth() throws {
+        let changes = WidthChanges()
+        let made = changes.current
+        changes.advance()
+        let laid = try #require(Controller.layOut(batch(.near, madeAt: made), widthChanges: changes))
+        #expect(laid.count == 8)
+        #expect(laid.allSatisfy { $0.width == 400 && $0.height > 0 })
+    }
+}
