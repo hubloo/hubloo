@@ -123,6 +123,12 @@ struct GalleryChat: View {
                 AgentMessage(GallerySample.markdown)
             }
         }
+        GalleryItem("CompactionMarker") {
+            CompactionMarker("Conversation compactée", isOpen: true) {
+            } summary: {
+                Text("1. Passer l’auth en middleware.\n2. Les tests passent.").textStyle(.text)
+            }
+        }
     }
 }
 

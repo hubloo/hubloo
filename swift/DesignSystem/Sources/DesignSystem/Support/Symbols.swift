@@ -68,6 +68,7 @@ public enum Symbol: String, CaseIterable, Sendable {
     case readOnly = "lock"
     case history = "clock.arrow.circlepath"
     case appMark = "point.3.connected.trianglepath.dotted"
+    case compacted = "arrow.down.right.and.arrow.up.left"
 }
 
 extension Image {
