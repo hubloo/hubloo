@@ -158,6 +158,7 @@ final class TranscriptDocument: NSView {
     func reconfigure(_ index: Int) {
         guard let canvas = canvas(at: index) else { return }
         configure?(canvas, index)
+        rowsMovedUnderPointer()
     }
 
     override func resizeSubviews(withOldSize oldSize: NSSize) {
@@ -206,6 +207,7 @@ final class TranscriptDocument: NSView {
             canvas.inView = visible.offsetBy(dx: -canvas.frame.minX, dy: -canvas.frame.minY)
             canvas.reach = reach.offsetBy(dx: -canvas.frame.minX, dy: -canvas.frame.minY)
         }
+        rowsMovedUnderPointer()
     }
 
     private func retire(_ canvas: RowCanvas) {
@@ -221,34 +223,8 @@ final class TranscriptDocument: NSView {
         return canvas
     }
 
-    // MARK: - Pointer
-
-    private var tracking: NSTrackingArea?
-    private weak var hovered: RowCanvas?
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        guard tracking == nil else { return }
-        let area = NSTrackingArea(
-            rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeInActiveApp, .inVisibleRect], owner: self
-        )
-        addTrackingArea(area)
-        tracking = area
-    }
-
-    override func mouseMoved(with event: NSEvent) {
-        let point = convert(event.locationInWindow, from: nil)
-        let canvas = index(at: max(point.y, 0)).flatMap { self.canvas(at: $0) }
-        if hovered !== canvas { hovered?.pointerLeft() }
-        hovered = canvas
-        if let canvas { canvas.pointerMoved(to: canvas.convert(point, from: self)) }
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        hovered?.pointerLeft()
-        hovered = nil
-        NSCursor.arrow.set()
-    }
+    /// What the conversation knows of the pointer over it.
+    let pointer = TranscriptPointer()
 
     /// What selects the text of the conversation.
     weak var selector: (any TranscriptSelector)?

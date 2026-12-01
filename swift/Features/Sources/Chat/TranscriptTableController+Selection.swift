@@ -205,13 +205,15 @@ extension TranscriptTableController: TranscriptSelector {
         return TranscriptSelection(anchor: start, focus: end)
     }
 
-    /// The link of the text under a point of the document.
+    /// The link of the text under a point of the document, where the text shows: a folded text
+    /// hides its links below its fold.
     private func link(at point: CGPoint) -> URL? {
         guard let index = document.index(at: max(point.y, 0)), rows.indices.contains(index),
             let laid = selectionLayout(of: rows[index].id)
         else { return nil }
         let inRow = local(point, in: index, width: laid.width)
-        for (block, origin) in laid.texts {
+        for item in laid.items {
+            guard case .text(let block, let origin, _) = item, item.frame.contains(inRow) else { continue }
             if let url = block.link(at: CGPoint(x: inRow.x - origin.x, y: inRow.y - origin.y)) { return url }
         }
         return nil

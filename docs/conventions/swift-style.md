@@ -48,7 +48,13 @@
   Escape lets go of a selection before it stops the agent. A copy reads the rows far from the view
   in the background, the pasteboard holding its promise meanwhile, and takes the signs of a diff as
   a unified diff writes them. Select All selects the pages loaded, never bringing the older ones.
-  VoiceOver reads the text selected in a row, not its range.
+  VoiceOver reads the text selected in a row, not its range. The pointer shows an I-beam over the
+  text a reader selects, as far as it shows, a hand over what a click runs or opens, and the arrow
+  over the labels of a row; a view of its own in a row sets its own, the composer too, crossing
+  into which leaves the arrow. The row under the pointer says so as the pointer moves, as a gesture
+  or the ease after it ends, or a tenth of a second after the rows under a still pointer last moved,
+  as a wheel, the keys or the text being written move them: never on every frame, and only while the
+  app is active.
 - A list of the sidebar, which may hold thousands of rows, is a `TableList` of the design system:
   a table of AppKit that sizes its rows by their shape and reuses their cells, where a `List`
   makes each row it brings in. Its ids and shapes are laid out off the main thread

@@ -154,7 +154,12 @@ extension TranscriptTableController {
     /// edge, as the elastic edge of AppKit does.
     @objc func readerDidEndScroll() {
         isReaderScrolling = false
-        guard abs(easeTarget - scrollView.contentView.bounds.minY) > 0.25 else { return }
+        guard abs(easeTarget - scrollView.contentView.bounds.minY) > 0.25 else {
+            // Other rows lie under the pointer, which did not move: they say what they would click,
+            // here or, when the view eases, once it stops.
+            document.refreshPointer()
+            return
+        }
         ease?.timer.invalidate()
         let timer = Timer.scheduledTimer(withTimeInterval: Self.easeStep, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.stepEase() }
@@ -208,6 +213,8 @@ extension TranscriptTableController {
         // Text written during the last step is followed at once.
         if followsBottom { scrollToBottom() }
         readerTop = scrollView.contentView.bounds.minY
+        // The ease took other rows under the pointer, which did not move.
+        document.refreshPointer()
     }
 
     /// How often the view moves as it eases: the frames of a 120 Hz screen.
