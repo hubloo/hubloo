@@ -1,62 +1,65 @@
 import SwiftUI
 
-/// A message written while the agent works, waiting in the conversation: a faded bubble with a clock,
-/// the thumbnails of its images, "↑" to send it now (the agent stops to read it) and "✕" to cancel it.
+/// A message written while the agent works, waiting in its queue until the agent takes it: a bubble
+/// with a clock, the thumbnails of its images and its whole text, then "↑" to send it now (the agent
+/// stops to read it), the pencil to edit it and "✕" to remove it.
 public struct QueuedMessageBubble: View {
     let text: String
     let images: [CGImage]
-    let isRefused: Bool
     let onSendNow: () -> Void
-    let onCancel: () -> Void
+    let onEdit: () -> Void
+    let onRemove: () -> Void
     @Environment(\.theme) private var theme
 
-    /// The bubble of the given waiting message; a message the service refused for good shows the
-    /// icon of a failure in place of the clock, and waits for the user to send it again or cancel it.
+    /// The bubble of the given waiting message.
     public init(
-        _ text: String, images: [CGImage] = [], isRefused: Bool = false, onSendNow: @escaping () -> Void,
-        onCancel: @escaping () -> Void
+        _ text: String, images: [CGImage] = [], onSendNow: @escaping () -> Void, onEdit: @escaping () -> Void,
+        onRemove: @escaping () -> Void
     ) {
         self.text = text
         self.images = images
-        self.isRefused = isRefused
         self.onSendNow = onSendNow
-        self.onCancel = onCancel
+        self.onEdit = onEdit
+        self.onRemove = onRemove
     }
 
     public var body: some View {
         BubbleRow {
-            HStack(spacing: Spacing.xs) {
-                if isRefused {
-                    StatusIcon(.failed, size: .medium)
-                        .help(LocalizedStringResource("Refused", bundle: #bundle))
-                        .accessibilityLabel(LocalizedStringResource("Refused", bundle: #bundle))
-                }
-                Group {
-                    if !isRefused {
-                        Image(.clock)
-                            .iconSize(.medium)
-                            .foregroundStyle(theme.textSecondary)
-                            .accessibilityLabel(LocalizedStringResource("Queued", bundle: #bundle))
-                    }
-                    ForEach(images.indices, id: \.self) { index in
-                        ImageThumbnail(images[index], side: Size.queuedImage)
+            HStack(alignment: .top, spacing: Spacing.xs) {
+                Image(.clock)
+                    .iconSize(.medium)
+                    .foregroundStyle(theme.textSecondary)
+                    .frame(height: Size.smallControl)
+                    .help(LocalizedStringResource("Queued", bundle: #bundle))
+                    .accessibilityLabel(LocalizedStringResource("Queued", bundle: #bundle))
+                VStack(alignment: .leading, spacing: Spacing.xs) {
+                    if !images.isEmpty {
+                        FlowLayout(spacing: Spacing.xxs) {
+                            ForEach(images.indices, id: \.self) { index in
+                                ImageThumbnail(images[index], side: Size.queuedImage)
+                            }
+                        }
                     }
                     if !text.isEmpty {
-                        Text(text).textStyle(.text).lineLimit(3)
+                        Text(verbatim: text)
+                            .textStyle(.text, tone: .secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                .opacity(Opacity.faded)
+                .padding(.vertical, Spacing.inset)
                 HStack(spacing: Spacing.xxs) {
                     RoundIconButton(
                         symbol: .send, help: String(localized: "Send now", bundle: #bundle), action: onSendNow)
+                    RoundIconButton(symbol: .edit, help: String(localized: "Edit", bundle: #bundle), action: onEdit)
                     RoundIconButton(
-                        symbol: .close, help: String(localized: "Cancel", bundle: #bundle), action: onCancel)
+                        symbol: .close, help: String(localized: "Remove", bundle: #bundle), action: onRemove)
                 }
                 .padding(.leading, Spacing.xs)
             }
             .padding(.vertical, Spacing.s)
             .padding(.horizontal, Spacing.m)
             .background(theme.userBubble, in: BubbleShape())
+            .accessibilityElement(children: .contain)
         }
     }
 }
@@ -85,11 +88,17 @@ struct RoundIconButton: View {
 }
 
 #Preview("Light") {
-    QueuedMessageBubble("and add e2e tests too", onSendNow: {}, onCancel: {})
-        .previewSurface(.light, width: Size.chat)
+    VStack(spacing: Spacing.l) {
+        QueuedMessageBubble("and add e2e tests too", onSendNow: {}, onEdit: {}, onRemove: {})
+        QueuedMessageBubble(
+            "Don't code, don't code: it is only to make a list. Stop everything, and give me the list of what I just "
+                + "told you, please.",
+            onSendNow: {}, onEdit: {}, onRemove: {})
+    }
+    .previewSurface(.light, width: Size.chat)
 }
 
 #Preview("Dark") {
-    QueuedMessageBubble("and add e2e tests too", onSendNow: {}, onCancel: {})
+    QueuedMessageBubble("and add e2e tests too", onSendNow: {}, onEdit: {}, onRemove: {})
         .previewSurface(.dark, width: Size.chat)
 }

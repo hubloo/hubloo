@@ -844,6 +844,16 @@
         }
       }
     },
+    "Edit" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modifier"
+          }
+        }
+      }
+    },
     "Edit and resend" : {
       "comment" : "An action on a message of the user.",
       "localizations" : {
@@ -1349,13 +1359,12 @@
         }
       }
     },
-    "Refused" : {
-      "comment" : "A queued message the service refused.",
+    "Remove" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Refusé"
+            "value" : "Retirer"
           }
         }
       }

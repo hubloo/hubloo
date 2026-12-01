@@ -141,7 +141,7 @@ struct GalleryComposer: View {
             "QueuedMessageBubble, SuggestionList, ActivityLine, FailureLine, GlassComposer, ModelPicker, SettingChip, PermissionDock, QuestionDock"
         ) {
             VStack(alignment: .leading, spacing: Spacing.m) {
-                QueuedMessageBubble("and add e2e tests too", onSendNow: {}, onCancel: {})
+                QueuedMessageBubble("and add e2e tests too", onSendNow: {}, onEdit: {}, onRemove: {})
                 SuggestionList(
                     GallerySample.suggestions, selectedID: selectedSuggestion, onHighlight: { selectedSuggestion = $0 },
                     onSelect: { _ in }
