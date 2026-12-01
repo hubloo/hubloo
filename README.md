@@ -64,6 +64,15 @@ Apple Developer certificate: Hubloo ships none.
 [Releases](docs/release.md) explains every key, the keychain group, and how to serve your own
 updates through Sparkle; without a feed, the app never checks for updates.
 
+### Share it with your team
+
+Whoever distributes Hubloo runs their own bucket of updates, a Cloudflare R2 bucket, with their own
+certificate and Sparkle keys. Once the bucket, its credentials in your keychain and your keys are
+set up, `make publish VERSION=X.Y.Z` builds a release signed with your Developer ID, notarizes it,
+checks it, writes its signed update feed and uploads both; `DRY_RUN=1` shows what it would upload
+first. Your colleagues install the app once, from the link of the latest disk image in your bucket,
+and it updates itself from then on. [Releases](docs/release.md) walks through the setup.
+
 ## First launch
 
 As soon as it launches, the app does two things at once:

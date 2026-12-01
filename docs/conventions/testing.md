@@ -31,6 +31,10 @@
 - The Swift tests read the English of the code, but for the packages of `SWIFT_BUILD_PACKAGES`,
   built by Swift Build so their catalogs are compiled: their tests ask for each language with an
   explicit locale, never the locale of the Mac they run on (swift-style.md, Strings and languages).
+- Scripts: a script whose mistakes no test could undo, as the publication of a release, has a test
+  next to it, `scripts/<name>_test.sh`, that runs it in a temporary repository against fakes of the
+  tools it drives, put first on the `PATH`: never the network, a keychain, a signature or a
+  notarization (`make test-scripts`).
 - Before pushing: `make lint` and `make test`.
 
 ## Performance of the chat
