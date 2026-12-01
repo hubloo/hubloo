@@ -61,8 +61,7 @@ public struct UserBubble: View {
 
     public var body: some View {
         VStack(alignment: .trailing, spacing: Spacing.xxs) {
-            HStack(spacing: 0) {
-                Spacer(minLength: Size.bubbleIndent)
+            BubbleRow {
                 if let match {
                     BubbleText(text: text)
                         .matchedGeometryEffect(id: match.id, in: match.namespace)
@@ -116,6 +115,24 @@ struct BubbleText: View {
             .padding(.vertical, Spacing.s)
             .padding(.horizontal, Spacing.m)
             .background(theme.userBubble, in: BubbleShape())
+    }
+}
+
+/// BubbleRow takes the whole width it is offered and lays its bubble on the right, at the width the
+/// bubble needs, never wider than `Size.bubble(in:)` of that width: as the conversation lays out
+/// the bubble of a message.
+struct BubbleRow: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let bubble = subviews.first else { return .zero }
+        let size = bubble.sizeThatFits(ProposedViewSize(width: proposal.width.map(Size.bubble(in:)), height: nil))
+        return CGSize(width: proposal.width ?? size.width, height: size.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let bubble = subviews.first else { return }
+        let size = bubble.sizeThatFits(ProposedViewSize(width: Size.bubble(in: bounds.width), height: nil))
+        bubble.place(
+            at: CGPoint(x: bounds.maxX, y: bounds.minY), anchor: .topTrailing, proposal: ProposedViewSize(size))
     }
 }
 

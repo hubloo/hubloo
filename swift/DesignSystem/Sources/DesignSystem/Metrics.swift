@@ -70,8 +70,10 @@ public enum Size {
     public static let valueColumn: CGFloat = 34
     /// The gutter of the line numbers of a diff.
     public static let gutter: CGFloat = 24
-    /// The room left on the left of a bubble.
+    /// The least room left on the left of a bubble.
     public static let bubbleIndent: CGFloat = 72
+    /// The widest share of the width of the conversation a bubble takes.
+    public static let bubbleShare: CGFloat = 0.75
     /// The side of an image attached in the composer, and of one waiting with its message.
     public static let imageChip: CGFloat = 48
     public static let queuedImage: CGFloat = 28
@@ -158,6 +160,12 @@ public enum Size {
     /// The height of the two columns of the model picker, which holds every effort a model takes
     /// without scrolling.
     public static let modelPicker: CGFloat = 196
+
+    /// The widest a bubble grows in a conversation width wide: `bubbleShare` of it, leaving at
+    /// least `bubbleIndent` on its left.
+    public static func bubble(in width: CGFloat) -> CGFloat {
+        max(min(width - bubbleIndent, width * bubbleShare), 1)
+    }
 }
 
 /// The opacities of the app, for what fades rather than changes color.

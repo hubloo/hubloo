@@ -78,8 +78,9 @@ import UniformTypeIdentifiers
 
         let frames = frames(layout)
         let lines = Set(frames.map(\.minY)).sorted()
-        #expect(lines.count == 2)
-        #expect(frames.allSatisfy { $0.minX >= Size.bubbleIndent })
+        // Two thumbnails a line in the room of a bubble of a conversation 600 points wide.
+        #expect(lines.count == 3)
+        #expect(frames.allSatisfy { $0.minX >= width - Size.bubble(in: width) })
         #expect(frames.filter { $0.minY == lines[1] }.last.map { abs($0.maxX - width) < 0.5 } == true)
         #expect(lines[1] == lines[0] + 120 + Spacing.xs)
     }
