@@ -3,9 +3,9 @@ import SwiftUI
 
 /// SendChoreography paces the one movement that sends the first message of a new session, so it
 /// reads as a single gesture: the welcome leaves upwards while the composer slides to the bottom and
-/// widens, the message rises from the field into its bubble with a light bounce, then the activity
-/// line appears and the window may open the session, whose inspector slides in. With the animations
-/// turned off in the settings, the screen goes straight to the end, without waiting.
+/// widens, the message rises from the field into its bubble, then the activity line appears and the
+/// window may open the session, whose inspector slides in. With the animations turned off in the
+/// settings, the screen goes straight to the end, without waiting.
 public enum SendChoreography {
     /// Stage is how far the movement has gone, in the order the stages follow one another.
     public enum Stage: Int, Comparable, CaseIterable, Sendable {
@@ -62,7 +62,7 @@ public enum SendChoreography {
     }
 
     /// animation is the movement into stage, nil without animations: the departure and the return
-    /// take the spring of content that moves, the rise the ample one with its bounce, the activity
+    /// take the spring of content that moves, the rise the ample one, the activity
     /// line the quick one.
     public static func animation(into stage: Stage, animated: Bool) -> Animation? {
         guard animated else { return nil }
