@@ -20,6 +20,8 @@ public enum Spacing {
 
 /// The corner radii of the app.
 public enum Radius {
+    /// The fill of inline code.
+    public static let inlineCode: CGFloat = 3
     /// Small buttons and tags.
     public static let tight: CGFloat = 6
     /// Rows, chips and menus items.

@@ -67,8 +67,8 @@ view writes no number of its own:
   phase of the activity line, which takes the very color of the spinner beside it;
 - the spacings of `Spacing`: hairline 1, xxxs 2, inset 3 (a well in its group, a segment in its
   track), xxs 4, xs 6, s 8, sm 10 (the side padding of rows and chips), m 12, l 16, xl 24;
-- the radii of `Radius`: tight 6 (small buttons, tags), small 8, well 11 (a well, a track), card 14,
-  pill 20;
+- the radii of `Radius`: inline code 3, tight 6 (small buttons, tags), small 8, well 11 (a well, a
+  track), card 14, pill 20;
 - the fixed sizes of `Size` (avatar, controls, columns, folded contents), the opacities of
   `Opacity`, the shadows of `.elevation(_:)` (card, raised, floating);
 - the three icon sizes (`.iconSize(_:)`), which spinners use too, the column an icon leading a line
@@ -91,6 +91,14 @@ its kind and its place while it grows (an open fence is code, a first row of cel
 emphasis is closed), and a view is updated rather than drawn again. Its tests feed it a document
 token by token. Each block keeps the text it was parsed from, which its view compares rather than
 the block, and the chat renders again only the chunk a token lands in.
+
+The conversation selects as one document, as a page of a browser does: a drag runs from a heading
+through the paragraphs, lists, tables and code of a message into the next messages, and Copy copies
+the range as plain text (blocks apart by a blank line, rows by a line, cells by a tab). On the Mac
+each text of a message is drawn by TextKit (`SelectableText`) and joins the `TextSelectionGroup`
+the chat gives its list, under a path that orders it (`selectionIndex(_:joiner:)`): the row, then
+the block, then the item or the cell. The selection is kept by the group, not the views, so a view
+taken down and drawn again keeps its part.
 
 SwiftLint refuses a color, a font or a spacing written outside the design system. When a screen
 needs something new, it is added to the design system first. `DesignSystemGallery` shows every

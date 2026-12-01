@@ -18,7 +18,26 @@ public struct AgentMessage: View {
     }
 
     public var body: some View {
-        MarkdownBlocksView(blocks: blocks, tone: tone, depth: 0)
+        MessageSelection {
+            MarkdownBlocksView(blocks: blocks, tone: tone, depth: 0)
+        }
+    }
+}
+
+/// Gives the texts of a message a selection group of their own when no conversation gave them
+/// one, so a selection still runs through the whole message.
+struct MessageSelection<Content: View>: View {
+    @ViewBuilder let content: Content
+    @Environment(\.textSelectionGroup) private var shared
+    @State private var own = TextSelectionGroup()
+
+    var body: some View {
+        if let shared {
+            content.environment(\.textSelectionGroup, shared)
+        } else {
+            // The message alone is the document: its texts read under its index, which ⌘A selects.
+            content.selectionIndex(0).environment(\.textSelectionGroup, own)
+        }
     }
 }
 
@@ -50,11 +69,13 @@ struct MarkdownBlocksView: View {
     let tone: TextTone
     /// How deep in lists the blocks are, which picks the bullets.
     let depth: Int
+    @Environment(\.selectionJoiner) private var joiner
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.s) {
-            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+            ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
                 MarkdownBlockView(block: block, tone: tone, depth: depth)
+                    .selectionIndex(index, joiner: index == 0 ? joiner : depth > 0 ? .line : .block)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -103,6 +124,8 @@ private struct MarkdownListView: View {
     let tone: TextTone
     let depth: Int
 
+    @Environment(\.selectionJoiner) private var joiner
+
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xxs) {
             ForEach(Array(list.items.enumerated()), id: \.offset) { index, item in
@@ -110,6 +133,7 @@ private struct MarkdownListView: View {
                     marker(index: index, item: item)
                         .frame(minWidth: Spacing.l, alignment: .trailing)
                     MarkdownBlocksView(blocks: DrawnBlock.blocks(item.blocks), tone: tone, depth: depth + 1)
+                        .selectionIndex(index, joiner: index == 0 ? joiner : .line)
                 }
             }
         }
@@ -132,37 +156,27 @@ private struct MarkdownListView: View {
 }
 
 /// A table in a well: its header in bold over a rule, its rows apart by thin lines, each column
-/// aligned as its delimiter row says. A wide table scrolls sideways, and a long cell wraps.
+/// aligned as its delimiter row says. A narrow table widens its columns in proportion to fill the
+/// well; a wide one scrolls sideways, and a long cell wraps.
 private struct MarkdownTableView: View {
     let table: MarkdownTable
     let tone: TextTone
-    /// The width of the well, which a narrower table fills by widening its last column, so its rules
-    /// run from edge to edge.
+    /// The width of the well, which a narrower table fills.
     @State private var viewport: CGFloat = 0
+    @Environment(\.selectionJoiner) private var joiner
     @Environment(\.theme) private var theme
 
     var body: some View {
         ScrollView(.horizontal) {
-            Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
-                GridRow {
-                    ForEach(Array(table.header.enumerated()), id: \.offset) { column, text in
-                        cell(text, column: column, weight: .semibold)
-                            .gridColumnAlignment(Self.alignment(table.alignments[column]))
-                    }
-                }
-                line(theme.rule)
-                ForEach(Array(table.rows.enumerated()), id: \.offset) { index, row in
-                    if index > 0 { line(theme.separator) }
-                    GridRow {
-                        ForEach(Array(row.enumerated()), id: \.offset) { column, text in
-                            cell(text, column: column, weight: nil)
-                        }
+            TableLayout(columns: table.alignments.count, minWidth: max(viewport - 2 * Spacing.xxs, 0)) {
+                ForEach(Array(([table.header] + table.rows).enumerated()), id: \.offset) { row, cells in
+                    ForEach(0..<table.alignments.count, id: \.self) { column in
+                        cell(column < cells.count ? cells[column] : AttributedString(), row: row, column: column)
                     }
                 }
             }
             .padding(.vertical, Spacing.xxs)
             .padding(.horizontal, Spacing.xxs)
-            .frame(minWidth: viewport, alignment: .leading)
         }
         .onGeometryChange(for: CGFloat.self) {
             $0.size.width
@@ -177,23 +191,27 @@ private struct MarkdownTableView: View {
         .surface(.group)
     }
 
-    private func cell(_ text: AttributedString, column: Int, weight: Font.Weight?) -> some View {
-        CappedWidth(maximum: Size.tableCell) {
-            InlineText(text, role: .text, tone: tone, weight: weight)
-                .multilineTextAlignment(Self.textAlignment(table.alignments[column]))
+    private func cell(_ text: AttributedString, row: Int, column: Int) -> some View {
+        let alignment = table.alignments[column]
+        return CappedWidth(maximum: Size.tableCell) {
+            InlineText(
+                text, role: .text, tone: tone, weight: row == 0 ? .semibold : nil,
+                alignment: Self.textAlignment(alignment))
         }
         .padding(.horizontal, Spacing.s)
         .padding(.vertical, Spacing.xs)
         .frame(
-            maxWidth: column == table.header.count - 1 ? .infinity : nil,
-            alignment: Alignment(horizontal: Self.alignment(table.alignments[column]), vertical: .center))
-    }
-
-    private func line(_ color: Color) -> some View {
-        Rectangle()
-            .fill(color)
-            .frame(height: Spacing.hairline)
-            .gridCellUnsizedAxes(.horizontal)
+            maxWidth: .infinity, maxHeight: .infinity,
+            alignment: Alignment(horizontal: Self.alignment(alignment), vertical: .center)
+        )
+        .overlay(alignment: .top) {
+            if row > 0 {
+                Rectangle().fill(row == 1 ? theme.rule : theme.separator).frame(height: Spacing.hairline)
+            }
+        }
+        // The cell reads at row, then column: the modifier written first applies innermost.
+        .selectionIndex(column, joiner: column > 0 ? .cell : row == 0 ? joiner : .line)
+        .selectionIndex(row)
     }
 
     private static func alignment(_ alignment: MarkdownAlignment) -> HorizontalAlignment {
@@ -210,6 +228,68 @@ private struct MarkdownTableView: View {
         case .center: .center
         case .trailing: .trailing
         }
+    }
+}
+
+/// Lays out the cells of a table, row by row, in columns as wide as their widest cell. Columns
+/// narrower together than minWidth widen in proportion to their width until they fill it.
+struct TableLayout: Layout {
+    let columns: Int
+    let minWidth: CGFloat
+
+    struct Grid: Equatable {
+        var widths: [CGFloat]
+        var heights: [CGFloat]
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let grid = grid(subviews)
+        return CGSize(width: grid.widths.reduce(0, +), height: grid.heights.reduce(0, +))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let grid = grid(subviews)
+        var top = bounds.minY
+        for row in grid.heights.indices {
+            var left = bounds.minX
+            for column in grid.widths.indices {
+                let index = row * columns + column
+                guard index < subviews.count else { return }
+                subviews[index].place(
+                    at: CGPoint(x: left, y: top),
+                    proposal: ProposedViewSize(width: grid.widths[column], height: grid.heights[row]))
+                left += grid.widths[column]
+            }
+            top += grid.heights[row]
+        }
+    }
+
+    private func grid(_ subviews: Subviews) -> Grid {
+        guard columns > 0 else { return Grid(widths: [], heights: []) }
+        let ideals = subviews.map { $0.sizeThatFits(.unspecified).width }
+        let widths = Self.widths(ideals: ideals, columns: columns, minWidth: minWidth)
+        let rows = (subviews.count + columns - 1) / columns
+        let heights = (0..<rows).map { row in
+            (0..<columns).reduce(CGFloat(0)) { height, column in
+                let index = row * columns + column
+                guard index < subviews.count else { return height }
+                return max(
+                    height, subviews[index].sizeThatFits(ProposedViewSize(width: widths[column], height: nil)).height)
+            }
+        }
+        return Grid(widths: widths, heights: heights)
+    }
+
+    /// The width of each column, from the ideal widths of the cells, row by row: the widest of its
+    /// cells, all widened in proportion when together they fall short of minWidth.
+    static func widths(ideals: [CGFloat], columns: Int, minWidth: CGFloat) -> [CGFloat] {
+        var widths = Array(repeating: CGFloat(0), count: columns)
+        for (index, width) in ideals.enumerated() {
+            widths[index % columns] = max(widths[index % columns], ceil(width))
+        }
+        let total = widths.reduce(0, +)
+        guard total > 0, total < minWidth else { return widths }
+        return widths.map { $0 * minWidth / total }
     }
 }
 

@@ -110,6 +110,7 @@ public struct CodeBlock: View {
     @State private var copies = 0
     @State private var isCopied = false
     @Environment(\.theme) private var theme
+    @Environment(\.readingSize) private var readingSize
 
     /// The block of an already prepared snippet.
     public init(_ snippet: CodeSnippet) {
@@ -121,20 +122,13 @@ public struct CodeBlock: View {
             header
             VStack(alignment: .leading, spacing: 0) {
                 ScrollView(.horizontal) {
-                    Text(
-                        SyntaxSpan.attributed(isFolded ? snippet.foldedCode : snippet.code, spans: snippet.spans) {
-                            theme.syntaxColor($0)
-                        }
-                    )
-                    .readingStyle(.code)
-                    .lineSpacing(Spacing.xxxs)
-                    .textSelection(.enabled)
-                    // Long lines scroll rather than wrap. A folded block is laid out at its full
-                    // height then clipped, so the fade covers whole lines rather than a last line
-                    // cut with an ellipsis.
-                    .fixedSize()
-                    .frame(maxHeight: isFolded ? Size.foldedCode : nil, alignment: .top)
-                    .clipped()
+                    code
+                        // Long lines scroll rather than wrap. A folded block is laid out at its full
+                        // height then clipped, so the fade covers whole lines rather than a last line
+                        // cut with an ellipsis.
+                        .fixedSize()
+                        .frame(maxHeight: isFolded ? Size.foldedCode : nil, alignment: .top)
+                        .clipped()
                 }
                 .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
                 .fixedSize(horizontal: false, vertical: true)
@@ -173,6 +167,27 @@ public struct CodeBlock: View {
                 withAnimation(Motion.quick) { isCopied = false }
             }
         }
+    }
+
+    /// The code, colored; on the Mac it selects with the texts around the block, as one document.
+    @ViewBuilder private var code: some View {
+        let colored = SyntaxSpan.attributed(isFolded ? snippet.foldedCode : snippet.code, spans: snippet.spans) {
+            theme.syntaxColor($0)
+        }
+        #if os(macOS)
+            SelectableText(
+                content: ReadingText.attributed(
+                    colored,
+                    style: ReadingText.Style(
+                        role: .code, readingSize: readingSize, weight: nil, color: NSColor(theme.textPrimary),
+                        linkColor: NSColor(theme.accentText))),
+                wraps: false, selectionColor: .selectedTextBackgroundColor, codeFill: .clear)
+        #else
+            Text(colored)
+                .readingStyle(.code)
+                .lineSpacing(Spacing.xxxs)
+                .textSelection(.enabled)
+        #endif
     }
 
     private var header: some View {

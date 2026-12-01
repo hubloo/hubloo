@@ -110,12 +110,27 @@ struct BubbleText: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        Text(text)
-            .textStyle(.text)
-            .textSelection(.enabled)
+        content
             .padding(.vertical, Spacing.s)
             .padding(.horizontal, Spacing.m)
             .background(theme.userBubble, in: BubbleShape())
+    }
+}
+
+extension BubbleText {
+    /// The text; on the Mac it selects with the messages around it, as one document.
+    @ViewBuilder fileprivate var content: some View {
+        #if os(macOS)
+            SelectableText(
+                content: ReadingText.attributed(
+                    AttributedString(text),
+                    style: ReadingText.Style(
+                        role: .text, readingSize: .medium, weight: nil, color: NSColor(theme.textPrimary),
+                        linkColor: NSColor(theme.accentText))),
+                wraps: true, selectionColor: .selectedTextBackgroundColor, codeFill: .clear)
+        #else
+            Text(text).textStyle(.text).textSelection(.enabled)
+        #endif
     }
 }
 

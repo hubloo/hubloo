@@ -1,5 +1,9 @@
 import SwiftUI
 
+#if os(macOS)
+    import AppKit
+#endif
+
 /// The text of the agent in the conversation, at the reading size. It takes a text already parsed
 /// by `InlineMarkdown`, so a redraw never parses again.
 public struct AgentText: View {
@@ -19,30 +23,57 @@ public struct AgentText: View {
 }
 
 /// A selectable text of a message in one of the reading roles: its inline code laid on a light
-/// fill, its links in the accent.
+/// fill, its links in the accent. On the Mac it selects with the other texts of its selection
+/// group, as one document.
 struct InlineText: View {
     let content: AttributedString
     let role: ReadingRole
     let tone: TextTone
     let weight: Font.Weight?
+    let alignment: TextAlignment
     @Environment(\.theme) private var theme
     @Environment(\.readingSize) private var readingSize
 
-    init(_ content: AttributedString, role: ReadingRole, tone: TextTone = .primary, weight: Font.Weight? = nil) {
+    init(
+        _ content: AttributedString, role: ReadingRole, tone: TextTone = .primary, weight: Font.Weight? = nil,
+        alignment: TextAlignment = .leading
+    ) {
         self.content = content
         self.role = role
         self.tone = tone
         self.weight = weight
+        self.alignment = alignment
     }
 
     var body: some View {
-        Text(Self.styled(content, codeFont: role.inlineCodeFont(at: readingSize), codeFill: theme.fill))
-            .readingStyle(role, tone: tone, weight: weight)
-            .lineSpacing(Spacing.xxxs)
-            .tint(theme.accentText)
-            .textSelection(.enabled)
-            .fixedSize(horizontal: false, vertical: true)
+        #if os(macOS)
+            SelectableText(
+                content: ReadingText.attributed(
+                    content,
+                    style: ReadingText.Style(
+                        role: role, readingSize: readingSize, weight: weight, color: NSColor(tone.color(in: theme)),
+                        linkColor: NSColor(theme.accentText), alignment: Self.nsAlignment(alignment))),
+                wraps: true, selectionColor: .selectedTextBackgroundColor, codeFill: NSColor(theme.fill))
+        #else
+            Text(Self.styled(content, codeFont: role.inlineCodeFont(at: readingSize), codeFill: theme.fill))
+                .readingStyle(role, tone: tone, weight: weight)
+                .lineSpacing(Spacing.xxxs)
+                .multilineTextAlignment(alignment)
+                .tint(theme.accentText)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+        #endif
     }
+
+    #if os(macOS)
+        private static func nsAlignment(_ alignment: TextAlignment) -> NSTextAlignment {
+            switch alignment {
+            case .leading: .natural
+            case .center: .center
+            case .trailing: .right
+            }
+        }
+    #endif
 
     /// The text with its inline code in the given font, laid on the given fill; a text without
     /// code is kept as is.
