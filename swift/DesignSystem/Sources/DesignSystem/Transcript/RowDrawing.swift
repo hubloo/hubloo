@@ -271,22 +271,45 @@
     }
 
     /// BandTicket counts the versions of what a band shows, read by the threads that draw it: a
-    /// drawing done for an older version is let go.
+    /// drawing done for an older version is let go, unless the versions after it are a progression
+    /// of the same row, as a resize makes, which shows the latest drawing done meanwhile.
     final class BandTicket: Sendable {
-        private let version = Mutex(0)
+        private struct Versions {
+            /// The latest version asked for.
+            var latest = 0
+            /// The oldest version whose drawing may still show: the latest one that is not a
+            /// progression.
+            var floor = 0
+            /// The version of the image shown.
+            var shown = 0
+        }
 
-        /// A new version; the drawings of the older ones are let go.
+        private let versions = Mutex(Versions())
+
+        /// A new version; the drawings of the older ones are let go, but when it is a progression
+        /// of the ones before, which show meanwhile.
         @discardableResult
-        func advance() -> Int {
-            version.withLock {
-                $0 += 1
-                return $0
+        func advance(isProgression: Bool = false) -> Int {
+            versions.withLock {
+                $0.latest += 1
+                if !isProgression { $0.floor = $0.latest }
+                return $0.latest
             }
         }
 
         /// Whether a version is still the latest.
         func isCurrent(_ candidate: Int) -> Bool {
-            version.withLock { $0 == candidate }
+            versions.withLock { $0.latest == candidate }
+        }
+
+        /// Whether the drawing of a version shows, newer than the image shown and not let go, which
+        /// it then counts as shown.
+        func takes(_ candidate: Int) -> Bool {
+            versions.withLock {
+                guard candidate >= $0.floor, candidate > $0.shown else { return false }
+                $0.shown = candidate
+                return true
+            }
         }
     }
 
@@ -302,18 +325,21 @@
         }()
 
         /// Draws the image of a band on a thread of its own, then shows it on the main thread if the
-        /// band still wants it.
+        /// band still wants it. A progression of the row, as a new width, lets the drawings of the
+        /// versions before it show as they come, so a band that gets one each frame still shows
+        /// the latest drawn rather than wait for one to be drawn within a frame.
         @MainActor
         static func render(
-            _ paint: RowPaint, in frame: CGRect, for band: RowBand, priority: Operation.QueuePriority
+            _ paint: RowPaint, in frame: CGRect, for band: RowBand, priority: Operation.QueuePriority,
+            isProgression: Bool = false
         ) {
             let ticket = band.ticket
-            let version = ticket.advance()
+            let version = ticket.advance(isProgression: isProgression)
             let operation = BlockOperation { [weak band] in
                 guard ticket.isCurrent(version), let image = RowPainter.image(of: paint, in: frame) else { return }
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
-                        guard ticket.isCurrent(version) else { return }
+                        guard ticket.takes(version) else { return }
                         band?.show(image, scale: paint.scale)
                     }
                 }
@@ -325,8 +351,8 @@
         /// Draws the image of a band on the spot, for a band in view that shows nothing yet.
         @MainActor
         static func renderNow(_ paint: RowPaint, in frame: CGRect, for band: RowBand) {
-            band.ticket.advance()
-            guard let image = RowPainter.image(of: paint, in: frame) else { return }
+            let version = band.ticket.advance()
+            guard let image = RowPainter.image(of: paint, in: frame), band.ticket.takes(version) else { return }
             band.show(image, scale: paint.scale)
         }
     }

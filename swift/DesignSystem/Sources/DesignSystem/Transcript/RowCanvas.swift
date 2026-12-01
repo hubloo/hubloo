@@ -109,8 +109,9 @@
 
         /// Draws the image of a band: on the spot for a band in view that shows nothing, or when now
         /// is set; away from the main thread otherwise, the band showing its image until the new one
-        /// comes, and before the bands out of view.
-        private func render(_ band: RowBand, now: Bool) {
+        /// comes, and before the bands out of view. A progression of the row shows the drawings of
+        /// the versions before it as they come.
+        private func render(_ band: RowBand, now: Bool, isProgression: Bool = false) {
             guard band.frame.width > 0, !rowLayout.items.isEmpty else {
                 band.clear()
                 return
@@ -130,7 +131,8 @@
             if inView && (now || !band.hasImage) {
                 BandRenderer.renderNow(paint, in: drawn, for: band)
             } else {
-                BandRenderer.render(paint, in: drawn, for: band, priority: inView ? .veryHigh : .normal)
+                BandRenderer.render(
+                    paint, in: drawn, for: band, priority: inView ? .veryHigh : .normal, isProgression: isProgression)
             }
         }
 
@@ -172,9 +174,13 @@
                     let resized = band.frame.size != frame.size
                     band.frame = frame
                     // A band that only moves, as a row centered in a wider one does as the window
-                    // resizes, shows the same image; one of another size draws again on the spot,
-                    // its image, kept at its top, no longer fitting it.
-                    if resized { render(band, now: true) }
+                    // resizes, shows the same image. One of another width, its row laid out at a
+                    // new width, draws again away from the main thread, as the bands in view first:
+                    // a resize brings a new width frame after frame, which drawing every band in
+                    // view on the spot would not keep up with. Its image shows meanwhile, kept at
+                    // its top and centred, where the row stood at its former width, and so does
+                    // each drawing of a width between them as it comes.
+                    if resized { render(band, now: false, isProgression: true) }
                 } else {
                     let band = RowBand(frame: frame)
                     addSubview(band, positioned: .below, relativeTo: nil)
