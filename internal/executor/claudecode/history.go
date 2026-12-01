@@ -66,8 +66,10 @@ func (historyTranslator) Translate(sessionID string, entries []history.Entry, op
 		}
 		m := sdkMessage{
 			Type: line.Type, UUID: line.UUID, ParentToolUseID: agent, Message: line.Message,
-			ToolUseResult: line.ToolUseResult,
+			ToolUseResult: line.ToolUseResult, IsCompactSummary: line.IsCompactSummary,
 		}
+		// The boundary of a compaction adds nothing: the summary after it adds the notice, so a
+		// batch of entries cut between the two never shows the compaction twice.
 		switch line.Type {
 		case "assistant":
 			t.assistant(&m)
