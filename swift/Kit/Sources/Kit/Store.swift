@@ -220,15 +220,16 @@ public final class Store {
 
     /// Applies an item of an event to the lists held that hold it: every agent's, and its own agent's.
     /// A new item before the window of a list with older items left stays out of it: the page before
-    /// the window ends before its oldest item, so the items in between would never be read.
+    /// the window ends before the oldest item read, so the items in between would never be read. An
+    /// item after it is applied, even before the oldest item held, which the page will not bring.
     func apply(_ item: Hubloo_V1_Item) {
         dropLiveText(of: item)
         reconcile(item)
         for scope in ItemScope.lists(holding: item) {
             let list = ItemList(sessionID: item.sessionID, scope: scope)
             guard itemLists[list] != nil else { continue }
-            if listsWithOlderItems.contains(list), let oldest = itemLists[list]?.first?.position,
-                item.position < oldest
+            if listsWithOlderItems.contains(list),
+                let oldest = olderBefore[list] ?? itemLists[list]?.first?.position, item.position < oldest
             {
                 continue
             }
