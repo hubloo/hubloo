@@ -228,6 +228,28 @@ func TestListItemsReadsTheQuery(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, a.do(t, http.MethodGet, "/v1/sessions/ses_1/items?limit=x", "").Code)
 }
 
+func TestListItemsReadsTheScopeOfItsAgent(t *testing.T) {
+	a := newSessionAPI(t)
+	scoped := func(scope hubloov1.AgentScope, agentID string) any {
+		return mock.MatchedBy(func(r *hubloov1.ListItemsRequest) bool {
+			return r.GetAgentScope() == scope && r.GetAgentId() == agentID
+		})
+	}
+	a.sessions.EXPECT().ListItems(mock.Anything, owner, scoped(hubloov1.AgentScope_AGENT_SCOPE_MAIN, "")).
+		Return(&hubloov1.ListItemsResponse{}, nil).Twice()
+	a.sessions.EXPECT().ListItems(mock.Anything, owner, scoped(hubloov1.AgentScope_AGENT_SCOPE_AGENT, "toolu_1")).
+		Return(&hubloov1.ListItemsResponse{}, nil).Once()
+	a.sessions.EXPECT().ListItems(mock.Anything, owner, scoped(hubloov1.AgentScope_AGENT_SCOPE_UNSPECIFIED, "")).
+		Return(&hubloov1.ListItemsResponse{}, nil).Times(4)
+
+	for _, query := range []string{
+		"agent_scope=AGENT_SCOPE_MAIN", "agent_scope=AGENT_SCOPE_AGENT&agent_id=toolu_1", "",
+		"agent_scope=AGENT_SCOPE_LATER", "agent_scope=1", "agent_scope=9", "agent_scope=x1",
+	} {
+		assert.Equal(t, http.StatusOK, a.do(t, http.MethodGet, "/v1/sessions/ses_1/items?"+query, "").Code, query)
+	}
+}
+
 func TestTheMenusRewindAndForkRoutesCallTheService(t *testing.T) {
 	a := newSessionAPI(t)
 	id := func(r interface{ GetSessionId() string }) bool { return r.GetSessionId() == "ses_1" }
