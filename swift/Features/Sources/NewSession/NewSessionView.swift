@@ -18,6 +18,9 @@ public struct NewSessionView: View {
     /// message leaves, so the message is there from the first frame and stays while a refusal
     /// plays the movement back.
     @State private var shownMessage: String?
+    /// isFocused says the field holds the focus: it takes it each time the screen shows and each
+    /// time the new session is asked for again, so the first message is typed at once.
+    @State private var isFocused = false
     @Namespace private var motion
     @Environment(Store.self) private var store
     @Environment(SettingsModel.self) private var settings
@@ -60,6 +63,8 @@ public struct NewSessionView: View {
         .padding(.top, stage.showsWelcome ? Spacing.l : 0)
         .padding(.bottom, Spacing.l)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear { isFocused = true }
+        .onChange(of: navigation.newSessionFocusRequest) { isFocused = true }
         .onChange(of: machines, initial: true) { _, machines in
             if model.machineID == nil || !machines.contains(where: { $0.id == model.machineID }) {
                 model.machineID = NewSessionChoices.defaultMachine(machines, sessions: sessions)
@@ -154,12 +159,9 @@ public struct NewSessionView: View {
 
     private var composer: some View {
         GlassComposer {
-            TextField(placeholder, text: $model.text, axis: .vertical)
-                .textFieldStyle(.plain)
-                .textStyle(.text)
-                .lineLimit(1...8)
+            // The text of the composer of the chat: Return sends, ⇧Return or ⌥Return breaks the line.
+            ComposerInput(placeholder, text: $model.text, isFocused: $isFocused, onKey: key)
                 .disabled(model.isSent)
-                .onSubmit(send)
                 // Once sent, the field is empty and stays out of sight, so only the message moves.
                 .opacity(stage.showsWelcome ? 1 : 0)
                 .overlay(alignment: .topLeading) {
@@ -168,7 +170,7 @@ public struct NewSessionView: View {
                     if stage.showsMessageInField, let shownMessage {
                         Text(shownMessage)
                             .textStyle(.text)
-                            .lineLimit(1...8)
+                            .lineLimit(1...ComposerInputMetrics.maxLines)
                             .matchedGeometryEffect(id: MessageID.sent, in: motion)
                             .allowsHitTesting(false)
                     }
@@ -239,6 +241,13 @@ public struct NewSessionView: View {
     /// MessageID names the sent message in the namespace of the movement, from the field to its bubble.
     private enum MessageID: Hashable {
         case sent
+    }
+
+    /// key takes Return, which sends; the text keeps the other keys.
+    private func key(_ key: ComposerKey) -> Bool {
+        guard key == .submit else { return false }
+        send()
+        return true
     }
 
     /// send takes the first stage of the movement in the same update as the press, then sends.

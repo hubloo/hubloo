@@ -52,6 +52,14 @@ private func session(
         #expect(navigation.searchFocusRequest == 2)
     }
 
+    @Test func askingForTheNewSessionAsksItsFieldForTheFocus() {
+        let navigation = Navigation(selection: .session("a"))
+        navigation.startNewSession()
+        navigation.startNewSession()
+        #expect(navigation.selection == .newSession)
+        #expect(navigation.newSessionFocusRequest == 2, "even where the new session already shows")
+    }
+
     @Test func tellsTheOpenSession() {
         let navigation = Navigation()
         #expect(navigation.selectedSessionID == nil)
