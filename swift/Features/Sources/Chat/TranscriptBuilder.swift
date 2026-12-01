@@ -147,6 +147,7 @@ public struct TranscriptBuilder: Sendable {
                 .user(
                     UserRow(
                         id: item.id, itemID: item.id, text: message.text,
+                        images: TranscriptImage.previews(message.images.map(\.data), of: item.id),
                         isAddressable: !message.clientMessageID.isEmpty)))
         case .agentText(let text):
             assembly.append(.agentText(id: item.id, text: text.text, followsLive: false))
