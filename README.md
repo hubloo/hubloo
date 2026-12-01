@@ -35,13 +35,15 @@ and XcodeGen.
 
 ```sh
 make install   # the JS dependencies and the git hooks
-make mac       # the runner, the service, then the app that embeds them (Debug)
+make mac       # the runner, the service, then the app that embeds them, optimized
 ```
 
-The app lands in `.build/mac/Build/Products/Debug/Hubloo.app`, signed ad hoc: it runs on the Mac
-that built it, and keeps your API key, GitHub token and session environment in the login keychain
-of this Mac, unsynced, since the iCloud Keychain serves only an app signed by a team; after a
-rebuild it cannot read them back (see Privacy and security). `make help` lists every target.
+The app lands in `.build/mac/Build/Products/Debug/Hubloo.app`, optimized: unoptimized, it decodes
+the sessions forty times slower; `make mac-debug` builds it so, for the debugger. It is signed ad
+hoc: it runs on the Mac that built it, and keeps your API key, GitHub token and session environment
+in the login keychain of this Mac, unsynced, since the iCloud Keychain serves only an app signed by
+a team; after a rebuild it cannot read them back (see Privacy and security). `make help` lists
+every target.
 
 ### Build it yourself, signed
 
