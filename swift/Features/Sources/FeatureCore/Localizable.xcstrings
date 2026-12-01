@@ -375,7 +375,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lecture seule : la conversation continue dans le terminal"
+            "value" : "Lecture seule : la conversation continue dans le terminal"
           }
         }
       }

@@ -137,7 +137,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Claude Code est trop ancien sur cette machine : mets-le à jour pour démarrer l’agent."
+            "value" : "Claude Code est trop ancien sur cette machine : mets-le à jour pour démarrer l’agent."
           }
         }
       }
@@ -147,7 +147,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Claude Code est introuvable sur cette machine : l’agent ne peut pas démarrer."
+            "value" : "Claude Code est introuvable sur cette machine : l’agent ne peut pas démarrer."
           }
         }
       }
@@ -208,7 +208,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Conversation introuvable : Claude Code ne retrouve pas son historique, l’agent ne peut pas reprendre cette session."
+            "value" : "Conversation introuvable : Claude Code ne retrouve pas son historique, l’agent ne peut pas reprendre cette session."
           }
         }
       }
@@ -270,7 +270,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Revenir à « %@ »"
+            "value" : "Revenir à « %@ »"
           }
         }
       }
@@ -291,7 +291,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Crédit insuffisant sur le compte de l’API : recharge-le, puis renvoie ton message."
+            "value" : "Crédit insuffisant sur le compte de l’API : recharge-le, puis renvoie ton message."
           }
         }
       }
@@ -440,7 +440,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L’API est injoignable : vérifie ta connexion, puis renvoie ton message."
+            "value" : "L’API est injoignable : vérifie ta connexion, puis renvoie ton message."
           }
         }
       }
@@ -450,7 +450,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L’API ne connaît pas ce modèle ou ne te l’ouvre pas : choisis-en un autre, puis renvoie ton message."
+            "value" : "L’API ne connaît pas ce modèle ou ne te l’ouvre pas : choisis-en un autre, puis renvoie ton message."
           }
         }
       }
@@ -460,7 +460,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L’API a rencontré une erreur de son côté : renvoie ton message dans quelques instants."
+            "value" : "L’API a rencontré une erreur de son côté : renvoie ton message dans quelques instants."
           }
         }
       }
@@ -470,7 +470,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L’API est surchargée : renvoie ton message dans quelques instants."
+            "value" : "L’API est surchargée : renvoie ton message dans quelques instants."
           }
         }
       }
@@ -480,7 +480,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L’API a refusé l’authentification : vérifie ta clé ou ton compte, puis renvoie ton message."
+            "value" : "L’API a refusé l’authentification : vérifie ta clé ou ton compte, puis renvoie ton message."
           }
         }
       }
@@ -490,7 +490,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L’API a renvoyé une erreur : le tour s’est arrêté."
+            "value" : "L’API a renvoyé une erreur : le tour s’est arrêté."
           }
         }
       }
@@ -520,7 +520,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L’agent s’est arrêté trop de fois de suite : il n’est plus relancé."
+            "value" : "L’agent s’est arrêté trop de fois de suite : il n’est plus relancé."
           }
         }
       }
@@ -540,7 +540,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La conversation est trop longue : lance /compact puis renvoie ton message."
+            "value" : "La conversation est trop longue : lance /compact puis renvoie ton message."
           }
         }
       }
@@ -550,7 +550,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le service a redémarré pendant que l’agent attendait ta réponse : sa question est perdue, renvoie ton message pour continuer."
+            "value" : "Le service a redémarré pendant que l’agent attendait ta réponse : sa question est perdue, renvoie ton message pour continuer."
           }
         }
       }
@@ -560,7 +560,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le service a redémarré pendant que l’agent travaillait : il a été relancé, mais son tour en cours a été interrompu sans reprendre."
+            "value" : "Le service a redémarré pendant que l’agent travaillait : il a été relancé, mais son tour en cours a été interrompu sans reprendre."
           }
         }
       }
@@ -570,7 +570,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le dossier de la session n’existe plus : l’agent tourne encore, mais ce qu’il y fait risque d’échouer."
+            "value" : "Le dossier de la session n’existe plus : l’agent tourne encore, mais ce qu’il y fait risque d’échouer."
           }
         }
       }
@@ -624,7 +624,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Trop de requêtes envoyées à l’API : attends un peu, puis renvoie ton message."
+            "value" : "Trop de requêtes envoyées à l’API : attends un peu, puis renvoie ton message."
           }
         }
       }

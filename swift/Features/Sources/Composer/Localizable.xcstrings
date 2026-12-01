@@ -116,7 +116,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Valider le plan ?"
+            "value" : "Valider le plan ?"
           }
         }
       }
@@ -156,7 +156,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Créer ce fichier ?"
+            "value" : "Créer ce fichier ?"
           }
         }
       }
@@ -186,7 +186,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Modifier ce fichier ?"
+            "value" : "Modifier ce fichier ?"
           }
         }
       }
@@ -227,7 +227,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ouvrir cette page ?"
+            "value" : "Ouvrir cette page ?"
           }
         }
       }
@@ -267,7 +267,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Exécuter cette commande ?"
+            "value" : "Exécuter cette commande ?"
           }
         }
       }
@@ -277,7 +277,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Chercher sur le web ?"
+            "value" : "Chercher sur le web ?"
           }
         }
       }
@@ -308,7 +308,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Utiliser %@ ?"
+            "value" : "Utiliser %@ ?"
           }
         }
       }

@@ -110,7 +110,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La session n'a pas pu démarrer"
+            "value" : "La session n’a pas pu démarrer"
           }
         }
       }
@@ -120,7 +120,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sur quoi on travaille ?"
+            "value" : "Sur quoi on travaille ?"
           }
         }
       }
