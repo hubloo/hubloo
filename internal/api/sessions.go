@@ -97,6 +97,15 @@ func (s sessionRoutes) handlers() map[string]http.HandlerFunc {
 			req.SessionId = r.PathValue("session_id")
 			return &hubloov1.SendMessageResponse{}, s.sessions.Send(r.Context(), userID, req)
 		}),
+		"POST /v1/sessions/{session_id}/messages/{client_message_id}/withdraw": s.serve(func(r *http.Request, userID string) (proto.Message, error) {
+			req := &hubloov1.WithdrawMessageRequest{}
+			if err := s.decode(r, req); err != nil {
+				return nil, err
+			}
+			req.SessionId, req.ClientMessageId = r.PathValue("session_id"), r.PathValue("client_message_id")
+			withdrawn, err := s.sessions.Withdraw(r.Context(), userID, req)
+			return &hubloov1.WithdrawMessageResponse{Withdrawn: withdrawn}, err
+		}),
 		"POST /v1/sessions/{session_id}/interrupt": s.serve(func(r *http.Request, userID string) (proto.Message, error) {
 			req := &hubloov1.InterruptSessionRequest{}
 			if err := s.decode(r, req); err != nil {
