@@ -17,7 +17,12 @@ import Testing
         #expect(link.resolve(isKnown: false, isLoaded: false, now: start + .seconds(9)) == .wait)
     }
 
-    @Test func dropsALinkTheLoadedSessionsDoNotHold() {
+    @Test func asksOnceForASessionTheLoadedSessionsDoNotHold() {
+        // An archived session, which the store reads on demand, is asked for before the link goes.
+        var link = link
+        #expect(link.resolve(isKnown: false, isLoaded: true, now: start) == .fetch("ses_1"))
+        link.asked = true
+        #expect(link.resolve(isKnown: true, isLoaded: true, now: start) == .open("ses_1"))
         #expect(link.resolve(isKnown: false, isLoaded: true, now: start) == .drop)
     }
 
