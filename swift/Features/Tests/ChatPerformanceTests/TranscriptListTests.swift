@@ -2,87 +2,102 @@ import AppKit
 import FeatureTesting
 import XCTest
 
-/// The list of the conversation in a window, on a long session: what it holds and where it
-/// scrolls. These run in every build, since they check behavior rather than time.
+@testable import Chat
+
+/// The conversation in a window, on a long session: what it holds and where it scrolls. These run
+/// in every build, since they check behavior rather than time.
 @MainActor
 final class TranscriptListTests: XCTestCase {
     /// Less than the height of any row of the conversation.
-    static let rowHeight: CGFloat = 40
+    static let rowHeight: CGFloat = 16
 
     override func tearDown() async throws {
         await MainActor.run { ChatHarness.closeAll() }
     }
 
-    func testOpensOnTheLastRowsAtTheBottom() throws {
+    func testOpensOnTheLastRowsAtTheBottomThenLaysOutTheRowsAbove() throws {
         let harness = ChatHarness(itemCount: 600)
         harness.open()
-        harness.settle()
-        let scrollView = try XCTUnwrap(harness.scrollView)
         XCTAssertEqual(harness.distanceToBottom, 0, accuracy: 1)
-        // A long session holds its last page alone: far less than its 600 items.
-        XCTAssertLessThan(try XCTUnwrap(scrollView.documentView).frame.height, scrollView.frame.height * 20)
+        harness.settleUntilLaidOut()
+        let document = try XCTUnwrap(harness.document)
+        XCTAssertEqual(document.count, harness.model.rows.count)
+        // The rows laid out above leave the reader at the bottom.
+        XCTAssertEqual(harness.distanceToBottom, 0, accuracy: 1)
     }
 
-    func testBringsThePageAboveWhenTheReaderReachesTheTop() throws {
+    func testScrollsToTheFirstRowWithoutAJump() throws {
         let harness = ChatHarness(itemCount: 600)
         harness.open()
-        harness.settle()
-        let document = try XCTUnwrap(harness.scrollView?.documentView)
-        let height = document.frame.height
-        _ = harness.scroll(by: -height, frames: 1)
-        harness.settle()
-        let extended = document.frame.height
-        XCTAssertGreaterThan(extended, height)
-        // The rows the reader reached stay in view: the page came above them.
-        XCTAssertGreaterThan(harness.scrollOffset, 0)
-        // Back at the bottom, the page above goes.
-        _ = harness.scroll(by: extended, frames: 1)
-        harness.settle()
-        XCTAssertEqual(harness.distanceToBottom, 0, accuracy: 1)
-        XCTAssertLessThan(document.frame.height, extended)
+        harness.settleUntilLaidOut()
+        // The harness scrolls as far as the top of the rows, short of the margin above them.
+        let top: CGFloat = 0
+        var offset = harness.scrollOffset
+        var frames = 0
+        while offset > top, frames < 2_000 {
+            _ = harness.scroll(by: -400, frames: 1)
+            // Each frame moves the view by the distance scrolled, never more: no row above changes
+            // height or comes in under the reader.
+            XCTAssertEqual(harness.scrollOffset, max(offset - 400, top), accuracy: 0.5)
+            offset = harness.scrollOffset
+            frames += 1
+        }
+        XCTAssertEqual(harness.scrollOffset, top, accuracy: 0.5)
+        XCTAssertEqual(harness.document?.canvas(at: 0)?.isHidden, false)
+    }
+
+    func testKeepsTheViewportFullThroughALongScroll() throws {
+        let harness = ChatHarness(itemCount: 600)
+        harness.open()
+        harness.settleUntilLaidOut()
+        let scrollView = try XCTUnwrap(harness.scrollView)
+        let document = try XCTUnwrap(harness.document)
+        for _ in 0..<240 {
+            _ = harness.scroll(by: -120, frames: 1)
+            let visible = scrollView.contentView.bounds
+            // The view never stands past either end of the rows, and every row in it is drawn.
+            XCTAssertGreaterThanOrEqual(visible.minY, -scrollView.contentInsets.top - 1)
+            XCTAssertLessThanOrEqual(visible.maxY, document.frame.maxY + scrollView.contentInsets.bottom + 1)
+            let rows = document.indices(in: visible)
+            XCTAssertFalse(rows.isEmpty)
+            for index in rows {
+                let canvas = try XCTUnwrap(document.canvas(at: index), "row \(index) in view has no canvas")
+                XCTAssertFalse(canvas.isHidden)
+                XCTAssertEqual(canvas.frame, document.frame(of: index))
+                let inView = visible.intersection(canvas.frame).offsetBy(dx: -canvas.frame.minX, dy: -canvas.frame.minY)
+                XCTAssertTrue(canvas.isDrawn(in: inView), "row \(index) in view is not drawn")
+            }
+        }
+    }
+
+    func testKeepsTheReaderOnTheirRowWhileTheRowsAboveAreLaidOut() throws {
+        let harness = ChatHarness(itemCount: 600)
+        harness.open()
+        _ = harness.scroll(by: -300, frames: 1)
+        let document = try XCTUnwrap(harness.document)
+        let top = harness.scrollOffset
+        let index = try XCTUnwrap(document.index(at: max(top, 0)))
+        let id = document.ids[index]
+        let into = top - document.offsets[index]
+        harness.settleUntilLaidOut()
+        // Hundreds of rows came above: the reader still sees the same row at the same place.
+        let moved = try XCTUnwrap(document.ids.firstIndex(of: id))
+        XCTAssertGreaterThan(moved, index)
+        XCTAssertEqual(harness.scrollOffset - document.offsets[moved], into, accuracy: 0.5)
     }
 
     func testKeepsTheRowsInViewWhileRowsAreAppendedBelowAReaderWhoScrolledUp() throws {
         let harness = ChatHarness(itemCount: 600)
         harness.open()
-        harness.settle()
+        harness.settleUntilLaidOut()
         _ = harness.scroll(by: -600, frames: 2)
         harness.settle()
         let offset = harness.scrollOffset
         let distance = harness.distanceToBottom
         harness.append(3)
-        // The reader did not move, and no row left the top above them: rows leaving would shorten
-        // the content above the view by their height.
-        XCTAssertEqual(harness.scrollOffset, offset, accuracy: 1)
-        XCTAssertGreaterThan(harness.distanceToBottom, distance - Self.rowHeight)
-        XCTAssertGreaterThan(harness.distanceToBottom, 0)
-    }
-
-    func testBringsASinglePageWhenTheReaderReachesTheTop() throws {
-        let harness = ChatHarness(itemCount: 600)
-        harness.open()
-        harness.settle()
-        let document = try XCTUnwrap(harness.scrollView?.documentView)
-        let page = document.frame.height
-        _ = harness.scroll(by: -page, frames: 1)
-        harness.settle()
-        // A page of rows is about as tall as the first one: two would be twice as tall.
-        XCTAssertLessThan(document.frame.height - page, page * 1.6)
-    }
-
-    func testKeepsTheViewportOnTheRowsThroughALongScroll() throws {
-        let harness = ChatHarness(itemCount: 600)
-        harness.open()
-        harness.settle()
-        let scrollView = try XCTUnwrap(harness.scrollView)
-        for _ in 0..<240 {
-            _ = harness.scroll(by: -80, frames: 1)
-            let document = try XCTUnwrap(scrollView.documentView).frame
-            let visible = scrollView.contentView.bounds
-            // The view never stands past either end of the rows: nothing would be drawn in it.
-            XCTAssertGreaterThanOrEqual(visible.minY, document.minY - 1)
-            XCTAssertLessThanOrEqual(visible.maxY, document.maxY + scrollView.contentInsets.bottom + 1)
-        }
+        // The reader did not move, and the rows came below them.
+        XCTAssertEqual(harness.scrollOffset, offset, accuracy: 0.5)
+        XCTAssertGreaterThan(harness.distanceToBottom, distance + Self.rowHeight)
     }
 
     func testFollowsTheTextStreamedWhileAtTheBottom() throws {
@@ -96,6 +111,58 @@ final class TranscriptListTests: XCTestCase {
         XCTAssertGreaterThan(document.frame.height, height)
         XCTAssertEqual(harness.distanceToBottom, 0, accuracy: 1)
     }
+
+    func testLeavesAReaderWhoScrolledUpWhereTheyAreWhileTextStreams() throws {
+        let harness = ChatHarness(itemCount: 300, streaming: true)
+        harness.open()
+        harness.settleUntilLaidOut()
+        _ = harness.scroll(by: -800, frames: 1)
+        let offset = harness.scrollOffset
+        XCTAssertNotNil(harness.stream(LiveTextScript(tokenCount: 150, codeLines: 20)))
+        harness.settle()
+        XCTAssertEqual(harness.scrollOffset, offset, accuracy: 0.5)
+    }
+
+    func testThePageKeysScrollAScreenAndTheEndKeysReachTheEnds() throws {
+        let harness = ChatHarness(itemCount: 600)
+        harness.open()
+        harness.settleUntilLaidOut()
+        let document = try XCTUnwrap(harness.document)
+        let scrollView = try XCTUnwrap(harness.scrollView)
+        let bottom = harness.scrollOffset
+        document.pageUp(nil)
+        XCTAssertLessThan(harness.scrollOffset, bottom - scrollView.contentView.bounds.height / 2)
+        document.scrollToBeginningOfDocument(nil)
+        XCTAssertEqual(harness.scrollOffset, -scrollView.contentInsets.top, accuracy: 0.5)
+        document.scrollToEndOfDocument(nil)
+        XCTAssertEqual(harness.distanceToBottom, 0, accuracy: 1)
+    }
+
+    func testOffersEveryRowToVoiceOver() throws {
+        let harness = ChatHarness(itemCount: 200)
+        harness.open()
+        harness.settleUntilLaidOut()
+        let document = try XCTUnwrap(harness.document)
+        let children = try XCTUnwrap(document.accessibilityChildren())
+        XCTAssertEqual(children.count, harness.model.rows.count)
+        // A row out of view reads the text it would draw.
+        let first = try XCTUnwrap(children.first as? NSAccessibilityElement)
+        XCTAssertFalse((first.accessibilityLabel() ?? "").isEmpty)
+    }
+
+    func testKeepsTheReaderOnTheirRowAsTheWindowNarrows() throws {
+        let harness = ChatHarness(itemCount: 300)
+        harness.open()
+        harness.settleUntilLaidOut()
+        _ = harness.scroll(by: -1_500, frames: 1)
+        let document = try XCTUnwrap(harness.document)
+        let index = try XCTUnwrap(document.index(at: harness.scrollOffset))
+        let id = document.ids[index]
+        _ = harness.resize(step: 40, span: 200, frames: 4)
+        harness.settleUntilLaidOut()
+        let row = try XCTUnwrap(document.ids.firstIndex(of: id))
+        XCTAssertTrue(document.frame(of: row).insetBy(dx: 0, dy: -1).contains(CGPoint(x: 1, y: harness.scrollOffset)))
+    }
 }
 
 extension ChatHarness {
@@ -103,5 +170,38 @@ extension ChatHarness {
     var distanceToBottom: CGFloat {
         guard let scrollView, let document = scrollView.documentView else { return 0 }
         return document.frame.height + scrollView.contentInsets.bottom - scrollView.contentView.bounds.maxY
+    }
+
+    /// The view holding the rows of the conversation.
+    var document: TranscriptDocument? {
+        scrollView?.documentView as? TranscriptDocument
+    }
+
+    /// The controller keeping the conversation in step with its model.
+    var controller: TranscriptTableController? {
+        document?.controller
+    }
+
+    /// Whether every row in view holds its drawing, in bands of its own, over the part in view: a
+    /// measure of frames that drew nothing would say nothing.
+    var rowsInViewAreDrawn: Bool {
+        guard let document, let visible = scrollView?.contentView.bounds else { return false }
+        let indices = document.indices(in: visible)
+        return !indices.isEmpty
+            && indices.allSatisfy { index in
+                guard let canvas = document.canvas(at: index), canvas.bandCount > 0 || canvas.rowLayout.items.isEmpty
+                else { return false }
+                let inView = visible.intersection(canvas.frame).offsetBy(dx: -canvas.frame.minX, dy: -canvas.frame.minY)
+                return canvas.rowLayout.items.isEmpty || canvas.isDrawn(in: inView)
+            }
+    }
+
+    /// Draws frames until every row of the conversation is laid out and placed.
+    func settleUntilLaidOut(timeout: TimeInterval = 5) {
+        let deadline = Date(timeIntervalSinceNow: timeout)
+        while (document?.count ?? 0) < model.rows.count, Date() < deadline {
+            settle(frames: 2)
+        }
+        settle(frames: 2)
     }
 }

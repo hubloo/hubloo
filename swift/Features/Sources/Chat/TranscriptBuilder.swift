@@ -29,17 +29,48 @@ public struct TranscriptBuilder: Sendable {
     /// text; then the streaming row of the text of items not received yet, the pending messages and
     /// the queued ones.
     public func rows(for items: [Hubloo_V1_Item]) -> [TranscriptRow] {
+        finish(assemble(items[...]))
+    }
+
+    /// The rows of the given items alone, in their order, as they stand before the live text and
+    /// the messages not received yet are added.
+    func assemble(_ items: ArraySlice<Hubloo_V1_Item>) -> [TranscriptRow] {
         var assembly = Assembly()
         for item in items where item.agentID == agentID {
             add(item, to: &assembly)
         }
         assembly.closeGroups()
-        var rows = assembly.rows
+        return assembly.rows
+    }
+
+    /// The rows assembled, the last text among them following its live text, then the streaming
+    /// row, the pending messages and the queued ones.
+    func finish(_ assembled: [TranscriptRow]) -> [TranscriptRow] {
+        var rows = assembled
         if let last = rows.lastIndex(where: \.isText) { rows[last] = rows[last].followingLive() }
         rows.append(.streaming)
         rows += pending.map { .user($0) }
         rows += queued.map { .queued($0) }
         return rows
+    }
+
+    /// The index of the first message of the user among the items, and that of its row: the rows
+    /// from it on stay as they are when older items come before it.
+    func firstMessage(of items: [Hubloo_V1_Item], assembled: [TranscriptRow]) -> (item: Int, row: Int)? {
+        guard let item = items.firstIndex(where: { $0.agentID == agentID && $0.content.isUserMessage }),
+            let row = assembled.firstIndex(where: { $0.id == items[item].id })
+        else { return nil }
+        return (item, row)
+    }
+
+    /// The rows of the items before the last message of the user among them, which items coming
+    /// after never change: a message of the user closes the groups before it. Nil when no message
+    /// of the user stands among them.
+    func prefix(of items: [Hubloo_V1_Item], assembled: [TranscriptRow]) -> TranscriptPrefix? {
+        guard let item = items.lastIndex(where: { $0.agentID == agentID && $0.content.isUserMessage }),
+            let row = assembled.lastIndex(where: { $0.id == items[item].id })
+        else { return nil }
+        return TranscriptPrefix(itemCount: item, rows: Array(assembled[..<row]))
     }
 
     /// The sub-agents started in the given items, by the id of their call.
@@ -84,6 +115,21 @@ public struct TranscriptBuilder: Sendable {
         } else {
             assembly.addTool(call, itemID: item.id)
         }
+    }
+}
+
+/// TranscriptPrefix is the rows of the first items of a session, which the items appended after
+/// them leave as they are.
+struct TranscriptPrefix {
+    /// The number of items the rows come from.
+    let itemCount: Int
+    let rows: [TranscriptRow]
+}
+
+extension Hubloo_V1_Item.OneOf_Content? {
+    /// Whether the item is a message of the user.
+    var isUserMessage: Bool {
+        if case .userMessage = self { true } else { false }
     }
 }
 

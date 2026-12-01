@@ -45,9 +45,14 @@
   skips the measurements. `make perf-swift` runs them all and prints a `PERF` line per scenario;
   `make perf-swift PERF_FILTER=testStreamIntoLongSession` runs one.
 - `make perf-swift-budget` runs the few that hold the chat to its budgets: `ChatBudgetTests` fail
-  past them, about three times what an Apple silicon Mac measures, and `TranscriptListTests` check
-  what the list of the conversation holds and where it scrolls, `ComposerInputTests` how the text
-  of the composer grows, scrolls and takes its keys and pastes (those run in debug too).
+  past them, about three times what an Apple silicon Mac measures (a scroll of the long session
+  keeps its 95th percentile under the 8.3 ms of a frame, its rows drawn), `ChatScaleTests` the
+  sessions of 20,000 and 76,000 items (their memory, an item that comes, a scroll, an answer
+  streaming), `TranscriptListTests` check what the conversation holds and where it scrolls: no row
+  in view left undrawn, no jump as rows come above the reader, the bottom followed while the agent
+  writes, and `ComposerInputTests` how the text of the composer grows, scrolls and takes its keys
+  and pastes (those run in debug too). A measure prints its median, 95th and 99th percentiles,
+  worst frame and share of hitches.
 - The window of the harness is borderless and lies off every screen: a test never shows a window
   nor takes the focus.
 - The work behind a frame carries signposts of the subsystem `com.hubloo.app`, which Instruments

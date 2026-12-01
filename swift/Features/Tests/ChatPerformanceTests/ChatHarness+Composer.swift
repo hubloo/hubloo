@@ -33,7 +33,7 @@ extension ChatHarness {
             Self.work {
                 editor.insertText(String(character), replacementRange: NSRange(location: NSNotFound, length: 0))
                 RunLoop.main.run(mode: .default, before: .now)
-                draw()
+                drawFrame()
             }
         }
     }
@@ -47,7 +47,7 @@ extension ChatHarness {
             Self.work {
                 editor.doCommand(by: command)
                 RunLoop.main.run(mode: .default, before: .now)
-                draw()
+                drawFrame()
             }
         }
     }

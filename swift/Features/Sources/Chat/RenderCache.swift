@@ -34,6 +34,9 @@ public final class RenderCache {
     private var waiting: [String: Set<String>] = [:]
     private var diffs: [String: (source: String, file: FileDiff)] = [:]
     private var inFlight: Set<String> = []
+    /// What follows a render that finished away from the main thread, with the id of each text or
+    /// file that waited for it: the conversation lays out its row again.
+    var didRender: ((String) -> Void)?
 
     public init() {}
 
@@ -200,6 +203,7 @@ public final class RenderCache {
                 self.inFlight.remove(key)
                 for waiter in self.waiting.removeValue(forKey: key) ?? [] {
                     self.slot(waiter).version += 1
+                    self.didRender?(waiter)
                 }
             }
         }

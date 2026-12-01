@@ -54,12 +54,55 @@ private struct Unreachable: Error {}
         failing.isOn = true
         await model.loadOlder()
         #expect(model.hasOlderItems, "a page that failed is offered again")
-        #expect(store.items(for: "ses_1")?.map(\.id) == ["itm_3", "itm_4"])
+        #expect(store.items(for: "ses_1", scope: .main)?.map(\.id) == ["itm_3", "itm_4"])
 
         failing.isOn = false
         await model.loadOlder()
         #expect(!model.hasOlderItems)
-        #expect(store.items(for: "ses_1")?.map(\.id) == ["itm_1", "itm_2", "itm_3", "itm_4"])
+        #expect(store.items(for: "ses_1", scope: .main)?.map(\.id) == ["itm_1", "itm_2", "itm_3", "itm_4"])
+        await store.disconnect(machine: PreviewFixtures.machineID)
+    }
+
+    @Test func theRowsBuiltPageByPageAreThoseOfTheWholeConversation() async throws {
+        let synthetic = SyntheticSession(id: "ses_1", itemCount: 700)
+        // The chat pages the items of the session's own agent, those the service answers it.
+        let items = synthetic.items.filter { $0.agentID.isEmpty }
+        let transport = FakeTransport()
+        transport.on("GET", "/v1/sessions/ses_1/items") { request in
+            let before =
+                URLComponents(string: request.path)?.queryItems?.first { $0.name == "before" }
+                .flatMap { Int64($0.value ?? "") } ?? 0
+            let older = before > 0 ? items.filter { $0.position < before } : items
+            return Hubloo_V1_ListItemsResponse.with {
+                $0.items = Array(older.suffix(100))
+                $0.hasMore_p = older.count > 100
+            }
+        }
+        let session = PreviewFixtures.session("ses_1", "Auth", cwd: "/repo", state: .waiting)
+        let store = await Store.connected(machine: PreviewFixtures.machineID, transport: transport, sessions: [session])
+        let model = ChatModel(sessionID: "ses_1", store: store, outbox: ComposerOutbox(), commands: NoCommands())
+        await model.load()
+        // Each page comes before the rows built, which are built again from the first message of
+        // the user alone: they match the rows of all the items held, built whole.
+        while model.hasOlderItems {
+            _ = model.rows
+            await model.loadOlder()
+            #expect(model.rows == TranscriptBuilder().rows(for: store.items(for: "ses_1", scope: .main) ?? []))
+        }
+        #expect(store.items(for: "ses_1", scope: .main)?.count == items.count)
+        // Items appended after the last message of the user rebuild the rows from it alone.
+        for index in 0..<5 {
+            var item = Hubloo_V1_Item()
+            item.id = "itm_new_\(index)"
+            item.sessionID = "ses_1"
+            item.position = Int64(items.count + index + 1)
+            item.toolCall = .with {
+                $0.name = "Read"
+                $0.toolUseID = "toolu_new_\(index)"
+            }
+            store.apply(item)
+            #expect(model.rows == TranscriptBuilder().rows(for: store.items(for: "ses_1", scope: .main) ?? []))
+        }
         await store.disconnect(machine: PreviewFixtures.machineID)
     }
 

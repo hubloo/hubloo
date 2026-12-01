@@ -41,13 +41,15 @@ public struct SyntheticSession: Sendable {
         return (working, items + [item])
     }
 
-    /// The snapshot of a store holding the session and all its items, on machine.
+    /// The snapshot of a store holding the session and all the items of its own agent, those its
+    /// chat pages, on machine.
     public func snapshot(machine: String, items: [Hubloo_V1_Item]? = nil, session: Hubloo_V1_Session? = nil)
         -> StoreSnapshot
     {
         let shown = session ?? self.session
+        let own = (items ?? self.items).filter { $0.agentID.isEmpty }
         return StoreSnapshot(machines: [
-            machine: .init(sessions: [shown], items: [shown.id: items ?? self.items])
+            machine: .init(sessions: [shown], items: [shown.id: own], itemScopes: [shown.id: .main])
         ])
     }
 }

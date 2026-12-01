@@ -20,6 +20,13 @@ final class ChatBudgetTests: XCTestCase {
     /// 500 lines, in milliseconds: the budget of a frame, which a text laid out whole on each key
     /// overshoots a hundred times.
     static let longDraftP95: Double = 8.3
+    /// The 95th percentile of the work of a frame while scrolling the long session, in
+    /// milliseconds: the budget of a frame at 120 Hz, about three times what a scroll costs.
+    static let scrollP95: Double = 8.3
+    /// The 99th percentile of a scroll, in milliseconds.
+    static let scrollP99: Double = 12
+    /// The share of hitches while scrolling the long session.
+    static let scrollHitchRate = 0.02
 
     override func setUpWithError() throws {
         try ChatHarness.skipInDebug()
@@ -42,6 +49,25 @@ final class ChatBudgetTests: XCTestCase {
         let stats = FrameStats(try XCTUnwrap(harness.stream(LiveTextScript(tokenCount: 600))))
         print("PERF budget stream long \(stats)")
         XCTAssertLessThanOrEqual(stats.hitchRate, Self.streamHitchRate)
+    }
+
+    func testScrollingTheLongSessionStaysInBudget() {
+        // The best of three runs: a busy machine slows one run, a regression slows them all.
+        var runs: [FrameStats] = []
+        for _ in 0..<3 {
+            let harness = ChatHarness()
+            harness.open()
+            harness.settleUntilLaidOut()
+            runs.append(FrameStats(harness.scroll(by: -60, frames: 300)))
+            harness.settle(frames: 2)
+            XCTAssertTrue(harness.rowsInViewAreDrawn, "the rows scrolled are drawn")
+            harness.close()
+        }
+        let best = runs.min { $0.p99 < $1.p99 } ?? FrameStats([])
+        print("PERF budget scroll long \(best)")
+        XCTAssertLessThan(best.p95, Self.scrollP95)
+        XCTAssertLessThan(best.p99, Self.scrollP99)
+        XCTAssertLessThanOrEqual(best.hitchRate, Self.scrollHitchRate)
     }
 
     func testTypingOverAShortSessionStaysInBudget() throws {
