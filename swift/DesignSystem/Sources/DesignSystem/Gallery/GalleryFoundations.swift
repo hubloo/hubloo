@@ -28,6 +28,7 @@ struct GalleryTokens: View {
             GalleryItem("Text styles") {
                 VStack(alignment: .leading, spacing: Spacing.xs) {
                     Text(verbatim: "Title · Auth in a middleware").textStyle(.title)
+                    Text(verbatim: "Section title · Session").textStyle(.sectionTitle)
                     Text(verbatim: "Heading · Limits").textStyle(.heading)
                     Text(verbatim: "Text · First I look at how the auth is done.").textStyle(.text)
                     Text(verbatim: "Subtitle · 2 min ago").textStyle(.subtitle)
