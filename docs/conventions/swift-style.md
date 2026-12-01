@@ -27,11 +27,17 @@
   which brings one frame after frame: every row is laid out again in the background, those in
   view first, on half the cores, a batch of rows out of view stopping at the next width; until
   its new layout and its new images come, a frame or two later, a row shows those it has,
-  centred, and then the latest drawn. Every row keeps its height, the
+  centred, and then the latest drawn; a band in view whose row grew past its image draws on the
+  spot. Every row keeps its height, the
   rows near the view alone their layout, so a session of tens of thousands of items holds a few
   hundred layouts. An item that comes rebuilds the rows of the items after the last one that
   closes a group, which the Store tells from the edits of its list (`itemsChange(for:scope:since:)`),
-  and the conversation compares only the rows after those kept. The main thread lays out only what
+  and the conversation compares only the rows after those kept. The rows are held in chunks of a
+  thousand (`RowList`): the rows rebuilt share the chunks of those kept with the rows before, so an
+  item costs the rows it changes, never a copy of tens of thousands. The Store tells an item that
+  comes from those it holds by their ids, never by comparing it with each, and the conversation
+  answers SwiftUI its size itself, which spares Auto Layout measuring its scroll view at each
+  change of the chat. The main thread lays out only what
   changed, the text being written from the block a token lands in, within the budget of a frame;
   the rest goes to the background on a few threads, the rows ahead of a fast scroll first. The
   chat of a session pages the items of its own agent (`ItemScope.main`), the chat of a
