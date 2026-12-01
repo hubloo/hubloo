@@ -71,7 +71,8 @@ truth: what the services say replaces it.
   GRDB costs CI more than the wrapper costs to keep), in a file of the Caches directory of the app,
   which the system or the user may empty at any time.
 - The cache holds a machine as a whole, from a reload on: the identity of its service, the cursor
-  of the last event applied, the sessions, the states of their modules, their git states, the
+  of the last event applied, the sessions the store holds (those not archived, and the archived
+  ones the user opened, which the store reads on demand), the states of their modules, their git states, the
   projects of the machine, and the latest page of items of the twenty sessions opened most
   recently: of the session's own agent when the Store holds that list, of every agent otherwise,
   never of a sub-agent. A new identity, a gap the stream cannot
