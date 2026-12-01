@@ -64,6 +64,8 @@ public struct SecondaryButton: View {
     }
 }
 
+// The previews show their samples as they are.
+// swiftlint:disable design_system_text
 private struct ButtonsPreview: View {
     var body: some View {
         VStack(spacing: Spacing.m) {
@@ -79,3 +81,4 @@ private struct ButtonsPreview: View {
 #Preview("Light") { ButtonsPreview().previewSurface(.light) }
 
 #Preview("Dark") { ButtonsPreview().previewSurface(.dark) }
+// swiftlint:enable design_system_text

@@ -75,6 +75,8 @@ public struct SuggestionList: View {
     }
 }
 
+// The previews show their samples as they are.
+// swiftlint:disable design_system_text
 private let previewSuggestions = [
     Suggestion(id: "review", symbol: .terminal, name: "/review", detail: "Review the branch"),
     Suggestion(id: "test", symbol: .terminal, name: "/test", detail: "Run the tests"),
@@ -93,3 +95,4 @@ private struct SuggestionListPreview: View {
 #Preview("Light") { SuggestionListPreview().previewSurface(.light) }
 
 #Preview("Dark") { SuggestionListPreview().previewSurface(.dark) }
+// swiftlint:enable design_system_text

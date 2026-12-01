@@ -56,6 +56,8 @@ public struct LocationSeparator: View {
     }
 }
 
+// The previews show their samples as they are.
+// swiftlint:disable design_system_text
 private struct LocationPreview: View {
     var body: some View {
         HStack(spacing: Spacing.xxs) {
@@ -69,3 +71,4 @@ private struct LocationPreview: View {
 #Preview("Light") { LocationPreview().previewSurface(.light) }
 
 #Preview("Dark") { LocationPreview().previewSurface(.dark) }
+// swiftlint:enable design_system_text

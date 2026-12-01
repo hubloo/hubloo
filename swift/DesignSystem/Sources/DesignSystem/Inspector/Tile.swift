@@ -68,6 +68,8 @@ public struct InlineTile: View {
     }
 }
 
+// The previews show their samples as they are.
+// swiftlint:disable design_system_text
 private struct TilePreview: View {
     var body: some View {
         VStack(spacing: Spacing.m) {
@@ -91,3 +93,4 @@ private struct TilePreview: View {
 #Preview("Light") { TilePreview().previewSurface(.light) }
 
 #Preview("Dark") { TilePreview().previewSurface(.dark) }
+// swiftlint:enable design_system_text

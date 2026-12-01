@@ -64,6 +64,8 @@ public struct ProgressRow: View {
     }
 }
 
+// The previews show their samples as they are.
+// swiftlint:disable design_system_text
 #Preview("Light") {
     VStack(spacing: 0) {
         ProgressRow("Week", fraction: 0.38)
@@ -81,3 +83,4 @@ public struct ProgressRow: View {
     }
     .previewSurface(.dark)
 }
+// swiftlint:enable design_system_text

@@ -86,13 +86,16 @@ custom_rules:
     regex: '(\b(SidebarBackButton|SectionLabel|EmptyListHint|SearchField|SegmentedPicker|SettingsGroup|SettingsRow|SettingsRowTitle|SettingsToggle|AddRowButton|SettingsNavItem|SettingsPage|InspectorSection|Row|Tile|InlineTile|ProgressRow|PermissionDock|FailureLine|PrimaryButton|SecondaryButton|ActionButton|LocationButton|InputField|AgentGroupBlock|PlanCard|ChipDetail|MenuItem)\(\s*|\b(help|title|subtitle|placeholder|detail|reset|unit|label):\s*)"(?:[^"\\\n]|\\.)*[A-Za-z](?:[^"\\\n]|\\.)*"'
     included:
       - swift/Features/Sources/
+      - swift/DesignSystem/Sources/
       - apps/mac/
     excluded:
       - /Tests/
       - swift/Features/Sources/ModuleViews/ModuleSamples\.swift
+      - swift/DesignSystem/Sources/DesignSystem/Gallery/
       # The sources not localized yet (scripts/check-strings.sh).
       - swift/Features/Sources/Composer/
       - swift/Features/Sources/FeatureCore/(ModelNaming|SettingsSupport)\.swift
       - swift/Features/Sources/SettingsScreen/SessionsSection\.swift
+    excluded_match_kinds: [comment, doccomment]
     message: 'Hand the component a string of the catalog, String(localized: "…", bundle: #bundle)'
     severity: error

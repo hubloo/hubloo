@@ -91,6 +91,8 @@ public struct OptionMenuButton<Value: Hashable & Sendable>: View {
     }
 }
 
+// The previews show their samples as they are.
+// swiftlint:disable design_system_text
 private struct SegmentedPickerPreview: View {
     @State private var theme = "auto"
     @State private var effort = "high"
@@ -116,3 +118,4 @@ private struct SegmentedPickerPreview: View {
 #Preview("Light") { SegmentedPickerPreview().previewSurface(.light, width: Size.chat) }
 
 #Preview("Dark") { SegmentedPickerPreview().previewSurface(.dark, width: Size.chat) }
+// swiftlint:enable design_system_text

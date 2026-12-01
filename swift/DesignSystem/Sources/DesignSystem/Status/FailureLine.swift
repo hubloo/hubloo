@@ -33,6 +33,8 @@ public struct FailureLine: View {
     }
 }
 
+// The previews show their samples as they are.
+// swiftlint:disable design_system_text
 #Preview("Light") {
     VStack(alignment: .leading, spacing: Spacing.m) {
         FailureLine("Message not sent", retry: {})
@@ -48,3 +50,4 @@ public struct FailureLine: View {
     }
     .previewSurface(.dark)
 }
+// swiftlint:enable design_system_text

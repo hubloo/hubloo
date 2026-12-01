@@ -87,6 +87,8 @@ private let previewAgents = [
     SubagentSummary(id: "3", name: "Doc", task: "README updated", status: .done),
 ]
 
+// The previews show their samples as they are.
+// swiftlint:disable design_system_text
 #Preview("Light") {
     AgentGroupBlock("3 sub-agents in parallel", agents: previewAgents) { _ in }
         .previewSurface(.light, width: Size.chat)
@@ -96,3 +98,4 @@ private let previewAgents = [
     AgentGroupBlock("3 sub-agents in parallel", agents: previewAgents) { _ in }
         .previewSurface(.dark, width: Size.chat)
 }
+// swiftlint:enable design_system_text

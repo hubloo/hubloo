@@ -94,6 +94,8 @@ extension Row where Trailing == Text? {
     }
 }
 
+// The previews show their samples as they are.
+// swiftlint:disable design_system_text
 private struct RowPreview: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -115,3 +117,4 @@ private struct RowPreview: View {
 #Preview("Light") { RowPreview().previewSurface(.light) }
 
 #Preview("Dark") { RowPreview().previewSurface(.dark) }
+// swiftlint:enable design_system_text

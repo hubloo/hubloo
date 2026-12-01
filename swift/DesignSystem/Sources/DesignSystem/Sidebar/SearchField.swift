@@ -45,6 +45,8 @@ public struct SearchField: View {
     }
 }
 
+// The previews show their samples as they are.
+// swiftlint:disable design_system_text
 private struct SearchFieldPreview: View {
     @State private var text = "middleware"
     @FocusState private var isFocused: Bool
@@ -60,3 +62,4 @@ private struct SearchFieldPreview: View {
 #Preview("Light") { SearchFieldPreview().previewSurface(.light, on: .background, width: Size.sidebar) }
 
 #Preview("Dark") { SearchFieldPreview().previewSurface(.dark, on: .background, width: Size.sidebar) }
+// swiftlint:enable design_system_text

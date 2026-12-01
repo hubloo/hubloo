@@ -64,6 +64,8 @@ public struct ActionButton: View {
     }
 }
 
+// The previews show their samples as they are.
+// swiftlint:disable design_system_text
 private struct ActionButtonPreview: View {
     var body: some View {
         HStack(spacing: Spacing.xs) {
@@ -79,3 +81,4 @@ private struct ActionButtonPreview: View {
 #Preview("Light") { ActionButtonPreview().previewSurface(.light) }
 
 #Preview("Dark") { ActionButtonPreview().previewSurface(.dark) }
+// swiftlint:enable design_system_text

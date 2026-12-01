@@ -38,6 +38,9 @@ public struct SidebarBackButton: View {
     }
 }
 
+// The previews show their samples as they are.
+// swiftlint:disable design_system_text
 #Preview("Light") { SidebarBackButton("api") {}.previewSurface(.light, on: .background, width: Size.sidebar) }
 
 #Preview("Dark") { SidebarBackButton("api") {}.previewSurface(.dark, on: .background, width: Size.sidebar) }
+// swiftlint:enable design_system_text

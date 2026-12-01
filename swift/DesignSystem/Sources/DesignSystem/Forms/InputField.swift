@@ -78,6 +78,8 @@ public struct InputField: View {
     }
 }
 
+// The previews show their samples as they are.
+// swiftlint:disable design_system_text
 private struct InputFieldPreview: View {
     @State private var name = "Maxime"
     @State private var key = "sk-ant-api03-3f9a"
@@ -99,3 +101,4 @@ private struct InputFieldPreview: View {
 #Preview("Light") { InputFieldPreview().previewSurface(.light, width: Size.chat) }
 
 #Preview("Dark") { InputFieldPreview().previewSurface(.dark, width: Size.chat) }
+// swiftlint:enable design_system_text

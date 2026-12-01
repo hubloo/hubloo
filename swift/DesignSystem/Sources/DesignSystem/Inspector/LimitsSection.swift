@@ -45,6 +45,8 @@ private let previewLimits = [
     UsageLimit(name: "Sonnet", fraction: 0.12),
 ]
 
+// The previews show their samples as they are.
+// swiftlint:disable design_system_text
 #Preview("Light") {
     LimitsSection(previewLimits, reset: "resets Mon 9 AM")
         .previewSurface(.light, on: .background)
@@ -54,3 +56,4 @@ private let previewLimits = [
     LimitsSection(previewLimits, reset: "resets Mon 9 AM")
         .previewSurface(.dark, on: .background)
 }
+// swiftlint:enable design_system_text
