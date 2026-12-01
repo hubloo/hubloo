@@ -44,6 +44,12 @@ public final class ComposerOutbox {
         retries[sessionID] != nil
     }
 
+    /// retryEnded returns once the retries of the session sessionID under way end, at once when none
+    /// is.
+    func retryEnded(_ sessionID: String) async {
+        await retries[sessionID]?.value
+    }
+
     /// Whether the outbox follows the session sessionID in a Store, waiting for its turn to end.
     func isWatching(_ sessionID: String) -> Bool {
         watchers[sessionID] != nil

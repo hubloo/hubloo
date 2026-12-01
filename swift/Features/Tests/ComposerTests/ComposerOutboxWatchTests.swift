@@ -143,11 +143,10 @@ private let suspendedUntilCancelled: @Sendable (Duration) async throws -> Void =
         outbox.enqueue("un", in: "s")
 
         await outbox.flush("s", through: commands) { .waiting }
-        // The retry runs on the main actor, which the other suites keep busy: the deadline is far.
-        let deadline = ContinuousClock.now + .seconds(30)
-        while outbox.isRetrying("s"), ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        #expect(outbox.isRetrying("s"))
+        // The retry runs on the main actor, which the other suites keep busy: the test waits for it
+        // to end, however late, rather than for a time.
+        await outbox.retryEnded("s")
 
         #expect(!outbox.isRetrying("s"))
         #expect(outbox.messages(in: "s").isEmpty)
