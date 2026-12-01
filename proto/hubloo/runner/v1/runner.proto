@@ -21,6 +21,7 @@ message Command {
     ListCommands list_commands = 10;
     Rewind rewind = 11;
     Fork fork = 12;
+    Withdraw withdraw = 13;
   }
 }
 
@@ -63,7 +64,9 @@ message ToolDefinition {
   string input_schema_json = 3;
 }
 
-// Send gives the agent a message of the user.
+// Send gives the agent a message of the user. While the agent works, the message waits in its
+// queue until the agent takes it, in between two steps of its turn or after it; the agent tells
+// when it takes it by its id.
 message Send {
   // The identifier the app gave the message, echoed by the agent in its answer.
   string id = 1;
@@ -85,8 +88,18 @@ message Image {
   bytes data = 2;
 }
 
-// Interrupt stops what the agent is doing; the session stays open.
+// Interrupt stops what the agent is doing; the session stays open, and the messages waiting in the
+// queue of the agent come next.
 message Interrupt {}
+
+// Withdraw takes back a message of the user the agent has not taken yet. A Reply with withdrawn
+// answers it.
+message Withdraw {
+  // The identifier of the request, echoed by its Reply.
+  string request_id = 1;
+  // The message to take back: the id of its Send.
+  string message_id = 2;
+}
 
 // PermissionDecision answers a PermissionRequest.
 message PermissionDecision {
@@ -188,6 +201,7 @@ message Event {
     PermissionCancelled permission_cancelled = 6;
     PermissionModeChanged permission_mode_changed = 7;
     Reply reply = 8;
+    MessageDropped message_dropped = 9;
   }
 }
 
@@ -229,6 +243,16 @@ message PermissionCancelled {
   string request_id = 1;
 }
 
+// MessageDropped says a message of the user left the queue of the agent before the agent took it,
+// without a Reply of the runner saying so: the agent cancelled it once a Withdraw had answered it
+// was too late, or let it go on its own. The agent never reads it.
+message MessageDropped {
+  // The message: the id of its Send.
+  string message_id = 1;
+  // Whether the user asked to take it back: false when the agent let it go on its own.
+  bool withdrawn = 2;
+}
+
 // PermissionModeChanged answers a SetPermissionMode with the mode now in effect, which is not
 // always the one asked for.
 message PermissionModeChanged {
@@ -268,7 +292,14 @@ message Reply {
     CommandList commands = 4;
     Rewound rewound = 5;
     Forked forked = 6;
+    Withdrawn withdrawn = 7;
   }
+}
+
+// Withdrawn answers Withdraw.
+message Withdrawn {
+  // Whether the message left the queue: false when the agent took it first, or never had it.
+  bool withdrawn = 1;
 }
 
 // ModelList answers ListModels, in the order the agent gives them.
