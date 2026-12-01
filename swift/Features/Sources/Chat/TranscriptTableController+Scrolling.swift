@@ -44,7 +44,11 @@ extension TranscriptTableController {
         let top = scrollView.contentView.bounds.minY
         let step = known ?? top - readerTop
         readerTop = top
-        if distanceToBottom <= Size.followDistance {
+        if known != nil, step < -0.5 {
+            // A notch of a wheel or a key up is a move away from the bottom, however short: the text
+            // written next would otherwise pull the reader back down.
+            isPinned = false
+        } else if distanceToBottom <= Size.followDistance {
             isPinned = true
         } else if step < -0.5 {
             isPinned = false
