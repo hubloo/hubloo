@@ -37,11 +37,11 @@ public struct TableListAction: Identifiable {
 /// its tests read it without a table.
 enum SwipeLayout {
     /// The side of a round button.
-    static let diameter = Size.swipeAction
+    static var diameter: CGFloat { Size.swipeAction }
     /// The space between two buttons.
-    static let spacing = Spacing.xs
+    static var spacing: CGFloat { Spacing.xs }
     /// The space between the buttons and the edges of the strip.
-    static let padding = Spacing.s
+    static var padding: CGFloat { Spacing.s }
 
     /// width is the width of a strip of count buttons, zero without any.
     static func width(count: Int) -> CGFloat {

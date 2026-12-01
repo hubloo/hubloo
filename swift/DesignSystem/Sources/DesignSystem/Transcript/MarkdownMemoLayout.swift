@@ -16,12 +16,13 @@
             }
         }
 
-        /// Key is what a block was laid out from: its source, the width, the reading size, and the
-        /// order of its first block of code in the message.
+        /// Key is what a block was laid out from: its source, the width, the reading size, the zoom,
+        /// and the order of its first block of code in the message.
         struct Key: Equatable {
             let source: BlockSource
             let width: CGFloat
             let readingSize: ReadingSize
+            var zoom = Zoom.current
             let firstCode: Int
         }
 

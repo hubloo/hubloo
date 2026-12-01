@@ -30,7 +30,7 @@
         private func invalidate(from old: RowLayout) {
             guard let top = Self.changedTop(from: old, to: rowLayout) else { return }
             // The bands take the width of the layout, which draws each of them again.
-            guard old.width == rowLayout.width else { return layoutBands() }
+            guard old.width == rowLayout.width else { return layoutBands(now: old.zoom != rowLayout.zoom) }
             guard top > -.greatestFiniteMagnitude else { return redraw(nil) }
             // From a little above the change, where its ink may reach, down to the bottom of the
             // bands, not of the row: a row still at the height estimated for it may take its layout
@@ -45,7 +45,7 @@
 
         /// How far above the frame of an item its ink may reach, as an emoji or stacked diacritics
         /// do: a change draws again from that far above it.
-        static let inkOverhang = Spacing.s
+        static var inkOverhang: CGFloat { Spacing.s }
 
         /// The top of the part of a row that changed between two layouts, in the coordinates of the
         /// layout, nil when nothing did and -greatestFiniteMagnitude when all of it did: what the
@@ -155,8 +155,10 @@
         }
 
         /// Puts a band, as wide as the layout, on each slice of the row within its reach, under
-        /// everything else it holds, and lets go of the others.
-        private func layoutBands() {
+        /// everything else it holds, and lets go of the others. A band in view of a row laid out at a
+        /// new zoom draws on the spot when now is set: a zoom comes once, not frame after frame, and
+        /// its image at the zoom before would show the text at another size.
+        private func layoutBands(now: Bool = false) {
             let wanted = bandOrders(in: reach)
             for (order, band) in bands where !wanted.contains(order) {
                 band.clear()
@@ -180,7 +182,7 @@
                     // view on the spot would not keep up with. Its image shows meanwhile, kept at
                     // its top and centred, where the row stood at its former width, and so does
                     // each drawing of a width between them as it comes.
-                    if resized { render(band, now: false, isProgression: true) }
+                    if resized { render(band, now: now, isProgression: !now) }
                 } else {
                     let band = RowBand(frame: frame)
                     addSubview(band, positioned: .below, relativeTo: nil)

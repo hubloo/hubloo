@@ -140,6 +140,24 @@ import Testing
     }
 
     @MainActor
+    @Test func aBandInViewDrawsANewZoomOnTheSpot() throws {
+        // A zoom comes once, at another width too: the image of the zoom before, its text at
+        // another size, never shows.
+        let canvas = RowCanvas(frame: CGRect(x: 0, y: 0, width: 300, height: 300))
+        canvas.rowLayout = Self.fills(at: [0])
+        canvas.inView = canvas.bounds
+        canvas.reach = canvas.bounds
+        let band = try #require(canvas.subviews.first as? RowBand)
+        let first = try #require(band.image)
+        var zoomed = Zoom.with(Zoom(percent: 120)) { Self.fills(at: [0]) }
+        zoomed.width = 240
+        canvas.rowLayout = zoomed
+        let image = try #require(band.image)
+        #expect(image !== first, "drawn on the spot")
+        #expect(CGFloat(image.width) / CGFloat(first.width) == CGFloat(240) / 200)
+    }
+
+    @MainActor
     @Test func aBandInViewDrawsAnotherAppearanceOnTheSpot() throws {
         let canvas = RowCanvas(frame: CGRect(x: 0, y: 0, width: 200, height: 300))
         canvas.appearance = NSAppearance(named: .aqua)

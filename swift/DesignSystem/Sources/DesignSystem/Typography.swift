@@ -16,8 +16,18 @@ public enum TextStyle: CaseIterable, Sendable {
     /// Code, branches and commands.
     case mono
 
-    /// The point size of the style.
+    /// The point size of the style at the zoom of the app.
     public var size: CGFloat {
+        size(at: .current)
+    }
+
+    /// The point size of the style at a zoom, in whole points.
+    public func size(at zoom: Zoom) -> CGFloat {
+        zoom.textPoints(baseSize)
+    }
+
+    /// The point size of the style at the actual size.
+    var baseSize: CGFloat {
         switch self {
         case .title: 22
         case .sectionTitle: 17
@@ -114,7 +124,8 @@ private struct TextStyleModifier: ViewModifier {
 }
 
 /// The size the reader chose for the conversation. It scales the messages alone: their text, their
-/// code and the headings of their Markdown, from the sizes of the text styles.
+/// code and the headings of their Markdown, from the sizes of the text styles. The zoom scales the
+/// result, as it scales every text.
 public enum ReadingSize: Sendable, CaseIterable {
     case small
     case medium
@@ -139,15 +150,16 @@ public enum ReadingRole: Sendable, Hashable {
     /// A heading of Markdown, from 1, the largest, to 6.
     case heading(Int)
 
-    /// The point size of the role at the given reading size.
-    public func size(at reading: ReadingSize) -> CGFloat {
+    /// The point size of the role at the given reading size and zoom: the reading size picks the
+    /// size at the actual size, which the zoom scales.
+    public func size(at reading: ReadingSize, zoom: Zoom = .current) -> CGFloat {
         let base =
             switch self {
-            case .text: TextStyle.text.size
-            case .code: TextStyle.mono.size
-            case .heading(let level): TextStyle.text.size + Self.headingSteps[min(max(level, 1), 6) - 1]
+            case .text: TextStyle.text.baseSize
+            case .code: TextStyle.mono.baseSize
+            case .heading(let level): TextStyle.text.baseSize + Self.headingSteps[min(max(level, 1), 6) - 1]
             }
-        return base + reading.step
+        return zoom.textPoints(base + reading.step)
     }
 
     /// The weight of the role.
