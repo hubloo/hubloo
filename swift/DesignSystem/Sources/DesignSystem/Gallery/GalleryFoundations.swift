@@ -73,8 +73,8 @@ struct GalleryTokens: View {
 struct GalleryStatus: View {
     var body: some View {
         GalleryItem(
-            "StatusIcon, Spinner, PlainIconButton, ExternalLinkButton, PullRequestIcon, ActionButton, JobProgressLine, "
-                + "ReadOnlyMark"
+            "StatusIcon, Spinner, PlainIconButton, SquareIconButton, ExternalLinkButton, PullRequestIcon, ActionButton, "
+                + "JobProgressLine, ReadOnlyMark"
         ) {
             VStack(alignment: .leading, spacing: Spacing.m) {
                 HStack(spacing: Spacing.l) {
@@ -82,7 +82,8 @@ struct GalleryStatus: View {
                 }
                 HStack(spacing: Spacing.l) {
                     ForEach(IconSize.allCases, id: \.self) { Spinner(size: $0) }
-                    PlainIconButton(.plus, help: "New session (⌘N)") {}
+                    PlainIconButton(.paperclip, help: "Attach") {}
+                    SquareIconButton(.plus, help: "New session (⌘N)") {}
                     ExternalLinkButton {}
                     ForEach(PullRequestState.allCases, id: \.self) { PullRequestIcon($0, size: .medium) }
                 }
