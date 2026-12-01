@@ -184,6 +184,104 @@ func (_c *ItemRepository_Get_Call) RunAndReturn(run func(ctx context.Context, us
 	return _c
 }
 
+// ListAgentPage provides a mock function for the type ItemRepository
+func (_mock *ItemRepository) ListAgentPage(ctx context.Context, userID string, sessionID string, agentID string, before int64, limit int) ([]*hubloov1.Item, bool, error) {
+	ret := _mock.Called(ctx, userID, sessionID, agentID, before, limit)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListAgentPage")
+	}
+
+	var r0 []*hubloov1.Item
+	var r1 bool
+	var r2 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string, int64, int) ([]*hubloov1.Item, bool, error)); ok {
+		return returnFunc(ctx, userID, sessionID, agentID, before, limit)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string, int64, int) []*hubloov1.Item); ok {
+		r0 = returnFunc(ctx, userID, sessionID, agentID, before, limit)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]*hubloov1.Item)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, string, int64, int) bool); ok {
+		r1 = returnFunc(ctx, userID, sessionID, agentID, before, limit)
+	} else {
+		r1 = ret.Get(1).(bool)
+	}
+	if returnFunc, ok := ret.Get(2).(func(context.Context, string, string, string, int64, int) error); ok {
+		r2 = returnFunc(ctx, userID, sessionID, agentID, before, limit)
+	} else {
+		r2 = ret.Error(2)
+	}
+	return r0, r1, r2
+}
+
+// ItemRepository_ListAgentPage_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListAgentPage'
+type ItemRepository_ListAgentPage_Call struct {
+	*mock.Call
+}
+
+// ListAgentPage is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - sessionID string
+//   - agentID string
+//   - before int64
+//   - limit int
+func (_e *ItemRepository_Expecter) ListAgentPage(ctx any, userID any, sessionID any, agentID any, before any, limit any) *ItemRepository_ListAgentPage_Call {
+	return &ItemRepository_ListAgentPage_Call{Call: _e.mock.On("ListAgentPage", ctx, userID, sessionID, agentID, before, limit)}
+}
+
+func (_c *ItemRepository_ListAgentPage_Call) Run(run func(ctx context.Context, userID string, sessionID string, agentID string, before int64, limit int)) *ItemRepository_ListAgentPage_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
+		var arg4 int64
+		if args[4] != nil {
+			arg4 = args[4].(int64)
+		}
+		var arg5 int
+		if args[5] != nil {
+			arg5 = args[5].(int)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+			arg5,
+		)
+	})
+	return _c
+}
+
+func (_c *ItemRepository_ListAgentPage_Call) Return(items []*hubloov1.Item, b bool, err error) *ItemRepository_ListAgentPage_Call {
+	_c.Call.Return(items, b, err)
+	return _c
+}
+
+func (_c *ItemRepository_ListAgentPage_Call) RunAndReturn(run func(ctx context.Context, userID string, sessionID string, agentID string, before int64, limit int) ([]*hubloov1.Item, bool, error)) *ItemRepository_ListAgentPage_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListPage provides a mock function for the type ItemRepository
 func (_mock *ItemRepository) ListPage(ctx context.Context, userID string, sessionID string, before int64, limit int) ([]*hubloov1.Item, bool, error) {
 	ret := _mock.Called(ctx, userID, sessionID, before, limit)
