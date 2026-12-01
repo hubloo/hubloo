@@ -228,6 +228,17 @@ func TestAnAgentGivenAnEffortOrSwitchedToAModelTellsNoDefault(t *testing.T) {
 	assert.Equal(t, "low", got.GetRunningEffort())
 }
 
+func TestTheDefaultModelWaitsForTheNextStart(t *testing.T) {
+	h := startRunAs(t, executor.Spec{SessionID: "ses_1", Settings: &hubloov1.SessionSettings{Model: "sonnet"}})
+
+	err := h.run.SetModel(t.Context(), "")
+
+	require.ErrorIs(t, err, executor.ErrUnsupported, "the SDK would fall back to the default of the account")
+	assert.Empty(t, h.process.sent(), "nothing reaches the runner")
+	got := listModels(t, h, &runnerv1.ModelList{AppliedModel: "claude-sonnet-5-5", AppliedEffort: "medium"})
+	assert.Empty(t, got.GetDefaultModel(), "the agent still runs the model it was given")
+}
+
 func TestCommandsLeaveOutThoseOfTheTerminalAndThoseOffTheApp(t *testing.T) {
 	h := startRun(t)
 	lister, ok := h.run.(executor.CommandLister)
