@@ -18,8 +18,9 @@ final class SidebarBudgetTests: XCTestCase {
     static let liveP95: Double = 12
     /// The share of hitches while a session changes every 100 ms during the scroll.
     static let liveHitchRate = 0.08
-    /// The 95th percentile of the work of a frame while typing in the search.
-    static let typeP95: Double = 10
+    /// The 95th percentile of the work of a frame while typing in the search, in milliseconds: a key
+    /// draws the field alone, which a key that lays out the sidebar again overshoots.
+    static let typeP95: Double = 5
 
     override func setUpWithError() throws {
         try SidebarHarness.skipInDebug()
@@ -73,8 +74,8 @@ final class SidebarBudgetTests: XCTestCase {
     }
 
     func testTypingAndScrollingTheSearchStaysInBudget() throws {
-        // Each key costs the main thread most of a frame: the 95th percentile of the frames of the
-        // typing is that of the keys, which a busy machine slows by the tens of percent.
+        // A key in eight frames: the 95th percentile of the frames of the typing is that of the
+        // keys, the frames between them costing a tenth of a millisecond.
         let typing = try bestOf(within: FrameBudget(p95: Self.typeP95)) {
             try SidebarPerformanceTests.typeInSearch(Self.sessionCount)
         }
