@@ -76,6 +76,6 @@ import Testing
         await eventually("the window") { sleeper.pending.contains(.seconds(1)) }
         await sleeper.fire(.seconds(1))
         await eventually("the notification") { notifier.posted.count == 1 }
-        #expect(notifier.posted.first?.title == "Session terminée")
+        #expect(notifier.posted.first?.title == "Session finished")
     }
 }

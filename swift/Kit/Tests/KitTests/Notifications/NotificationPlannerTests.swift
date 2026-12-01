@@ -230,11 +230,11 @@ func change(
 
     @Test func writesTheTitleAndNothingOfTheConversation() {
         let notification = plan([change(working, agentSession(.waiting, permission: "Bash"))]).first
-        #expect(notification?.title == "Claude demande une autorisation")
+        #expect(notification?.title == "Claude is asking for permission")
         #expect(notification?.body == "Fix the login")
 
         let untitled = plan([change(working, agentSession(.done, title: ""))]).first
-        #expect(untitled?.title == "Session terminée")
+        #expect(untitled?.title == "Session finished")
         #expect(untitled?.body == "api")
         #expect(untitled?.isWaiting == false)
     }
@@ -245,13 +245,13 @@ func change(
                 sessionID: "ses_\($0)", machineID: "m1", title: "T\($0)", folder: "api",
                 reason: $0 == 4 ? .completed : .reply)
         }
-        #expect(PlannedNotification.summary(alerts, sound: true).title == "4 sessions ont changé")
+        #expect(PlannedNotification.summary(alerts, sound: true).title == "4 sessions changed")
         #expect(PlannedNotification.summary(alerts, sound: true).body == "T1 · T2 · T3 · T4")
         let waiting =
             Array(alerts.prefix(3)) + [
                 SessionAlert(sessionID: "ses_5", machineID: "m1", title: "", folder: "web", reason: .question)
             ]
-        #expect(PlannedNotification.summary(waiting, sound: true).title == "4 sessions attendent ta réponse")
+        #expect(PlannedNotification.summary(waiting, sound: true).title == "4 sessions are waiting for you")
     }
 
     @Test func readsTheContextFromTheSettings() {
