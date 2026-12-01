@@ -109,6 +109,8 @@ public enum Size {
     public static var followDistance: CGFloat { Zoom.current.points(40) }
     /// The width of a page of the gallery.
     public static var gallery: CGFloat { Zoom.current.points(640) }
+    /// The width of the line around the active chat of a group of chats.
+    public static var activeOutline: CGFloat { Zoom.current.points(1) }
     /// The narrowest sidebar, inspector and chat: the chat never goes under its own. They keep their
     /// size at every zoom.
     public static let sidebarMinimum: CGFloat = 220
