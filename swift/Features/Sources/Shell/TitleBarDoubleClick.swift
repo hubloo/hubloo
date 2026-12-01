@@ -69,28 +69,44 @@ public enum TitleBarClick {
     }
 
     /// TitleBarWatcher spans the window, never hit by a click, and watches the double clicks of its
-    /// window.
+    /// window while it lies in one that is open.
     final class TitleBarWatcher: NSView {
         var stripHeight: CGFloat = 0
         var controls: [CGRect] = []
-        private var monitor: Any?
+        /// preferences holds the choice of the user for a double click on a title bar.
+        var preferences: UserDefaults = .standard
+        // Read by the deinit, which runs on no actor: an isolated deinit run inline aborts the Swift
+        // runtime when an autorelease pool frees the view at the end of a job of the main actor.
+        nonisolated(unsafe) private var monitor: Any?
 
-        isolated deinit {
-            stopWatching()
+        /// isWatching says the watcher holds its monitor of the clicks of the app.
+        var isWatching: Bool { monitor != nil }
+
+        deinit {
+            if let monitor { NSEvent.removeMonitor(monitor) }
         }
 
         override var isFlipped: Bool { true }
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
+        override func viewWillMove(toWindow newWindow: NSWindow?) {
+            super.viewWillMove(toWindow: newWindow)
+            stopWatching()
+            guard let window else { return }
+            NotificationCenter.default.removeObserver(self, name: NSWindow.willCloseNotification, object: window)
+            NotificationCenter.default.removeObserver(self, name: NSWindow.didBecomeKeyNotification, object: window)
+        }
+
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            stopWatching()
-            guard window != nil else { return }
-            monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
-                MainActor.assumeIsolated { self?.handle(event) }
-                return event
-            }
+            guard let window else { return }
+            // A closed window may be shown again: it takes the keyboard first, and the watcher with it.
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(windowWillClose), name: NSWindow.willCloseNotification, object: window)
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(windowDidBecomeKey), name: NSWindow.didBecomeKeyNotification, object: window)
+            startWatching()
         }
 
         func stopWatching() {
@@ -98,13 +114,29 @@ public enum TitleBarClick {
             monitor = nil
         }
 
-        private func handle(_ event: NSEvent) {
+        private func startWatching() {
+            guard monitor == nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+                MainActor.assumeIsolated { self?.handle(event) }
+                return event
+            }
+        }
+
+        @objc private func windowWillClose(_ notification: Notification) {
+            stopWatching()
+        }
+
+        @objc private func windowDidBecomeKey(_ notification: Notification) {
+            startWatching()
+        }
+
+        func handle(_ event: NSEvent) {
             guard event.clickCount == 2, let window, event.window === window else { return }
             let point = convert(event.locationInWindow, from: nil)
             guard TitleBarClick.isOnTitleBar(point, stripHeight: stripHeight, controls: controls),
                 !Self.isTaken(at: event.locationInWindow, in: window)
             else { return }
-            switch TitleBarAction.current() {
+            switch TitleBarAction.current(preferences) {
             case .zoom: window.zoom(nil)
             case .minimize: window.miniaturize(nil)
             case .none: break
