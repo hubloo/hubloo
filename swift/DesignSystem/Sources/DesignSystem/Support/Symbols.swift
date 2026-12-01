@@ -71,6 +71,9 @@ public enum Symbol: String, CaseIterable, Sendable {
     case appMark = "point.3.connected.trianglepath.dotted"
     case compacted = "arrow.down.right.and.arrow.up.left"
     case message = "paperplane"
+    case group = "rectangle.split.2x1"
+    case ungroup = "rectangle.split.2x1.slash"
+    case leaveGroup = "rectangle.portrait.and.arrow.right"
 }
 
 extension Image {

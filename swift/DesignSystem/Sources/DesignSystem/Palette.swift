@@ -20,6 +20,8 @@ struct Palette: Sendable {
     var accent: Swatch
     var accentFill: Swatch
     var activeOutline: Swatch
+    var groupFill: Swatch
+    var groupShownFill: Swatch
     var accentText: Swatch
     var success: Swatch
     var attention: Swatch
@@ -67,6 +69,9 @@ struct Palette: Sendable {
         accentFill: Swatch(light: 0x0064D2, dark: 0x2563D9),
         // The accent, faint: it tells the active chat of a group without framing it.
         activeOutline: Swatch(light: 0x0A84FF, lightOpacity: 0.45, dark: 0x5E9EFF, darkOpacity: 0.5),
+        // Between the fill under the pointer and the fill of a selected row, which shows inside it.
+        groupFill: Swatch(light: 0x000000, lightOpacity: 0.03, dark: 0xFFFFFF, darkOpacity: 0.035),
+        groupShownFill: Swatch(light: 0x0A84FF, lightOpacity: 0.07, dark: 0x5E9EFF, darkOpacity: 0.1),
         accentText: Swatch(light: 0x005BC0, dark: 0x5E9EFF),
         success: Swatch(light: 0x30A14E, dark: 0x30D158),
         attention: Swatch(light: 0xFF9F0A, dark: 0xFF9F0A),

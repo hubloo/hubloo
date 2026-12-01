@@ -37,6 +37,8 @@ private struct Ground {
             Ground(name: "menu", swatch: palette.menu, fill: nil),
             Ground(name: "selected row", swatch: palette.background, fill: palette.fill),
             Ground(name: "open chip", swatch: palette.surface, fill: palette.fill),
+            Ground(name: "group block", swatch: palette.background, fill: palette.groupFill),
+            Ground(name: "shown group block", swatch: palette.background, fill: palette.groupShownFill),
         ]
         var pairs: [ContrastPair] = []
         for (textName, text) in [("textPrimary", palette.textPrimary), ("textSecondary", palette.textSecondary)] {
@@ -51,7 +53,7 @@ private struct Ground {
             ("addition", palette.addition), ("removal", palette.removal), ("accentText", palette.accentText),
             ("mergedText", palette.mergedText),
         ] {
-            for ground in grounds.prefix(3) + [grounds[5]] {
+            for ground in grounds.prefix(3) + [grounds[5], grounds[8]] {
                 pairs.append(
                     ContrastPair(
                         name: "\(textName) on \(ground.name)", text: text, background: ground.swatch, fill: ground.fill)
