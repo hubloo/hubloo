@@ -13,6 +13,7 @@ import (
 	"github.com/hubloo/hubloo/internal/runner"
 	runnermocks "github.com/hubloo/hubloo/internal/runner/mocks"
 	"github.com/hubloo/hubloo/pkg/kit/cli"
+	"github.com/hubloo/hubloo/pkg/kit/system"
 	systemmocks "github.com/hubloo/hubloo/pkg/kit/system/mocks"
 )
 
@@ -47,6 +48,7 @@ func TestComponentsLookOnTheSystem(t *testing.T) {
 	sys.EXPECT().EvalSymlinks("/bin/claude").Return("/opt/claude", nil)
 	sys.EXPECT().IsExecutable("/opt/claude").Return(true)
 	sys.EXPECT().Output(mock.Anything, "/opt/claude", []string{"--version"}).Return([]byte("2.1.332 (Claude Code)\n"), nil)
+	sys.EXPECT().Stat("/opt/claude").Return(system.Stamp{}, errors.New("unstamped"))
 	runners := runnermocks.NewLocator(t)
 	runners.EXPECT().Inspect(mock.Anything).Return(healthyRunner, nil)
 

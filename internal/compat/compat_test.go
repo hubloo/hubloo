@@ -2,7 +2,9 @@ package compat_test
 
 import (
 	"errors"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -11,12 +13,17 @@ import (
 	"github.com/hubloo/hubloo/internal/compat"
 	"github.com/hubloo/hubloo/internal/runner"
 	runnermocks "github.com/hubloo/hubloo/internal/runner/mocks"
+	"github.com/hubloo/hubloo/pkg/kit/system"
 	"github.com/hubloo/hubloo/pkg/kit/system/mocks"
 )
 
 var errMissing = errors.New("missing")
 
-// machine is a system whose claude, when there is one, is the link /usr/local/bin/claude.
+// stamp is the stamp of an executable as installed at first.
+var stamp = system.Stamp{Size: 1 << 20, ModTime: time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)}
+
+// machine is a system whose claude, when there is one, is the link /usr/local/bin/claude, and
+// whose runner is /opt/hubloo-runner.
 func machine(t *testing.T, claudeOutput string) *mocks.System {
 	t.Helper()
 	sys := mocks.NewSystem(t)
@@ -26,12 +33,28 @@ func machine(t *testing.T, claudeOutput string) *mocks.System {
 	sys.EXPECT().IsExecutable("/opt/claude/2.1.332/claude").Return(true)
 	sys.EXPECT().Output(mock.Anything, "/opt/claude/2.1.332/claude", []string{"--version"}).
 		Return([]byte(claudeOutput), nil)
+	stamped(sys, "/opt/claude/2.1.332/claude")
 	return sys
+}
+
+// stamped gives the executable at path, and the runner, the stamp they were installed with.
+func stamped(sys *mocks.System, path string) {
+	sys.EXPECT().Stat(path).Return(stamp, nil).Maybe()
+	sys.EXPECT().EvalSymlinks("/opt/hubloo-runner").Return("/opt/hubloo-runner", nil).Maybe()
+	sys.EXPECT().Stat("/opt/hubloo-runner").Return(stamp, nil).Maybe()
+}
+
+// located is a locator finding the runner /opt/hubloo-runner.
+func located(t *testing.T) *runnermocks.Locator {
+	t.Helper()
+	runners := runnermocks.NewLocator(t)
+	runners.EXPECT().Locate(mock.Anything).Return("/opt/hubloo-runner", nil).Maybe()
+	return runners
 }
 
 func testedWith(t *testing.T, version string) runner.Locator {
 	t.Helper()
-	runners := runnermocks.NewLocator(t)
+	runners := located(t)
 	runners.EXPECT().Inspect(mock.Anything).
 		Return(runner.Info{Path: "/opt/hubloo-runner", Version: "0.4.0", ClaudeCodeVersion: version}, nil)
 	return runners
@@ -86,6 +109,7 @@ func TestCheckLooksInTheCommonLocationsWhenPathHasNoClaude(t *testing.T) {
 	sys.EXPECT().IsExecutable("/Users/me/.claude/local/claude").Return(true)
 	sys.EXPECT().Output(mock.Anything, "/Users/me/.claude/local/claude", []string{"--version"}).
 		Return([]byte("2.1.332 (Claude Code)"), nil)
+	stamped(sys, "/Users/me/.claude/local/claude")
 
 	got, err := compat.NewChecker(sys, testedWith(t, "2.1.332")).Check(t.Context())
 
@@ -126,8 +150,9 @@ func TestCheckFailsWhenClaudeHasNoReadableVersion(t *testing.T) {
 			sys.EXPECT().EvalSymlinks("/bin/claude").Return("/bin/claude", nil)
 			sys.EXPECT().IsExecutable("/bin/claude").Return(true)
 			sys.EXPECT().Output(mock.Anything, "/bin/claude", []string{"--version"}).Return(output.out, output.err)
+			stamped(sys, "/bin/claude")
 
-			got, err := compat.NewChecker(sys, runnermocks.NewLocator(t)).Check(t.Context())
+			got, err := compat.NewChecker(sys, located(t)).Check(t.Context())
 
 			require.ErrorIs(t, err, compat.ErrVersionUnreadable)
 			assert.Equal(t, "/bin/claude", got.ClaudePath)
@@ -137,6 +162,7 @@ func TestCheckFailsWhenClaudeHasNoReadableVersion(t *testing.T) {
 
 func TestCheckFailsWithoutARunner(t *testing.T) {
 	runners := runnermocks.NewLocator(t)
+	runners.EXPECT().Locate(mock.Anything).Return("", runner.ErrNotFound)
 	runners.EXPECT().Inspect(mock.Anything).Return(runner.Info{}, runner.ErrNotFound)
 
 	got, err := compat.NewChecker(machine(t, "2.1.332 (Claude Code)"), runners).Check(t.Context())
@@ -149,6 +175,93 @@ func TestCheckFailsWhenTheTestedVersionIsUnknown(t *testing.T) {
 	_, err := compat.NewChecker(machine(t, "2.1.332 (Claude Code)"), testedWith(t, "unknown")).Check(t.Context())
 
 	require.ErrorIs(t, err, compat.ErrVersionUnreadable)
+}
+
+func TestCheckRemembersItsReportWhileNeitherExecutableChanges(t *testing.T) {
+	for name, changed := range map[string]func(sys *mocks.System){
+		"claude updated in place": func(sys *mocks.System) {
+			sys.EXPECT().Stat("/opt/claude/2.1.332/claude").Unset()
+			sys.EXPECT().Stat("/opt/claude/2.1.332/claude").Return(system.Stamp{Size: stamp.Size + 1, ModTime: stamp.ModTime}, nil)
+		},
+		"runner replaced": func(sys *mocks.System) {
+			sys.EXPECT().Stat("/opt/hubloo-runner").Unset()
+			sys.EXPECT().Stat("/opt/hubloo-runner").Return(system.Stamp{Size: stamp.Size, ModTime: stamp.ModTime.Add(time.Second)}, nil)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sys := machine(t, "2.1.332 (Claude Code)")
+			runners := testedWith(t, "2.1.332")
+			checker := compat.NewChecker(sys, runners)
+
+			first, err := checker.Check(t.Context())
+			require.NoError(t, err)
+			again, err := checker.Check(t.Context())
+			require.NoError(t, err)
+			assert.Equal(t, first, again)
+			sys.AssertNumberOfCalls(t, "Output", 1)
+			runners.(*runnermocks.Locator).AssertNumberOfCalls(t, "Inspect", 1)
+
+			changed(sys)
+			_, err = checker.Check(t.Context())
+			require.NoError(t, err)
+
+			sys.AssertNumberOfCalls(t, "Output", 2)
+			runners.(*runnermocks.Locator).AssertNumberOfCalls(t, "Inspect", 2)
+		})
+	}
+}
+
+func TestCheckRunsAgainWhenAnExecutableCannotBeStamped(t *testing.T) {
+	sys := mocks.NewSystem(t)
+	sys.EXPECT().LookPath("claude").Return("/bin/claude", nil)
+	sys.EXPECT().HomeDir().Return("/Users/me", nil)
+	sys.EXPECT().EvalSymlinks("/bin/claude").Return("/bin/claude", nil)
+	sys.EXPECT().IsExecutable("/bin/claude").Return(true)
+	sys.EXPECT().Output(mock.Anything, "/bin/claude", []string{"--version"}).Return([]byte("2.1.332"), nil)
+	sys.EXPECT().Stat("/bin/claude").Return(stamp, nil)
+	sys.EXPECT().EvalSymlinks("/opt/hubloo-runner").Return("", errMissing).Once()
+	sys.EXPECT().EvalSymlinks("/opt/hubloo-runner").Return("/opt/hubloo-runner", nil)
+	sys.EXPECT().Stat("/opt/hubloo-runner").Return(system.Stamp{}, errMissing)
+	runners := testedWith(t, "2.1.332")
+	checker := compat.NewChecker(sys, runners)
+
+	for range 2 {
+		_, err := checker.Check(t.Context())
+		require.NoError(t, err)
+	}
+
+	sys.AssertNumberOfCalls(t, "Output", 2)
+}
+
+func TestCheckForgetsNothingOnAFailedCheck(t *testing.T) {
+	runners := located(t)
+	runners.EXPECT().Inspect(mock.Anything).Return(runner.Info{}, runner.ErrVersionUnreadable).Once()
+	runners.EXPECT().Inspect(mock.Anything).Return(runner.Info{ClaudeCodeVersion: "2.1.332"}, nil)
+	checker := compat.NewChecker(machine(t, "2.1.332"), runners)
+
+	_, err := checker.Check(t.Context())
+	require.ErrorIs(t, err, runner.ErrVersionUnreadable)
+	got, err := checker.Check(t.Context())
+
+	require.NoError(t, err)
+	assert.Equal(t, compat.StatusOK, got.Status)
+}
+
+func TestConcurrentChecksAgree(t *testing.T) {
+	checker := compat.NewChecker(machine(t, "2.1.332"), testedWith(t, "2.1.332"))
+
+	reports := make([]compat.Report, 8)
+	errs := make([]error, 8)
+	var checking sync.WaitGroup
+	for i := range 8 {
+		checking.Go(func() { reports[i], errs[i] = checker.Check(t.Context()) })
+	}
+	checking.Wait()
+
+	for i := range 8 {
+		require.NoError(t, errs[i])
+		assert.Equal(t, compat.StatusOK, reports[i].Status)
+	}
 }
 
 func TestReportBlocksOnlyOnATooOldOrMissingClaude(t *testing.T) {

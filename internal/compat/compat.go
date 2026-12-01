@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 
 	"go.uber.org/fx"
 
@@ -107,10 +108,31 @@ func leadingNumber(version string) string {
 type executableChecker struct {
 	sys     system.System
 	runners runner.Locator
+
+	// mu guards last.
+	mu sync.Mutex
+	// last is the report of the last check that succeeded, with the executables it read.
+	last *checked
+}
+
+// checked is a report and the executables it was read from: the same files, unchanged, give the
+// same report.
+type checked struct {
+	binaries binaries
+	report   Report
+}
+
+// binaries names the claude and the runner a check reads, each by its path, links resolved, and
+// its stamp.
+type binaries struct {
+	claude, runner           string
+	claudeStamp, runnerStamp system.Stamp
 }
 
 // NewChecker returns the Checker looking for claude on the given system and comparing it to the
-// runner the locator finds.
+// runner the locator finds. It remembers its last report for as long as neither executable changes:
+// running both to read their versions takes a fifth of a second, which every start of an agent and
+// every menu would otherwise pay.
 func NewChecker(sys system.System, runners runner.Locator) Checker {
 	return &executableChecker{sys: sys, runners: runners}
 }
@@ -120,6 +142,55 @@ func (c *executableChecker) Check(ctx context.Context) (Report, error) {
 	if !found {
 		return Report{Status: StatusNotFound}, nil
 	}
+	current, known := c.binaries(ctx, path)
+	if known {
+		if report, ok := c.remembered(current); ok {
+			return report, nil
+		}
+	}
+	report, err := c.check(ctx, path)
+	if err == nil && known {
+		c.mu.Lock()
+		c.last = &checked{binaries: current, report: report}
+		c.mu.Unlock()
+	}
+	return report, err
+}
+
+// remembered returns the last report when it was read from the same executables.
+func (c *executableChecker) remembered(current binaries) (Report, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.last == nil || c.last.binaries != current {
+		return Report{}, false
+	}
+	return c.last.report, true
+}
+
+// binaries names the executables a check of the claude at path reads, and false when one cannot be
+// told, which leaves the check to run.
+func (c *executableChecker) binaries(ctx context.Context, claude string) (binaries, bool) {
+	claudeStamp, err := c.sys.Stat(claude)
+	if err != nil {
+		return binaries{}, false
+	}
+	located, err := c.runners.Locate(ctx)
+	if err != nil {
+		return binaries{}, false
+	}
+	runnerPath, err := c.sys.EvalSymlinks(located)
+	if err != nil {
+		return binaries{}, false
+	}
+	runnerStamp, err := c.sys.Stat(runnerPath)
+	if err != nil {
+		return binaries{}, false
+	}
+	return binaries{claude: claude, runner: runnerPath, claudeStamp: claudeStamp, runnerStamp: runnerStamp}, true
+}
+
+// check reads the versions of the claude at path and of the runner, and classifies them.
+func (c *executableChecker) check(ctx context.Context, path string) (Report, error) {
 	report := Report{ClaudePath: path}
 	out, err := c.sys.Output(ctx, path, "--version")
 	if err != nil {
