@@ -10,7 +10,7 @@ displays the sessions and sends your commands to the service, over a Unix socket
 - The runner of one agent session, in TypeScript compiled by Bun, on the Claude Agent SDK. It
   starts Claude Code as a separate executable.
 
-The app is in French for now.
+The app speaks English and French, following the language of the Mac.
 
 <!-- Screenshot: the main window, sidebar, chat and inspector. -->
 <!-- Screenshot: a permission dock under the chat. -->
@@ -21,8 +21,8 @@ The app is in French for now.
 - macOS 26, on Apple Silicon.
 - Claude Code installed (`claude` in `PATH` or a usual install location), recent enough for the
   runner: `hubloo doctor` says whether it is.
-- Claude Code logged in, or an Anthropic API key entered in the settings of the app (Réglages →
-  Claude → Clé API).
+- Claude Code logged in, or an Anthropic API key entered in the settings of the app (Settings →
+  Claude → API key).
 
 ## Install
 
