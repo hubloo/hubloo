@@ -161,6 +161,19 @@
   dissolves the group; "Remove from Group", in the menu of a session, takes it out. Projets, where
   a group may span projects, lists the sessions of a group apart, each marked with the symbol of a
   group.
+- A session dragged within the window carries its id under a type the app declares
+  (`SessionDrag`, `com.hubloo.session`), and the navigation keeps which one it is while it lasts
+  (`draggedSessionID`), so a place it hovers says at once what a drop does. A session alone dragged
+  from a list of the sidebar (`TableList`'s `onDrag`), or the title of a chat of a group, lands on
+  the left or the right half of a chat: the half shows what letting go does, "Create a group",
+  "Add to group" or "Move here", and turns red, "No room", where the screen cannot hold one chat
+  more (`ChatDrop`, `DropZone`). The session takes its place as the active chat; when it joins a
+  group, forming or growing it, it is written in the manual order right after the first session of
+  its group when it stood above it, so the row of the group stays where it was
+  (`SidebarLists.orderKeepingGroup`); a move within a group changes no order. The title of a chat
+  of a group dragged onto the lists of the sidebar takes the session out of its group
+  (`LeaveGroupDrop`); a row of the sidebar dragged over them, a session of a group in Projets
+  included, does not (`isDraggingTitle`).
 - A chat keeps its minimum width (`Size.chatMinimum`). Where the window cannot hold the chats with
   the inspector, the inspector hides for that view (`ColumnLayout.fitsInspector`); where it cannot
   hold the chats alone, it widens as far as its screen allows (`WindowRoom`), and its minimum width
