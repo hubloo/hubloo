@@ -7,6 +7,7 @@ package mocks
 import (
 	"context"
 
+	"github.com/hubloo/hubloo/pkg/kit/system"
 	mock "github.com/stretchr/testify/mock"
 )
 
@@ -402,6 +403,66 @@ func (_c *System_Output_Call) Return(bytes []byte, err error) *System_Output_Cal
 }
 
 func (_c *System_Output_Call) RunAndReturn(run func(ctx context.Context, path string, args ...string) ([]byte, error)) *System_Output_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Stat provides a mock function for the type System
+func (_mock *System) Stat(path string) (system.Stamp, error) {
+	ret := _mock.Called(path)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Stat")
+	}
+
+	var r0 system.Stamp
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(string) (system.Stamp, error)); ok {
+		return returnFunc(path)
+	}
+	if returnFunc, ok := ret.Get(0).(func(string) system.Stamp); ok {
+		r0 = returnFunc(path)
+	} else {
+		r0 = ret.Get(0).(system.Stamp)
+	}
+	if returnFunc, ok := ret.Get(1).(func(string) error); ok {
+		r1 = returnFunc(path)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// System_Stat_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Stat'
+type System_Stat_Call struct {
+	*mock.Call
+}
+
+// Stat is a helper method to define mock.On call
+//   - path string
+func (_e *System_Expecter) Stat(path any) *System_Stat_Call {
+	return &System_Stat_Call{Call: _e.mock.On("Stat", path)}
+}
+
+func (_c *System_Stat_Call) Run(run func(path string)) *System_Stat_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 string
+		if args[0] != nil {
+			arg0 = args[0].(string)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *System_Stat_Call) Return(stamp system.Stamp, err error) *System_Stat_Call {
+	_c.Call.Return(stamp, err)
+	return _c
+}
+
+func (_c *System_Stat_Call) RunAndReturn(run func(path string) (system.Stamp, error)) *System_Stat_Call {
 	_c.Call.Return(run)
 	return _c
 }
