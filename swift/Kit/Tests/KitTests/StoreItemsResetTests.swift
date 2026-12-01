@@ -44,4 +44,22 @@ extension StoreTests {
         #expect(http.requests.filter { $0.path.hasPrefix("/v1/sessions/ses_1/items") }.count == 1)
         await store.disconnect(machine: "m1")
     }
+
+    @Test func leavesAnItemOlderThanThePageHeldToTheOlderPage() async throws {
+        let store = await storeWithSession()
+        http.on(
+            "GET", "/v1/sessions/ses_1/items",
+            answer: page([item("itm_10", at: 10), item("itm_11", at: 11)], hasMore: true))
+        try await store.loadItems(for: "ses_1")
+
+        store.apply(itemEvent(2, item("itm_5", at: 5, text: "completed")), from: "m1")
+        #expect(store.items(for: "ses_1")?.map(\.id) == ["itm_10", "itm_11"])
+        http.on(
+            "GET", "/v1/sessions/ses_1/items",
+            answer: page((3...9).map { item("itm_\($0)", at: Int64($0)) }, hasMore: true))
+        try await store.loadOlderItems(for: "ses_1")
+
+        #expect(store.items(for: "ses_1")?.map(\.position) == Array(3...11))
+        await store.disconnect(machine: "m1")
+    }
 }
