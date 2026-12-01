@@ -28,6 +28,13 @@
   `ServiceInstaller` for launchd, `NotificationCenterClient` for the notification center.
 - The tests of Kit run in release as well (`make test-swift-release`, the job `kit (release)` of
   CI): the app is built with the optimizer, which changes how some concurrent code behaves.
+- A Swift test never bounds by a short time what a busy machine delays: CI tests every package side
+  by side on a few cores, where a test may wait seconds for the main actor. It awaits a signal of
+  the work it waits for, as the drawings of the bands of a row (`BandRenderer.drawingsLanded`), or
+  reads its condition with `eventually`, whose bound of thirty seconds only guards against a hang;
+  a sleep before an assertion, or a deadline of a few seconds, fails there. A test shares nothing
+  the tests beside it write, which run in parallel in any order: the images of the rows, decoded
+  once for the process, are kept by the item they belong to, so each test names its own items.
 - The Swift tests read the English of the code, but for the packages of `SWIFT_BUILD_PACKAGES`,
   built by Swift Build so their catalogs are compiled: their tests ask for each language with an
   explicit locale, never the locale of the Mac they run on (swift-style.md, Strings and languages).
@@ -69,7 +76,9 @@
   writes, the reader kept on their row through a zoom, and `ComposerInputTests` how the text of the composer grows, scrolls and takes its keys
   and pastes (those run in debug too). `ChatRowsParityTests` runs there with all its seeds: a debug
   build runs a few, its slow rows holding the main actor from the other tests. A measure prints its
-  median, 95th and 99th percentiles, worst frame and share of hitches.
+  median, 95th and 99th percentiles, worst frame and share of hitches. A budget a busy Mac
+  exceeds, as a scroll or a fling through a large session, takes the best of three runs: a busy
+  machine slows one, a regression all three.
 - The window of the harness is borderless and lies off every screen: a test never shows a window
   nor takes the focus.
 - The work behind a frame carries signposts of the subsystem `com.hubloo.app`, which Instruments
