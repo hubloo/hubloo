@@ -161,7 +161,9 @@ func backfillAgentsOf(ctx context.Context, db *sql.DB, userID, sessionID string)
 		}
 		if err := database.InTx(ctx, db, func(tx database.Conn) error {
 			for rid, agent := range agents {
-				if _, err := tx.ExecContext(ctx, "UPDATE items SET agent_id = ? WHERE rid = ?", agent, rid); err != nil {
+				// The row of the rowid read, unless purged since: a rowid freed may be given again.
+				if _, err := tx.ExecContext(ctx, "UPDATE items SET agent_id = ? WHERE rid = ? AND session_id = ? AND user_id = ?",
+					agent, rid, sessionID, userID); err != nil {
 					return fmt.Errorf("keep the agent of an item: %w", err)
 				}
 			}
