@@ -461,8 +461,11 @@ type UserMessage struct {
 	// message in its conversation first: an agent that stops in between is given it twice. A
 	// message given to an agent but not yet kept by the service, when the service is killed, is lost.
 	Unacknowledged bool `protobuf:"varint,4,opt,name=unacknowledged,proto3" json:"unacknowledged,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The images the message carried, in the order the user attached them, as previews: the agent
+	// was given the images themselves, which only its own conversation keeps.
+	Images        []*ImagePreview `protobuf:"bytes,5,rep,name=images,proto3" json:"images,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *UserMessage) Reset() {
@@ -523,6 +526,86 @@ func (x *UserMessage) GetUnacknowledged() bool {
 	return false
 }
 
+func (x *UserMessage) GetImages() []*ImagePreview {
+	if x != nil {
+		return x.Images
+	}
+	return nil
+}
+
+// ImagePreview is a small copy of an image a message of the user carried, for the conversation to
+// show.
+type ImagePreview struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The type of the preview: image/jpeg, or image/png for an image with transparent pixels.
+	MediaType string `protobuf:"bytes,1,opt,name=media_type,json=mediaType,proto3" json:"media_type,omitempty"`
+	// The preview, at most 384 pixels on its long edge.
+	Data []byte `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
+	// The size in pixels of the image the agent was given.
+	Width         int32 `protobuf:"varint,3,opt,name=width,proto3" json:"width,omitempty"`
+	Height        int32 `protobuf:"varint,4,opt,name=height,proto3" json:"height,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ImagePreview) Reset() {
+	*x = ImagePreview{}
+	mi := &file_hubloo_v1_item_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ImagePreview) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ImagePreview) ProtoMessage() {}
+
+func (x *ImagePreview) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_item_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ImagePreview.ProtoReflect.Descriptor instead.
+func (*ImagePreview) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_item_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *ImagePreview) GetMediaType() string {
+	if x != nil {
+		return x.MediaType
+	}
+	return ""
+}
+
+func (x *ImagePreview) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+func (x *ImagePreview) GetWidth() int32 {
+	if x != nil {
+		return x.Width
+	}
+	return 0
+}
+
+func (x *ImagePreview) GetHeight() int32 {
+	if x != nil {
+		return x.Height
+	}
+	return 0
+}
+
 // AgentText is text the agent wrote, in Markdown.
 type AgentText struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -533,7 +616,7 @@ type AgentText struct {
 
 func (x *AgentText) Reset() {
 	*x = AgentText{}
-	mi := &file_hubloo_v1_item_proto_msgTypes[2]
+	mi := &file_hubloo_v1_item_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -545,7 +628,7 @@ func (x *AgentText) String() string {
 func (*AgentText) ProtoMessage() {}
 
 func (x *AgentText) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_item_proto_msgTypes[2]
+	mi := &file_hubloo_v1_item_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -558,7 +641,7 @@ func (x *AgentText) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentText.ProtoReflect.Descriptor instead.
 func (*AgentText) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_item_proto_rawDescGZIP(), []int{2}
+	return file_hubloo_v1_item_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *AgentText) GetText() string {
@@ -594,7 +677,7 @@ type ToolCall struct {
 
 func (x *ToolCall) Reset() {
 	*x = ToolCall{}
-	mi := &file_hubloo_v1_item_proto_msgTypes[3]
+	mi := &file_hubloo_v1_item_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -606,7 +689,7 @@ func (x *ToolCall) String() string {
 func (*ToolCall) ProtoMessage() {}
 
 func (x *ToolCall) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_item_proto_msgTypes[3]
+	mi := &file_hubloo_v1_item_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -619,7 +702,7 @@ func (x *ToolCall) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToolCall.ProtoReflect.Descriptor instead.
 func (*ToolCall) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_item_proto_rawDescGZIP(), []int{3}
+	return file_hubloo_v1_item_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ToolCall) GetToolUseId() string {
@@ -696,7 +779,7 @@ type Plan struct {
 
 func (x *Plan) Reset() {
 	*x = Plan{}
-	mi := &file_hubloo_v1_item_proto_msgTypes[4]
+	mi := &file_hubloo_v1_item_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -708,7 +791,7 @@ func (x *Plan) String() string {
 func (*Plan) ProtoMessage() {}
 
 func (x *Plan) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_item_proto_msgTypes[4]
+	mi := &file_hubloo_v1_item_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -721,7 +804,7 @@ func (x *Plan) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Plan.ProtoReflect.Descriptor instead.
 func (*Plan) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_item_proto_rawDescGZIP(), []int{4}
+	return file_hubloo_v1_item_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *Plan) GetText() string {
@@ -754,7 +837,7 @@ type TurnEnded struct {
 
 func (x *TurnEnded) Reset() {
 	*x = TurnEnded{}
-	mi := &file_hubloo_v1_item_proto_msgTypes[5]
+	mi := &file_hubloo_v1_item_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -766,7 +849,7 @@ func (x *TurnEnded) String() string {
 func (*TurnEnded) ProtoMessage() {}
 
 func (x *TurnEnded) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_item_proto_msgTypes[5]
+	mi := &file_hubloo_v1_item_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -779,7 +862,7 @@ func (x *TurnEnded) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TurnEnded.ProtoReflect.Descriptor instead.
 func (*TurnEnded) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_item_proto_rawDescGZIP(), []int{5}
+	return file_hubloo_v1_item_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *TurnEnded) GetInputTokens() int64 {
@@ -858,7 +941,7 @@ type Notice struct {
 
 func (x *Notice) Reset() {
 	*x = Notice{}
-	mi := &file_hubloo_v1_item_proto_msgTypes[6]
+	mi := &file_hubloo_v1_item_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -870,7 +953,7 @@ func (x *Notice) String() string {
 func (*Notice) ProtoMessage() {}
 
 func (x *Notice) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_item_proto_msgTypes[6]
+	mi := &file_hubloo_v1_item_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -883,7 +966,7 @@ func (x *Notice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Notice.ProtoReflect.Descriptor instead.
 func (*Notice) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_item_proto_rawDescGZIP(), []int{6}
+	return file_hubloo_v1_item_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *Notice) GetText() string {
@@ -943,12 +1026,19 @@ const file_hubloo_v1_item_proto_rawDesc = "" +
 	"\n" +
 	"turn_ended\x18\x0e \x01(\v2\x14.hubloo.v1.TurnEndedH\x00R\tturnEnded\x12+\n" +
 	"\x06notice\x18\x0f \x01(\v2\x11.hubloo.v1.NoticeH\x00R\x06noticeB\t\n" +
-	"\acontent\"\x8d\x01\n" +
+	"\acontent\"\xbe\x01\n" +
 	"\vUserMessage\x12*\n" +
 	"\x11client_message_id\x18\x01 \x01(\tR\x0fclientMessageId\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12\x16\n" +
 	"\x06queued\x18\x03 \x01(\bR\x06queued\x12&\n" +
-	"\x0eunacknowledged\x18\x04 \x01(\bR\x0eunacknowledged\"\x1f\n" +
+	"\x0eunacknowledged\x18\x04 \x01(\bR\x0eunacknowledged\x12/\n" +
+	"\x06images\x18\x05 \x03(\v2\x17.hubloo.v1.ImagePreviewR\x06images\"o\n" +
+	"\fImagePreview\x12\x1d\n" +
+	"\n" +
+	"media_type\x18\x01 \x01(\tR\tmediaType\x12\x12\n" +
+	"\x04data\x18\x02 \x01(\fR\x04data\x12\x14\n" +
+	"\x05width\x18\x03 \x01(\x05R\x05width\x12\x16\n" +
+	"\x06height\x18\x04 \x01(\x05R\x06height\"\x1f\n" +
 	"\tAgentText\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\"\x9f\x02\n" +
 	"\bToolCall\x12\x1e\n" +
@@ -1029,36 +1119,38 @@ func file_hubloo_v1_item_proto_rawDescGZIP() []byte {
 }
 
 var file_hubloo_v1_item_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_hubloo_v1_item_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_hubloo_v1_item_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_hubloo_v1_item_proto_goTypes = []any{
 	(ToolCallStatus)(0),           // 0: hubloo.v1.ToolCallStatus
 	(NoticeKind)(0),               // 1: hubloo.v1.NoticeKind
 	(ApiErrorKind)(0),             // 2: hubloo.v1.ApiErrorKind
 	(*Item)(nil),                  // 3: hubloo.v1.Item
 	(*UserMessage)(nil),           // 4: hubloo.v1.UserMessage
-	(*AgentText)(nil),             // 5: hubloo.v1.AgentText
-	(*ToolCall)(nil),              // 6: hubloo.v1.ToolCall
-	(*Plan)(nil),                  // 7: hubloo.v1.Plan
-	(*TurnEnded)(nil),             // 8: hubloo.v1.TurnEnded
-	(*Notice)(nil),                // 9: hubloo.v1.Notice
-	(*timestamppb.Timestamp)(nil), // 10: google.protobuf.Timestamp
+	(*ImagePreview)(nil),          // 5: hubloo.v1.ImagePreview
+	(*AgentText)(nil),             // 6: hubloo.v1.AgentText
+	(*ToolCall)(nil),              // 7: hubloo.v1.ToolCall
+	(*Plan)(nil),                  // 8: hubloo.v1.Plan
+	(*TurnEnded)(nil),             // 9: hubloo.v1.TurnEnded
+	(*Notice)(nil),                // 10: hubloo.v1.Notice
+	(*timestamppb.Timestamp)(nil), // 11: google.protobuf.Timestamp
 }
 var file_hubloo_v1_item_proto_depIdxs = []int32{
-	10, // 0: hubloo.v1.Item.create_time:type_name -> google.protobuf.Timestamp
+	11, // 0: hubloo.v1.Item.create_time:type_name -> google.protobuf.Timestamp
 	4,  // 1: hubloo.v1.Item.user_message:type_name -> hubloo.v1.UserMessage
-	5,  // 2: hubloo.v1.Item.agent_text:type_name -> hubloo.v1.AgentText
-	6,  // 3: hubloo.v1.Item.tool_call:type_name -> hubloo.v1.ToolCall
-	7,  // 4: hubloo.v1.Item.plan:type_name -> hubloo.v1.Plan
-	8,  // 5: hubloo.v1.Item.turn_ended:type_name -> hubloo.v1.TurnEnded
-	9,  // 6: hubloo.v1.Item.notice:type_name -> hubloo.v1.Notice
-	0,  // 7: hubloo.v1.ToolCall.status:type_name -> hubloo.v1.ToolCallStatus
-	1,  // 8: hubloo.v1.Notice.kind:type_name -> hubloo.v1.NoticeKind
-	2,  // 9: hubloo.v1.Notice.api_error:type_name -> hubloo.v1.ApiErrorKind
-	10, // [10:10] is the sub-list for method output_type
-	10, // [10:10] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	6,  // 2: hubloo.v1.Item.agent_text:type_name -> hubloo.v1.AgentText
+	7,  // 3: hubloo.v1.Item.tool_call:type_name -> hubloo.v1.ToolCall
+	8,  // 4: hubloo.v1.Item.plan:type_name -> hubloo.v1.Plan
+	9,  // 5: hubloo.v1.Item.turn_ended:type_name -> hubloo.v1.TurnEnded
+	10, // 6: hubloo.v1.Item.notice:type_name -> hubloo.v1.Notice
+	5,  // 7: hubloo.v1.UserMessage.images:type_name -> hubloo.v1.ImagePreview
+	0,  // 8: hubloo.v1.ToolCall.status:type_name -> hubloo.v1.ToolCallStatus
+	1,  // 9: hubloo.v1.Notice.kind:type_name -> hubloo.v1.NoticeKind
+	2,  // 10: hubloo.v1.Notice.api_error:type_name -> hubloo.v1.ApiErrorKind
+	11, // [11:11] is the sub-list for method output_type
+	11, // [11:11] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_v1_item_proto_init() }
@@ -1080,7 +1172,7 @@ func file_hubloo_v1_item_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hubloo_v1_item_proto_rawDesc), len(file_hubloo_v1_item_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   7,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

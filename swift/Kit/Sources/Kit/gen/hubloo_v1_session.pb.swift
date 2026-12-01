@@ -8,6 +8,11 @@
 // For information on using the generated types, please see the documentation:
 //   https://github.com/apple/swift-protobuf/
 
+#if canImport(FoundationEssentials)
+import FoundationEssentials
+#else
+import Foundation
+#endif
 import SwiftProtobuf
 
 // If the compiler emits an error on this type, it is because this file
@@ -525,11 +530,35 @@ public nonisolated struct Hubloo_V1_CreateSessionRequest: Sendable {
   /// again with the same one answers the session created the first time.
   public var clientMessageID: String = String()
 
+  /// The images of the first message, as SendMessageRequest.images.
+  public var images: [Hubloo_V1_ImageAttachment] = []
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
   fileprivate var _settings: Hubloo_V1_SessionSettings? = nil
+}
+
+/// ImageAttachment is an image the user gives the agent with a message: PNG, JPEG, GIF or WebP, at
+/// most 2,000 pixels on each side and 3.75 MB, which the model takes as it is however many images
+/// its conversation holds; anything else is refused with INVALID_ARGUMENT. A message carries at most
+/// 20 images and 15 MB of them.
+public nonisolated struct Hubloo_V1_ImageAttachment: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The type of the image: image/png, image/jpeg, image/gif or image/webp, which its bytes must
+  /// match.
+  public var mediaType: String = String()
+
+  /// The image.
+  public var data: Data = Data()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
 }
 
 public nonisolated struct Hubloo_V1_CreateSessionResponse: Sendable {
@@ -718,7 +747,7 @@ public nonisolated struct Hubloo_V1_SendMessageRequest: Sendable {
   /// The identifier the app gave the message: sending it again changes nothing.
   public var clientMessageID: String = String()
 
-  /// The text of the message.
+  /// The text of the message; empty only when the message carries images.
   public var text: String = String()
 
   /// Whether to interrupt the agent and give it the message now, rather than after its step.
@@ -734,6 +763,10 @@ public nonisolated struct Hubloo_V1_SendMessageRequest: Sendable {
   public var hasSettings: Bool {self._settings != nil}
   /// Clears the value of `settings`. Subsequent reads from it will return its default value.
   public mutating func clearSettings() {self._settings = nil}
+
+  /// The images given with the text, in the order the user attached them. The conversation keeps
+  /// a preview of each (UserMessage.images), never the image itself.
+  public var images: [Hubloo_V1_ImageAttachment] = []
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -1771,7 +1804,7 @@ nonisolated extension Hubloo_V1_QuestionAnswer: SwiftProtobuf.Message, SwiftProt
 
 nonisolated extension Hubloo_V1_CreateSessionRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".CreateSessionRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}cwd\0\u{1}kind\0\u{1}settings\0\u{1}text\0\u{3}client_message_id\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}cwd\0\u{1}kind\0\u{1}settings\0\u{1}text\0\u{3}client_message_id\0\u{1}images\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1784,6 +1817,7 @@ nonisolated extension Hubloo_V1_CreateSessionRequest: SwiftProtobuf.Message, Swi
       case 3: try { try decoder.decodeSingularMessageField(value: &self._settings) }()
       case 4: try { try decoder.decodeSingularStringField(value: &self.text) }()
       case 5: try { try decoder.decodeSingularStringField(value: &self.clientMessageID) }()
+      case 6: try { try decoder.decodeRepeatedMessageField(value: &self.images) }()
       default: break
       }
     }
@@ -1809,6 +1843,9 @@ nonisolated extension Hubloo_V1_CreateSessionRequest: SwiftProtobuf.Message, Swi
     if !self.clientMessageID.isEmpty {
       try visitor.visitSingularStringField(value: self.clientMessageID, fieldNumber: 5)
     }
+    if !self.images.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.images, fieldNumber: 6)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -1818,6 +1855,42 @@ nonisolated extension Hubloo_V1_CreateSessionRequest: SwiftProtobuf.Message, Swi
     if lhs._settings != rhs._settings {return false}
     if lhs.text != rhs.text {return false}
     if lhs.clientMessageID != rhs.clientMessageID {return false}
+    if lhs.images != rhs.images {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_ImageAttachment: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ImageAttachment"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}media_type\0\u{1}data\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.mediaType) }()
+      case 2: try { try decoder.decodeSingularBytesField(value: &self.data) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.mediaType.isEmpty {
+      try visitor.visitSingularStringField(value: self.mediaType, fieldNumber: 1)
+    }
+    if !self.data.isEmpty {
+      try visitor.visitSingularBytesField(value: self.data, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_ImageAttachment, rhs: Hubloo_V1_ImageAttachment) -> Bool {
+    if lhs.mediaType != rhs.mediaType {return false}
+    if lhs.data != rhs.data {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -2101,7 +2174,7 @@ nonisolated extension Hubloo_V1_UpdateSessionResponse: SwiftProtobuf.Message, Sw
 
 nonisolated extension Hubloo_V1_SendMessageRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".SendMessageRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{3}client_message_id\0\u{1}text\0\u{1}now\0\u{1}settings\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{3}client_message_id\0\u{1}text\0\u{1}now\0\u{1}settings\0\u{1}images\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2114,6 +2187,7 @@ nonisolated extension Hubloo_V1_SendMessageRequest: SwiftProtobuf.Message, Swift
       case 3: try { try decoder.decodeSingularStringField(value: &self.text) }()
       case 4: try { try decoder.decodeSingularBoolField(value: &self.now) }()
       case 5: try { try decoder.decodeSingularMessageField(value: &self._settings) }()
+      case 6: try { try decoder.decodeRepeatedMessageField(value: &self.images) }()
       default: break
       }
     }
@@ -2139,6 +2213,9 @@ nonisolated extension Hubloo_V1_SendMessageRequest: SwiftProtobuf.Message, Swift
     try { if let v = self._settings {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
     } }()
+    if !self.images.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.images, fieldNumber: 6)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -2148,6 +2225,7 @@ nonisolated extension Hubloo_V1_SendMessageRequest: SwiftProtobuf.Message, Swift
     if lhs.text != rhs.text {return false}
     if lhs.now != rhs.now {return false}
     if lhs._settings != rhs._settings {return false}
+    if lhs.images != rhs.images {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
