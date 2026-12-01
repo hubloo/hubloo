@@ -110,6 +110,10 @@ public nonisolated enum Hubloo_V1_NoticeKind: SwiftProtobuf.Enum, Swift.CaseIter
   /// The folder of the session is gone while its agent still runs there: what the agent does in it
   /// may fail.
   case folderMissing // = 11
+
+  /// The agent compacted its conversation into a summary to free its context: the messages before
+  /// the notice stay shown, but the agent now reads the summary in their place.
+  case compacted // = 12
   case UNRECOGNIZED(Int)
 
   public init() {
@@ -130,6 +134,7 @@ public nonisolated enum Hubloo_V1_NoticeKind: SwiftProtobuf.Enum, Swift.CaseIter
     case 9: self = .apiError
     case 10: self = .conversationNotFound
     case 11: self = .folderMissing
+    case 12: self = .compacted
     default: self = .UNRECOGNIZED(rawValue)
     }
   }
@@ -148,6 +153,7 @@ public nonisolated enum Hubloo_V1_NoticeKind: SwiftProtobuf.Enum, Swift.CaseIter
     case .apiError: return 9
     case .conversationNotFound: return 10
     case .folderMissing: return 11
+    case .compacted: return 12
     case .UNRECOGNIZED(let i): return i
     }
   }
@@ -166,6 +172,7 @@ public nonisolated enum Hubloo_V1_NoticeKind: SwiftProtobuf.Enum, Swift.CaseIter
     .apiError,
     .conversationNotFound,
     .folderMissing,
+    .compacted,
   ]
 
 }
@@ -488,6 +495,10 @@ public nonisolated struct Hubloo_V1_Notice: Sendable {
   /// What kind of failure of the API the turn ended on, for NOTICE_KIND_API_ERROR.
   public var apiError: Hubloo_V1_ApiErrorKind = .unspecified
 
+  /// The summary the agent wrote of the conversation it compacted, for NOTICE_KIND_COMPACTED; empty
+  /// while the agent has not given it.
+  public var summary: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -502,7 +513,7 @@ nonisolated extension Hubloo_V1_ToolCallStatus: SwiftProtobuf._ProtoNameProvidin
 }
 
 nonisolated extension Hubloo_V1_NoticeKind: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0NOTICE_KIND_UNSPECIFIED\0\u{1}NOTICE_KIND_RESUMED_AFTER_CRASH\0\u{1}NOTICE_KIND_RESUMED_AFTER_RESTART\0\u{1}NOTICE_KIND_CLAUDE_NOT_FOUND\0\u{1}NOTICE_KIND_CLAUDE_TOO_OLD\0\u{1}NOTICE_KIND_START_FAILED\0\u{1}NOTICE_KIND_FAILED\0\u{1}NOTICE_KIND_LOST\0\u{1}NOTICE_KIND_QUESTION_LOST\0\u{1}NOTICE_KIND_API_ERROR\0\u{1}NOTICE_KIND_CONVERSATION_NOT_FOUND\0\u{1}NOTICE_KIND_FOLDER_MISSING\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0NOTICE_KIND_UNSPECIFIED\0\u{1}NOTICE_KIND_RESUMED_AFTER_CRASH\0\u{1}NOTICE_KIND_RESUMED_AFTER_RESTART\0\u{1}NOTICE_KIND_CLAUDE_NOT_FOUND\0\u{1}NOTICE_KIND_CLAUDE_TOO_OLD\0\u{1}NOTICE_KIND_START_FAILED\0\u{1}NOTICE_KIND_FAILED\0\u{1}NOTICE_KIND_LOST\0\u{1}NOTICE_KIND_QUESTION_LOST\0\u{1}NOTICE_KIND_API_ERROR\0\u{1}NOTICE_KIND_CONVERSATION_NOT_FOUND\0\u{1}NOTICE_KIND_FOLDER_MISSING\0\u{1}NOTICE_KIND_COMPACTED\0")
 }
 
 nonisolated extension Hubloo_V1_ApiErrorKind: SwiftProtobuf._ProtoNameProviding {
@@ -911,7 +922,7 @@ nonisolated extension Hubloo_V1_TurnEnded: SwiftProtobuf.Message, SwiftProtobuf.
 
 nonisolated extension Hubloo_V1_Notice: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Notice"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}text\0\u{1}kind\0\u{1}code\0\u{3}api_error\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}text\0\u{1}kind\0\u{1}code\0\u{3}api_error\0\u{1}summary\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -923,6 +934,7 @@ nonisolated extension Hubloo_V1_Notice: SwiftProtobuf.Message, SwiftProtobuf._Me
       case 2: try { try decoder.decodeSingularEnumField(value: &self.kind) }()
       case 3: try { try decoder.decodeSingularStringField(value: &self.code) }()
       case 4: try { try decoder.decodeSingularEnumField(value: &self.apiError) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.summary) }()
       default: break
       }
     }
@@ -941,6 +953,9 @@ nonisolated extension Hubloo_V1_Notice: SwiftProtobuf.Message, SwiftProtobuf._Me
     if self.apiError != .unspecified {
       try visitor.visitSingularEnumField(value: self.apiError, fieldNumber: 4)
     }
+    if !self.summary.isEmpty {
+      try visitor.visitSingularStringField(value: self.summary, fieldNumber: 5)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -949,6 +964,7 @@ nonisolated extension Hubloo_V1_Notice: SwiftProtobuf.Message, SwiftProtobuf._Me
     if lhs.kind != rhs.kind {return false}
     if lhs.code != rhs.code {return false}
     if lhs.apiError != rhs.apiError {return false}
+    if lhs.summary != rhs.summary {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
