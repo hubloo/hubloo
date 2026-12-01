@@ -131,6 +131,17 @@
   or a placement activates it (`Navigation.composerFocusRequest`), and only its dock offers the
   window its commands. Each chat shown tells the service it is shown and marks its session read
   (`ShownSession`), and the notifications leave every session the window shows alone.
+- The sidebar shows a group as one row of En cours and Récents, where its first session would stand,
+  in the order of the list (`SidebarSnapshot.groupRows`, `SidebarRowID`): a block naming it ("Group
+  of 2"), on a soft fill tinted by the accent while the window shows it, holding the blocks of its
+  sessions from left to right, a session the service archived on its own included (`GroupBlock`).
+  A click on a session opens it in its group, a click on the line of the group opens it as it was
+  left, and ⌘↑ and ⌘↓ step over a group as one row, onto its active chat. A drag moves a group's
+  sessions together in the manual order: it writes the sessions of every group side by side, at the
+  place of their group, where they stand once the group is dissolved. "Ungroup", in the menu and the swipe of the block,
+  dissolves the group; "Remove from Group", in the menu of a session, takes it out. Projets, where
+  a group may span projects, lists the sessions of a group apart, each marked with the symbol of a
+  group.
 - A chat keeps its minimum width (`Size.chatMinimum`). Where the window cannot hold the chats with
   the inspector, the inspector hides for that view (`ColumnLayout.fitsInspector`); where it cannot
   hold the chats alone, it widens as far as its screen allows (`WindowRoom`), and its minimum width
