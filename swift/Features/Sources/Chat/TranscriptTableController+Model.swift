@@ -12,7 +12,7 @@ extension TranscriptTableController {
         if bottomInset != self.bottomInset {
             self.bottomInset = bottomInset
             updateInsets()
-            if isPinned { scrollToBottom() }
+            if followsBottom { scrollToBottom() }
         }
         if readingSize != self.readingSize {
             self.readingSize = readingSize
@@ -34,7 +34,7 @@ extension TranscriptTableController {
     @objc func frameDidChange() {
         let width = Self.contentWidth(for: scrollView.contentSize.width)
         guard width != self.width else {
-            if isPinned { scrollToBottom() }
+            if followsBottom { scrollToBottom() }
             return
         }
         let isFirst = self.width == 0

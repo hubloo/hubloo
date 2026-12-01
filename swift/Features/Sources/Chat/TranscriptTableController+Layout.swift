@@ -139,11 +139,11 @@ extension TranscriptTableController {
                 }
             }), let info = infos[rows[index].id]
         else { return }
-        let anchor = isPinned ? nil : captureAnchor()
+        let anchor = followsBottom ? nil : captureAnchor()
         let laid = layOutOnMain(info.row, state: info.state)
         document.setHeight(laid.height + Spacing.l, at: index)
         document.reconfigure(index)
-        if isPinned { scrollToBottom() } else if let anchor { restore(anchor) }
+        if followsBottom { scrollToBottom() } else if let anchor { restore(anchor) }
     }
 
     // MARK: - A new width or reading size
@@ -153,7 +153,7 @@ extension TranscriptTableController {
     func relayoutForNewSize() {
         guard width > 0, !rows.isEmpty else { return }
         staleIDs = Set(infos.compactMap { isStale($0.value) ? $0.key : nil })
-        let anchor = isPinned ? nil : captureAnchor()
+        let anchor = followsBottom ? nil : captureAnchor()
         let visible = document.indices(in: scrollView.contentView.bounds)
         var changes: [(Int, CGFloat)] = []
         for index in visible where rows.indices.contains(index) {
@@ -163,7 +163,7 @@ extension TranscriptTableController {
         }
         document.setHeights(changes)
         for index in visible { document.reconfigure(index) }
-        if isPinned { scrollToBottom() } else if let anchor { restore(anchor) }
+        if followsBottom { scrollToBottom() } else if let anchor { restore(anchor) }
         wake()
     }
 
@@ -285,7 +285,7 @@ extension TranscriptTableController {
     /// view in the cache; the hidden rows come above, the reader kept on their row.
     func deliver(_ layouts: [RowLayout], of batch: Batch) {
         guard !isStopped, batch.width == width, batch.readingSize == readingSize else { return }
-        let anchor = isPinned ? nil : captureAnchor()
+        let anchor = followsBottom ? nil : captureAnchor()
         switch batch.kind {
         case .hidden:
             let ids = batch.jobs.map(\.row.id)
@@ -311,7 +311,7 @@ extension TranscriptTableController {
             }
             document.setHeights(changes)
         }
-        if isPinned { scrollToBottom() } else if let anchor { restore(anchor) }
+        if followsBottom { scrollToBottom() } else if let anchor { restore(anchor) }
     }
 }
 
