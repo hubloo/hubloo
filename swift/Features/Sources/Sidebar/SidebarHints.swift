@@ -15,16 +15,17 @@ public struct SidebarHint: Equatable, Sendable {
         switch mode {
         case .inProgress:
             SidebarHint(
-                message: String(localized: "No session in progress — open a new chat", bundle: #bundle),
+                message: String(localized: "No session in progress — start a new one", bundle: #bundle),
                 symbol: .inProgress,
                 shortcut: AppShortcut.newSession.label)
         case .projects:
             SidebarHint(
-                message: String(localized: "No project — open a chat in a folder", bundle: #bundle), symbol: .folder,
+                message: String(localized: "No project — start a session in a folder", bundle: #bundle),
+                symbol: .folder,
                 shortcut: AppShortcut.newSession.label)
         case .recents:
             SidebarHint(
-                message: String(localized: "No recent session — open a new chat", bundle: #bundle), symbol: .clock,
+                message: String(localized: "No recent session — start a new one", bundle: #bundle), symbol: .clock,
                 shortcut: AppShortcut.newSession.label)
         case .search:
             searchHint(query: query, failed: failed)

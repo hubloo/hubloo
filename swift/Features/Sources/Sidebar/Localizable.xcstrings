@@ -82,22 +82,22 @@
         }
       }
     },
-    "No project — open a chat in a folder" : {
+    "No project — start a session in a folder" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aucun projet — ouvre un chat dans un dossier"
+            "value" : "Aucun projet — démarre une session dans un dossier"
           }
         }
       }
     },
-    "No recent session — open a new chat" : {
+    "No recent session — start a new one" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aucune session récente — ouvre un nouveau chat"
+            "value" : "Aucune session récente — démarre une nouvelle session"
           }
         }
       }
@@ -112,12 +112,12 @@
         }
       }
     },
-    "No session in progress — open a new chat" : {
+    "No session in progress — start a new one" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aucune session en cours — ouvre un nouveau chat"
+            "value" : "Aucune session en cours — démarre une nouvelle session"
           }
         }
       }
