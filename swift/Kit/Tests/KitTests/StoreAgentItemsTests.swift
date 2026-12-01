@@ -9,12 +9,14 @@ import Testing
 struct ImportedItems: Sendable {
     let mainCount: Int
     let subAgentCount: Int
+    /// The positions of the items of the sub-agent, when not all after those of the session's own.
+    var subAgentPositions: ClosedRange<Int>?
     static let subAgent = "toolu_01Sub"
 
     var items: [Hubloo_V1_Item] {
         (1...(mainCount + subAgentCount)).map { position in
             var served = item("itm_\(position)", at: Int64(position))
-            if position > mainCount { served.agentID = Self.subAgent }
+            if subAgentPositions?.contains(position) ?? (position > mainCount) { served.agentID = Self.subAgent }
             return served
         }
     }
@@ -199,6 +201,29 @@ extension StoreTests {
             URLComponents(string: $0.path)?.queryItems?.first { $0.name == "before" }?.value
         }
         #expect(befores == [nil, "301", "201", "101"], "each page ends before the oldest item read")
+        await store.disconnect(machine: "m1")
+    }
+
+    @Test func appliesAnItemOfAnEventAfterTheOldestItemReadFromAServiceThatPagesEveryAgent() async throws {
+        // The session's own items 1 to 50 and 121 to 200, a sub-agent's in between.
+        let imported = ImportedItems(mainCount: 130, subAgentCount: 70, subAgentPositions: 51...120)
+        http.on("GET", "/v1/sessions/ses_1/items") { request in
+            var components = URLComponents(string: request.path)
+            let kept = components?.queryItems?.filter { !$0.name.hasPrefix("agent_") }
+            components?.queryItems = kept
+            return try imported.answer(HTTPRequest(method: request.method, path: components?.string ?? request.path))
+        }
+        let store = await storeWithSession()
+        try await store.loadItems(for: "ses_1", scope: .main)
+        #expect(store.items(for: "ses_1", scope: .main)?.first?.position == 121, "the page read from 101")
+
+        store.apply(itemEvent(2, item("itm_10", at: 10, text: "changed")), from: "m1")
+        store.apply(itemEvent(3, item("itm_110", at: 110)), from: "m1")
+        try await store.loadOlderItems(for: "ses_1", scope: .main)
+
+        let main = try #require(store.items(for: "ses_1", scope: .main))
+        #expect(main.map(\.position) == Array(1...50) + [110] + Array(121...200))
+        #expect(main.first { $0.id == "itm_10" }?.agentText.text == "", "the older page brings its own")
         await store.disconnect(machine: "m1")
     }
 
