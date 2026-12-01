@@ -245,10 +245,11 @@ secret; without credentials, it skips the check of the bucket. Then
 and checked, checked again. `--no-build` also finishes a publication cut off halfway: it uploads the
 versioned disk image again only if the bucket lacks it, and refuses one that differs.
 
-The uploads go through the S3 API of R2 with the curl of macOS, which signs the requests itself
-(`--aws-sigv4`): nothing to install, nothing to pin, and the credentials reach it on its standard
-input, never on a command line. No other tool sees a secret in its environment: the private
-Sparkle key goes to the two calls that sign only.
+The uploads go through the S3 API of R2 with the first curl on the `PATH`, the one of macOS unless
+another comes before it, which signs the requests itself (`--aws-sigv4`, curl 7.75 or later):
+nothing to install, nothing to pin, and the credentials reach it on its standard input, never on a
+command line. No other tool sees a secret in its environment: the private Sparkle key goes to the
+two calls that sign only.
 
 ### A colleague's first install
 
@@ -353,6 +354,8 @@ rm -rf "$tmp"
 The seed CryptoKit prints is the format `generate_keys -x` exports. The last command runs the whole
 publication on that disk image but the uploads: example.com answers 404 as an empty bucket does,
 and `--ad-hoc`, which goes with `--dry-run` only, skips the checks of the Developer ID and of the
-notarization and reads no credentials, so it never touches a keychain nor a bucket.
+notarization and reads no credentials of the bucket, so it never reaches one. With
+`SPARKLE_ED_PRIVATE_KEY` set, as here, it reads no keychain either; without it, `sign_update` reads
+the private key from the login keychain.
 `make test-scripts` runs the publication against fakes of the tools it drives, the bucket, the
 keychain and the signatures among them.
