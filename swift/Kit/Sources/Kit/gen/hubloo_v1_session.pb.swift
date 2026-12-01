@@ -136,6 +136,51 @@ public nonisolated enum Hubloo_V1_PermissionKind: SwiftProtobuf.Enum, Swift.Case
 
 }
 
+/// AgentScope picks the items of a page by the agent they belong to.
+public nonisolated enum Hubloo_V1_AgentScope: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+
+  /// The items of every agent: the session's own and its sub-agents'.
+  case unspecified // = 0
+
+  /// The items of the session's own agent, those with no agent_id.
+  case main // = 1
+
+  /// The items of one sub-agent, those whose agent_id is the agent_id of the request.
+  case agent // = 2
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .main
+    case 2: self = .agent
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .main: return 1
+    case .agent: return 2
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Hubloo_V1_AgentScope] = [
+    .unspecified,
+    .main,
+    .agent,
+  ]
+
+}
+
 /// Session is an agent session of the user on this machine.
 public nonisolated struct Hubloo_V1_Session: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
@@ -986,6 +1031,13 @@ public nonisolated struct Hubloo_V1_ListItemsRequest: Sendable {
   /// The size of the page; 100 when 0, 500 at most.
   public var limit: Int32 = 0
 
+  /// The agent whose items the page holds, every agent's when unspecified. The page and has_more
+  /// count only those items, so the chat of an agent never reads the items of the others.
+  public var agentScope: Hubloo_V1_AgentScope = .unspecified
+
+  /// The sub-agent of AGENT_SCOPE_AGENT, as the agent_id of its items; read with no other scope.
+  public var agentID: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -999,7 +1051,7 @@ public nonisolated struct Hubloo_V1_ListItemsResponse: Sendable {
   /// The items, oldest first.
   public var items: [Hubloo_V1_Item] = []
 
-  /// Whether older items remain.
+  /// Whether older items remain, among those of the agent the request picked.
   public var hasMore_p: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -1215,6 +1267,10 @@ nonisolated extension Hubloo_V1_SessionState: SwiftProtobuf._ProtoNameProviding 
 
 nonisolated extension Hubloo_V1_PermissionKind: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0PERMISSION_KIND_UNSPECIFIED\0\u{1}PERMISSION_KIND_TOOL\0\u{1}PERMISSION_KIND_QUESTION\0\u{1}PERMISSION_KIND_PLAN\0")
+}
+
+nonisolated extension Hubloo_V1_AgentScope: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0AGENT_SCOPE_UNSPECIFIED\0\u{1}AGENT_SCOPE_MAIN\0\u{1}AGENT_SCOPE_AGENT\0")
 }
 
 nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
@@ -2648,7 +2704,7 @@ nonisolated extension Hubloo_V1_UnarchiveSessionResponse: SwiftProtobuf.Message,
 
 nonisolated extension Hubloo_V1_ListItemsRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ListItemsRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{1}before\0\u{1}limit\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{1}before\0\u{1}limit\0\u{3}agent_scope\0\u{3}agent_id\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2659,6 +2715,8 @@ nonisolated extension Hubloo_V1_ListItemsRequest: SwiftProtobuf.Message, SwiftPr
       case 1: try { try decoder.decodeSingularStringField(value: &self.sessionID) }()
       case 2: try { try decoder.decodeSingularInt64Field(value: &self.before) }()
       case 3: try { try decoder.decodeSingularInt32Field(value: &self.limit) }()
+      case 4: try { try decoder.decodeSingularEnumField(value: &self.agentScope) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.agentID) }()
       default: break
       }
     }
@@ -2674,6 +2732,12 @@ nonisolated extension Hubloo_V1_ListItemsRequest: SwiftProtobuf.Message, SwiftPr
     if self.limit != 0 {
       try visitor.visitSingularInt32Field(value: self.limit, fieldNumber: 3)
     }
+    if self.agentScope != .unspecified {
+      try visitor.visitSingularEnumField(value: self.agentScope, fieldNumber: 4)
+    }
+    if !self.agentID.isEmpty {
+      try visitor.visitSingularStringField(value: self.agentID, fieldNumber: 5)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -2681,6 +2745,8 @@ nonisolated extension Hubloo_V1_ListItemsRequest: SwiftProtobuf.Message, SwiftPr
     if lhs.sessionID != rhs.sessionID {return false}
     if lhs.before != rhs.before {return false}
     if lhs.limit != rhs.limit {return false}
+    if lhs.agentScope != rhs.agentScope {return false}
+    if lhs.agentID != rhs.agentID {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
