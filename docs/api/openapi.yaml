@@ -1645,6 +1645,7 @@ components:
                clock                      a time
                magnifyingglass            a search
                bubble.left                a session
+               laptopcomputer             a machine
         text:
           type: string
         mono:

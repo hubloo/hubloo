@@ -174,6 +174,7 @@ export type Row = Message<"hubloo.v1.Row"> & {
    *   clock                      a time
    *   magnifyingglass            a search
    *   bubble.left                a session
+   *   laptopcomputer             a machine
    *
    * @generated from field: string symbol = 1;
    */
