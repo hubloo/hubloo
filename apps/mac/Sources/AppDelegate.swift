@@ -2,6 +2,7 @@ import AppKit
 import FeatureCore
 import Kit
 import ServiceSetup
+import Shell
 
 /// The delegate of the app: it installs and watches the service of this Mac from the launch, sends
 /// the notifications of its sessions, and keeps the app running when its window closes.
@@ -25,6 +26,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// The updates of the app.
     let updater = Updater()
+
+    /// The shortcuts pressed with another key than the one their menu item binds: ⌘= zooms in.
+    private lazy var shortcutAliases = ShortcutAliases { [services] in services.zoom.command(for: $0) }
 
     private var monitoring: Task<Void, Never>?
     private var observingSettings: Task<Void, Never>?
@@ -61,6 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             await ChatGroupKeeper.run(store: services.store, navigation: services.navigation)
         }
         notifying = Task { [services] in await services.notifications.run() }
+        shortcutAliases.start()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
