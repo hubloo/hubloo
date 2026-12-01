@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 
 @testable import ServiceSetup
@@ -18,6 +19,40 @@ struct ServiceSetupTests {
         #expect(installer.calls == [.register])
         #expect(setup.state == .enabled)
         #expect(record.registeredBuild(of: label) == "1.0 (1)")
+    }
+
+    @Test func showsTheInstallationBeforeItReadsTheBuildOnce() async {
+        let installer = FakeInstaller(status: .notFound)
+        installer.statusAfterRegister = .notFound
+        installer.registerError = FakeError()
+        let reads = Mutex(0)
+        let holds = Mutex(false)
+        let reading = DispatchSemaphore(value: 0)
+        let proceed = DispatchSemaphore(value: 0)
+        let setup = ServiceSetup(installer: installer, record: FakeRecord()) {
+            reads.withLock { $0 += 1 }
+            if holds.withLock({ $0 }) {
+                reading.signal()
+                proceed.wait()
+            }
+            return "1.0 (1)"
+        }
+        await setup.install()
+        #expect(setup.state == .failed("refused"))
+
+        holds.withLock { $0 = true }
+        let installing = Task { await setup.install() }
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global().async {
+                reading.wait()
+                continuation.resume()
+            }
+        }
+        #expect(setup.state == .installing)
+        proceed.signal()
+        await installing.value
+
+        #expect(reads.withLock { $0 } == 2)
     }
 
     @Test func leavesTheRegisteredBuildAlone() async {

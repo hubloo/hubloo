@@ -178,7 +178,7 @@ struct ServiceMonitorTests {
 
         #expect(installer.calls == [.register, .unregister, .register])
         #expect(monitor.health == .installing)
-        #expect(!setup.isRebuilt)
+        #expect(await !setup.isRebuilt)
     }
 
     @Test func registersAgainOnceAServiceThatNeverAnswers() async {
@@ -303,7 +303,7 @@ struct ServiceMonitorTests {
         let installer = FakeInstaller(status: .notRegistered)
         let monitor = monitor(installer, probe)
 
-        let task = Task { await monitor.run(every: .milliseconds(10)) }
+        let task = Task { await monitor.run(polling: ServicePolling(fast: .milliseconds(10))) }
         while monitor.health != .running(mac) { await Task.yield() }
         task.cancel()
         await task.value

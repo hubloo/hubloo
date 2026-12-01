@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             record: UserDefaultsRegistrationRecord(),
             build: { Bundle.main.serviceBuild }),
         diagnose: { UnixSocketTransport.localMachine.untrustedReason },
+        sleep: SystemClock.sleep,
         probe: { await MachineIdentity.localMachine() })
 
     /// The updates of the app.
@@ -45,6 +46,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             build: Bundle.main.appBuild
         )
         .enableOnce()
+        monitor.signals = { [services] in
+            ServiceSignals(
+                streamLive: services.store.connectionStates.values.contains(.live), active: NSApp.isActive)
+        }
         monitoring = Task { [monitor] in await monitor.run() }
         Task { [services] in await services.prepare() }
         observingSettings = Task { [services] in await services.settings.observe() }
