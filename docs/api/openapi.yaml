@@ -906,6 +906,11 @@ components:
           description: |-
             The identifier the app gave the first message, which also identifies the command: creating
              again with the same one answers the session created the first time.
+        images:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.ImageAttachment'
+          description: The images of the first message, as SendMessageRequest.images.
     hubloo.v1.CreateSessionResponse:
       type: object
       properties:
@@ -1120,6 +1125,43 @@ components:
           type: boolean
           description: Whether a thin separator stands between two children.
       description: HStack lays its children out from left to right.
+    hubloo.v1.ImageAttachment:
+      type: object
+      properties:
+        media_type:
+          type: string
+          description: |-
+            The type of the image: image/png, image/jpeg, image/gif or image/webp, which its bytes must
+             match.
+        data:
+          type: string
+          description: The image.
+          format: bytes
+      description: |-
+        ImageAttachment is an image the user gives the agent with a message: PNG, JPEG, GIF or WebP, at
+         most 2,000 pixels on each side and 3.75 MB, which the model takes as it is however many images
+         its conversation holds; anything else is refused with INVALID_ARGUMENT. A message carries at most
+         20 images and 15 MB of them.
+    hubloo.v1.ImagePreview:
+      type: object
+      properties:
+        media_type:
+          type: string
+          description: 'The type of the preview: image/jpeg, or image/png for an image with transparent pixels.'
+        data:
+          type: string
+          description: The preview, at most 384 pixels on its long edge.
+          format: bytes
+        width:
+          type: integer
+          description: The size in pixels of the image the agent was given.
+          format: int32
+        height:
+          type: integer
+          format: int32
+      description: |-
+        ImagePreview is a small copy of an image a message of the user carried, for the conversation to
+         show.
     hubloo.v1.ImportProgress:
       type: object
       properties:
@@ -1755,7 +1797,7 @@ components:
           description: 'The identifier the app gave the message: sending it again changes nothing.'
         text:
           type: string
-          description: The text of the message.
+          description: The text of the message; empty only when the message carries images.
         now:
           type: boolean
           description: Whether to interrupt the agent and give it the message now, rather than after its step.
@@ -1765,6 +1807,13 @@ components:
           description: |-
             The settings of the app now, for a session that has none: one imported from the history,
              which takes them when a message relaunches it. Ignored for a session that has settings.
+        images:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.ImageAttachment'
+          description: |-
+            The images given with the text, in the order the user attached them. The conversation keeps
+             a preview of each (UserMessage.images), never the image itself.
     hubloo.v1.SendMessageResponse:
       type: object
       properties: {}
@@ -2115,6 +2164,13 @@ components:
              recovery starts is given it again. The agent says so only once it answers, while it writes the
              message in its conversation first: an agent that stops in between is given it twice. A
              message given to an agent but not yet kept by the service, when the service is killed, is lost.
+        images:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.ImagePreview'
+          description: |-
+            The images the message carried, in the order the user attached them, as previews: the agent
+             was given the images themselves, which only its own conversation keeps.
       description: UserMessage is a message of the user.
     hubloo.v1.View:
       type: object
