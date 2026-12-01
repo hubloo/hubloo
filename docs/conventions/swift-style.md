@@ -43,7 +43,11 @@
   them within a few lines of the bottom, or who did not move up since, follows it: once the
   gesture ends, the view eases to the very bottom, where the newest text shows. A notch of a
   wheel or a key up lets go of the bottom however short it is. A rare
-  view that needs SwiftUI (an open tool detail, a queued message) stands in a slot of its row.
+  view that needs SwiftUI (an open tool detail, a queued message) stands in a slot of its row, as
+  high as SwiftUI lays it out at the width of the rows. The messages of the user waiting in the
+  queue of the agent are no rows of the conversation yet: they follow it, in the order they were
+  sent, until the agent takes them, and the rows before the first of them are never built again
+  for them.
   A new zoom, which comes once rather than frame after frame, lays the rows in view out again at
   once, at its width too, on every core while the main thread waits (on the main thread, from the
   render cache, those whose text is being written or still renders), pass after pass until a zoom
