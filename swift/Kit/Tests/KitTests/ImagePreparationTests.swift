@@ -115,6 +115,57 @@ import UniformTypeIdentifiers
         #expect(CGImageSourceGetType(source) as String? == UTType.jpeg.identifier)
     }
 
+    /// An animated WebP of 4 by 4 pixels, two frames, lossless.
+    static let animatedWebP = Data([
+        0x52, 0x49, 0x46, 0x46, 0x84, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,
+        0x56, 0x50, 0x38, 0x58, 0x0a, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00,
+        0x03, 0x00, 0x00, 0x03, 0x00, 0x00, 0x41, 0x4e, 0x49, 0x4d, 0x06, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x41, 0x4e, 0x4d, 0x46,
+        0x28, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00,
+        0x00, 0x03, 0x00, 0x00, 0x64, 0x00, 0x00, 0x02, 0x56, 0x50, 0x38, 0x4c,
+        0x0f, 0x00, 0x00, 0x00, 0x2f, 0x03, 0xc0, 0x00, 0x00, 0x07, 0x10, 0xfd,
+        0x8f, 0xfe, 0x07, 0x22, 0xa2, 0xff, 0x01, 0x00, 0x41, 0x4e, 0x4d, 0x46,
+        0x28, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00,
+        0x00, 0x03, 0x00, 0x00, 0x64, 0x00, 0x00, 0x00, 0x56, 0x50, 0x38, 0x4c,
+        0x0f, 0x00, 0x00, 0x00, 0x2f, 0x03, 0xc0, 0x00, 0x00, 0x07, 0x10, 0xd1,
+        0xff, 0xfe, 0x07, 0x22, 0xa2, 0xff, 0x01, 0x00,
+    ])
+
+    @Test func drawsAnAnimatedWebPAgainAsItsFirstFrame() throws {
+        let prepared = try #require(ImagePreparation.prepare(Self.animatedWebP))
+
+        #expect(prepared.mediaType == "image/jpeg" || prepared.mediaType == "image/png")
+        #expect(prepared.width == 4 && prepared.height == 4)
+        let source = try #require(CGImageSourceCreateWithData(prepared.data as CFData, nil))
+        #expect(CGImageSourceGetCount(source) == 1)
+    }
+
+    @Test func drawsTheFirstFrameOfAnAnimatedGIFAgain() throws {
+        let data = NSMutableData()
+        let destination = try #require(
+            CGImageDestinationCreateWithData(data, UTType.gif.identifier as CFString, 2, nil))
+        CGImageDestinationAddImage(destination, try Self.image(width: 30, height: 20), nil)
+        CGImageDestinationAddImage(destination, try Self.image(width: 30, height: 20, noise: true), nil)
+        #expect(CGImageDestinationFinalize(destination))
+
+        let prepared = try #require(ImagePreparation.prepare(data as Data))
+
+        #expect(prepared.mediaType == "image/png")
+        #expect(prepared.data != data as Data)
+        #expect(prepared.width == 30 && prepared.height == 20)
+        let source = try #require(CGImageSourceCreateWithData(prepared.data as CFData, nil))
+        #expect(CGImageSourceGetCount(source) == 1)
+    }
+
+    @Test func sendsAGIFOfOneFrameAsItIs() throws {
+        let gif = try #require(Self.encoded(try Self.image(width: 30, height: 20), as: .gif))
+
+        let prepared = try #require(ImagePreparation.prepare(gif))
+
+        #expect(prepared.mediaType == "image/gif")
+        #expect(prepared.data == gif)
+    }
+
     @Test func convertsAnImageTheServiceDoesNotTake() throws {
         let tiff = try #require(Self.encoded(try Self.image(width: 300, height: 200), as: .tiff))
 

@@ -8,10 +8,12 @@ import UniformTypeIdentifiers
 /// among them, which the service could not, and an image shrunk here is what crosses to the
 /// machine, later over the network. The service still checks the limits.
 ///
-/// An image the service takes as it is (PNG, JPEG, GIF or WebP, upright, within the sides, light)
-/// goes untouched. Any other is drawn again within `MessageImage.Limits.side`, upright: as PNG when
-/// it has transparency or came lossless, such as a screenshot, while that stays light, as JPEG
-/// otherwise. Each gets a preview the composer and the conversation show.
+/// An image the service takes as it is (a PNG, a JPEG or a GIF of one frame, upright, within the
+/// sides, light) goes untouched. Any other is drawn again within `MessageImage.Limits.side`,
+/// upright, its first frame for an animation: as PNG when it has transparency or came lossless,
+/// such as a screenshot, while that stays light, as JPEG otherwise. A WebP is always drawn again:
+/// the service cannot read every WebP, an animated one among them, to make its preview. Each gets a
+/// preview the composer and the conversation show.
 public enum ImagePreparation {
     /// The bytes under which an image the service takes is sent as it is.
     static let lightBytes = 1 << 20
@@ -21,12 +23,11 @@ public enum ImagePreparation {
     static let jpegQuality = 0.85
     static let previewQuality = 0.8
 
-    /// The media types the service takes, by the type ImageIO reads.
+    /// The media types the service takes as they are, by the type ImageIO reads.
     static let mediaTypes: [String: String] = [
         UTType.png.identifier: "image/png",
         UTType.jpeg.identifier: "image/jpeg",
         UTType.gif.identifier: "image/gif",
-        UTType.webP.identifier: "image/webp",
     ]
 
     /// The types read losslessly, whose image drawn again stays PNG while it is light.
@@ -54,8 +55,8 @@ public enum ImagePreparation {
         // of the phone among them, with an alpha channel they do not use.
         let alpha = properties[kCGImagePropertyHasAlpha] as? Bool ?? false
         let longest = max(width, height)
-        if let mediaType = mediaTypes[type], longest <= MessageImage.Limits.side, data.count <= lightBytes,
-            orientation == 1
+        if let mediaType = mediaTypes[type], CGImageSourceGetCount(source) == 1, longest <= MessageImage.Limits.side,
+            data.count <= lightBytes, orientation == 1
         {
             guard let image = thumbnail(of: source, side: min(longest, MessageImage.Limits.previewSide)),
                 let preview = Self.data(of: image, type: alpha ? .png : .jpeg, quality: previewQuality)
