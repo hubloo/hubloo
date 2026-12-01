@@ -61,28 +61,36 @@ public struct PermissionPrompt: Sendable, Equatable {
         case "AskUserQuestion":
             return questions(questions(in: input))
         case "Bash":
-            return Reading(question: "Exécuter cette commande ?", subject: input.string("command"))
+            return Reading(
+                question: String(localized: "Run this command?", bundle: #bundle), subject: input.string("command"))
         case "Write":
-            return Reading(question: "Créer ce fichier ?", subject: input.string(anyOf: ["file_path", "path"]))
+            return Reading(
+                question: String(localized: "Create this file?", bundle: #bundle),
+                subject: input.string(anyOf: ["file_path", "path"]))
         case "Edit", "MultiEdit", "NotebookEdit":
             return Reading(
-                question: "Modifier ce fichier ?", subject: input.string(anyOf: ["file_path", "notebook_path"]))
+                question: String(localized: "Edit this file?", bundle: #bundle),
+                subject: input.string(anyOf: ["file_path", "notebook_path"]))
         case "WebFetch":
-            return Reading(question: "Ouvrir cette page ?", subject: input.string("url"))
+            return Reading(
+                question: String(localized: "Open this page?", bundle: #bundle), subject: input.string("url"))
         case "WebSearch":
-            return Reading(question: "Chercher sur le web ?", subject: input.string("query"), isCode: false)
+            return Reading(
+                question: String(localized: "Search the web?", bundle: #bundle), subject: input.string("query"),
+                isCode: false)
         default:
-            return Reading(question: "Utiliser \(ToolName(tool).label) ?")
+            return Reading(question: String(localized: "Use \(ToolName(tool).label)?", bundle: #bundle))
         }
     }
 
     private static func plan(_ markdown: String) -> Reading {
         let outline = PlanOutline(markdown: markdown)
         let count = outline.steps.count
-        let steps = count > 1 ? "\(count) étapes" : nil
+        let steps = count > 1 ? String(localized: "\(count) steps", bundle: #bundle) : nil
         let subject = [outline.title, steps].compactMap { $0 }.joined(separator: " · ")
         return Reading(
-            kind: .plan, question: "Valider le plan ?", subject: subject.isEmpty ? nil : subject, isCode: false)
+            kind: .plan, question: String(localized: "Approve the plan?", bundle: #bundle),
+            subject: subject.isEmpty ? nil : subject, isCode: false)
     }
 
     private static func questions(_ questions: [DockQuestion]) -> Reading {

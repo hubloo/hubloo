@@ -52,6 +52,16 @@
         }
       }
     },
+    "Archive when the PR is merged" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archiver quand la PR est mergée"
+          }
+        }
+      }
+    },
     "Auto" : {
       "comment" : "A theme that follows the Mac.",
       "localizations" : {
@@ -90,6 +100,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "URL de base"
+          }
+        }
+      }
+    },
+    "Behavior" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comportement"
           }
         }
       }
@@ -331,6 +351,16 @@
         }
       }
     },
+    "Mode" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mode"
+          }
+        }
+      }
+    },
     "Model" : {
       "localizations" : {
         "fr" : {
@@ -368,6 +398,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Non configuré dans cette version"
+          }
+        }
+      }
+    },
+    "Notification" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notification"
+          }
+        }
+      }
+    },
+    "Notify when Claude is waiting for your reply" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notification quand Claude attend ta réponse"
           }
         }
       }
@@ -451,6 +501,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Page de connexion"
+          }
+        }
+      }
+    },
+    "Sound" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Son"
+          }
+        }
+      }
+    },
+    "Sound at the end of a session" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Son à la fin d’une session"
           }
         }
       }

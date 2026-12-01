@@ -108,7 +108,8 @@ public enum SessionSuggestions {
             let isSkill = command.kind == .skill
             return Suggestion(
                 id: command.name, symbol: isSkill ? .book : .terminal, name: "/" + command.name,
-                detail: command.description_p.isEmpty ? (isSkill ? "Skill" : nil) : command.description_p)
+                detail: command.description_p.isEmpty
+                    ? (isSkill ? String(localized: "Skill", bundle: #bundle) : nil) : command.description_p)
         }
     }
 
@@ -157,7 +158,8 @@ public enum SessionSuggestions {
             guard call.name == "Skill", let skill = input.string(anyOf: ["skill", "command", "name"]) else {
                 return nil
             }
-            return Suggestion(id: skill, symbol: .book, name: "/" + skill, detail: "Skill")
+            return Suggestion(
+                id: skill, symbol: .book, name: "/" + skill, detail: String(localized: "Skill", bundle: #bundle))
         }
     }
 

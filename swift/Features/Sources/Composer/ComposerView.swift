@@ -82,8 +82,10 @@ public struct ComposerView: View {
                 .padding(.leading, Spacing.l)
             }
             if model.sendFailed && dock == nil && model.prompt == nil {
-                FailureLine("Message non envoyé", retry: { Task { await model.retrySend() } })
-                    .padding(.leading, Spacing.l)
+                FailureLine(
+                    String(localized: "Message not sent", bundle: #bundle), retry: { Task { await model.retrySend() } }
+                )
+                .padding(.leading, Spacing.l)
             }
             if let dock {
                 PermissionDock(dock.question, subject: dock.subject, isCode: false, actions: dock.actions)
@@ -133,14 +135,15 @@ public struct ComposerView: View {
                 FlowLayout {
                     ForEach(model.pastes) { paste in
                         PastedTextPill(
-                            lineCount: paste.lineCount, help: "Afficher dans le texte",
+                            lineCount: paste.lineCount, help: String(localized: "Show in the text", bundle: #bundle),
                             onRemove: { model.removePaste(paste.id, undoManager: undoManager) },
                             action: { model.expandPaste(paste.id, undoManager: undoManager) })
                     }
                 }
             }
             ComposerInput(
-                "Écris à Claude…", text: $model.text, isFocused: $isFocused, onKey: key,
+                String(localized: "Write to Claude…", bundle: #bundle), text: $model.text, isFocused: $isFocused,
+                onKey: key,
                 onPaste: { model.paste($0, undoManager: undoManager) }
             )
             .focusedValue(\.chatKeyCommands, isFocused ? keyCommands : nil)
@@ -148,19 +151,22 @@ public struct ComposerView: View {
             // focus, in case the focus of SwiftUI does not reach into it.
             .focusedSceneValue(\.chatKeyCommands, isFocused ? keyCommands : nil)
             HStack(spacing: Spacing.xs) {
-                PlainIconButton(.paperclip, help: "Joindre") { isImporting = true }
+                PlainIconButton(.paperclip, help: String(localized: "Attach", bundle: #bundle)) { isImporting = true }
                 SettingChip(
                     SessionSettingsMenus.modelOptions(model.models, current: model.model, defaults: model.defaults),
-                    selection: selection(model.model) { await model.selectModel($0) }, title: "Modèle",
+                    selection: selection(model.model) { await model.selectModel($0) },
+                    title: String(localized: "Model", bundle: #bundle),
                     label: model.modelLabel, onOpen: { Task { await model.loadModels() } })
                 SettingChip(
                     SessionSettingsMenus.effortOptions(
                         current: model.effort, levels: model.efforts, machine: model.machineEffort),
-                    selection: selection(model.effort) { await model.selectEffort($0) }, title: "Effort",
+                    selection: selection(model.effort) { await model.selectEffort($0) },
+                    title: String(localized: "Effort", bundle: #bundle),
                     label: model.effortLabel)
                 SettingChip(
                     SessionSettingsMenus.modeOptions,
-                    selection: selection(model.mode.rawValue) { await model.selectMode($0) }, title: "Mode")
+                    selection: selection(model.mode.rawValue) { await model.selectMode($0) },
+                    title: String(localized: "Mode", bundle: #bundle))
                 Spacer()
                 SendButton(isRunning: model.showsStop, isEnabled: model.canSend) {
                     Task { await model.pressRoundButton() }
@@ -204,22 +210,33 @@ public struct ComposerView: View {
         switch prompt.kind {
         case .tool:
             return [
-                DockAction(id: "allow", title: "Autoriser", isPrimary: true, key: .return, action: answer(.allow)),
-                DockAction(id: "always", title: "Toujours", action: answer(.always)),
-                DockAction(id: "refuse", title: "Refuser", key: .escape, action: answer(.refuse)),
+                DockAction(
+                    id: "allow", title: String(localized: "Allow", bundle: #bundle), isPrimary: true, key: .return,
+                    action: answer(.allow)),
+                DockAction(id: "always", title: String(localized: "Always", bundle: #bundle), action: answer(.always)),
+                DockAction(
+                    id: "refuse", title: String(localized: "Deny", bundle: #bundle), key: .escape,
+                    action: answer(.refuse)),
             ]
         case .plan:
             return [
-                DockAction(id: "allow", title: "Lancer", isPrimary: true, key: .return, action: answer(.allow)),
-                DockAction(id: "revise", title: "Modifier", action: answer(.revise)),
-                DockAction(id: "refuse", title: "Refuser", key: .escape, action: answer(.refuse)),
+                DockAction(
+                    id: "allow", title: String(localized: "Run", bundle: #bundle), isPrimary: true, key: .return,
+                    action: answer(.allow)),
+                DockAction(id: "revise", title: String(localized: "Edit", bundle: #bundle), action: answer(.revise)),
+                DockAction(
+                    id: "refuse", title: String(localized: "Deny", bundle: #bundle), key: .escape,
+                    action: answer(.refuse)),
             ]
         case .questions:
             return [
                 DockAction(
-                    id: "answer", title: "Répondre", isPrimary: model.canAnswer(prompt), key: .return,
+                    id: "answer", title: String(localized: "Answer", bundle: #bundle),
+                    isPrimary: model.canAnswer(prompt), key: .return,
                     action: answer(.allow)),
-                DockAction(id: "refuse", title: "Refuser", key: .escape, action: answer(.refuse)),
+                DockAction(
+                    id: "refuse", title: String(localized: "Deny", bundle: #bundle), key: .escape,
+                    action: answer(.refuse)),
             ]
         }
     }
@@ -268,7 +285,7 @@ private struct ComposerPreview: View {
     /// A store holding one session of the given state, asking to run a command when told.
     static func store(state: Hubloo_V1_SessionState, permission: Bool = false) -> Store {
         let id = state == .working ? "working" : "waiting"
-        var session = PreviewFixtures.session(id, "Auth en middleware", cwd: "/repo", state: state)
+        var session = PreviewFixtures.session(id, "Auth in a middleware", cwd: "/repo", state: state)
         session.settings.model = "claude-opus-5-5"
         session.settings.effort = "high"
         session.settings.permissionMode = "auto"

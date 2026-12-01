@@ -27,7 +27,7 @@ import Testing
 
     @Test func aSessionWithoutModeShowsTheModeItsAgentStartsIn() async throws {
         let (model, commands) = model(Sessions.session(mode: ""), settings: try settings())
-        #expect(model.mode == .default, "the agent of a session given no mode starts in Demander")
+        #expect(model.mode == .default, "the agent of a session given no mode starts in Ask")
         await model.cycleMode()
         #expect(commands.commands == [.update(title: nil, model: nil, effort: nil, mode: "auto")])
     }
