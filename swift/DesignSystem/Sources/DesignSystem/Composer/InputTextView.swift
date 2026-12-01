@@ -95,15 +95,18 @@
         }
 
         override public func paste(_ sender: Any?) {
+            guard isEditable else { return }
             if input?.pasteImages(from: pasteboard) == true { return }
             if !offerPaste() { readSelection(from: pasteboard) }
         }
 
         override public func pasteAsPlainText(_ sender: Any?) {
+            guard isEditable else { return }
             if !offerPaste() { readSelection(from: pasteboard, type: .string) }
         }
 
         override public func pasteAsRichText(_ sender: Any?) {
+            guard isEditable else { return }
             if input?.pasteImages(from: pasteboard) == true { return }
             if !offerPaste() { readSelection(from: pasteboard) }
         }
@@ -129,6 +132,8 @@
         }
 
         override public func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+            // A text that takes no edits takes no drop either: the composer is disabled.
+            guard isEditable else { return false }
             if holdsImages(sender), input?.dropImages(from: sender.draggingPasteboard) == true { return true }
             return offerDrop(from: sender.draggingPasteboard, source: sender.draggingSource)
                 || super.performDragOperation(sender)
@@ -136,7 +141,8 @@
 
         /// Whether a drag from outside the view holds images the composer takes.
         private func holdsImages(_ sender: any NSDraggingInfo) -> Bool {
-            (sender.draggingSource as AnyObject?) !== self && input?.holdsImages(sender.draggingPasteboard) == true
+            isEditable && (sender.draggingSource as AnyObject?) !== self
+                && input?.holdsImages(sender.draggingPasteboard) == true
         }
 
         /// Offers the text of the pasteboard to the composer; returns whether it kept it. What it
