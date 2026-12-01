@@ -4,7 +4,7 @@ import SwiftUI
 public struct SubagentSummary: Identifiable, Hashable, Sendable {
     /// The identity of the sub-agent.
     public let id: String
-    /// Its name: "Sécurité", "Explore".
+    /// Its name: "Security", "Explore".
     public var name: String
     /// What it was asked to do, or what it answered.
     public var task: String
@@ -28,7 +28,7 @@ public struct AgentGroupBlock: View {
     let onSelect: (SubagentSummary.ID) -> Void
     @Environment(\.theme) private var theme
 
-    /// The block of the given agents under the given title ("3 sous-agents en parallèle").
+    /// The block of the given agents under the given title ("3 sub-agents in parallel").
     public init(_ title: String, agents: [SubagentSummary], onSelect: @escaping (SubagentSummary.ID) -> Void) {
         self.title = title
         self.agents = agents
@@ -52,7 +52,7 @@ public struct AgentGroupBlock: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(AccessibilityText.agent(agent))
-                .accessibilityHint("Ouvre le chat de l'agent")
+                .accessibilityHint(LocalizedStringResource("Opens the agent’s chat", bundle: #bundle))
             }
         }
         .padding(.vertical, Spacing.s)
@@ -82,17 +82,17 @@ private struct AgentLine: View {
 }
 
 private let previewAgents = [
-    SubagentSummary(id: "1", name: "Sécurité", task: "audite les routes protégées", status: .working),
+    SubagentSummary(id: "1", name: "Security", task: "audits the protected routes", status: .working),
     SubagentSummary(id: "2", name: "Perf", task: "profile /orders", status: .working),
-    SubagentSummary(id: "3", name: "Doc", task: "README mis à jour", status: .done),
+    SubagentSummary(id: "3", name: "Doc", task: "README updated", status: .done),
 ]
 
 #Preview("Light") {
-    AgentGroupBlock("3 sous-agents en parallèle", agents: previewAgents) { _ in }
+    AgentGroupBlock("3 sub-agents in parallel", agents: previewAgents) { _ in }
         .previewSurface(.light, width: Size.chat)
 }
 
 #Preview("Dark") {
-    AgentGroupBlock("3 sous-agents en parallèle", agents: previewAgents) { _ in }
+    AgentGroupBlock("3 sub-agents in parallel", agents: previewAgents) { _ in }
         .previewSurface(.dark, width: Size.chat)
 }

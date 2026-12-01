@@ -97,11 +97,11 @@ private struct SegmentedPickerPreview: View {
 
     var body: some View {
         SettingsGroup {
-            SettingsRow("Thème") {
+            SettingsRow("Theme") {
                 SegmentedPicker(
-                    "Thème",
+                    "Theme",
                     options: [
-                        MenuOption("light", title: "Clair"), MenuOption("dark", title: "Sombre"),
+                        MenuOption("light", title: "Light"), MenuOption("dark", title: "Dark"),
                         MenuOption("auto", title: "Auto"),
                     ], selection: $theme)
             }

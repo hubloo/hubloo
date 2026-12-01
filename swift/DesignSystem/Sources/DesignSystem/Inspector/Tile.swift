@@ -36,8 +36,8 @@ public struct Tile: View {
     }
 }
 
-/// A labelled value on a line shared with others, such as the context of a session: "Contexte",
-/// a thin bar and 42 %, then "Durée 12 min". The label is grey and small, the value stands out, and
+/// A labelled value on a line shared with others, such as the context of a session: "Context",
+/// a thin bar and 42 %, then "Duration 12 min". The label is grey and small, the value stands out, and
 /// the bar, drawn when a fraction is given, takes what the line leaves.
 public struct InlineTile: View {
     let label: String
@@ -73,17 +73,17 @@ private struct TilePreview: View {
         VStack(spacing: Spacing.m) {
             tiles
             HStack(spacing: Spacing.s) {
-                InlineTile("Contexte", value: "42 %", fraction: 0.42)
-                InlineTile("Durée", value: "12", unit: "min")
+                InlineTile("Context", value: "42%", fraction: 0.42)
+                InlineTile("Duration", value: "12", unit: "min")
             }
         }
     }
 
     private var tiles: some View {
         HStack(spacing: Spacing.xs) {
-            Tile("Contexte", value: "42", unit: "%", fraction: 0.42)
-            Tile("Durée", value: "12", unit: "min")
-            Tile("Coût", value: "0,84", unit: "$")
+            Tile("Context", value: "42", unit: "%", fraction: 0.42)
+            Tile("Duration", value: "12", unit: "min")
+            Tile("Cost", value: "0.84", unit: "$")
         }
     }
 }

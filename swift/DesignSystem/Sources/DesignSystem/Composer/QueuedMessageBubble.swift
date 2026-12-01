@@ -26,22 +26,24 @@ public struct QueuedMessageBubble: View {
             HStack(spacing: Spacing.xs) {
                 if isRefused {
                     StatusIcon(.failed, size: .medium)
-                        .help("Refusé")
-                        .accessibilityLabel("Refusé")
+                        .help(LocalizedStringResource("Refused", bundle: #bundle))
+                        .accessibilityLabel(LocalizedStringResource("Refused", bundle: #bundle))
                 }
                 Group {
                     if !isRefused {
                         Image(.clock)
                             .iconSize(.medium)
                             .foregroundStyle(theme.textSecondary)
-                            .accessibilityLabel("En attente")
+                            .accessibilityLabel(LocalizedStringResource("Queued", bundle: #bundle))
                     }
                     Text(text).textStyle(.text).lineLimit(3)
                 }
                 .opacity(Opacity.faded)
                 HStack(spacing: Spacing.xxs) {
-                    RoundIconButton(symbol: .send, help: "Envoyer maintenant", action: onSendNow)
-                    RoundIconButton(symbol: .close, help: "Annuler", action: onCancel)
+                    RoundIconButton(
+                        symbol: .send, help: String(localized: "Send now", bundle: #bundle), action: onSendNow)
+                    RoundIconButton(
+                        symbol: .close, help: String(localized: "Cancel", bundle: #bundle), action: onCancel)
                 }
                 .padding(.leading, Spacing.xs)
             }
@@ -76,11 +78,11 @@ private struct RoundIconButton: View {
 }
 
 #Preview("Light") {
-    QueuedMessageBubble("et ajoute aussi des tests e2e", onSendNow: {}, onCancel: {})
+    QueuedMessageBubble("and add e2e tests too", onSendNow: {}, onCancel: {})
         .previewSurface(.light, width: Size.chat)
 }
 
 #Preview("Dark") {
-    QueuedMessageBubble("et ajoute aussi des tests e2e", onSendNow: {}, onCancel: {})
+    QueuedMessageBubble("and add e2e tests too", onSendNow: {}, onCancel: {})
         .previewSurface(.dark, width: Size.chat)
 }

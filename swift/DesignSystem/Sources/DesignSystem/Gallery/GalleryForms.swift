@@ -15,13 +15,13 @@ struct GalleryForms: View {
         VStack(alignment: .leading, spacing: Spacing.m) {
             GalleryItem("SearchField, SectionLabel, SearchResultRow, SidebarBackButton", on: .background) {
                 VStack(spacing: Spacing.hairline) {
-                    SearchField("Rechercher", text: $query, isFocused: $isSearchFocused)
-                    SectionLabel("Dans les conversations")
+                    SearchField("Search", text: $query, isFocused: $isSearchFocused)
+                    SectionLabel("In conversations")
                     SearchResultRow(
-                        title: "Fix des webhooks Stripe",
+                        title: "Fix the Stripe webhooks",
                         detail: [
-                            HighlightedSpan("« …la signature dans un "), HighlightedSpan("middleware", isMatch: true),
-                            HighlightedSpan(" dédié… »"),
+                            HighlightedSpan("“…the signature in a "), HighlightedSpan("middleware", isMatch: true),
+                            HighlightedSpan(" of its own…”"),
                         ], isSelected: true)
                     SidebarBackButton("api") {}
                 }
@@ -32,19 +32,19 @@ struct GalleryForms: View {
                     HStack(spacing: Spacing.xxs) {
                         LocationButton("MacBook Pro", symbol: .laptop, help: "Machine") {}
                         LocationSeparator()
-                        LocationButton("api", symbol: .folder, help: "Dossier") {}
+                        LocationButton("api", symbol: .folder, help: "Folder") {}
                     }
                     VStack(spacing: 0) {
                         MenuItem("api", symbol: .folder, detail: "~/dev/api", isChecked: true) {}
                         MenuItem("Downloads", symbol: .folder, detail: "~", isSelected: true) {}
                     }
                     .frame(width: Size.folderMenu)
-                    PrimaryButton("Commencer") {}
+                    PrimaryButton("Start") {}
                 }
             }
             GalleryItem("MascotTile, ColorSwatch, InputField") {
                 VStack(alignment: .leading, spacing: Spacing.m) {
-                    InputField("Ton prénom", text: $name, style: .onCard)
+                    InputField("Your first name", text: $name, style: .onCard)
                     HStack(spacing: Spacing.sm) {
                         ForEach(Mascot.allCases, id: \.self) { mascot in
                             MascotTile(
@@ -63,16 +63,16 @@ struct GalleryForms: View {
                 }
             }
             GalleryItem("SettingsGroup, SettingsRow, SettingsToggle, SegmentedPicker, OptionMenuButton, KeyCap") {
-                SettingsGroup("Réglages") {
-                    SettingsRow("Clé API") {
+                SettingsGroup("Settings") {
+                    SettingsRow("API key") {
                         InputField("sk-ant-…", text: $key, mono: true, isSecret: true).frame(width: Size.field)
                     }
-                    SettingsRow("Mémoire automatique") { SettingsToggle("Mémoire automatique", isOn: $memory) }
-                    SettingsRow("Thème") {
+                    SettingsRow("Auto memory") { SettingsToggle("Auto memory", isOn: $memory) }
+                    SettingsRow("Theme") {
                         SegmentedPicker(
-                            "Thème",
+                            "Theme",
                             options: [
-                                MenuOption("light", title: "Clair"), MenuOption("dark", title: "Sombre"),
+                                MenuOption("light", title: "Light"), MenuOption("dark", title: "Dark"),
                                 MenuOption("auto", title: "Auto"),
                             ], selection: $appearance)
                     }
@@ -80,8 +80,8 @@ struct GalleryForms: View {
                         OptionMenuButton(
                             [MenuOption("low", title: "Low"), MenuOption("high", title: "High")], selection: $effort)
                     }
-                    SettingsRow("Nouvelle session") { KeyCap("⌘N") }
-                    AddRowButton("Ajouter une variable") {}
+                    SettingsRow("New session") { KeyCap("⌘N") }
+                    AddRowButton("Add a variable") {}
                 }
             }
         }

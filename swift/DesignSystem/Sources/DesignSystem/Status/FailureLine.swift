@@ -8,7 +8,7 @@ public struct FailureLine: View {
     let retry: (() -> Void)?
     @Environment(\.theme) private var theme
 
-    /// The line saying text, with a "Réessayer" button running retry when given.
+    /// The line saying text, with a "Retry" button running retry when given.
     public init(_ text: String, retry: (() -> Void)? = nil) {
         self.text = text
         self.retry = retry
@@ -27,7 +27,7 @@ public struct FailureLine: View {
             }
             .accessibilityElement(children: .combine)
             if let retry {
-                ActionButton("Réessayer", action: retry)
+                ActionButton(String(localized: "Retry", bundle: #bundle), action: retry)
             }
         }
     }
@@ -35,16 +35,16 @@ public struct FailureLine: View {
 
 #Preview("Light") {
     VStack(alignment: .leading, spacing: Spacing.m) {
-        FailureLine("Message non envoyé", retry: {})
-        FailureLine("Conversation non chargée")
+        FailureLine("Message not sent", retry: {})
+        FailureLine("Conversation not loaded")
     }
     .previewSurface(.light)
 }
 
 #Preview("Dark") {
     VStack(alignment: .leading, spacing: Spacing.m) {
-        FailureLine("Message non envoyé", retry: {})
-        FailureLine("Conversation non chargée")
+        FailureLine("Message not sent", retry: {})
+        FailureLine("Conversation not loaded")
     }
     .previewSurface(.dark)
 }

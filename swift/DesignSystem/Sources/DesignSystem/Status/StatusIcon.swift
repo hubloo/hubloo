@@ -39,19 +39,25 @@ public enum ActivityStatus: Sendable, Hashable, CaseIterable {
         }
     }
 
-    var label: String {
+    /// The name of the state, which VoiceOver says in place of the icon.
+    var labelResource: LocalizedStringResource {
         switch self {
-        case .pending: "En attente"
-        case .working: "En cours"
-        case .unread: "Non lu"
-        case .done: "Terminé"
-        case .failed: "Échec"
-        case .cancelled: "Annulé"
-        case .skipped: "Ignoré"
-        case .taskPending: "À faire"
-        case .taskActive: "En cours"
-        case .taskDone: "Fait"
+        case .pending: LocalizedStringResource("Pending", bundle: #bundle)
+        case .working: LocalizedStringResource("Working", bundle: #bundle)
+        case .unread: LocalizedStringResource("Unread", bundle: #bundle)
+        case .done: LocalizedStringResource("Finished", bundle: #bundle)
+        case .failed: LocalizedStringResource("Failed", bundle: #bundle)
+        case .cancelled: LocalizedStringResource("Cancelled", bundle: #bundle)
+        case .skipped: LocalizedStringResource("Skipped", bundle: #bundle)
+        case .taskPending: LocalizedStringResource("To do", bundle: #bundle)
+        case .taskActive: LocalizedStringResource("In progress", bundle: #bundle)
+        case .taskDone: LocalizedStringResource("Done", bundle: #bundle)
         }
+    }
+
+    /// The name of the state in the language of locale.
+    func label(in locale: Locale) -> String {
+        labelResource.string(in: locale)
     }
 
     func color(in theme: Theme) -> Color {
@@ -86,13 +92,13 @@ public struct StatusIcon: View {
                 .fill(theme.attention)
                 .padding(Spacing.xxxs)
                 .frame(width: size.points, height: size.points)
-                .accessibilityLabel(status.label)
+                .accessibilityLabel(status.labelResource)
         default:
             if let symbol = status.symbol {
                 Image(symbol)
                     .iconSize(size)
                     .foregroundStyle(status.color(in: theme))
-                    .accessibilityLabel(status.label)
+                    .accessibilityLabel(status.labelResource)
             }
         }
     }

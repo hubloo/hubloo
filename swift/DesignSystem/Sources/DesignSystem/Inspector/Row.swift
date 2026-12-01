@@ -105,9 +105,9 @@ private struct RowPreview: View {
             }
             Row("build", value: "1 min") { StatusIcon(.working, size: .medium) }
             Row("e2e", value: "2 min") { StatusIcon(.failed, size: .medium) }
-            Row("6 vérifications réussies") { StatusIcon(.done, size: .medium) }
-            Row("Brancher le middleware", code: "a1b2c3d", value: "2m") { RowIcon(.commit) }
-            Row("Lire l'auth actuelle", muted: true) { StatusIcon(.taskDone, size: .medium) }
+            Row("6 checks passed") { StatusIcon(.done, size: .medium) }
+            Row("Plug in the middleware", code: "a1b2c3d", value: "2m") { RowIcon(.commit) }
+            Row("Read the current auth", muted: true) { StatusIcon(.taskDone, size: .medium) }
         }
     }
 }

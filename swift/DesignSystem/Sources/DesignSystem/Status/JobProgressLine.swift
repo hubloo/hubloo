@@ -38,7 +38,7 @@ public struct JobProgressLine: View {
                         .monospacedDigit()
                 }
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel("\(Format.count(failed)) en échec")
+                .accessibilityLabel(LocalizedStringResource("\(failed) failed", bundle: #bundle))
             }
             StatusIcon(status, size: .medium)
         }
@@ -72,7 +72,7 @@ private struct JobProgressPreview: View {
             JobProgressLine(status: .working, done: 128, total: 1240)
             JobProgressLine(status: .working, done: 640, total: 1240, failed: 3)
             JobProgressLine(status: .failed, done: 12, total: 1240, failed: 1)
-            ReadOnlyMark(help: "Lecture seule")
+            ReadOnlyMark(help: "Read only")
         }
     }
 }

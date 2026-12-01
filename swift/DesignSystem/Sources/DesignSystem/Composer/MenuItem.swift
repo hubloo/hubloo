@@ -79,10 +79,10 @@ struct OptionMenu<Value: Hashable & Sendable>: View {
 private struct MenuItemPreview: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SectionLabel("Projets")
+            SectionLabel("Projects")
             MenuItem("api", symbol: .folder, detail: "~/dev/api", isChecked: true) {}
             MenuItem("landing", symbol: .folder, detail: "~/dev/landing", isSelected: true) {}
-            SectionLabel("Récents")
+            SectionLabel("Recent")
             MenuItem("Downloads", symbol: .folder, detail: "~") {}
         }
         .frame(width: Size.folderMenu)

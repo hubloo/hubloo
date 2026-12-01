@@ -143,7 +143,7 @@ public struct ToolRow<Detail: View>: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
             if let count = content.count {
-                Text("· \(count)").textStyle(.heading, tone: .secondary, weight: .regular)
+                Text(verbatim: "· \(count)").textStyle(.heading, tone: .secondary, weight: .regular)
                     .fixedSize()
             }
         }
@@ -170,7 +170,7 @@ private struct ToolRowPreview: View {
     @State private var openID: Int? = 2
 
     private let rows = [
-        ToolRowContent(kind: .read, subject: "4 fichiers lus"),
+        ToolRowContent(kind: .read, subject: "4 files read"),
         ToolRowContent(kind: .search, subject: "authenticate", count: "14", mono: true),
         ToolRowContent(kind: .command, subject: "npm run build", mono: true, result: .succeeded),
         ToolRowContent(kind: .command, subject: "npm test", mono: true, result: .failed),
@@ -185,7 +185,7 @@ private struct ToolRowPreview: View {
                     openID = openID == index ? nil : index
                 } detail: {
                     ChipDetail {
-                        DetailLine("src/routes/users.ts", symbol: .fileText, value: "88 lignes")
+                        DetailLine("src/routes/users.ts", symbol: .fileText, value: "88 lines")
                     }
                 }
             }

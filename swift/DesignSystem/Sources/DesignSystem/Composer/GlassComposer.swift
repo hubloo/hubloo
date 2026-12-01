@@ -51,8 +51,12 @@ public struct SendButton: View {
         .buttonStyle(.plain)
         .disabled(!isActive)
         .keyboardShortcut(isRunning ? nil : .defaultAction)
-        .help(isRunning ? "Arrêter" : "Envoyer")
-        .accessibilityLabel(isRunning ? "Arrêter" : "Envoyer")
+        .help(sendLabel)
+        .accessibilityLabel(sendLabel)
+    }
+
+    private var sendLabel: LocalizedStringResource {
+        isRunning ? LocalizedStringResource("Stop", bundle: #bundle) : LocalizedStringResource("Send", bundle: #bundle)
     }
 }
 
@@ -60,15 +64,15 @@ public struct SendButton: View {
 /// gives the composer its entries.
 enum ComposerSample {
     static let models = [
-        MenuOption("fable-5.2", title: "Fable 5.2", section: "Fournisseur", group: "Fable"),
-        MenuOption("fable-5", title: "Fable 5", section: "Fournisseur", group: "Fable"),
-        MenuOption("opus-5.5", title: "Opus 5.5", section: "Fournisseur", group: "Opus"),
-        MenuOption("opus-5", title: "Opus 5", section: "Fournisseur", group: "Opus"),
-        MenuOption("sonnet-5.5", title: "Sonnet 5.5", section: "Fournisseur", group: "Sonnet"),
-        MenuOption("haiku-5.5", title: "Haiku 5.5", section: "Fournisseur", group: "Haiku"),
+        MenuOption("fable-5.2", title: "Fable 5.2", section: "Provider", group: "Fable"),
+        MenuOption("fable-5", title: "Fable 5", section: "Provider", group: "Fable"),
+        MenuOption("opus-5.5", title: "Opus 5.5", section: "Provider", group: "Opus"),
+        MenuOption("opus-5", title: "Opus 5", section: "Provider", group: "Opus"),
+        MenuOption("sonnet-5.5", title: "Sonnet 5.5", section: "Provider", group: "Sonnet"),
+        MenuOption("haiku-5.5", title: "Haiku 5.5", section: "Provider", group: "Haiku"),
     ]
     static let efforts = ["Low", "Medium", "High", "XHigh", "Max"].map { MenuOption($0, title: $0) }
-    static let modes = ["Auto", "Plan", "Accepter les modifs", "Bypass permissions"].map { MenuOption($0, title: $0) }
+    static let modes = ["Auto", "Plan", "Accept edits", "Bypass permissions"].map { MenuOption($0, title: $0) }
 }
 
 /// A complete composer for the previews and the gallery: the field, then the attachment, the
@@ -82,9 +86,9 @@ struct ComposerSampleView: View {
 
     var body: some View {
         GlassComposer {
-            ComposerInput("Écris à l'agent…", text: $text, isFocused: .constant(false))
+            ComposerInput("Write to the agent…", text: $text, isFocused: .constant(false))
             HStack(spacing: Spacing.xs) {
-                PlainIconButton(.paperclip, help: "Joindre") {}
+                PlainIconButton(.paperclip, help: "Attach") {}
                 SettingChip(ComposerSample.models, selection: $model)
                 SettingChip(ComposerSample.efforts, selection: $effort)
                 SettingChip(ComposerSample.modes, selection: $mode)

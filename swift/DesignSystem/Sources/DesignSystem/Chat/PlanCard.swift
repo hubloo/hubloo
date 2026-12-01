@@ -35,11 +35,11 @@ public struct PlanCard: View {
 
 private let previewPlan = RenderedMarkdown.render(
     """
-    ### Limiter les essais de connexion
-    1. Ajouter `express-rate-limit`
-    2. Limiter /login à 5 essais par minute et par IP
-    3. Renvoyer 429 avec `Retry-After`
-    4. Tester le cas limite
+    ### Limit the login attempts
+    1. Add `express-rate-limit`
+    2. Limit /login to 5 attempts per minute and per IP
+    3. Answer 429 with `Retry-After`
+    4. Test the edge case
     """)
 
 #Preview("Light") { PlanCard(previewPlan).previewSurface(.light, width: Size.chat) }

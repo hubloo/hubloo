@@ -85,14 +85,14 @@ extension MascotBackground {
     /// title names the color, for accessibility.
     public var title: String {
         switch self {
-        case .orange: "Orange"
-        case .blue: "Bleu"
-        case .teal: "Turquoise"
-        case .green: "Vert"
-        case .purple: "Violet"
-        case .pink: "Rose"
-        case .ink: "Encre"
-        case .cream: "Crème"
+        case .orange: String(localized: "Orange", bundle: #bundle)
+        case .blue: String(localized: "Blue", bundle: #bundle)
+        case .teal: String(localized: "Teal", bundle: #bundle)
+        case .green: String(localized: "Green", bundle: #bundle)
+        case .purple: String(localized: "Purple", bundle: #bundle)
+        case .pink: String(localized: "Pink", bundle: #bundle)
+        case .ink: String(localized: "Ink", bundle: #bundle)
+        case .cream: String(localized: "Cream", bundle: #bundle)
         }
     }
 }
@@ -101,12 +101,12 @@ extension MascotColor {
     /// title names the color, for accessibility.
     public var title: String {
         switch self {
-        case .white: "Blanc"
-        case .ink: "Encre"
-        case .yellow: "Jaune"
-        case .orange: "Orange"
-        case .sky: "Ciel"
-        case .rose: "Rose"
+        case .white: String(localized: "White", bundle: #bundle)
+        case .ink: String(localized: "Ink", bundle: #bundle)
+        case .yellow: String(localized: "Yellow", bundle: #bundle)
+        case .orange: String(localized: "Orange", bundle: #bundle)
+        case .sky: String(localized: "Sky", bundle: #bundle)
+        case .rose: String(localized: "Rose", bundle: #bundle)
         }
     }
 }

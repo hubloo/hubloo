@@ -70,7 +70,7 @@ public struct DiffCounts: Hashable, Sendable {
 public struct FileDiff: Hashable, Sendable {
     /// The path of the file.
     public let path: String
-    /// The grey word after the path: "nouveau".
+    /// The grey word after the path: "new".
     public let tag: String?
     /// The lines of the diff.
     public let lines: [DiffLine]

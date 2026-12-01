@@ -17,11 +17,11 @@ struct GalleryInspector: View {
                     ContextStrip(fraction: 0.42)
                     LimitsSection(
                         [
-                            UsageLimit(name: "Semaine", fraction: 0.38), UsageLimit(name: "Fable", fraction: 0.71),
+                            UsageLimit(name: "Week", fraction: 0.38), UsageLimit(name: "Fable", fraction: 0.71),
                             UsageLimit(name: "Sonnet", fraction: 0.12),
-                        ], reset: "reset lun. 9 h")
+                        ], reset: "resets Mon 9 AM")
                     InspectorSection("Agents") {
-                        Row("Sécurité", value: "1 min 12") { StatusIcon(.working, size: .medium) }
+                        Row("Security", value: "1 min 12") { StatusIcon(.working, size: .medium) }
                         Row("Doc", value: "22 s") { StatusIcon(.done, size: .medium) }
                     }
                 }
@@ -34,7 +34,7 @@ struct GalleryInspector: View {
                         } trailing: {
                             DiffStats(added: 48, removed: 24)
                         }
-                        Row("Auth en middleware", value: "#142") { PullRequestIcon(.open, size: .medium) }
+                        Row("Auth in a middleware", value: "#142") { PullRequestIcon(.open, size: .medium) }
                     } accessory: {
                         ExternalLinkButton {}
                     }
@@ -45,8 +45,8 @@ struct GalleryInspector: View {
                     }
                     InspectorSection(nil) {
                         HStack(spacing: Spacing.xs) {
-                            Tile("Contexte", value: "42", unit: "%", fraction: 0.42)
-                            Tile("Durée", value: "12", unit: "min")
+                            Tile("Context", value: "42", unit: "%", fraction: 0.42)
+                            Tile("Duration", value: "12", unit: "min")
                         }
                     }
                 }
@@ -67,14 +67,14 @@ struct GallerySidebar: View {
                 VStack(spacing: Spacing.hairline) {
                     SessionBlock(
                         SessionSummary(
-                            id: "1", project: "api", title: "Auth en middleware", branch: "feat/auth-middleware",
+                            id: "1", project: "api", title: "Auth in a middleware", branch: "feat/auth-middleware",
                             age: "2m",
                             status: .unread, added: 48, removed: 24), isSelected: true)
                     SessionBlock(
                         SessionSummary(
-                            id: "2", project: "api", title: "Pagination des users", branch: "feat/users-pagination",
+                            id: "2", project: "api", title: "Paginate the users", branch: "feat/users-pagination",
                             age: "14m", status: .working, pullRequest: .open, added: 6, removed: 2))
-                    SessionBlock(SessionSummary(id: "3", title: "Vérif disque et RAM", age: "5h", status: .done))
+                    SessionBlock(SessionSummary(id: "3", title: "Check disk and RAM", age: "5h", status: .done))
                     ProjectBlock(
                         ProjectSummary(
                             id: "api", name: "api", branch: "main", remote: "hubloo/api", age: "2m", status: .unread,

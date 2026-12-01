@@ -70,12 +70,12 @@ private struct CompactionMarkerPreview: View {
 
     var body: some View {
         VStack(spacing: Spacing.l) {
-            CompactionMarker("Conversation compactée", isOpen: isOpen) {
+            CompactionMarker("Conversation compacted", isOpen: isOpen) {
                 isOpen.toggle()
             } summary: {
-                Text("1. Passer l'auth en middleware.\n2. Les tests passent.").textStyle(.text)
+                Text(verbatim: "1. Move the auth to a middleware.\n2. The tests pass.").textStyle(.text)
             }
-            CompactionMarker("Conversation compactée", isOpen: false, hasSummary: false) {
+            CompactionMarker("Conversation compacted", isOpen: false, hasSummary: false) {
             } summary: {
                 EmptyView()
             }

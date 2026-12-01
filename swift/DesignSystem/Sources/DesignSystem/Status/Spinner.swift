@@ -33,7 +33,7 @@ public struct Spinner: View {
         )
         .frame(width: size.points, height: size.points)
         .accessibilityElement()
-        .accessibilityLabel("En cours")
+        .accessibilityLabel(ActivityStatus.working.labelResource)
     }
 
     /// turns tells whether a spinner turns: only while the app animates and the Mac does not ask to

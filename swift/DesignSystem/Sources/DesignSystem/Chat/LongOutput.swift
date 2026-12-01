@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The long output of a command, inside the detail of its row: the command in full, then only the
-/// last lines under a fade, and "Voir les N lignes" in grey under a chevron when everything can be
+/// last lines under a fade, and "Show all N lines" in grey under a chevron when everything can be
 /// read, which shows them at once: every line
 /// was received, or the owner can fetch them. An output still empty draws no well, and while the
 /// command runs, a running line stands under what came so far.
@@ -14,6 +14,7 @@ public struct LongOutput: View {
     let onShowAll: (() -> Void)?
     @State private var isExpanded = false
     @Environment(\.theme) private var theme
+    @Environment(\.locale) private var locale
 
     /// The output of the given lines. `totalCount` is the length of the whole output when only its
     /// end was received; without `onShowAll`, the lines received unfold in place, at once.
@@ -33,14 +34,14 @@ public struct LongOutput: View {
         VStack(alignment: .leading, spacing: Spacing.inset) {
             if let command {
                 DetailWell {
-                    Text("$ \(command)").textStyle(.mono, tone: .secondary)
+                    Text(verbatim: "$ \(command)").textStyle(.mono, tone: .secondary)
                 }
             }
             if !lines.isEmpty {
                 output
             }
             if isFolded, Self.canShowAll(lineCount: lines.count, totalCount: totalCount, canFetch: onShowAll != nil) {
-                FoldFooter(title: "Voir les \(Format.lines(totalCount))", isExpanded: false) {
+                FoldFooter(title: Self.showAll(totalCount, locale: locale), isExpanded: false) {
                     if let onShowAll {
                         onShowAll()
                     } else {
@@ -54,6 +55,11 @@ public struct LongOutput: View {
                 RunningLine()
             }
         }
+    }
+
+    /// The title of the footer that shows every line: "Show all 240 lines".
+    static func showAll(_ count: Int, locale: Locale) -> String {
+        LocalizedStringResource("Show all \(count) lines", bundle: #bundle).string(in: locale)
     }
 
     private var output: some View {

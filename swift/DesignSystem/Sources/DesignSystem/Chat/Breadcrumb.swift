@@ -43,9 +43,9 @@ public struct Breadcrumb: View {
 }
 
 #Preview("Light") {
-    Breadcrumb(parent: "Auth en middleware", current: "Explore") {}.previewSurface(.light)
+    Breadcrumb(parent: "Auth in a middleware", current: "Explore") {}.previewSurface(.light)
 }
 
 #Preview("Dark") {
-    Breadcrumb(parent: "Auth en middleware", current: "Explore") {}.previewSurface(.dark)
+    Breadcrumb(parent: "Auth in a middleware", current: "Explore") {}.previewSurface(.dark)
 }

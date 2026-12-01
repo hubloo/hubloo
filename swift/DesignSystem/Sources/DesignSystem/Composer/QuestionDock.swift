@@ -73,18 +73,21 @@ public struct QuestionDock: View {
                             }
                         }
                     }
-                    TextField("Autre réponse", text: text(of: question), axis: .vertical)
-                        .textFieldStyle(.plain)
-                        .textStyle(.text)
-                        .lineLimit(1...4)
-                        // Return answers, as the key of the dock says; ⇧ or ⌥ with it starts a line.
-                        .onKeyPress(.return, phases: .down) { press in
-                            guard press.modifiers.isDisjoint(with: [.shift, .option]),
-                                let answer = actions.first(where: { $0.boundKey == .return })
-                            else { return .ignored }
-                            answer.action()
-                            return .handled
-                        }
+                    TextField(
+                        LocalizedStringResource("Other answer", bundle: #bundle), text: text(of: question),
+                        axis: .vertical
+                    )
+                    .textFieldStyle(.plain)
+                    .textStyle(.text)
+                    .lineLimit(1...4)
+                    // Return answers, as the key of the dock says; ⇧ or ⌥ with it starts a line.
+                    .onKeyPress(.return, phases: .down) { press in
+                        guard press.modifiers.isDisjoint(with: [.shift, .option]),
+                            let answer = actions.first(where: { $0.boundKey == .return })
+                        else { return .ignored }
+                        answer.action()
+                        return .handled
+                    }
                 }
             }
             HStack(spacing: Spacing.xs) {
@@ -93,7 +96,7 @@ public struct QuestionDock: View {
                 }
                 if isFailed {
                     StatusIcon(.failed, size: .medium)
-                        .help("Non envoyé")
+                        .help(LocalizedStringResource("Not sent", bundle: #bundle))
                 }
             }
         }
@@ -147,17 +150,17 @@ struct QuestionDockSample: View {
         QuestionDock(
             [
                 DockQuestion(
-                    id: 0, header: "Base", question: "Quelle base pour le cache ?",
-                    options: [.init(label: "SQLite", description: "Un fichier local"), .init(label: "Postgres")],
+                    id: 0, header: "Database", question: "Which database for the cache?",
+                    options: [.init(label: "SQLite", description: "A local file"), .init(label: "Postgres")],
                     isMultiSelect: false),
                 DockQuestion(
-                    id: 1, header: "Tests", question: "Quels tests ajouter ?",
-                    options: [.init(label: "Unitaires"), .init(label: "Intégration"), .init(label: "E2E")],
+                    id: 1, header: "Tests", question: "Which tests to add?",
+                    options: [.init(label: "Unit"), .init(label: "Integration"), .init(label: "E2E")],
                     isMultiSelect: true),
             ], choices: $choices, texts: $texts,
             actions: [
-                DockAction(id: "answer", title: "Répondre", isPrimary: true, key: .return) {},
-                DockAction(id: "refuse", title: "Refuser", key: .escape) {},
+                DockAction(id: "answer", title: "Answer", isPrimary: true, key: .return) {},
+                DockAction(id: "refuse", title: "Deny", key: .escape) {},
             ])
     }
 }

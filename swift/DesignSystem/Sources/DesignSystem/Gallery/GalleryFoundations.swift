@@ -25,16 +25,16 @@ struct GalleryTokens: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.m) {
-            GalleryItem("Styles de texte") {
+            GalleryItem("Text styles") {
                 VStack(alignment: .leading, spacing: Spacing.xs) {
-                    Text("Title · Auth en middleware").textStyle(.title)
-                    Text("Heading · Limites").textStyle(.heading)
-                    Text("Text · Je regarde d'abord comment l'auth est faite.").textStyle(.text)
-                    Text("Subtitle · il y a 2 min").textStyle(.subtitle)
-                    Text("Mono · feat/auth-middleware").textStyle(.mono)
+                    Text(verbatim: "Title · Auth in a middleware").textStyle(.title)
+                    Text(verbatim: "Heading · Limits").textStyle(.heading)
+                    Text(verbatim: "Text · First I look at how the auth is done.").textStyle(.text)
+                    Text(verbatim: "Subtitle · 2 min ago").textStyle(.subtitle)
+                    Text(verbatim: "Mono · feat/auth-middleware").textStyle(.mono)
                 }
             }
-            GalleryItem("Couleurs") {
+            GalleryItem("Colors") {
                 LazyVGrid(
                     columns: Array(repeating: GridItem(.flexible(), spacing: Spacing.s), count: 3), spacing: Spacing.s
                 ) {
@@ -50,7 +50,7 @@ struct GalleryTokens: View {
                     }
                 }
             }
-            GalleryItem("Espacements, arrondis, icônes") {
+            GalleryItem("Spacings, radii, icons") {
                 HStack(alignment: .bottom, spacing: Spacing.l) {
                     ForEach(spacings, id: \.self) { size in
                         Rectangle().fill(theme.accent).frame(width: size, height: size)
@@ -82,19 +82,19 @@ struct GalleryStatus: View {
                 }
                 HStack(spacing: Spacing.l) {
                     ForEach(IconSize.allCases, id: \.self) { Spinner(size: $0) }
-                    PlainIconButton(.plus, help: "Nouvelle session (⌘N)") {}
+                    PlainIconButton(.plus, help: "New session (⌘N)") {}
                     ExternalLinkButton {}
                     ForEach(PullRequestState.allCases, id: \.self) { PullRequestIcon($0, size: .medium) }
                 }
                 HStack(spacing: Spacing.xs) {
-                    ActionButton("Pousser", style: .primary) {}
-                    ActionButton("Relancer") {}
-                    ActionButton("Annuler", style: .destructive) {}
-                    ActionButton("Pousser", style: .primary, isRunning: true) {}
+                    ActionButton("Push", style: .primary) {}
+                    ActionButton("Rerun") {}
+                    ActionButton("Cancel", style: .destructive) {}
+                    ActionButton("Push", style: .primary, isRunning: true) {}
                 }
                 HStack(spacing: Spacing.l) {
                     JobProgressLine(status: .working, done: 640, total: 1240, failed: 3)
-                    ReadOnlyMark(help: "Lecture seule")
+                    ReadOnlyMark(help: "Read only")
                 }
             }
         }

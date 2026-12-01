@@ -2,20 +2,20 @@ import SwiftUI
 
 /// What the grey footer of a folded list says.
 public enum FoldLabel: Sendable {
-    /// "N de plus": the commits.
+    /// "N more": the commits.
     case count
-    /// "voir plus": the limits, the checks of the CI.
+    /// "Show more": the limits, the checks of the CI.
     case more
     /// A label written elsewhere, such as by a module.
     case text(String)
 
-    func title(hiddenCount: Int, isExpanded: Bool) -> String {
+    func title(hiddenCount: Int, isExpanded: Bool, locale: Locale) -> String {
         if isExpanded {
-            return "Réduire"
+            return LocalizedStringResource("Show less", bundle: #bundle).string(in: locale)
         }
         switch self {
-        case .count: return "\(Format.count(hiddenCount)) de plus"
-        case .more: return "voir plus"
+        case .count: return LocalizedStringResource("\(hiddenCount) more", bundle: #bundle).string(in: locale)
+        case .more: return LocalizedStringResource("Show more", bundle: #bundle).string(in: locale)
         case .text(let text): return text
         }
     }
@@ -42,6 +42,8 @@ where Data.Element: Identifiable {
         self.row = row
     }
 
+    @Environment(\.locale) private var locale
+
     public var body: some View {
         let fold = ListFold(count: data.count, limit: limit, isExpanded: isExpanded)
         VStack(alignment: .leading, spacing: 0) {
@@ -50,7 +52,8 @@ where Data.Element: Identifiable {
             }
             if fold.isFoldable {
                 FoldFooter(
-                    title: label.title(hiddenCount: fold.hiddenCount, isExpanded: isExpanded), isExpanded: isExpanded
+                    title: label.title(hiddenCount: fold.hiddenCount, isExpanded: isExpanded, locale: locale),
+                    isExpanded: isExpanded
                 ) {
                     withAnimation(Motion.standard) { isExpanded.toggle() }
                 }

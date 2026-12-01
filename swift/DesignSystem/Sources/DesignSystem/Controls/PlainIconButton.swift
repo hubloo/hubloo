@@ -61,7 +61,7 @@ public struct ExternalLinkButton: View {
     }
 
     public var body: some View {
-        PlainIconButton(.externalLink, help: "Ouvrir", size: .small) {
+        PlainIconButton(.externalLink, help: String(localized: "Open link", bundle: #bundle), size: .small) {
             switch target {
             case .url(let url): openURL(url)
             case .action(let action): action()
@@ -72,7 +72,7 @@ public struct ExternalLinkButton: View {
 
 #Preview("Light") {
     HStack(spacing: Spacing.l) {
-        PlainIconButton(.plus, help: "Nouvelle session (⌘N)") {}
+        PlainIconButton(.plus, help: "New session (⌘N)") {}
         ExternalLinkButton {}
     }
     .previewSurface(.light, on: .background)
@@ -80,7 +80,7 @@ public struct ExternalLinkButton: View {
 
 #Preview("Dark") {
     HStack(spacing: Spacing.l) {
-        PlainIconButton(.plus, help: "Nouvelle session (⌘N)") {}
+        PlainIconButton(.plus, help: "New session (⌘N)") {}
         ExternalLinkButton {}
     }
     .previewSurface(.dark, on: .background)
