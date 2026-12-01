@@ -196,6 +196,29 @@ extension ChatHarness {
             }
     }
 
+    /// Runs the main actor until the background of the conversation rests: it laid out every row
+    /// it was given, the hidden and stale ones too, handed them over and stopped. It waits on the
+    /// task of the background ending, a batch at a time however long a busy machine takes, never on
+    /// a number of frames; the hang guard alone is a time. Returns whether it rested.
+    @discardableResult
+    func settleUntilBackgroundRests(hangGuard: Duration = .seconds(120)) -> Bool {
+        guard let controller else { return false }
+        let ended = BackgroundEnd()
+        let deadline = ContinuousClock.now + hangGuard
+        while let worker = controller.worker, ContinuousClock.now < deadline {
+            ended.isDone = false
+            Task { @MainActor in
+                await worker.value
+                ended.isDone = true
+            }
+            while !ended.isDone, ContinuousClock.now < deadline {
+                RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.05))
+            }
+        }
+        settle(frames: 2)
+        return controller.worker == nil
+    }
+
     /// Draws frames until every row of the conversation is laid out and placed.
     func settleUntilLaidOut(timeout: TimeInterval = 5) {
         let deadline = Date(timeIntervalSinceNow: timeout)
@@ -204,4 +227,10 @@ extension ChatHarness {
         }
         settle(frames: 2)
     }
+}
+
+/// BackgroundEnd says the task of the background a harness waits on ended.
+@MainActor
+final class BackgroundEnd {
+    var isDone = false
 }

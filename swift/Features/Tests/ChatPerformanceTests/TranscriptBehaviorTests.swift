@@ -75,7 +75,7 @@ final class TranscriptBehaviorTests: XCTestCase {
     func testANewWidthLeavesTheRowsOutOfViewToTheBackground() throws {
         let harness = ChatHarness(itemCount: 600)
         harness.open(size: CGSize(width: 700, height: 900))
-        harness.settleUntilLaidOut()
+        XCTAssertTrue(harness.settleUntilBackgroundRests(), "the background lays out the conversation")
         let controller = try XCTUnwrap(harness.controller)
         let before = controller.mainLayoutCount
         _ = harness.resize(step: 40, span: 200, frames: 1)
@@ -84,8 +84,8 @@ final class TranscriptBehaviorTests: XCTestCase {
         XCTAssertLessThanOrEqual(controller.mainLayoutCount - before, inView + 2)
         harness.append(1)
         XCTAssertLessThanOrEqual(controller.mainLayoutCount - before, inView + 6)
-        harness.settleUntilLaidOut()
-        harness.settle(frames: 60)
+        // The background lays out the rows out of view at the new width, however long it takes.
+        XCTAssertTrue(harness.settleUntilBackgroundRests(), "the background lays out the rows out of view")
         XCTAssertTrue(controller.staleIDs.isEmpty)
         XCTAssertTrue(controller.infos.values.allSatisfy { $0.width == controller.width })
     }
