@@ -102,6 +102,43 @@ private func session(
         #expect(navigation.selection == .session("b"))
         #expect(navigation.mainChatRequest?.sessionID == "b")
     }
+
+    @Test func showsTheInspectorOfTheOpenSessionUntilItIsHidden() {
+        let navigation = Navigation(selection: .session("a"))
+        #expect(navigation.isInspectorShown)
+        #expect(navigation.inspectedSessionID == "a")
+
+        navigation.toggleInspector()
+        #expect(!navigation.isInspectorShown)
+        #expect(navigation.inspectedSessionID == nil)
+        navigation.open("b")
+        #expect(navigation.inspectedSessionID == nil, "the inspector stays hidden from one session to the next")
+
+        navigation.toggleInspector()
+        #expect(navigation.inspectedSessionID == "b")
+    }
+
+    @Test func hasNoInspectorToToggleOnTheNewSession() {
+        let navigation = Navigation()
+        #expect(!navigation.canToggleInspector)
+        #expect(navigation.inspectedSessionID == nil)
+        navigation.open("a")
+        #expect(navigation.canToggleInspector)
+    }
+
+    @Test func keepsTheInspectorHiddenBetweenLaunches() throws {
+        let suite = "hubloo.tests.inspector.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        #expect(Navigation(defaults: defaults).isInspectorShown, "shown when nothing was kept")
+        Navigation(defaults: defaults).toggleInspector()
+        #expect(defaults.object(forKey: Navigation.inspectorShownKey) as? Bool == false)
+        let relaunched = Navigation(selection: .session("a"), defaults: defaults)
+        #expect(!relaunched.isInspectorShown)
+        relaunched.toggleInspector()
+        #expect(Navigation(defaults: defaults).isInspectorShown)
+    }
 }
 
 @Suite struct SessionPresentationTests {

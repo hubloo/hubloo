@@ -97,6 +97,7 @@ public enum AppShortcut: String, CaseIterable, Identifiable, Sendable {
     case search
     case previousSession
     case nextSession
+    case toggleInspector
     case stop
     case rewind
     case validate
@@ -106,6 +107,8 @@ public enum AppShortcut: String, CaseIterable, Identifiable, Sendable {
     public enum Group: CaseIterable, Sendable {
         /// Anywhere in the window: the sessions and the sidebar.
         case sessions
+        /// Anywhere in the window: what the window shows, as the View menu holds it.
+        case view
         /// In the chat of the open session, while it can take the key.
         case chat
 
@@ -113,6 +116,7 @@ public enum AppShortcut: String, CaseIterable, Identifiable, Sendable {
         public var title: String {
             switch self {
             case .sessions: String(localized: "Sessions", bundle: #bundle)
+            case .view: String(localized: "View", bundle: #bundle)
             case .chat: String(localized: "In the chat", bundle: #bundle)
             }
         }
@@ -127,6 +131,7 @@ public enum AppShortcut: String, CaseIterable, Identifiable, Sendable {
         case .search: String(localized: "Search", bundle: #bundle)
         case .previousSession: String(localized: "Previous session", bundle: #bundle)
         case .nextSession: String(localized: "Next session", bundle: #bundle)
+        case .toggleInspector: String(localized: "Show or hide the inspector", bundle: #bundle)
         case .stop: String(localized: "Stop Claude and send the waiting messages", bundle: #bundle)
         case .rewind: String(localized: "Go back to a message", bundle: #bundle)
         case .validate: String(localized: "Allow / confirm", bundle: #bundle)
@@ -138,6 +143,7 @@ public enum AppShortcut: String, CaseIterable, Identifiable, Sendable {
     public var group: Group {
         switch self {
         case .newSession, .search, .previousSession, .nextSession: .sessions
+        case .toggleInspector: .view
         case .stop, .rewind, .validate, .cycleMode: .chat
         }
     }
@@ -149,6 +155,7 @@ public enum AppShortcut: String, CaseIterable, Identifiable, Sendable {
         case .search: KeyCombo(.character("k"), modifiers: .command)
         case .previousSession: KeyCombo(.upArrow, modifiers: .command)
         case .nextSession: KeyCombo(.downArrow, modifiers: .command)
+        case .toggleInspector: KeyCombo(.character("i"), modifiers: [.command, .option])
         case .stop, .rewind: KeyCombo(.escape)
         case .validate: KeyCombo(.return)
         case .cycleMode: KeyCombo(.tab, modifiers: .shift)
@@ -221,7 +228,7 @@ public struct ChatKeyCommands {
         case .rewind: rewind
         case .validate: validate
         case .cycleMode: cycleMode
-        case .newSession, .search, .previousSession, .nextSession: nil
+        case .newSession, .search, .previousSession, .nextSession, .toggleInspector: nil
         }
     }
 
