@@ -556,6 +556,18 @@ describe.concurrent('AgentSession', () => {
     ).toEqual(['plan', 'plan', 'default']);
   });
 
+  it('gives the agent a model with its context window as it is named', async ({ expect }) => {
+    const { session, agent } = setup();
+    const running = session.run(create(StartSchema, { model: 'opus[1m]' }));
+
+    await session.setModel('sonnet[1m]');
+    session.stop();
+    await running;
+
+    expect(agent.options).toMatchObject({ model: 'opus[1m]' });
+    expect(agent.models).toEqual(['sonnet[1m]']);
+  });
+
   it('reports the mode the agent applies, or keeps it when refused', async ({ expect }) => {
     const applying = setup({}, { appliedMode: 'default' });
     const running = applying.session.run(create(StartSchema, { permissionMode: 'plan' }));
