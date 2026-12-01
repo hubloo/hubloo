@@ -23,7 +23,8 @@ final class AppServices {
     let store: Store
     /// The messages written while an agent works, waiting for its turn to end, for every session.
     let outbox = ComposerOutbox()
-    let navigation = Navigation()
+    /// navigation keeps whether the inspector shows in the defaults of the app, between launches.
+    let navigation = Navigation(defaults: .standard)
     /// moduleActions runs the buttons of the views of the modules through the store.
     let moduleActions: ModuleActions
     let settings: SettingsModel

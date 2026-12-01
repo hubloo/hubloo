@@ -20,6 +20,9 @@ struct HublooApp: App {
                 .environment(delegate.services.navigation)
         }
         .windowStyle(.hiddenTitleBar)
+        // The window holds the empty unified toolbar the main window installs: a header row that
+        // centres the traffic lights.
+        .windowToolbarStyle(.unified(showsTitle: false))
         .defaultSize(width: Size.windowWidth, height: Size.windowHeight)
         .commands {
             ShellCommands(navigation: delegate.services.navigation)
