@@ -27,10 +27,14 @@ public final class ComposerModel {
     public var text = "" {
         didSet {
             guard text != oldValue else { return }
-            if sendFailed && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { sendFailed = false }
+            if sendFailed && !canSend { sendFailed = false }
             startLookup()
         }
     }
+    /// The long texts pasted, shown as pills and sent after the text, in the order they came.
+    public internal(set) var pastes: [PastedSnippet] = []
+    /// The number of the next paste.
+    @ObservationIgnored var nextPasteID = 0
     /// The entries of the open "/" or "@" list, empty when closed.
     public private(set) var suggestions: [Suggestion] = []
     /// The highlighted entry, which Return picks.
@@ -44,7 +48,7 @@ public final class ComposerModel {
     public private(set) var failedRequestID: String?
     /// Whether the last message did not go through: its text is back in the composer, which says so
     /// until it is sent again or cleared.
-    public private(set) var sendFailed = false
+    public internal(set) var sendFailed = false
     /// What a double press of Escape does: the chat starts its rewind.
     @ObservationIgnored public var onRewind: (@MainActor () -> Void)?
     /// What a message relaunching an imported session needs from the app; without it, the message
@@ -105,8 +109,8 @@ public final class ComposerModel {
         return ActivityReading(activity)
     }
 
-    /// Whether the text holds something to send.
-    public var canSend: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    /// Whether the text, or a paste, holds something to send.
+    public var canSend: Bool { !pastes.isEmpty || !Self.isBlank(text) }
 
     /// Whether the round button stops the agent rather than sends.
     public var showsStop: Bool { isBusy && !canSend }
@@ -185,14 +189,22 @@ public final class ComposerModel {
             accept(selected)
             return
         }
-        let message = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let pasted = pastes
+        let message = Self.message(typed: typed, pastes: pasted)
         guard !message.isEmpty else { return }
         sendFailed = false
         text = ""
+        pastes = []
         if isRevisingPlan, let request = session?.pendingPermissions.first {
             isRevisingPlan = false
-            await update {
+            let sent = await update {
                 try await $0.sendPlanBack(self.sessionID, requestID: request.requestID, feedback: message)
+            }
+            if !sent {
+                // The plan waits still: the composer stays over it, with what was written.
+                isRevisingPlan = true
+                giveBack(typed: typed, pasted: pasted)
             }
         } else if isBusy {
             outbox.enqueue(message, in: sessionID)
@@ -203,13 +215,18 @@ public final class ComposerModel {
                 try await commands.sendMessage(sessionID, text: message, now: false, snapshot: snapshot)
                 if snapshot != nil { relaunch?.relaunched(sessionID) }
             } catch {
-                // What the user typed while the message was on its way stays, after it.
-                let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                text = typed.isEmpty ? message : message + "\n\n" + typed
-                sendFailed = true
+                giveBack(typed: typed, pasted: pasted)
                 logger.error("send a message: \(error.localizedDescription, privacy: .public)")
             }
         }
+    }
+
+    /// Puts back in the composer a message that did not go through, and says so. What the user typed
+    /// or pasted while it was on its way stays, after it.
+    private func giveBack(typed: String, pasted: [PastedSnippet]) {
+        pastes = pasted + pastes
+        text = Self.draft(joining: [typed, text])
+        sendFailed = true
     }
 
     /// Sends again the message that did not go through, as it is in the composer: a list the
@@ -268,8 +285,10 @@ public final class ComposerModel {
             .joined(separator: "\n\n")
     }
 
-    private static func isBlank(_ text: String) -> Bool {
-        text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    /// Whether text holds only spaces and line breaks; it stops at the first other character, so a
+    /// long text costs nothing on each key.
+    static func isBlank(_ text: String) -> Bool {
+        !text.unicodeScalars.contains { !CharacterSet.whitespacesAndNewlines.contains($0) }
     }
 
     // MARK: - Keys
