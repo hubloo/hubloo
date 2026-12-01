@@ -115,7 +115,7 @@ Keychain) for the items to reach the other Macs.
   at its next launch registers the service again, since the build it embeds changed
   (`ServiceSetup`).
 
-To serve your own updates: create the keys with `bin/generate_keys` of Sparkle 2.10.1 (the release
+To serve your own updates: create the keys with `generate_keys` of Sparkle 2.10.1 (the release
 pinned in `scripts/release-tools.sh` and the app), put the public key in `SPARKLE_PUBLIC_ED_KEY`,
 and keep the private key in a password manager: an app built with the public key accepts updates
 signed by that private key only, forever. For each version, `scripts/release-appcast.sh` writes the

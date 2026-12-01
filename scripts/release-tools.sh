@@ -5,6 +5,7 @@
 #
 #   scripts/release-tools.sh git-cliff|sparkle|xcodegen|developer-id-ca …
 #
+# sparkle installs sign_update, and generate_keys, which creates the keys of the updates once.
 # developer-id-ca puts the intermediate certificate of the Developer ID chain in
 # ~/.local/share/hubloo/DeveloperIDG2CA.cer, for the keychain of the release.
 set -euo pipefail
@@ -40,8 +41,8 @@ for tool in "$@"; do
     sparkle)
       fetch "https://github.com/sparkle-project/Sparkle/releases/download/${SPARKLE_VERSION}/Sparkle-${SPARKLE_VERSION}.tar.xz" \
         "$SPARKLE_SHA256" "$work/sparkle.tar.xz"
-      tar -xJf "$work/sparkle.tar.xz" -C "$work" ./bin/sign_update
-      install "$work/bin/sign_update" "$bin/sign_update"
+      tar -xJf "$work/sparkle.tar.xz" -C "$work" ./bin/sign_update ./bin/generate_keys
+      install "$work/bin/sign_update" "$work/bin/generate_keys" "$bin/"
       ;;
     xcodegen)
       fetch "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip" \
