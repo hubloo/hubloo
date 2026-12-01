@@ -33,4 +33,8 @@ extension EnvironmentValues {
     /// isFullScreen says the window is in full screen, where the traffic lights hide: the header row
     /// starts from the edge of the window.
     @Entry public var isFullScreen = false
+    /// isActiveChat says the chat is the active one of the window, which the keys, the menus and
+    /// the inspector follow: a chat alone is. Only the active chat takes the focus as it appears and
+    /// offers the window the commands of its dock.
+    @Entry public var isActiveChat = true
 }

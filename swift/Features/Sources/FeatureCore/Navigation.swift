@@ -3,12 +3,16 @@ import Foundation
 import Kit
 import Observation
 
-/// SessionFocus tells which session the user looks at: the one open in the window, while the window
-/// is in front. The notifications leave that session alone.
+/// SessionFocus tells which sessions the user looks at: those the window shows, side by side or
+/// alone, while the window is in front. The notifications leave those sessions alone.
 @MainActor
 public protocol SessionFocus: AnyObject {
-    /// selectedSessionID is the session open in the window, nil on the new session.
+    /// selectedSessionID is the session open in the window, the active chat of its group, nil on
+    /// the new session.
     var selectedSessionID: String? { get }
+    /// shownSessionIDs are the sessions the window shows, side by side or alone, empty on the new
+    /// session.
+    var shownSessionIDs: [String] { get }
     /// isWindowActive says the window is the key window of the active app.
     var isWindowActive: Bool { get }
 }
@@ -43,6 +47,16 @@ public final class Navigation: SessionFocus {
         let serial: Int
     }
 
+    /// ComposerFocusRequest asks the composer of a session for the focus of the keyboard: the
+    /// active chat that the keys moved to, or a chat just placed in a group. Each request differs from
+    /// the one before, even for the same session.
+    public struct ComposerFocusRequest: Equatable, Sendable {
+        /// sessionID is the session whose composer takes the focus.
+        public let sessionID: String
+        /// serial tells the request from the one before.
+        let serial: Int
+    }
+
     /// selection is what the centre shows: a session of a group shows its group, of which it is the
     /// active chat.
     public var selection: Selection {
@@ -71,6 +85,9 @@ public final class Navigation: SessionFocus {
     /// mainChatRequest is the last request for the conversation of a session, which the chat of
     /// that session follows.
     public private(set) var mainChatRequest: MainChatRequest?
+    /// composerFocusRequest is the last request for the focus of a composer, which the composer of
+    /// that session follows.
+    public private(set) var composerFocusRequest: ComposerFocusRequest?
     /// isInspectorShown says the inspector of an open session shows: the user hides it, and shows it
     /// again, with the button at the end of the header row or ⌥⌘I.
     public private(set) var isInspectorShown: Bool
@@ -152,6 +169,20 @@ public final class Navigation: SessionFocus {
         mainChatRequest = MainChatRequest(sessionID: sessionID, serial: (mainChatRequest?.serial ?? 0) + 1)
     }
 
+    /// activate makes the chat of the session sessionID the active one of the group shown: the
+    /// inspector, the shortcuts and the Session menu follow it. focus gives the keyboard to its
+    /// composer, as a key that moves to it does; a click leaves the focus where it lands.
+    public func activate(_ sessionID: String, focus: Bool = false) {
+        if selectedSessionID != sessionID { selection = .session(sessionID) }
+        if focus { focusComposer(of: sessionID) }
+    }
+
+    /// focusComposer gives the focus of the keyboard to the composer of the session sessionID.
+    public func focusComposer(of sessionID: String) {
+        composerFocusRequest = ComposerFocusRequest(
+            sessionID: sessionID, serial: (composerFocusRequest?.serial ?? 0) + 1)
+    }
+
     /// followRemovals moves off the session open each time the store takes it out of the sidebar,
     /// until the task that runs it is cancelled: see follow(_:session:).
     public func followRemovals(of store: Store) async {
@@ -170,11 +201,16 @@ public final class Navigation: SessionFocus {
         leave(change.sessionID, session: session)
     }
 
-    /// leave moves off the session sessionID when it is the one open: to the most recent of the
-    /// other sessions the sidebar lists, or to the new session when it lists no other. session gives
-    /// the sessions the store holds: one it no longer holds, or holds archived, is passed over.
+    /// leave moves off the session sessionID when it is the one open: to its neighbour in its group,
+    /// which it leaves, else to the most recent of the other sessions the sidebar lists, or to the
+    /// new session when it lists no other. session gives the sessions the store holds: one it no
+    /// longer holds, or holds archived, is passed over.
     public func leave(_ sessionID: String, session: (String) -> Hubloo_V1_Session?) {
         guard selectedSessionID == sessionID else { return }
+        if groups.group(of: sessionID) != nil {
+            leaveGroup(sessionID)
+            return
+        }
         let others = visibleSessionIDs.filter { $0 != sessionID }
         if let next = Self.mostRecent(of: others, session: session) {
             selection = .session(next)
@@ -197,22 +233,23 @@ public final class Navigation: SessionFocus {
     }
 
     /// place puts the session sessionID on side of the chat target, in the group of target or in a
-    /// group the two form, and opens it there as the active chat. It returns what it did.
+    /// group the two form, and opens it there as the active chat, its composer taking the focus. It
+    /// returns what it did.
     @discardableResult
     public func place(_ sessionID: String, beside target: String, side: ChatGroups.Side) -> ChatGroups.Placement {
         var placement = ChatGroups.Placement.none
         updateGroups { placement = $0.place(sessionID, beside: target, side: side) }
-        if placement != .none { selection = .session(sessionID) }
+        if placement != .none { activate(sessionID, focus: true) }
         return placement
     }
 
     /// leaveGroup takes the session sessionID out of its group, its agent going on alone. When it
-    /// was the active chat, its neighbour in the group takes its place, alone once the group
-    /// dissolves.
+    /// was the active chat, its neighbour in the group takes its place and the focus, alone once the
+    /// group dissolves.
     public func leaveGroup(_ sessionID: String) {
         guard let neighbour = groups.group(of: sessionID)?.neighbour(of: sessionID) else { return }
         updateGroups { $0.remove(sessionID) }
-        if selectedSessionID == sessionID { selection = .session(neighbour) }
+        if selectedSessionID == sessionID { activate(neighbour, focus: true) }
     }
 
     /// dissolveGroup undoes the group id, each of its sessions going on alone: the active chat stays
