@@ -13,9 +13,9 @@ public enum RewindScope: Sendable, Equatable, CaseIterable {
     /// The label of its answer in the dock.
     public var title: String {
         switch self {
-        case .conversationAndCode: String(localized: "Conversation and code", bundle: #bundle)
-        case .conversation: String(localized: "Conversation only", bundle: #bundle)
-        case .code: String(localized: "Code only", bundle: #bundle)
+        case .conversationAndCode: String(localized: "Conversation and Code", bundle: #bundle)
+        case .conversation: String(localized: "Conversation Only", bundle: #bundle)
+        case .code: String(localized: "Code Only", bundle: #bundle)
         }
     }
 

@@ -71,7 +71,7 @@
         }
       }
     },
-    "Accept edits" : {
+    "Accept Edits" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -191,7 +191,7 @@
         }
       }
     },
-    "Expand Paste" : {
+    "Expand Pasted Text" : {
       "comment" : "The name of the undo action that puts a pasted text back into the message.",
       "localizations" : {
         "fr" : {

@@ -52,7 +52,7 @@
         }
       }
     },
-    "Hide inspector" : {
+    "Hide Inspector" : {
       "comment" : "The item of the View menu that hides the inspector.",
       "localizations" : {
         "fr" : {
@@ -126,7 +126,7 @@
         }
       }
     },
-    "Show inspector" : {
+    "Show Inspector" : {
       "comment" : "The item of the View menu that shows the inspector again.",
       "localizations" : {
         "fr" : {

@@ -36,7 +36,7 @@ struct InspectorToggle: View {
     /// menuTitle is the item of the View menu: what it does.
     static func menuTitle(isShown: Bool) -> String {
         isShown
-            ? String(localized: "Hide inspector", bundle: #bundle)
-            : String(localized: "Show inspector", bundle: #bundle)
+            ? String(localized: "Hide Inspector", bundle: #bundle)
+            : String(localized: "Show Inspector", bundle: #bundle)
     }
 }

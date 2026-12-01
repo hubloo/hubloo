@@ -86,7 +86,7 @@ public enum SessionSettingsMenus {
         switch mode {
         case .auto: "Auto"
         case .plan: "Plan"
-        case .acceptEdits: String(localized: "Accept edits", bundle: #bundle)
+        case .acceptEdits: String(localized: "Accept Edits", bundle: #bundle)
         case .default: String(localized: "Ask", bundle: #bundle)
         case .bypassPermissions: String(localized: "Bypass Permissions", bundle: #bundle)
         }

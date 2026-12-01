@@ -81,7 +81,7 @@ struct GalleryForms: View {
                             [MenuOption("low", title: "Low"), MenuOption("high", title: "High")], selection: $effort)
                     }
                     SettingsRow("New session") { KeyCap("⌘N") }
-                    AddRowButton("Add a variable") {}
+                    AddRowButton("Add a Variable") {}
                 }
             }
         }

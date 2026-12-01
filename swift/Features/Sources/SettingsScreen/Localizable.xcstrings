@@ -11,22 +11,22 @@
         }
       }
     },
-    "Add a variable" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ajouter une variable"
-          }
-        }
-      }
-    },
-    "Add this Mac" : {
+    "Add This Mac" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ajouter ce Mac"
+          }
+        }
+      }
+    },
+    "Add a Variable" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter une variable"
           }
         }
       }

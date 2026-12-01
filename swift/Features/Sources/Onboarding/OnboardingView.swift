@@ -4,7 +4,7 @@ import Kit
 import SwiftUI
 
 /// OnboardingView welcomes the user on the first launch: a first name, a mascot and its two colors,
-/// then "Get started" saves them into the profile.
+/// then "Get Started" saves them into the profile.
 public struct OnboardingView: View {
     @State private var model = OnboardingModel()
     @Environment(SettingsModel.self) private var settings
@@ -58,7 +58,7 @@ public struct OnboardingView: View {
                 }
                 .padding(.bottom, Spacing.xl)
             }
-            PrimaryButton(String(localized: "Get started", bundle: #bundle), isEnabled: model.canStart, action: start)
+            PrimaryButton(String(localized: "Get Started", bundle: #bundle), isEnabled: model.canStart, action: start)
         }
         .padding(.top, Spacing.xl + Spacing.sm)
         .padding(.bottom, Spacing.xl)

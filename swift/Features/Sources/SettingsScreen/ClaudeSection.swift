@@ -66,7 +66,7 @@ struct ClaudeSection: View {
                     }
                 }
             }
-            AddRowButton(String(localized: "Add a variable", bundle: #bundle)) { model.addVariable() }
+            AddRowButton(String(localized: "Add a Variable", bundle: #bundle)) { model.addVariable() }
         }
         SettingsGroup(String(localized: "Claude Code settings", bundle: #bundle)) {
             SettingsRow(String(localized: "Auto memory", bundle: #bundle)) {

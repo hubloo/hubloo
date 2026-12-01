@@ -1,7 +1,7 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "Accept edits" : {
+    "Accept Edits" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -11,7 +11,7 @@
         }
       }
     },
-    "Actual size" : {
+    "Actual Size" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -21,7 +21,7 @@
         }
       }
     },
-    "Allow / confirm" : {
+    "Allow / Confirm" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -62,7 +62,7 @@
         }
       }
     },
-    "Change mode" : {
+    "Change Mode" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -82,12 +82,12 @@
         }
       }
     },
-    "Close the chat, or the window" : {
+    "Close Chat or Window" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fermer le chat, ou la fenêtre"
+            "value" : "Fermer le chat ou la fenêtre"
           }
         }
       }
@@ -156,7 +156,7 @@
         }
       }
     },
-    "Extra high" : {
+    "Extra High" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -176,7 +176,7 @@
         }
       }
     },
-    "Go back to a message" : {
+    "Go Back to a Message" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -267,12 +267,22 @@
         }
       }
     },
-    "New chat beside" : {
+    "New Chat Beside" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nouveau chat à côté"
+          }
+        }
+      }
+    },
+    "New Session" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nouvelle session"
           }
         }
       }
@@ -288,7 +298,7 @@
         }
       }
     },
-    "Next chat" : {
+    "Next Chat" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -298,7 +308,7 @@
         }
       }
     },
-    "Next session" : {
+    "Next Session" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -340,7 +350,7 @@
         }
       }
     },
-    "Previous chat" : {
+    "Previous Chat" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -350,7 +360,7 @@
         }
       }
     },
-    "Previous session" : {
+    "Previous Session" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -423,7 +433,7 @@
         }
       }
     },
-    "Show or hide the inspector" : {
+    "Show or Hide Inspector" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -433,7 +443,7 @@
         }
       }
     },
-    "Stop Claude and send the waiting messages" : {
+    "Stop Claude and Send the Waiting Messages" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -475,7 +485,7 @@
         }
       }
     },
-    "Zoom in" : {
+    "Zoom In" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -485,7 +495,7 @@
         }
       }
     },
-    "Zoom out" : {
+    "Zoom Out" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {

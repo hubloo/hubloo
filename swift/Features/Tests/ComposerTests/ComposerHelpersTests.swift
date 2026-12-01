@@ -149,7 +149,7 @@ import Testing
         #expect(SessionSettingsMenus.mode(after: .bypassPermissions) == .auto)
         #expect(
             SessionSettingsMenus.modeOptions.map(\.title) == [
-                "Auto", "Plan", "Accept edits", "Ask", "Bypass Permissions",
+                "Auto", "Plan", "Accept Edits", "Ask", "Bypass Permissions",
             ])
     }
 }
