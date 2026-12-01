@@ -987,7 +987,27 @@ func (s *service) Delete(ctx context.Context, userID string, req *hubloov1.Delet
 }
 
 func (s *service) ListItems(ctx context.Context, userID string, req *hubloov1.ListItemsRequest) (*hubloov1.ListItemsResponse, error) {
-	items, more, err := s.items.ListPage(ctx, userID, req.GetSessionId(), req.GetBefore(), int(req.GetLimit()))
+	sessionID, before, limit := req.GetSessionId(), req.GetBefore(), int(req.GetLimit())
+	var (
+		items []*hubloov1.Item
+		more  bool
+		err   error
+	)
+	switch req.GetAgentScope() {
+	case hubloov1.AgentScope_AGENT_SCOPE_MAIN:
+		items, more, err = s.items.ListAgentPage(ctx, userID, sessionID, "", before, limit)
+	case hubloov1.AgentScope_AGENT_SCOPE_AGENT:
+		if req.GetAgentId() == "" {
+			return nil, fmt.Errorf("%w: the sub-agent of the page is missing", ErrInvalidArgument)
+		}
+		items, more, err = s.items.ListAgentPage(ctx, userID, sessionID, req.GetAgentId(), before, limit)
+	case hubloov1.AgentScope_AGENT_SCOPE_UNSPECIFIED:
+		items, more, err = s.items.ListPage(ctx, userID, sessionID, before, limit)
+	default:
+		// A scope this service does not know reads every agent: an app that asked for one agent
+		// keeps that agent's items of the page.
+		items, more, err = s.items.ListPage(ctx, userID, sessionID, before, limit)
+	}
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the error of the repository
 	}
