@@ -40,10 +40,12 @@ type Page struct {
 	AfterID         string
 }
 
-// Version names a session as it stands: its identifier and when it last changed.
+// Version names a session as it stands: its identifier, when it last changed, and whether it is
+// archived, which the fingerprint of the sessions not archived leaves out.
 type Version struct {
 	ID         string
 	UpdateTime time.Time
+	Archived   bool
 }
 
 // SessionRepository stores the sessions. Every call is scoped to a user: a session of another

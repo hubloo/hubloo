@@ -265,13 +265,14 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		require.NoError(t, err)
 		want := []session.Version{
 			{ID: first.GetId(), UpdateTime: first.GetUpdateTime().AsTime()},
-			{ID: archived.GetId(), UpdateTime: archived.GetUpdateTime().AsTime()},
+			{ID: archived.GetId(), UpdateTime: archived.GetUpdateTime().AsTime(), Archived: true},
 		}
 		slices.SortFunc(want, func(a, b session.Version) int { return strings.Compare(a.ID, b.ID) })
 		require.Len(t, got, len(want))
 		for i := range want {
 			assert.Equal(t, want[i].ID, got[i].ID)
 			assert.True(t, want[i].UpdateTime.Equal(got[i].UpdateTime), "the update time of %s", want[i].ID)
+			assert.Equal(t, want[i].Archived, got[i].Archived, "whether %s is archived", want[i].ID)
 		}
 		none, err := repos.Sessions.Versions(t.Context(), "usr_nobody")
 		require.NoError(t, err)

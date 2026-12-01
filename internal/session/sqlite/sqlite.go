@@ -142,7 +142,7 @@ func (r *repository) Versions(ctx context.Context, userID string) ([]session.Ver
 	if err := r.outside(ctx); err != nil {
 		return nil, err
 	}
-	rows, err := r.conn.QueryContext(ctx, `SELECT id, updated_at FROM sessions WHERE user_id = ? AND deleted = 0 ORDER BY id`, userID)
+	rows, err := r.conn.QueryContext(ctx, `SELECT id, updated_at, archived FROM sessions WHERE user_id = ? AND deleted = 0 ORDER BY id`, userID)
 	if err != nil {
 		return nil, fmt.Errorf("list the versions of the sessions: %w", err)
 	}
@@ -153,7 +153,7 @@ func (r *repository) Versions(ctx context.Context, userID string) ([]session.Ver
 			v       session.Version
 			updated int64
 		)
-		if err := rows.Scan(&v.ID, &updated); err != nil {
+		if err := rows.Scan(&v.ID, &updated, &v.Archived); err != nil {
 			return nil, fmt.Errorf("read the version of a session: %w", err)
 		}
 		v.UpdateTime = time.Unix(0, updated)
