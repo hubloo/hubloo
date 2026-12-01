@@ -194,6 +194,27 @@ func itemEvent(_ seq: Int64, _ item: Hubloo_V1_Item) -> SyncUpdate {
         await store.disconnect(machine: "m1")
     }
 
+    @Test func exposesTheTextGrowingFrameByFrameBeforeItsItemCompletes() async {
+        let store = await storeWithSession()
+        store.apply(itemEvent(2, item("itm_1", at: 1)), from: "m1")
+        let words = ["Salut", " !", " Comment", " puis-je", " t'aider", " ?"]
+
+        var shown = ""
+        for word in words {
+            store.apply(delta(word), from: "m1")
+            shown += word
+            await sleeper.fire(.milliseconds(16))
+            let expected = shown
+            await eventually("the flush of \(expected.debugDescription)") {
+                store.liveState(for: "ses_1").text["itm_1"] == expected
+            }
+        }
+
+        store.apply(itemEvent(3, item("itm_1", at: 1, text: shown)), from: "m1")
+        #expect(store.liveState(for: "ses_1").text["itm_1"] == nil)
+        await store.disconnect(machine: "m1")
+    }
+
     @Test func dropsTheLiveTextOnceTheItemArrives() async {
         let store = await storeWithSession()
         store.apply(delta("Hel"), from: "m1")
