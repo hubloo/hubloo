@@ -14,7 +14,7 @@ struct GalleryInspector: View {
         GalleryItem("ContextStrip, LimitsSection, InspectorSection, Row, CollapsibleList, Tile", on: .background) {
             HStack(alignment: .top, spacing: Spacing.l) {
                 VStack(spacing: Spacing.s) {
-                    ContextStrip(fraction: 0.42, duration: 725)
+                    ContextStrip(fraction: 0.42)
                     LimitsSection(
                         [
                             UsageLimit(name: "Semaine", fraction: 0.38), UsageLimit(name: "Fable", fraction: 0.71),
