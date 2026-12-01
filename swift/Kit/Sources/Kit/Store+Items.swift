@@ -1,5 +1,38 @@
 import Foundation
 
+/// ItemScope names a list of the items of a session that the Store pages on its own: every item,
+/// those of the session's own agent, or those of one sub-agent. An imported conversation stores the
+/// items of its sub-agents after all those of its own agent: the chat of the session pages `.main`,
+/// so it never reads them, and the chat of a sub-agent pages `.agent(id)`.
+public enum ItemScope: Hashable, Sendable {
+    /// Every item of the session, whatever its agent.
+    case all
+    /// The items of the session's own agent, those with no agent id.
+    case main
+    /// The items of one sub-agent, by the agent id of its items: the id of the call that started it.
+    case agent(String)
+
+    /// Whether the list holds item.
+    func holds(_ item: Hubloo_V1_Item) -> Bool {
+        switch self {
+        case .all: true
+        case .main: item.agentID.isEmpty
+        case .agent(let agentID): item.agentID == agentID
+        }
+    }
+
+    /// The scopes of the lists that hold item.
+    static func lists(holding item: Hubloo_V1_Item) -> [ItemScope] {
+        [.all, item.agentID.isEmpty ? .main : .agent(item.agentID)]
+    }
+}
+
+/// ItemList names one list of items the Store holds: a scope of a session.
+struct ItemList: Hashable {
+    let sessionID: String
+    let scope: ItemScope
+}
+
 extension [Hubloo_V1_Item] {
     /// Inserts item at its position, or replaces the item of the same id.
     mutating func upsert(_ item: Hubloo_V1_Item) {
@@ -20,75 +53,96 @@ extension [Hubloo_V1_Item] {
 }
 
 /// The paging of the items of the sessions: the latest page when a session opens, the older ones
-/// as the user scrolls back.
+/// as the user scrolls back, each list of a session on its own.
 extension Store {
-    /// Loads the most recent page of the items of a session, which the user opened; the events then
-    /// keep it up to date. The cache keeps the pages of the sessions opened most recently.
-    public func loadItems(for sessionID: String) async throws {
+    /// Loads the most recent page of the items of a session in scope, which the user opened; the
+    /// events then keep it up to date. The cache keeps the pages of the sessions opened most
+    /// recently: of their own agent when it is loaded, of every agent otherwise.
+    public func loadItems(for sessionID: String, scope: ItemScope = .all) async throws {
         _ = try client(for: sessionID)
         openedAt[sessionID] = Date()
-        try await loadLatestItems(for: sessionID)
+        try await loadLatestItems(of: ItemList(sessionID: sessionID, scope: scope))
     }
 
-    /// Drops the items held of a session whose items changed in bulk, and reads their latest page
-    /// again: positions held may no longer match those of the service.
+    /// Whether a list of the items of the session is held.
+    func holdsItems(of sessionID: String) -> Bool {
+        itemLists.keys.contains { $0.sessionID == sessionID }
+    }
+
+    /// Drops the items held of a session whose items changed in bulk, and reads the latest page of
+    /// each of its lists again: positions held may no longer match those of the service.
     func reloadItems(of sessionID: String) {
-        guard itemsBySession[sessionID] != nil else { return }
-        itemsBySession[sessionID] = nil
-        sessionsWithOlderItems.remove(sessionID)
+        let lists = itemLists.keys.filter { $0.sessionID == sessionID }
+        guard !lists.isEmpty else { return }
+        for list in lists {
+            itemLists[list] = nil
+            listsWithOlderItems.remove(list)
+            olderBefore[list] = nil
+        }
         markItems(of: sessionID)
-        Task { try? await self.loadLatestItems(for: sessionID) }
+        for list in lists {
+            Task { try? await self.loadLatestItems(of: list) }
+        }
     }
 
-    /// Loads the most recent page of the items of a session, without counting it as opened.
-    func loadLatestItems(for sessionID: String) async throws {
-        let client = try client(for: sessionID)
-        guard loadingLatest[sessionID] == nil else { return }
-        let wasLoaded = itemsBySession[sessionID] != nil
-        if !wasLoaded { itemsBySession[sessionID] = [] }
-        loadingLatest[sessionID] = []
-        defer { loadingLatest[sessionID] = nil }
+    /// Loads the most recent page of a list, without counting its session as opened.
+    func loadLatestItems(of list: ItemList) async throws {
+        let client = try client(for: list.sessionID)
+        guard loadingLatest[list] == nil else { return }
+        let wasLoaded = itemLists[list] != nil
+        if !wasLoaded { itemLists[list] = [] }
+        loadingLatest[list] = []
+        defer { loadingLatest[list] = nil }
         let page: Hubloo_V1_ListItemsResponse
         do {
-            page = try await client.listItems(sessionID)
+            page = try await client.listItems(list.sessionID, scope: list.scope)
         } catch {
-            if !wasLoaded { itemsBySession[sessionID] = nil }
+            if !wasLoaded { itemLists[list] = nil }
             throw error
         }
-        let touched = loadingLatest[sessionID] ?? []
-        var items = itemsBySession[sessionID] ?? []
+        let touched = loadingLatest[list] ?? []
+        var items = itemLists[list] ?? []
+        // A service that does not know scopes answers with every agent's items: the list keeps its own.
+        let fetched = page.items.filter(list.scope.holds)
         // A page that does not reach the items held leaves a hole between them: it replaces them.
-        if page.hasMore_p, let newest = items.last, let oldest = page.items.first, oldest.position > newest.position {
+        let oldestRead = page.items.first?.position
+        if page.hasMore_p, let newest = items.last, let oldestRead, oldestRead > newest.position {
             items = items.filter { touched.contains($0.id) }
-            sessionsWithOlderItems.insert(sessionID)
-        } else if !wasLoaded, page.hasMore_p {
-            sessionsWithOlderItems.insert(sessionID)
+            listsWithOlderItems.insert(list)
+            olderBefore[list] = oldestRead
+        } else if !wasLoaded {
+            if page.hasMore_p { listsWithOlderItems.insert(list) }
+            olderBefore[list] = oldestRead
         }
-        for item in page.items where !touched.contains(item.id) {
+        for item in fetched where !touched.contains(item.id) {
             items.upsert(item)
             dropLiveText(of: item)
             reconcile(item)
         }
-        itemsBySession[sessionID] = items
-        markItems(of: sessionID)
+        itemLists[list] = items
+        markItems(of: list.sessionID)
     }
 
-    /// Loads the page of items before the oldest loaded of a session.
-    public func loadOlderItems(for sessionID: String) async throws {
+    /// Loads the page of items of a session in scope before the oldest one read. A service that
+    /// does not know scopes answers with every agent's items, which may hold none of the list: the
+    /// next page ends before the oldest item read rather than the oldest one held.
+    public func loadOlderItems(for sessionID: String, scope: ItemScope = .all) async throws {
         let client = try client(for: sessionID)
-        guard sessionsWithOlderItems.contains(sessionID), !loadingOlder.contains(sessionID),
-            let oldest = itemsBySession[sessionID]?.first
+        let list = ItemList(sessionID: sessionID, scope: scope)
+        guard listsWithOlderItems.contains(list), !loadingOlder.contains(list),
+            let before = olderBefore[list] ?? itemLists[list]?.first?.position
         else { return }
-        loadingOlder.insert(sessionID)
-        defer { loadingOlder.remove(sessionID) }
-        let page = try await client.listItems(sessionID, before: oldest.position)
-        var items = itemsBySession[sessionID] ?? []
+        loadingOlder.insert(list)
+        defer { loadingOlder.remove(list) }
+        let page = try await client.listItems(sessionID, before: before, scope: scope)
+        var items = itemLists[list] ?? []
         let known = Set(items.map(\.id))
-        for item in page.items where !known.contains(item.id) {
+        for item in page.items where !known.contains(item.id) && scope.holds(item) {
             items.upsert(item)
         }
-        itemsBySession[sessionID] = items
-        if !page.hasMore_p { sessionsWithOlderItems.remove(sessionID) }
+        itemLists[list] = items
+        olderBefore[list] = page.items.first?.position ?? before
+        if !page.hasMore_p { listsWithOlderItems.remove(list) }
         markItems(of: sessionID)
     }
 }

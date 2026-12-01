@@ -21,8 +21,9 @@ public final class Store {
 
     var sessionsByID: [String: Hubloo_V1_Session] = [:]
     var machineOfSession: [String: String] = [:]
-    var itemsBySession: [String: [Hubloo_V1_Item]] = [:]
-    var sessionsWithOlderItems: Set<String> = []
+    /// The items held, by list: a session holds a list per scope it loaded.
+    var itemLists: [ItemList: [Hubloo_V1_Item]] = [:]
+    var listsWithOlderItems: Set<ItemList> = []
     /// The live state of each session, each in its own observable box so a view following one
     /// session is not redrawn by the text another one streams.
     @ObservationIgnored private var liveSessions: [String: LiveSession] = [:]
@@ -47,8 +48,12 @@ public final class Store {
     @ObservationIgnored private var bufferedText: [String: [String: String]] = [:]
     @ObservationIgnored private var bufferedActivity: [String: Hubloo_V1_Activity] = [:]
     @ObservationIgnored private var flushTask: Task<Void, Never>?
-    @ObservationIgnored var loadingLatest: [String: Set<String>] = [:]
-    @ObservationIgnored var loadingOlder: Set<String> = []
+    /// The ids of the items the events changed per list whose latest page is loading.
+    @ObservationIgnored var loadingLatest: [ItemList: Set<String>] = [:]
+    @ObservationIgnored var loadingOlder: Set<ItemList> = []
+    /// The position the next older page of each list ends before: the oldest item read, of any
+    /// agent; the oldest item held when missing.
+    @ObservationIgnored var olderBefore: [ItemList: Int64] = [:]
     @ObservationIgnored private let flushInterval: Duration
     @ObservationIgnored let sleep: MachineConnection.Sleep
     @ObservationIgnored let makeID: @Sendable () -> String
@@ -190,8 +195,8 @@ public final class Store {
         cursors[machineID] = cursor
         markReplaced(machineID)
         // The events missed may have changed the items held: their latest page is read again.
-        for sessionID in itemsBySession.keys where kept.contains(sessionID) {
-            Task { try? await self.loadLatestItems(for: sessionID) }
+        for list in itemLists.keys where kept.contains(list.sessionID) {
+            Task { try? await self.loadLatestItems(of: list) }
         }
     }
 
@@ -207,20 +212,24 @@ public final class Store {
         publish(SessionChange(machineID: machineID, previous: previous, current: session, live: live))
     }
 
+    /// Applies an item of an event to the lists held that hold it: every agent's, and its own agent's.
+    /// A new item before the window of a list with older items left stays out of it: the page before
+    /// the window ends before its oldest item, so the items in between would never be read.
     func apply(_ item: Hubloo_V1_Item) {
         dropLiveText(of: item)
         reconcile(item)
-        guard let held = itemsBySession[item.sessionID] else { return }
-        // An item older than those held, such as a call an import completes, would make the page
-        // before it skip what lies between: it comes with the older page that holds it.
-        if sessionsWithOlderItems.contains(item.sessionID), let first = held.first, item.position < first.position,
-            !held.contains(where: { $0.id == item.id })
-        {
-            return
+        for scope in ItemScope.lists(holding: item) {
+            let list = ItemList(sessionID: item.sessionID, scope: scope)
+            guard itemLists[list] != nil else { continue }
+            if listsWithOlderItems.contains(list), let oldest = itemLists[list]?.first?.position,
+                item.position < oldest
+            {
+                continue
+            }
+            loadingLatest[list]?.insert(item.id)
+            itemLists[list, default: []].upsert(item)
+            if list == cachedList(of: item.sessionID) { markItem(item) }
         }
-        loadingLatest[item.sessionID]?.insert(item.id)
-        itemsBySession[item.sessionID, default: []].upsert(item)
-        markItem(item)
     }
 
     /// Drops the live text of item: the durable item holds the text streamed so far.
@@ -240,8 +249,11 @@ public final class Store {
         sessionsByID[sessionID] = nil
         liveSessionIDs.remove(sessionID)
         machineOfSession[sessionID] = nil
-        itemsBySession[sessionID] = nil
-        sessionsWithOlderItems.remove(sessionID)
+        for list in itemLists.keys where list.sessionID == sessionID {
+            itemLists[list] = nil
+            listsWithOlderItems.remove(list)
+            olderBefore[list] = nil
+        }
         // The views of a session forgotten are gone with it: its box goes too, rather than stay empty.
         liveSessions[sessionID]?.state = LiveState()
         liveSessions[sessionID] = nil
@@ -335,14 +347,14 @@ extension Store {
         machineOfSession[sessionID]
     }
 
-    /// The loaded items of a session, by position; nil until loadItems(for:).
-    public func items(for sessionID: String) -> [Hubloo_V1_Item]? {
-        itemsBySession[sessionID]
+    /// The loaded items of a session in scope, by position; nil until loadItems(for:scope:).
+    public func items(for sessionID: String, scope: ItemScope = .all) -> [Hubloo_V1_Item]? {
+        itemLists[ItemList(sessionID: sessionID, scope: scope)]
     }
 
-    /// Whether older items of a session remain on the service.
-    public func hasOlderItems(for sessionID: String) -> Bool {
-        sessionsWithOlderItems.contains(sessionID)
+    /// Whether older items of a session in scope remain on the service.
+    public func hasOlderItems(for sessionID: String, scope: ItemScope = .all) -> Bool {
+        listsWithOlderItems.contains(ItemList(sessionID: sessionID, scope: scope))
     }
 
     /// The messages of the user the service has not reflected yet, in the order they were sent.

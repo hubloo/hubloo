@@ -233,11 +233,15 @@ import Testing
 
         let first = try await client.listItems("ses_1")
         _ = try await client.listItems("ses_1", before: 10, limit: 50)
+        _ = try await client.listItems("ses_1", scope: .main)
+        _ = try await client.listItems("ses_1", before: 10, scope: .agent("toolu_1&x=y"))
 
         #expect(first.hasMore_p)
         #expect(
             transport.requests.map(\.path) == [
                 "/v1/sessions/ses_1/items", "/v1/sessions/ses_1/items?before=10&limit=50",
+                "/v1/sessions/ses_1/items?agent_scope=AGENT_SCOPE_MAIN",
+                "/v1/sessions/ses_1/items?before=10&agent_scope=AGENT_SCOPE_AGENT&agent_id=toolu_1%26x%3Dy",
             ])
     }
 
