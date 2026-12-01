@@ -1,5 +1,6 @@
 import { homedir } from 'node:os';
 import path from 'node:path';
+import process from 'node:process';
 
 import type {
   CanUseTool,
@@ -96,11 +97,25 @@ export interface SessionTiming {
   announceTimeout?: number;
   /** How long the agent may take to tell the settings it applies, before the menu goes without. */
   settingsTimeout?: number;
+  /**
+   * How long an agent resuming its conversation may take to tell its settings, then to take the
+   * model of the machine, each, before it goes on with the model it resumed.
+   */
+  followTimeout?: number;
 }
 
 const defaultCloseGrace = 5000;
 const defaultAnnounceTimeout = 30_000;
 const defaultSettingsTimeout = 2000;
+const defaultFollowTimeout = 10_000;
+
+/** The model the agent takes for the default of the account, as a new agent given none runs. */
+const accountDefaultModel = 'default';
+
+/** Writes a line in the logs of the service, which reads the stderr of the runner. */
+function logToStderr(line: string): void {
+  process.stderr.write(`${line}\n`);
+}
 
 /**
  * Reads the settings.json of Claude Code the user wrote in the app. The errors never quote it,
@@ -264,6 +279,7 @@ export class AgentSession {
   private readonly closeGrace: number;
   private readonly announceTimeout: number;
   private readonly settingsTimeout: number;
+  private readonly followTimeout: number;
   /** What the running agent reads; each agent reads its own, which it may wait on once over. */
   private inbox = new Inbox<SDKUserMessage>();
   /** The messages of the user waiting for their turn. */
@@ -287,6 +303,11 @@ export class AgentSession {
   private sessionId = '';
   /** The model asked for since the agent started, undefined when unchanged. */
   private model: string | undefined;
+  /**
+   * The agent being set to the model of the settings as it resumes a conversation for a session
+   * that names none, until it is: it takes no message and tells no model meanwhile.
+   */
+  private following: Promise<void> | undefined;
   /** What the agent announced as its turn started; undefined until it did. */
   private announced: Announced | undefined;
   /** The agent aside asked what the agent announces, while it answers. */
@@ -307,11 +328,14 @@ export class AgentSession {
     private readonly emit: (event: Event) => void,
     private readonly environment: Record<string, string | undefined>,
     timing: SessionTiming = {},
+    /** Writes a line in the logs of the service: never a prompt nor what the agent says. */
+    private readonly log: (line: string) => void = logToStderr,
   ) {
     this.tools = new AgentTools(emit, timing.toolTimeout ?? defaultToolTimeout);
     this.closeGrace = timing.closeGrace ?? defaultCloseGrace;
     this.announceTimeout = timing.announceTimeout ?? defaultAnnounceTimeout;
     this.settingsTimeout = timing.settingsTimeout ?? defaultSettingsTimeout;
+    this.followTimeout = timing.followTimeout ?? defaultFollowTimeout;
   }
 
   /** Starts the agent once and relays its messages until it stops. */
@@ -357,6 +381,15 @@ export class AgentSession {
     const inbox = this.inbox;
     const agent = this.sdk.query({ prompt: inbox, options });
     this.agent = agent;
+    if (options.resume !== undefined && options.model === undefined) {
+      const following: Promise<void> = this.followSettings(agent).finally(() => {
+        if (this.following === following) {
+          this.following = undefined;
+          this.release();
+        }
+      });
+      this.following = following;
+    }
     const starting = this.starting;
     if (starting !== undefined) {
       agent.initializationResult().then(
@@ -386,6 +419,46 @@ export class AgentSession {
     } finally {
       // A turn the agent never ended will not end any more.
       this.endTurn();
+    }
+  }
+
+  /**
+   * Sets an agent that resumes a conversation for a session naming no model to the model a new
+   * agent of the machine runs: Claude Code resumes a conversation with the model it last ran, which
+   * may be one the session named since and names no more. A model the environment names goes
+   * first, which Claude Code reads as it resumes too; else the model the settings name; else the
+   * default of the account. An agent that tells no settings, or tells them or takes the model too
+   * late, goes on with the model it resumed.
+   */
+  private async followSettings(agent: Query): Promise<void> {
+    if (({ ...this.environment, ...this.start.env }['ANTHROPIC_MODEL'] ?? '') !== '') {
+      return;
+    }
+    const settings = await within(settingsOf(agent), this.followTimeout);
+    if (settings === late) {
+      this.log(
+        `the resumed agent told no settings within ${String(this.followTimeout)} ms: it keeps the model it resumed`,
+      );
+      return;
+    }
+    if (settings === undefined) {
+      return;
+    }
+    const effective = isRecord(settings['effective']) ? settings['effective'] : {};
+    const model = text(effective['model']) || accountDefaultModel;
+    const set = await within(
+      agent.setModel(model).then(
+        () => true,
+        () => false,
+      ),
+      this.followTimeout,
+    );
+    if (set === late) {
+      this.log(
+        `the resumed agent took no model within ${String(this.followTimeout)} ms: it keeps the model it resumed`,
+      );
+    } else if (!set) {
+      this.log('the resumed agent refused the model of the machine: it keeps the model it resumed');
     }
   }
 
@@ -459,9 +532,12 @@ export class AgentSession {
     starting.ready.reject(error);
   }
 
-  /** Gives the agent the next message held, unless a turn or a rewind is under way. */
+  /**
+   * Gives the agent the next message held, unless a turn or a rewind is under way, or the agent
+   * is being set to the model of the settings.
+   */
   private release(): void {
-    if (this.turn !== undefined || this.rewinding) {
+    if (this.turn !== undefined || this.rewinding || this.following !== undefined) {
       return;
     }
     // The messages held when the service lets go stay queued in the service, which gives them to
@@ -562,18 +638,21 @@ export class AgentSession {
     );
   }
 
-  /** Changes the model. */
+  /** Changes the model, once the agent resuming its conversation took the model of the settings. */
   async setModel(model: string): Promise<void> {
+    await this.following;
     await this.agent?.setModel(model === '' ? undefined : model);
     this.model = model;
   }
 
   /**
    * Replies with the models the agent can run, the model and the effort it runs with, and the model
-   * the settings of the machine name.
+   * the settings of the machine name; an agent resuming its conversation tells them once it took
+   * the model of the settings.
    */
   async listModels(requestId: string): Promise<void> {
     await this.reply(requestId, async () => {
+      await this.following;
       const agent = this.startedAgent();
       const [models, applied] = await Promise.all([
         agent.supportedModels(),
@@ -1144,30 +1223,49 @@ const nothingApplied: Applied = { model: '', effort: '', configured: '' };
  * predates them answers nothing, as one that takes longer than timeout: each value is then empty.
  */
 async function appliedSettings(agent: Query, timeout: number): Promise<Applied> {
-  const reader = agent as unknown as { getSettings?: () => Promise<unknown> };
-  if (typeof reader.getSettings !== 'function') {
+  const settings = await within(settingsOf(agent), timeout);
+  if (settings === late || settings === undefined) {
     return nothingApplied;
   }
+  const applied = isRecord(settings['applied']) ? settings['applied'] : {};
+  const effective = isRecord(settings['effective']) ? settings['effective'] : {};
+  return {
+    model: text(applied['model']),
+    effort: text(applied['effort']),
+    configured: text(effective['model']),
+  };
+}
+
+/**
+ * What the agent tells of its settings; undefined when it tells nothing, being a Claude Code that
+ * predates them, failing, or telling something else than settings.
+ */
+async function settingsOf(agent: Query): Promise<Record<string, unknown> | undefined> {
+  const reader = agent as unknown as { getSettings?: () => Promise<unknown> };
+  if (typeof reader.getSettings !== 'function') {
+    return undefined;
+  }
+  try {
+    const settings = await reader.getSettings();
+    return isRecord(settings) ? settings : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** What a promise that took longer than its time gives instead of its value. */
+const late = Symbol('late');
+
+/** The value of promise, or late when it takes longer than timeout. */
+async function within<T>(promise: Promise<T>, timeout: number): Promise<T | typeof late> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<false>((resolve) => {
+  const lateness = new Promise<typeof late>((resolve) => {
     timer = setTimeout(() => {
-      resolve(false);
+      resolve(late);
     }, timeout);
   });
   try {
-    const settings = await Promise.race([reader.getSettings(), late]);
-    if (!isRecord(settings)) {
-      return nothingApplied;
-    }
-    const applied = isRecord(settings['applied']) ? settings['applied'] : {};
-    const effective = isRecord(settings['effective']) ? settings['effective'] : {};
-    return {
-      model: text(applied['model']),
-      effort: text(applied['effort']),
-      configured: text(effective['model']),
-    };
-  } catch {
-    return nothingApplied;
+    return await Promise.race([promise, lateness]);
   } finally {
     clearTimeout(timer);
   }
