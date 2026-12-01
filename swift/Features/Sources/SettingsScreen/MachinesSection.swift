@@ -108,7 +108,7 @@ struct MachinesSection: View {
             entries: settings.settings.machines, info: store.machineInfo,
             socketPath: UnixSocketTransport.localMachine.path)
         if !missing.isEmpty {
-            AddRowButton(String(localized: "Add this Mac", bundle: #bundle)) {
+            AddRowButton(String(localized: "Add This Mac", bundle: #bundle)) {
                 try? settings.update { $0.machines += missing }
             }
         }

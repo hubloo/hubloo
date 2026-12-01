@@ -180,7 +180,7 @@ private struct SettingsGroupPreview: View {
                 } control: {
                     Text(verbatim: "1").textStyle(.mono)
                 }
-                AddRowButton("Add a variable") {}
+                AddRowButton("Add a Variable") {}
             }
             SettingsGroup("Sessions") {
                 SettingsRow("New session") { KeyCap("⌘N") }

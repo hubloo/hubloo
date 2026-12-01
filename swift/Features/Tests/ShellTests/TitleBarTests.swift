@@ -230,8 +230,8 @@ import Testing
         #expect(
             InspectorToggle.help(isShown: false, isEnabled: false) == "No room for the inspector beside these chats",
             "a button the screen leaves no room says why it does nothing")
-        #expect(InspectorToggle.menuTitle(isShown: true) == "Hide inspector")
-        #expect(InspectorToggle.menuTitle(isShown: false) == "Show inspector")
+        #expect(InspectorToggle.menuTitle(isShown: true) == "Hide Inspector")
+        #expect(InspectorToggle.menuTitle(isShown: false) == "Show Inspector")
     }
 
     @Test func theChatLeavesTheRoomOfTheButtonOverItsCard() {

@@ -145,22 +145,22 @@ public enum AppShortcut: String, CaseIterable, Identifiable, Sendable {
     /// title names what the shortcut does, in the menu and in the settings.
     public var title: String {
         switch self {
-        case .newSession: String(localized: "New session", bundle: #bundle)
+        case .newSession: String(localized: "New Session", bundle: #bundle)
         case .search: String(localized: "Search", bundle: #bundle)
-        case .previousSession: String(localized: "Previous session", bundle: #bundle)
-        case .nextSession: String(localized: "Next session", bundle: #bundle)
-        case .newChatBeside: String(localized: "New chat beside", bundle: #bundle)
-        case .previousChat: String(localized: "Previous chat", bundle: #bundle)
-        case .nextChat: String(localized: "Next chat", bundle: #bundle)
-        case .closeChat: String(localized: "Close the chat, or the window", bundle: #bundle)
-        case .toggleInspector: String(localized: "Show or hide the inspector", bundle: #bundle)
-        case .actualSize: String(localized: "Actual size", bundle: #bundle)
-        case .zoomIn: String(localized: "Zoom in", bundle: #bundle)
-        case .zoomOut: String(localized: "Zoom out", bundle: #bundle)
-        case .stop: String(localized: "Stop Claude and send the waiting messages", bundle: #bundle)
-        case .rewind: String(localized: "Go back to a message", bundle: #bundle)
-        case .validate: String(localized: "Allow / confirm", bundle: #bundle)
-        case .cycleMode: String(localized: "Change mode", bundle: #bundle)
+        case .previousSession: String(localized: "Previous Session", bundle: #bundle)
+        case .nextSession: String(localized: "Next Session", bundle: #bundle)
+        case .newChatBeside: String(localized: "New Chat Beside", bundle: #bundle)
+        case .previousChat: String(localized: "Previous Chat", bundle: #bundle)
+        case .nextChat: String(localized: "Next Chat", bundle: #bundle)
+        case .closeChat: String(localized: "Close Chat or Window", bundle: #bundle)
+        case .toggleInspector: String(localized: "Show or Hide Inspector", bundle: #bundle)
+        case .actualSize: String(localized: "Actual Size", bundle: #bundle)
+        case .zoomIn: String(localized: "Zoom In", bundle: #bundle)
+        case .zoomOut: String(localized: "Zoom Out", bundle: #bundle)
+        case .stop: String(localized: "Stop Claude and Send the Waiting Messages", bundle: #bundle)
+        case .rewind: String(localized: "Go Back to a Message", bundle: #bundle)
+        case .validate: String(localized: "Allow / Confirm", bundle: #bundle)
+        case .cycleMode: String(localized: "Change Mode", bundle: #bundle)
         }
     }
 

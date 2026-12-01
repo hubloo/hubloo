@@ -102,7 +102,7 @@ extension Kit.Effort {
         case .low: String(localized: "Low", bundle: #bundle)
         case .medium: String(localized: "Medium", bundle: #bundle)
         case .high: String(localized: "High", bundle: #bundle)
-        case .xhigh: String(localized: "Extra high", bundle: #bundle)
+        case .xhigh: String(localized: "Extra High", bundle: #bundle)
         case .max: String(localized: "Max", bundle: #bundle)
         }
     }
@@ -114,7 +114,7 @@ extension Kit.PermissionMode {
         switch self {
         case .auto: "Auto"
         case .plan: "Plan"
-        case .acceptEdits: String(localized: "Accept edits", bundle: #bundle)
+        case .acceptEdits: String(localized: "Accept Edits", bundle: #bundle)
         case .default: String(localized: "Ask", bundle: #bundle)
         case .bypassPermissions: String(localized: "Bypass Permissions", bundle: #bundle)
         }

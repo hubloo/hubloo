@@ -320,6 +320,6 @@ private func session(
     @Test func listsTheModesAutoFirst() {
         #expect(SettingChoices.modeOptions.map(\.title).first == "Auto")
         #expect(SettingChoices.modeOptions.count == Kit.PermissionMode.allCases.count)
-        #expect(Kit.Effort.allCases.map(\.title) == ["Low", "Medium", "High", "Extra high", "Max"])
+        #expect(Kit.Effort.allCases.map(\.title) == ["Low", "Medium", "High", "Extra High", "Max"])
     }
 }

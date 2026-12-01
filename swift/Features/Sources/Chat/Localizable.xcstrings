@@ -152,7 +152,7 @@
         }
       }
     },
-    "Code only" : {
+    "Code Only" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -173,7 +173,17 @@
         }
       }
     },
-    "Conversation and code" : {
+    "Conversation Only" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conversation seule"
+          }
+        }
+      }
+    },
+    "Conversation and Code" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -209,16 +219,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Conversation non chargée"
-          }
-        }
-      }
-    },
-    "Conversation only" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conversation seule"
           }
         }
       }

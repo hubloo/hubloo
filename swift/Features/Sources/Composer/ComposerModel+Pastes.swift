@@ -39,7 +39,7 @@ extension ComposerModel {
         let separator = text.isEmpty || text.hasSuffix("\n") ? "" : "\n"
         text += separator + paste.text
         removePaste(id, undoManager: undoManager)
-        undoManager?.setActionName(String(localized: "Expand Paste", bundle: #bundle))
+        undoManager?.setActionName(String(localized: "Expand Pasted Text", bundle: #bundle))
     }
 
     /// The message of a text and its pastes: the text, then each paste, separated by an empty line.
