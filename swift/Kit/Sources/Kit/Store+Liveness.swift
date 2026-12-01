@@ -1,9 +1,10 @@
 import Foundation
 
 /// The sessions another process still writes, such as the agent in a terminal, which the app shows
-/// read-only meanwhile. The service says so only when it answers a read, never in its events: the
-/// store keeps what the last read said, and what a refused message said, until a read says
-/// otherwise.
+/// read-only meanwhile. The store keeps what the last read of the service said, and what a refused
+/// message said, until a read says otherwise. The session events of an import say it too, but a
+/// replayed event says what was true then: one that disagrees with the store only makes it read
+/// the session again.
 extension Store {
     /// sessionLiveCode is the code of the error the service answers to a message for a session
     /// another process still writes.
@@ -37,6 +38,16 @@ extension Store {
     func noteRefusal(_ error: any Error, of sessionID: String) {
         guard let error = error as? APIError, error.code == Self.sessionLiveCode else { return }
         liveSessionIDs.insert(sessionID)
+    }
+
+    /// importedSessionChanged asks again, for a session open or live, whether another process still
+    /// writes it when the import says otherwise than the store: an import that appends to a
+    /// conversation sends its items one by one, without a reset that would read the session again.
+    func importedSessionChanged(_ session: Hubloo_V1_Session) {
+        guard session.isLive != isLive(session.id), itemsBySession[session.id] != nil || isLive(session.id) else {
+            return
+        }
+        Task { try? await self.refreshSession(session.id) }
     }
 
     /// itemsWereReset reads again the items an import rewrote, and, for a session open or live,
