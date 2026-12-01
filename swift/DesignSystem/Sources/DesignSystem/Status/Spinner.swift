@@ -19,7 +19,9 @@ public struct Spinner: View {
             .trim(from: 0, to: 0.72)
             .stroke(tint ?? theme.textSecondary, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
             .rotationEffect(.degrees(isTurning ? 360 : 0))
-            .animation(Motion.rotation, value: isTurning)
+            // The turn alone loops: the reset when it leaves is not animated, or the loop would
+            // carry on, every frame, for a spinner no longer seen.
+            .animation(isTurning ? Motion.rotation : nil, value: isTurning)
             .padding(lineWidth)
             .frame(width: size.points, height: size.points)
             .onAppear { isTurning = true }
