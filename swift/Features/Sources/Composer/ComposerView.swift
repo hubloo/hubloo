@@ -54,7 +54,8 @@ public struct ComposerView: View {
     @Bindable private var model: ComposerModel
     private let dock: DockContent?
     @State private var isImporting = false
-    @FocusState private var isFocused: Bool
+    @State private var isFocused = false
+    @Environment(\.undoManager) private var undoManager
 
     /// The composer of the given model; a dock, when given, replaces its bubble.
     public init(model: ComposerModel, dock: DockContent? = nil) {
@@ -123,29 +124,24 @@ public struct ComposerView: View {
 
     private var bubble: some View {
         GlassComposer {
-            TextField("Écris à Claude…", text: $model.text, axis: .vertical)
-                .textFieldStyle(.plain)
-                .textStyle(.text)
-                .lineLimit(1...8)
-                .focused($isFocused)
-                .focusedValue(\.chatKeyCommands, keyCommands)
-                .onKeyPress(.escape) {
-                    Task { await model.escape() }
-                    return .handled
+            if !model.pastes.isEmpty {
+                FlowLayout {
+                    ForEach(model.pastes) { paste in
+                        PastedTextPill(
+                            lineCount: paste.lineCount, help: "Afficher dans le texte",
+                            onRemove: { model.removePaste(paste.id, undoManager: undoManager) },
+                            action: { model.expandPaste(paste.id, undoManager: undoManager) })
+                    }
                 }
-                .onKeyPress(keys: [.upArrow, .downArrow]) { press in
-                    model.moveSelection(by: press.key == .upArrow ? -1 : 1) ? .handled : .ignored
-                }
-                .onKeyPress(.tab, phases: .down) { press in
-                    guard press.modifiers.contains(.shift) else { return .ignored }
-                    Task { await model.cycleMode() }
-                    return .handled
-                }
-                .onKeyPress(.return, phases: .down) { press in
-                    guard press.modifiers.isDisjoint(with: [.shift, .option]) else { return .ignored }
-                    Task { await model.submit() }
-                    return .handled
-                }
+            }
+            ComposerInput(
+                "Écris à Claude…", text: $model.text, isFocused: $isFocused, onKey: key,
+                onPaste: { model.paste($0, undoManager: undoManager) }
+            )
+            .focusedValue(\.chatKeyCommands, isFocused ? keyCommands : nil)
+            // The text is a view of AppKit: the scene carries its commands too, while it has the
+            // focus, in case the focus of SwiftUI does not reach into it.
+            .focusedSceneValue(\.chatKeyCommands, isFocused ? keyCommands : nil)
             HStack(spacing: Spacing.xs) {
                 PlainIconButton(.paperclip, help: "Joindre") { isImporting = true }
                 SettingChip(
@@ -167,6 +163,20 @@ public struct ComposerView: View {
         .fileImporter(
             isPresented: $isImporting, allowedContentTypes: [.item], allowsMultipleSelection: true,
             onCompletion: attach)
+    }
+
+    /// Takes a key of the text before it does: Return sends, Escape closes or stops, ↑ and ↓ move
+    /// in an open list, ⇧Tab switches the mode.
+    private func key(_ key: ComposerKey) -> Bool {
+        let model = model
+        switch key {
+        case .submit: Task { await model.submit() }
+        case .escape: Task { await model.escape() }
+        case .upArrow: return model.moveSelection(by: -1)
+        case .downArrow: return model.moveSelection(by: 1)
+        case .backtab: Task { await model.cycleMode() }
+        }
+        return true
     }
 
     private func attach(_ result: Result<[URL], any Error>) {

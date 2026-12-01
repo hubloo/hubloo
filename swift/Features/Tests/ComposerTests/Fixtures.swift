@@ -20,6 +20,8 @@ final class RecordingCommands: SessionCommands {
     /// Whether each message sent carried the settings of the app, in order.
     private(set) var carriedSettings: [Bool] = []
     var failsSending = false
+    /// Whether the service refuses what to change in a plan.
+    var failsPlanBack = false
     /// Whether the service refuses the answers to questions, as while the agent restarts.
     var failsAnswering = false
     /// The texts the service refuses.
@@ -63,6 +65,7 @@ final class RecordingCommands: SessionCommands {
     }
 
     func sendPlanBack(_ sessionID: String, requestID: String, feedback: String) async throws {
+        if failsPlanBack { throw Failure() }
         commands.append(.planBack(requestID: requestID, feedback: feedback))
     }
 
