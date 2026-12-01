@@ -98,7 +98,7 @@ public struct OptionMenuButton<Value: Hashable & Sendable>: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityValue(selectedTitle ?? String(localized: "not known yet", bundle: #bundle))
+        .accessibilityValue(label.spoken(selectedTitle))
         .popover(isPresented: $isPresented, arrowEdge: .bottom) {
             OptionMenu(options: options, selection: selection) { value in
                 selection = value

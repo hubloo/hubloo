@@ -12,6 +12,16 @@
         }
       }
     },
+    "%@, not confirmed" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, non confirmé"
+          }
+        }
+      }
+    },
     "%@M" : {
       "comment" : "A number shortened in millions.",
       "localizations" : {

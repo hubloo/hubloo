@@ -50,16 +50,13 @@ public struct SettingChip<Value: Hashable & Sendable>: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title ?? selectedTitle ?? "")
-        .accessibilityValue(title == nil ? "" : selectedTitle ?? Self.unknownValue)
+        .accessibilityValue(title == nil ? "" : label.spoken(selectedTitle))
         // The arrow on the bottom edge puts the menu above the chip, over the conversation, where
         // the "/" and "@" lists also open.
         .popover(isPresented: $isPresented, arrowEdge: .bottom) {
             menu
         }
     }
-
-    /// What VoiceOver reads of a chip whose value is not known yet.
-    static var unknownValue: String { String(localized: "not known yet", bundle: #bundle) }
 
     /// The label of the selection, nil while it is not known.
     private var selectedTitle: String? {
@@ -118,6 +115,13 @@ public enum ChipLabel: Sendable, Equatable {
         case .known(let text): text
         case .tentative(let text): text
         }
+    }
+
+    /// What VoiceOver reads of the text shown: not known yet while unknown, and a tentative text
+    /// with a note that it is not confirmed.
+    public func spoken(_ text: String?) -> String {
+        guard let text else { return String(localized: "not known yet", bundle: #bundle) }
+        return isTentative ? String(localized: "\(text), not confirmed", bundle: #bundle) : text
     }
 
     /// Whether the text shown may no longer hold, which draws it in grey.
