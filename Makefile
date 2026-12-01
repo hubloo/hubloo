@@ -27,10 +27,13 @@ APP_VERSION = $(if $(shell [[ "$(VERSION)" =~ ^[0-9]+\.[0-9]+\.[0-9]+$$ ]] && ec
 # The identity the release is signed with; unset, the one Xcode signed it with, from the signing
 # settings of apps/mac/Local.xcconfig, ad hoc without them.
 SIGN_IDENTITY ?=
-# The public EdDSA key of the Sparkle updates. Set, it wins over the one of apps/mac/Local.xcconfig;
-# a build without a key and a feed never checks for updates.
+# The public EdDSA key of the Sparkle updates and their feed. Set, each wins over the one of
+# apps/mac/Local.xcconfig; a build without a key and a feed never checks for updates. On the command
+# line of xcodebuild, unlike in an xcconfig, // starts no comment.
 SPARKLE_PUBLIC_ED_KEY ?=
-MAC_SPARKLE_FLAGS = $(if $(SPARKLE_PUBLIC_ED_KEY),SPARKLE_PUBLIC_ED_KEY='$(SPARKLE_PUBLIC_ED_KEY)')
+SPARKLE_FEED_URL ?=
+MAC_SPARKLE_FLAGS = $(if $(SPARKLE_PUBLIC_ED_KEY),SPARKLE_PUBLIC_ED_KEY='$(SPARKLE_PUBLIC_ED_KEY)') \
+	$(if $(SPARKLE_FEED_URL),SPARKLE_FEED_URL='$(SPARKLE_FEED_URL)')
 # The keychain profile of notarytool the release is notarized with. Unset, the
 # HUBLOO_NOTARY_PROFILE of the Release build settings, as Xcode reads apps/mac/Local.xcconfig, and
 # nothing is notarized when that is empty; -, nothing is notarized whatever it says.
