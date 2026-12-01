@@ -96,7 +96,8 @@ in the search. You can change this later in Réglages → Machines.
   sidebar. Mark as read, complete, duplicate, archive or delete a session from its menu or a swipe.
   A session can archive itself when its pull request is merged.
 - **Chat**: the conversation of the agent, with its tools, as it works. `/` completes the commands
-  and skills, `@` the files; the paperclip attaches files.
+  and skills, `@` the files; the paperclip attaches files. Paste or drop screenshots and photos
+  into the composer: the agent sees them, and the chat shows their thumbnails.
 - **Docks**: when the agent asks to run a tool, asks questions or proposes a plan, a dock replaces
   the composer to answer it: allow or refuse, choose the answers, run, revise or refuse the plan.
 - **History**: rewind to one of your messages (conversation and code, conversation only, or code
