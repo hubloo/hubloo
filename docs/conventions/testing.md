@@ -66,3 +66,12 @@
 - Their window is never ordered in: nothing shows. In the scenarios where twenty sessions work,
   their spinners turn by Core Animation, as in the app.
 - The work of the sidebar carries the signpost `BuildSidebar` (category `sidebar`).
+
+## The slides of the sidebar
+
+- `SidebarPagesTests` and `SidebarRealPagesTests` (`swift/Features`) hold the slide between two
+  views of the sidebar halfway and read the frame drawn off screen. The macOS runners of CI draw a
+  view coming in where its transition ends, so the suites first check, with a move of SwiftUI
+  itself, that the Mac draws one halfway, and are skipped where it does not ("needs a Mac that
+  draws moves off screen"): they run only on a development Mac. A change to the sidebar, its pager
+  or its views passes a local `make test-swift` before it is pushed; CI does not check its slides.
