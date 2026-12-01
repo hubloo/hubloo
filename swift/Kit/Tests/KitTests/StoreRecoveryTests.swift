@@ -45,6 +45,27 @@ extension StoreTests {
         await store.disconnect(machine: "m1")
     }
 
+    @Test func anOlderPageHoldingAnItemTwicePutsItOnce() async throws {
+        let store = await storeWithSession()
+        http.on(
+            "GET", "/v1/sessions/ses_1/items",
+            answer: page([item("itm_5", at: 5), item("itm_6", at: 6)], hasMore: true))
+        try await store.loadItems(for: "ses_1")
+        // A page reaching the items held merges into them, item by item; one that holds an id
+        // twice, at two positions, puts it once, the later replacing the earlier.
+        http.on(
+            "GET", "/v1/sessions/ses_1/items",
+            answer: page([
+                item("itm_2", at: 2), item("itm_3", at: 3), item("itm_2", at: 4, text: "again"), item("itm_6", at: 6),
+            ]))
+
+        try await store.loadOlderItems(for: "ses_1")
+
+        #expect(store.items(for: "ses_1")?.map(\.id) == ["itm_2", "itm_3", "itm_5", "itm_6"])
+        #expect(store.items(for: "ses_1")?.first?.agentText.text == "again")
+        await store.disconnect(machine: "m1")
+    }
+
     @Test func aMachineReachedAgainShowsWhatItHoldsWithoutWaitingForItsDelay() async {
         let stream = FakeStreamTransport()
         stream.queueFailure()

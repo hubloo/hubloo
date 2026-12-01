@@ -162,8 +162,10 @@ extension Store {
         } else {
             var items = held
             let known = Set(items.map(\.id))
+            // A page that holds an id twice puts it once, the later replacing the earlier.
+            var inserted: Set<String> = []
             for item in older where !known.contains(item.id) {
-                items.upsert(item, mayBeHeld: false)
+                items.upsert(item, mayBeHeld: !inserted.insert(item.id).inserted)
             }
             itemLists[list] = items
         }
