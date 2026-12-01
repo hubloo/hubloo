@@ -41,16 +41,6 @@
         }
       }
     },
-    "Cancel" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Annuler"
-          }
-        }
-      }
-    },
     "Failed" : {
       "comment" : "The tooltip of an action of a module that failed, without a reason.",
       "localizations" : {

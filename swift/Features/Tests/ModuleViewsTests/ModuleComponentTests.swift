@@ -216,10 +216,16 @@ import Testing
         #expect(run.tap == .run)
         var ask = run
         ask.confirm = "Pousser la branche ?"
-        #expect(ask.tap == .ask("Pousser la branche ?"))
+        #expect(ask.tap == .ask(Confirmation("Pousser la branche ?", action: "Pousser")))
         var disabled = ask
         disabled.disabled = true
         #expect(disabled.tap == .ignore)
+    }
+
+    @Test func asksInRedBeforeADestructiveAction() {
+        let discard = ModuleActionButton(
+            actionID: "discard", label: "Supprimer", style: .destructive, confirm: "Supprimer le worktree ?")
+        #expect(discard.tap == .ask(Confirmation("Supprimer le worktree ?", action: "Supprimer", isDestructive: true)))
     }
 
     @Test func hidesAnActionButtonWithoutActionOrLabel() {

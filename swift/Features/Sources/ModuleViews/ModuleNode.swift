@@ -158,7 +158,7 @@ public enum ModuleButtonTap: Equatable, Sendable {
     /// Nothing: the button is disabled.
     case ignore
     /// Ask the question first, and run the action once the user agrees.
-    case ask(String)
+    case ask(Confirmation)
     /// Run the action at once.
     case run
 }
@@ -167,7 +167,7 @@ extension ModuleActionButton {
     /// What a click on the button does.
     public var tap: ModuleButtonTap {
         if disabled { return .ignore }
-        if let confirm { return .ask(confirm) }
+        if let confirm { return .ask(Confirmation(confirm, action: label, isDestructive: style == .destructive)) }
         return .run
     }
 }

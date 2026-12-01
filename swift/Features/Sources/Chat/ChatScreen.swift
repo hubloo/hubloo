@@ -107,9 +107,7 @@ struct ChatContent: View {
         .focusEffectDisabled()
         .onKeyPress(keys: [.upArrow, .downArrow, .return, .escape], action: rewindKey)
         .onChange(of: model.rewind != nil) { _, isRewinding in isRewindFocused = isRewinding }
-        .alert(model.failure ?? "", isPresented: isFailing) {
-            Button(LocalizedStringResource("OK", bundle: #bundle), role: .cancel) { model.dismissFailure() }
-        }
+        .confirmation(model.failure.map { Confirmation.alert($0) }, subject: failure) { _ in }
         .onChange(of: navigation?.mainChatRequest) { _, request in model.follow(request) }
         .task { await model.load() }
         .task(id: model.isReadOnly) { await model.followLiveness() }
@@ -149,9 +147,10 @@ struct ChatContent: View {
         return ChatKeyCommands(stop: { Task { await composer.stop() } })
     }
 
-    /// isFailing shows the alert of a refused action while the model holds one.
-    private var isFailing: Binding<Bool> {
-        Binding(get: { model.failure != nil }, set: { if !$0 { model.dismissFailure() } })
+    /// failure is the refused action the alert tells while the model holds one; closing the alert
+    /// lets go of it.
+    private var failure: Binding<String?> {
+        Binding(get: { model.failure }, set: { if $0 == nil { model.dismissFailure() } })
     }
 
     private func rewindKey(_ press: KeyPress) -> KeyPress.Result {

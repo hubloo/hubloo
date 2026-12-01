@@ -38,6 +38,20 @@ public enum SessionAction: String, CaseIterable, Sendable, Identifiable {
     /// isDestructive tells an action that cannot be undone: the list asks before it sends it.
     public var isDestructive: Bool { self == .delete }
 
+    /// confirmation is the question the list asks before it sends the action, nil for an action it
+    /// sends at once: one that can be undone, as an archive, is never asked.
+    public var confirmation: Confirmation? {
+        switch self {
+        case .delete:
+            Confirmation(
+                String(localized: "Delete this session?", bundle: #bundle),
+                message: String(localized: "The conversation will be permanently deleted.", bundle: #bundle),
+                action: title, isDestructive: true)
+        case .markRead, .complete, .duplicate, .archive:
+            nil
+        }
+    }
+
     /// available are the actions that apply to session, in the order of the menu.
     public static func available(for session: Hubloo_V1_Session) -> [SessionAction] {
         allCases.filter { action in

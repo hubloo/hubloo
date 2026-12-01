@@ -152,6 +152,17 @@ private func order(sessions: [String] = [], projects: [String] = []) -> ManualOr
 
     @Test func asksBeforeDeletingOnly() {
         #expect(SessionAction.allCases.filter(\.isDestructive) == [.delete])
+        #expect(SessionAction.allCases.filter { $0.confirmation != nil } == [.delete], "an archive is sent at once")
+    }
+
+    @Test func confirmsADeletionWithReturnAndCancelsItWithEscape() throws {
+        let confirmation = try #require(SessionAction.delete.confirmation)
+        #expect(confirmation.title == "Delete this session?")
+        #expect(confirmation.message == "The conversation will be permanently deleted.")
+        #expect(confirmation.confirm.title == SessionAction.delete.title)
+        #expect(confirmation.confirm.style == .prominentDestructive, "filled in red")
+        #expect(confirmation.confirm.shortcut == .defaultAction)
+        #expect(confirmation.cancel?.shortcut == .cancelAction)
     }
 
     @Test func sendsTheCommandToTheService() async throws {
