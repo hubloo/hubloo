@@ -53,9 +53,6 @@ public enum TitleBarClick {
     struct TitleBarDoubleClick: NSViewRepresentable {
         let stripHeight: CGFloat
         let controls: [CGRect]
-        /// onTrafficLights receives where a title past the traffic lights may start, each time the
-        /// window moves them.
-        let onTrafficLights: (CGFloat) -> Void
 
         func makeNSView(context: Context) -> TitleBarWatcher {
             TitleBarWatcher()
@@ -64,7 +61,6 @@ public enum TitleBarClick {
         func updateNSView(_ view: TitleBarWatcher, context: Context) {
             view.stripHeight = stripHeight
             view.controls = controls
-            view.onTrafficLights = onTrafficLights
         }
 
         static func dismantleNSView(_ view: TitleBarWatcher, coordinator: ()) {
@@ -72,15 +68,12 @@ public enum TitleBarClick {
         }
     }
 
-    /// TitleBarWatcher spans the window, never hit by a click, watches the double clicks of its
-    /// window, and where the window lays its traffic lights.
+    /// TitleBarWatcher spans the window, never hit by a click, and watches the double clicks of its
+    /// window.
     final class TitleBarWatcher: NSView {
         var stripHeight: CGFloat = 0
         var controls: [CGRect] = []
-        var onTrafficLights: (CGFloat) -> Void = { _ in }
         private var monitor: Any?
-        private var observers: [any NSObjectProtocol] = []
-        private var reportedInset: CGFloat?
 
         isolated deinit {
             stopWatching()
@@ -93,40 +86,16 @@ public enum TitleBarClick {
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             stopWatching()
-            guard let window else { return }
+            guard window != nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
                 MainActor.assumeIsolated { self?.handle(event) }
                 return event
             }
-            let names: [Notification.Name] = [
-                NSWindow.didResizeNotification, NSWindow.didEnterFullScreenNotification,
-                NSWindow.didExitFullScreenNotification,
-            ]
-            observers = names.map { name in
-                NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.reportTrafficLights() }
-                }
-            }
-            reportTrafficLights()
         }
 
         func stopWatching() {
             if let monitor { NSEvent.removeMonitor(monitor) }
             monitor = nil
-            observers.forEach(NotificationCenter.default.removeObserver)
-            observers = []
-        }
-
-        /// reportTrafficLights tells where a title past the traffic lights may start, once it moved;
-        /// out of the update of the views, which it changes.
-        private func reportTrafficLights() {
-            guard let window else { return }
-            let maxX = window.standardWindowButton(.zoomButton).map { $0.convert($0.bounds, to: nil).maxX }
-            let inset = TrafficLights.inset(zoomButtonMaxX: maxX, isFullScreen: window.styleMask.contains(.fullScreen))
-            guard inset != reportedInset else { return }
-            reportedInset = inset
-            let report = onTrafficLights
-            Task { @MainActor in report(inset) }
         }
 
         private func handle(_ event: NSEvent) {

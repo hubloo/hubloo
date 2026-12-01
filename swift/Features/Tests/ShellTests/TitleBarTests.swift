@@ -37,20 +37,6 @@ import Testing
     }
 }
 
-@Suite struct TrafficLightsTests {
-    @Test func aTitleStartsPastTheZoomButton() {
-        #expect(TrafficLights.inset(zoomButtonMaxX: 69, isFullScreen: false) == 69 + Spacing.s)
-    }
-
-    @Test func aWindowThatSaysNothingTakesTheWidthOfTheDesignSystem() {
-        #expect(TrafficLights.inset(zoomButtonMaxX: nil, isFullScreen: false) == Size.trafficLights)
-    }
-
-    @Test func aWindowInFullScreenLeavesNoRoomForThem() {
-        #expect(TrafficLights.inset(zoomButtonMaxX: 69, isFullScreen: true) == 0)
-    }
-}
-
 @Suite struct TitleBarClickTests {
     private let plus = CGRect(x: 200, y: 12, width: 28, height: 28)
 
@@ -79,16 +65,27 @@ import Testing
         #expect(window.controls.contains { $0.minX > window.sidebarWidth && $0.minY < ShellLayout.titleBarStrip })
     }
 
-    @Test func theNameOfTheAppLiesPastTheTrafficLightsBeforeTheNewSessionButton() async throws {
+    @Test func theNewSessionButtonStandsOnTheLineOfTheTrafficLights() async throws {
+        let window = try await TitleBarWindow.laidOut()
+        let plus = try #require(window.controls.min { $0.minX < $1.minX })
+        let lights = try window.trafficLights()
+        #expect(abs(plus.midY - lights.midY) <= 1, "+ \(plus), traffic lights \(lights)")
+    }
+
+    @Test func theNameOfTheAppStandsAsFarFromTheTrafficLightsAsFromTheSwitcher() async throws {
         let window = try await TitleBarWindow.laidOut()
         let name = try #require(window.name)
-        let plus = try #require(window.controls.min { $0.minX < $1.minX })
-        let zoom = try #require(window.window.standardWindowButton(.zoomButton))
-        let zoomMaxX = zoom.convert(zoom.bounds, to: nil).maxX
-        #expect(abs(name.minX - (zoomMaxX + Spacing.s)) < 0.5, "name \(name), zoom button ends at \(zoomMaxX)")
-        #expect(name.maxX <= plus.minX)
-        #expect(abs(name.midY - plus.midY) <= 1)
-        #expect(name.maxY <= ShellLayout.titleBarStrip)
+        let switcher = try #require(window.switcher)
+        // Out of the strip a double click zooms, and not a control of it.
+        #expect(name.minY >= ShellLayout.titleBarStrip)
+        #expect(!window.controls.contains { $0.intersects(name) })
+        #expect(abs(name.minX - switcher.minX) < 0.5, "name \(name), switcher \(switcher)")
+        // What the eye sees: from the bottom of the traffic lights to the top of the letters, and
+        // from the bottom of the letters to the switcher.
+        let letters = TitleBarWindow.letters(of: "Hubloo", inLine: name)
+        let above = letters.minY - (try window.trafficLights()).maxY
+        let below = switcher.minY - letters.maxY
+        #expect(abs(above - below) <= 1, "\(above) above the letters, \(below) below them")
     }
 
     @Test func aClickOnTheStripIsLeftToTheWindowButATrafficLightKeepsItsOwn() async throws {
@@ -112,11 +109,11 @@ import Testing
 
     var controls: [CGRect] { probe.controls }
     var name: CGRect? { probe.name }
+    var switcher: CGRect? { probe.switcher }
     let sidebarWidth = ColumnLayout.sidebarDefault
 
     /// laidOut hosts the window and waits, up to a deadline, until it has laid out its title bar and
-    /// moved the name past its own traffic lights, which the window reports out of the update of
-    /// the views: the tasks of the main actor run while the test waits, as they do in the app.
+    /// the top of the sidebar; the tasks of the main actor run while the test waits, as in the app.
     static func laidOut() async throws -> TitleBarWindow {
         let window = try TitleBarWindow()
         let deadline = ContinuousClock.now + .seconds(5)
@@ -128,11 +125,28 @@ import Testing
         return window
     }
 
-    /// isSettled says the controls are laid and the name starts where the traffic lights say.
+    /// trafficLights is the box of the traffic lights, from the top leading corner of the window.
+    func trafficLights() throws -> CGRect {
+        let close = try #require(window.standardWindowButton(.closeButton))
+        let zoom = try #require(window.standardWindowButton(.zoomButton))
+        let box = close.convert(close.bounds, to: nil).union(zoom.convert(zoom.bounds, to: nil))
+        return CGRect(x: box.minX, y: host.bounds.height - box.maxY, width: box.width, height: box.height)
+    }
+
+    /// letters is the box the glyphs of text set in the bold title style take in its line, laid at
+    /// line: from the baseline, where the font sets it under the top of the line, up and down to the
+    /// inked glyphs.
+    static func letters(of text: String, inLine line: CGRect) -> CGRect {
+        let font = NSFont.boldSystemFont(ofSize: TextStyle.title.size)
+        let typeset = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
+        let ink = CTLineGetImageBounds(typeset, nil)
+        let baseline = line.minY + font.ascender
+        return CGRect(x: line.minX + ink.minX, y: baseline - ink.maxY, width: ink.width, height: ink.height)
+    }
+
+    /// isSettled says the controls, the name and the switcher are laid.
     private var isSettled: Bool {
-        guard controls.count >= 2, let name, let zoom = window.standardWindowButton(.zoomButton) else { return false }
-        let inset = TrafficLights.inset(zoomButtonMaxX: zoom.convert(zoom.bounds, to: nil).maxX, isFullScreen: false)
-        return abs(name.minX - inset) < 0.5
+        controls.count >= 2 && name != nil && switcher != nil
     }
 
     private func layOut() {
@@ -165,11 +179,12 @@ import Testing
             }
         }
         .overlayPreferenceValue(LayoutMarks.self) { anchors in
-            Color.clear.onGeometryChange(for: CGRect?.self) { proxy in
+            Color.clear.onGeometryChange(for: [LayoutMark: CGRect].self) { proxy in
                 let origin = proxy.frame(in: .global).origin
-                return anchors[.appName].map { proxy[$0].offsetBy(dx: origin.x, dy: origin.y) }
+                return anchors.mapValues { proxy[$0].offsetBy(dx: origin.x, dy: origin.y) }
             } action: {
-                probe.name = $0
+                probe.name = $0[.appName]
+                probe.switcher = $0[.viewSwitcher]
             }
         }
         .previewEnvironment(.light, store: store, navigation: Navigation(selection: .session("s1")))
@@ -182,4 +197,5 @@ import Testing
 @MainActor private final class TitleBarProbe {
     var controls: [CGRect] = []
     var name: CGRect?
+    var switcher: CGRect?
 }

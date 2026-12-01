@@ -101,9 +101,9 @@ public enum Size {
     public static let windowHeight: CGFloat = 760
     /// The height of the line of the traffic lights, which the sidebar and the inspector align on.
     public static let titleBar: CGFloat = 28
-    /// The width the traffic lights take from the leading edge of the window, with the gap after
-    /// them, while the window has not said where its own lie.
-    public static let trafficLights: CGFloat = 78
+    /// The gap from the top of the window to the line of the traffic lights, which centres a line
+    /// of titleBar on them.
+    public static let titleBarInset: CGFloat = Spacing.xxxs
     /// The lowest row of a settings group.
     public static let settingsRow: CGFloat = 40
     /// The line of the "+ Ajouter…" button at the end of a settings group.

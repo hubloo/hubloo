@@ -7,8 +7,10 @@ public enum LayoutMark: Hashable, Sendable {
     case chatTitle
     /// chatComposer is the composer of the chat, or the mark of a read-only session.
     case chatComposer
-    /// appName is the name of the app on the line of the traffic lights.
+    /// appName is the name of the app, at the top of the sidebar.
     case appName
+    /// viewSwitcher is the switcher of the views of the sidebar.
+    case viewSwitcher
 }
 
 /// LayoutMarks gathers the bounds of the marked views; nothing reads it in the app.
