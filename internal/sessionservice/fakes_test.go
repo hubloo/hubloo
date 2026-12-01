@@ -262,6 +262,9 @@ func (r *fakeRun) SetModel(_ context.Context, model string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.models = append(r.models, model)
+	if model == "" {
+		return executor.ErrUnsupported
+	}
 	return r.commandErr
 }
 
