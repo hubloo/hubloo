@@ -126,6 +126,21 @@ private func session(
         #expect(navigation.canToggleInspector)
     }
 
+    @Test func offersTheViewMenuTheInspectorOfTheOpenSession() throws {
+        let navigation = Navigation()
+        #expect(InspectorCommand.of(navigation) == nil, "the new session has no inspector")
+
+        navigation.open("a")
+        let shown = try #require(InspectorCommand.of(navigation))
+        #expect(shown.isShown)
+        shown.toggle()
+        #expect(!navigation.isInspectorShown)
+        let hidden = try #require(InspectorCommand.of(navigation))
+        #expect(!hidden.isShown)
+        hidden.toggle()
+        #expect(navigation.isInspectorShown)
+    }
+
     @Test func keepsTheInspectorHiddenBetweenLaunches() throws {
         let suite = "hubloo.tests.inspector.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))

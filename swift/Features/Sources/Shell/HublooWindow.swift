@@ -71,6 +71,8 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
         #if os(macOS)
             .background { WindowToolbar { isFullScreen = $0 } }
         #endif
+        // The View menu shows or hides the inspector of this window wherever its focus is.
+        .focusedSceneValue(\.inspectorCommand, InspectorCommand.of(navigation))
         .ignoresSafeArea(.container, edges: .top)
         .backgroundPreferenceValue(TitleBarControls.self) { anchors in
             #if os(macOS)
