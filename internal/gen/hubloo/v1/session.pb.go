@@ -238,8 +238,9 @@ type Session struct {
 	Summary string `protobuf:"bytes,15,opt,name=summary,proto3" json:"summary,omitempty"`
 	// Why the session failed, while it is failed.
 	Failure *SessionFailure `protobuf:"bytes,16,opt,name=failure,proto3" json:"failure,omitempty"`
-	// Whether a new effort waits for its agent: the effort applies only when the agent starts, and
-	// the agent working when it changed is started again with it once it waits for the user.
+	// Whether a new effort, or a model left to the settings of the machine, waits for its agent: they
+	// apply only when the agent starts, and the agent working when they changed is started again
+	// with them once it waits for the user.
 	EffortPending bool `protobuf:"varint,17,opt,name=effort_pending,json=effortPending,proto3" json:"effort_pending,omitempty"`
 	// Whether it was imported from the history the executor keeps outside the service.
 	Imported bool `protobuf:"varint,20,opt,name=imported,proto3" json:"imported,omitempty"`
@@ -1312,8 +1313,9 @@ func (x *UpdateSessionRequest) GetCommandId() string {
 type UpdateSessionResponse struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	Session *Session               `protobuf:"bytes,1,opt,name=session,proto3" json:"session,omitempty"`
-	// Whether the new effort waits for the next start of the agent: the agent works now, and takes
-	// it when it starts again. A waiting agent is started again with it at once.
+	// Whether the new effort, or the model left to the settings of the machine, waits for the next
+	// start of the agent: the agent works now, and takes it when it starts again. A waiting agent is
+	// started again with it at once.
 	EffortPending bool `protobuf:"varint,2,opt,name=effort_pending,json=effortPending,proto3" json:"effort_pending,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
