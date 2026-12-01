@@ -24,7 +24,8 @@ import Testing
         #expect(
             labels == [
                 .newSession: "⌘N", .search: "⌘K", .previousSession: "⌘↑", .nextSession: "⌘↓",
-                .toggleInspector: "⌥⌘I", .stop: "Esc", .rewind: "Esc Esc", .validate: "↩", .cycleMode: "⇧Tab",
+                .toggleInspector: "⌥⌘I", .actualSize: "⌘0", .zoomIn: "⌘+", .zoomOut: "⌘-", .stop: "Esc",
+                .rewind: "Esc Esc", .validate: "↩", .cycleMode: "⇧Tab",
             ])
     }
 
@@ -73,7 +74,8 @@ import Testing
         let listed = AppShortcut.Group.allCases.flatMap(AppShortcut.shortcuts(in:))
         #expect(listed == AppShortcut.allCases)
         #expect(AppShortcut.shortcuts(in: .chat) == [.stop, .rewind, .validate, .cycleMode])
-        #expect(AppShortcut.shortcuts(in: .view) == [.toggleInspector])
+        #expect(AppShortcut.shortcuts(in: .view) == [.toggleInspector, .actualSize, .zoomIn, .zoomOut])
+        #expect(AppShortcut.allCases.filter(\.isZoom) == [.actualSize, .zoomIn, .zoomOut])
         #expect(Set(AppShortcut.allCases.map(\.title)).count == AppShortcut.allCases.count)
     }
 
@@ -89,6 +91,25 @@ import Testing
         #expect(inspector.modifiers == [.command, .option])
     }
 
+    @Test func theMenuBindsTheKeysOfTheZoom() throws {
+        let zoomIn = try #require(AppShortcut.zoomIn.keyboardShortcut)
+        #expect(zoomIn.key == KeyEquivalent("+"))
+        #expect(zoomIn.modifiers == .command)
+        #expect(AppShortcut.zoomOut.keyboardShortcut?.key == KeyEquivalent("-"))
+        #expect(AppShortcut.actualSize.keyboardShortcut?.key == KeyEquivalent("0"))
+    }
+
+    @Test func commandEqualsZoomsInAsCommandPlusDoesWithoutBeingShown() {
+        let equals = KeyCombo(.character("="), modifiers: .command)
+        #expect(AppShortcut.aliased(by: equals) == .zoomIn)
+        #expect(AppShortcut.aliased(by: KeyCombo(.character("="))) == nil)
+        #expect(AppShortcut.aliased(by: AppShortcut.zoomIn.combo) == nil, "the menu binds the shown combination")
+        #expect(AppShortcut.allCases.filter { !$0.aliases.isEmpty } == [.zoomIn])
+        let bound = Set(AppShortcut.allCases.compactMap { $0.keyboardShortcut == nil ? nil : $0.combo })
+        #expect(bound.isDisjoint(with: AppShortcut.allCases.flatMap(\.aliases)))
+        #expect(!Self.reserved.contains(equals))
+    }
+
     @MainActor @Test func theChatCommandsAnswerTheirShortcutsOnly() {
         var ran: [String] = []
         let commands = ChatKeyCommands(stop: { ran.append("stop") }, cycleMode: { ran.append("mode") })
@@ -99,6 +120,7 @@ import Testing
         #expect(commands.command(for: .validate) == nil)
         #expect(commands.command(for: .newSession) == nil)
         #expect(commands.command(for: .toggleInspector) == nil)
+        #expect(commands.command(for: .zoomIn) == nil)
     }
 
     @MainActor @Test func theCommandsOfTheFocusComeBeforeThoseOfTheDock() {

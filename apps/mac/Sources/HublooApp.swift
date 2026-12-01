@@ -25,7 +25,7 @@ struct HublooApp: App {
         .windowToolbarStyle(.unified(showsTitle: false))
         .defaultSize(width: Size.windowWidth, height: Size.windowHeight)
         .commands {
-            ShellCommands(navigation: delegate.services.navigation)
+            ShellCommands(navigation: delegate.services.navigation, zoom: delegate.services.zoom)
             CommandGroup(after: .appInfo) {
                 CheckForUpdatesButton(updater: delegate.updater)
             }

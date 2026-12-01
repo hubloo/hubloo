@@ -4,19 +4,21 @@ import Kit
 import SwiftUI
 
 /// ShellCommands are the menu commands of the window, bound to the shortcuts of `AppShortcut`: a new
-/// session in the File menu; the inspector shown or hidden in the View menu; the search, the steps
-/// through the sidebar and the commands of the chat in the Session menu. The commands of the chat
-/// are listed without their keys, which the chat reads itself, and enabled only while the chat in
-/// front can run them.
+/// session in the File menu; the inspector shown or hidden and the zoom in the View menu; the
+/// search, the steps through the sidebar and the commands of the chat in the Session menu. The
+/// commands of the chat are listed without their keys, which the chat reads itself, and enabled only
+/// while the chat in front can run them; those of the zoom while they would change it.
 public struct ShellCommands: Commands {
     let navigation: Navigation
+    let zoom: InterfaceZoom
     @FocusedValue(\.chatKeyCommands) private var focusedChat
     @FocusedValue(\.chatDockCommands) private var dock
     @FocusedValue(\.inspectorCommand) private var inspector
 
-    /// ShellCommands drive navigation.
-    public init(navigation: Navigation) {
+    /// ShellCommands drive navigation and zoom.
+    public init(navigation: Navigation, zoom: InterfaceZoom) {
         self.navigation = navigation
+        self.zoom = zoom
     }
 
     public var body: some Commands {
@@ -24,7 +26,9 @@ public struct ShellCommands: Commands {
             item(.newSession)
         }
         CommandGroup(after: .sidebar) {
-            ForEach(AppShortcut.shortcuts(in: .view)) { item($0) }
+            ForEach(AppShortcut.shortcuts(in: .view).filter { !$0.isZoom }) { item($0) }
+            Divider()
+            ForEach(AppShortcut.shortcuts(in: .view).filter(\.isZoom)) { item($0) }
         }
         // The toolbar of the window holds no item: nothing to show, hide or customize.
         CommandGroup(replacing: .toolbar) {}
@@ -55,6 +59,7 @@ public struct ShellCommands: Commands {
         case .previousSession: { navigation.step(.previous) }
         case .nextSession: { navigation.step(.next) }
         case .toggleInspector: inspector?.toggle
+        case .actualSize, .zoomIn, .zoomOut: zoom.command(for: shortcut)
         case .stop, .rewind, .validate, .cycleMode:
             (focusedChat ?? ChatKeyCommands()).merging(dock).command(for: shortcut)
         }
@@ -84,8 +89,8 @@ public enum AppearanceScheme {
 
 extension View {
     /// appearance makes a window follow the theme and the size of the text of the chat of settings,
-    /// and drops every animation, implicit or explicit, when the user turned them off or the Mac asks
-    /// to reduce the motion.
+    /// and the zoom of the app, and drops every animation, implicit or explicit, when the user turned
+    /// them off or the Mac asks to reduce the motion.
     public func appearance(of settings: AppSettings) -> some View {
         modifier(AppearanceModifier(appearance: settings.appearance))
     }
@@ -98,6 +103,7 @@ private struct AppearanceModifier: ViewModifier {
         content
             .preferredColorScheme(AppearanceScheme.colorScheme(for: appearance.theme))
             .environment(\.readingSize, AppearanceScheme.readingSize(for: appearance.chatTextSize))
+            .followingZoom()
             .animationsFollowing(appearance)
     }
 }

@@ -98,6 +98,9 @@ public enum AppShortcut: String, CaseIterable, Identifiable, Sendable {
     case previousSession
     case nextSession
     case toggleInspector
+    case actualSize
+    case zoomIn
+    case zoomOut
     case stop
     case rewind
     case validate
@@ -132,6 +135,9 @@ public enum AppShortcut: String, CaseIterable, Identifiable, Sendable {
         case .previousSession: String(localized: "Previous session", bundle: #bundle)
         case .nextSession: String(localized: "Next session", bundle: #bundle)
         case .toggleInspector: String(localized: "Show or hide the inspector", bundle: #bundle)
+        case .actualSize: String(localized: "Actual size", bundle: #bundle)
+        case .zoomIn: String(localized: "Zoom in", bundle: #bundle)
+        case .zoomOut: String(localized: "Zoom out", bundle: #bundle)
         case .stop: String(localized: "Stop Claude and send the waiting messages", bundle: #bundle)
         case .rewind: String(localized: "Go back to a message", bundle: #bundle)
         case .validate: String(localized: "Allow / confirm", bundle: #bundle)
@@ -143,7 +149,7 @@ public enum AppShortcut: String, CaseIterable, Identifiable, Sendable {
     public var group: Group {
         switch self {
         case .newSession, .search, .previousSession, .nextSession: .sessions
-        case .toggleInspector: .view
+        case .toggleInspector, .actualSize, .zoomIn, .zoomOut: .view
         case .stop, .rewind, .validate, .cycleMode: .chat
         }
     }
@@ -156,10 +162,30 @@ public enum AppShortcut: String, CaseIterable, Identifiable, Sendable {
         case .previousSession: KeyCombo(.upArrow, modifiers: .command)
         case .nextSession: KeyCombo(.downArrow, modifiers: .command)
         case .toggleInspector: KeyCombo(.character("i"), modifiers: [.command, .option])
+        case .actualSize: KeyCombo(.character("0"), modifiers: .command)
+        case .zoomIn: KeyCombo(.character("+"), modifiers: .command)
+        case .zoomOut: KeyCombo(.character("-"), modifiers: .command)
         case .stop, .rewind: KeyCombo(.escape)
         case .validate: KeyCombo(.return)
         case .cycleMode: KeyCombo(.tab, modifiers: .shift)
         }
+    }
+
+    /// isZoom tells the shortcuts of the zoom, which the View menu sets apart.
+    public var isZoom: Bool {
+        self == .actualSize || self == .zoomIn || self == .zoomOut
+    }
+
+    /// aliases are the other combinations that run the shortcut, which neither the menu nor the
+    /// settings show: ⌘= zooms in as ⌘+ does, the plus sign sharing its key with = on most
+    /// keyboards, as in the apps of the Mac.
+    public var aliases: [KeyCombo] {
+        self == .zoomIn ? [KeyCombo(.character("="), modifiers: .command)] : []
+    }
+
+    /// aliased returns the shortcut combo is an alias of, nil when it is none.
+    public static func aliased(by combo: KeyCombo) -> AppShortcut? {
+        allCases.first { $0.aliases.contains(combo) }
     }
 
     /// presses is how many times in a row the combination is pressed: the rewind takes Escape twice.
@@ -228,7 +254,8 @@ public struct ChatKeyCommands {
         case .rewind: rewind
         case .validate: validate
         case .cycleMode: cycleMode
-        case .newSession, .search, .previousSession, .nextSession, .toggleInspector: nil
+        case .newSession, .search, .previousSession, .nextSession, .toggleInspector, .actualSize, .zoomIn, .zoomOut:
+            nil
         }
     }
 
