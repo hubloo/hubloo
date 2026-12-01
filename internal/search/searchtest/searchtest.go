@@ -25,6 +25,9 @@ type Stores struct {
 	Items    item.ItemRepository
 	Projects project.ProjectRepository
 	Index    search.SearchIndex
+	// Crowd adds to a session of a user, at once, more items holding text than the index ranks
+	// for one search, so that the contract checks no item the user cannot see takes their place.
+	Crowd func(t *testing.T, userID, sessionID, text string)
 }
 
 // fixture is a set of stores with a user.
@@ -104,7 +107,7 @@ func Run(t *testing.T, open func(t *testing.T) Stores) {
 		single := f.item(s.GetId(), "press w to save", time.Time{})
 		long := f.item(s.GetId(), "a wonderful day", time.Time{})
 
-		assert.Equal(t, []string{single.GetId()}, itemIDs(f.search("w", 0)))
+		assert.Empty(t, itemIDs(f.search("w", 0)), "alone, it finds the titles only")
 		assert.Equal(t, []string{long.GetId()}, itemIDs(f.search("wo", 0)))
 		assert.Equal(t, []string{single.GetId()}, itemIDs(f.search("save w", 0)))
 	})
@@ -335,6 +338,41 @@ func Run(t *testing.T, open func(t *testing.T) Stores) {
 		require.NoError(t, f.Items.Clear(t.Context(), f.owner, s.GetId()))
 
 		assert.Empty(t, f.search("forgotten", 0))
+	})
+
+	t.Run("finds the titles only for a query of single characters", func(t *testing.T) {
+		f := setUp(t, open)
+		titled := f.session("Plan a release", false)
+		other := f.session("Other", false)
+		f.item(other.GetId(), "a word of an item", time.Time{})
+		f.call(other.GetId(), "Read", "/work/a/b.go")
+
+		assert.Equal(t, []string{titled.GetId()}, sessionIDs(f.search("a", 0)))
+		assert.Empty(t, f.search("b", 0))
+		assert.Len(t, f.search("a word", 0), 1, "a word of two characters searches the items")
+	})
+
+	t.Run("finds the items of the user behind many newer ones of another", func(t *testing.T) {
+		f := setUp(t, open)
+		mine := f.item(f.session("Mine", false).GetId(), "crowded word", time.Time{})
+		other, err := f.Users.Create(t.Context(), "other")
+		require.NoError(t, err)
+		theirs := &hubloov1.Session{Kind: "claude_code", Title: "Theirs"}
+		require.NoError(t, f.Sessions.Create(t.Context(), other.ID, theirs))
+		f.Crowd(t, other.ID, theirs.GetId(), "crowded word")
+
+		assert.Equal(t, []string{mine.GetId()}, itemIDs(f.search("crowded", 0)))
+	})
+
+	t.Run("finds the items of the user behind many of a session deleted", func(t *testing.T) {
+		f := setUp(t, open)
+		kept := f.item(f.session("Kept", false).GetId(), "crowded word", time.Time{})
+		gone := f.session("Gone", false)
+		f.Crowd(t, f.owner, gone.GetId(), "crowded word")
+		_, err := f.Sessions.Delete(t.Context(), f.owner, gone.GetId())
+		require.NoError(t, err)
+
+		assert.Equal(t, []string{kept.GetId()}, itemIDs(f.search("crowded", 0)))
 	})
 
 	t.Run("forgets a session deleted, its items and files", func(t *testing.T) {
