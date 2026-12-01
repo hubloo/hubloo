@@ -181,16 +181,6 @@
         }
       }
     },
-    "Effort" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Effort"
-          }
-        }
-      }
-    },
     "Expand Paste" : {
       "comment" : "The name of the undo action that puts a pasted text back into the message.",
       "localizations" : {

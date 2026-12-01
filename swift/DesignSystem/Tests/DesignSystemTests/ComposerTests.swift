@@ -4,12 +4,10 @@ import Testing
 @testable import DesignSystem
 
 @Suite struct ComposerTests {
-    @Test func aChipShowsItsSelectedEntryOrWhatItsOwnerKnows() {
-        #expect(ChipLabel.selected.text(selected: "Opus 5.5") == "Opus 5.5")
-        #expect(ChipLabel.selected.text(selected: nil) == nil)
-        #expect(ChipLabel.known("Opus 5.5 · 1M").text(selected: "Claude Code config") == "Opus 5.5 · 1M")
-        #expect(ChipLabel.known(nil).text(selected: "Claude Code config") == nil, "a placeholder while unknown")
-        #expect(ChipLabel.tentative("Opus 5.5").text(selected: nil) == "Opus 5.5")
+    @Test func aChipShowsWhatItsOwnerKnows() {
+        #expect(ChipLabel.known("Opus 5.5 · 1M").text == "Opus 5.5 · 1M")
+        #expect(ChipLabel.known(nil).text == nil, "a placeholder while unknown")
+        #expect(ChipLabel.tentative("Opus 5.5").text == "Opus 5.5")
         #expect(ChipLabel.tentative("Opus 5.5").isTentative, "drawn in grey: it may no longer hold")
         #expect(!ChipLabel.known("Opus 5.5").isTentative)
         #expect(ChipLabel.known(nil).spoken(nil) == "not known yet")

@@ -18,8 +18,8 @@ public enum PromptAnswer: Sendable, Equatable {
 }
 
 /// ComposerModel drives the composer of a session: the text, the "/" and "@" lists, sending or
-/// queueing, the settings chips, the keys, and the answers to the agent. It reads the Store and
-/// sends commands; it never writes the state of the session.
+/// queueing, the model picker and the mode chip, the keys, and the answers to the agent. It reads
+/// the Store and sends commands; it never writes the state of the session.
 @MainActor @Observable
 public final class ComposerModel {
     public let sessionID: String
@@ -132,30 +132,21 @@ public final class ComposerModel {
     public var model: String { session?.settings.model ?? "" }
     /// The effort the session names, empty when it leaves it to its machine.
     public var effort: String { session?.settings.effort ?? "" }
-    /// The label of the model the session runs, nil while the machine has not told it.
-    public var shownModel: String? { ShownSettings.model(named: model, defaults: defaults, in: models) }
-    /// The label of the effort the session runs with, nil while the machine has not told it.
-    public var shownEffort: String? {
-        ShownSettings.effort(named: effort, model: model, defaults: defaults, running: runningEffort)
-    }
     /// The effort the agent of the session runs with, as last known, when the session names none.
     public private(set) var runningEffort: String?
     /// Whether the defaults of the machine are those it told last, rather than the last known
     /// standing in while it tells none.
     public private(set) var defaultsAreCurrent = true
-    /// What the chip of the model shows: the model the session runs, in grey while it is the last
-    /// known default the machine no longer confirms.
-    public var modelLabel: ChipLabel { label(shownModel, fromDefaults: model.isEmpty) }
-    /// What the chip of the effort shows, as that of the model.
-    public var effortLabel: ChipLabel {
-        label(shownEffort, fromDefaults: effort.isEmpty && runningEffort == nil && model.isEmpty)
-    }
-    /// The effort the settings of Claude Code give the session when it names none; nil while unknown.
-    public var machineEffort: String? {
-        ShownSettings.machineEffort(model: model, effort: effort, defaults: defaults, running: runningEffort)
-    }
     /// The model and the effort the machine runs a session that names none with, as last known.
     public private(set) var defaults: ModelDefaults?
+    /// What the model picker of the session shows, and what its choices name: the model and the
+    /// effort the session names, else those its machine runs it with.
+    public var selection: ModelSelection {
+        ModelSelection(
+            setting: ModelSetting(model: model, effort: effort), models: models, defaults: defaults,
+            defaultsAreCurrent: defaultsAreCurrent, runningEffort: runningEffort,
+            reportedWindow: store.contextWindow(of: sessionID))
+    }
     /// The permission mode the agent of the session runs in, or will once its next message starts it.
     public var mode: Kit.PermissionMode {
         SessionSettingsMenus.mode(session?.settings.permissionMode ?? "", default: modeWithoutSetting)
@@ -174,53 +165,48 @@ public final class ComposerModel {
     /// loadModels gets.
     public private(set) var models: [ModelChoice] = []
 
-    /// The efforts the model the session runs takes, nil when unknown.
-    public var efforts: [String]? {
-        SessionSettingsMenus.efforts(of: model.isEmpty ? defaults?.model ?? "" : model, in: models)
-    }
-
     /// Asks the catalog for the models of the menu when it opens; the models last known show
     /// meanwhile.
-    public func loadModels() async {
+    public func loadModels(force: Bool = false) async {
         if let kept = catalog.keptModels(for: sessionID) { models = kept }
-        models = await catalog.models(for: sessionID)
+        models = force ? await catalog.reloadModels(for: sessionID) : await catalog.models(for: sessionID)
         defaults = catalog.keptDefaults(for: sessionID) ?? defaults
         runningEffort = catalog.keptRunningEffort(for: sessionID) ?? runningEffort
         defaultsAreCurrent = catalog.defaultsAreCurrent(for: sessionID)
     }
 
-    /// The label of a chip showing text, tentative when it comes from defaults no longer current.
-    private func label(_ text: String?, fromDefaults: Bool) -> ChipLabel {
-        guard let text, fromDefaults, !defaultsAreCurrent else { return .known(text) }
-        return .tentative(text)
-    }
-
     /// Asks the machine, when the session names no model or no effort, which ones it runs: the
-    /// chips then show them rather than a default whose value is unknown. A machine that does not
+    /// picker then shows them rather than a default whose value is unknown. A machine that does not
     /// tell yet, such as one whose menu kept is too old to, is asked again a few times, the last
     /// known shown meanwhile.
     public func loadDefaultsIfNeeded(attempts: Int = 4, pause: Duration = .seconds(Store.menuRetryDelay)) async {
         guard model.isEmpty || effort.isEmpty else { return }
         for attempt in 0..<attempts {
             if attempt > 0 {
-                let settled = shownModel != nil && shownEffort != nil && catalog.defaultsAreCurrent(for: sessionID)
+                let shown = selection
+                let settled =
+                    shown.shownModel != nil && shown.shownEffort != nil && catalog.defaultsAreCurrent(for: sessionID)
                 guard !settled, (try? await Task.sleep(for: pause)) != nil else { return }
             }
             await loadModels()
         }
     }
 
-    /// Switches the model of the session.
-    public func selectModel(_ model: String) async {
-        await update {
-            try await $0.updateSession(self.sessionID, title: nil, model: model, effort: nil, permissionMode: nil)
+    /// Applies a choice of the model picker: the model and the effort it changes are sent together,
+    /// and the picker shows them once the service says so.
+    public func choose(_ choice: ModelPickerChoice) async {
+        let next = selection.applying(choice)
+        let model = next.model == self.model ? nil : next.model
+        let effort = next.effort == self.effort ? nil : next.effort
+        guard model != nil || effort != nil else { return }
+        let sent = await update {
+            try await $0.updateSession(self.sessionID, title: nil, model: model, effort: effort, permissionMode: nil)
         }
-    }
-
-    /// Switches the effort of the session.
-    public func selectEffort(_ effort: String) async {
-        await update {
-            try await $0.updateSession(self.sessionID, title: nil, model: nil, effort: effort, permissionMode: nil)
+        // The agent that switches model runs the effort of the model it switches to: the one it ran
+        // goes, and the machine is asked the new one now rather than once its menu is old.
+        if sent, model != nil, next.effort.isEmpty {
+            runningEffort = nil
+            await loadModels(force: true)
         }
     }
 

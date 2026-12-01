@@ -1,3 +1,4 @@
+import DesignSystem
 import FeatureCore
 import Foundation
 import Kit
@@ -304,14 +305,30 @@ private final class FakeConnector: GitHubConnector {
 }
 
 @MainActor @Suite struct SettingsChoicesTests {
-    @Test func readsTheEffortAsAnOption() {
-        var effort: Kit.Effort?
-        let binding = SessionsSection.effortID(Binding(get: { effort }, set: { effort = $0 }))
-        #expect(binding.wrappedValue == "")
-        binding.wrappedValue = "high"
-        #expect(effort == .high)
-        binding.wrappedValue = ""
-        #expect(effort == nil)
+    @Test func thePickerWritesTheModelAndTheEffortOfNewSessions() {
+        var sessions = SessionDefaults()
+        func pick(_ choice: ModelPickerChoice) {
+            let selection = ModelSelection(
+                setting: ModelSetting(model: sessions.model, effort: sessions.effort?.rawValue ?? ""),
+                models: SettingChoices.models, defaults: ModelDefaults(model: "claude-opus-5-5[1m]", effort: "medium"))
+            SessionsSection.apply(selection.applying(choice), to: &sessions)
+        }
+
+        pick(.effort("high"))
+        #expect(sessions.model.isEmpty, "the model still follows the config of Claude Code")
+        #expect(sessions.effort == .high)
+
+        pick(.model("claude-sonnet-5-5"))
+        #expect(sessions.model == "claude-sonnet-5-5")
+        #expect(sessions.effort == .high, "the effort named stays")
+        pick(.model("claude-opus-5-5"))
+        #expect(sessions.model == "claude-opus-5-5[1m]", "the model of the config, with its window")
+
+        SessionsSection.apply(
+            ModelSelection(setting: ModelSetting(model: "opus", effort: "high"), models: [], defaults: nil).applying(
+                .follow(true)), to: &sessions)
+        #expect(sessions.model.isEmpty)
+        #expect(sessions.effort == nil, "following the config again names nothing")
     }
 
     @Test func readsTheModeAndTheAppearanceAsOptions() {

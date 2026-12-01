@@ -41,16 +41,6 @@
         }
       }
     },
-    "Claude Code config" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Config Claude Code"
-          }
-        }
-      }
-    },
     "Command" : {
       "comment" : "The Command modifier, as VoiceOver reads a shortcut.",
       "localizations" : {
@@ -88,7 +78,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Effort"
+            "value" : "Réflexion"
           }
         }
       }
@@ -115,12 +105,42 @@
         }
       }
     },
+    "Extra high" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Très élevé"
+          }
+        }
+      }
+    },
+    "Follow Claude Code config" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suivre la config Claude Code"
+          }
+        }
+      }
+    },
     "Go back to a message" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Revenir à un message"
+          }
+        }
+      }
+    },
+    "High" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Élevé"
           }
         }
       }
@@ -132,6 +152,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dans le chat"
+          }
+        }
+      }
+    },
+    "Low" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Faible"
+          }
+        }
+      }
+    },
+    "Max" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Max"
+          }
+        }
+      }
+    },
+    "Medium" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moyen"
+          }
+        }
+      }
+    },
+    "Models" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modèles"
           }
         }
       }
@@ -164,6 +224,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Option"
+          }
+        }
+      }
+    },
+    "Options of the model" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Options du modèle"
           }
         }
       }
@@ -258,6 +328,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Flèche haut"
+          }
+        }
+      }
+    },
+    "config" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "config"
           }
         }
       }

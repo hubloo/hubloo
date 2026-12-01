@@ -22,16 +22,6 @@
         }
       }
     },
-    "Effort" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Effort"
-          }
-        }
-      }
-    },
     "Folder" : {
       "comment" : "The folder a new session works in.",
       "localizations" : {

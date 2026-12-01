@@ -269,25 +269,22 @@ private func session(
     }
 
     @Test func listsTheModelsTheMostCapableFirst() {
-        let options = SettingChoices.modelOptions()
-        #expect(options.first?.title == "Claude Code config", "the settings of Claude Code, not known yet")
-        #expect(options.first?.section == "Claude Code config")
-        #expect(options.dropFirst().prefix(3).map(\.title) == ["Fable 5", "Opus 5.5", "Opus 5"])
-        #expect(options.filter { $0.id.isEmpty }.count == 1)
-        #expect(options[1].section == "Claude")
-        #expect(options[1].group == "Fable")
-        #expect(SettingChoices.modelOptions(keeping: "custom").map(\.id).last == "custom")
-        #expect(SettingChoices.modelOptions(keeping: "claude-opus-5").count == options.count)
-        #expect(SettingChoices.modelTitle("custom") == "Custom")
-        #expect(SettingChoices.modelTitle("claude-opus-5-5") == "Opus 5.5")
+        let models = ModelSelection(setting: ModelSetting(), models: SettingChoices.models, defaults: nil).content
+            .models
+        #expect(models.prefix(3).map(\.title) == ["Fable 5", "Opus 5.5", "Opus 5"])
+        #expect(models.allSatisfy { $0.section == "Anthropic" })
+        #expect(SettingChoices.models(served: []) == SettingChoices.models, "the list of the app while none is served")
+        let custom = ModelSelection(
+            setting: ModelSetting(model: "custom"), models: SettingChoices.models, defaults: nil)
+        #expect(custom.content.models.last?.title == "Custom", "a model the app does not list keeps its name")
+        let listed = ModelSelection(
+            setting: ModelSetting(model: "claude-opus-5"), models: SettingChoices.models, defaults: nil)
+        #expect(listed.content.models.count == models.count)
     }
 
     @Test func listsTheModesAutoFirst() {
         #expect(SettingChoices.modeOptions.map(\.title).first == "Auto")
         #expect(SettingChoices.modeOptions.count == Kit.PermissionMode.allCases.count)
-        #expect(
-            SettingChoices.effortOptions(current: "").dropFirst().map(\.title) == [
-                "Low", "Medium", "High", "XHigh", "Max",
-            ])
+        #expect(Kit.Effort.allCases.map(\.title) == ["Low", "Medium", "High", "Extra high", "Max"])
     }
 }
