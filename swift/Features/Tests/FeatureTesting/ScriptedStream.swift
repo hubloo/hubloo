@@ -62,6 +62,16 @@ public final class ScriptedStreamConnection: StreamConnection {
                 }))
     }
 
+    /// Makes the service send session, added or changed, as the event of sequence seq.
+    public func pushSession(_ session: Hubloo_V1_Session, seq: Int64) {
+        push(
+            .event(
+                .with {
+                    $0.seq = seq
+                    $0.session = session
+                }))
+    }
+
     /// Makes the service send item, added or changed, as the event of sequence seq.
     public func pushItem(_ item: Hubloo_V1_Item, seq: Int64) {
         push(

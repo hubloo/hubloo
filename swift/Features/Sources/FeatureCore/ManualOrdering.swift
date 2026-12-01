@@ -40,17 +40,18 @@ public enum ManualOrdering {
 /// app or by anyone else, so a session that comes back, relaunched, comes on top as a new one.
 @MainActor
 public enum ManualOrderKeeper {
-    /// archivedInOrder are the sessions of order the store holds as archived.
-    public static func archivedInOrder(_ order: [String], sessions: [Hubloo_V1_Session]) -> Set<String> {
-        let archived = Set(sessions.filter(\.archived).map(\.id))
-        return archived.intersection(order)
+    /// archivedInOrder are the sessions of order that session(_:) gives as archived.
+    public static func archivedInOrder(_ order: [String], session: (String) -> Hubloo_V1_Session?) -> Set<String> {
+        Set(order.filter { session($0)?.archived == true })
     }
 
     /// run keeps the manual order of settings free of the sessions store holds as archived, until the
-    /// task that runs it is cancelled.
+    /// task that runs it is cancelled: whether the store learns it from an event, a reload or its
+    /// cache, or the order gains it from another device. It looks up the sessions of the order alone,
+    /// never the thousands the store may hold.
     public static func run(store: Store, settings: SettingsModel) async {
         let archived = Observations {
-            archivedInOrder(settings.settings.order.sessions, sessions: store.sessions(includeArchived: true))
+            archivedInOrder(settings.settings.order.sessions, session: store.session)
         }
         for await ids in archived where !ids.isEmpty {
             try? settings.update { $0.order.sessions.removeAll { ids.contains($0) } }
