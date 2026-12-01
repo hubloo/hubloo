@@ -1,5 +1,8 @@
+import CoreGraphics
 import Foundation
+import ImageIO
 import Kit
+import UniformTypeIdentifiers
 
 /// SyntheticSession is a long conversation made up for the performance tests: turns of the user and
 /// the agent mixing Markdown, fenced code, tool chips, file edits with their diffs, sub-agents with
@@ -12,9 +15,13 @@ public struct SyntheticSession: Sendable {
     public let items: [Hubloo_V1_Item]
 
     /// A session of at least itemCount items made from seed, ending on a long answer of the agent
-    /// when asked: headings, lists, a table and code.
-    public init(id: String = "ses_perf", itemCount: Int = 2_000, endsWithLongAnswer: Bool = false, seed: UInt64 = 42) {
-        var maker = ItemMaker(sessionID: id, random: SeededRandom(seed: seed))
+    /// when asked: headings, lists, a table and code. With imageEvery, one message of the user in
+    /// imageEvery carries the previews of one to three images, as a screenshot pasted does.
+    public init(
+        id: String = "ses_perf", itemCount: Int = 2_000, endsWithLongAnswer: Bool = false, imageEvery: Int = 0,
+        seed: UInt64 = 42
+    ) {
+        var maker = ItemMaker(sessionID: id, random: SeededRandom(seed: seed), imageEvery: imageEvery)
         while maker.items.count < itemCount {
             maker.addTurn()
         }
@@ -202,12 +209,15 @@ extension String {
 private struct ItemMaker {
     let sessionID: String
     var random: SeededRandom
+    /// One message of the user in imageEvery carries images; none when 0.
+    let imageEvery: Int
     var items: [Hubloo_V1_Item] = []
     private var turn = 0
 
-    init(sessionID: String, random: SeededRandom) {
+    init(sessionID: String, random: SeededRandom, imageEvery: Int = 0) {
         self.sessionID = sessionID
         self.random = random
+        self.imageEvery = imageEvery
     }
 
     /// One turn: the user asks, the agent answers in text, runs tools, edits files, sometimes starts
@@ -215,7 +225,13 @@ private struct ItemMaker {
     mutating func addTurn() {
         turn += 1
         let question = SyntheticText.sentence(&random)
-        add { $0.userMessage = .with { $0.text = question } }
+        let previews = imageEvery > 0 && turn % imageEvery == 0 ? SyntheticImages.previews(count: turn % 3 + 1) : []
+        add {
+            $0.userMessage = .with {
+                $0.text = question
+                $0.images = previews
+            }
+        }
         if turn % 25 == 0 {
             let steps = (1...5).map { "\($0). " + SyntheticText.sentence(&random) }.joined(separator: "\n")
             add { $0.plan = .with { $0.text = steps } }
@@ -335,5 +351,46 @@ private struct ItemMaker {
         item.agentID = agentID
         fill(&item)
         items.append(item)
+    }
+}
+
+/// SyntheticImages are the previews of the images of the synthetic messages: JPEGs as the service
+/// keeps them, a screenshot, a photo and a tall capture, made once.
+public enum SyntheticImages {
+    private static let sizes = [(width: 384, height: 240), (width: 384, height: 288), (width: 216, height: 384)]
+
+    private static let all: [Hubloo_V1_ImagePreview] = sizes.indices.map { index in
+        var preview = Hubloo_V1_ImagePreview()
+        preview.mediaType = "image/jpeg"
+        preview.data = jpeg(
+            width: sizes[index].width, height: sizes[index].height, shade: CGFloat(index + 1) / 4)
+        preview.width = Int32(sizes[index].width * 4)
+        preview.height = Int32(sizes[index].height * 4)
+        return preview
+    }
+
+    /// The previews of count images.
+    static func previews(count: Int) -> [Hubloo_V1_ImagePreview] {
+        Array(all.prefix(count))
+    }
+
+    /// A JPEG of width by height pixels, a gradient from black to the gray shade; no bytes when it
+    /// cannot be drawn.
+    public static func jpeg(width: Int, height: Int, shade: CGFloat = 0.5) -> Data {
+        let data = NSMutableData()
+        guard let space = CGColorSpace(name: CGColorSpace.genericGrayGamma2_2),
+            let context = CGContext(
+                data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                bitmapInfo: CGImageAlphaInfo.none.rawValue),
+            let gradient = CGGradient(
+                colorSpace: space, colorComponents: [0, 1, shade, 1], locations: nil, count: 2),
+            let destination = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil)
+        else { return Data() }
+        context.drawLinearGradient(
+            gradient, start: .zero, end: CGPoint(x: width, y: height), options: [])
+        guard let image = context.makeImage() else { return Data() }
+        CGImageDestinationAddImage(destination, image, nil)
+        CGImageDestinationFinalize(destination)
+        return data as Data
     }
 }
