@@ -33,17 +33,19 @@ var ErrQueryTooLong = errors.New("SEARCH_QUERY_TOO_LONG")
 type SearchIndex interface {
 	// Search returns, the best first, at most limit hits (DefaultLimit for 0 or less, MaxLimit at
 	// most) for the words of query: the sessions whose title, one of the files their agent read or
-	// changed, or the name of their project holds them all, each once, and the items whose text
-	// does, accents and case aside. A session belongs to a project when it works in its folder or
-	// below. The last word also matches as the beginning of a word when it has MinPrefixLength
-	// characters or more, unless query ends with a space; shorter, it matches as a whole word. No
-	// character of query is an operator. The archived sessions, imported ones included, and their
-	// items match like the others: the search is the one place they appear. A query without a word
-	// has no hit; one longer than MaxQueryLength fails with ErrQueryTooLong. A query whose words
-	// are too short to search anything else (TitlesOnly) finds the titles only. Among the items
-	// holding the words, the last stored are ranked, a few thousand at most, so that a word found
-	// in most of them stays fast: an item stored before them never comes back. Last stored is not
-	// the most recent: an import stores old items after newer ones.
+	// changed, or the name of their project holds them all, each once, and the items of the
+	// session's own agent whose text does, accents and case aside: a hit leads to the conversation
+	// of its session, so the items of its sub-agents never match. A session belongs to a project
+	// when it works in its folder or below. The last word also matches as the beginning of a word
+	// when it has MinPrefixLength characters or more, unless query ends with a space; shorter, it
+	// matches as a whole word. No character of query is an operator. The archived sessions,
+	// imported ones included, and their items match like the others: the search is the one place
+	// they appear. A query without a word has no hit; one longer than MaxQueryLength fails with
+	// ErrQueryTooLong. A query whose words are too short to search anything else (TitlesOnly) finds
+	// the titles only. Among the items holding the words, the last stored are ranked, a few
+	// thousand at most, so that a word found in most of them stays fast: an item stored before them
+	// never comes back. Last stored is not the most recent: an import stores old items after newer
+	// ones.
 	Search(ctx context.Context, userID, query string, limit int) ([]*hubloov1.SearchHit, error)
 }
 

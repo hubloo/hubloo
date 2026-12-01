@@ -25,9 +25,10 @@ type Stores struct {
 	Items    item.ItemRepository
 	Projects project.ProjectRepository
 	Index    search.SearchIndex
-	// Crowd adds to a session of a user, at once, more items holding text than the index ranks
-	// for one search, so that the contract checks no item the user cannot see takes their place.
-	Crowd func(t *testing.T, userID, sessionID, text string)
+	// Crowd adds to a session of a user, at once, more items of agent ('' for the session's own)
+	// holding text than the index ranks for one search, so that the contract checks no item the
+	// user cannot see or search takes their place.
+	Crowd func(t *testing.T, userID, sessionID, agent, text string)
 }
 
 // fixture is a set of stores with a user.
@@ -359,7 +360,7 @@ func Run(t *testing.T, open func(t *testing.T) Stores) {
 		require.NoError(t, err)
 		theirs := &hubloov1.Session{Kind: "claude_code", Title: "Theirs"}
 		require.NoError(t, f.Sessions.Create(t.Context(), other.ID, theirs))
-		f.Crowd(t, other.ID, theirs.GetId(), "crowded word")
+		f.Crowd(t, other.ID, theirs.GetId(), "", "crowded word")
 
 		assert.Equal(t, []string{mine.GetId()}, itemIDs(f.search("crowded", 0)))
 	})
@@ -368,11 +369,37 @@ func Run(t *testing.T, open func(t *testing.T) Stores) {
 		f := setUp(t, open)
 		kept := f.item(f.session("Kept", false).GetId(), "crowded word", time.Time{})
 		gone := f.session("Gone", false)
-		f.Crowd(t, f.owner, gone.GetId(), "crowded word")
+		f.Crowd(t, f.owner, gone.GetId(), "", "crowded word")
 		_, err := f.Sessions.Delete(t.Context(), f.owner, gone.GetId())
 		require.NoError(t, err)
 
 		assert.Equal(t, []string{kept.GetId()}, itemIDs(f.search("crowded", 0)))
+	})
+
+	t.Run("finds the items of the session's own agent, never those of its sub-agents", func(t *testing.T) {
+		f := setUp(t, open)
+		s := f.session("Cache audit", false)
+		first := f.item(s.GetId(), "the cache holds", time.Time{})
+		for range search.DefaultLimit + 10 {
+			f.agentItem(s.GetId(), "tu_1", "the cache holds")
+		}
+		f.agentItem(s.GetId(), "tu_2", "only a sub-agent wrote this")
+		last := f.item(s.GetId(), "the cache holds again", time.Time{})
+
+		hits := f.search("cache", 0)
+
+		assert.ElementsMatch(t, []string{first.GetId(), last.GetId()}, itemIDs(hits))
+		assert.Equal(t, []string{s.GetId(), s.GetId(), s.GetId()}, sessionIDs(hits), "the title still matches")
+		assert.Empty(t, f.search("sub-agent", 0))
+	})
+
+	t.Run("finds the items of the session's own agent behind many newer ones of its sub-agents", func(t *testing.T) {
+		f := setUp(t, open)
+		s := f.session("Crowded", false)
+		mine := f.item(s.GetId(), "crowded word", time.Time{})
+		f.Crowd(t, f.owner, s.GetId(), "tu_1", "crowded word")
+
+		assert.Equal(t, []string{mine.GetId()}, itemIDs(f.search("crowded", 0)))
 	})
 
 	t.Run("forgets a session deleted, its items and files", func(t *testing.T) {
@@ -482,6 +509,14 @@ func (f *fixture) item(sessionID, body string, created time.Time) *hubloov1.Item
 	}
 	require.NoError(f.t, f.Items.Upsert(f.t.Context(), f.owner, it))
 	return it
+}
+
+// agentItem adds an item of a sub-agent with a text to a session of the owner.
+func (f *fixture) agentItem(sessionID, agent, body string) {
+	f.t.Helper()
+	it := text(sessionID, body)
+	it.AgentId = agent
+	require.NoError(f.t, f.Items.Upsert(f.t.Context(), f.owner, it))
 }
 
 // sessionIn creates a session of the owner working in a folder.

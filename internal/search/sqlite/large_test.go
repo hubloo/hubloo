@@ -6,6 +6,8 @@
 package sqlite_test
 
 import (
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -26,8 +28,9 @@ const (
 	largeBudget = 500 * time.Millisecond
 )
 
-// The search stays fast on a large index: for a word in a tenth of the items, a word in all of
-// them, the first keystroke of a word, the first two, a word of one item and a word of none.
+// The search stays fast on a large index, half of whose items are those of sub-agents, before and
+// after the backfill of their agents: for a word in a tenth of the items, a word in all of them,
+// the first keystroke of a word, the first two, a word of one item and a word of none.
 func TestSearchStaysFastOnALargeIndex(t *testing.T) {
 	if testing.Short() {
 		t.Skip("fills a large index")
@@ -45,25 +48,38 @@ func TestSearchStaysFastOnALargeIndex(t *testing.T) {
 			i * 1000000000, i * 1000000000 FROM n`, largeSessions, owner.ID)
 	require.NoError(t, err)
 	_, err = tx.ExecContext(t.Context(), `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
-		INSERT INTO items (id, session_id, user_id, position, content, text, created_at, updated_at)
-		SELECT 'itm_' || i, 'ses_' || ((i % ?) + 1), ?, i, x'',
+		INSERT INTO items (id, session_id, user_id, position, content, text, agent_id, created_at, updated_at)
+		SELECT 'itm_' || i, 'ses_' || ((i % ?) + 1), ?, i, CASE WHEN i % 2 = 1 THEN ? ELSE x'' END,
 			'the agent wrote w' || (i % 5000) || ' then word' || i || ' while '
 				|| CASE WHEN i % 10 = 0 THEN 'login' ELSE 'other' END || ' wx' || (i % 997) || ' works',
-			i * 1000000, i * 1000000 FROM n`, largeItems, largeSessions, owner.ID)
+			CASE WHEN i % 2 = 1 THEN 'tu_1' ELSE '' END, i * 1000000, i * 1000000 FROM n`,
+		largeItems, largeSessions, owner.ID, encoded(t, "tu_1", strings.Repeat("output ", 100)))
 	require.NoError(t, err)
 	require.NoError(t, tx.Commit())
 	t.Logf("filled in %s", time.Since(filled))
 	index := sqlite.New(db)
 
-	for _, query := range []string{"login", "the agent", "w", "wo", "word123", "nowhere"} {
-		start := time.Now()
-		hits, err := index.Search(t.Context(), owner.ID, query, search.MaxLimit)
-		took := time.Since(start)
+	measure := func(t *testing.T) {
+		for _, query := range []string{"login", "the agent", "w", "wo", "word123", "nowhere"} {
+			start := time.Now()
+			hits, err := index.Search(t.Context(), owner.ID, query, search.MaxLimit)
+			took := time.Since(start)
 
-		require.NoError(t, err, query)
-		assert.Less(t, took, largeBudget, "query %q", query)
-		t.Logf("%q: %d hits in %s", query, len(hits), took)
+			require.NoError(t, err, query)
+			assert.Less(t, took, largeBudget, "query %q", query)
+			for _, id := range itemIDs(hits) {
+				n, err := strconv.Atoi(strings.TrimPrefix(id, "itm_"))
+				require.NoError(t, err)
+				assert.Zero(t, n%2, "query %q found %s, of a sub-agent", query, id)
+			}
+			t.Logf("%q: %d hits in %s", query, len(hits), took)
+		}
 	}
+	t.Run("agents kept", measure)
+	_, err = db.ExecContext(t.Context(), `UPDATE items SET agent_id = '';
+		INSERT INTO items_agent_pending (session_id, user_id) SELECT id, user_id FROM sessions`)
+	require.NoError(t, err)
+	t.Run("agents pending", measure)
 }
 
 const (
