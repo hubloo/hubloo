@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
@@ -259,6 +260,41 @@ function permissionResult(
     result.updatedPermissions = suggestions;
   }
   return result;
+}
+
+/** The content of a message of the user: a text, or blocks. */
+type UserContent = SDKUserMessage['message']['content'];
+
+/** A block of the content of a message of the user. */
+type UserBlock = Exclude<UserContent, string>[number];
+
+/** The media types of an image the agent reads in base64. */
+type ImageMediaType = Extract<
+  Extract<UserBlock, { type: 'image' }>['source'],
+  { type: 'base64' }
+>['media_type'];
+
+/**
+ * Returns the content of a message of the user: its text alone, or its images, which the agent
+ * reads before the text, then its text when it has one. The service checked the images: their
+ * media types are those the agent reads.
+ */
+function contentOf(send: Send): UserContent {
+  if (send.images.length === 0) {
+    return send.text;
+  }
+  const blocks: UserBlock[] = send.images.map((image) => ({
+    type: 'image',
+    source: {
+      type: 'base64',
+      media_type: image.mediaType as ImageMediaType,
+      data: Buffer.from(image.data).toString('base64'),
+    },
+  }));
+  if (send.text !== '') {
+    blocks.push({ type: 'text', text: send.text });
+  }
+  return blocks;
 }
 
 /** A permission request waiting for the decision of the user. */
@@ -576,7 +612,7 @@ export class AgentSession {
   send(send: Send): void {
     const message: SDKUserMessage = {
       type: 'user',
-      message: { role: 'user', content: send.text },
+      message: { role: 'user', content: contentOf(send) },
       // oxlint-disable-next-line unicorn/no-null -- the SDK marks a message of the user with null
       parent_tool_use_id: null,
     };
