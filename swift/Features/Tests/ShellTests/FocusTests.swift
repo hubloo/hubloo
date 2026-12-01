@@ -117,23 +117,6 @@ import Testing
         #expect(field.string == "Half a thought")
     }
 
-    @Test func commandDownInTheSearchHoldingTextMovesItsCaret() async throws {
-        let app = FocusWindow(on: .session("s1"))
-        _ = try await app.focused()
-        app.navigation.focusSearch()
-        try await app.settle { $0.searchField != nil }
-        let search = try #require(app.searchField)
-        if (app.window.firstResponder as? NSTextView)?.isFieldEditor != true { app.window.makeFirstResponder(search) }
-        try await app.settle { ($0.window.firstResponder as? NSTextView)?.isFieldEditor == true }
-        let field = try #require(app.window.firstResponder as? NSTextView)
-        field.insertText("auth", replacementRange: NSRange(location: 0, length: 0))
-        field.setSelectedRange(NSRange(location: 0, length: 0))
-
-        SessionStep.run(.next, navigation: app.navigation, in: app.window)
-        #expect(field.selectedRange() == NSRange(location: 4, length: 0))
-        #expect(app.navigation.selection == .session("s1"))
-    }
-
     @Test func commandDownInAnEmptyTextStepsThroughTheSidebar() async throws {
         let app = FocusWindow(on: .session("s1"))
         _ = try await app.focused()
@@ -167,9 +150,57 @@ import Testing
         try await app.settle { $0.fields.count == 2 && $0.focusedField === left }
         #expect(app.navigation.shownSessionIDs == ["s1", "s3"])
     }
+
+    /// ⌘K puts the caret in the search whatever the window shows, and no composer takes it back.
+    /// The field of the search is edited by the field editor SwiftUI shares between its windows,
+    /// which two windows editing at once take from each other: these run one at a time.
+    @MainActor @Suite(.serialized) struct Search {
+        @Test(arguments: [false, true])
+        func commandKFromAChatPutsTheCaretInTheSearch(isKey: Bool) async throws {
+            let app = FocusWindow(on: .session("s1"), isKey: isKey)
+            _ = try await app.focused()
+            app.navigation.focusSearch()
+            try await app.settle { $0.searchHasFocus }
+            try await app.holds { $0.searchHasFocus }
+        }
+
+        @Test(arguments: [false, true])
+        func commandKFromAGroupPutsTheCaretInTheSearch(isKey: Bool) async throws {
+            let app = FocusWindow(
+                on: .session("s3"), groups: [ChatGroup(id: "g", sessionIDs: ["s1", "s3"])], isKey: isKey)
+            try await app.settle { $0.fields.count == 2 && $0.focusedField != nil }
+            app.navigation.focusSearch()
+            try await app.settle { $0.searchHasFocus }
+            try await app.holds { $0.searchHasFocus }
+        }
+
+        @Test(arguments: [false, true])
+        func commandKFromTheNewSessionPutsTheCaretInTheSearch(isKey: Bool) async throws {
+            let app = FocusWindow(on: .newSession, isKey: isKey)
+            _ = try await app.focused()
+            app.navigation.focusSearch()
+            try await app.settle { $0.searchHasFocus }
+            try await app.holds { $0.searchHasFocus }
+        }
+
+        @Test func commandDownInTheSearchHoldingTextMovesItsCaret() async throws {
+            let app = FocusWindow(on: .session("s1"))
+            _ = try await app.focused()
+            app.navigation.focusSearch()
+            try await app.settle { $0.searchHasFocus }
+            let field = try #require(app.window.firstResponder as? NSTextView)
+            field.insertText("auth", replacementRange: NSRange(location: 0, length: 0))
+            field.setSelectedRange(NSRange(location: 0, length: 0))
+
+            SessionStep.run(.next, navigation: app.navigation, in: app.window)
+            #expect(field.selectedRange() == NSRange(location: 4, length: 0))
+            #expect(app.navigation.selection == .session("s1"))
+        }
+    }
 }
 
-/// FocusWindow hosts the main window in a window off every screen, never ordered in.
+/// FocusWindow hosts the main window in a window off every screen, never ordered in; isKey makes
+/// the window say it takes the keys, as the window of the app in front does.
 @MainActor private final class FocusWindow {
     let window: NSWindow
     let navigation: Navigation
@@ -179,9 +210,9 @@ import Testing
 
     init(
         on selection: Navigation.Selection, sessions: [Hubloo_V1_Session]? = nil, onboarded: Bool = true,
-        groups: [ChatGroup] = []
+        groups: [ChatGroup] = [], isKey: Bool = false
     ) {
-        window = NSWindow(
+        window = (isKey ? KeyWindow.self : NSWindow.self).init(
             contentRect: CGRect(x: -20_000, y: -20_000, width: 1200, height: 800),
             styleMask: [.titled, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -199,6 +230,7 @@ import Testing
         .previewEnvironment(.light, store: store, settings: settings, navigation: navigation)
         host = NSHostingView(rootView: root)
         window.contentView = host
+        if isKey { NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window) }
     }
 
     /// The text of every composer in the window, from left to right.
@@ -231,6 +263,24 @@ import Testing
         window.firstResponder as? InputTextView
     }
 
+    /// Whether the caret is in the field of the search: the field editor of the window edits it.
+    var searchHasFocus: Bool {
+        guard let editor = window.firstResponder as? NSTextView, editor.isFieldEditor, let searchField else {
+            return false
+        }
+        return editor.delegate as? NSTextField === searchField
+    }
+
+    /// Lays the window out a few more passes, the tasks of the main actor running between them, and
+    /// checks that kept stays true all along.
+    func holds(_ kept: (FocusWindow) -> Bool) async throws {
+        for _ in 0..<20 {
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(10))
+            try #require(kept(self))
+        }
+    }
+
     /// Waits for a text of a composer to take the focus, and returns it.
     func focused() async throws -> InputTextView {
         try await settle { $0.focusedField != nil }
@@ -238,13 +288,20 @@ import Testing
     }
 
     /// Lays the window out, the tasks of the main actor running between the passes as in the app,
-    /// until done says so, up to a deadline.
+    /// until done says so, up to thirty seconds, which only guard against a hang.
     func settle(until done: (FocusWindow) -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(5)
+        let deadline = ContinuousClock.now + .seconds(30)
         repeat {
             host.layoutSubtreeIfNeeded()
             try await Task.sleep(for: .milliseconds(10))
         } while !done(self) && ContinuousClock.now < deadline
         try #require(done(self))
     }
+}
+
+/// KeyWindow is a window that says it takes the keys, as the window of the app in front does,
+/// without ever being ordered in.
+private final class KeyWindow: NSWindow {
+    override var isKeyWindow: Bool { true }
+    override var canBecomeKey: Bool { true }
 }

@@ -1,6 +1,7 @@
 import DesignSystem
 import FeatureCore
 import Kit
+import Observation
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -52,7 +53,7 @@ public struct ComposerView: View {
     @Bindable private var model: ComposerModel
     private let dock: DockContent?
     @State private var isImporting = false
-    @State private var isFocused = false
+    @State private var textFocus = TextFocus()
     @Environment(\.undoManager) private var undoManager
     @Environment(\.isActiveChat) private var isActiveChat
     /// The navigation of the window, absent from a preview.
@@ -201,10 +202,21 @@ public struct ComposerView: View {
         #endif
     }
 
+    /// isFocused says the text holds the focus, as the text tells it.
+    private var isFocused: Bool {
+        get { textFocus.isFocused }
+        nonmutating set { textFocus.isFocused = newValue }
+    }
+
     /// focus is whether the text holds the focus, as the text tells it. The text asks for the focus
     /// in the active chat alone, so a chat that just gave its turn to another never takes it back.
+    /// It reads textFocus as it is now: a state read through a copy of the view gives its value at
+    /// the last body, so an update running before the next one, as another view takes the focus,
+    /// would see the text still focused and take the focus back.
     private var focus: Binding<Bool> {
-        Binding(get: { isFocused && isActiveChat }, set: { isFocused = $0 })
+        let textFocus = textFocus
+        let isActiveChat = isActiveChat
+        return Binding(get: { textFocus.isFocused && isActiveChat }, set: { textFocus.isFocused = $0 })
     }
 
     /// Takes a key of the text before it does: Return sends, Escape closes or stops, ↑ and ↓ move
@@ -272,6 +284,12 @@ public struct ComposerView: View {
             ]
         }
     }
+}
+
+/// TextFocus holds whether the text of a composer has the focus, read as it is now wherever it is
+/// read from.
+@MainActor @Observable private final class TextFocus {
+    var isFocused = false
 }
 
 /// DockKeys reads the keys of the answers of a dock.
