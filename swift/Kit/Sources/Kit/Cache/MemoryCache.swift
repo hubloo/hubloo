@@ -31,7 +31,8 @@ public actor MemoryCache: Cache {
                 sessions: Array(machine.sessions.values), items: machine.pages.mapValues(\.items),
                 sessionsWithOlderItems: Set(machine.pages.filter(\.value.hasOlder).keys), modules: machine.modules,
                 cursor: machine.cursor, identity: machine.identity, openedAt: machine.pages.mapValues(\.openedAt),
-                gitStates: machine.gitStates, projects: Array(machine.projects.values))
+                gitStates: machine.gitStates, projects: Array(machine.projects.values),
+                itemScopes: machine.pages.mapValues(\.scope).filter { $0.value != .all })
         }
         return snapshot
     }
@@ -81,13 +82,14 @@ public actor MemoryCache: Cache {
         }
     }
 
-    /// The page held once page applies to held; nil when page amends a page not held.
+    /// The page held once page applies to held; nil when page amends a page not held, or held of
+    /// another scope.
     private static func apply(_ page: CacheBatch.ItemPage, to held: CacheBatch.ItemPage?) -> CacheBatch.ItemPage? {
         var result: CacheBatch.ItemPage
         if page.replaces {
             result = page
         } else {
-            guard var amended = held else { return nil }
+            guard var amended = held, amended.scope == page.scope else { return nil }
             for item in page.items {
                 amended.items.removeAll { $0.id == item.id }
                 amended.items.append(item)

@@ -7,7 +7,7 @@ import SwiftProtobuf
 /// AES-GCM under the key of a
 /// CacheKeyStore: titles and texts are the user's, and never written in clear. Only what the
 /// queries need stays readable: identifiers, positions, cursors, the identity of each service, and
-/// the state of each page (held, older items left, last opened).
+/// the state of each page (held, its scope, older items left, last opened).
 ///
 /// It runs on a serial queue of its own, never on the caller's actor. Whatever cannot be read, a
 /// damaged file, a schema of another version, a record that does not decrypt or decode, is erased
@@ -15,7 +15,7 @@ import SwiftProtobuf
 public actor SQLiteCache: Cache {
     /// The version of the schema, kept in the header of the file. A cache rebuilds faster than it
     /// migrates: any other version is dropped and the schema created again.
-    static let schemaVersion: Int64 = 2
+    static let schemaVersion: Int64 = 3
 
     private let queue = DispatchSerialQueue(label: "hubloo.cache")
     let database: SQLiteDatabase
@@ -81,7 +81,8 @@ public actor SQLiteCache: Cache {
             snapshot.machines[row.text(0)] = StoreSnapshot.MachineSnapshot(
                 cursor: row.integer(2), identity: row.text(1))
         }
-        let sessions = "SELECT machine_id, id, data, items_cached, has_older_items, opened_at FROM session"
+        let sessions =
+            "SELECT machine_id, id, data, items_cached, has_older_items, opened_at, items_scope FROM session"
         try database.query(sessions) { row in
             let machineID = row.text(0)
             let sessionID = row.text(1)
@@ -90,6 +91,8 @@ public actor SQLiteCache: Cache {
             if row.integer(3) != 0 {
                 snapshot.machines[machineID]?.items[sessionID] = []
                 snapshot.machines[machineID]?.openedAt[sessionID] = Date(milliseconds: row.integer(5))
+                let scope = ItemScope(cacheKey: row.text(6))
+                if scope != .all { snapshot.machines[machineID]?.itemScopes[sessionID] = scope }
             }
             if row.integer(4) != 0 {
                 snapshot.machines[machineID]?.sessionsWithOlderItems.insert(sessionID)
@@ -162,23 +165,32 @@ public actor SQLiteCache: Cache {
 
     private func dropPage(of sessionID: String, on machineID: String) throws {
         try database.execute(
-            "UPDATE session SET items_cached = 0, has_older_items = 0 WHERE machine_id = ? AND id = ?",
+            "UPDATE session SET items_cached = 0, has_older_items = 0, items_scope = '' WHERE machine_id = ? AND id = ?",
             [.text(machineID), .text(sessionID)])
         try database.execute(
             "DELETE FROM item WHERE machine_id = ? AND session_id = ?", [.text(machineID), .text(sessionID)])
     }
 
     /// Writes page: a whole page replaces the one held, an amendment upserts its items into the page
-    /// held and trims those before its oldest position, and is dropped when no page is held.
+    /// held and trims those before its oldest position, and is dropped when no page is held. An
+    /// amendment of a page held of another scope drops that page, which no longer follows the store.
     private func writePage(_ page: CacheBatch.ItemPage, of sessionID: String, on machineID: String) throws {
+        let key: [SQLValue] = [.text(machineID), .text(sessionID)]
         let held =
             "SELECT 1 FROM session WHERE machine_id = ? AND id = ?" + (page.replaces ? "" : " AND items_cached = 1")
-        guard try database.exists(held, [.text(machineID), .text(sessionID)]) else { return }
+        guard try database.exists(held, key) else { return }
+        if !page.replaces, try !database.exists(held + " AND items_scope = ?", key + [.text(page.scope.cacheKey)]) {
+            try dropPage(of: sessionID, on: machineID)
+            return
+        }
         try database.execute(
-            "UPDATE session SET items_cached = 1, has_older_items = ?, opened_at = ? WHERE machine_id = ? AND id = ?",
+            """
+            UPDATE session SET items_cached = 1, has_older_items = ?, opened_at = ?, items_scope = ?
+            WHERE machine_id = ? AND id = ?
+            """,
             [
-                .integer(page.hasOlder ? 1 : 0), .integer(page.openedAt.milliseconds), .text(machineID),
-                .text(sessionID),
+                .integer(page.hasOlder ? 1 : 0), .integer(page.openedAt.milliseconds), .text(page.scope.cacheKey),
+                .text(machineID), .text(sessionID),
             ])
         if page.replaces {
             try database.execute(
@@ -287,6 +299,7 @@ extension SQLiteCache {
               items_cached INTEGER NOT NULL DEFAULT 0,
               has_older_items INTEGER NOT NULL DEFAULT 0,
               opened_at INTEGER NOT NULL DEFAULT 0,
+              items_scope TEXT NOT NULL DEFAULT '',
               PRIMARY KEY (machine_id, id)
             );
             CREATE TABLE item (

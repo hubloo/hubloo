@@ -225,13 +225,22 @@ extension ServiceClient {
     }
 
     /// Returns a page of the items of a session, oldest first, ending before the position before (0
-    /// for the most recent page), of limit items (0 for the default of the service).
-    public func listItems(_ sessionID: String, before: Int64 = 0, limit: Int32 = 0) async throws
-        -> Hubloo_V1_ListItemsResponse
+    /// for the most recent page), of limit items (0 for the default of the service), of the agents
+    /// of scope.
+    public func listItems(_ sessionID: String, before: Int64 = 0, limit: Int32 = 0, scope: ItemScope = .all)
+        async throws -> Hubloo_V1_ListItemsResponse
     {
         var query: [String] = []
         if before > 0 { query.append("before=\(before)") }
         if limit > 0 { query.append("limit=\(limit)") }
+        switch scope {
+        case .all:
+            break
+        case .main:
+            query.append("agent_scope=AGENT_SCOPE_MAIN")
+        case .agent(let agentID):
+            query.append("agent_scope=AGENT_SCOPE_AGENT&agent_id=\(Self.escapeQueryValue(agentID))")
+        }
         let path = Self.sessionPath(sessionID, "items") + (query.isEmpty ? "" : "?" + query.joined(separator: "&"))
         return try await call("GET", path)
     }

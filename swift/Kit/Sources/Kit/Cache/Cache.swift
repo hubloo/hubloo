@@ -7,7 +7,8 @@ import Foundation
 /// A cache holds, per machine, the identity the service gave itself, the cursor of the last event
 /// applied, the session summaries, the states of their modules, the git state of each session, the
 /// projects of the machine, and the latest page of items of the sessions opened most recently, a
-/// bounded number of them across every machine. It never holds the settings of a session: they
+/// bounded number of them across every machine: the page of one list of the session, its scope
+/// said. It never holds the settings of a session: they
 /// carry keys and tokens.
 ///
 /// A batch either replaces all a cache holds of a machine, or amends it. An amendment of a machine
@@ -26,7 +27,7 @@ public protocol Cache: Sendable {
 
 /// CacheBatch is what changed in the Store since the last write to its cache.
 public struct CacheBatch: Sendable, Equatable {
-    /// ItemPage is the latest page of items of a session, whole or amended.
+    /// ItemPage is the latest page of a list of items of a session, whole or amended.
     public struct ItemPage: Sendable, Equatable {
         /// Whether items are the whole page, replacing the page held, rather than the items added or
         /// changed in it.
@@ -40,11 +41,15 @@ public struct CacheBatch: Sendable, Equatable {
         /// When the user last opened the session: the pages of the sessions opened least recently
         /// leave the cache first.
         public var openedAt: Date
+        /// The scope of the items of the page. An amendment of a page held of another scope is
+        /// dropped.
+        public var scope: ItemScope
 
         public init(
             replaces: Bool = true, items: [Hubloo_V1_Item] = [], oldestPosition: Int64? = nil, hasOlder: Bool = false,
-            openedAt: Date = .distantPast
+            openedAt: Date = .distantPast, scope: ItemScope = .all
         ) {
+            self.scope = scope
             self.replaces = replaces
             self.items = items
             self.oldestPosition = oldestPosition
@@ -107,6 +112,28 @@ public struct CacheBatch: Sendable, Equatable {
 
     /// Whether the batch changes nothing.
     public var isEmpty: Bool { forgottenMachines.isEmpty && machines.isEmpty }
+}
+
+extension ItemScope {
+    /// The scope as a cache keeps it: empty for every agent, "main", or "agent:" then the agent id.
+    var cacheKey: String {
+        switch self {
+        case .all: ""
+        case .main: "main"
+        case .agent(let agentID): "agent:" + agentID
+        }
+    }
+
+    /// The scope a cache kept as key; every agent for a key it does not know.
+    init(cacheKey key: String) {
+        if key == "main" {
+            self = .main
+        } else if key.hasPrefix("agent:") {
+            self = .agent(String(key.dropFirst("agent:".count)))
+        } else {
+            self = .all
+        }
+    }
 }
 
 extension Hubloo_V1_Session {

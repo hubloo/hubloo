@@ -135,6 +135,16 @@ extension Store {
         markCache(machineID) { $0.items.insert(sessionID) }
     }
 
+    /// The list of a session the cache holds the latest page of: the items of its own agent when
+    /// they are loaded, the chat of the session reading those, every item otherwise. The pages of
+    /// the sub-agents are read again when they open.
+    func cachedList(of sessionID: String) -> ItemList? {
+        let main = ItemList(sessionID: sessionID, scope: .main)
+        if itemLists[main] != nil { return main }
+        let all = ItemList(sessionID: sessionID, scope: .all)
+        return itemLists[all] != nil ? all : nil
+    }
+
     func markItem(_ item: Hubloo_V1_Item) {
         guard let machineID = machineOfSession[item.sessionID] else { return }
         markCache(machineID) { $0.changedItems[item.sessionID, default: []].insert(item.id) }
@@ -172,7 +182,7 @@ extension Store {
         return write
     }
 
-    /// The batch of what changed. The items of a session whose latest page is loading wait for it:
+    /// The batch of what changed. The items of a list whose latest page is loading wait for it:
     /// a cache holding part of a page would hide the items before it. Its page held leaves the cache
     /// meanwhile, since the cursor of the batch may already count events the page lacks.
     private func makeCacheBatch() -> CacheBatch {
@@ -194,13 +204,13 @@ extension Store {
             let whole = dirt.replaces ? sessionIDs : dirt.items
             let amended = dirt.replaces ? [:] : dirt.changedItems.filter { !whole.contains($0.key) }
             for sessionID in whole.union(amended.keys) where owned(sessionID) {
-                guard let items = itemsBySession[sessionID] else { continue }
-                guard loadingLatest[sessionID] == nil else {
+                guard let list = cachedList(of: sessionID), let items = itemLists[list] else { continue }
+                guard loadingLatest[list] == nil else {
                     changes.droppedPages.insert(sessionID)
                     waiting.machines[machineID, default: CacheDirt.Machine()].items.insert(sessionID)
                     continue
                 }
-                changes.itemPages[sessionID] = cachePage(of: sessionID, items: items, changed: amended[sessionID])
+                changes.itemPages[sessionID] = cachePage(of: list, items: items, changed: amended[sessionID])
             }
             batch.machines[machineID] = changes
         }
@@ -224,15 +234,14 @@ extension Store {
         changes.projects = projectIDs.compactMap { projects[$0] }
     }
 
-    /// The page of the latest items of a session: whole, or only the changed items in it.
-    private func cachePage(of sessionID: String, items: [Hubloo_V1_Item], changed: Set<String>?) -> CacheBatch.ItemPage
-    {
+    /// The page of the latest items of a list: whole, or only the changed items in it.
+    private func cachePage(of list: ItemList, items: [Hubloo_V1_Item], changed: Set<String>?) -> CacheBatch.ItemPage {
         let latest = items.suffix(Self.cachedItemsPerSession)
         return CacheBatch.ItemPage(
             replaces: changed == nil,
             items: changed.map { ids in latest.filter { ids.contains($0.id) } } ?? Array(latest),
             oldestPosition: latest.first?.position,
-            hasOlder: sessionsWithOlderItems.contains(sessionID) || items.count > latest.count,
-            openedAt: openedAt[sessionID] ?? .distantPast)
+            hasOlder: listsWithOlderItems.contains(list) || items.count > latest.count,
+            openedAt: openedAt[list.sessionID] ?? .distantPast, scope: list.scope)
     }
 }

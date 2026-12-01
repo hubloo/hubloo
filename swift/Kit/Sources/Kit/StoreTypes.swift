@@ -33,7 +33,9 @@ public struct StoreSnapshot: Sendable {
         public var sessions: [Hubloo_V1_Session]
         /// The loaded items per session id, in any order.
         public var items: [String: [Hubloo_V1_Item]]
-        /// The session ids whose older items remain on the service.
+        /// The scope of the items of each session, `.all` when missing.
+        public var itemScopes: [String: ItemScope]
+        /// The session ids whose older items remain on the service, in the scope of their items.
         public var sessionsWithOlderItems: Set<String>
         /// The states of the modules per session id.
         public var modules: [String: [Hubloo_V1_ModuleState]]
@@ -52,8 +54,10 @@ public struct StoreSnapshot: Sendable {
             sessions: [Hubloo_V1_Session] = [], items: [String: [Hubloo_V1_Item]] = [:],
             sessionsWithOlderItems: Set<String> = [], modules: [String: [Hubloo_V1_ModuleState]] = [:],
             cursor: Int64 = 0, identity: String = "", openedAt: [String: Date] = [:],
-            gitStates: [String: Hubloo_V1_GitState] = [:], projects: [Hubloo_V1_Project] = []
+            gitStates: [String: Hubloo_V1_GitState] = [:], projects: [Hubloo_V1_Project] = [],
+            itemScopes: [String: ItemScope] = [:]
         ) {
+            self.itemScopes = itemScopes
             self.gitStates = gitStates
             self.projects = projects
             self.sessions = sessions
@@ -91,9 +95,10 @@ extension Store {
                 machineOfSession[session.id] = machineID
             }
             for (sessionID, items) in machine.items where sessionsByID[sessionID] != nil {
-                itemsBySession[sessionID] = items.sorted { $0.position < $1.position }
+                let list = ItemList(sessionID: sessionID, scope: machine.itemScopes[sessionID] ?? .all)
+                itemLists[list] = items.sorted { $0.position < $1.position }
+                if machine.sessionsWithOlderItems.contains(sessionID) { listsWithOlderItems.insert(list) }
             }
-            sessionsWithOlderItems.formUnion(machine.sessionsWithOlderItems)
             openedAt.merge(machine.openedAt) { $1 }
             for (sessionID, modules) in machine.modules where sessionsByID[sessionID] != nil {
                 modulesBySession[sessionID] = Dictionary(
@@ -119,11 +124,12 @@ extension Store {
         for (sessionID, session) in sessionsByID {
             guard let machineID = machineOfSession[sessionID] else { continue }
             snapshot.machines[machineID, default: StoreSnapshot.MachineSnapshot()].sessions.append(session)
-            if let items = itemsBySession[sessionID] {
+            if let list = cachedList(of: sessionID), let items = itemLists[list] {
                 snapshot.machines[machineID]?.items[sessionID] = items
-            }
-            if sessionsWithOlderItems.contains(sessionID) {
-                snapshot.machines[machineID]?.sessionsWithOlderItems.insert(sessionID)
+                if list.scope != .all { snapshot.machines[machineID]?.itemScopes[sessionID] = list.scope }
+                if listsWithOlderItems.contains(list) {
+                    snapshot.machines[machineID]?.sessionsWithOlderItems.insert(sessionID)
+                }
             }
             if let modules = modulesBySession[sessionID] {
                 snapshot.machines[machineID]?.modules[sessionID] = Array(modules.values)

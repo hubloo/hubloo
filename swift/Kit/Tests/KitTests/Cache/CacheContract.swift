@@ -52,6 +52,7 @@ struct CacheContract {
             dropsAnAmendmentOfAMachineItDoesNotHold, dropsAPageOfASessionItDoesNotHold,
             replacesWhatItHeldOfAMachine, forgetsAMachine, wipesEverything, keepsThePagesOpenedMostRecently,
             amendsThePageItHolds, dropsAPage, keepsTheSessionsOfEachMachineApart, holdsTheGitStatesAndTheProjects,
+            holdsTheScopeOfAPage, dropsAPageAnAmendmentOfAnotherScopeReaches,
         ]
         for check in checks {
             try await check(make())
@@ -289,6 +290,45 @@ struct CacheContract {
         let replaced = try #require(await cache.load().machines["m1"])
         #expect(replaced.gitStates.isEmpty)
         #expect(replaced.projects.isEmpty)
+    }
+
+    private func holdsTheScopeOfAPage(_ cache: any Cache) async throws {
+        try await cache.write(
+            CacheBatch(machines: [
+                "m1": .init(
+                    replaces: true, sessions: [session("ses_1"), session("ses_2"), session("ses_3")],
+                    itemPages: [
+                        "ses_1": .init(items: [item("itm_1", at: 1)], hasOlder: true, scope: .main),
+                        "ses_2": .init(items: [item("itm_2", at: 2, in: "ses_2")], scope: .agent("toolu_1")),
+                        "ses_3": .init(items: [item("itm_3", at: 3, in: "ses_3")]),
+                    ])
+            ]))
+        try await cache.write(
+            CacheBatch(machines: [
+                "m1": .init(itemPages: [
+                    "ses_1": .init(replaces: false, items: [item("itm_4", at: 4)], hasOlder: true, scope: .main)
+                ])
+            ]))
+
+        let machine = try #require(await cache.load().machines["m1"])
+        #expect(machine.itemScopes == ["ses_1": .main, "ses_2": .agent("toolu_1")])
+        #expect(machine.items["ses_1"]?.map(\.id) == ["itm_1", "itm_4"])
+        #expect(machine.sessionsWithOlderItems == ["ses_1"])
+        #expect(machine.items["ses_3"]?.map(\.id) == ["itm_3"])
+    }
+
+    private func dropsAPageAnAmendmentOfAnotherScopeReaches(_ cache: any Cache) async throws {
+        try await cache.write(replacement())
+
+        try await cache.write(
+            CacheBatch(machines: [
+                "m1": .init(itemPages: ["ses_1": .init(replaces: false, items: [item("itm_3", at: 3)], scope: .main)])
+            ]))
+
+        let machine = try #require(await cache.load().machines["m1"])
+        #expect(machine.items["ses_1"] == nil, "the page of every agent no longer follows the store")
+        #expect(machine.itemScopes.isEmpty)
+        #expect(machine.sessionsWithOlderItems.isEmpty)
     }
 
     private func wipesEverything(_ cache: any Cache) async throws {

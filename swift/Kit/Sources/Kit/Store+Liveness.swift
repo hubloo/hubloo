@@ -44,7 +44,7 @@ extension Store {
     /// writes it when the import says otherwise than the store: an import that appends to a
     /// conversation sends its items one by one, without a reset that would read the session again.
     func importedSessionChanged(_ session: Hubloo_V1_Session) {
-        guard session.isLive != isLive(session.id), itemsBySession[session.id] != nil || isLive(session.id) else {
+        guard session.isLive != isLive(session.id), holdsItems(of: session.id) || isLive(session.id) else {
             return
         }
         Task { try? await self.refreshSession(session.id) }
@@ -54,7 +54,7 @@ extension Store {
     /// whether another process still writes it: an import rewrites the items of a conversation as
     /// that process writes it.
     func itemsWereReset(in sessionID: String) {
-        guard itemsBySession[sessionID] != nil || isLive(sessionID) else { return }
+        guard holdsItems(of: sessionID) || isLive(sessionID) else { return }
         reloadItems(of: sessionID)
         Task { try? await self.refreshSession(sessionID) }
     }
