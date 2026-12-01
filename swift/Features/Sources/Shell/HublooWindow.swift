@@ -159,7 +159,7 @@ public enum ReadTracking {
     /// task is cancelled: the window cancels it when the session or its state changes.
     public static func markRead(
         isolation: isolated (any Actor)? = #isolation, delays: [Duration] = retryDelays,
-        sleep: @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        sleep: @Sendable (Duration) async throws -> Void = SystemClock.sleep,
         mark: () async throws -> Void
     ) async {
         for delay in [Duration.zero] + delays {

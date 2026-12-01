@@ -98,7 +98,7 @@ public actor MachineConnection {
     public init(
         client: ServiceClient, transport: any StreamTransport, lastSeq: Int64 = 0, identity: String = "",
         policy: SyncPolicy = SyncPolicy(),
-        sleep: @escaping Sleep = { try await Task.sleep(for: $0) },
+        sleep: @escaping Sleep = SystemClock.sleep,
         random: @escaping @Sendable () -> Double = { Double.random(in: 0..<1) },
         fingerprint: Fingerprint? = nil,
         onUpdate: @escaping @Sendable (SyncUpdate) async -> Void

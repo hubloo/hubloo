@@ -35,7 +35,7 @@ public final class ComposerOutbox {
     static let lastRetry: Duration = .seconds(30)
 
     /// An outbox that waits between its retries with sleep, which the tests replace.
-    public init(sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
+    public init(sleep: @escaping @Sendable (Duration) async throws -> Void = SystemClock.sleep) {
         self.sleep = sleep
     }
 

@@ -153,11 +153,27 @@ import Testing
         #expect(attempts.withLock { $0 } == 3)
     }
 
+    @MainActor @Test func waitsOnTheSystemClock() async {
+        let attempts = Mutex(0)
+
+        await ReadTracking.markRead(
+            delays: [.milliseconds(10)],
+            mark: {
+                let attempt = attempts.withLock { count in
+                    count += 1
+                    return count
+                }
+                if attempt < 2 { throw Refused() }
+            })
+
+        #expect(attempts.withLock { $0 } == 2)
+    }
+
     @Test func stopsOnceCancelled() async {
         let attempts = Mutex(0)
         let task = Task {
             await ReadTracking.markRead(
-                sleep: { try await Task.sleep(for: $0) },
+                sleep: SystemClock.sleep,
                 mark: {
                     attempts.withLock { $0 += 1 }
                     throw Refused()
