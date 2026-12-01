@@ -797,31 +797,39 @@ func TestTheSettingsOfAnUnknownUserCannotBeStored(t *testing.T) {
 func TestMarkLiveShowsTheImportedSessionsStillWritten(t *testing.T) {
 	f := setUp(t)
 	sessions := map[string]*hubloov1.Session{}
-	for _, name := range []string{"live", "quiet", "unknown", "released"} {
+	for _, name := range []string{"live", "quiet", "unknown", "released", "unshown"} {
 		s := &hubloov1.Session{Kind: "claude_code", Imported: true}
 		require.NoError(t, f.sessions.Create(t.Context(), f.owner, s))
 		require.NoError(t, f.imports.Put(t.Context(), f.owner, history.ImportState{SessionID: s.GetId(), Path: "/history/" + name}))
 		sessions[name] = s
+		if name != "unshown" {
+			f.live.Add(history.LiveConversation{UserID: f.owner, ID: name, Path: "/history/" + name, SessionID: s.GetId()})
+		}
 	}
 	require.NoError(t, f.imports.Delete(t.Context(), f.owner, sessions["released"].GetId()))
 	run := &hubloov1.Session{Kind: "claude_code", IsLive: true}
 	f.watcher.setLive("/history/live", true)
 	f.watcher.setLive("/history/quiet", false)
 	f.watcher.setLive("/history/released", true)
+	f.watcher.setLive("/history/unshown", true)
 	sessions["quiet"].IsLive = true
 	sessions["released"].IsLive = true
+	sessions["unshown"].IsLive = true
 
 	require.NoError(t, f.service.MarkLive(t.Context(), f.owner,
-		sessions["live"], sessions["quiet"], sessions["unknown"], sessions["released"], run))
+		sessions["live"], sessions["quiet"], sessions["unknown"], sessions["released"], sessions["unshown"], run))
 
 	assert.True(t, sessions["live"].GetIsLive())
 	assert.False(t, sessions["quiet"].GetIsLive())
 	assert.False(t, sessions["unknown"].GetIsLive())
 	assert.False(t, sessions["released"].GetIsLive(), "the service runs a released session")
+	assert.False(t, sessions["unshown"].GetIsLive(), "no import showed it live yet")
 	assert.True(t, run.GetIsLive(), "a session the service runs is left as it is")
 	_, err := f.db.ExecContext(t.Context(), "UPDATE history_imports SET cursor = 'nope'")
 	require.NoError(t, err)
 	require.ErrorContains(t, f.service.MarkLive(t.Context(), f.owner, sessions["live"]), "find the import")
+	require.NoError(t, f.service.MarkLive(t.Context(), f.owner, sessions["unshown"]),
+		"a session no import showed live reads nothing")
 }
 
 func TestModuleProvidesTheService(t *testing.T) {
