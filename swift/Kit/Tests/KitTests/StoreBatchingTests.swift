@@ -90,10 +90,10 @@ import Testing
     }
 
     @Test func appliesALoneEventAtOnce() async {
-        let (store, connection) = await connectedStore(flushInterval: .seconds(30))
+        let (store, connection) = await connectedStore(flushInterval: .seconds(3_600))
         store.drainInbox()
         store.lastDrain = nil
-        // Within the two seconds of eventually, far from the thirty of the interval: the event is
+        // Within the thirty seconds of eventually, far from the hour of the interval: the event is
         // applied without waiting for a frame.
         connection.push(
             .event(
