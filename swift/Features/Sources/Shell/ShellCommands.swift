@@ -86,6 +86,7 @@ private struct AppearanceModifier: ViewModifier {
         content
             .preferredColorScheme(AppearanceScheme.colorScheme(for: appearance.theme))
             .environment(\.readingSize, AppearanceScheme.readingSize(for: appearance.chatTextSize))
+            .environment(\.animatesMotion, appearance.animations)
             .transaction { transaction in
                 // Both, so the explicit withAnimation of a view stops too, not only the implicit
                 // animations.

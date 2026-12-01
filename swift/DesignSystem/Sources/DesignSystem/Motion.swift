@@ -23,6 +23,7 @@ public enum Motion {
         Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
     }
 
-    /// The steady turn of a spinner, the one animation that loops.
-    public static let rotation: Animation = .linear(duration: 0.9).repeatForever(autoreverses: false)
+    /// The seconds of one steady turn of a spinner, the one animation that loops. Core Animation
+    /// plays it, rather than SwiftUI, so it costs the main thread nothing.
+    public static let rotationPeriod: Double = 0.9
 }
