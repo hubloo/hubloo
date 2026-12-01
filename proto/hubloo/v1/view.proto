@@ -93,6 +93,7 @@ message Row {
   //   clock                      a time
   //   magnifyingglass            a search
   //   bubble.left                a session
+  //   laptopcomputer             a machine
   string symbol = 1;
   string text = 2;
   // Whether the text is set in the mono style, for a branch or a folder.
