@@ -416,10 +416,40 @@
     "%lld more" : {
       "comment" : "The rows a folded list hides.",
       "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld more"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld more"
+                }
+              }
+            }
+          }
+        },
         "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld de plus"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld autre"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld autres"
+                }
+              }
+            }
           }
         }
       }
@@ -1565,7 +1595,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "voir plus"
+            "value" : "Voir plus"
           }
         }
       }
@@ -1696,7 +1726,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Outil…"
+            "value" : "Outil en cours…"
           }
         }
       }
