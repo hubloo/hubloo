@@ -108,10 +108,14 @@ public struct KeychainSecretStore: SecretStore {
     public let service: String
     /// scope is where the items live.
     public let scope: Scope
+    /// accessGroup is the keychain group of the items of the iCloud Keychain (KeychainAccessGroup),
+    /// nil for the default group of the app. The login keychain knows no group.
+    public let accessGroup: String?
 
-    public init(service: String = "com.hubloo.secrets", scope: Scope = .iCloud) {
+    public init(service: String = "com.hubloo.secrets", scope: Scope = .iCloud, accessGroup: String? = nil) {
         self.service = service
         self.scope = scope
+        self.accessGroup = accessGroup
     }
 
     public func secret(_ key: SecretKey) async throws -> String? {
@@ -283,6 +287,9 @@ public struct KeychainSecretStore: SecretStore {
         case .iCloud:
             query[kSecAttrSynchronizable] = true
             query[kSecUseDataProtectionKeychain] = true
+            // Named rather than left to the keychain, which would take the first group of the
+            // entitlements of the app.
+            if let accessGroup { query[kSecAttrAccessGroup] = accessGroup }
         case .thisDevice:
             // Deprecated for kSecUseAuthenticationContext, but an LAContext does not cover the ACL
             // prompts of the login keychain, which only this key turns into a failure.
@@ -323,9 +330,9 @@ public func chooseSecretStore(iCloud: () -> OSStatus, thisDevice: () -> OSStatus
 
 extension KeychainSecretStore {
     /// chosen is the store of the place ``chooseSecretStore(iCloud:thisDevice:)`` picks for service,
-    /// logging a fallback.
-    public static func chosen(service: String = "com.hubloo.secrets") -> any SecretStore {
-        let iCloud = KeychainSecretStore(service: service)
+    /// logging a fallback. accessGroup is the group of the items of the iCloud Keychain.
+    public static func chosen(service: String = "com.hubloo.secrets", accessGroup: String? = nil) -> any SecretStore {
+        let iCloud = KeychainSecretStore(service: service, accessGroup: accessGroup)
         let thisDevice = KeychainSecretStore(service: service, scope: .thisDevice)
         switch chooseSecretStore(iCloud: iCloud.probe, thisDevice: thisDevice.probe) {
         case .iCloud:

@@ -229,9 +229,12 @@ public actor SQLiteCache: Cache {
 
 extension SQLiteCache {
     /// Opens the cache of the app in its Caches directory, which the system may empty at any time,
-    /// with its key in the keychain. The keychain needs the app to hold the keychain entitlement.
+    /// with its key in the keychain, in the group of the team of the app. The keychain needs the app
+    /// to hold the keychain entitlement.
     public static func inCachesDirectory(
-        bundleIdentifier: String? = Bundle.main.bundleIdentifier, keys: any CacheKeyStore = KeychainCacheKeyStore()
+        bundleIdentifier: String? = Bundle.main.bundleIdentifier,
+        keys: any CacheKeyStore = KeychainCacheKeyStore(
+            accessGroup: KeychainAccessGroup.shared(in: Bundle.main.infoDictionary))
     ) async throws -> SQLiteCache {
         let caches = try FileManager.default.url(
             for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
