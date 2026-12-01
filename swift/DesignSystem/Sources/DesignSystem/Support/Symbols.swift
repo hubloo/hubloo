@@ -52,6 +52,7 @@ public enum Symbol: String, CaseIterable, Sendable {
     case hide = "eye.slash"
     case cloud = "icloud"
     case laptop = "laptopcomputer"
+    case inspector = "sidebar.right"
     case person
     case archive = "archivebox"
     case markRead = "envelope.open"

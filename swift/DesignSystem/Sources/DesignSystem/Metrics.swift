@@ -101,11 +101,15 @@ public enum Size {
     /// The size of the window on the first launch.
     public static let windowWidth: CGFloat = 1180
     public static let windowHeight: CGFloat = 760
-    /// The height of the line of the traffic lights, which the sidebar and the inspector align on.
-    public static let titleBar: CGFloat = 28
-    /// The gap from the top of the window to the line of the traffic lights, which centres a line
-    /// of titleBar on them.
-    public static let titleBarInset: CGFloat = Spacing.xxxs
+    /// The height of the header row of the main window, from its top: the unified toolbar of AppKit,
+    /// which centres the traffic lights in it.
+    public static let titleBar: CGFloat = 52
+    /// The gap from the top of the window to the controls of the header row, as high as
+    /// profileBlock: it centres them on the traffic lights.
+    public static let titleBarInset: CGFloat = (titleBar - profileBlock) / 2
+    /// The room the traffic lights take at the start of the header row, up to the title beside
+    /// them: AppKit lays them from 19 to 79 points, and the title stands a gap m after them.
+    public static let trafficLights: CGFloat = 79 + Spacing.m
     /// The lowest row of a settings group.
     public static let settingsRow: CGFloat = 40
     /// The line of the "+ Ajouter…" button at the end of a settings group.
