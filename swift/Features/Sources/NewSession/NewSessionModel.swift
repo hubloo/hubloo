@@ -39,7 +39,9 @@ public final class NewSessionModel {
     public private(set) var sentAt: Date?
 
     @ObservationIgnored private let now: @Sendable () -> Date
-    @ObservationIgnored private let timeout: Duration
+    /// timeout is how long a creation waits for the service; the tests shorten it for an attempt
+    /// that must time out and lengthen it for one that must not.
+    @ObservationIgnored var timeout: Duration
     @ObservationIgnored private let makeID: @Sendable () -> String
     /// unanswered is the attempt the service did not answer in time: it may have started the session,
     /// so sending the same message to the same place again reuses its identifier, and the service
