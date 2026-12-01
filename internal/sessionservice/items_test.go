@@ -3,6 +3,8 @@ package sessionservice_test
 import (
 	"testing"
 
+	"github.com/rs/zerolog"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -20,7 +22,7 @@ func importedSession(t *testing.T, e *env) string {
 	t.Helper()
 	s := sessiontest.Full()
 	require.NoError(t, e.sessions.Create(t.Context(), e.owner, s))
-	items := itemsqlite.New(e.db)
+	items := itemsqlite.New(e.db, zerolog.Nop())
 	for _, text := range []string{"main 1", "main 2"} {
 		require.NoError(t, items.Upsert(t.Context(), e.owner, itemtest.Text(s.GetId(), text)))
 	}

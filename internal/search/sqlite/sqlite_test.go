@@ -3,6 +3,8 @@ package sqlite_test
 import (
 	"testing"
 
+	"github.com/rs/zerolog"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/fx"
@@ -23,7 +25,7 @@ func TestContract(t *testing.T) {
 	searchtest.Run(t, func(t *testing.T) searchtest.Stores {
 		db := sqlitetest.Open(t)
 		return searchtest.Stores{
-			Users: usersqlite.New(db), Sessions: sessionsqlite.New(db), Items: itemsqlite.New(db),
+			Users: usersqlite.New(db), Sessions: sessionsqlite.New(db), Items: itemsqlite.New(db, zerolog.Nop()),
 			Projects: projectsqlite.New(db), Index: sqlite.New(db),
 			Crowd: func(t *testing.T, userID, sessionID, text string) {
 				t.Helper()

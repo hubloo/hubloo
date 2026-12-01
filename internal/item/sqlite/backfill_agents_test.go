@@ -187,7 +187,7 @@ func TestTheModuleBackfillsTheAgentsOnceStarted(t *testing.T) {
 func TestAPageOfAnAgentIsServedWhenTheBackfillCannotBeHastened(t *testing.T) {
 	db, _, owner, sessionID := setUp(t)
 	var logged bytes.Buffer
-	repo := sqlite.NewLogged(db, zerolog.New(&logged))
+	repo := sqlite.New(db, zerolog.New(&logged))
 	_, subs := storeImported(t, repo, owner, sessionID, 1, 2)
 	forgetAgents(t, db, owner, sessionID)
 	_, err := db.ExecContext(t.Context(), `CREATE TRIGGER refuse_marks BEFORE UPDATE ON items_agent_pending

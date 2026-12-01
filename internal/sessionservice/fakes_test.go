@@ -581,7 +581,7 @@ func newEnvLogged(t *testing.T, db *sql.DB, m fakeMachine, log zerolog.Logger) *
 	s := storesqlite.New(db)
 	insp := newFakeInspector()
 	completions := sessionservice.NewCompletions()
-	svc := sessionservice.NewSessionService(s, b, sessionsqlite.New(db), itemsqlite.New(db), users,
+	svc := sessionservice.NewSessionService(s, b, sessionsqlite.New(db), itemsqlite.New(db, zerolog.Nop()), users,
 		executor.NewRegistry([]executor.Executor{exec}), m, watcher, insp, tracker, completions, menusqlite.New(db), log)
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), waitFor)

@@ -27,7 +27,7 @@ import (
 func TestContract(t *testing.T) {
 	itemtest.Run(t, func(t *testing.T) itemtest.Repositories {
 		db := sqlitetest.Open(t)
-		return itemtest.Repositories{Users: usersqlite.New(db), Sessions: sessionsqlite.New(db), Items: sqlite.New(db)}
+		return itemtest.Repositories{Users: usersqlite.New(db), Sessions: sessionsqlite.New(db), Items: sqlite.New(db, zerolog.Nop())}
 	})
 }
 
@@ -39,7 +39,7 @@ func setUp(t *testing.T) (*sql.DB, item.ItemRepository, string, string) {
 	require.NoError(t, err)
 	s := sessiontest.Full()
 	require.NoError(t, sessionsqlite.New(db).Create(t.Context(), owner.ID, s))
-	return db, sqlite.New(db), owner.ID, s.GetId()
+	return db, sqlite.New(db, zerolog.Nop()), owner.ID, s.GetId()
 }
 
 // search returns the items of a user whose text matches query.

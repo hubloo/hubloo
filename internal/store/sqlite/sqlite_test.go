@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/rs/zerolog"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/fx"
@@ -24,7 +26,7 @@ func TestContract(t *testing.T) {
 	storetest.Run(t, func(t *testing.T) storetest.Repositories {
 		db := sqlitetest.Open(t)
 		return storetest.Repositories{
-			Users: usersqlite.New(db), Sessions: sessionsqlite.New(db), Items: itemsqlite.New(db),
+			Users: usersqlite.New(db), Sessions: sessionsqlite.New(db), Items: itemsqlite.New(db, zerolog.Nop()),
 			Events: eventsqlite.New(db), Imports: historysqlite.New(db), Store: sqlite.New(db),
 		}
 	})
