@@ -36,6 +36,9 @@ public final class Store {
     @ObservationIgnored let liveText = ObservedEntries<String, [String: String]>()
     @ObservationIgnored let activities = ObservedEntries<String, Hubloo_V1_Activity>()
     @ObservationIgnored let pending = ObservedEntries<String, [PendingMessage]>()
+    /// The images of the messages sent with images, as they were sent, by their identifier, until
+    /// the agent takes them: a message waiting in the queue comes back to edit with them.
+    @ObservationIgnored var imagesSent = ImagesSent()
     @ObservationIgnored let modulesBySession = ObservedEntries<String, [String: Hubloo_V1_ModuleState]>()
     @ObservationIgnored let gitBySession = ObservedEntries<String, Hubloo_V1_GitState>()
     /// The context window the agent of each session reported at the end of its last turn, in

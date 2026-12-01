@@ -97,6 +97,17 @@ extension ServiceClient {
             "POST", Self.sessionPath(sessionID, "messages"), body: request)
     }
 
+    /// Takes the message clientMessageID of a session out of the queue of its agent, before the
+    /// agent takes it; returns whether it did, false when the agent took it first.
+    public func withdrawMessage(_ sessionID: String, clientMessageID: String) async throws -> Bool {
+        var request = Hubloo_V1_WithdrawMessageRequest()
+        request.sessionID = sessionID
+        request.clientMessageID = clientMessageID
+        let response: Hubloo_V1_WithdrawMessageResponse = try await call(
+            "POST", Self.sessionPath(sessionID, "messages", clientMessageID, "withdraw"), body: request)
+        return response.withdrawn
+    }
+
     /// Stops what the agent of a session does.
     public func interrupt(_ sessionID: String, commandID: String) async throws {
         var request = Hubloo_V1_InterruptSessionRequest()

@@ -70,6 +70,25 @@ extension StoreTests {
         await store.disconnect(machine: "m1")
     }
 
+    @Test func withdrawsAMessageFromTheQueueOfTheAgent() async throws {
+        let store = await storeWithSession()
+        http.on(
+            "POST", "/v1/sessions/ses_1/messages/msg_a/withdraw",
+            answer: Hubloo_V1_WithdrawMessageResponse.with { $0.withdrawn = true })
+        http.on("POST", "/v1/sessions/ses_1/messages/msg_b/withdraw", answer: Hubloo_V1_WithdrawMessageResponse())
+
+        let withdrawn = try await store.withdrawMessage("ses_1", clientMessageID: "msg_a")
+        let taken = try await store.withdrawMessage("ses_1", clientMessageID: "msg_b")
+
+        #expect(withdrawn)
+        #expect(!taken, "the agent took it first")
+        let sent = try Hubloo_V1_WithdrawMessageRequest(serializedBytes: try #require(http.requests.first).body)
+        #expect(sent.clientMessageID == "msg_a")
+        await #expect(throws: StoreError.unknownSession("ses_9")) {
+            try await store.withdrawMessage("ses_9", clientMessageID: "msg_a")
+        }
+    }
+
     @Test func tellsTheMachineOfASessionWhetherTheAppShowsIt() async throws {
         let other = FakeHTTPTransport()
         let store = await storeWithSession()
