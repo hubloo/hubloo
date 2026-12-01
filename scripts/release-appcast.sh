@@ -15,6 +15,11 @@
 # elsewhere than the GitHub releases of GITHUB_REPOSITORY; such a feed links to no release notes.
 set -euo pipefail
 
+# The private key moves to a variable of this shell, out of the environment of every tool the
+# script runs: sign_update alone reads it, on its standard input.
+private_key="${SPARKLE_ED_PRIVATE_KEY:-}"
+unset SPARKLE_ED_PRIVATE_KEY
+
 dmg="$1"
 version="$2"
 notes="$3"
@@ -26,15 +31,15 @@ length="$(stat -f %z "$dmg")"
 # sign file [-p]: signs the file, printing the signature with -p, embedding it in a feed without.
 # The key never reaches a file nor a command line.
 sign() {
-  if [[ -n "${SPARKLE_ED_PRIVATE_KEY:-}" ]]; then
-    printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | "${SIGN_UPDATE:-sign_update}" --ed-key-file - "$@"
+  if [[ -n "$private_key" ]]; then
+    printf '%s' "$private_key" | "${SIGN_UPDATE:-sign_update}" --ed-key-file - "$@"
   else
     "${SIGN_UPDATE:-sign_update}" --account "$SPARKLE_KEY_ACCOUNT" "$@"
   fi
 }
 
 signature=""
-if [[ -n "${SPARKLE_ED_PRIVATE_KEY:-}" || -n "${SPARKLE_KEY_ACCOUNT:-}" ]]; then
+if [[ -n "$private_key" || -n "${SPARKLE_KEY_ACCOUNT:-}" ]]; then
   signature=" sparkle:edSignature=\"$(sign -p "$dmg")\""
 fi
 

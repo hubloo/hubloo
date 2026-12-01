@@ -9,8 +9,10 @@
 set -euo pipefail
 
 scripts="$(cd "$(dirname "$0")" && pwd)"
-# The make of the system, before the fake one stands first on the PATH.
+# The make and the xmllint of the system, before the fake ones stand first on the PATH.
 real_make="$(command -v make)"
+FAKE_REAL_XMLLINT="$(command -v xmllint)"
+export FAKE_REAL_XMLLINT
 root="$(mktemp -d)"
 trap 'rm -rf "$root"' EXIT
 fakes="$root/fakes"
@@ -225,6 +227,12 @@ else
 fi
 EOF
 
+cat >"$fakes/xmllint" <<'EOF'
+#!/usr/bin/env bash
+# The xmllint of the system, behind the check of the environment every fake makes.
+exec "$FAKE_REAL_XMLLINT" "$@"
+EOF
+
 cat >"$fakes/git-cliff" <<'EOF'
 #!/usr/bin/env bash
 echo "git-cliff $*" >>"$FAKE_LOG"
@@ -339,15 +347,13 @@ else
 fi
 printf 200
 EOF
-# Every fake but sign_update, which release-appcast.sh hands the private key, tells when a secret
-# reached its environment.
+# Every fake tells when a secret reached its environment: the scripts hand the private key to
+# sign_update on its standard input, and the credentials to curl.
 for fake in "$fakes"/*; do
-  if [[ "$fake" != */sign_update ]]; then
-    # shellcheck disable=SC2016 # the line runs in the fake, which expands it
-    sed -i '' '1a\
+  # shellcheck disable=SC2016 # the line runs in the fake, which expands it
+  sed -i '' '1a\
 if env | grep -qE "^(SPARKLE_ED_PRIVATE_KEY|R2_ACCESS_KEY_ID|R2_SECRET_ACCESS_KEY)="; then echo "$(basename "$0") saw a secret" >>"$FAKE_LOG"; fi
 ' "$fake"
-  fi
 done
 chmod +x "$fakes"/*
 
