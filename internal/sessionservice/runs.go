@@ -48,6 +48,10 @@ type liveRun struct {
 	sessionID string
 	run       executor.Run
 	log       zerolog.Logger
+	// model and effort are the model and the effort the agent says it runs with, when the session
+	// names none; nil until it says, which it does once it started and each time it gives its menu
+	// of the models.
+	model, effort atomic.Pointer[string]
 	// done is closed once the last update of the run has been applied.
 	done chan struct{}
 	// stop says why the service stops the run; guarded by the mu of the service.
@@ -188,6 +192,9 @@ func (s *service) start(
 			}
 			s.follow(ctx, userID, sess)
 			go s.loop(lr) //nolint:gosec // the updates outlive the request that started the run
+			if sess.GetSettings().GetModel() == "" || sess.GetSettings().GetEffort() == "" {
+				s.learnRunning(lr)
+			}
 			if sess.GetEffortPending() {
 				// The agent starts with the settings of the session: no effort waits any more.
 				if _, err := s.change(context.WithoutCancel(ctx), userID, sessionID, "", func(sess *hubloov1.Session) bool {

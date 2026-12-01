@@ -262,8 +262,8 @@ func TestAnAgentThatStoppedLeavesFreshMenusAsTheyAre(t *testing.T) {
 	key := menuKey{userID: owner, folder: "/work"}
 	models, commands := key, key
 	models.menu, commands.menu = menuModels, menuCommands
-	s.menus.put(t.Context(), models, &hubloov1.ListModelsResponse{Models: []*hubloov1.Model{{Id: "opus"}}}, now, true)
-	s.menus.put(t.Context(), commands, &hubloov1.ListCommandsResponse{Commands: []*hubloov1.Command{{Name: "review"}}}, now, true)
+	s.menus.put(t.Context(), models, &hubloov1.ListModelsResponse{Models: []*hubloov1.Model{{Id: "opus"}}}, now)
+	s.menus.put(t.Context(), commands, &hubloov1.ListCommandsResponse{Commands: []*hubloov1.Command{{Name: "review"}}}, now)
 	gone := &liveRun{}
 
 	got, err := s.fetchMenus(t.Context(), owner, sess, key, gone, false)
@@ -283,9 +283,9 @@ func TestPruningForgetsTheOldMenusInMemoryToo(t *testing.T) {
 	recent := menuKey{menu: menuCommands, userID: owner, folder: "/recent"}
 	theirs := menuKey{menu: menuCommands, userID: "usr_other", folder: "/old"}
 	listed := &hubloov1.ListCommandsResponse{Commands: []*hubloov1.Command{{Name: "review"}}}
-	s.menus.put(t.Context(), old, listed, now.Add(-MenuRetention-time.Hour), true)
-	s.menus.put(t.Context(), recent, listed, now, true)
-	s.menus.put(t.Context(), theirs, listed, now.Add(-MenuRetention-time.Hour), true)
+	s.menus.put(t.Context(), old, listed, now.Add(-MenuRetention-time.Hour))
+	s.menus.put(t.Context(), recent, listed, now)
+	s.menus.put(t.Context(), theirs, listed, now.Add(-MenuRetention-time.Hour))
 
 	s.prune(t.Context(), owner)
 

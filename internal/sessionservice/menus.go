@@ -106,15 +106,10 @@ func (c *menuCache) get(ctx context.Context, key menuKey) (proto.Message, time.T
 	return proto.Clone(m), kept.RefreshedAt, true
 }
 
-// put keeps a copy of menu for key, given by an agent at now. A menu the agent of the session gave
-// again, the same, keeps the time it was refreshed: that agent answers with the menu it read as it
-// started, which must not pass for fresh for ever. An agent started aside always refreshes it.
-func (c *menuCache) put(ctx context.Context, key menuKey, m proto.Message, now time.Time, aside bool) {
+// put keeps a copy of menu for key, given by an agent at now: the same menu given again is fresh
+// again, an agent that answers having told that nothing changed.
+func (c *menuCache) put(ctx context.Context, key menuKey, m proto.Message, now time.Time) {
 	c.mu.Lock()
-	if kept, ok := c.entries[key]; ok && !aside && proto.Equal(kept.menu, m) {
-		c.mu.Unlock()
-		return
-	}
 	c.entries[key] = menuEntry{menu: proto.Clone(m), refreshed: now}
 	c.mu.Unlock()
 	data, err := proto.MarshalOptions{Deterministic: true}.Marshal(m)

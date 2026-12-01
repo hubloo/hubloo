@@ -1,6 +1,7 @@
 package sessionservice
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -166,7 +167,7 @@ func listMenus(ctx context.Context, run executor.Run, models, commands bool) men
 				m.modelsErr = agentError(err, "list the models")
 				return
 			}
-			m.models = &hubloov1.ListModelsResponse{Models: got}
+			m.models = got
 		})
 	}
 	if commands {
@@ -209,20 +210,34 @@ func answerMenu[R proto.Message](
 	}
 	lr := s.run(sessionID)
 	if kept, refreshed, ok := s.menus.get(ctx, key); ok {
-		if lr != nil || !s.fresh(refreshed) {
+		fresh := s.fresh(refreshed)
+		if lr != nil || !fresh {
 			s.refreshMenus(userID, sess, key, lr, false)
 		}
-		return kept.(R), nil //nolint:forcetypeassert // the key names the menu, hence its type
+		return shown(kept.(R), fresh, lr, sess), nil //nolint:forcetypeassert // the key names the menu, hence its type
 	}
 	select {
 	case result := <-s.refreshMenus(userID, sess, key, lr, true):
 		if result.Err != nil {
 			return none, result.Err
 		}
-		return pick(result.Val.(menus)) //nolint:forcetypeassert // fetchMenus gives menus
+		got, err := pick(result.Val.(menus)) //nolint:forcetypeassert // fetchMenus gives menus
+		if err != nil {
+			return none, err
+		}
+		return shown(proto.CloneOf(got), true, lr, sess), nil
 	case <-ctx.Done():
 		return none, fmt.Errorf("wait for the menus: %w", ctx.Err())
 	}
+}
+
+// shown is a menu as the session is shown it, the menu of the models telling what of the defaults
+// and of the agent of the session is to show (see shownModels).
+func shown[R proto.Message](menu R, fresh bool, lr *liveRun, sess *hubloov1.Session) R {
+	if models, ok := any(menu).(*hubloov1.ListModelsResponse); ok {
+		shownModels(models, fresh, lr, sess)
+	}
+	return menu
 }
 
 // fresh tells whether a menu an agent gave at refreshed is served without asking an agent again.
@@ -244,7 +259,7 @@ func unkeyedMenu[R proto.Message](
 		return none, err
 	}
 	defer release()
-	run, err := s.probe(ctx, userID, sess, "")
+	run, err := s.probe(ctx, userID, unnamed(sess), "")
 	if err != nil {
 		var none R
 		return none, err
@@ -301,15 +316,14 @@ func (s *service) fetchMenus(
 		}
 		lr = nil
 	}
-	aside := lr == nil
 	var run executor.Run
-	if aside {
+	if lr == nil {
 		release, err := s.acquireProbeSlot(ctx, waited)
 		if err != nil {
 			return menus{}, err
 		}
 		defer release()
-		probe, err := s.probe(ctx, userID, sess, "")
+		probe, err := s.probe(ctx, userID, unnamed(sess), "")
 		if err != nil {
 			return menus{}, err
 		}
@@ -322,13 +336,59 @@ func (s *service) fetchMenus(
 	now := s.now()
 	if m.modelsErr == nil {
 		key.menu = menuModels
-		s.menus.put(ctx, key, m.models, now, aside)
+		if lr != nil {
+			lr.keepRunning(m.models)
+		}
+		stamp := now
+		if lr != nil {
+			// An agent aside runs no model of its own: what it tells, it tells of the machine.
+			m.models, stamp = s.withKeptDefaults(ctx, key, m.models, now)
+		}
+		m.models.RunningEffort = ""
+		s.menus.put(ctx, key, m.models, stamp)
 	}
 	if m.commandsErr == nil {
 		key.menu = menuCommands
-		s.menus.put(ctx, key, m.commands, now, aside)
+		s.menus.put(ctx, key, m.commands, now)
 	}
 	return m, nil
+}
+
+// unnamed returns a session as an agent started aside for its menus sees it: without its model and
+// its effort, so that what the agent applies is the default of the machine, which the menu of the
+// models tells. The menus depend on neither.
+func unnamed(sess *hubloov1.Session) *hubloov1.Session {
+	out := proto.CloneOf(sess)
+	if out.GetSettings() != nil {
+		out.Settings.Model, out.Settings.Effort = "", ""
+	}
+	return out
+}
+
+// withKeptDefaults fills what the agent of a session could not tell of the defaults of the models
+// of key, an agent that runs a model or an effort it was given, with those kept while fresh; and
+// returns when the menu it gives was refreshed. Only an agent that tells the defaults refreshes
+// the menu: the menu of one that cannot keeps the time the defaults kept were told, or none, so
+// that an agent that runs a model of its own never keeps defaults fresh that the settings of the
+// machine may have changed since, and the next request asks an agent aside.
+func (s *service) withKeptDefaults(
+	ctx context.Context, key menuKey, models *hubloov1.ListModelsResponse, now time.Time,
+) (*hubloov1.ListModelsResponse, time.Time) {
+	if models.GetDefaultModel() != "" && models.GetDefaultEffort() != "" {
+		return models, now
+	}
+	kept, refreshed, ok := s.menus.get(ctx, key)
+	if !ok {
+		return models, time.Time{}
+	}
+	if !s.fresh(refreshed) {
+		return models, refreshed
+	}
+	keptModels, _ := kept.(*hubloov1.ListModelsResponse) //nolint:errcheck // the key names the menu
+	out := proto.CloneOf(models)
+	out.DefaultModel = cmp.Or(out.GetDefaultModel(), keptModels.GetDefaultModel())
+	out.DefaultEffort = cmp.Or(out.GetDefaultEffort(), keptModels.GetDefaultEffort())
+	return out, refreshed
 }
 
 // freshMenus returns the menus kept under key when every one of them is fresh.
