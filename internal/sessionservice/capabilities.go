@@ -305,12 +305,13 @@ func (s *service) refreshMenus(
 }
 
 // fetchMenus asks lr, the agent the request found running, for every menu, or an agent started
-// aside when none ran, and keeps those it gives under key. An agent that stopped since leaves the
-// menus kept as they are while they are fresh, rather than start an agent for nothing.
+// aside when none ran, and keeps those it gives under key. Without an agent running, or with one
+// that stopped since, the menus kept fresh answer, rather than start an agent for nothing: a
+// refresh that ended between the request finding no menu and asking for this one kept them.
 func (s *service) fetchMenus(
 	ctx context.Context, userID string, sess *hubloov1.Session, key menuKey, lr *liveRun, waited bool,
 ) (menus, error) {
-	if lr != nil && s.run(sess.GetId()) != lr {
+	if lr == nil || s.run(sess.GetId()) != lr {
 		if kept, ok := s.freshMenus(ctx, key); ok {
 			return kept, nil
 		}
