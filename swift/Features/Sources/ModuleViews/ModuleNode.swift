@@ -85,7 +85,7 @@ extension ModuleRow {
     /// commits to push; any other value as it is written.
     static func spoken(_ value: String) -> String {
         guard value.hasPrefix("↑"), let ahead = Int(value.dropFirst()) else { return value }
-        return "\(Format.count(ahead)) \(ahead > 1 ? "commits" : "commit") à pousser"
+        return String(localized: "\(ahead) commits to push", bundle: #bundle)
     }
 }
 

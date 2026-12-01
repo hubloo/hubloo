@@ -14,15 +14,15 @@ public enum PreviewFixtures {
     /// sessions are the sessions of the previews, as a service would describe them.
     public nonisolated static func sessions(now: Date = .now) -> [Hubloo_V1_Session] {
         [
-            session("s1", "Auth en middleware", cwd: "/Users/maxime/dev/api", state: .working, minutesAgo: 2, now: now),
+            session("s1", "Auth as middleware", cwd: "/Users/maxime/dev/api", state: .working, minutesAgo: 2, now: now),
             session(
-                "s2", "Pagination des users", cwd: "/Users/maxime/dev/api", state: .waiting, unread: true,
+                "s2", "Paginate the users", cwd: "/Users/maxime/dev/api", state: .waiting, unread: true,
                 minutesAgo: 14, now: now),
             session(
-                "s3", "Section hero animée", cwd: "/Users/maxime/dev/landing", state: .done, minutesAgo: 60, now: now),
+                "s3", "Animated hero section", cwd: "/Users/maxime/dev/landing", state: .done, minutesAgo: 60, now: now),
             session(
-                "s4", "Retry avec backoff", cwd: "/Users/maxime/dev/scraper", state: .failed, minutesAgo: 180, now: now),
-            session("s5", "Vérif disque et RAM", cwd: "", state: .done, minutesAgo: 300, now: now),
+                "s4", "Retry with backoff", cwd: "/Users/maxime/dev/scraper", state: .failed, minutesAgo: 180, now: now),
+            session("s5", "Check disk and RAM", cwd: "", state: .done, minutesAgo: 300, now: now),
         ]
     }
 

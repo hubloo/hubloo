@@ -73,12 +73,16 @@ enum GitHubRowContent: Equatable {
     case disconnected
 
     /// notConfiguredTitle is what the row says in place of a button when the build cannot log in.
-    static let notConfiguredTitle = "Non configuré dans cette version"
+    static var notConfiguredTitle: String { String(localized: "Not set up in this build", bundle: #bundle) }
     /// notConfiguredDetail says what is missing and what does not work without it.
-    static let notConfiguredDetail =
-        "Cette version de Hubloo a été compilée sans l'identifiant de son app GitHub : "
-        + "la connexion à GitHub, le suivi des pull requests et des checks, et l'archivage "
-        + "à la fusion sont indisponibles."
+    static var notConfiguredDetail: String {
+        String(
+            localized: """
+                This build of Hubloo was made without the id of its GitHub app: signing in to GitHub, \
+                following pull requests and checks, and archiving on merge are unavailable.
+                """,
+            bundle: #bundle)
+    }
 
     /// GitHubRowContent is what the row offers for the login of the settings and the phase of the
     /// connection; phase is nil when the build has no client id.

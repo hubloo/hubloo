@@ -20,7 +20,7 @@ struct LocationLine: View {
 
     var body: some View {
         HStack(spacing: Spacing.xxs) {
-            LocationButton(machineName, symbol: .laptop, help: "Machine") {
+            LocationButton(machineName, symbol: .laptop, help: String(localized: "Machine", bundle: #bundle)) {
                 isMachineMenuShown.toggle()
             }
             .popover(isPresented: $isMachineMenuShown, arrowEdge: .bottom) {
@@ -38,7 +38,7 @@ struct LocationLine: View {
                 .frame(minWidth: Size.machineMenu)
             }
             LocationSeparator()
-            LocationButton(folderName, symbol: .folder, help: "Dossier") {
+            LocationButton(folderName, symbol: .folder, help: String(localized: "Folder", bundle: #bundle)) {
                 isFolderMenuShown.toggle()
             }
             .popover(isPresented: $isFolderMenuShown, arrowEdge: .bottom) {
@@ -51,11 +51,11 @@ struct LocationLine: View {
     }
 
     private var machineName: String {
-        machines.first { $0.id == model.machineID }?.name ?? "Machine"
+        machines.first { $0.id == model.machineID }?.name ?? String(localized: "Machine", bundle: #bundle)
     }
 
     private var folderName: String {
-        model.folder.flatMap { ProjectIndex.name(ofFolder: $0) } ?? "Dossier"
+        model.folder.flatMap { ProjectIndex.name(ofFolder: $0) } ?? String(localized: "Folder", bundle: #bundle)
     }
 }
 
@@ -71,16 +71,18 @@ private struct FolderMenu: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SearchField("Chercher ou coller un chemin…", text: $query, isFocused: $isFieldFocused)
-                .padding(.bottom, Spacing.xxs)
-                .onSubmit { pickTypedPathOrFirst() }
+            SearchField(
+                String(localized: "Search or paste a path…", bundle: #bundle), text: $query, isFocused: $isFieldFocused
+            )
+            .padding(.bottom, Spacing.xxs)
+            .onSubmit { pickTypedPathOrFirst() }
             if let path = NewSessionChoices.typedPath(query) {
                 MenuItem(path, symbol: .path) { onPick(path) }
             }
-            section("Projets", NewSessionChoices.filter(projects, query: query))
-            section("Récents", NewSessionChoices.filter(recents, query: query))
+            section(String(localized: "Projects", bundle: #bundle), NewSessionChoices.filter(projects, query: query))
+            section(String(localized: "Recent", bundle: #bundle), NewSessionChoices.filter(recents, query: query))
             #if os(macOS)
-                MenuItem("Parcourir…", symbol: .browse) { browse() }
+                MenuItem(String(localized: "Browse…", bundle: #bundle), symbol: .browse) { browse() }
                     .padding(.top, Spacing.xxs)
             #endif
         }
@@ -116,7 +118,7 @@ private struct FolderMenu: View {
             panel.canChooseDirectories = true
             panel.canChooseFiles = false
             panel.allowsMultipleSelection = false
-            panel.prompt = "Choisir"
+            panel.prompt = String(localized: "Choose", bundle: #bundle)
             if panel.runModal() == .OK, let url = panel.url {
                 onPick(url.path(percentEncoded: false))
             }

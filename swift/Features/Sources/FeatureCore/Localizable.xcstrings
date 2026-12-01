@@ -1,0 +1,227 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Allow / confirm" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autoriser / valider"
+          }
+        }
+      }
+    },
+    "Change mode" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changer de mode"
+          }
+        }
+      }
+    },
+    "Command" : {
+      "comment" : "The Command modifier, as VoiceOver reads a shortcut.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Commande"
+          }
+        }
+      }
+    },
+    "Control" : {
+      "comment" : "The Control modifier, as VoiceOver reads a shortcut.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contrôle"
+          }
+        }
+      }
+    },
+    "Down Arrow" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flèche bas"
+          }
+        }
+      }
+    },
+    "Esc" : {
+      "comment" : "The Escape key, as a shortcut writes it.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Échap"
+          }
+        }
+      }
+    },
+    "Escape" : {
+      "comment" : "The Escape key, as VoiceOver reads a shortcut.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Échap"
+          }
+        }
+      }
+    },
+    "Go back to a message" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revenir à un message"
+          }
+        }
+      }
+    },
+    "In the chat" : {
+      "comment" : "The group of the shortcuts of the chat.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans le chat"
+          }
+        }
+      }
+    },
+    "New session" : {
+      "comment" : "The title of a session the agent has not named yet, and the shortcut that starts one.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nouvelle session"
+          }
+        }
+      }
+    },
+    "Next session" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Session suivante"
+          }
+        }
+      }
+    },
+    "Option" : {
+      "comment" : "The Option modifier, as VoiceOver reads a shortcut.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Option"
+          }
+        }
+      }
+    },
+    "Previous session" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Session précédente"
+          }
+        }
+      }
+    },
+    "Read only: the conversation continues in the terminal" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lecture seule : la conversation continue dans le terminal"
+          }
+        }
+      }
+    },
+    "Return" : {
+      "comment" : "The Return key, as VoiceOver reads a shortcut.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retour"
+          }
+        }
+      }
+    },
+    "Search" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechercher"
+          }
+        }
+      }
+    },
+    "Sessions" : {
+      "comment" : "The group of the shortcuts that act anywhere in the window.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sessions"
+          }
+        }
+      }
+    },
+    "Shift" : {
+      "comment" : "The Shift modifier, as VoiceOver reads a shortcut.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maj"
+          }
+        }
+      }
+    },
+    "Stop Claude and send the waiting messages" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrêter Claude et envoyer les messages en attente"
+          }
+        }
+      }
+    },
+    "Tab" : {
+      "comment" : "The Tab key, as VoiceOver reads a shortcut.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tab"
+          }
+        }
+      }
+    },
+    "Up Arrow" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flèche haut"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

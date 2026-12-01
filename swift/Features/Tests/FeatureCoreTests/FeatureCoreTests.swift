@@ -120,7 +120,7 @@ private func session(
     @Test func namesAnUntitledSession() {
         var untitled = session("s")
         untitled.title = "  "
-        #expect(SessionPresentation.title(of: untitled) == "Nouvelle session")
+        #expect(SessionPresentation.title(of: untitled) == "New session")
     }
 
     @Test func summarizesASession() {

@@ -43,7 +43,7 @@ public struct InspectorPlaceholder: View {
 
     public var body: some View {
         HStack(spacing: Spacing.xs) {
-            Text("Session").textStyle(.heading)
+            Text("Session", bundle: #bundle).textStyle(.heading)
             if let name = machineName {
                 Text(name).textStyle(.subtitle)
             }

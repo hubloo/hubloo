@@ -59,7 +59,7 @@ struct InspectorHeader: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text("Session").textStyle(.heading).accessibilityAddTraits(.isHeader)
+            Text("Session", bundle: #bundle).textStyle(.heading).accessibilityAddTraits(.isHeader)
             Spacer(minLength: Spacing.s)
             if let machineName {
                 Text(machineName).textStyle(.subtitle).lineLimit(1)

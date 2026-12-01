@@ -125,13 +125,13 @@ enum ModuleSamples {
     static let states: [Hubloo_V1_ModuleState] = [
         ProtoView.state(
             "context", order: 10,
-            ProtoView.progressRow("Contexte", 0.42)),
+            ProtoView.progressRow("Context", 0.42)),
         ProtoView.state(
             "limits", order: 20,
             ProtoView.section(
-                "Limites", trailing: "reset lun. 9 h",
+                "Limits", trailing: "resets Mon 9 AM",
                 [
-                    ProtoView.progressRow("Semaine", 0.38), ProtoView.progressRow("Fable", 0.93, tone: .warning),
+                    ProtoView.progressRow("Week", 0.38), ProtoView.progressRow("Fable", 0.93, tone: .warning),
                     ProtoView.progressRow("Sonnet", 0.12),
                 ])),
         ProtoView.state(
@@ -141,7 +141,7 @@ enum ModuleSamples {
                 [
                     ProtoView.row {
                         $0.status = .running
-                        $0.text = "Sécurité"
+                        $0.text = "Security"
                         $0.trailingValue = "1 min"
                     },
                     ProtoView.row {
@@ -152,20 +152,20 @@ enum ModuleSamples {
         ProtoView.state(
             "tasks", order: 40,
             ProtoView.section(
-                "Tâches",
+                "Tasks",
                 [
                     ProtoView.row {
                         $0.status = .taskDone
-                        $0.text = "Lire l'auth actuelle"
+                        $0.text = "Read the current auth"
                         $0.muted = true
                     },
                     ProtoView.row {
                         $0.status = .taskActive
-                        $0.text = "Lancer les tests"
+                        $0.text = "Run the tests"
                     },
                     ProtoView.row {
                         $0.status = .taskPending
-                        $0.text = "Nettoyer les routes"
+                        $0.text = "Clean up the routes"
                     },
                 ])),
         ProtoView.state(
@@ -188,14 +188,14 @@ enum ModuleSamples {
                     ProtoView.row {
                         $0.symbol = "arrow.triangle.pull"
                         $0.symbolTone = .success
-                        $0.text = "Auth en middleware"
+                        $0.text = "Auth as middleware"
                         $0.trailingValue = "#142"
                         $0.link = "https://github.com/hubloo/api/pull/142"
                     },
                     ProtoView.hStack([
-                        ProtoView.button("push", "Pousser", style: .primary, disabled: true),
+                        ProtoView.button("push", "Push", style: .primary, disabled: true),
                         ProtoView.button(
-                            "discard", "Supprimer", style: .destructive, confirm: "Supprimer le worktree ?"),
+                            "discard", "Delete", style: .destructive, confirm: "Delete the worktree?"),
                     ]),
                 ])),
         ProtoView.state(
@@ -215,9 +215,9 @@ enum ModuleSamples {
                     },
                     ProtoView.row {
                         $0.status = .succeeded
-                        $0.text = "6 vérifications réussies"
+                        $0.text = "6 checks passed"
                     },
-                    ProtoView.link("https://github.com/hubloo/api/actions", label: "Toutes les exécutions"),
+                    ProtoView.link("https://github.com/hubloo/api/actions", label: "All runs"),
                 ])),
         ProtoView.state(
             "commits", order: 70,
@@ -225,7 +225,7 @@ enum ModuleSamples {
                 "Commits",
                 [
                     ProtoView.list(
-                        visible: 3, more: "2 de plus",
+                        visible: 3, more: "2 more",
                         (1...5).map { index in
                             ProtoView.row {
                                 $0.code = "a1b2c3\(index)"
@@ -236,7 +236,7 @@ enum ModuleSamples {
                 ])),
         // A module this app cannot draw, and one with nothing to show: neither has a block.
         ProtoView.state(
-            "future", order: 5, ProtoView.section("Plus tard", [ProtoView.tile("Coût", "1", unit: "$")]).withVersion(2)),
+            "future", order: 5, ProtoView.section("Later", [ProtoView.tile("Cost", "1", unit: "$")]).withVersion(2)),
         ProtoView.state("empty", order: 15, nil),
     ]
 }

@@ -7,6 +7,8 @@ let features = ["Sidebar", "NewSession", "Onboarding", "SettingsScreen"]
 
 let protobuf = Target.Dependency.product(name: "SwiftProtobuf", package: "swift-protobuf")
 let common: [Target.Dependency] = ["DesignSystem", "Kit", protobuf]
+// The strings of a screen, in English with their translations, next to its sources.
+let strings: [Resource] = [.process("Localizable.xcstrings")]
 
 // The screens of a session, slotted in the window: the chat, its composer and the inspector.
 let sessionScreens: [(name: String, dependencies: [Target.Dependency])] = [
@@ -17,7 +19,7 @@ let sessionScreens: [(name: String, dependencies: [Target.Dependency])] = [
 let sessionProducts: [Product] = sessionScreens.map { .library(name: $0.name, targets: [$0.name]) }
 let sessionTargets: [Target] = sessionScreens.flatMap { screen -> [Target] in
     [
-        .target(name: screen.name, dependencies: screen.dependencies + ["FeatureCore"] + common),
+        .target(name: screen.name, dependencies: screen.dependencies + ["FeatureCore"] + common, resources: strings),
         .testTarget(
             name: "\(screen.name)Tests",
             dependencies: [.target(name: screen.name), "FeatureCore", "FeatureTesting"] + screen.dependencies + common),
@@ -26,6 +28,7 @@ let sessionTargets: [Target] = sessionScreens.flatMap { screen -> [Target] in
 
 let package = Package(
     name: "Features",
+    defaultLocalization: "en",
     platforms: [.macOS(.v26), .iOS(.v26)],
     products: [
         .library(name: "FeatureCore", targets: ["FeatureCore"]),
@@ -38,10 +41,12 @@ let package = Package(
         .package(url: "https://github.com/apple/swift-protobuf.git", from: "1.41.0"),
     ],
     targets: [
-        .target(name: "FeatureCore", dependencies: common),
+        .target(name: "FeatureCore", dependencies: common, resources: strings),
         .target(name: "FeatureTesting", dependencies: common, path: "Tests/FeatureTesting"),
         .testTarget(name: "FeatureCoreTests", dependencies: ["FeatureCore", "FeatureTesting"] + common),
-        .target(name: "Shell", dependencies: ["FeatureCore"] + common + features.map { .target(name: $0) }),
+        .target(
+            name: "Shell", dependencies: ["FeatureCore"] + common + features.map { .target(name: $0) },
+            resources: strings),
         .testTarget(
             name: "ChatPerformanceTests", dependencies: ["Chat", "Composer", "FeatureCore", "FeatureTesting"] + common),
         .testTarget(
@@ -49,12 +54,12 @@ let package = Package(
         .testTarget(
             name: "ShellTests", dependencies: ["Shell", "Chat", "Composer", "FeatureCore", "FeatureTesting"] + common),
         // The renderer of the views of the modules: it draws what the service sends, and reads no store.
-        .target(name: "ModuleViews", dependencies: common),
+        .target(name: "ModuleViews", dependencies: common, resources: strings),
         .testTarget(name: "ModuleViewsTests", dependencies: ["ModuleViews"] + common),
     ]
         + features.flatMap { feature -> [Target] in
             [
-                .target(name: feature, dependencies: ["FeatureCore"] + common),
+                .target(name: feature, dependencies: ["FeatureCore"] + common, resources: strings),
                 .testTarget(
                     name: "\(feature)Tests",
                     dependencies: [.target(name: feature), "FeatureCore", "FeatureTesting"] + common),

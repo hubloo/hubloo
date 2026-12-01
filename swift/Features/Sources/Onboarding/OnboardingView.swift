@@ -4,7 +4,7 @@ import Kit
 import SwiftUI
 
 /// OnboardingView welcomes the user on the first launch: a first name, a mascot and its two colors,
-/// then "Commencer" saves them into the profile.
+/// then "Get started" saves them into the profile.
 public struct OnboardingView: View {
     @State private var model = OnboardingModel()
     @Environment(SettingsModel.self) private var settings
@@ -17,18 +17,18 @@ public struct OnboardingView: View {
         VStack(spacing: 0) {
             MascotAvatar(model.avatar, size: Size.welcomeAvatar)
                 .padding(.bottom, Spacing.m)
-            Text("Bienvenue")
+            Text("Welcome", bundle: #bundle)
                 .textStyle(.title)
                 .padding(.bottom, Spacing.xxs)
-            Text("Deux secondes pour personnaliser, et c'est parti.")
+            Text("Two seconds to make it yours, and off you go.", bundle: #bundle)
                 .textStyle(.text, tone: .secondary)
                 .padding(.bottom, Spacing.xl)
             VStack(alignment: .leading, spacing: 0) {
-                label("Ton prénom")
-                InputField("Prénom", text: $model.firstName, style: .onCard)
+                label(LocalizedStringResource("Your first name", bundle: #bundle))
+                InputField(String(localized: "First name", bundle: #bundle), text: $model.firstName, style: .onCard)
                     .onSubmit(start)
                     .padding(.bottom, Spacing.xl)
-                label("Ta mascotte")
+                label(LocalizedStringResource("Your mascot", bundle: #bundle))
                 HStack(spacing: Spacing.sm) {
                     ForEach(Mascot.allCases, id: \.self) { mascot in
                         MascotTile(
@@ -38,7 +38,7 @@ public struct OnboardingView: View {
                     }
                 }
                 .padding(.bottom, Spacing.l)
-                label("Fond")
+                label(LocalizedStringResource("Background", bundle: #bundle))
                 HStack(spacing: Spacing.m) {
                     ForEach(MascotBackground.allCases, id: \.self) { background in
                         ColorSwatch(
@@ -47,7 +47,7 @@ public struct OnboardingView: View {
                     }
                 }
                 .padding(.bottom, Spacing.l)
-                label("Mascotte")
+                label(LocalizedStringResource("Mascot", bundle: #bundle))
                 HStack(spacing: Spacing.m) {
                     ForEach(MascotColor.allCases, id: \.self) { color in
                         ColorSwatch(
@@ -58,7 +58,7 @@ public struct OnboardingView: View {
                 }
                 .padding(.bottom, Spacing.xl)
             }
-            PrimaryButton("Commencer", isEnabled: model.canStart, action: start)
+            PrimaryButton(String(localized: "Get started", bundle: #bundle), isEnabled: model.canStart, action: start)
         }
         .padding(.top, Spacing.xl + Spacing.sm)
         .padding(.bottom, Spacing.xl)
@@ -70,7 +70,7 @@ public struct OnboardingView: View {
         .background(theme.background)
     }
 
-    private func label(_ title: String) -> some View {
+    private func label(_ title: LocalizedStringResource) -> some View {
         Text(title)
             .textStyle(.subtitle, tone: .secondary, weight: .semibold)
             .padding(.bottom, Spacing.s)

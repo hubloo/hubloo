@@ -9,21 +9,24 @@ struct AppearanceSection: View {
 
     var body: some View {
         SettingsGroup {
-            SettingsRow("Thème") {
+            SettingsRow(String(localized: "Theme", bundle: #bundle)) {
                 SegmentedPicker(
-                    "Thème", options: AppearanceChoices.themes,
+                    String(localized: "Theme", bundle: #bundle), options: AppearanceChoices.themes,
                     selection: AppearanceChoices.id(settings.binding(\.appearance.theme)))
             }
-            SettingsRow("Taille du texte du chat") {
+            SettingsRow(String(localized: "Chat text size", bundle: #bundle)) {
                 SegmentedPicker(
-                    "Taille du texte du chat", options: AppearanceChoices.textSizes,
+                    String(localized: "Chat text size", bundle: #bundle), options: AppearanceChoices.textSizes,
                     selection: AppearanceChoices.id(settings.binding(\.appearance.chatTextSize)))
             }
-            SettingsRow("Afficher la ligne d'activité") {
-                SettingsToggle("Afficher la ligne d'activité", isOn: settings.binding(\.appearance.showActivityLine))
+            SettingsRow(String(localized: "Show the activity line", bundle: #bundle)) {
+                SettingsToggle(
+                    String(localized: "Show the activity line", bundle: #bundle),
+                    isOn: settings.binding(\.appearance.showActivityLine))
             }
-            SettingsRow("Animations") {
-                SettingsToggle("Animations", isOn: settings.binding(\.appearance.animations))
+            SettingsRow(String(localized: "Animations", bundle: #bundle)) {
+                SettingsToggle(
+                    String(localized: "Animations", bundle: #bundle), isOn: settings.binding(\.appearance.animations))
             }
         }
     }
@@ -33,12 +36,13 @@ struct AppearanceSection: View {
 public enum AppearanceChoices {
     /// themes are the options of the theme.
     public static let themes = [
-        MenuOption(Appearance.Theme.light.rawValue, title: "Clair"),
-        MenuOption(Appearance.Theme.dark.rawValue, title: "Sombre"),
-        MenuOption(Appearance.Theme.auto.rawValue, title: "Auto"),
+        MenuOption(Appearance.Theme.light.rawValue, title: String(localized: "Light", bundle: #bundle)),
+        MenuOption(Appearance.Theme.dark.rawValue, title: String(localized: "Dark", bundle: #bundle)),
+        MenuOption(Appearance.Theme.auto.rawValue, title: String(localized: "Auto", bundle: #bundle)),
     ]
 
-    /// textSizes are the options of the size of the text of the chat.
+    /// textSizes are the options of the size of the text of the chat, letters read alike in every
+    /// language.
     public static let textSizes = [
         MenuOption(Appearance.TextSize.small.rawValue, title: "S"),
         MenuOption(Appearance.TextSize.medium.rawValue, title: "M"),

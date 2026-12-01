@@ -4,8 +4,8 @@ import Kit
 import SwiftUI
 
 /// ImportOfferView offers, once, when a machine is added, to import the conversations it already
-/// holds and the new ones held outside the app. "Continuer" sends the choice to the service of the
-/// machine, which keeps it; "Plus tard" goes on without it. The settings change it afterwards.
+/// holds and the new ones held outside the app. "Continue" sends the choice to the service of the
+/// machine, which keeps it; "Later" goes on without it. The settings change it afterwards.
 public struct ImportOfferView: View {
     let machine: OfferedMachine
     let socketPath: String
@@ -30,16 +30,20 @@ public struct ImportOfferView: View {
             Text(machine.name)
                 .textStyle(.title)
                 .padding(.bottom, Spacing.xxs)
-            Text("Tes conversations du terminal, retrouvées dans la recherche.")
+            Text("Find your terminal conversations in search.", bundle: #bundle)
                 .textStyle(.text, tone: .secondary)
                 .multilineTextAlignment(.center)
                 .padding(.bottom, Spacing.xl)
             SettingsGroup {
-                SettingsRow("Importer les conversations existantes") {
-                    SettingsToggle("Importer les conversations existantes", isOn: $model.importExisting)
+                SettingsRow(String(localized: "Import existing conversations", bundle: #bundle)) {
+                    SettingsToggle(
+                        String(localized: "Import existing conversations", bundle: #bundle), isOn: $model.importExisting
+                    )
                 }
-                SettingsRow("Importer automatiquement les nouvelles conversations") {
-                    SettingsToggle("Importer automatiquement les nouvelles conversations", isOn: $model.autoImport)
+                SettingsRow(String(localized: "Import new conversations automatically", bundle: #bundle)) {
+                    SettingsToggle(
+                        String(localized: "Import new conversations automatically", bundle: #bundle),
+                        isOn: $model.autoImport)
                 }
             }
             .padding(.bottom, Spacing.xl)
@@ -48,16 +52,16 @@ public struct ImportOfferView: View {
                     Image(.alert)
                         .iconSize(.small)
                         .foregroundStyle(theme.danger)
-                        .help("Le service n'a pas pris ce choix")
-                        .accessibilityLabel("Échec")
+                        .help(LocalizedStringResource("The service did not take this choice", bundle: #bundle))
+                        .accessibilityLabel(LocalizedStringResource("Failed", bundle: #bundle))
                 }
                 if model.isSending {
                     StatusIcon(.working)
                 }
-                SecondaryButton("Plus tard") {
+                SecondaryButton(String(localized: "Later", bundle: #bundle)) {
                     model.later(for: machine, socketPath: socketPath, settings: settings)
                 }
-                PrimaryButton("Continuer", isEnabled: !model.isSending) {
+                PrimaryButton(String(localized: "Continue", bundle: #bundle), isEnabled: !model.isSending) {
                     Task { await model.accept(for: machine, socketPath: socketPath, in: store, settings: settings) }
                 }
             }

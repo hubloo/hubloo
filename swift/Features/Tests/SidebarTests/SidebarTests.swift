@@ -217,7 +217,7 @@ private func itemHit(_ id: String, in sessionID: String) -> Hubloo_V1_SearchHit 
         let results = SearchResults.grouping(
             hits, query: "middleware", sessions: [session("a", cwd: "/dev/api")], now: now)
 
-        #expect(results.sessions.map(\.title) == ["Auth en middleware", "Nouvelle session"])
+        #expect(results.sessions.map(\.title) == ["Auth en middleware", "New session"])
         #expect(results.sessions[0].detail == [HighlightedSpan("api · 2m")])
         #expect(results.sessions[1].detail == [HighlightedSpan("2m")])
         #expect(results.conversations.map(\.target) == [.session("b")])

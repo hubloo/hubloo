@@ -84,8 +84,13 @@ struct MachinesSection: View {
                             Image(.warning)
                                 .iconSize(.small)
                                 .foregroundStyle(theme.attention)
-                                .help("Ce service ne parle pas la version de l'app : mets-le à jour")
-                                .accessibilityLabel("Incompatible")
+                                .help(
+                                    LocalizedStringResource(
+                                        "This service doesn’t match this version of the app. Update it.",
+                                        bundle: #bundle
+                                    )
+                                )
+                                .accessibilityLabel(LocalizedStringResource("Incompatible", bundle: #bundle))
                         }
                         connectionIcon(of: row.id)
                     }
@@ -103,20 +108,20 @@ struct MachinesSection: View {
             entries: settings.settings.machines, info: store.machineInfo,
             socketPath: UnixSocketTransport.localMachine.path)
         if !missing.isEmpty {
-            AddRowButton("Ajouter ce Mac") {
+            AddRowButton(String(localized: "Add this Mac", bundle: #bundle)) {
                 try? settings.update { $0.machines += missing }
             }
         }
     }
 
     @ViewBuilder private func importRows(of machineID: String, _ options: Hubloo_V1_ImportSettings) -> some View {
-        SettingsRow("Importer les conversations existantes") {
+        SettingsRow(String(localized: "Import existing conversations", bundle: #bundle)) {
             HStack(spacing: Spacing.s) {
                 if let line = imports.line(of: machineID, in: store) {
                     JobProgressLine(status: line.status, done: line.done, total: line.total, failed: line.failed)
                 }
                 SettingsToggle(
-                    "Importer les conversations existantes",
+                    String(localized: "Import existing conversations", bundle: #bundle),
                     isOn: Binding(
                         get: { options.importExisting },
                         set: { isOn in
@@ -124,9 +129,9 @@ struct MachinesSection: View {
                         }))
             }
         }
-        SettingsRow("Importer automatiquement les nouvelles conversations") {
+        SettingsRow(String(localized: "Import new conversations automatically", bundle: #bundle)) {
             SettingsToggle(
-                "Importer automatiquement les nouvelles conversations",
+                String(localized: "Import new conversations automatically", bundle: #bundle),
                 isOn: Binding(
                     get: { options.autoImport },
                     set: { isOn in Task { await imports.setAutoImport(isOn, on: machineID, in: store) } }))

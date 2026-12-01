@@ -34,7 +34,7 @@ public struct OfferedMachine: Identifiable, Equatable, Sendable {
 
 /// ImportOfferModel holds the two import options offered when a machine is added, until the user
 /// goes on. The import blocks nothing: the user may always go on without it, its options staying in
-/// Réglages › Machines.
+/// Settings › Machines.
 @MainActor @Observable
 public final class ImportOfferModel {
     /// importExisting asks for the conversations already on the machine.

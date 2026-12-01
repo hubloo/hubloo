@@ -46,16 +46,16 @@ struct IntegrationsSection: View {
                         Image(.alert)
                             .iconSize(.small)
                             .foregroundStyle(theme.danger)
-                            .accessibilityLabel("Échec")
+                            .accessibilityLabel(LocalizedStringResource("Failed", bundle: #bundle))
                     }
                     control
                 }
             }
             if case .waiting(let code) = model?.phase {
-                SettingsRow("Code à saisir sur GitHub") {
+                SettingsRow(String(localized: "Code to enter on GitHub", bundle: #bundle)) {
                     HStack(spacing: Spacing.xs) {
                         KeyCap(code.userCode)
-                        PlainIconButton(.copy, help: "Copier", size: .small) {
+                        PlainIconButton(.copy, help: String(localized: "Copy", bundle: #bundle), size: .small) {
                             copy(code.userCode)
                         }
                         StatusIcon(.working)
@@ -65,7 +65,7 @@ struct IntegrationsSection: View {
                     if code.opensInBrowser { openURL(code.verificationURI) }
                 }
                 if !code.opensInBrowser {
-                    SettingsRow("Page de connexion") {
+                    SettingsRow(String(localized: "Sign-in page", bundle: #bundle)) {
                         Text(code.verificationURI.absoluteString)
                             .textStyle(.mono)
                             .textSelection(.enabled)
@@ -82,15 +82,15 @@ struct IntegrationsSection: View {
         case .connected(let login, let canDisconnect):
             Text(login).textStyle(.mono)
             if canDisconnect, let model {
-                SecondaryButton("Déconnecter") {
+                SecondaryButton(String(localized: "Disconnect", bundle: #bundle)) {
                     task = Task { await model.disconnect(in: settings) }
                 }
             }
         case .connecting:
-            SecondaryButton("Annuler") { task?.cancel() }
+            SecondaryButton(String(localized: "Cancel", bundle: #bundle)) { task?.cancel() }
         case .disconnected:
             if let model {
-                SecondaryButton("Connecter") {
+                SecondaryButton(String(localized: "Connect", bundle: #bundle)) {
                     task = Task { await model.connect(in: settings) }
                 }
             }

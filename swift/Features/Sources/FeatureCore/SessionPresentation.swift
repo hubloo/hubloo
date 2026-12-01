@@ -6,7 +6,7 @@ import SwiftProtobuf
 /// SessionPresentation turns the sessions of the store into what the components show.
 public enum SessionPresentation {
     /// untitled is the title of a session the agent has not named yet.
-    public static let untitled = "Nouvelle session"
+    public static let untitled = String(localized: "New session", bundle: #bundle)
 
     /// status is the icon of a session: the spinner while the agent works, the orange dot while
     /// something waits to be read or answered, the check once done, the cross on a failure, and
@@ -35,7 +35,8 @@ public enum SessionPresentation {
     }
 
     /// readOnlyHelp is what the read-only mark says on hover.
-    public static let readOnlyHelp = "Lecture seule : la conversation continue dans le terminal"
+    public static let readOnlyHelp = String(
+        localized: "Read only: the conversation continues in the terminal", bundle: #bundle)
 
     /// needsRelaunchSettings tells whether a message to session relaunches it with the settings of
     /// the app: a session imported from the history has none of its own.

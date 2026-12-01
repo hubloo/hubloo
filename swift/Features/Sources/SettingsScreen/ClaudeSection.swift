@@ -16,22 +16,25 @@ struct ClaudeSection: View {
     }
 
     var body: some View {
-        SettingsGroup("Connexion") {
-            SettingsRow("Clé API") {
+        SettingsGroup(String(localized: "Connection", bundle: #bundle)) {
+            SettingsRow(String(localized: "API key", bundle: #bundle)) {
                 HStack(spacing: Spacing.s) {
                     if model.failed {
                         Image(.alert)
                             .iconSize(.small)
                             .foregroundStyle(theme.danger)
-                            .accessibilityLabel("Échec")
+                            .accessibilityLabel(LocalizedStringResource("Failed", bundle: #bundle))
                     }
                     InputField("sk-ant-…", text: $model.apiKey, mono: true, isSecret: true)
                         .onSubmit { Task { await model.saveAPIKey() } }
                         .frame(width: Size.field)
                 }
             }
-            SettingsRow("URL de base") {
-                InputField("par défaut", text: settings.binding(\.claude.baseURL), mono: true).frame(width: Size.field)
+            SettingsRow(String(localized: "Base URL", bundle: #bundle)) {
+                InputField(
+                    String(localized: "default", bundle: #bundle), text: settings.binding(\.claude.baseURL), mono: true
+                )
+                .frame(width: Size.field)
             }
         }
         .task { await model.load(names: settings.settings.claude.environmentNames) }
@@ -41,31 +44,35 @@ struct ClaudeSection: View {
                 await model.saveEnvironment(in: settings)
             }
         }
-        SettingsGroup("Variables d'environnement") {
+        SettingsGroup(String(localized: "Environment variables", bundle: #bundle)) {
             ForEach($model.variables) { $variable in
                 SettingsRow {
-                    InputField("NOM", text: $variable.name, mono: true)
+                    InputField(String(localized: "NAME", bundle: #bundle), text: $variable.name, mono: true)
                         .onSubmit(saveEnvironment)
                 } control: {
                     HStack(spacing: Spacing.xs) {
-                        InputField("valeur", text: $variable.value, mono: true, isSecret: true)
-                            .onSubmit(saveEnvironment)
-                            .frame(width: Size.shortField)
-                        PlainIconButton(.remove, help: "Supprimer", size: .small) {
+                        InputField(
+                            String(localized: "value", bundle: #bundle), text: $variable.value, mono: true,
+                            isSecret: true
+                        )
+                        .onSubmit(saveEnvironment)
+                        .frame(width: Size.shortField)
+                        PlainIconButton(.remove, help: String(localized: "Remove", bundle: #bundle), size: .small) {
                             model.removeVariable(variable.id)
                             saveEnvironment()
                         }
                     }
                 }
             }
-            AddRowButton("Ajouter une variable") { model.addVariable() }
+            AddRowButton(String(localized: "Add a variable", bundle: #bundle)) { model.addVariable() }
         }
-        SettingsGroup("Réglages Claude Code") {
-            SettingsRow("Mémoire automatique") {
-                SettingsToggle("Mémoire automatique", isOn: settings.binding(\.claude.code.autoMemory))
+        SettingsGroup(String(localized: "Claude Code settings", bundle: #bundle)) {
+            SettingsRow(String(localized: "Auto memory", bundle: #bundle)) {
+                SettingsToggle(
+                    String(localized: "Auto memory", bundle: #bundle), isOn: settings.binding(\.claude.code.autoMemory))
             }
-            SettingsRow("Autres réglages (settings.json)") {
-                SecondaryButton("Modifier…") { isEditingJSON = true }
+            SettingsRow(String(localized: "Other settings (settings.json)", bundle: #bundle)) {
+                SecondaryButton(String(localized: "Edit…", bundle: #bundle)) { isEditingJSON = true }
             }
         }
         .sheet(isPresented: $isEditingJSON) {
@@ -96,7 +103,7 @@ struct SettingsJSONEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.m) {
-            Text("settings.json").textStyle(.heading)
+            Text(verbatim: "settings.json").textStyle(.heading)
             TextEditor(text: $draft)
                 .textStyle(.mono)
                 .scrollContentBackground(.hidden)
@@ -107,12 +114,15 @@ struct SettingsJSONEditor: View {
                     Image(.alert)
                         .iconSize(.medium)
                         .foregroundStyle(theme.danger)
-                        .accessibilityLabel(isValid ? "Échec" : "JSON invalide")
+                        .accessibilityLabel(
+                            isValid
+                                ? LocalizedStringResource("Failed", bundle: #bundle)
+                                : LocalizedStringResource("Invalid JSON", bundle: #bundle))
                 }
                 Spacer()
-                SecondaryButton("Annuler") { dismiss() }
+                SecondaryButton(String(localized: "Cancel", bundle: #bundle)) { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                PrimaryButton("Enregistrer", isEnabled: isValid) {
+                PrimaryButton(String(localized: "Save", bundle: #bundle), isEnabled: isValid) {
                     Task {
                         failed = !(await onSave(draft))
                         if !failed { dismiss() }
