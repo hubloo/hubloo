@@ -1,8 +1,12 @@
+import Foundation
 import Testing
 
 @testable import DesignSystem
 
 @Suite struct ListFoldTests {
+    private let english = Locale(identifier: "en")
+    private let french = Locale(identifier: "fr")
+
     @Test func aShortListShowsEverythingWithoutFooter() {
         let fold = ListFold(count: 5, limit: 5, isExpanded: false)
         #expect(fold == ListFold(count: 5, limit: 5, isExpanded: true))
@@ -38,23 +42,27 @@ import Testing
     }
 
     @Test func theFooterSaysWhatTheListAsks() {
-        #expect(FoldLabel.count.title(hiddenCount: 9, isExpanded: false) == "9 de plus")
-        #expect(FoldLabel.more.title(hiddenCount: 9, isExpanded: false) == "voir plus")
-        #expect(FoldLabel.count.title(hiddenCount: 0, isExpanded: true) == "Réduire")
+        #expect(FoldLabel.count.title(hiddenCount: 9, isExpanded: false, locale: english) == "9 more")
+        #expect(FoldLabel.more.title(hiddenCount: 9, isExpanded: false, locale: english) == "Show more")
+        #expect(FoldLabel.count.title(hiddenCount: 0, isExpanded: true, locale: english) == "Show less")
+        #expect(FoldLabel.count.title(hiddenCount: 9, isExpanded: false, locale: french) == "9 de plus")
+        #expect(FoldLabel.more.title(hiddenCount: 9, isExpanded: false, locale: french) == "voir plus")
+        #expect(FoldLabel.count.title(hiddenCount: 0, isExpanded: true, locale: french) == "Réduire")
     }
 
     @Test func theFooterSaysTheTextItIsGivenUntilUnfolded() {
-        #expect(FoldLabel.text("3 de plus").title(hiddenCount: 9, isExpanded: false) == "3 de plus")
-        #expect(FoldLabel.text("voir les checks").title(hiddenCount: 1, isExpanded: true) == "Réduire")
+        #expect(FoldLabel.text("3 more").title(hiddenCount: 9, isExpanded: false, locale: english) == "3 more")
+        #expect(
+            FoldLabel.text("see the checks").title(hiddenCount: 1, isExpanded: true, locale: english) == "Show less")
     }
 }
 
 @MainActor @Suite struct ProgressRowTests {
     @Test func showsTheValueItIsGiven() {
-        #expect(ProgressRow("Tâches", fraction: 0.3, value: "3/10").valueText == "3/10")
+        #expect(ProgressRow("Tasks", fraction: 0.3, value: "3/10").valueText == "3/10")
     }
 
     @Test func writesThePercentageWithoutValue() {
-        #expect(ProgressRow("Semaine", fraction: 0.38).valueText == Format.percent(0.38))
+        #expect(ProgressRow("Week", fraction: 0.38).valueText == Format.percent(0.38))
     }
 }

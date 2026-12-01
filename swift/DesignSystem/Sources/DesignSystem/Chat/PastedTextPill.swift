@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A long text the user pasted, shown as a pill rather than in full: "Texte collé · 240 lignes".
+/// A long text the user pasted, shown as a pill rather than in full: "Pasted text · 240 lines".
 /// In the composer, it carries a button that takes the text out of the message.
 public struct PastedTextPill: View {
     let lineCount: Int
@@ -8,6 +8,7 @@ public struct PastedTextPill: View {
     let action: (() -> Void)?
     let onRemove: (() -> Void)?
     @Environment(\.theme) private var theme
+    @Environment(\.locale) private var locale
 
     /// The pill of a pasted text of the given number of lines; the action opens it, and help says
     /// how. With onRemove, a button after the title takes the text away.
@@ -30,7 +31,8 @@ public struct PastedTextPill: View {
                         .iconSize(.medium)
                         .foregroundStyle(theme.textSecondary)
                         .accessibilityHidden(true)
-                    Text(Self.title(lineCount: lineCount)).textStyle(.heading, tone: .primary, weight: .regular)
+                    Text(Self.title(lineCount: lineCount, locale: locale)).textStyle(
+                        .heading, tone: .primary, weight: .regular)
                 }
                 .contentShape(.rect)
             }
@@ -38,7 +40,9 @@ public struct PastedTextPill: View {
             .disabled(action == nil)
             .modifier(PillHelp(help: help))
             if let onRemove {
-                PlainIconButton(.close, help: "Retirer le texte collé", size: .small, action: onRemove)
+                PlainIconButton(
+                    .close, help: String(localized: "Remove the pasted text", bundle: #bundle), size: .small,
+                    action: onRemove)
             }
         }
         .padding(.vertical, Spacing.xs)
@@ -47,9 +51,10 @@ public struct PastedTextPill: View {
         .background(theme.surfaceSecondary, in: .rect(cornerRadius: Radius.well))
     }
 
-    /// The title of the pill of a pasted text of lineCount lines.
-    public static func title(lineCount: Int) -> String {
-        "Texte collé · \(Format.lines(lineCount))"
+    /// The title of the pill of a pasted text of lineCount lines, in the language of locale: the
+    /// one every view of a pasted text writes, "Pasted text · 3 lines".
+    public static func title(lineCount: Int, locale: Locale = .current) -> String {
+        LocalizedStringResource("Pasted text · \(lineCount) lines", bundle: #bundle).string(in: locale)
     }
 }
 
@@ -69,7 +74,7 @@ private struct PillHelp: ViewModifier {
 #Preview("Light") {
     VStack(spacing: Spacing.s) {
         PastedTextPill(lineCount: 240)
-        PastedTextPill(lineCount: 240, help: "Déplier", onRemove: {}, action: {})
+        PastedTextPill(lineCount: 240, help: "Expand", onRemove: {}, action: {})
     }
     .previewSurface(.light)
 }
@@ -77,7 +82,7 @@ private struct PillHelp: ViewModifier {
 #Preview("Dark") {
     VStack(spacing: Spacing.s) {
         PastedTextPill(lineCount: 240)
-        PastedTextPill(lineCount: 240, help: "Déplier", onRemove: {}, action: {})
+        PastedTextPill(lineCount: 240, help: "Expand", onRemove: {}, action: {})
     }
     .previewSurface(.dark)
 }

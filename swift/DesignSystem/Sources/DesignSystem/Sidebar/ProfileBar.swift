@@ -57,8 +57,8 @@ public struct ProfileBar: View {
             }
             .buttonStyle(.plain)
             .onHover { hovered = $0 ? .settings : nil }
-            .help("Réglages")
-            .accessibilityLabel("Réglages")
+            .help(LocalizedStringResource("Settings", bundle: #bundle))
+            .accessibilityLabel(LocalizedStringResource("Settings", bundle: #bundle))
         }
         .animation(Motion.quick, value: hovered)
     }

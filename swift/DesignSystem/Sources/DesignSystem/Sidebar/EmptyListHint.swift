@@ -42,8 +42,8 @@ public struct EmptyListHint: View {
 private struct EmptyListHintPreview: View {
     var body: some View {
         VStack(spacing: Spacing.xxs) {
-            EmptyListHint("Aucune session — ouvre un nouveau chat", symbol: .inProgress, shortcut: "⌘N")
-            EmptyListHint("Aucun résultat", symbol: .search)
+            EmptyListHint("No session — open a new chat", symbol: .inProgress, shortcut: "⌘N")
+            EmptyListHint("No results", symbol: .search)
         }
     }
 }

@@ -167,21 +167,21 @@ private struct SettingsGroupPreview: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.l) {
-            SettingsGroup("Réglages Claude Code") {
-                SettingsRow("Mémoire automatique") { SettingsToggle("Mémoire automatique", isOn: $memory) }
-                SettingsRow("Son à la fin d'une session") { SettingsToggle("Son", isOn: $sound) }
-                SettingsRow("Autres réglages (settings.json)") { SecondaryButton("Modifier…") {} }
+            SettingsGroup("Claude Code settings") {
+                SettingsRow("Auto memory") { SettingsToggle("Auto memory", isOn: $memory) }
+                SettingsRow("Sound at the end of a session") { SettingsToggle("Sound", isOn: $sound) }
+                SettingsRow("Other settings (settings.json)") { SecondaryButton("Edit…") {} }
             }
-            SettingsGroup("Variables d'environnement") {
+            SettingsGroup("Environment variables") {
                 SettingsRow {
                     SettingsRowTitle("CLAUDE_CODE_NO_FLICKER", mono: true)
                 } control: {
-                    Text("1").textStyle(.mono)
+                    Text(verbatim: "1").textStyle(.mono)
                 }
-                AddRowButton("Ajouter une variable") {}
+                AddRowButton("Add a variable") {}
             }
             SettingsGroup("Sessions") {
-                SettingsRow("Nouvelle session") { KeyCap("⌘N") }
+                SettingsRow("New session") { KeyCap("⌘N") }
             }
         }
     }

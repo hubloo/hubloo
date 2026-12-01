@@ -47,8 +47,15 @@ public struct InputField: View {
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .help(isRevealed ? "Masquer" : "Afficher")
-                .accessibilityLabel(isRevealed ? "Masquer" : "Afficher")
+                .help(
+                    isRevealed
+                        ? LocalizedStringResource("Hide", bundle: #bundle)
+                        : LocalizedStringResource("Show", bundle: #bundle)
+                )
+                .accessibilityLabel(
+                    isRevealed
+                        ? LocalizedStringResource("Hide", bundle: #bundle)
+                        : LocalizedStringResource("Show", bundle: #bundle))
             }
         }
         .padding(.vertical, style == .inGroup ? Spacing.xxs : Spacing.s)
@@ -78,12 +85,12 @@ private struct InputFieldPreview: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.m) {
-            InputField("Ton prénom", text: $name, style: .onCard)
-            SettingsGroup("Connexion") {
-                SettingsRow("Clé API") {
+            InputField("Your first name", text: $name, style: .onCard)
+            SettingsGroup("Connection") {
+                SettingsRow("API key") {
                     InputField("sk-ant-…", text: $key, mono: true, isSecret: true).frame(width: Size.field)
                 }
-                SettingsRow("URL de base") { InputField("par défaut", text: $url, mono: true).frame(width: Size.field) }
+                SettingsRow("Base URL") { InputField("default", text: $url, mono: true).frame(width: Size.field) }
             }
         }
     }

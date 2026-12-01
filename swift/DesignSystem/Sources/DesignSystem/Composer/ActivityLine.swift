@@ -10,12 +10,17 @@ public enum ActivityPhase: CaseIterable, Sendable, Hashable {
 
     /// The label of the phase.
     public var title: String {
+        String(localized: titleResource)
+    }
+
+    /// The label of the phase, looked up in the locale of the environment where a view shows it.
+    var titleResource: LocalizedStringResource {
         switch self {
-        case .thinking: "Réflexion…"
-        case .receiving: "Réception…"
-        case .sending: "Envoi…"
-        case .tool: "Outil…"
-        case .waiting: "En attente…"
+        case .thinking: LocalizedStringResource("Thinking…", bundle: #bundle)
+        case .receiving: LocalizedStringResource("Receiving…", bundle: #bundle)
+        case .sending: LocalizedStringResource("Sending…", bundle: #bundle)
+        case .tool: LocalizedStringResource("Using a tool…", bundle: #bundle)
+        case .waiting: LocalizedStringResource("Waiting…", bundle: #bundle)
         }
     }
 }
@@ -24,16 +29,21 @@ public enum ActivityPhase: CaseIterable, Sendable, Hashable {
 public enum ActivityDetail: Sendable, Hashable {
     /// Tokens received: "↓ 684 tokens".
     case received(Int)
-    /// Tokens sent: "↑ 41 k tokens".
+    /// Tokens sent: "↑ 41k tokens".
     case sent(Int)
     /// Any other text: the command a tool runs.
     case text(String)
 
     /// The detail as written on the line.
     public var label: String {
+        label(in: .current)
+    }
+
+    /// The detail as written on the line, in the language of locale.
+    public func label(in locale: Locale) -> String {
         switch self {
-        case .received(let count): "↓ \(Format.tokens(count))"
-        case .sent(let count): "↑ \(Format.tokens(count))"
+        case .received(let count): "↓ \(Format.tokens(count, locale: locale))"
+        case .sent(let count): "↑ \(Format.tokens(count, locale: locale))"
         case .text(let text): text
         }
     }
@@ -48,6 +58,7 @@ public struct ActivityLine: View {
     let detail: ActivityDetail?
     let isStalled: Bool
     @Environment(\.theme) private var theme
+    @Environment(\.locale) private var locale
 
     /// The line of the given phase, elapsed time and detail.
     public init(phase: ActivityPhase, elapsed: TimeInterval, detail: ActivityDetail? = nil, isStalled: Bool = false) {
@@ -63,12 +74,12 @@ public struct ActivityLine: View {
             Spinner(size: .small, tint: tint)
             // The phase takes the very color of the spinner beside it, not the darker text tone of
             // attention, so the two read as one mark.
-            Text(phase.title)
+            Text(phase.titleResource)
                 .font(TextStyle.heading.font.weight(.medium))
                 .foregroundStyle(tint)
             // Digits of one width: the time and the tokens change every second without moving
             // the rest of the line.
-            Text(Self.timing(elapsed: elapsed, detail: detail))
+            Text(Self.timing(elapsed: elapsed, detail: detail, locale: locale))
                 .textStyle(.heading, tone: .secondary, weight: .regular)
                 .monospacedDigit()
                 .lineLimit(1)
@@ -77,8 +88,11 @@ public struct ActivityLine: View {
     }
 
     /// The grey text after the phase: the time spent, then the detail. "1 min 05 s · ↓ 684 tokens".
-    nonisolated static func timing(elapsed: TimeInterval, detail: ActivityDetail?) -> String {
-        ([Format.duration(elapsed)] + [detail?.label].compactMap { $0 }).joined(separator: " · ")
+    nonisolated static func timing(elapsed: TimeInterval, detail: ActivityDetail?, locale: Locale = .current)
+        -> String
+    {
+        ([Format.duration(elapsed, locale: locale)] + [detail?.label(in: locale)].compactMap { $0 })
+            .joined(separator: " · ")
     }
 }
 
@@ -89,7 +103,7 @@ private struct ActivityLinePreview: View {
             ActivityLine(phase: .receiving, elapsed: 103, detail: .received(684))
             ActivityLine(phase: .sending, elapsed: 3, detail: .sent(41_000))
             ActivityLine(phase: .tool, elapsed: 8, detail: .text("npm test"))
-            ActivityLine(phase: .waiting, elapsed: 45, detail: .text("aucune réponse"), isStalled: true)
+            ActivityLine(phase: .waiting, elapsed: 45, detail: .text("no answer"), isStalled: true)
         }
     }
 }

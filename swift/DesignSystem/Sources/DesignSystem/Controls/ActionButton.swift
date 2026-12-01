@@ -67,11 +67,11 @@ public struct ActionButton: View {
 private struct ActionButtonPreview: View {
     var body: some View {
         HStack(spacing: Spacing.xs) {
-            ActionButton("Pousser", style: .primary) {}
-            ActionButton("Relancer") {}
-            ActionButton("Annuler", style: .destructive) {}
-            ActionButton("Pousser", style: .primary, isRunning: true) {}
-            ActionButton("Pousser", style: .primary, isDisabled: true) {}
+            ActionButton("Push", style: .primary) {}
+            ActionButton("Rerun") {}
+            ActionButton("Cancel", style: .destructive) {}
+            ActionButton("Push", style: .primary, isRunning: true) {}
+            ActionButton("Push", style: .primary, isDisabled: true) {}
         }
     }
 }

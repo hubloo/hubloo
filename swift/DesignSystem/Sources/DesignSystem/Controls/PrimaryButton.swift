@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// PrimaryButton is the one strong action of a screen, "Commencer": a capsule of the main text
+/// PrimaryButton is the one strong action of a screen, "Start": a capsule of the main text
 /// color with the text of the card on it, faded while disabled.
 public struct PrimaryButton: View {
     let title: String
@@ -32,7 +32,7 @@ public struct PrimaryButton: View {
     }
 }
 
-/// SecondaryButton is a quiet action inside a settings row, "Modifier…" or "Déconnecter": its text
+/// SecondaryButton is a quiet action inside a settings row, "Edit…" or "Disconnect": its text
 /// on the card color, without a border.
 public struct SecondaryButton: View {
     let title: String
@@ -67,9 +67,9 @@ public struct SecondaryButton: View {
 private struct ButtonsPreview: View {
     var body: some View {
         VStack(spacing: Spacing.m) {
-            PrimaryButton("Commencer") {}
-            PrimaryButton("Commencer", isEnabled: false) {}
-            SecondaryButton("Modifier…") {}
+            PrimaryButton("Start") {}
+            PrimaryButton("Start", isEnabled: false) {}
+            SecondaryButton("Edit…") {}
                 .padding(Spacing.s)
                 .surface(.group)
         }

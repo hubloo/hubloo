@@ -52,7 +52,7 @@ private struct InspectorSectionPreview: View {
         VStack(spacing: Spacing.s) {
             InspectorSection("Git") {
                 Row("feat/auth-middleware", symbol: .branch, value: "↑3", mono: true)
-                Row("Auth en middleware", symbol: .pullRequest, value: "#142")
+                Row("Auth in a middleware", symbol: .pullRequest, value: "#142")
             }
             InspectorSection("GitHub Actions") {
                 Row("e2e", value: "2 min") { StatusIcon(.failed, size: .medium) }

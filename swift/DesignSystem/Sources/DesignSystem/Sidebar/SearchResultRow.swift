@@ -62,13 +62,14 @@ private struct SearchResultRowPreview: View {
         VStack(spacing: Spacing.hairline) {
             SectionLabel("Sessions")
             SearchResultRow(
-                title: "Auth en middleware", detail: [HighlightedSpan("api · feat/auth-middleware")], isSelected: true)
-            SectionLabel("Dans les conversations")
+                title: "Auth in a middleware", detail: [HighlightedSpan("api · feat/auth-middleware")], isSelected: true
+            )
+            SectionLabel("In conversations")
             SearchResultRow(
-                title: "Fix des webhooks Stripe",
+                title: "Fix the Stripe webhooks",
                 detail: [
-                    HighlightedSpan("« …vérifier la signature dans un "), HighlightedSpan("middleware", isMatch: true),
-                    HighlightedSpan(" dédié… »"),
+                    HighlightedSpan("“…check the signature in a "), HighlightedSpan("middleware", isMatch: true),
+                    HighlightedSpan(" of its own…”"),
                 ])
         }
     }

@@ -34,7 +34,7 @@ public struct SidebarBackButton: View {
         .onHover { hovering in
             withAnimation(Motion.quick) { isHovered = hovering }
         }
-        .accessibilityLabel("Retour aux projets")
+        .accessibilityLabel(LocalizedStringResource("Back to projects", bundle: #bundle))
     }
 }
 

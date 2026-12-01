@@ -9,7 +9,7 @@ struct GalleryCall: Identifiable {
 /// The contents of the chat of the gallery, parsed once like the app parses them, off the views.
 enum GallerySample {
     static let calls = [
-        GalleryCall(id: 1, content: ToolRowContent(kind: .read, subject: "4 fichiers lus")),
+        GalleryCall(id: 1, content: ToolRowContent(kind: .read, subject: "4 files read")),
         GalleryCall(id: 2, content: ToolRowContent(kind: .search, subject: "authenticate", count: "14", mono: true)),
         GalleryCall(id: 3, content: ToolRowContent(kind: .command, subject: "npm test", mono: true, result: .failed)),
         GalleryCall(
@@ -17,7 +17,7 @@ enum GallerySample {
     ]
 
     static let text = InlineMarkdown.parse(
-        "Je regarde d'abord comment l'auth est faite **aujourd'hui** dans `users.ts`.")
+        "First I look at how the auth is done **today** in `users.ts`.")
 
     static let file = FileDiff(
         path: "src/middleware/auth.ts",
@@ -31,7 +31,7 @@ enum GallerySample {
             """)
 
     static let plan = RenderedMarkdown.render(
-        "1. Ajouter `express-rate-limit`\n2. Limiter /login à 5 essais\n3. Tester le cas limite")
+        "1. Add `express-rate-limit`\n2. Limit /login to 5 attempts\n3. Test the edge case")
 
     static let markdown = RenderedMarkdown.render(
         """
@@ -69,7 +69,7 @@ enum GallerySample {
         language: "ts")
 
     static let suggestions = [
-        Suggestion(id: "review", symbol: .terminal, name: "/review", detail: "Relire la branche"),
+        Suggestion(id: "review", symbol: .terminal, name: "/review", detail: "Review the branch"),
         Suggestion(id: "file", symbol: .document, name: "users.ts", detail: "src/routes"),
     ]
 }
@@ -79,14 +79,14 @@ struct GalleryChat: View {
     var body: some View {
         GalleryItem("UserBubble, AgentText, ToolRow, ChipDetail, LongOutput, FileCard, AgentGroupBlock") {
             VStack(alignment: .leading, spacing: Spacing.m) {
-                UserBubble("Passe l'auth des routes en middleware et ajoute les tests") { _ in }
+                UserBubble("Move the auth of the routes to a middleware and add tests") { _ in }
                 AgentText(GallerySample.text)
                 VStack(alignment: .leading, spacing: Spacing.xxxs) {
                     ForEach(GallerySample.calls) { call in
                         ToolRow(call.content, isOpen: call.id == 1) {
                         } detail: {
                             ChipDetail {
-                                DetailLine("src/routes/users.ts", symbol: .document, value: "88 lignes")
+                                DetailLine("src/routes/users.ts", symbol: .document, value: "88 lines")
                             }
                         }
                     }
@@ -98,10 +98,10 @@ struct GalleryChat: View {
                 }
                 FileCard(GallerySample.file, isExpanded: true)
                 AgentGroupBlock(
-                    "3 sous-agents en parallèle",
+                    "3 sub-agents in parallel",
                     agents: [
-                        SubagentSummary(id: "1", name: "Sécurité", task: "audite les routes", status: .working),
-                        SubagentSummary(id: "2", name: "Doc", task: "README mis à jour", status: .done),
+                        SubagentSummary(id: "1", name: "Security", task: "audits the routes", status: .working),
+                        SubagentSummary(id: "2", name: "Doc", task: "README updated", status: .done),
                     ]
                 ) { _ in }
             }
@@ -118,15 +118,15 @@ struct GalleryChat: View {
         }
         GalleryItem("AgentMessage, Breadcrumb, EditableTitle") {
             VStack(alignment: .leading, spacing: Spacing.m) {
-                EditableTitle("Auth en middleware") { _ in }
-                Breadcrumb(parent: "Auth en middleware", current: "Explore") {}
+                EditableTitle("Auth in a middleware") { _ in }
+                Breadcrumb(parent: "Auth in a middleware", current: "Explore") {}
                 AgentMessage(GallerySample.markdown)
             }
         }
         GalleryItem("CompactionMarker") {
-            CompactionMarker("Conversation compactée", isOpen: true) {
+            CompactionMarker("Conversation compacted", isOpen: true) {
             } summary: {
-                Text("1. Passer l’auth en middleware.\n2. Les tests passent.").textStyle(.text)
+                Text(verbatim: "1. Move the auth to a middleware.\n2. The tests pass.").textStyle(.text)
             }
         }
     }
@@ -141,22 +141,22 @@ struct GalleryComposer: View {
             "QueuedMessageBubble, SuggestionList, ActivityLine, FailureLine, GlassComposer, SettingChip, PermissionDock, QuestionDock"
         ) {
             VStack(alignment: .leading, spacing: Spacing.m) {
-                QueuedMessageBubble("et ajoute aussi des tests e2e", onSendNow: {}, onCancel: {})
+                QueuedMessageBubble("and add e2e tests too", onSendNow: {}, onCancel: {})
                 SuggestionList(
                     GallerySample.suggestions, selectedID: selectedSuggestion, onHighlight: { selectedSuggestion = $0 },
                     onSelect: { _ in }
                 )
                 .frame(width: Size.inspector)
                 ActivityLine(phase: .receiving, elapsed: 103, detail: .received(684))
-                ActivityLine(phase: .waiting, elapsed: 45, detail: .text("aucune réponse"), isStalled: true)
-                FailureLine("Message non envoyé", retry: {})
+                ActivityLine(phase: .waiting, elapsed: 45, detail: .text("no answer"), isStalled: true)
+                FailureLine("Message not sent", retry: {})
                 ComposerSampleView(isRunning: false)
                 PermissionDock(
-                    "Autoriser cette commande ?", subject: "npm install express-rate-limit",
+                    "Allow this command?", subject: "npm install express-rate-limit",
                     actions: [
-                        DockAction(id: "allow", title: "Autoriser", isPrimary: true, key: .return) {},
-                        DockAction(id: "always", title: "Toujours") {},
-                        DockAction(id: "deny", title: "Refuser", key: .escape) {},
+                        DockAction(id: "allow", title: "Allow", isPrimary: true, key: .return) {},
+                        DockAction(id: "always", title: "Always") {},
+                        DockAction(id: "deny", title: "Deny", key: .escape) {},
                     ])
                 QuestionDockSample()
             }

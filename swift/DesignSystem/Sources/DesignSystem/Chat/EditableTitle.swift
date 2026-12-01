@@ -19,7 +19,7 @@ public struct EditableTitle: View {
     public var body: some View {
         Group {
             if isEditing {
-                TextField("", text: $draft)
+                TextField(text: $draft) { EmptyView() }
                     .textFieldStyle(.plain)
                     .textStyle(.heading)
                     .focused($isFocused)
@@ -61,9 +61,9 @@ public struct EditableTitle: View {
 }
 
 #Preview("Light") {
-    EditableTitle("Auth en middleware") { _ in }.previewSurface(.light)
+    EditableTitle("Auth in a middleware") { _ in }.previewSurface(.light)
 }
 
 #Preview("Dark") {
-    EditableTitle("Auth en middleware") { _ in }.previewSurface(.dark)
+    EditableTitle("Auth in a middleware") { _ in }.previewSurface(.dark)
 }

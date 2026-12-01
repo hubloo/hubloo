@@ -77,7 +77,7 @@ public struct DetailLine: View {
     }
 }
 
-/// The line of a detail whose result has not come yet: a grey spinner and "En cours…", in place of
+/// The line of a detail whose result has not come yet: a grey spinner and "Running…", in place of
 /// an empty result.
 public struct RunningLine: View {
     /// The line of a result to come.
@@ -86,7 +86,7 @@ public struct RunningLine: View {
     public var body: some View {
         HStack(spacing: Spacing.s) {
             Spinner(size: .medium)
-            Text("En cours…").textStyle(.heading, tone: .secondary, weight: .regular)
+            Text("Running…", bundle: #bundle).textStyle(.heading, tone: .secondary, weight: .regular)
         }
         .padding(.horizontal, Spacing.sm)
         .padding(.vertical, Spacing.inset)
@@ -97,17 +97,17 @@ private struct ChipDetailPreview: View {
     var body: some View {
         VStack(spacing: Spacing.m) {
             ChipDetail {
-                DetailLine("src/middleware/index.ts", symbol: .document, value: "42 lignes")
-                DetailLine("src/routes/users.ts", symbol: .document, value: "88 lignes")
-                DetailLine("+ 12 autres", mono: false)
+                DetailLine("src/middleware/index.ts", symbol: .document, value: "42 lines")
+                DetailLine("src/routes/users.ts", symbol: .document, value: "88 lines")
+                DetailLine("+ 12 more", mono: false)
             }
             ChipDetail {
                 LongOutput(command: "npm run e2e", lines: [], isRunning: true)
             }
             ChipDetail {
                 DetailWell {
-                    Text("$ npm run build").textStyle(.mono, tone: .secondary)
-                    Text("Build OK en 4,2 s").textStyle(.mono, tone: .success)
+                    Text(verbatim: "$ npm run build").textStyle(.mono, tone: .secondary)
+                    Text(verbatim: "Build OK in 4.2 s").textStyle(.mono, tone: .success)
                 }
             }
         }

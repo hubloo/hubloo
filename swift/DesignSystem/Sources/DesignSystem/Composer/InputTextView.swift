@@ -60,7 +60,7 @@
         }
 
         /// The name VoiceOver gives the field.
-        static let accessibilityName = "Message"
+        static let accessibilityName = String(localized: "Message", bundle: #bundle)
 
         override public func draw(_ dirtyRect: NSRect) {
             super.draw(dirtyRect)

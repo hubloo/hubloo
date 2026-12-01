@@ -123,18 +123,18 @@ private struct PermissionDockPreview: View {
     var body: some View {
         VStack(spacing: Spacing.l) {
             PermissionDock(
-                "Autoriser cette commande ?", subject: "npm install express-rate-limit",
+                "Allow this command?", subject: "npm install express-rate-limit",
                 actions: [
-                    DockAction(id: "allow", title: "Autoriser", isPrimary: true, key: .return) {},
-                    DockAction(id: "always", title: "Toujours") {},
-                    DockAction(id: "deny", title: "Refuser", key: .escape) {},
+                    DockAction(id: "allow", title: "Allow", isPrimary: true, key: .return) {},
+                    DockAction(id: "always", title: "Always") {},
+                    DockAction(id: "deny", title: "Deny", key: .escape) {},
                 ])
             PermissionDock(
-                "Valider le plan ?", subject: "Rate limit sur /login · 4 étapes", isCode: false,
+                "Approve the plan?", subject: "Rate limit on /login · 4 steps", isCode: false,
                 actions: [
-                    DockAction(id: "run", title: "Lancer", isPrimary: true, key: .return) {},
-                    DockAction(id: "edit", title: "Modifier") {},
-                    DockAction(id: "deny", title: "Refuser", key: .escape) {},
+                    DockAction(id: "run", title: "Run", isPrimary: true, key: .return) {},
+                    DockAction(id: "edit", title: "Edit") {},
+                    DockAction(id: "deny", title: "Deny", key: .escape) {},
                 ])
         }
     }

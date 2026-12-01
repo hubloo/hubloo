@@ -9,14 +9,14 @@ public enum GalleryPage: String, CaseIterable, Sendable, Identifiable {
     /// The title of the page.
     public var title: String {
         switch self {
-        case .tokens: "Jetons"
-        case .status: "États"
-        case .inspector: "Inspecteur"
-        case .sidebar: "Barre latérale"
-        case .mascots: "Mascottes"
+        case .tokens: "Tokens"
+        case .status: "States"
+        case .inspector: "Inspector"
+        case .sidebar: "Sidebar"
+        case .mascots: "Mascots"
         case .chat: "Chat"
-        case .composer: "Zone de saisie"
-        case .forms: "Formulaires"
+        case .composer: "Composer"
+        case .forms: "Forms"
         }
     }
 }

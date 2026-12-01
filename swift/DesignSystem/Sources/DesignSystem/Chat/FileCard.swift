@@ -143,7 +143,7 @@ private let previewFile = FileDiff(
 
 private let previewNewFile = FileDiff(
     path: "src/routes/users.ts", unified: "@@ -0,0 +1 @@\n+import { requireAuth } from \"../middleware/auth\"",
-    tag: "nouveau")
+    tag: "new")
 
 private struct FileCardPreview: View {
     var body: some View {

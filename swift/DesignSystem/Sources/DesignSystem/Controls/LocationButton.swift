@@ -50,7 +50,7 @@ public struct LocationSeparator: View {
     public init() {}
 
     public var body: some View {
-        Text("/")
+        Text(verbatim: "/")
             .textStyle(.heading, tone: .secondary, weight: .regular)
             .accessibilityHidden(true)
     }
@@ -61,7 +61,7 @@ private struct LocationPreview: View {
         HStack(spacing: Spacing.xxs) {
             LocationButton("MacBook Pro", symbol: .laptop, help: "Machine") {}
             LocationSeparator()
-            LocationButton("api", symbol: .folder, help: "Dossier") {}
+            LocationButton("api", symbol: .folder, help: "Folder") {}
         }
     }
 }

@@ -1,108 +1,132 @@
 import Foundation
 
-/// AccessibilityText writes, in French words, what VoiceOver says of the components whose states are
-/// icons or signs: a block of the sidebar, a tool row, a diff, the context of a session. The views
-/// read the sentence as their label rather than letting VoiceOver spell their symbols.
+/// AccessibilityText writes, in words, what VoiceOver says of the components whose states are icons
+/// or signs: a block of the sidebar, a tool row, a diff, the context of a session. The views read the
+/// sentence as their label rather than letting VoiceOver spell their symbols. Each function takes
+/// the locale of the sentence, the current one by default.
 public enum AccessibilityText {
-    /// diff says the lines added and removed, nil without change: "48 lignes ajoutées, 1 ligne
-    /// supprimée".
-    public static func diff(added: Int, removed: Int) -> String? {
+    /// diff says the lines added and removed, nil without change: "48 lines added, 1 line removed".
+    public static func diff(added: Int, removed: Int, locale: Locale = .current) -> String? {
         let parts = [
-            added > 0 ? "\(Format.count(added)) \(plural(added, "ligne ajoutée", "lignes ajoutées"))" : nil,
-            removed > 0 ? "\(Format.count(removed)) \(plural(removed, "ligne supprimée", "lignes supprimées"))" : nil,
+            added > 0
+                ? LocalizedStringResource("\(added) lines added", bundle: #bundle).string(in: locale) : nil,
+            removed > 0
+                ? LocalizedStringResource("\(removed) lines removed", bundle: #bundle).string(in: locale) : nil,
         ]
         return sentence(parts).nilIfEmpty
     }
 
-    /// age says a compact age of `Format.age` in words: "2m" is "il y a 2 minutes".
-    public static func age(_ compact: String) -> String {
-        let units: [(suffix: String, words: (one: String, many: String))] = [
-            (" sem.", ("semaine", "semaines")), ("m", ("minute", "minutes")), ("h", ("heure", "heures")),
-            ("j", ("jour", "jours")),
+    /// age says a compact age of `Format.age`, in English or in French, in words: "2m" is "2 minutes
+    /// ago". A text it does not read is said as it is.
+    public static func age(_ compact: String, locale: Locale = .current) -> String {
+        let units: [(suffix: String, unit: Calendar.Component)] = [
+            (" sem.", .weekOfYear), ("w", .weekOfYear), ("m", .minute), ("h", .hour), ("j", .day), ("d", .day),
         ]
         for unit in units where compact.hasSuffix(unit.suffix) {
-            if let value = Int(compact.dropLast(unit.suffix.count)) {
-                return "il y a \(value) \(plural(value, unit.words.one, unit.words.many))"
-            }
+            guard let value = Int(compact.dropLast(unit.suffix.count)) else { continue }
+            return ago(value, unit.unit).string(in: locale)
         }
         return compact
     }
 
-    /// pullRequest names a pull request by its state: "pull request ouverte".
-    public static func pullRequest(_ state: PullRequestState) -> String {
-        "pull request \(state.label.lowercased())"
+    /// pullRequest names a pull request by its state: "open pull request".
+    public static func pullRequest(_ state: PullRequestState, locale: Locale = .current) -> String {
+        let resource: LocalizedStringResource =
+            switch state {
+            case .draft: LocalizedStringResource("draft pull request", bundle: #bundle)
+            case .open: LocalizedStringResource("open pull request", bundle: #bundle)
+            case .merged: LocalizedStringResource("merged pull request", bundle: #bundle)
+            case .closed: LocalizedStringResource("closed pull request", bundle: #bundle)
+            }
+        return resource.string(in: locale)
     }
 
     /// session says a block of the sidebar: the title, the project when shown, the branch, the
     /// state, the pull request, the uncommitted changes and the age.
-    public static func session(_ session: SessionSummary, showsProject: Bool = true) -> String {
+    public static func session(_ session: SessionSummary, showsProject: Bool = true, locale: Locale = .current)
+        -> String
+    {
         sentence([
             session.title,
-            showsProject ? session.project.map { "projet \($0)" } : nil,
-            session.branch.map { "branche \($0)" },
-            session.status?.label,
-            session.pullRequest.map(pullRequest),
-            diff(added: session.added, removed: session.removed),
-            age(session.age),
+            showsProject
+                ? session.project.map { LocalizedStringResource("project \($0)", bundle: #bundle).string(in: locale) }
+                : nil,
+            session.branch.map { LocalizedStringResource("branch \($0)", bundle: #bundle).string(in: locale) },
+            session.status?.label(in: locale),
+            session.pullRequest.map { pullRequest($0, locale: locale) },
+            diff(added: session.added, removed: session.removed, locale: locale),
+            age(session.age, locale: locale),
         ])
     }
 
     /// project says a block of a project: its name, branch, remote, state, counts and age.
-    public static func project(_ project: ProjectSummary) -> String {
+    public static func project(_ project: ProjectSummary, locale: Locale = .current) -> String {
         let sessions = project.sessionCount
         let pullRequests = project.pullRequestCount
         return sentence([
             project.name,
-            project.branch.map { "branche \($0)" },
-            project.remote ?? "local",
-            project.status?.label,
-            sessions > 0 ? "\(Format.count(sessions)) \(plural(sessions, "session", "sessions"))" : nil,
+            project.branch.map { LocalizedStringResource("branch \($0)", bundle: #bundle).string(in: locale) },
+            project.remote ?? LocalizedStringResource("local", bundle: #bundle).string(in: locale),
+            project.status?.label(in: locale),
+            sessions > 0 ? LocalizedStringResource("\(sessions) sessions", bundle: #bundle).string(in: locale) : nil,
             pullRequests > 0
-                ? "\(Format.count(pullRequests)) \(plural(pullRequests, "pull request ouverte", "pull requests ouvertes"))"
+                ? LocalizedStringResource("\(pullRequests) open pull requests", bundle: #bundle).string(in: locale)
                 : nil,
-            age(project.age),
+            age(project.age, locale: locale),
         ])
     }
 
     /// tool says a small action of the agent: its kind, its verb and subject, its count and its
-    /// outcome: "Commande, npm test, Échec".
-    public static func tool(_ content: ToolRowContent) -> String {
+    /// outcome: "Command, npm test, Failed".
+    public static func tool(_ content: ToolRowContent, locale: Locale = .current) -> String {
         let subject = [content.verb, content.subject].compactMap { $0 }.joined(separator: " ")
-        return sentence([content.kind.title, subject, content.count, content.result.map(result)])
+        return sentence([
+            content.kind.title(in: locale), subject, content.count, content.result.map { result($0, locale: locale) },
+        ])
     }
 
     /// result names the outcome of a small action.
-    public static func result(_ result: ToolResult) -> String {
+    public static func result(_ result: ToolResult, locale: Locale = .current) -> String {
         switch result {
-        case .running: ActivityStatus.working.label
-        case .succeeded: ActivityStatus.done.label
-        case .failed: ActivityStatus.failed.label
+        case .running: ActivityStatus.working.label(in: locale)
+        case .succeeded: ActivityStatus.done.label(in: locale)
+        case .failed: ActivityStatus.failed.label(in: locale)
         }
     }
 
-    /// context says the first line of the inspector: "Contexte utilisé 42 %".
-    public static func context(fraction: Double) -> String {
-        "Contexte utilisé \(Format.percent(fraction))"
+    /// context says the first line of the inspector: "Context used 42%".
+    public static func context(fraction: Double, locale: Locale = .current) -> String {
+        let share = Format.percent(fraction, locale: locale)
+        return LocalizedStringResource("Context used \(share)", bundle: #bundle).string(in: locale)
     }
 
     /// file says the header of a file card: its path, its tag and its diff.
-    public static func file(path: String, tag: String?, added: Int, removed: Int) -> String {
-        sentence(["Fichier \(path)", tag, diff(added: added, removed: removed)])
+    public static func file(path: String, tag: String?, added: Int, removed: Int, locale: Locale = .current)
+        -> String
+    {
+        sentence([
+            LocalizedStringResource("File \(path)", bundle: #bundle).string(in: locale), tag,
+            diff(added: added, removed: removed, locale: locale),
+        ])
     }
 
     /// agent says a line of a sub-agent: its name, its state and its task.
-    public static func agent(_ agent: SubagentSummary) -> String {
-        sentence([agent.name, agent.status.label, agent.task])
+    public static func agent(_ agent: SubagentSummary, locale: Locale = .current) -> String {
+        sentence([agent.name, agent.status.label(in: locale), agent.task])
     }
 
     /// expanded says whether a content that folds is shown.
-    public static func expanded(_ isExpanded: Bool) -> String {
-        isExpanded ? "Déplié" : "Replié"
+    public static func expanded(_ isExpanded: Bool, locale: Locale = .current) -> String {
+        isExpanded
+            ? LocalizedStringResource("Expanded", bundle: #bundle).string(in: locale)
+            : LocalizedStringResource("Collapsed", bundle: #bundle).string(in: locale)
     }
 
     /// checkbox says whether an item of a task list is checked.
-    public static func checkbox(_ isChecked: Bool) -> String {
-        isChecked ? "Coché" : "Non coché"
+    public static func checkbox(_ isChecked: Bool, locale: Locale = .current) -> String {
+        isChecked
+            ? LocalizedStringResource("Checked", bundle: #bundle).string(in: locale)
+            : LocalizedStringResource("Unchecked", bundle: #bundle).string(in: locale)
     }
 
     /// sentence joins the parts given, the empty ones left out, as VoiceOver pauses between them.
@@ -110,26 +134,39 @@ public enum AccessibilityText {
         parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
-    private static func plural(_ count: Int, _ one: String, _ many: String) -> String {
-        count > 1 ? many : one
+    /// ago says how long ago, in one unit: "2 minutes ago".
+    private static func ago(_ value: Int, _ unit: Calendar.Component) -> LocalizedStringResource {
+        switch unit {
+        case .minute: LocalizedStringResource("\(value) minutes ago", bundle: #bundle)
+        case .hour: LocalizedStringResource("\(value) hours ago", bundle: #bundle)
+        case .day: LocalizedStringResource("\(value) days ago", bundle: #bundle)
+        default: LocalizedStringResource("\(value) weeks ago", bundle: #bundle)
+        }
     }
 }
 
 extension ToolKind {
     /// title names the kind for VoiceOver, which the icon alone shows on screen.
     public var title: String {
-        switch self {
-        case .read: "Lecture"
-        case .image: "Image"
-        case .search: "Recherche"
-        case .files: "Fichiers"
-        case .command: "Commande"
-        case .webSearch: "Recherche web"
-        case .webFetch: "Page web"
-        case .mcp: "MCP"
-        case .skill: "Skill"
-        case .other: "Outil"
-        }
+        title(in: .current)
+    }
+
+    /// title names the kind in the language of locale.
+    public func title(in locale: Locale) -> String {
+        let resource: LocalizedStringResource =
+            switch self {
+            case .read: LocalizedStringResource("Read", bundle: #bundle)
+            case .image: LocalizedStringResource("Image", bundle: #bundle)
+            case .search: LocalizedStringResource("Search", bundle: #bundle)
+            case .files: LocalizedStringResource("Files", bundle: #bundle)
+            case .command: LocalizedStringResource("Command", bundle: #bundle)
+            case .webSearch: LocalizedStringResource("Web search", bundle: #bundle)
+            case .webFetch: LocalizedStringResource("Web page", bundle: #bundle)
+            case .mcp: LocalizedStringResource("MCP", bundle: #bundle)
+            case .skill: LocalizedStringResource("Skill", bundle: #bundle)
+            case .other: LocalizedStringResource("Tool", bundle: #bundle)
+            }
+        return resource.string(in: locale)
     }
 }
 

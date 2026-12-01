@@ -66,7 +66,7 @@ public struct ProgressRow: View {
 
 #Preview("Light") {
     VStack(spacing: 0) {
-        ProgressRow("Semaine", fraction: 0.38)
+        ProgressRow("Week", fraction: 0.38)
         ProgressRow("Fable", fraction: 0.71)
         ProgressRow("Sonnet", fraction: 0.12)
     }
@@ -75,7 +75,7 @@ public struct ProgressRow: View {
 
 #Preview("Dark") {
     VStack(spacing: 0) {
-        ProgressRow("Semaine", fraction: 0.38)
+        ProgressRow("Week", fraction: 0.38)
         ProgressRow("Fable", fraction: 0.71)
         ProgressRow("Sonnet", fraction: 0.12)
     }

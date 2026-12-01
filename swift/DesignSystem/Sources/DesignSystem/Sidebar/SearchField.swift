@@ -35,8 +35,8 @@ public struct SearchField: View {
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .help("Effacer")
-                .accessibilityLabel("Effacer")
+                .help(LocalizedStringResource("Clear", bundle: #bundle))
+                .accessibilityLabel(LocalizedStringResource("Clear", bundle: #bundle))
             }
         }
         .padding(.vertical, Spacing.xs)
@@ -51,8 +51,8 @@ private struct SearchFieldPreview: View {
 
     var body: some View {
         VStack(spacing: Spacing.s) {
-            SearchField("Rechercher", text: $text, isFocused: $isFocused)
-            SearchField("Chercher ou coller un chemin…", text: .constant(""), isFocused: $isFocused)
+            SearchField("Search", text: $text, isFocused: $isFocused)
+            SearchField("Search or paste a path…", text: .constant(""), isFocused: $isFocused)
         }
     }
 }

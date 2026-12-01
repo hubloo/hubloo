@@ -76,8 +76,8 @@ public struct SuggestionList: View {
 }
 
 private let previewSuggestions = [
-    Suggestion(id: "review", symbol: .terminal, name: "/review", detail: "Relire la branche"),
-    Suggestion(id: "test", symbol: .terminal, name: "/test", detail: "Lancer les tests"),
+    Suggestion(id: "review", symbol: .terminal, name: "/review", detail: "Review the branch"),
+    Suggestion(id: "test", symbol: .terminal, name: "/test", detail: "Run the tests"),
     Suggestion(id: "skill", symbol: .book, name: "/pr-workflow", detail: "Skill"),
     Suggestion(id: "file", symbol: .document, name: "users.ts", detail: "src/routes"),
 ]

@@ -95,15 +95,15 @@ private struct SettingsPagePreview: View {
     var body: some View {
         HStack(spacing: 0) {
             VStack(spacing: Spacing.xxxs) {
-                SettingsNavItem("Profil", symbol: .person, isSelected: section == 0) { section = 0 }
+                SettingsNavItem("Profile", symbol: .person, isSelected: section == 0) { section = 0 }
                 SettingsNavItem("Claude", symbol: .terminal, isSelected: section == 1) { section = 1 }
                 Spacer()
             }
             .padding(Spacing.sm)
             .frame(width: Size.settingsList)
-            SettingsPage("Claude", subtitle: "Synchronisé", symbol: .cloud) {
-                SettingsGroup("Réglages Claude Code") {
-                    SettingsRow("Mémoire automatique") { SettingsToggle("Mémoire automatique", isOn: $memory) }
+            SettingsPage("Claude", subtitle: "Synced", symbol: .cloud) {
+                SettingsGroup("Claude Code settings") {
+                    SettingsRow("Auto memory") { SettingsToggle("Auto memory", isOn: $memory) }
                 }
             }
             .padding(Spacing.s)

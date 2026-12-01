@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import DesignSystem
@@ -25,8 +26,9 @@ import Testing
     }
 
     @Test func activityDetailsAreWrittenWithTheirArrow() {
-        #expect(ActivityDetail.received(684).label == "↓ 684 tokens")
-        #expect(ActivityDetail.sent(41_000).label == "↑ 41\u{202F}k tokens")
+        #expect(ActivityDetail.received(684).label(in: Locale(identifier: "en")) == "↓ 684 tokens")
+        #expect(ActivityDetail.sent(41_000).label(in: Locale(identifier: "en")) == "↑ 41k tokens")
+        #expect(ActivityDetail.sent(41_000).label(in: Locale(identifier: "fr")) == "↑ 41\u{202F}k tokens")
         #expect(ActivityDetail.text("npm test").label == "npm test")
     }
 
@@ -41,7 +43,9 @@ import Testing
         #expect(ActivityLine.timing(elapsed: 4, detail: nil) == "4 s")
         #expect(ActivityLine.timing(elapsed: 59, detail: nil) == "59 s")
         #expect(ActivityLine.timing(elapsed: 60, detail: nil) == "1 min")
-        #expect(ActivityLine.timing(elapsed: 65, detail: .received(684)) == "1 min 05 s · ↓ 684 tokens")
+        #expect(
+            ActivityLine.timing(elapsed: 65, detail: .received(684), locale: Locale(identifier: "en"))
+                == "1 min 05 s · ↓ 684 tokens")
         #expect(ActivityLine.timing(elapsed: 725, detail: nil) == "12 min")
     }
 }

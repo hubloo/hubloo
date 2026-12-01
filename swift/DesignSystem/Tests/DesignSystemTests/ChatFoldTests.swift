@@ -41,7 +41,7 @@ import Testing
     }
 
     @Test func aCutContentOffersItsLinesThenToFoldAgain() {
-        #expect(ContentFold.title(lineCount: 42, isExpanded: false) == "Afficher les 42 lignes")
+        #expect(ContentFold.title(lineCount: 42, isExpanded: false) == "Afficher les \(Format.lines(42))")
         #expect(ContentFold.title(lineCount: 42, isExpanded: true) == "Réduire")
     }
 

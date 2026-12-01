@@ -13,11 +13,16 @@ public enum SidebarMode: String, CaseIterable, Sendable, Hashable {
 
     /// The name of the view, as a tooltip and an accessibility label.
     public var title: String {
+        String(localized: titleResource)
+    }
+
+    /// The name of the view, looked up in the locale of the environment where a view shows it.
+    var titleResource: LocalizedStringResource {
         switch self {
-        case .inProgress: "En cours"
-        case .projects: "Projets"
-        case .recents: "Récents"
-        case .search: "Rechercher (⌘K)"
+        case .inProgress: LocalizedStringResource("In progress", bundle: #bundle)
+        case .projects: LocalizedStringResource("Projects", bundle: #bundle)
+        case .recents: LocalizedStringResource("Recent", bundle: #bundle)
+        case .search: LocalizedStringResource("Search (⌘K)", bundle: #bundle)
         }
     }
 
@@ -69,8 +74,8 @@ public struct ViewSwitcher: View {
                 .onHover { hovering in
                     withAnimation(Motion.quick) { hovered = hovering ? mode : (hovered == mode ? nil : hovered) }
                 }
-                .help(mode.title)
-                .accessibilityLabel(mode.title)
+                .help(mode.titleResource)
+                .accessibilityLabel(mode.titleResource)
                 .accessibilityAddTraits(selection == mode ? .isSelected : [])
             }
         }

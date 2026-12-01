@@ -10,10 +10,10 @@ public enum Mascot: String, CaseIterable, Sendable, Codable {
     /// The name of the mascot in the onboarding.
     public var title: String {
         switch self {
-        case .drop: "Goutte"
-        case .robot: "Robot"
-        case .ghost: "Fantôme"
-        case .kitten: "Chaton"
+        case .drop: String(localized: "Drop", bundle: #bundle)
+        case .robot: String(localized: "Robot", bundle: #bundle)
+        case .ghost: String(localized: "Ghost", bundle: #bundle)
+        case .kitten: String(localized: "Kitten", bundle: #bundle)
         }
     }
 }

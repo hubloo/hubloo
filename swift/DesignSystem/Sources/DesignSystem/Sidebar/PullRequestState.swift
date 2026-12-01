@@ -21,12 +21,13 @@ public enum PullRequestState: Sendable, Hashable, CaseIterable {
         }
     }
 
-    var label: String {
+    /// The name of the state, which VoiceOver says in place of the color.
+    var labelResource: LocalizedStringResource {
         switch self {
-        case .draft: "Brouillon"
-        case .open: "Ouverte"
-        case .merged: "Fusionnée"
-        case .closed: "Fermée"
+        case .draft: LocalizedStringResource("Draft", bundle: #bundle)
+        case .open: LocalizedStringResource("Open", bundle: #bundle)
+        case .merged: LocalizedStringResource("Merged", bundle: #bundle)
+        case .closed: LocalizedStringResource("Closed", bundle: #bundle)
         }
     }
 }
@@ -47,7 +48,7 @@ public struct PullRequestIcon: View {
         Image(state.symbol)
             .iconSize(size)
             .foregroundStyle(state.color(in: theme))
-            .accessibilityLabel(state.label)
+            .accessibilityLabel(state.labelResource)
     }
 }
 
