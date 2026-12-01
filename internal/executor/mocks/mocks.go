@@ -860,16 +860,16 @@ func (_c *Run_Interrupt_Call) RunAndReturn(run func(ctx context.Context) error) 
 }
 
 // Send provides a mock function for the type Run
-func (_mock *Run) Send(ctx context.Context, clientMessageID string, text string, now bool) error {
-	ret := _mock.Called(ctx, clientMessageID, text, now)
+func (_mock *Run) Send(ctx context.Context, clientMessageID string, text string, images []executor.Image, now bool) error {
+	ret := _mock.Called(ctx, clientMessageID, text, images, now)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Send")
 	}
 
 	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, bool) error); ok {
-		r0 = returnFunc(ctx, clientMessageID, text, now)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, []executor.Image, bool) error); ok {
+		r0 = returnFunc(ctx, clientMessageID, text, images, now)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -885,12 +885,13 @@ type Run_Send_Call struct {
 //   - ctx context.Context
 //   - clientMessageID string
 //   - text string
+//   - images []executor.Image
 //   - now bool
-func (_e *Run_Expecter) Send(ctx any, clientMessageID any, text any, now any) *Run_Send_Call {
-	return &Run_Send_Call{Call: _e.mock.On("Send", ctx, clientMessageID, text, now)}
+func (_e *Run_Expecter) Send(ctx any, clientMessageID any, text any, images any, now any) *Run_Send_Call {
+	return &Run_Send_Call{Call: _e.mock.On("Send", ctx, clientMessageID, text, images, now)}
 }
 
-func (_c *Run_Send_Call) Run(run func(ctx context.Context, clientMessageID string, text string, now bool)) *Run_Send_Call {
+func (_c *Run_Send_Call) Run(run func(ctx context.Context, clientMessageID string, text string, images []executor.Image, now bool)) *Run_Send_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -904,15 +905,20 @@ func (_c *Run_Send_Call) Run(run func(ctx context.Context, clientMessageID strin
 		if args[2] != nil {
 			arg2 = args[2].(string)
 		}
-		var arg3 bool
+		var arg3 []executor.Image
 		if args[3] != nil {
-			arg3 = args[3].(bool)
+			arg3 = args[3].([]executor.Image)
+		}
+		var arg4 bool
+		if args[4] != nil {
+			arg4 = args[4].(bool)
 		}
 		run(
 			arg0,
 			arg1,
 			arg2,
 			arg3,
+			arg4,
 		)
 	})
 	return _c
@@ -923,7 +929,7 @@ func (_c *Run_Send_Call) Return(err error) *Run_Send_Call {
 	return _c
 }
 
-func (_c *Run_Send_Call) RunAndReturn(run func(ctx context.Context, clientMessageID string, text string, now bool) error) *Run_Send_Call {
+func (_c *Run_Send_Call) RunAndReturn(run func(ctx context.Context, clientMessageID string, text string, images []executor.Image, now bool) error) *Run_Send_Call {
 	_c.Call.Return(run)
 	return _c
 }
