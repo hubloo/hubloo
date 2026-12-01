@@ -99,6 +99,12 @@
   key, so another window (a confirmation, a popover, a file panel) keeps its own. Escape stops the
   agent wherever the focus is in the conversation: the composer reads it while it has the focus,
   the conversation (a selected text, say) otherwise.
+- A dialog that asks before an action runs is a `Confirmation` of the design system
+  (`.confirmation(_:subject:perform:)`): a sheet the app draws, never `confirmationDialog` nor
+  `alert`, whose alert of AppKit takes Return away from a destructive button. Return presses the
+  button of the action, a filled capsule that shows it, red when the action cannot be undone and
+  the accent otherwise, and Escape presses Cancel. An alert that only tells something is a
+  `Confirmation.alert`, whose one button Return and Escape both press.
 - A control or a state drawn as an icon alone carries an accessibility label; a decorative
   symbol beside a text is hidden from VoiceOver. A block that packs several signs (a block of the
   sidebar, a tool row, a diff, the context) is one element whose sentence `AccessibilityText`
