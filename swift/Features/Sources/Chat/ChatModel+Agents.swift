@@ -8,7 +8,6 @@ extension ChatModel {
         let agents = TranscriptBuilder.agents(in: items(in: .main))
         openedAgent = agents[agentID]
         guard openedAgent != nil else { return }
-        agentDirectory = TranscriptBuilder.directory(of: agents.values)
         loadedAgent = nil
         let store = store
         let sessionID = sessionID
