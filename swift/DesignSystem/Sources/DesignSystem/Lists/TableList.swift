@@ -20,29 +20,34 @@ extension EnvironmentValues {
 /// animates the change unless the transaction disables animations. A row lives in a view of its
 /// own, out of the environment of the list: the row builder gives it the objects it reads.
 ///
-/// A drag reorders the rows when onMove is given, as List.onMove does; a swipe of two fingers
-/// toward the leading edge reveals the actions of the row as round buttons, which a click runs.
+/// A drag reorders the rows when onMove is given, as List.onMove does, and carries out of the list
+/// the value onDrag gives a row, which a view of the app may take; a swipe of two fingers toward
+/// the leading edge reveals the actions of the row as round buttons, which a click runs.
 public struct TableList<ID: Hashable & Sendable, Row: View>: View {
     let items: [TableListItem<ID>]
     let onMove: ((IndexSet, Int) -> Void)?
+    let onDrag: ((ID) -> TableListDrag?)?
     let swipeActions: (ID) -> [TableListAction]
     let row: (ID) -> Row
 
     /// TableList shows a row for each of items, drawn by row; onMove takes the offsets dragged and
-    /// their destination, and swipeActions the actions a swipe reveals.
+    /// their destination, onDrag gives, as a drag of a row starts, what it carries out of the list,
+    /// and swipeActions the actions a swipe reveals.
     public init(
         _ items: [TableListItem<ID>], onMove: ((IndexSet, Int) -> Void)? = nil,
-        swipeActions: @escaping (ID) -> [TableListAction] = { _ in [] }, @ViewBuilder row: @escaping (ID) -> Row
+        onDrag: ((ID) -> TableListDrag?)? = nil, swipeActions: @escaping (ID) -> [TableListAction] = { _ in [] },
+        @ViewBuilder row: @escaping (ID) -> Row
     ) {
         self.items = items
         self.onMove = onMove
+        self.onDrag = onDrag
         self.swipeActions = swipeActions
         self.row = row
     }
 
     public var body: some View {
         #if os(macOS)
-            TableListView(items: items, onMove: onMove, swipeActions: swipeActions, row: row)
+            TableListView(items: items, onMove: onMove, onDrag: onDrag, swipeActions: swipeActions, row: row)
         #else
             List {
                 ForEach(items, id: \.id) { item in
@@ -72,6 +77,7 @@ public struct TableList<ID: Hashable & Sendable, Row: View>: View {
     private struct TableListView<ID: Hashable & Sendable, Row: View>: NSViewRepresentable {
         let items: [TableListItem<ID>]
         let onMove: ((IndexSet, Int) -> Void)?
+        let onDrag: ((ID) -> TableListDrag?)?
         let swipeActions: (ID) -> [TableListAction]
         let row: (ID) -> Row
 
@@ -157,6 +163,7 @@ public struct TableList<ID: Hashable & Sendable, Row: View>: View {
         weak var table: NSTableView?
         var items: [TableListItem<ID>] = []
         private var onMove: ((IndexSet, Int) -> Void)?
+        private var onDrag: ((ID) -> TableListDrag?)?
         private var swipeActions: (ID) -> [TableListAction] = { _ in [] }
         private var row: ((ID) -> Row)?
         /// The height of each shape, measured on the first row of the shape: a row never wraps, so
@@ -168,6 +175,7 @@ public struct TableList<ID: Hashable & Sendable, Row: View>: View {
 
         func take(_ view: TableListView<ID, Row>) {
             onMove = view.onMove
+            onDrag = view.onDrag
             swipeActions = view.swipeActions
             row = view.row
         }
@@ -282,13 +290,19 @@ public struct TableList<ID: Hashable & Sendable, Row: View>: View {
             items.indices.contains(index) ? swipeActions(items[index].id) : []
         }
 
-        /// beginDrag starts dragging the row of cell, as the pointer moved by event.
+        /// beginDrag starts dragging the row of cell, as the pointer moved by event: to reorder the
+        /// list, to carry the value of the row out of it, or both.
         func beginDrag(from cell: NSView, event: NSEvent) -> Bool {
-            guard onMove != nil, let table else { return false }
+            guard let table else { return false }
             let row = table.row(for: cell)
             guard items.indices.contains(row) else { return false }
+            let carried = onDrag?(items[row].id)
+            guard onMove != nil || carried != nil else { return false }
             let pasteboardItem = NSPasteboardItem()
-            pasteboardItem.setString(String(row), forType: Self.rowType)
+            if onMove != nil { pasteboardItem.setString(String(row), forType: Self.rowType) }
+            if let carried {
+                pasteboardItem.setString(carried.value, forType: NSPasteboard.PasteboardType(carried.type))
+            }
             let item = NSDraggingItem(pasteboardWriter: pasteboardItem)
             let image = NSImage(size: cell.bounds.size)
             if let bitmap = cell.bitmapImageRepForCachingDisplay(in: cell.bounds) {
@@ -341,54 +355,6 @@ public struct TableList<ID: Hashable & Sendable, Row: View>: View {
         var body: some View {
             content.environment(\.listRowIdentity, AnyHashable(id))
         }
-    }
-
-    /// TableListCell hosts the row of a cell. It sizes nothing itself, the table giving it its
-    /// frame, and starts a drag once the pointer pressed on it moves far enough.
-    private final class TableListCell<Content: View>: NSHostingView<Content> {
-        /// The distance the pointer moves before a press becomes a drag.
-        static var dragThreshold: CGFloat { 4 }
-
-        weak var coordinator: AnyObject?
-        private var pressedAt: NSPoint?
-
-        required init(rootView: Content) {
-            super.init(rootView: rootView)
-            sizingOptions = []
-            safeAreaRegions = []
-        }
-
-        @available(*, unavailable)
-        required init?(coder: NSCoder) {
-            fatalError("TableListCell is made in code")
-        }
-
-        override func mouseDown(with event: NSEvent) {
-            pressedAt = event.locationInWindow
-            super.mouseDown(with: event)
-        }
-
-        override func mouseDragged(with event: NSEvent) {
-            if let start = pressedAt,
-                hypot(event.locationInWindow.x - start.x, event.locationInWindow.y - start.y)
-                    >= Self.dragThreshold
-            {
-                pressedAt = nil
-                if (coordinator as? DragStarting)?.beginDrag(from: self, event: event) == true { return }
-            }
-            super.mouseDragged(with: event)
-        }
-
-        override func mouseUp(with event: NSEvent) {
-            pressedAt = nil
-            super.mouseUp(with: event)
-        }
-    }
-
-    /// DragStarting starts the drag of a row from its cell.
-    @MainActor
-    private protocol DragStarting: AnyObject {
-        func beginDrag(from cell: NSView, event: NSEvent) -> Bool
     }
 
     extension TableListCoordinator: DragStarting {}
