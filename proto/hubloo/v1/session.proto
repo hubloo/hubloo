@@ -331,7 +331,7 @@ message CreateSessionRequest {
   string kind = 2;
   // The settings of the session.
   SessionSettings settings = 3;
-  // The first message of the user.
+  // The first message of the user: at most 4 MiB, or INVALID_ARGUMENT.
   string text = 4;
   // The identifier the app gave the first message, which also identifies the command: creating
   // again with the same one answers the session created the first time.
@@ -342,8 +342,8 @@ message CreateSessionRequest {
 
 // ImageAttachment is an image the user gives the agent with a message: PNG, JPEG, GIF or WebP, at
 // most 2,000 pixels on each side and 3.75 MB, which the model takes as it is however many images
-// its conversation holds; anything else is refused with INVALID_ARGUMENT. A message carries at most
-// 20 images and 15 MB of them.
+// its conversation holds; anything else is refused with INVALID_IMAGE, whose message says which
+// rule it breaks. A message carries at most 20 images and 15 MB of them.
 message ImageAttachment {
   // The type of the image: image/png, image/jpeg, image/gif or image/webp, which its bytes must
   // match.
@@ -406,7 +406,8 @@ message SendMessageRequest {
   string session_id = 1;
   // The identifier the app gave the message: sending it again changes nothing.
   string client_message_id = 2;
-  // The text of the message; empty only when the message carries images.
+  // The text of the message: empty only when the message carries images, and at most 4 MiB, or
+  // INVALID_ARGUMENT.
   string text = 3;
   // Whether to interrupt the agent and give it the message now, rather than after its step.
   bool now = 4;
