@@ -10,6 +10,7 @@ import {
   RewindSchema,
   SendSchema,
   StartSchema,
+  WithdrawSchema,
 } from './gen/hubloo/runner/v1/runner_pb.js';
 import { AgentSession, type SessionTiming } from './session.js';
 import { type FakeBehaviour, fakeQuery } from './testing/fake-query.js';
@@ -36,6 +37,9 @@ const send = (id: string, text: string) => create(SendSchema, { id, text });
 
 const rewind = (requestId: string, messageId: string, mode: RewindMode) =>
   create(RewindSchema, { requestId, messageId, mode });
+
+const withdraw = (requestId: string, messageId: string) =>
+  create(WithdrawSchema, { requestId, messageId });
 
 const replies = (events: Event[]): Reply[] =>
   events.flatMap((event) => (event.event.case === 'reply' ? [event.event.value] : []));
@@ -730,7 +734,9 @@ describe.concurrent('the requests of AgentSession', () => {
     ]);
   });
 
-  it('gives a message sent now before those waiting, interrupting the turn', async ({ expect }) => {
+  it('gives a message sent now before those waiting: the agent stops its turn for it', async ({
+    expect,
+  }) => {
     const { session, agent, events, running } = await conversation([]);
     session.send(send('m1', 'tool:Bash'));
     await waitFor(() => events.some((event) => event.event.case === 'permissionRequest'));
@@ -741,9 +747,14 @@ describe.concurrent('the requests of AgentSession', () => {
     session.stop();
     await running;
 
-    expect(agent.interrupts).toBe(1);
+    expect(agent.interrupts).toBe(0);
     expect(agent.permissions).toEqual([{ behavior: 'deny', message: 'cancelled by the agent' }]);
     expect(agent.received.map((message) => message.uuid)).toEqual(['m1', 'm3', 'm2']);
+    expect(agent.received.map((message) => message.priority)).toEqual([
+      undefined,
+      'now',
+      undefined,
+    ]);
   });
 
   it('gives the messages sent now in the order they came', async ({ expect }) => {
@@ -761,61 +772,243 @@ describe.concurrent('the requests of AgentSession', () => {
     expect(agent.received.map((message) => message.uuid)).toEqual(['m1', 'm3', 'm4', 'm2']);
   });
 
-  it('interrupts the turn of the message handed over just before one sent now', async ({
+  it('gives a message sent during a turn at once, which the agent takes in between two steps', async ({
     expect,
   }) => {
     const { session, agent, events, running } = await conversation([]);
-    session.send(send('m1', 'tool:Edit'));
-    session.send(send('m2', 'tool:Bash'));
-    await waitFor(() => events.some((event) => event.event.case === 'permissionRequest'));
-    const first = events.find((event) => event.event.case === 'permissionRequest')?.event;
-    const requestId = first?.case === 'permissionRequest' ? first.value.requestId : '';
-    // The turn the sender saw ends, and the message waiting is handed over at once.
-    session.decide(create(PermissionDecisionSchema, { requestId, allow: true }));
-    await waitFor(() => agent.received.length === 2);
+    session.send(send('m1', 'steps:2'));
+    await waitFor(() => agent.received.length === 1);
 
-    session.send(create(SendSchema, { id: 'm3', text: 'now', now: true }));
-    await waitFor(() => answers(events).includes('echo now'));
+    session.send(send('m2', 'stop everything'));
+    await waitFor(() => agent.queued().includes('m2'));
+    agent.step();
+    await waitFor(() => agent.folded.length === 1);
+    agent.step();
+    await waitFor(() => answers(events).includes('echo steps:2'));
     session.stop();
     await running;
 
-    expect(agent.interrupts).toBe(1);
-    expect(agent.permissions).toEqual([
-      { behavior: 'allow' },
-      { behavior: 'deny', message: 'cancelled by the agent' },
+    expect(agent.folded).toEqual(['m2']);
+    expect(agent.received.map((message) => message.uuid)).toEqual(['m1', 'm2']);
+    // The message taken during the turn is an entry of its own, which a rewind or a fork can name.
+    expect(agent.transcripts.get('fake-1')?.map((message) => message.uuid)).toEqual([
+      'm1',
+      'fake-1-a1',
+      'm2',
+      'fake-1-a3',
+      'fake-1-a4',
     ]);
-    expect(agent.received.map((message) => message.uuid)).toEqual(['m1', 'm2', 'm3']);
+    expect(events.filter((event) => event.event.case === 'exited')).toMatchObject([
+      { event: { value: { reason: 'done' } } },
+    ]);
   });
 
-  it('gives a message sent now at once to an agent without a turn', async ({ expect }) => {
-    const { session, agent, events, running } = await conversation(['one']);
-
-    session.send(create(SendSchema, { id: 'm2', text: 'now', now: true }));
-    await waitFor(() => answers(events).includes('echo now'));
-    session.stop();
-    await running;
-
-    expect(agent.interrupts).toBe(0);
-  });
-
-  it('gives a message sent now after the turn of an agent that cannot be interrupted', async ({
-    expect,
-  }) => {
-    const { session, agent, events, running } = await conversation([], { failControls: true });
+  it('ends the turn once the agent has taken every message given during it', async ({ expect }) => {
+    const { session, agent, events, running } = await conversation([]);
     session.send(send('m1', 'tool:Bash'));
     await waitFor(() => events.some((event) => event.event.case === 'permissionRequest'));
-    session.send(send('m2', 'waiting'));
+    session.send(send('m2', 'after'));
+    await waitFor(() => agent.queued().includes('m2'));
 
-    session.send(create(SendSchema, { id: 'm3', text: 'now', now: true }));
-    await waitFor(() => agent.interrupts === 1);
-    const request = events.find((event) => event.event.case === 'permissionRequest')?.event;
-    const requestId = request?.case === 'permissionRequest' ? request.value.requestId : '';
-    session.decide(create(PermissionDecisionSchema, { requestId, allow: false }));
+    // The stop refuses the permission, which ends the turn; the message waiting for a turn of its
+    // own still comes before the session ends.
+    session.stop();
+    await running;
+
+    expect(agent.folded).toEqual([]);
+    expect(answers(events)).toEqual(['echo tool:Bash', 'echo after']);
+  });
+
+  it('follows the turns of an agent that tells neither what it takes nor what a turn took', async ({
+    expect,
+  }) => {
+    const { session, agent, events, running } = await conversation([], { untold: true });
+    session.send(send('m1', 'tool:Bash'));
+    await waitFor(() => events.some((event) => event.event.case === 'permissionRequest'));
+    session.send(send('m2', 'after'));
+    await waitFor(() => agent.queued().includes('m2'));
+
+    session.stop();
+    await running;
+
+    expect(answers(events)).toEqual(['echo tool:Bash', 'echo after']);
+  });
+
+  it('takes back a message that waits in the queue of the agent, not one it took', async ({
+    expect,
+  }) => {
+    const { session, agent, events, running } = await conversation([]);
+    session.send(send('m1', 'steps:1'));
+    await waitFor(() => agent.received.length === 1);
+    session.send(send('m2', 'never mind'));
+    await waitFor(() => agent.queued().includes('m2'));
+
+    await session.withdraw(withdraw('req-1', 'm2'));
+    await session.withdraw(withdraw('req-2', 'm1'));
+    await session.withdraw(withdraw('req-3', 'unknown'));
+    await session.withdraw(withdraw('req-4', ''));
+    agent.step();
+    await waitFor(() => answers(events).includes('echo steps:1'));
+    session.stop();
+    await running;
+
+    expect(
+      ['req-1', 'req-2', 'req-3', 'req-4'].map((id) => {
+        const result = reply(events, id)?.result;
+        return result?.case === 'withdrawn' && result.value.withdrawn;
+      }),
+    ).toEqual([true, false, false, false]);
+    expect(agent.withdrawn).toEqual(['m2']);
+    expect(agent.received.map((message) => message.uuid)).toEqual(['m1']);
+  });
+
+  it('takes back a message the agent cancels once the withdrawal answered it was too late', async ({
+    expect,
+  }) => {
+    const { session, agent, events, running } = await conversation([], { cancelsLate: true });
+    session.send(send('m1', 'steps:1'));
+    await waitFor(() => agent.received.length === 1);
+    session.send(send('m2', 'never mind'));
+    await waitFor(() => agent.queued().includes('m2'));
+
+    const withdrawing = session.withdraw(withdraw('req-1', 'm2'));
+    agent.step();
+    await withdrawing;
+    await waitFor(() => answers(events).includes('echo steps:1'));
+    session.stop();
+    await running;
+
+    expect(reply(events, 'req-1')?.result).toMatchObject({ value: { withdrawn: true } });
+    expect(agent.folded).toEqual([]);
+    expect(events.some((event) => event.event.case === 'messageDropped')).toBe(false);
+  });
+
+  it('says a message the agent cancels after the withdrawal gave up on it was withdrawn', async ({
+    expect,
+  }) => {
+    const { session, agent, events, running } = await conversation(
+      [],
+      { cancelsLate: true },
+      { withdrawTimeout: 1 },
+    );
+    session.send(send('m1', 'steps:1'));
+    await waitFor(() => agent.received.length === 1);
+    session.send(send('m2', 'never mind'));
+    await waitFor(() => agent.queued().includes('m2'));
+
+    await session.withdraw(withdraw('req-1', 'm2'));
+    agent.step();
+    await waitFor(() => answers(events).includes('echo steps:1'));
+    session.stop();
+    await running;
+
+    expect(reply(events, 'req-1')?.result).toMatchObject({ value: { withdrawn: false } });
+    expect(
+      events.flatMap((event) => (event.event.case === 'messageDropped' ? [event.event.value] : [])),
+    ).toMatchObject([{ messageId: 'm2', withdrawn: true }]);
+  });
+
+  it('says a message the agent lets go on its own was dropped', async ({ expect }) => {
+    const { session, agent, events, running } = await conversation([], { discards: 'lost' });
+    session.send(send('m1', 'steps:1'));
+    await waitFor(() => agent.received.length === 1);
+    session.send(send('m2', 'lost'));
+    await waitFor(() => agent.queued().includes('m2'));
+
+    agent.step();
+    await waitFor(() => answers(events).includes('echo steps:1'));
+    session.stop();
+    await running;
+
+    expect(
+      events.flatMap((event) => (event.event.case === 'messageDropped' ? [event.event.value] : [])),
+    ).toMatchObject([{ messageId: 'm2', withdrawn: false }]);
+    expect(agent.received.map((message) => message.uuid)).toEqual(['m1']);
+  });
+
+  it('ends the turn a message opened once the agent lets it go before it starts', async ({
+    expect,
+  }) => {
+    const { session, agent, events, running } = await conversation([], { discards: 'lost' });
+    session.send(send('m1', 'lost'));
+    await waitFor(() => events.some((event) => event.event.case === 'messageDropped'));
+
+    session.send(send('m2', 'kept'));
+    await waitFor(() => answers(events).includes('echo kept'));
+    session.stop();
+    await running;
+
+    expect(
+      events.flatMap((event) => (event.event.case === 'messageDropped' ? [event.event.value] : [])),
+    ).toMatchObject([{ messageId: 'm1', withdrawn: false }]);
+    expect(agent.received.map((message) => message.uuid)).toEqual(['m2']);
+  });
+
+  it('stops at once after the message that opened the turn was let go', async ({ expect }) => {
+    const { session, agent, events, running } = await conversation([], { discards: 'lost' });
+    session.send(send('m1', 'lost'));
+    await waitFor(() => events.some((event) => event.event.case === 'messageDropped'));
+
+    session.stop();
+    await running;
+
+    expect(agent.received).toEqual([]);
+  });
+
+  it('takes back a message held while the agent cannot take it yet', async ({ expect }) => {
+    const { session, agent, events } = setup({ settings: 'stalls' }, { followTimeout: 50 });
+    const running = session.run(create(StartSchema, { cwd: '/work', resume: 'fake-0' }));
+    // The agent resuming its conversation is set to the model of the settings first.
+    session.send(send('m1', 'held'));
+    session.send(send('m2', 'kept'));
+
+    await session.withdraw(withdraw('req-1', 'm1'));
+    await waitFor(() => answers(events).includes('echo kept'));
+    session.stop();
+    await running;
+
+    expect(reply(events, 'req-1')?.result).toMatchObject({ value: { withdrawn: true } });
+    expect(agent.received.map((message) => message.uuid)).toEqual(['m2']);
+  });
+
+  it('withdraws nothing from an agent that cannot take a message back', async ({ expect }) => {
+    for (const behaviour of [{ failControls: true }, { keepsItsQueue: true }]) {
+      const { session, agent, events, running } = await conversation([], behaviour);
+      session.send(send('m1', 'steps:1'));
+      await waitFor(() => agent.received.length === 1);
+      session.send(send('m2', 'kept'));
+      await waitFor(() => agent.queued().includes('m2'));
+
+      await session.withdraw(withdraw('req-1', 'm2'));
+      agent.step();
+      await waitFor(() => answers(events).includes('echo steps:1'));
+      session.stop();
+      await running;
+
+      expect(reply(events, 'req-1')?.result).toMatchObject({ value: { withdrawn: false } });
+      expect(agent.folded).toEqual(['m2']);
+    }
+  });
+
+  it('gives the messages waiting in the queue of the agent again after a rewind of the files', async ({
+    expect,
+  }) => {
+    const { session, agent, events, running } = await conversation(['one']);
+    session.send(send('m2', 'tool:Bash'));
+    await waitFor(() => events.some((event) => event.event.case === 'permissionRequest'));
+    session.send(send('m3', 'waiting'));
+    await waitFor(() => agent.queued().includes('m3'));
+
+    await session.rewind(rewind('req-1', 'm2', RewindMode.CODE));
     await waitFor(() => answers(events).includes('echo waiting'));
     session.stop();
     await running;
 
-    expect(agent.received.map((message) => message.uuid)).toEqual(['m1', 'm3', 'm2']);
+    expect(reply(events, 'req-1')).toMatchObject({ error: '', result: { case: 'rewound' } });
+    expect(agent.rewinds).toEqual(['m2']);
+    // Taken out of the queue so that the turn ends before the files go back, then given again.
+    expect(agent.withdrawn).toEqual(['m3']);
+    expect(agent.received.map((message) => message.uuid)).toEqual(['m1', 'm2', 'm3']);
   });
 
   it('says which files it rewound when the conversation cannot be', async ({ expect }) => {

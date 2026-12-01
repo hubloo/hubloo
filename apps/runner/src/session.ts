@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer';
+import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
@@ -15,6 +16,7 @@ import type {
   PermissionUpdate,
   Query,
   SDKMessage,
+  SDKResultMessage,
   SDKSystemMessage,
   SDKUserMessage,
   Settings,
@@ -37,6 +39,7 @@ import {
   type Start,
   StartSchema,
   type ToolResult,
+  type Withdraw,
 } from './gen/hubloo/runner/v1/runner_pb.js';
 import { Inbox } from './inbox.js';
 import { AgentTools, defaultToolTimeout, qualifiedToolName } from './tools.js';
@@ -103,12 +106,18 @@ export interface SessionTiming {
    * model of the machine, each, before it goes on with the model it resumed.
    */
   followTimeout?: number;
+  /**
+   * How long a withdrawal the agent answered too late for waits for the message to leave its
+   * queue, which the agent may still cancel before it takes it.
+   */
+  withdrawTimeout?: number;
 }
 
 const defaultCloseGrace = 5000;
 const defaultAnnounceTimeout = 30_000;
 const defaultSettingsTimeout = 2000;
 const defaultFollowTimeout = 10_000;
+const defaultWithdrawTimeout = 5000;
 
 /** The model the agent takes for the default of the account, as a new agent given none runs. */
 const accountDefaultModel = 'default';
@@ -308,9 +317,11 @@ interface PendingRequest {
  * user, relays every message it emits, asks the service whether a tool may run and has the service
  * run its own tools.
  *
- * The messages of the user are held until the turn under way ends, then given one per turn: each
- * stays an entry of its own in the conversation, which a rewind or a fork can name, rather than
- * one the agent folds into a turn a rewind drops.
+ * The messages of the user are given to the agent as they come, even while it works: Claude Code
+ * queues those it gets during a turn and takes each in between two of its steps, so the model reads
+ * it before it goes on, or in a turn of its own once the turn ends. Either way each stays an entry
+ * of its own in the conversation, which a rewind or a fork can name. A message waiting in the queue
+ * of the agent can be withdrawn until the agent takes it.
  */
 export class AgentSession {
   private readonly pending = new Map<string, PendingRequest>();
@@ -319,13 +330,31 @@ export class AgentSession {
   private readonly announceTimeout: number;
   private readonly settingsTimeout: number;
   private readonly followTimeout: number;
+  private readonly withdrawTimeout: number;
   /** What the running agent reads; each agent reads its own, which it may wait on once over. */
   private inbox = new Inbox<SDKUserMessage>();
-  /** The messages of the user waiting for their turn. */
+  /** The messages of the user held while the agent cannot take them: a rewind, a model being set. */
   private readonly held: SDKUserMessage[] = [];
   /** How many of the messages held, at their head, were sent now: they keep the order they came in. */
   private heldNow = 0;
-  /** The turn of the message last given to the agent, until its result. */
+  /** The messages given to the agent that it has not taken yet: they wait in its queue. */
+  private waiting: SDKUserMessage[] = [];
+  /** Whether the agent works on a turn, from the message that starts it to its result. */
+  private working = false;
+  /**
+   * The message that opened the turn under way, until the agent takes it: one that leaves the queue
+   * before leaves the agent working on nothing, and no result ends its turn.
+   */
+  private opener: string | undefined;
+  /** Whether the agent tells when it takes each message of its queue. */
+  private tellsTaking = false;
+  /** The messages of the queue the user asked to take back, by identifier, until they leave it. */
+  private readonly asked = new Set<string>();
+  /** What a withdrawal waits on: the state a message of the queue leaves it in, by identifier. */
+  private readonly leaving = new Map<string, (state: string) => void>();
+  /** Whether the runner itself takes every message out of the queue, as a rewind or an end does. */
+  private emptyingQueue = false;
+  /** The work of the agent on the messages given, until it has taken them all and ended its turn. */
   private turn: PromiseWithResolvers<boolean> | undefined;
   private agent: Query | undefined;
   private start: Start = create(StartSchema);
@@ -375,6 +404,7 @@ export class AgentSession {
     this.announceTimeout = timing.announceTimeout ?? defaultAnnounceTimeout;
     this.settingsTimeout = timing.settingsTimeout ?? defaultSettingsTimeout;
     this.followTimeout = timing.followTimeout ?? defaultFollowTimeout;
+    this.withdrawTimeout = timing.withdrawTimeout ?? defaultWithdrawTimeout;
   }
 
   /** Starts the agent once and relays its messages until it stops. */
@@ -456,7 +486,13 @@ export class AgentSession {
       }
       this.notReady(error);
     } finally {
-      // A turn the agent never ended will not end any more.
+      // A turn the agent never ended will not end any more, nor will it take what waits in its
+      // queue: an agent that takes over is given it again.
+      this.held.splice(this.heldNow, 0, ...this.waiting);
+      this.waiting = [];
+      this.asked.clear();
+      this.working = false;
+      this.opener = undefined;
       this.endTurn();
     }
   }
@@ -572,42 +608,93 @@ export class AgentSession {
   }
 
   /**
-   * Gives the agent the next message held, unless a turn or a rewind is under way, or the agent
-   * is being set to the model of the settings.
+   * Gives the agent the messages held, unless a rewind is under way or the agent is being set to
+   * the model of the settings.
    */
   private release(): void {
-    if (this.turn !== undefined || this.rewinding || this.following !== undefined) {
+    if (this.rewinding || this.following !== undefined) {
       return;
     }
     // The messages held when the service lets go stay queued in the service, which gives them to
     // the agent it starts next: given now, they would run a turn nobody waits for.
-    const message = this.ending ? undefined : this.held.shift();
-    if (message === undefined) {
-      // A stopped session ends once the agent has handled every message it was given.
-      if (this.stopped) {
-        this.inbox.end();
+    if (!this.ending) {
+      this.heldNow = 0;
+      for (const message of this.held.splice(0)) {
+        this.give(message);
       }
-      return;
     }
-    this.heldNow = Math.max(0, this.heldNow - 1);
-    this.turn = Promise.withResolvers<boolean>();
+    // A stopped session ends once the agent has handled every message it was given.
+    if (this.stopped && this.turn === undefined) {
+      this.inbox.end();
+    }
+  }
+
+  /** Hands a message to the agent: it starts a turn when the agent is idle, else waits its queue. */
+  private give(message: SDKUserMessage): void {
+    if (this.turn === undefined) {
+      this.working = true;
+      this.opener = message.uuid;
+      this.turn = Promise.withResolvers<boolean>();
+    }
+    this.waiting.push(message);
     this.inbox.push(message);
+  }
+
+  /**
+   * Marks the messages under ids as no longer waiting in the queue of the agent. The message that
+   * opened the turn leaving before the agent took it ends the work of the agent on that turn.
+   */
+  private leaveQueue(ids: readonly string[]): void {
+    this.waiting = this.waiting.filter((message) => !ids.includes(message.uuid ?? ''));
+    if (this.opener !== undefined && ids.includes(this.opener)) {
+      this.opener = undefined;
+      this.working = false;
+    }
+    this.settle();
+  }
+
+  /**
+   * Takes a message out of the queue the agent says it left: taken into a turn, or let go. A message
+   * let go that no withdrawal waits for, nor the runner took out itself, is said to the service: the
+   * user asked for it too late for the reply of the withdrawal, or the agent let it go on its own.
+   */
+  private left({ id, state }: Taking): void {
+    const waited = this.waiting.some((message) => message.uuid === id);
+    const leaving = this.leaving.get(id);
+    if (leaving !== undefined) {
+      leaving(state);
+    } else if (waited && state !== 'started' && !this.emptyingQueue) {
+      this.emit(
+        create(EventSchema, {
+          event: {
+            case: 'messageDropped',
+            value: { messageId: id, withdrawn: this.asked.has(id) },
+          },
+        }),
+      );
+    }
+    this.asked.delete(id);
+    this.leaveQueue([id]);
+  }
+
+  /** Ends the turn once the agent has ended its own and nothing waits in its queue. */
+  private settle(): void {
+    if (!this.working && this.waiting.length === 0) {
+      this.endTurn();
+    }
   }
 
   private endTurn(): void {
     const turn = this.turn;
     this.turn = undefined;
+    this.opener = undefined;
     turn?.resolve(true);
   }
 
   /**
-   * Gives the agent a message of the user, once the turn under way has ended. A message sent now
-   * goes before those waiting, after the others sent now, and interrupts the turn under way so
-   * that it comes next.
-   *
-   * The interrupt lands on whichever turn runs when the message arrives. When the turn the sender
-   * saw has just ended and the runner has handed the next message waiting over, that message's
-   * turn is the one interrupted: it ends early, and the message sent now comes right after it.
+   * Gives the agent a message of the user. While the agent works, the message waits in its queue
+   * until the agent takes it in between two steps of its turn, or after it. A message sent now goes
+   * before those waiting, after the others sent now: Claude Code stops the turn under way for it.
    */
   send(send: Send): void {
     const message: SDKUserMessage = {
@@ -616,28 +703,71 @@ export class AgentSession {
       // oxlint-disable-next-line unicorn/no-null -- the SDK marks a message of the user with null
       parent_tool_use_id: null,
     };
-    if (send.id !== '') {
-      message.uuid = send.id as NonNullable<SDKUserMessage['uuid']>;
-    }
-    if (!send.now) {
+    // The agent tells by its identifier when it takes a message out of its queue: one the service
+    // gave none of still needs one.
+    message.uuid = (send.id === '' ? randomUUID() : send.id) as NonNullable<SDKUserMessage['uuid']>;
+    if (send.now) {
+      message.priority = 'now';
+      this.held.splice(this.heldNow, 0, message);
+      this.heldNow += 1;
+    } else {
       this.held.push(message);
-      this.release();
-      return;
     }
-    this.held.splice(this.heldNow, 0, message);
-    this.heldNow += 1;
-    if (this.turn === undefined) {
-      this.release();
-      return;
-    }
-    this.agent?.interrupt().catch(() => {
-      // An agent that cannot be interrupted gives the message the end of its turn.
-    });
+    this.release();
   }
 
-  /** Stops what the agent is doing. */
+  /** Stops what the agent is doing; the messages waiting in its queue come next. */
   async interrupt(): Promise<void> {
     await this.agent?.interrupt();
+  }
+
+  /**
+   * Takes back a message of the user the agent has not taken yet, and replies whether it did: one
+   * held leaves at once, one waiting in the queue of the agent leaves it unless the agent takes it
+   * first.
+   */
+  async withdraw(withdraw: Withdraw): Promise<void> {
+    await this.reply(withdraw.requestId, async () => ({
+      case: 'withdrawn',
+      value: { withdrawn: await this.takeBack(withdraw.messageId) },
+    }));
+  }
+
+  private async takeBack(id: string): Promise<boolean> {
+    if (id === '') {
+      return false;
+    }
+    const index = this.held.findIndex((message) => message.uuid === id);
+    if (index !== -1) {
+      this.held.splice(index, 1);
+      if (index < this.heldNow) {
+        this.heldNow -= 1;
+      }
+      return true;
+    }
+    const agent = this.agent;
+    if (agent === undefined || !this.waiting.some((message) => message.uuid === id)) {
+      return false;
+    }
+    this.asked.add(id);
+    const left = new Promise<string>((resolve) => {
+      this.leaving.set(id, resolve);
+    });
+    try {
+      const cancelled = await cancelQueued(agent, id);
+      if (cancelled !== false) {
+        if (cancelled === true) {
+          this.leaveQueue([id]);
+        }
+        return cancelled === true;
+      }
+      // A message on its way into a turn when the cancel comes may still be cancelled before the
+      // turn takes it: the agent says which comes first.
+      const state = await within(left, this.withdrawTimeout);
+      return state !== late && state !== 'started';
+    } finally {
+      this.leaving.delete(id);
+    }
   }
 
   /** Answers a permission request. */
@@ -809,7 +939,7 @@ export class AgentSession {
       this.rewinding = true;
       // The messages waiting when the rewind comes followed the message it goes back before: the
       // conversation they were written in is dropped with them, once the agent takes over.
-      const waiting = conversation ? [...this.held] : [];
+      const dropping = [...this.held];
       const old = this.inbox;
       if (conversation) {
         this.inbox = new Inbox();
@@ -817,13 +947,10 @@ export class AgentSession {
       let handedOver = false;
       try {
         const { uuid, before } = await this.findMessage(rewind.messageId);
-        if (this.turn !== undefined) {
-          try {
-            await agent.interrupt();
-          } catch {
-            // An agent that cannot be interrupted still ends its turn.
-          }
-          await this.turn.promise;
+        const turn = this.turn;
+        if (turn !== undefined) {
+          dropping.push(...(await this.interruptAll(agent)));
+          await turn.promise;
         }
         let rewound = {};
         if (code) {
@@ -843,7 +970,7 @@ export class AgentSession {
               value: rewound,
             });
           });
-          rewound = { ...rewound, droppedMessageIds: this.drop(waiting) };
+          rewound = { ...rewound, droppedMessageIds: this.drop(dropping) };
         }
         return { case: 'rewound', value: rewound };
       } finally {
@@ -854,6 +981,30 @@ export class AgentSession {
         this.release();
       }
     });
+  }
+
+  /**
+   * Interrupts the turn under way and takes the messages waiting in the queue of the agent back
+   * into those held, after the messages held that were sent now, so that the turn ends now; returns
+   * them. An agent that cannot take them out of its queue leaves them there, and its turn ends once
+   * it has taken them.
+   */
+  private async interruptAll(agent: Query): Promise<SDKUserMessage[]> {
+    let cancelled: string[] = [];
+    this.emptyingQueue = true;
+    try {
+      cancelled = await interruptWithQueue(agent);
+    } catch {
+      // An agent that cannot be interrupted still ends its turn.
+    } finally {
+      this.emptyingQueue = false;
+    }
+    const taken = this.waiting.filter(
+      (message) => message.uuid !== undefined && cancelled.includes(message.uuid),
+    );
+    this.held.splice(this.heldNow, 0, ...taken);
+    this.leaveQueue(cancelled);
+    return taken;
   }
 
   /** Takes the messages given out of those held, and returns their ids. */
@@ -944,10 +1095,11 @@ export class AgentSession {
     if (this.running === undefined) {
       return;
     }
-    if (this.turn !== undefined) {
-      this.agent?.interrupt().catch(() => {
-        // An agent that cannot be interrupted is closed once the grace is over.
-      });
+    const agent = this.agent;
+    if (this.turn !== undefined && agent !== undefined) {
+      // The messages waiting in the queue of the agent stay queued in the service too. An agent
+      // that cannot be interrupted is closed once the grace is over.
+      void this.interruptAll(agent);
     }
     let timer: ReturnType<typeof setTimeout> | undefined;
     const grace = new Promise<boolean>((resolve) => {
@@ -1168,9 +1320,30 @@ export class AgentSession {
         this.ready(this.starting);
       }
     }
+    const taking = lifecycleOf(message);
+    if (taking !== undefined) {
+      this.tellsTaking = true;
+      if (taking.state === 'started') {
+        this.working = true;
+        this.opener = undefined;
+      }
+      if (leavesQueue.has(taking.state)) {
+        this.left(taking);
+      }
+    }
+    if (message.type === 'assistant' || message.type === 'stream_event') {
+      this.opener = undefined;
+    }
     if (message.type === 'result') {
       this.interruptedLast = message.subtype === 'error_during_execution';
-      this.endTurn();
+      this.working = false;
+      // An agent that does not tell when it takes a message took, in the turn that ends, those its
+      // result names, or the oldest it was given when it names none.
+      const named = stamps(message);
+      const oldest = this.waiting[0]?.uuid;
+      this.leaveQueue(
+        named.length > 0 || this.tellsTaking || oldest === undefined ? named : [oldest],
+      );
       this.release();
     }
     this.emit(
@@ -1290,6 +1463,73 @@ async function settingsOf(agent: Query): Promise<Record<string, unknown> | undef
   } catch {
     return undefined;
   }
+}
+
+/** What the agent tells of a message of its queue: its identifier and where it stands. */
+interface Taking {
+  id: string;
+  state: string;
+}
+
+/** The states after which a message no longer waits in the queue of the agent. */
+const leavesQueue = new Set(['started', 'cancelled', 'discarded', 'refused']);
+
+/**
+ * What a message of the agent tells of a message of its queue, which Claude Code says as it queues
+ * it, takes it into a turn, and is done with it; undefined for any other message. The 0.3.332
+ * typings of the SDK leave these messages out.
+ */
+function lifecycleOf(message: SDKMessage): Taking | undefined {
+  const told = message as unknown as { type?: unknown; command_uuid?: unknown; state?: unknown };
+  if (
+    told.type !== 'command_lifecycle' ||
+    typeof told.command_uuid !== 'string' ||
+    typeof told.state !== 'string'
+  ) {
+    return undefined;
+  }
+  return { id: told.command_uuid, state: told.state };
+}
+
+/** The identifiers of the messages of the user the turn a result ends took. */
+function stamps(result: SDKResultMessage): string[] {
+  return (
+    result.user_message_uuids ??
+    (result.user_message_uuid === undefined ? [] : [result.user_message_uuid])
+  );
+}
+
+/**
+ * Takes a message out of the queue of the agent before it takes it, and tells whether it did;
+ * undefined when the agent cannot, having no such call or failing it. The 0.3.332 typings of the
+ * SDK leave the call out.
+ */
+async function cancelQueued(agent: Query, id: string): Promise<boolean | undefined> {
+  const canceller = agent as unknown as { cancelAsyncMessage?: (uuid: string) => Promise<unknown> };
+  if (typeof canceller.cancelAsyncMessage !== 'function') {
+    return undefined;
+  }
+  try {
+    return (await canceller.cancelAsyncMessage(id)) === true;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Interrupts the agent and takes every message out of its queue, and returns the identifiers of
+ * those it took out. The 0.3.332 typings of the SDK leave the option out; an agent that ignores it
+ * takes none out.
+ */
+async function interruptWithQueue(agent: Query): Promise<string[]> {
+  const interrupter = agent as unknown as {
+    interrupt: (options: { cancelQueued: boolean }) => Promise<{ cancelled?: unknown } | undefined>;
+  };
+  const receipt = await interrupter.interrupt({ cancelQueued: true });
+  const cancelled = receipt?.cancelled;
+  return Array.isArray(cancelled)
+    ? cancelled.filter((id): id is string => typeof id === 'string')
+    : [];
 }
 
 /** What a promise that took longer than its time gives instead of its value. */

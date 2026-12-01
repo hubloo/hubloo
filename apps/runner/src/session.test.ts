@@ -226,11 +226,14 @@ describe.concurrent('AgentSession', () => {
       'ready',
       'agentMessage',
       'agentMessage',
+      'agentMessage',
       'exited',
     ]);
-    const relayed = events[1]?.event;
+    const taken = events[1]?.event;
+    expect(taken?.case === 'agentMessage' && taken.value.json).toContain('"state":"started"');
+    const relayed = events[2]?.event;
     expect(relayed?.case === 'agentMessage' && relayed.value.json).toContain('echo hello');
-    const exited = events[3]?.event;
+    const exited = events[4]?.event;
     expect(exited?.case === 'exited' && exited.value.reason).toBe('done');
   });
 
@@ -293,11 +296,13 @@ describe.concurrent('AgentSession', () => {
 
     await session.run(create(StartSchema));
 
-    const relayed = events.flatMap((event) =>
-      event.event.case === 'agentMessage'
-        ? [JSON.parse(event.event.value.json) as Record<string, unknown>]
-        : [],
-    );
+    const relayed = events
+      .flatMap((event) =>
+        event.event.case === 'agentMessage'
+          ? [JSON.parse(event.event.value.json) as Record<string, unknown>]
+          : [],
+      )
+      .filter((message) => message['type'] !== 'command_lifecycle');
     expect(relayed.slice(0, 4)).toMatchObject([
       // oxlint-disable-next-line unicorn/no-null -- no response came, the SDK says null
       { type: 'system', subtype: 'api_retry', attempt: 1, max_retries: 10, error_status: null },
@@ -629,7 +634,7 @@ describe.concurrent('AgentSession', () => {
     const running = session.run(create(StartSchema));
 
     await waitFor(
-      () => events.filter((event) => event.event.case === 'agentMessage').length === 18,
+      () => events.filter((event) => event.event.case === 'agentMessage').length === 24,
     );
     expect(await session.setPermissionMode('reckless')).toBe('acceptEdits');
     session.stop();

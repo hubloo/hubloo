@@ -94,6 +94,10 @@ async function handle(
       void session.fork(command.value);
       break;
     }
+    case 'withdraw': {
+      void session.withdraw(command.value);
+      break;
+    }
     case 'stop': {
       session.stop();
       break;
