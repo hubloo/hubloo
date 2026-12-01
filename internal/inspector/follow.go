@@ -14,6 +14,7 @@ import (
 	"github.com/hubloo/hubloo/internal/bus"
 	"github.com/hubloo/hubloo/internal/connector"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/history"
 	"github.com/hubloo/hubloo/internal/module"
 	"github.com/hubloo/hubloo/internal/project"
 	"github.com/hubloo/hubloo/internal/store"
@@ -26,10 +27,13 @@ type inspector struct {
 	connectors connector.Registry
 	projects   project.ProjectRepository
 	limitRepo  LimitRepository
-	store      store.Store
-	bus        bus.Bus
-	log        zerolog.Logger
-	now        func() time.Time
+	// conversations holds the conversations the executor keeps, for the context of a session that
+	// never ended a turn in the service.
+	conversations history.Source
+	store         store.Store
+	bus           bus.Bus
+	log           zerolog.Logger
+	now           func() time.Time
 
 	unsubscribe []func()
 	// ctx ends the reads of the inspector when it closes.
