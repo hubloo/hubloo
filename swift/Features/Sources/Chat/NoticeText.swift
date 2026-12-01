@@ -13,10 +13,15 @@ enum NoticeText {
             startLine(of: notice.kind)
         case .resumedAfterCrash, .resumedAfterRestart, .questionLost, .failed, .lost, .folderMissing:
             runLine(of: notice.kind)
+        case .compacted:
+            compactedLine
         case .unspecified, .UNRECOGNIZED:
             notice.text
         }
     }
+
+    /// The title of the mark of a compaction, which opens the summary the agent wrote.
+    static let compactedLine = "Conversation compactée"
 
     /// The line of an agent that could not start, and why.
     private static func startLine(of kind: Hubloo_V1_NoticeKind) -> String {
@@ -31,7 +36,7 @@ enum NoticeText {
             "L’agent n’a pas pu démarrer."
         // line(of:) writes the others elsewhere.
         case .resumedAfterCrash, .resumedAfterRestart, .questionLost, .failed, .lost, .folderMissing, .apiError,
-            .unspecified, .UNRECOGNIZED:
+            .compacted, .unspecified, .UNRECOGNIZED:
             ""
         }
     }
@@ -52,8 +57,8 @@ enum NoticeText {
         case .failed:
             "L’agent a échoué pendant son travail."
         // line(of:) writes the others elsewhere.
-        case .claudeNotFound, .claudeTooOld, .startFailed, .conversationNotFound, .apiError, .unspecified,
-            .UNRECOGNIZED:
+        case .claudeNotFound, .claudeTooOld, .startFailed, .conversationNotFound, .apiError, .compacted,
+            .unspecified, .UNRECOGNIZED:
             ""
         }
     }

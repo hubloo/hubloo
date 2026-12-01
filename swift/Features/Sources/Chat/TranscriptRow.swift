@@ -21,6 +21,9 @@ public enum TranscriptRow: Identifiable, Equatable, Sendable {
     case plan(id: String, text: String, followsLive: Bool)
     /// A line of the service.
     case notice(id: String, text: String)
+    /// The mark where the agent compacted the conversation, with the summary it reads in place of
+    /// the rows above, empty while unknown.
+    case compaction(id: String, summary: String)
     /// A message waiting in the outbox for the turn to end.
     case queued(QueuedMessage)
     /// The text streaming into items not received yet.
@@ -30,7 +33,7 @@ public enum TranscriptRow: Identifiable, Equatable, Sendable {
         switch self {
         case .user(let row): row.id
         case .agentText(let id, _, _), .plan(let id, _, _), .tools(let id, _), .file(let id, _), .agents(let id, _),
-            .notice(let id, _):
+            .notice(let id, _), .compaction(let id, _):
             id
         case .queued(let message): message.id.uuidString
         case .streaming: "streaming"

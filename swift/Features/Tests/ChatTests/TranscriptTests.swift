@@ -19,7 +19,7 @@ import Testing
             case .plan(_, let text, _): "plan:\(PlanOutline(markdown: text).steps.count)"
             case .notice(_, let text): "notice:\(text)"
             case .queued(let message): "queued:\(message.text)"
-            case .streaming: nil
+            case .streaming, .compaction: nil
             }
         }
     }

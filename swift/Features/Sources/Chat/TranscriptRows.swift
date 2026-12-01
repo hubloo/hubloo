@@ -41,6 +41,8 @@ struct TranscriptRowView: View {
             }
         case .notice(_, let text):
             Text(text).textStyle(.subtitle).frame(maxWidth: .infinity)
+        case .compaction(let id, let summary):
+            CompactionRow(id: id, summary: summary, model: model)
         case .queued(let message):
             QueuedMessageBubble(
                 message.text, isRefused: message.isRefused,
@@ -63,6 +65,26 @@ private struct LiveTextRow: View {
         let full = text + model.liveText(of: id)
         if !full.isEmpty {
             AgentTextRow(id: id, text: full, isStreaming: model.isBusy, cache: model.renderCache)
+        }
+    }
+}
+
+/// The mark of a compaction: the rows above stay, and the summary the agent reads in their place
+/// opens under it like the detail of a tool row, kept open or closed by the model.
+private struct CompactionRow: View {
+    let id: String
+    let summary: String
+    let model: ChatModel
+
+    var body: some View {
+        let isOpen = model.isDetailOpen(id)
+        CompactionMarker(NoticeText.compactedLine, isOpen: isOpen, hasSummary: !summary.isEmpty) {
+            model.toggleDetail(id)
+        } summary: {
+            // A closed mark renders nothing of its summary.
+            if isOpen {
+                AgentTextRow(id: id, text: summary, isStreaming: false, cache: model.renderCache)
+            }
         }
     }
 }
