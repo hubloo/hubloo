@@ -39,7 +39,7 @@
   key, so another window (a confirmation, a popover, a file panel) keeps its own. Escape stops the
   agent wherever the focus is in the conversation: the composer reads it while it has the focus,
   the conversation (a selected text, say) otherwise.
-- A control or a state drawn as an icon alone carries a French accessibility label; a decorative
+- A control or a state drawn as an icon alone carries an accessibility label; a decorative
   symbol beside a text is hidden from VoiceOver. A block that packs several signs (a block of the
   sidebar, a tool row, a diff, the context) is one element whose sentence `AccessibilityText`
   writes, and its tests check it.
@@ -47,6 +47,48 @@
   accessibility actions.
 - The windows animate only while the Animations setting is on and the Mac does not ask to reduce
   the motion (`Appearance.animates(reduceMotion:)`).
+
+## Strings and languages
+
+The app speaks English and French. It takes the first of the preferred languages of the Mac it
+has, English when it has none: the app declares `en` as its development region and `en` and `fr`
+as its localizations, and macOS picks. There is no language setting.
+
+- The strings are written in English in the code, short and plain; French is a translation, which
+  says "tu". Each target that shows text keeps its strings in a String Catalog next to its sources,
+  `Localizable.xcstrings`, and every package declares `defaultLocalization: "en"`.
+- A package looks a string up in its own catalog: `Text("Copy", bundle: #bundle)`; a SwiftUI title
+  or modifier takes `LocalizedStringResource("Copy", bundle: #bundle)` (`Button`, `.help`,
+  `.accessibilityLabel`); a component of the design system that takes a `String` gets
+  `String(localized: "Copy", bundle: #bundle)`. The app target, whose catalog is the main bundle's,
+  writes `Text("Copy")`.
+- A string that depends on a number puts the number in the key and its plural forms in the
+  catalog: `Text("\(count) lines", bundle: #bundle)`, with the `one` and `other` cases of each
+  language. Numbers, durations and dates go through `Format` or the formatters of Foundation, with
+  the locale of the reader; a string is never assembled from pieces.
+- `Text` and `LocalizedStringResource` follow the locale of the environment; `String(localized:)`
+  follows the language of the app. A function of the design system that writes a string for a
+  view (`Format`, `AccessibilityText`) takes the locale, so a test can ask for each language.
+- What the app does not write is shown as it is: the content of the conversation, the names of
+  sessions, projects and files, and the messages of the service (`Text(verbatim:)` or a `String`).
+  So are the samples of the previews and of the gallery, written in English.
+- `make lint-swift` holds what it can of the rule:
+  - SwiftLint refuses a string with accented French letters in the sources, out of the tests; a
+    French word without an accent passes.
+  - SwiftLint refuses a literal title given to SwiftUI in a package without its bundle (`Text`,
+    `Button`, `Toggle`, `.help`, `.accessibilityLabel`…).
+  - SwiftLint refuses, in the screens and the app, a literal handed to a component of the design
+    system that takes its text as a `String` (`SettingsRow("…")`, `ActionButton("…")`,
+    `help: "…"`, `title: "…"`). A value that reads the same in every language, a brand or the
+    shape of a key, disables the rule on its line. The design system's own calls and its previews
+    are not checked.
+  - `scripts/check-strings.sh` reads the strings of the code as Xcode does and fails when one is
+    missing from its catalog, when the catalog holds one the code no longer uses, when one has no
+    French translation, or when a plural lacks its `other` case. It only sees what Xcode would
+    extract: `Text`, the SwiftUI titles, `String(localized:)` and `LocalizedStringResource`.
+- The tests of a package run with the English of the code: the native build of SwiftPM copies a
+  catalog without compiling it. The packages whose tests check the French (`SWIFT_BUILD_PACKAGES`
+  in the Makefile, the design system) build with Swift Build, which compiles it as Xcode does.
 
 ## The views of the modules
 

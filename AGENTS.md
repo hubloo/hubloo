@@ -54,7 +54,8 @@ pins, which `scripts/ci-swift-tools.sh protoc-gen-swift` builds into `~/.local/o
 ## Language
 
 Everything in the repository is written in English: code, comments, docs, error messages and logs.
-The strings the app shows are French for now.
+The app shows English or French, following the languages of the Mac: its strings are written in
+English in the code and translated in the String Catalog of their target (docs/conventions/swift-style.md).
 
 ## Never
 
