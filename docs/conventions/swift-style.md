@@ -202,7 +202,7 @@
   its folder, its field focused (`Navigation.draft`, a `NewSessionView` in a column); its first
   message makes it a chat of the group, and from a session alone forms the group. It waits beside
   its chat while the window shows something else, and what is written in it is kept until it is
-  sent or closed, until the app quits (`draftTexts`): ⌘D beside another chat opens a new one, and
+  sent or closed, or its chat deleted or archived by the user, until the app quits (`draftTexts`): ⌘D beside another chat opens a new one, and
   ⌘D again beside the first gets its text back. ⌥⌘← and ⌥⌘→ make
   the chat before or after the active one active, its field focused. ⌘W keeps the meaning the Mac
   gives it, close, applied to what the window shows: while the window shows several chats, it takes
