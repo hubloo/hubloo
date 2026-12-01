@@ -86,7 +86,54 @@
             #expect(field.offered == ["un long texte"])
         }
 
-        /// A field whose owner keeps, or not, the texts offered to it, and a pasteboard holding one.
+        @Test func anImageTheOwnerTakesStaysOutOfTheText() {
+            let field = Field(keeps: false, takesImages: true)
+            defer { field.pasteboard.releaseGlobally() }
+            field.pasteboard.clearContents()
+            field.pasteboard.setData(Data([0x89, 0x50]), forType: .png)
+            field.view.textView.string = "avant"
+
+            field.view.textView.paste(nil)
+
+            #expect(field.imagesTaken == 1)
+            #expect(field.offered.isEmpty)
+            #expect(field.view.textView.string == "avant")
+        }
+
+        @Test func aPasteboardTheOwnerLeavesGoesToTheText() {
+            let field = Field(keeps: false, takesImages: false)
+            defer { field.pasteboard.releaseGlobally() }
+
+            field.view.textView.paste(nil)
+
+            #expect(field.imagesOffered == 1, "the owner was asked and took nothing")
+            #expect(field.imagesTaken == 0)
+            #expect(field.view.textView.string == "un long texte")
+        }
+
+        @Test func pasteAndMatchStyleTakesTheTextOnly() {
+            let field = Field(keeps: false, takesImages: true)
+            defer { field.pasteboard.releaseGlobally() }
+
+            field.view.textView.pasteAsPlainText(nil)
+
+            #expect(field.imagesOffered == 0)
+            #expect(field.view.textView.string == "un long texte")
+        }
+
+        @Test func theTextReadsTheImageTypesOnlyForAnOwnerThatTakesThem() {
+            let field = Field(keeps: false, takesImages: true)
+            defer { field.pasteboard.releaseGlobally() }
+            #expect(field.view.textView.readablePasteboardTypes.contains(.png))
+            #expect(field.view.textView.readablePasteboardTypes.contains(.fileURL))
+
+            let plain = Field(keeps: false)
+            defer { plain.pasteboard.releaseGlobally() }
+            #expect(!plain.view.textView.readablePasteboardTypes.contains(.png))
+        }
+
+        /// A field whose owner keeps, or not, the texts offered to it, takes the images of a paste
+        /// when told, and a pasteboard holding a text.
         @MainActor
         final class Field {
             let view = InputScrollView()
@@ -94,14 +141,26 @@
             let pasteboard = NSPasteboard(name: NSPasteboard.Name("com.hubloo.tests.\(UUID().uuidString)"))
             /// The texts the owner was offered.
             var offered: [String] = []
+            /// The pasteboards offered for their images, and those the owner took.
+            var imagesOffered = 0
+            var imagesTaken = 0
 
-            init(keeps: Bool) {
+            init(keeps: Bool, takesImages: Bool? = nil) {
+                var images: ComposerImages?
+                if let takesImages {
+                    let take: @MainActor (NSPasteboard) -> Bool = { [unowned self] _ in
+                        imagesOffered += 1
+                        if takesImages { imagesTaken += 1 }
+                        return takesImages
+                    }
+                    images = ComposerImages(holds: { _ in takesImages }, paste: take, drop: take)
+                }
                 coordinator.owner = ComposerInput(
                     "", text: .constant(""), isFocused: .constant(false),
                     onPaste: { [unowned self] string in
                         offered.append(string)
                         return keeps
-                    })
+                    }, images: images)
                 coordinator.view = view
                 view.textView.input = coordinator
                 view.textView.delegate = coordinator

@@ -44,30 +44,69 @@ public enum ComposerInputMetrics {
 
 #if canImport(AppKit)
     import AppKit
+    import UniformTypeIdentifiers
+
+    /// ComposerImageTypes are the types of the pasteboard an image comes in: a file, or the image
+    /// itself.
+    public enum ComposerImageTypes {
+        /// The types of the images themselves, the most faithful first.
+        public static let images: [NSPasteboard.PasteboardType] = [
+            .png, NSPasteboard.PasteboardType(UTType.jpeg.identifier),
+            NSPasteboard.PasteboardType(UTType.heic.identifier), NSPasteboard.PasteboardType(UTType.gif.identifier),
+            NSPasteboard.PasteboardType(UTType.webP.identifier), .tiff,
+        ]
+        /// Every type an image comes in.
+        public static let all: [NSPasteboard.PasteboardType] = [.fileURL] + images
+    }
+
+    /// ComposerImages is how the owner of the composer takes the images of a paste or a drop. Each
+    /// returns whether it took any; a pasteboard it does not take is left to the text.
+    public struct ComposerImages {
+        /// Whether a dragged pasteboard holds images the owner would take, read from its types alone:
+        /// the drag over the text shows a copy.
+        let holds: @MainActor (NSPasteboard) -> Bool
+        /// Takes the images of a paste.
+        let paste: @MainActor (NSPasteboard) -> Bool
+        /// Takes the images of a drop.
+        let drop: @MainActor (NSPasteboard) -> Bool
+
+        public init(
+            holds: @escaping @MainActor (NSPasteboard) -> Bool, paste: @escaping @MainActor (NSPasteboard) -> Bool,
+            drop: @escaping @MainActor (NSPasteboard) -> Bool
+        ) {
+            self.holds = holds
+            self.paste = paste
+            self.drop = drop
+        }
+    }
 
     /// The text of the composer, in a text view of AppKit: the caret moves and the keys type at
     /// the same cost whatever the length of the text, which grows the field up to maxLines lines
     /// then scrolls, following the caret. The owner takes the keys it wants (onKey returns whether
-    /// it did) and a paste before the text does (onPaste returns whether it kept the text).
+    /// it did), a paste before the text does (onPaste returns whether it kept the text), and the
+    /// images of a paste or a drop (images).
     public struct ComposerInput: NSViewRepresentable {
         @Binding var text: String
         @Binding var isFocused: Bool
         let placeholder: String
         let onKey: @MainActor (ComposerKey) -> Bool
         let onPaste: @MainActor (String) -> Bool
+        let images: ComposerImages?
         @Environment(\.theme) private var theme
 
         /// The text field of the composer, bound to text, holding the focus while isFocused.
         public init(
             _ placeholder: String, text: Binding<String>, isFocused: Binding<Bool>,
             onKey: @escaping @MainActor (ComposerKey) -> Bool = { _ in false },
-            onPaste: @escaping @MainActor (String) -> Bool = { _ in false }
+            onPaste: @escaping @MainActor (String) -> Bool = { _ in false },
+            images: ComposerImages? = nil
         ) {
             self.placeholder = placeholder
             _text = text
             _isFocused = isFocused
             self.onKey = onKey
             self.onPaste = onPaste
+            self.images = images
         }
 
         public func makeCoordinator() -> Coordinator {
@@ -79,6 +118,10 @@ public enum ComposerInputMetrics {
             view.textView.delegate = context.coordinator
             view.textView.input = context.coordinator
             context.coordinator.view = view
+            context.coordinator.owner = self
+            // The drags the text lets in follow its readable types, which hold the images once it
+            // has an owner that takes them.
+            view.textView.updateDragTypeRegistration()
             return view
         }
 
@@ -171,6 +214,21 @@ public enum ComposerInputMetrics {
 
             func paste(_ string: String) -> Bool {
                 owner?.onPaste(string) ?? false
+            }
+
+            /// Whether the owner takes images at all.
+            var acceptsImages: Bool { owner?.images != nil }
+
+            func holdsImages(_ pasteboard: NSPasteboard) -> Bool {
+                owner?.images?.holds(pasteboard) ?? false
+            }
+
+            func pasteImages(from pasteboard: NSPasteboard) -> Bool {
+                owner?.images?.paste(pasteboard) ?? false
+            }
+
+            func dropImages(from pasteboard: NSPasteboard) -> Bool {
+                owner?.images?.drop(pasteboard) ?? false
             }
 
             func focusChanged(_ isFocused: Bool) {

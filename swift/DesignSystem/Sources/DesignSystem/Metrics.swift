@@ -72,6 +72,14 @@ public enum Size {
     public static let gutter: CGFloat = 24
     /// The room left on the left of a bubble.
     public static let bubbleIndent: CGFloat = 72
+    /// The side of an image attached in the composer, and of one waiting with its message.
+    public static let imageChip: CGFloat = 48
+    public static let queuedImage: CGFloat = 28
+    /// The box an image of a message of the user fits in, in the conversation, and the shortest
+    /// side it keeps, a long thin image cropped to it.
+    public static let messageImageWidth: CGFloat = 160
+    public static let messageImageHeight: CGFloat = 120
+    public static let messageImageMinimum: CGFloat = 48
     /// The widest cell of a table before its text wraps.
     public static let tableCell: CGFloat = 320
     /// The height of a folded code block.

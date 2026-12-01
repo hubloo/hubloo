@@ -609,6 +609,17 @@
         }
       }
     },
+    "Attached image" : {
+      "comment" : "VoiceOver: an image attached to the message being written.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Image jointe"
+          }
+        }
+      }
+    },
     "Back to projects" : {
       "localizations" : {
         "fr" : {
@@ -1233,6 +1244,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Refusé"
+          }
+        }
+      }
+    },
+    "Remove the image" : {
+      "comment" : "The button that takes an attached image out of the message.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirer l’image"
           }
         }
       }

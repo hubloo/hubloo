@@ -2,7 +2,7 @@
     import AppKit
 
     /// InputTextView is the text view of the composer: plain text, its pastes offered to the
-    /// composer first.
+    /// composer first, the images of a paste or a drop too.
     public final class InputTextView: NSTextView {
         weak var input: ComposerInput.Coordinator?
         /// The pasteboard a paste reads: the general one, but in tests.
@@ -95,6 +95,7 @@
         }
 
         override public func paste(_ sender: Any?) {
+            if input?.pasteImages(from: pasteboard) == true { return }
             if !offerPaste() { readSelection(from: pasteboard) }
         }
 
@@ -103,12 +104,39 @@
         }
 
         override public func pasteAsRichText(_ sender: Any?) {
+            if input?.pasteImages(from: pasteboard) == true { return }
             if !offerPaste() { readSelection(from: pasteboard) }
         }
 
+        /// The types a paste or a drop reads: those of the text, and those of the images the composer
+        /// takes, so that Paste is enabled for a screenshot and a dragged image is let in.
+        override public var readablePasteboardTypes: [NSPasteboard.PasteboardType] {
+            let text = super.readablePasteboardTypes
+            guard input?.acceptsImages == true else { return text }
+            return text + ComposerImageTypes.all.filter { !text.contains($0) }
+        }
+
+        override public func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+            holdsImages(sender) ? .copy : super.draggingEntered(sender)
+        }
+
+        override public func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+            holdsImages(sender) ? .copy : super.draggingUpdated(sender)
+        }
+
+        override public func prepareForDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+            holdsImages(sender) || super.prepareForDragOperation(sender)
+        }
+
         override public func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-            offerDrop(from: sender.draggingPasteboard, source: sender.draggingSource)
+            if holdsImages(sender), input?.dropImages(from: sender.draggingPasteboard) == true { return true }
+            return offerDrop(from: sender.draggingPasteboard, source: sender.draggingSource)
                 || super.performDragOperation(sender)
+        }
+
+        /// Whether a drag from outside the view holds images the composer takes.
+        private func holdsImages(_ sender: any NSDraggingInfo) -> Bool {
+            (sender.draggingSource as AnyObject?) !== self && input?.holdsImages(sender.draggingPasteboard) == true
         }
 
         /// Offers the text of the pasteboard to the composer; returns whether it kept it. What it
