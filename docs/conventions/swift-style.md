@@ -100,6 +100,25 @@
   stay off `Kit`, whose build would double the time of the Swift tests. `apps/mac/Sources` keeps
   the scenes and views.
 
+## The icon of the app
+
+- The icon of the app is an Icon Composer document, `apps/mac/AppIcon.icon`: its layers, with
+  their light, dark and tinted looks, which actool compiles into the `Assets.car` of the app and
+  names in its Info.plist (`ASSETCATALOG_COMPILER_APPICON_NAME` in `project.yml`). Nothing else
+  names it: another icon replaces that folder with its own document, renamed `AppIcon.icon`, and
+  touches nothing else.
+- The repository carries no heavy image. A layer is a PNG of 1024 pixels at most, the largest the
+  Mac draws an icon (512 points at 2x), and a background without detail, a gradient say, of 512.
+  It is shrunk by a whole factor with a box filter, whose average the rendering of the icon matches
+  best (`magick in.png -filter Box -resize 1024x1024 -strip -define png:compression-level=9 out.png`),
+  and keeps its size in the icon by its `scale` in `icon.json`, points over pixels: 1 at 1024
+  pixels, 2 at 512, 0.5 at 2048. Its files and its layers are named in English.
+- `ictool`, the command line of Icon Composer (`Icon Composer.app/Contents/Executables` in Xcode),
+  renders a document without a window, to compare an icon before and after its layers shrink:
+  `ictool AppIcon.icon --export-image --output-file out.png --platform macOS --rendition Dark --width 512 --height 512 --scale 2`,
+  in each rendition (`Default`, `Dark`, `TintedLight`, `TintedDark`, `ClearLight`, `ClearDark`).
+- The formatter leaves a document as Icon Composer writes it (`.oxfmtrc.json`).
+
 ## Groups of chats
 
 - A group of chats is several sessions the centre of the window shows side by side, from left to
