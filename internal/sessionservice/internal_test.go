@@ -253,3 +253,45 @@ func TestACommandOnTheSessionOfAnotherUserRecoversNothing(t *testing.T) {
 	defer s.mu.Unlock()
 	assert.False(t, s.recoveries[sess.GetId()].started, "nothing recovered")
 }
+
+func TestAnAgentThatStoppedLeavesFreshMenusAsTheyAre(t *testing.T) {
+	s, _, owner := newService(t)
+	now := time.Now()
+	s.now = func() time.Time { return now }
+	sess := &hubloov1.Session{Id: "ses_1", Kind: DefaultKind}
+	key := menuKey{userID: owner, folder: "/work"}
+	models, commands := key, key
+	models.menu, commands.menu = menuModels, menuCommands
+	s.menus.put(t.Context(), models, &hubloov1.ListModelsResponse{Models: []*hubloov1.Model{{Id: "opus"}}}, now, true)
+	s.menus.put(t.Context(), commands, &hubloov1.ListCommandsResponse{Commands: []*hubloov1.Command{{Name: "review"}}}, now, true)
+	gone := &liveRun{}
+
+	got, err := s.fetchMenus(t.Context(), owner, sess, key, gone, false)
+
+	require.NoError(t, err, "no agent starts aside: this service has no executor to start one")
+	assert.Equal(t, "opus", got.models.GetModels()[0].GetId())
+	assert.Equal(t, "review", got.commands.GetCommands()[0].GetName())
+	now = now.Add(menuStaleAfter)
+	_, err = s.fetchMenus(t.Context(), owner, sess, key, gone, false)
+	require.ErrorIs(t, err, ErrUnavailable, "stale menus need an agent aside")
+}
+
+func TestPruningForgetsTheOldMenusInMemoryToo(t *testing.T) {
+	s, _, owner := newService(t)
+	now := time.Now()
+	old := menuKey{menu: menuCommands, userID: owner, folder: "/old"}
+	recent := menuKey{menu: menuCommands, userID: owner, folder: "/recent"}
+	theirs := menuKey{menu: menuCommands, userID: "usr_other", folder: "/old"}
+	listed := &hubloov1.ListCommandsResponse{Commands: []*hubloov1.Command{{Name: "review"}}}
+	s.menus.put(t.Context(), old, listed, now.Add(-MenuRetention-time.Hour), true)
+	s.menus.put(t.Context(), recent, listed, now, true)
+	s.menus.put(t.Context(), theirs, listed, now.Add(-MenuRetention-time.Hour), true)
+
+	s.prune(t.Context(), owner)
+
+	s.menus.mu.Lock()
+	defer s.menus.mu.Unlock()
+	assert.NotContains(t, s.menus.entries, old)
+	assert.Contains(t, s.menus.entries, recent)
+	assert.Contains(t, s.menus.entries, theirs, "the menus of another user are pruned with that user")
+}

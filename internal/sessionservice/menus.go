@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -123,6 +124,23 @@ func (c *menuCache) put(ctx context.Context, key menuKey, m proto.Message, now t
 	if err != nil {
 		c.log.Warn().Err(err).Str("menu", key.menu).Msg("keep a menu")
 	}
+}
+
+// prune forgets the menus of the user last refreshed before a time, in memory and in the
+// repository, and returns how many the repository forgot.
+func (c *menuCache) prune(ctx context.Context, userID string, before time.Time) (int64, error) {
+	c.mu.Lock()
+	for key, entry := range c.entries {
+		if key.userID == userID && entry.refreshed.Before(before) {
+			delete(c.entries, key)
+		}
+	}
+	c.mu.Unlock()
+	n, err := c.repository.Prune(ctx, userID, before)
+	if err != nil {
+		return 0, fmt.Errorf("prune the menus: %w", err)
+	}
+	return n, nil
 }
 
 // menuSettings digests what of the settings of a session changes the menus of its agent: its

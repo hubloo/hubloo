@@ -1013,7 +1013,7 @@ func (s *service) prune(ctx context.Context, userID string) {
 	if err != nil {
 		s.log.Error().Err(err).Msg("prune the commands")
 	}
-	if _, err := s.menus.repository.Prune(ctx, userID, s.now().Add(-MenuRetention)); err != nil {
+	if _, err := s.menus.prune(ctx, userID, s.now().Add(-MenuRetention)); err != nil {
 		s.log.Error().Err(err).Msg("prune the menus")
 	}
 }
@@ -1055,6 +1055,7 @@ func (s *service) Shutdown(ctx context.Context) error {
 	done := make(chan struct{})
 	go func() {
 		s.background.Wait()
+		s.refreshes.Wait()
 		s.loops.Wait()
 		close(done)
 	}()

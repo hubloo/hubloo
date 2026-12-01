@@ -73,6 +73,12 @@ type service struct {
 	// menuProbes shares a refresh of the menus between the requests that want the menus of the
 	// same agent, folder and settings meanwhile.
 	menuProbes singleflight.Group
+	// probeSlots holds a value for each agent running aside for the menus, at most MaxMenuProbes;
+	// backgroundProbeSlots, one for each of them a refresh in the background runs, one fewer.
+	probeSlots           chan struct{}
+	backgroundProbeSlots chan struct{}
+	// refreshes counts the refreshes of the menus under way, which Shutdown waits for.
+	refreshes sync.WaitGroup
 	// now is the clock, which the pruning of the commands and the menus kept read.
 	now func() time.Time
 	// every ticks every d until its stop function is called, for the daily pruning.
@@ -111,6 +117,7 @@ func NewSessionService(
 		runs: map[string]*liveRun{}, resumes: map[string]int{}, stopped: map[string]bool{}, exiting: map[string]bool{}, now: time.Now, every: every,
 		recoveries: map[string]*recovery{}, backgroundCtx: backgroundCtx, stopBackground: stopBackground,
 		followTimeout: FollowTimeout, recoverTimeout: RecoverTimeout, menus: newMenuCache(menus, log),
+		probeSlots: make(chan struct{}, MaxMenuProbes), backgroundProbeSlots: make(chan struct{}, MaxMenuProbes-1),
 	}
 	insp.OnMerged(svc.archiveMerged)
 	return svc

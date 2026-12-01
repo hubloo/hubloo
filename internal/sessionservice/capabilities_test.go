@@ -5,14 +5,18 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/hubloo/hubloo/internal/database/sqlite/sqlitetest"
 	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/project"
@@ -665,6 +669,134 @@ func TestTheMenusOfARunningAgentAnswerAtOnceAndFollowIt(t *testing.T) {
 
 	require.Eventually(t, func() bool { return listCommand(t, e, s.GetId()) == "pdf" }, waitFor, 5*time.Millisecond)
 	assert.Equal(t, started, e.exec.count(), "the agent that runs answers, no agent starts aside")
+}
+
+func TestAFailedRefreshIsLoggedAndKeepsTheMenu(t *testing.T) {
+	var logs syncBuffer
+	e := newEnvLogged(t, sqlitetest.Open(t), fakeMachine{}, zerolog.New(&logs))
+	clock := newTestClock(t, e)
+	s := stopped(t, e, waiting)
+	assert.Equal(t, "review", listCommand(t, e, s.GetId()))
+	e.exec.next(t)
+	e.exec.failStarts(errBoom)
+	clock.advance(sessionservice.MenuStaleAfter)
+
+	assert.Equal(t, "review", listCommand(t, e, s.GetId()))
+
+	require.Eventually(t, func() bool { return strings.Contains(logs.String(), "refresh the menus") }, waitFor, 5*time.Millisecond)
+	assert.Contains(t, logs.String(), `"level":"warn"`)
+	assert.Equal(t, "review", listCommand(t, e, s.GetId()), "the menu kept stays after the refresh failed")
+}
+
+// stoppedIn returns an idle session whose settings differ by marker, so that its menus are kept
+// apart from those of the others.
+func stoppedIn(t *testing.T, e *env, marker string) *hubloov1.Session {
+	t.Helper()
+	s, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{
+		Cwd: work, Text: "hello", ClientMessageId: "msg_" + marker,
+		Settings: &hubloov1.SessionSettings{Env: map[string]string{"MARKER": marker}},
+	})
+	require.NoError(t, err)
+	e.exec.next(t)
+	require.NoError(t, e.service.Stop(t.Context(), e.owner, &hubloov1.StopSessionRequest{SessionId: s.GetId()}))
+	return s
+}
+
+func TestAgentsAsideForTheMenusRunAtMostTwoAtOnce(t *testing.T) {
+	e := newEnv(t)
+	sessions := make([]*hubloov1.Session, 4)
+	for i := range sessions {
+		sessions[i] = stoppedIn(t, e, strconv.Itoa(i))
+	}
+	started := e.exec.count()
+	gate := make(chan struct{})
+	e.nextMenus("review", gate)
+
+	var asking sync.WaitGroup
+	errs := make([]error, len(sessions))
+	for i, s := range sessions {
+		asking.Go(func() {
+			_, errs[i] = e.service.ListCommands(t.Context(), e.owner, &hubloov1.ListCommandsRequest{SessionId: s.GetId()})
+		})
+	}
+	e.exec.next(t)
+	e.exec.next(t)
+	select {
+	case <-e.exec.started:
+		t.Fatal("a third agent started aside while two ran")
+	case <-time.After(100 * time.Millisecond):
+	}
+	assert.Equal(t, started+sessionservice.MaxMenuProbes, e.exec.count())
+	close(gate)
+	e.exec.next(t)
+	e.exec.next(t)
+	asking.Wait()
+
+	for i := range errs {
+		require.NoError(t, errs[i])
+	}
+	assert.Equal(t, started+len(sessions), e.exec.count())
+}
+
+func TestARequestWaitingForAMenuNeverKeptPassesTheRefreshesInTheBackground(t *testing.T) {
+	e := newEnv(t)
+	clock := newTestClock(t, e)
+	stale := []*hubloov1.Session{stoppedIn(t, e, "a"), stoppedIn(t, e, "b")}
+	for _, s := range stale {
+		listCommand(t, e, s.GetId())
+		e.exec.next(t)
+	}
+	fresh := stoppedIn(t, e, "c")
+	gate := make(chan struct{})
+	e.nextMenus("review", gate)
+	clock.advance(sessionservice.MenuStaleAfter)
+	for _, s := range stale {
+		listCommand(t, e, s.GetId())
+	}
+	e.exec.next(t)
+	started := e.exec.count()
+
+	waiting := make(chan error, 1)
+	go func() {
+		_, err := e.service.ListCommands(t.Context(), e.owner, &hubloov1.ListCommandsRequest{SessionId: fresh.GetId()})
+		waiting <- err
+	}()
+
+	e.exec.next(t)
+	assert.Equal(t, started+1, e.exec.count(), "the request that waits starts its agent while a refresh runs")
+	close(gate)
+	require.NoError(t, <-waiting)
+}
+
+func TestShutdownWaitsForTheRefreshesAndStartsNoMore(t *testing.T) {
+	e := newEnv(t)
+	clock := newTestClock(t, e)
+	s := stopped(t, e, waiting)
+	listCommand(t, e, s.GetId())
+	e.exec.next(t)
+	e.nextMenus("pdf", make(chan struct{}))
+	clock.advance(sessionservice.MenuStaleAfter)
+	listCommand(t, e, s.GetId())
+	e.exec.next(t)
+	started := e.exec.count()
+
+	ctx, cancel := context.WithTimeout(t.Context(), waitFor)
+	defer cancel()
+	require.NoError(t, e.service.Shutdown(ctx), "the refresh held by its agent ends with the service")
+
+	assert.Equal(t, "review", listCommand(t, e, s.GetId()), "the menu kept still answers")
+	_, err := e.service.ListModels(t.Context(), e.owner, &hubloov1.ListModelsRequest{SessionId: stoppedSession(t, e)})
+	require.ErrorIs(t, err, sessionservice.ErrShuttingDown, "a menu never kept waits for no refresh")
+	assert.Equal(t, started, e.exec.count(), "no agent starts aside once the service stops")
+}
+
+// stoppedSession returns the identifier of a session whose menus were never asked for, under
+// other settings than the others.
+func stoppedSession(t *testing.T, e *env) string {
+	t.Helper()
+	sess := &hubloov1.Session{Kind: sessionservice.DefaultKind, Cwd: work, Settings: &hubloov1.SessionSettings{Env: map[string]string{"MARKER": "never"}}}
+	require.NoError(t, e.sessions.Create(t.Context(), e.owner, sess))
+	return sess.GetId()
 }
 
 func TestForkingAnIdleSessionResumesItsConversationAside(t *testing.T) {
