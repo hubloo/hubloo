@@ -20,6 +20,7 @@ import (
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/history"
 	itemsqlite "github.com/hubloo/hubloo/internal/item/sqlite"
+	menusqlite "github.com/hubloo/hubloo/internal/menu/sqlite"
 	"github.com/hubloo/hubloo/internal/session"
 	sessionsqlite "github.com/hubloo/hubloo/internal/session/sqlite"
 	"github.com/hubloo/hubloo/internal/sessionservice"
@@ -59,6 +60,8 @@ type fakeExecutor struct {
 	sendErr error
 	// gate, when set, holds every message of the next runs until it is closed.
 	gate chan struct{}
+	// command is the slash command the next runs list; review when empty.
+	command string
 	// menuGate, when set, holds the menus of the next runs until it is closed.
 	menuGate chan struct{}
 	started  chan *fakeRun
@@ -122,6 +125,7 @@ func (e *fakeExecutor) Start(ctx context.Context, spec executor.Spec) (executor.
 	}
 	r := &fakeRun{
 		updates: make(chan executor.Update, 64), sendErr: e.sendErr, gate: e.gate, menuGate: e.menuGate, forkID: e.forkID,
+		command: e.command,
 	}
 	e.runs = append(e.runs, r)
 	e.specs = append(e.specs, spec)
@@ -203,7 +207,9 @@ type fakeRun struct {
 	// onFork runs while the agent forks, before the fork is answered.
 	onFork func(forkID string)
 	// menuGate, when set, holds the menus until it is closed.
-	menuGate  chan struct{}
+	menuGate chan struct{}
+	// command is the slash command the run lists; review when empty.
+	command   string
 	updates   chan executor.Update
 	closeOnce sync.Once
 }
@@ -307,6 +313,8 @@ func (r *fakeRun) Models(ctx context.Context) ([]*hubloov1.Model, error) {
 	if err := r.waitMenus(ctx); err != nil {
 		return nil, err
 	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	return []*hubloov1.Model{{Id: "opus"}, {Id: "sonnet"}}, r.capabilityErr
 }
 
@@ -314,16 +322,25 @@ func (r *fakeRun) Commands(ctx context.Context) ([]*hubloov1.Command, error) {
 	if err := r.waitMenus(ctx); err != nil {
 		return nil, err
 	}
-	return []*hubloov1.Command{{Name: "review"}}, r.capabilityErr
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	name := r.command
+	if name == "" {
+		name = "review"
+	}
+	return []*hubloov1.Command{{Name: name}}, r.capabilityErr
 }
 
 // waitMenus waits for the gate of the menus, when there is one.
 func (r *fakeRun) waitMenus(ctx context.Context) error {
-	if r.menuGate == nil {
+	r.mu.Lock()
+	gate := r.menuGate
+	r.mu.Unlock()
+	if gate == nil {
 		return nil
 	}
 	select {
-	case <-r.menuGate:
+	case <-gate:
 		return nil
 	case <-ctx.Done():
 		return ctx.Err()
@@ -565,7 +582,7 @@ func newEnvLogged(t *testing.T, db *sql.DB, m fakeMachine, log zerolog.Logger) *
 	insp := newFakeInspector()
 	completions := sessionservice.NewCompletions()
 	svc := sessionservice.NewSessionService(s, b, sessionsqlite.New(db), itemsqlite.New(db), users,
-		executor.NewRegistry([]executor.Executor{exec}), m, watcher, insp, tracker, completions, log)
+		executor.NewRegistry([]executor.Executor{exec}), m, watcher, insp, tracker, completions, menusqlite.New(db), log)
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), waitFor)
 		defer cancel()

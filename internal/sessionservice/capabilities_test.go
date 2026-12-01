@@ -524,6 +524,149 @@ func TestTheMenusKeptAreThoseOfTheAgentTheExecutorWouldStart(t *testing.T) {
 	assert.Equal(t, started+3, e.exec.count(), "an agent that cannot be told keeps nothing")
 }
 
+// testClock is a clock the test moves, read by the service from any goroutine.
+type testClock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func newTestClock(t *testing.T, e *env) *testClock {
+	t.Helper()
+	c := &testClock{now: time.Now()}
+	sessionservice.SetClock(e.service, c.read)
+	return c
+}
+
+func (c *testClock) read() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *testClock) advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = c.now.Add(d)
+}
+
+// listCommand returns the name of the first slash command of a session, failing past waitFor: a
+// menu kept answers at once.
+func listCommand(t *testing.T, e *env, sessionID string) string {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), waitFor)
+	defer cancel()
+	got, err := e.service.ListCommands(ctx, e.owner, &hubloov1.ListCommandsRequest{SessionId: sessionID})
+	require.NoError(t, err)
+	require.NotEmpty(t, got.GetCommands())
+	return got.GetCommands()[0].GetName()
+}
+
+// nextMenus sets the slash command the next agents list, and holds their menus until gate closes.
+func (e *env) nextMenus(command string, gate chan struct{}) {
+	e.exec.mu.Lock()
+	defer e.exec.mu.Unlock()
+	e.exec.command, e.exec.menuGate = command, gate
+}
+
+func TestStaleMenusAnswerAtOnceWhileAnAgentAsideRefreshesThem(t *testing.T) {
+	e := newEnv(t)
+	clock := newTestClock(t, e)
+	s := stopped(t, e, waiting)
+	started := e.exec.count()
+	assert.Equal(t, "review", listCommand(t, e, s.GetId()))
+	e.exec.next(t)
+	clock.advance(sessionservice.MenuStaleAfter - time.Second)
+	assert.Equal(t, "review", listCommand(t, e, s.GetId()))
+	assert.Equal(t, started+1, e.exec.count(), "a fresh menu starts no agent")
+
+	gate := make(chan struct{})
+	e.nextMenus("pdf", gate)
+	clock.advance(time.Second)
+	assert.Equal(t, "review", listCommand(t, e, s.GetId()), "the stale menu answers while the agent aside cannot")
+	probe := e.exec.next(t)
+	close(gate)
+
+	require.Eventually(t, func() bool { return listCommand(t, e, s.GetId()) == "pdf" }, waitFor, 5*time.Millisecond)
+	assert.Equal(t, started+2, e.exec.count())
+	require.Eventually(t, func() bool {
+		probe.mu.Lock()
+		defer probe.mu.Unlock()
+		return probe.stops == 1
+	}, waitFor, 5*time.Millisecond, "the agent aside stops once it answered")
+}
+
+func TestTheRequestsForStaleMenusShareOneRefresh(t *testing.T) {
+	e := newEnv(t)
+	clock := newTestClock(t, e)
+	s := stopped(t, e, waiting)
+	started := e.exec.count()
+	listCommand(t, e, s.GetId())
+	e.exec.next(t)
+	gate := make(chan struct{})
+	e.nextMenus("pdf", gate)
+	clock.advance(sessionservice.MenuStaleAfter)
+
+	ctx, cancel := context.WithTimeout(t.Context(), waitFor)
+	defer cancel()
+	commands := make([]*hubloov1.ListCommandsResponse, 4)
+	models := make([]*hubloov1.ListModelsResponse, 4)
+	errs := make([]error, 8)
+	var asking sync.WaitGroup
+	for i := range 4 {
+		asking.Go(func() {
+			commands[i], errs[2*i] = e.service.ListCommands(ctx, e.owner, &hubloov1.ListCommandsRequest{SessionId: s.GetId()})
+		})
+		asking.Go(func() {
+			models[i], errs[2*i+1] = e.service.ListModels(ctx, e.owner, &hubloov1.ListModelsRequest{SessionId: s.GetId()})
+		})
+	}
+	asking.Wait()
+	for i := range 4 {
+		require.NoError(t, errs[2*i])
+		require.NoError(t, errs[2*i+1])
+		assert.Equal(t, "review", commands[i].GetCommands()[0].GetName(), "the stale menu answers every request")
+		assert.Len(t, models[i].GetModels(), 2)
+	}
+	e.exec.next(t)
+	close(gate)
+
+	require.Eventually(t, func() bool { return listCommand(t, e, s.GetId()) == "pdf" }, waitFor, 5*time.Millisecond)
+	assert.Equal(t, started+2, e.exec.count(), "one agent aside refreshes the menus for every request")
+}
+
+func TestTheMenusKeptAnswerAtOnceOnceTheServiceStartsAgain(t *testing.T) {
+	e := newEnv(t)
+	s := stopped(t, e, waiting)
+	listCommand(t, e, s.GetId())
+	e.exec.next(t)
+
+	restarted := newEnvWith(t, e.db, fakeMachine{})
+
+	assert.Equal(t, "review", listCommand(t, restarted, s.GetId()))
+	models, err := restarted.service.ListModels(t.Context(), restarted.owner, &hubloov1.ListModelsRequest{SessionId: s.GetId()})
+	require.NoError(t, err)
+	assert.Len(t, models.GetModels(), 2)
+	assert.Zero(t, restarted.exec.count(), "the menus kept before the restart answer without an agent")
+}
+
+func TestTheMenusOfARunningAgentAnswerAtOnceAndFollowIt(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	started := e.exec.count()
+	assert.Equal(t, "review", listCommand(t, e, s.GetId()))
+
+	run.mu.Lock()
+	run.command = "pdf"
+	run.menuGate = make(chan struct{})
+	gate := run.menuGate
+	run.mu.Unlock()
+	assert.Equal(t, "review", listCommand(t, e, s.GetId()), "the menu kept answers while the agent is asked again")
+	close(gate)
+
+	require.Eventually(t, func() bool { return listCommand(t, e, s.GetId()) == "pdf" }, waitFor, 5*time.Millisecond)
+	assert.Equal(t, started, e.exec.count(), "the agent that runs answers, no agent starts aside")
+}
+
 func TestForkingAnIdleSessionResumesItsConversationAside(t *testing.T) {
 	e := newEnv(t)
 	s, run := e.create(t)

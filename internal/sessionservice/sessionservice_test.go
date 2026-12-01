@@ -30,6 +30,7 @@ import (
 	"github.com/hubloo/hubloo/internal/inspector"
 	itemsqlite "github.com/hubloo/hubloo/internal/item/sqlite"
 	"github.com/hubloo/hubloo/internal/machine"
+	menusqlite "github.com/hubloo/hubloo/internal/menu/sqlite"
 	"github.com/hubloo/hubloo/internal/project"
 	"github.com/hubloo/hubloo/internal/session"
 	sessionsqlite "github.com/hubloo/hubloo/internal/session/sqlite"
@@ -1378,7 +1379,7 @@ func TestModuleProvidesTheServiceAndTheUpdater(t *testing.T) {
 		fx.Provide(
 			func() store.Store { return storesqlite.New(db) },
 			func() session.SessionRepository { return sessionsqlite.New(db) },
-			itemsqlite.New, usersqlite.New,
+			itemsqlite.New, usersqlite.New, menusqlite.New,
 			func() executor.Registry { return executor.NewRegistry(nil) },
 			func() machine.MachineService { return fakeMachine{} },
 			func() history.Watcher { return &fakeWatcher{live: map[string]bool{}} },

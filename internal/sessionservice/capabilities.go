@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/sync/singleflight"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/hubloo/hubloo/internal/executor"
@@ -120,13 +121,13 @@ func agentError(err error, doing string) error {
 }
 
 func (s *service) ListModels(ctx context.Context, userID string, req *hubloov1.ListModelsRequest) (*hubloov1.ListModelsResponse, error) {
-	return menu(ctx, s, userID, req.GetSessionId(), menuModels, func(m menus) (*hubloov1.ListModelsResponse, error) {
+	return answerMenu(ctx, s, userID, req.GetSessionId(), menuModels, func(m menus) (*hubloov1.ListModelsResponse, error) {
 		return m.models, m.modelsErr
 	})
 }
 
 func (s *service) ListCommands(ctx context.Context, userID string, req *hubloov1.ListCommandsRequest) (*hubloov1.ListCommandsResponse, error) {
-	return menu(ctx, s, userID, req.GetSessionId(), menuCommands, func(m menus) (*hubloov1.ListCommandsResponse, error) {
+	return answerMenu(ctx, s, userID, req.GetSessionId(), menuCommands, func(m menus) (*hubloov1.ListCommandsResponse, error) {
 		return m.commands, m.commandsErr
 	})
 }
@@ -137,9 +138,9 @@ const (
 	menuCommands = "commands"
 )
 
-// menuProbeTimeout bounds an agent started aside for the menus, which the requests waiting for it
-// share: none of them bounds it alone.
-const menuProbeTimeout = 2 * time.Minute
+// menuRefreshTimeout bounds a refresh of the menus, which may start an agent aside and which the
+// requests waiting for it share: none of them bounds it alone.
+const menuRefreshTimeout = 2 * time.Minute
 
 // menus are the menus an agent gave, each with the error that kept it from giving it.
 type menus struct {
@@ -187,12 +188,13 @@ func listMenus(ctx context.Context, run executor.Run, models, commands bool) men
 	return m
 }
 
-// menu answers the menu name of a session, which pick takes out of the menus of its agent. The
-// agent that runs answers, and its answer is kept; when none runs, the menu kept for the same
-// folder and settings answers at once, before an agent is started aside for it. The agent aside
-// gives every menu at once, and the requests that come meanwhile wait for it rather than start
-// their own.
-func menu[R proto.Message](
+// answerMenu answers the menu name of a session, which pick takes out of the menus of its agent. The
+// menu kept for the same agent, folder and settings answers at once, however old, and is refreshed
+// in the background: by the agent that runs for the session, on every request, since asking it
+// costs no start; else by an agent started aside, once the menu is stale. Only a menu never kept
+// waits for its refresh. A refresh gives every menu at once, and the requests that come meanwhile
+// share it rather than start their own.
+func answerMenu[R proto.Message](
 	ctx context.Context, s *service, userID, sessionID, name string, pick func(menus) (R, error),
 ) (R, error) {
 	var none R
@@ -202,64 +204,83 @@ func menu[R proto.Message](
 		return none, err //nolint:wrapcheck // the error of the repository
 	}
 	key, keyed := s.menuKey(ctx, userID, name, sess)
-	if lr := s.run(sessionID); lr != nil {
-		got, err := pick(listMenus(ctx, lr.run, name == menuModels, name == menuCommands))
-		if err != nil {
-			return none, err
-		}
-		if keyed {
-			s.menus.put(key, got, s.now())
-		}
-		return got, nil
-	}
-	if keyed {
-		if kept, ok := s.menus.get(key, s.now()); ok {
-			return kept.(R), nil //nolint:forcetypeassert // the key names the menu, hence its type
-		}
-	}
 	if !keyed {
-		m, err := s.probeMenus(ctx, userID, sess, key, false)
-		if err != nil {
-			return none, err
-		}
-		return pick(m)
+		return unkeyedMenu(ctx, s, userID, sess, name, pick)
 	}
-	key.menu = ""
-	shared := s.menuProbes.DoChan(key.String(), func() (any, error) {
-		probeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), menuProbeTimeout)
-		defer cancel()
-		return s.probeMenus(probeCtx, userID, sess, key, true)
-	})
+	if kept, refreshed, ok := s.menus.get(ctx, key); ok {
+		if s.run(sessionID) != nil || !s.now().Before(refreshed.Add(menuStaleAfter)) {
+			s.refreshMenus(ctx, userID, sess, key)
+		}
+		return kept.(R), nil //nolint:forcetypeassert // the key names the menu, hence its type
+	}
 	select {
-	case result := <-shared:
+	case result := <-s.refreshMenus(ctx, userID, sess, key):
 		if result.Err != nil {
 			return none, result.Err
 		}
-		return pick(result.Val.(menus)) //nolint:forcetypeassert // probeMenus gives menus
+		return pick(result.Val.(menus)) //nolint:forcetypeassert // fetchMenus gives menus
 	case <-ctx.Done():
 		return none, fmt.Errorf("wait for the menus: %w", ctx.Err())
 	}
 }
 
-// probeMenus starts an agent aside for a session and asks it every menu, kept under key when
-// keyed.
-func (s *service) probeMenus(ctx context.Context, userID string, sess *hubloov1.Session, key menuKey, keyed bool) (menus, error) {
+// unkeyedMenu answers a menu that cannot be kept, since the agent it would come from cannot be
+// told: the agent that runs answers, else one started aside for this request alone.
+func unkeyedMenu[R proto.Message](
+	ctx context.Context, s *service, userID string, sess *hubloov1.Session, name string, pick func(menus) (R, error),
+) (R, error) {
+	if lr := s.run(sess.GetId()); lr != nil {
+		return pick(listMenus(ctx, lr.run, name == menuModels, name == menuCommands))
+	}
 	run, err := s.probe(ctx, userID, sess, "")
 	if err != nil {
-		return menus{}, err
+		var none R
+		return none, err
 	}
 	defer s.stopProbe(ctx, run, sess.GetId())
+	return pick(listMenus(ctx, run, name == menuModels, name == menuCommands))
+}
+
+// refreshMenus asks for every menu of the agent of a session, kept under key, and delivers them
+// on the channel it returns, which a refresh in the background leaves unread. The requests for the
+// same agent, folder and settings share the refresh under way.
+func (s *service) refreshMenus(ctx context.Context, userID string, sess *hubloov1.Session, key menuKey) <-chan singleflight.Result {
+	key.menu = ""
+	return s.menuProbes.DoChan(key.String(), func() (any, error) {
+		refreshCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), menuRefreshTimeout)
+		defer cancel()
+		m, err := s.fetchMenus(refreshCtx, userID, sess, key)
+		if err != nil {
+			s.log.Warn().Err(err).Str("session_id", sess.GetId()).Msg("refresh the menus")
+		}
+		return m, err
+	})
+}
+
+// fetchMenus asks the agent that runs for a session for every menu, or an agent started aside
+// when none does, and keeps those it gives under key.
+func (s *service) fetchMenus(ctx context.Context, userID string, sess *hubloov1.Session, key menuKey) (menus, error) {
+	aside := false
+	run := executor.Run(nil)
+	if lr := s.run(sess.GetId()); lr != nil {
+		run = lr.run
+	} else {
+		probe, err := s.probe(ctx, userID, sess, "")
+		if err != nil {
+			return menus{}, err
+		}
+		defer s.stopProbe(ctx, probe, sess.GetId())
+		run, aside = probe, true
+	}
 	m := listMenus(ctx, run, true, true)
-	if keyed {
-		now := s.now()
-		if m.modelsErr == nil {
-			key.menu = menuModels
-			s.menus.put(key, m.models, now)
-		}
-		if m.commandsErr == nil {
-			key.menu = menuCommands
-			s.menus.put(key, m.commands, now)
-		}
+	now := s.now()
+	if m.modelsErr == nil {
+		key.menu = menuModels
+		s.menus.put(ctx, key, m.models, now, aside)
+	}
+	if m.commandsErr == nil {
+		key.menu = menuCommands
+		s.menus.put(ctx, key, m.commands, now, aside)
 	}
 	return m, nil
 }
