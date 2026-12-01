@@ -13,7 +13,8 @@
             let inner = width - padding.width * 2
             var top = padding.height
             let titleBlock = TextBlock(
-                NativeText.label(title, style: .heading, color: .textSecondary, weight: .regular), width: inner)
+                NativeText.label(title, style: .heading, color: .textSecondary, weight: .regular), width: inner,
+                selectable: false)
             let titleHeight = max(titleBlock.size.height, IconSize.medium.points)
             result.items.append(
                 .symbol(
@@ -48,12 +49,12 @@
             -> RowLayout
         {
             var result = RowLayout(width: right, height: 0)
-            let name = TextBlock(NativeText.label(agent.name, style: .heading), width: right - left)
+            let name = TextBlock(NativeText.label(agent.name, style: .heading), width: right - left, selectable: false)
             let taskWidth = max(right - left - IconSize.medium.points - Spacing.s * 2 - name.size.width, 1)
             let task = TextBlock(
                 NativeText.label(agent.task, style: .heading, color: .textSecondary, weight: .regular),
                 width: taskWidth,
-                maximumLines: 1, lineBreak: .byTruncatingTail)
+                maximumLines: 1, lineBreak: .byTruncatingTail, selectable: false)
             let height = max(name.size.height, IconSize.medium.points)
             let status = CGRect(x: left, y: top, width: IconSize.medium.points, height: height)
             if agent.status == .working {
@@ -82,7 +83,7 @@
             var result = RowLayout(width: width, height: 0)
             let inset = Spacing.inset
             let title = title ?? String(localized: "Plan", bundle: #bundle)
-            let titleBlock = TextBlock(NativeText.label(title, style: .heading), width: width)
+            let titleBlock = TextBlock(NativeText.label(title, style: .heading), width: width, selectable: false)
             let headerHeight = max(titleBlock.size.height, IconSize.medium.points) + Spacing.xs * 2
             let iconX = inset + Spacing.sm
             result.items.append(
@@ -120,7 +121,8 @@
         /// rows above, laid out at `wellBodyWidth`. A mark without a summary opens nothing.
         public static func compaction(title: String, summary: RowLayout?, isOpen: Bool, width: CGFloat) -> RowLayout {
             var result = RowLayout(width: width, height: 0)
-            let label = TextBlock(NativeText.label(title, style: .subtitle, color: .textSecondary), width: width)
+            let label = TextBlock(
+                NativeText.label(title, style: .subtitle, color: .textSecondary), width: width, selectable: false)
             let icon = IconSize.small.points
             let height = max(label.size.height, icon) + Spacing.xxs * 2
             let hasSummary = summary != nil

@@ -28,6 +28,15 @@
   holds tens of thousands after its own. The older pages come as the reader nears the top, a few at
   most without a move of theirs, up to a bound while none of the conversation shows. A rare
   view that needs SwiftUI (an open tool detail, a queued message) stands in a slot of its row.
+- The text of the conversation is selected across rows, as in one document: a selection names its
+  ends by the id of their row, the order of a text in it and an offset, so it stays on its text as
+  rows come above, leave the view or grow. Its highlight and its copy are read from the layouts of
+  the rows, never from views; the labels of a row ("Copy", the marker of a list) stay out of it.
+  The document of the conversation takes ⌘C, Select All and "Copy" under a secondary click;
+  Escape lets go of a selection before it stops the agent. A copy reads the rows far from the view
+  in the background, the pasteboard holding its promise meanwhile, and takes the signs of a diff as
+  a unified diff writes them. Select All selects the pages loaded, never bringing the older ones.
+  VoiceOver reads the text selected in a row, not its range.
 - A list of the sidebar, which may hold thousands of rows, is a `TableList` of the design system:
   a table of AppKit that sizes its rows by their shape and reuses their cells, where a `List`
   makes each row it brings in. Its ids and shapes are laid out off the main thread

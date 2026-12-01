@@ -2,7 +2,7 @@
     import AppKit
 
     extension MarkdownContext {
-        /// A block of code: its language and "Copier" on top, the code in a well, a long block cut
+        /// A block of code: its language and "Copy" on top, the code in a well, a long block cut
         /// to its first lines under a fade until it is unfolded.
         mutating func code(_ snippet: CodeSnippet, order: Int, width: CGFloat) -> RowLayout {
             let inset = Spacing.inset
@@ -19,7 +19,7 @@
             return result
         }
 
-        /// The language of a block of code and "Copier", whose height is where they end.
+        /// The language of a block of code and "Copy", whose height is where they end.
         private func codeHeader(_ snippet: CodeSnippet, order: Int, width: CGFloat) -> RowLayout {
             var result = RowLayout(width: width, height: 0)
             let inset = Spacing.inset
@@ -27,12 +27,13 @@
             let title =
                 layout.copied.contains(order)
                 ? String(localized: "Copied", bundle: #bundle) : String(localized: "Copy", bundle: #bundle)
-            let copy = TextBlock(NativeText.label(title, style: .subtitle, color: .textSecondary), width: width)
+            let copy = TextBlock(
+                NativeText.label(title, style: .subtitle, color: .textSecondary), width: width, selectable: false)
             var height = copy.size.height
             if let language = snippet.language {
                 let label = TextBlock(
                     NativeText.label(language, style: .mono, color: .textSecondary), width: width / 2, maximumLines: 1,
-                    lineBreak: .byTruncatingTail)
+                    lineBreak: .byTruncatingTail, selectable: false)
                 height = max(height, label.size.height)
                 result.items.append(.text(label, origin: CGPoint(x: inset + Spacing.sm, y: top), clip: nil))
             }
@@ -47,15 +48,28 @@
             return result
         }
 
+        /// The first lines of a folded block of code, a selection reaching their end copying the
+        /// rest of the code with them: a copy takes the code the reader selected, not the fold.
+        static func copyingWhole(_ shown: NSAttributedString, code: String) -> NSAttributedString {
+            let full = code as NSString
+            guard shown.length > 0, shown.length < full.length, code.hasPrefix(shown.string) else { return shown }
+            let text = NSMutableAttributedString(attributedString: shown)
+            let last = NSRange(location: shown.length - 1, length: 1)
+            let copied = (shown.string as NSString).substring(with: last) + full.substring(from: shown.length)
+            text.addAttribute(SelectionText.copiedAs, value: copied, range: last)
+            return text
+        }
+
         /// The code of a block in its well, folded or whole, with the line that folds it.
         private func codeWell(_ snippet: CodeSnippet, order: Int, width: CGFloat) -> RowLayout {
             var result = RowLayout(width: width, height: 0)
             let codeWidth = max(width - Spacing.m * 2, 1)
             let isFolded = snippet.isFoldable && !layout.unfolded.contains(order)
+            let shown = NativeText.code(
+                isFolded ? snippet.foldedCode : snippet.code, spans: snippet.spans, readingSize: readingSize)
             let block = TextBlock(
-                NativeText.code(
-                    isFolded ? snippet.foldedCode : snippet.code, spans: snippet.spans, readingSize: readingSize),
-                width: codeWidth, lineBreak: .byCharWrapping)
+                isFolded ? Self.copyingWhole(shown, code: snippet.code) : shown, width: codeWidth,
+                lineBreak: .byCharWrapping)
             let codeHeight = isFolded ? min(block.size.height, Size.foldedCode) : block.size.height
             let origin = CGPoint(x: Spacing.m, y: Spacing.s)
             let clip = isFolded ? CGRect(origin: origin, size: CGSize(width: codeWidth, height: codeHeight)) : nil

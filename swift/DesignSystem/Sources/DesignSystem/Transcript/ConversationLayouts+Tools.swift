@@ -78,13 +78,14 @@
             if let verb = content.verb {
                 leading.append(
                     TextBlock(
-                        NativeText.label(verb, style: .heading, color: .textSecondary, weight: .regular), width: width))
+                        NativeText.label(verb, style: .heading, color: .textSecondary, weight: .regular), width: width,
+                        selectable: false))
             }
             if let count = content.count {
                 trailing.append(
                     TextBlock(
                         NativeText.label("· \(count)", style: .heading, color: .textSecondary, weight: .regular),
-                        width: width))
+                        width: width, selectable: false))
             }
             let resultWidth: CGFloat = content.result == nil ? 0 : IconSize.medium.points + Spacing.xs
             let fixed =
@@ -94,7 +95,7 @@
             let subject = TextBlock(
                 NativeText.label(content.subject, style: content.mono ? .mono : .heading, weight: .medium),
                 width: subjectWidth,
-                maximumLines: 1, lineBreak: .byTruncatingMiddle)
+                maximumLines: 1, lineBreak: .byTruncatingMiddle, selectable: false)
             for block in leading + [subject] + trailing {
                 result.items.append(
                     .text(block, origin: CGPoint(x: left, y: (height - block.size.height) / 2), clip: nil))

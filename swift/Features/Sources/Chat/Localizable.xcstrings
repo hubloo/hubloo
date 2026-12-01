@@ -223,6 +223,17 @@
         }
       }
     },
+    "Copy" : {
+      "comment" : "Copies the text selected in the conversation.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copier"
+          }
+        }
+      }
+    },
     "Couldn’t go back to this message to edit it." : {
       "localizations" : {
         "fr" : {

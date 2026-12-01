@@ -26,10 +26,13 @@
         case danger
         case accent
         case attention
+        /// The fill behind a selected text, the one the reader chose for the Mac.
+        case selection
         case syntax(SyntaxKind)
 
         /// The color, dynamic between the light and the dark appearance.
         public var nsColor: NSColor {
+            if case .selection = self { return .selectedTextBackgroundColor }
             if let cached = Self.cache.withLock({ $0[self] }) { return cached }
             let swatch = self.swatch(in: .standard)
             let color = NSColor(name: nil) { appearance in
@@ -66,6 +69,7 @@
             case .danger: palette.danger
             case .accent: palette.accent
             case .attention: palette.attention
+            case .selection: palette.highlight
             case .syntax(let kind): Self.syntax(kind, in: palette)
             }
         }

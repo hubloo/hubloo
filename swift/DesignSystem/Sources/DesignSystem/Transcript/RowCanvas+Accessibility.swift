@@ -10,6 +10,13 @@
         }
 
         /// The actions of the row, and the links of its texts, each an element of its own.
+        /// The text selected in the row. Its range is not given: the value VoiceOver reads of a row
+        /// is its label, not the texts the selection counts in.
+        public override func accessibilitySelectedText() -> String? {
+            guard !selectedRanges.isEmpty else { return nil }
+            return SelectionText.text(of: rowLayout, ranges: selectedRanges)
+        }
+
         public override func accessibilityChildren() -> [Any]? {
             let origin = contentOrigin
             let buttons: [Any] = rowLayout.hits.indices.map { index in
