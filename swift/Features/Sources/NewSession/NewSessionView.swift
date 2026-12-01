@@ -11,8 +11,13 @@ import UniformTypeIdentifiers
 /// announces the session and the message is in place, the window opens it. The sent layout is the
 /// one of the chat, which starts a short conversation at its top, so the chat takes over with the
 /// message exactly where it stands.
+///
+/// As the chat beside of ⌘D, it starts on the machine and in the folder of the chat it was opened
+/// beside, and its session takes its place in the group of that chat.
 public struct NewSessionView: View {
     let builder: SessionSettingsBuilder
+    /// draft is the chat beside this view is, nil for the new session of ⌘N.
+    let draft: ChatDraft?
     @State private var model = NewSessionModel()
     @State private var stage = SendChoreography.Stage.composing
     /// shownMessage is the message the movement carries. The view keeps its own copy, set as the
@@ -37,9 +42,11 @@ public struct NewSessionView: View {
     /// Whether defaults are those the machine told last.
     @State private var defaultsAreCurrent = true
 
-    /// NewSessionView sends the secrets of secrets with the settings of a new session.
-    public init(secrets: any SecretStore) {
+    /// NewSessionView sends the secrets of secrets with the settings of a new session; draft makes it
+    /// the chat beside of ⌘D.
+    public init(secrets: any SecretStore, draft: ChatDraft? = nil) {
         builder = SessionSettingsBuilder(secrets: secrets)
+        self.draft = draft
     }
 
     public var body: some View {
@@ -66,16 +73,31 @@ public struct NewSessionView: View {
         .padding(.top, stage.showsWelcome ? Spacing.l : 0)
         .padding(.bottom, Spacing.l)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onAppear { isFocused = true }
-        .onChange(of: navigation.newSessionFocusRequest) { isFocused = true }
+        .onAppear {
+            isFocused = true
+            // A chat beside gets back what was written in it before it left the screen.
+            if let draft, let text = navigation.draftTexts[draft.anchorSessionID] { model.text = text }
+        }
+        .onChange(of: model.text) { _, text in
+            if let draft, !model.isSent { navigation.draftTexts[draft.anchorSessionID] = text }
+        }
+        .onChange(of: navigation.newSessionFocusRequest) { if draft == nil { isFocused = true } }
+        .onChange(of: navigation.composerFocusRequest) { _, request in
+            if let draft, request?.sessionID == draft.focusKey { isFocused = true }
+        }
         .onChange(of: machines, initial: true) { _, machines in
             if model.machineID == nil || !machines.contains(where: { $0.id == model.machineID }) {
-                model.machineID = NewSessionChoices.defaultMachine(machines, sessions: sessions)
+                let beside = draft?.machineID.flatMap { id in machines.contains { $0.id == id } ? id : nil }
+                model.machineID = beside ?? NewSessionChoices.defaultMachine(machines, sessions: sessions)
             }
         }
         .task(id: model.machineID) { await loadDefaults(on: model.machineID) }
         .onChange(of: model.machineID, initial: true) {
             servedModels = []
+            if let draft, draft.machineID == model.machineID, let folder = draft.folder {
+                model.folder = folder
+                return
+            }
             model.folder = NewSessionChoices.defaultFolder(
                 on: model.machineID, openProject: navigation.openProject, sessions: sessions,
                 lookup: ProjectLookup(store: store, sessions: sessions))
@@ -83,15 +105,15 @@ public struct NewSessionView: View {
         .task(id: model.isSent) { await play(isSent: model.isSent) }
         .onChange(of: SendChoreography.sessionToOpen(at: stage, appeared: appearedSessionID)) { _, id in
             // The columns animate the arrival of the inspector and the swap of the centre.
-            guard let id, navigation.selection == .newSession else { return }
-            navigation.open(id)
+            guard let id else { return }
+            open(id)
         }
         .task(id: model.createdSessionID) {
             // The event of a created session may be slow, or lost with the stream: the window opens
             // it after a while all the same, rather than staying on the sending.
             guard let id = model.createdSessionID else { return }
             try? await Task.sleep(for: NewSessionModel.appearanceTimeout)
-            if !Task.isCancelled, navigation.selection == .newSession { navigation.open(id) }
+            if !Task.isCancelled { open(id) }
         }
     }
 
@@ -250,38 +272,6 @@ public struct NewSessionView: View {
         model.text = Attachments.appending(split.others.map(\.path), to: model.text)
     }
 
-    /// placeholder invites the first message while the welcome shows.
-    private var placeholder: String {
-        stage.showsWelcome ? String(localized: "Write to Claude…", bundle: #bundle) : ""
-    }
-
-    /// What the model picker shows: the model and the effort the session will name, among the
-    /// models of its machine, else those of the app.
-    private var selection: ModelSelection {
-        model.selection(
-            over: settings.settings.sessions, models: SettingChoices.models(served: servedModels), defaults: defaults,
-            defaultsAreCurrent: defaultsAreCurrent)
-    }
-
-    /// Asks the machine which model and effort a session that names none runs, for the picker to
-    /// show them, again a few times while it tells none current. The session still names none: the
-    /// settings of the machine decide as it starts.
-    private func loadDefaults(on machineID: String?) async {
-        defaults = MachineModels.defaults(on: machineID, from: store)
-        defaultsAreCurrent = MachineModels.defaultsAreCurrent(on: machineID, from: store)
-        await MachineModels.loadDefaults(on: machineID, from: store) { served in
-            guard model.machineID == machineID else { return }
-            if !served.isEmpty { servedModels = served }
-            defaults = MachineModels.defaults(on: machineID, from: store) ?? defaults
-            defaultsAreCurrent = MachineModels.defaultsAreCurrent(on: machineID, from: store)
-        }
-    }
-
-    /// appearedSessionID is the created session once the store holds it.
-    private var appearedSessionID: String? {
-        model.createdSessionID.flatMap { store.session($0)?.id }
-    }
-
     /// MessageID names the sent message in the namespace of the movement, from the field to its bubble.
     private enum MessageID: Hashable {
         case sent
@@ -329,4 +319,48 @@ public struct NewSessionView: View {
         .surface(.card)
         .padding(Spacing.s)
         .previewEnvironment(.dark)
+}
+
+extension NewSessionView {
+    /// What the model picker shows: the model and the effort the session will name, among the
+    /// models of its machine, else those of the app.
+    private var selection: ModelSelection {
+        model.selection(
+            over: settings.settings.sessions, models: SettingChoices.models(served: servedModels), defaults: defaults,
+            defaultsAreCurrent: defaultsAreCurrent)
+    }
+
+    /// Asks the machine which model and effort a session that names none runs, for the picker to
+    /// show them, again a few times while it tells none current. The session still names none: the
+    /// settings of the machine decide as it starts.
+    private func loadDefaults(on machineID: String?) async {
+        defaults = MachineModels.defaults(on: machineID, from: store)
+        defaultsAreCurrent = MachineModels.defaultsAreCurrent(on: machineID, from: store)
+        await MachineModels.loadDefaults(on: machineID, from: store) { served in
+            guard model.machineID == machineID else { return }
+            if !served.isEmpty { servedModels = served }
+            defaults = MachineModels.defaults(on: machineID, from: store) ?? defaults
+            defaultsAreCurrent = MachineModels.defaultsAreCurrent(on: machineID, from: store)
+        }
+    }
+
+    /// placeholder invites the first message while the welcome shows.
+    private var placeholder: String {
+        stage.showsWelcome ? String(localized: "Write to Claude…", bundle: #bundle) : ""
+    }
+
+    /// appearedSessionID is the created session once the store holds it.
+    private var appearedSessionID: String? {
+        model.createdSessionID.flatMap { store.session($0)?.id }
+    }
+
+    /// open shows the session the first message created: in place of the new session, or, for the
+    /// chat beside, in the group of the chat it was opened beside.
+    fileprivate func open(_ sessionID: String) {
+        if let draft {
+            navigation.fillDraft(draft, with: sessionID)
+        } else if navigation.selection == .newSession {
+            navigation.open(sessionID)
+        }
+    }
 }

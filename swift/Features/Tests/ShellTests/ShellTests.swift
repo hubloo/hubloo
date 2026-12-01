@@ -89,6 +89,9 @@ import Testing
         #expect(!ColumnLayout.fitsInspector(total: 1339, chats: 2))
         #expect(ColumnLayout.fitsInspector(total: 1340, chats: 2))
         #expect(ColumnLayout.minimumWidthWithInspector(chats: 2) == 1340)
+        #expect(ColumnLayout.chatsThatFit(width: 1512) == 2, "a laptop holds two")
+        #expect(ColumnLayout.chatsThatFit(width: 1540) == 3)
+        #expect(ColumnLayout.chatsThatFit(width: 800) == 1, "one chat always shows")
     }
 
     @Test func theInspectorHidesForChatsTheWindowCannotHoldBesideIt() {

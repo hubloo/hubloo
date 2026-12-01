@@ -8,15 +8,15 @@ import Testing
     @Test func onlyASessionThatJoinsAGroupKeepsItsRowInPlace() {
         let navigation = Navigation(
             selection: .session("b"), groups: ChatGroups([ChatGroup(id: "g", sessionIDs: ["d", "b"])]))
-        var kept: [String] = []
 
-        ChatDrop.land("b", beside: "d", side: .leading, in: navigation) { kept.append($0) }
+        navigation.place("b", beside: "d", side: .leading)
         #expect(navigation.groups.group(id: "g")?.sessionIDs == ["b", "d"])
-        #expect(kept.isEmpty, "a move within the group leaves the order alone")
+        #expect(navigation.lastPlaced == nil, "a move within the group leaves the order alone")
 
-        ChatDrop.land("e", beside: "d", side: .trailing, in: navigation) { kept.append($0) }
-        ChatDrop.land("a", beside: "z", side: .leading, in: navigation) { kept.append($0) }
-        #expect(kept == ["e", "a"], "a session that grows or forms a group keeps its row in place")
+        navigation.place("e", beside: "d", side: .trailing)
+        #expect(navigation.lastPlaced?.sessionID == "e", "a session that grows a group keeps its row in place")
+        navigation.place("a", beside: "z", side: .leading)
+        #expect(navigation.lastPlaced?.sessionID == "a", "so does one that forms a group")
     }
 }
 

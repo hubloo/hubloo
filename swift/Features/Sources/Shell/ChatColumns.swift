@@ -13,36 +13,38 @@ import SwiftUI
 /// press that leaves the focus out of it gives the focus to its composer. A session dragged onto a
 /// half of a chat lands there (ChatDrop). Each chat tells the service it is shown, and marks its
 /// session read while the window is in front.
-struct ChatColumns<Chat: View>: View {
-    /// sessionIDs are the sessions shown, from left to right.
-    let sessionIDs: [String]
-    /// activeSessionID is the active chat.
-    let activeSessionID: String?
+struct ChatColumns<Chat: View, Draft: View>: View {
+    /// columns are the chats shown, from left to right.
+    let columns: [ChatColumn]
+    /// active is the active chat.
+    let active: ChatColumn?
     /// isInspectorShown says the inspector shows beside the chats: the last chat leaves the button
     /// of the inspector room in its header otherwise.
     let isInspectorShown: Bool
     /// fits says the screen holds that many chats side by side.
     let fits: (Int) -> Bool
     let chat: (String) -> Chat
+    /// draft draws the chat beside of ⌘D.
+    let draft: (ChatDraft) -> Draft
     @Environment(Navigation.self) private var navigation
 
     var body: some View {
         EqualColumns(spacing: ShellLayout.gutter) {
-            ForEach(sessionIDs, id: \.self) { id in
-                card(id)
+            ForEach(columns) { column in
+                switch column {
+                case .session(let id): card(id)
+                case .draft(let beside): draftCard(beside)
+                }
             }
         }
     }
 
     private func card(_ id: String) -> some View {
-        let isActive = id == activeSessionID
-        let isGrouped = sessionIDs.count > 1
+        let isActive = active == .session(id)
+        let isGrouped = columns.count > 1
         return chat(id)
             .environment(\.titleBarTopInset, ShellLayout.cardHeaderInset)
-            .environment(
-                \.titleBarTrailingInset,
-                id == sessionIDs.last && !isInspectorShown ? ShellLayout.hiddenInspectorHeaderInset : 0
-            )
+            .environment(\.titleBarTrailingInset, trailingInset(of: .session(id)))
             .environment(\.isActiveChat, isActive)
             .environment(\.isInGroup, isGrouped)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -65,6 +67,33 @@ struct ChatColumns<Chat: View>: View {
             // once the chat had the time to draw its rows, so the sent message never fades into an
             // empty card.
             .transition(.asymmetric(insertion: .identity, removal: .opacity))
+    }
+
+    /// draftCard is the card of the chat beside of ⌘D, a new session until its first message.
+    private func draftCard(_ beside: ChatDraft) -> some View {
+        let isActive = active == .draft(beside)
+        return draft(beside)
+            .environment(\.titleBarTopInset, ShellLayout.cardHeaderInset)
+            .environment(\.titleBarTrailingInset, trailingInset(of: .draft(beside)))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .surface(.card)
+            .activeOutline(isActive)
+            .background {
+                #if os(macOS)
+                    ChatActivation {
+                        navigation.activateDraft()
+                    } focusComposer: {
+                        navigation.activateDraft(focus: true)
+                    }
+                #endif
+            }
+            .transition(.opacity)
+    }
+
+    /// trailingInset is the room the header of column leaves the button of the inspector: the last
+    /// chat runs under it once the inspector is hidden.
+    private func trailingInset(of column: ChatColumn) -> CGFloat {
+        column == columns.last && !isInspectorShown ? ShellLayout.hiddenInspectorHeaderInset : 0
     }
 }
 

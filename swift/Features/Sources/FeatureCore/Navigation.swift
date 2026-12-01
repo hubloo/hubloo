@@ -37,33 +37,31 @@ public final class Navigation: SessionFocus {
         case next
     }
 
-    /// MainChatRequest asks the chat of a session to show the conversation of the session's own
-    /// agent rather than the chat of a sub-agent open in it. Each request differs from the one
-    /// before, even for the same session.
-    public struct MainChatRequest: Equatable, Sendable {
-        /// sessionID is the session whose conversation shows.
-        public let sessionID: String
-        /// serial tells the request from the one before.
-        let serial: Int
-    }
-
-    /// ComposerFocusRequest asks the composer of a session for the focus of the keyboard: the
-    /// active chat that the keys moved to, or a chat just placed in a group. Each request differs from
-    /// the one before, even for the same session.
-    public struct ComposerFocusRequest: Equatable, Sendable {
-        /// sessionID is the session whose composer takes the focus.
-        public let sessionID: String
-        /// serial tells the request from the one before.
-        let serial: Int
-    }
-
     /// selection is what the centre shows: a session of a group shows its group, of which it is the
-    /// active chat.
+    /// active chat. The chat beside of ⌘D shows beside the session it was opened from whenever that
+    /// session shows, and waits while it does not.
     public var selection: Selection {
         didSet {
             if case .session(let id) = selection { updateGroups { $0.activate(id) } }
+            isDraftActive = false
         }
     }
+    /// draft is the new chat ⌘D opened beside a chat, until its first message makes it a session of
+    /// the group, it is closed, or ⌘D opens one beside another chat.
+    public private(set) var draft: ChatDraft?
+    /// draftTexts are what is written in the chat beside of each session, by the id of that session,
+    /// until it is sent or closed: a chat beside that leaves the screen, or that ⌘D opens again, gets
+    /// its text back, until the app quits.
+    @ObservationIgnored public var draftTexts: [String: String] = [:]
+    /// isDraftActive says the chat beside is the active chat: the keys go to it, and the inspector
+    /// has nothing to show.
+    public private(set) var isDraftActive = false
+    /// lastPlaced is the last session placed in a group, which the window writes in the manual order
+    /// so the row of its group stays put.
+    public private(set) var lastPlaced: Placed?
+    /// chatsThatFit is how many chats the screen of the window holds side by side, which the window
+    /// keeps up to date; a placement past it is refused.
+    @ObservationIgnored public var chatsThatFit = Int.max
     /// groups are the groups of chats, kept on this Mac between launches.
     public private(set) var groups: ChatGroups
     /// sidebarMode is the view of the sidebar.
@@ -97,6 +95,8 @@ public final class Navigation: SessionFocus {
     /// isInspectorShown says the inspector of an open session shows: the user hides it, and shows it
     /// again, with the button at the end of the header row or ⌥⌘I.
     public private(set) var isInspectorShown: Bool
+    /// lastDraftID is the id of the last chat beside opened.
+    @ObservationIgnored private var lastDraftID: Int?
     /// defaults keep isInspectorShown between launches; nil keeps it in memory alone.
     @ObservationIgnored private let defaults: UserDefaults?
 
@@ -128,9 +128,30 @@ public final class Navigation: SessionFocus {
     }
 
     /// inspectedSessionID is the session whose inspector shows: the one open, while the inspector is
-    /// not hidden.
+    /// not hidden and the chat beside, which has no session yet, is not the active chat.
     public var inspectedSessionID: String? {
-        isInspectorShown ? selectedSessionID : nil
+        isInspectorShown && !isDraftActive ? selectedSessionID : nil
+    }
+
+    /// shownColumns are the chats the centre shows, from left to right: the sessions shown, and the
+    /// chat beside right after the session it was opened from.
+    public var shownColumns: [ChatColumn] {
+        var columns = shownSessionIDs.map(ChatColumn.session)
+        if let draft, let index = columns.firstIndex(of: .session(draft.anchorSessionID)) {
+            columns.insert(.draft(draft), at: index + 1)
+        }
+        return columns
+    }
+
+    /// activeColumn is the active chat among shownColumns.
+    public var activeColumn: ChatColumn? {
+        if isDraftActive, let draft { return .draft(draft) }
+        return selectedSessionID.map(ChatColumn.session)
+    }
+
+    /// fits says the screen of the window holds that many chats side by side.
+    public func fits(chats: Int) -> Bool {
+        chats <= chatsThatFit
     }
 
     /// shownGroup is the group of the session open, which the centre shows side by side; nil for a
@@ -180,7 +201,69 @@ public final class Navigation: SessionFocus {
     /// composer, as a key that moves to it does; a click leaves the focus where it lands.
     public func activate(_ sessionID: String, focus: Bool = false) {
         if selectedSessionID != sessionID { selection = .session(sessionID) }
+        isDraftActive = false
         if focus { focusComposer(of: sessionID) }
+    }
+
+    /// openDraft opens a new chat beside the active one, on machineID and folder, as its active chat,
+    /// its field taking the focus and the text left in it; it gives the focus back to the one already
+    /// open beside the active chat. Nothing opens without a session open, nor where the screen holds
+    /// no chat more; it says whether a chat beside shows.
+    @discardableResult
+    public func openDraft(machineID: String?, folder: String?) -> Bool {
+        guard let anchor = selectedSessionID else { return false }
+        if draft?.anchorSessionID != anchor {
+            guard fits(chats: shownSessionIDs.count + 1) else { return false }
+            draft = ChatDraft(
+                id: (lastDraftID ?? 0) + 1, anchorSessionID: anchor, machineID: machineID, folder: folder)
+            lastDraftID = draft?.id
+        }
+        activateDraft(focus: true)
+        return true
+    }
+
+    /// activateDraft makes the chat beside the active chat; focus gives its field the keyboard.
+    public func activateDraft(focus: Bool = false) {
+        guard let draft else { return }
+        isDraftActive = true
+        if focus { focusComposer(of: draft.focusKey) }
+    }
+
+    /// closeDraft closes the chat beside, with what is written in it, the session it was opened from
+    /// active again.
+    public func closeDraft() {
+        guard let draft else { return }
+        self.draft = nil
+        draftTexts[draft.anchorSessionID] = nil
+        activate(draft.anchorSessionID, focus: true)
+    }
+
+    /// fillDraft makes the session sessionID, which the first message of the chat beside draft
+    /// created, a chat of the group of the session draft was opened from, where the chat beside stood.
+    public func fillDraft(_ draft: ChatDraft, with sessionID: String) {
+        guard self.draft == draft else { return }
+        self.draft = nil
+        draftTexts[draft.anchorSessionID] = nil
+        isDraftActive = false
+        place(sessionID, beside: draft.anchorSessionID, side: .trailing)
+    }
+
+    /// stepChat makes the chat before or after the active one active, as ⌘⌥← and ⌘⌥→ do, its field
+    /// taking the focus; it stays at an end.
+    public func stepChat(_ direction: ChatGroups.Direction) {
+        guard let target = adjacentColumn(direction) else { return }
+        switch target {
+        case .session(let id): activate(id, focus: true)
+        case .draft: activateDraft(focus: true)
+        }
+    }
+
+    /// adjacentColumn is the chat before or after the active one, nil at an end.
+    public func adjacentColumn(_ direction: ChatGroups.Direction) -> ChatColumn? {
+        let columns = shownColumns
+        guard let active = activeColumn, let index = columns.firstIndex(of: active) else { return nil }
+        let next = direction == .previous ? index - 1 : index + 1
+        return columns.indices.contains(next) ? columns[next] : nil
     }
 
     /// focusComposer gives the focus of the keyboard to the composer of the session sessionID.
@@ -212,6 +295,7 @@ public final class Navigation: SessionFocus {
     /// new session when it lists no other. session gives the sessions the store holds: one it no
     /// longer holds, or holds archived, is passed over.
     public func leave(_ sessionID: String, session: (String) -> Hubloo_V1_Session?) {
+        if draft?.anchorSessionID == sessionID { draft = nil }
         guard selectedSessionID == sessionID else { return }
         if groups.group(of: sessionID) != nil {
             leaveGroup(sessionID)
@@ -225,19 +309,6 @@ public final class Navigation: SessionFocus {
         }
     }
 
-    /// mostRecent returns the session of ids that changed last, among those session gives not
-    /// archived, the first by id of those that changed at the same time, as Récents orders them.
-    public static func mostRecent(of ids: [String], session: (String) -> Hubloo_V1_Session?) -> String? {
-        var latest: (id: String, change: Date)?
-        for id in ids {
-            guard let candidate = session(id), !candidate.archived else { continue }
-            let change = candidate.lastChange
-            if let best = latest, best.change > change || (best.change == change && best.id < id) { continue }
-            latest = (id, change)
-        }
-        return latest?.id
-    }
-
     /// place puts the session sessionID on side of the chat target, in the group of target or in a
     /// group the two form, and opens it there as the active chat, its composer taking the focus. It
     /// returns what it did.
@@ -246,6 +317,9 @@ public final class Navigation: SessionFocus {
         var placement = ChatGroups.Placement.none
         updateGroups { placement = $0.place(sessionID, beside: target, side: side) }
         if placement != .none { activate(sessionID, focus: true) }
+        if placement == .create || placement == .add {
+            lastPlaced = Placed(sessionID: sessionID, serial: (lastPlaced?.serial ?? 0) + 1)
+        }
         return placement
     }
 
@@ -295,27 +369,5 @@ public final class Navigation: SessionFocus {
     public func step(_ direction: Direction) {
         guard let target = Self.adjacent(to: selectedSessionID, in: visibleSessionIDs, direction) else { return }
         selection = .session(target)
-    }
-
-    /// adjacent returns the id after or before current in ids, as step moves.
-    public static func adjacent(to current: String?, in ids: [String], _ direction: Direction) -> String? {
-        guard !ids.isEmpty else { return nil }
-        guard let current, let index = ids.firstIndex(of: current) else {
-            return direction == .next ? ids.first : ids.last
-        }
-        switch direction {
-        case .previous: return ids[max(index - 1, 0)]
-        case .next: return ids[min(index + 1, ids.count - 1)]
-        }
-    }
-}
-
-extension SessionChange {
-    /// movesReaderOff says the change takes its session from under the reader: the store forgot
-    /// it, or the user archived it. An archive the service made on its own leaves the reader where
-    /// they are, and an archived session the store reads, or reads again, was not listed before.
-    public var movesReaderOff: Bool {
-        guard let current else { return true }
-        return current.archived && !current.archivedAutomatically && previous?.archived == false
     }
 }
