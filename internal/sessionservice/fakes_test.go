@@ -62,6 +62,8 @@ type fakeExecutor struct {
 	gate chan struct{}
 	// command is the slash command the next runs list; review when empty.
 	command string
+	// defaultModel and defaultEffort are what the next runs started with none apply.
+	defaultModel, defaultEffort string
 	// menuGate, when set, holds the menus of the next runs until it is closed.
 	menuGate chan struct{}
 	started  chan *fakeRun
@@ -126,6 +128,15 @@ func (e *fakeExecutor) Start(ctx context.Context, spec executor.Spec) (executor.
 	r := &fakeRun{
 		updates: make(chan executor.Update, 64), sendErr: e.sendErr, gate: e.gate, menuGate: e.menuGate, forkID: e.forkID,
 		command: e.command,
+	}
+	if spec.Settings.GetModel() == "" {
+		r.defaultModel = e.defaultModel
+	}
+	if spec.Settings.GetEffort() == "" {
+		r.runningEffort = e.defaultEffort
+		if spec.Settings.GetModel() == "" {
+			r.defaultEffort = e.defaultEffort
+		}
 	}
 	e.runs = append(e.runs, r)
 	e.specs = append(e.specs, spec)
@@ -209,9 +220,12 @@ type fakeRun struct {
 	// menuGate, when set, holds the menus until it is closed.
 	menuGate chan struct{}
 	// command is the slash command the run lists; review when empty.
-	command   string
-	updates   chan executor.Update
-	closeOnce sync.Once
+	command string
+	// defaultModel and defaultEffort are what the run applies, having been given neither, and
+	// runningEffort the effort it applies, having been given none.
+	defaultModel, defaultEffort, runningEffort string
+	updates                                    chan executor.Update
+	closeOnce                                  sync.Once
 }
 
 func (r *fakeRun) Send(_ context.Context, id, text string, now bool) error {
@@ -309,13 +323,19 @@ func (r *fakeRun) vanish() {
 
 func (r *fakeRun) Updates() <-chan executor.Update { return r.updates }
 
-func (r *fakeRun) Models(ctx context.Context) ([]*hubloov1.Model, error) {
+func (r *fakeRun) Models(ctx context.Context) (*hubloov1.ListModelsResponse, error) {
 	if err := r.waitMenus(ctx); err != nil {
 		return nil, err
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return []*hubloov1.Model{{Id: "opus"}, {Id: "sonnet"}}, r.capabilityErr
+	if r.capabilityErr != nil {
+		return nil, r.capabilityErr
+	}
+	return &hubloov1.ListModelsResponse{
+		Models:       []*hubloov1.Model{{Id: "opus"}, {Id: "sonnet"}},
+		DefaultModel: r.defaultModel, DefaultEffort: r.defaultEffort, RunningEffort: r.runningEffort,
+	}, nil
 }
 
 func (r *fakeRun) Commands(ctx context.Context) ([]*hubloov1.Command, error) {

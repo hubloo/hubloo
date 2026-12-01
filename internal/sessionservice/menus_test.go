@@ -46,7 +46,7 @@ func TestAMenuIsKeptHoweverOld(t *testing.T) {
 	require.False(t, ok, "nothing is kept at first")
 
 	listed := &hubloov1.ListCommandsResponse{Commands: []*hubloov1.Command{{Name: "review"}}}
-	cache.put(t.Context(), key, listed, now, true)
+	cache.put(t.Context(), key, listed, now)
 	listed.Commands[0].Name = "changed after"
 
 	got, refreshed, ok := keptCommands(t, cache, key)
@@ -59,27 +59,23 @@ func TestAMenuIsKeptHoweverOld(t *testing.T) {
 	assert.Equal(t, "review", again.GetCommands()[0].GetName(), "each reader gets its own copy")
 }
 
-func TestOnlyAnAgentAsideOrAChangedMenuRefreshesAMenu(t *testing.T) {
+func TestAMenuGivenAgainIsFreshAgain(t *testing.T) {
 	repository, owner := menuRepository(t)
 	cache := newMenuCache(repository, zerolog.Nop())
 	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
 	key := menuKey{menu: menuCommands, userID: owner, folder: "/work"}
 	review := &hubloov1.ListCommandsResponse{Commands: []*hubloov1.Command{{Name: "review"}}}
-	cache.put(t.Context(), key, review, now, true)
+	cache.put(t.Context(), key, review, now)
 
-	cache.put(t.Context(), key, review, now.Add(time.Hour), false)
+	cache.put(t.Context(), key, review, now.Add(time.Hour))
 	_, refreshed, _ := keptCommands(t, cache, key)
-	assert.Equal(t, now, refreshed, "the agent of a session giving the same menu again keeps its time")
-
-	cache.put(t.Context(), key, review, now.Add(time.Hour), true)
-	_, refreshed, _ = keptCommands(t, cache, key)
-	assert.Equal(t, now.Add(time.Hour), refreshed, "an agent aside refreshes it")
+	assert.Equal(t, now.Add(time.Hour), refreshed, "the same menu given again tells that nothing changed")
 
 	pdf := &hubloov1.ListCommandsResponse{Commands: []*hubloov1.Command{{Name: "pdf"}}}
-	cache.put(t.Context(), key, pdf, now.Add(2*time.Hour), false)
+	cache.put(t.Context(), key, pdf, now.Add(2*time.Hour))
 	got, refreshed, _ := keptCommands(t, cache, key)
 	assert.Equal(t, "pdf", got.GetCommands()[0].GetName())
-	assert.Equal(t, now.Add(2*time.Hour), refreshed, "a menu that changed is kept anew")
+	assert.Equal(t, now.Add(2*time.Hour), refreshed)
 }
 
 func TestAMenuKeptOutlivesTheService(t *testing.T) {
@@ -88,8 +84,8 @@ func TestAMenuKeptOutlivesTheService(t *testing.T) {
 	models := menuKey{menu: menuModels, userID: owner, folder: "/work"}
 	commands := menuKey{menu: menuCommands, userID: owner, folder: "/work"}
 	first := newMenuCache(repository, zerolog.Nop())
-	first.put(t.Context(), models, &hubloov1.ListModelsResponse{Models: []*hubloov1.Model{{Id: "opus"}}}, now, true)
-	first.put(t.Context(), commands, &hubloov1.ListCommandsResponse{Commands: []*hubloov1.Command{{Name: "review"}}}, now, true)
+	first.put(t.Context(), models, &hubloov1.ListModelsResponse{Models: []*hubloov1.Model{{Id: "opus"}}}, now)
+	first.put(t.Context(), commands, &hubloov1.ListCommandsResponse{Commands: []*hubloov1.Command{{Name: "review"}}}, now)
 
 	restarted := newMenuCache(repository, zerolog.Nop())
 	kept, refreshed, ok := restarted.get(t.Context(), models)
@@ -127,7 +123,7 @@ func TestAFailingRepositoryLeavesTheMenusInMemory(t *testing.T) {
 
 	_, _, ok := cache.get(t.Context(), key)
 	require.False(t, ok)
-	cache.put(t.Context(), key, &hubloov1.ListCommandsResponse{Commands: []*hubloov1.Command{{Name: "review"}}}, time.Now(), true)
+	cache.put(t.Context(), key, &hubloov1.ListCommandsResponse{Commands: []*hubloov1.Command{{Name: "review"}}}, time.Now())
 
 	got, _, ok := keptCommands(t, cache, key)
 	require.True(t, ok)
