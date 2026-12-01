@@ -98,6 +98,15 @@ in the search. You can change this later in Réglages → Machines.
 - **Chat**: the conversation of the agent, with its tools, as it works. `/` completes the commands
   and skills, `@` the files; the paperclip attaches files. Paste or drop screenshots and photos
   into the composer: the agent sees them, and the chat shows their thumbnails.
+- **Chats side by side**: drag a session from the sidebar onto the left or right half of a chat to
+  form a group, its chats side by side, each with its own composer; the active one, outlined, is
+  the one the inspector and the keys follow, and every chat answers its own questions. ⌘D opens a
+  new chat on the right, in the same folder, which joins the group at its first message; ⌘-click
+  adds a session to the group shown; ⌥⌘← and ⌥⌘→ move between the chats. ⌘W, or dragging a chat's
+  title to the sidebar, takes it out of the group, and "Ungroup" in the sidebar undoes the whole
+  group: closing never stops an agent. A group is one row of the sidebar and reopens as you left
+  it; each Mac keeps its own groups. A chat keeps a readable width: the inspector steps aside, then
+  the window widens, as far as the screen allows.
 - **Docks**: when the agent asks to run a tool, asks questions or proposes a plan, a dock replaces
   the composer to answer it: allow or refuse, choose the answers, run, revise or refuse the plan.
 - **History**: rewind to one of your messages (conversation and code, conversation only, or code
@@ -124,8 +133,9 @@ in the search. You can change this later in Réglages → Machines.
 - **Notifications**: when a session needs you (a tool to allow, a question, a plan, the end of a
   turn), when the agent declares the work done or fails; a sound at the end of a session, if you
   want it.
-- **Shortcuts**: ⌘N new session, ⌘K search, ⌘↑ and ⌘↓ the previous and next session, ⌥⌘I the
-  inspector, ⌘+, ⌘- and ⌘0 the zoom; in the chat, Escape stops the agent and sends the queued messages, Escape twice
+- **Shortcuts**: ⌘N new session, ⌘K search, ⌘↑ and ⌘↓ the previous and next session (or the start
+  and end of a text you are writing), ⌘D a new chat beside, ⌥⌘← and ⌥⌘→ the previous and next
+  chat, ⌘W takes the active chat out of its group, ⌥⌘I the inspector, ⌘+, ⌘- and ⌘0 the zoom; in the chat, Escape stops the agent and sends the queued messages, Escape twice
   rewinds, Return allows or validates, ⇧Tab switches the mode. Réglages → Raccourcis lists them.
 
 ## Privacy and security
