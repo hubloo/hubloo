@@ -27,6 +27,8 @@ type inspector struct {
 	connectors connector.Registry
 	projects   project.ProjectRepository
 	limitRepo  LimitRepository
+	// accounts names the account of each session.
+	accounts Accounts
 	// conversations holds the conversations the executor keeps, for the context of a session that
 	// never ended a turn in the service.
 	conversations history.Source
@@ -57,8 +59,8 @@ type inspector struct {
 	last map[connector.Target]connector.Update
 	// viewed holds the sessions the app shows, followed or not yet.
 	viewed map[string]bool
-	// accounts holds the limits of each account of each user.
-	accounts map[accountKey]*account
+	// limits holds the limits of each account of each user.
+	limits map[accountKey]*account
 	// putLimits serializes the writes of the limits, so that the last reported is the one kept.
 	putLimits sync.Mutex
 	merged    []func(userID, sessionID string)
@@ -127,7 +129,7 @@ func (i *inspector) Follow(ctx context.Context, userID string, s *hubloov1.Sessi
 		return nil
 	}
 	i.mu.Unlock()
-	account, subscribed := accountOf(s.GetSettings())
+	account, subscribed := i.accounts.Of(s.GetSettings())
 	f := &followed{
 		userID: userID, id: s.GetId(), log: i.log.With().Str("session_id", s.GetId()).Logger(),
 		credentials:    maps.Clone(s.GetSettings().GetCredentials()),

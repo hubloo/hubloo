@@ -141,7 +141,7 @@ func TestAnAPIKeySessionShowsNoLimits(t *testing.T) {
 func TestTwoConfigDirsKeepTheirLimitsApart(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
-	personal := &hubloov1.SessionSettings{Env: map[string]string{"CLAUDE_CONFIG_DIR": "/Users/me/.claude"}}
+	personal := &hubloov1.SessionSettings{Env: map[string]string{"CLAUDE_CONFIG_DIR": "/Users/me/.claude-personal"}}
 	work := &hubloov1.SessionSettings{Env: map[string]string{"CLAUDE_CONFIG_DIR": "/Users/me/.claude-work"}}
 	e.follow(t, "ses_personal", personal)
 	e.follow(t, "ses_work", work)

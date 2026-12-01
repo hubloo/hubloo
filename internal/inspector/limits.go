@@ -2,11 +2,9 @@ package inspector
 
 import (
 	"context"
-	"encoding/json"
 	"slices"
 
 	"github.com/hubloo/hubloo/internal/executor"
-	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 )
 
 // LimitRepository keeps the limits of the subscription the agents of each account of each user on
@@ -21,37 +19,6 @@ type LimitRepository interface {
 	// Put replaces the limits of the account of the user; it fails with user.ErrNotFound for an
 	// unknown user.
 	Put(ctx context.Context, userID, account string, limits []executor.Limit) error
-}
-
-// configDirVariable is the variable of the environment of the agent that names the folder of the
-// configuration of Claude Code, and so the account it logs in from.
-const configDirVariable = "CLAUDE_CONFIG_DIR"
-
-// apiVariables are the variables that send the agent to the API, or to another endpoint, rather
-// than to a subscription: it then has no limits to share.
-var apiVariables = []string{"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL"}
-
-// accountOf names the account the agent of a session runs on, from its settings: the folder of
-// the configuration of Claude Code, empty for the default login. subscribed is false for an agent
-// sent to the API or to another endpoint, by its environment or by the settings.json the user
-// wrote: it has no subscription, so no limits.
-func accountOf(settings *hubloov1.SessionSettings) (account string, subscribed bool) {
-	env := settings.GetEnv()
-	var written struct {
-		Env map[string]string `json:"env"`
-	}
-	if settings.GetClaudeSettingsJson() != "" {
-		_ = json.Unmarshal([]byte(settings.GetClaudeSettingsJson()), &written)
-	}
-	for _, name := range apiVariables {
-		if env[name] != "" || written.Env[name] != "" {
-			return "", false
-		}
-	}
-	if dir := env[configDirVariable]; dir != "" {
-		return dir, true
-	}
-	return written.Env[configDirVariable], true
 }
 
 // accountKey names an account of a user.
@@ -76,7 +43,7 @@ func (i *inspector) loadLimits(ctx context.Context, f *followed) {
 	}
 	key := f.accountKey()
 	i.mu.Lock()
-	loaded := i.accounts[key] != nil && i.accounts[key].loaded
+	loaded := i.limits[key] != nil && i.limits[key].loaded
 	i.mu.Unlock()
 	if loaded {
 		return
@@ -102,10 +69,10 @@ func (f *followed) accountKey() accountKey {
 
 // account returns an account, made on first use; the caller holds mu.
 func (i *inspector) account(key accountKey) *account {
-	a := i.accounts[key]
+	a := i.limits[key]
 	if a == nil {
 		a = &account{}
-		i.accounts[key] = a
+		i.limits[key] = a
 	}
 	return a
 }
@@ -122,7 +89,7 @@ func (i *inspector) limitsOf(f *followed) ([]executor.Limit, bool) {
 func (i *inspector) limitsOfAccount(key accountKey) ([]executor.Limit, bool) {
 	i.mu.Lock()
 	defer i.mu.Unlock()
-	a := i.accounts[key]
+	a := i.limits[key]
 	if a == nil {
 		return nil, false
 	}
