@@ -28,13 +28,17 @@ objects() {
     swift/*/Sources/*) package="$(cut -d/ -f2 <<<"$catalog")" target="$(cut -d/ -f4 <<<"$catalog")" ;;
     *) return 1 ;;
   esac
-  find "$intermediates/$package.build" -maxdepth 2 -type d -name "$target.build" 2>/dev/null
+  # The folder of the package itself may bear the name of its target: it is not one of its objects.
+  find "$intermediates/$package.build" -mindepth 1 -maxdepth 2 -type d -name "$target.build" 2>/dev/null
 }
 
 status=0
 while IFS= read -r catalog; do
-  folders="$(objects "$catalog")"
-  if [[ -z "$folders" ]]; then
+  folders=()
+  while IFS= read -r folder; do
+    folders+=("$folder")
+  done < <(objects "$catalog")
+  if [[ ${#folders[@]} -eq 0 ]]; then
     echo "$catalog: no objects of its target in $derived" >&2
     status=1
     continue
@@ -43,12 +47,19 @@ while IFS= read -r catalog; do
   # The metadata of the App Shortcuts is not a string of the code, and the file of a source since
   # removed may linger in a derived data restored from a cache.
   codeKeys="$(
-    find $folders -name '*.stringsdata' -not -name 'ExtractedAppShortcutsMetadata.stringsdata' \
+    find "${folders[@]}" -name '*.stringsdata' -not -name 'ExtractedAppShortcutsMetadata.stringsdata' \
       -exec jq -r '.source as $source | .tables.Localizable[]? | [$source, .key] | @tsv' {} + |
       while IFS=$'\t' read -r source key; do
         if [[ -f "$source" ]]; then printf '%s\n' "$key"; fi
       done | LC_ALL=C sort -u
   )"
+  # A catalog whose target wrote no key at all was not read: the build emitted no strings for it,
+  # or its objects lie elsewhere. Passing then would check nothing.
+  if [[ -n "$catalogKeys" && -z "$codeKeys" ]]; then
+    echo "$catalog: its target wrote no key of a string in $derived" >&2
+    status=1
+    continue
+  fi
   while IFS= read -r key; do
     [[ -z "$key" ]] && continue
     echo "$catalog: the code looks up \"$key\", which the catalog does not hold as is" >&2
