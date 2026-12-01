@@ -42,11 +42,13 @@ extension TranscriptTableController {
         }
     }
 
-    func hosting(for slot: RowSlot, in row: TranscriptRow) -> NSHostingView<AnyView>? {
+    func hosting(for slot: RowSlot, in row: TranscriptRow) -> NSView? {
         switch row {
-        case .queued(let message): hosted[message.id.uuidString]
+        case .queued(let message): hosted[message.id.uuidString]?.view
         case .tools(_, let entries):
-            entries.first { ConversationLayouts.detailSlot($0.id) == slot.key }.flatMap { hosted["detail:\($0.id)"] }
+            entries.first { ConversationLayouts.detailSlot($0.id) == slot.key }.flatMap {
+                hosted["detail:\($0.id)"]?.view
+            }
         default: nil
         }
     }
@@ -123,24 +125,25 @@ extension TranscriptTableController {
     }
 
     /// The height of a view of its own at the width of the rows, measured again only when its
-    /// content, the width, the reading size or the zoom change.
+    /// content, the width, the reading size or the zoom change. SwiftUI measures it in the width of
+    /// the rows, where its text wraps; the view takes the frame of its slot, and AppKit sizes nothing.
     func hostedHeight(key: String, content: Int, view: () -> AnyView) -> CGFloat {
         if let measured = hostedHeights[key], hosted[key] != nil, measured.content == content,
             measured.width == width, measured.readingSize == readingSize, measured.zoom == zoom
         {
             return measured.height
         }
-        let hosting: NSHostingView<AnyView>
+        let hosting: NSHostingController<AnyView>
         if let existing = hosted[key] {
             hosting = existing
             hosting.rootView = view()
         } else {
-            hosting = NSHostingView(rootView: view())
+            hosting = NSHostingController(rootView: view())
             hosting.sizingOptions = []
             hosted[key] = hosting
         }
-        hosting.frame.size = CGSize(width: width, height: hosting.frame.height)
-        let height = ceil(hosting.fittingSize.height)
+        let fitting = hosting.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude))
+        let height = ceil(fitting.height)
         hostedHeights[key] = HostedHeight(
             content: content, width: width, readingSize: readingSize, zoom: zoom, height: height)
         return height
