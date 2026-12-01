@@ -215,12 +215,13 @@ dmg: release-app ## Build the release app, then its disk image dist/Hubloo-<vers
 
 # Publishes a release to your bucket of updates (docs/release.md, Internal distribution): builds and
 # checks it, then uploads it. DRY_RUN=1 does everything but the uploads, and prints them;
-# PUBLISH_FLAGS takes --no-build or --ad-hoc (scripts/release-publish.sh).
+# PUBLISH_FLAGS takes --no-build or --ad-hoc (scripts/release-publish.sh). The recipe never names
+# the variable MAKE: make runs such a recipe even under make -n, which would publish.
 DRY_RUN ?=
 PUBLISH_FLAGS ?=
 .PHONY: publish
 publish: ## Build, check and upload a release to your bucket of updates (VERSION=X.Y.Z, DRY_RUN=1)
-	MAKE='$(MAKE)' scripts/release-publish.sh $(if $(DRY_RUN),--dry-run) $(PUBLISH_FLAGS) '$(VERSION)'
+	scripts/release-publish.sh $(if $(DRY_RUN),--dry-run) $(PUBLISH_FLAGS) '$(VERSION)'
 
 GENERATED_PROTO := '**/mocks/**' internal/gen apps/runner/src/gen docs/api
 GENERATED_SWIFT := swift/Kit/Sources/Kit/gen
