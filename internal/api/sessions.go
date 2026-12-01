@@ -368,7 +368,6 @@ func reason(err error, code string) string {
 	return "the request is not valid"
 }
 
-// intParam reads a number of a query, 0 when absent.
 // agentScope reads the scope of a page of items by its name or its number, as protojson does. A
 // scope this service does not know, of a later app, reads every agent.
 func agentScope(value string) hubloov1.AgentScope {
@@ -382,6 +381,7 @@ func agentScope(value string) hubloov1.AgentScope {
 	return hubloov1.AgentScope(number)
 }
 
+// intParam reads a number of a query, 0 when absent.
 func intParam(value string) (int, error) {
 	if value == "" {
 		return 0, nil
