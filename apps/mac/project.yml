@@ -44,6 +44,9 @@ targets:
     platform: macOS
     sources:
       - Sources
+      # The icon of the app, an Icon Composer document that actool compiles into Assets.car
+      # (docs/conventions/swift-style.md).
+      - AppIcon.icon
       - path: LaunchAgents/com.hubloo.service.plist
         buildPhase:
           copyFiles:
@@ -113,6 +116,9 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.hubloo.app
+        # The name of the Icon Composer document of the icon, which actool writes into the
+        # Info.plist of the app (CFBundleIconName).
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # The compiler writes the keys of the strings it localizes, typed, for
         # scripts/check-string-keys.sh; the packages write theirs already.
         SWIFT_EMIT_LOC_STRINGS: YES
