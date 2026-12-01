@@ -39,9 +39,11 @@ private func served(_ id: String, family: String, version: String, order: Int32)
             session("box", machine: "box", minutesAgo: 0),
             session("a", machine: "m", minutesAgo: 1, archived: true),
         ]
-        let store = Store(
-            snapshot: StoreSnapshot(
-                machines: Dictionary(grouping: sessions, by: \.machineID).mapValues { .init(sessions: $0) }))
+        var snapshot = StoreSnapshot(
+            machines: Dictionary(grouping: sessions, by: \.machineID).mapValues { .init(sessions: $0) })
+        // The store holds an archived session only once it was opened: its items are cached.
+        snapshot.machines["m"]?.items["a"] = []
+        let store = Store(snapshot: snapshot)
         #expect(store.latestSessionID(on: PreviewFixtures.machineID) == "new")
         #expect(store.latestSessionID(on: "box") == "box")
         #expect(store.latestSessionID(on: nil) == "box", "any machine: the latest session")
@@ -69,6 +71,27 @@ private func served(_ id: String, family: String, version: String, order: Int32)
         #expect(options.dropFirst().map(\.title).prefix(2) == ["Opus 5.5", "Sonnet 5.5"])
         #expect(options[1].section == "Claude")
         #expect(await MachineModels.load(on: "other", from: store).isEmpty, "a machine without a session")
+        await store.disconnect(machine: PreviewFixtures.machineID)
+    }
+
+    @Test func asksAMachineWhoseSessionsAreAllArchivedThroughItsLatest() async {
+        let transport = FakeTransport()
+        let archived = session("ses_old", minutesAgo: 30, archived: true)
+        transport.on("GET", "/v1/sessions", answer: Hubloo_V1_ListSessionsResponse.with { $0.sessions = [archived] })
+        transport.on(
+            "GET", "/v1/sessions/ses_old/models",
+            answer: Hubloo_V1_ListModelsResponse.with {
+                $0.models = [served("opus", family: "opus", version: "5.5", order: 0)]
+            })
+        // The store loads the sessions not archived only: it holds none of this machine.
+        let store = await Store.connected(machine: PreviewFixtures.machineID, transport: transport)
+        #expect(store.latestSessionID(on: PreviewFixtures.machineID) == nil)
+
+        let models = await MachineModels.load(on: PreviewFixtures.machineID, from: store)
+
+        #expect(models.map(\.id) == ["opus"])
+        #expect(store.session("ses_old")?.archived == true, "the store holds the session it asked through")
+        #expect(transport.requests.contains { $0.path == "/v1/sessions?include_archived=true&page_size=1" })
         await store.disconnect(machine: PreviewFixtures.machineID)
     }
 

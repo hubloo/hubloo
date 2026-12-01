@@ -202,6 +202,8 @@ public final class ChatModel {
     public func load() async {
         loadFailed = false
         do {
+            // An archived session, opened from a search hit say, is read when it opens.
+            if store.session(sessionID) == nil { try await store.fetchSession(sessionID) }
             try await store.loadItems(for: sessionID, scope: .main)
         } catch {
             loadFailed = true
