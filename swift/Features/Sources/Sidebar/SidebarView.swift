@@ -3,8 +3,8 @@ import FeatureCore
 import Kit
 import SwiftUI
 
-/// SidebarView is the left column of the window: the small "+" of a new session on the line of the
-/// traffic lights, the name of the app, the switcher of the four views, the view itself, which
+/// SidebarView is the left column of the window: under the line of the traffic lights, the name of
+/// the app and the "+" of a new session, then the switcher of the four views, the view itself, which
 /// slides in the direction of the switch, and the profile bar.
 public struct SidebarView: View {
     let onOpenSettings: () -> Void
@@ -24,32 +24,35 @@ public struct SidebarView: View {
         let _ = BodyCount.record(.sidebar)
         @Bindable var navigation = navigation
         VStack(spacing: Spacing.m) {
-            // The line of the traffic lights, then the name of the app. The name keeps the room of
-            // its line above and below its letters: the gap above it is the shorter, so the letters
-            // stand as far from the traffic lights as from the switcher.
+            // The line of the traffic lights, which holds them alone, then the name of the app with
+            // the "+" of a new session. The name keeps the room of its line above and below its
+            // letters, and the "+" is taller than its line: the gap above the line is the shorter,
+            // so the letters stand as far from the traffic lights as from the switcher.
             VStack(spacing: Spacing.xxs) {
-                HStack {
-                    Spacer()
-                    PlainIconButton(
+                Color.clear
+                    .frame(height: Size.titleBar)
+                    .accessibilityHidden(true)
+                HStack(spacing: Spacing.s) {
+                    // As large as the question of the new session, on the edge of the switcher under
+                    // it. A label alone: a click on it is the window's, to drag it.
+                    Text(verbatim: "Hubloo")
+                        .textStyle(.title)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .allowsHitTesting(false)
+                        .accessibilityAddTraits(.isHeader)
+                        .layoutMark(.appName)
+                    Spacer(minLength: 0)
+                    // The twin of the button of the settings at the bottom of the sidebar.
+                    SquareIconButton(
                         .plus,
                         help: String(localized: "New session (\(AppShortcut.newSession.label))", bundle: #bundle)
                     ) {
                         navigation.startNewSession()
                     }
-                    .titleBarControl()
+                    .layoutMark(.newSession)
                 }
-                .frame(height: Size.titleBar)
-                // As large as the question of the new session, on the edge of the switcher under it.
-                // A label alone: a click on it is the window's, to drag it.
-                Text(verbatim: "Hubloo")
-                    .textStyle(.title)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .allowsHitTesting(false)
-                    .accessibilityAddTraits(.isHeader)
-                    .layoutMark(.appName)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, Spacing.xxxs)
+                .padding(.horizontal, Spacing.xxxs)
             }
             ViewSwitcher(selection: $navigation.sidebarMode)
                 .layoutMark(.viewSwitcher)
