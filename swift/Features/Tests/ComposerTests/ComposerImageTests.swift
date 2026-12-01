@@ -172,6 +172,7 @@ import UniformTypeIdentifiers
         await model.imagesPrepared()
         #expect(model.images.count == 1)
         #expect(model.images.first?.image.mediaType == "image/png")
+        #expect(model.images.first?.isPreview == false)
         #expect(model.preparingImages == 0)
 
         await model.submit()

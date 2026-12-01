@@ -336,5 +336,6 @@ extension ChatModelTests {
         #expect(model.composer.text == "deux")
         #expect(model.composer.images.map(\.image.data) == [preview], "a preview is sent as it is")
         #expect(model.composer.images.map(\.image.width) == [384])
+        #expect(model.composer.images.map(\.isPreview) == [true], "its chip says it goes at reduced size")
     }
 }

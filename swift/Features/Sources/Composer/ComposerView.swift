@@ -135,7 +135,7 @@ public struct ComposerView: View {
             if !model.pastes.isEmpty || !model.images.isEmpty {
                 FlowLayout {
                     ForEach(model.images) { image in
-                        ImageChip(image.thumbnail.image) { model.removeImage(image.id) }
+                        ImageChip(image.thumbnail.image, isPreview: image.isPreview) { model.removeImage(image.id) }
                     }
                     ForEach(model.pastes) { paste in
                         PastedTextPill(

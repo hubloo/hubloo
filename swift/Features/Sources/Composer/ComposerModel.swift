@@ -324,10 +324,11 @@ public final class ComposerModel {
         outbox.cancel(message.id, in: sessionID)
     }
 
-    /// Puts a text and its images back in the composer, to edit and send again.
+    /// Puts a text and the previews of its images back in the composer, to edit and send again: the
+    /// chips of the previews say they go at reduced size.
     public func edit(_ text: String, images: [PastedImage] = []) {
         self.text = text
-        attach(images)
+        attachments.attach(images, asPreviews: true)
     }
 
     /// Adds messages that never reached the agent after the text of the composer, to send again or
