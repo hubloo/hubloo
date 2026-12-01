@@ -87,11 +87,11 @@ as its localizations, and macOS picks. There is no language setting.
     French word without an accent passes.
   - SwiftLint refuses a literal title given to SwiftUI in a package without its bundle (`Text`,
     `Button`, `Toggle`, `.help`, `.accessibilityLabel`…).
-  - SwiftLint refuses, in the screens and the app, a literal handed to a component of the design
-    system that takes its text as a `String` (`SettingsRow("…")`, `ActionButton("…")`,
-    `help: "…"`, `title: "…"`). A value that reads the same in every language, a brand or the
-    shape of a key, disables the rule on its line. The design system's own calls and its previews
-    are not checked.
+  - SwiftLint refuses, in the screens, the app and the design system, a literal handed to a
+    component of the design system that takes its text as a `String` (`SettingsRow("…")`,
+    `ActionButton("…")`, `help: "…"`, `title: "…"`). A value that reads the same in every
+    language, a brand or the shape of a key, disables the rule on its line; the previews of a file
+    disable it from their first line to the end of the file, and the gallery is left out.
   - `scripts/check-strings.sh` reads the strings of the code as Xcode does and fails when one is
     missing from its catalog, when the catalog holds one the code no longer uses, when one has no
     French translation, or when a plural lacks its `other` case. It only sees what Xcode would
