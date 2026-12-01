@@ -112,25 +112,29 @@ private struct Ground {
         }
     }
 
-    /// A filled button reads as a button on the background and on a card alike, at rest and under
-    /// the pointer: its fill stands out of what it lies on.
+    /// A filled button reads as a button on the background and on a card alike, and looks the same
+    /// on both: its opaque fill is the light fill as it shows on the background, and it stands out
+    /// of what it lies on, at rest and under the pointer.
     @Test(arguments: [false, true])
-    func filledButtonsStandOutOfWhatTheyLieOn(dark: Bool) {
+    func filledButtonsLookTheSameOnTheBackgroundAndOnACard(dark: Bool) {
         let palette = Palette.standard
-        func shade(_ fill: Swatch, over ground: Swatch) -> RGBA {
-            let base = dark ? ground.dark : ground.light
-            return (dark ? fill.dark : fill.light).composited(over: base)
-        }
-        func ground(_ swatch: Swatch) -> RGBA { dark ? swatch.dark : swatch.light }
+        func color(_ swatch: Swatch) -> RGBA { dark ? swatch.dark : swatch.light }
         let mode = dark ? "dark" : "light"
-        for (name, surface) in [("background", palette.background), ("card", palette.surface)] {
-            let rest = shade(palette.fill, over: surface).contrast(with: ground(surface))
-            #expect(rest >= 1.1, "fill on the \(name), \(mode): \(rest)")
+        let expected = color(palette.fill).composited(over: color(palette.background))
+        let solid = color(palette.solidFill)
+        #expect(solid.opacity == 1)
+        for (got, want) in [(solid.red, expected.red), (solid.green, expected.green), (solid.blue, expected.blue)] {
+            #expect(abs(got - want) <= 1.0 / 255, "solidFill \(mode): \(got) for \(want)")
         }
-        let hoveredOnCard = shade(palette.strongFill, over: palette.surface)
-        #expect(hoveredOnCard.contrast(with: ground(palette.surface)) >= 1.2, "strongFill on the card, \(mode)")
-        #expect(hoveredOnCard.contrast(with: shade(palette.fill, over: palette.surface)) >= 1.05, "\(mode)")
-        let hoveredOnBackground = ground(palette.segmentSelected).contrast(with: ground(palette.background))
+        for (name, surface) in [("background", palette.background), ("card", palette.surface)] {
+            let rest = solid.contrast(with: color(surface))
+            #expect(rest >= 1.1, "solidFill on the \(name), \(mode): \(rest)")
+        }
+        let hoveredOnCard = color(palette.strongFill)
+        #expect(hoveredOnCard.opacity == 1)
+        #expect(hoveredOnCard.contrast(with: color(palette.surface)) >= 1.2, "strongFill on the card, \(mode)")
+        #expect(hoveredOnCard.contrast(with: solid) >= 1.2, "strongFill against solidFill, \(mode)")
+        let hoveredOnBackground = color(palette.segmentSelected).contrast(with: color(palette.background))
         #expect(hoveredOnBackground >= 1.05, "segmentSelected on the background, \(mode)")
     }
 

@@ -45,6 +45,9 @@ public struct Theme: Sendable {
     public var fill: Color
     /// The fainter fill of a row under the pointer, so a hovered row never looks selected.
     public var hoverFill: Color
+    /// The light fill as it shows on the background, opaque: a filled button looks the same on the
+    /// background and on a card.
+    public var solidFill: Color
     /// The darker fill of a filled button under the pointer when it lies on a card, whose surface
     /// segmentSelected would melt into.
     public var strongFill: Color
@@ -112,6 +115,7 @@ public struct Theme: Sendable {
         surfaceWell = Color(palette.surfaceWell)
         fill = Color(palette.fill)
         hoverFill = Color(palette.hoverFill)
+        solidFill = Color(palette.solidFill)
         strongFill = Color(palette.strongFill)
         segmentSelected = Color(palette.segmentSelected)
         separator = Color(palette.separator)

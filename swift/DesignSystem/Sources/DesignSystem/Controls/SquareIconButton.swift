@@ -2,8 +2,9 @@ import SwiftUI
 
 /// A square icon button on a light fill, which changes under the pointer with its icon: the gear of
 /// the settings at the bottom of the sidebar, the "+" of a new session at its top, the button of the
-/// inspector at the other end of the header row. On the background its fill turns to the raised
-/// segment under the pointer; on a card, whose surface that segment would melt into, it darkens.
+/// inspector at the other end of the header row. Its fill is opaque, so the button looks the same on
+/// the background and on a card. Under the pointer the fill turns to the raised segment on the
+/// background; on a card, whose surface that segment would melt into, it darkens.
 public struct SquareIconButton: View {
     let symbol: Symbol
     let help: String
@@ -39,7 +40,7 @@ public struct SquareIconButton: View {
     }
 
     private var fill: Color {
-        guard isHovered else { return theme.fill }
+        guard isHovered else { return theme.solidFill }
         return isOnCard ? theme.strongFill : theme.segmentSelected
     }
 }

@@ -12,7 +12,7 @@ struct GalleryTokens: View {
             ("attentionText", theme.attentionText), ("danger", theme.danger), ("merged", theme.merged),
             ("addition", theme.addition), ("removal", theme.removal), ("additionBackground", theme.additionBackground),
             ("removalBackground", theme.removalBackground), ("fill", theme.fill), ("hoverFill", theme.hoverFill),
-            ("strongFill", theme.strongFill),
+            ("solidFill", theme.solidFill), ("strongFill", theme.strongFill),
             ("separator", theme.separator),
             ("userBubble", theme.userBubble), ("menu", theme.menu),
         ]
