@@ -39,17 +39,13 @@ import Testing
         return tops.min()
     }
 
-    /// Whether the row comes to show its drawing down to a height, other than an image it showed
-    /// before, within a time: the bands of a row in view draw away from the main thread too.
+    /// Whether the row shows its drawing down to a height, other than an image it showed before,
+    /// once the drawings it asked for have landed: the bands of a row in view draw away from the
+    /// main thread too.
     private func drawn(_ canvas: RowCanvas, upTo height: CGFloat, replacing old: CGImage? = nil) async -> Bool {
-        let rect = CGRect(x: 0, y: 0, width: width, height: height)
-        let deadline = ContinuousClock.now + .seconds(2)
-        while ContinuousClock.now < deadline {
-            let band = canvas.subviews.compactMap { $0 as? RowBand }.first { $0.frame.minY == 0 }
-            if canvas.isDrawn(in: rect), band?.image !== old { return true }
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-        return false
+        await BandRenderer.drawingsLanded()
+        let band = canvas.subviews.compactMap { $0 as? RowBand }.first { $0.frame.minY == 0 }
+        return canvas.isDrawn(in: CGRect(x: 0, y: 0, width: width, height: height)) && band?.image !== old
     }
 
     @Test(arguments: documents)
@@ -120,10 +116,7 @@ import Testing
         let above = try #require(canvas.subviews.compactMap { $0 as? RowBand }.first { $0.frame.minY == 0 })
         let first = try #require(above.image)
         canvas.rowLayout = after
-        let deadline = ContinuousClock.now + .seconds(2)
-        while above.image === first, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        await BandRenderer.drawingsLanded()
         #expect(above.image !== first, "the band above draws again")
     }
 
@@ -178,10 +171,7 @@ import Testing
         let band = try #require(canvas.subviews.compactMap { $0 as? RowBand }.first)
         let first = try #require(band.image)
         canvas.rowLayout = after
-        let deadline = ContinuousClock.now + .seconds(2)
-        while band.image === first, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        await BandRenderer.drawingsLanded()
         #expect(band.image !== first, "the band shows the new layout")
     }
 }
