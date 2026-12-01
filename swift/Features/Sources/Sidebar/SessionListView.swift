@@ -3,6 +3,10 @@ import FeatureCore
 import Kit
 import SwiftUI
 
+#if os(macOS)
+    import AppKit
+#endif
+
 /// SessionListView lists sessions as blocks, a group of chats as one block holding those of its
 /// sessions: a click opens a session, on its group when it has one, or a group as it was left; a
 /// swipe to the left or a right click shows the actions of a session, or "Ungroup" for a group;
@@ -126,7 +130,7 @@ private struct SessionRowView: View {
             row.summary, isSelected: navigation.selectedSessionID == row.id, showsProject: showsProject,
             showsGroup: showsGroup && row.groupID != nil
         )
-        .onTapGesture { navigation.open(row.id) }
+        .onTapGesture { open(row.id) }
         .contextMenu {
             if row.groupID != nil {
                 Button {
@@ -155,6 +159,24 @@ private struct SessionRowView: View {
                 Button(action.title) { perform(action, row.id) }
             }
         }
+    }
+
+    /// open opens the session sessionID; with ⌘ held, it adds it to the right of the active chat, in
+    /// its group or a group the two form, as far as the screen holds it.
+    private func open(_ sessionID: String) {
+        #if os(macOS)
+            if NSEvent.modifierFlags.contains(.command), let active = navigation.selectedSessionID,
+                active != sessionID
+            {
+                if navigation.fits(chats: navigation.groups.count(placing: sessionID, beside: active)) {
+                    navigation.place(sessionID, beside: active, side: .trailing)
+                } else {
+                    NSSound.beep()
+                }
+                return
+            }
+        #endif
+        navigation.open(sessionID)
     }
 }
 
