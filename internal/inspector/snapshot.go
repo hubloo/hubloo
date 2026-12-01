@@ -18,7 +18,6 @@ type snapshot struct {
 	now     time.Time
 	usage   executor.Usage
 	model   string
-	worked  time.Duration
 	limits  []executor.Limit
 	agents  []module.Agent
 	tasks   []executor.Task
@@ -45,15 +44,15 @@ var limitLevels = map[executor.LimitStatus]module.LimitLevel{
 	executor.LimitReached: module.LimitReached,
 }
 
-// Usage returns the context and the time worked; a window the agent did not say is guessed from
-// the name of the model.
+// Usage returns the context; a window the agent did not say is guessed from the name of the
+// model.
 func (s *snapshot) Usage(context.Context, string) (module.Usage, error) {
 	window := s.usage.ContextWindow
 	if window <= 0 {
 		window = contextWindow(s.model)
 	}
 	return module.Usage{
-		Duration: s.worked, ContextFraction: float64(s.usage.ContextTokens) / float64(window),
+		ContextFraction: float64(s.usage.ContextTokens) / float64(window),
 	}, nil
 }
 

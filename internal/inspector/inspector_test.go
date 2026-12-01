@@ -85,7 +85,7 @@ func TestWhatTheAgentReportsFeedsItsModules(t *testing.T) {
 	}})
 
 	assert.Contains(t, e.shown(t, ses, "context"), "fraction:0.25")
-	assert.Contains(t, e.shown(t, ses, "context"), `value:"2"`)
+	assert.NotContains(t, e.shown(t, ses, "context"), "Durée", "the time worked is not shown")
 	limits := e.shown(t, ses, "limits")
 	assert.Contains(t, limits, `label:"Session"`)
 	assert.Contains(t, limits, "tone:TONE_WARNING", "a limit near its end is colored")

@@ -11,8 +11,7 @@ import (
 
 type contextBlock struct{}
 
-// NewContext returns the block of the context window: one line, its bar and percentage, then how
-// long the session has worked.
+// NewContext returns the block of the context window: its bar and percentage.
 func NewContext() module.Block {
 	return contextBlock{}
 }
@@ -31,15 +30,8 @@ func (contextBlock) Compute(ctx context.Context, in module.Input) (*hubloov1.Vie
 	if err != nil {
 		return nil, fmt.Errorf("read the usage: %w", err)
 	}
-	var children []*hubloov1.View
-	if usage.ContextFraction > 0 {
-		children = append(children, view.ProgressRow(&hubloov1.ProgressRow{Label: "Contexte", Fraction: clamp(usage.ContextFraction)}))
-	}
-	if value, unit, ok := durationParts(usage.Duration); ok {
-		children = append(children, view.Tile(&hubloov1.Tile{Label: "Durée", Value: value, Unit: unit}))
-	}
-	if len(children) == 0 {
+	if usage.ContextFraction <= 0 {
 		return nil, nil
 	}
-	return view.HStack(true, children...), nil
+	return view.ProgressRow(&hubloov1.ProgressRow{Label: "Contexte", Fraction: clamp(usage.ContextFraction)}), nil
 }

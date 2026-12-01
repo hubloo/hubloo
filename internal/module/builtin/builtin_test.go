@@ -97,30 +97,11 @@ func bar(label string, fraction float64) *hubloov1.View {
 	return view.ProgressRow(&hubloov1.ProgressRow{Label: label, Fraction: fraction})
 }
 
-func tile(value, unit string) *hubloov1.View {
-	return view.Tile(&hubloov1.Tile{Label: "Durée", Value: value, Unit: unit})
-}
-
 func TestContext(t *testing.T) {
 	runCases(t, builtin.NewContext(), []viewCase{
 		{"nothing yet", &source{}, nil},
-		{
-			"the bar and the duration", &source{usage: module.Usage{ContextFraction: 0.42, Duration: 12*time.Minute + 30*time.Second}},
-			view.HStack(true, bar("Contexte", 0.42), tile("12", "min")),
-		},
-		{
-			"the bar alone", &source{usage: module.Usage{ContextFraction: 1.3}},
-			view.HStack(true, bar("Contexte", 1)),
-		},
-		{
-			"the duration alone, in hours", &source{usage: module.Usage{Duration: 65 * time.Minute}},
-			view.HStack(true, tile("1 h 05", "")),
-		},
-		{
-			"whole hours", &source{usage: module.Usage{Duration: 2 * time.Hour}},
-			view.HStack(true, tile("2", "h")),
-		},
-		{"under a minute", &source{usage: module.Usage{Duration: 48 * time.Second}}, nil},
+		{"the bar", &source{usage: module.Usage{ContextFraction: 0.42}}, bar("Contexte", 0.42)},
+		{"a full context", &source{usage: module.Usage{ContextFraction: 1.3}}, bar("Contexte", 1)},
 	})
 }
 

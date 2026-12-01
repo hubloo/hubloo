@@ -20,8 +20,10 @@ import (
 	"github.com/hubloo/hubloo/internal/database/sqlite/sqlitetest"
 	"github.com/hubloo/hubloo/internal/event"
 	eventsqlite "github.com/hubloo/hubloo/internal/event/sqlite"
+	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/inspector"
+	inspectorsqlite "github.com/hubloo/hubloo/internal/inspector/sqlite"
 	"github.com/hubloo/hubloo/internal/module"
 	"github.com/hubloo/hubloo/internal/module/builtin"
 	"github.com/hubloo/hubloo/internal/project"
@@ -351,6 +353,39 @@ func (s *failingStore) setFail(fail bool) {
 	s.fail = fail
 }
 
+// failingLimits is a LimitRepository that fails while told to.
+type failingLimits struct {
+	inspector.LimitRepository
+	mu   sync.Mutex
+	fail bool
+}
+
+func (l *failingLimits) Get(ctx context.Context, userID, account string) ([]executor.Limit, error) {
+	if l.failing() {
+		return nil, errBoom
+	}
+	return l.LimitRepository.Get(ctx, userID, account) //nolint:wrapcheck // the repository under test
+}
+
+func (l *failingLimits) Put(ctx context.Context, userID, account string, limits []executor.Limit) error {
+	if l.failing() {
+		return errBoom
+	}
+	return l.LimitRepository.Put(ctx, userID, account, limits) //nolint:wrapcheck // the repository under test
+}
+
+func (l *failingLimits) failing() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.fail
+}
+
+func (l *failingLimits) setFail(fail bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.fail = fail
+}
+
 // actor is a block whose one action, push, the test counts.
 type actor struct {
 	mu     sync.Mutex
@@ -395,7 +430,10 @@ type env struct {
 	sub       bus.Subscription
 	actor     *actor
 	github    *fakeGitHub
+	limits    *failingLimits
 	owner     string
+	// restart returns a new inspector over the same sources and database, as after a restart.
+	restart func() inspector.Inspector
 
 	mu  sync.Mutex
 	now time.Time
@@ -419,11 +457,16 @@ func newEnv(t *testing.T) *env {
 		tracker: newFakeTracker(), poller: newFakePoller(),
 		projects: &fakeProjects{projects: map[string]*hubloov1.Project{}},
 		store:    &failingStore{Store: storesqlite.New(db)}, events: eventsqlite.New(db), sub: sub,
-		actor: a, github: &fakeGitHub{}, owner: owner.ID, now: epoch,
+		actor: a, github: &fakeGitHub{}, limits: &failingLimits{LimitRepository: inspectorsqlite.New(db)},
+		owner: owner.ID, now: epoch,
 	}
-	e.inspector = inspector.NewInspectorWithClock(module.NewRunner(registry), e.tracker, e.poller,
-		connector.NewRegistry(e.github, fakeGitLab{}), e.projects, e.store, b, zerolog.Nop(), e.clock)
-	t.Cleanup(e.inspector.Close)
+	e.restart = func() inspector.Inspector {
+		i := inspector.NewInspectorWithClock(module.NewRunner(registry), e.tracker, e.poller,
+			connector.NewRegistry(e.github, fakeGitLab{}), e.projects, e.limits, e.store, b, zerolog.Nop(), e.clock)
+		t.Cleanup(i.Close)
+		return i
+	}
+	e.inspector = e.restart()
 	return e
 }
 

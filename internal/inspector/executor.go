@@ -18,18 +18,13 @@ const shellTool = "Bash"
 
 // reported is what the agent of a session reported, for the modules. The service keeps it in
 // memory only: after a restart, a block whose source has said nothing yet is left as the app holds
-// it, and the context and the time worked are read back from the conversation once the app shows
-// the session.
+// it, and the context is read back from the conversation once the app shows the session. The limits belong to the account, not to the session.
 type reported struct {
 	usage executor.Usage
-	// worked is how long the agent worked, the sum of its turns.
-	worked time.Duration
-	limits []executor.Limit
-	tasks  []executor.Task
-	// usageKnown, limitsKnown and tasksKnown tell that the usage, the limits and the tasks were
-	// reported, or read back, since the service started; restoring tells that the usage is being
-	// read back.
-	usageKnown, limitsKnown, tasksKnown, restoring bool
+	tasks []executor.Task
+	// usageKnown and tasksKnown tell that the usage and the tasks were reported, or read back,
+	// since the service started; restoring tells that the usage is being read back.
+	usageKnown, tasksKnown, restoring bool
 	// subAgents are the sub-agents of the current batch, in the order they started.
 	subAgents []*subAgent
 	// finished holds the tool calls of the turn seen finished, so that each is observed once.
@@ -50,13 +45,14 @@ func newReported() reported {
 	return reported{finished: map[string]bool{}}
 }
 
-// unknown are the capabilities of the reports the modules cannot read yet.
-func (r *reported) unknown() []module.Capability {
+// unknown are the capabilities of the reports the modules cannot read yet; limitsKnown tells
+// whether the limits of the account are.
+func (r *reported) unknown(limitsKnown bool) []module.Capability {
 	var unknown []module.Capability
 	if !r.usageKnown {
 		unknown = append(unknown, module.CapabilityContext)
 	}
-	if !r.limitsKnown {
+	if !limitsKnown {
 		unknown = append(unknown, module.CapabilityLimits)
 	}
 	if !r.tasksKnown {
@@ -94,10 +90,14 @@ func (i *inspector) Apply(ctx context.Context, _, sessionID string, update execu
 	if f == nil {
 		return
 	}
-	if moved, ok := update.(executor.CwdChanged); ok {
-		if err := i.move(ctx, f, moved.Cwd); err != nil {
+	switch u := update.(type) {
+	case executor.CwdChanged:
+		if err := i.move(ctx, f, u.Cwd); err != nil {
 			f.log.Warn().Err(err).Msg("follow the folder the agent moved to")
 		}
+		return
+	case executor.Limits:
+		i.reportLimits(ctx, f, u.Limits)
 		return
 	}
 	now := i.now()
@@ -123,9 +123,6 @@ func (f *followed) apply(update executor.Update, now time.Time) (bool, effects) 
 	switch u := update.(type) {
 	case executor.Usage:
 		f.usage, f.usageKnown = u, true
-		return true, effects{}
-	case executor.Limits:
-		f.limits, f.limitsKnown = u.Limits, true
 		return true, effects{}
 	case executor.Tasks:
 		f.tasks, f.tasksKnown = u.Tasks, true
@@ -156,15 +153,11 @@ func (f *followed) apply(update executor.Update, now time.Time) (bool, effects) 
 	}
 }
 
-// item records an item of the conversation: the duration of a turn, a sub-agent, or a tool call
-// that may have changed the folder.
+// item records an item of the conversation: a sub-agent, or a tool call that may have changed the
+// folder.
 func (f *followed) item(it *hubloov1.Item, now time.Time) (bool, effects) {
 	if it.GetAgentId() != "" {
 		return false, effects{}
-	}
-	if ended := it.GetTurnEnded(); ended != nil {
-		f.worked += time.Duration(ended.GetDurationMs()) * time.Millisecond
-		return true, effects{}
 	}
 	call := it.GetToolCall()
 	if call == nil || call.GetToolUseId() == "" {
