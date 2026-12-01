@@ -28,8 +28,10 @@ public struct InspectorScreen<ModuleContent: View>: View {
         // into the title bar, where a double click zooms the window.
         VStack(spacing: Spacing.s) {
             if store.session(sessionID) != nil {
+                // On the line of the traffic lights, as the + of the sidebar.
                 InspectorHeader(machineName: InspectorHeader.machineName(of: sessionID, in: store))
-                    .padding([.top, .horizontal], Spacing.m)
+                    .padding(.top, Size.titleBarInset)
+                    .padding(.horizontal, Spacing.m)
                 ScrollView {
                     VStack(spacing: Spacing.s) {
                         modules(store.modules(for: sessionID))

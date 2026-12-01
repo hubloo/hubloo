@@ -3,15 +3,14 @@ import FeatureCore
 import Kit
 import SwiftUI
 
-/// SidebarView is the left column of the window: the name of the app and the small "+" of a new
-/// session on the line of the traffic lights, the switcher of the four views, the view itself, which
+/// SidebarView is the left column of the window: the small "+" of a new session on the line of the
+/// traffic lights, the name of the app, the switcher of the four views, the view itself, which
 /// slides in the direction of the switch, and the profile bar.
 public struct SidebarView: View {
     let onOpenSettings: () -> Void
     @Environment(Store.self) private var store
     @Environment(SettingsModel.self) private var settings
     @Environment(Navigation.self) private var navigation
-    @Environment(\.trafficLightsInset) private var trafficLightsInset
     @State private var pager = SidebarPager()
 
     /// SidebarView opens the settings with onOpenSettings, from the profile bar.
@@ -22,26 +21,32 @@ public struct SidebarView: View {
     public var body: some View {
         @Bindable var navigation = navigation
         VStack(spacing: Spacing.m) {
-            HStack(spacing: Spacing.s) {
-                // A label alone, past the traffic lights: a click on it is the window's, to drag or
-                // to zoom it.
+            // The line of the traffic lights, then the name of the app. The name keeps the room of
+            // its line above and below its letters: the gap above it is the shorter, so the letters
+            // stand as far from the traffic lights as from the switcher.
+            VStack(spacing: Spacing.xxs) {
+                HStack {
+                    Spacer()
+                    PlainIconButton(.plus, help: "\(AppShortcut.newSession.title) (\(AppShortcut.newSession.label))") {
+                        navigation.startNewSession()
+                    }
+                    .titleBarControl()
+                }
+                .frame(height: Size.titleBar)
+                // As large as the question of the new session, on the edge of the switcher under it.
+                // A label alone: a click on it is the window's, to drag it.
                 Text(verbatim: "Hubloo")
-                    .textStyle(.heading, tone: .secondary, weight: .semibold)
+                    .textStyle(.title)
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .allowsHitTesting(false)
                     .accessibilityAddTraits(.isHeader)
                     .layoutMark(.appName)
-                    .padding(.leading, max(trafficLightsInset - Spacing.sm, 0))
-                Spacer(minLength: 0)
-                PlainIconButton(.plus, help: "\(AppShortcut.newSession.title) (\(AppShortcut.newSession.label))") {
-                    navigation.startNewSession()
-                }
-                .titleBarControl()
-                .layoutPriority(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, Spacing.xxxs)
             }
-            .frame(height: Size.titleBar)
             ViewSwitcher(selection: $navigation.sidebarMode)
+                .layoutMark(.viewSwitcher)
                 .padding(.horizontal, Spacing.xxxs)
             SidebarPages(mode: navigation.sidebarMode, pager: pager, animation: Motion.standard) { content($0) }
             ProfileBar(
@@ -51,7 +56,7 @@ public struct SidebarView: View {
             // On the edge of the switcher above it.
             .padding(.horizontal, Spacing.xxxs)
         }
-        .padding(.top, Spacing.m)
+        .padding(.top, Size.titleBarInset)
         .padding(.horizontal, Spacing.sm)
         .padding(.bottom, Spacing.sm)
         .onChange(of: visibleSessionIDs, initial: true) { _, ids in
