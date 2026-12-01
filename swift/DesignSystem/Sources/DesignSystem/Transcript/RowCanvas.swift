@@ -347,11 +347,12 @@
             }
         }
 
-        /// The link of the text under a point of the layout.
+        /// The link of the text under a point of the layout, where the text shows: a folded text
+        /// hides its links below its fold.
         public func link(at point: CGPoint) -> URL? {
-            for (block, origin) in rowLayout.texts {
-                let local = CGPoint(x: point.x - origin.x, y: point.y - origin.y)
-                if let url = block.link(at: local) { return url }
+            for item in rowLayout.items {
+                guard case .text(let block, let origin, _) = item, item.frame.contains(point) else { continue }
+                if let url = block.link(at: CGPoint(x: point.x - origin.x, y: point.y - origin.y)) { return url }
             }
             return nil
         }

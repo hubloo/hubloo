@@ -1,0 +1,170 @@
+import AppKit
+import DesignSystem
+import FeatureTesting
+import XCTest
+
+@testable import Chat
+
+/// The pointer standing still over the conversation while the rows under it move: the row under it
+/// says what it would click once a gesture ends, the ease after it stops or the rows rest, never on
+/// every frame nor twice for one move, only while the app is active, and never from under the
+/// composer, which the pointer crossing into leaves the arrow.
+@MainActor
+final class TranscriptPointerTests: XCTestCase {
+    override func tearDown() async throws {
+        await MainActor.run { ChatHarness.closeAll() }
+    }
+
+    /// Stands the pointer still over the view, at a share of its height, the app active; returns
+    /// the canvas of the row under it, wherever the rows stand.
+    private func standPointer(in harness: ChatHarness, at share: CGFloat = 0.5) throws -> () -> RowCanvas? {
+        let document = try XCTUnwrap(harness.document)
+        let clip = try XCTUnwrap(harness.scrollView?.contentView)
+        let inWindow = clip.convert(
+            CGPoint(x: clip.bounds.midX, y: clip.bounds.minY + clip.bounds.height * share), to: nil)
+        document.pointer.isAppActive = { true }
+        document.pointer.location = { _ in inWindow }
+        document.pointer.isInside = true
+        document.pointer.hovered = nil
+        return {
+            let point = document.convert(inWindow, from: nil)
+            return document.index(at: max(point.y, 0)).flatMap { document.canvas(at: $0) }
+        }
+    }
+
+    func testTheRowsUnderAStillPointerSayWhatTheyWouldClickOnceTheyRest() throws {
+        let harness = ChatHarness(itemCount: 600, streaming: true)
+        harness.open()
+        harness.settleUntilLaidOut()
+        let under = try standPointer(in: harness)
+        let document = try XCTUnwrap(harness.document)
+        let tokens = harness.tokens()
+        // The agent writes, the bottom followed: the rows move under the pointer every frame.
+        for _ in 0..<30 {
+            tokens(4)
+            harness.settle(frames: 1)
+        }
+        XCTAssertNil(document.pointer.hovered, "the pointer was told on a frame of the stream")
+        harness.spin(timeout: 1) { document.pointer.hovered != nil }
+        XCTAssertNotNil(document.pointer.hovered, "the rows rested")
+        XCTAssertTrue(document.pointer.hovered === under())
+    }
+
+    func testAGestureThatEndsInAnEaseSaysWhatLiesUnderThePointerOnceTheEaseStops() throws {
+        let harness = ChatHarness(itemCount: 2_000)
+        harness.open()
+        harness.settleUntilLaidOut(timeout: 60)
+        let under = try standPointer(in: harness)
+        let document = try XCTUnwrap(harness.document)
+        // The gesture and the ease alone: the rows coming to rest wait for the pointer to come in.
+        document.pointer.isInside = false
+        // A gesture that stops near the bottom, which the view eases to.
+        _ = harness.liveScroll(Array(repeating: -3, count: 10))
+        XCTAssertNotNil(harness.controller?.ease)
+        XCTAssertNil(document.pointer.hovered, "the end of the gesture told the pointer, then the ease again")
+        harness.spin(timeout: 2) { harness.controller?.ease == nil }
+        XCTAssertNotNil(document.pointer.hovered, "the end of the ease told the pointer")
+        XCTAssertTrue(document.pointer.hovered === under())
+    }
+
+    func testAGestureThatEndsWithoutAnEaseSaysWhatLiesUnderThePointerAtOnce() throws {
+        let harness = ChatHarness(itemCount: 600)
+        harness.open()
+        harness.settleUntilLaidOut()
+        let under = try standPointer(in: harness)
+        let document = try XCTUnwrap(harness.document)
+        document.pointer.isInside = false
+        // Far up from the bottom, within the conversation: nothing to ease to.
+        _ = harness.liveScroll(Array(repeating: -40, count: 20))
+        XCTAssertNil(harness.controller?.ease)
+        XCTAssertNotNil(document.pointer.hovered)
+        XCTAssertTrue(document.pointer.hovered === under())
+    }
+
+    func testAWheelOrHeldKeysSayWhatLiesUnderThePointerOnceTheScrollRests() throws {
+        let harness = ChatHarness(itemCount: 600)
+        harness.open()
+        harness.settleUntilLaidOut()
+        let document = try XCTUnwrap(harness.document)
+        let moves: [(String, () -> Void)] = [
+            ("wheel", { _ = harness.scroll(by: -40, frames: 1, legacyWheel: true) }),
+            (
+                "keys",
+                {
+                    document.moveUp(nil)
+                    harness.settle(frames: 1)
+                }
+            ),
+        ]
+        for (name, move) in moves {
+            let under = try standPointer(in: harness)
+            // A notch or a key repeat a frame: the cursor stays as it is until the rows rest.
+            for _ in 0..<30 {
+                move()
+                XCTAssertNil(document.pointer.hovered, "\(name): the pointer was told on a step of the scroll")
+            }
+            harness.spin(timeout: 1) { document.pointer.hovered != nil }
+            XCTAssertNotNil(document.pointer.hovered, "\(name): the rows rested")
+            XCTAssertTrue(document.pointer.hovered === under(), name)
+        }
+    }
+
+    func testAnAppInTheBackgroundLeavesThePointerAlone() throws {
+        let harness = ChatHarness(itemCount: 600)
+        harness.open()
+        harness.settleUntilLaidOut()
+        _ = try standPointer(in: harness)
+        let document = try XCTUnwrap(harness.document)
+        document.pointer.isAppActive = { false }
+        _ = harness.scroll(by: -400, frames: 1, legacyWheel: true)
+        harness.settle(frames: 30)
+        XCTAssertNil(document.pointer.hovered)
+    }
+
+    func testThePointerOverTheComposerLeavesTheRowsAlone() throws {
+        let harness = ChatHarness(itemCount: 600)
+        harness.open()
+        harness.settleUntilLaidOut()
+        let controller = try XCTUnwrap(harness.controller)
+        controller.configure(readingSize: controller.readingSize, bottomInset: 200)
+        harness.settle()
+        // Within the bottom 200 points of the view, where the composer floats.
+        _ = try standPointer(in: harness, at: 0.9)
+        let document = try XCTUnwrap(harness.document)
+        _ = harness.scroll(by: -400, frames: 1, legacyWheel: true)
+        harness.settle(frames: 30)
+        XCTAssertNil(document.pointer.hovered)
+    }
+
+    func testCrossingIntoTheComposerLeavesTheArrowOnce() throws {
+        let harness = ChatHarness(itemCount: 600)
+        harness.open()
+        harness.settleUntilLaidOut()
+        let controller = try XCTUnwrap(harness.controller)
+        controller.configure(readingSize: controller.readingSize, bottomInset: 200)
+        harness.settle()
+        let document = try XCTUnwrap(harness.document)
+        let window = try XCTUnwrap(harness.window)
+        let clip = try XCTUnwrap(harness.scrollView?.contentView)
+        var arrows = 0
+        document.pointer.setCursor = { cursor in if cursor == .arrow { arrows += 1 } }
+        func move(to share: CGFloat) throws {
+            let inWindow = clip.convert(
+                CGPoint(x: clip.bounds.midX, y: clip.bounds.minY + clip.bounds.height * share), to: nil)
+            let event = try XCTUnwrap(
+                NSEvent.mouseEvent(
+                    with: .mouseMoved, location: inWindow, modifierFlags: [], timestamp: 0,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
+            document.mouseMoved(with: event)
+        }
+        // Over a row, whose own cursor it sets, then down into the composer a few points a move.
+        try move(to: 0.5)
+        XCTAssertEqual(arrows, 0)
+        for share in stride(from: 0.85, through: 0.98, by: 0.01) { try move(to: share) }
+        XCTAssertEqual(arrows, 1, "the arrow, once, as the pointer crossed in")
+        try move(to: 0.5)
+        try move(to: 0.9)
+        try move(to: 0.95)
+        XCTAssertEqual(arrows, 2, "and once again as it crossed in again")
+    }
+}
