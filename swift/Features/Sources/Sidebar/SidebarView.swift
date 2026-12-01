@@ -11,8 +11,7 @@ public struct SidebarView: View {
     @Environment(Store.self) private var store
     @Environment(SettingsModel.self) private var settings
     @Environment(Navigation.self) private var navigation
-    @State private var shownMode: SidebarMode?
-    @State private var slide = SidebarSlide.forward
+    @State private var pager = SidebarPager()
 
     /// SidebarView opens the settings with onOpenSettings, from the profile bar.
     public init(onOpenSettings: @escaping () -> Void) {
@@ -31,13 +30,7 @@ public struct SidebarView: View {
             .frame(height: Size.titleBar)
             ViewSwitcher(selection: $navigation.sidebarMode)
                 .padding(.horizontal, Spacing.xxxs)
-            ZStack(alignment: .top) {
-                content(shownMode ?? navigation.sidebarMode)
-                    .id(shownMode ?? navigation.sidebarMode)
-                    .transition(slide.transition)
-            }
-            .frame(maxHeight: .infinity, alignment: .top)
-            .clipped()
+            SidebarPages(mode: navigation.sidebarMode, pager: pager, animation: Motion.standard) { content($0) }
             ProfileBar(
                 name: settings.settings.profile.firstName, avatar: MascotStyle(profile: settings.settings.profile),
                 onProfile: onOpenSettings, onSettings: onOpenSettings
@@ -48,18 +41,6 @@ public struct SidebarView: View {
         .padding(.top, Spacing.m)
         .padding(.horizontal, Spacing.sm)
         .padding(.bottom, Spacing.sm)
-        .onChange(of: navigation.sidebarMode, initial: true) { _, mode in
-            guard let shown = shownMode, shown != mode else {
-                shownMode = mode
-                return
-            }
-            // The view leaving keeps the transition it was last drawn with: it takes the new slide
-            // in this update, and the switch waits for the next one.
-            slide = SidebarSlide.between(shown, mode)
-            Task { @MainActor in
-                withAnimation(Motion.standard) { shownMode = mode }
-            }
-        }
         .onChange(of: visibleSessionIDs, initial: true) { _, ids in
             navigation.visibleSessionIDs = ids
         }

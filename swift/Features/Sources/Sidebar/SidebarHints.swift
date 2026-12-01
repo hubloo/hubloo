@@ -81,11 +81,4 @@ public enum SidebarSlide: Equatable, Sendable {
     var pushed: AnyTransition {
         .move(edge: insertion).combined(with: .opacity)
     }
-
-    /// transition moves the views of the sidebar along the slide.
-    var transition: AnyTransition {
-        .asymmetric(
-            insertion: .move(edge: insertion).combined(with: .opacity),
-            removal: .move(edge: removal).combined(with: .opacity))
-    }
 }
