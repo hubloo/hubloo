@@ -119,7 +119,24 @@
   on its own, as its pull request merged, stays in its group, which reopens as it was left, as a
   session alone stays open (`SessionChange.movesReaderOff`). The store holds no archived session and
   nothing before it loads, so a session of a group it does not hold is asked for once a machine is
-  live, and taken out only when no machine has it or it comes archived by the user.
+  live, and taken out only when no machine has it or it comes archived by the user. A session the
+  user archives or deletes while it is the active chat of the group shown gives its place to its
+  neighbour in the group, which stays on screen.
+- The centre lays the chats shown side by side, each in its card with its own header and composer,
+  sharing the width equally (`ChatColumns`, `EqualColumns`, which ask the chats for no size). The
+  active chat of a group carries a faint accent line (`activeOutline`); no other card is framed. A
+  press in a chat makes it active and leaves the focus where the press put it, or gives it to its
+  composer when it went elsewhere; the focus landing in the text of a chat makes it active too.
+  Only the text of the active chat asks for the focus (`isActiveChat`), as it shows or when a key
+  or a placement activates it (`Navigation.composerFocusRequest`), and only its dock offers the
+  window its commands. Each chat shown tells the service it is shown and marks its session read
+  (`ShownSession`), and the notifications leave every session the window shows alone.
+- A chat keeps its minimum width (`Size.chatMinimum`). Where the window cannot hold the chats with
+  the inspector, the inspector hides for that view (`ColumnLayout.fitsInspector`); where it cannot
+  hold the chats alone, it widens as far as its screen allows (`WindowRoom`), and its minimum width
+  follows the chats shown, within its screen. The button of the inspector, pressed while the
+  inspector has no room, widens the window as far as the screen allows; where the screen has no
+  room for it either, the button and ⌥⌘I are disabled, the button saying why.
 
 ## Keyboard and accessibility
 
@@ -283,7 +300,8 @@ component, and each has previews in light and dark.
 
 ## Visual rules
 
-- No borders around cards: filled surfaces, a very light shadow at most.
+- No borders around cards: filled surfaces, a very light shadow at most. The one exception is the
+  faint accent line of the active chat of a group of chats (`activeOutline`).
 - States are icons, never words; nothing pulses.
 - Nothing is shown when there is nothing to show: no "none", no zero counters. The one exception
   is a list of the sidebar left empty, which shows one discreet `EmptyListHint` saying how to fill
@@ -300,10 +318,10 @@ component, and each has previews in light and dark.
   which centres the traffic lights: the window gives itself an empty toolbar (`WindowToolbar`)
   rather than move the buttons of AppKit, and lays its content under it. Everything in the row
   shares the centre of the traffic lights: the name of the app beside them and the "+" at the end
-  of the sidebar, the title of the conversation in its card (`titleBarTopInset`), "Session" and the
-  button that hides the inspector at the ends of the inspector. That button never moves and looks
-  the same either way: once the inspector is hidden, the card of the chat runs under it, and its
-  header leaves it room (`titleBarTrailingInset`). A double click on the row out of its controls
+  of the sidebar, the title of each conversation in its card (`titleBarTopInset`), "Session" and
+  the button that hides the inspector at the ends of the inspector. That button never moves and
+  looks the same either way: once the inspector is hidden, the card of the last chat runs under it,
+  and its header leaves it room (`titleBarTrailingInset`). A double click on the row out of its controls
   fills the screen. The window puts its toolbar back whenever something removes, replaces, hides
   or restyles it. In full screen, where the traffic lights hide, it hides the toolbar, whose band
   would take the clicks of the row, and the row starts from the edge (`isFullScreen`).
