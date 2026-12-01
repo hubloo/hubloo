@@ -8,60 +8,69 @@ of its git remote. GitHub (`internal/connector/github`) is the only connector to
 ## Credentials
 
 - The service never logs in. The app drives the login the `AuthMethod` describes (for GitHub, the
-  device flow of the Hubloo GitHub App, client id `HUBLOO_GITHUB_CLIENT_ID`, tokens that do not
-  expire), keeps the token in the iCloud Keychain, and sends it in the credentials of the settings
-  snapshot of each session (`github` for GitHub). The credentials stay in the service: they never
+  device flow of the Hubloo OAuth App, client id `HUBLOO_GITHUB_CLIENT_ID`, scope `repo`, tokens
+  that do not expire), keeps the token in the iCloud Keychain, and sends it in the credentials of
+  the settings snapshot of each session (`github` for GitHub). The credentials stay in the service: they never
   reach the runner or the agent.
 - A `Credential` is opaque: it prints as a placeholder and only the connector reads its secret. The
   caches and rate limits of a token are keyed by a hash of it.
 
-## The GitHub App
+## The OAuth App
 
-The app logs in to GitHub as the GitHub App "Hubloo", by the device flow: it needs the public client
+The app logs in to GitHub as the OAuth App "Hubloo", by the device flow: it needs the public client
 id of that app, built into its Info.plist (`HublooGitHubClientID`) from the build setting
 `HUBLOO_GITHUB_CLIENT_ID`. A client id is public, not a secret, but it stays out of the code: a
 build without one cannot log in, and the Intégrations settings say that GitHub is not configured in
 this build, so the pull requests, the checks and the archiving on merge stay off.
 
+An OAuth App, not a GitHub App: a token of a GitHub App only reads the repositories the app is
+installed on, so each user would install Hubloo on every account and organization they work in. A
+token of the OAuth App reads every repository its user can see, after one login.
+
+### The scope
+
+The device flow asks for the scope `repo` (`Auth` in `internal/connector/github`,
+`GitHubDeviceFlow.scopes` in `swift/Kit`), and nothing else:
+
+- OAuth has no read-only scope for private repositories: `repo` is the narrowest that reads their
+  pull requests, check runs, commit statuses and commits. `public_repo` would miss every private
+  repository.
+- `read:org` is not needed: GraphQL reads a repository of an organization by its owner and name, and
+  `repo` covers the repositories the user can see there. It only lists teams and memberships, which
+  Hubloo never reads.
+- `repo` also grants writing (pushing, merging, editing issues and settings). Hubloo never writes:
+  the connector only sends GraphQL queries, never a mutation, and the token never reaches the runner
+  or the agent.
+
+An organization that restricts the access of OAuth Apps answers `FORBIDDEN` for its private
+repositories until one of its owners approves Hubloo (the organization's Settings → Third-party
+access → OAuth application policy); the user asks for that approval on the page of the
+authorization, or later from Settings → Applications → Authorized OAuth Apps → Hubloo.
+
 ### Creating it, once
 
-On github.com, under the account that owns Hubloo: Settings → Developer settings → GitHub Apps →
-New GitHub App (for an organization: the organization's Settings → Developer settings → GitHub
-Apps).
+On github.com, under the account that owns Hubloo: Settings → Developer settings → OAuth Apps → New
+OAuth App (for an organization: the organization's Settings → Developer settings → OAuth Apps).
 
-| Field                                             | Value                                                   |
-| ------------------------------------------------- | ------------------------------------------------------- |
-| GitHub App name                                   | `Hubloo`                                                |
-| Homepage URL                                      | `https://github.com/hubloo/hubloo`                      |
-| Callback URL                                      | empty                                                   |
-| Expire user authorization tokens                  | **unchecked**: the tokens never expire, nothing rotates |
-| Request user authorization (OAuth) during install | unchecked                                               |
-| Enable Device Flow                                | **checked**                                             |
-| Setup URL                                         | empty                                                   |
-| Webhook → Active                                  | **unchecked**: no webhook, the poller reads GitHub      |
-| Repository permissions → Contents                 | Read-only                                               |
-| Repository permissions → Pull requests            | Read-only                                               |
-| Repository permissions → Checks                   | Read-only                                               |
-| Repository permissions → Commit statuses          | Read-only                                               |
-| Repository permissions → Metadata                 | Read-only (mandatory)                                   |
-| Organization and account permissions              | none                                                    |
-| Where can this GitHub App be installed?           | Any account                                             |
+| Field                      | Value                                                    |
+| -------------------------- | -------------------------------------------------------- |
+| Application name           | `Hubloo`                                                 |
+| Homepage URL               | `https://github.com/hubloo/hubloo`                       |
+| Authorization callback URL | `https://github.com/hubloo/hubloo`: required, but unused |
+| Enable Device Flow         | **checked**                                              |
 
-These are the permissions of `Auth` in `internal/connector/github`; the app writes nothing. Create
-the app, then copy the **Client ID** of its page (`Iv23li…`, not the App ID). No client secret and
-no private key are needed: the device flow uses neither.
-
-A token of a GitHub App only reads the repositories the app is installed on: each user installs
-Hubloo on their account or organization (`https://github.com/apps/hubloo/installations/new`) and
-picks the repositories.
+Register the application, then copy the **Client ID** of its page (`Ov23li…`). No client secret is
+needed: the device flow uses none. The scopes are not set on the app: the device flow asks for them.
+Its tokens never expire, so nothing rotates; a user revokes theirs from Settings → Applications →
+Authorized OAuth Apps.
 
 ### Where the client id goes
 
 - A local build (`make mac`, or Xcode): `apps/mac/Local.xcconfig`, which git ignores and
-  `apps/mac/Hubloo.xcconfig` includes, holding the line `HUBLOO_GITHUB_CLIENT_ID = Iv23li…`. Or
-  for one build, `HUBLOO_GITHUB_CLIENT_ID=Iv23li… make mac`, which wins over the file.
+  `apps/mac/Hubloo.xcconfig` includes, holding the line `HUBLOO_GITHUB_CLIENT_ID = Ov23li…`. Or
+  for one build, `HUBLOO_GITHUB_CLIENT_ID=Ov23li… make mac`, which wins over the file.
 - The releases: the repository variable `HUBLOO_GITHUB_CLIENT_ID`,
-  `gh variable set HUBLOO_GITHUB_CLIENT_ID --body Iv23li…`.
+  `gh variable set HUBLOO_GITHUB_CLIENT_ID --body Ov23li…`.
 
 ## GitHub: GraphQL, without ETag
 

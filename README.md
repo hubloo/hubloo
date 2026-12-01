@@ -81,7 +81,9 @@ in the search. You can change this later in Réglages → Machines.
 - **Inspector**: the context window, the limits of your subscription, the tasks and the sub-agents
   of the agent, the git state (branch, uncommitted lines, pull request), the CI checks and the
   commits of the branch. The pull request and the checks come from GitHub, once connected in
-  Réglages → Intégrations.
+  Réglages → Intégrations: one login covers every repository your account can see. GitHub asks you
+  to grant the `repo` scope, the only one that reads private repositories; it also allows writing,
+  but Hubloo only reads.
 - **Search** (⌘K): the sessions, the passages of the conversations and the projects.
 - **Notifications**: when a session needs you (a tool to allow, a question, a plan, the end of a
   turn), when the agent declares the work done or fails; a sound at the end of a session, if you
@@ -99,12 +101,16 @@ in the search. You can change this later in Réglages → Machines.
 - No telemetry. Hubloo itself talks to no server of its own: only Claude Code reaches Anthropic,
   GitHub is reached once you connect it, and a release app checks the GitHub feed of its updates.
 - Your API key, your GitHub token and the environment of the sessions are kept in the iCloud
-  Keychain; the other settings sync through iCloud. With each session, the app sends the service a
-  snapshot of them, which the service keeps with the session in its encrypted database: the
-  environment of the session with your API key, your connector tokens, and the `settings.json` of
-  Claude Code. The service logs no prompt, response, key or token; `HUBLOO_DEBUG_RUNNER`, a switch
-  for debugging Hubloo itself, keeps the stderr of the agents, prompts included, in a private file
-  outside the logs (see [Configuration](docs/conventions/config.md)).
+  Keychain, so a login on one Mac serves your others. A build signed without the keychain
+  entitlement keeps them in the login keychain of the Mac instead. An ad hoc build cannot read those
+  another build wrote and never has macOS ask for them: remove the `com.hubloo.secrets` items in
+  Keychain Access, then enter them again (docs/release.md). The other settings sync through iCloud.
+  With each session, the app sends the service a snapshot of them, which the service keeps with the
+  session in its encrypted database: the environment of the session with your API key, your
+  connector tokens, and the `settings.json` of Claude Code. The service logs no prompt, response,
+  key or token; `HUBLOO_DEBUG_RUNNER`, a switch for debugging Hubloo itself, keeps the stderr of the
+  agents, prompts included, in a private file outside the logs (see
+  [Configuration](docs/conventions/config.md)).
 
 ## Troubleshooting
 
