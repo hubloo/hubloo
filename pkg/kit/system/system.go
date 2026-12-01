@@ -22,12 +22,23 @@ type System interface {
 	IsExecutable(path string) bool
 	// EvalSymlinks returns path with every symbolic link resolved.
 	EvalSymlinks(path string) (string, error)
+	// Stat returns the stamp of the file at path, its links followed.
+	Stat(path string) (Stamp, error)
 	// Output runs the executable at path with args and returns what it wrote on stdout.
 	Output(ctx context.Context, path string, args ...string) ([]byte, error)
 	// Executable returns the path of the running program.
 	Executable() (string, error)
 	// HomeDir returns the home directory of the user.
 	HomeDir() (string, error)
+}
+
+// Stamp tells two versions of a file apart without reading it: an install or an update of an
+// executable changes its size or the time it was last modified.
+type Stamp struct {
+	// Size is the size of the file, in bytes.
+	Size int64
+	// ModTime is when the file was last modified.
+	ModTime time.Time
 }
 
 type host struct{}
@@ -56,6 +67,14 @@ func (host) EvalSymlinks(path string) (string, error) {
 		return "", fmt.Errorf("resolve the links of %s: %w", path, err)
 	}
 	return resolved, nil
+}
+
+func (host) Stat(path string) (Stamp, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return Stamp{}, fmt.Errorf("stat %s: %w", path, err)
+	}
+	return Stamp{Size: info.Size(), ModTime: info.ModTime()}, nil
 }
 
 func (host) Output(ctx context.Context, path string, args ...string) ([]byte, error) {
