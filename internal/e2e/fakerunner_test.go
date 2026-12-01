@@ -125,6 +125,8 @@ func (a *fakeAgent) turn(send *runnerv1.Send) {
 		a.askTurn()
 	case send.GetText() == streamText:
 		a.streamTurn(send)
+	case len(send.GetImages()) > 0:
+		a.assistant(send.GetId(), map[string]any{"type": "text", "text": sawImages(send.GetImages())})
 	case a.turns == 1 && a.start.GetResume() == "":
 		a.firstTurn(send)
 	default:
@@ -169,6 +171,15 @@ func (a *fakeAgent) firstTurn(send *runnerv1.Send) {
 	} else {
 		a.toolResult("toolu_bash", "refused by the user", true)
 	}
+}
+
+// sawImages is what the fake agent answers a message with images: the type and the weight of each.
+func sawImages(images []*runnerv1.Image) string {
+	seen := make([]string, 0, len(images))
+	for _, img := range images {
+		seen = append(seen, fmt.Sprintf("%s of %d bytes", img.GetMediaType(), len(img.GetData())))
+	}
+	return "Saw " + strings.Join(seen, ", ") + "."
 }
 
 // completeTurn completes the session, then says its last words.
