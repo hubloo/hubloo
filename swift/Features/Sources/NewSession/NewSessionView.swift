@@ -6,10 +6,10 @@ import SwiftUI
 /// NewSessionView is the empty session of ⌘N, in the centre of the window, without an inspector:
 /// the "Machine ⌄ / Dossier ⌄" line, the welcome and the composer. Sending plays one movement, paced
 /// by SendChoreography: the welcome leaves upwards, the composer slides to the bottom as it widens,
-/// the message rises from the field into its bubble with a light bounce and the activity line
-/// appears; once the service announces the session and the message is in place, the window opens
-/// it. The sent layout follows the one of the chat, so the chat takes over close to where the
-/// message stands.
+/// the message rises from the field into its bubble and the activity line appears; once the service
+/// announces the session and the message is in place, the window opens it. The sent layout is the
+/// one of the chat, which starts a short conversation at its top, so the chat takes over with the
+/// message exactly where it stands.
 public struct NewSessionView: View {
     let builder: SessionSettingsBuilder
     @State private var model = NewSessionModel()
@@ -118,10 +118,12 @@ public struct NewSessionView: View {
     /// first row.
     private var conversation: some View {
         VStack(alignment: .leading, spacing: 0) {
+            // The room of the title of the chat, with its paddings.
             Text(verbatim: " ")
                 .textStyle(.heading)
                 .hidden()
-                .padding(.vertical, Spacing.m)
+                .padding(.top, Spacing.l)
+                .padding(.bottom, Spacing.m)
             if stage.showsBubble, let shownMessage {
                 UserBubble(shownMessage)
                     .matchedGeometry(id: MessageID.sent, in: motion)
