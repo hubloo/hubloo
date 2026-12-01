@@ -7,14 +7,22 @@ import os
 public struct QueuedMessage: Sendable, Equatable, Identifiable {
     public let id: UUID
     public let text: String
+    /// The images it carries.
+    public let images: [MessageImage]
     /// Whether the service refused it for good: the flushes pass over it, and it waits for the user
     /// to send it again or cancel it.
     public var isRefused: Bool
 
-    public init(id: UUID = UUID(), text: String, isRefused: Bool = false) {
+    public init(id: UUID = UUID(), text: String, images: [MessageImage] = [], isRefused: Bool = false) {
         self.id = id
         self.text = text
+        self.images = images
         self.isRefused = isRefused
+    }
+
+    /// The message refused for good.
+    var refused: QueuedMessage {
+        QueuedMessage(id: id, text: text, images: images, isRefused: true)
     }
 }
 
@@ -60,9 +68,9 @@ public final class ComposerOutbox {
         queues[sessionID] ?? []
     }
 
-    /// Queues a message in the session sessionID.
-    public func enqueue(_ text: String, in sessionID: String) {
-        queues[sessionID, default: []].append(QueuedMessage(text: text))
+    /// Queues a message and the images it carries in the session sessionID.
+    public func enqueue(_ text: String, images: [MessageImage] = [], in sessionID: String) {
+        queues[sessionID, default: []].append(QueuedMessage(text: text, images: images))
     }
 
     /// Drops a waiting message.
@@ -79,8 +87,7 @@ public final class ComposerOutbox {
         case .sent: break
         case .refused: queues[sessionID, default: []].insert(message, at: 0)
         case .rejected:
-            queues[sessionID, default: []].insert(
-                QueuedMessage(id: message.id, text: message.text, isRefused: true), at: 0)
+            queues[sessionID, default: []].insert(message.refused, at: 0)
         }
     }
 
@@ -147,7 +154,7 @@ public final class ComposerOutbox {
             case .sent:
                 continue
             case .rejected:
-                kept.append(QueuedMessage(id: message.id, text: message.text, isRefused: true))
+                kept.append(message.refused)
             case .refused:
                 queues[sessionID] = kept + waiting[index...] + (queues[sessionID] ?? [])
                 return .refused
@@ -195,7 +202,7 @@ public final class ComposerOutbox {
         async -> Drain
     {
         do {
-            try await commands.sendMessage(sessionID, text: message.text, now: now)
+            try await commands.sendMessage(sessionID, text: message.text, images: message.images, now: now)
             return .sent
         } catch {
             logger.error("send a queued message: \(error.localizedDescription, privacy: .public)")
