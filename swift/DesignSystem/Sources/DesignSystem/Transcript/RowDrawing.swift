@@ -115,7 +115,16 @@
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
+        /// The part of the band marked for drawing since it last drew, for the tests.
+        private(set) var marked = CGRect.null
+
+        override func setNeedsDisplay(_ invalidRect: NSRect) {
+            marked = marked.union(invalidRect)
+            super.setNeedsDisplay(invalidRect)
+        }
+
         override func draw(_ dirtyRect: NSRect) {
+            marked = .null
             guard let context = NSGraphicsContext.current?.cgContext else { return }
             context.saveGState()
             context.translateBy(x: -frame.minX, y: -frame.minY)

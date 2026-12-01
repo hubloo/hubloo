@@ -58,8 +58,8 @@ final class ChatBottomTests: XCTestCase {
         _ = harness.liveScroll(Array(repeating: -3, count: 10))
         let stopped = harness.controller?.distanceToBottom ?? 0
         XCTAssertGreaterThan(stopped, 20)
-        harness.settle(frames: 60)
-        XCTAssertLessThan(harness.controller?.distanceToBottom ?? .infinity, 1, "eased to the bottom")
+        harness.settleEase()
+        harness.assertReachesTheBottom("eased to the bottom")
         assertStill(harness, "at the bottom")
     }
 
@@ -80,7 +80,7 @@ final class ChatBottomTests: XCTestCase {
             harness.settle(frames: 1)
             press()
             let pressed = clip.bounds.minY
-            harness.settle(frames: 60)
+            harness.settleEase()
             XCTAssertEqual(clip.bounds.minY, pressed, accuracy: Self.tolerance, "\(name): the ease undid the key")
             XCTAssertFalse(harness.controller?.isPinned ?? true, "\(name): the reader left the bottom")
         }
@@ -93,14 +93,14 @@ final class ChatBottomTests: XCTestCase {
         let tokens = harness.tokens()
         // Fingers on the trackpad, not moving, while the text grows below the view.
         _ = harness.liveScroll(Array(repeating: 0, count: 60)) { _ in tokens(4) }
-        harness.settle(frames: 60)
+        harness.settleEase()
         for _ in 0..<60 {
             tokens(4)
             harness.settle(frames: 1)
         }
         harness.settle(frames: 10)
         XCTAssertTrue(harness.controller?.isPinned ?? false)
-        XCTAssertLessThan(harness.controller?.distanceToBottom ?? .infinity, 1, "the newest text shows")
+        harness.assertReachesTheBottom("the newest text shows")
     }
 
     func testFingersThatNudgeDownAfterRestingWhileTheAgentWritesKeepFollowingIt() throws {
@@ -113,9 +113,9 @@ final class ChatBottomTests: XCTestCase {
         let grown = harness.document?.frame.height ?? 0
         _ = harness.liveScroll(Array(repeating: 0, count: 90) + Array(repeating: 2, count: 5)) { _ in tokens(5) }
         XCTAssertGreaterThan((harness.document?.frame.height ?? 0) - grown, 200, "text came below the view")
-        harness.settle(frames: 60)
+        harness.settleEase()
         XCTAssertTrue(harness.controller?.isPinned ?? false, "a move down never lets go of the bottom")
-        XCTAssertLessThan(harness.controller?.distanceToBottom ?? .infinity, 1, "the newest text shows")
+        harness.assertReachesTheBottom("the newest text shows")
     }
 
     func testTheWheelOfAMouseLetsGoOfTheBottom() throws {
@@ -163,9 +163,9 @@ final class ChatBottomTests: XCTestCase {
         _ = harness.liveScroll(Array(repeating: -3, count: 10))
         harness.settle(frames: 1)
         document.moveDown(nil)
-        harness.settle(frames: 60)
+        harness.settleEase()
         XCTAssertTrue(harness.controller?.isPinned ?? false)
-        XCTAssertLessThan(harness.controller?.distanceToBottom ?? .infinity, 1)
+        harness.assertReachesTheBottom()
     }
 
     func testAScrollToTheBottomWhileTheAgentWritesHoldsTheRowsTheReaderSees() throws {
@@ -205,6 +205,23 @@ final class ChatBottomTests: XCTestCase {
 }
 
 extension ChatHarness {
+    /// Checks that the reader follows the bottom and the view reaches it within a bounded time: the
+    /// ease and the text written land on the clock, which a busy machine stretches.
+    func assertReachesTheBottom(
+        _ message: String = "the view reaches the bottom", file: StaticString = #filePath, line: UInt = #line
+    ) {
+        XCTAssertTrue(controller?.isPinned ?? false, "the reader follows the bottom", file: file, line: line)
+        spin(timeout: 3) { (controller?.distanceToBottom ?? .infinity) < 1 }
+        XCTAssertLessThan(controller?.distanceToBottom ?? .infinity, 1, message, file: file, line: line)
+    }
+
+    /// Draws frames until the view no longer eases after a gesture: the ease lasts a time, not a
+    /// number of frames.
+    func settleEase() {
+        spin(timeout: 2) { controller?.ease == nil }
+        settle(frames: 4)
+    }
+
     /// Moves the view as AppKit does when it lays the window out, with no move of the reader nor of
     /// the conversation: the conversation follows the bottom back on its own.
     func placeView(by distance: CGFloat) {
