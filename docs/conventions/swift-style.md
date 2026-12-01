@@ -227,4 +227,6 @@ component, and each has previews in light and dark.
   button that hides the inspector at the ends of the inspector. That button never moves and looks
   the same either way: once the inspector is hidden, the card of the chat runs under it, and its
   header leaves it room (`titleBarTrailingInset`). A double click on the row out of its controls
-  fills the screen.
+  fills the screen. The window puts its toolbar back whenever something removes, replaces, hides
+  or restyles it. In full screen, where the traffic lights hide, it hides the toolbar, whose band
+  would take the clicks of the row, and the row starts from the edge (`isFullScreen`).
