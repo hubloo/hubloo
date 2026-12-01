@@ -145,23 +145,23 @@ func (_m *ModelLister) EXPECT() *ModelLister_Expecter {
 }
 
 // Models provides a mock function for the type ModelLister
-func (_mock *ModelLister) Models(ctx context.Context) ([]*hubloov1.Model, error) {
+func (_mock *ModelLister) Models(ctx context.Context) (*hubloov1.ListModelsResponse, error) {
 	ret := _mock.Called(ctx)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Models")
 	}
 
-	var r0 []*hubloov1.Model
+	var r0 *hubloov1.ListModelsResponse
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context) ([]*hubloov1.Model, error)); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context) (*hubloov1.ListModelsResponse, error)); ok {
 		return returnFunc(ctx)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context) []*hubloov1.Model); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context) *hubloov1.ListModelsResponse); ok {
 		r0 = returnFunc(ctx)
 	} else {
 		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]*hubloov1.Model)
+			r0 = ret.Get(0).(*hubloov1.ListModelsResponse)
 		}
 	}
 	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
@@ -196,12 +196,12 @@ func (_c *ModelLister_Models_Call) Run(run func(ctx context.Context)) *ModelList
 	return _c
 }
 
-func (_c *ModelLister_Models_Call) Return(models []*hubloov1.Model, err error) *ModelLister_Models_Call {
-	_c.Call.Return(models, err)
+func (_c *ModelLister_Models_Call) Return(listModelsResponse *hubloov1.ListModelsResponse, err error) *ModelLister_Models_Call {
+	_c.Call.Return(listModelsResponse, err)
 	return _c
 }
 
-func (_c *ModelLister_Models_Call) RunAndReturn(run func(ctx context.Context) ([]*hubloov1.Model, error)) *ModelLister_Models_Call {
+func (_c *ModelLister_Models_Call) RunAndReturn(run func(ctx context.Context) (*hubloov1.ListModelsResponse, error)) *ModelLister_Models_Call {
 	_c.Call.Return(run)
 	return _c
 }
