@@ -1850,10 +1850,20 @@ func (*Reply_Forked) isReply_Result() {}
 
 // ModelList answers ListModels, in the order the agent gives them.
 type ModelList struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Models        []*ModelInfo           `protobuf:"bytes,1,rep,name=models,proto3" json:"models,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Models []*ModelInfo           `protobuf:"bytes,1,rep,name=models,proto3" json:"models,omitempty"`
+	// The model the agent runs with now, as Claude Code applies it after the settings of the machine,
+	// of the session and of the account, such as claude-opus-5-5; empty when it does not say. It
+	// drops the suffix of a context window, such as [1m], which configured_model keeps.
+	AppliedModel string `protobuf:"bytes,2,opt,name=applied_model,json=appliedModel,proto3" json:"applied_model,omitempty"`
+	// The effort the agent runs with now, as Claude Code applies it and sends it with each turn;
+	// empty when it does not say or the model takes no effort.
+	AppliedEffort string `protobuf:"bytes,3,opt,name=applied_effort,json=appliedEffort,proto3" json:"applied_effort,omitempty"`
+	// The model the settings of the machine name, as written there, such as opus[1m]; empty when
+	// they name none or Claude Code does not say.
+	ConfiguredModel string `protobuf:"bytes,4,opt,name=configured_model,json=configuredModel,proto3" json:"configured_model,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *ModelList) Reset() {
@@ -1891,6 +1901,27 @@ func (x *ModelList) GetModels() []*ModelInfo {
 		return x.Models
 	}
 	return nil
+}
+
+func (x *ModelList) GetAppliedModel() string {
+	if x != nil {
+		return x.AppliedModel
+	}
+	return ""
+}
+
+func (x *ModelList) GetAppliedEffort() string {
+	if x != nil {
+		return x.AppliedEffort
+	}
+	return ""
+}
+
+func (x *ModelList) GetConfiguredModel() string {
+	if x != nil {
+		return x.ConfiguredModel
+	}
+	return ""
 }
 
 // ModelInfo is a model the agent can run, as the SDK describes it.
@@ -2401,9 +2432,12 @@ const file_hubloo_runner_v1_runner_proto_rawDesc = "" +
 	"\bcommands\x18\x04 \x01(\v2\x1d.hubloo.runner.v1.CommandListH\x00R\bcommands\x125\n" +
 	"\arewound\x18\x05 \x01(\v2\x19.hubloo.runner.v1.RewoundH\x00R\arewound\x122\n" +
 	"\x06forked\x18\x06 \x01(\v2\x18.hubloo.runner.v1.ForkedH\x00R\x06forkedB\b\n" +
-	"\x06result\"@\n" +
+	"\x06result\"\xb7\x01\n" +
 	"\tModelList\x123\n" +
-	"\x06models\x18\x01 \x03(\v2\x1b.hubloo.runner.v1.ModelInfoR\x06models\"\x8e\x02\n" +
+	"\x06models\x18\x01 \x03(\v2\x1b.hubloo.runner.v1.ModelInfoR\x06models\x12#\n" +
+	"\rapplied_model\x18\x02 \x01(\tR\fappliedModel\x12%\n" +
+	"\x0eapplied_effort\x18\x03 \x01(\tR\rappliedEffort\x12)\n" +
+	"\x10configured_model\x18\x04 \x01(\tR\x0fconfiguredModel\"\x8e\x02\n" +
 	"\tModelInfo\x12\x14\n" +
 	"\x05value\x18\x01 \x01(\tR\x05value\x12%\n" +
 	"\x0eresolved_model\x18\x02 \x01(\tR\rresolvedModel\x12!\n" +

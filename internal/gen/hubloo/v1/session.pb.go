@@ -2625,7 +2625,18 @@ func (x *ListModelsRequest) GetSessionId() string {
 type ListModelsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The models, in the order of the menu.
-	Models        []*Model `protobuf:"bytes,1,rep,name=models,proto3" json:"models,omitempty"`
+	Models []*Model `protobuf:"bytes,1,rep,name=models,proto3" json:"models,omitempty"`
+	// The model a session that names none runs on its machine, as its agent resolves it from the
+	// settings of the machine and of the account, such as claude-opus-5-5, with [1m] when it runs
+	// with a context window of a million tokens; empty when unknown. It is for display only: a
+	// session that names no model keeps naming none and follows the settings of the machine.
+	DefaultModel string `protobuf:"bytes,2,opt,name=default_model,json=defaultModel,proto3" json:"default_model,omitempty"`
+	// The effort a session that names neither a model nor an effort runs with, such as medium; empty
+	// when unknown or when the default model takes no effort. For display only, as default_model.
+	DefaultEffort string `protobuf:"bytes,3,opt,name=default_effort,json=defaultEffort,proto3" json:"default_effort,omitempty"`
+	// The effort the agent of the session runs with now, when it runs and the session names no
+	// effort; empty otherwise. For display only.
+	RunningEffort string `protobuf:"bytes,4,opt,name=running_effort,json=runningEffort,proto3" json:"running_effort,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2665,6 +2676,27 @@ func (x *ListModelsResponse) GetModels() []*Model {
 		return x.Models
 	}
 	return nil
+}
+
+func (x *ListModelsResponse) GetDefaultModel() string {
+	if x != nil {
+		return x.DefaultModel
+	}
+	return ""
+}
+
+func (x *ListModelsResponse) GetDefaultEffort() string {
+	if x != nil {
+		return x.DefaultEffort
+	}
+	return ""
+}
+
+func (x *ListModelsResponse) GetRunningEffort() string {
+	if x != nil {
+		return x.RunningEffort
+	}
+	return ""
 }
 
 type ListCommandsRequest struct {
@@ -3330,9 +3362,12 @@ const file_hubloo_v1_session_proto_rawDesc = "" +
 	"\amodules\x18\x01 \x03(\v2\x16.hubloo.v1.ModuleStateR\amodules\"2\n" +
 	"\x11ListModelsRequest\x12\x1d\n" +
 	"\n" +
-	"session_id\x18\x01 \x01(\tR\tsessionId\">\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\"\xb1\x01\n" +
 	"\x12ListModelsResponse\x12(\n" +
-	"\x06models\x18\x01 \x03(\v2\x10.hubloo.v1.ModelR\x06models\"4\n" +
+	"\x06models\x18\x01 \x03(\v2\x10.hubloo.v1.ModelR\x06models\x12#\n" +
+	"\rdefault_model\x18\x02 \x01(\tR\fdefaultModel\x12%\n" +
+	"\x0edefault_effort\x18\x03 \x01(\tR\rdefaultEffort\x12%\n" +
+	"\x0erunning_effort\x18\x04 \x01(\tR\rrunningEffort\"4\n" +
 	"\x13ListCommandsRequest\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\"F\n" +
