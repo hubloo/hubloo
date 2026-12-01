@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
 # Writes the Sparkle feed of a release: one item, the disk image of the release, with the
-# changelog as its notes. The app reads the feed of the latest GitHub release, so the newest item is
-# the only one it needs. The disk image and the feed are both signed: the app requires both
-# signatures (SURequireSignedFeed).
+# changelog as its notes. Sparkle offers the newest item only, so the feed holds no other. The disk
+# image and the feed are both signed: the app requires both signatures (SURequireSignedFeed).
 #
 #   SPARKLE_ED_PRIVATE_KEY=… SIGN_UPDATE=…/sign_update \
 #     scripts/release-appcast.sh dist/Hubloo-1.2.0.dmg 1.2.0 dist/CHANGELOG.md dist/appcast.xml
+#   SPARKLE_KEY_ACCOUNT=ed25519 SPARKLE_DOWNLOAD_URL=https://updates.example.com \
+#     scripts/release-appcast.sh dist/Hubloo-1.2.0.dmg 1.2.0 dist/CHANGELOG.md dist/appcast.xml
 #
-# Without SPARKLE_ED_PRIVATE_KEY neither carries an EdDSA signature, and the app refuses the feed:
-# only a dry run goes without. SPARKLE_DOWNLOAD_URL is the folder the disk image is served from, for
-# a feed hosted elsewhere than the GitHub releases of GITHUB_REPOSITORY.
+# The private EdDSA key is SPARKLE_ED_PRIVATE_KEY, the base64 seed generate_keys -x exports, or else
+# the item generate_keys wrote in the login keychain, under the account SPARKLE_KEY_ACCOUNT. Without
+# either, neither file carries an EdDSA signature, and the app refuses the feed: only a dry run goes
+# without. SPARKLE_DOWNLOAD_URL is the folder the disk image is served from, for a feed hosted
+# elsewhere than the GitHub releases of GITHUB_REPOSITORY.
 set -euo pipefail
 
 dmg="$1"
@@ -20,10 +23,19 @@ repository="${GITHUB_REPOSITORY:-hubloo/hubloo}"
 url="${SPARKLE_DOWNLOAD_URL:-https://github.com/$repository/releases/download/v$version}/$(basename "$dmg")"
 length="$(stat -f %z "$dmg")"
 
+# sign file [-p]: signs the file, printing the signature with -p, embedding it in a feed without.
+# The key never reaches a file nor a command line.
+sign() {
+  if [[ -n "${SPARKLE_ED_PRIVATE_KEY:-}" ]]; then
+    printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | "${SIGN_UPDATE:-sign_update}" --ed-key-file - "$@"
+  else
+    "${SIGN_UPDATE:-sign_update}" --account "$SPARKLE_KEY_ACCOUNT" "$@"
+  fi
+}
+
 signature=""
-if [[ -n "${SPARKLE_ED_PRIVATE_KEY:-}" ]]; then
-  signature="$(printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | "${SIGN_UPDATE:-sign_update}" --ed-key-file - -p "$dmg")"
-  signature=" sparkle:edSignature=\"$signature\""
+if [[ -n "${SPARKLE_ED_PRIVATE_KEY:-}" || -n "${SPARKLE_KEY_ACCOUNT:-}" ]]; then
+  signature=" sparkle:edSignature=\"$(sign -p "$dmg")\""
 fi
 
 # The notes go in a CDATA section, which cannot hold its own terminator.
@@ -51,7 +63,7 @@ EOF
 xmllint --noout "$out"
 if [[ -n "$signature" ]]; then
   # sign_update embeds the signature of the feed in it.
-  printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | "${SIGN_UPDATE:-sign_update}" --ed-key-file - "$out"
+  sign "$out"
   xmllint --noout "$out"
 fi
 echo "wrote $out${signature:+, signed}"

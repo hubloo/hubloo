@@ -120,7 +120,8 @@ pinned in `scripts/release-tools.sh` and the app), put the public key in `SPARKL
 and keep the private key in a password manager: an app built with the public key accepts updates
 signed by that private key only, forever. For each version, `scripts/release-appcast.sh` writes the
 signed feed of the disk image (`SPARKLE_DOWNLOAD_URL` the folder you serve it from), which you
-publish at `SPARKLE_FEED_URL`.
+publish at `SPARKLE_FEED_URL`. It signs with `SPARKLE_ED_PRIVATE_KEY`, else with the key
+`generate_keys` left in the login keychain when `SPARKLE_KEY_ACCOUNT` names its account (`ed25519`).
 
 ## The service of a development build
 
