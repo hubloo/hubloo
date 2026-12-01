@@ -26,7 +26,9 @@ type Imported struct {
 	Cursor Cursor
 	// Path, Size and Title are those of the description stored last: the path tells whether the
 	// conversation moved since. A sink that keeps no path leaves it empty, and the importer then
-	// cannot tell that the conversation moved.
+	// cannot tell that the conversation moved. Size is that of the last import gone through, which
+	// the writes of the next one carry until its last: zero while a replacing import is not through,
+	// whose items the sink announces in bulk once it is (Write).
 	Path  string
 	Size  int64
 	Title string
@@ -45,10 +47,10 @@ type Write struct {
 	Entries []Entry
 	// Cursor is the cursor right after the entries.
 	Cursor Cursor
-	// Last marks the last write of an import: only it describes the session, and announces it with
-	// its items reset, so that an import does not announce its session once per batch. A
-	// replacing write that is not the last announces the session it creates or empties too, as
-	// every write of a session.
+	// Last marks the last write of an import: only it describes the session and announces it, so
+	// that an import does not announce its session once per batch, with its items reset when the
+	// import replaced them. A replacing write that is not the last announces the session it creates
+	// or empties too, as every write of a session.
 	Last bool
 }
 
@@ -58,10 +60,14 @@ type Write struct {
 //
 // Entries arrive file by file, as the source reads them: the conversation, then each of its
 // sub-agents. The sink orders them for display by their timestamp or their parent, not by their
-// arrival. It announces the entries in bulk rather than one by one: the last write of an import
-// announces its session, with its items reset when the import may have changed them, and a client
-// holding them reloads them. A write that changes the session itself announces it in its unit of
-// work, so that the clients never hold a session other than the one stored.
+// arrival. The last write of an import announces its session. An import that appends to a
+// conversation imported in full, as another process writes it, announces in each write the items
+// it adds or changes, and a client holding the items adds them. An import that replaces the
+// conversation, rewritten, moved or imported for the first time, announces its items in bulk: its
+// writes carry a size of zero, and its last write, or that of the import resuming it, announces
+// the session with its items reset, and a client holding them reloads them. A write that changes
+// the session itself announces it in its unit of work, so that the clients never hold a session
+// other than the one stored.
 //
 // The import owns the session of a conversation until the service relaunches it: the unit of work
 // that relaunches an imported session also deletes its import state (ImportRepository.Delete), and
@@ -375,8 +381,9 @@ func moved(last imported, conv Conversation) bool {
 // it holds when replace is set, and returns where it stopped and whether anything changed. Each
 // batch is held until the next one comes, so that the last one is written with the description
 // of the conversation and announces the import: one announcement per import. The batches before
-// carry the size of the last import, so that an import cut short is not taken for a complete one,
-// and each stored is remembered at once, so an import that fails halfway resumes after it rather
+// carry the size of the last import, zero for one that replaces, so that an import cut short is
+// not taken for a complete one and the sink knows how to announce them; each stored is remembered
+// at once, so an import that fails halfway resumes after it rather
 // than storing it twice.
 func (m *memoryImporter) stream(ctx context.Context, userID string, conv Conversation, last imported, replace bool) (Cursor, bool, error) {
 	partial := conv

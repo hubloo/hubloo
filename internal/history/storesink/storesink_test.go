@@ -221,36 +221,178 @@ func TestAConversationBecomesAnArchivedSessionOfTheUser(t *testing.T) {
 	assert.Equal(t, start.Add(2*time.Second), items[1].GetCreateTime().AsTime())
 }
 
-func TestEachWriteJournalsTheSessionAloneAndPublishesItOnceKept(t *testing.T) {
+// kinds tells each event apart: "item", "session" or "reset", a session with its items reset.
+func kinds(events []*hubloov1.Event) []string {
+	var out []string
+	for _, e := range events {
+		switch {
+		case e.GetItem() != nil:
+			out = append(out, "item")
+		case e.GetItemsReset():
+			out = append(out, "reset")
+		default:
+			out = append(out, "session")
+		}
+	}
+	return out
+}
+
+// sessionEvents keeps the session events.
+func sessionEvents(events []*hubloov1.Event) []*hubloov1.Event {
+	var out []*hubloov1.Event
+	for _, e := range events {
+		if e.GetSession() != nil {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func TestAnAppendJournalsEachItemThenTheSessionAndPublishesThemOnceKept(t *testing.T) {
 	f := setUp(t)
 	f.live[conv.ID] = true
 
 	require.NoError(t, f.sink.Write(t.Context(), owner, replaced(conv)))
-	require.NoError(t, f.sink.Write(t.Context(), owner, appended(conv,
+	grown := conv
+	grown.Size = 200
+	require.NoError(t, f.sink.Write(t.Context(), owner, appended(grown,
 		[]history.Entry{entry(1, prompt), entry(2, answer)}, history.Cursor{"": 2})))
-	renamed := conv
-	renamed.Title = "Renamed"
+	renamed := grown
+	renamed.Title, renamed.Size = "Renamed", 250
 	require.NoError(t, f.sink.Write(t.Context(), owner, appended(renamed, nil, history.Cursor{"": 2})))
 
 	journal, err := f.events.After(t.Context(), owner, 0, 0)
 	require.NoError(t, err)
-	require.Len(t, journal, 3)
 	sessionID := f.session(t, conv.ID).GetId()
-	for _, e := range journal {
-		assert.Equal(t, sessionID, e.GetSession().GetId(), "no event per item")
+	assert.Equal(t, []string{"reset", "item", "item", "session", "session"}, kinds(journal),
+		"the items appended join those the clients hold, nothing to reload")
+	stored := f.itemsOf(t, sessionID)
+	require.Len(t, stored, 2)
+	for i, it := range stored {
+		assert.Equal(t, it.GetId(), journal[1+i].GetItem().GetId())
+		assert.Equal(t, it.GetPosition(), journal[1+i].GetItem().GetPosition())
+		assert.Equal(t, sessionID, journal[1+i].GetItem().GetSessionId())
 	}
-	assert.Equal(t, []bool{true, true, false}, []bool{journal[0].GetItemsReset(), journal[1].GetItemsReset(), journal[2].GetItemsReset()})
-	assert.Equal(t, "Renamed", journal[2].GetSession().GetTitle())
+	assert.Equal(t, "Renamed", journal[4].GetSession().GetTitle())
 	sent := f.published.all()
-	require.Len(t, sent, 3)
+	require.Len(t, sent, 5)
 	for i, e := range sent {
 		assert.Equal(t, int64(i+1), e.GetSeq())
+	}
+	for _, e := range sessionEvents(sent) {
+		assert.Equal(t, sessionID, e.GetSession().GetId())
 		assert.True(t, e.GetSession().GetIsLive())
 	}
 	assert.False(t, f.session(t, conv.ID).GetIsLive())
 	state, err := f.imports.Get(t.Context(), owner, sessionID)
 	require.NoError(t, err)
 	assert.Equal(t, conv.Path, state.Path)
+}
+
+func TestAnAppendJournalsTheCallItCompletes(t *testing.T) {
+	f := setUp(t)
+	require.NoError(t, f.sink.Write(t.Context(), owner, replaced(conv)))
+	require.NoError(t, f.sink.Write(t.Context(), owner, appended(conv, []history.Entry{entry(1, readCall)}, history.Cursor{"": 1})))
+
+	require.NoError(t, f.sink.Write(t.Context(), owner, appended(conv,
+		[]history.Entry{entry(2, readDone), entry(3, answer)}, history.Cursor{"": 3})))
+
+	sent := f.published.all()
+	assert.Equal(t, []string{"reset", "item", "session", "item", "item", "session"}, kinds(sent))
+	call := sent[3].GetItem()
+	assert.Equal(t, sent[1].GetItem().GetId(), call.GetId(), "the call stored before, completed")
+	assert.Equal(t, sent[1].GetItem().GetPosition(), call.GetPosition())
+	assert.Equal(t, hubloov1.ToolCallStatus_TOOL_CALL_STATUS_SUCCEEDED, call.GetToolCall().GetStatus())
+	assert.Equal(t, "Done.", sent[4].GetItem().GetAgentText().GetText())
+}
+
+func TestAnAppendOfSeveralWritesJournalsTheItemsOfEach(t *testing.T) {
+	f := setUp(t)
+	f.live[conv.ID] = true
+	require.NoError(t, f.sink.Write(t.Context(), owner, replaced(conv)))
+	grown := conv
+	grown.Size = 300
+
+	require.NoError(t, f.sink.Write(t.Context(), owner, history.Write{
+		Conversation: conv, Entries: []history.Entry{entry(1, prompt)}, Cursor: history.Cursor{"": 1},
+	}))
+	halfway := kinds(f.published.all())
+	livesHalfway := f.lives.List()
+	require.NoError(t, f.sink.Write(t.Context(), owner, appended(grown, []history.Entry{entry(2, answer)}, history.Cursor{"": 2})))
+
+	assert.Equal(t, []string{"reset", "item"}, halfway, "a write before the last announces its items, not the session")
+	assert.Len(t, livesHalfway, 1, "the session is still shown live")
+	assert.Equal(t, []string{"reset", "item", "item", "session"}, kinds(f.published.all()))
+	assert.Len(t, f.itemsOf(t, f.session(t, conv.ID).GetId()), 2)
+}
+
+func TestTheImportThatResumesAReplacingImportCutShortResetsTheItems(t *testing.T) {
+	f := setUp(t)
+	first := conv
+	first.Size = 0
+	require.NoError(t, f.sink.Write(t.Context(), owner, history.Write{
+		Conversation: first, Replace: true, Entries: []history.Entry{entry(1, prompt)}, Cursor: history.Cursor{"": 1},
+	}))
+	require.NoError(t, f.sink.Write(t.Context(), owner, history.Write{
+		Conversation: first, Entries: []history.Entry{entry(2, answer)}, Cursor: history.Cursor{"": 2},
+	}))
+	kept, _, err := f.sink.Imported(t.Context(), owner, conv.ID)
+	require.NoError(t, err)
+
+	require.NoError(t, f.sink.Write(t.Context(), owner, appended(conv, []history.Entry{entry(3, prompt)}, history.Cursor{"": 3})))
+	require.NoError(t, f.sink.Write(t.Context(), owner, appended(conv, []history.Entry{entry(4, answer)}, history.Cursor{"": 4})))
+
+	assert.Zero(t, kept.Size, "an import cut short is not taken for a complete one")
+	assert.Equal(t, []string{"session", "reset", "item", "session"}, kinds(f.published.all()))
+}
+
+// TestAConversationGrowingSeveralFilesAtOnceIsNeverReloaded appends more entries than a batch
+// holds, as when the conversation and its sub-agents grow in the same look.
+func TestAConversationGrowingSeveralFilesAtOnceIsNeverReloaded(t *testing.T) {
+	f := setUp(t)
+	source := historytest.NewMemorySource()
+	imports := history.NewMemoryImporter(source, f.sink, zerolog.Nop())
+	t.Cleanup(func() { _ = imports.Close(context.Background()) })
+	lines := []history.Entry{entry(1, prompt), entry(2, answer), entry(3, prompt), entry(4, answer), entry(5, prompt)}
+	growing := conv
+	growing.Size = 0
+	source.Put(growing, lines[:1]...)
+	require.NoError(t, imports.Import(t.Context(), owner, conv.ID))
+	imported := len(f.published.all())
+
+	source.Put(growing, lines...)
+	require.NoError(t, imports.Import(t.Context(), owner, conv.ID))
+
+	assert.Equal(t, []string{"item", "item", "item", "item", "session"}, kinds(f.published.all()[imported:]))
+}
+
+// TestAConversationGrowingLineByLineIsNeverReloaded follows a conversation through the importer as
+// another process writes it: imported in full, it grows one entry at a time, then is rewritten.
+func TestAConversationGrowingLineByLineIsNeverReloaded(t *testing.T) {
+	f := setUp(t)
+	source := historytest.NewMemorySource()
+	imports := history.NewMemoryImporter(source, f.sink, zerolog.Nop())
+	t.Cleanup(func() { _ = imports.Close(context.Background()) })
+	lines := []history.Entry{entry(1, prompt), entry(2, readCall), entry(3, readDone), entry(4, answer), entry(5, prompt)}
+	growing := conv
+	growing.Size = 0
+	source.Put(growing, lines[:2]...)
+	require.NoError(t, imports.Import(t.Context(), owner, conv.ID))
+	imported := len(f.published.all())
+
+	for n := 3; n <= len(lines); n++ {
+		source.Put(growing, lines[:n]...)
+		require.NoError(t, imports.Import(t.Context(), owner, conv.ID))
+	}
+	grown := f.published.all()[imported:]
+	source.Put(growing, lines[:2]...)
+	require.NoError(t, imports.Import(t.Context(), owner, conv.ID))
+	rewritten := f.published.all()[imported+len(grown):]
+
+	assert.Equal(t, []string{"item", "session", "item", "session", "item", "session"}, kinds(grown),
+		"an item event per line appended, the result of a call completing it")
+	assert.Equal(t, []string{"reset"}, kinds(rewritten), "a rewrite reloads the items")
+	assert.Len(t, f.itemsOf(t, f.session(t, conv.ID).GetId()), 2)
 }
 
 func TestASessionShownLiveIsKeptAmongTheLiveOnesUntilShownNoLongerLive(t *testing.T) {
@@ -292,8 +434,9 @@ func TestAnImportedSessionChangesWhenItsConversationDid(t *testing.T) {
 	assert.Equal(t, appendedAt, got.GetUpdateTime().AsTime(), "a conversation without a time keeps the one it had")
 	require.Len(t, versions, 1)
 	assert.True(t, versions[0].UpdateTime.Equal(appendedAt), "the fingerprint reads what the events say")
-	require.Len(t, sent, 3)
-	assert.Equal(t, appendedAt, sent[2].GetSession().GetUpdateTime().AsTime())
+	shown := sessionEvents(sent)
+	require.Len(t, shown, 3)
+	assert.Equal(t, appendedAt, shown[1].GetSession().GetUpdateTime().AsTime())
 }
 
 func TestTheFolderOfAnImportedSessionIsResolvedThroughItsLinks(t *testing.T) {
@@ -451,8 +594,9 @@ func TestTheSessionJournaledKeepsItsSecretsInTheService(t *testing.T) {
 
 	journal, err := f.events.After(t.Context(), owner, 0, 0)
 	require.NoError(t, err)
+	journal = sessionEvents(journal)
 	require.Len(t, journal, 3)
-	sent := f.published.all()
+	sent := sessionEvents(f.published.all())
 	require.Len(t, sent, 3)
 	for _, e := range append(journal[1:], sent[1:]...) {
 		settings := e.GetSession().GetSettings()
@@ -547,7 +691,9 @@ func TestTheFailuresOfTheStoreAreReturned(t *testing.T) {
 	cases := map[string]string{
 		"keep the import":      "CREATE TRIGGER refuse BEFORE UPDATE ON history_imports BEGIN SELECT RAISE(ABORT, 'refused'); END",
 		"describe the session": "CREATE TRIGGER refuse BEFORE UPDATE ON sessions BEGIN SELECT RAISE(ABORT, 'refused'); END",
-		"journal the session":  "CREATE TRIGGER refuse BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT, 'refused'); END",
+		"journal an item":      "CREATE TRIGGER refuse BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT, 'refused'); END",
+		// The import journaled one event, the append its item: the next is the session.
+		"journal the session": "CREATE TRIGGER refuse BEFORE INSERT ON events WHEN (SELECT COUNT(*) FROM events) >= 2 BEGIN SELECT RAISE(ABORT, 'refused'); END",
 	}
 	for want, trigger := range cases {
 		t.Run(want, func(t *testing.T) {
@@ -680,7 +826,7 @@ func created(t *testing.T, changes <-chan history.Change, id string) {
 func TestAConversationTheServiceRecordedFirstIsNeverClaimed(t *testing.T) {
 	f := setUp(t)
 	dir := t.TempDir()
-	opts := historyclaudecode.Options{Dir: dir, Interval: 10 * time.Millisecond}
+	opts := historyclaudecode.Options{Dir: dir, Interval: 10 * time.Millisecond, IdleInterval: 10 * time.Millisecond}
 	watcher := historyclaudecode.NewWatcherWithOptions(opts, zerolog.Nop())
 	imports := history.NewMemoryImporter(historyclaudecode.NewSourceWithOptions(opts, zerolog.Nop()), f.sink, zerolog.Nop())
 	t.Cleanup(func() { _ = imports.Close(context.Background()) })
@@ -709,7 +855,7 @@ func TestAConversationTheServiceRecordedFirstIsNeverClaimed(t *testing.T) {
 func TestAConversationTheServiceGaveUpIsNeverClaimed(t *testing.T) {
 	f := setUp(t)
 	dir := t.TempDir()
-	opts := historyclaudecode.Options{Dir: dir, Interval: 10 * time.Millisecond}
+	opts := historyclaudecode.Options{Dir: dir, Interval: 10 * time.Millisecond, IdleInterval: 10 * time.Millisecond}
 	watcher := historyclaudecode.NewWatcherWithOptions(opts, zerolog.Nop())
 	imports := history.NewMemoryImporter(historyclaudecode.NewSourceWithOptions(opts, zerolog.Nop()), f.sink, zerolog.Nop())
 	t.Cleanup(func() { _ = imports.Close(context.Background()) })

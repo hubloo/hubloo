@@ -105,17 +105,44 @@ func SinkContract(t *testing.T, newSink NewSink) {
 		assert.Zero(t, under.Announced("usr_2", "a"))
 	})
 
-	t.Run("announces the items reset after an import cut short", func(t *testing.T) {
+	t.Run("announces an append of one write without resetting the items", func(t *testing.T) {
 		under := newSink(t)
 		sink := under.Sink
 		require.NoError(t, sink.Write(t.Context(), "usr_1", replace(conv, entries("1"), history.Cursor{"": 1})))
 		grown := conv
 		grown.Size = 20
+
+		require.NoError(t, sink.Write(t.Context(), "usr_1", appendLast(grown, entries("2"), history.Cursor{"": 2})))
+
+		assert.Equal(t, 2, under.Announced("usr_1", "a"))
+		assert.Equal(t, 1, under.Resets("usr_1", "a"), "the clients add the items appended to those they hold")
+	})
+
+	t.Run("announces the items reset after a replacing import cut short", func(t *testing.T) {
+		under := newSink(t)
+		sink := under.Sink
 		cut := conv
+		cut.Size = 0
+		require.NoError(t, sink.Write(t.Context(), "usr_1", history.Write{
+			Conversation: cut, Replace: true, Entries: entries("1"), Cursor: history.Cursor{"": 1},
+		}))
 		require.NoError(t, sink.Write(t.Context(), "usr_1", history.Write{Conversation: cut, Entries: entries("2"), Cursor: history.Cursor{"": 2}}))
 
-		require.NoError(t, sink.Write(t.Context(), "usr_1", appendLast(grown, nil, history.Cursor{"": 2})))
+		require.NoError(t, sink.Write(t.Context(), "usr_1", appendLast(conv, entries("3"), history.Cursor{"": 3})))
 
-		assert.Equal(t, 2, under.Resets("usr_1", "a"))
+		assert.Equal(t, 1, under.Resets("usr_1", "a"), "the import resuming it announces them all")
+	})
+
+	t.Run("announces an append of several writes without resetting the items", func(t *testing.T) {
+		under := newSink(t)
+		sink := under.Sink
+		require.NoError(t, sink.Write(t.Context(), "usr_1", replace(conv, entries("1"), history.Cursor{"": 1})))
+		grown := conv
+		grown.Size = 20
+
+		require.NoError(t, sink.Write(t.Context(), "usr_1", history.Write{Conversation: conv, Entries: entries("2"), Cursor: history.Cursor{"": 2}}))
+		require.NoError(t, sink.Write(t.Context(), "usr_1", appendLast(grown, entries("3"), history.Cursor{"": 3})))
+
+		assert.Equal(t, 1, under.Resets("usr_1", "a"))
 	})
 }
