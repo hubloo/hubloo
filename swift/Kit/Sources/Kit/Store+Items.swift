@@ -34,8 +34,9 @@ struct ItemList: Hashable {
 }
 
 extension [Hubloo_V1_Item] {
-    /// Inserts item at its position, or replaces the item of the same id.
-    mutating func upsert(_ item: Hubloo_V1_Item) {
+    /// Inserts item at its position, or replaces the item of the same id; the index it took.
+    @discardableResult
+    mutating func upsert(_ item: Hubloo_V1_Item) -> Int {
         var low = 0
         var high = count
         while low < high {
@@ -44,10 +45,13 @@ extension [Hubloo_V1_Item] {
         }
         if low < count, self[low].id == item.id {
             self[low] = item
+            return low
         } else if let index = firstIndex(where: { $0.id == item.id }) {
             self[index] = item
+            return index
         } else {
             insert(item, at: low)
+            return low
         }
     }
 }
@@ -123,6 +127,17 @@ extension Store {
         markItems(of: list.sessionID)
     }
 
+    /// The revision of the items of a session in scope, which changes with them; nil until they load.
+    public func itemsRevision(for sessionID: String, scope: ItemScope = .all) -> Int? {
+        itemLists.revision(of: ItemList(sessionID: sessionID, scope: scope))
+    }
+
+    /// How the items of a session in scope changed since a revision of them; nil when that is not
+    /// known, and they are to be read whole.
+    public func itemsChange(for sessionID: String, scope: ItemScope = .all, since revision: Int) -> ItemsChange? {
+        itemLists.change(of: ItemList(sessionID: sessionID, scope: scope), since: revision)
+    }
+
     /// Loads the page of items of a session in scope before the oldest one read. A service that
     /// does not know scopes answers with every agent's items, which may hold none of the list: the
     /// next page ends before the oldest item read rather than the oldest one held.
@@ -135,19 +150,20 @@ extension Store {
         loadingOlder.insert(list)
         defer { loadingOlder.remove(list) }
         let page = try await client.listItems(sessionID, before: before, scope: scope)
-        var items = itemLists[list] ?? []
+        let held = itemLists[list] ?? []
         let older = page.items.filter(scope.holds).sorted { $0.position < $1.position }
-        if let newest = older.last, let oldest = items.first, newest.position < oldest.position {
+        if let newest = older.last, let oldest = held.first, newest.position < oldest.position {
             // A page wholly older than the items held goes before them at once: a long session pages
             // back without moving its items once per item of the page.
-            items = older + items
+            itemLists.prepend(older, in: list)
         } else {
+            var items = held
             let known = Set(items.map(\.id))
             for item in older where !known.contains(item.id) {
                 items.upsert(item)
             }
+            itemLists[list] = items
         }
-        itemLists[list] = items
         olderBefore[list] = page.items.first?.position ?? before
         if !page.hasMore_p { listsWithOlderItems.remove(list) }
         markItems(of: sessionID)
