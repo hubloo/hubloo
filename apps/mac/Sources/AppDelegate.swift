@@ -29,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var observingSettings: Task<Void, Never>?
     private var keepingOrder: Task<Void, Never>?
     private var notifying: Task<Void, Never>?
+    private var terminationAllowed = false
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         // Each window of the app is one of a kind: none is ever a tab, so no window draws a tab bar,
@@ -60,6 +61,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidBecomeActive(_ notification: Notification) {
         // The user comes back from System Settings, where the service may have been allowed.
         monitor.setup.refresh()
+    }
+
+    /// Lets the store write what its cache lacks before the app quits, for a second at most: the
+    /// store writes its changes on its own a second after they happen, so little is ever left.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        Task { [services] in
+            await services.store.flushCache()
+            self.allowTermination(sender)
+        }
+        Task {
+            try? await SystemClock.sleep(.seconds(1))
+            self.allowTermination(sender)
+        }
+        return .terminateLater
+    }
+
+    /// Lets the app quit, once, whichever of the flush and its deadline comes first.
+    private func allowTermination(_ sender: NSApplication) {
+        guard !terminationAllowed else { return }
+        terminationAllowed = true
+        sender.reply(toApplicationShouldTerminate: true)
     }
 
     func applicationWillTerminate(_ notification: Notification) {

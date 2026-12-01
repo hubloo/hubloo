@@ -33,12 +33,15 @@ final class AppServices {
     private(set) var secrets: Secrets?
 
     @ObservationIgnored private let settingsStore: KeyValueSettingsStore
+    /// The reading of the cache into the store, which the connection to the service waits for.
+    @ObservationIgnored private let restoring: Task<Void, Never>
     /// The session link received before the store held its session.
     @ObservationIgnored private var pendingLink: PendingSessionLink?
 
     init() {
-        let store = Store()
+        let store = Store(cache: DeferredCache { try await SQLiteCache.inCachesDirectory() })
         self.store = store
+        restoring = Task { await store.restoreCache() }
         moduleActions = ModuleActions { action in
             try await store.runModuleAction(
                 sessionID: action.sessionID, moduleID: action.moduleID, actionID: action.actionID)
@@ -128,14 +131,18 @@ final class AppServices {
 
     /// connectLocalMachine follows the service of this Mac, asking again until it answers.
     func connectLocalMachine() async {
+        await restoring.value
         let client = ServiceClient(transport: UnixSocketTransport.localMachine)
         while !Task.isCancelled {
             if let machine = try? await client.machine() {
+                // The app follows the service of this Mac alone: a machine the cache brought back
+                // under another id has no service left to answer for its sessions.
+                await store.forgetMachines(except: [machine.id])
                 await store.connect(
                     machine: machine.id, client: client, transport: UnixSocketStreamTransport.localMachine)
                 return
             }
-            try? await Task.sleep(for: .seconds(2))
+            try? await SystemClock.sleep(.seconds(2))
         }
     }
 }
