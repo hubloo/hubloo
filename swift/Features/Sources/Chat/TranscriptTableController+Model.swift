@@ -41,7 +41,7 @@ extension TranscriptTableController {
         }
         let isFirst = self.width == 0
         self.width = width
-        if isFirst { apply() } else { relayoutForNewSize() }
+        if isFirst { apply() } else { relayoutForNewWidth() }
     }
 
     // MARK: - Observation

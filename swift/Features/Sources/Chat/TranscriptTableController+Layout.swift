@@ -40,7 +40,8 @@ extension TranscriptTableController {
         let info = RowInfo(
             row: row, state: state, width: width, readingSize: readingSize, height: layout.height, version: version)
         infos[row.id] = info
-        staleIDs.remove(row.id)
+        // A row laid out at a width the conversation left since stays stale.
+        if !isStale(info) { staleIDs.remove(row.id) }
         if caching { cache.insert(layout, for: row.id, version: version) } else { cache.remove(row.id) }
         return info
     }
@@ -153,11 +154,11 @@ extension TranscriptTableController {
 
     // MARK: - A new width or reading size
 
-    /// Lays every row out again for a new width or reading size: those in view on the spot, the
-    /// others in the background, the reader kept on the row they read.
+    /// Lays every row out again for a new reading size: those in view on the spot, the others in
+    /// the background, the reader kept on the row they read.
     func relayoutForNewSize() {
         guard width > 0, !rows.isEmpty else { return }
-        staleIDs = Set(infos.compactMap { isStale($0.value) ? $0.key : nil })
+        staleIDsOutdated = true
         let anchor = followsBottom ? nil : captureAnchor()
         let visible = document.indices(in: scrollView.contentView.bounds)
         var changes: [(Int, CGFloat)] = []
@@ -174,6 +175,27 @@ extension TranscriptTableController {
         wake()
     }
 
+    /// Lays every row out again for a new width, all of them in the background, those in view
+    /// first: a resize changes the width frame after frame, as the window or a column moves, and
+    /// laying out and drawing the rows in view on each would miss the frames of a wide window. Until
+    /// its new layout comes, a row shows the one it has, centred in its new width.
+    func relayoutForNewWidth() {
+        guard width > 0, !rows.isEmpty else { return }
+        staleIDsOutdated = true
+        widthChanges.advance()
+        // The views of their own of the rows in view follow the centre of their row.
+        for index in document.indices(in: scrollView.contentView.bounds) { document.reconfigure(index) }
+        if followsBottom { scrollToBottom() }
+        wake()
+    }
+
+    /// Names the stale rows, once a new width or reading size left them unnamed.
+    func nameStaleRows() {
+        guard staleIDsOutdated else { return }
+        staleIDsOutdated = false
+        staleIDs = Set(infos.compactMap { isStale($0.value) ? $0.key : nil })
+    }
+
     /// Whether a row was laid out at another width or reading size than the conversation's.
     func isStale(_ info: RowInfo) -> Bool {
         info.width != width || info.readingSize != readingSize
@@ -185,12 +207,13 @@ extension TranscriptTableController {
     /// are hidden, stale or near the view without a layout, and stops with the conversation.
     func wake() {
         guard worker == nil, !isStopped else { return }
+        let widthChanges = widthChanges
         worker = Task.detached(priority: .userInitiated) { [weak self] in
             while !Task.isCancelled {
                 guard let batch = await self?.nextBatch() else { break }
-                let laid = TranscriptTableController.layOut(batch)
+                let laid = TranscriptTableController.layOut(batch, widthChanges: widthChanges)
                 guard !Task.isCancelled, let self else { break }
-                await self.deliver(laid, of: batch)
+                if let laid { await self.deliver(laid, of: batch) }
             }
             await self?.workerEnded()
         }
@@ -211,12 +234,14 @@ extension TranscriptTableController {
         case stale
     }
 
-    /// Batch is rows to lay out in the background, at a width and a reading size.
+    /// Batch is rows to lay out in the background, at a width and a reading size, with the count
+    /// of new widths it was made at.
     struct Batch: Sendable {
         let kind: BatchKind
         let jobs: [Job]
         let width: CGFloat
         let readingSize: ReadingSize
+        let widthChange: Int
     }
 
     /// Job is a row to lay out, in its state.
@@ -246,6 +271,7 @@ extension TranscriptTableController {
             let size = min(Self.farBatch, max(Self.firstRows, rows.count / 2))
             return batch(.hidden, Array(hidden.suffix(size)))
         }
+        nameStaleRows()
         let stale = staleIDs.prefix(Self.farBatch).compactMap { infos[$0]?.row }
         if !stale.isEmpty { return batch(.stale, stale) }
         staleIDs = []
@@ -257,7 +283,8 @@ extension TranscriptTableController {
         let jobs = rows.map { row in
             Job(row: row, state: infos[row.id]?.state ?? state(for: row, snapshot: snapshot))
         }
-        return Batch(kind: kind, jobs: jobs, width: width, readingSize: readingSize)
+        return Batch(
+            kind: kind, jobs: jobs, width: width, readingSize: readingSize, widthChange: widthChanges.current)
     }
 
     /// The rows near the view whose layout is missing or stale, the nearest first. A fast scroll
@@ -284,25 +311,32 @@ extension TranscriptTableController {
 
     /// Lays out a batch on a few threads: the rows near the view on half the cores, so they show
     /// soon; the others on two, so laying out a long session in the background leaves the machine
-    /// to the reader.
-    nonisolated static func layOut(_ batch: Batch) -> [RowLayout] {
+    /// to the reader. A batch of rows away from the view stops at a new width, which leaves its
+    /// layouts nothing to stand for: nil.
+    nonisolated static func layOut(_ batch: Batch, widthChanges: WidthChanges) -> [RowLayout]? {
         let results = LayoutResults(count: batch.jobs.count)
         let context = RowContext.background(width: batch.width, readingSize: batch.readingSize)
         let cores = ProcessInfo.processInfo.activeProcessorCount
         let threads = max(1, min(batch.jobs.count, batch.kind == .near ? cores / 2 : 2))
+        let isInterrupted = { batch.kind != .near && widthChanges.current != batch.widthChange }
         DispatchQueue.concurrentPerform(iterations: threads) { thread in
             for index in stride(from: thread, to: batch.jobs.count, by: threads) {
+                if isInterrupted() { return }
                 let job = batch.jobs[index]
                 results.set(NativeRows.layout(job.row, state: job.state, in: context), at: index)
             }
         }
-        return results.layouts
+        return isInterrupted() ? nil : results.layouts
     }
 
     /// Takes the layouts of a batch: rows still as they were laid out keep them, those near the
-    /// view in the cache; the hidden rows come above, the reader kept on their row.
+    /// view in the cache; the hidden rows come above, the reader kept on their row. Rows near the
+    /// view take a layout at a width the conversation left since, rather than none, as a resize
+    /// goes on: they stay stale, and the background lays them out again.
     func deliver(_ layouts: [RowLayout], of batch: Batch) {
-        guard !isStopped, batch.width == width, batch.readingSize == readingSize else { return }
+        guard !isStopped, batch.readingSize == readingSize, batch.width == width || batch.kind == .near else {
+            return
+        }
         let anchor = followsBottom ? nil : captureAnchor()
         if case .hidden = batch.kind {
             let ids = batch.jobs.map(\.row.id)
@@ -339,8 +373,10 @@ extension TranscriptTableController {
             guard let info = infos[job.row.id], info.row == job.row, info.state == job.state,
                 let index = document.index(of: job.row.id)
             else { continue }
+            // A row the main thread laid out at the width of the conversation keeps that layout.
+            if batch.width != width, !isStale(info) { continue }
             keep(
-                layout, of: job.row, state: job.state, width: width, readingSize: readingSize,
+                layout, of: job.row, state: job.state, width: batch.width, readingSize: readingSize,
                 caching: batch.kind == .near || document.canvas(at: index) != nil)
             if info.height != layout.height { changes.append((index, layout.height + Spacing.l)) }
             laidOut.append(index)

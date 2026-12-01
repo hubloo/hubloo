@@ -58,6 +58,11 @@ final class TranscriptTableController: NSObject {
     /// The rows laid out at another width or reading size than the conversation's, which the
     /// background lays out again.
     var staleIDs: Set<String> = []
+    /// Whether rows went stale that staleIDs does not name yet: a new width makes every row stale,
+    /// which the background names once it reaches them, rather than on each frame of a resize.
+    var staleIDsOutdated = false
+    /// The new widths, which stop the batches of rows away from the view laid out at a former one.
+    let widthChanges = WidthChanges()
     /// The layouts kept: the rows near the view, and the last ones used.
     var cache = LayoutCache()
     var readingSize: ReadingSize = .medium
@@ -254,6 +259,7 @@ final class TranscriptTableController: NSObject {
         hidden = []
         infos = [:]
         staleIDs = []
+        staleIDsOutdated = false
         olderPagesUnasked = 0
         cache = LayoutCache()
         memos = [:]

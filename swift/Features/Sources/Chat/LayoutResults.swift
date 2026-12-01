@@ -1,5 +1,6 @@
 import DesignSystem
 import Foundation
+import Synchronization
 
 /// LayoutResults collects the layouts of a batch, each written by one thread at its index.
 final class LayoutResults: @unchecked Sendable {
@@ -16,6 +17,21 @@ final class LayoutResults: @unchecked Sendable {
 
     var layouts: [RowLayout] {
         lock.withLock { slots.map { $0 ?? .empty(width: 0) } }
+    }
+}
+
+/// WidthChanges counts the new widths of the conversation, which a batch laid out away from the
+/// view reads as it runs: one that comes stops it, so the rows in view, laid out again at once,
+/// wait for nothing.
+final class WidthChanges: Sendable {
+    private let count = Atomic<Int>(0)
+
+    /// The new widths so far.
+    var current: Int { count.load(ordering: .relaxed) }
+
+    /// Counts a new width.
+    func advance() {
+        count.add(1, ordering: .relaxed)
     }
 }
 
