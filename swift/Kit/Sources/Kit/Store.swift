@@ -210,7 +210,14 @@ public final class Store {
     func apply(_ item: Hubloo_V1_Item) {
         dropLiveText(of: item)
         reconcile(item)
-        guard itemsBySession[item.sessionID] != nil else { return }
+        guard let held = itemsBySession[item.sessionID] else { return }
+        // An item older than those held, such as a call an import completes, would make the page
+        // before it skip what lies between: it comes with the older page that holds it.
+        if sessionsWithOlderItems.contains(item.sessionID), let first = held.first, item.position < first.position,
+            !held.contains(where: { $0.id == item.id })
+        {
+            return
+        }
         loadingLatest[item.sessionID]?.insert(item.id)
         itemsBySession[item.sessionID, default: []].upsert(item)
         markItem(item)
