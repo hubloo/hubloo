@@ -44,8 +44,12 @@ type run struct {
 	replies map[string]chan *runnerv1.Reply
 	// rewinds hold the Rewound each rewind of the conversation posts once its reply comes, by
 	// request id.
-	rewinds  map[string]executor.Rewound
-	requests atomic.Uint64
+	rewinds map[string]executor.Rewound
+	// withdrawals hold the message of the user each withdrawal takes back, by request id; withdrawn
+	// the messages taken back since they were last given, which a repeat finds withdrawn.
+	withdrawals map[string]string
+	withdrawn   map[string]bool
+	requests    atomic.Uint64
 
 	outMu   sync.Mutex
 	outbox  []executor.Update
@@ -62,18 +66,20 @@ func startRun(
 ) *run {
 	ctx, cancel := context.WithCancel(ctx)
 	r := &run{
-		ctx:      ctx,
-		cancel:   cancel,
-		caller:   caller,
-		process:  process,
-		provider: provider,
-		exitWait: exitWait,
-		t:        t,
-		replies:  map[string]chan *runnerv1.Reply{},
-		rewinds:  map[string]executor.Rewound{},
-		wake:     make(chan struct{}, 1),
-		updates:  make(chan executor.Update),
-		loopDone: make(chan struct{}),
+		ctx:         ctx,
+		cancel:      cancel,
+		caller:      caller,
+		process:     process,
+		provider:    provider,
+		exitWait:    exitWait,
+		t:           t,
+		replies:     map[string]chan *runnerv1.Reply{},
+		rewinds:     map[string]executor.Rewound{},
+		wake:        make(chan struct{}, 1),
+		withdrawals: map[string]string{},
+		withdrawn:   map[string]bool{},
+		updates:     make(chan executor.Update),
+		loopDone:    make(chan struct{}),
 	}
 	r.post(t.started())
 	go r.pump()
@@ -109,6 +115,10 @@ func (r *run) loop(ticks <-chan time.Time, stopTicks func()) {
 				continue
 			}
 			r.mu.Lock()
+			if d := ev.GetMessageDropped(); d.GetWithdrawn() {
+				// A repeat of the withdrawal finds it withdrawn.
+				r.withdrawn[d.GetMessageId()] = true
+			}
 			updates := r.t.event(ev)
 			_, exited := ev.GetEvent().(*runnerv1.Event_Exited)
 			r.exited = r.exited || exited
@@ -242,6 +252,7 @@ func (r *run) Send(ctx context.Context, clientMessageID, text string, images []e
 	if err := r.send(ctx, &runnerv1.Command{Command: &runnerv1.Command_Send{Send: send}}); err != nil {
 		return err
 	}
+	delete(r.withdrawn, key)
 	updates, _ := r.t.userSent(key, clientMessageID, text, previews...)
 	if now {
 		r.t.next(key)

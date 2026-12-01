@@ -85,6 +85,15 @@ type Rewinder interface {
 	Rewind(ctx context.Context, clientMessageID string, mode hubloov1.RewindMode) (RewindResult, error)
 }
 
+// Withdrawer is a Run that can take a message of the user out of its queue before the agent
+// takes it.
+type Withdrawer interface {
+	// Withdraw takes the message of the user clientMessageID out of the queue and tells whether it
+	// did: false when the agent took it first, or never had it. A message withdrawn posts Withdrawn
+	// in the order of the updates, and the agent never gets it.
+	Withdraw(ctx context.Context, clientMessageID string) (bool, error)
+}
+
 // Forker is a Run that can copy its conversation into a new session.
 type Forker interface {
 	// Fork copies the conversation before the message of the user clientMessageID into a new

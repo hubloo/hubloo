@@ -18,6 +18,7 @@ var (
 	_ executor.CommandLister = (*run)(nil)
 	_ executor.Rewinder      = (*run)(nil)
 	_ executor.Forker        = (*run)(nil)
+	_ executor.Withdrawer    = (*run)(nil)
 )
 
 // rewindModes are the modes of a rewind in the protocol of the runner.
@@ -187,6 +188,31 @@ func (r *run) Fork(ctx context.Context, clientMessageID string) (string, error) 
 	return reply.GetForked().GetSessionId(), nil
 }
 
+// Withdraw asks the runner to take the message back. A message withdrawn posts Withdrawn once the
+// reply comes, in the order of the events of the runner: after what the agent said before. A
+// repeat, sent when the answer was lost, finds it withdrawn.
+func (r *run) Withdraw(ctx context.Context, clientMessageID string) (bool, error) {
+	if clientMessageID == "" {
+		return false, nil
+	}
+	r.mu.Lock()
+	again := r.withdrawn[clientMessageID]
+	r.mu.Unlock()
+	if again {
+		return true, nil
+	}
+	reply, err := r.request(ctx, func(requestID string) *runnerv1.Command {
+		r.withdrawals[requestID] = clientMessageID
+		return &runnerv1.Command{Command: &runnerv1.Command_Withdraw{Withdraw: &runnerv1.Withdraw{
+			RequestId: requestID, MessageId: clientMessageID,
+		}}}
+	})
+	if err != nil {
+		return false, err
+	}
+	return reply.GetWithdrawn().GetWithdrawn(), nil
+}
+
 // request sends the command build makes with a new request id, and waits for its Reply: a Reply
 // with an error is ErrRefused, returned with the Reply, which may say what was done before the
 // failure; a runner that exits before it is ErrStopped.
@@ -233,7 +259,15 @@ func (r *run) resolve(reply *runnerv1.Reply) {
 		delete(r.rewinds, reply.GetRequestId())
 		if reply.GetError() == "" {
 			rewound.Dropped = r.t.drop(reply.GetRewound().GetDroppedMessageIds())
-			r.post([]executor.Update{rewound})
+			r.t.endLeftTurn()
+			r.post(append(r.t.flush(), rewound))
+		}
+	}
+	if key, ok := r.withdrawals[reply.GetRequestId()]; ok {
+		delete(r.withdrawals, reply.GetRequestId())
+		if reply.GetWithdrawn().GetWithdrawn() {
+			r.withdrawn[key] = true
+			r.post(r.t.takeBack(key))
 		}
 	}
 	if answered, ok := r.replies[reply.GetRequestId()]; ok {

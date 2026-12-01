@@ -37,8 +37,11 @@ type sdkMessage struct {
 	// rate_limit_event
 	RateLimitInfo *sdkRateLimit `json:"rate_limit_info"`
 
-	// system session_state_changed
+	// system session_state_changed, command_lifecycle
 	State string `json:"state"`
+	// command_lifecycle: the message of the queue of the agent whose state changes, by the
+	// identifier it was given with.
+	CommandUUID string `json:"command_uuid"`
 	// system status
 	Status string `json:"status"`
 	// system thinking_tokens
