@@ -32,7 +32,8 @@ final class NotificationController {
         self.notifier = notifier
         dispatcher = NotificationDispatcher(
             context: {
-                NotificationContext(visibleSessionID: navigation.visibleSessionID, settings: settings.settings.sessions)
+                NotificationContext(
+                    visibleSessionIDs: navigation.seenSessionIDs, settings: settings.settings.sessions)
             },
             output: { output in
                 switch output {
@@ -56,17 +57,17 @@ final class NotificationController {
         let navigation = navigation
         let notifier = notifier
         async let notifying: Void = dispatcher.run(changes)
-        for await sessionID in Observations({ navigation.visibleSessionID }) {
-            if let sessionID { notifier.withdraw(sessions: [sessionID]) }
+        for await sessionIDs in Observations({ navigation.seenSessionIDs }) {
+            notifier.withdraw(sessions: sessionIDs)
         }
         await notifying
     }
 }
 
 extension SessionFocus {
-    /// The session the user sees: the one open in the window, while the window is in front.
-    var visibleSessionID: String? {
-        isWindowActive ? selectedSessionID : nil
+    /// The sessions the user sees: those the window shows, while the window is in front.
+    var seenSessionIDs: Set<String> {
+        isWindowActive ? Set(shownSessionIDs) : []
     }
 }
 

@@ -74,7 +74,7 @@ extension NotificationPlannerTests {
     @Test func dropsAtTheFlushASessionTheUserOpenedMeanwhile() {
         var planner = NotificationPlanner()
         _ = planner.receive(change(working, agentSession(.waiting)), context: context)
-        #expect(planner.flush(NotificationContext(visibleSessionID: "ses_1")).isEmpty)
+        #expect(planner.flush(NotificationContext(visibleSessionIDs: ["ses_1"])).isEmpty)
 
         _ = planner.receive(change(agentSession(.waiting), working), context: context)
         _ = planner.receive(change(working, agentSession(.waiting)), context: context)
