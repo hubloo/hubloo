@@ -14,7 +14,6 @@ import type {
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 
-import { Inbox } from '../inbox.js';
 import type { AgentSdk } from '../session.js';
 import type { ForkLink } from '../transcripts.js';
 
@@ -44,6 +43,14 @@ export interface FakeAgent {
   links: Map<string, Map<string, ForkLink>>;
   /** The configuration folders the fork links were read from. */
   configDirectories: string[];
+  /** The messages the agent took in between two steps of a turn, by identifier. */
+  folded: string[];
+  /** The messages taken out of the queue of the agent before it took them, by identifier. */
+  withdrawn: string[];
+  /** The messages waiting in the queue of the agent, by identifier. */
+  queued: () => string[];
+  /** Ends the step of a turn the agent is in, or the next one it comes to. */
+  step: () => void;
 }
 
 /** How a fake agent behaves. */
@@ -88,6 +95,20 @@ export interface FakeBehaviour {
   announces?: { skills: string[]; terminal_slash_commands?: string[] };
   /** The permission updates a permission request suggests; a rule kept locally by default. */
   suggestions?: PermissionUpdate[];
+  /**
+   * Tells neither when it takes a message out of its queue nor which messages a turn took, as a
+   * Claude Code that predates it.
+   */
+  untold?: boolean;
+  /** Has no way to take a message out of its queue, as a Claude Code that predates it. */
+  keepsItsQueue?: boolean;
+  /**
+   * Answers a withdrawal too late, the message on its way into a turn, then cancels it before the
+   * turn takes it, as Claude Code does.
+   */
+  cancelsLate?: boolean;
+  /** Lets a message of this text go before it takes it, as a session that ends does. */
+  discards?: string;
 }
 
 /** How long a fake agent takes to write each word of a text it streams, in milliseconds. */
@@ -112,7 +133,11 @@ const defaultSuggestions: PermissionUpdate[] = [
  * A fake of the SDK's query, with the transcripts of its sessions: each agent runs the session it
  * resumes, cut after resumeSessionAt, or a new one, fake-1, fake-2…, announced by a first system
  * init message when the behaviour gives one. Like the SDK, it reads the messages of the user as
- * soon as they come, and handles them one after the other: it asks to run the tool named by the
+ * soon as they come into a queue, from which it takes them one after the other, those of priority
+ * now first: one of priority now stops the turn under way. It tells when it takes a message, and
+ * its result names the messages its turn took. When it reads "steps:<n>", it runs n steps, each a
+ * call of a tool that ends when the test says so, and takes the messages waiting in its queue in
+ * between two of them, as Claude Code does. Otherwise it asks to run the tool named by the
  * message when it starts with "tool:" (with the request already aborted when the name ends with
  * "!", and aborted by an interrupt), or calls the tool of the hubloo server named by the message
  * when it reads "call:<name> <json input>", or emits a system message when it reads
@@ -143,6 +168,10 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
     forks: [],
     links: new Map(),
     configDirectories: [],
+    folded: [],
+    withdrawn: [],
+    queued: () => [],
+    step: () => {},
   };
   const query: AgentSdk['query'] = ({ prompt, options }) => {
     agent.options = options;
@@ -175,19 +204,93 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
         parent_agent_id: null,
       });
     };
-    // The SDK reads the prompt to its end whatever the agent does with it.
-    const read = new Inbox<SDKUserMessage>();
-    void (async () => {
-      for await (const message of prompt) {
-        read.push(message);
-      }
-      read.end();
-    })();
     let asking: AbortController | undefined;
     const interruption = Promise.withResolvers<boolean>();
     let turning = false;
     let interrupted = false;
     let lastFailed = false;
+    /** Resolved when the turn under way is stopped; each turn has its own. */
+    let turnStopped = Promise.withResolvers<boolean>();
+    const stopTurn = (): void => {
+      interrupted = turning;
+      asking?.abort();
+      interruption.resolve(true);
+      turnStopped.resolve(true);
+    };
+    // The SDK reads the prompt to its end whatever the agent does with it, into the queue of the
+    // agent.
+    const queue: SDKUserMessage[] = [];
+    let ended = false;
+    let arrived: (() => void) | undefined;
+    const wake = (): void => {
+      const resolve = arrived;
+      arrived = undefined;
+      resolve?.();
+    };
+    void (async () => {
+      for await (const message of prompt) {
+        queue.push(message);
+        if (message.priority === 'now') {
+          stopForNow();
+        }
+        wake();
+      }
+      ended = true;
+      wake();
+    })();
+    agent.queued = () => queue.map((message) => message.uuid ?? '');
+    /** The messages a withdrawal came too late for, which go once the agent comes to them. */
+    const cancelling = new Set<string>();
+    /** How the agent lets a message go as it comes to it, undefined when it takes it. */
+    const letGo = (message: SDKUserMessage): string | undefined => {
+      if (cancelling.delete(message.uuid ?? '')) {
+        return 'cancelled';
+      }
+      const text = typeof message.message.content === 'string' ? message.message.content : '';
+      return text === behaviour.discards ? 'discarded' : undefined;
+    };
+    let gate = Promise.withResolvers<boolean>();
+    agent.step = () => {
+      gate.resolve(true);
+    };
+    /** The next message the agent takes, those of priority now first; none once the prompt ends. */
+    async function next(): Promise<SDKUserMessage | undefined> {
+      for (;;) {
+        const now = queue.findIndex((message) => message.priority === 'now');
+        const [taken] = queue.splice(Math.max(now, 0), 1);
+        if (taken !== undefined) {
+          return taken;
+        }
+        if (ended) {
+          return undefined;
+        }
+        await new Promise<void>((resolve) => {
+          arrived = resolve;
+        });
+      }
+    }
+    const lifecycle = (uuid: string | undefined, state: string): SDKMessage[] =>
+      behaviour.untold === true
+        ? []
+        : [
+            {
+              type: 'command_lifecycle',
+              command_uuid: uuid,
+              state,
+              session_id: sessionId,
+            } as unknown as SDKMessage,
+          ];
+    const result = (stamped: string[], failed: boolean, extra: object = {}): SDKMessage =>
+      ({
+        type: 'result',
+        subtype: failed ? 'error_during_execution' : 'success',
+        is_error: failed,
+        session_id: sessionId,
+        ...(behaviour.untold === true
+          ? {}
+          : { user_message_uuid: stamped[0], user_message_uuids: stamped }),
+        ...extra,
+      }) as unknown as SDKMessage;
     async function* run(): AsyncGenerator<SDKMessage, void> {
       if (refused) {
         throw new Error('resume refused');
@@ -200,10 +303,18 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
           ...behaviour.init,
         } as unknown as SDKMessage;
       }
-      for await (const message of read) {
+      for (let message = await next(); message !== undefined; message = await next()) {
+        const gone = letGo(message);
+        if (gone !== undefined) {
+          yield* lifecycle(message.uuid, gone);
+          continue;
+        }
         turning = true;
+        turnStopped = Promise.withResolvers<boolean>();
         agent.received.push(message);
         agent.turnModels.push(model);
+        yield* lifecycle(message.uuid, 'started');
+        const stamped = [message.uuid ?? ''];
         if (behaviour.announces !== undefined) {
           yield {
             type: 'system',
@@ -214,6 +325,42 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
         }
         record('user', message.uuid ?? '');
         const text = typeof message.message.content === 'string' ? message.message.content : '';
+        if (text.startsWith('steps:')) {
+          for (let step = 1; step <= Number(text.slice('steps:'.length)); step++) {
+            const call = `${sessionId}-a${String(transcript.length)}`;
+            record('assistant', call);
+            yield {
+              type: 'assistant',
+              uuid: call,
+              session_id: sessionId,
+              message: {
+                content: [{ type: 'tool_use', id: `toolu_${String(step)}`, name: 'Bash' }],
+              },
+            } as unknown as SDKMessage;
+            const stopped = await Promise.race([
+              gate.promise.then(() => false),
+              turnStopped.promise,
+              closed,
+            ]);
+            gate = Promise.withResolvers<boolean>();
+            if (stopped) {
+              break;
+            }
+            // As Claude Code, it takes the messages waiting in its queue in between two steps.
+            for (const folded of queue.splice(0)) {
+              const gone = letGo(folded);
+              if (gone !== undefined) {
+                yield* lifecycle(folded.uuid, gone);
+                continue;
+              }
+              agent.received.push(folded);
+              agent.folded.push(folded.uuid ?? '');
+              stamped.push(folded.uuid ?? '');
+              record('user', folded.uuid ?? '');
+              yield* lifecycle(folded.uuid, 'started');
+            }
+          }
+        }
         if (text === 'fail' || text === behaviour.failsOn) {
           throw new Error('the agent failed');
         }
@@ -321,12 +468,7 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
             },
           } as unknown as SDKMessage;
           turning = false;
-          yield {
-            type: 'result',
-            subtype: 'success',
-            is_error: true,
-            session_id: sessionId,
-          } as unknown as SDKMessage;
+          yield result(stamped, false, { is_error: true });
           continue;
         }
         const uuid = `${sessionId}-a${String(transcript.length)}`;
@@ -340,12 +482,7 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
         lastFailed = interrupted;
         interrupted = false;
         turning = false;
-        yield {
-          type: 'result',
-          subtype: lastFailed ? 'error_during_execution' : 'success',
-          is_error: lastFailed,
-          session_id: sessionId,
-        } as unknown as SDKMessage;
+        yield result(stamped, lastFailed);
       }
       if (lastFailed || behaviour.exitsWithError === true) {
         throw new Error('Claude Code process exited with code 1');
@@ -354,16 +491,46 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
         await closed;
       }
     }
+    /** As Claude Code, it stops the turn under way for a message of priority now. */
+    function stopForNow(): void {
+      if (turning) {
+        stopTurn();
+      }
+    }
     const { promise: closed, resolve: close } = Promise.withResolvers<boolean>();
     const generator = run();
     return Object.assign(generator, {
-      interrupt: async () => {
+      // As Claude Code, the messages waiting in its queue come after the turn it stops, unless the
+      // interrupt takes them out.
+      interrupt: async (stopping?: { cancelQueued?: boolean }) => {
         agent.interrupts += 1;
         await control(behaviour);
-        interrupted = turning;
-        asking?.abort();
-        interruption.resolve(true);
+        stopTurn();
+        if (stopping?.cancelQueued !== true) {
+          return { still_queued: agent.queued() };
+        }
+        const cancelled = queue.splice(0).map((message) => message.uuid ?? '');
+        agent.withdrawn.push(...cancelled);
+        return { still_queued: [], cancelled };
       },
+      ...(behaviour.keepsItsQueue === true
+        ? {}
+        : {
+            cancelAsyncMessage: async (uuid: string) => {
+              await control(behaviour);
+              const index = queue.findIndex((message) => message.uuid === uuid);
+              if (index === -1) {
+                return false;
+              }
+              if (behaviour.cancelsLate === true) {
+                cancelling.add(uuid);
+                return false;
+              }
+              queue.splice(index, 1);
+              agent.withdrawn.push(uuid);
+              return true;
+            },
+          }),
       initializationResult: async () => {
         // The answer comes after the messages the agent emits as it starts, such as init.
         await new Promise((resolve) => setTimeout(resolve, 1));

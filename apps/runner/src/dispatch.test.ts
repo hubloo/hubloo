@@ -47,6 +47,9 @@ describe.concurrent('dispatch', () => {
         create(CommandSchema, {
           command: { case: 'fork', value: { requestId: 'r4', messageId: 'm1' } },
         }),
+        create(CommandSchema, {
+          command: { case: 'withdraw', value: { requestId: 'r5', messageId: 'm1' } },
+        }),
         create(CommandSchema, { command: { case: undefined } }),
         create(CommandSchema, { command: { case: 'stop', value: {} } }),
       ]),
@@ -65,7 +68,7 @@ describe.concurrent('dispatch', () => {
       events
         .flatMap((event) => (event.event.case === 'reply' ? [event.event.value.requestId] : []))
         .toSorted(),
-    ).toEqual(['r1', 'r2', 'r3', 'r4']);
+    ).toEqual(['r1', 'r2', 'r3', 'r4', 'r5']);
     expect(events.at(-1)?.event.case).toBe('exited');
   });
 
