@@ -1,11 +1,12 @@
 import Chat
+import DesignSystem
 import FeatureTesting
 import Kit
 import XCTest
 
 /// The full measurement of the chat, on a long session of 2,000 items and on a short one ending on
-/// a long answer: what opening, scrolling, streaming, typing, opening a detail and resizing cost the
-/// main thread, and the signposts of the work behind them. Each test prints a line starting with PERF; none fails on a
+/// a long answer: what opening, scrolling, streaming, typing, opening a detail, resizing and zooming
+/// cost the main thread, and the signposts of the work behind them. Each test prints a line starting with PERF; none fails on a
 /// number, which ChatBudgetTests does for a few of them. Built in release: make perf-swift.
 @MainActor
 final class ChatPerformanceTests: XCTestCase {
@@ -14,7 +15,10 @@ final class ChatPerformanceTests: XCTestCase {
     }
 
     override func tearDown() async throws {
-        await MainActor.run { ChatHarness.closeAll() }
+        await MainActor.run {
+            ChatHarness.closeAll()
+            Zoom.apply(.actualSize)
+        }
     }
 
     func testOpenLongSession() {
@@ -111,6 +115,23 @@ final class ChatPerformanceTests: XCTestCase {
         harness.open()
         harness.settle()
         report("resize long", frames: harness.resize(frames: 160))
+    }
+
+    func testZoomLongSession() {
+        let harness = ChatHarness()
+        harness.open()
+        harness.settleUntilLaidOut()
+        _ = harness.scroll(by: -4_000, frames: 1)
+        harness.settle()
+        var changes: [Duration] = []
+        var after: [Duration] = []
+        for zoom in [Zoom(percent: 110), Zoom(percent: 120), .actualSize, Zoom(percent: 90), .actualSize] {
+            let frames = harness.zoom(to: zoom, framesAfter: 60)
+            changes.append(frames[0])
+            after += frames.dropFirst()
+        }
+        report("zoom long change", frames: changes)
+        report("zoom long after", frames: after)
     }
 
     func testResizeShortSession() {
