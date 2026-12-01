@@ -58,6 +58,27 @@ private func observed(_ read: () -> Void) -> Fired {
         #expect(entries.boxCount == 0)
     }
 
+    @Test func aReaderWatchingAgainAsAnEntryGoesIsToldWhenItComesBack() {
+        let entries = ObservedEntries<String, Int>(["a": 1])
+        let back = Fired()
+        withObservationTracking {
+            _ = entries.observed("a")
+        } onChange: {
+            MainActor.assumeIsolated {
+                withObservationTracking {
+                    _ = entries.observed("a")
+                } onChange: {
+                    back.fire()
+                }
+            }
+        }
+
+        entries["a"] = nil
+        #expect(!back.value)
+        entries["a"] = 2
+        #expect(back.value)
+    }
+
     @Test func theWholeIsToldOfAnyChange() {
         let entries = ObservedEntries<String, Int>(["a": 1])
         let all = observed { _ = entries.observedAll() }
