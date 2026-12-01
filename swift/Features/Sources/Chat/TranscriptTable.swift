@@ -291,23 +291,14 @@ final class TranscriptTableController: NSObject {
         var candidates = Set(changeable(shown, snapshot: snapshot))
         switch change {
         case .same: break
-        case .changed(let indices), .inserted(_, let indices): candidates.formUnion(indices)
+        case .changed(let indices), .inserted(_, let indices), .spliced(_, _, let indices):
+            candidates.formUnion(indices)
         case .replaced: candidates.formUnion(shown.indices.filter { infos[shown[$0].id]?.row != shown[$0] })
         }
         touched = []
         let heights = layOut(candidates, of: shown, snapshot: snapshot)
         document.batch {
-            switch change {
-            case .inserted(let range, _):
-                document.insert(
-                    shown[range].map(\.id), heights: shown[range].map { height(of: $0) }, at: range.lowerBound)
-                document.setHeights(heights.filter { !range.contains($0.0) })
-            case .replaced:
-                placeRows()
-                prune(keeping: Set(shown.map(\.id)), previous: Set(old.map(\.id)))
-            case .same, .changed:
-                document.setHeights(heights)
-            }
+            place(change, from: old, to: shown, heights: heights)
             if case .same = change {} else { keepSelectionValid() }
             for index in candidates { document.reconfigure(index) }
             if wasPinned {

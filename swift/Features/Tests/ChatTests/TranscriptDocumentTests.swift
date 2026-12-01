@@ -54,6 +54,34 @@ import Testing
         #expect(Set(configured) == [0, 1, 2])
     }
 
+    @Test func rowsReplacedMoveOnlyTheRowsBelowThem() {
+        let (_, document) = document(heights: [10, 20, 30, 40])
+
+        document.replace(1..<3, with: ["new"], heights: [5])
+
+        #expect(document.ids == ["r0", "new", "r3"])
+        #expect(document.offsets == [0, 10, 15, 55])
+        #expect(document.index(of: "r3") == 2)
+        #expect(document.index(of: "r1") == nil)
+    }
+
+    @Test func aMessageLeavingTheQueueSplicesTheEndOfTheRows() {
+        let queued = TranscriptRow.queued(QueuedMessage(id: "itm_9", clientMessageID: "msg_9", text: "stop"))
+        let taken = TranscriptRow.user(UserRow(id: "itm_10", itemID: "itm_10", text: "stop"))
+        let head = (0..<100).map { TranscriptRow.notice(id: "n\($0)", text: "") }
+
+        let change = TranscriptTableController.RowsChange(
+            from: head + [.streaming, queued], to: head + [taken, .streaming], knownSame: 100)
+
+        guard case .spliced(let removed, let inserted, let changed) = change else {
+            Issue.record("the rows are taken whole")
+            return
+        }
+        #expect(removed == 100..<102)
+        #expect(inserted == 100..<102)
+        #expect(changed.isEmpty)
+    }
+
     @Test func aRowThatGoesGivesBackItsCanvas() {
         let (_, document) = document(heights: [100, 100])
         document.setRows(["r1"], heights: [100])
@@ -103,7 +131,8 @@ import Testing
     @Test func aQueuedMessageKeepsASlotOfItsHeight() {
         var state = RowState()
         state.hostedHeight = 42
-        let laid = layout(.queued(QueuedMessage(text: "plus tard")), state: state)
+        let laid = layout(
+            .queued(QueuedMessage(id: "itm_9", clientMessageID: "msg_9", text: "plus tard")), state: state)
         #expect(laid.height == 42)
         #expect(laid.slots.map(\.key) == [NativeRows.hostedSlot])
     }

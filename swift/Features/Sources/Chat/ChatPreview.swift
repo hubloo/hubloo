@@ -5,13 +5,13 @@ import Kit
 import SwiftUI
 
 #Preview("Light") {
-    ChatScreen(sessionID: ChatPreviewData.sessionID, store: ChatPreviewData.store(), outbox: ComposerOutbox())
+    ChatScreen(sessionID: ChatPreviewData.sessionID, store: ChatPreviewData.store())
         .frame(width: Size.chat, height: Size.windowHeight)
         .previewEnvironment(.light)
 }
 
 #Preview("Dark") {
-    ChatScreen(sessionID: ChatPreviewData.sessionID, store: ChatPreviewData.store(), outbox: ComposerOutbox())
+    ChatScreen(sessionID: ChatPreviewData.sessionID, store: ChatPreviewData.store())
         .frame(width: Size.chat, height: Size.windowHeight)
         .previewEnvironment(.dark)
 }
@@ -68,10 +68,11 @@ struct ItemBuilder {
     }
 
     /// user writes a message of the user, with the previews of its images; an imported one has no
-    /// identifier of the app.
-    mutating func user(_ text: String, imported: Bool = false, previews: [Data] = []) {
+    /// identifier of the app, a queued one waits in the queue of the agent.
+    mutating func user(_ text: String, imported: Bool = false, queued: Bool = false, previews: [Data] = []) {
         var message = Hubloo_V1_UserMessage()
         message.text = text
+        message.queued = queued
         message.images = previews.map { data in
             var preview = Hubloo_V1_ImagePreview()
             preview.mediaType = "image/jpeg"

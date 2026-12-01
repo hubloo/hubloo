@@ -123,7 +123,7 @@ import Testing
                 machines: [PreviewFixtures.machineID: .init(sessions: sessions ?? PreviewFixtures.sessions())]))
         self.store = store
         let root = HublooWindow(secrets: InMemorySecretStore()) { id in
-            ChatScreen(sessionID: id, store: store, outbox: ComposerOutbox())
+            ChatScreen(sessionID: id, store: store)
         } inspector: { id in
             InspectorScreen(sessionID: id, store: store)
         }

@@ -44,7 +44,7 @@ import Testing
                 snapshot: StoreSnapshot(
                     machines: ["m": .init(sessions: [session], items: ["ses_1": []], itemScopes: ["ses_1": .main])]),
                 flushInterval: .zero)
-            model = ChatModel(sessionID: "ses_1", store: store, outbox: ComposerOutbox(), commands: NoCommands())
+            model = ChatModel(sessionID: "ses_1", store: store, commands: NoCommands())
         }
 
         var scope: ItemScope { agent.isEmpty ? .main : .agent(agent) }

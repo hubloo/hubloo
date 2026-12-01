@@ -15,7 +15,7 @@ import UniformTypeIdentifiers
     private func model(_ session: Hubloo_V1_Session = Sessions.session()) -> (ComposerModel, RecordingCommands) {
         let commands = RecordingCommands()
         let model = ComposerModel(
-            sessionID: Sessions.id, store: Sessions.store(session), outbox: ComposerOutbox(), commands: commands)
+            sessionID: Sessions.id, store: Sessions.store(session), commands: commands)
         return (model, commands)
     }
 
@@ -259,30 +259,15 @@ import UniformTypeIdentifiers
         #expect(SendFailure.imageRefused.text != SendFailure.notSent.text)
     }
 
-    @Test func whileTheAgentWorksTheImagesWaitWithTheirMessage() async {
+    @Test func whileTheAgentWorksTheImagesGoAtOnceWithTheirMessage() async {
         let (model, commands) = model(Sessions.session(state: .working))
         model.text = "and this one"
         model.attach([.data(Self.image())])
 
         await model.submit()
 
-        #expect(model.queuedMessages.map(\.images.count) == [1])
-        await model.sendNow(model.queuedMessages[0])
-        #expect(commands.commands == [.send("and this one", now: true)])
+        #expect(commands.commands == [.send("and this one", now: false)])
         #expect(commands.sentImages.map(\.count) == [1])
-    }
-
-    @Test func aRefusedQueuedMessageKeepsItsImages() async {
-        let (model, commands) = model(Sessions.session(state: .working))
-        commands.rejected = ["refused"]
-        model.text = "refused"
-        model.attach([.data(Self.image())])
-        await model.submit()
-
-        await model.sendNow(model.queuedMessages[0])
-
-        #expect(model.queuedMessages.map(\.isRefused) == [true])
-        #expect(model.queuedMessages.map(\.images.count) == [1])
     }
 
     @Test func theImagesWaitWhileAPlanIsRevised() async throws {

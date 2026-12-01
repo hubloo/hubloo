@@ -44,7 +44,7 @@ extension TranscriptTableController {
 
     func hosting(for slot: RowSlot, in row: TranscriptRow) -> NSView? {
         switch row {
-        case .queued(let message): hosted[message.id.uuidString]?.view
+        case .queued: hosted[row.id]?.view
         case .tools(_, let entries):
             entries.first { ConversationLayouts.detailSlot($0.id) == slot.key }.flatMap {
                 hosted["detail:\($0.id)"]?.view
@@ -103,9 +103,9 @@ extension TranscriptTableController {
     func queuedHeight(_ message: QueuedMessage) -> CGFloat {
         var content = Hasher()
         content.combine(message.text)
-        content.combine(message.images.map(\.id))
-        content.combine(message.isRefused)
-        return hostedHeight(key: message.id.uuidString, content: content.finalize()) {
+        // The previews of a message never change: their number tells its content.
+        content.combine(message.images.count)
+        return hostedHeight(key: TranscriptRow.queued(message).id, content: content.finalize()) {
             self.queuedView(message)
         }
     }
@@ -115,11 +115,12 @@ extension TranscriptTableController {
         return AnyView(
             QueuedMessageBubble(
                 message.text,
-                images: TranscriptImage.previews(message.images.map(\.preview), of: message.id.uuidString)
-                    .compactMap { $0.decoded?.image },
-                isRefused: message.isRefused,
+                images: TranscriptImage.previews(message.images.map(\.data), of: message.id).compactMap {
+                    $0.decoded?.image
+                },
                 onSendNow: { Task { await composer.sendNow(message) } },
-                onCancel: { composer.cancel(message) }
+                onEdit: { Task { await composer.edit(message) } },
+                onRemove: { Task { await composer.remove(message) } }
             )
             .environment(\.readingSize, readingSize))
     }
@@ -296,7 +297,7 @@ extension TranscriptTableController {
             rows.flatMap { row -> [String] in
                 switch row {
                 case .tools(_, let entries): entries.map { "detail:\($0.id)" }
-                case .queued(let message): [message.id.uuidString]
+                case .queued: [row.id]
                 default: []
                 }
             })

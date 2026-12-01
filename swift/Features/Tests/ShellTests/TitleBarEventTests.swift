@@ -138,7 +138,7 @@ import Testing
         let settings = PreviewFixtures.settingsModel()
         try settings.update { $0.appearance.animations = animations }
         let root = HublooWindow(secrets: InMemorySecretStore()) { id in
-            ChatScreen(sessionID: id, store: store, outbox: ComposerOutbox())
+            ChatScreen(sessionID: id, store: store)
         } inspector: { _ in
             Color.clear
         }

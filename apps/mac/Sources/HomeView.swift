@@ -27,8 +27,8 @@ struct HomeView: View {
             if let secrets = services.secrets {
                 HublooWindow(secrets: secrets.store) { sessionID in
                     ChatScreen(
-                        sessionID: sessionID, store: services.store, outbox: services.outbox,
-                        relaunch: relaunch(secrets.store), settings: services.settings
+                        sessionID: sessionID, store: services.store, relaunch: relaunch(secrets.store),
+                        settings: services.settings
                     )
                     .id(sessionID)
                 } inspector: { sessionID in

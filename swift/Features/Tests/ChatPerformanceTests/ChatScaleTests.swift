@@ -119,6 +119,32 @@ final class ChatScaleTests: XCTestCase {
         XCTAssertLessThanOrEqual(emptyFrames, Self.flingEmptyFrames)
     }
 
+    func testAMessageWaitingInASessionOf76000ItemsStaysInBudget() throws {
+        // The agent of the largest session answers around a message waiting in its queue, then
+        // takes it: an item that comes costs what it costs without the message, and the message
+        // leaving the queue builds again only what came after it, never the whole conversation.
+        let harness = ChatHarness(itemCount: 76_000, streaming: true)
+        harness.open()
+        harness.settleUntilLaidOut(timeout: 120)
+        _ = harness.scroll(by: 1_000_000, frames: 1)
+        harness.settle()
+        let queued = harness.queue("stop, stop everything")
+        harness.spin { harness.model.composer.queuedMessages.count == 1 }
+        harness.settle()
+        XCTAssertTrue(harness.model.rows.last?.id.hasPrefix("queued:") == true)
+
+        let appends =
+            [FrameStats(harness.appendTimed(40)), FrameStats(harness.appendTimed(40))]
+            .min { $0.median < $1.median } ?? FrameStats([])
+        let taken = FrameStats([harness.take(queued, text: "stop, stop everything")])
+        print("PERF scale 76k queued append \(appends)")
+        print("PERF scale 76k queued taken \(taken)")
+
+        XCTAssertTrue(harness.model.composer.queuedMessages.isEmpty)
+        XCTAssertLessThan(appends.median, try XCTUnwrap(Self.appendMedian[76_000]))
+        XCTAssertLessThan(taken.worst, try XCTUnwrap(Self.appendMedian[76_000]))
+    }
+
     private func measure(itemCount: Int) throws {
         let harness = ChatHarness(itemCount: itemCount, streaming: true)
         harness.settle(frames: 2)
@@ -168,6 +194,51 @@ extension ChatHarness {
         var stats = malloc_statistics_t()
         malloc_zone_statistics(nil, &stats)
         return Int(stats.size_in_use)
+    }
+
+    /// Sends a message the agent leaves in its queue, its item pushed on the stream; returns that
+    /// item.
+    func queue(_ text: String) -> QueuedItem {
+        let id = "itm_queued_\(appended + 1)"
+        let position = push {
+            $0.id = id
+            $0.userMessage = .with {
+                $0.clientMessageID = "msg_queued"
+                $0.text = text
+                $0.queued = true
+            }
+        }
+        return QueuedItem(id: id, clientMessageID: "msg_queued", position: position)
+    }
+
+    /// QueuedItem is the item of a message waiting in the queue of the agent.
+    struct QueuedItem {
+        let id: String
+        let clientMessageID: String
+        let position: Int64
+    }
+
+    /// Has the agent take a message of its queue, as the service tells it: the item waiting is
+    /// withdrawn for a new one after what the agent wrote. Returns the work of the main thread
+    /// until it is drawn.
+    func take(_ queued: QueuedItem, text: String) -> Duration {
+        Self.work {
+            push {
+                $0.id = queued.id
+                $0.position = queued.position
+            }
+            push {
+                $0.id = "itm_taken"
+                $0.userMessage = .with {
+                    $0.clientMessageID = queued.clientMessageID
+                    $0.text = text
+                }
+            }
+            let sessionID = sessionID
+            spin { store.items(for: sessionID, scope: .main)?.last?.id == "itm_taken" }
+            RunLoop.main.run(mode: .default, before: .now)
+            drawFrame()
+        }
     }
 
     /// Makes the agent answer count messages, one a frame, each a row appended to the

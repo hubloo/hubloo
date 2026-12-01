@@ -45,8 +45,7 @@ final class GroupHarness {
         self.store = store
         let stream = ScriptedStreamTransport()
         self.stream = stream
-        let outbox = ComposerOutbox()
-        models = shown.map { ChatModel(sessionID: $0.session.id, store: store, outbox: outbox) }
+        models = shown.map { ChatModel(sessionID: $0.session.id, store: store) }
         let transport = FakeTransport()
         transport.on(
             "GET", "/v1/sessions", answer: Hubloo_V1_ListSessionsResponse.with { $0.sessions = shown.map(\.session) })

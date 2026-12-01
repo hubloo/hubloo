@@ -26,7 +26,7 @@ import Testing
         let store = await Store.connected(
             machine: PreviewFixtures.machineID, transport: transport, sessions: [Sessions.session()])
         return ComposerModel(
-            sessionID: Sessions.id, store: store, outbox: ComposerOutbox(), commands: RecordingCommands())
+            sessionID: Sessions.id, store: store, commands: RecordingCommands())
     }
 
     @Test func aSlashListsTheCommandsOfTheAgent() async {
@@ -144,7 +144,7 @@ import Testing
     }
 
     private func composer(of store: Store) -> ComposerModel {
-        ComposerModel(sessionID: Sessions.id, store: store, outbox: ComposerOutbox(), commands: RecordingCommands())
+        ComposerModel(sessionID: Sessions.id, store: store, commands: RecordingCommands())
     }
 
     private func answerCommands(_ names: [String], on transport: FakeTransport) {

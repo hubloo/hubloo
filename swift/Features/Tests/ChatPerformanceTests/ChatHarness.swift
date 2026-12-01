@@ -65,7 +65,7 @@ final class ChatHarness {
             snapshot: synthetic.snapshot(machine: Self.machine, items: shown.items, session: shown.session),
             flushInterval: .zero)
         stream = ScriptedStreamTransport()
-        model = ChatModel(sessionID: sessionID, store: store, outbox: ComposerOutbox())
+        model = ChatModel(sessionID: sessionID, store: store)
         let transport = FakeTransport()
         transport.on(
             "GET", "/v1/sessions", answer: Hubloo_V1_ListSessionsResponse.with { $0.sessions = [shown.session] })
@@ -89,7 +89,7 @@ final class ChatHarness {
         store = Store(
             snapshot: StoreSnapshot(machines: [Self.machine: .init(sessions: [session])]), flushInterval: .zero)
         stream = ScriptedStreamTransport()
-        model = ChatModel(sessionID: session.id, store: store, outbox: ComposerOutbox())
+        model = ChatModel(sessionID: session.id, store: store)
         let transport = FakeTransport()
         transport.on("GET", "/v1/sessions", answer: Hubloo_V1_ListSessionsResponse.with { $0.sessions = [session] })
         transport.on("GET", "/v1/sessions/\(session.id)") { _ in
@@ -112,7 +112,7 @@ final class ChatHarness {
         self.sessionID = sessionID
         store = Store(snapshot: StoreSnapshot(machines: [:]), flushInterval: .zero)
         stream = ScriptedStreamTransport()
-        model = ChatModel(sessionID: sessionID, store: store, outbox: ComposerOutbox())
+        model = ChatModel(sessionID: sessionID, store: store)
         let store = store
         Task {
             await store.connect(
@@ -269,6 +269,18 @@ final class ChatHarness {
         }
         spin { (store.items(for: sessionID, scope: .main) ?? []).count >= start + count }
         settle()
+    }
+
+    /// Pushes an item on the stream, after those pushed before; returns its position.
+    @discardableResult
+    func push(_ fill: (inout Hubloo_V1_Item) -> Void) -> Int64 {
+        appended += 1
+        var item = Hubloo_V1_Item()
+        item.sessionID = sessionID
+        item.position = Int64(100_000_000 + appended)
+        fill(&item)
+        stream.connection.pushItem(item, seq: Int64(appended))
+        return item.position
     }
 
     /// Makes the agent answer one message, an item pushed on the stream.

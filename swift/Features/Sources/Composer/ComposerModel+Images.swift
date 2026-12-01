@@ -1,3 +1,4 @@
+import DesignSystem
 import FeatureCore
 import Foundation
 import Kit
@@ -24,5 +25,13 @@ extension ComposerModel {
     /// Returns once the images pasted so far are prepared and attached.
     func imagesPrepared() async {
         await attachments.prepared()
+    }
+}
+
+extension AttachedImage {
+    /// An image sent before, attached again with its thumbnail; nil when its preview is no image.
+    init?(sent image: MessageImage) {
+        guard let thumbnail = RowImage.decode(image.preview, maxPixelSize: RowImages.maxPixelSize) else { return nil }
+        self.init(image: image, thumbnail: thumbnail)
     }
 }

@@ -12,7 +12,13 @@ public protocol SessionCommands: AnyObject {
     func sendMessage(
         _ sessionID: String, text: String, images: [MessageImage], now: Bool, snapshot: SessionSnapshot?
     ) async throws
-    /// Stops what the agent does.
+    /// Takes a message of the user out of the queue of the agent, before the agent takes it, and
+    /// returns whether it did: false when the agent took it first.
+    func withdrawMessage(_ sessionID: String, clientMessageID: String) async throws -> Bool
+    /// Takes the images of a message sent while the agent worked, as they were sent; none once the
+    /// agent took it, or when it carried none.
+    func takeImagesSent(_ sessionID: String, clientMessageID: String) -> [MessageImage]
+    /// Stops what the agent does; the messages waiting in its queue come next.
     func interrupt(_ sessionID: String) async throws
     /// Answers a tool the agent asks to run: allow runs it, always allows it from now on, message
     /// says why it is refused.

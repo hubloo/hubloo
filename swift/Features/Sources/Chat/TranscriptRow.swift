@@ -28,7 +28,8 @@ public enum TranscriptRow: Identifiable, Equatable, Sendable {
     /// The mark where the agent compacted the conversation, with the summary it reads in place of
     /// the rows above, empty while unknown.
     case compaction(id: String, summary: String)
-    /// A message waiting in the outbox for the turn to end.
+    /// A message of the user waiting in the queue of the agent, which shows after the
+    /// conversation until the agent takes it.
     case queued(QueuedMessage)
     /// The text streaming into items not received yet.
     case streaming
@@ -41,7 +42,7 @@ public enum TranscriptRow: Identifiable, Equatable, Sendable {
             id
         case .agentPrompt(let id, _): id
         case .peerMessage(let message): message.id
-        case .queued(let message): message.id.uuidString
+        case .queued(let message): "queued:\(message.id)"
         case .streaming: "streaming"
         }
     }

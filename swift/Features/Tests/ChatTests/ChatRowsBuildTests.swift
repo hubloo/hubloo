@@ -50,14 +50,25 @@ import Testing
         item(number) { $0.userMessage = .with { $0.text = "Message \(number)" } }
     }
 
+    private func queued(_ number: Int) -> Hubloo_V1_Item {
+        item(number) {
+            $0.userMessage = .with {
+                $0.text = "Message \(number)"
+                $0.clientMessageID = "msg_\(number)"
+                $0.queued = true
+            }
+        }
+    }
+
     private func expectWhole(_ model: ChatModel, _ store: Store, _ step: String) {
-        let whole = TranscriptBuilder().rows(for: store.items(for: "ses_1", scope: .main) ?? [])
+        let items = store.items(for: "ses_1", scope: .main) ?? []
+        let whole = TranscriptBuilder(queued: QueuedMessage.waiting(in: items)).rows(for: items)
         #expect(model.rows == whole, "\(step)")
     }
 
     @Test func theRowsBuiltItemByItemAreThoseOfTheWholeConversation() {
         let store = store(with: (100..<140).map { $0 % 7 == 0 ? message($0) : $0 % 3 == 0 ? text($0) : tool($0) })
-        let model = ChatModel(sessionID: "ses_1", store: store, outbox: ComposerOutbox(), commands: NoCommands())
+        let model = ChatModel(sessionID: "ses_1", store: store, commands: NoCommands())
         expectWhole(model, store, "opened")
         var number = 140
         for round in 0..<30 {
@@ -81,7 +92,7 @@ import Testing
 
     @Test func theRowsKeepTheirFirstRowsOnlyWhenTheyStayTheSame() {
         let store = store(with: (100..<160).map { $0 % 5 == 0 ? text($0) : tool($0) })
-        let model = ChatModel(sessionID: "ses_1", store: store, outbox: ComposerOutbox(), commands: NoCommands())
+        let model = ChatModel(sessionID: "ses_1", store: store, commands: NoCommands())
         let before = model.rows
         let revision = model.rowsBuilder.revision
         store.apply(text(160))
@@ -91,6 +102,27 @@ import Testing
         #expect(Array(before[..<kept]) == Array(after[..<kept]), "the rows said kept are the same")
         // The text that followed the live text no longer does: it is not among the rows kept.
         if let live = before.firstIndex(where: \.followsLiveText) { #expect(kept <= live) }
+    }
+}
+
+extension ChatRowsBuildTests {
+    @Test func aMessageLeavingTheQueueBuildsAgainOnlyWhatCameAfterIt() {
+        let store = store(with: (100..<160).map { $0 % 5 == 0 ? text($0) : tool($0) })
+        let model = ChatModel(sessionID: "ses_1", store: store, commands: NoCommands())
+        store.apply(queued(160))
+        store.apply(text(161))
+        store.apply(tool(162))
+        expectWhole(model, store, "a message waits")
+        #expect(model.rows.last?.id == "queued:itm_160")
+        let revision = model.rowsBuilder.revision
+
+        // The agent takes it: its item waiting is withdrawn for a new one after what it wrote.
+        store.apply(item(160) { _ in })
+        store.apply(item(163) { $0.userMessage = .with { $0.text = "Message 160" } })
+
+        expectWhole(model, store, "the message left the queue")
+        #expect((model.rowsBuilder.keptRows(since: revision) ?? 0) >= 20, "the rows before the message stay")
+        #expect(!model.rows.contains { $0.id.hasPrefix("queued:") })
     }
 }
 

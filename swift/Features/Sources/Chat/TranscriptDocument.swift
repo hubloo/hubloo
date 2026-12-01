@@ -84,6 +84,20 @@ final class TranscriptDocument: NSView {
         placeCanvases(from: index)
     }
 
+    /// Replaces the rows of a range with others: only the rows from it down move.
+    func replace(_ range: Range<Int>, with ids: [String], heights: [CGFloat]) {
+        for id in self.ids[range] { positions[id] = nil }
+        self.ids.replaceSubrange(range, with: ids)
+        self.heights.replaceSubrange(range, with: heights)
+        offsets.replaceSubrange(
+            (range.lowerBound + 1)..<(range.upperBound + 1), with: [CGFloat](repeating: 0, count: ids.count))
+        for position in range.lowerBound..<self.ids.count {
+            positions[self.ids[position]] = position
+            offsets[position + 1] = offsets[position] + self.heights[position]
+        }
+        placeCanvases(from: range.lowerBound)
+    }
+
     /// Changes the height of a row: only the rows below it move.
     func setHeight(_ height: CGFloat, at index: Int) {
         setHeights([(index, height)])

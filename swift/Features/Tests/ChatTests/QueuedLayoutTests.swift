@@ -8,8 +8,9 @@ import Testing
 
 @testable import Chat
 
-/// The messages waiting at the end of the conversation, laid out by the conversation itself,
-/// offscreen and without a window: each takes the height of its bubble, one under the other.
+/// The messages waiting in the queue of the agent at the end of the conversation, laid out by the
+/// conversation itself, offscreen and without a window: each takes the height of its bubble, one
+/// under the other.
 @MainActor
 @Suite struct QueuedLayoutTests {
     static let texts = [
@@ -19,11 +20,12 @@ import Testing
         "And the tests too",
     ]
 
-    /// A conversation in a view of 900 points, whose agent works with the texts waiting.
+    /// A conversation in a view of 900 points, whose agent works with the texts waiting in its queue.
     private func conversation() -> TranscriptTableController {
         var builder = ItemBuilder()
         builder.user("Make the list")
         builder.text("I look at the notes.")
+        for text in Self.texts { builder.user(text, queued: true) }
         let session = PreviewFixtures.session(ChatPreviewData.sessionID, "Liste", cwd: "/repo", state: .working)
         let store = Store(
             snapshot: StoreSnapshot(
@@ -33,9 +35,7 @@ import Testing
                         itemScopes: [session.id: .main])
                 ]),
             flushInterval: .zero)
-        let outbox = ComposerOutbox()
-        for text in Self.texts { outbox.enqueue(text, in: session.id) }
-        let model = ChatModel(sessionID: session.id, store: store, outbox: outbox, commands: NoCommands())
+        let model = ChatModel(sessionID: session.id, store: store, commands: NoCommands())
         let controller = TranscriptTableController(model: model)
         controller.scrollView.frame = CGRect(x: 0, y: 0, width: 900, height: 900)
         controller.frameDidChange()
@@ -45,7 +45,7 @@ import Testing
 
     /// The height SwiftUI gives a bubble of text in width.
     private func bubbleHeight(_ text: String, width: CGFloat) -> CGFloat {
-        let bubble = QueuedMessageBubble(text, onSendNow: {}, onCancel: {})
+        let bubble = QueuedMessageBubble(text, onSendNow: {}, onEdit: {}, onRemove: {})
         let fitting = NSHostingController(rootView: bubble).sizeThatFits(
             in: CGSize(width: width, height: .greatestFiniteMagnitude))
         return ceil(fitting.height)
@@ -54,9 +54,7 @@ import Testing
     @Test func messagesWaitingStackOneUnderTheOtherEachAtItsHeight() throws {
         let controller = conversation()
         let document = controller.document
-        let queued = controller.rows.indices.filter {
-            if case .queued = controller.rows[$0] { true } else { false }
-        }
+        let queued = controller.rows.indices.filter { controller.rows[$0].id.hasPrefix("queued:") }
         try #require(queued.count == Self.texts.count)
 
         var bottom = -CGFloat.greatestFiniteMagnitude
