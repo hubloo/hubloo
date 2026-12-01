@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -387,6 +388,71 @@ func TestASessionIsDoneOnceItsTurnEndsAndAQuestionARestartDropsIsTold(t *testing
 	assert.Equal(t, hubloov1.NoticeKind_NOTICE_KIND_QUESTION_LOST, last.GetNotice().GetKind())
 	h.stop()
 	assert.NotContains(t, string(h.logs.Bytes()), `"level":"error"`)
+}
+
+func TestASessionStartsWithTheContextWindowItNames(t *testing.T) {
+	h := newHarness(t)
+	cwd := t.TempDir()
+	h.start()
+	live, _ := h.dial()
+	live.subscribe(0)
+	create := &hubloov1.CreateSessionRequest{
+		Cwd: cwd, Text: completeText, ClientMessageId: "66666666-6666-4666-8666-666666666666",
+		Settings: &hubloov1.SessionSettings{Model: "opus[1m]", PermissionMode: "default"},
+	}
+	var created hubloov1.CreateSessionResponse
+	h.call(http.MethodPost, "/v1/sessions", create, &created)
+	assert.Equal(t, "opus[1m]", created.GetSession().GetSettings().GetModel())
+
+	live.until(isSession(func(s *hubloov1.Session) bool {
+		return s.GetState() == hubloov1.SessionState_SESSION_STATE_DONE
+	}))
+
+	// The agent is given the model as named, suffix included: the newer models run a million
+	// tokens natively, and the suffix opts the older ones into it.
+	ran := starts(t, cwd)
+	require.Len(t, ran, 1)
+	assert.Equal(t, "opus[1m]", ran[0].GetModel())
+	h.stop()
+}
+
+func TestAModelLeftToTheMachineStartsTheAgentAgainWithoutOne(t *testing.T) {
+	h := newHarness(t)
+	cwd := t.TempDir()
+	h.start()
+	live, _ := h.dial()
+	live.subscribe(0)
+	create := &hubloov1.CreateSessionRequest{
+		Cwd: cwd, Text: completeText, ClientMessageId: "77777777-7777-4777-8777-777777777777",
+		Settings: &hubloov1.SessionSettings{Model: "sonnet", PermissionMode: "default"},
+	}
+	var created hubloov1.CreateSessionResponse
+	h.call(http.MethodPost, "/v1/sessions", create, &created)
+	sessionID := created.GetSession().GetId()
+	live.until(isSession(func(s *hubloov1.Session) bool {
+		return s.GetState() == hubloov1.SessionState_SESSION_STATE_DONE
+	}))
+	// The fake agent keeps no conversation: one stands where Claude Code would keep it, for the
+	// agent to resume.
+	kept := filepath.Join(h.cfg.ClaudeProjectsDir, "-work")
+	require.NoError(t, os.MkdirAll(kept, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(kept, starts(t, cwd)[0].GetSessionId()+".jsonl"), nil, 0o600))
+
+	// The SDK would take no model for the default of the account: the agent starts again instead,
+	// resuming its conversation with no model, which the runner sets to the model the settings of
+	// the machine name (Claude Code would go back to the model the conversation last ran).
+	model := ""
+	var updated hubloov1.UpdateSessionResponse
+	h.call(http.MethodPatch, "/v1/sessions/"+sessionID,
+		&hubloov1.UpdateSessionRequest{SessionId: sessionID, Model: &model}, &updated)
+	assert.Empty(t, updated.GetSession().GetSettings().GetModel())
+
+	require.Eventually(t, func() bool { return len(starts(t, cwd)) == 2 }, 10*time.Second, 10*time.Millisecond)
+	ran := starts(t, cwd)
+	assert.Equal(t, "sonnet", ran[0].GetModel())
+	assert.Empty(t, ran[1].GetModel())
+	assert.Equal(t, ran[0].GetSessionId(), ran[1].GetResume(), "the agent resumes its conversation")
+	h.stop()
 }
 
 func TestTheTextOfALongAnswerReachesTheStreamAsTheAgentWritesIt(t *testing.T) {
