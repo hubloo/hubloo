@@ -19,7 +19,7 @@ import (
 const interval = 10 * time.Millisecond
 
 func newWatcher(dir string) history.Watcher {
-	return claudecode.NewWatcherWithOptions(claudecode.Options{Dir: dir, Interval: interval}, zerolog.Nop())
+	return claudecode.NewWatcherWithOptions(claudecode.Options{Dir: dir, Interval: interval, IdleInterval: interval}, zerolog.Nop())
 }
 
 func nextChange(t *testing.T, changes <-chan history.Change) history.Change {

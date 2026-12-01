@@ -17,6 +17,9 @@ import (
 
 // The watcher polls rather than subscribing to the file system: kqueue, the only notification
 // of macOS reachable without cgo, holds a descriptor per file, and a long history exhausts them.
+// Watching a folder tells only that an entry was added or removed, as its modification time does,
+// never that a file grew; and the files written recently, the only ones a look stats, are few
+// enough for a stat to cost less than keeping a descriptor on each.
 type watcher struct {
 	opts Options
 	log  zerolog.Logger
@@ -56,69 +59,91 @@ func (w *watcher) IsLive(_ context.Context, conv history.Conversation) (bool, er
 	return w.opts.Now().Sub(files.modTime()) < w.opts.LiveWindow, nil
 }
 
-// Watch compares the files of the conversations, sub-agents included, at every interval with
-// what it saw before. The files there when the watch starts are known already; once a projects
-// folder missing at the start appears, its conversations are new.
+// Watch looks at the history at every interval, through a scanner that reads again only what may
+// have changed, and reports what changed since the look before. The files there when the watch
+// starts are known already; once a projects folder missing at the start appears, its
+// conversations are new.
 func (w *watcher) Watch(ctx context.Context) (<-chan history.Change, error) {
-	known, err := scanTree(w.opts.Dir)
-	if err != nil {
+	s := newScanner(w.opts)
+	if _, err := s.look(nil); err != nil {
 		return nil, fmt.Errorf("watch %s: %w", w.opts.Dir, err)
 	}
 	changes := make(chan history.Change, 64)
-	go w.poll(ctx, known, changes)
+	go w.poll(ctx, s, changes)
 	return changes, nil
 }
 
-func (w *watcher) poll(ctx context.Context, known map[string]convFiles, changes chan<- history.Change) {
+func (w *watcher) poll(ctx context.Context, s *scanner, changes chan<- history.Change) {
 	defer close(changes)
-	ticker := time.NewTicker(w.opts.Interval)
-	defer ticker.Stop()
+	timer := time.NewTimer(w.pace(s, nil, false))
+	defer timer.Stop()
 	held := map[string]bool{}
+	swept := w.opts.Now()
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
+		case <-timer.C:
 		}
-		current, err := scanTree(w.opts.Dir)
+		var (
+			f   found
+			err error
+		)
+		if w.opts.Now().Sub(swept) >= w.opts.SweepInterval {
+			f, err = s.sweep()
+			swept = w.opts.Now()
+		} else {
+			f, err = s.look(held)
+		}
+		var reported []history.Change
 		if err != nil {
 			w.log.Warn().Err(err).Msg("watch the history")
-			continue
+		} else {
+			reported, held = hold(held, f, s.has)
 		}
-		var found []history.Change
-		found, known, held = look(known, held, current)
-		for _, change := range found {
+		for _, change := range reported {
 			select {
 			case changes <- change:
 			case <-ctx.Done():
 				return
 			}
 		}
+		timer.Reset(w.pace(s, held, len(reported) > 0))
 	}
 }
 
-// look compares a look at the history with the known conversations and returns the changes, the
-// conversations now known and those held back. A conversation seen for the first time is held
-// back, out of the known ones, and reported created only when the next look sees it again: the
-// process that created it, such as the service starting a session, has a whole interval to record
-// it as its own before an import claims it.
-func look(known map[string]convFiles, held map[string]bool, current map[string]convFiles) ([]history.Change, map[string]convFiles, map[string]bool) {
+// pace is how long to wait before the next look: the interval while a conversation is being
+// written, one is held back or the last look found something, the idle interval otherwise.
+func (w *watcher) pace(s *scanner, held map[string]bool, reported bool) time.Duration {
+	if reported || len(held) > 0 || w.opts.Now().Sub(s.latest) < w.opts.LiveWindow {
+		return w.opts.Interval
+	}
+	return w.opts.IdleInterval
+}
+
+// hold turns what a look found into the changes to report, in the order of their paths, and
+// returns the conversations now held back. A conversation seen for the first time is held back
+// and reported created only when the next look sees it still there: the process that created it,
+// such as the service starting a session, has a whole interval to record it as its own before an
+// import claims it. exists tells whether the look saw a conversation.
+func hold(held map[string]bool, f found, exists func(path string) bool) ([]history.Change, map[string]bool) {
 	var changes []history.Change
-	nextHeld := map[string]bool{}
-	for _, change := range diff(known, current) {
-		if change.Kind == history.ChangeCreated && !held[change.Path] {
-			nextHeld[change.Path] = true
-			continue
-		}
-		changes = append(changes, change)
-	}
-	nextKnown := make(map[string]convFiles, len(current))
-	for path, files := range current {
-		if !nextHeld[path] {
-			nextKnown[path] = files
+	for path := range held {
+		if exists(path) {
+			changes = append(changes, history.Change{Kind: history.ChangeCreated, ConversationID: conversationID(path), Path: path})
 		}
 	}
-	return changes, nextKnown, nextHeld
+	for _, path := range f.appended {
+		if !held[path] {
+			changes = append(changes, history.Change{Kind: history.ChangeAppended, ConversationID: conversationID(path), Path: path})
+		}
+	}
+	next := make(map[string]bool, len(f.created))
+	for _, path := range f.created {
+		next[path] = true
+	}
+	sort.Slice(changes, func(i, j int) bool { return changes[i].Path < changes[j].Path })
+	return changes, next
 }
 
 // modTime is when any file of the conversation was last written.
@@ -142,21 +167,4 @@ func (c convFiles) differs(other convFiles) bool {
 		}
 	}
 	return false
-}
-
-// diff returns the conversations that appeared or changed from before to after, in the order of
-// their paths.
-func diff(before, after map[string]convFiles) []history.Change {
-	var changes []history.Change
-	for path, state := range after {
-		previous, ok := before[path]
-		switch {
-		case !ok:
-			changes = append(changes, history.Change{Kind: history.ChangeCreated, ConversationID: conversationID(path), Path: path})
-		case state.differs(previous):
-			changes = append(changes, history.Change{Kind: history.ChangeAppended, ConversationID: conversationID(path), Path: path})
-		}
-	}
-	sort.Slice(changes, func(i, j int) bool { return changes[i].Path < changes[j].Path })
-	return changes
 }

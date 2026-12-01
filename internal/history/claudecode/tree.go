@@ -120,17 +120,17 @@ func scanProject(dir string, convs map[string]convFiles) {
 		path := filepath.Join(dir, entry.Name())
 		files := convFiles{main: fileState{size: info.Size(), modTime: info.ModTime()}}
 		if folders[conversationID(path)] {
-			scanAgents(path, &files)
+			scanAgents(path, &files, os.ReadDir)
 		}
 		convs[path] = files
 	}
 }
 
 // scanAgents stats the files of the sub-agents of the conversation in path: in its sub-agents
-// folder, and in the folder of each of its workflows there.
-func scanAgents(path string, files *convFiles) {
+// folder, and in the folder of each of its workflows there, each folder listed by list.
+func scanAgents(path string, files *convFiles, list func(dir string) ([]os.DirEntry, error)) {
 	dir := subagentsDir(path)
-	entries, err := os.ReadDir(dir)
+	entries, err := list(dir)
 	if err != nil {
 		return
 	}
@@ -140,7 +140,7 @@ func scanAgents(path string, files *convFiles) {
 		if !entry.IsDir() || entry.Name() != "workflows" {
 			continue
 		}
-		workflows, err := os.ReadDir(filepath.Join(dir, entry.Name()))
+		workflows, err := list(filepath.Join(dir, entry.Name()))
 		if err != nil {
 			continue
 		}
@@ -149,7 +149,7 @@ func scanAgents(path string, files *convFiles) {
 				continue
 			}
 			workflowDir := filepath.Join(dir, entry.Name(), workflow.Name())
-			if agents, err := os.ReadDir(workflowDir); err == nil {
+			if agents, err := list(workflowDir); err == nil {
 				addAgents(workflowDir, entry.Name()+"/"+workflow.Name()+"/", agents, files)
 			}
 		}
@@ -181,7 +181,7 @@ func statConversation(path string) (convFiles, error) {
 		return convFiles{}, fmt.Errorf("inspect %s: %w", path, err)
 	}
 	files := convFiles{main: fileState{size: info.Size(), modTime: info.ModTime()}}
-	scanAgents(path, &files)
+	scanAgents(path, &files, os.ReadDir)
 	return files, nil
 }
 
