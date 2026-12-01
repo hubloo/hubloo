@@ -12,7 +12,7 @@
 # the item generate_keys wrote in the login keychain, under the account SPARKLE_KEY_ACCOUNT. Without
 # either, neither file carries an EdDSA signature, and the app refuses the feed: only a dry run goes
 # without. SPARKLE_DOWNLOAD_URL is the folder the disk image is served from, for a feed hosted
-# elsewhere than the GitHub releases of GITHUB_REPOSITORY.
+# elsewhere than the GitHub releases of GITHUB_REPOSITORY; such a feed links to no release notes.
 set -euo pipefail
 
 dmg="$1"
@@ -38,6 +38,12 @@ if [[ -n "${SPARKLE_ED_PRIVATE_KEY:-}" || -n "${SPARKLE_KEY_ACCOUNT:-}" ]]; then
   signature=" sparkle:edSignature=\"$(sign -p "$dmg")\""
 fi
 
+notes_link=""
+if [[ -z "${SPARKLE_DOWNLOAD_URL:-}" ]]; then
+  notes_link="
+      <sparkle:fullReleaseNotesLink>https://github.com/$repository/releases/tag/v$version</sparkle:fullReleaseNotesLink>"
+fi
+
 # The notes go in a CDATA section, which cannot hold its own terminator.
 description="$(sed 's/]]>/]]]]><![CDATA[>/g' "$notes")"
 
@@ -52,8 +58,7 @@ cat >"$out" <<EOF
       <pubDate>$(LC_ALL=C date -u '+%a, %d %b %Y %H:%M:%S +0000')</pubDate>
       <sparkle:version>$version</sparkle:version>
       <sparkle:shortVersionString>$version</sparkle:shortVersionString>
-      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-      <sparkle:fullReleaseNotesLink>https://github.com/$repository/releases/tag/v$version</sparkle:fullReleaseNotesLink>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>$notes_link
       <description sparkle:format="markdown"><![CDATA[$description]]></description>
       <enclosure url="$url" length="$length" type="application/octet-stream"$signature/>
     </item>
