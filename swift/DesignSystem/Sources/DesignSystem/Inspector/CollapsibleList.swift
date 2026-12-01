@@ -90,6 +90,8 @@ private struct PreviewCommit: Identifiable {
     let title: String
 }
 
+// The previews show their samples as they are.
+// swiftlint:disable design_system_text
 private let previewCommits = (1...12).map { PreviewCommit(id: "c\($0)", title: "Commit \($0)") }
 
 #Preview("Light") {
@@ -101,3 +103,4 @@ private let previewCommits = (1...12).map { PreviewCommit(id: "c\($0)", title: "
     CollapsibleList(previewCommits, limit: 3) { Row($0.title, symbol: .commit) }
         .previewSurface(.dark)
 }
+// swiftlint:enable design_system_text

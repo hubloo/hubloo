@@ -71,6 +71,8 @@ private struct PillHelp: ViewModifier {
     }
 }
 
+// The previews show their samples as they are.
+// swiftlint:disable design_system_text
 #Preview("Light") {
     VStack(spacing: Spacing.s) {
         PastedTextPill(lineCount: 240)
@@ -86,3 +88,4 @@ private struct PillHelp: ViewModifier {
     }
     .previewSurface(.dark)
 }
+// swiftlint:enable design_system_text

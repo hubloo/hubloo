@@ -88,6 +88,8 @@ public struct SettingsPage<Content: View>: View {
     }
 }
 
+// The previews show their samples as they are.
+// swiftlint:disable design_system_text
 private struct SettingsPagePreview: View {
     @State private var section = 1
     @State private var memory = true
@@ -119,3 +121,4 @@ private struct SettingsPagePreview: View {
 #Preview("Dark", traits: .fixedLayout(width: Size.settingsWidth, height: Size.settingsHeight)) {
     SettingsPagePreview().preferredColorScheme(.dark)
 }
+// swiftlint:enable design_system_text

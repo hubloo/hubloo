@@ -119,6 +119,8 @@ struct DockButton: View {
     }
 }
 
+// The previews show their samples as they are.
+// swiftlint:disable design_system_text
 private struct PermissionDockPreview: View {
     var body: some View {
         VStack(spacing: Spacing.l) {
@@ -143,3 +145,4 @@ private struct PermissionDockPreview: View {
 #Preview("Light") { PermissionDockPreview().previewSurface(.light, width: Size.chat) }
 
 #Preview("Dark") { PermissionDockPreview().previewSurface(.dark, width: Size.chat) }
+// swiftlint:enable design_system_text

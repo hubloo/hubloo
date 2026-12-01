@@ -76,6 +76,8 @@ struct OptionMenu<Value: Hashable & Sendable>: View {
     }
 }
 
+// The previews show their samples as they are.
+// swiftlint:disable design_system_text
 private struct MenuItemPreview: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -92,3 +94,4 @@ private struct MenuItemPreview: View {
 #Preview("Light") { MenuItemPreview().previewSurface(.light, width: Size.chatMinimum) }
 
 #Preview("Dark") { MenuItemPreview().previewSurface(.dark, width: Size.chatMinimum) }
+// swiftlint:enable design_system_text

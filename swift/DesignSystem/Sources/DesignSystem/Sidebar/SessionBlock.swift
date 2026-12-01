@@ -107,6 +107,8 @@ public struct SessionBlock: View {
     }
 }
 
+// The previews show their samples as they are.
+// swiftlint:disable design_system_text
 private let previewSessions = [
     SessionSummary(
         id: "1", project: "api", title: "Auth in a middleware", branch: "feat/auth-middleware", age: "2m",
@@ -135,3 +137,4 @@ private struct SessionBlockPreview: View {
 #Preview("Light") { SessionBlockPreview().previewSurface(.light, on: .background, width: Size.sidebar) }
 
 #Preview("Dark") { SessionBlockPreview().previewSurface(.dark, on: .background, width: Size.sidebar) }
+// swiftlint:enable design_system_text

@@ -161,6 +161,8 @@ public struct KeyCap: View {
     }
 }
 
+// The previews show their samples as they are.
+// swiftlint:disable design_system_text
 private struct SettingsGroupPreview: View {
     @State private var memory = true
     @State private var sound = false
@@ -190,3 +192,4 @@ private struct SettingsGroupPreview: View {
 #Preview("Light") { SettingsGroupPreview().previewSurface(.light, width: Size.chat) }
 
 #Preview("Dark") { SettingsGroupPreview().previewSurface(.dark, width: Size.chat) }
+// swiftlint:enable design_system_text

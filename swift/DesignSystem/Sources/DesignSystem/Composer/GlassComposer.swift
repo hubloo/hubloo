@@ -60,6 +60,8 @@ public struct SendButton: View {
     }
 }
 
+// The previews and the gallery show their samples as they are.
+// swiftlint:disable design_system_text
 /// The sample settings of the previews and the gallery. The real ones belong to the app, which
 /// gives the composer its entries.
 enum ComposerSample {
@@ -106,3 +108,4 @@ struct ComposerSampleView: View {
 #Preview("Dark") {
     ComposerSampleView(isRunning: true).previewSurface(.dark, width: Size.chat)
 }
+// swiftlint:enable design_system_text

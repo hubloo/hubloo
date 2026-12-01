@@ -39,6 +39,8 @@ public struct EmptyListHint: View {
     }
 }
 
+// The previews show their samples as they are.
+// swiftlint:disable design_system_text
 private struct EmptyListHintPreview: View {
     var body: some View {
         VStack(spacing: Spacing.xxs) {
@@ -51,3 +53,4 @@ private struct EmptyListHintPreview: View {
 #Preview("Light") { EmptyListHintPreview().previewSurface(.light, on: .background, width: Size.sidebar) }
 
 #Preview("Dark") { EmptyListHintPreview().previewSurface(.dark, on: .background, width: Size.sidebar) }
+// swiftlint:enable design_system_text

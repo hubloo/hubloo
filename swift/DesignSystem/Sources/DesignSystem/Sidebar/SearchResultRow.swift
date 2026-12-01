@@ -57,6 +57,8 @@ public struct SearchResultRow: View {
     }
 }
 
+// The previews show their samples as they are.
+// swiftlint:disable design_system_text
 private struct SearchResultRowPreview: View {
     var body: some View {
         VStack(spacing: Spacing.hairline) {
@@ -78,3 +80,4 @@ private struct SearchResultRowPreview: View {
 #Preview("Light") { SearchResultRowPreview().previewSurface(.light, on: .background, width: Size.sidebar) }
 
 #Preview("Dark") { SearchResultRowPreview().previewSurface(.dark, on: .background, width: Size.sidebar) }
+// swiftlint:enable design_system_text

@@ -141,6 +141,8 @@ private struct OptionChip: View {
     }
 }
 
+// The previews and the gallery show their samples as they are.
+// swiftlint:disable design_system_text
 /// A question dock with two questions, for the previews and the gallery.
 struct QuestionDockSample: View {
     @State private var choices: [Int: Set<Int>] = [0: [0]]
@@ -168,3 +170,4 @@ struct QuestionDockSample: View {
 #Preview("Light") { QuestionDockSample().previewSurface(.light, width: Size.chat) }
 
 #Preview("Dark") { QuestionDockSample().previewSurface(.dark, width: Size.chat) }
+// swiftlint:enable design_system_text

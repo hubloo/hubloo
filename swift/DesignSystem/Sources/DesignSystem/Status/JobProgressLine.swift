@@ -65,6 +65,8 @@ public struct ReadOnlyMark: View {
     }
 }
 
+// The previews show their samples as they are.
+// swiftlint:disable design_system_text
 private struct JobProgressPreview: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: Spacing.m) {
@@ -80,3 +82,4 @@ private struct JobProgressPreview: View {
 #Preview("Light") { JobProgressPreview().previewSurface(.light) }
 
 #Preview("Dark") { JobProgressPreview().previewSurface(.dark) }
+// swiftlint:enable design_system_text

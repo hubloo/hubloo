@@ -70,6 +70,8 @@ public struct ExternalLinkButton: View {
     }
 }
 
+// The previews show their samples as they are.
+// swiftlint:disable design_system_text
 #Preview("Light") {
     HStack(spacing: Spacing.l) {
         PlainIconButton(.plus, help: "New session (⌘N)") {}
@@ -85,3 +87,4 @@ public struct ExternalLinkButton: View {
     }
     .previewSurface(.dark, on: .background)
 }
+// swiftlint:enable design_system_text

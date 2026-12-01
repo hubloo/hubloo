@@ -47,6 +47,8 @@ extension InspectorSection where Accessory == Text? {
     }
 }
 
+// The previews show their samples as they are.
+// swiftlint:disable design_system_text
 private struct InspectorSectionPreview: View {
     var body: some View {
         VStack(spacing: Spacing.s) {
@@ -66,3 +68,4 @@ private struct InspectorSectionPreview: View {
 #Preview("Light") { InspectorSectionPreview().previewSurface(.light, on: .background) }
 
 #Preview("Dark") { InspectorSectionPreview().previewSurface(.dark, on: .background) }
+// swiftlint:enable design_system_text
