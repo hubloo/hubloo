@@ -76,6 +76,18 @@ extension StoreTests {
         await store.disconnect(machine: "m1")
     }
 
+    @Test func readsTheOwnItemsFromTheListOfEveryAgentUntilTheMainListLoads() async throws {
+        let imported = ImportedItems(mainCount: 30, subAgentCount: 20)
+        let store = await storeServing(imported)
+
+        #expect(store.ownItems(of: "ses_1").isEmpty, "nothing held")
+        try await store.loadItems(for: "ses_1")
+        #expect(store.ownItems(of: "ses_1").map(\.position) == Array(1...30), "the list of every agent, filtered")
+        try await store.loadItems(for: "ses_1", scope: .main)
+        #expect(store.ownItems(of: "ses_1") == store.items(for: "ses_1", scope: .main))
+        await store.disconnect(machine: "m1")
+    }
+
     @Test func pagesTheChatOfASubAgentOnItsOwn() async throws {
         let imported = ImportedItems(mainCount: 250, subAgentCount: 150)
         let store = await storeServing(imported)

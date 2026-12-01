@@ -353,6 +353,14 @@ extension Store {
         itemLists[ItemList(sessionID: sessionID, scope: scope)]
     }
 
+    /// The items of the session's own agent the store holds, by position: its `.main` list, or until
+    /// that one loads, those of its list of every agent, which a cache written before the store paged
+    /// by agent may hold; empty when it holds neither.
+    public func ownItems(of sessionID: String) -> [Hubloo_V1_Item] {
+        if let items = items(for: sessionID, scope: .main) { return items }
+        return items(for: sessionID)?.filter { $0.agentID.isEmpty } ?? []
+    }
+
     /// Whether older items of a session in scope remain on the service.
     public func hasOlderItems(for sessionID: String, scope: ItemScope = .all) -> Bool {
         listsWithOlderItems.contains(ItemList(sessionID: sessionID, scope: scope))
