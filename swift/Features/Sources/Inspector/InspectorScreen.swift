@@ -3,8 +3,8 @@ import FeatureCore
 import Kit
 import SwiftUI
 
-/// The inspector of a session: "Session" and its machine on the line of the traffic lights, then the
-/// blocks of its modules in the order of the service: the context, the limits, the running agents,
+/// The inspector of a session: "Session" in the header row of the window, then the blocks of its
+/// modules in the order of the service: the context, the limits, the machine, the running agents,
 /// the tasks, git, the CI and the commits. The service computes every block, and a block with
 /// nothing to show never reaches the app.
 public struct InspectorScreen<ModuleContent: View>: View {
@@ -26,12 +26,12 @@ public struct InspectorScreen<ModuleContent: View>: View {
     public var body: some View {
         // swiftlint:disable:next redundant_discardable_let
         let _ = BodyCount.record(.inspector)
-        // The header stays on the line of the traffic lights and the blocks scroll under it, never
-        // into the title bar, where a double click fills the screen.
-        VStack(spacing: Spacing.s) {
+        // The header stays in the header row of the window and the blocks scroll under it, never
+        // into the row, where a double click fills the screen. The first block stands as high as
+        // the switcher of the sidebar.
+        VStack(spacing: Spacing.m) {
             if store.session(sessionID) != nil {
-                // On the line of the traffic lights.
-                InspectorHeader(machineName: InspectorHeader.machineName(of: sessionID, in: store))
+                InspectorHeader()
                     .padding(.top, Size.titleBarInset)
                     .padding(.horizontal, Spacing.m)
                 ScrollView {
@@ -54,34 +54,24 @@ extension InspectorScreen where ModuleContent == EmptyView {
     }
 }
 
-/// The header of the inspector, "Session" and the name of the machine, as high as the line of the
-/// traffic lights, which it sits on.
+/// The header of the inspector, "Session" a step under the name of the app across the window, on the
+/// edge of the blocks under it. The window lays the button that hides the inspector over its other
+/// end, which it leaves free.
 struct InspectorHeader: View {
-    let machineName: String?
-
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text("Session", bundle: #bundle).textStyle(.heading).accessibilityAddTraits(.isHeader)
-            Spacer(minLength: Spacing.s)
-            if let machineName {
-                Text(machineName).textStyle(.subtitle).lineLimit(1)
-            }
+        HStack(spacing: Spacing.s) {
+            // A label alone: a click on it is the window's, to drag it, and a double click fills the
+            // screen.
+            Text("Session", bundle: #bundle)
+                .textStyle(.sectionTitle)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .allowsHitTesting(false)
+                .accessibilityAddTraits(.isHeader)
+                .layoutMark(.inspectorTitle)
+            Spacer(minLength: Size.profileBlock)
         }
-        .padding(.horizontal, Spacing.xxs)
-        .frame(height: Size.titleBar)
-    }
-
-    /// machineName is the name of the machine the session sessionID runs on, nil while the store does
-    /// not know it.
-    @MainActor
-    static func machineName(of sessionID: String, in store: Store) -> String? {
-        name(store.machine(of: sessionID).flatMap { store.machineInfo[$0]?.name })
-    }
-
-    /// name is the name of a machine worth showing: nil for none or a blank one.
-    static func name(_ name: String?) -> String? {
-        guard let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return nil }
-        return name
+        .frame(height: Size.profileBlock)
     }
 }
 
@@ -97,11 +87,12 @@ private struct InspectorPreview: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        VStack(spacing: Spacing.s) {
-            InspectorHeader(machineName: "MacBook Pro")
+        VStack(spacing: Spacing.m) {
+            InspectorHeader()
             Spacer()
         }
-        .padding(Spacing.m)
+        .padding(.top, Size.titleBarInset)
+        .padding(.horizontal, Spacing.m)
         .frame(width: Size.inspector, height: Size.readableChat)
         .background(theme.background)
     }

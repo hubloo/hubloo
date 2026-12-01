@@ -30,11 +30,10 @@ public struct ChatPlaceholder: View {
     }
 }
 
-/// InspectorPlaceholder fills the inspector slot until the inspector is built: its header, "Session"
-/// and the name of the machine, on the line of the traffic lights.
+/// InspectorPlaceholder fills the inspector slot until the inspector is built: its header, "Session",
+/// in the header row of the window.
 public struct InspectorPlaceholder: View {
     let sessionID: String
-    @Environment(Store.self) private var store
 
     /// InspectorPlaceholder stands for the inspector of sessionID.
     public init(sessionID: String) {
@@ -42,20 +41,13 @@ public struct InspectorPlaceholder: View {
     }
 
     public var body: some View {
-        HStack(spacing: Spacing.xs) {
-            Text("Session", bundle: #bundle).textStyle(.heading)
-            if let name = machineName {
-                Text(name).textStyle(.subtitle)
-            }
-            Spacer()
+        HStack {
+            Text("Session", bundle: #bundle).textStyle(.sectionTitle)
+            Spacer(minLength: Size.profileBlock)
         }
-        .frame(height: Size.titleBar)
+        .frame(height: Size.profileBlock)
         .padding(.top, Size.titleBarInset)
-        .padding(.horizontal, Spacing.xs)
-        .padding(.trailing, ShellLayout.gutter)
-    }
-
-    private var machineName: String? {
-        store.machine(of: sessionID).flatMap { store.machineInfo[$0]?.name }.flatMap { $0.isEmpty ? nil : $0 }
+        .padding(.horizontal, Spacing.m)
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 }

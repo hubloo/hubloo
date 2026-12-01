@@ -3,6 +3,7 @@ import Chat
 import Composer
 import DesignSystem
 import FeatureCore
+import Inspector
 import Kit
 import SwiftUI
 import Testing
@@ -97,41 +98,117 @@ import Testing
 }
 
 /// TitleBarLayoutTests lay the main window out off screen, never ordered front, as the app shows
-/// it, and check what lies on its title bar.
+/// it, and check its header row: the traffic lights centred in it, the name of the app and the "+"
+/// beside them, "Session" and the button of the inspector at the other end, on the same line.
 @MainActor @Suite struct TitleBarLayoutTests {
-    @Test func theLineOfTheTrafficLightsHoldsThemAloneOverTheSidebar() async throws {
+    @Test func theHeaderRowIsAnEmptyUnifiedToolbarThatCentresTheTrafficLights() async throws {
         let window = try await TitleBarWindow.laidOut()
-        let plus = try #require(window.plus)
-        #expect(plus.minY >= ShellLayout.titleBarStrip, "+ \(plus)")
-        #expect(!window.controls.contains { $0.minX < window.sidebarWidth && $0.minY < ShellLayout.titleBarStrip })
-        // The title of the chat, over the card, keeps its own clicks.
-        #expect(window.controls.contains { $0.minX > window.sidebarWidth && $0.minY < ShellLayout.titleBarStrip })
+        let toolbar = try #require(window.window.toolbar)
+        #expect(toolbar.identifier == ToolbarInstaller.identifier)
+        #expect(toolbar.items.isEmpty)
+        #expect(window.window.toolbarStyle == .unified)
+        #expect(window.titleBarHeight == Size.titleBar)
+        let lights = try window.trafficLights()
+        #expect(abs(lights.midY - Size.titleBar / 2) <= 0.5, "traffic lights \(lights)")
     }
 
-    @Test func theNewSessionButtonStandsOnTheLineOfTheNameAsTheButtonOfTheSettings() async throws {
+    @Test func theNameAndThePlusStandOnTheLineOfTheTrafficLights() async throws {
         let window = try await TitleBarWindow.laidOut()
-        let plus = try #require(window.plus)
-        let name = try #require(window.name)
-        let switcher = try #require(window.switcher)
-        #expect(abs(plus.midY - name.midY) <= 1, "+ \(plus), name \(name)")
+        let lights = try window.trafficLights()
+        let name = try #require(window.marks[.appName])
+        let plus = try #require(window.marks[.newSession])
+        let switcher = try #require(window.marks[.viewSwitcher])
+        #expect(abs(name.minX - (lights.maxX + Spacing.m)) <= 0.5, "name \(name), traffic lights \(lights)")
+        let letters = TitleBarWindow.letters(of: "Hubloo", inLine: name, style: .title)
+        #expect(abs(letters.midY - lights.midY) <= 1, "letters \(letters), traffic lights \(lights)")
+        #expect(abs(plus.midY - lights.midY) <= 0.5, "+ \(plus), traffic lights \(lights)")
         #expect(abs(plus.maxX - switcher.maxX) < 0.5, "+ \(plus), switcher \(switcher)")
         #expect(plus.size == CGSize(width: Size.profileBlock, height: Size.profileBlock))
     }
 
-    @Test func theNameOfTheAppStandsAsFarFromTheTrafficLightsAsFromTheSwitcher() async throws {
+    @Test func theSwitcherStandsRightUnderTheHeaderRow() async throws {
         let window = try await TitleBarWindow.laidOut()
-        let name = try #require(window.name)
-        let switcher = try #require(window.switcher)
-        // Out of the strip a double click fills the screen from, and not a control of it.
-        #expect(name.minY >= ShellLayout.titleBarStrip)
+        let plus = try #require(window.marks[.newSession])
+        let switcher = try #require(window.marks[.viewSwitcher])
+        #expect(switcher.minY >= ShellLayout.titleBarStrip, "switcher \(switcher)")
+        #expect(abs(switcher.minY - plus.maxY - Spacing.m) <= 0.5, "+ \(plus), switcher \(switcher)")
+    }
+
+    @Test func sessionAndTheButtonOfTheInspectorMirrorTheNameAndThePlus() async throws {
+        let window = try await TitleBarWindow.laidOut()
+        let lights = try window.trafficLights()
+        let title = try #require(window.marks[.inspectorTitle])
+        let toggle = try #require(window.marks[.inspectorToggle])
+        let name = try #require(window.marks[.appName])
+        #expect(title.height < name.height, "a step under the name: Session \(title), name \(name)")
+        let letters = TitleBarWindow.letters(of: "Session", inLine: title, style: .sectionTitle)
+        #expect(abs(letters.midY - lights.midY) <= 1, "letters \(letters), traffic lights \(lights)")
+        #expect(abs(toggle.midY - lights.midY) <= 0.5, "toggle \(toggle), traffic lights \(lights)")
+        #expect(toggle.size == CGSize(width: Size.profileBlock, height: Size.profileBlock))
+        #expect(abs(window.size.width - toggle.maxX - ShellLayout.inspectorToggleInset) < 0.5, "toggle \(toggle)")
+        let inspector = window.size.width - ColumnLayout.inspectorDefault
+        #expect(abs(title.minX - inspector - Spacing.m) < 0.5, "Session \(title)")
+    }
+
+    @Test func theTitleOfTheChatStandsOnTheLineOfTheTrafficLights() async throws {
+        let window = try await TitleBarWindow.laidOut()
+        let lights = try window.trafficLights()
+        let title = try #require(window.marks[.chatTitle])
+        let letters = TitleBarWindow.letters(of: "Auth as middleware", inLine: title, style: .sectionTitle)
+        #expect(abs(letters.midY - lights.midY) <= 1, "letters \(letters), traffic lights \(lights)")
+        #expect(title.height < TextStyle.title.size, "chat title \(title)")
+    }
+
+    @Test func theButtonOfTheInspectorStaysWhereItIsOnceTheInspectorIsHidden() async throws {
+        let window = try await TitleBarWindow.laidOut()
+        let shown = try #require(window.marks[.inspectorToggle])
+
+        window.navigation.toggleInspector()
+        try await window.settle { $0.marks[.inspectorTitle] == nil }
+
+        #expect(window.marks[.inspectorToggle] == shown)
+        // The chat takes the room of the inspector: its card runs under the button.
+        let title = try #require(window.marks[.chatTitle])
+        #expect(title.maxX <= shown.minX - Spacing.s, "chat title \(title), toggle \(shown)")
+
+        window.navigation.toggleInspector()
+        try await window.settle { $0.marks[.inspectorTitle] != nil }
+        #expect(window.marks[.inspectorToggle] == shown)
+    }
+
+    @Test func theTitleOfALongChatStopsBeforeTheButtonOfTheHiddenInspector() async throws {
+        let window = try await TitleBarWindow.laidOut(title: String(repeating: "A very long title ", count: 20))
+        window.navigation.toggleInspector()
+        try await window.settle { $0.marks[.inspectorTitle] == nil }
+        let title = try #require(window.marks[.chatTitle])
+        let toggle = try #require(window.marks[.inspectorToggle])
+        #expect(title.maxX <= toggle.minX - Spacing.s, "chat title \(title), toggle \(toggle)")
+    }
+
+    @Test func theTrafficLightsStayCentredAsTheWindowResizes() async throws {
+        let window = try await TitleBarWindow.laidOut()
+        window.window.setFrame(
+            CGRect(origin: window.window.frame.origin, size: CGSize(width: 960, height: 600)), display: false)
+        try await window.settle { abs(($0.marks[.inspectorToggle]?.maxX ?? 0) - (960 - Spacing.m)) < 0.5 }
+        let lights = try window.trafficLights()
+        #expect(abs(lights.midY - Size.titleBar / 2) <= 0.5, "traffic lights \(lights)")
+        #expect(window.titleBarHeight == Size.titleBar)
+        let toggle = try #require(window.marks[.inspectorToggle])
+        #expect(abs(toggle.midY - lights.midY) <= 0.5)
+    }
+
+    @Test func theButtonsOfTheRowKeepTheirClicksAndItsTitlesLeaveThemToTheWindow() async throws {
+        let window = try await TitleBarWindow.laidOut()
+        let plus = try #require(window.marks[.newSession])
+        let toggle = try #require(window.marks[.inspectorToggle])
+        let name = try #require(window.marks[.appName])
+        let title = try #require(window.marks[.inspectorTitle])
+        #expect(window.controls.contains(plus))
+        #expect(window.controls.contains(toggle))
         #expect(!window.controls.contains { $0.intersects(name) })
-        #expect(abs(name.minX - switcher.minX) < 0.5, "name \(name), switcher \(switcher)")
-        // What the eye sees: from the bottom of the traffic lights to the top of the letters, and
-        // from the bottom of the letters to the switcher.
-        let letters = TitleBarWindow.letters(of: "Hubloo", inLine: name)
-        let above = letters.minY - (try window.trafficLights()).maxY
-        let below = switcher.minY - letters.maxY
-        #expect(abs(above - below) <= 1, "\(above) above the letters, \(below) below them")
+        #expect(!window.controls.contains { $0.intersects(title) })
+        // The title of the chat, over the card, keeps its own clicks.
+        #expect(window.controls.contains(try #require(window.marks[.chatTitle])))
     }
 
     @Test func aClickOnTheStripIsLeftToTheWindowButATrafficLightKeepsItsOwn() async throws {
@@ -146,30 +223,62 @@ import Testing
     }
 }
 
-/// TitleBarWindow hosts the main window on a session in a window styled as the app styles it.
+@Suite struct InspectorToggleTests {
+    @Test func saysWhatAClickDoesWithItsShortcut() {
+        #expect(InspectorToggle.help(isShown: true) == "Hide inspector (⌥⌘I)")
+        #expect(InspectorToggle.help(isShown: false) == "Show inspector (⌥⌘I)")
+        #expect(InspectorToggle.menuTitle(isShown: true) == "Hide inspector")
+        #expect(InspectorToggle.menuTitle(isShown: false) == "Show inspector")
+    }
+
+    @Test func theChatLeavesTheRoomOfTheButtonOverItsCard() {
+        // From the trailing edge of the card, the gutter inside the window: the button and a gap.
+        let button = ShellLayout.inspectorToggleInset + Size.profileBlock - ShellLayout.gutter
+        #expect(ShellLayout.hiddenInspectorHeaderInset == button + Spacing.s)
+        #expect(ShellLayout.hiddenInspectorHeaderInset > Spacing.xl)
+    }
+}
+
+/// TitleBarWindow hosts the main window on a session in a window styled as the app styles it, the
+/// inspector of the session shown.
 @MainActor private final class TitleBarWindow {
     let window: NSWindow
+    let navigation = Navigation(selection: .session("s1"))
+    let size = CGSize(width: 1200, height: 800)
     private let probe = TitleBarProbe()
-
     private let host: NSView
 
     var controls: [CGRect] { probe.controls }
-    var name: CGRect? { probe.name }
-    var switcher: CGRect? { probe.switcher }
-    var plus: CGRect? { probe.plus }
-    let sidebarWidth = ColumnLayout.sidebarDefault
+    var marks: [LayoutMark: CGRect] { probe.marks }
 
-    /// laidOut hosts the window and waits, up to a deadline, until it has laid out its title bar and
-    /// the top of the sidebar; the tasks of the main actor run while the test waits, as in the app.
-    static func laidOut() async throws -> TitleBarWindow {
-        let window = try TitleBarWindow()
+    /// titleBarHeight is the height of the title bar AppKit lays over the content.
+    var titleBarHeight: CGFloat { window.frame.height - window.contentLayoutRect.height }
+
+    /// laidOut hosts the window, its session titled title when given, and waits, up to a deadline,
+    /// until it has laid out its header row; the tasks of the main actor run while the test waits,
+    /// as in the app.
+    static func laidOut(title: String? = nil) async throws -> TitleBarWindow {
+        let window = try TitleBarWindow(title: title)
+        try await window.settle {
+            [.appName, .newSession, .viewSwitcher, .inspectorTitle, .inspectorToggle, .chatTitle].allSatisfy(
+                $0.marks.keys.contains)
+        }
+        return window
+    }
+
+    /// settle lays the window out until done says so, up to a deadline.
+    func settle(until done: (TitleBarWindow) -> Bool) async throws {
         let deadline = ContinuousClock.now + .seconds(5)
-        while !window.isSettled, ContinuousClock.now < deadline {
-            window.layOut()
+        while !done(self), ContinuousClock.now < deadline {
+            host.layoutSubtreeIfNeeded()
             try await Task.sleep(for: .milliseconds(10))
         }
-        try #require(window.isSettled)
-        return window
+        try #require(done(self))
+        // The frames of a transition settle a few frames after its last change.
+        for _ in 0..<5 {
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(10))
+        }
     }
 
     /// trafficLights is the box of the traffic lights, from the top leading corner of the window.
@@ -177,32 +286,22 @@ import Testing
         let close = try #require(window.standardWindowButton(.closeButton))
         let zoom = try #require(window.standardWindowButton(.zoomButton))
         let box = close.convert(close.bounds, to: nil).union(zoom.convert(zoom.bounds, to: nil))
-        return CGRect(x: box.minX, y: host.bounds.height - box.maxY, width: box.width, height: box.height)
+        return CGRect(x: box.minX, y: window.frame.height - box.maxY, width: box.width, height: box.height)
     }
 
-    /// letters is the box the glyphs of text set in the bold title style take in its line, laid at
-    /// line: from the baseline, where the font sets it under the top of the line, up and down to the
-    /// inked glyphs.
-    static func letters(of text: String, inLine line: CGRect) -> CGRect {
-        let font = NSFont.boldSystemFont(ofSize: TextStyle.title.size)
+    /// letters is the box the glyphs of text set in style take in its line, laid at line: from the
+    /// baseline, where the font sets it under the top of the line, up and down to the inked glyphs.
+    static func letters(of text: String, inLine line: CGRect, style: TextStyle) -> CGRect {
+        // The font the text style draws with, typeset here to find its glyphs.
+        // swiftlint:disable:next design_system_fonts
+        let font = NSFont.systemFont(ofSize: style.size, weight: style.weight == .bold ? .bold : .semibold)
         let typeset = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
         let ink = CTLineGetImageBounds(typeset, nil)
         let baseline = line.minY + font.ascender
         return CGRect(x: line.minX + ink.minX, y: baseline - ink.maxY, width: ink.width, height: ink.height)
     }
 
-    /// isSettled says the title of the chat, the name, the "+" and the switcher are laid.
-    private var isSettled: Bool {
-        !controls.isEmpty && name != nil && plus != nil && switcher != nil
-    }
-
-    private func layOut() {
-        host.layoutSubtreeIfNeeded()
-        RunLoop.main.run(until: .now.addingTimeInterval(0.01))
-    }
-
-    private init() throws {
-        let size = CGSize(width: 1200, height: 800)
+    private init(title: String?) throws {
         window = NSWindow(
             contentRect: CGRect(origin: CGPoint(x: -20_000, y: -20_000), size: size),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
@@ -210,12 +309,14 @@ import Testing
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.isReleasedWhenClosed = false
-        let store = PreviewFixtures.store()
+        var sessions = PreviewFixtures.sessions()
+        if let title { sessions[0].title = title }
+        let store = Store(snapshot: StoreSnapshot(machines: [PreviewFixtures.machineID: .init(sessions: sessions)]))
         let probe = probe
         let root = HublooWindow(secrets: InMemorySecretStore()) { id in
             ChatScreen(sessionID: id, store: store, outbox: ComposerOutbox())
-        } inspector: { _ in
-            Color.clear
+        } inspector: { id in
+            InspectorScreen(sessionID: id, store: store)
         }
         .overlayPreferenceValue(TitleBarControls.self) { anchors in
             Color.clear.onGeometryChange(for: [CGRect].self) { proxy in
@@ -230,12 +331,10 @@ import Testing
                 let origin = proxy.frame(in: .global).origin
                 return anchors.mapValues { proxy[$0].offsetBy(dx: origin.x, dy: origin.y) }
             } action: {
-                probe.name = $0[.appName]
-                probe.switcher = $0[.viewSwitcher]
-                probe.plus = $0[.newSession]
+                probe.marks = $0
             }
         }
-        .previewEnvironment(.light, store: store, navigation: Navigation(selection: .session("s1")))
+        .previewEnvironment(.light, store: store, navigation: navigation)
         let host = NSHostingView(rootView: root)
         window.contentView = host
         self.host = host
@@ -244,7 +343,5 @@ import Testing
 
 @MainActor private final class TitleBarProbe {
     var controls: [CGRect] = []
-    var name: CGRect?
-    var switcher: CGRect?
-    var plus: CGRect?
+    var marks: [LayoutMark: CGRect] = [:]
 }

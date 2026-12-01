@@ -7,9 +7,11 @@ import Sidebar
 import SwiftUI
 
 /// HublooWindow is the main window: the sidebar, the chat and the inspector, in three resizable
-/// columns whose widths it remembers. The chat and the inspector of a session are slots, given the id
-/// of the session open; the new session of ⌘N fills the centre and hides the inspector. On the first
-/// launch, the onboarding comes first, then the import options of each machine added, once.
+/// columns whose widths it remembers, under one header row centred on the traffic lights. The chat
+/// and the inspector of a session are slots, given the id of the session open; the new session of ⌘N
+/// fills the centre and hides the inspector. The button at the end of the header row, or ⌥⌘I, hides
+/// the inspector of a session and shows it again. On the first launch, the onboarding comes first,
+/// then the import options of each machine added, once.
 ///
 /// It reads the Store, the SettingsModel and the Navigation from the environment.
 public struct HublooWindow<Chat: View, Inspector: View>: View {
@@ -49,10 +51,23 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
                 ColumnsView(
                     sidebar: { SidebarView(onOpenSettings: { openSettings() }) },
                     center: { center },
-                    inspector: navigation.selectedSessionID.map { id in { inspector(id) } })
+                    inspector: navigation.inspectedSessionID.map { id in { inspector(id) } }
+                )
+                .overlay(alignment: .topTrailing) {
+                    // Over the header of the inspector, or over the card of the chat once the
+                    // inspector is hidden: at the same place either way.
+                    if navigation.canToggleInspector {
+                        InspectorToggle(isShown: navigation.isInspectorShown) { navigation.toggleInspector() }
+                            .padding(.top, Size.titleBarInset)
+                            .padding(.trailing, ShellLayout.inspectorToggleInset)
+                    }
+                }
             }
         }
         .background(theme.background)
+        #if os(macOS)
+            .background { WindowToolbar() }
+        #endif
         .ignoresSafeArea(.container, edges: .top)
         .backgroundPreferenceValue(TitleBarControls.self) { anchors in
             #if os(macOS)
@@ -119,6 +134,10 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
             // only once the chat had the time to draw its rows, so the sent message never fades
             // into an empty card.
             chat(id).id(id)
+                .environment(\.titleBarTopInset, ShellLayout.cardHeaderInset)
+                .environment(
+                    \.titleBarTrailingInset, navigation.isInspectorShown ? 0 : ShellLayout.hiddenInspectorHeaderInset
+                )
                 .transition(.asymmetric(insertion: .identity, removal: .opacity))
         } else {
             NewSessionView(secrets: secrets)
@@ -225,8 +244,18 @@ public enum ShellLayout {
     /// gutter is the gap around the card of the chat.
     public static let gutter = Spacing.s
     /// titleBarStrip is the height of the top of the window where a double click fills the screen,
-    /// as on a title bar: down to the bottom of the line of the traffic lights.
-    public static let titleBarStrip = Size.titleBarInset + Size.titleBar
+    /// as on a title bar: the header row.
+    public static let titleBarStrip = Size.titleBar
+    /// cardHeaderInset is the gap from the top of the card of the chat to the line of the controls of
+    /// the header row, which its header is centred on.
+    public static let cardHeaderInset = Size.titleBarInset - gutter
+    /// inspectorToggleInset is the gap from the trailing edge of the window to the button of the
+    /// inspector: the margin of the blocks of the inspector under it.
+    public static let inspectorToggleInset = Spacing.m
+    /// hiddenInspectorHeaderInset is the room the header of the card of the chat leaves free at its
+    /// trailing end while the inspector is hidden: the button of the inspector, from the edge of the
+    /// card, and a gap.
+    public static let hiddenInspectorHeaderInset = inspectorToggleInset + Size.profileBlock - gutter + Spacing.s
 }
 
 #Preview("Light", traits: .fixedLayout(width: Size.windowWidth, height: Size.windowHeight)) {

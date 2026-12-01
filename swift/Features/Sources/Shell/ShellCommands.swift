@@ -4,9 +4,10 @@ import Kit
 import SwiftUI
 
 /// ShellCommands are the menu commands of the window, bound to the shortcuts of `AppShortcut`: a new
-/// session in the File menu; the search, the steps through the sidebar and the commands of the chat
-/// in the Session menu. The commands of the chat are listed without their keys, which the chat
-/// reads itself, and enabled only while the chat in front can run them.
+/// session in the File menu; the inspector shown or hidden in the View menu; the search, the steps
+/// through the sidebar and the commands of the chat in the Session menu. The commands of the chat
+/// are listed without their keys, which the chat reads itself, and enabled only while the chat in
+/// front can run them.
 public struct ShellCommands: Commands {
     let navigation: Navigation
     @FocusedValue(\.chatKeyCommands) private var focusedChat
@@ -21,6 +22,9 @@ public struct ShellCommands: Commands {
         CommandGroup(replacing: .newItem) {
             item(.newSession)
         }
+        CommandGroup(after: .sidebar) {
+            ForEach(AppShortcut.shortcuts(in: .view)) { item($0) }
+        }
         CommandMenu(Text("Session", bundle: #bundle)) {
             ForEach(AppShortcut.shortcuts(in: .sessions).filter { $0 != .newSession }) { item($0) }
             Divider()
@@ -30,9 +34,15 @@ public struct ShellCommands: Commands {
 
     private func item(_ shortcut: AppShortcut) -> some View {
         let action = action(for: shortcut)
-        return Button(shortcut.title) { action?() }
+        return Button(title(of: shortcut)) { action?() }
             .keyboardShortcut(shortcut.keyboardShortcut)
             .disabled(action == nil)
+    }
+
+    /// title is what the menu item of shortcut says: the inspector says whether a click hides or
+    /// shows it, as the menus of the Mac do.
+    private func title(of shortcut: AppShortcut) -> String {
+        shortcut == .toggleInspector ? InspectorToggle.menuTitle(isShown: navigation.isInspectorShown) : shortcut.title
     }
 
     private func action(for shortcut: AppShortcut) -> (@MainActor () -> Void)? {
@@ -41,9 +51,17 @@ public struct ShellCommands: Commands {
         case .search: { navigation.focusSearch() }
         case .previousSession: { navigation.step(.previous) }
         case .nextSession: { navigation.step(.next) }
+        case .toggleInspector: toggleInspector
         case .stop, .rewind, .validate, .cycleMode:
             (focusedChat ?? ChatKeyCommands()).merging(dock).command(for: shortcut)
         }
+    }
+
+    /// toggleInspector hides or shows the inspector, nil while no session is open, which has no
+    /// inspector.
+    private var toggleInspector: (@MainActor () -> Void)? {
+        guard navigation.canToggleInspector else { return nil }
+        return { navigation.toggleInspector() }
     }
 }
 

@@ -1,3 +1,4 @@
+import DesignSystem
 import SwiftUI
 
 /// TitleBarControls gathers the bounds of the controls laid on the title bar of the window: a double
@@ -17,4 +18,16 @@ extension View {
     public func titleBarControl() -> some View {
         anchorPreference(key: TitleBarControls.self, value: .bounds) { [$0] }
     }
+}
+
+extension EnvironmentValues {
+    /// titleBarTopInset is the gap from the top of the card of the centre to the line of the
+    /// controls of the header row, as high as Size.profileBlock: a header laid on that line is
+    /// centred on the traffic lights. By default, the card lies a gutter s under the top of the
+    /// window, as the window lays it.
+    @Entry public var titleBarTopInset: CGFloat = Size.titleBarInset - Spacing.s
+    /// titleBarTrailingInset is the room, from the trailing edge of the card of the centre, that a
+    /// control of the window lies over in the header row, such as the button of the inspector while
+    /// the inspector is hidden: the header of the card leaves it free.
+    @Entry public var titleBarTrailingInset: CGFloat = 0
 }
