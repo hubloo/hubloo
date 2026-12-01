@@ -1391,6 +1391,11 @@ components:
           type: integer
           description: What kind of failure of the API the turn ended on, for NOTICE_KIND_API_ERROR.
           format: enum
+        summary:
+          type: string
+          description: |-
+            The summary the agent wrote of the conversation it compacted, for NOTICE_KIND_COMPACTED; empty
+             while the agent has not given it.
       description: 'Notice is a line of the service in the conversation: the session resumed, the agent restarted.'
     hubloo.v1.PermissionRequest:
       type: object

@@ -111,6 +111,9 @@ const (
 	// The folder of the session is gone while its agent still runs there: what the agent does in it
 	// may fail.
 	NoticeKind_NOTICE_KIND_FOLDER_MISSING NoticeKind = 11
+	// The agent compacted its conversation into a summary to free its context: the messages before
+	// the notice stay shown, but the agent now reads the summary in their place.
+	NoticeKind_NOTICE_KIND_COMPACTED NoticeKind = 12
 )
 
 // Enum value maps for NoticeKind.
@@ -128,6 +131,7 @@ var (
 		9:  "NOTICE_KIND_API_ERROR",
 		10: "NOTICE_KIND_CONVERSATION_NOT_FOUND",
 		11: "NOTICE_KIND_FOLDER_MISSING",
+		12: "NOTICE_KIND_COMPACTED",
 	}
 	NoticeKind_value = map[string]int32{
 		"NOTICE_KIND_UNSPECIFIED":            0,
@@ -142,6 +146,7 @@ var (
 		"NOTICE_KIND_API_ERROR":              9,
 		"NOTICE_KIND_CONVERSATION_NOT_FOUND": 10,
 		"NOTICE_KIND_FOLDER_MISSING":         11,
+		"NOTICE_KIND_COMPACTED":              12,
 	}
 )
 
@@ -843,7 +848,10 @@ type Notice struct {
 	// The stable code of the error behind the notice, such as CLAUDE_NOT_FOUND; empty when none.
 	Code string `protobuf:"bytes,3,opt,name=code,proto3" json:"code,omitempty"`
 	// What kind of failure of the API the turn ended on, for NOTICE_KIND_API_ERROR.
-	ApiError      ApiErrorKind `protobuf:"varint,4,opt,name=api_error,json=apiError,proto3,enum=hubloo.v1.ApiErrorKind" json:"api_error,omitempty"`
+	ApiError ApiErrorKind `protobuf:"varint,4,opt,name=api_error,json=apiError,proto3,enum=hubloo.v1.ApiErrorKind" json:"api_error,omitempty"`
+	// The summary the agent wrote of the conversation it compacted, for NOTICE_KIND_COMPACTED; empty
+	// while the agent has not given it.
+	Summary       string `protobuf:"bytes,5,opt,name=summary,proto3" json:"summary,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -906,6 +914,13 @@ func (x *Notice) GetApiError() ApiErrorKind {
 	return ApiErrorKind_API_ERROR_KIND_UNSPECIFIED
 }
 
+func (x *Notice) GetSummary() string {
+	if x != nil {
+		return x.Summary
+	}
+	return ""
+}
+
 var File_hubloo_v1_item_proto protoreflect.FileDescriptor
 
 const file_hubloo_v1_item_proto_rawDesc = "" +
@@ -959,18 +974,19 @@ const file_hubloo_v1_item_proto_rawDesc = "" +
 	"durationMs\x12\x14\n" +
 	"\x05error\x18\x06 \x01(\bR\x05error\x12%\n" +
 	"\x0econtext_tokens\x18\a \x01(\x03R\rcontextTokens\x12%\n" +
-	"\x0econtext_window\x18\b \x01(\x03R\rcontextWindow\"\x91\x01\n" +
+	"\x0econtext_window\x18\b \x01(\x03R\rcontextWindow\"\xab\x01\n" +
 	"\x06Notice\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12)\n" +
 	"\x04kind\x18\x02 \x01(\x0e2\x15.hubloo.v1.NoticeKindR\x04kind\x12\x12\n" +
 	"\x04code\x18\x03 \x01(\tR\x04code\x124\n" +
-	"\tapi_error\x18\x04 \x01(\x0e2\x17.hubloo.v1.ApiErrorKindR\bapiError*\xab\x01\n" +
+	"\tapi_error\x18\x04 \x01(\x0e2\x17.hubloo.v1.ApiErrorKindR\bapiError\x12\x18\n" +
+	"\asummary\x18\x05 \x01(\tR\asummary*\xab\x01\n" +
 	"\x0eToolCallStatus\x12 \n" +
 	"\x1cTOOL_CALL_STATUS_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18TOOL_CALL_STATUS_RUNNING\x10\x01\x12\x1e\n" +
 	"\x1aTOOL_CALL_STATUS_SUCCEEDED\x10\x02\x12\x1b\n" +
 	"\x17TOOL_CALL_STATUS_FAILED\x10\x03\x12\x1c\n" +
-	"\x18TOOL_CALL_STATUS_REFUSED\x10\x04*\x85\x03\n" +
+	"\x18TOOL_CALL_STATUS_REFUSED\x10\x04*\xa0\x03\n" +
 	"\n" +
 	"NoticeKind\x12\x1b\n" +
 	"\x17NOTICE_KIND_UNSPECIFIED\x10\x00\x12#\n" +
@@ -985,7 +1001,8 @@ const file_hubloo_v1_item_proto_rawDesc = "" +
 	"\x15NOTICE_KIND_API_ERROR\x10\t\x12&\n" +
 	"\"NOTICE_KIND_CONVERSATION_NOT_FOUND\x10\n" +
 	"\x12\x1e\n" +
-	"\x1aNOTICE_KIND_FOLDER_MISSING\x10\v*\xaa\x02\n" +
+	"\x1aNOTICE_KIND_FOLDER_MISSING\x10\v\x12\x19\n" +
+	"\x15NOTICE_KIND_COMPACTED\x10\f*\xaa\x02\n" +
 	"\fApiErrorKind\x12\x1e\n" +
 	"\x1aAPI_ERROR_KIND_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16API_ERROR_KIND_NETWORK\x10\x01\x12!\n" +
