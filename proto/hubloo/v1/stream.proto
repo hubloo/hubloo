@@ -161,4 +161,8 @@ message StateFingerprint {
   // increasing order of its id, compared byte by byte in UTF-8, its id, a line feed, its
   // update_time as nanoseconds since the Unix epoch in decimal, and a line feed.
   bytes sessions = 2;
+  // The same digest of the sessions not archived alone, which an app that loads the archived
+  // sessions only on demand compares; empty from a service that does not compute it, where such an
+  // app compares nothing.
+  bytes active_sessions = 3;
 }
