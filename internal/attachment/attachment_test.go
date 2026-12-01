@@ -166,6 +166,76 @@ func TestPreviewOfATransparentImageIsAPNG(t *testing.T) {
 	assert.Zero(t, alpha)
 }
 
+// window returns a screenshot of a window of width by height: a photo with a little grain inside,
+// and the margin of its shadow, transparent at the edges.
+func window(width, height int) *image.NRGBA {
+	img := image.NewNRGBA(image.Rect(0, 0, width, height))
+	margin := width / 12
+	seed := uint32(11)
+	clamp := func(v int) uint8 { return uint8(max(0, min(255, v))) } //nolint:gosec // clamped
+	for y := range height {
+		for x := range width {
+			if x < margin || x >= width-margin || y < margin || y >= height-margin {
+				d := min(x, width-1-x, y, height-1-y)
+				img.SetNRGBA(x, y, color.NRGBA{A: uint8(d * 60 / margin)}) //nolint:gosec // under 60
+				continue
+			}
+			seed = seed*1664525 + 1013904223
+			grain := int(seed>>24)%33 - 16
+			img.SetNRGBA(x, y, color.NRGBA{
+				R: clamp(60 + x*120/width + grain), G: clamp(90 + y*100/height + grain),
+				B: clamp(160 - x*60/width + grain), A: 255,
+			})
+		}
+	}
+	return img
+}
+
+func TestPreviewOfATransparentScreenshotStaysAPNGDrawnSmaller(t *testing.T) {
+	// Its PNG weighs about 88 KB at 384 pixels, 60 KB at 320.
+	p, err := attachment.Preview("image/png", encodePNG(t, window(1200, 900)))
+
+	require.NoError(t, err)
+	assert.Equal(t, "image/png", p.GetMediaType())
+	assert.LessOrEqual(t, len(p.GetData()), attachment.MaxPNGPreview)
+	assert.Equal(t, int32(1200), p.GetWidth())
+	img, format := decoded(t, p)
+	assert.Equal(t, "png", format)
+	assert.Equal(t, image.Pt(320, 240), img.Bounds().Size())
+	_, _, _, alpha := img.At(0, 0).RGBA()
+	assert.Zero(t, alpha, "the edge of the shadow stays transparent")
+}
+
+func TestPreviewOfATransparentImageTooHeavyInPNGIsFlattenedInJPEG(t *testing.T) {
+	// Noise half transparent: its PNG preview weighs far more than MaxPNGPreview.
+	img := image.NewNRGBA(image.Rect(0, 0, 600, 600))
+	seed := uint32(7)
+	for i := range img.Pix {
+		seed = seed*1664525 + 1013904223
+		img.Pix[i] = uint8(seed >> 24) //nolint:gosec // a byte of noise
+	}
+	for y := range 600 {
+		for x := range 300 {
+			img.SetNRGBA(x, y, color.NRGBA{})
+		}
+	}
+
+	p, err := attachment.Preview("image/png", encodePNG(t, img))
+
+	require.NoError(t, err)
+	assert.Equal(t, "image/jpeg", p.GetMediaType())
+	assert.LessOrEqual(t, len(p.GetData()), 3*attachment.MaxPNGPreview, "a JPEG of noise stays a few dozen kilobytes")
+	preview, format := decoded(t, p)
+	assert.Equal(t, "jpeg", format)
+	assert.Equal(t, image.Pt(attachment.PreviewSide, attachment.PreviewSide), preview.Bounds().Size())
+	// The transparent half shows the matte.
+	r, g, b, _ := preview.At(10, 10).RGBA()
+	mr, mg, mb, _ := attachment.Matte.RGBA()
+	assert.InDelta(t, mr>>8, r>>8, 8)
+	assert.InDelta(t, mg>>8, g>>8, 8)
+	assert.InDelta(t, mb>>8, b>>8, 8)
+}
+
 func TestPreviewOfASmallImageIsNeverLarger(t *testing.T) {
 	for mediaType, data := range map[string][]byte{
 		"image/gif":  encodeGIF(t, picture(20, 10, true)),
