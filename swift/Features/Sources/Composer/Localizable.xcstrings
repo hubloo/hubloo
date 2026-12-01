@@ -191,6 +191,17 @@
         }
       }
     },
+    "Expand Paste" : {
+      "comment" : "The name of the undo action that puts a pasted text back into the message.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déplier le texte collé"
+          }
+        }
+      }
+    },
     "Message not sent" : {
       "localizations" : {
         "fr" : {
@@ -277,16 +288,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chercher sur le web ?"
-          }
-        }
-      }
-    },
-    "Show in the Text" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Afficher dans le texte"
           }
         }
       }
