@@ -4,8 +4,13 @@ extension ServiceClient {
     /// Returns the models the agent of a session can switch to, in the order of the menu. The
     /// service starts the agent to ask it when none runs and it has no answer kept.
     public func listModels(_ sessionID: String) async throws -> [Hubloo_V1_Model] {
-        let response: Hubloo_V1_ListModelsResponse = try await call("GET", Self.sessionPath(sessionID, "models"))
-        return response.models
+        try await listModelMenu(sessionID).models
+    }
+
+    /// Returns the menu of the models of the agent of a session, with the model and the effort a
+    /// session that names none runs with.
+    public func listModelMenu(_ sessionID: String) async throws -> Hubloo_V1_ListModelsResponse {
+        try await call("GET", Self.sessionPath(sessionID, "models"))
     }
 
     /// Returns the slash commands and the skills the agent of a session offers.
