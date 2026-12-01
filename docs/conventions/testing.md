@@ -43,14 +43,17 @@
   (`SyntheticSession`, in `FeatureTesting`) in a window, scroll it, stream an answer into it at the
   pace of a model (`LiveTextScript`, through `ScriptedStreamTransport`, so the text crosses the
   stream and the store as in the app), type in its composer and move its caret through a draft of 500 lines, open and close the details of its tool
-  lines and resize its window; a short session ending on a long answer goes through the same. The harness counts the work of the main thread in each frame, idle
+  lines and resize its window; a short session ending on a long answer goes through the same. Both
+  also open in the window of a large display (`ChatHarness.wideWindow`), where the conversation
+  runs the whole width of the card, to resize it, and the long one to scroll and stream. The harness counts the work of the main thread in each frame, idle
   time included: a frame over 8.3 ms, the budget of a 120 Hz display, is a hitch.
 - They are XCTest, for its metrics (clock, CPU, signposts), and built in release: a debug build
   skips the measurements. `make perf-swift` runs them all and prints a `PERF` line per scenario;
   `make perf-swift PERF_FILTER=testStreamIntoLongSession` runs one.
 - `make perf-swift-budget` runs the few that hold the chat to its budgets: `ChatBudgetTests` fail
   past them, about three times what an Apple silicon Mac measures (a scroll of the long session
-  keeps its 95th percentile under the 8.3 ms of a frame, its rows drawn), `ChatScaleTests` the
+  keeps its 95th percentile under the 8.3 ms of a frame, its rows drawn, and so does a resize of
+  its window as wide as a large display), `ChatScaleTests` the
   sessions of 20,000 and 76,000 items (their memory, an item that comes, a scroll, an answer
   streaming), `PeerMessageScaleTests` the naming of the recipients of the messages between agents
   in those sessions (a lookup per message left unnamed, never a walk over every row),
