@@ -21,27 +21,27 @@ public final class Store {
 
     // What the store holds of each session is observed entry by entry (ObservedEntries): a view of
     // one session is redrawn by the events of that session alone, and by the part of it it reads.
-    @ObservationIgnored var sessionsByID = ObservedEntries<String, Hubloo_V1_Session>()
+    @ObservationIgnored let sessionsByID = ObservedEntries<String, Hubloo_V1_Session>()
     /// The sessions not archived, the most recently changed first, kept in that order as they
     /// change: the lists read them without sorting thousands of sessions, most of them archived.
     var activeSessionList: [Hubloo_V1_Session] = []
     /// The session that answers for each machine, by machine id, and for any machine under "".
-    @ObservationIgnored var latestSessionIDs = ObservedEntries<String, String>()
-    @ObservationIgnored var machineOfSession = ObservedEntries<String, String>()
+    @ObservationIgnored let latestSessionIDs = ObservedEntries<String, String>()
+    @ObservationIgnored let machineOfSession = ObservedEntries<String, String>()
     /// The items held, by list: a session holds a list per scope it loaded.
-    @ObservationIgnored var itemLists = ObservedEntries<ItemList, [Hubloo_V1_Item]>()
-    @ObservationIgnored var listsWithOlderItems = ObservedSet<ItemList>()
+    @ObservationIgnored let itemLists = ObservedEntries<ItemList, [Hubloo_V1_Item]>()
+    @ObservationIgnored let listsWithOlderItems = ObservedSet<ItemList>()
     /// The text streamed per session, by item id, and what the agent of each session does: apart, so
     /// the activity line is not redrawn by every token.
-    @ObservationIgnored var liveText = ObservedEntries<String, [String: String]>()
-    @ObservationIgnored var activities = ObservedEntries<String, Hubloo_V1_Activity>()
-    @ObservationIgnored var pending = ObservedEntries<String, [PendingMessage]>()
-    @ObservationIgnored var modulesBySession = ObservedEntries<String, [String: Hubloo_V1_ModuleState]>()
-    @ObservationIgnored var gitBySession = ObservedEntries<String, Hubloo_V1_GitState>()
+    @ObservationIgnored let liveText = ObservedEntries<String, [String: String]>()
+    @ObservationIgnored let activities = ObservedEntries<String, Hubloo_V1_Activity>()
+    @ObservationIgnored let pending = ObservedEntries<String, [PendingMessage]>()
+    @ObservationIgnored let modulesBySession = ObservedEntries<String, [String: Hubloo_V1_ModuleState]>()
+    @ObservationIgnored let gitBySession = ObservedEntries<String, Hubloo_V1_GitState>()
     var projectsByMachine: [String: [String: Hubloo_V1_Project]] = [:]
     var importSettingsByMachine: [String: Hubloo_V1_ImportSettings] = [:]
     var importProgressByMachine: [String: Hubloo_V1_ImportProgress] = [:]
-    @ObservationIgnored var liveSessionIDs = ObservedSet<String>()
+    @ObservationIgnored let liveSessionIDs = ObservedSet<String>()
     /// The menus of the composer the machines gave, by session and by folder. The composer asks for
     /// them rather than observe them: a menu that changes draws nothing until it is asked for.
     @ObservationIgnored var menus = ComposerMenus()

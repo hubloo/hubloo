@@ -5,9 +5,16 @@ import Observation
 /// entry alone, never by those of the thousands of other sessions, nor by those of another entry
 /// of the same session. The Store reads and writes it as a dictionary, which observes nothing; what
 /// the UI reads goes through observed(_:), and through observedAll() where a reader needs every
-/// entry. A box exists only for an entry a reader asked for, and goes once the entry is removed.
+/// entry.
+///
+/// A box is made when a reader first asks for an entry, there or not, and goes once the entry is
+/// removed, its readers told. The box of an entry read but never set stays, so its reader is told
+/// when the entry comes: those are the few sessions and lists a view asked for.
+///
+/// It is a class the Store holds in a constant: a reader is told before an entry changes, and the
+/// reader may read the Store then, which a value the write holds exclusively would refuse.
 @MainActor
-struct ObservedEntries<Key: Hashable, Value>: @MainActor Sequence {
+final class ObservedEntries<Key: Hashable, Value>: @MainActor Sequence {
     /// The entries, read without being observed.
     private(set) var dictionary: [Key: Value]
     private var boxes: [Key: EntryBox] = [:]
@@ -25,9 +32,9 @@ struct ObservedEntries<Key: Hashable, Value>: @MainActor Sequence {
             box?.willChange()
             all.willChange()
             dictionary[key] = newValue
+            if newValue == nil { boxes[key] = nil }
             box?.didChange()
             all.didChange()
-            if newValue == nil { boxes[key] = nil }
         }
     }
 
@@ -46,7 +53,7 @@ struct ObservedEntries<Key: Hashable, Value>: @MainActor Sequence {
     }
 
     /// The value of key, observed: the reader is told when that entry alone changes.
-    mutating func observed(_ key: Key) -> Value? {
+    func observed(_ key: Key) -> Value? {
         box(of: key).access()
         return dictionary[key]
     }
@@ -70,20 +77,20 @@ struct ObservedEntries<Key: Hashable, Value>: @MainActor Sequence {
     }
 
     @discardableResult
-    mutating func removeValue(forKey key: Key) -> Value? {
+    func removeValue(forKey key: Key) -> Value? {
         let value = dictionary[key]
         if value != nil { self[key] = nil }
         return value
     }
 
     /// Removes every entry, telling each reader.
-    mutating func removeAll() {
+    func removeAll() {
         for key in Array(dictionary.keys) {
             self[key] = nil
         }
     }
 
-    private mutating func box(of key: Key) -> EntryBox {
+    private func box(of key: Key) -> EntryBox {
         if let box = boxes[key] { return box }
         let box = EntryBox()
         boxes[key] = box
@@ -93,7 +100,7 @@ struct ObservedEntries<Key: Hashable, Value>: @MainActor Sequence {
 
 extension ObservedEntries where Value: Equatable {
     /// Makes the entries those of dictionary, telling only the readers of the entries that differ.
-    mutating func update(to dictionary: [Key: Value]) {
+    func update(to dictionary: [Key: Value]) {
         for key in self.dictionary.keys where dictionary[key] == nil {
             self[key] = nil
         }
@@ -104,10 +111,10 @@ extension ObservedEntries where Value: Equatable {
 }
 
 /// ObservedSet is a set of the Store whose every element is observed on its own, as ObservedEntries
-/// observes its entries.
+/// observes its entries, with the same boxes.
 @MainActor
-struct ObservedSet<Element: Hashable>: @MainActor Sequence {
-    private var entries = ObservedEntries<Element, Void>()
+final class ObservedSet<Element: Hashable>: @MainActor Sequence {
+    private let entries = ObservedEntries<Element, Void>()
 
     init() {}
 
@@ -118,21 +125,26 @@ struct ObservedSet<Element: Hashable>: @MainActor Sequence {
 
     /// Whether the set holds element, observed: the reader is told when that element alone comes or
     /// goes.
-    mutating func observedContains(_ element: Element) -> Bool {
+    func observedContains(_ element: Element) -> Bool {
         entries.observed(element) != nil
     }
 
-    mutating func insert(_ element: Element) {
+    func insert(_ element: Element) {
         guard !contains(element) else { return }
         entries[element] = ()
     }
 
-    mutating func remove(_ element: Element) {
+    /// Removes element. One the set does not hold keeps the box a reader asked for, so that reader
+    /// is told when it comes.
+    func remove(_ element: Element) {
         guard contains(element) else { return }
         entries[element] = nil
     }
 
     var count: Int { entries.count }
+
+    /// The number of elements a reader observes, for the tests.
+    var boxCount: Int { entries.boxCount }
 
     func makeIterator() -> Dictionary<Element, Void>.Keys.Iterator {
         entries.keys.makeIterator()
