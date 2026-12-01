@@ -481,7 +481,8 @@ paths:
         - SessionService
       description: |-
         SendMessage gives the agent of a session a message of the user; while the agent works, the
-         message waits in the queue.
+         message waits in the queue until the agent takes it, in between two steps of its turn or once
+         the turn ends.
       operationId: SessionService_SendMessage
       parameters:
         - name: session_id
@@ -502,6 +503,39 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/hubloo.v1.SendMessageResponse'
+  /v1/sessions/{session_id}/messages/{client_message_id}/withdraw:
+    post:
+      tags:
+        - SessionService
+      description: |-
+        WithdrawMessage takes a message of the user out of the queue before the agent takes it; its
+         item is withdrawn. A message the agent took already stays.
+      operationId: SessionService_WithdrawMessage
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: client_message_id
+          in: path
+          description: The identifier the app gave the message.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/hubloo.v1.WithdrawMessageRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.WithdrawMessageResponse'
   /v1/sessions/{session_id}/models:
     get:
       tags:
@@ -2223,6 +2257,22 @@ components:
     hubloo.v1.ViewSessionResponse:
       type: object
       properties: {}
+    hubloo.v1.WithdrawMessageRequest:
+      type: object
+      properties:
+        session_id:
+          type: string
+        client_message_id:
+          type: string
+          description: The identifier the app gave the message.
+    hubloo.v1.WithdrawMessageResponse:
+      type: object
+      properties:
+        withdrawn:
+          type: boolean
+          description: |-
+            Whether the message left the queue: false when the agent took it first, or it waits in no
+             queue.
 tags:
   - name: HistoryService
     description: |-
