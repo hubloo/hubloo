@@ -59,9 +59,11 @@ final class AppServices {
         let link = PendingSessionLink(sessionID: sessionID, deadline: .now + PendingSessionLink.timeout)
         pendingLink = link
         resolvePendingLink()
-        guard pendingLink == link else { return }
+        // The link resolved at once, or another replaced it, has no deadline to wait for.
+        guard pendingLink?.sessionID == link.sessionID, pendingLink?.deadline == link.deadline else { return }
         Task { [weak self] in
             try? await Task.sleep(until: link.deadline)
+            guard self?.pendingLink?.deadline == link.deadline else { return }
             self?.resolvePendingLink()
         }
     }
@@ -74,6 +76,14 @@ final class AppServices {
         case .open(let sessionID):
             pendingLink = nil
             navigation.open(sessionID)
+        case .fetch(let sessionID):
+            // The store reads an archived session on demand: the link is resolved again once it was
+            // asked for, opened when it came, dropped otherwise.
+            pendingLink?.asked = true
+            Task { [weak self] in
+                _ = try? await self?.store.fetchSession(sessionID)
+                self?.resolvePendingLink()
+            }
         case .drop:
             pendingLink = nil
         case .wait:
