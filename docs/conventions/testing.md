@@ -28,6 +28,9 @@
   `ServiceInstaller` for launchd, `NotificationCenterClient` for the notification center.
 - The tests of Kit run in release as well (`make test-swift-release`, the job `kit (release)` of
   CI): the app is built with the optimizer, which changes how some concurrent code behaves.
+- The Swift tests read the English of the code, but for the packages of `SWIFT_BUILD_PACKAGES`,
+  built by Swift Build so their catalogs are compiled: their tests ask for each language with an
+  explicit locale, never the locale of the Mac they run on (swift-style.md, Strings and languages).
 - Before pushing: `make lint` and `make test`.
 
 ## Performance of the chat
