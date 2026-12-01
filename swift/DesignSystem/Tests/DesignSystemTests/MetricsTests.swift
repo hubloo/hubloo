@@ -14,6 +14,17 @@ import Testing
         #expect(Radius.card < Radius.pill)
     }
 
+    @Test func aBubbleTakesAShareOfTheConversationLeavingItsIndent() {
+        // A narrow conversation keeps the indent on the left of a bubble, a wide one its share.
+        #expect(Size.bubble(in: 200) == 200 - Size.bubbleIndent)
+        #expect(Size.bubble(in: 2_000) == 2_000 * Size.bubbleShare)
+        for width: CGFloat in [200, 392, 720, 1_000, 2_512] {
+            let bubble = Size.bubble(in: width)
+            #expect(bubble <= width * Size.bubbleShare)
+            #expect(width - bubble >= Size.bubbleIndent)
+        }
+    }
+
     @Test func iconSlotsGrowWithTheirIcons() {
         let slots = IconSize.allCases.map(\.slot)
         #expect(slots == slots.sorted())

@@ -24,8 +24,7 @@ public struct QueuedMessageBubble: View {
     }
 
     public var body: some View {
-        HStack(spacing: 0) {
-            Spacer(minLength: Size.bubbleIndent)
+        BubbleRow {
             HStack(spacing: Spacing.xs) {
                 if isRefused {
                     StatusIcon(.failed, size: .medium)

@@ -94,6 +94,21 @@ import Testing
         #expect(abs((bubble?.maxX ?? 0) - width) < 0.5)
     }
 
+    @Test(arguments: [CGFloat(392), 1_000, 2_512])
+    func aLongUserMessageFillsItsShareOnTheRight(width: CGFloat) throws {
+        let text = String(repeating: "Un long message qui remplit sa bulle. ", count: 120)
+        let layout = ConversationLayouts.userMessage(
+            text: text, pastedLineCount: nil, actions: [], showsActions: false, width: width)
+        let bubble = try #require(
+            layout.items.compactMap { item -> CGRect? in
+                if case .bubble(let rect, _) = item { rect } else { nil }
+            }.first)
+        #expect(abs(bubble.maxX - width) < 0.5)
+        #expect(bubble.width <= Size.bubble(in: width) + 0.5)
+        // The text wraps short of the end of its share by a word at most.
+        #expect(bubble.width > Size.bubble(in: width) - Size.bubbleIndent)
+    }
+
     @Test func aPendingMessageHasNoActions() {
         let layout = ConversationLayouts.userMessage(
             text: "Bonjour", pastedLineCount: nil, actions: [.copy], showsActions: false, width: width)
