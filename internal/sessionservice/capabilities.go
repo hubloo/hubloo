@@ -207,14 +207,15 @@ func answerMenu[R proto.Message](
 	if !keyed {
 		return unkeyedMenu(ctx, s, userID, sess, name, pick)
 	}
+	lr := s.run(sessionID)
 	if kept, refreshed, ok := s.menus.get(ctx, key); ok {
-		if s.run(sessionID) != nil || !s.now().Before(refreshed.Add(menuStaleAfter)) {
-			s.refreshMenus(ctx, userID, sess, key)
+		if lr != nil || !s.fresh(refreshed) {
+			s.refreshMenus(userID, sess, key, lr, false)
 		}
 		return kept.(R), nil //nolint:forcetypeassert // the key names the menu, hence its type
 	}
 	select {
-	case result := <-s.refreshMenus(ctx, userID, sess, key):
+	case result := <-s.refreshMenus(userID, sess, key, lr, true):
 		if result.Err != nil {
 			return none, result.Err
 		}
@@ -222,6 +223,11 @@ func answerMenu[R proto.Message](
 	case <-ctx.Done():
 		return none, fmt.Errorf("wait for the menus: %w", ctx.Err())
 	}
+}
+
+// fresh tells whether a menu an agent gave at refreshed is served without asking an agent again.
+func (s *service) fresh(refreshed time.Time) bool {
+	return s.now().Before(refreshed.Add(menuStaleAfter))
 }
 
 // unkeyedMenu answers a menu that cannot be kept, since the agent it would come from cannot be
@@ -232,6 +238,12 @@ func unkeyedMenu[R proto.Message](
 	if lr := s.run(sess.GetId()); lr != nil {
 		return pick(listMenus(ctx, lr.run, name == menuModels, name == menuCommands))
 	}
+	release, err := s.acquireProbeSlot(ctx, true)
+	if err != nil {
+		var none R
+		return none, err
+	}
+	defer release()
 	run, err := s.probe(ctx, userID, sess, "")
 	if err != nil {
 		var none R
@@ -242,35 +254,69 @@ func unkeyedMenu[R proto.Message](
 }
 
 // refreshMenus asks for every menu of the agent of a session, kept under key, and delivers them
-// on the channel it returns, which a refresh in the background leaves unread. The requests for the
-// same agent, folder and settings share the refresh under way.
-func (s *service) refreshMenus(ctx context.Context, userID string, sess *hubloov1.Session, key menuKey) <-chan singleflight.Result {
+// on the channel it returns, which a refresh in the background leaves unread. lr is the agent the
+// request found running, nil for none; waited tells that the request waits for the menus, which
+// gives it a slot no background refresh takes. The requests for the same agent, folder and
+// settings share the refresh under way. A refresh runs within the life of the service, not of the
+// request that started it: Shutdown cancels the refreshes and waits for them, and once it has
+// begun none starts.
+func (s *service) refreshMenus(
+	userID string, sess *hubloov1.Session, key menuKey, lr *liveRun, waited bool,
+) <-chan singleflight.Result {
+	out := make(chan singleflight.Result, 1)
+	s.mu.Lock()
+	if s.closing {
+		s.mu.Unlock()
+		out <- singleflight.Result{Err: ErrShuttingDown}
+		return out
+	}
+	s.refreshes.Add(1)
+	s.mu.Unlock()
 	key.menu = ""
-	return s.menuProbes.DoChan(key.String(), func() (any, error) {
-		refreshCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), menuRefreshTimeout)
+	shared := s.menuProbes.DoChan(key.String(), func() (any, error) {
+		refreshCtx, cancel := context.WithTimeout(s.backgroundCtx, menuRefreshTimeout)
 		defer cancel()
-		m, err := s.fetchMenus(refreshCtx, userID, sess, key)
+		m, err := s.fetchMenus(refreshCtx, userID, sess, key, lr, waited)
 		if err != nil {
 			s.log.Warn().Err(err).Str("session_id", sess.GetId()).Msg("refresh the menus")
 		}
 		return m, err
 	})
+	go func() {
+		defer s.refreshes.Done()
+		out <- <-shared
+	}()
+	return out
 }
 
-// fetchMenus asks the agent that runs for a session for every menu, or an agent started aside
-// when none does, and keeps those it gives under key.
-func (s *service) fetchMenus(ctx context.Context, userID string, sess *hubloov1.Session, key menuKey) (menus, error) {
-	aside := false
-	run := executor.Run(nil)
-	if lr := s.run(sess.GetId()); lr != nil {
-		run = lr.run
-	} else {
+// fetchMenus asks lr, the agent the request found running, for every menu, or an agent started
+// aside when none ran, and keeps those it gives under key. An agent that stopped since leaves the
+// menus kept as they are while they are fresh, rather than start an agent for nothing.
+func (s *service) fetchMenus(
+	ctx context.Context, userID string, sess *hubloov1.Session, key menuKey, lr *liveRun, waited bool,
+) (menus, error) {
+	if lr != nil && s.run(sess.GetId()) != lr {
+		if kept, ok := s.freshMenus(ctx, key); ok {
+			return kept, nil
+		}
+		lr = nil
+	}
+	aside := lr == nil
+	var run executor.Run
+	if aside {
+		release, err := s.acquireProbeSlot(ctx, waited)
+		if err != nil {
+			return menus{}, err
+		}
+		defer release()
 		probe, err := s.probe(ctx, userID, sess, "")
 		if err != nil {
 			return menus{}, err
 		}
 		defer s.stopProbe(ctx, probe, sess.GetId())
-		run, aside = probe, true
+		run = probe
+	} else {
+		run = lr.run
 	}
 	m := listMenus(ctx, run, true, true)
 	now := s.now()
@@ -283,6 +329,53 @@ func (s *service) fetchMenus(ctx context.Context, userID string, sess *hubloov1.
 		s.menus.put(ctx, key, m.commands, now, aside)
 	}
 	return m, nil
+}
+
+// freshMenus returns the menus kept under key when every one of them is fresh.
+func (s *service) freshMenus(ctx context.Context, key menuKey) (menus, bool) {
+	key.menu = menuModels
+	models, modelsAt, ok := s.menus.get(ctx, key)
+	if !ok || !s.fresh(modelsAt) {
+		return menus{}, false
+	}
+	key.menu = menuCommands
+	commands, commandsAt, ok := s.menus.get(ctx, key)
+	if !ok || !s.fresh(commandsAt) {
+		return menus{}, false
+	}
+	//nolint:forcetypeassert // the key names the menu, hence its type
+	return menus{models: models.(*hubloov1.ListModelsResponse), commands: commands.(*hubloov1.ListCommandsResponse)}, true
+}
+
+// MaxMenuProbes is how many agents may run aside for the menus at once: opening many stale
+// sessions in as many folders queues their refreshes rather than start an agent for each. One of
+// them is kept for the requests that wait for a menu never kept, which never queue behind the
+// refreshes in the background.
+const MaxMenuProbes = 2
+
+// acquireProbeSlot waits for one of the MaxMenuProbes slots of the agents aside for the menus, or
+// for ctx, and returns the function that gives it back. A refresh in the background takes one of
+// the slots left once one is kept for the requests that wait.
+func (s *service) acquireProbeSlot(ctx context.Context, waited bool) (func(), error) {
+	releaseBackground := func() {}
+	if !waited {
+		select {
+		case s.backgroundProbeSlots <- struct{}{}:
+			releaseBackground = func() { <-s.backgroundProbeSlots }
+		case <-ctx.Done():
+			return nil, fmt.Errorf("wait for an agent aside for the menus: %w", ctx.Err())
+		}
+	}
+	select {
+	case s.probeSlots <- struct{}{}:
+		return func() {
+			<-s.probeSlots
+			releaseBackground()
+		}, nil
+	case <-ctx.Done():
+		releaseBackground()
+		return nil, fmt.Errorf("wait for an agent aside for the menus: %w", ctx.Err())
+	}
 }
 
 // menuKey returns what a menu of a session depends on, and false when the agent it would come from
