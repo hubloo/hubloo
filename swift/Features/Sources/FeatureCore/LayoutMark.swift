@@ -13,6 +13,11 @@ public enum LayoutMark: Hashable, Sendable {
     case viewSwitcher
     /// newSession is the "+" of a new session, at the top of the sidebar.
     case newSession
+    /// inspectorTitle is "Session", at the top of the inspector.
+    case inspectorTitle
+    /// inspectorToggle is the button that hides and shows the inspector, at the end of the header
+    /// row.
+    case inspectorToggle
 }
 
 /// LayoutMarks gathers the bounds of the marked views; nothing reads it in the app.

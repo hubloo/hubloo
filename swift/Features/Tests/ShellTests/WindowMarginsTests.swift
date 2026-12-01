@@ -31,13 +31,21 @@ import Testing
         #expect(window.inspector.minX - window.card.maxX == ShellLayout.gutter)
     }
 
-    @Test func theTitleHasTheRoomTheComposerHas() throws {
+    @Test func theCardRunsToTheEdgeOfTheWindowWhileTheInspectorIsHidden() throws {
+        let window = try MeasuredWindow(inspectorShown: false)
+        let painted = try #require(window.paintedCard())
+        #expect(window.inspector == .zero)
+        #expect(window.size.width - window.card.maxX == ShellLayout.gutter)
+        #expect(abs(window.size.width - painted.maxX - ShellLayout.gutter) <= 1, "trailing margin \(painted)")
+        #expect(abs(painted.minY - ShellLayout.gutter) <= 1, "top margin \(painted)")
+    }
+
+    @Test func theTitleIsCentredOnTheHeaderRowAndTheComposerKeepsItsRoom() throws {
         let window = try MeasuredWindow()
         let title = try #require(window.marks[.chatTitle])
         let composer = try #require(window.marks[.chatComposer])
-        let titleInset = title.minY - window.card.minY
-        let composerInset = window.card.maxY - composer.maxY
-        #expect(titleInset == composerInset, "title \(titleInset), composer \(composerInset)")
+        #expect(abs(title.midY - Size.titleBar / 2) <= 0.5, "title \(title)")
+        #expect(window.card.maxY - composer.maxY == Spacing.l, "composer \(composer)")
     }
 }
 
@@ -53,7 +61,7 @@ import Testing
     var inspector: CGRect { probe.inspector }
     var marks: [LayoutMark: CGRect] { probe.marks }
 
-    init() throws {
+    init(inspectorShown: Bool = true) throws {
         window = NSWindow(
             contentRect: CGRect(origin: CGPoint(x: -20_000, y: -20_000), size: size),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
@@ -63,6 +71,8 @@ import Testing
         window.isReleasedWhenClosed = false
         let store = PreviewFixtures.store()
         let probe = probe
+        let navigation = Navigation(selection: .session("s1"))
+        if !inspectorShown { navigation.toggleInspector() }
         let root = HublooWindow(secrets: InMemorySecretStore()) { id in
             ChatScreen(sessionID: id, store: store, outbox: ComposerOutbox())
                 .onGeometryChange(for: CGRect.self) {
@@ -86,11 +96,14 @@ import Testing
                 probe.marks = $0
             }
         }
-        .previewEnvironment(.light, store: store, navigation: Navigation(selection: .session("s1")))
+        .previewEnvironment(.light, store: store, navigation: navigation)
         let host = NSHostingView(rootView: root)
         window.contentView = host
         self.host = host
-        for _ in 0..<50 where probe.marks.count < 2 || probe.inspector == .zero {
+        for _ in 0..<50
+        where probe.marks[.chatTitle] == nil || probe.marks[.chatComposer] == nil
+            || (inspectorShown && probe.inspector == .zero)
+        {
             host.layoutSubtreeIfNeeded()
             RunLoop.main.run(until: .now.addingTimeInterval(0.01))
         }

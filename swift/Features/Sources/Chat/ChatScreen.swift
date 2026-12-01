@@ -51,14 +51,21 @@ struct ChatContent: View {
     @Environment(\.theme) private var theme
     /// The navigation of the window, absent from a preview.
     @Environment(Navigation.self) private var navigation: Navigation?
+    /// Where the header row of the window crosses the card: the line the header is centred on, and
+    /// the room a control of the window takes over its end.
+    @Environment(\.titleBarTopInset) private var titleBarTopInset
+    @Environment(\.titleBarTrailingInset) private var titleBarTrailingInset
 
     public var body: some View {
         VStack(spacing: 0) {
             header
                 .titleBarControl()
                 .layoutMark(.chatTitle)
-                .padding(.horizontal, Spacing.xl)
-                .padding(.top, Spacing.l)
+                .padding(.leading, Spacing.xl)
+                .padding(.trailing, max(Spacing.xl, titleBarTrailingInset))
+                // On the line of the traffic lights, with "Hubloo" and "Session".
+                .frame(height: Size.profileBlock)
+                .padding(.top, titleBarTopInset)
                 .padding(.bottom, Spacing.m)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if model.loadFailed {

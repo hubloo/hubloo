@@ -16,16 +16,18 @@ import Testing
 @MainActor @Suite struct TitleBarEventTests {
     /// Where the top of the window is clicked, in points from its top leading corner.
     enum Spot: String, CaseIterable, Sendable {
-        case sidebar, chat, inspector
+        case sidebar, appName, chat, inspector
 
         func point(in size: CGSize) -> CGPoint {
             switch self {
-            // Over the empty line of the traffic lights, past them.
-            case .sidebar: CGPoint(x: 120, y: 12)
+            // Over the header row, above the name of the app.
+            case .sidebar: CGPoint(x: 120, y: 6)
+            // On the name of the app, beside the traffic lights.
+            case .appName: CGPoint(x: 120, y: Size.titleBar / 2)
             // Over the top of the card of the chat, beside its title.
             case .chat: CGPoint(x: size.width / 2 + 60, y: 14)
-            // Over the header of the inspector.
-            case .inspector: CGPoint(x: size.width - 60, y: 16)
+            // Over the header of the inspector, between "Session" and the button of the inspector.
+            case .inspector: CGPoint(x: size.width - 60, y: Size.titleBar / 2)
             }
         }
     }
@@ -59,16 +61,19 @@ import Testing
         #expect(app.window.frame == before)
     }
 
-    @Test func aDoubleClickUnderTheTopOrOnTheTitleOfTheChatLeavesTheWindow() async throws {
+    @Test func aDoubleClickUnderTheTopOrOnAControlOfTheRowLeavesTheWindow() async throws {
         let app = try await AppWindow.laidOut(choice: "Maximize")
         let before = app.window.frame
-        // On the name of the app, under the line of the traffic lights.
+        // On the switcher of the sidebar, under the header row.
         app.doubleClick(at: CGPoint(x: 40, y: ShellLayout.titleBarStrip + 14))
         #expect(app.window.frame == before)
-        // On the title of the chat, which takes its own clicks.
-        let title = try #require(app.watcher.controls.first)
-        app.doubleClick(at: CGPoint(x: title.midX, y: title.midY))
-        #expect(app.window.frame == before)
+        // On the title of the chat, the "+" and the button of the inspector, which take their own
+        // clicks.
+        #expect(app.watcher.controls.count == 3, "\(app.watcher.controls)")
+        for control in app.watcher.controls {
+            app.doubleClick(at: CGPoint(x: control.midX, y: control.midY))
+            #expect(app.window.frame == before, "\(control)")
+        }
     }
 
     @Test func theWindowMovesAsItFillsTheScreenOnlyWithTheAnimations() async throws {
@@ -100,11 +105,11 @@ import Testing
     static func laidOut(choice: String, animations: Bool = true) async throws -> AppWindow {
         let app = try AppWindow(choice: choice, animations: animations)
         let deadline = ContinuousClock.now + .seconds(5)
-        while app.watcher.controls.isEmpty, ContinuousClock.now < deadline {
+        while app.watcher.controls.count < 3, ContinuousClock.now < deadline {
             app.host.layoutSubtreeIfNeeded()
             try await Task.sleep(for: .milliseconds(10))
         }
-        try #require(!app.watcher.controls.isEmpty)
+        try #require(app.watcher.controls.count == 3)
         return app
     }
 

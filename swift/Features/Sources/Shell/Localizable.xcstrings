@@ -12,6 +12,28 @@
         }
       }
     },
+    "Hide inspector" : {
+      "comment" : "The item of the View menu that hides the inspector.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Masquer l’inspecteur"
+          }
+        }
+      }
+    },
+    "Hide inspector (%@)" : {
+      "comment" : "The help of the button that hides the inspector, with its shortcut: Hide inspector (⌥⌘I).",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Masquer l’inspecteur (%@)"
+          }
+        }
+      }
+    },
     "Inspector" : {
       "comment" : "What VoiceOver calls the column of the inspector.",
       "localizations" : {
@@ -30,6 +52,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Session"
+          }
+        }
+      }
+    },
+    "Show inspector" : {
+      "comment" : "The item of the View menu that shows the inspector again.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher l’inspecteur"
+          }
+        }
+      }
+    },
+    "Show inspector (%@)" : {
+      "comment" : "The help of the button that shows the inspector again, with its shortcut: Show inspector (⌥⌘I).",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher l’inspecteur (%@)"
           }
         }
       }
