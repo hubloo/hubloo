@@ -74,7 +74,11 @@ import UniformTypeIdentifiers
     @Test func aPreviewThatIsNoImageIsLeftOut() {
         var builder = ItemBuilder()
         builder.user("Broken", previews: [Data("not an image".utf8)])
-        let rows = TranscriptBuilder().rows(for: builder.items)
+        // The images decoded are kept by name for every test: a name of its own keeps another
+        // test, running beside, from having decoded an image under it.
+        var items = builder.items
+        items[0].id = "itm_broken"
+        let rows = TranscriptBuilder().rows(for: items)
 
         #expect(layout(rows[0]).imageCount == 0)
     }
