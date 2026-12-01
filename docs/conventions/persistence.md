@@ -34,6 +34,11 @@ A PostgreSQL implementation brings its own SQL and migrations, and passes the sa
 - The repository gives the identifiers: a record that comes with one is refused or not found, so a
   caller can never probe the identifiers of other users.
 - Times are stored as Unix nanoseconds in UTC.
+- The images of a message of the user are never stored: the agent is given them, and only its own
+  conversation keeps them. The item of the message keeps a preview of each, a few dozen kilobytes at
+  most (`internal/attachment`), which the import of the history makes too from the images its
+  conversations carry. A message given again to the agent that takes over from a lost one carries
+  those previews in place of its images.
 - The events of a user are numbered 1, 2, 3… without a gap, which the clients rely on to notice a
   missed event. `MAX(seq) + 1` stays gap-free only because the appends of a user are serialised:
   on SQLite by the write lock every transaction takes when it begins (`_txlock=immediate`). An
