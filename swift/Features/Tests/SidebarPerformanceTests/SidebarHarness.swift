@@ -233,6 +233,14 @@ final class SidebarHarness {
         return [root] + root.subviews.flatMap { views(in: $0) }
     }
 
+    /// Runs the main thread, without drawing, for seconds.
+    static func rest(for seconds: TimeInterval) {
+        let end = Date(timeIntervalSinceNow: seconds)
+        while Date() < end {
+            RunLoop.main.run(mode: .default, before: end)
+        }
+    }
+
     /// Runs the main thread until done says so, for at most timeout seconds.
     func spin(timeout: TimeInterval = 2, until done: () -> Bool) {
         let deadline = Date(timeIntervalSinceNow: timeout)
