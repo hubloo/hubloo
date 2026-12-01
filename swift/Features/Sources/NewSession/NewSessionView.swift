@@ -49,7 +49,7 @@ public struct NewSessionView: View {
                 conversation
             }
             composer
-                .frame(maxWidth: stage.isDocked ? Size.readableChat : Size.chat)
+                .frame(maxWidth: stage.isDocked ? Size.composer : Size.chat)
             if stage.showsWelcome {
                 Spacer(minLength: 0)
                 Spacer(minLength: 0)
@@ -143,7 +143,7 @@ public struct NewSessionView: View {
                 .transition(.opacity)
             }
         }
-        .frame(maxWidth: Size.readableChat, maxHeight: .infinity, alignment: .top)
+        .frame(maxWidth: Size.composer, maxHeight: .infinity, alignment: .top)
         .transition(.opacity)
     }
 

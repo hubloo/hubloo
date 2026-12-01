@@ -83,6 +83,6 @@ private struct CompactionMarkerPreview: View {
     }
 }
 
-#Preview("Light") { CompactionMarkerPreview().previewSurface(.light, on: .surface, width: Size.readableChat) }
+#Preview("Light") { CompactionMarkerPreview().previewSurface(.light, on: .surface, width: Size.gallery) }
 
-#Preview("Dark") { CompactionMarkerPreview().previewSurface(.dark, on: .surface, width: Size.readableChat) }
+#Preview("Dark") { CompactionMarkerPreview().previewSurface(.dark, on: .surface, width: Size.gallery) }

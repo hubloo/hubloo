@@ -93,7 +93,7 @@ private struct InspectorPreview: View {
         }
         .padding(.top, Size.titleBarInset)
         .padding(.horizontal, Spacing.m)
-        .frame(width: Size.inspector, height: Size.readableChat)
+        .frame(width: Size.inspector, height: Size.windowHeight)
         .background(theme.background)
     }
 }

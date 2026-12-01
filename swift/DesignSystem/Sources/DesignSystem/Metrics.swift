@@ -94,8 +94,9 @@ public enum Size {
     public static let sidebar: CGFloat = 260
     public static let inspector: CGFloat = 280
     public static let chat: CGFloat = 560
-    /// The widest the conversation runs, so its lines stay readable in a wide window.
-    public static let readableChat: CGFloat = 720
+    /// The widest the composer runs, at the bottom of a session or of a new one, and the
+    /// conversation above it.
+    public static let composer: CGFloat = 720
     /// How close to the bottom of the conversation the reader still follows the text being written.
     public static let followDistance: CGFloat = 40
     /// The width of a page of the gallery.

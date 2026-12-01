@@ -30,7 +30,7 @@ extension TranscriptTableController {
 
     /// The width the rows are laid out at: the readable width of the conversation, less its sides.
     static func contentWidth(for width: CGFloat) -> CGFloat {
-        max(min(Size.readableChat, width - Spacing.xl * 2), 1)
+        max(min(Size.composer, width - Spacing.xl * 2), 1)
     }
 
     @objc func frameDidChange() {

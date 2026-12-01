@@ -301,7 +301,7 @@ private struct ModelPickerPreview: View {
     }
 }
 
-#Preview("Light") { ModelPickerPreview().previewSurface(.light, on: .background, width: Size.readableChat) }
+#Preview("Light") { ModelPickerPreview().previewSurface(.light, on: .background, width: Size.composer) }
 
-#Preview("Dark") { ModelPickerPreview().previewSurface(.dark, on: .background, width: Size.readableChat) }
+#Preview("Dark") { ModelPickerPreview().previewSurface(.dark, on: .background, width: Size.composer) }
 // swiftlint:enable design_system_text
