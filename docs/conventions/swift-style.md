@@ -109,6 +109,12 @@
   button of the action, a filled capsule that shows it, red when the action cannot be undone and
   the accent otherwise, and Escape presses Cancel. An alert that only tells something is a
   `Confirmation.alert`, whose one button Return and Escape both press.
+- The text of a composer takes the focus as it shows, so the user types at once: the one of the new
+  session each time that screen shows and each time ⌘N or the "+" asks for it again, the one of the
+  chat as a session opens. It takes the focus of its own window and never brings the window
+  forward, so another window keeps the keys; while a sheet is open on the window, a confirmation
+  say, it waits for the sheet to close, and a window that takes the keys after the text showed
+  gives it the focus then, unless another view took it meanwhile.
 - A control or a state drawn as an icon alone carries an accessibility label; a decorative
   symbol beside a text is hidden from VoiceOver. A block that packs several signs (a block of the
   sidebar, a tool row, a diff, the context) is one element whose sentence `AccessibilityText`
