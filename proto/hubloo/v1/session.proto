@@ -332,6 +332,20 @@ message CreateSessionRequest {
   // The identifier the app gave the first message, which also identifies the command: creating
   // again with the same one answers the session created the first time.
   string client_message_id = 5;
+  // The images of the first message, as SendMessageRequest.images.
+  repeated ImageAttachment images = 6;
+}
+
+// ImageAttachment is an image the user gives the agent with a message: PNG, JPEG, GIF or WebP, at
+// most 2,000 pixels on each side and 3.75 MB, which the model takes as it is however many images
+// its conversation holds; anything else is refused with INVALID_ARGUMENT. A message carries at most
+// 20 images and 15 MB of them.
+message ImageAttachment {
+  // The type of the image: image/png, image/jpeg, image/gif or image/webp, which its bytes must
+  // match.
+  string media_type = 1;
+  // The image.
+  bytes data = 2;
 }
 
 message CreateSessionResponse {
@@ -388,13 +402,16 @@ message SendMessageRequest {
   string session_id = 1;
   // The identifier the app gave the message: sending it again changes nothing.
   string client_message_id = 2;
-  // The text of the message.
+  // The text of the message; empty only when the message carries images.
   string text = 3;
   // Whether to interrupt the agent and give it the message now, rather than after its step.
   bool now = 4;
   // The settings of the app now, for a session that has none: one imported from the history,
   // which takes them when a message relaunches it. Ignored for a session that has settings.
   SessionSettings settings = 5;
+  // The images given with the text, in the order the user attached them. The conversation keeps
+  // a preview of each (UserMessage.images), never the image itself.
+  repeated ImageAttachment images = 6;
 }
 
 message SendMessageResponse {}

@@ -40,6 +40,21 @@ message UserMessage {
   // message in its conversation first: an agent that stops in between is given it twice. A
   // message given to an agent but not yet kept by the service, when the service is killed, is lost.
   bool unacknowledged = 4;
+  // The images the message carried, in the order the user attached them, as previews: the agent
+  // was given the images themselves, which only its own conversation keeps.
+  repeated ImagePreview images = 5;
+}
+
+// ImagePreview is a small copy of an image a message of the user carried, for the conversation to
+// show.
+message ImagePreview {
+  // The type of the preview: image/jpeg, or image/png for an image with transparent pixels.
+  string media_type = 1;
+  // The preview, at most 384 pixels on its long edge.
+  bytes data = 2;
+  // The size in pixels of the image the agent was given.
+  int32 width = 3;
+  int32 height = 4;
 }
 
 // AgentText is text the agent wrote, in Markdown.

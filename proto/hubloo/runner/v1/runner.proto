@@ -71,6 +71,18 @@ message Send {
   string text = 2;
   // Whether to give the message before those waiting, interrupting the turn under way if one is.
   bool now = 3;
+  // The images given with the text, in the order the user attached them, which the agent reads
+  // before the text.
+  repeated Image images = 4;
+}
+
+// Image is an image of a message of the user, which the service checked: PNG, JPEG, GIF or WebP,
+// within the limits of the model.
+message Image {
+  // The type of the image: image/png, image/jpeg, image/gif or image/webp.
+  string media_type = 1;
+  // The image.
+  bytes data = 2;
 }
 
 // Interrupt stops what the agent is doing; the session stays open.
