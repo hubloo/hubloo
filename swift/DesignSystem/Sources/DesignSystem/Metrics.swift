@@ -97,7 +97,8 @@ public enum Size {
     public static var menu: CGFloat { Zoom.current.points(150) }
     /// A color swatch of the gallery.
     public static var swatch: CGFloat { Zoom.current.points(18) }
-    /// The default widths of the columns of the window, which keep their size at every zoom.
+    /// The default widths of the columns of the window, at the actual size: the zoom scales them as
+    /// it scales the widths the user chose (`ColumnLayout`).
     public static let sidebar: CGFloat = 260
     public static let inspector: CGFloat = 280
     public static let chat: CGFloat = 560
