@@ -1,0 +1,274 @@
+import SwiftUI
+
+/// ComposerKey is a key of the composer its owner may take before the text does.
+public enum ComposerKey: Sendable, Equatable {
+    /// Return without ⇧ nor ⌥, which send rather than break the line.
+    case submit
+    /// Escape.
+    case escape
+    /// ↑.
+    case upArrow
+    /// ↓.
+    case downArrow
+    /// ⇧Tab.
+    case backtab
+
+    #if canImport(AppKit)
+        /// The key of the command the text view is about to run, given the modifiers held: nil
+        /// for a command the text keeps, such as a line break or a move of the caret sideways.
+        static func key(for command: Selector, modifiers: NSEvent.ModifierFlags) -> ComposerKey? {
+            switch command {
+            case #selector(NSResponder.insertNewline(_:)):
+                modifiers.isDisjoint(with: [.shift, .option]) ? .submit : nil
+            case #selector(NSResponder.cancelOperation(_:)): .escape
+            case #selector(NSResponder.moveUp(_:)): .upArrow
+            case #selector(NSResponder.moveDown(_:)): .downArrow
+            case #selector(NSResponder.insertBacktab(_:)): .backtab
+            default: nil
+            }
+        }
+    #endif
+}
+
+/// ComposerInputMetrics sizes the text of the composer: one line when empty, growing with its text
+/// up to a number of lines, then scrolling.
+public enum ComposerInputMetrics {
+    /// The most lines the text shows before it scrolls.
+    public static let maxLines = 12
+
+    /// The height of the text given the height its lines take, between one line and maxLines.
+    static func height(content: CGFloat, lineHeight: CGFloat, maxLines: Int = maxLines) -> CGFloat {
+        min(max(content, lineHeight), lineHeight * CGFloat(maxLines)).rounded(.up)
+    }
+}
+
+#if canImport(AppKit)
+    import AppKit
+
+    /// The text of the composer, in a text view of AppKit: the caret moves and the keys type at
+    /// the same cost whatever the length of the text, which grows the field up to maxLines lines
+    /// then scrolls, following the caret. The owner takes the keys it wants (onKey returns whether
+    /// it did) and a paste before the text does (onPaste returns whether it kept the text).
+    public struct ComposerInput: NSViewRepresentable {
+        @Binding var text: String
+        @Binding var isFocused: Bool
+        let placeholder: String
+        let onKey: @MainActor (ComposerKey) -> Bool
+        let onPaste: @MainActor (String) -> Bool
+        @Environment(\.theme) private var theme
+
+        /// The text field of the composer, bound to text, holding the focus while isFocused.
+        public init(
+            _ placeholder: String, text: Binding<String>, isFocused: Binding<Bool>,
+            onKey: @escaping @MainActor (ComposerKey) -> Bool = { _ in false },
+            onPaste: @escaping @MainActor (String) -> Bool = { _ in false }
+        ) {
+            self.placeholder = placeholder
+            _text = text
+            _isFocused = isFocused
+            self.onKey = onKey
+            self.onPaste = onPaste
+        }
+
+        public func makeCoordinator() -> Coordinator {
+            Coordinator()
+        }
+
+        public func makeNSView(context: Context) -> InputScrollView {
+            let view = InputScrollView()
+            view.textView.delegate = context.coordinator
+            view.textView.input = context.coordinator
+            context.coordinator.view = view
+            return view
+        }
+
+        public func updateNSView(_ view: InputScrollView, context: Context) {
+            let coordinator = context.coordinator
+            coordinator.owner = self
+            let textView = view.textView
+            // Setting a font or a color restyles the whole text: only a new theme does it.
+            let style = InputStyle(placeholder: placeholder, text: theme.textPrimary, hint: theme.textSecondary)
+            if style != coordinator.style {
+                coordinator.style = style
+                textView.apply(style)
+            }
+            // The text the view sent is the text it holds: compared to it, the binding costs
+            // nothing on each key.
+            if text != coordinator.sentText {
+                coordinator.replaceText(with: text)
+            }
+            if isFocused, !textView.isFirstResponder {
+                view.wantsFocus = true
+                textView.window?.makeFirstResponder(textView)
+            }
+        }
+
+        public func sizeThatFits(_ proposal: ProposedViewSize, nsView view: InputScrollView, context: Context)
+            -> CGSize?
+        {
+            guard let width = proposal.width, width.isFinite, width > 0 else { return nil }
+            return CGSize(width: width, height: view.height(forWidth: width))
+        }
+
+        /// Coordinator carries the text and the keys of the text view to the binding and the owner.
+        @MainActor
+        public final class Coordinator: NSObject, NSTextViewDelegate {
+            var owner: ComposerInput?
+            weak var view: InputScrollView?
+            /// The text the binding last received from the view, or gave it.
+            var sentText = ""
+            /// The colors and the placeholder the view was given last.
+            var style: InputStyle?
+
+            private var isReplacing = false
+
+            /// Puts text in the view, the caret at its end, as one change the user may undo.
+            func replaceText(with text: String) {
+                guard let textView = view?.textView else { return }
+                isReplacing = true
+                defer { isReplacing = false }
+                let whole = NSRange(location: 0, length: (textView.string as NSString).length)
+                if textView.shouldChangeText(in: whole, replacementString: text) {
+                    textView.replaceCharacters(in: whole, with: text)
+                    textView.didChangeText()
+                }
+                sentText = text
+                let end = NSRange(location: (text as NSString).length, length: 0)
+                textView.setSelectedRange(end)
+                view?.textDidChange()
+                textView.scrollRangeToVisible(end)
+            }
+
+            public func textDidChange(_ notification: Notification) {
+                view?.textDidChange()
+                guard !isReplacing, let textView = view?.textView else { return }
+                // The text of the view is bridged from AppKit: made native once here, it is read
+                // and compared at the speed of Swift on each key rather than through the bridge.
+                let text = Self.nativeString(textView.string as NSString)
+                sentText = text
+                owner?.text = text
+            }
+
+            /// A Swift string holding the characters of string, copied at once rather than one by one.
+            static func nativeString(_ string: NSString) -> String {
+                let length = string.length
+                guard length > 0 else { return "" }
+                var characters = [unichar](repeating: 0, count: length)
+                string.getCharacters(&characters, range: NSRange(location: 0, length: length))
+                return String(decoding: characters, as: UTF16.self)
+            }
+
+            public func textView(_ textView: NSTextView, doCommandBy command: Selector) -> Bool {
+                if command == #selector(NSResponder.insertTab(_:)) {
+                    // Tab leaves the text, as in any field, rather than writes a tab.
+                    textView.window?.selectNextKeyView(nil)
+                    return true
+                }
+                let modifiers = NSApp.currentEvent?.modifierFlags ?? []
+                guard let key = ComposerKey.key(for: command, modifiers: modifiers), let owner else { return false }
+                return owner.onKey(key)
+            }
+
+            func paste(_ string: String) -> Bool {
+                owner?.onPaste(string) ?? false
+            }
+
+            func focusChanged(_ isFocused: Bool) {
+                guard let owner, owner.isFocused != isFocused else { return }
+                owner.isFocused = isFocused
+            }
+        }
+    }
+
+    /// InputStyle is what the text of the composer draws its text and placeholder with.
+    struct InputStyle: Equatable {
+        let placeholder: String
+        let text: Color
+        let hint: Color
+    }
+
+    /// InputScrollView scrolls the text of the composer once it outgrows its most lines.
+    public final class InputScrollView: NSScrollView {
+        let textView = InputTextView()
+        /// Whether the text takes the focus once the view is in a window.
+        var wantsFocus = false
+        /// The width and the height measured last, kept until the text or the width changes.
+        private var measured: (width: CGFloat, height: CGFloat)?
+
+        init() {
+            super.init(frame: .zero)
+            drawsBackground = false
+            borderType = .noBorder
+            hasVerticalScroller = true
+            hasHorizontalScroller = false
+            autohidesScrollers = true
+            scrollerStyle = .overlay
+            documentView = textView
+        }
+
+        @available(*, unavailable)
+        required init?(coder: NSCoder) { nil }
+
+        override public func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if wantsFocus, let window { window.makeFirstResponder(textView) }
+        }
+
+        /// Drops the height measured, and asks SwiftUI to size the view again when it changes.
+        func textDidChange() {
+            guard let measured else { return }
+            self.measured = nil
+            if height(forWidth: measured.width) != measured.height { invalidateIntrinsicContentSize() }
+        }
+
+        /// The height of the text laid out at width, from one line to the most. The lines are laid
+        /// out only down to the most the view shows, so a long text costs no more than a short one.
+        func height(forWidth width: CGFloat) -> CGFloat {
+            if let measured, measured.width == width { return measured.height }
+            let lineHeight = textView.lineHeight
+            guard let layoutManager = textView.layoutManager, let container = textView.textContainer else {
+                return lineHeight
+            }
+            // The container follows the width of the text view, which the scroll view gives it.
+            if textView.frame.width != width {
+                textView.setFrameSize(CGSize(width: width, height: textView.frame.height))
+            }
+            let most = lineHeight * CGFloat(ComposerInputMetrics.maxLines)
+            layoutManager.ensureLayout(
+                forBoundingRect: CGRect(x: 0, y: 0, width: width, height: most + lineHeight), in: container)
+            let content = layoutManager.usedRect(for: container).height
+            let height = ComposerInputMetrics.height(content: content, lineHeight: lineHeight)
+            measured = (width, height)
+            return height
+        }
+    }
+#else
+    /// The text of the composer: a field growing up to maxLines lines.
+    public struct ComposerInput: View {
+        @Binding var text: String
+        @Binding var isFocused: Bool
+        let placeholder: String
+        @FocusState private var hasFocus: Bool
+
+        /// The text field of the composer, bound to text; the keys and pastes are the system's.
+        public init(
+            _ placeholder: String, text: Binding<String>, isFocused: Binding<Bool>,
+            onKey: @escaping @MainActor (ComposerKey) -> Bool = { _ in false },
+            onPaste: @escaping @MainActor (String) -> Bool = { _ in false }
+        ) {
+            self.placeholder = placeholder
+            _text = text
+            _isFocused = isFocused
+        }
+
+        public var body: some View {
+            TextField(placeholder, text: $text, axis: .vertical)
+                .textFieldStyle(.plain)
+                .textStyle(.text)
+                .lineLimit(1...ComposerInputMetrics.maxLines)
+                .focused($hasFocus)
+                .onChange(of: isFocused, initial: true) { _, focused in hasFocus = focused }
+                .onChange(of: hasFocus) { _, focused in isFocused = focused }
+        }
+    }
+#endif

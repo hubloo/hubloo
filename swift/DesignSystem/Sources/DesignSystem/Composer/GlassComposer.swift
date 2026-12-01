@@ -82,10 +82,7 @@ struct ComposerSampleView: View {
 
     var body: some View {
         GlassComposer {
-            TextField("Écris à l'agent…", text: $text, axis: .vertical)
-                .textFieldStyle(.plain)
-                .textStyle(.text)
-                .lineLimit(1...8)
+            ComposerInput("Écris à l'agent…", text: $text, isFocused: .constant(false))
             HStack(spacing: Spacing.xs) {
                 PlainIconButton(.paperclip, help: "Joindre") {}
                 SettingChip(ComposerSample.models, selection: $model)
