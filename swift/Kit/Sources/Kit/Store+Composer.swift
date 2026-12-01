@@ -2,6 +2,34 @@ import CryptoKit
 import Foundation
 import SwiftProtobuf
 
+/// ModelDefaults are the model and the effort a session that names none runs with, as its machine
+/// tells them: concrete values, never a default whose value is unknown.
+public struct ModelDefaults: Sendable, Equatable {
+    /// The model, such as claude-opus-5-5.
+    public let model: String
+    /// The effort, such as medium; empty when the model takes none.
+    public let effort: String
+
+    public init(model: String, effort: String) {
+        self.model = model
+        self.effort = effort
+    }
+
+    /// The defaults a menu of the models tells, nil when it tells no model.
+    init?(_ menu: Hubloo_V1_ListModelsResponse) {
+        guard !menu.defaultModel.isEmpty else { return nil }
+        self.init(model: menu.defaultModel, effort: menu.defaultEffort)
+    }
+}
+
+/// KeptLoad is what a load keeps of a menu: for the session, for its folder, and whether the menu
+/// told all it tells.
+struct KeptLoad<Value> {
+    var own: Value
+    var shared: Value
+    var complete: Bool
+}
+
 /// KeptMenu is a menu a machine gave, and when.
 struct KeptMenu<Value> {
     var value: Value
@@ -12,7 +40,7 @@ struct KeptMenu<Value> {
 /// session opened for the first time shows the menus of another session in its folder until its own
 /// come, or fail to.
 struct ComposerMenus {
-    var models: [String: KeptMenu<[Hubloo_V1_Model]>] = [:]
+    var models: [String: KeptMenu<Hubloo_V1_ListModelsResponse>] = [:]
     var commands: [String: KeptMenu<[Hubloo_V1_Command]>] = [:]
     /// The menus of a session whose last load failed, by the key of the load: the menu of its folder
     /// no longer stands for its own.
@@ -74,7 +102,27 @@ extension Store {
     /// The models last kept for a session, else for its folder until its own load fails; nil when
     /// none stand for them.
     public func keptModels(for sessionID: String) -> [Hubloo_V1_Model]? {
-        kept(\.models, name: "models", for: sessionID)?.value
+        kept(\.models, name: "models", for: sessionID)?.value.models
+    }
+
+    /// The model and the effort a session that names none runs with, as its machine last told them
+    /// for the session or its folder, else for any session of its machine; nil while none told.
+    public func keptModelDefaults(for sessionID: String) -> ModelDefaults? {
+        if let own = kept(\.models, name: "models", for: sessionID)?.value, let defaults = ModelDefaults(own) {
+            return defaults
+        }
+        guard let machineID = machineOfSession[sessionID] else { return nil }
+        return keptModelDefaults(onMachine: machineID)
+    }
+
+    /// The model and the effort a session that names none runs with on a machine, any machine when
+    /// nil, as one of its sessions last told them; nil while none told.
+    public func keptModelDefaults(onMachine machineID: String?) -> ModelDefaults? {
+        let prefix = machineID.map { ComposerMenus.folderPrefix(machineID: $0) } ?? "folder\u{0}"
+        return menus.models
+            .filter { $0.key.hasPrefix(prefix) }
+            .sorted { $0.value.fetchedAt > $1.value.fetchedAt }
+            .lazy.compactMap { ModelDefaults($0.value.value) }.first
     }
 
     /// The commands last kept for a session, else for its folder until its own load fails; nil when
@@ -88,8 +136,9 @@ extension Store {
     /// afterwards. A failure keeps what the session got.
     @discardableResult
     public func refreshModels(for sessionID: String) async -> [Hubloo_V1_Model]? {
-        await refresh(\.models, name: "models", for: sessionID) { [weak self] in
-            try await self?.models(for: sessionID)
+        await refresh(\.models, name: "models", for: sessionID, keep: Self.keptModels) { [weak self] in
+            guard let self else { return nil }
+            return try await client(for: sessionID).listModelMenu(sessionID)
         }
         return keptModels(for: sessionID)
     }
@@ -103,6 +152,35 @@ extension Store {
             try await self?.commands(for: sessionID)
         }
         return keptCommands(for: sessionID)
+    }
+
+    /// Whether the defaults kept for a session are those its machine told last: false while the
+    /// machine told none since, the last known standing in until its next answer, soon asked.
+    public func keptModelDefaultsAreCurrent(for sessionID: String) -> Bool {
+        menus.retryAt[ComposerMenus.loadKey("models", sessionID)] == nil
+    }
+
+    /// The effort the agent of a session runs with, as its machine last told it, when the session
+    /// names none and its agent runs; nil otherwise.
+    public func keptRunningEffort(for sessionID: String) -> String? {
+        let effort = menus.models[ComposerMenus.sessionKey(sessionID)]?.value.runningEffort ?? ""
+        return effort.isEmpty ? nil : effort
+    }
+
+    /// What a menu of the models keeps: the defaults known before when the machine no longer tells
+    /// them, as when the menu it kept is too old for them; and, for the folder, none of what belongs
+    /// to the agent of the session. A menu without defaults is asked again soon.
+    static func keptModels(_ new: Hubloo_V1_ListModelsResponse, _ old: Hubloo_V1_ListModelsResponse?)
+        -> KeptLoad<Hubloo_V1_ListModelsResponse>
+    {
+        var own = new
+        if own.defaultModel.isEmpty, let old, !old.defaultModel.isEmpty {
+            own.defaultModel = old.defaultModel
+            own.defaultEffort = old.defaultEffort
+        }
+        var shared = own
+        shared.runningEffort = ""
+        return KeptLoad(own: own, shared: shared, complete: !new.defaultModel.isEmpty)
     }
 
     /// The files and folders of the folder of a session that match query, the best first, limit of
@@ -142,6 +220,9 @@ extension Store {
     /// during a load wait for it rather than ask again.
     private func refresh<Value>(
         _ path: WritableKeyPath<ComposerMenus, [String: KeptMenu<Value>]>, name: String, for sessionID: String,
+        keep: @escaping @MainActor (_ new: Value, _ old: Value?) -> KeptLoad<Value> = { new, _ in
+            KeptLoad(own: new, shared: new, complete: true)
+        },
         fetch: @escaping @MainActor () async throws -> Value?
     ) async {
         let loadKey = ComposerMenus.loadKey(name, sessionID)
@@ -167,9 +248,18 @@ extension Store {
             }
             menus.failed.remove(loadKey)
             menus.retryAt[loadKey] = nil
-            let kept = KeptMenu(value: value, fetchedAt: menuClock())
-            menus[keyPath: path][ComposerMenus.sessionKey(sessionID)] = kept
-            if let folder = folderKey(of: sessionID) { menus[keyPath: path][folder] = kept }
+            let sessionKey = ComposerMenus.sessionKey(sessionID)
+            let kept = keep(value, menus[keyPath: path][sessionKey]?.value)
+            var fetchedAt = menuClock()
+            if !kept.complete {
+                // A menu that lacks part of what it tells is asked again soon, not in a minute.
+                fetchedAt -= Self.menuRefreshInterval
+                menus.retryAt[loadKey] = menuClock().addingTimeInterval(Self.menuRetryDelay)
+            }
+            menus[keyPath: path][sessionKey] = KeptMenu(value: kept.own, fetchedAt: fetchedAt)
+            if let folder = folderKey(of: sessionID) {
+                menus[keyPath: path][folder] = KeptMenu(value: kept.shared, fetchedAt: fetchedAt)
+            }
         }
         menuLoads[loadKey] = load
         await load.value

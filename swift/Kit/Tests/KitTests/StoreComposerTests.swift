@@ -181,4 +181,63 @@ extension StoreTests {
         await store.forgetMachines(except: [])
         #expect(store.menus.commands.isEmpty)
     }
+
+    @Test func keepsTheModelAndTheEffortASessionThatNamesNoneRunsWith() async throws {
+        let store = await storeWithSession()
+        store.apply(sessionEvent(2, session("ses_2")), from: "m1")
+        #expect(store.keptModelDefaults(for: "ses_1") == nil)
+        http.on(
+            "GET", "/v1/sessions/ses_1/models",
+            answer: Hubloo_V1_ListModelsResponse.with {
+                $0.models = [.with { $0.id = "opus" }]
+                $0.defaultModel = "claude-opus-5-5"
+                $0.defaultEffort = "medium"
+            })
+
+        await store.refreshModels(for: "ses_1")
+
+        let defaults = ModelDefaults(model: "claude-opus-5-5", effort: "medium")
+        #expect(store.keptModelDefaults(for: "ses_1") == defaults)
+        #expect(store.keptModelDefaults(for: "ses_2") == defaults, "another session of the machine knows them")
+        #expect(store.keptModelDefaults(onMachine: "m1") == defaults)
+        #expect(store.keptModelDefaults(onMachine: nil) == defaults)
+        #expect(store.keptModelDefaults(onMachine: "m2") == nil)
+        await store.disconnect(machine: "m1")
+    }
+
+    @Test func aMenuWithoutDefaultsKeepsThoseKnownAndIsAskedAgainSoon() async throws {
+        let store = await storeWithSession()
+        var now = Date(timeIntervalSince1970: 1_000)
+        store.menuClock = { now }
+        let answer = { (model: String, running: String) in
+            self.http.on(
+                "GET", "/v1/sessions/ses_1/models",
+                answer: Hubloo_V1_ListModelsResponse.with {
+                    $0.models = [.with { $0.id = "opus" }]
+                    $0.defaultModel = model
+                    $0.defaultEffort = model.isEmpty ? "" : "medium"
+                    $0.runningEffort = running
+                })
+        }
+        answer("claude-opus-5-5[1m]", "high")
+        await store.refreshModels(for: "ses_1")
+        store.apply(sessionEvent(2, session("ses_2")), from: "m1")
+        #expect(store.keptRunningEffort(for: "ses_1") == "high")
+        #expect(store.keptRunningEffort(for: "ses_2") == nil, "the effort of an agent is its own")
+
+        answer("", "")
+        now += Store.menuRefreshInterval
+        await store.refreshModels(for: "ses_1")
+        #expect(store.keptModelDefaults(for: "ses_1")?.model == "claude-opus-5-5[1m]", "the last known shows")
+        #expect(!store.keptModelDefaultsAreCurrent(for: "ses_1"), "they stand in until the machine tells them")
+        let asked = http.requests.count
+        await store.refreshModels(for: "ses_1")
+        #expect(http.requests.count == asked, "not at each request")
+        now += Store.menuRetryDelay
+        answer("claude-sonnet-5-5", "")
+        await store.refreshModels(for: "ses_1")
+        #expect(store.keptModelDefaults(for: "ses_1")?.model == "claude-sonnet-5-5", "but soon")
+        #expect(store.keptModelDefaultsAreCurrent(for: "ses_1"))
+        await store.disconnect(machine: "m1")
+    }
 }
