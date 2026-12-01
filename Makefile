@@ -121,7 +121,7 @@ fmt: ## Format everything
 	swift format --in-place $(SWIFT_SOURCES)
 
 .PHONY: test
-test: test-go test-runner test-swift test-swift-release ## Run every test
+test: test-go test-runner test-swift test-swift-release test-scripts ## Run every test
 
 .PHONY: test-go
 test-go: ## Run the Go tests with the race detector and the coverage threshold
@@ -130,6 +130,10 @@ test-go: ## Run the Go tests with the race detector and the coverage threshold
 .PHONY: test-runner
 test-runner: ## Run the tests of the runner with their coverage threshold
 	pnpm --dir $(RUNNER) test
+
+.PHONY: test-scripts
+test-scripts: ## Run the tests of the publication of a release, against fakes of the tools it drives
+	scripts/release-publish_test.sh
 
 .PHONY: test-swift
 test-swift: ## Run the tests of the Swift packages, side by side
@@ -208,6 +212,15 @@ release-app: mac-project ## Build the release app into dist/, signed and notariz
 dmg: release-app ## Build the release app, then its disk image dist/Hubloo-<version>.dmg
 	scripts/release-dmg.sh dist/Hubloo.app dist/Hubloo-$(APP_VERSION).dmg '$(SIGN_IDENTITY)'
 	NOTARY_PROFILE='$(NOTARY_PROFILE)' scripts/release-notarize-local.sh dist/Hubloo-$(APP_VERSION).dmg
+
+# Publishes a release to your bucket of updates (docs/release.md, Internal distribution): builds and
+# checks it, then uploads it. DRY_RUN=1 does everything but the uploads, and prints them;
+# PUBLISH_FLAGS takes --no-build or --ad-hoc (scripts/release-publish.sh).
+DRY_RUN ?=
+PUBLISH_FLAGS ?=
+.PHONY: publish
+publish: ## Build, check and upload a release to your bucket of updates (VERSION=X.Y.Z, DRY_RUN=1)
+	MAKE='$(MAKE)' scripts/release-publish.sh $(if $(DRY_RUN),--dry-run) $(PUBLISH_FLAGS) '$(VERSION)'
 
 GENERATED_PROTO := '**/mocks/**' internal/gen apps/runner/src/gen docs/api
 GENERATED_SWIFT := swift/Kit/Sources/Kit/gen

@@ -36,3 +36,11 @@
 // both, the app never checks for updates.
 // SPARKLE_FEED_URL = https:/$()/example.com/hubloo/appcast.xml
 // SPARKLE_PUBLIC_ED_KEY = your-public-ed-key
+
+// Your bucket of updates, for make publish: the name of your Cloudflare R2 bucket, the endpoint of
+// the S3 API of your account, and the public URL of the bucket, its r2.dev subdomain or your own
+// domain. SPARKLE_FEED_URL is then that URL followed by /appcast.xml. The R2 credentials never go
+// in this file: they stay in your keychain (docs/release.md, Internal distribution).
+// HUBLOO_R2_BUCKET = your-bucket
+// HUBLOO_R2_ENDPOINT = https:/$()/your-account-id.r2.cloudflarestorage.com
+// HUBLOO_UPDATES_URL = https:/$()/pub-your-bucket-id.r2.dev

@@ -30,4 +30,11 @@ HUBLOO_NOTARY_PROFILE =
 SPARKLE_FEED_URL =
 SPARKLE_PUBLIC_ED_KEY =
 
+// The bucket of updates make publish uploads to: a Cloudflare R2 bucket, the endpoint of its S3 API
+// and the public URL it is served at, whose appcast.xml is SPARKLE_FEED_URL. The app never reads
+// them; the credentials of the bucket never go in an xcconfig (docs/release.md).
+HUBLOO_R2_BUCKET =
+HUBLOO_R2_ENDPOINT =
+HUBLOO_UPDATES_URL =
+
 #include? "Local.xcconfig"

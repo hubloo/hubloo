@@ -1,11 +1,13 @@
 # Release
 
 Hubloo publishes no release: whoever wants the app builds it, signed with their own Apple
-certificate, and distributes it themselves. Apple Silicon only.
+certificate, and distributes it themselves, for instance to their team through their own bucket of
+updates (Internal distribution). Apple Silicon only.
 
 Everything that names a signer stays out of the repository: the team, the certificates, the
-provisioning profiles, the notarization credentials and the Sparkle keys go in
-`apps/mac/Local.xcconfig`, which git ignores and `apps/mac/Hubloo.xcconfig` includes.
+provisioning profiles, the notarization profile, the public Sparkle key and the bucket of updates
+go in `apps/mac/Local.xcconfig`, which git ignores and `apps/mac/Hubloo.xcconfig` includes; the
+secrets stay in the login keychain.
 `apps/mac/Local.xcconfig.example` lists every key with placeholders. A build without that file, as
 CI makes, is signed ad hoc.
 
@@ -24,6 +26,9 @@ CI makes, is signed ad hoc.
 | `HUBLOO_NOTARY_PROFILE`                          | the keychain profile of notarytool `make release-app` and `make dmg` notarize with, without `[config=…]` |
 | `SPARKLE_FEED_URL`                               | the feed of the updates, written `https:/$()/host/appcast.xml` (`//` starts a comment in an xcconfig)    |
 | `SPARKLE_PUBLIC_ED_KEY`                          | the public EdDSA key the updates and the feed are signed with                                            |
+| `HUBLOO_R2_BUCKET`                               | the name of the R2 bucket `make publish` uploads to (Internal distribution)                              |
+| `HUBLOO_R2_ENDPOINT`                             | the endpoint of the S3 API of that bucket, `https:/$()/<account id>.r2.cloudflarestorage.com`            |
+| `HUBLOO_UPDATES_URL`                             | the public URL of that bucket, whose `appcast.xml` is `SPARKLE_FEED_URL`                                 |
 
 A key without `[config=…]` applies to both configurations. Every key is optional. Without the signing keys the app is signed ad hoc, and without
 `DEVELOPMENT_TEAM` it holds no keychain group; without `HUBLOO_NOTARY_PROFILE` nothing is notarized; without both Sparkle keys the
@@ -31,7 +36,8 @@ app never checks for updates and shows no menu item for it. The settings are rea
 `Hubloo.xcconfig` only: `project.yml` sets none of them, since a setting of the project would win
 over the file. `make` passes `HUBLOO_GITHUB_CLIENT_ID`, `SPARKLE_PUBLIC_ED_KEY`, `SPARKLE_FEED_URL`,
 `SIGN_IDENTITY` and `NOTARY_PROFILE` given on its command line over the file; `NOTARY_PROFILE=-`
-notarizes nothing.
+notarizes nothing. `make publish` reads the three keys of the bucket, the Sparkle keys and the
+notarization profile from the environment first, then from the file.
 
 ## Build it yourself
 
@@ -123,6 +129,138 @@ signed by that private key only, forever. For each version, `scripts/release-app
 signed feed of the disk image (`SPARKLE_DOWNLOAD_URL` the folder you serve it from), which you
 publish at `SPARKLE_FEED_URL`. It signs with `SPARKLE_ED_PRIVATE_KEY`, else with the key
 `generate_keys` left in the login keychain when `SPARKLE_KEY_ACCOUNT` names its account (`ed25519`).
+`make publish` does all of it for an R2 bucket (Internal distribution).
+
+## Internal distribution
+
+`make publish` serves your build to your team: it builds a release, checks it, and uploads it to a
+Cloudflare R2 bucket from which the apps installed update themselves through Sparkle.
+
+### The policy
+
+Hubloo publishes no release, on GitHub or anywhere else, and no workflow of the repository signs or
+publishes anything. Whoever distributes the app runs their own bucket, with their own Developer ID
+certificate and their own Sparkle keys, from their own Mac. Nothing that names them enters the
+repository: their settings go in `apps/mac/Local.xcconfig`, their secrets in their login keychain.
+
+### Once: the bucket
+
+1. **The bucket**: Cloudflare dashboard → R2 Object Storage → Create bucket. Any name; it is
+   `HUBLOO_R2_BUCKET`.
+2. **Public access**, in the settings of the bucket: either its Public Development URL (r2.dev),
+   turned on, which serves `https://pub-<id>.r2.dev`, rate limited and never cached, enough for a
+   team; or a Custom Domain, a domain of your Cloudflare account, which Cloudflare caches as the
+   uploads say. That URL, without a trailing slash, is `HUBLOO_UPDATES_URL`. The bucket is served
+   from its root: a path after the domain is the folder of the objects in the bucket.
+3. **An API token**: R2 Object Storage → Manage API tokens → Create API token, with the permission
+   **Object Read & Write**, applied to **that bucket only**. Cloudflare shows its Access Key ID and
+   its Secret Access Key once, and the S3 endpoint of your account,
+   `https://<account id>.r2.cloudflarestorage.com`, which is `HUBLOO_R2_ENDPOINT` (an EU bucket has
+   its own, `https://<account id>.eu.r2.cloudflarestorage.com`).
+4. **The credentials**, in your login keychain, each typed at the prompt, so never in the history of
+   the shell:
+
+   ```
+   security add-generic-password -U -s hubloo-r2 -a access-key-id -w
+   security add-generic-password -U -s hubloo-r2 -a secret-access-key -w
+   ```
+
+   `make publish` reads them back with `security find-generic-password -s hubloo-r2 -a <account> -w`.
+   `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` in its environment win over them, and
+   `R2_KEYCHAIN_SERVICE` names another service. Never put them in an xcconfig, whose settings reach
+   the logs of the build, nor on a command line, which any process of the Mac reads (`ps`).
+
+5. **The tools**: `scripts/release-tools.sh git-cliff sparkle` installs the pinned git-cliff,
+   `sign_update` and `generate_keys` into `~/.local/bin`.
+6. **The Sparkle keys**, once and for good: `~/.local/bin/generate_keys` creates the key pair, keeps
+   the private key in your login keychain (account `ed25519`) and prints the public key, which is
+   `SPARKLE_PUBLIC_ED_KEY`; `generate_keys -p` prints it again. Back the private key up at once:
+   `generate_keys -x <file>` exports it, which goes in your password manager before the file is
+   deleted; `generate_keys -f <file>` imports it on another Mac. Every app you ship trusts that key
+   alone, forever: lose it and the installed apps never update again, and each colleague must
+   install by hand a build with a new key; leak it and whoever also reaches your bucket can push them
+   any code.
+7. **`apps/mac/Local.xcconfig`**: the keys of Build it yourself, for the Developer ID and the
+   notarization, then:
+
+   ```
+   HUBLOO_R2_BUCKET = your-bucket
+   HUBLOO_R2_ENDPOINT = https:/$()/your-account-id.r2.cloudflarestorage.com
+   HUBLOO_UPDATES_URL = https:/$()/pub-your-bucket-id.r2.dev
+   SPARKLE_FEED_URL = https:/$()/pub-your-bucket-id.r2.dev/appcast.xml
+   SPARKLE_PUBLIC_ED_KEY = the public key of generate_keys
+   ```
+
+| Secret                    | Kept in                                                                                                          |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| R2 Access Key ID          | the login keychain, service `hubloo-r2`, account `access-key-id`; or `R2_ACCESS_KEY_ID`                          |
+| R2 Secret Access Key      | the login keychain, service `hubloo-r2`, account `secret-access-key`; or `R2_SECRET_ACCESS_KEY`                  |
+| the private Sparkle key   | the login keychain, where `generate_keys` put it (`SPARKLE_KEY_ACCOUNT`, `ed25519`); or `SPARKLE_ED_PRIVATE_KEY` |
+| the notarization password | the login keychain, in the profile of notarytool `HUBLOO_NOTARY_PROFILE`                                         |
+
+### Each release: one command
+
+On a clean checkout of the commit to ship:
+
+```
+make publish VERSION=1.4.0
+```
+
+`scripts/release-publish.sh` then, in this order:
+
+1. **Refuses**, before building anything, when the version is not `X.Y.Z`, when the tree holds a
+   change, tracked or not, when a setting is missing, when `SPARKLE_FEED_URL` is not
+   `HUBLOO_UPDATES_URL/appcast.xml`, when the bucket refuses the credentials, when the version is not
+   greater than the one of the live feed, read at its public URL, when its disk image is in the bucket
+   already, or when the private Sparkle key does not sign what `SPARKLE_PUBLIC_ED_KEY` verifies.
+2. **Builds** `make dmg`, signed with the Developer ID, notarized and stapled, without the secrets
+   in the environment of the build.
+3. **Refuses** a disk image whose app is not that version, does not read its updates from
+   `SPARKLE_FEED_URL`, holds another `SUPublicEDKey`, or whose app or disk image is not signed with a
+   Developer ID, not stapled (`stapler validate`) or rejected by Gatekeeper (`spctl --assess`). It
+   checks the app of the mounted disk image, as a colleague installs it.
+4. **Writes** `dist/CHANGELOG.md`, the commits since the last tag `vX.Y.Z` (git-cliff), and the feed
+   `dist/appcast.xml` (`scripts/release-appcast.sh`, `SPARKLE_DOWNLOAD_URL` the public URL), and
+   checks that the public key of the app verifies the signatures of both the feed and the disk image.
+5. **Uploads**, in this order, so that the feed never names a file the bucket lacks:
+
+   | Object              | `Cache-Control`                       |
+   | ------------------- | ------------------------------------- |
+   | `Hubloo-X.Y.Z.dmg`  | `public, max-age=31536000, immutable` |
+   | `Hubloo-latest.dmg` | `no-cache`                            |
+   | `appcast.xml`       | `no-cache`                            |
+
+   The disk images of the earlier versions stay. It then reads the live feed back.
+
+6. **Tags** the commit `vX.Y.Z`, in your clone only: the notes of the next release start there. The
+   notes of the first release hold every commit, which no app shows, since none updates to it.
+
+The first time `sign_update` reads the private key, macOS asks whether to allow it: Always Allow.
+The check of the keys runs before the build, so the question comes before the long wait.
+
+`make publish VERSION=1.4.0 DRY_RUN=1` does everything but the uploads and the tag, and prints the
+uploads and their URLs, never a secret; without credentials, it skips the check of the bucket. Then
+`make publish VERSION=1.4.0 PUBLISH_FLAGS=--no-build` publishes the very disk image the dry run built
+and checked, checked again. `--no-build` also finishes a publication cut off halfway: it uploads the
+versioned disk image again only if the bucket lacks it, and refuses one that differs.
+
+The uploads go through the S3 API of R2 with the curl of macOS, which signs the requests itself
+(`--aws-sigv4`): nothing to install, nothing to pin, and the credentials reach it on its standard
+input, never on a command line.
+
+### A colleague's first install
+
+Send them `HUBLOO_UPDATES_URL/Hubloo-latest.dmg`, for instance
+`https://pub-<id>.r2.dev/Hubloo-latest.dmg`. They open it, drag Hubloo onto Applications and open
+it: notarized and stapled, it opens without a warning of Gatekeeper. The app then checks the feed
+once a day, and when asked (Check for Updates…), and installs each release you publish.
+
+### Rolling back
+
+Sparkle offers only a version greater than the one installed: a release is never withdrawn, it is
+replaced. Publish a higher version that fixes or reverts the faulty commits, or one built from the
+commit of the last good release, `git switch --detach v1.3.2` then `make publish VERSION=1.4.1`.
+Never delete or replace a disk image the feed names: it is cached as immutable.
 
 ## The service of a development build
 
@@ -168,7 +306,8 @@ debugging anywhere, or holds a keychain group without a provisioning profile.
 
 `.github/workflows/release.yml` is a manual dry run of the release (Actions → release → Run
 workflow): it needs no secret, signs ad hoc, and keeps the disk image as the artifact of the run.
-No tag triggers it, and nothing is published.
+No tag triggers it, and nothing is published. No workflow signs or publishes anything: a release is
+published from the Mac of whoever distributes it, with their keys (Internal distribution).
 
 ## Dry runs
 
@@ -194,14 +333,24 @@ print(k.rawRepresentation.base64EncodedString()); print(k.publicKey.rawRepresent
   | { read -r private; read -r public; printf %s "$private" >"$tmp/sparkle.key"; printf %s "$public" >"$tmp/sparkle.pub"; }
 SPARKLE_ED_PRIVATE_KEY="$(cat "$tmp/sparkle.key")" SPARKLE_PUBLIC_ED_KEY="$(cat "$tmp/sparkle.pub")" \
   scripts/release-sparkle-key.sh
-make dmg VERSION=1.2.3 SPARKLE_PUBLIC_ED_KEY="$(cat "$tmp/sparkle.pub")"
+make dmg VERSION=1.2.3 SPARKLE_PUBLIC_ED_KEY="$(cat "$tmp/sparkle.pub")" SPARKLE_FEED_URL=https://example.com/appcast.xml
 "$tmp/.local/bin/git-cliff" --unreleased --tag v1.2.3 --strip all --output dist/CHANGELOG.md
 SPARKLE_ED_PRIVATE_KEY="$(cat "$tmp/sparkle.key")" SIGN_UPDATE="$tmp/.local/bin/sign_update" \
   scripts/release-appcast.sh dist/Hubloo-1.2.3.dmg 1.2.3 dist/CHANGELOG.md dist/appcast.xml
 "$tmp/.local/bin/sign_update" --verify --ed-key-file "$tmp/sparkle.key" dist/appcast.xml
 "$tmp/.local/bin/sign_update" --verify --ed-key-file "$tmp/sparkle.key" dist/Hubloo-1.2.3.dmg \
   "$(grep -o 'sparkle:edSignature="[^"]*"' dist/appcast.xml | cut -d '"' -f 2)"
+SPARKLE_ED_PRIVATE_KEY="$(cat "$tmp/sparkle.key")" SIGN_UPDATE="$tmp/.local/bin/sign_update" \
+  GIT_CLIFF="$tmp/.local/bin/git-cliff" SPARKLE_PUBLIC_ED_KEY="$(cat "$tmp/sparkle.pub")" \
+  HUBLOO_R2_BUCKET=example HUBLOO_R2_ENDPOINT=https://example.r2.cloudflarestorage.com \
+  HUBLOO_UPDATES_URL=https://example.com SPARKLE_FEED_URL=https://example.com/appcast.xml \
+  scripts/release-publish.sh --dry-run --ad-hoc --no-build 1.2.3
 rm -rf "$tmp"
 ```
 
-The seed CryptoKit prints is the format `generate_keys -x` exports.
+The seed CryptoKit prints is the format `generate_keys -x` exports. The last command runs the whole
+publication on that disk image but the uploads: example.com answers 404 as an empty bucket does,
+and `--ad-hoc`, which goes with `--dry-run` only, skips the checks of the Developer ID and of the
+notarization and reads no credentials, so it never touches a keychain nor a bucket.
+`make test-scripts` runs the publication against fakes of the tools it drives, the bucket, the
+keychain and the signatures among them.
