@@ -2,6 +2,7 @@ import DesignSystem
 import FeatureCore
 import Kit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// NewSessionView is the empty session of ⌘N, in the centre of the window, without an inspector:
 /// the "Machine ⌄ / Dossier ⌄" line, the welcome and the composer. Sending plays one movement, paced
@@ -21,6 +22,8 @@ public struct NewSessionView: View {
     /// isFocused says the field holds the focus: it takes it each time the screen shows and each
     /// time the new session is asked for again, so the first message is typed at once.
     @State private var isFocused = false
+    /// isImporting says the paperclip shows its file panel.
+    @State private var isImporting = false
     @Namespace private var motion
     @Environment(Store.self) private var store
     @Environment(SettingsModel.self) private var settings
@@ -159,8 +162,14 @@ public struct NewSessionView: View {
 
     private var composer: some View {
         GlassComposer {
-            // The text of the composer of the chat: Return sends, ⇧Return or ⌥Return breaks the line.
-            ComposerInput(placeholder, text: $model.text, isFocused: $isFocused, onKey: key)
+            if stage.showsWelcome, !model.attachments.images.isEmpty {
+                FlowLayout {
+                    ForEach(model.attachments.images) { image in
+                        ImageChip(image.thumbnail.image) { model.attachments.remove(image.id) }
+                    }
+                }
+            }
+            input
                 .disabled(model.isSent)
                 // Once sent, the field is empty and stays out of sight, so only the message moves.
                 .opacity(stage.showsWelcome ? 1 : 0)
@@ -176,6 +185,8 @@ public struct NewSessionView: View {
                     }
                 }
             HStack(spacing: Spacing.xs) {
+                PlainIconButton(.paperclip, help: String(localized: "Attach", bundle: #bundle)) { isImporting = true }
+                    .disabled(model.isSent)
                 let selection = selection
                 ModelPicker(
                     selection.content, title: String(localized: "Model", bundle: #bundle),
@@ -198,12 +209,45 @@ public struct NewSessionView: View {
                     Image(.alert)
                         .iconSize(.medium)
                         .foregroundStyle(theme.danger)
-                        .help(LocalizedStringResource("The session could not start", bundle: #bundle))
-                        .accessibilityLabel(LocalizedStringResource("The session could not start", bundle: #bundle))
+                        .help(failureText)
+                        .accessibilityLabel(failureText)
                 }
                 SendButton(isRunning: false, isEnabled: model.canSend, action: send)
             }
         }
+        .fileImporter(
+            isPresented: $isImporting, allowedContentTypes: [.item], allowsMultipleSelection: true,
+            onCompletion: attach
+        )
+        .onDrop(of: DroppedImages.types, isTargeted: nil) { providers in
+            !model.isSent && DroppedImages.load(providers) { model.attachments.attach($0) }
+        }
+    }
+
+    /// The text of the composer of the chat, which takes the images of a paste or a drop: Return
+    /// sends, ⇧Return or ⌥Return breaks the line.
+    private var input: ComposerInput {
+        #if canImport(AppKit)
+            ComposerInput(
+                placeholder, text: $model.text, isFocused: $isFocused, onKey: key,
+                images: .attaching(to: model.attachments))
+        #else
+            ComposerInput(placeholder, text: $model.text, isFocused: $isFocused, onKey: key)
+        #endif
+    }
+
+    /// failureText says why the session did not start: an image the service refused, or anything else.
+    private var failureText: String {
+        model.failure == .imageRefused
+            ? SendFailure.imageRefused.text : String(localized: "The session could not start", bundle: #bundle)
+    }
+
+    /// attach attaches the images the paperclip picked, and mentions the other files in the text.
+    private func attach(_ result: Result<[URL], any Error>) {
+        guard case .success(let urls) = result else { return }
+        let split = Attachments.split(urls)
+        model.attachments.attach(split.images.map(PastedImage.file))
+        model.text = Attachments.appending(split.others.map(\.path), to: model.text)
     }
 
     /// placeholder invites the first message while the welcome shows.
@@ -250,10 +294,20 @@ public struct NewSessionView: View {
         return true
     }
 
-    /// send takes the first stage of the movement in the same update as the press, then sends.
+    /// send takes the first stage of the movement in the same update as the press, then sends. Images
+    /// still being prepared are waited for first: the movement starts only for a message that leaves.
     private func send() {
         guard model.canSend, stage.showsWelcome else { return }
-        shownMessage = model.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if model.attachments.preparing > 0 {
+            Task {
+                await model.attachments.prepared()
+                send()
+            }
+            return
+        }
+        let text = model.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        // A message of images alone has no text to carry: the chat shows its images once it opens.
+        shownMessage = text.isEmpty ? nil : text
         if let first = SendChoreography.steps(isSent: true, animated: animated).first {
             withAnimation(SendChoreography.animation(into: first.stage, animated: animated)) {
                 stage = first.stage
