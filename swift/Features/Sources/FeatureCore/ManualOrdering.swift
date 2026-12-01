@@ -45,16 +45,56 @@ public enum ManualOrderKeeper {
         Set(order.filter { session($0)?.archived == true })
     }
 
-    /// run keeps the manual order of settings free of the sessions store holds as archived, until the
-    /// task that runs it is cancelled: whether the store learns it from an event, a reload or its
-    /// cache, or the order gains it from another device. It looks up the sessions of the order alone,
-    /// never the thousands the store may hold.
-    public static func run(store: Store, settings: SettingsModel) async {
-        let archived = Observations {
-            archivedInOrder(settings.settings.order.sessions, session: store.session)
+    /// Lookup is what the keeper reads of the order: its sessions the store holds as archived, those
+    /// it does not hold, and whether a machine is there to ask.
+    struct Lookup: Sendable, Equatable {
+        var archived: Set<String>
+        var unknown: [String]
+        var canAsk: Bool
+    }
+
+    /// run keeps the manual order of settings free of the archived sessions, until the task that
+    /// runs it is cancelled: whether the store learns it from an event or a reload, or the order
+    /// gains it from another device. The store loads the archived sessions only on demand: once a
+    /// machine is live, the sessions of the order it does not hold are asked for, once each, and
+    /// those archived are dropped as they come. It looks up the sessions of the order alone, never
+    /// the thousands the store may hold. The reads are its child tasks, cancelled with it.
+    public static func run(
+        store: Store, settings: SettingsModel, retryDelays: [Duration] = [.seconds(1), .seconds(5), .seconds(30)]
+    ) async {
+        let lookups = Observations {
+            let order = settings.settings.order.sessions
+            return Lookup(
+                archived: archivedInOrder(order, session: store.session),
+                unknown: order.filter { store.session($0) == nil },
+                canAsk: store.connectionStates.values.contains(.live))
         }
-        for await ids in archived where !ids.isEmpty {
-            try? settings.update { $0.order.sessions.removeAll { ids.contains($0) } }
+        await withTaskGroup(of: Void.self) { reads in
+            var asked: Set<String> = []
+            for await lookup in lookups {
+                if !lookup.archived.isEmpty {
+                    try? settings.update { $0.order.sessions.removeAll { lookup.archived.contains($0) } }
+                }
+                guard lookup.canAsk else { continue }
+                for sessionID in lookup.unknown where asked.insert(sessionID).inserted {
+                    reads.addTask { await read(sessionID, from: store, retryDelays: retryDelays) }
+                }
+            }
+            reads.cancelAll()
+        }
+    }
+
+    /// read asks the store for the session sessionID, and again after each of retryDelays while it
+    /// fails for another reason than a session no machine has, until the task is cancelled.
+    static func read(_ sessionID: String, from store: Store, retryDelays: [Duration]) async {
+        for delay in [Duration.zero] + retryDelays {
+            if delay > .zero, (try? await Task.sleep(for: delay)) == nil { return }
+            do {
+                try await store.fetchSession(sessionID)
+                return
+            } catch {
+                if (error as? APIError)?.code == Store.sessionNotFoundCode || Task.isCancelled { return }
+            }
         }
     }
 }
