@@ -12,6 +12,7 @@ struct GalleryTokens: View {
             ("attentionText", theme.attentionText), ("danger", theme.danger), ("merged", theme.merged),
             ("addition", theme.addition), ("removal", theme.removal), ("additionBackground", theme.additionBackground),
             ("removalBackground", theme.removalBackground), ("fill", theme.fill), ("hoverFill", theme.hoverFill),
+            ("strongFill", theme.strongFill),
             ("separator", theme.separator),
             ("userBubble", theme.userBubble), ("menu", theme.menu),
         ]
@@ -85,6 +86,7 @@ struct GalleryStatus: View {
                     ForEach(IconSize.allCases, id: \.self) { Spinner(size: $0) }
                     PlainIconButton(.paperclip, help: "Attach") {}
                     SquareIconButton(.plus, help: "New session (⌘N)") {}
+                    SquareIconButton(.inspector, help: "Show inspector (⌥⌘I)", isOnCard: true) {}
                     ExternalLinkButton {}
                     ForEach(PullRequestState.allCases, id: \.self) { PullRequestIcon($0, size: .medium) }
                 }

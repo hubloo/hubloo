@@ -33,6 +33,7 @@ struct Palette: Sendable {
     var surfaceWell: Swatch
     var fill: Swatch
     var hoverFill: Swatch
+    var strongFill: Swatch
     var segmentSelected: Swatch
     var separator: Swatch
     var menu: Swatch
@@ -75,6 +76,7 @@ struct Palette: Sendable {
         surfaceWell: Swatch(light: 0xFFFFFF, dark: 0x1E1E21),
         fill: Swatch(light: 0x000000, lightOpacity: 0.07, dark: 0xFFFFFF, darkOpacity: 0.08),
         hoverFill: Swatch(light: 0x000000, lightOpacity: 0.035, dark: 0xFFFFFF, darkOpacity: 0.04),
+        strongFill: Swatch(light: 0x000000, lightOpacity: 0.12, dark: 0xFFFFFF, darkOpacity: 0.16),
         segmentSelected: Swatch(light: 0xFFFFFF, dark: 0x3A3A3E),
         separator: Swatch(light: 0xECECEF, dark: 0x2C2C30),
         menu: Swatch(light: 0xFFFFFF, dark: 0x2A2A2E),
