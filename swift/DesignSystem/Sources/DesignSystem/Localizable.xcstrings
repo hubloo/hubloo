@@ -1062,6 +1062,16 @@
         }
       }
     },
+    "OK" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK"
+          }
+        }
+      }
+    },
     "Open" : {
       "comment" : "The state of a pull request.",
       "localizations" : {
