@@ -5,6 +5,9 @@ package e2e_test
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
+	"image"
+	"image/png"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -502,4 +505,44 @@ func TestTheTextOfALongAnswerReachesTheStreamAsTheAgentWritesIt(t *testing.T) {
 	assert.True(t, slices.IsSorted(tokens), "the tokens received go down: %v", tokens)
 	assert.Equal(t, int64(longAnswerTokens), tokens[len(tokens)-1], "the count of the API ends the turn: %v", tokens)
 	h.stop()
+}
+
+func TestTheImagesOfAMessageReachTheAgentAndTheirPreviewsTheConversation(t *testing.T) {
+	h := newHarness(t)
+	cwd := t.TempDir()
+	h.start()
+	live, _ := h.dial()
+	live.subscribe(0)
+	var shot bytes.Buffer
+	require.NoError(t, png.Encode(&shot, image.NewGray(image.Rect(0, 0, 1000, 500))))
+	create := &hubloov1.CreateSessionRequest{
+		Cwd: cwd, Text: "What is wrong here?", ClientMessageId: "88888888-8888-4888-8888-888888888888",
+		Settings: &hubloov1.SessionSettings{PermissionMode: "default"},
+		Images:   []*hubloov1.ImageAttachment{{MediaType: "image/png", Data: shot.Bytes()}},
+	}
+	var created hubloov1.CreateSessionResponse
+	h.call(http.MethodPost, "/v1/sessions", create, &created)
+
+	saw := fmt.Sprintf("Saw image/png of %d bytes.", shot.Len())
+	live.until(func(frame *hubloov1.ServerFrame) bool {
+		return frame.GetEvent().GetItem().GetAgentText().GetText() == saw
+	})
+	var items hubloov1.ListItemsResponse
+	h.call(http.MethodGet, "/v1/sessions/"+created.GetSession().GetId()+"/items", nil, &items)
+	var message *hubloov1.UserMessage
+	for _, it := range items.GetItems() {
+		if m := it.GetUserMessage(); m != nil {
+			message = m
+		}
+	}
+	require.NotNil(t, message)
+	assert.Equal(t, "What is wrong here?", message.GetText())
+	require.Len(t, message.GetImages(), 1)
+	preview := message.GetImages()[0]
+	assert.Equal(t, "image/jpeg", preview.GetMediaType())
+	assert.Equal(t, int32(1000), preview.GetWidth())
+	assert.Equal(t, int32(500), preview.GetHeight())
+	assert.Less(t, len(preview.GetData()), shot.Len(), "the conversation keeps a preview, not the image")
+	h.stop()
+	assert.NotContains(t, string(h.logs.Bytes()), `"level":"error"`)
 }
