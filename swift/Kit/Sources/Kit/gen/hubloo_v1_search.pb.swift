@@ -68,7 +68,7 @@ public nonisolated struct Hubloo_V1_SearchHit: Sendable {
     set {target = .session(newValue)}
   }
 
-  /// An item whose text matches.
+  /// An item of the session's own agent whose text matches.
   public var item: Hubloo_V1_ItemHit {
     get {
       if case .item(let v)? = target {return v}
@@ -96,7 +96,7 @@ public nonisolated struct Hubloo_V1_SearchHit: Sendable {
   public nonisolated enum OneOf_Target: Equatable, Sendable {
     /// A session whose title, one of the files its agent touched or its project matches.
     case session(Hubloo_V1_SessionHit)
-    /// An item whose text matches.
+    /// An item of the session's own agent whose text matches.
     case item(Hubloo_V1_ItemHit)
 
   }
@@ -122,7 +122,8 @@ public nonisolated struct Hubloo_V1_SessionHit: Sendable {
   public init() {}
 }
 
-/// ItemHit is an item whose text matches.
+/// ItemHit is an item whose text matches, of the session's own agent: a hit leads to the
+/// conversation of the session, and the items of its sub-agents never match.
 public nonisolated struct Hubloo_V1_ItemHit: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for

@@ -220,7 +220,7 @@ type SearchHit_Session struct {
 }
 
 type SearchHit_Item struct {
-	// An item whose text matches.
+	// An item of the session's own agent whose text matches.
 	Item *ItemHit `protobuf:"bytes,2,opt,name=item,proto3,oneof"`
 }
 
@@ -282,7 +282,8 @@ func (x *SessionHit) GetTitle() string {
 	return ""
 }
 
-// ItemHit is an item whose text matches.
+// ItemHit is an item whose text matches, of the session's own agent: a hit leads to the
+// conversation of the session, and the items of its sub-agents never match.
 type ItemHit struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	SessionId string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
