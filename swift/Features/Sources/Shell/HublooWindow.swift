@@ -25,6 +25,8 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
     @Environment(\.appearsActive) private var appearsActive
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// isFullScreen says the window is in full screen, as its toolbar tells.
+    @State private var isFullScreen = false
 
     /// HublooWindow builds the chat and the inspector of the open session with chat and inspector;
     /// secrets go with the settings of a new session.
@@ -53,6 +55,7 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
                     center: { center },
                     inspector: navigation.inspectedSessionID.map { id in { inspector(id) } }
                 )
+                .environment(\.isFullScreen, isFullScreen)
                 .overlay(alignment: .topTrailing) {
                     // Over the header of the inspector, or over the card of the chat once the
                     // inspector is hidden: at the same place either way.
@@ -66,7 +69,7 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
         }
         .background(theme.background)
         #if os(macOS)
-            .background { WindowToolbar() }
+            .background { WindowToolbar { isFullScreen = $0 } }
         #endif
         .ignoresSafeArea(.container, edges: .top)
         .backgroundPreferenceValue(TitleBarControls.self) { anchors in

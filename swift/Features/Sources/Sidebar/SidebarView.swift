@@ -11,6 +11,7 @@ public struct SidebarView: View {
     @Environment(Store.self) private var store
     @Environment(SettingsModel.self) private var settings
     @Environment(Navigation.self) private var navigation
+    @Environment(\.isFullScreen) private var isFullScreen
     @State private var pager = SidebarPager()
     @State private var model = SidebarModel()
 
@@ -24,8 +25,9 @@ public struct SidebarView: View {
         let _ = BodyCount.record(.sidebar)
         @Bindable var navigation = navigation
         VStack(spacing: Spacing.m) {
-            // The header row, centred on the traffic lights: the name of the app beside them, the
-            // "+" of a new session on the edge of the switcher under it.
+            // The header row, centred on the traffic lights: the name of the app beside them, or on
+            // the edge of the switcher in full screen, where they hide; the "+" of a new session on
+            // the other edge of the switcher.
             HStack(spacing: Spacing.s) {
                 // As large as the question of the new session. A label alone: a click on it is the
                 // window's, to drag it, and a double click fills the screen.
@@ -48,7 +50,7 @@ public struct SidebarView: View {
                 .layoutMark(.newSession)
             }
             .frame(height: Size.profileBlock)
-            .padding(.leading, Size.trafficLights - Spacing.sm)
+            .padding(.leading, (isFullScreen ? Spacing.m : Size.trafficLights) - Spacing.sm)
             .padding(.trailing, Spacing.xxxs)
             ViewSwitcher(selection: $navigation.sidebarMode)
                 .layoutMark(.viewSwitcher)

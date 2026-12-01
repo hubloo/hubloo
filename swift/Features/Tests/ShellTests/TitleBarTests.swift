@@ -197,6 +197,48 @@ import Testing
         #expect(abs(toggle.midY - lights.midY) <= 0.5)
     }
 
+    @Test func inFullScreenTheToolbarHidesAndTheRowStartsFromTheEdge() async throws {
+        let window = try await TitleBarWindow.laidOut()
+        let lights = try window.trafficLights()
+        let before = window.marks
+        let toolbar = try #require(window.window.toolbar)
+
+        // As AppKit posts them, around the move into full screen and out of it.
+        NotificationCenter.default.post(name: NSWindow.willEnterFullScreenNotification, object: window.window)
+        try await window.settle { abs(($0.marks[.appName]?.minX ?? 0) - Spacing.m) < 0.5 }
+        #expect(!toolbar.isVisible, "the band of the toolbar would take the clicks of the row")
+        #expect(window.window.toolbar === toolbar)
+        for mark in [LayoutMark.newSession, .inspectorToggle, .chatTitle, .inspectorTitle] {
+            #expect(window.marks[mark] == before[mark], "\(mark)")
+        }
+
+        NotificationCenter.default.post(name: NSWindow.willExitFullScreenNotification, object: window.window)
+        try await window.settle { abs(($0.marks[.appName]?.minX ?? 0) - (lights.maxX + Spacing.m)) < 0.5 }
+        #expect(toolbar.isVisible)
+        #expect(window.titleBarHeight == Size.titleBar)
+        #expect(try window.trafficLights() == lights)
+    }
+
+    @Test func theToolbarComesBackWhenItIsRemovedReplacedHiddenOrRestyled() async throws {
+        let window = try await TitleBarWindow.laidOut()
+
+        window.window.toolbar = nil
+        #expect(window.window.toolbar?.identifier == ToolbarInstaller.identifier)
+        #expect(window.titleBarHeight == Size.titleBar)
+
+        window.window.toolbar = NSToolbar(identifier: "another")
+        #expect(window.window.toolbar?.identifier == ToolbarInstaller.identifier)
+
+        window.window.toolbarStyle = .expanded
+        #expect(window.window.toolbarStyle == .unified)
+
+        window.window.toolbar?.isVisible = false
+        #expect(window.window.toolbar?.isVisible == true)
+        #expect(window.titleBarHeight == Size.titleBar)
+        let lights = try window.trafficLights()
+        #expect(abs(lights.midY - Size.titleBar / 2) <= 0.5, "traffic lights \(lights)")
+    }
+
     @Test func theButtonsOfTheRowKeepTheirClicksAndItsTitlesLeaveThemToTheWindow() async throws {
         let window = try await TitleBarWindow.laidOut()
         let plus = try #require(window.marks[.newSession])
