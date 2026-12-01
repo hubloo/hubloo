@@ -24,6 +24,7 @@ import Testing
         #expect(
             labels == [
                 .newSession: "⌘N", .search: "⌘K", .previousSession: "⌘↑", .nextSession: "⌘↓",
+                .newChatBeside: "⌘D", .previousChat: "⌥⌘←", .nextChat: "⌥⌘→", .closeChat: "⌘W",
                 .toggleInspector: "⌥⌘I", .actualSize: "⌘0", .zoomIn: "⌘+", .zoomOut: "⌘-", .stop: "Esc",
                 .rewind: "Esc Esc", .validate: "↩", .cycleMode: "⇧Tab",
             ])
@@ -39,6 +40,8 @@ import Testing
         #expect(AppShortcut.newSession.spokenLabel == "Command N")
         #expect(AppShortcut.previousSession.spokenLabel == "Command Up Arrow")
         #expect(AppShortcut.toggleInspector.spokenLabel == "Option Command I")
+        #expect(AppShortcut.previousChat.spokenLabel == "Option Command Left Arrow")
+        #expect(AppShortcut.nextChat.spokenLabel == "Option Command Right Arrow")
         #expect(AppShortcut.rewind.spokenLabel == "Escape, Escape")
         #expect(AppShortcut.validate.spokenLabel == "Return")
         #expect(AppShortcut.cycleMode.spokenLabel == "Shift Tab")
@@ -59,13 +62,16 @@ import Testing
     }
 
     @Test func noShortcutTakesOneOfTheMac() {
-        for shortcut in AppShortcut.allCases {
+        // ⌘W keeps the meaning the Mac gives it: it closes, a chat of a group before the window.
+        for shortcut in AppShortcut.allCases where shortcut != .closeChat {
             #expect(!Self.reserved.contains(shortcut.combo), "\(shortcut) takes \(shortcut.label)")
         }
     }
 
     @Test func theShortcutsOfTheWindowHoldCommandSoTypingNeverTriggersThem() {
-        for shortcut in AppShortcut.shortcuts(in: .sessions) + AppShortcut.shortcuts(in: .view) {
+        for shortcut in AppShortcut.shortcuts(in: .sessions) + AppShortcut.shortcuts(in: .chats)
+            + AppShortcut.shortcuts(in: .view)
+        {
             #expect(shortcut.combo.modifiers.contains(.command), "\(shortcut)")
         }
     }
@@ -75,6 +81,7 @@ import Testing
         #expect(listed == AppShortcut.allCases)
         #expect(AppShortcut.shortcuts(in: .chat) == [.stop, .rewind, .validate, .cycleMode])
         #expect(AppShortcut.shortcuts(in: .view) == [.toggleInspector, .actualSize, .zoomIn, .zoomOut])
+        #expect(AppShortcut.shortcuts(in: .chats) == [.newChatBeside, .previousChat, .nextChat, .closeChat])
         #expect(AppShortcut.allCases.filter(\.isZoom) == [.actualSize, .zoomIn, .zoomOut])
         #expect(Set(AppShortcut.allCases.map(\.title)).count == AppShortcut.allCases.count)
     }
@@ -86,6 +93,12 @@ import Testing
         #expect(AppShortcut.newSession.keyboardShortcut?.key == KeyEquivalent("n"))
         #expect(AppShortcut.cycleMode.combo.keyboardShortcut.key == .tab)
         #expect(AppShortcut.cycleMode.combo.keyboardShortcut.modifiers == .shift)
+        let previousChat = try #require(AppShortcut.previousChat.keyboardShortcut)
+        #expect(previousChat.key == .leftArrow)
+        #expect(previousChat.modifiers == [.command, .option])
+        #expect(AppShortcut.nextChat.keyboardShortcut?.key == .rightArrow)
+        #expect(AppShortcut.newChatBeside.keyboardShortcut?.key == KeyEquivalent("d"))
+        #expect(AppShortcut.closeChat.combo == KeyCombo(.character("w"), modifiers: .command))
         let inspector = try #require(AppShortcut.toggleInspector.keyboardShortcut)
         #expect(inspector.key == KeyEquivalent("i"))
         #expect(inspector.modifiers == [.command, .option])
@@ -133,5 +146,12 @@ import Testing
         #expect(ran == ["focused", "dock"])
         #expect(merged.stop == nil)
         #expect(focused.merging(nil).validate == nil)
+    }
+
+    @MainActor @Test func theKeysOfTheChatsSideBySideAreNoneOfTheChat() {
+        let commands = ChatKeyCommands(stop: {}, rewind: {}, validate: {}, cycleMode: {})
+        for shortcut in AppShortcut.shortcuts(in: .chats) {
+            #expect(commands.command(for: shortcut) == nil, "\(shortcut)")
+        }
     }
 }

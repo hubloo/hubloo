@@ -11,6 +11,26 @@
         }
       }
     },
+    "Close" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fermer"
+          }
+        }
+      }
+    },
+    "Close Chat" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fermer le chat"
+          }
+        }
+      }
+    },
     "Conversation" : {
       "comment" : "What VoiceOver calls the column of the chat.",
       "localizations" : {
