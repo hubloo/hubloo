@@ -65,6 +65,7 @@ extension Store {
         let client = try client(for: sessionID)
         let message = PendingMessage(clientMessageID: makeID(), sessionID: sessionID, text: text, images: images)
         pending[sessionID, default: []].append(message)
+        imagesSent.keep(images, of: message.clientMessageID)
         do {
             try await retrying(message.clientMessageID) { id in
                 try await client.sendMessage(
@@ -72,8 +73,24 @@ extension Store {
             }
         } catch {
             removePending(message.clientMessageID, in: sessionID)
+            _ = imagesSent.take(message.clientMessageID)
             noteRefusal(error, of: sessionID)
             throw error
+        }
+    }
+
+    /// Takes the images of a message sent while the agent worked, as they were sent, to edit it
+    /// again; none once its agent took it, or when it carried none.
+    public func takeImagesSent(_ sessionID: String, clientMessageID: String) -> [MessageImage] {
+        imagesSent.take(clientMessageID)
+    }
+
+    /// Takes a message of the user out of the queue of the agent of a session, before the agent
+    /// takes it, and returns whether it did: false when the agent took it first. Its item is
+    /// withdrawn by its event.
+    public func withdrawMessage(_ sessionID: String, clientMessageID: String) async throws -> Bool {
+        try await command(sessionID) { client, _ in
+            try await client.withdrawMessage(sessionID, clientMessageID: clientMessageID)
         }
     }
 
@@ -209,6 +226,8 @@ extension Store {
     func reconcile(_ item: Hubloo_V1_Item) {
         guard case .userMessage(let message) = item.content, !message.clientMessageID.isEmpty else { return }
         removePending(message.clientMessageID, in: item.sessionID)
+        // Its agent took it: nobody edits it any more.
+        if !message.queued { _ = imagesSent.take(message.clientMessageID) }
     }
 
     func removePending(_ clientMessageID: String, in sessionID: String) {

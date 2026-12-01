@@ -65,3 +65,37 @@ public struct MessageImage: Sendable, Identifiable, Equatable {
         images.count <= Limits.images && images.reduce(0) { $0 + $1.data.count } <= Limits.totalBytes
     }
 }
+
+/// ImagesSent keeps the images of the last messages sent with images, by the identifier of their
+/// message, until their agent takes them: a message waiting in the queue of the agent comes back
+/// to edit with its images as they were sent, where the service keeps only their previews. It holds
+/// a few messages at most, the oldest let go first.
+struct ImagesSent {
+    /// The most messages whose images are kept.
+    static let limit = 20
+
+    private var images: [String: [MessageImage]] = [:]
+    private var order: [String] = []
+
+    /// Keeps the images of the message clientMessageID; none kept for a message without images.
+    mutating func keep(_ images: [MessageImage], of clientMessageID: String) {
+        guard !images.isEmpty else { return }
+        self.images[clientMessageID] = images
+        order.append(clientMessageID)
+        let excess = order.count - Self.limit
+        if excess > 0 {
+            for gone in order.prefix(excess) { self.images[gone] = nil }
+            order.removeFirst(excess)
+        }
+    }
+
+    /// Takes the images of the message clientMessageID, which no longer keeps them.
+    mutating func take(_ clientMessageID: String) -> [MessageImage] {
+        guard let taken = images.removeValue(forKey: clientMessageID) else { return [] }
+        order.removeAll { $0 == clientMessageID }
+        return taken
+    }
+
+    /// The number of messages whose images are kept, for the tests.
+    var count: Int { images.count }
+}
