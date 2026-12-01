@@ -39,19 +39,22 @@ import SwiftUI
         /// fullScreenChanged receives whether the window is in full screen, as it enters and leaves
         /// it.
         var fullScreenChanged: (Bool) -> Void = { _ in }
-        /// isFullScreen says the window is in full screen, or on its way there.
-        private(set) var isFullScreen = false
+        /// toldFullScreen is what fullScreenChanged last received: the content starts out of full
+        /// screen.
+        private var toldFullScreen = false
         /// isEnsuring says the installer changes the toolbar itself, which its observers leave be.
         private var isEnsuring = false
         /// watchedWindow is the window whose toolbar and full screen the installer follows.
         private weak var watchedWindow: NSWindow?
         /// watchedToolbar is the toolbar whose visibility the installer follows.
         private weak var watchedToolbar: NSToolbar?
-        /// fullScreenNotifications are the notifications of a window entering and leaving full
-        /// screen, the first two as it enters.
-        private static let fullScreenNotifications = [
+        /// windowNotifications are those after which the window may have entered or left full
+        /// screen. Each one reads the style of the window again rather than trust the one before: a
+        /// move into full screen may fail after it said it would happen.
+        private static let windowNotifications = [
             NSWindow.willEnterFullScreenNotification, NSWindow.didEnterFullScreenNotification,
             NSWindow.willExitFullScreenNotification, NSWindow.didExitFullScreenNotification,
+            NSWindow.didResizeNotification,
         ]
         // Read by the deinit, which runs on no actor, as the monitor of the title bar watcher is.
         nonisolated(unsafe) private var observations: [NSKeyValueObservation] = []
@@ -73,9 +76,9 @@ import SwiftUI
             super.viewDidMoveToWindow()
             guard let window else { return }
             watchedWindow = window
-            for (index, name) in Self.fullScreenNotifications.enumerated() {
-                let selector = index < 2 ? #selector(windowEntersFullScreen) : #selector(windowLeavesFullScreen)
-                NotificationCenter.default.addObserver(self, selector: selector, name: name, object: window)
+            for name in Self.windowNotifications {
+                NotificationCenter.default.addObserver(
+                    self, selector: #selector(windowChanged), name: name, object: window)
             }
             // The toolbar of a window and its style tell their changes, whoever makes them.
             observations = [
@@ -86,13 +89,13 @@ import SwiftUI
                     MainActor.assumeIsolated { self?.toolbarChanged(in: window) }
                 },
             ]
-            setFullScreen(window.styleMask.contains(.fullScreen), in: window)
+            followFullScreen(in: window)
         }
 
         /// stopWatching lets go of the window: its notifications and its toolbar.
         func stopWatching() {
             if let window = watchedWindow {
-                for name in Self.fullScreenNotifications {
+                for name in Self.windowNotifications {
                     NotificationCenter.default.removeObserver(self, name: name, object: window)
                 }
             }
@@ -104,23 +107,24 @@ import SwiftUI
             watchedToolbar = nil
         }
 
-        @objc private func windowEntersFullScreen(_ notification: Notification) {
+        @objc private func windowChanged(_ notification: Notification) {
             guard let window else { return }
-            setFullScreen(true, in: window)
+            followFullScreen(in: window)
         }
 
-        @objc private func windowLeavesFullScreen(_ notification: Notification) {
-            guard let window else { return }
-            setFullScreen(false, in: window)
-        }
-
-        private func setFullScreen(_ fullScreen: Bool, in window: NSWindow) {
-            let changed = fullScreen != isFullScreen
-            isFullScreen = fullScreen
+        /// followFullScreen shows or hides the toolbar as the style of window says it is in full
+        /// screen or not, and tells the content when that changes.
+        private func followFullScreen(in window: NSWindow) {
             ensure(in: window)
-            // Told once the window has moved, out of the update of the views, which may be laying
-            // the installer out.
-            if changed { Task { [weak self] in self?.fullScreenChanged(fullScreen) } }
+            let fullScreen = Self.isFullScreen(window)
+            guard fullScreen != toldFullScreen else { return }
+            toldFullScreen = fullScreen
+            // Told out of the update of the views, which may be laying the installer out.
+            Task { [weak self] in self?.fullScreenChanged(fullScreen) }
+        }
+
+        private static func isFullScreen(_ window: NSWindow) -> Bool {
+            window.styleMask.contains(.fullScreen)
         }
 
         private func toolbarChanged(in window: NSWindow) {
@@ -139,7 +143,8 @@ import SwiftUI
             if window.toolbarStyle != .unified { window.toolbarStyle = .unified }
             window.titlebarSeparatorStyle = .none
             guard let toolbar = window.toolbar else { return }
-            if toolbar.isVisible == isFullScreen { toolbar.isVisible = !isFullScreen }
+            let fullScreen = Self.isFullScreen(window)
+            if toolbar.isVisible == fullScreen { toolbar.isVisible = !fullScreen }
             watchVisibility(of: toolbar, in: window)
         }
 
