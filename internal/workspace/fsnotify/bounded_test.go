@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/rs/zerolog"
+	"github.com/stretchr/testify/assert"
 
 	"github.com/hubloo/hubloo/internal/workspace"
 )
@@ -165,9 +166,9 @@ func TestCallsOnAPathJoinTheCallRunning(t *testing.T) {
 	if n != 3 || made.Load() != 1 {
 		t.Errorf("%d answers of %d calls, want 3 answers of one call", n, made.Load())
 	}
-	if stuckOn("test", path) != nil {
-		t.Error("a call that answered in time is still remembered")
-	}
+	// The call is forgotten just after its answer reaches the waiters.
+	assert.Eventually(t, func() bool { return stuckOn("test", path) == nil },
+		time.Second, time.Millisecond, "a call that answered in time is still remembered")
 }
 
 func TestAPathStuckOnOneCallIsStillOpenToAnother(t *testing.T) {
