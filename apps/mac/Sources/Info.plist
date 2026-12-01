@@ -54,5 +54,18 @@
 	<true/>
 	<key>SUVerifyUpdateBeforeExtraction</key>
 	<true/>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Hubloo session</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.hubloo.session</string>
+		</dict>
+	</array>
 </dict>
 </plist>

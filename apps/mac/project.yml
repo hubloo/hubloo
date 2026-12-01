@@ -113,6 +113,12 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: com.hubloo.app
             CFBundleURLSchemes: [hubloo]
+        # A session dragged within the window, from the sidebar or the title of a chat, onto a chat
+        # or the sidebar (SessionDrag).
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.hubloo.session
+            UTTypeDescription: Hubloo session
+            UTTypeConformsTo: [public.data]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.hubloo.app
