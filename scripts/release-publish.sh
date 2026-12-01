@@ -11,7 +11,7 @@
 # --dry-run does everything but the uploads, and prints them. --no-build publishes the disk image
 # an earlier run built, dist/Hubloo-X.Y.Z.dmg, checked again. --ad-hoc, with --dry-run only, builds
 # the app signed ad hoc and not notarized, skips the checks of its signature, and reads no
-# credentials.
+# credentials of the bucket.
 #
 # The settings come from the environment, else from the Release build settings, which Xcode reads
 # from apps/mac/Local.xcconfig: HUBLOO_R2_BUCKET, HUBLOO_R2_ENDPOINT, HUBLOO_UPDATES_URL,
@@ -21,7 +21,8 @@
 # service R2_KEYCHAIN_SERVICE (hubloo-r2) for the accounts access-key-id and secret-access-key. The
 # private Sparkle key is SPARKLE_ED_PRIVATE_KEY, else the item generate_keys wrote in the login
 # keychain, for the account SPARKLE_KEY_ACCOUNT (ed25519). No secret is ever printed, written to
-# disk, passed on a command line, or left in the environment of the build.
+# disk or passed on a command line, and none stays in the environment: the private Sparkle key
+# reaches the two calls that sign only, the credentials curl only, on its standard input.
 set -euo pipefail
 
 usage() {
@@ -57,6 +58,13 @@ if $ad_hoc && ! $dry_run; then
   fail "--ad-hoc goes with --dry-run only: an ad hoc build is never published"
 fi
 
+# The secrets of the environment move to variables of this shell, out of the environment of every
+# tool: xcodebuild hands its environment to the scripts of the build, whose logs it keeps.
+sparkle_private_key="${SPARKLE_ED_PRIVATE_KEY:-}"
+access_key_id="${R2_ACCESS_KEY_ID:-}"
+secret_access_key="${R2_SECRET_ACCESS_KEY:-}"
+unset SPARKLE_ED_PRIVATE_KEY R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY
+
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 dmg="dist/Hubloo-$version.dmg"
@@ -71,11 +79,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# without_secrets command…: runs the command without the secrets of the environment: xcodebuild
-# hands its environment to the scripts of the build, whose logs it keeps. The variables of the
-# command line of a make above, which MAKEFLAGS holds, go too; it exported them already.
-without_secrets() {
-  env -u SPARKLE_ED_PRIVATE_KEY -u R2_ACCESS_KEY_ID -u R2_SECRET_ACCESS_KEY -u MAKEFLAGS -u MFLAGS "$@"
+# without_make_flags command…: runs the command without the variables of the command line of a make
+# above, which MAKEFLAGS holds and would hand to the build; that make exported them already.
+without_make_flags() {
+  env -u MAKEFLAGS -u MFLAGS "$@"
 }
 
 # tool name argument: the path of a release tool, from the PATH, else from ~/.local/bin where
@@ -113,8 +120,8 @@ for name in "${names[@]}"; do
     continue
   fi
   if [[ -z "$settings" ]]; then
-    [[ -d apps/mac/Hubloo.xcodeproj ]] || without_secrets "${MAKE:-make}" --no-print-directory mac-project >/dev/null
-    settings="$(without_secrets xcodebuild -project apps/mac/Hubloo.xcodeproj -scheme Hubloo -configuration Release \
+    [[ -d apps/mac/Hubloo.xcodeproj ]] || without_make_flags "${MAKE:-make}" --no-print-directory mac-project >/dev/null
+    settings="$(without_make_flags xcodebuild -project apps/mac/Hubloo.xcodeproj -scheme Hubloo -configuration Release \
       -showBuildSettings 2>/dev/null)" || fail "xcodebuild cannot read the build settings"
   fi
   printf -v "$name" '%s' "$(sed -n "s/^ *$name = //p" <<<"$settings" | head -n 1)"
@@ -149,11 +156,10 @@ fi
 # The credentials of the bucket, from the environment, else from the login keychain. An ad hoc dry
 # run, which can never be published, reads none and leaves the bucket alone.
 keychain_service="${R2_KEYCHAIN_SERVICE:-hubloo-r2}"
-access_key_id=""
-secret_access_key=""
-if ! $ad_hoc; then
-  access_key_id="${R2_ACCESS_KEY_ID:-}"
-  secret_access_key="${R2_SECRET_ACCESS_KEY:-}"
+if $ad_hoc; then
+  access_key_id=""
+  secret_access_key=""
+else
   if [[ -z "$access_key_id" ]]; then
     access_key_id="$(security find-generic-password -s "$keychain_service" -a access-key-id -w 2>/dev/null)" || true
   fi
@@ -260,16 +266,13 @@ case "$status" in
 esac
 
 # sparkle_sign option… file: signs the file with the private Sparkle key, as release-appcast.sh does.
-if [[ -n "${SPARKLE_ED_PRIVATE_KEY:-}" ]]; then
-  unset SPARKLE_KEY_ACCOUNT
-else
-  export SPARKLE_KEY_ACCOUNT="${SPARKLE_KEY_ACCOUNT:-ed25519}"
-fi
+sparkle_account="${SPARKLE_KEY_ACCOUNT:-ed25519}"
+unset SPARKLE_KEY_ACCOUNT
 sparkle_sign() {
-  if [[ -n "${SPARKLE_ED_PRIVATE_KEY:-}" ]]; then
-    printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | "$SIGN_UPDATE" --ed-key-file - "$@"
+  if [[ -n "$sparkle_private_key" ]]; then
+    printf '%s' "$sparkle_private_key" | "$SIGN_UPDATE" --ed-key-file - "$@"
   else
-    "$SIGN_UPDATE" --account "$SPARKLE_KEY_ACCOUNT" "$@"
+    "$SIGN_UPDATE" --account "$sparkle_account" "$@"
   fi
 }
 
@@ -309,7 +312,7 @@ if $build; then
   else
     flags+=(NOTARY_PROFILE="$notary_profile")
   fi
-  without_secrets "${MAKE:-make}" --no-print-directory dmg "${flags[@]}"
+  without_make_flags "${MAKE:-make}" --no-print-directory dmg "${flags[@]}"
 fi
 [[ -f "$dmg" ]] || fail "no disk image $dmg: make dmg VERSION=$version builds it"
 if [[ -n "$published" && "$published" != "$(md5 -q "$dmg")" ]]; then
@@ -358,7 +361,13 @@ mounted=""
 
 # The notes start after the last tag of a release, which each publication leaves on its commit.
 "$GIT_CLIFF" --unreleased --tag "$tag" --strip all --output dist/CHANGELOG.md
-SPARKLE_DOWNLOAD_URL="$updates_url" scripts/release-appcast.sh "$dmg" "$version" dist/CHANGELOG.md dist/appcast.xml
+if [[ -n "$sparkle_private_key" ]]; then
+  SPARKLE_ED_PRIVATE_KEY="$sparkle_private_key" SPARKLE_DOWNLOAD_URL="$updates_url" \
+    scripts/release-appcast.sh "$dmg" "$version" dist/CHANGELOG.md dist/appcast.xml
+else
+  SPARKLE_KEY_ACCOUNT="$sparkle_account" SPARKLE_DOWNLOAD_URL="$updates_url" \
+    scripts/release-appcast.sh "$dmg" "$version" dist/CHANGELOG.md dist/appcast.xml
+fi
 
 # The feed and the disk image, as Sparkle checks them with the public key of the app.
 feed_signature="$(sed -n 's/^edSignature: //p' dist/appcast.xml)"
