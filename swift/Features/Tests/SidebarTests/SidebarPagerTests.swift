@@ -65,7 +65,7 @@ import Testing
 /// come from the side of its place in the switcher, whatever the switch before it. The slide is held
 /// at its middle by an animation that never moves on, so the frame looked at does not depend on the
 /// pace of the machine.
-@MainActor @Suite(.enabled("the Mac draws a move held halfway off screen") { await OffscreenDrawing.drawsMovesHalfway })
+@MainActor @Suite(.enabled("needs a Mac that draws moves off screen") { await OffscreenDrawing.drawsMovesHalfway })
 struct SidebarPagesTests {
     /// A switch looked at halfway, after the switches before it.
     struct Case: Sendable, CustomTestStringConvertible {
@@ -176,7 +176,7 @@ private struct PagesProbe: View {
 /// half a width toward the edge it leaves by and the view coming half a width in from the other one:
 /// the frame drawn must be the two settled views, each shifted by half the width, at half their
 /// opacity. A view that slides on its own as it comes or goes, whatever the pager says, breaks it.
-@MainActor @Suite(.enabled("the Mac draws a move held halfway off screen") { await OffscreenDrawing.drawsMovesHalfway })
+@MainActor @Suite(.enabled("needs a Mac that draws moves off screen") { await OffscreenDrawing.drawsMovesHalfway })
 struct SidebarRealPagesTests {
     @Test(arguments: [
         (SidebarMode.inProgress, SidebarMode.projects), (.projects, .inProgress), (.projects, .recents),
@@ -247,15 +247,23 @@ struct SidebarRealPagesTests {
         draw()
     }
 
-    /// profile is how much is drawn in each column of pixels: the sum of the opacity down it.
+    /// profile is how much is drawn in each column of pixels: the sum of the opacity down it, read
+    /// from the bytes of the capture.
     func profile() throws -> [Double] {
         let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
         host.cacheDisplay(in: host.bounds, to: bitmap)
-        return (0..<bitmap.pixelsWide).map { column in
-            (0..<bitmap.pixelsHigh).reduce(0.0) { sum, row in
-                sum + Double(bitmap.colorAt(x: column, y: row)?.alphaComponent ?? 0)
+        let bytes = try #require(bitmap.bitmapData)
+        try #require(bitmap.bitsPerSample == 8 && bitmap.hasAlpha && !bitmap.isPlanar)
+        let samples = bitmap.samplesPerPixel
+        let alpha = bitmap.bitmapFormat.contains(.alphaFirst) ? 0 : samples - 1
+        var profile = [Double](repeating: 0, count: bitmap.pixelsWide)
+        for row in 0..<bitmap.pixelsHigh {
+            let line = bytes + row * bitmap.bytesPerRow
+            for column in 0..<bitmap.pixelsWide {
+                profile[column] += Double(line[column * samples + alpha]) / 255
             }
         }
+        return profile
     }
 
     private func draw() {
