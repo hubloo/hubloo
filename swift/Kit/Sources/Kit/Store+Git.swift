@@ -40,12 +40,7 @@ extension Store {
             // The same id under another machine names another session.
             if machineOfSession[session.id] == machineID { forget(session.id) }
         case .session(let session):
-            apply(session, from: machineID, live: liveAfter[machineID].map { event.seq > $0 } ?? false)
-            if event.itemsReset {
-                itemsWereReset(in: session.id)
-            } else if session.imported {
-                importedSessionChanged(session)
-            }
+            applySession(of: event, session, from: machineID)
         case .item(let item):
             apply(item)
         case .module(let module):

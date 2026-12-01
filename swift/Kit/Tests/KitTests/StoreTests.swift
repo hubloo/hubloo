@@ -93,12 +93,13 @@ func itemEvent(_ seq: Int64, _ item: Hubloo_V1_Item) -> SyncUpdate {
         store.apply(sessionEvent(1, session("ses_old", updated: 10)), from: "m1")
         store.apply(sessionEvent(2, session("ses_new", updated: 30)), from: "m2")
         store.apply(sessionEvent(3, session("ses_mid", updated: 20)), from: "m1")
-        store.apply(sessionEvent(4, session("ses_gone", updated: 40, archived: true)), from: "m1")
+        store.apply(sessionEvent(4, session("ses_gone", updated: 35)), from: "m1")
+        store.apply(sessionEvent(5, session("ses_gone", updated: 40, archived: true)), from: "m1")
 
         #expect(store.sessions().map(\.id) == ["ses_new", "ses_mid", "ses_old"])
         #expect(store.sessions(includeArchived: true).first?.id == "ses_gone")
         #expect(store.machine(of: "ses_new") == "m2")
-        store.apply(sessionEvent(5, session("ses_old", updated: 50)), from: "m1")
+        store.apply(sessionEvent(6, session("ses_old", updated: 50)), from: "m1")
         #expect(store.sessions().first?.id == "ses_old")
     }
 

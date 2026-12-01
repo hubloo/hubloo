@@ -80,6 +80,9 @@ public final class Store {
     @ObservationIgnored var importRequests: [String: String] = [:]
     @ObservationIgnored var importPolls: [String: ImportPoll] = [:]
     @ObservationIgnored let importPollInterval: Duration
+    /// The machine whose service found each session of the last search, which an archived session
+    /// opened from a hit is read from.
+    @ObservationIgnored var foundOn: [String: String] = [:]
     /// What the connections handed over and the store has not applied yet.
     @ObservationIgnored let inbox = UpdateInbox()
     /// The time between two batches of updates: a frame of the display.
@@ -184,27 +187,6 @@ public final class Store {
             apply(event, from: machineID)
         case .live(let live):
             apply(live)
-        }
-    }
-
-    private func reload(_ sessions: [Hubloo_V1_Session], cursor: Int64, from machineID: String) {
-        let kept = Set(sessions.map(\.id))
-        for (sessionID, owner) in machineOfSession where owner == machineID && !kept.contains(sessionID) {
-            forget(sessionID)
-        }
-        for session in sessions {
-            // A reload after a resync mostly brings back the sessions held: only those that differ
-            // are applied, so the views and the observers of the changes see only what changed.
-            if sessionsByID[session.id] != session || machineOfSession[session.id] != machineID {
-                apply(session, from: machineID, live: false)
-            }
-            noteLiveness(of: session)
-        }
-        cursors[machineID] = cursor
-        markReplaced(machineID)
-        // The events missed may have changed the items held: their latest page is read again.
-        for list in itemLists.keys where kept.contains(list.sessionID) {
-            Task { try? await self.loadLatestItems(of: list) }
         }
     }
 

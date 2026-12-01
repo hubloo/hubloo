@@ -30,6 +30,7 @@ import Testing
                         $0.fingerprint = .with {
                             $0.cursor = cursor
                             $0.sessions = sessions
+                            $0.activeSessions = sessions
                         }
                     }
                 }))
@@ -50,6 +51,7 @@ import Testing
                     $0.fingerprint = .with {
                         $0.cursor = cursor
                         $0.sessions = sessions
+                        $0.activeSessions = sessions
                     }
                 }))
     }
@@ -86,6 +88,33 @@ import Testing
         await firstPing(machine, on: socket)
 
         #expect(socket.fingerprintPings.isEmpty)
+        await machine.stop()
+    }
+
+    @Test func comparesNothingWithAServiceThatDoesNotDigestTheActiveSessionsApart() async {
+        let first = stream.queue()
+        let machine = connection(held: held)
+        await firstPing(machine, on: first)
+
+        // An older service digests every session, the archived ones the app no longer holds included.
+        first.push(
+            .pong(
+                .with {
+                    $0.nonce = 1
+                    $0.fingerprint = .with {
+                        $0.cursor = 7
+                        $0.sessions = other
+                    }
+                }))
+        first.push(.live(.with { $0.sessionID = "after" }))
+        await eventually("the pong") {
+            await recorder.updates.contains {
+                if case .live(let live) = $0 { live.sessionID == "after" } else { false }
+            }
+        }
+
+        #expect(!first.closed)
+        #expect(await recorder.reloads.isEmpty)
         await machine.stop()
     }
 

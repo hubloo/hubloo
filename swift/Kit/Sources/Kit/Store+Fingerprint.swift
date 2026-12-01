@@ -42,11 +42,13 @@ public enum SessionsDigest {
 }
 
 extension Store {
-    /// The versions of the sessions of the machine machineID the store holds, which its connection
-    /// hashes to compare with the fingerprint of the service.
+    /// The versions of the sessions not archived of the machine machineID the store holds, which its
+    /// connection hashes to compare with the fingerprint of the service: the archived sessions the
+    /// store holds are only those it was asked for.
     func sessionVersions(of machineID: String) -> [SessionsDigest.Version] {
-        machineOfSession.compactMap {
-            $0.value == machineID ? sessionsByID[$0.key].map(SessionsDigest.Version.init(of:)) : nil
+        machineOfSession.compactMap { sessionID, owner in
+            guard owner == machineID, let session = sessionsByID[sessionID], !session.archived else { return nil }
+            return SessionsDigest.Version(of: session)
         }
     }
 
