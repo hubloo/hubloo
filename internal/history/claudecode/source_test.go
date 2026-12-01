@@ -67,20 +67,42 @@ func TestListDescribesTheConversations(t *testing.T) {
 	require.Len(t, convs, 4, "the sub-agents, tool results, memory and stray files are no conversations")
 	shop := convs[1]
 	assert.Equal(t, history.Conversation{
-		ID:           shopID,
-		Cwd:          "/work/shop",
-		Title:        "Shipping fee in the cart total",
-		StartedAt:    time.Date(2026, 11, 2, 9, 0, 0, 0, time.UTC),
-		UpdatedAt:    time.Date(2026, 11, 2, 9, 1, 1, 0, time.UTC),
-		WrittenAt:    written,
-		MessageCount: 7,
-		Path:         filepath.Join(dir, "-work-shop", shopID+".jsonl"),
+		ID:            shopID,
+		Cwd:           "/work/shop",
+		Title:         "Shipping fee in the cart total",
+		StartedAt:     time.Date(2026, 11, 2, 9, 0, 0, 0, time.UTC),
+		UpdatedAt:     time.Date(2026, 11, 2, 9, 1, 1, 0, time.UTC),
+		WrittenAt:     written,
+		MessageCount:  7,
+		ContextTokens: 21,
+		Model:         "model-x",
+		Path:          filepath.Join(dir, "-work-shop", shopID+".jsonl"),
 		Size: fileSize(t, filepath.Join(dir, "-work-shop", shopID+".jsonl")) +
 			fileSize(t, filepath.Join(dir, "-work-shop", shopID, "subagents", "agent-a1b2c3.jsonl")) +
 			fileSize(t, filepath.Join(dir, "-work-shop", shopID, "subagents", "workflows", "wf_0d1e2f3a-4b5", "agent-w1c2d3.jsonl")),
 	}, shop)
 	assert.Equal(t, emptyID, convs[0].ID, "a conversation without times is as recent as its file")
 	assert.Equal(t, []string{photoID, gardenID}, []string{convs[2].ID, convs[3].ID})
+}
+
+func TestAConversationTellsTheContextTheLastCallOfItsAgentLeft(t *testing.T) {
+	dir := t.TempDir()
+	content, err := os.ReadFile(filepath.Join("testdata", "context.jsonl"))
+	require.NoError(t, err)
+	writeFile(t, dir, "-work-shop", "5e6f7a8b-1c2d-4e3f-9a0b-c1d2e3f4a5b6.jsonl", string(content))
+	writeFile(t, dir, "-work-shop", "fresh.jsonl", `{"type":"user","message":{"role":"user","content":"Hi"},"uuid":"u1"}
+`)
+
+	conv, err := newSource(dir).Get(t.Context(), "5e6f7a8b-1c2d-4e3f-9a0b-c1d2e3f4a5b6")
+	require.NoError(t, err)
+	fresh, err := newSource(dir).Get(t.Context(), "fresh")
+	require.NoError(t, err)
+
+	assert.Equal(t, int64(5+800+32000+195), conv.ContextTokens,
+		"the last call of the agent, read from the cache or not, and written; neither a sub-agent nor a synthetic message")
+	assert.Equal(t, "claude-opus-4-5-20251101", conv.Model)
+	assert.Zero(t, fresh.ContextTokens, "no call yet")
+	assert.Empty(t, fresh.Model)
 }
 
 func TestAConversationStartsWithItsFirstMessage(t *testing.T) {

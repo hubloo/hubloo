@@ -39,6 +39,11 @@ type Conversation struct {
 	Unreadable bool
 	// Path is the file the conversation is kept in.
 	Path string
+	// ContextTokens is the context the last call of the agent itself left filled, what it read,
+	// from the cache or not, and wrote; zero when the source cannot tell. Model is the model of
+	// that call.
+	ContextTokens int64
+	Model         string
 	// Size measures what the executor wrote for the conversation; it grows with every line,
 	// including the ones that only rename it, so a conversation whose size and title did not
 	// change did not change.

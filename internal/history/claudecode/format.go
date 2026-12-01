@@ -37,6 +37,38 @@ type message struct {
 	Content json.RawMessage `json:"content"`
 }
 
+// call is the part of a Messages API message the context is read from: the model and the usage of
+// the call, without its content, which every summary of a conversation would otherwise copy.
+type call struct {
+	Model string `json:"model"`
+	Usage struct {
+		InputTokens              int64 `json:"input_tokens"`
+		OutputTokens             int64 `json:"output_tokens"`
+		CacheReadInputTokens     int64 `json:"cache_read_input_tokens"`
+		CacheCreationInputTokens int64 `json:"cache_creation_input_tokens"`
+	} `json:"usage"`
+}
+
+// context returns the context the call of an assistant line of the agent itself left filled,
+// and its model: everything the call read, from the cache or not, and what it wrote, which the
+// next call reads. ok is false for any other line, and for a line without usage, such as the
+// synthetic messages of the executor.
+func (r record) context() (tokens int64, model string, ok bool) {
+	if r.Type != "assistant" || r.IsSidechain {
+		return 0, "", false
+	}
+	var msg call
+	if json.Unmarshal(r.Message, &msg) != nil {
+		return 0, "", false
+	}
+	u := msg.Usage
+	input := u.InputTokens + u.CacheReadInputTokens + u.CacheCreationInputTokens
+	if input == 0 {
+		return 0, "", false
+	}
+	return input + u.OutputTokens, msg.Model, true
+}
+
 type block struct {
 	Type string `json:"type"`
 	Text string `json:"text"`
