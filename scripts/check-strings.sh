@@ -16,9 +16,6 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-# The sources whose strings are not localized yet: they are left out until they are.
-pending='^swift/Features/Sources/Composer/|^swift/Features/Sources/FeatureCore/(ModelNaming|SettingsSupport)\.swift$|^swift/Features/Sources/SettingsScreen/SessionsSection\.swift$'
-
 # The key of a string without the type of its placeholders: %lld, %@, %1$@ and %arg all read %@.
 normalize() {
   sed -E 's/%([0-9]+\$)?(arg|ll[du]|l[du]|[duf@])/%@/g' | LC_ALL=C sort -u
@@ -33,7 +30,7 @@ while IFS= read -r catalog; do
   name="${target//\//_}"
   sources=()
   while IFS= read -r file; do
-    [[ "$file" =~ $pending ]] || sources+=("$file")
+    sources+=("$file")
   done < <(find "$target" -name '*.swift' -not -path '*/gen/*' -not -path '*/.build/*' | LC_ALL=C sort)
 
   mkdir -p "$work/$name"
@@ -60,13 +57,10 @@ while IFS= read -r catalog; do
     echo "$catalog: \"$key\" is localized in the code but missing from the catalog" >&2
     status=1
   done < <(LC_ALL=C comm -23 "$work/$name/code" "$work/$name/catalog")
-  # A pending source may still hold strings of the catalog, so none is reported unused meanwhile.
-  if ! find "$target" -name '*.swift' -not -path '*/.build/*' | grep -qE "$pending"; then
-    while IFS= read -r key; do
-      echo "$catalog: \"$key\" is in the catalog but no longer localized in the code" >&2
-      status=1
-    done < <(LC_ALL=C comm -13 "$work/$name/code" "$work/$name/catalog")
-  fi
+  while IFS= read -r key; do
+    echo "$catalog: \"$key\" is in the catalog but no longer localized in the code" >&2
+    status=1
+  done < <(LC_ALL=C comm -13 "$work/$name/code" "$work/$name/catalog")
 
   # A translation is a string unit marked translated, or a plural (or device) variation whose every
   # case is one.
