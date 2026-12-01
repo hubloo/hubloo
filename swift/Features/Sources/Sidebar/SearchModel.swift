@@ -46,21 +46,33 @@ public struct SearchResults: Equatable, Sendable {
     /// items are the rows of the list of the hits: each group with a row under its title. The shape
     /// of a title is 0, of a hit with a detail line 1, of a hit without 2.
     public var items: [TableListItem<String>] {
-        [
-            (String(localized: "Sessions", bundle: #bundle), sessions),
-            (String(localized: "In conversations", bundle: #bundle), conversations),
-            (String(localized: "Projects", bundle: #bundle), projects),
-        ]
-        .filter { !$0.1.isEmpty }
-        .flatMap { title, rows in
-            [TableListItem(id: Self.headerPrefix + title, shape: 0)]
-                + rows.map { TableListItem(id: $0.id, shape: $0.detail.isEmpty ? 2 : 1) }
-        }
+        [(Group.sessions, sessions), (Group.conversations, conversations), (Group.projects, projects)]
+            .filter { !$0.1.isEmpty }
+            .flatMap { group, rows in
+                [TableListItem(id: Self.headerPrefix + group.rawValue, shape: 0)]
+                    + rows.map { TableListItem(id: $0.id, shape: $0.detail.isEmpty ? 2 : 1) }
+            }
     }
 
-    /// title is the title of the group of the item id, nil for a hit.
+    /// title is the title of the group of the item id, in the language of the app, nil for a hit.
     public static func title(ofItem id: String) -> String? {
-        id.hasPrefix(headerPrefix) ? String(id.dropFirst(headerPrefix.count)) : nil
+        guard id.hasPrefix(headerPrefix) else { return nil }
+        return Group(rawValue: String(id.dropFirst(headerPrefix.count)))?.title
+    }
+
+    /// Group is a group of the hits. Its raw value names it in the ids of the items, so an id does
+    /// not change with the language.
+    enum Group: String {
+        case sessions, conversations, projects
+
+        /// title is the title the list shows above the group.
+        var title: String {
+            switch self {
+            case .sessions: String(localized: "Sessions", bundle: #bundle)
+            case .conversations: String(localized: "In conversations", bundle: #bundle)
+            case .projects: String(localized: "Projects", bundle: #bundle)
+            }
+        }
     }
 
     /// grouping sorts the hits of the services into their groups, the best first, and adds the
