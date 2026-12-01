@@ -3,8 +3,8 @@ import Testing
 @testable import DesignSystem
 
 @Suite struct TypographyTests {
-    @Test func thereAreFiveStyles() {
-        #expect(TextStyle.allCases.count == 5)
+    @Test func thereAreSixStyles() {
+        #expect(TextStyle.allCases.count == 6)
     }
 
     @Test func theTitleIsTheLargest() {
@@ -12,8 +12,15 @@ import Testing
         #expect(largest == .title)
     }
 
+    @Test func theSectionTitleStandsAStepUnderTheTitleAndClearlyOverTheText() {
+        #expect(TextStyle.sectionTitle.size < TextStyle.title.size)
+        #expect(TextStyle.sectionTitle.size >= TextStyle.text.size + 4)
+        #expect(TextStyle.sectionTitle.size == 17)
+        #expect(TextStyle.sectionTitle.weight == .semibold)
+    }
+
     @Test func theSidebarTextStaysSmall() {
-        for style in TextStyle.allCases where style != .title {
+        for style in TextStyle.allCases where style != .title && style != .sectionTitle {
             #expect(style.size <= 13)
         }
     }

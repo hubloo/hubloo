@@ -1,9 +1,12 @@
 import SwiftUI
 
-/// The five text styles of the app. Every text uses one of them: no other font or size exists.
+/// The six text styles of the app. Every text uses one of them: no other font or size exists.
 public enum TextStyle: CaseIterable, Sendable {
     /// Session and page titles.
     case title
+    /// The titles a step under the name of the app, in the same header row: "Session" over the
+    /// inspector, the title of the conversation.
+    case sectionTitle
     /// Block titles, such as "Tasks" or "Git".
     case heading
     /// Running text, and the chat.
@@ -17,6 +20,7 @@ public enum TextStyle: CaseIterable, Sendable {
     public var size: CGFloat {
         switch self {
         case .title: 22
+        case .sectionTitle: 17
         case .heading: 12
         case .text: 13
         case .subtitle: 11
@@ -28,7 +32,7 @@ public enum TextStyle: CaseIterable, Sendable {
     public var weight: Font.Weight {
         switch self {
         case .title: .bold
-        case .heading: .semibold
+        case .sectionTitle, .heading: .semibold
         case .text, .subtitle, .mono: .regular
         }
     }
