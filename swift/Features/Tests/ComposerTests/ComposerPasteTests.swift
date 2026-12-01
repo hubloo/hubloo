@@ -10,7 +10,7 @@ import Testing
     private func model(_ session: Hubloo_V1_Session = Sessions.session()) -> (ComposerModel, RecordingCommands) {
         let commands = RecordingCommands()
         let model = ComposerModel(
-            sessionID: Sessions.id, store: Sessions.store(session), outbox: ComposerOutbox(), commands: commands)
+            sessionID: Sessions.id, store: Sessions.store(session), commands: commands)
         return (model, commands)
     }
 
@@ -69,12 +69,12 @@ import Testing
         #expect(model.pastes.isEmpty)
     }
 
-    @Test func aPasteWaitsInTheOutboxWithItsText() async {
-        let (model, _) = model(Sessions.session(state: .working))
+    @Test func aPasteGoesWithItsTextWhileTheAgentWorks() async {
+        let (model, commands) = model(Sessions.session(state: .working))
         model.text = "ensuite"
         model.paste(Self.lines(12))
         await model.submit()
-        #expect(model.queuedMessages.map(\.text) == ["ensuite\n\n" + Self.lines(12)])
+        #expect(commands.commands == [.send("ensuite\n\n" + Self.lines(12), now: false)])
     }
 
     @Test func aRemovedPasteIsNotSent() async {

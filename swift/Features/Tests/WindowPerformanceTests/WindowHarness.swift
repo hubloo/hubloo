@@ -91,11 +91,10 @@ final class WindowHarness {
         self.window = window
         Self.openWindows.append(window)
         let store = store
-        let outbox = ComposerOutbox()
         let settings = settings
         window.contentView = NSHostingView(
             rootView: HublooWindow(secrets: InMemorySecretStore()) { id in
-                ChatScreen(sessionID: id, store: store, outbox: outbox, settings: settings).id(id)
+                ChatScreen(sessionID: id, store: store, settings: settings).id(id)
             } inspector: { id in
                 InspectorScreen(sessionID: id, store: store) { states in
                     InspectorModulesView(InspectorModule.blocks(states))

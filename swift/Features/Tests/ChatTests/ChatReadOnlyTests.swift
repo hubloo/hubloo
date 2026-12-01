@@ -39,7 +39,7 @@ final class LiveFlag: Sendable {
         imported.imported = true
         let store = await Store.connected(
             machine: PreviewFixtures.machineID, transport: transport, sessions: [imported])
-        return (ChatModel(sessionID: "ses_1", store: store, outbox: ComposerOutbox(), commands: NoCommands()), store)
+        return (ChatModel(sessionID: "ses_1", store: store, commands: NoCommands()), store)
     }
 
     @Test func anImportedSessionATerminalWritesOpensReadOnly() async {

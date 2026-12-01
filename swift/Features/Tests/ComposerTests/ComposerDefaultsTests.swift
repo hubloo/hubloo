@@ -11,7 +11,7 @@ import Testing
 @MainActor
 @Suite struct ComposerDefaultsTests {
     private static func composer(of store: Store) -> ComposerModel {
-        ComposerModel(sessionID: Sessions.id, store: store, outbox: ComposerOutbox(), commands: RecordingCommands())
+        ComposerModel(sessionID: Sessions.id, store: store, commands: RecordingCommands())
     }
 
     @Test func aSessionThatNamesNoModelShowsTheOneItsMachineRuns() async {

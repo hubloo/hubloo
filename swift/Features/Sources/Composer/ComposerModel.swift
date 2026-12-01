@@ -17,9 +17,10 @@ public enum PromptAnswer: Sendable, Equatable {
     case revise
 }
 
-/// ComposerModel drives the composer of a session: the text, the "/" and "@" lists, sending or
-/// queueing, the model picker and the mode chip, the keys, and the answers to the agent. It reads
-/// the Store and sends commands; it never writes the state of the session.
+/// ComposerModel drives the composer of a session: the text, the "/" and "@" lists, sending, the
+/// messages waiting in the queue of the agent, the model picker and the mode chip, the keys, and the
+/// answers to the agent. It reads the Store and sends commands; it never writes the state of the
+/// session.
 @MainActor @Observable
 public final class ComposerModel {
     public let sessionID: String
@@ -64,8 +65,9 @@ public final class ComposerModel {
 
     @ObservationIgnored let store: Store
     @ObservationIgnored let commands: any SessionCommands
-    @ObservationIgnored public let outbox: ComposerOutbox
     @ObservationIgnored let catalog: any ModelCatalog
+    /// What reads the messages waiting in the queue out of the items, again only where they changed.
+    @ObservationIgnored let queue = QueueReader()
     @ObservationIgnored let suggestionSource: any SuggestionSource
     /// The settings of the app, read as they change; nil leaves every setting to its default.
     @ObservationIgnored let settings: SettingsModel?
@@ -76,11 +78,10 @@ public final class ComposerModel {
     @ObservationIgnored private var escapes = EscapeTracker()
     @ObservationIgnored private let logger = Logger(subsystem: "com.hubloo.app", category: "composer")
 
-    /// The composer of the session sessionID, its waiting messages in the outbox of the app. The
-    /// commands, the model catalog and the suggestions default to those of the Store; settings are
-    /// those of the app.
+    /// The composer of the session sessionID. The commands, the model catalog and the suggestions
+    /// default to those of the Store; settings are those of the app.
     public init(
-        sessionID: String, store: Store, outbox: ComposerOutbox, commands: (any SessionCommands)? = nil,
+        sessionID: String, store: Store, commands: (any SessionCommands)? = nil,
         catalog: (any ModelCatalog)? = nil, suggestions: (any SuggestionSource)? = nil,
         settings: SettingsModel? = nil
     ) {
@@ -88,7 +89,6 @@ public final class ComposerModel {
         self.sessionID = sessionID
         self.store = store
         self.commands = commands ?? store
-        self.outbox = outbox
         let catalog = catalog ?? StoreModelCatalog(store: store)
         self.catalog = catalog
         suggestionSource = suggestions ?? SessionSuggestionSource(store: store)
@@ -101,7 +101,7 @@ public final class ComposerModel {
 
     var session: Hubloo_V1_Session? { store.session(sessionID) }
 
-    /// Whether the agent works: a message then waits in the outbox.
+    /// Whether the agent works: a message then waits in its queue until it takes it.
     public var isBusy: Bool { session.map { SessionActivity.isBusy($0.state) } ?? false }
 
     /// The oldest question the agent waits an answer for, which replaces the composer; the next one
@@ -129,9 +129,6 @@ public final class ComposerModel {
     /// Whether Escape stops the agent: it works, and no list nor revision of a plan takes the key
     /// first.
     public var stopsOnEscape: Bool { isBusy && suggestions.isEmpty && !isRevisingPlan }
-
-    /// The messages waiting for the turn to end.
-    public var queuedMessages: [QueuedMessage] { outbox.messages(in: sessionID) }
 
     // MARK: - Settings
 
@@ -232,8 +229,9 @@ public final class ComposerModel {
     // MARK: - Sending
 
     /// Return: picks the highlighted suggestion, or sends the text and the images, once those
-    /// being prepared are ready. While the agent works, the message waits in the outbox; over a
-    /// plan being revised, the text is what to change, and the images wait in the composer.
+    /// being prepared are ready. While the agent works, the message reaches it at once and waits in
+    /// its queue until the agent takes it, in between two steps of its turn; over a plan being
+    /// revised, the text is what to change, and the images wait in the composer.
     public func submit() async {
         if let selected = suggestions.first(where: { $0.id == selectedSuggestionID }) {
             accept(selected)
@@ -260,9 +258,6 @@ public final class ComposerModel {
                 isRevisingPlan = true
                 giveBack(typed: typed, pasted: pasted)
             }
-        } else if isBusy {
-            outbox.enqueue(message, images: attached.map(\.image), in: sessionID)
-            outbox.watch(sessionID, in: store, through: commands)
         } else {
             do {
                 let snapshot = try await relaunchSnapshot()
@@ -308,20 +303,9 @@ public final class ComposerModel {
         if showsStop { await stop() } else { await submit() }
     }
 
-    /// Stops the agent, then sends what waits in the outbox.
+    /// Stops the agent; the messages waiting in its queue come next.
     public func stop() async {
         await update { try await $0.interrupt(self.sessionID) }
-        await outbox.flush(sessionID, through: commands) { [store, sessionID] in store.session(sessionID)?.state }
-    }
-
-    /// Sends a waiting message now.
-    public func sendNow(_ message: QueuedMessage) async {
-        await outbox.sendNow(message.id, in: sessionID, through: commands)
-    }
-
-    /// Cancels a waiting message.
-    public func cancel(_ message: QueuedMessage) {
-        outbox.cancel(message.id, in: sessionID)
     }
 
     /// Puts a text and the previews of its images back in the composer, to edit and send again: the

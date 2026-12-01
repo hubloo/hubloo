@@ -14,7 +14,7 @@ import Testing
         let store = Store(
             snapshot: StoreSnapshot(machines: ["m": .init(sessions: [session], items: [session.id: items])]))
         return ChatModel(
-            sessionID: session.id, store: store, outbox: ComposerOutbox(), commands: NoCommands(),
+            sessionID: session.id, store: store, commands: NoCommands(),
             history: RecordingHistory())
     }
 

@@ -13,7 +13,8 @@ public struct TranscriptBuilder: Sendable {
     public var agentID = ""
     /// The messages of the user the service has not reflected yet, as rows without item.
     public var pending: [UserRow] = []
-    /// The messages waiting in the outbox.
+    /// The messages of the user waiting in the queue of the agent, which their items leave out of
+    /// the conversation: they show after it.
     public var queued: [QueuedMessage] = []
     /// The prompt the agent of the session sent the sub-agent whose chat is shown, which opens it;
     /// empty for none, or while the first items of the sub-agent are still to load.
@@ -41,10 +42,11 @@ public struct TranscriptBuilder: Sendable {
     }
 
     /// The rows of the given items alone, in their order, as they stand before the live text and
-    /// the messages not received yet are added.
+    /// the messages not received yet are added. A message waiting in the queue of the agent is no
+    /// row of the conversation yet.
     func assemble(_ items: ArraySlice<Hubloo_V1_Item>) -> AssembledRows {
         var assembly = Assembly(known: agentDirectory)
-        for item in items where item.agentID == agentID {
+        for item in items where item.agentID == agentID && !QueuedMessage.isWaiting(item) {
             add(item, to: &assembly)
         }
         assembly.closeGroups()
@@ -88,7 +90,7 @@ public struct TranscriptBuilder: Sendable {
     /// The index of the first message of the user among the items, and that of its row: the rows
     /// from it on stay as they are when older items come before it.
     func firstMessage(of items: [Hubloo_V1_Item], assembled: AssembledRows) -> (item: Int, row: Int)? {
-        guard let item = items.firstIndex(where: { $0.agentID == agentID && $0.content.isUserMessage }),
+        guard let item = items.firstIndex(where: { $0.agentID == agentID && isTakenMessage($0) }),
             let row = assembled.rows.firstIndex(where: { $0.id == items[item].id })
         else { return nil }
         return (item, row)
@@ -96,19 +98,38 @@ public struct TranscriptBuilder: Sendable {
 
     /// The rows of the items before the last one that closes the groups among them, which items
     /// coming after never change: a row of its own (a message, a text, a file, a plan, a notice, a
-    /// message to an agent) closes the group of tools or agents before it. Nil when none stands
-    /// among them.
+    /// message to an agent) closes the group of tools or agents before it. It stands before the
+    /// first message waiting in the queue of the agent, whose item leaves the queue for a new one
+    /// once the agent takes it: what comes after the message is assembled again, not all the
+    /// conversation. Nil when none stands among them.
     func prefix(of items: [Hubloo_V1_Item], assembled: AssembledRows) -> TranscriptPrefix? {
-        guard let item = items.lastIndex(where: { $0.agentID == agentID && closesGroups($0) }),
+        let end = queued.first.map { Self.index(of: $0.position, in: items) } ?? items.endIndex
+        guard let item = items[..<end].lastIndex(where: { $0.agentID == agentID && closesGroups($0) }),
             let row = assembled.rows.lastIndex(where: { $0.id == items[item].id })
         else { return nil }
         return TranscriptPrefix(itemCount: item, rowCount: row)
     }
 
-    /// The index of the last message of the user among the items: the text streams into the items
-    /// after it alone.
+    /// The index of the first of items, which stand by position, at position or after it.
+    static func index(of position: Int64, in items: [Hubloo_V1_Item]) -> Int {
+        var low = 0
+        var high = items.count
+        while low < high {
+            let middle = (low + high) / 2
+            if items[middle].position < position { low = middle + 1 } else { high = middle }
+        }
+        return low
+    }
+
+    /// The index of the last message of the user the agent took among the items: the text streams
+    /// into the items after it alone.
     func turnStart(of items: [Hubloo_V1_Item]) -> Int? {
-        items.lastIndex { $0.agentID == agentID && $0.content.isUserMessage }
+        items.lastIndex { $0.agentID == agentID && isTakenMessage($0) }
+    }
+
+    /// Whether an item is a message of the user out of the queue of the agent.
+    private func isTakenMessage(_ item: Hubloo_V1_Item) -> Bool {
+        item.content.isUserMessage && !QueuedMessage.isWaiting(item)
     }
 
     /// Whether an item takes a row of its own, which closes the group of tools or agents before it.

@@ -67,8 +67,33 @@ import Testing
 
     @Test func pendingAndQueuedMessagesComeLast() {
         let pending = UserRow(id: "c1", itemID: nil, text: "envoyé")
-        let rows = TranscriptBuilder(pending: [pending], queued: [QueuedMessage(text: "après")]).rows(for: [])
+        let queued = QueuedMessage(id: "itm_9", clientMessageID: "msg_9", text: "après")
+        let rows = TranscriptBuilder(pending: [pending], queued: [queued]).rows(for: [])
         #expect(describe(rows) == ["user:envoyé (pending)", "queued:après"])
+        #expect(rows.last?.id == "queued:itm_9")
+    }
+
+    @Test func aMessageWaitingInTheQueueStaysOutOfTheConversationUntilTheAgentTakesIt() {
+        var builder = ItemBuilder()
+        builder.user("fais la liste")
+        builder.text("Je regarde")
+        builder.user("stop", queued: true)
+        builder.tool("Bash", input: #"{"command":"ls"}"#)
+        builder.user("et ça", queued: true)
+        let waiting = QueuedMessage.waiting(in: builder.items)
+        let transcript = TranscriptBuilder(queued: waiting)
+
+        let rows = transcript.rows(for: builder.items)
+
+        #expect(
+            describe(rows) == [
+                "user:fais la liste", "text:Je regarde (live)", "tools:Bash", "queued:stop", "queued:et ça",
+            ])
+        #expect(waiting.map(\.clientMessageID) == ["msg_3", "msg_5"])
+        #expect(transcript.turnStart(of: builder.items) == 0, "the text streams after the last message taken")
+        let assembled = transcript.assemble(builder.items[...])
+        let head = transcript.prefix(of: builder.items, assembled: assembled)
+        #expect(head?.itemCount == 1, "what the agent writes after the first message waiting is assembled again")
     }
 
     @Test func aSubAgentChatShowsOnlyItsItems() {

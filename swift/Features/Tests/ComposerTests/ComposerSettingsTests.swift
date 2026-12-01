@@ -20,7 +20,7 @@ import Testing
     private func model(_ session: Hubloo_V1_Session, settings: SettingsModel) -> (ComposerModel, RecordingCommands) {
         let commands = RecordingCommands()
         let model = ComposerModel(
-            sessionID: Sessions.id, store: Sessions.store(session), outbox: ComposerOutbox(), commands: commands,
+            sessionID: Sessions.id, store: Sessions.store(session), commands: commands,
             settings: settings)
         return (model, commands)
     }

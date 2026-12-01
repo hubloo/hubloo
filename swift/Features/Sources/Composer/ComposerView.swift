@@ -23,16 +23,14 @@ public struct DockContent {
 public struct ComposerScreen: View {
     let sessionID: String
     let store: Store
-    let outbox: ComposerOutbox
     let settings: SettingsModel?
     @State private var model: ComposerModel?
 
-    /// The composer of the session sessionID, sending through the Store, its waiting messages in the
-    /// outbox of the app, following the settings of the app.
-    public init(sessionID: String, store: Store, outbox: ComposerOutbox, settings: SettingsModel? = nil) {
+    /// The composer of the session sessionID, sending through the Store, following the settings of
+    /// the app.
+    public init(sessionID: String, store: Store, settings: SettingsModel? = nil) {
         self.sessionID = sessionID
         self.store = store
-        self.outbox = outbox
         self.settings = settings
     }
 
@@ -41,7 +39,7 @@ public struct ComposerScreen: View {
             ComposerView(model: model)
         } else {
             Color.clear.onAppear {
-                model = ComposerModel(sessionID: sessionID, store: store, outbox: outbox, settings: settings)
+                model = ComposerModel(sessionID: sessionID, store: store, settings: settings)
             }
         }
     }
@@ -297,9 +295,8 @@ public struct ComposerView: View {
 private struct ComposerPreview: View {
     var body: some View {
         VStack(spacing: Spacing.l) {
-            ComposerScreen(sessionID: "working", store: Self.store(state: .working), outbox: ComposerOutbox())
-            ComposerScreen(
-                sessionID: "waiting", store: Self.store(state: .waiting, permission: true), outbox: ComposerOutbox())
+            ComposerScreen(sessionID: "working", store: Self.store(state: .working))
+            ComposerScreen(sessionID: "waiting", store: Self.store(state: .waiting, permission: true))
         }
         .padding(Spacing.l)
         .frame(width: Size.composer)

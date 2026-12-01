@@ -85,7 +85,7 @@ import Testing
         let store = Store(snapshot: StoreSnapshot(machines: [PreviewFixtures.machineID: .init(sessions: sessions)]))
         let probe = probe
         let root = HublooWindow(secrets: InMemorySecretStore()) { id in
-            ChatScreen(sessionID: id, store: store, outbox: ComposerOutbox())
+            ChatScreen(sessionID: id, store: store)
         } inspector: { id in
             InspectorScreen(sessionID: id, store: store)
         }

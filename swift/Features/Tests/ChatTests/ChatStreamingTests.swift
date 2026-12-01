@@ -53,7 +53,7 @@ import Testing
         let store = Store(
             snapshot: StoreSnapshot(machines: [Self.machine: .init(sessions: [session], items: ["ses_1": [user]])]))
         await store.connect(machine: Self.machine, client: ServiceClient(transport: transport), transport: stream)
-        let model = ChatModel(sessionID: "ses_1", store: store, outbox: ComposerOutbox(), commands: NoCommands())
+        let model = ChatModel(sessionID: "ses_1", store: store, commands: NoCommands())
         await model.load()
 
         // The answer of the agent to « salut », in the deltas Claude Code relays word by word.

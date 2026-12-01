@@ -123,7 +123,7 @@ import Testing
         let navigation = Navigation(selection: .session("s1"))
         if !inspectorShown { navigation.toggleInspector() }
         let root = HublooWindow(secrets: InMemorySecretStore()) { id in
-            ChatScreen(sessionID: id, store: store, outbox: ComposerOutbox())
+            ChatScreen(sessionID: id, store: store)
                 .onGeometryChange(for: CGRect.self) {
                     $0.frame(in: .global)
                 } action: {

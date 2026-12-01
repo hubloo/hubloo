@@ -8,7 +8,7 @@ import Testing
 @Suite struct ComposerKeysTests {
     private func model(_ session: Hubloo_V1_Session, items: [Hubloo_V1_Item] = []) -> ComposerModel {
         ComposerModel(
-            sessionID: Sessions.id, store: Sessions.store(session, items: items), outbox: ComposerOutbox(),
+            sessionID: Sessions.id, store: Sessions.store(session, items: items),
             commands: RecordingCommands())
     }
 
@@ -30,7 +30,7 @@ import Testing
         let commands = RecordingCommands()
         let session = Sessions.session(state: .working, permission: ("ExitPlanMode", #"{"plan":"1. a"}"#))
         let model = ComposerModel(
-            sessionID: Sessions.id, store: Sessions.store(session), outbox: ComposerOutbox(), commands: commands)
+            sessionID: Sessions.id, store: Sessions.store(session), commands: commands)
         #expect(model.stopsOnEscape)
         if let prompt = model.prompt { await model.answer(prompt, with: .revise) }
         #expect(!model.stopsOnEscape)

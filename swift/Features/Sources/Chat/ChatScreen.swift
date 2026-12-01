@@ -13,21 +13,15 @@ import SwiftUI
 public struct ChatScreen: View {
     let sessionID: String
     let store: Store
-    let outbox: ComposerOutbox
     let relaunch: Relaunch?
     let settings: SettingsModel?
     @State private var model: ChatModel?
 
-    /// The chat of the session sessionID, reading and commanding through the Store, the messages
-    /// written while the agent works waiting in the outbox of the app. relaunch serves a message
-    /// relaunching an imported session; the composer follows settings, those of the app.
-    public init(
-        sessionID: String, store: Store, outbox: ComposerOutbox,
-        relaunch: Relaunch? = nil, settings: SettingsModel? = nil
-    ) {
+    /// The chat of the session sessionID, reading and commanding through the Store. relaunch serves
+    /// a message relaunching an imported session; the composer follows settings, those of the app.
+    public init(sessionID: String, store: Store, relaunch: Relaunch? = nil, settings: SettingsModel? = nil) {
         self.sessionID = sessionID
         self.store = store
-        self.outbox = outbox
         self.relaunch = relaunch
         self.settings = settings
     }
@@ -37,8 +31,7 @@ public struct ChatScreen: View {
             ChatContent(model: model)
         } else {
             Color.clear.onAppear {
-                model = ChatModel(
-                    sessionID: sessionID, store: store, outbox: outbox, relaunch: relaunch, settings: settings)
+                model = ChatModel(sessionID: sessionID, store: store, relaunch: relaunch, settings: settings)
             }
         }
     }

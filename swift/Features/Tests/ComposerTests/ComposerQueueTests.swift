@@ -12,30 +12,104 @@ import Testing
     ) -> (ComposerModel, RecordingCommands) {
         let commands = RecordingCommands()
         let model = ComposerModel(
-            sessionID: Sessions.id, store: Sessions.store(session, items: items), outbox: ComposerOutbox(),
+            sessionID: Sessions.id, store: Sessions.store(session, items: items),
             commands: commands)
         return (model, commands)
     }
 
-    @Test func aWaitingMessageIsSentNowOrCancelled() async {
-        let (model, commands) = model(Sessions.session(state: .working))
-        for text in ["un", "deux", "trois"] {
-            model.text = text
-            await model.submit()
+    /// A message of the user at position, waiting in the queue of the agent when queued.
+    private func message(_ text: String, position: Int64, queued: Bool = true) -> Hubloo_V1_Item {
+        var item = Hubloo_V1_Item()
+        item.id = "itm_\(position)"
+        item.sessionID = Sessions.id
+        item.position = position
+        item.userMessage = .with {
+            $0.clientMessageID = "msg_\(position)"
+            $0.text = text
+            $0.queued = queued
         }
-        #expect(model.queuedMessages.map(\.text) == ["un", "deux", "trois"])
+        return item
+    }
 
-        model.cancel(model.queuedMessages[0])
+    /// A session at work, its agent taking a first message, with three more waiting in its queue
+    /// and an answer it wrote meanwhile.
+    private var working: (ComposerModel, RecordingCommands) {
+        model(
+            Sessions.session(state: .working),
+            items: [
+                message("fais la liste", position: 1, queued: false), message("un", position: 2),
+                Sessions.toolCall("Read", position: 3), message("deux", position: 4), message("trois", position: 5),
+            ])
+    }
+
+    @Test func aMessageWrittenWhileTheAgentWorksReachesItAtOnce() async {
+        let (model, commands) = model(Sessions.session(state: .working))
+
+        model.text = "stop, stop everything"
+        await model.submit()
+
+        #expect(commands.commands == [.send("stop, stop everything", now: false)])
+        #expect(model.text.isEmpty)
+    }
+
+    @Test func theMessagesWaitingAreListedInTheOrderTheyWereSent() {
+        let (model, _) = working
+
+        #expect(model.queuedMessages.map(\.text) == ["un", "deux", "trois"])
+        #expect(model.queuedMessages.map(\.clientMessageID) == ["msg_2", "msg_4", "msg_5"])
+        #expect(model.queuedMessages.map(\.id) == ["itm_2", "itm_4", "itm_5"])
+    }
+
+    @Test func aMessageWaitingIsSentNowByStoppingTheTurn() async {
+        let (model, commands) = working
+
         await model.sendNow(model.queuedMessages[1])
 
-        #expect(commands.commands == [.send("trois", now: true)])
-        #expect(model.queuedMessages.map(\.text) == ["deux"])
+        #expect(commands.commands == [.interrupt], "the agent takes the messages waiting once stopped")
+    }
+
+    @Test func aMessageWaitingIsRemovedFromTheQueue() async {
+        let (model, commands) = working
+
+        await model.remove(model.queuedMessages[0])
+
+        #expect(commands.commands == [.withdraw("msg_2")])
+        #expect(model.text.isEmpty)
+    }
+
+    @Test func aMessageWaitingIsEditedInTheComposerAfterWhatItHolds() async {
+        let (model, commands) = working
+        model.text = "et aussi"
+
+        await model.edit(model.queuedMessages[2])
+
+        #expect(commands.commands == [.withdraw("msg_5")])
+        #expect(model.text == "et aussi\n\ntrois")
+    }
+
+    @Test func aMessageTheAgentTookFirstStaysWhereItIs() async {
+        let (model, commands) = working
+        commands.taken = ["msg_4"]
+
+        await model.edit(model.queuedMessages[1])
+        commands.failsWithdrawing = true
+        await model.edit(model.queuedMessages[0])
+
+        #expect(commands.commands == [.withdraw("msg_4")])
+        #expect(model.text.isEmpty, "nothing comes back to edit: the agent has it")
+    }
+
+    @Test func noMessageWaitsOnceTheAgentTookThemAll() {
+        let (model, _) = model(
+            Sessions.session(), items: [message("un", position: 1, queued: false)])
+
+        #expect(model.queuedMessages.isEmpty)
     }
 
     @Test func thePickerSwitchesTheModelAndTheEffortOfTheSession() async {
         let commands = RecordingCommands()
         let model = ComposerModel(
-            sessionID: Sessions.id, store: Sessions.store(Sessions.session()), outbox: ComposerOutbox(),
+            sessionID: Sessions.id, store: Sessions.store(Sessions.session()),
             commands: commands, catalog: ListedModels(["claude-opus-5-5", "claude-sonnet-5"]))
         await model.choose(.model("claude-sonnet-5"))
         await model.choose(.effort("high"))
@@ -50,7 +124,7 @@ import Testing
     @Test func aModelSwitchedToShowsTheEffortItRunsNotTheOneLeft() async {
         let catalog = ListedModels(["claude-opus-5-5", "claude-sonnet-5"], running: "xhigh")
         let model = ComposerModel(
-            sessionID: Sessions.id, store: Sessions.store(Sessions.session()), outbox: ComposerOutbox(),
+            sessionID: Sessions.id, store: Sessions.store(Sessions.session()),
             commands: RecordingCommands(), catalog: catalog)
         #expect(model.selection.shownEffort == "xhigh")
         catalog.running = nil
@@ -74,7 +148,7 @@ import Testing
         ended.turnEnded = .with { $0.contextWindow = 1_000_000 }
         let model = ComposerModel(
             sessionID: Sessions.id, store: Sessions.store(Sessions.session(), items: [ended]),
-            outbox: ComposerOutbox(), commands: RecordingCommands())
+            commands: RecordingCommands())
 
         #expect(model.selection.summary == .known("Opus 5.5 · 1M"))
     }

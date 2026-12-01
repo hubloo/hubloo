@@ -12,7 +12,7 @@ import Testing
         let transport = FakeTransport()
         let session = PreviewFixtures.session("ses_1", "Auth", cwd: "/repo", state: .waiting)
         let store = await Store.connected(machine: PreviewFixtures.machineID, transport: transport, sessions: [session])
-        let model = ChatModel(sessionID: "ses_1", store: store, outbox: ComposerOutbox(), commands: NoCommands())
+        let model = ChatModel(sessionID: "ses_1", store: store, commands: NoCommands())
 
         await model.load()
         #expect(model.loadFailed, "the service did not answer the items")
@@ -30,7 +30,7 @@ import Testing
         transport.on("GET", "/v1/sessions/ses_old", answer: Hubloo_V1_GetSessionResponse.with { $0.session = archived })
         transport.on("GET", "/v1/sessions/ses_old/items", answer: Hubloo_V1_ListItemsResponse())
         let store = await Store.connected(machine: PreviewFixtures.machineID, transport: transport)
-        let model = ChatModel(sessionID: "ses_old", store: store, outbox: ComposerOutbox(), commands: NoCommands())
+        let model = ChatModel(sessionID: "ses_old", store: store, commands: NoCommands())
 
         await model.load()
 

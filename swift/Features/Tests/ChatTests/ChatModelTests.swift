@@ -41,6 +41,8 @@ final class NoCommands: SessionCommands {
     private(set) var interrupts = 0
 
     func sendMessage(_ sessionID: String, text: String, images: [MessageImage], now: Bool) async throws {}
+    func withdrawMessage(_ sessionID: String, clientMessageID: String) async throws -> Bool { true }
+    func takeImagesSent(_ sessionID: String, clientMessageID: String) -> [MessageImage] { [] }
     func interrupt(_ sessionID: String) async throws { interrupts += 1 }
     func answerPermission(_ sessionID: String, requestID: String, allow: Bool, always: Bool, message: String)
         async throws
@@ -67,7 +69,7 @@ final class NoCommands: SessionCommands {
         let store = Store(
             snapshot: StoreSnapshot(machines: ["m": .init(sessions: [session], items: [session.id: items])]))
         return ChatModel(
-            sessionID: session.id, store: store, outbox: ComposerOutbox(), commands: commands, history: history,
+            sessionID: session.id, store: store, commands: commands, history: history,
             copy: copy)
     }
 
@@ -242,8 +244,13 @@ final class NoCommands: SessionCommands {
         sub.position = 99
         sub.agentID = "tu_4"
         items.append(sub)
+        var waiting = ItemBuilder()
+        waiting.user("plus tard", queued: true)
+        var queued = waiting.items[0]
+        queued.id = "itm_queued"
+        queued.position = 100
+        items.append(queued)
         let model = model(items)
-        model.composer.outbox.enqueue("plus tard", in: model.sessionID)
         model.openAgent("tu_4")
         #expect(model.openedAgent?.name == "Explore")
         #expect(model.rows.map(\.id) == ["itm_sub", "streaming"])

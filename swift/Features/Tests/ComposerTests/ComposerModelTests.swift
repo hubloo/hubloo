@@ -10,7 +10,7 @@ import Testing
     ) -> (ComposerModel, RecordingCommands) {
         let commands = RecordingCommands()
         let model = ComposerModel(
-            sessionID: Sessions.id, store: Sessions.store(session, items: items), outbox: ComposerOutbox(),
+            sessionID: Sessions.id, store: Sessions.store(session, items: items),
             commands: commands)
         return (model, commands)
     }
@@ -49,12 +49,11 @@ import Testing
         #expect(model.sendFailed, "the composer says the message did not go")
     }
 
-    @Test func whileTheAgentWorksAMessageWaitsInTheOutbox() async {
+    @Test func whileTheAgentWorksAMessageGoesToItAtOnce() async {
         let (model, commands) = model(Sessions.session(state: .working))
         model.text = "et ajoute des tests e2e"
         await model.submit()
-        #expect(commands.commands.isEmpty)
-        #expect(model.queuedMessages.map(\.text) == ["et ajoute des tests e2e"])
+        #expect(commands.commands == [.send("et ajoute des tests e2e", now: false)])
     }
 
     @Test func theRoundButtonStopsTheAgentWhenNothingIsWritten() async {
@@ -67,13 +66,14 @@ import Testing
         #expect(commands.commands == [.interrupt])
     }
 
-    @Test func escapeStopsTheAgentAndSendsWhatWaits() async {
+    @Test func escapeStopsTheAgentAndNothingElse() async {
         let (model, commands) = model(Sessions.session(state: .working))
         model.text = "plus tard"
         await model.submit()
         #expect(await model.escape())
-        #expect(commands.commands == [.interrupt, .send("plus tard", now: false)])
-        #expect(model.queuedMessages.isEmpty)
+        #expect(
+            commands.commands == [.send("plus tard", now: false), .interrupt],
+            "the message waits in the queue of the agent, which takes it once stopped")
     }
 
     @Test func escapeTwiceStartsTheRewind() async {

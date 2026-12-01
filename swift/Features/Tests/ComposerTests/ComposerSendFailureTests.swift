@@ -11,7 +11,7 @@ import Testing
     ) -> (ComposerModel, RecordingCommands) {
         let commands = RecordingCommands()
         let model = ComposerModel(
-            sessionID: Sessions.id, store: Sessions.store(session, items: items), outbox: ComposerOutbox(),
+            sessionID: Sessions.id, store: Sessions.store(session, items: items),
             commands: commands)
         return (model, commands)
     }

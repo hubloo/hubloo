@@ -8,6 +8,7 @@ import FeatureCore
 final class RecordingCommands: SessionCommands {
     enum Command: Equatable {
         case send(String, now: Bool)
+        case withdraw(String)
         case interrupt
         case answer(requestID: String, allow: Bool, always: Bool)
         case answerQuestions(requestID: String, answers: [Hubloo_V1_QuestionAnswer])
@@ -29,25 +30,21 @@ final class RecordingCommands: SessionCommands {
     var failsPlanBack = false
     /// Whether the service refuses the answers to questions, as while the agent restarts.
     var failsAnswering = false
-    /// The texts the service refuses.
-    var refused: Set<String> = []
-    /// The texts the service refuses for good, as a session it does not know.
-    var rejected: Set<String> = []
-    /// The texts the service refuses a number of times before it takes them.
-    var refusals: [String: Int] = [:]
+    /// Whether the service cannot be reached to take a message back.
+    var failsWithdrawing = false
+    /// The messages, by their identifier, the agent took before they could be taken back.
+    var taken: Set<String> = []
+    /// The images of the messages sent while the agent worked, by their identifier, as the Store
+    /// keeps them until the agent takes them.
+    var imagesSent: [String: [MessageImage]] = [:]
     /// What happens while a message is on its way, before the service answers.
     var whileSending: (@MainActor () -> Void)?
 
     func sendMessage(_ sessionID: String, text: String, images: [MessageImage], now: Bool) async throws {
         whileSending?()
-        if rejected.contains(text) { throw StoreError.unknownSession(sessionID) }
-        if failsSending || refused.contains(text) { throw Failure() }
+        if failsSending { throw Failure() }
         if refusesImages, !images.isEmpty {
             throw APIError(status: 400, code: MessageImage.refusedCode, message: "image 1 cannot be decoded")
-        }
-        if let left = refusals[text], left > 0 {
-            refusals[text] = left - 1
-            throw Failure()
         }
         commands.append(.send(text, now: now))
         sentImages.append(images)
@@ -58,6 +55,16 @@ final class RecordingCommands: SessionCommands {
     ) async throws {
         try await sendMessage(sessionID, text: text, images: images, now: now)
         carriedSettings.append(snapshot != nil)
+    }
+
+    func withdrawMessage(_ sessionID: String, clientMessageID: String) async throws -> Bool {
+        if failsWithdrawing { throw Failure() }
+        commands.append(.withdraw(clientMessageID))
+        return !taken.contains(clientMessageID)
+    }
+
+    func takeImagesSent(_ sessionID: String, clientMessageID: String) -> [MessageImage] {
+        imagesSent.removeValue(forKey: clientMessageID) ?? []
     }
 
     func interrupt(_ sessionID: String) async throws {
@@ -160,14 +167,4 @@ final class ListedModels: ModelCatalog {
     func keptModels(for sessionID: String) -> [ModelChoice]? { listed }
 
     func keptRunningEffort(for sessionID: String) -> String? { running }
-}
-
-/// StateBox holds a session state a test changes while an outbox reads it.
-@MainActor
-final class StateBox {
-    var value: Hubloo_V1_SessionState?
-
-    init(_ value: Hubloo_V1_SessionState?) {
-        self.value = value
-    }
 }

@@ -47,7 +47,7 @@ private struct Unreachable: Error {}
         }
         let session = PreviewFixtures.session("ses_1", "Auth", cwd: "/repo", state: .waiting)
         let store = await Store.connected(machine: PreviewFixtures.machineID, transport: transport, sessions: [session])
-        let model = ChatModel(sessionID: "ses_1", store: store, outbox: ComposerOutbox(), commands: NoCommands())
+        let model = ChatModel(sessionID: "ses_1", store: store, commands: NoCommands())
         await model.load()
         #expect(model.hasOlderItems)
 
@@ -80,7 +80,7 @@ private struct Unreachable: Error {}
         }
         let session = PreviewFixtures.session("ses_1", "Auth", cwd: "/repo", state: .waiting)
         let store = await Store.connected(machine: PreviewFixtures.machineID, transport: transport, sessions: [session])
-        let model = ChatModel(sessionID: "ses_1", store: store, outbox: ComposerOutbox(), commands: NoCommands())
+        let model = ChatModel(sessionID: "ses_1", store: store, commands: NoCommands())
         await model.load()
         // Each page comes before the rows built, which are built again from the first message of
         // the user alone: they match the rows of all the items held, built whole.
@@ -111,7 +111,7 @@ private struct Unreachable: Error {}
         let store = Store(
             snapshot: StoreSnapshot(machines: ["m": .init(sessions: [session], items: ["ses_1": []])]),
             flushInterval: .zero)
-        let model = ChatModel(sessionID: "ses_1", store: store, outbox: ComposerOutbox(), commands: NoCommands())
+        let model = ChatModel(sessionID: "ses_1", store: store, commands: NoCommands())
         #expect(model.liveText(of: "itm_1").isEmpty)
 
         for text in ["Bon", "jour"] {
