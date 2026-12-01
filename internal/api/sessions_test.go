@@ -159,6 +159,20 @@ func TestTheSessionRoutesCallTheService(t *testing.T) {
 	}
 }
 
+func TestWithdrawingAMessageSaysWhetherItLeftTheQueue(t *testing.T) {
+	a := newSessionAPI(t)
+	a.sessions.EXPECT().Withdraw(mock.Anything, owner, mock.MatchedBy(func(r *hubloov1.WithdrawMessageRequest) bool {
+		return r.GetSessionId() == "ses_1" && r.GetClientMessageId() == "msg_1"
+	})).Return(true, nil)
+
+	rec := a.do(t, http.MethodPost, "/v1/sessions/ses_1/messages/msg_1/withdraw", `{"client_message_id":"other"}`)
+
+	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var got hubloov1.WithdrawMessageResponse
+	decode(t, rec, &got)
+	assert.True(t, got.GetWithdrawn())
+}
+
 func TestListSessionsReadsTheQuery(t *testing.T) {
 	a := newSessionAPI(t)
 	a.sessions.EXPECT().List(mock.Anything, owner, mock.MatchedBy(func(r *hubloov1.ListSessionsRequest) bool {
@@ -423,6 +437,7 @@ func TestABodyThatIsNotAMessageIsRefused(t *testing.T) {
 		"/v1/sessions/ses_1/permissions/per_1", "/v1/sessions/ses_1/read", "/v1/sessions/ses_1/archive",
 		"/v1/sessions/ses_1/unarchive", "/v1/sessions/ses_1/stop", "/v1/sessions/ses_1/complete",
 		"/v1/sessions/ses_1/duplicate", "/v1/sessions/ses_1/delete",
+		"/v1/sessions/ses_1/messages/msg_1/withdraw",
 	} {
 		rec := a.do(t, http.MethodPost, path, "{not json")
 
