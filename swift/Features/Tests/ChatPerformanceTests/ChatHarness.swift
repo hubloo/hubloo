@@ -196,23 +196,6 @@ final class ChatHarness {
         return durations
     }
 
-    /// Types text in the composer, a character a frame, as the keyboard does; returns the work of
-    /// every frame, or nil when the composer takes no text.
-    func type(_ text: String) -> [Duration]? {
-        // The composer takes the focus when it shows: its field editor is in the window.
-        guard let editor = Self.views(in: window?.contentView).compactMap({ $0 as? NSTextView }).first else {
-            return nil
-        }
-        settle(frames: 5)
-        return text.map { character in
-            Self.work {
-                editor.insertText(String(character), replacementRange: NSRange(location: NSNotFound, length: 0))
-                RunLoop.main.run(mode: .default, before: .now)
-                draw()
-            }
-        }
-    }
-
     /// Opens then closes the detail of each tool line of the last rows of tools, count times in
     /// all, as the reader clicks them; returns the work of the frame of each click and of the
     /// frames after it, the list holding the row under the pointer.
@@ -261,7 +244,7 @@ final class ChatHarness {
         }
     }
 
-    private static func views(in root: NSView?) -> [NSView] {
+    static func views(in root: NSView?) -> [NSView] {
         guard let root else { return [] }
         return [root] + root.subviews.flatMap { views(in: $0) }
     }
@@ -298,7 +281,7 @@ final class ChatHarness {
         }
     }
 
-    private func draw() {
+    func draw() {
         guard let window, let view = window.contentView else { return }
         view.layoutSubtreeIfNeeded()
         view.displayIfNeeded()

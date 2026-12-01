@@ -33,7 +33,7 @@
 - `ChatPerformanceTests` (`swift/Features`) open a synthetic session of 2,000 items
   (`SyntheticSession`, in `FeatureTesting`) in a window, scroll it, stream an answer into it at the
   pace of a model (`LiveTextScript`, through `ScriptedStreamTransport`, so the text crosses the
-  stream and the store as in the app), type in its composer, open and close the details of its tool
+  stream and the store as in the app), type in its composer and move its caret through a draft of 500 lines, open and close the details of its tool
   lines and resize its window; a short session ending on a long answer goes through the same. The harness counts the work of the main thread in each frame, idle
   time included: a frame over 8.3 ms, the budget of a 120 Hz display, is a hitch.
 - They are XCTest, for its metrics (clock, CPU, signposts), and built in release: a debug build
@@ -41,7 +41,8 @@
   `make perf-swift PERF_FILTER=testStreamIntoLongSession` runs one.
 - `make perf-swift-budget` runs the few that hold the chat to its budgets: `ChatBudgetTests` fail
   past them, about three times what an Apple silicon Mac measures, and `TranscriptListTests` check
-  what the list of the conversation holds and where it scrolls (those run in debug too).
+  what the list of the conversation holds and where it scrolls, `ComposerInputTests` how the text
+  of the composer grows, scrolls and takes its keys and pastes (those run in debug too).
 - The window of the harness is borderless and lies off every screen: a test never shows a window
   nor takes the focus.
 - The work behind a frame carries signposts of the subsystem `com.hubloo.app`, which Instruments

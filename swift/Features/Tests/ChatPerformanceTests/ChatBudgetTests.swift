@@ -16,6 +16,10 @@ final class ChatBudgetTests: XCTestCase {
     static let typeHitchRate = 0.5
     /// The 95th percentile of the work of a frame while typing, in milliseconds.
     static let typeP95: Double = 25
+    /// The 95th percentile of the work of a frame while typing or moving the caret in a draft of
+    /// 500 lines, in milliseconds: the budget of a frame, which a text laid out whole on each key
+    /// overshoots a hundred times.
+    static let longDraftP95: Double = 8.3
 
     override func setUpWithError() throws {
         try ChatHarness.skipInDebug()
@@ -53,5 +57,31 @@ final class ChatBudgetTests: XCTestCase {
         print("PERF budget type short \(best)")
         XCTAssertLessThanOrEqual(best.hitchRate, Self.typeHitchRate)
         XCTAssertLessThan(best.p95, Self.typeP95)
+    }
+
+    func testTypingInALongDraftStaysInBudget() throws {
+        let best = try bestOfThree { harness in harness.type(ChatHarness.typedMessage) }
+        print("PERF budget type long draft \(best)")
+        XCTAssertLessThan(best.p95, Self.longDraftP95)
+    }
+
+    func testMovingTheCaretInALongDraftStaysInBudget() throws {
+        let best = try bestOfThree { harness in harness.press(ChatHarness.caretMoves()) }
+        print("PERF budget caret long draft \(best)")
+        XCTAssertLessThan(best.p95, Self.longDraftP95)
+    }
+
+    /// The run of the lowest 95th percentile of three, each over a short session whose composer
+    /// holds a draft of 500 lines, the caret in its middle.
+    private func bestOfThree(_ measure: (ChatHarness) -> [Duration]?) throws -> FrameStats {
+        var runs: [FrameStats] = []
+        for _ in 0..<3 {
+            let harness = ChatHarness(itemCount: 30, endsWithLongAnswer: true)
+            harness.open()
+            harness.fill(ChatHarness.longDraft())
+            runs.append(FrameStats(try XCTUnwrap(measure(harness))))
+            harness.close()
+        }
+        return try XCTUnwrap(runs.min { $0.p95 < $1.p95 })
     }
 }

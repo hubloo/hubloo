@@ -60,6 +60,20 @@ final class ChatPerformanceTests: XCTestCase {
         report("type short", frames: try XCTUnwrap(harness.type(ChatHarness.typedMessage)))
     }
 
+    func testTypeInLongDraft() throws {
+        let harness = ChatHarness(itemCount: 30, endsWithLongAnswer: true)
+        harness.open()
+        harness.fill(ChatHarness.longDraft())
+        report("type long draft", frames: try XCTUnwrap(harness.type(ChatHarness.typedMessage)))
+    }
+
+    func testMoveCaretInLongDraft() throws {
+        let harness = ChatHarness(itemCount: 30, endsWithLongAnswer: true)
+        harness.open()
+        harness.fill(ChatHarness.longDraft())
+        report("caret long draft", frames: try XCTUnwrap(harness.press(ChatHarness.caretMoves())))
+    }
+
     /// Rendering an answer at each of its deltas, as the row being written does, apart from the
     /// views.
     func testRenderStreamingAnswer() {
