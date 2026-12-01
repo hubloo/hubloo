@@ -241,7 +241,32 @@ public struct ChatKeyCommands {
     }
 }
 
+/// InspectorCommand is what the window in front offers the View menu for its inspector: whether it
+/// shows, and the toggle. The window offers none while no session is open, which has no inspector.
+public struct InspectorCommand {
+    /// isShown says the inspector shows, so the menu offers to hide it.
+    public var isShown: Bool
+    /// toggle hides the inspector, or shows it again.
+    public var toggle: @MainActor () -> Void
+
+    /// InspectorCommand offers toggle for an inspector shown or not.
+    public init(isShown: Bool, toggle: @escaping @MainActor () -> Void) {
+        self.isShown = isShown
+        self.toggle = toggle
+    }
+
+    /// of is the command of the window navigation drives, nil on the new session.
+    @MainActor
+    public static func of(_ navigation: Navigation) -> InspectorCommand? {
+        guard navigation.canToggleInspector else { return nil }
+        return InspectorCommand(isShown: navigation.isInspectorShown) { navigation.toggleInspector() }
+    }
+}
+
 extension FocusedValues {
+    /// inspectorCommand is the command of the inspector of the window in front, wherever its focus
+    /// is.
+    @Entry public var inspectorCommand: InspectorCommand?
     /// chatKeyCommands are the commands of the composer that has the focus.
     @Entry public var chatKeyCommands: ChatKeyCommands?
     /// chatDockCommands are the commands of the dock that blocks the composer of the window in front,

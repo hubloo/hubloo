@@ -12,6 +12,7 @@ public struct ShellCommands: Commands {
     let navigation: Navigation
     @FocusedValue(\.chatKeyCommands) private var focusedChat
     @FocusedValue(\.chatDockCommands) private var dock
+    @FocusedValue(\.inspectorCommand) private var inspector
 
     /// ShellCommands drive navigation.
     public init(navigation: Navigation) {
@@ -44,7 +45,7 @@ public struct ShellCommands: Commands {
     /// title is what the menu item of shortcut says: the inspector says whether a click hides or
     /// shows it, as the menus of the Mac do.
     private func title(of shortcut: AppShortcut) -> String {
-        shortcut == .toggleInspector ? InspectorToggle.menuTitle(isShown: navigation.isInspectorShown) : shortcut.title
+        shortcut == .toggleInspector ? InspectorToggle.menuTitle(isShown: inspector?.isShown ?? true) : shortcut.title
     }
 
     private func action(for shortcut: AppShortcut) -> (@MainActor () -> Void)? {
@@ -53,17 +54,10 @@ public struct ShellCommands: Commands {
         case .search: { navigation.focusSearch() }
         case .previousSession: { navigation.step(.previous) }
         case .nextSession: { navigation.step(.next) }
-        case .toggleInspector: toggleInspector
+        case .toggleInspector: inspector?.toggle
         case .stop, .rewind, .validate, .cycleMode:
             (focusedChat ?? ChatKeyCommands()).merging(dock).command(for: shortcut)
         }
-    }
-
-    /// toggleInspector hides or shows the inspector, nil while no session is open, which has no
-    /// inspector.
-    private var toggleInspector: (@MainActor () -> Void)? {
-        guard navigation.canToggleInspector else { return nil }
-        return { navigation.toggleInspector() }
     }
 }
 
