@@ -175,6 +175,10 @@ mac: mac-project $(if $(HUBLOO_PREBUILT_SERVICE),,mac-service) ## Build the Mac 
 mac-debug: ## Build the Mac app unoptimized, for the debugger, with the service it embeds
 	@$(MAKE) --no-print-directory mac MAC_OPTIMIZATION=
 
+.PHONY: check-string-keys
+check-string-keys: ## Check the typed keys of the last build of the app against the string catalogs
+	scripts/check-string-keys.sh $(MAC_DERIVED)
+
 # The binaries the app embeds. HUBLOO_PREBUILT_SERVICE=1 embeds bin/ as it is: CI puts stubs there.
 .PHONY: mac-service
 mac-service:
