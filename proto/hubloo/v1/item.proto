@@ -111,6 +111,9 @@ message Notice {
   string code = 3;
   // What kind of failure of the API the turn ended on, for NOTICE_KIND_API_ERROR.
   ApiErrorKind api_error = 4;
+  // The summary the agent wrote of the conversation it compacted, for NOTICE_KIND_COMPACTED; empty
+  // while the agent has not given it.
+  string summary = 5;
 }
 
 // NoticeKind is what a notice says happened to the agent of a session.
@@ -144,6 +147,9 @@ enum NoticeKind {
   // The folder of the session is gone while its agent still runs there: what the agent does in it
   // may fail.
   NOTICE_KIND_FOLDER_MISSING = 11;
+  // The agent compacted its conversation into a summary to free its context: the messages before
+  // the notice stay shown, but the agent now reads the summary in their place.
+  NOTICE_KIND_COMPACTED = 12;
 }
 
 // ApiErrorKind is what failed when the agent called the API of the model.
