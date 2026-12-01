@@ -20,6 +20,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/hubloo/hubloo/internal/api"
+	"github.com/hubloo/hubloo/internal/attachment"
 	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/identity"
@@ -350,6 +351,10 @@ func TestTheErrorsOfTheServiceAreEnvelopes(t *testing.T) {
 		{user.ErrNotFound, http.StatusNotFound, "USER_NOT_FOUND"},
 		{fmt.Errorf("%w: x", sessionservice.ErrPermissionNotFound), http.StatusNotFound, "PERMISSION_NOT_FOUND"},
 		{fmt.Errorf("%w: the folder must be an absolute path", sessionservice.ErrInvalidArgument), http.StatusBadRequest, "INVALID_ARGUMENT"},
+		{
+			fmt.Errorf("%w: %w: image 2 cannot be decoded", sessionservice.ErrInvalidArgument, attachment.ErrInvalidImage),
+			http.StatusBadRequest, "INVALID_IMAGE",
+		},
 		{sessionservice.ErrUnavailable, http.StatusServiceUnavailable, "EXECUTOR_UNAVAILABLE"},
 		{
 			fmt.Errorf("%w: resume: %w", sessionservice.ErrUnavailable, executor.ErrConversationNotFound),
@@ -394,6 +399,20 @@ func TestAnInvalidArgumentSaysWhyWithoutItsCodeNorItsWrapping(t *testing.T) {
 		assert.Equal(t, "INVALID_ARGUMENT", got.GetCode())
 		assert.Equal(t, want, got.GetMessage(), err.Error())
 	}
+}
+
+func TestARefusedImageSaysWhichRuleItBreaks(t *testing.T) {
+	a := newSessionAPI(t)
+	err := fmt.Errorf("%w: %w: image 2 has more than 2000 pixels on a side",
+		sessionservice.ErrInvalidArgument, attachment.ErrInvalidImage)
+	a.sessions.EXPECT().Get(mock.Anything, owner, "ses_1").Return(nil, err)
+
+	rec := a.do(t, http.MethodGet, "/v1/sessions/ses_1", "")
+
+	var got hubloov1.Error
+	require.NoError(t, protojson.Unmarshal(rec.Body.Bytes(), &got))
+	assert.Equal(t, "INVALID_IMAGE", got.GetCode())
+	assert.Equal(t, "image 2 has more than 2000 pixels on a side", got.GetMessage())
 }
 
 func TestABodyThatIsNotAMessageIsRefused(t *testing.T) {
