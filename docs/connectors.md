@@ -9,7 +9,8 @@ of its git remote. GitHub (`internal/connector/github`) is the only connector to
 
 - The service never logs in. The app drives the login the `AuthMethod` describes (for GitHub, the
   device flow of the Hubloo OAuth App, client id `HUBLOO_GITHUB_CLIENT_ID`, scope `repo`, tokens
-  that do not expire), keeps the token in the iCloud Keychain, and sends it in the credentials of
+  that do not expire), keeps the token in the iCloud Keychain (the login keychain of the Mac for an app without the
+  keychain entitlement, docs/release.md), and sends it in the credentials of
   the settings snapshot of each session (`github` for GitHub). The credentials stay in the service: they never
   reach the runner or the agent.
 - A `Credential` is opaque: it prints as a placeholder and only the connector reads its secret. The
@@ -69,8 +70,7 @@ Authorized OAuth Apps.
 - A local build (`make mac`, or Xcode): `apps/mac/Local.xcconfig`, which git ignores and
   `apps/mac/Hubloo.xcconfig` includes, holding the line `HUBLOO_GITHUB_CLIENT_ID = Ov23li…`. Or
   for one build, `HUBLOO_GITHUB_CLIENT_ID=Ov23li… make mac`, which wins over the file.
-- The releases: the repository variable `HUBLOO_GITHUB_CLIENT_ID`,
-  `gh variable set HUBLOO_GITHUB_CLIENT_ID --body Ov23li…`.
+- A release you build (`make dmg`): the same `apps/mac/Local.xcconfig` (docs/release.md).
 
 ## GitHub: GraphQL, without ETag
 
