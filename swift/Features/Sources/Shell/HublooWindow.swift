@@ -76,6 +76,21 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
             guard let id = readTrigger.sessionID, readTrigger.needsMarking else { return }
             await ReadTracking.markRead { try await store.markRead(id) }
         }
+        .task(id: viewTrigger) {
+            guard let id = viewTrigger.viewedSessionID else { return }
+            // The call captures the store alone, not the generic view, so it stays sendable.
+            let store = store
+            await ViewTracking.show { viewed in try await store.viewSession(id, viewed: viewed) }
+        }
+    }
+
+    /// viewTrigger changes when the open session changes, appears in the store, or its machine
+    /// connects again, so the service, which forgets it when it restarts, is told again.
+    private var viewTrigger: ViewTracking.Trigger {
+        let id = navigation.selectedSessionID
+        let machine = id.flatMap { store.session($0) != nil ? store.machine(of: $0) : nil }
+        return ViewTracking.Trigger(
+            sessionID: id, isReachable: machine.map { store.connectionState(of: $0) == .live } ?? false)
     }
 
     /// offeredMachine is the connected machine whose import options were never offered.
@@ -156,6 +171,46 @@ public enum ReadTracking {
                 if Task.isCancelled { return }
             }
         }
+    }
+}
+
+/// ViewTracking tells the service which session the window shows: the service brings its inspector
+/// up to date as soon as it is shown, the context its last turn left and the limits of the account
+/// included, before any message is sent.
+public enum ViewTracking {
+    /// Trigger is what the telling depends on; the window tells the service again each time it
+    /// changes.
+    public struct Trigger: Hashable, Sendable {
+        /// sessionID is the session open, nil on the new session.
+        public var sessionID: String?
+        /// isReachable tells the store holds the session and its machine is connected.
+        public var isReachable: Bool
+
+        /// Trigger describes the open session and its machine.
+        public init(sessionID: String?, isReachable: Bool) {
+            self.sessionID = sessionID
+            self.isReachable = isReachable
+        }
+
+        /// viewedSessionID is the session to tell the service about: the one open, once it can be
+        /// reached.
+        public var viewedSessionID: String? {
+            isReachable ? sessionID : nil
+        }
+    }
+
+    /// show runs view with true, waits until the task is cancelled, then runs view with false: the
+    /// window cancels it when the session leaves. A failure is left alone, the next change of the
+    /// trigger telling the service again.
+    public static func show(
+        isolation: isolated (any Actor)? = #isolation,
+        until wait: @Sendable () async -> Void = { while (try? await Task.sleep(for: .seconds(3600))) != nil {} },
+        view: @escaping @Sendable (Bool) async throws -> Void
+    ) async {
+        try? await view(true)
+        await wait()
+        // The task is cancelled: the call that says the session left runs in a task of its own.
+        await Task { try? await view(false) }.value
     }
 }
 

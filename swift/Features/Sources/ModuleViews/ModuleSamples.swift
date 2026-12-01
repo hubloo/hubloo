@@ -125,8 +125,7 @@ enum ModuleSamples {
     static let states: [Hubloo_V1_ModuleState] = [
         ProtoView.state(
             "context", order: 10,
-            ProtoView.hStack(
-                divided: true, [ProtoView.progressRow("Contexte", 0.42), ProtoView.tile("Durée", "12", unit: "min")])),
+            ProtoView.progressRow("Contexte", 0.42)),
         ProtoView.state(
             "limits", order: 20,
             ProtoView.section(
