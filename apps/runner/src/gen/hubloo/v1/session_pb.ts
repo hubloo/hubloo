@@ -490,7 +490,7 @@ export type CreateSessionRequest = Message<"hubloo.v1.CreateSessionRequest"> & {
   settings?: SessionSettings | undefined;
 
   /**
-   * The first message of the user.
+   * The first message of the user: at most 4 MiB, or INVALID_ARGUMENT.
    *
    * @generated from field: string text = 4;
    */
@@ -522,8 +522,8 @@ export const CreateSessionRequestSchema: GenMessage<CreateSessionRequest> = /*@_
 /**
  * ImageAttachment is an image the user gives the agent with a message: PNG, JPEG, GIF or WebP, at
  * most 2,000 pixels on each side and 3.75 MB, which the model takes as it is however many images
- * its conversation holds; anything else is refused with INVALID_ARGUMENT. A message carries at most
- * 20 images and 15 MB of them.
+ * its conversation holds; anything else is refused with INVALID_IMAGE, whose message says which
+ * rule it breaks. A message carries at most 20 images and 15 MB of them.
  *
  * @generated from message hubloo.v1.ImageAttachment
  */
@@ -758,7 +758,8 @@ export type SendMessageRequest = Message<"hubloo.v1.SendMessageRequest"> & {
   clientMessageId: string;
 
   /**
-   * The text of the message; empty only when the message carries images.
+   * The text of the message: empty only when the message carries images, and at most 4 MiB, or
+   * INVALID_ARGUMENT.
    *
    * @generated from field: string text = 3;
    */

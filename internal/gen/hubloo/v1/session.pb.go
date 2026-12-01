@@ -902,7 +902,7 @@ type CreateSessionRequest struct {
 	Kind string `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
 	// The settings of the session.
 	Settings *SessionSettings `protobuf:"bytes,3,opt,name=settings,proto3" json:"settings,omitempty"`
-	// The first message of the user.
+	// The first message of the user: at most 4 MiB, or INVALID_ARGUMENT.
 	Text string `protobuf:"bytes,4,opt,name=text,proto3" json:"text,omitempty"`
 	// The identifier the app gave the first message, which also identifies the command: creating
 	// again with the same one answers the session created the first time.
@@ -987,8 +987,8 @@ func (x *CreateSessionRequest) GetImages() []*ImageAttachment {
 
 // ImageAttachment is an image the user gives the agent with a message: PNG, JPEG, GIF or WebP, at
 // most 2,000 pixels on each side and 3.75 MB, which the model takes as it is however many images
-// its conversation holds; anything else is refused with INVALID_ARGUMENT. A message carries at most
-// 20 images and 15 MB of them.
+// its conversation holds; anything else is refused with INVALID_IMAGE, whose message says which
+// rule it breaks. A message carries at most 20 images and 15 MB of them.
 type ImageAttachment struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The type of the image: image/png, image/jpeg, image/gif or image/webp, which its bytes must
@@ -1449,7 +1449,8 @@ type SendMessageRequest struct {
 	SessionId string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
 	// The identifier the app gave the message: sending it again changes nothing.
 	ClientMessageId string `protobuf:"bytes,2,opt,name=client_message_id,json=clientMessageId,proto3" json:"client_message_id,omitempty"`
-	// The text of the message; empty only when the message carries images.
+	// The text of the message: empty only when the message carries images, and at most 4 MiB, or
+	// INVALID_ARGUMENT.
 	Text string `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
 	// Whether to interrupt the agent and give it the message now, rather than after its step.
 	Now bool `protobuf:"varint,4,opt,name=now,proto3" json:"now,omitempty"`
