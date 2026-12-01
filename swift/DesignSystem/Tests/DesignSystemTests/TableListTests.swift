@@ -52,13 +52,34 @@ private func items(_ ids: [String], shapes: [String: Int] = [:]) -> [TableListIt
 }
 
 @MainActor @Suite struct TableListActionTests {
-    @Test func aFullSwipeNeverRunsADestructiveAction() {
-        let actions = [
-            TableListAction(id: "delete", title: "Supprimer", symbol: .trash, tint: .clear, isDestructive: true) {},
-            TableListAction(id: "read", title: "Lu", symbol: .markRead, tint: .clear) {},
-            TableListAction(id: "archive", title: "Archiver", symbol: .archive, tint: .clear) {},
-        ]
+    private let actions = [
+        TableListAction(id: "delete", title: "Delete", symbol: .trash, tint: .clear, isDestructive: true) {},
+        TableListAction(id: "read", title: "Mark as read", symbol: .markRead, tint: .clear) {},
+        TableListAction(id: "archive", title: "Archive", symbol: .archive, tint: .clear) {},
+    ]
+
+    @Test func aDestructiveActionIsNeverAgainstTheEdge() {
         #expect(TableListAction.swipeOrder(actions).map(\.id) == ["read", "archive", "delete"])
+        // The strip lays them out from its leading side: the one against the edge comes last.
+        #expect(SwipeLayout.stripOrder(actions).map(\.id) == ["delete", "archive", "read"])
+        #expect(SwipeLayout.stripOrder(actions).last?.isDestructive == false)
+    }
+
+    @Test func theStripHoldsRoundButtonsSideBySide() {
+        #expect(SwipeLayout.width(count: 0) == 0)
+        #expect(
+            SwipeLayout.width(count: 3)
+                == 3 * Size.swipeAction + 2 * SwipeLayout.spacing + 2 * SwipeLayout.padding)
+    }
+
+    @Test func aSwipeOpensPastHalfOfTheStripAndNeverRunsAnAction() {
+        let width = SwipeLayout.width(count: 3)
+        #expect(SwipeLayout.offset(from: 0, by: 20, width: width) == 0, "the row never moves toward the trailing edge")
+        #expect(SwipeLayout.offset(from: 0, by: -10_000, width: width) == -width * 1.25)
+        #expect(SwipeLayout.offset(from: -width, by: 30, width: width) == -width + 30)
+        #expect(SwipeLayout.isOpen(at: -width * 0.6, width: width))
+        #expect(!SwipeLayout.isOpen(at: -width * 0.4, width: width))
+        #expect(!SwipeLayout.isOpen(at: -10, width: 0))
     }
 }
 
@@ -73,6 +94,42 @@ private func items(_ ids: [String], shapes: [String: Int] = [:]) -> [TableListIt
         #expect(SessionSummary(id: "3", title: "Check the disk", age: "5h").lineCount() == 1)
     }
 }
+
+#if os(macOS)
+    @MainActor @Suite struct SwipeStripLayoutTests {
+        private let actions = [
+            TableListAction(id: "read", title: "Mark as read", symbol: .markRead, tint: .gray) {},
+            TableListAction(id: "archive", title: "Archive", symbol: .archive, tint: .gray) {},
+            TableListAction(id: "delete", title: "Delete", symbol: .trash, tint: .red, isDestructive: true) {},
+        ]
+
+        @Test func theStripIsAsWideAsItsLayoutSays() {
+            let strip = NSHostingView(rootView: SwipeActionStrip(actions: actions) {})
+            #expect(strip.fittingSize.width == SwipeLayout.width(count: actions.count))
+            #expect(strip.fittingSize.height >= Size.swipeAction)
+        }
+
+        @Test func theRowMovesItsCellAndLaysTheStripAtItsTrailingEdge() {
+            let row = TableListRowView(frame: CGRect(x: 0, y: 0, width: Size.sidebar, height: 51))
+            let cell = NSView(frame: row.bounds)
+            row.addSubview(cell)
+            let width = SwipeLayout.width(count: actions.count)
+            row.stripWidth = width
+            row.strip = NSView()
+            row.contentOffset = -width
+            row.layoutSubtreeIfNeeded()
+
+            #expect(cell.frame.minX == -width)
+            #expect(row.strip?.frame == CGRect(x: Size.sidebar - width, y: 0, width: width, height: 51))
+            #expect(row.subviews.first === row.strip, "the strip lies behind the cell")
+
+            row.prepareForReuse()
+            row.layoutSubtreeIfNeeded()
+            #expect(row.strip == nil)
+            #expect(cell.frame.minX == 0)
+        }
+    }
+#endif
 
 #if os(macOS)
     /// The rows of one shape must share one height, the list measuring only the first of them.

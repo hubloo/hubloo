@@ -45,6 +45,8 @@ public enum Size {
     public static let control: CGFloat = 28
     /// The round buttons inside a bubble.
     public static let smallControl: CGFloat = 20
+    /// The round buttons a swipe on a row of the sidebar reveals.
+    public static let swipeAction: CGFloat = 32
     /// The height of the two blocks of the profile bar, and the side of its square gear button: the
     /// avatar with an inset around it.
     public static let profileBlock: CGFloat = 32

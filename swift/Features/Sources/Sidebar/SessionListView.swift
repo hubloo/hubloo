@@ -68,8 +68,7 @@ struct SessionListView: View {
     private func tint(of action: SessionAction) -> Color {
         switch action {
         case .delete: theme.danger
-        case .markRead: theme.attention
-        case .complete, .duplicate, .archive: theme.textSecondary
+        case .markRead, .complete, .duplicate, .archive: theme.actionNeutral
         }
     }
 

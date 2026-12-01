@@ -59,6 +59,8 @@ public struct Theme: Sendable {
     public var highlight: Color
     /// Text and icons laid on the accent fill.
     public var onAccent: Color
+    /// The fill of a round button of an action that destroys nothing, under an icon in onAccent.
+    public var actionNeutral: Color
     /// The shadow of a raised element: a selected segment, a menu, a dragged block.
     public var shadow: Color
     /// The shadow of a card: very light in the light appearance, none in the dark.
@@ -114,6 +116,7 @@ public struct Theme: Sendable {
         glass = Color(palette.glass)
         highlight = Color(palette.highlight)
         onAccent = Color(palette.onAccent)
+        actionNeutral = Color(palette.actionNeutral)
         shadow = Color(palette.shadow)
         cardShadow = Color(palette.cardShadow)
         syntaxKeyword = Color(palette.syntaxKeyword)

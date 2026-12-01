@@ -10,37 +10,6 @@ extension EnvironmentValues {
     @Entry public var listRowIdentity: AnyHashable?
 }
 
-/// TableListAction is an action a swipe on a row of a TableList reveals.
-public struct TableListAction: Identifiable {
-    /// The identity of the action.
-    public let id: String
-    let title: String
-    let symbol: Symbol
-    let tint: Color
-    let isDestructive: Bool
-    let perform: @MainActor () -> Void
-
-    /// TableListAction shows title and symbol on the tint of the theme given, and runs perform. A
-    /// destructive action is never the one a full swipe runs.
-    public init(
-        id: String, title: String, symbol: Symbol, tint: Color, isDestructive: Bool = false,
-        perform: @escaping @MainActor () -> Void
-    ) {
-        self.id = id
-        self.title = title
-        self.symbol = symbol
-        self.tint = tint
-        self.isDestructive = isDestructive
-        self.perform = perform
-    }
-
-    /// swipeOrder lays actions out from the edge of the row, where a full swipe runs the first: the
-    /// actions that undo nothing go last.
-    static func swipeOrder(_ actions: [TableListAction]) -> [TableListAction] {
-        actions.filter { !$0.isDestructive } + actions.filter(\.isDestructive)
-    }
-}
-
 /// TableList is a long list of rows that scrolls at the pace of the display however many it holds:
 /// a table of AppKit lays out the rows by their heights alone, one per shape, and draws only those
 /// in sight, each in a cell it reuses as the list scrolls. The rows draw everything, their
@@ -51,8 +20,8 @@ public struct TableListAction: Identifiable {
 /// animates the change unless the transaction disables animations. A row lives in a view of its
 /// own, out of the environment of the list: the row builder gives it the objects it reads.
 ///
-/// A drag reorders the rows when onMove is given, as List.onMove does; a swipe toward the leading
-/// edge reveals the actions of the row.
+/// A drag reorders the rows when onMove is given, as List.onMove does; a swipe of two fingers
+/// toward the leading edge reveals the actions of the row as round buttons, which a click runs.
 public struct TableList<ID: Hashable & Sendable, Row: View>: View {
     let items: [TableListItem<ID>]
     let onMove: ((IndexSet, Int) -> Void)?
@@ -110,6 +79,10 @@ public struct TableList<ID: Hashable & Sendable, Row: View>: View {
             TableListCoordinator()
         }
 
+        static func dismantleNSView(_ scrollView: NSScrollView, coordinator: TableListCoordinator<ID, Row>) {
+            (coordinator.table as? TableListTableView)?.swipe?.tearDown()
+        }
+
         func makeNSView(context: Context) -> NSScrollView {
             let coordinator = context.coordinator
             coordinator.take(self)
@@ -133,12 +106,16 @@ public struct TableList<ID: Hashable & Sendable, Row: View>: View {
             table.addTableColumn(column)
             table.dataSource = coordinator
             table.delegate = coordinator
+            table.swipe = TableListSwipe(table: table) { [weak coordinator] row in
+                coordinator?.actions(forRow: row) ?? []
+            }
             coordinator.table = table
             let scrollView = NSScrollView()
             scrollView.documentView = table
             scrollView.drawsBackground = false
             scrollView.hasVerticalScroller = false
             scrollView.hasHorizontalScroller = false
+            scrollView.horizontalScrollElasticity = .none
             scrollView.automaticallyAdjustsContentInsets = false
             scrollView.contentInsets = NSEdgeInsetsZero
             return scrollView
@@ -147,13 +124,19 @@ public struct TableList<ID: Hashable & Sendable, Row: View>: View {
         func updateNSView(_ scrollView: NSScrollView, context: Context) {
             let coordinator = context.coordinator
             coordinator.take(self)
+            (coordinator.table as? TableListTableView)?.swipe?.animates =
+                context.environment.animatesMotion && !context.environment.accessibilityReduceMotion
             coordinator.apply(items, animated: !context.transaction.disablesAnimations)
         }
     }
 
     /// TableListTableView is the table of a TableList: it never takes the focus, so a click on a row
-    /// leaves the keyboard where it was, as the rows answer the clicks themselves.
-    private final class TableListTableView: NSTableView {
+    /// leaves the keyboard where it was, as the rows answer the clicks themselves. It reads no scroll
+    /// itself, so its scroll view scrolls off the main thread; its rows read the swipes.
+    final class TableListTableView: NSTableView {
+        /// The swipe of its rows.
+        var swipe: TableListSwipe?
+
         override var acceptsFirstResponder: Bool { false }
     }
 
@@ -166,6 +149,7 @@ public struct TableList<ID: Hashable & Sendable, Row: View>: View {
 
         static var rowType: NSPasteboard.PasteboardType { NSPasteboard.PasteboardType("com.hubloo.table-list.row") }
         static var cellIdentifier: NSUserInterfaceItemIdentifier { NSUserInterfaceItemIdentifier("cell") }
+        static var rowViewIdentifier: NSUserInterfaceItemIdentifier { NSUserInterfaceItemIdentifier("row") }
         /// The time of an animated change of the rows: that of the standard spring.
         static var animationDuration: TimeInterval { 0.35 }
 
@@ -190,6 +174,8 @@ public struct TableList<ID: Hashable & Sendable, Row: View>: View {
             let update = TableListUpdate.between(self.items, items)
             self.items = items
             guard let table, update != .none else { return }
+            // The row swiped may move or leave: its actions close first.
+            (table as? TableListTableView)?.swipe?.close(animated: false)
             switch update {
             case .none:
                 return
@@ -259,19 +245,26 @@ public struct TableList<ID: Hashable & Sendable, Row: View>: View {
             return row(id)
         }
 
-        func tableView(
-            _ tableView: NSTableView, rowActionsForRow row: Int, edge: NSTableView.RowActionEdge
-        ) -> [NSTableViewRowAction] {
-            guard edge == .trailing, items.indices.contains(row) else { return [] }
-            return TableListAction.swipeOrder(swipeActions(items[row].id)).map { action in
-                let rowAction = NSTableViewRowAction(style: .regular, title: action.title) { _, _ in
-                    tableView.rowActionsVisible = false
-                    action.perform()
-                }
-                rowAction.image = NSImage(systemSymbolName: action.symbol.rawValue, accessibilityDescription: nil)
-                rowAction.backgroundColor = NSColor(action.tint)
-                return rowAction
-            }
+        func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+            let view =
+                tableView.makeView(withIdentifier: Self.rowViewIdentifier, owner: nil) as? TableListRowView
+                ?? {
+                    let view = TableListRowView()
+                    view.identifier = Self.rowViewIdentifier
+                    return view
+                }()
+            view.swipe = (tableView as? TableListTableView)?.swipe
+            return view
+        }
+
+        func tableView(_ tableView: NSTableView, didRemove rowView: NSTableRowView, forRow row: Int) {
+            guard let rowView = rowView as? TableListRowView else { return }
+            (tableView as? TableListTableView)?.swipe?.rowViewLeft(rowView)
+        }
+
+        /// actions are the actions a swipe on the row index reveals.
+        func actions(forRow index: Int) -> [TableListAction] {
+            items.indices.contains(index) ? swipeActions(items[index].id) : []
         }
 
         /// beginDrag starts dragging the row of cell, as the pointer moved by event.
