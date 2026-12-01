@@ -133,7 +133,7 @@ import Testing
         canvas.rowLayout = wider
         #expect(band.image === first, "the former image shows meanwhile")
         #expect(band.frame.width == 260)
-        for _ in 0..<400 where band.image === first { try await Task.sleep(for: .milliseconds(5)) }
+        await BandRenderer.drawingsLanded()
         let image = try #require(band.image)
         #expect(image !== first, "the new image comes")
         #expect(CGFloat(image.width) / CGFloat(first.width) == CGFloat(260) / 200)

@@ -359,6 +359,16 @@
             guard let image = RowPainter.image(of: paint, in: frame), band.ticket.takes(version) else { return }
             band.show(image, scale: paint.scale)
         }
+
+        /// Waits until the drawings asked so far have ended and the bands that still want them show
+        /// them, for the tests: they check a band once drawn, however long a busy machine takes.
+        @MainActor
+        static func drawingsLanded() async {
+            await withCheckedContinuation { continuation in
+                // Each drawing before the barrier handed its image to the main queue before it ended.
+                queue.addBarrierBlock { DispatchQueue.main.async { continuation.resume() } }
+            }
+        }
     }
 
     /// SymbolImages keeps the images of the symbols the rows draw, by symbol, point size and color,
