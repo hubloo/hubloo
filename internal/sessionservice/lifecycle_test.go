@@ -198,6 +198,26 @@ func TestTheQueuedMessagesGoToTheAgentStartedAgain(t *testing.T) {
 	assert.Nil(t, items.GetItems()[0].GetContent(), "the queued item of the dead agent is withdrawn")
 }
 
+func TestTheQueuedMessagesGoToTheAgentStartedAgainHoweverManyItemsCameSince(t *testing.T) {
+	e := newEnv(t)
+	_, run := e.create(t)
+	queued := &hubloov1.Item{Id: "exec_q", Content: &hubloov1.Item_UserMessage{UserMessage: &hubloov1.UserMessage{
+		ClientMessageId: "msg_q", Text: "later", Queued: true,
+	}}}
+	run.emit(executor.StateChanged{State: working}, executor.ItemUpserted{Item: queued})
+	e.frame(t, isItem)
+	run.emit(manyItems(240, "still at work")...)
+	e.frame(t, func(f *hubloov1.ServerFrame) bool {
+		return f.GetEvent().GetItem().GetAgentText().GetText() == "still at work"
+	})
+
+	run.exit(executor.ExitLost)
+
+	again := e.exec.next(t)
+	require.Eventually(t, func() bool { return len(again.messages()) == 1 }, waitFor, time.Millisecond)
+	assert.Equal(t, []sent{{id: "msg_q", text: "later"}}, again.messages())
+}
+
 func TestStoppingStartsTheResumesOver(t *testing.T) {
 	e := newEnv(t)
 	s, run := e.create(t)

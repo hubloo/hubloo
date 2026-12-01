@@ -70,12 +70,17 @@ type liveRun struct {
 	lengths map[string]int64
 	// pending holds the questions the agent waits an answer for, the oldest first.
 	pending []*hubloov1.PermissionRequest
-	// queued holds the messages of the user that wait in the queue of the agent, by the identifier
-	// the executor gave their item.
-	queued map[string]bool
+	// queued holds the messages of the user that wait in the queue of the agent, the identifier
+	// the app gave each by the identifier the executor gave its item. The loop of the run writes it
+	// under queuedMu, under which a withdrawal reads it.
+	queuedMu sync.Mutex
+	queued   map[string]string
 	// withdrawn holds the items a rewind took out of the conversation, by the identifier the
 	// repository gave them: a later update of them is ignored.
 	withdrawn map[string]bool
+	// givenAgain holds the messages of the user given again once the agent let them go, by the
+	// identifier the app gave them; guarded by the loop of the run.
+	givenAgain map[string]bool
 	// rewinding holds, by the message of the user a rewind goes back to, the channel that gets the
 	// outcome of the withdrawal of the items the rewind dropped; guarded by rewindMu.
 	rewindMu  sync.Mutex
@@ -88,6 +93,34 @@ type liveRun struct {
 	// yet applied is about to start a turn, and a restart then would drop it.
 	sends   atomic.Int64
 	applied atomic.Int64
+}
+
+// queue records that the message of the user clientMessageID, whose item the executor names
+// executorID, waits in the queue of the agent.
+func (lr *liveRun) queue(executorID, clientMessageID string) {
+	lr.queuedMu.Lock()
+	defer lr.queuedMu.Unlock()
+	lr.queued[executorID] = clientMessageID
+}
+
+// unqueue records that the message of the user whose item the executor names executorID no
+// longer waits in the queue of the agent.
+func (lr *liveRun) unqueue(executorID string) {
+	lr.queuedMu.Lock()
+	defer lr.queuedMu.Unlock()
+	delete(lr.queued, executorID)
+}
+
+// waits tells whether the message of the user clientMessageID waits in the queue of the agent.
+func (lr *liveRun) waits(clientMessageID string) bool {
+	lr.queuedMu.Lock()
+	defer lr.queuedMu.Unlock()
+	for _, id := range lr.queued {
+		if id == clientMessageID {
+			return true
+		}
+	}
+	return false
 }
 
 // give gives the agent of a run a message of the user and its images, counted for the restarts.
@@ -168,8 +201,9 @@ func (s *service) start(
 		if err == nil {
 			lr := &liveRun{
 				userID: userID, sessionID: sessionID, run: run, log: log, done: make(chan struct{}),
-				items: map[string]string{}, lengths: map[string]int64{}, queued: map[string]bool{},
-				withdrawn: map[string]bool{}, rewinding: map[string]chan rewindOutcome{},
+				items: map[string]string{}, lengths: map[string]int64{}, queued: map[string]string{},
+				withdrawn: map[string]bool{}, givenAgain: map[string]bool{},
+				rewinding: map[string]chan rewindOutcome{},
 			}
 			s.mu.Lock()
 			if s.closing {
@@ -185,9 +219,7 @@ func (s *service) start(
 			s.mu.Unlock()
 			if onStart != nil {
 				onStart()
-			} else if err := s.journal.run(context.WithoutCancel(ctx), userID, func(w *work) error {
-				return w.settleGiven(sessionID)
-			}); err != nil {
+			} else if err := s.settleGiven(context.WithoutCancel(ctx), userID, sessionID); err != nil {
 				log.Error().Err(err).Msg("settle the messages a previous agent never took")
 			}
 			s.follow(ctx, userID, sess)
@@ -309,6 +341,10 @@ func (s *service) apply(ctx context.Context, lr *liveRun, update executor.Update
 		return s.mode(ctx, lr, u.Mode)
 	case executor.Rewound:
 		return s.rewound(ctx, lr, u)
+	case executor.Withdrawn:
+		return s.withdrawn(ctx, lr, u.ItemID)
+	case executor.Untaken:
+		return s.untaken(ctx, lr, u)
 	case executor.PermissionPending:
 		return s.permissionPending(ctx, lr, u.Request)
 	case executor.PermissionResolved:
@@ -337,13 +373,20 @@ func (s *service) upsert(ctx context.Context, lr *liveRun, it *hubloov1.Item) er
 	// A message of the user leaving the queue takes its place in the conversation when the agent
 	// takes it, after what the agent wrote meanwhile: its item queued is withdrawn for a new one.
 	var left *hubloov1.Item
-	if lr.queued[executorID] && !stored.GetUserMessage().GetQueued() {
+	if _, waits := lr.queued[executorID]; waits && !stored.GetUserMessage().GetQueued() {
 		left = &hubloov1.Item{Id: stored.GetId(), SessionId: lr.sessionID, Content: stored.GetContent()}
 		stored.Id, stored.CreateTime = "", nil
 	}
 	if stored.GetId() == "" {
 		// The repository dates a new item itself, and positions it after the others.
 		stored.Position = 0
+	}
+	// The run knows whether the message waits in the queue before its item is published: a
+	// withdrawal the user asks on seeing it finds it there.
+	if m := stored.GetUserMessage(); m != nil && m.GetQueued() {
+		lr.queue(executorID, m.GetClientMessageId())
+	} else {
+		lr.unqueue(executorID)
 	}
 	err := s.journal.run(ctx, lr.userID, func(w *work) error {
 		if left != nil {
@@ -371,11 +414,6 @@ func (s *service) upsert(ctx context.Context, lr *liveRun, it *hubloov1.Item) er
 		defer s.writeFolderNotice(ctx, lr, stored.GetUserMessage().GetClientMessageId())
 	}
 	lr.items[executorID] = stored.GetId()
-	if m := stored.GetUserMessage(); m != nil && m.GetQueued() {
-		lr.queued[executorID] = true
-	} else {
-		delete(lr.queued, executorID)
-	}
 	if text, ok := deltaText(stored); ok {
 		lr.lengths[stored.GetId()] = int64(len(text))
 	}
@@ -484,8 +522,59 @@ func (s *service) rewound(ctx context.Context, lr *liveRun, rewound executor.Rew
 	}
 	for executorID, id := range lr.items {
 		if lr.withdrawn[id] {
-			delete(lr.queued, executorID)
+			lr.unqueue(executorID)
 		}
+	}
+	return nil
+}
+
+// withdrawn withdraws the item of a message of the user the agent never took, out of its queue or
+// let go before it started, in the order of the updates of the run; a later update of it is
+// ignored, and a message the agent took stays. The run knows its item, however many items came
+// since.
+func (s *service) withdrawn(ctx context.Context, lr *liveRun, executorID string) error {
+	id, ok := lr.items[executorID]
+	if !ok || lr.withdrawn[id] {
+		return nil
+	}
+	err := s.journal.run(ctx, lr.userID, func(w *work) error {
+		it, err := w.tx.Items().Get(w.ctx, w.userID, id)
+		if err != nil {
+			return err //nolint:wrapcheck // the error of the repository
+		}
+		if m := it.GetUserMessage(); !m.GetQueued() && !m.GetUnacknowledged() {
+			return nil
+		}
+		return w.withdraw(it)
+	})
+	if err != nil {
+		return err
+	}
+	lr.withdrawn[id] = true
+	lr.unqueue(executorID)
+	return nil
+}
+
+// untaken withdraws the item of a message of the user the agent let go before it took it, though
+// nobody withdrew it, and gives the message again, its images as the previews its item kept: the
+// item of the message given again takes its place after what the agent wrote. A message let go a
+// second time is not given again, which would never end: it stays in the conversation as a message
+// the agent never got, for the user to see.
+func (s *service) untaken(ctx context.Context, lr *liveRun, u executor.Untaken) error {
+	if err := s.withdrawn(ctx, lr, u.ItemID); err != nil {
+		return err
+	}
+	undelivered := &hubloov1.UserMessage{ClientMessageId: u.ClientMessageID, Text: u.Text, Images: u.Images}
+	if lr.givenAgain[u.ClientMessageID] {
+		lr.log.Warn().Msg("the agent let a message given again go: it stays undelivered")
+		s.keep(context.WithoutCancel(ctx), lr.userID, lr.sessionID, undelivered)
+		return nil
+	}
+	lr.givenAgain[u.ClientMessageID] = true
+	images := fromPreviews(u.Images)
+	if err := lr.give(ctx, u.ClientMessageID, u.Text, images, false); err != nil {
+		lr.log.Warn().Err(err).Msg("give again a message the agent let go")
+		s.keep(context.WithoutCancel(ctx), lr.userID, lr.sessionID, undelivered)
 	}
 	return nil
 }
@@ -763,7 +852,7 @@ func (s *service) exited(ctx context.Context, lr *liveRun, exited executor.Exite
 		}
 		// An agent that ends while the service stops leaves what it never took for the next.
 		if !closing {
-			if err := s.journal.run(ctx, lr.userID, func(w *work) error { return w.settleGiven(lr.sessionID) }); err != nil {
+			if err := s.settleGiven(ctx, lr.userID, lr.sessionID); err != nil {
 				log.Error().Err(err).Msg("record that the agent is done with its messages")
 			}
 		}
@@ -824,7 +913,11 @@ func (s *service) fail(
 ) {
 	s.forgetResumes(sessionID)
 	notice := &hubloov1.Notice{Kind: failure.GetKind(), Code: failure.GetCode()}
-	err := s.journal.run(ctx, userID, func(w *work) error {
+	given, err := s.untakenItems(ctx, userID, sessionID)
+	if err != nil {
+		s.log.Error().Err(err).Str("session_id", sessionID).Msg("read the messages the failed agent was given")
+	}
+	err = s.journal.run(ctx, userID, func(w *work) error {
 		sess, err := w.get(sessionID)
 		if err != nil {
 			return err
@@ -838,7 +931,7 @@ func (s *service) fail(
 			return err
 		}
 		// The user sends again what the failed agent never took.
-		if err := w.settleGiven(sessionID); err != nil {
+		if err := w.settleGiven(given); err != nil {
 			return err
 		}
 		sess.State = hubloov1.SessionState_SESSION_STATE_FAILED
@@ -907,9 +1000,14 @@ func (s *service) startWithQueue(ctx context.Context, userID, sessionID string, 
 	written := context.WithoutCancel(ctx)
 	var queued []*hubloov1.UserMessage
 	take := func(notice *hubloov1.Notice, given bool) {
+		ids, err := s.untakenItems(written, userID, sessionID)
+		if err != nil {
+			log.Error().Err(err).Msg("read the queued messages for the agent started again")
+			return
+		}
 		if err := s.journal.run(written, userID, func(w *work) error {
 			var err error
-			if queued, err = w.withdrawUntaken(sessionID, given); err != nil {
+			if queued, err = w.withdrawUntaken(ids, given); err != nil {
 				return err
 			}
 			if notice == nil {
