@@ -22,8 +22,12 @@
   The image of a band is drawn away from the main thread as the band comes within a screen of the
   view, so a scroll lays out and draws nothing on the main thread: it moves layers on the render
   server. A band in view draws on the spot when it has no image yet, or when its row moves what it
-  shows, takes another width or another appearance; the end of a row growing, as the text being
-  written does, draws away from the main thread too. Every row keeps its height, the
+  shows or takes another appearance; the end of a row growing, as the text being written does,
+  draws away from the main thread too. So does a new width, as the window or a column resizes,
+  which brings one frame after frame: every row is laid out again in the background, those in
+  view first, on half the cores, a batch of rows out of view stopping at the next width; until
+  its new layout and its new images come, a frame or two later, a row shows those it has,
+  centred, and then the latest drawn. Every row keeps its height, the
   rows near the view alone their layout, so a session of tens of thousands of items holds a few
   hundred layouts. An item that comes rebuilds the rows of the items after the last one that
   closes a group, which the Store tells from the edits of its list (`itemsChange(for:scope:since:)`),
@@ -185,7 +189,9 @@ view writes no number of its own:
   text reaches a contrast of 4.5 on the surfaces it is laid on, which a test checks, but for the
   phase of the activity line, which takes the very color of the spinner beside it;
 - the spacings of `Spacing`: hairline 1, xxxs 2, inset 3 (a well in its group, a segment in its
-  track), xxs 4, xs 6, s 8, sm 10 (the side padding of rows and chips), m 12, l 16, xl 24;
+  track), xxs 4, xs 6, s 8, sm 10 (the side padding of rows and chips), m 12, l 16, xl 24, and
+  `chatSide` (xl), the room the title and the conversation of the chat keep from the edges of
+  its card;
 - the radii of `Radius`: tight 6 (small buttons, tags), small 8, well 11 (a well, a track), card 14,
   pill 20;
 - the fixed sizes of `Size` (avatar, controls, columns, folded contents), the opacities of
@@ -225,6 +231,11 @@ component, and each has previews in light and dark.
 - Every clickable row of the sidebar takes the same faint fill under the pointer, lighter than the
   fill of the selected row.
 - SF Symbols only.
+- The conversation runs the whole width of the card of the chat, however wide the window, less
+  `Spacing.chatSide` on each side: its text, its code, its diffs and its cards take all of it. A
+  message of the user stays on the right, its bubble never wider than `Size.bubble(in:)` of that
+  width (three quarters of it, the indent left at least). The composer keeps its own width
+  (`Size.composer`), centred under the conversation.
 - The main window has one header row, as high as the unified toolbar of AppKit (`Size.titleBar`),
   which centres the traffic lights: the window gives itself an empty toolbar (`WindowToolbar`)
   rather than move the buttons of AppKit, and lays its content under it. Everything in the row
