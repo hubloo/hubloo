@@ -101,4 +101,25 @@ extension StoreTests {
         await eventually("the session read again") { !store.isLive("ses_1") }
         await store.disconnect(machine: "m1")
     }
+
+    @Test func readsAnOpenSessionAgainWhenAnAppendSaysItsLivenessChanged() async throws {
+        let store = await storeWithSession()
+        http.on("GET", "/v1/sessions/ses_1/items", answer: page([item("itm_1", at: 1)]))
+        try await store.loadItems(for: "ses_1")
+        http.on(
+            "GET", "/v1/sessions/ses_1", answer: Hubloo_V1_GetSessionResponse.with { $0.session = liveSession("ses_1") }
+        )
+        var appended = liveSession("ses_1")
+        appended.imported = true
+
+        store.apply(sessionEvent(2, appended), from: "m1")
+        await eventually("the session read again") { store.isLive("ses_1") }
+        store.apply(sessionEvent(3, appended), from: "m1")
+        var plain = session("ses_1")
+        plain.isLive = true
+        store.apply(sessionEvent(4, plain), from: "m1")
+
+        #expect(http.requests.filter { $0.path == "/v1/sessions/ses_1" }.count == 1, "read once, while they disagree")
+        await store.disconnect(machine: "m1")
+    }
 }
