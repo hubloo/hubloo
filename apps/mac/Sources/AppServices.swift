@@ -92,13 +92,15 @@ final class AppServices {
     /// focus is the session the user looks at, while the window is in front.
     var focus: any SessionFocus { navigation }
 
-    /// prepare chooses the secret store, then builds what depends on it: the iCloud Keychain, or,
-    /// for an app signed without its keychain entitlement, the login keychain of this Mac, or memory
-    /// when no keychain takes writes (KeychainSecretStore.chosen). The probes of the keychains block,
-    /// so they run off the main actor.
+    /// prepare chooses the secret store, then builds what depends on it: the iCloud Keychain, in the
+    /// keychain group of the team that signed the app, or, for an app signed without its keychain
+    /// entitlement as every ad hoc build is, the login keychain of this Mac, or memory when no
+    /// keychain takes writes (KeychainSecretStore.chosen). The probes of the keychains block, so they
+    /// run off the main actor.
     func prepare() async {
         guard secrets == nil else { return }
-        let store = await Task.detached { KeychainSecretStore.chosen() }.value
+        let accessGroup = KeychainAccessGroup.shared(in: Bundle.main.infoDictionary)
+        let store = await Task.detached { KeychainSecretStore.chosen(accessGroup: accessGroup) }.value
         guard secrets == nil else { return }
         let gitHubLogin = Self.gitHubClientID.map { clientID in
             GitHubLogin(flow: GitHubDeviceFlow(clientID: clientID), secrets: store, settings: settingsStore)

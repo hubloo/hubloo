@@ -1,0 +1,37 @@
+// The settings of your own build of the Mac app. Copy this file to Local.xcconfig, next to it, which
+// git ignores, and fill in what you need: every key is optional, and a build without this file is
+// signed ad hoc, as CI builds it. docs/release.md explains each key.
+//
+// In an xcconfig, // starts a comment: write a URL https:/$()/host/path.
+
+// The public client id of your GitHub App, for the GitHub connection (docs/connectors.md).
+// HUBLOO_GITHUB_CLIENT_ID = Iv23liXXXXXXXXXXXXXX
+
+// Your Apple Developer team (developer.apple.com → Account → Membership details → Team ID). Once
+// set, the app holds the keychain group <team>.com.hubloo and keeps its secrets in the iCloud
+// Keychain, which needs a provisioning profile in both configurations.
+// DEVELOPMENT_TEAM = XXXXXXXXXX
+
+// Debug (make mac): your Apple Development certificate, with the profile Xcode manages. The first
+// build needs make mac XCODEBUILD_FLAGS=-allowProvisioningUpdates and your account in Xcode.
+// CODE_SIGN_STYLE[config=Debug] = Automatic
+// CODE_SIGN_IDENTITY[config=Debug] = Apple Development
+// Or a macOS App Development profile of the App ID com.hubloo.app you installed yourself:
+// CODE_SIGN_STYLE[config=Debug] = Manual
+// CODE_SIGN_IDENTITY[config=Debug] = Apple Development: Your Name (XXXXXXXXXX)
+// PROVISIONING_PROFILE_SPECIFIER[config=Debug] = Your development profile name
+
+// Release (make release-app, make dmg): your Developer ID Application certificate, and a Developer
+// ID provisioning profile of the App ID com.hubloo.app, by its name or its UUID.
+// CODE_SIGN_STYLE[config=Release] = Manual
+// CODE_SIGN_IDENTITY[config=Release] = Developer ID Application
+// PROVISIONING_PROFILE_SPECIFIER[config=Release] = Your Developer ID profile name
+
+// The keychain profile of notarytool the release is notarized with, created once with
+// xcrun notarytool store-credentials <profile> --apple-id <id> --team-id <team>.
+// HUBLOO_NOTARY_PROFILE = your-notary-profile
+
+// The updates by Sparkle: your feed and the public EdDSA key its updates are signed with. Without
+// both, the app never checks for updates.
+// SPARKLE_FEED_URL = https:/$()/example.com/hubloo/appcast.xml
+// SPARKLE_PUBLIC_ED_KEY = your-public-ed-key
