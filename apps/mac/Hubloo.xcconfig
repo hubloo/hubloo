@@ -1,9 +1,33 @@
 // The build settings of the Mac app that are not committed: a local build reads them from
-// Local.xcconfig next to this file, which git ignores; make and the release workflow pass them on
-// the command line of xcodebuild, which wins over both files.
+// Local.xcconfig next to this file, which git ignores (Local.xcconfig.example lists every key, and
+// docs/release.md explains them); make passes some of them on the command line of xcodebuild, which
+// wins over both files.
 
 // The public client id of the OAuth App of Hubloo (docs/connectors.md). Without it the app cannot
 // log in to GitHub, and its settings say so.
 HUBLOO_GITHUB_CLIENT_ID =
+
+// The signing of the app. Without a team it is signed ad hoc: it runs on the Mac that built it,
+// without the data protection keychain, so its secrets last one launch.
+DEVELOPMENT_TEAM =
+CODE_SIGN_STYLE = Manual
+CODE_SIGN_IDENTITY = -
+PROVISIONING_PROFILE_SPECIFIER =
+
+// The entitlements of the app, only once a team signs it: the keychain group needs a provisioning
+// profile, which an ad hoc signature never carries. An empty team selects HUBLOO_ENTITLEMENTS_ADHOC,
+// any team the default.
+HUBLOO_ENTITLEMENTS_ADHOC = AdHoc.entitlements
+CODE_SIGN_ENTITLEMENTS = $(HUBLOO_ENTITLEMENTS_$(DEVELOPMENT_TEAM:default=ADHOC):default=Hubloo.entitlements)
+
+// The keychain profile of notarytool (xcrun notarytool store-credentials) that make release-app and
+// make dmg notarize with; empty, nothing is notarized.
+HUBLOO_NOTARY_PROFILE =
+
+// The updates of the app, by Sparkle: the feed, and the public EdDSA key its updates are signed
+// with. A build without both never checks for updates. In an xcconfig // starts a comment: write
+// the URL https:/$()/host/appcast.xml.
+SPARKLE_FEED_URL =
+SPARKLE_PUBLIC_ED_KEY =
 
 #include? "Local.xcconfig"

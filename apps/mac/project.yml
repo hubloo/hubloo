@@ -6,7 +6,9 @@ options:
   deploymentTarget:
     macOS: '26.0'
   createIntermediateGroups: true
-# The settings kept out of the repository, HUBLOO_GITHUB_CLIENT_ID among them.
+# The settings kept out of the repository: the client id of the GitHub App, the signing, the
+# notarization and the updates (Hubloo.xcconfig). They are set there only: a setting of this file
+# would win over them.
 configFiles:
   Debug: Hubloo.xcconfig
   Release: Hubloo.xcconfig
@@ -30,15 +32,10 @@ settings:
     SWIFT_VERSION: '6.0'
     MARKETING_VERSION: '0.1.0'
     CURRENT_PROJECT_VERSION: '1'
-    CODE_SIGN_IDENTITY: '-'
-    CODE_SIGN_STYLE: Manual
     ENABLE_HARDENED_RUNTIME: YES
     SWIFT_STRICT_CONCURRENCY: complete
     # Apple Silicon only.
     ARCHS: arm64
-    # The public EdDSA key the updates are signed with, given by the release workflow: a build
-    # without it never checks for updates.
-    SPARKLE_PUBLIC_ED_KEY: ''
 targets:
   Hubloo:
     type: application
@@ -90,8 +87,8 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.developer-tools
         NSHumanReadableCopyright: © Hubloo
-        # The feed of the latest release, checked once a day.
-        SUFeedURL: https://github.com/hubloo/hubloo/releases/latest/download/appcast.xml
+        # The feed of the updates, checked once a day; empty, the app never checks (Hubloo.xcconfig).
+        SUFeedURL: $(SPARKLE_FEED_URL)
         SUPublicEDKey: $(SPARKLE_PUBLIC_ED_KEY)
         SUEnableAutomaticChecks: true
         # The feed is signed with the key of the updates too: a feed someone else wrote is refused.
@@ -100,6 +97,9 @@ targets:
         SUVerifyUpdateBeforeExtraction: true
         # The public client id of the OAuth App the app logs in to (Hubloo.xcconfig).
         HublooGitHubClientID: $(HUBLOO_GITHUB_CLIENT_ID)
+        # The team that signed the app, empty for an ad hoc build: the secrets go to the keychain
+        # group of that team (Hubloo.entitlements).
+        HublooTeamIdentifier: $(DEVELOPMENT_TEAM)
         # The link a click on a notification opens: hubloo://session/<id>.
         CFBundleURLTypes:
           - CFBundleURLName: com.hubloo.app

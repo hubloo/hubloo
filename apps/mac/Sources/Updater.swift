@@ -3,15 +3,17 @@ import Observation
 import Sparkle
 import SwiftUI
 
-/// Updater keeps the app up to date with Sparkle: it checks the feed of the latest release once a
-/// day, and when the user asks. A build without the public key of the updates, any build but a
-/// release, never checks.
+/// Updater keeps the app up to date with Sparkle: it checks the feed of the updates once a day, and
+/// when the user asks. A build without a feed or without the public key of the updates never checks
+/// (Hubloo.xcconfig).
 ///
 /// The service needs nothing more: the new app embeds the new service, which the app registers
 /// again at its next launch, since the build it embeds changed.
 @MainActor
 @Observable
 final class Updater {
+    /// Whether the build has a feed and a key: a build that never checks shows no menu item for it.
+    let isConfigured: Bool
     /// Whether the user may start a check: not while one runs, nor in a build that never checks.
     private(set) var canCheck = false
 
@@ -19,9 +21,11 @@ final class Updater {
     @ObservationIgnored private var observation: NSKeyValueObservation?
 
     init(bundle: Bundle = .main) {
-        let key = bundle.object(forInfoDictionaryKey: "SUPublicEDKey") as? String ?? ""
+        isConfigured = ["SUFeedURL", "SUPublicEDKey"].allSatisfy { key in
+            (bundle.object(forInfoDictionaryKey: key) as? String)?.isEmpty == false
+        }
         controller = SPUStandardUpdaterController(
-            startingUpdater: !key.isEmpty, updaterDelegate: nil, userDriverDelegate: nil)
+            startingUpdater: isConfigured, updaterDelegate: nil, userDriverDelegate: nil)
         let update: @Sendable (SPUUpdater, NSKeyValueObservedChange<Bool>) -> Void = { [weak self] updater, _ in
             // Sparkle changes the property on the main thread.
             MainActor.assumeIsolated { self?.canCheck = updater.canCheckForUpdates }
@@ -41,7 +45,9 @@ struct CheckForUpdatesButton: View {
     let updater: Updater
 
     var body: some View {
-        Button("Rechercher les mises à jour…") { updater.checkForUpdates() }
-            .disabled(!updater.canCheck)
+        if updater.isConfigured {
+            Button("Rechercher les mises à jour…") { updater.checkForUpdates() }
+                .disabled(!updater.canCheck)
+        }
     }
 }
