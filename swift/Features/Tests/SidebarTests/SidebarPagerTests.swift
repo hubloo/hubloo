@@ -253,7 +253,11 @@ struct SidebarRealPagesTests {
         let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
         host.cacheDisplay(in: host.bounds, to: bitmap)
         let bytes = try #require(bitmap.bitmapData)
-        try #require(bitmap.bitsPerSample == 8 && bitmap.hasAlpha && !bitmap.isPlanar)
+        // One byte per sample, in the order of the components: a little-endian word would put the
+        // alpha at another byte.
+        try #require(
+            bitmap.bitsPerSample == 8 && bitmap.hasAlpha && !bitmap.isPlanar
+                && bitmap.bitmapFormat.isDisjoint(with: [.thirtyTwoBitLittleEndian, .sixteenBitLittleEndian]))
         let samples = bitmap.samplesPerPixel
         let alpha = bitmap.bitmapFormat.contains(.alphaFirst) ? 0 : samples - 1
         var profile = [Double](repeating: 0, count: bitmap.pixelsWide)
