@@ -226,7 +226,7 @@ func TestMigrateAppliesEachMigrationOnce(t *testing.T) {
 		"0016_create_deleted_conversations", "0017_index_events_by_session", "0018_secure_delete_search",
 		"0019_add_sessions_forked_from", "0020_localize_projects_of_local_remotes",
 		"0021_add_machine_user_settings_followed_at", "0022_create_user_limits", "0023_create_menus",
-		"0024_index_sessions_by_update", "0025_purge_sessions_in_background",
+		"0024_index_sessions_by_update", "0025_purge_sessions_in_background", "0026_add_items_agent_id",
 	}, first)
 	assert.Empty(t, second)
 	var count int
@@ -375,6 +375,41 @@ func TestTheTouchedPathsWaitForTheirBackfillAndTheProjectsAreIndexed(t *testing.
 	var left int
 	require.NoError(t, db.QueryRowContext(t.Context(), "SELECT count(*) FROM projects_search").Scan(&left))
 	assert.Zero(t, left, "the index follows the projects")
+}
+
+func TestTheSessionsWithItemsWaitForTheBackfillOfTheirAgents(t *testing.T) {
+	db := open(t, filepath.Join(t.TempDir(), "hubloo.db"), newKey(t))
+	before := fstest.MapFS{}
+	entries, err := fs.ReadDir(migrations.SQLite, "sqlite")
+	require.NoError(t, err)
+	for _, entry := range entries {
+		if entry.Name() >= "0026" {
+			break
+		}
+		data, err := fs.ReadFile(migrations.SQLite, "sqlite/"+entry.Name())
+		require.NoError(t, err)
+		before["sqlite/"+entry.Name()] = &fstest.MapFile{Data: data}
+	}
+	_, err = sqlite.Migrate(t.Context(), db, before)
+	require.NoError(t, err)
+	_, err = db.ExecContext(t.Context(), `INSERT INTO users (id, name, created_at) VALUES ('usr_1', 'me', 0);
+		INSERT INTO sessions (id, user_id, machine_id, kind, title, state, cwd, settings, archived,
+			created_at, updated_at) VALUES
+			('ses_1', 'usr_1', '', '', 'With items', 0, '', x'', 0, 0, 0),
+			('ses_2', 'usr_1', '', '', 'Without items', 0, '', x'', 0, 0, 0);
+		INSERT INTO items (id, session_id, user_id, position, content, text, created_at, updated_at)
+			VALUES ('itm_1', 'ses_1', 'usr_1', 1, x'2a0161', '', 0, 0)`)
+	require.NoError(t, err)
+
+	applied, err := sqlite.Migrate(t.Context(), db, migrations.SQLite)
+
+	require.NoError(t, err)
+	assert.Contains(t, applied, "0026_add_items_agent_id")
+	var pending, agent string
+	require.NoError(t, db.QueryRowContext(t.Context(), "SELECT group_concat(session_id) FROM items_agent_pending").Scan(&pending))
+	assert.Equal(t, "ses_1", pending, "only a session with items has agents to find")
+	require.NoError(t, db.QueryRowContext(t.Context(), "SELECT agent_id FROM items").Scan(&agent))
+	assert.Empty(t, agent, "the backfill of the service reads the agent, not the migration")
 }
 
 func TestTheProjectsOfALocalRemoteBecomeTheProjectsOfTheirFolder(t *testing.T) {

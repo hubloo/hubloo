@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -166,12 +167,47 @@ func TestFailuresOfTheReadsAreReturned(t *testing.T) {
 	require.ErrorContains(t, repo.Upsert(t.Context(), owner, known), "find the item")
 	_, _, err = repo.ListPage(t.Context(), owner, sessionID, 0, 10)
 	require.ErrorContains(t, err, "list the items")
+	_, _, err = repo.ListAgentPage(t.Context(), owner, sessionID, "", 0, 10)
+	require.ErrorContains(t, err, "list the items")
 	require.ErrorContains(t, repo.Clear(t.Context(), owner, sessionID), "clear the session")
 	_, err = db.ExecContext(t.Context(), "ALTER TABLE sessions RENAME TO gone_too")
 	require.NoError(t, err)
 	_, _, err = repo.ListPage(t.Context(), owner, sessionID, 0, 10)
 	require.ErrorContains(t, err, "find the session")
 	require.ErrorContains(t, repo.Clear(t.Context(), owner, sessionID), "clear the session")
+}
+
+// A page of one agent reads its items in order from items_by_agent, rather than skip those of the
+// other agents; a page of every agent reads them from the positions of the session.
+func TestThePagesReadAnIndexInOrder(t *testing.T) {
+	db, _, owner, sessionID := setUp(t)
+	agent := "toolu_1"
+	for _, c := range []struct {
+		agent  *string
+		before int64
+		index  string
+	}{
+		{&agent, 0, "items_by_agent"},
+		{&agent, 40, "items_by_agent"},
+		{new(string), 40, "items_by_agent"},
+		{nil, 40, "sqlite_autoindex_items_2"},
+	} {
+		query, args := sqlite.PageQuery(owner, sessionID, c.agent, c.before, 0, 10)
+		rows, err := db.QueryContext(t.Context(), "EXPLAIN QUERY PLAN "+query, args...)
+		require.NoError(t, err)
+		var plan []string
+		for rows.Next() {
+			var id, parent, unused int
+			var detail string
+			require.NoError(t, rows.Scan(&id, &parent, &unused, &detail))
+			plan = append(plan, detail)
+		}
+		require.NoError(t, rows.Err())
+		require.NoError(t, rows.Close())
+		joined := strings.Join(plan, "\n")
+		assert.Contains(t, joined, "USING INDEX "+c.index, joined)
+		assert.NotContains(t, joined, "TEMP B-TREE", joined)
+	}
 }
 
 func TestModuleProvidesTheRepository(t *testing.T) {

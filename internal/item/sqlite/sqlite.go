@@ -61,7 +61,8 @@ func (r *repository) Upsert(ctx context.Context, userID string, it *hubloov1.Ite
 	if err != nil {
 		return err
 	}
-	text, touched := item.SearchText(it), item.TouchedPath(it)
+	row := columns{content: content, text: item.SearchText(it), agentID: it.GetAgentId()}
+	touched := item.TouchedPath(it)
 	now := time.Now().UnixNano()
 	var position, created int64
 	err = database.InTx(ctx, r.conn, func(tx database.Conn) error {
@@ -71,9 +72,9 @@ func (r *repository) Upsert(ctx context.Context, userID string, it *hubloov1.Ite
 			if it.GetCreateTime() != nil {
 				created = it.GetCreateTime().AsTime().UnixNano()
 			}
-			position, err = insert(ctx, tx, userID, itemID, it.GetSessionId(), content, text, created, now)
+			position, err = insert(ctx, tx, userID, itemID, it.GetSessionId(), row, created, now)
 		} else {
-			position, created, err = update(ctx, tx, userID, it, content, text, now)
+			position, created, err = update(ctx, tx, userID, it, row, now)
 		}
 		if err != nil {
 			return err
@@ -89,18 +90,25 @@ func (r *repository) Upsert(ctx context.Context, userID string, it *hubloov1.Ite
 	return nil
 }
 
+// columns are what the columns of an item hold besides its identity and times.
+type columns struct {
+	content []byte
+	text    string
+	agentID string
+}
+
 // insert adds an item after the last one of its session, those cleared included, which it reads
 // through the session of the user: no row comes out when the session is not the user's.
-func insert(ctx context.Context, tx database.Conn, userID, itemID, sessionID string, content []byte, text string, created, now int64) (int64, error) {
+func insert(ctx context.Context, tx database.Conn, userID, itemID, sessionID string, row columns, created, now int64) (int64, error) {
 	var position int64
 	err := tx.QueryRowContext(ctx, `INSERT INTO items
-		(id, session_id, user_id, position, content, text, created_at, updated_at)
+		(id, session_id, user_id, position, content, text, agent_id, created_at, updated_at)
 		SELECT ?, s.id, s.user_id,
 			max(COALESCE((SELECT MAX(position) FROM items WHERE session_id = s.id), 0), s.items_from - 1) + 1,
-			?, ?, ?, ?
+			?, ?, ?, ?, ?
 		FROM sessions s WHERE s.id = ? AND s.user_id = ? AND s.deleted = 0
 		RETURNING position`,
-		itemID, content, text, created, now, sessionID, userID).Scan(&position)
+		itemID, row.content, row.text, row.agentID, created, now, sessionID, userID).Scan(&position)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, fmt.Errorf("session %s: %w", sessionID, session.ErrNotFound)
 	}
@@ -112,7 +120,7 @@ func insert(ctx context.Context, tx database.Conn, userID, itemID, sessionID str
 
 // update changes the content of an item of the user in its session and returns its position and
 // creation time. An item that is not the user's, or not in that session, does not exist.
-func update(ctx context.Context, tx database.Conn, userID string, it *hubloov1.Item, content []byte, text string, now int64) (position, created int64, err error) {
+func update(ctx context.Context, tx database.Conn, userID string, it *hubloov1.Item, row columns, now int64) (position, created int64, err error) {
 	var sessionID string
 	err = tx.QueryRowContext(ctx, `SELECT i.session_id, i.position, i.created_at FROM items i
 		CROSS JOIN sessions s ON s.id = i.session_id AND s.user_id = i.user_id
@@ -124,8 +132,9 @@ func update(ctx context.Context, tx database.Conn, userID string, it *hubloov1.I
 	if err != nil {
 		return 0, 0, fmt.Errorf("find the item: %w", err)
 	}
-	if _, err := tx.ExecContext(ctx, "UPDATE items SET content = ?, text = ?, updated_at = ? WHERE id = ? AND user_id = ?",
-		content, text, now, it.GetId(), userID); err != nil {
+	if _, err := tx.ExecContext(ctx,
+		"UPDATE items SET content = ?, text = ?, agent_id = ?, updated_at = ? WHERE id = ? AND user_id = ?",
+		row.content, row.text, row.agentID, now, it.GetId(), userID); err != nil {
 		return 0, 0, fmt.Errorf("update the item: %w", err)
 	}
 	return position, created, nil
@@ -178,6 +187,15 @@ func (r *repository) Get(ctx context.Context, userID, itemID string) (*hubloov1.
 }
 
 func (r *repository) ListPage(ctx context.Context, userID, sessionID string, before int64, limit int) ([]*hubloov1.Item, bool, error) {
+	return r.listPage(ctx, userID, sessionID, nil, before, limit)
+}
+
+func (r *repository) ListAgentPage(ctx context.Context, userID, sessionID, agentID string, before int64, limit int) ([]*hubloov1.Item, bool, error) {
+	return r.listPage(ctx, userID, sessionID, &agentID, before, limit)
+}
+
+// listPage lists the items of every agent of a session for a nil agent, of that agent otherwise.
+func (r *repository) listPage(ctx context.Context, userID, sessionID string, agent *string, before int64, limit int) ([]*hubloov1.Item, bool, error) {
 	if err := r.outside(ctx); err != nil {
 		return nil, false, err
 	}
@@ -185,29 +203,40 @@ func (r *repository) ListPage(ctx context.Context, userID, sessionID string, bef
 		limit = item.DefaultPageLimit
 	}
 	limit = min(limit, item.MaxPageLimit)
-	var from int64
-	err := r.conn.QueryRowContext(ctx, "SELECT items_from FROM sessions WHERE id = ? AND user_id = ? AND deleted = 0",
-		sessionID, userID).Scan(&from)
+	var (
+		from    int64
+		pending bool
+	)
+	err := r.conn.QueryRowContext(ctx, `SELECT s.items_from,
+			EXISTS (SELECT 1 FROM items_agent_pending p WHERE p.session_id = s.id)
+		FROM sessions s WHERE s.id = ? AND s.user_id = ? AND s.deleted = 0`,
+		sessionID, userID).Scan(&from, &pending)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, false, session.ErrNotFound
 	}
 	if err != nil {
 		return nil, false, fmt.Errorf("find the session: %w", err)
 	}
-	// One more row than asked tells whether older items remain.
-	rows, err := r.conn.QueryContext(ctx, `SELECT id, session_id, position, content, created_at FROM items
-		WHERE session_id = ? AND user_id = ? AND (? = 0 OR position < ?) AND position >= ?
-		ORDER BY position DESC LIMIT ?`,
-		sessionID, userID, before, before, from, limit+1)
+	// One more row than asked tells whether older items remain. The items of a session whose agents
+	// the backfill has not kept yet are read whatever their agent, and kept by their content.
+	query, args := pageQuery(userID, sessionID, agent, before, from, limit+1)
+	unindexed := pending && agent != nil
+	if unindexed {
+		query, args = pageQuery(userID, sessionID, nil, before, from, -1)
+	}
+	rows, err := r.conn.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, false, fmt.Errorf("list the items: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	items := make([]*hubloov1.Item, 0, limit)
-	for rows.Next() {
+	for len(items) <= limit && rows.Next() {
 		it, err := scan(rows.Scan)
 		if err != nil {
 			return nil, false, err
+		}
+		if unindexed && it.GetAgentId() != *agent {
+			continue
 		}
 		items = append(items, it)
 	}
@@ -220,6 +249,20 @@ func (r *repository) ListPage(ctx context.Context, userID, sessionID string, bef
 	}
 	slices.Reverse(items)
 	return items, more, nil
+}
+
+// pageQuery selects, newest first, at most rows items (all of them for -1) before a position, from
+// position from on: those of every agent for a nil agent, those of agent otherwise, read from
+// items_by_agent so a page never skips the items of the others.
+func pageQuery(userID, sessionID string, agent *string, before, from int64, rows int) (string, []any) {
+	filter, args := "", []any{sessionID, userID}
+	if agent != nil {
+		filter, args = " AND agent_id = ?", append(args, *agent)
+	}
+	query := `SELECT id, session_id, position, content, created_at FROM items
+		WHERE session_id = ? AND user_id = ?` + filter + ` AND (? = 0 OR position < ?) AND position >= ?
+		ORDER BY position DESC LIMIT ?`
+	return query, append(args, before, before, from, rows)
 }
 
 // Clear hides the items of the session behind the position after them, and its touched paths in

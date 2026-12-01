@@ -19,6 +19,8 @@ func TestTheRepositoryOutsideAUnitOfWorkRefusesItsContext(t *testing.T) {
 	require.ErrorIs(t, err, store.ErrNested)
 	_, _, err = repo.ListPage(ctx, owner, sessionID, 0, 10)
 	require.ErrorIs(t, err, store.ErrNested)
+	_, _, err = repo.ListAgentPage(ctx, owner, sessionID, "", 0, 10)
+	require.ErrorIs(t, err, store.ErrNested)
 }
 
 func TestTheRepositoryOfATransactionWorksInItsUnitOfWork(t *testing.T) {

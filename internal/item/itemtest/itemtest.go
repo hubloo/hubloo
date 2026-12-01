@@ -214,6 +214,97 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		_, _, err := f.Items.ListPage(t.Context(), f.owner, "ses_01jzzzzzzzzzzzzzzzzzzzzzzz", 0, 10)
 
 		require.ErrorIs(t, err, session.ErrNotFound)
+		_, _, err = f.Items.ListAgentPage(t.Context(), f.owner, "ses_01jzzzzzzzzzzzzzzzzzzzzzzz", "", 0, 10)
+		require.ErrorIs(t, err, session.ErrNotFound)
+	})
+
+	t.Run("pages the items of one agent past those of the others", func(t *testing.T) {
+		f := setUp(t, open)
+		// As an import stores them: the session's own agent first, then a long run of a sub-agent.
+		var main, sub []*hubloov1.Item
+		for i := range 3 {
+			it := Text(f.session, "main "+strconv.Itoa(i))
+			require.NoError(t, f.Items.Upsert(t.Context(), f.owner, it))
+			main = append(main, it)
+		}
+		for i := range 7 {
+			it := Agent(f.session, "toolu_1", "sub "+strconv.Itoa(i))
+			require.NoError(t, f.Items.Upsert(t.Context(), f.owner, it))
+			sub = append(sub, it)
+		}
+		other := Agent(f.session, "toolu_2", "other")
+		require.NoError(t, f.Items.Upsert(t.Context(), f.owner, other))
+
+		last, more, err := f.Items.ListAgentPage(t.Context(), f.owner, f.session, "", 0, 2)
+		require.NoError(t, err)
+		assert.True(t, more)
+		assert.Equal(t, ids(main[1:]), ids(last))
+		Equal(t, main[1], last[0])
+		first, more, err := f.Items.ListAgentPage(t.Context(), f.owner, f.session, "", last[0].GetPosition(), 2)
+		require.NoError(t, err)
+		assert.False(t, more, "the items of the sub-agents after them do not count")
+		assert.Equal(t, ids(main[:1]), ids(first))
+		exact, more, err := f.Items.ListAgentPage(t.Context(), f.owner, f.session, "", 0, 3)
+		require.NoError(t, err)
+		assert.False(t, more)
+		assert.Equal(t, ids(main), ids(exact))
+
+		newest, more, err := f.Items.ListAgentPage(t.Context(), f.owner, f.session, "toolu_1", 0, 4)
+		require.NoError(t, err)
+		assert.True(t, more)
+		assert.Equal(t, ids(sub[3:]), ids(newest))
+		oldest, more, err := f.Items.ListAgentPage(t.Context(), f.owner, f.session, "toolu_1", newest[0].GetPosition(), 4)
+		require.NoError(t, err)
+		assert.False(t, more, "the items of the session's own agent before them do not count")
+		assert.Equal(t, ids(sub[:3]), ids(oldest))
+
+		alone, more, err := f.Items.ListAgentPage(t.Context(), f.owner, f.session, "toolu_2", 0, 0)
+		require.NoError(t, err)
+		assert.False(t, more)
+		assert.Equal(t, []string{other.GetId()}, ids(alone))
+		none, more, err := f.Items.ListAgentPage(t.Context(), f.owner, f.session, "toolu_9", 0, 0)
+		require.NoError(t, err)
+		assert.False(t, more)
+		assert.Empty(t, none)
+		all, _, err := f.Items.ListPage(t.Context(), f.owner, f.session, 0, 0)
+		require.NoError(t, err)
+		assert.Len(t, all, 11, "a page of every agent still holds them all")
+	})
+
+	t.Run("keeps an item with its agent when it changes", func(t *testing.T) {
+		f := setUp(t, open)
+		it := Agent(f.session, "toolu_1", "draft")
+		require.NoError(t, f.Items.Upsert(t.Context(), f.owner, it))
+
+		it.Content = &hubloov1.Item_AgentText{AgentText: &hubloov1.AgentText{Text: "final"}}
+		require.NoError(t, f.Items.Upsert(t.Context(), f.owner, it))
+
+		page, _, err := f.Items.ListAgentPage(t.Context(), f.owner, f.session, "toolu_1", 0, 0)
+		require.NoError(t, err)
+		require.Len(t, page, 1)
+		Equal(t, it, page[0])
+		main, _, err := f.Items.ListAgentPage(t.Context(), f.owner, f.session, "", 0, 0)
+		require.NoError(t, err)
+		assert.Empty(t, main)
+	})
+
+	t.Run("pages the items of an agent from those not cleared", func(t *testing.T) {
+		f := setUp(t, open)
+		require.NoError(t, f.Items.Upsert(t.Context(), f.owner, Agent(f.session, "toolu_1", "gone")))
+		require.NoError(t, f.Items.Upsert(t.Context(), f.owner, Text(f.session, "gone")))
+
+		require.NoError(t, f.Items.Clear(t.Context(), f.owner, f.session))
+		next := Agent(f.session, "toolu_1", "next")
+		require.NoError(t, f.Items.Upsert(t.Context(), f.owner, next))
+
+		page, more, err := f.Items.ListAgentPage(t.Context(), f.owner, f.session, "toolu_1", 0, 10)
+		require.NoError(t, err)
+		assert.False(t, more)
+		assert.Equal(t, []string{next.GetId()}, ids(page))
+		main, more, err := f.Items.ListAgentPage(t.Context(), f.owner, f.session, "", 0, 10)
+		require.NoError(t, err)
+		assert.False(t, more)
+		assert.Empty(t, main)
 	})
 
 	t.Run("clears the items of a session and numbers the next after them", func(t *testing.T) {
@@ -284,6 +375,8 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		require.ErrorIs(t, err, item.ErrNotFound)
 		_, _, err = f.Items.ListPage(t.Context(), other.ID, f.session, 0, 10)
 		require.ErrorIs(t, err, session.ErrNotFound)
+		_, _, err = f.Items.ListAgentPage(t.Context(), other.ID, f.session, "", 0, 10)
+		require.ErrorIs(t, err, session.ErrNotFound)
 		require.ErrorIs(t, f.Items.Upsert(t.Context(), other.ID, Text(f.session, "intrusion")), session.ErrNotFound)
 		overwrite := proto.CloneOf(it)
 		overwrite.Content = &hubloov1.Item_AgentText{AgentText: &hubloov1.AgentText{Text: "overwritten"}}
@@ -306,6 +399,13 @@ func Text(sessionID, text string) *hubloov1.Item {
 		SessionId: sessionID,
 		Content:   &hubloov1.Item_AgentText{AgentText: &hubloov1.AgentText{Text: text}},
 	}
+}
+
+// Agent returns a new message of the sub-agent agentID in a session.
+func Agent(sessionID, agentID, text string) *hubloov1.Item {
+	it := Text(sessionID, text)
+	it.AgentId = agentID
+	return it
 }
 
 // Equal fails the test when two items differ.

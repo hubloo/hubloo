@@ -37,6 +37,10 @@ type ItemRepository interface {
 	// for 0), at most limit (DefaultPageLimit for 0, MaxPageLimit at most), and whether older ones
 	// remain. It fails with session.ErrNotFound when the session is not the user's.
 	ListPage(ctx context.Context, userID, sessionID string, before int64, limit int) ([]*hubloov1.Item, bool, error)
+	// ListAgentPage is ListPage for the items of one agent of the session: those of the session's
+	// own agent for an empty agentID, those of the sub-agent agentID otherwise. Whether older ones
+	// remain counts that agent's items only.
+	ListAgentPage(ctx context.Context, userID, sessionID, agentID string, before int64, limit int) ([]*hubloov1.Item, bool, error)
 	// Clear removes every item of a session, and the files they touched; its next item takes the
 	// position after the last one removed, so that a client never confuses an item removed with a
 	// new one. Every call sees them removed at once; the storage may remove them in the
