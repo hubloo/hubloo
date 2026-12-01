@@ -10,6 +10,9 @@ RUNNER := apps/runner
 # The version of Claude Code the SDK of the runner was built and tested with.
 CLAUDE_CODE_VERSION = $(shell node -p "require('./$(RUNNER)/node_modules/@anthropic-ai/claude-agent-sdk/package.json').claudeCodeVersion" 2>/dev/null || echo unknown)
 SWIFT_PACKAGES := swift/DesignSystem swift/Kit swift/Features apps/mac/ServiceSetup apps/mac/Notifications
+# The packages whose tests read the French of their string catalogs: Swift Build compiles the
+# catalogs, the native build of SwiftPM does not (scripts/swift-test.sh).
+SWIFT_BUILD_PACKAGES := swift/DesignSystem
 # The Swift sources written by hand: never the code generated from proto/ (gen/).
 SWIFT_SOURCES = $(shell find apps/mac/Sources $(SWIFT_PACKAGES) -name '*.swift' -not -path '*/gen/*' -not -path '*/.build/*')
 MAC_DERIVED := .build/mac
@@ -126,7 +129,7 @@ test-runner: ## Run the tests of the runner with their coverage threshold
 
 .PHONY: test-swift
 test-swift: ## Run the tests of the Swift packages, side by side
-	@scripts/swift-test.sh $(SWIFT_TEST_FLAGS) -- $(SWIFT_PACKAGES)
+	@SWIFT_BUILD_PACKAGES="$(SWIFT_BUILD_PACKAGES)" scripts/swift-test.sh $(SWIFT_TEST_FLAGS) -- $(SWIFT_PACKAGES)
 
 # The tests of Kit built in release too, as the app is: the optimizer changes how some concurrent
 # code behaves. Run next to test-swift, it waits for the lock of the .build of the package.
