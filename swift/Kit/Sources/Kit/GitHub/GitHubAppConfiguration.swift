@@ -1,6 +1,6 @@
 import Foundation
 
-/// GitHubAppConfiguration reads the client id of the GitHub App of Hubloo, which the build writes
+/// GitHubAppConfiguration reads the client id of the OAuth App of Hubloo, which the build writes
 /// into the Info.plist of the app from the build setting `HUBLOO_GITHUB_CLIENT_ID`.
 public enum GitHubAppConfiguration {
     /// infoKey is the key of the Info.plist that holds the client id.

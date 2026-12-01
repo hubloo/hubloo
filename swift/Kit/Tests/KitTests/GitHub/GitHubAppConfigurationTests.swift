@@ -4,7 +4,7 @@ import Testing
 
 @Suite struct GitHubAppConfigurationTests {
     @Test func readsTheClientIDOfTheInfoPlist() {
-        #expect(GitHubAppConfiguration.clientID(in: ["HublooGitHubClientID": " Iv23liHubloo\n"]) == "Iv23liHubloo")
+        #expect(GitHubAppConfiguration.clientID(in: ["HublooGitHubClientID": " Ov23liHubloo\n"]) == "Ov23liHubloo")
     }
 
     @Test(

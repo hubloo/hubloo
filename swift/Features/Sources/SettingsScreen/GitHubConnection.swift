@@ -27,7 +27,7 @@ public protocol GitHubConnector: Sendable {
     func start() async throws -> GitHubDeviceCode
     /// authorize waits until the user typed the code of the last start, and returns their login.
     func authorize() async throws -> String
-    /// disconnect forgets the token of this device.
+    /// disconnect forgets the token, on every device the iCloud Keychain shares it with.
     func disconnect() async throws
 }
 
@@ -61,7 +61,7 @@ public actor GitHubLoginConnector: GitHubConnector {
 
 /// GitHubRowContent is what the GitHub row of the integrations offers.
 enum GitHubRowContent: Equatable {
-    /// notConfigured says this build was made without the client id of the GitHub App, so it cannot
+    /// notConfigured says this build was made without the client id of the OAuth App, so it cannot
     /// log in to GitHub.
     case notConfigured
     /// connected shows the login of the account, with a button to disconnect it when this build

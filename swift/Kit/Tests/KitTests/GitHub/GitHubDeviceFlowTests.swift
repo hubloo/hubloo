@@ -17,7 +17,17 @@ import Testing
         let request = try #require(client.requests.first)
         #expect(request.httpMethod == "POST")
         #expect(request.value(forHTTPHeaderField: "Accept") == "application/json")
-        #expect(form(request) == ["client_id": "Iv1.hubloo"])
+        #expect(form(request) == ["client_id": "Ov23liHubloo", "scope": "repo"])
+    }
+
+    @Test func asksForTheScopesItIsGivenSeparatedBySpaces() async throws {
+        let client = FakeWebClient(["/login/device/code": [.json(200, deviceCode)]])
+        let flow = GitHubDeviceFlow(
+            clientID: "Ov23liHubloo", scopes: ["repo", "read:org"], client: client,
+            webURL: URL(string: "https://github.test")!)
+        _ = try await flow.start()
+        let request = try #require(client.requests.first)
+        #expect(form(request)["scope"] == "repo read:org")
     }
 
     @Test func pollsThroughPendingAndSlowDownUntilTheToken() async throws {
@@ -27,22 +37,22 @@ import Testing
         ])
         let clock = FakeClock()
         let flow = makeFlow(client, clock: clock)
-        #expect(try await flow.authorize(try await flow.start()) == GitHubToken("ghu_secret"))
+        #expect(try await flow.authorize(try await flow.start()) == GitHubToken("gho_secret"))
         #expect(clock.sleeps == [.seconds(5), .seconds(5), .seconds(10)])
         #expect(client.requests.count == 4)
         #expect(
             form(client.requests[1]) == [
-                "client_id": "Iv1.hubloo", "device_code": "dev-123",
+                "client_id": "Ov23liHubloo", "device_code": "dev-123",
                 "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
             ])
     }
 
     @Test func readsTheAccountOfAToken() async throws {
         let client = FakeWebClient(["/user": [.json(200, user)]])
-        #expect(try await makeFlow(client).account(token: "ghu_secret") == octocat)
+        #expect(try await makeFlow(client).account(token: "gho_secret") == octocat)
         let request = try #require(client.requests.first)
         #expect(request.url == URL(string: "https://api.github.test/user"))
-        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer ghu_secret")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer gho_secret")
     }
 
     @Test func slowDownTakesTheIntervalGitHubGives() async throws {
@@ -133,7 +143,7 @@ import Testing
         let checkpoint = Checkpoint()
         let client = FakeWebClient(["/user": [.untilCancelled(checkpoint)]])
         let flow = makeFlow(client)
-        let reading = Task { try await flow.account(token: "ghu_secret") }
+        let reading = Task { try await flow.account(token: "gho_secret") }
         for await _ in checkpoint.reached { break }
         reading.cancel()
         await #expect(throws: CancellationError.self) { try await reading.value }
@@ -198,11 +208,11 @@ import Testing
     }
 
     @Test func neverPrintsTheToken() {
-        let token = GitHubToken("ghu_secret")
+        let token = GitHubToken("gho_secret")
         var dumped = ""
         dump(token, to: &dumped)
         for printed in [String(describing: token), String(reflecting: token), dumped] {
-            #expect(!printed.contains("ghu_secret"))
+            #expect(!printed.contains("gho_secret"))
         }
     }
 

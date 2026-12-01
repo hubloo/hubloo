@@ -37,7 +37,7 @@ public struct GitHubDeviceChallenge: Sendable, Equatable, CustomStringConvertibl
     }
 }
 
-/// GitHubToken is a user access token of the GitHub App. The app issues tokens that never expire, so
+/// GitHubToken is a user access token of the OAuth App. OAuth Apps issue tokens that never expire, so
 /// there is nothing to refresh and several services holding the same token never race to rotate
 /// it. Its descriptions and mirror never show the value.
 public struct GitHubToken: Sendable, Equatable, CustomStringConvertible, CustomDebugStringConvertible,
@@ -63,7 +63,7 @@ public struct GitHubToken: Sendable, Equatable, CustomStringConvertible, CustomD
 
 /// GitHubAuthError is what can end a GitHub login without a token.
 public enum GitHubAuthError: Error, Equatable {
-    /// No client id is configured: the GitHub App of Hubloo is not set up in this build.
+    /// No client id is configured: the OAuth App of Hubloo is not set up in this build.
     case missingClientID
     /// The user refused the authorization on GitHub.
     case accessDenied
@@ -77,11 +77,17 @@ public enum GitHubAuthError: Error, Equatable {
     case github(String)
 }
 
-/// GitHubDeviceFlow logs a user in to GitHub with the OAuth device flow of the GitHub App of Hubloo:
-/// the app shows a code, the user types it on GitHub, and the flow polls until GitHub gives a token.
+/// GitHubDeviceFlow logs a user in to GitHub with the device flow of the OAuth App of Hubloo: the app
+/// shows a code, the user types it on GitHub, and the flow polls until GitHub gives a token.
 public actor GitHubDeviceFlow {
     /// The public site of GitHub, which serves the device and token endpoints.
     public static let gitHubURL = URL(string: "https://github.com")!
+
+    /// The scopes the flow asks for, as the connector of the service declares them. OAuth has no
+    /// read-only scope for private repositories: repo is the narrowest that lets the service read
+    /// their pull requests and checks, those of the organizations of the user included. It grants
+    /// writing too; Hubloo only reads.
+    public static let scopes = ["repo"]
 
     /// isVerificationPage tells whether url is a page of GitHub the app may open by itself: https on
     /// github.com, with no user nor port.
@@ -96,17 +102,20 @@ public actor GitHubDeviceFlow {
     private static let slowDownPenalty = Duration.seconds(5)
 
     private let clientID: String
+    private let scopes: [String]
     private let client: any WebClient
     private let webURL: URL
     private let apiURL: URL
     private let sleep: @Sendable (Duration) async throws -> Void
     private let now: @Sendable () -> ContinuousClock.Instant
 
-    /// Creates a flow for the GitHub App whose client id is clientID. An empty client id makes
-    /// every login fail with ``GitHubAuthError/missingClientID``. sleep waits between two polls and
-    /// must throw when the task is cancelled; now tells the time the code expires against.
+    /// Creates a flow for the OAuth App whose client id is clientID, asking for scopes. An empty
+    /// client id makes every login fail with ``GitHubAuthError/missingClientID``. sleep waits between
+    /// two polls and must throw when the task is cancelled; now tells the time the code expires
+    /// against.
     public init(
         clientID: String = "",
+        scopes: [String] = GitHubDeviceFlow.scopes,
         client: any WebClient = URLSessionWebClient(),
         webURL: URL = GitHubDeviceFlow.gitHubURL,
         apiURL: URL = GitHubDeviceFlow.apiURL,
@@ -114,6 +123,7 @@ public actor GitHubDeviceFlow {
         now: @escaping @Sendable () -> ContinuousClock.Instant = { .now }
     ) {
         self.clientID = clientID
+        self.scopes = scopes
         self.client = client
         self.webURL = webURL
         self.apiURL = apiURL
@@ -125,7 +135,8 @@ public actor GitHubDeviceFlow {
     public func start() async throws -> GitHubDeviceChallenge {
         guard !clientID.isEmpty else { throw GitHubAuthError.missingClientID }
         let issuedAt = now()
-        let answer: DeviceCodeAnswer = try await post("login/device/code", form: ["client_id": clientID])
+        let answer: DeviceCodeAnswer = try await post(
+            "login/device/code", form: ["client_id": clientID, "scope": scopes.joined(separator: " ")])
         guard let uri = URL(string: answer.verificationURI) else { throw GitHubAuthError.malformedResponse }
         let expiresIn = Duration.seconds(answer.expiresIn)
         return GitHubDeviceChallenge(

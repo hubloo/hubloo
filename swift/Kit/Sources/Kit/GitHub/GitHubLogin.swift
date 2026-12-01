@@ -42,10 +42,39 @@ public struct GitHubLogin: Sendable {
         return try await read(token: token)
     }
 
+    /// Records the account of a token the iCloud Keychain brought from another device, when the
+    /// settings name none yet, so the app shows as connected without asking to log in again. It
+    /// returns that account, nil when there is no such token or the settings already name an account.
+    @discardableResult
+    public func restore() async throws -> GitHubAccount? {
+        guard settings.settings.integrations.gitHubLogin == nil, let token = try await token() else { return nil }
+        let account = try await flow.account(token: token)
+        // A disconnect while the account was read forgot the token: recording the login would show
+        // as connected an account the app holds no token of.
+        guard try await self.token() == token else { return nil }
+        var recorded = false
+        try settings.update {
+            guard $0.integrations.gitHubLogin == nil else { return }
+            $0.integrations.gitHubLogin = account.login
+            recorded = true
+        }
+        guard recorded else { return nil }
+        // A disconnect between the check and the update forgot the token after it: the login goes
+        // with it.
+        guard try await self.token() == token else {
+            try settings.update {
+                if $0.integrations.gitHubLogin == account.login { $0.integrations.gitHubLogin = nil }
+            }
+            return nil
+        }
+        return account
+    }
+
     /// Forgets the login, then the token; when the token cannot be forgotten, the login comes back, so
-    /// the app never shows as disconnected an account it still holds the token of. The grant itself
+    /// the app never shows as disconnected an account it still holds the token of. The token is an
+    /// item of the iCloud Keychain, so forgetting it disconnects the other devices of the user too. The grant itself
     /// stays on GitHub: the user revokes it from the settings of their account (Settings ›
-    /// Applications › Authorized GitHub Apps), which invalidates the token everywhere it was copied.
+    /// Applications › Authorized OAuth Apps), which invalidates the token everywhere it was copied.
     public func disconnect() async throws {
         let login = settings.settings.integrations.gitHubLogin
         try settings.update { $0.integrations.gitHubLogin = nil }
