@@ -34,6 +34,17 @@
   (`SidebarModel`), and each row reads its own observable box, so a session that changes redraws
   its row alone. The views never sort, group or filter the sessions in `body`; the Store keeps the
   sessions not archived in order as they change (`Store.sessions()`).
+- The Store is observed entry by entry, never as a whole: each of its dictionaries
+  (`ObservedEntries`) gives every entry its own observable box, so a view reading the session, the
+  items of a list, the modules, the git state, the activity or the live text of one session is
+  drawn again by a change of that entry alone, never by an event of another session. A read that
+  needs every entry says so (`gitStates()`, `sessions(includeArchived:)`) and belongs in a model
+  that works off the main thread, not in a `body`. A window or a sidebar reads only what it shows.
+- The connections of the machines post their updates to an inbox of the Store, which the main
+  actor applies about once per frame of the display, in one pass and in the order they came,
+  each update with its own rules (the window of the items, the liveness, the resync): twenty
+  agents at work send hundreds of events a second, which would otherwise be as many jobs of the
+  main thread. A lone event after a quiet frame is applied at once.
 - The logic of the Mac shell that deserves tests lives in packages next to it, in `apps/mac/`:
   `ServiceSetup` registers the service with launchd, `Notifications` shows the notifications. They
   stay off `Kit`, whose build would double the time of the Swift tests. `apps/mac/Sources` keeps

@@ -109,7 +109,7 @@ public final class ComposerModel {
 
     /// What the activity line shows, while the agent works and the settings show it.
     public var activity: ActivityReading? {
-        guard showsActivityLine, isBusy, let activity = store.liveState(for: sessionID).activity else { return nil }
+        guard showsActivityLine, isBusy, let activity = store.activity(for: sessionID) else { return nil }
         return ActivityReading(activity)
     }
 
