@@ -37,6 +37,7 @@ jobs:
       runner: ${{ steps.changes.outputs.runner }}
       swift: ${{ steps.changes.outputs.swift }}
       swift-generated: ${{ steps.changes.outputs.swift-generated }}
+      kit: ${{ steps.changes.outputs.kit }}
     steps:
       # A pull request checks out its merge commit: its first parent is the base it merges into.
       - uses: actions/checkout@v5
@@ -50,6 +51,7 @@ jobs:
           runner=true
           swift=true
           swift_generated=true
+          kit=true
           if [[ "$EVENT" == pull_request ]]; then
             files="$(git diff --name-only HEAD^1 HEAD)"
             shared='^(Makefile|\.github/workflows/ci\.yml|scripts/ci-(swift-tools|mtimes)\.sh)$'
@@ -65,11 +67,15 @@ jobs:
             if ! grep -qE '^(proto/|buf\.gen\.swift\.yaml$|scripts/ci-swift-tools\.sh$)' <<<"$files" && ! grep -qE "$shared" <<<"$files"; then
               swift_generated=false
             fi
+            if ! grep -qE '^(swift/Kit/|proto/|buf\.)' <<<"$files" && ! grep -qE "$shared" <<<"$files"; then
+              kit=false
+            fi
           fi
           echo "go=$go" >> "$GITHUB_OUTPUT"
           echo "runner=$runner" >> "$GITHUB_OUTPUT"
           echo "swift=$swift" >> "$GITHUB_OUTPUT"
           echo "swift-generated=$swift_generated" >> "$GITHUB_OUTPUT"
+          echo "kit=$kit" >> "$GITHUB_OUTPUT"
 
   go-test:
     name: go (test)
@@ -362,12 +368,41 @@ jobs:
           path: ${{ steps.paths.outputs.paths }}
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
+  # The tests of Kit built in release, as the app is: the optimizer changes how some concurrent code
+  # behaves. A job of its own, side by side with mac, so the release build adds nothing to its time.
+  # Its cache holds the release build of the package only.
+  kit-release:
+    name: kit (release)
+    needs: changes
+    if: ${{ needs.changes.outputs.kit == 'true' }}
+    runs-on: macos-26
+    timeout-minutes: 10
+    outputs:
+      cache: ${{ steps.cache.outputs.cache-primary-key }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: scripts/ci-mtimes.sh
+      - id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: swift/Kit/.build
+          key: kit-release-${{ hashFiles('swift/Kit/Package.resolved') }}-${{ hashFiles('swift/Kit/**', '!**/.build/**') }}
+          restore-keys: |
+            kit-release-${{ hashFiles('swift/Kit/Package.resolved') }}-
+            kit-release-
+      - run: make test-swift-release SWIFT_TEST_FLAGS=--disable-index-store
+      - if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: swift/Kit/.build
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
   # Main keeps one entry per build cache: once the Go jobs and mac saved theirs, the older entries
   # of the same caches go, so they never push the other caches out of the quota. Only the entries
   # created before the one kept are deleted, and nothing when it was not saved.
   cache-prune:
     name: cache (prune)
-    needs: [go-test, go-lint, generated, mac]
+    needs: [go-test, go-lint, generated, mac, kit-release]
     if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -379,6 +414,7 @@ jobs:
       GO_LINT: ${{ needs.go-lint.outputs.cache }}
       GENERATED: ${{ needs.generated.outputs.cache }}
       MAC: ${{ needs.mac.outputs.cache }}
+      KIT_RELEASE: ${{ needs.kit-release.outputs.cache }}
     steps:
       - run: |
           prune() {
@@ -400,6 +436,7 @@ jobs:
           prune go-lint- "$GO_LINT"
           prune go-generated- "$GENERATED"
           prune mac- "$MAC"
+          prune kit-release- "$KIT_RELEASE"
 
   repo:
     name: repo

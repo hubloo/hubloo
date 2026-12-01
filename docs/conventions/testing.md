@@ -26,6 +26,8 @@
   `apps/mac/` (`ServiceSetup`, `Notifications`), every one listed in `SWIFT_PACKAGES`
   (`make test-swift`). What touches macOS sits behind a protocol the tests replace with a fake:
   `ServiceInstaller` for launchd, `NotificationCenterClient` for the notification center.
+- The tests of Kit run in release as well (`make test-swift-release`, the job `kit (release)` of
+  CI): the app is built with the optimizer, which changes how some concurrent code behaves.
 - Before pushing: `make lint` and `make test`.
 
 ## Performance of the chat
