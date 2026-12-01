@@ -1,4 +1,5 @@
 import Foundation
+import Kit
 import Testing
 
 @testable import FeatureCore
@@ -188,6 +189,31 @@ import Testing
         #expect(navigation.groups.isEmpty)
         navigation.leaveGroup("a")
         #expect(navigation.selection == .session("a"))
+    }
+
+    @Test func theActiveChatTheUserIsDoneWithGivesItsPlaceToItsNeighbour() {
+        let navigation = Navigation(
+            selection: .session("b"), groups: ChatGroups([ChatGroup(id: "g", sessionIDs: ["a", "b", "c"])]))
+        navigation.visibleSessionIDs = ["z", "a", "b", "c"]
+
+        navigation.leave("b") { PreviewFixtures.session($0, $0, cwd: "/a", state: .done) }
+        #expect(navigation.selection == .session("a"), "the group stays on screen")
+        #expect(navigation.shownSessionIDs == ["a", "c"])
+        #expect(navigation.composerFocusRequest?.sessionID == "a")
+    }
+
+    @Test func onlyTheKeysMoveTheFocusWithTheActiveChat() {
+        let navigation = Navigation(
+            selection: .session("a"), groups: ChatGroups([ChatGroup(id: "g", sessionIDs: ["a", "b"])]))
+
+        navigation.activate("b")
+        #expect(navigation.selection == .session("b"))
+        #expect(navigation.composerFocusRequest == nil, "a click leaves the focus where it lands")
+        navigation.activate("a", focus: true)
+        #expect(navigation.composerFocusRequest?.sessionID == "a")
+        let first = navigation.composerFocusRequest
+        navigation.activate("a", focus: true)
+        #expect(navigation.composerFocusRequest != first, "each request differs from the one before")
     }
 
     @Test func dissolvingTheGroupShownLeavesItsActiveChatOpen() {

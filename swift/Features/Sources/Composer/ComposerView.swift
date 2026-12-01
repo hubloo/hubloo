@@ -56,6 +56,9 @@ public struct ComposerView: View {
     @State private var isImporting = false
     @State private var isFocused = false
     @Environment(\.undoManager) private var undoManager
+    @Environment(\.isActiveChat) private var isActiveChat
+    /// The navigation of the window, absent from a preview.
+    @Environment(Navigation.self) private var navigation: Navigation?
 
     /// The composer of the given model; a dock, when given, replaces its bubble.
     public init(model: ComposerModel, dock: DockContent? = nil) {
@@ -104,11 +107,19 @@ public struct ComposerView: View {
             }
         }
         .animation(Motion.standard, value: model.prompt)
-        .onAppear { isFocused = true }
+        // Among chats side by side, the active one alone takes the focus as they appear.
+        .onAppear { if isActiveChat { isFocused = true } }
+        .onChange(of: navigation?.composerFocusRequest) { _, request in
+            if request?.sessionID == model.sessionID { isFocused = true }
+        }
+        // The focus landing in the text of a chat makes it the active one.
+        .onChange(of: isFocused) { _, focused in
+            if focused, !isActiveChat { navigation?.activate(model.sessionID) }
+        }
         // The picker shows the model and the effort the session runs, which its machine tells when
         // the session names none.
         .task(id: model.sessionID) { await model.loadDefaultsIfNeeded() }
-        .focusedSceneValue(\.chatDockCommands, dockCommands)
+        .focusedSceneValue(\.chatDockCommands, isActiveChat ? dockCommands : nil)
     }
 
     /// The commands the menu bar runs while the text has the focus, the same its keys run here.
@@ -179,17 +190,23 @@ public struct ComposerView: View {
     private var input: ComposerInput {
         #if canImport(AppKit)
             ComposerInput(
-                String(localized: "Write to Claude…", bundle: #bundle), text: $model.text, isFocused: $isFocused,
+                String(localized: "Write to Claude…", bundle: #bundle), text: $model.text, isFocused: focus,
                 onKey: key,
                 onPaste: { model.paste($0, undoManager: undoManager) },
                 images: .attaching(to: model.attachments)
             )
         #else
             ComposerInput(
-                String(localized: "Write to Claude…", bundle: #bundle), text: $model.text, isFocused: $isFocused,
+                String(localized: "Write to Claude…", bundle: #bundle), text: $model.text, isFocused: focus,
                 onKey: key,
                 onPaste: { model.paste($0, undoManager: undoManager) })
         #endif
+    }
+
+    /// focus is whether the text holds the focus, as the text tells it. The text asks for the focus
+    /// in the active chat alone, so a chat that just gave its turn to another never takes it back.
+    private var focus: Binding<Bool> {
+        Binding(get: { isFocused && isActiveChat }, set: { isFocused = $0 })
     }
 
     /// Takes a key of the text before it does: Return sends, Escape closes or stops, ↑ and ↓ move
