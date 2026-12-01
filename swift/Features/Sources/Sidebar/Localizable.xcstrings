@@ -1,17 +1,6 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "%@ (%@)" : {
-      "comment" : "The help of a button: its action and its shortcut, New session (⌘N).",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ (%2$@)"
-          }
-        }
-      }
-    },
     "Archive" : {
       "localizations" : {
         "fr" : {
@@ -42,7 +31,7 @@
         }
       }
     },
-    "Delete the session?" : {
+    "Delete this session?" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -88,6 +77,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Marquer comme lu"
+          }
+        }
+      }
+    },
+    "New session (%@)" : {
+      "comment" : "The help of the new session button, with its shortcut: New session (⌘N).",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nouvelle session (%@)"
           }
         }
       }
@@ -172,7 +172,7 @@
         }
       }
     },
-    "The conversation will be deleted for good." : {
+    "The conversation will be permanently deleted." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {

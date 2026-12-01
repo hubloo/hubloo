@@ -346,7 +346,7 @@ public final class ChatModel {
     static var editRefused: String {
         String(localized: "Couldn’t go back to this message to edit it.", bundle: #bundle)
     }
-    static var forkRefused: String { String(localized: "Couldn’t start over from this message.", bundle: #bundle) }
+    static var forkRefused: String { String(localized: "Couldn’t fork from this message.", bundle: #bundle) }
     static var rewindRefused: String { String(localized: "Couldn’t go back to this message.", bundle: #bundle) }
 
     /// run runs a command; when given, refusal is the failure shown if it fails.

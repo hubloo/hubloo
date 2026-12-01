@@ -28,7 +28,7 @@ enum NoticeText {
     private static func startLine(of kind: Hubloo_V1_NoticeKind) -> String {
         switch kind {
         case .claudeNotFound:
-            String(localized: "Claude Code isn’t on this machine: the agent can’t start.", bundle: #bundle)
+            String(localized: "Claude Code isn’t installed on this machine: the agent can’t start.", bundle: #bundle)
         case .claudeTooOld:
             String(localized: "Claude Code is too old on this machine: update it to start the agent.", bundle: #bundle)
         case .conversationNotFound:
@@ -94,7 +94,7 @@ enum NoticeText {
                 bundle: #bundle)
         case .rateLimit:
             String(
-                localized: "Too many requests sent to the API: wait a little, then send your message again.",
+                localized: "Too many requests sent to the API: wait a moment, then send your message again.",
                 bundle: #bundle)
         case .overloaded:
             String(localized: "The API is overloaded: send your message again in a few moments.", bundle: #bundle)

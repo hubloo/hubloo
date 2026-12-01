@@ -32,9 +32,7 @@ public struct SidebarView: View {
                     Spacer()
                     PlainIconButton(
                         .plus,
-                        help: String(
-                            localized: "\(AppShortcut.newSession.title) (\(AppShortcut.newSession.label))",
-                            bundle: #bundle)
+                        help: String(localized: "New session (\(AppShortcut.newSession.label))", bundle: #bundle)
                     ) {
                         navigation.startNewSession()
                     }

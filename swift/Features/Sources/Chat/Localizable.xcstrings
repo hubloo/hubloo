@@ -142,7 +142,7 @@
         }
       }
     },
-    "Claude Code isn’t on this machine: the agent can’t start." : {
+    "Claude Code isn’t installed on this machine: the agent can’t start." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
@@ -234,6 +234,16 @@
         }
       }
     },
+    "Couldn’t fork from this message." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de repartir de ce message."
+          }
+        }
+      }
+    },
     "Couldn’t go back to this message to edit it." : {
       "localizations" : {
         "fr" : {
@@ -250,16 +260,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Impossible de revenir à ce message."
-          }
-        }
-      }
-    },
-    "Couldn’t start over from this message." : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Impossible de repartir de ce message."
           }
         }
       }
@@ -629,7 +629,7 @@
         }
       }
     },
-    "Too many requests sent to the API: wait a little, then send your message again." : {
+    "Too many requests sent to the API: wait a moment, then send your message again." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
