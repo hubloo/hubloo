@@ -6,8 +6,9 @@ import "google/api/annotations.proto";
 import "google/protobuf/timestamp.proto";
 
 // SearchService finds the sessions of the user by their title, the files their agent read or
-// changed and their project, and the items of their conversations by their text. It is the one
-// place the archived and imported sessions appear.
+// changed and their project, and the items of their conversations by their text: those of the
+// session's own agent, never those of its sub-agents. It is the one place the archived and
+// imported sessions appear.
 service SearchService {
   // Search returns the best hits of a query, the best first. The words of the query must all
   // appear, in any order, accents and case aside; the last one also matches as the beginning of a
@@ -41,7 +42,7 @@ message SearchHit {
   oneof target {
     // A session whose title, one of the files its agent touched or its project matches.
     SessionHit session = 1;
-    // An item whose text matches.
+    // An item of the session's own agent whose text matches.
     ItemHit item = 2;
   }
   // How well it matches, higher is better: the relevance of the text among the hits of its kind,
@@ -58,7 +59,8 @@ message SessionHit {
   string title = 2;
 }
 
-// ItemHit is an item whose text matches.
+// ItemHit is an item whose text matches, of the session's own agent: a hit leads to the
+// conversation of the session, and the items of its sub-agents never match.
 message ItemHit {
   string session_id = 1;
   // The title of the session, to show the hit without reading the session.
