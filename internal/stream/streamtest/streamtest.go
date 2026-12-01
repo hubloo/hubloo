@@ -25,7 +25,7 @@ type Source struct {
 	afterErr        error
 	cursorErr       error
 	fingerprintErr  error
-	fingerprintGate chan struct{}
+	fingerprintGate *gate
 	delay           time.Duration
 }
 
@@ -50,24 +50,34 @@ func (s *Source) FailFingerprint(err error) {
 	s.fingerprintErr = err
 }
 
+// gate holds the calls of Fingerprint until it opens, and tells when the first one waits.
+type gate struct {
+	open    chan struct{}
+	waiting chan struct{}
+	arrive  func()
+}
+
 // HoldFingerprint makes Fingerprint wait until release is called, as a slow read; a cancelled ctx
-// ends the wait with its error.
-func (s *Source) HoldFingerprint() (release func()) {
-	gate := make(chan struct{})
+// ends the wait with its error. waiting is closed once a call of Fingerprint waits, so that a test
+// knows the read has begun.
+func (s *Source) HoldFingerprint() (waiting <-chan struct{}, release func()) {
+	g := &gate{open: make(chan struct{}), waiting: make(chan struct{})}
+	g.arrive = sync.OnceFunc(func() { close(g.waiting) })
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.fingerprintGate = gate
-	return sync.OnceFunc(func() { close(gate) })
+	s.fingerprintGate = g
+	return g.waiting, sync.OnceFunc(func() { close(g.open) })
 }
 
 // Fingerprint returns the cursor of the user with the digest of its sessions.
 func (s *Source) Fingerprint(ctx context.Context, userID string) (*hubloov1.StateFingerprint, error) {
 	s.mu.Lock()
-	gate := s.fingerprintGate
+	g := s.fingerprintGate
 	s.mu.Unlock()
-	if gate != nil {
+	if g != nil {
+		g.arrive()
 		select {
-		case <-gate:
+		case <-g.open:
 		case <-ctx.Done():
 			return nil, fmt.Errorf("wait for the fingerprint: %w", ctx.Err())
 		}

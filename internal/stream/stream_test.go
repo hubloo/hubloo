@@ -546,11 +546,16 @@ func TestAnswersOnlyTheCursorToAClientNotThereYet(t *testing.T) {
 
 func TestForwardsTheEventsWhileAFingerprintIsRead(t *testing.T) {
 	f := serve(t, setup{})
-	release := f.source.HoldFingerprint()
+	reading, release := f.source.HoldFingerprint()
 	defer release()
 	c, _ := f.connect("usr_a")
 	c.subscribe(0)
 	c.write(&hubloov1.ClientFrame{Frame: &hubloov1.ClientFrame_Ping{Ping: &hubloov1.Ping{Nonce: 1, Fingerprint: true}}})
+	select {
+	case <-reading:
+	case <-time.After(5 * time.Second):
+		require.FailNow(t, "the fingerprint is never read")
+	}
 
 	f.journal("usr_a", 1)
 	assert.Equal(t, []int64{1}, c.events(1))
