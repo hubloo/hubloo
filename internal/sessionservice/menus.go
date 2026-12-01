@@ -1,20 +1,30 @@
 package sessionservice
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/rs/zerolog"
 	"google.golang.org/protobuf/proto"
 
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/menu"
 )
 
-// menuTTL is how long the menus of a folder are kept. An agent started to answer them takes
-// seconds, while what they list changes only when the user installs or removes something.
-const menuTTL = 5 * time.Minute
+// menuStaleAfter is how long the menus an agent gave are served without asking an agent again.
+// Past it they are still served at once, while an agent refreshes them in the background: starting
+// one takes seconds, and what the menus list changes only when the user installs or removes
+// something.
+const menuStaleAfter = 5 * time.Minute
+
+// MenuRetention is how long the menus of an agent, a folder and settings are kept without being
+// refreshed: by then the agent was likely updated, or the folder left.
+const MenuRetention = 30 * 24 * time.Hour
 
 // menuKey names what a menu depends on: the agent, the machine and the folder it runs in, and the
 // settings that change what it offers. The model, the effort and the mode change none of it.
@@ -28,47 +38,91 @@ func (k menuKey) String() string {
 	return strings.Join([]string{k.menu, k.userID, k.machineID, k.kind, k.agent, k.folder, hex.EncodeToString(k.settings[:])}, "\x00")
 }
 
-type menuEntry struct {
-	menu    proto.Message
-	expires time.Time
+// stored is the key the repository keeps the menu under: a digest, which keeps the folder and the
+// agent out of the index and every key the same length.
+func (k menuKey) stored() string {
+	digest := sha256.Sum256([]byte(k.String()))
+	return hex.EncodeToString(digest[:])
 }
 
-// menuCache keeps the menus agents gave, so that the menus of a session whose agent is idle open
-// at once. Its zero value is empty and ready.
+// newMenu returns an empty menu of the kind the key names, nil for an unknown one.
+func newMenu(key menuKey) proto.Message {
+	switch key.menu {
+	case menuModels:
+		return &hubloov1.ListModelsResponse{}
+	case menuCommands:
+		return &hubloov1.ListCommandsResponse{}
+	}
+	return nil
+}
+
+type menuEntry struct {
+	menu      proto.Message
+	refreshed time.Time
+}
+
+// menuCache keeps the menus agents gave, in memory and in the repository, so that the menus of a
+// session open at once, even once the service started again.
 type menuCache struct {
+	repository menu.MenuRepository
+	log        zerolog.Logger
+
 	mu      sync.Mutex
 	entries map[menuKey]menuEntry
 }
 
-// get returns a copy of the menu kept for key, unless there is none or it expired at now.
-func (c *menuCache) get(key menuKey, now time.Time) (proto.Message, bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	entry, ok := c.entries[key]
-	if !ok || !now.Before(entry.expires) {
-		return nil, false
-	}
-	return proto.Clone(entry.menu), true
+func newMenuCache(repository menu.MenuRepository, log zerolog.Logger) *menuCache {
+	return &menuCache{repository: repository, log: log, entries: map[menuKey]menuEntry{}}
 }
 
-// put keeps a copy of menu for key until menuTTL after now, and forgets the menus expired. The
-// same menu given again keeps its expiry: an agent that runs for long answers with the menu it
-// read as it started, which must not stay kept for ever.
-func (c *menuCache) put(key menuKey, menu proto.Message, now time.Time) {
+// get returns a copy of the menu kept for key and when an agent last gave it, however long ago.
+// A menu the memory lacks is read from the repository.
+func (c *menuCache) get(ctx context.Context, key menuKey) (proto.Message, time.Time, bool) {
+	c.mu.Lock()
+	entry, ok := c.entries[key]
+	c.mu.Unlock()
+	if ok {
+		return proto.Clone(entry.menu), entry.refreshed, true
+	}
+	kept, err := c.repository.Get(ctx, key.userID, key.stored())
+	if err != nil {
+		if !errors.Is(err, menu.ErrNotFound) {
+			c.log.Warn().Err(err).Str("menu", key.menu).Msg("read a menu kept")
+		}
+		return nil, time.Time{}, false
+	}
+	m := newMenu(key)
+	if m == nil || proto.Unmarshal(kept.Data, m) != nil {
+		return nil, time.Time{}, false
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.entries == nil {
-		c.entries = map[menuKey]menuEntry{}
+	// A menu kept meanwhile is newer than the one read.
+	if newer, ok := c.entries[key]; ok {
+		return proto.Clone(newer.menu), newer.refreshed, true
 	}
-	for k, entry := range c.entries {
-		if !now.Before(entry.expires) {
-			delete(c.entries, k)
-		}
-	}
-	if kept, ok := c.entries[key]; ok && proto.Equal(kept.menu, menu) {
+	c.entries[key] = menuEntry{menu: m, refreshed: kept.RefreshedAt}
+	return proto.Clone(m), kept.RefreshedAt, true
+}
+
+// put keeps a copy of menu for key, given by an agent at now. A menu the agent of the session gave
+// again, the same, keeps the time it was refreshed: that agent answers with the menu it read as it
+// started, which must not pass for fresh for ever. An agent started aside always refreshes it.
+func (c *menuCache) put(ctx context.Context, key menuKey, m proto.Message, now time.Time, aside bool) {
+	c.mu.Lock()
+	if kept, ok := c.entries[key]; ok && !aside && proto.Equal(kept.menu, m) {
+		c.mu.Unlock()
 		return
 	}
-	c.entries[key] = menuEntry{menu: proto.Clone(menu), expires: now.Add(menuTTL)}
+	c.entries[key] = menuEntry{menu: proto.Clone(m), refreshed: now}
+	c.mu.Unlock()
+	data, err := proto.MarshalOptions{Deterministic: true}.Marshal(m)
+	if err == nil {
+		err = c.repository.Put(ctx, key.userID, menu.Menu{Key: key.stored(), Data: data, RefreshedAt: now})
+	}
+	if err != nil {
+		c.log.Warn().Err(err).Str("menu", key.menu).Msg("keep a menu")
+	}
 }
 
 // menuSettings digests what of the settings of a session changes the menus of its agent: its

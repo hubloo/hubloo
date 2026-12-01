@@ -40,7 +40,7 @@ type recovery struct {
 }
 
 // Resume puts the sessions found when the service starts back on their feet. It only marks those
-// whose agent was at work as interrupted and prunes the old commands; the rest runs in the
+// whose agent was at work as interrupted and prunes the old commands and menus; the rest runs in the
 // background once it returns: the following of every session not archived, and the recovery of
 // those that need one. The agents that were at work start again, and the questions of the others,
 // whose agent no longer waits for them, are dropped: such an agent is started again only for the

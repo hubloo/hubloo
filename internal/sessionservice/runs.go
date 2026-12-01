@@ -955,10 +955,11 @@ func (s *service) giveQueued(
 	}
 }
 
-// PruneInterval is how often the old commands are pruned while the service runs.
+// PruneInterval is how often the old commands and menus are pruned while the service runs.
 const PruneInterval = 24 * time.Hour
 
-// prunePeriodically prunes the commands of every user each PruneInterval, until Shutdown.
+// prunePeriodically prunes the commands and the menus of every user each PruneInterval, until
+// Shutdown.
 func (s *service) prunePeriodically() {
 	ticks, stopTicks := s.every(PruneInterval)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -1002,7 +1003,8 @@ func every(d time.Duration) (<-chan time.Time, func()) {
 // seconds or minutes, never days later.
 const CommandRetention = 7 * 24 * time.Hour
 
-// prune forgets the commands of a user older than CommandRetention.
+// prune forgets the commands of a user older than CommandRetention, and the menus not refreshed
+// for MenuRetention.
 func (s *service) prune(ctx context.Context, userID string) {
 	err := s.journal.store.WithTx(ctx, func(ctx context.Context, tx store.Tx) error {
 		_, err := tx.Commands().Prune(ctx, userID, s.now().Add(-CommandRetention))
@@ -1010,6 +1012,9 @@ func (s *service) prune(ctx context.Context, userID string) {
 	})
 	if err != nil {
 		s.log.Error().Err(err).Msg("prune the commands")
+	}
+	if _, err := s.menus.repository.Prune(ctx, userID, s.now().Add(-MenuRetention)); err != nil {
+		s.log.Error().Err(err).Msg("prune the menus")
 	}
 }
 

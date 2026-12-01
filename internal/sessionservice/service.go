@@ -22,6 +22,7 @@ import (
 	"github.com/hubloo/hubloo/internal/inspector"
 	"github.com/hubloo/hubloo/internal/item"
 	"github.com/hubloo/hubloo/internal/machine"
+	"github.com/hubloo/hubloo/internal/menu"
 	"github.com/hubloo/hubloo/internal/project"
 	"github.com/hubloo/hubloo/internal/session"
 	"github.com/hubloo/hubloo/internal/store"
@@ -67,10 +68,10 @@ type service struct {
 	starting keyedMutex
 	// inflight serialises the runs of one command, so that a repeat waits for the first.
 	inflight keyedMutex
-	// menus keeps the menus the agents gave, for the sessions whose agent is idle.
-	menus menuCache
-	// menuProbes shares an agent started aside for the menus between the requests that want the
-	// menus of the same folder and settings meanwhile.
+	// menus keeps the menus the agents gave, so that a menu opens at once.
+	menus *menuCache
+	// menuProbes shares a refresh of the menus between the requests that want the menus of the
+	// same agent, folder and settings meanwhile.
 	menuProbes singleflight.Group
 	// now is the clock, which the pruning of the commands and the menus kept read.
 	now func() time.Time
@@ -95,12 +96,13 @@ type service struct {
 // NewSessionService returns the SessionService that keeps the sessions in s, publishes their events
 // on b, runs their agents on the executors and has insp follow their inspector. watcher tells
 // whether another process still writes the conversation of an imported session. A session whose
-// settings ask for it is archived when insp sees its pull request merge.
+// settings ask for it is archived when insp sees its pull request merge. The menus the agents give
+// are kept in menus.
 func NewSessionService(
 	s store.Store, b bus.Bus, sessions session.SessionRepository, items item.ItemRepository,
 	users user.UserRepository, executors executor.Registry, machines machine.MachineService,
 	watcher history.Watcher, insp inspector.Inspector, tracker project.Tracker, completions *Completions,
-	log zerolog.Logger,
+	menus menu.MenuRepository, log zerolog.Logger,
 ) SessionService {
 	backgroundCtx, stopBackground := context.WithCancel(context.Background())
 	svc := &service{
@@ -108,7 +110,7 @@ func NewSessionService(
 		executors: executors, machines: machines, watcher: watcher, inspector: insp, tracker: tracker, log: log,
 		runs: map[string]*liveRun{}, resumes: map[string]int{}, stopped: map[string]bool{}, exiting: map[string]bool{}, now: time.Now, every: every,
 		recoveries: map[string]*recovery{}, backgroundCtx: backgroundCtx, stopBackground: stopBackground,
-		followTimeout: FollowTimeout, recoverTimeout: RecoverTimeout,
+		followTimeout: FollowTimeout, recoverTimeout: RecoverTimeout, menus: newMenuCache(menus, log),
 	}
 	insp.OnMerged(svc.archiveMerged)
 	return svc

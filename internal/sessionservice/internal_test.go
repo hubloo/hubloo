@@ -3,6 +3,7 @@ package sessionservice
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -19,6 +20,8 @@ import (
 	"github.com/hubloo/hubloo/internal/history"
 	inspectormocks "github.com/hubloo/hubloo/internal/inspector/mocks"
 	itemsqlite "github.com/hubloo/hubloo/internal/item/sqlite"
+	"github.com/hubloo/hubloo/internal/menu"
+	menusqlite "github.com/hubloo/hubloo/internal/menu/sqlite"
 	"github.com/hubloo/hubloo/internal/project"
 	"github.com/hubloo/hubloo/internal/session"
 	sessionsqlite "github.com/hubloo/hubloo/internal/session/sqlite"
@@ -66,7 +69,7 @@ func newService(t *testing.T) (*service, *sql.DB, string) {
 	insp.EXPECT().Unfollow(mock.Anything).Return().Maybe()
 	insp.EXPECT().Apply(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return().Maybe()
 	svc := NewSessionService(storesqlite.New(db), memory.New(memory.Buffer), sessionsqlite.New(db), itemsqlite.New(db),
-		users, executor.NewRegistry(nil), oneMachine{}, quietHistory{}, insp, idleTracker{}, NewCompletions(), zerolog.Nop())
+		users, executor.NewRegistry(nil), oneMachine{}, quietHistory{}, insp, idleTracker{}, NewCompletions(), menusqlite.New(db), zerolog.Nop())
 	s, ok := svc.(*service)
 	require.True(t, ok)
 	t.Cleanup(func() { _ = s.Shutdown(context.Background()) })
@@ -107,6 +110,9 @@ func TestTheCommandsArePrunedEveryDay(t *testing.T) {
 	}))
 	_, err := db.ExecContext(t.Context(), "UPDATE commands SET created_at = 0")
 	require.NoError(t, err)
+	menus := menusqlite.New(db)
+	require.NoError(t, menus.Put(t.Context(), owner, menu.Menu{Key: "old", RefreshedAt: time.Now().Add(-MenuRetention - time.Hour)}))
+	require.NoError(t, menus.Put(t.Context(), owner, menu.Menu{Key: "recent", RefreshedAt: time.Now()}))
 
 	ticks <- time.Now()
 
@@ -115,6 +121,12 @@ func TestTheCommandsArePrunedEveryDay(t *testing.T) {
 		require.NoError(t, db.QueryRowContext(t.Context(), "SELECT count(*) FROM commands").Scan(&n))
 		return n == 0
 	}, 5*time.Second, time.Millisecond)
+	require.Eventually(t, func() bool {
+		_, err := menus.Get(t.Context(), owner, "old")
+		return errors.Is(err, menu.ErrNotFound)
+	}, 5*time.Second, time.Millisecond, "the menus not refreshed for long are pruned")
+	_, err = menus.Get(t.Context(), owner, "recent")
+	require.NoError(t, err)
 	require.NoError(t, s.Shutdown(t.Context()))
 	<-stopped
 }
