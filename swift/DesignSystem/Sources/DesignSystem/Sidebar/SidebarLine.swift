@@ -28,6 +28,7 @@ struct SidebarSelection: ViewModifier {
     let isSelected: Bool
     @State private var isHovered = false
     @Environment(\.theme) private var theme
+    @Environment(\.listRowIdentity) private var rowIdentity
 
     func body(content: Content) -> some View {
         content
@@ -38,6 +39,8 @@ struct SidebarSelection: ViewModifier {
             .onHover { hovering in
                 withAnimation(Motion.quick) { isHovered = hovering }
             }
+            // A cell of a list reused for another row leaves the hover of the row it showed.
+            .onChange(of: rowIdentity) { isHovered = false }
     }
 
     private var background: Color {
