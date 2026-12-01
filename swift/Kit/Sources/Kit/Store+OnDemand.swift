@@ -88,8 +88,9 @@ extension Store {
 
     /// fetchSession returns the session sessionID, read from its machine when the store does not hold
     /// it: the machine whose service found it in the last search, or each machine followed in turn.
-    /// The store holds it from then on. It throws the error of the last machine asked when none has
-    /// it, and returns nil when no machine is followed.
+    /// The store holds it from then on. When none gives it, it throws the error of the last machine
+    /// asked that failed for another reason than not having it, since that machine may have it, else
+    /// the error of the last machine asked; it returns nil when no machine is followed.
     @discardableResult
     public func fetchSession(_ sessionID: String) async throws -> Hubloo_V1_Session? {
         if let held = sessionsByID[sessionID] { return held }
@@ -102,7 +103,8 @@ extension Store {
             do {
                 session = try await client.getSession(sessionID)
             } catch {
-                failure = error
+                // A machine that could not answer outweighs one that does not have the session.
+                if failure.map(Self.isSessionNotFound) ?? true { failure = error }
                 continue
             }
             // An event may have brought it meanwhile: the more recent of the two stays. A machine
