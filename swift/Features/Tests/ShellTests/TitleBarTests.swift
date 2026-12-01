@@ -72,27 +72,27 @@ import Testing
 /// TitleBarLayoutTests lay the main window out off screen, never ordered front, as the app shows
 /// it, and check what lies on its title bar.
 @MainActor @Suite struct TitleBarLayoutTests {
-    @Test func theNewSessionButtonAndTheTitleOfTheChatAreControlsOfTheTitleBar() throws {
-        let window = try TitleBarWindow()
+    @Test func theNewSessionButtonAndTheTitleOfTheChatAreControlsOfTheTitleBar() async throws {
+        let window = try await TitleBarWindow.laidOut()
         let plus = try #require(window.controls.first { $0.maxY <= ShellLayout.titleBarStrip + 1 })
         #expect(plus.maxX <= window.sidebarWidth)
         #expect(window.controls.contains { $0.minX > window.sidebarWidth && $0.minY < ShellLayout.titleBarStrip })
     }
 
-    @Test func theNameOfTheAppLiesPastTheTrafficLightsBeforeTheNewSessionButton() throws {
-        let window = try TitleBarWindow()
+    @Test func theNameOfTheAppLiesPastTheTrafficLightsBeforeTheNewSessionButton() async throws {
+        let window = try await TitleBarWindow.laidOut()
         let name = try #require(window.name)
         let plus = try #require(window.controls.min { $0.minX < $1.minX })
         let zoom = try #require(window.window.standardWindowButton(.zoomButton))
         let zoomMaxX = zoom.convert(zoom.bounds, to: nil).maxX
-        #expect(abs(name.minX - (zoomMaxX + Spacing.s)) <= 1, "name \(name), zoom button ends at \(zoomMaxX)")
+        #expect(abs(name.minX - (zoomMaxX + Spacing.s)) < 0.5, "name \(name), zoom button ends at \(zoomMaxX)")
         #expect(name.maxX <= plus.minX)
         #expect(abs(name.midY - plus.midY) <= 1)
         #expect(name.maxY <= ShellLayout.titleBarStrip)
     }
 
-    @Test func aClickOnTheStripIsLeftToTheWindowButATrafficLightKeepsItsOwn() throws {
-        let window = try TitleBarWindow()
+    @Test func aClickOnTheStripIsLeftToTheWindowButATrafficLightKeepsItsOwn() async throws {
+        let window = try await TitleBarWindow.laidOut()
         let height = window.window.frame.height
         // In window coordinates, from the bottom: the strip over the empty sidebar and over the card.
         #expect(!TitleBarWatcher.isTaken(at: CGPoint(x: 120, y: height - 6), in: window.window))
@@ -108,11 +108,39 @@ import Testing
     let window: NSWindow
     private let probe = TitleBarProbe()
 
+    private let host: NSView
+
     var controls: [CGRect] { probe.controls }
     var name: CGRect? { probe.name }
     let sidebarWidth = ColumnLayout.sidebarDefault
 
-    init() throws {
+    /// laidOut hosts the window and waits, up to a deadline, until it has laid out its title bar and
+    /// moved the name past its own traffic lights, which the window reports out of the update of
+    /// the views: the tasks of the main actor run while the test waits, as they do in the app.
+    static func laidOut() async throws -> TitleBarWindow {
+        let window = try TitleBarWindow()
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !window.isSettled, ContinuousClock.now < deadline {
+            window.layOut()
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try #require(window.controls.count >= 2)
+        return window
+    }
+
+    /// isSettled says the controls are laid and the name starts where the traffic lights say.
+    private var isSettled: Bool {
+        guard controls.count >= 2, let name, let zoom = window.standardWindowButton(.zoomButton) else { return false }
+        let inset = TrafficLights.inset(zoomButtonMaxX: zoom.convert(zoom.bounds, to: nil).maxX, isFullScreen: false)
+        return abs(name.minX - inset) < 0.5
+    }
+
+    private func layOut() {
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: .now.addingTimeInterval(0.01))
+    }
+
+    private init() throws {
         let size = CGSize(width: 1200, height: 800)
         window = NSWindow(
             contentRect: CGRect(origin: CGPoint(x: -20_000, y: -20_000), size: size),
@@ -147,11 +175,7 @@ import Testing
         .previewEnvironment(.light, store: store, navigation: Navigation(selection: .session("s1")))
         let host = NSHostingView(rootView: root)
         window.contentView = host
-        for _ in 0..<50 where probe.controls.count < 2 || probe.name == nil || probe.name?.minX == Size.trafficLights {
-            host.layoutSubtreeIfNeeded()
-            RunLoop.main.run(until: .now.addingTimeInterval(0.01))
-        }
-        try #require(probe.controls.count >= 2)
+        self.host = host
     }
 }
 
