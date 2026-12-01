@@ -135,6 +135,16 @@ enum ModuleSamples {
                     ProtoView.progressRow("Sonnet", 0.12),
                 ])),
         ProtoView.state(
+            "machine", order: 25,
+            ProtoView.section(
+                "Machine",
+                [
+                    ProtoView.row {
+                        $0.symbol = "laptopcomputer"
+                        $0.text = "MacBook Pro"
+                    }
+                ])),
+        ProtoView.state(
             "agents", order: 30,
             ProtoView.section(
                 "Agents",
