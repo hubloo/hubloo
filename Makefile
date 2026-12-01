@@ -109,6 +109,7 @@ lint-runner: ## Lint, typecheck and look for unused code in the runner
 lint-swift: ## Check the formatting and lint the Swift sources
 	swift format lint --strict $(SWIFT_SOURCES)
 	swiftlint lint --strict --quiet
+	scripts/check-strings.sh
 
 .PHONY: fmt
 fmt: ## Format everything

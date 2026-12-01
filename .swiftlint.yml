@@ -50,3 +50,60 @@ custom_rules:
     regex: '(\b(print|debugPrint|dump|NSLog|os_log)\s*\(|\b[lL]ogger\b[^\n]*\()[^\n]*\b(Hubloo_V1_SessionSettings|Hubloo_V1_CreateSessionRequest|CreateSessionRequest)\b'
     message: Never print, dump or log the settings of a session; show a SessionSnapshot
     severity: error
+  # The strings the app shows are written in English in the code; their French lives in the string
+  # catalog of their target (Localizable.xcstrings), which scripts/check-strings.sh checks.
+  english_source_strings:
+    name: English source strings
+    regex: '"[^"\n]*[àâçéèêëîïôûùüÿœÀÂÇÉÈÊËÎÏÔÛÙÜŸŒ][^"\n]*"'
+    match_kinds: [string]
+    excluded:
+      - /Tests/
+      # The sources not localized yet (scripts/check-strings.sh).
+      - swift/Features/Sources/(Chat|Composer|Sidebar)/
+      - swift/Features/Sources/FeatureCore/(ManualOrdering|ModelNaming|ProjectIndex|SettingsSupport)\.swift
+      - swift/Features/Sources/Shell/ShellCommands\.swift
+      - swift/Features/Sources/SettingsScreen/SessionsSection\.swift
+      - swift/DesignSystem/Sources/DesignSystem/(Metrics|Motion)\.swift
+      - swift/DesignSystem/Sources/DesignSystem/Sidebar/(ProjectBlock|SessionBlock)\.swift
+      - swift/DesignSystem/Sources/DesignSystem/Chat/(AgentMessage|AgentText|CodeBlock|UserBubble)\.swift
+      - swift/DesignSystem/Sources/DesignSystem/(Lists|Selection|Transcript)/
+    message: Write the string in English and put its French in the catalog of the target
+    severity: error
+  # A package looks its strings up in its own catalog: without a bundle, SwiftUI would look in the
+  # catalog of the app, and the string would never be translated.
+  localized_package_strings:
+    name: Localized package strings
+    regex: '(\b(Text|Button|Toggle|Label|Menu|Picker|Section|TextField|SecureField|LabeledContent|Link)\(|\.(help|accessibilityLabel|accessibilityHint|accessibilityValue|navigationTitle)\()\s*"(?:[^"\\\n]|\\.)*"(?!\s*,\s*bundle:)'
+    excluded:
+      - apps/mac/Sources/
+      - /Tests/
+      # The sources not localized yet (scripts/check-strings.sh).
+      - swift/Features/Sources/(Chat|Composer|Sidebar)/
+      - swift/Features/Sources/FeatureCore/(ManualOrdering|ModelNaming|ProjectIndex|SettingsSupport)\.swift
+      - swift/Features/Sources/Shell/ShellCommands\.swift
+      - swift/Features/Sources/SettingsScreen/SessionsSection\.swift
+      - swift/DesignSystem/Sources/DesignSystem/(Metrics|Motion)\.swift
+      - swift/DesignSystem/Sources/DesignSystem/Sidebar/(ProjectBlock|SessionBlock)\.swift
+      - swift/DesignSystem/Sources/DesignSystem/Chat/(AgentMessage|AgentText|CodeBlock|UserBubble)\.swift
+      - swift/DesignSystem/Sources/DesignSystem/(Lists|Selection|Transcript)/
+    message: 'Look the string up in the catalog of the package, Text("…", bundle: #bundle), or show it as it is, Text(verbatim:)'
+    severity: error
+  # The components of the design system take their text as a String, which they show as it is: a
+  # screen hands them a string of its catalog, String(localized: "…", bundle: #bundle). A value
+  # that reads the same in every language (a brand, the shape of a key) disables the rule on its line.
+  design_system_text:
+    name: Design system text
+    regex: '(\b(SidebarBackButton|SectionLabel|EmptyListHint|SearchField|SegmentedPicker|SettingsGroup|SettingsRow|SettingsRowTitle|SettingsToggle|AddRowButton|SettingsNavItem|SettingsPage|InspectorSection|Row|Tile|InlineTile|ProgressRow|PermissionDock|FailureLine|PrimaryButton|SecondaryButton|ActionButton|LocationButton|InputField|AgentGroupBlock|PlanCard|ChipDetail|MenuItem)\(\s*|\b(help|title|subtitle|placeholder|detail|reset|unit|label):\s*)"(?:[^"\\\n]|\\.)*[A-Za-z](?:[^"\\\n]|\\.)*"'
+    included:
+      - swift/Features/Sources/
+      - apps/mac/
+    excluded:
+      - /Tests/
+      - swift/Features/Sources/ModuleViews/ModuleSamples\.swift
+      # The sources not localized yet (scripts/check-strings.sh).
+      - swift/Features/Sources/(Chat|Composer|Sidebar)/
+      - swift/Features/Sources/FeatureCore/(ManualOrdering|ModelNaming|ProjectIndex|SettingsSupport)\.swift
+      - swift/Features/Sources/Shell/ShellCommands\.swift
+      - swift/Features/Sources/SettingsScreen/SessionsSection\.swift
+    message: 'Hand the component a string of the catalog, String(localized: "…", bundle: #bundle)'
+    severity: error

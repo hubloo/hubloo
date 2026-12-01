@@ -40,6 +40,7 @@ struct IntegrationsSection: View {
 
     private var group: some View {
         SettingsGroup {
+            // swiftlint:disable:next design_system_text
             SettingsRow("GitHub") {
                 HStack(spacing: Spacing.s) {
                     if model?.phase == .failed {
