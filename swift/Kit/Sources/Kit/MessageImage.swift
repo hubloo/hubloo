@@ -57,6 +57,9 @@ public struct MessageImage: Sendable, Identifiable, Equatable {
         public static let previewSide = 384
     }
 
+    /// The code of the error of the service that refuses an image of a message.
+    public static let refusedCode = "INVALID_IMAGE"
+
     /// Whether images fit the limits of one message.
     public static func fit(_ images: [MessageImage]) -> Bool {
         images.count <= Limits.images && images.reduce(0) { $0 + $1.data.count } <= Limits.totalBytes
