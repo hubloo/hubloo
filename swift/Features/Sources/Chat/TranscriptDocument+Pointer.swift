@@ -19,6 +19,10 @@ final class TranscriptPointer {
     var location: (NSWindow) -> CGPoint = { $0.mouseLocationOutsideOfEventStream }
     /// What sets the cursor the conversation itself sets, out of its rows; a test answers for it.
     var setCursor: (NSCursor) -> Void = { $0.set() }
+    /// The view of a window under a point of the window, as AppKit finds it; a test answers for it.
+    var hitTest: (NSWindow, CGPoint) -> NSView? = { window, point in
+        window.contentView.flatMap { $0.hitTest($0.superview?.convert(point, from: nil) ?? point) }
+    }
 
     /// How long the rows under a still pointer rest before it says what they would click.
     static let rest: TimeInterval = 0.1
@@ -106,14 +110,22 @@ extension TranscriptDocument {
         if pointer.hovered !== canvas { pointer.hovered?.pointerLeft() }
         pointer.hovered = canvas
         if isUnderComposer {
-            // The composer floats over the bottom of the conversation and sets its own cursor where
-            // it has one: crossing into it leaves the arrow, once, rather than the cursor of a row.
-            if !pointer.isUnderComposer { pointer.setCursor(.arrow) }
+            // The composer floats over the bottom of the conversation, and its text alone sets a
+            // cursor of its own: crossing into the composer leaves the arrow, once, rather than the
+            // cursor of a row, unless the pointer lands on that text, which keeps its I-beam
+            // whichever of the two AppKit tells last.
+            if !pointer.isUnderComposer, !(hitView(at: point) is NSTextView) { pointer.setCursor(.arrow) }
         } else if let canvas {
             canvas.pointerMoved(to: canvas.convert(point, from: self))
         } else {
             pointer.setCursor(.arrow)
         }
+    }
+
+    /// The view the window finds at a point of the document, the composer floating over it too.
+    private func hitView(at point: CGPoint) -> NSView? {
+        guard let window else { return nil }
+        return pointer.hitTest(window, convert(point, to: nil))
     }
 
     /// Whether a point of the document lies under the composer that floats over the conversation.
