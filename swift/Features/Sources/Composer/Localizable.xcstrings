@@ -116,7 +116,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Valider le plan ?"
+            "value" : "Approuver le plan ?"
           }
         }
       }
@@ -257,7 +257,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lancer"
+            "value" : "Exécuter"
           }
         }
       }

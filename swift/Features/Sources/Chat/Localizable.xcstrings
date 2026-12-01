@@ -530,7 +530,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L’agent s’est arrêté de façon inattendue et a été relancé, mais son tour en cours a été interrompu sans reprendre."
+            "value" : "L’agent s’est arrêté de façon inattendue et a été relancé, mais son tour a été interrompu et ne reprendra pas."
           }
         }
       }
@@ -540,7 +540,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La conversation est trop longue : lance /compact puis renvoie ton message."
+            "value" : "La conversation est trop longue : lance /compact, puis renvoie ton message."
           }
         }
       }
@@ -560,7 +560,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le service a redémarré pendant que l’agent travaillait : il a été relancé, mais son tour en cours a été interrompu sans reprendre."
+            "value" : "Le service a redémarré pendant que l’agent travaillait : l’agent a été relancé, mais son tour a été interrompu et ne reprendra pas."
           }
         }
       }

@@ -38,7 +38,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tes conversations du terminal, retrouvées dans la recherche."
+            "value" : "Retrouve tes conversations du terminal dans la recherche."
           }
         }
       }
@@ -109,7 +109,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le service n’a pas pris ce choix"
+            "value" : "Le service n’a pas retenu ce choix"
           }
         }
       }
