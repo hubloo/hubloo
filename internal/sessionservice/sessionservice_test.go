@@ -1016,6 +1016,7 @@ func TestArchiveEndsTheAgentAndSendBringsTheSessionBack(t *testing.T) {
 	archived, err := e.service.Get(t.Context(), e.owner, s.GetId())
 	require.NoError(t, err)
 	assert.True(t, archived.GetArchived())
+	assert.False(t, archived.GetArchivedAutomatically(), "archived by the user")
 	assert.Equal(t, waiting, archived.GetState())
 	active, err := e.service.List(t.Context(), e.owner, &hubloov1.ListSessionsRequest{})
 	require.NoError(t, err)

@@ -61,8 +61,44 @@ func TestASessionWhosePullRequestMergedIsArchived(t *testing.T) {
 
 	got := e.session(t, s.GetId(), func(s *hubloov1.Session) bool { return s.GetArchived() })
 	assert.Equal(t, waiting, got.GetState(), "an archived session runs no agent")
+	assert.True(t, got.GetArchivedAutomatically(), "archived by the service, not the user")
 	assert.Nil(t, e.inspector.session(s.GetId()))
 	e.inspector.merge(e.owner, "ses_gone")
+
+	require.NoError(t, e.service.Unarchive(t.Context(), e.owner, &hubloov1.UnarchiveSessionRequest{SessionId: s.GetId()}))
+	back, err := e.service.Get(t.Context(), e.owner, s.GetId())
+	require.NoError(t, err)
+	assert.False(t, back.GetArchived())
+	assert.False(t, back.GetArchivedAutomatically(), "a session not archived is archived by no one")
+}
+
+func TestASessionTheUserArchivedStaysArchivedByThemOnceItsPullRequestMerges(t *testing.T) {
+	e := newEnv(t)
+	s, _ := e.create(t)
+	require.NoError(t, e.service.Archive(t.Context(), e.owner, &hubloov1.ArchiveSessionRequest{SessionId: s.GetId()}))
+
+	e.inspector.merge(e.owner, s.GetId())
+
+	got, err := e.service.Get(t.Context(), e.owner, s.GetId())
+	require.NoError(t, err)
+	assert.True(t, got.GetArchived())
+	assert.False(t, got.GetArchivedAutomatically())
+}
+
+func TestAMessageBringsBackASessionArchivedOnMerge(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	run.emit(executor.StateChanged{State: waiting})
+	e.inspector.merge(e.owner, s.GetId())
+	e.session(t, s.GetId(), func(s *hubloov1.Session) bool { return s.GetArchivedAutomatically() })
+
+	require.NoError(t, e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{SessionId: s.GetId(), Text: "back"}))
+	e.exec.next(t)
+
+	back, err := e.service.Get(t.Context(), e.owner, s.GetId())
+	require.NoError(t, err)
+	assert.False(t, back.GetArchived())
+	assert.False(t, back.GetArchivedAutomatically())
 }
 
 func TestAFolderTheInspectorCannotFollowStillStartsTheAgent(t *testing.T) {

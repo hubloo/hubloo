@@ -708,7 +708,7 @@ func (w *work) adopt(req *hubloov1.ForkSessionRequest, source, fork *hubloov1.Se
 	if err := w.once(req.GetSessionId(), req.GetCommandId(), fork.GetId()); err != nil {
 		return err
 	}
-	fork.Archived = false
+	fork.Archived, fork.ArchivedAutomatically = false, false
 	fork.ForkedFromSessionId = source.GetId()
 	fork.State = hubloov1.SessionState_SESSION_STATE_WAITING
 	title, err := w.forkTitle(source, req.GetClientMessageId())

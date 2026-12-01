@@ -123,9 +123,10 @@ func NewSessionService(
 	return svc
 }
 
-// archiveMerged archives a session whose pull request merged.
+// archiveMerged archives a session whose pull request merged, as an archive of the service rather
+// than of the user: the apps leave it open where it shows.
 func (s *service) archiveMerged(userID, sessionID string) {
-	err := s.Archive(context.Background(), userID, &hubloov1.ArchiveSessionRequest{SessionId: sessionID})
+	err := s.archive(context.Background(), userID, &hubloov1.ArchiveSessionRequest{SessionId: sessionID}, true)
 	if err != nil {
 		s.log.Error().Err(err).Str("session_id", sessionID).Msg("archive a session whose pull request merged")
 		return
@@ -733,7 +734,7 @@ func (s *service) relaunch(ctx context.Context, userID string, req *hubloov1.Sen
 			}
 		}
 		if sess.GetArchived() {
-			sess.Archived, changed = false, true
+			sess.Archived, sess.ArchivedAutomatically, changed = false, false, true
 		}
 		if !changed {
 			return nil
@@ -879,6 +880,12 @@ func (s *service) MarkRead(ctx context.Context, userID string, req *hubloov1.Mar
 }
 
 func (s *service) Archive(ctx context.Context, userID string, req *hubloov1.ArchiveSessionRequest) error {
+	return s.archive(ctx, userID, req, false)
+}
+
+// archive archives the session of req; automatically tells an archive the service makes on its
+// own from one of the user. A session already archived keeps the archive it has.
+func (s *service) archive(ctx context.Context, userID string, req *hubloov1.ArchiveSessionRequest, automatically bool) error {
 	return s.acted(ctx, userID, req.GetSessionId(), req.GetCommandId(), func() error {
 		// An archived session runs no agent; its next message starts one again.
 		if err := s.stopRun(ctx, req.GetSessionId()); err != nil {
@@ -887,7 +894,7 @@ func (s *service) Archive(ctx context.Context, userID string, req *hubloov1.Arch
 		_, err := s.change(ctx, userID, req.GetSessionId(), "", func(sess *hubloov1.Session) bool {
 			changed := settle(sess)
 			if !sess.GetArchived() {
-				sess.Archived, changed = true, true
+				sess.Archived, sess.ArchivedAutomatically, changed = true, automatically, true
 			}
 			return changed
 		})
@@ -907,7 +914,7 @@ func (s *service) Unarchive(ctx context.Context, userID string, req *hubloov1.Un
 		if !sess.GetArchived() {
 			return false
 		}
-		sess.Archived = false
+		sess.Archived, sess.ArchivedAutomatically = false, false
 		return true
 	})
 	if err != nil {
