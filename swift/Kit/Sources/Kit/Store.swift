@@ -33,6 +33,13 @@ public final class Store {
     var importSettingsByMachine: [String: Hubloo_V1_ImportSettings] = [:]
     var importProgressByMachine: [String: Hubloo_V1_ImportProgress] = [:]
     var liveSessionIDs: Set<String> = []
+    /// The menus of the composer the machines gave, by session and by folder. The composer asks for
+    /// them rather than observe them: a menu that changes draws nothing until it is asked for.
+    @ObservationIgnored var menus = ComposerMenus()
+    /// The loads of the menus under way, which the requests that come meanwhile share.
+    @ObservationIgnored var menuLoads: [String: Task<Void, Never>] = [:]
+    /// The clock that tells how old the menus kept are; the tests move it.
+    @ObservationIgnored public var menuClock: @MainActor () -> Date = SystemClock.now
 
     @ObservationIgnored var machines: [String: Machine] = [:]
     @ObservationIgnored private var lastToken = 0
@@ -137,6 +144,7 @@ public final class Store {
         for (sessionID, owner) in machineOfSession where owner == machineID {
             forget(sessionID)
         }
+        menus.forget(machineID: machineID)
         markForgotten(machineID)
     }
 
@@ -232,6 +240,7 @@ public final class Store {
         liveSessions[sessionID] = nil
         pending[sessionID] = nil
         modulesBySession[sessionID] = nil
+        menus.forget(sessionID: sessionID)
         gitBySession[sessionID] = nil
         bufferedText[sessionID] = nil
         bufferedActivity[sessionID] = nil

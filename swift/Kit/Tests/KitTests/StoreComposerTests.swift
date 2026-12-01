@@ -53,4 +53,132 @@ extension StoreTests {
         #expect(http.requests.last?.path == "/v1/sessions/ses_1/files")
         await store.disconnect(machine: "m1")
     }
+
+    /// Answers the commands of ses_1 with names, counting the requests.
+    private func answerCommands(_ names: [String]) {
+        http.on(
+            "GET", "/v1/sessions/ses_1/commands",
+            answer: Hubloo_V1_ListCommandsResponse.with {
+                $0.commands = names.map { name in .with { $0.name = name } }
+            })
+    }
+
+    private var commandRequests: Int { http.requests.filter { $0.path.hasSuffix("/commands") }.count }
+
+    @Test func keepsTheMenusAndAsksAgainOnlyOnceTheyAreOld() async throws {
+        let store = await storeWithSession()
+        var now = Date(timeIntervalSince1970: 1_000)
+        store.menuClock = { now }
+        #expect(store.keptCommands(for: "ses_1") == nil)
+        answerCommands(["review"])
+
+        #expect(await store.refreshCommands(for: "ses_1")?.map(\.name) == ["review"])
+        answerCommands(["pdf"])
+        now += Store.menuRefreshInterval - 1
+        #expect(await store.refreshCommands(for: "ses_1")?.map(\.name) == ["review"])
+        #expect(commandRequests == 1, "a session switched back to within the interval asks nothing")
+
+        now += 1
+        #expect(
+            store.keptCommands(for: "ses_1")?.map(\.name) == ["review"], "the old menu shows until the new one comes")
+        #expect(await store.refreshCommands(for: "ses_1")?.map(\.name) == ["pdf"])
+        #expect(commandRequests == 2)
+        await store.disconnect(machine: "m1")
+    }
+
+    @Test func aFailedLoadKeepsTheMenuKeptAndWaitsBeforeAskingAgain() async throws {
+        let store = await storeWithSession()
+        var now = Date(timeIntervalSince1970: 1_000)
+        store.menuClock = { now }
+        answerCommands(["review"])
+        await store.refreshCommands(for: "ses_1")
+        http.on("GET", "/v1/sessions/ses_1/commands") { _ in throw URLError(.cannotConnectToHost) }
+        now += Store.menuRefreshInterval
+
+        #expect(await store.refreshCommands(for: "ses_1")?.map(\.name) == ["review"])
+        await store.refreshCommands(for: "ses_1")
+        #expect(commandRequests == 2, "a machine that is down is not asked again at each keystroke")
+
+        answerCommands(["pdf"])
+        now += Store.menuRetryDelay
+        #expect(await store.refreshCommands(for: "ses_1")?.map(\.name) == ["pdf"])
+        #expect(commandRequests == 3)
+        await store.disconnect(machine: "m1")
+    }
+
+    @Test func theRequestsDuringALoadShareIt() async throws {
+        let store = await storeWithSession()
+        http.on(
+            "GET", "/v1/sessions/ses_1/models",
+            answer: Hubloo_V1_ListModelsResponse.with { $0.models = [.with { $0.id = "opus" }] })
+
+        async let first = store.refreshModels(for: "ses_1")
+        async let second = store.refreshModels(for: "ses_1")
+        let both = await [first, second]
+
+        #expect(both.map { $0?.map(\.id) } == [["opus"], ["opus"]])
+        #expect(http.requests.filter { $0.path.hasSuffix("/models") }.count == 1)
+        await store.disconnect(machine: "m1")
+    }
+
+    @Test func aSessionShowsTheMenusOfItsFolderUntilItsOwnFail() async throws {
+        let store = await storeWithSession()
+        store.apply(sessionEvent(2, session("ses_2")), from: "m1")
+        answerCommands(["review"])
+        await store.refreshCommands(for: "ses_1")
+
+        #expect(store.keptCommands(for: "ses_2")?.map(\.name) == ["review"])
+        #expect(store.keptCommands(for: "ses_9") == nil)
+        await store.refreshCommands(for: "ses_2")
+        #expect(store.keptCommands(for: "ses_2") == nil, "the menu of the folder no longer stands for its own")
+        #expect(store.keptCommands(for: "ses_1")?.map(\.name) == ["review"])
+        await store.disconnect(machine: "m1")
+    }
+
+    @Test func onlyTheSessionsOfTheSameWorktreeAndSettingsShareTheMenusOfAFolder() async throws {
+        let store = await storeWithSession()
+        var otherSettings = session("ses_2")
+        otherSettings.settings.env = ["ANTHROPIC_BASE_URL": "https://gateway.example"]
+        store.apply(sessionEvent(2, otherSettings), from: "m1")
+        var sameSettings = session("ses_3")
+        sameSettings.settings.model = "opus"
+        store.apply(sessionEvent(3, sameSettings), from: "m1")
+        store.apply(sessionEvent(4, session("ses_4")), from: "m1")
+        store.apply(
+            .event(
+                .with {
+                    $0.seq = 5
+                    $0.git = .with {
+                        $0.sessionID = "ses_4"
+                        $0.worktree = "fix-login"
+                    }
+                }), from: "m1")
+        answerCommands(["review"])
+        await store.refreshCommands(for: "ses_1")
+
+        #expect(store.keptCommands(for: "ses_2") == nil, "other settings may offer other commands")
+        #expect(store.keptCommands(for: "ses_3")?.map(\.name) == ["review"], "the model changes no menu")
+        #expect(store.keptCommands(for: "ses_4") == nil, "another worktree may hold other commands")
+        await store.disconnect(machine: "m1")
+    }
+
+    @Test func theMenusGoWithTheirSessionAndTheirMachine() async throws {
+        let store = await storeWithSession()
+        store.apply(sessionEvent(2, session("ses_2")), from: "m1")
+        answerCommands(["review"])
+        await store.refreshCommands(for: "ses_1")
+
+        store.apply(
+            sessionEvent(
+                3,
+                .with {
+                    $0.id = "ses_1"
+                    $0.deleted = true
+                }), from: "m1")
+        #expect(store.menus.commands[ComposerMenus.sessionKey("ses_1")] == nil)
+        #expect(store.keptCommands(for: "ses_2")?.map(\.name) == ["review"], "the folder keeps its menu")
+
+        await store.forgetMachines(except: [])
+        #expect(store.menus.commands.isEmpty)
+    }
 }

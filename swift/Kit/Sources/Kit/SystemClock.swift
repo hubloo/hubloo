@@ -9,4 +9,7 @@ public enum SystemClock {
     public static let sleep: @Sendable (Duration) async throws -> Void = { duration in
         try await Task.sleep(for: duration)
     }
+
+    /// now reads the time of the system, as sleep waits on it.
+    public static let now: @Sendable () -> Date = { Date() }
 }
