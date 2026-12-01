@@ -85,17 +85,27 @@ public struct ProjectLookup: Sendable {
         self.projects = projects
     }
 
-    /// ProjectLookup reads in store the git states of sessions and the projects they work in.
-    @MainActor
-    public init(store: Store, sessions: [Hubloo_V1_Session]) {
+    /// ProjectLookup knows, of every git state of gitStates, those of sessions, and the projects of
+    /// projectsByMachine they work in: the pure half of init(store:sessions:), which a caller runs
+    /// off the main thread.
+    public init(
+        sessions: [Hubloo_V1_Session], gitStates allStates: [String: Hubloo_V1_GitState],
+        projectsByMachine: [String: [String: Hubloo_V1_Project]]
+    ) {
         self.init()
         for session in sessions {
-            guard let git = store.gitState(for: session.id) else { continue }
+            guard let git = allStates[session.id] else { continue }
             gitStates[session.id] = git
-            if !git.projectID.isEmpty, let project = store.project(git.projectID, of: session.machineID) {
+            if !git.projectID.isEmpty, let project = projectsByMachine[session.machineID]?[git.projectID] {
                 projects[Self.projectKey(machineID: session.machineID, projectID: git.projectID)] = project
             }
         }
+    }
+
+    /// ProjectLookup reads in store the git states of sessions and the projects they work in.
+    @MainActor
+    public init(store: Store, sessions: [Hubloo_V1_Session]) {
+        self.init(sessions: sessions, gitStates: store.gitStates(), projectsByMachine: store.projectsByMachineID())
     }
 
     /// projectKey is the key of the project projectID of the machine machineID in projects.

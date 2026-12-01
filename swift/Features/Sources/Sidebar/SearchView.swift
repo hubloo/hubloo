@@ -11,6 +11,7 @@ struct SearchView: View {
     @FocusState private var isFieldFocused: Bool
     @Environment(Store.self) private var store
     @Environment(Navigation.self) private var navigation
+    @Environment(SettingsModel.self) private var settings
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -40,35 +41,16 @@ struct SearchView: View {
                 }
                 Spacer(minLength: 0)
             } else {
-                List {
-                    group("Sessions", model.results.sessions)
-                    group("Dans les conversations", model.results.conversations)
-                    group("Projets", model.results.projects)
+                TableList(model.items) { id in
+                    SearchItemView(id: id, model: model, open: open)
+                        .environment(navigation)
+                        .animationsFollowing(settings)
                 }
-                .sidebarListStyle()
             }
         }
         .task(id: model.query) { await model.run(in: store) }
         .onAppear { isFieldFocused = true }
         .onChange(of: navigation.searchFocusRequest) { isFieldFocused = true }
-    }
-
-    @ViewBuilder
-    private func group(_ title: String, _ rows: [SearchHitRow]) -> some View {
-        if !rows.isEmpty {
-            Section {
-                ForEach(rows) { row in
-                    SearchResultRow(title: row.title, detail: row.detail, isSelected: row.id == model.selectedRowID)
-                        .onTapGesture { open(row) }
-                        .sidebarRow()
-                        .accessibilityAddTraits(.isButton)
-                        .accessibilityAction { open(row) }
-                }
-            } header: {
-                SectionLabel(title)
-                    .sidebarRow()
-            }
-        }
     }
 
     private func open(_ row: SearchHitRow?) {
@@ -82,6 +64,25 @@ struct SearchView: View {
                 navigation.openProject = projectID
                 navigation.sidebarMode = .projects
             }
+        }
+    }
+}
+
+/// SearchItemView is a row of the list of the hits: the title of a group, or a hit, selected while
+/// the arrow keys point to it; a click opens it.
+private struct SearchItemView: View {
+    let id: String
+    let model: SearchModel
+    let open: (SearchHitRow?) -> Void
+
+    var body: some View {
+        if let title = SearchResults.title(ofItem: id) {
+            SectionLabel(title)
+        } else if let row = model.row(id) {
+            SearchResultRow(title: row.title, detail: row.detail, isSelected: row.id == model.selectedRowID)
+                .onTapGesture { open(row) }
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { open(row) }
         }
     }
 }

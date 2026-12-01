@@ -79,21 +79,11 @@ extension View {
 
 private struct AppearanceModifier: ViewModifier {
     let appearance: Appearance
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
-        let animates = appearance.animates(reduceMotion: reduceMotion)
         content
             .preferredColorScheme(AppearanceScheme.colorScheme(for: appearance.theme))
             .environment(\.readingSize, AppearanceScheme.readingSize(for: appearance.chatTextSize))
-            .environment(\.animatesMotion, appearance.animations)
-            .transaction { transaction in
-                // Both, so the explicit withAnimation of a view stops too, not only the implicit
-                // animations.
-                if !animates {
-                    transaction.disablesAnimations = true
-                    transaction.animation = nil
-                }
-            }
+            .animationsFollowing(appearance)
     }
 }

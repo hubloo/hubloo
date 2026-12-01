@@ -22,6 +22,50 @@ extension Appearance {
     }
 }
 
+extension View {
+    /// animationsFollowing stops every animation of the view, the explicit withAnimation of a view
+    /// too, and the turn of its spinners, while appearance and the Mac say the screens do not move.
+    /// The window applies it at its root; a view hosted apart, such as a row of a TableList, applies
+    /// it again.
+    public func animationsFollowing(_ appearance: Appearance) -> some View {
+        modifier(AnimationGate(appearance: appearance))
+    }
+}
+
+extension View {
+    /// animationsFollowing applies the animation setting of settings as it changes: a view hosted
+    /// apart, such as a row of a TableList, reads it in its own body rather than take the value of
+    /// the view that made it.
+    public func animationsFollowing(_ settings: SettingsModel) -> some View {
+        modifier(SettingsAnimationGate(settings: settings))
+    }
+}
+
+private struct SettingsAnimationGate: ViewModifier {
+    let settings: SettingsModel
+
+    func body(content: Content) -> some View {
+        content.animationsFollowing(settings.settings.appearance)
+    }
+}
+
+private struct AnimationGate: ViewModifier {
+    let appearance: Appearance
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        let animates = appearance.animates(reduceMotion: reduceMotion)
+        content
+            .environment(\.animatesMotion, appearance.animations)
+            .transaction { transaction in
+                if !animates {
+                    transaction.disablesAnimations = true
+                    transaction.animation = nil
+                }
+            }
+    }
+}
+
 extension Profile {
     /// avatar is the avatar of the profile; setting it stores the names of its parts.
     public var avatar: MascotStyle {
