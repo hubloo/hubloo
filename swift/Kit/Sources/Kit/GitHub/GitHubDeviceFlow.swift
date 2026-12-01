@@ -119,7 +119,7 @@ public actor GitHubDeviceFlow {
         client: any WebClient = URLSessionWebClient(),
         webURL: URL = GitHubDeviceFlow.gitHubURL,
         apiURL: URL = GitHubDeviceFlow.apiURL,
-        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        sleep: @escaping @Sendable (Duration) async throws -> Void = SystemClock.sleep,
         now: @escaping @Sendable () -> ContinuousClock.Instant = { .now }
     ) {
         self.clientID = clientID

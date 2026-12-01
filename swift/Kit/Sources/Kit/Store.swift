@@ -68,7 +68,7 @@ public final class Store {
     public init(
         snapshot: StoreSnapshot = StoreSnapshot(), cache: (any Cache)? = nil, cacheInterval: Duration = .seconds(1),
         flushInterval: Duration = .milliseconds(16), importPollInterval: Duration = .seconds(1),
-        sleep: @escaping MachineConnection.Sleep = { try await Task.sleep(for: $0) },
+        sleep: @escaping MachineConnection.Sleep = SystemClock.sleep,
         makeID: @escaping @Sendable () -> String = { UUID().uuidString.lowercased() }
     ) {
         self.cache = cache

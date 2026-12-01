@@ -26,7 +26,7 @@ public final class NotificationDispatcher {
     public init(
         planner: NotificationPlanner = NotificationPlanner(), window: Duration = .seconds(1),
         context: @escaping @MainActor () -> NotificationContext,
-        sleep: @escaping MachineConnection.Sleep = { try await Task.sleep(for: $0) },
+        sleep: @escaping MachineConnection.Sleep = SystemClock.sleep,
         output: @escaping @MainActor (NotificationOutput) -> Void
     ) {
         self.planner = planner
