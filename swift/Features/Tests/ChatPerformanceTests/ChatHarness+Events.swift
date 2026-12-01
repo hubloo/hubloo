@@ -51,11 +51,11 @@ extension ChatHarness {
 
     /// A press of the primary button at a point of the document, dragged to another point when
     /// given, then lifted: the view under the point takes the press, and the events after it come
-    /// from the queue of the window, as AppKit delivers them. The window of the harness is never
-    /// key, so the press goes to the view rather than through the window, which would take it to
-    /// make itself key.
+    /// from the window as the view follows the press, as AppKit delivers them. The window of the
+    /// harness is never key, so the press goes to the view rather than through the window, which
+    /// would take it to make itself key.
     func press(at point: CGPoint, to end: CGPoint?) {
-        guard let window, let document else { return }
+        guard let window = window as? HarnessWindow, let document else { return }
         let start = document.convert(point, to: nil)
         let lift = document.convert(end ?? point, to: nil)
         guard let down = mouse(.leftMouseDown, at: start, in: window),
@@ -63,9 +63,9 @@ extension ChatHarness {
             let lifted = mouse(.leftMouseUp, at: lift, in: window),
             let view = view(at: start, in: window)
         else { return }
-        if end != nil { window.postEvent(drag, atStart: false) }
-        window.postEvent(lifted, atStart: false)
+        window.followingEvents = (end != nil ? [drag] : []) + [lifted]
         view.mouseDown(with: down)
+        window.followingEvents = []
         settle(frames: 2)
     }
 
@@ -108,5 +108,21 @@ extension ChatHarness {
             with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
             pressure: type == .leftMouseUp ? 0 : 1)
+    }
+}
+
+/// HarnessWindow is the window of a chat harness: a view that follows a press reads the events the
+/// harness made for it from the window itself, before anything in the queue of the app. An event
+/// posted to that queue may come back with another location in the window on a busy machine, a
+/// mouse up moved by thousands of points, which took a click off the link it was made on.
+final class HarnessWindow: NSWindow {
+    /// The events of the press in progress, in their order.
+    var followingEvents: [NSEvent] = []
+
+    override func nextEvent(matching mask: NSEvent.EventTypeMask) -> NSEvent? {
+        if let index = followingEvents.firstIndex(where: { mask.contains(NSEvent.EventTypeMask(type: $0.type)) }) {
+            return followingEvents.remove(at: index)
+        }
+        return super.nextEvent(matching: mask)
     }
 }

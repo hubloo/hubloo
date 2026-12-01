@@ -147,7 +147,7 @@ final class ChatHarness {
     /// draws as a shown window does, never seen and never taking the focus.
     @discardableResult
     func open(size: CGSize = CGSize(width: 900, height: 900)) -> Duration {
-        let window = NSWindow(
+        let window = HarnessWindow(
             contentRect: CGRect(origin: Self.offscreen, size: size), styleMask: [.borderless], backing: .buffered,
             defer: false)
         window.isReleasedWhenClosed = false
