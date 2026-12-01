@@ -208,7 +208,7 @@
             text.addAttribute(
                 .font, value: NSFont.monospacedDigitSystemFont(ofSize: font.pointSize, weight: .regular),
                 range: NSRange(location: 0, length: text.length))
-            let block = TextBlock(text, width: .greatestFiniteMagnitude)
+            let block = TextBlock(text, width: .greatestFiniteMagnitude, selectable: false)
             return [
                 .text(block, origin: CGPoint(x: width - block.size.width, y: baseline - block.firstBaseline), clip: nil)
             ]

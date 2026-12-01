@@ -1,6 +1,20 @@
 import AppKit
 import DesignSystem
 
+/// TranscriptSelector selects the text of the conversation for its document, from points of the
+/// document.
+@MainActor
+protocol TranscriptSelector: AnyObject {
+    var hasSelection: Bool { get }
+    func beginSelection(at point: CGPoint, clickCount: Int, extending: Bool)
+    func extendSelection(to point: CGPoint)
+    func endSelection(at point: CGPoint, clickCount: Int, moved: Bool)
+    func copySelection()
+    func selectAllText()
+    func clearSelection() -> Bool
+    func selectedText(inRow id: String) -> String?
+}
+
 /// TranscriptDocument is the tall view the scroll view of the conversation scrolls: it places each
 /// row at the sum of the heights above it, which it knows exactly, and holds a canvas only for the
 /// rows in view and a screen around them. A scroll moves the layers of those canvases and, as a row
@@ -220,61 +234,8 @@ final class TranscriptDocument: NSView {
         NSCursor.arrow.set()
     }
 
-    // MARK: - Keys
-
-    override var acceptsFirstResponder: Bool { true }
-
-    override func mouseDown(with event: NSEvent) {
-        window?.makeFirstResponder(self)
-        super.mouseDown(with: event)
-    }
-
-    /// The keys that scroll a conversation once it has the focus, and Escape, which stops the
-    /// agent or goes on to the views around it.
-    override func keyDown(with event: NSEvent) {
-        if event.keyCode == Self.escapeKey {
-            if onEscape?() != true { super.keyDown(with: event) }
-            return
-        }
-        interpretKeyEvents([event])
-    }
-
-    override func scrollPageDown(_ sender: Any?) { scrollBy(page: 1) }
-    override func scrollPageUp(_ sender: Any?) { scrollBy(page: -1) }
-    override func pageDown(_ sender: Any?) { scrollBy(page: 1) }
-    override func pageUp(_ sender: Any?) { scrollBy(page: -1) }
-    override func moveDown(_ sender: Any?) { scrollBy(points: Self.lineStep) }
-    override func moveUp(_ sender: Any?) { scrollBy(points: -Self.lineStep) }
-    override func scrollToBeginningOfDocument(_ sender: Any?) { scrollTo(offset: -.greatestFiniteMagnitude) }
-    override func scrollToEndOfDocument(_ sender: Any?) { scrollTo(offset: .greatestFiniteMagnitude) }
-    override func moveToBeginningOfDocument(_ sender: Any?) { scrollTo(offset: -.greatestFiniteMagnitude) }
-    override func moveToEndOfDocument(_ sender: Any?) { scrollTo(offset: .greatestFiniteMagnitude) }
-
-    /// The key code of Escape.
-    static let escapeKey: UInt16 = 53
-    /// How far an arrow key scrolls.
-    static let lineStep = Spacing.xl * 2
-
-    private func scrollBy(page: CGFloat) {
-        guard let clip = enclosingScrollView?.contentView else { return }
-        scrollBy(points: page * max(clip.bounds.height - Spacing.xl * 2, Spacing.xl))
-    }
-
-    private func scrollBy(points: CGFloat) {
-        guard let clip = enclosingScrollView?.contentView else { return }
-        scrollTo(offset: clip.bounds.minY + points)
-    }
-
-    /// Scrolls to a height, within the ends of the conversation.
-    func scrollTo(offset: CGFloat) {
-        guard let scrollView = enclosingScrollView else { return }
-        let clip = scrollView.contentView
-        let top = -scrollView.contentInsets.top
-        let bottom = max(frame.height + scrollView.contentInsets.bottom - clip.bounds.height, top)
-        clip.scroll(to: CGPoint(x: 0, y: min(max(offset, top), bottom)))
-        scrollView.reflectScrolledClipView(clip)
-        onReaderScroll?()
-    }
+    /// What selects the text of the conversation.
+    weak var selector: (any TranscriptSelector)?
 
     // MARK: - Accessibility
 
@@ -334,6 +295,13 @@ final class RowElement: NSAccessibilityElement {
     override nonisolated func accessibilityFrame() -> NSRect {
         nonisolated(unsafe) let element = self
         return MainActor.assumeIsolated { element.frame }
+    }
+
+    /// The text of the selection within the row. Its range is not given: the value VoiceOver
+    /// reads of a row is its label, not the texts the selection counts in.
+    override nonisolated func accessibilitySelectedText() -> String? {
+        nonisolated(unsafe) let element = self
+        return MainActor.assumeIsolated { element.document?.selector?.selectedText(inRow: element.id) }
     }
 
     /// The action VoiceOver performs to bring an element into view.

@@ -74,7 +74,8 @@
         /// What it draws from a point, and the frame a click on it takes.
         public func layout(at origin: CGPoint) -> (items: [DrawItem], frame: CGRect) {
             let text = TextBlock(
-                NativeText.label(title, style: .subtitle, color: .textSecondary), width: .greatestFiniteMagnitude)
+                NativeText.label(title, style: .subtitle, color: .textSecondary), width: .greatestFiniteMagnitude,
+                selectable: false)
             let top = origin.y + Spacing.xxs
             let icon = CGRect(x: origin.x, y: top, width: IconSize.small.points, height: text.size.height)
             let textOrigin = CGPoint(x: icon.maxX + Spacing.xxs, y: top)

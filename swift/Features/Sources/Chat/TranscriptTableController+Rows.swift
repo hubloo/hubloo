@@ -21,6 +21,7 @@ extension TranscriptTableController {
             }
         }
         canvas.alphaValue = TranscriptList.opacity(of: row, during: rewind)
+        canvas.selectedRanges = selectedRanges(of: row.id)
         canvas.onAction = { [weak self] action in self?.perform(action, on: row.id) }
         canvas.onLink = { url in NSWorkspace.shared.open(url) }
         installSlots(in: canvas, row: row, layout: canvas.rowLayout)

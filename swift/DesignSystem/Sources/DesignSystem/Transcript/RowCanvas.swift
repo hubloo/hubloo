@@ -19,6 +19,11 @@
         /// The version of the layout drawn, which its owner compares before giving it another.
         public var layoutVersion = -1
 
+        /// The range selected in each selectable text of the row, by the order of the text.
+        public var selectedRanges: [Int: NSRange] = [:] {
+            didSet { if selectedRanges != oldValue { redraw(nil) } }
+        }
+
         /// Marks for drawing what changed from the layout drawn before: the text being written
         /// redraws from the block it lands in down, not the whole message.
         private func invalidate(from old: RowLayout) {
@@ -114,7 +119,8 @@
 
         /// What a click on an action of the row does.
         public var onAction: ((RowAction) -> Void)?
-        /// What a click on a link does; links of the agent are checked before they get here.
+        /// What opening a link of the row does, from VoiceOver; a click on a link goes to the
+        /// conversation, which tells it from a selection.
         public var onLink: ((URL) -> Void)?
 
         var isHovered = false {
@@ -251,7 +257,21 @@
                 let hit = rowLayout.hits[hovered]
                 Self.fill(hit.frame, radius: hit.radius, color: fill.nsColor)
             }
-            for item in rowLayout.items { Self.draw(item, in: context, dirty: dirty) }
+            var order = 0
+            for item in rowLayout.items {
+                if case .text(let block, let point, let clip) = item, block.isSelectable {
+                    if let range = selectedRanges[order], range.length > 0 {
+                        NativeColor.selection.nsColor.setFill()
+                        // A folded text draws its selection within its fold, as it draws its text.
+                        for rect in block.rects(for: range) {
+                            let placed = rect.offsetBy(dx: point.x, dy: point.y)
+                            (clip.map { placed.intersection($0) } ?? placed).fill()
+                        }
+                    }
+                    order += 1
+                }
+                Self.draw(item, in: context, dirty: dirty)
+            }
             if isHovered {
                 for item in rowLayout.hoverItems { Self.draw(item, in: context, dirty: dirty) }
             }

@@ -31,13 +31,7 @@
         private static func fileHeader(_ file: FileDiff, isExpanded: Bool, width: CGFloat) -> RowLayout {
             var result = RowLayout(width: width, height: 0)
             let inset = Spacing.inset
-            let stats = [
-                file.counts.added > 0 ? (Format.added(file.counts.added), NativeColor.addition) : nil,
-                file.counts.removed > 0 ? (Format.removed(file.counts.removed), NativeColor.removal) : nil,
-            ].compactMap { $0 }.map { TextBlock(NativeText.label($0.0, style: .subtitle, color: $0.1), width: width) }
-            let tag = file.tag.map {
-                TextBlock(NativeText.label($0, style: .subtitle, color: .textSecondary), width: width)
-            }
+            let (stats, tag) = headerLabels(of: file, width: width)
             let statsWidth = stats.reduce(0) { $0 + $1.size.width } + CGFloat(max(stats.count - 1, 0)) * Spacing.xxs
             let tagWidth = tag.map { $0.size.width + Spacing.xs * 2 + Spacing.s } ?? 0
             let iconsWidth = IconSize.small.points + Spacing.s + IconSize.medium.points + Spacing.s
@@ -81,6 +75,21 @@
             return result
         }
 
+        /// The counts of the change of a file and its tag, grey labels of its header.
+        private static func headerLabels(of file: FileDiff, width: CGFloat) -> (stats: [TextBlock], tag: TextBlock?) {
+            let stats = [
+                file.counts.added > 0 ? (Format.added(file.counts.added), NativeColor.addition) : nil,
+                file.counts.removed > 0 ? (Format.removed(file.counts.removed), NativeColor.removal) : nil,
+            ].compactMap { $0 }.map {
+                TextBlock(NativeText.label($0.0, style: .subtitle, color: $0.1), width: width, selectable: false)
+            }
+            let tag = file.tag.map {
+                TextBlock(
+                    NativeText.label($0, style: .subtitle, color: .textSecondary), width: width, selectable: false)
+            }
+            return (stats, tag)
+        }
+
         /// The diff of a file card in its well: a line a row on the background of its kind, the
         /// numbers in a gutter, the first lines of a long diff until it is asked whole.
         private static func diff(_ file: FileDiff, showsAllLines: Bool, width: CGFloat) -> RowLayout {
@@ -98,7 +107,9 @@
             let textLeft = gutterLeft + Size.gutter + Spacing.s
             let texts = diffTexts(shown, font: font, lineHeight: lineHeight)
             result.items.append(
-                .text(TextBlock(texts.numbers, width: Size.gutter), origin: CGPoint(x: gutterLeft, y: top), clip: nil))
+                .text(
+                    TextBlock(texts.numbers, width: Size.gutter, selectable: false),
+                    origin: CGPoint(x: gutterLeft, y: top), clip: nil))
             result.items.append(
                 .text(
                     TextBlock(texts.lines, width: max(width - textLeft - Spacing.m, 1)),
@@ -151,15 +162,21 @@
                 let end = index == lines.count - 1 ? "" : "\n"
                 let number = line.kind == .hunk ? "" : line.number.map(String.init) ?? ""
                 numbers.append(NSAttributedString(string: number + end, attributes: secondary))
-                let sign =
+                // A copy takes the sign as a unified diff writes it: "+", "-" or a space.
+                let (sign, copied) =
                     switch line.kind {
-                    case .addition: "+ "
-                    case .removal: "\(Format.minus) "
-                    case .context: "  "
-                    case .hunk: ""
+                    case .addition: ("+ ", "+")
+                    case .removal: ("\(Format.minus) ", "-")
+                    case .context: ("  ", " ")
+                    case .hunk: ("", "")
                     }
                 let attributes = line.kind == .hunk ? secondary : primary
-                texts.append(NSAttributedString(string: sign + line.text + end, attributes: attributes))
+                if !sign.isEmpty {
+                    var signAttributes = attributes
+                    signAttributes[SelectionText.copiedAs] = copied
+                    texts.append(NSAttributedString(string: sign, attributes: signAttributes))
+                }
+                texts.append(NSAttributedString(string: line.text + end, attributes: attributes))
             }
             numbers.addAttribute(.paragraphStyle, value: right, range: NSRange(location: 0, length: numbers.length))
             return (numbers, texts)
