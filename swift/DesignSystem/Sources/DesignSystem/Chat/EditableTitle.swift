@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The title of a conversation, edited in place: a click turns it into a field, Return keeps the
 /// new title, Escape or leaving the field gives it up. An empty title shows nothing, yet stays
-/// clickable.
+/// clickable. The field takes the style of the title, so the title keeps its size as it is edited.
 public struct EditableTitle: View {
     let title: String
     let onCommit: (String) -> Void
@@ -21,7 +21,7 @@ public struct EditableTitle: View {
             if isEditing {
                 TextField(text: $draft) { EmptyView() }
                     .textFieldStyle(.plain)
-                    .textStyle(.heading)
+                    .textStyle(.sectionTitle)
                     .focused($isFocused)
                     .onSubmit(commit)
                     .onExitCommand { isEditing = false }
@@ -30,9 +30,9 @@ public struct EditableTitle: View {
                     }
             } else {
                 Text(title)
-                    .textStyle(.heading)
+                    .textStyle(.sectionTitle)
                     .lineLimit(1)
-                    .frame(minWidth: Spacing.xl * 4, minHeight: TextStyle.heading.size, alignment: .leading)
+                    .frame(minWidth: Spacing.xl * 4, minHeight: TextStyle.sectionTitle.size, alignment: .leading)
                     .contentShape(.rect)
                     .onTapGesture(perform: startEditing)
             }
