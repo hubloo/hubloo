@@ -92,7 +92,7 @@ struct ChatContent: View {
                         } else {
                             ComposerView(model: model.composer, dock: rewindDock)
                                 .layoutMark(.chatComposer)
-                                .frame(maxWidth: Size.readableChat)
+                                .frame(maxWidth: Size.composer)
                                 .padding(.horizontal, Spacing.xl)
                                 .padding(.bottom, Spacing.l)
                         }

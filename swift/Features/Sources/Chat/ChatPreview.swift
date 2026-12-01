@@ -6,13 +6,13 @@ import SwiftUI
 
 #Preview("Light") {
     ChatScreen(sessionID: ChatPreviewData.sessionID, store: ChatPreviewData.store(), outbox: ComposerOutbox())
-        .frame(width: Size.readableChat, height: Size.readableChat)
+        .frame(width: Size.chat, height: Size.windowHeight)
         .previewEnvironment(.light)
 }
 
 #Preview("Dark") {
     ChatScreen(sessionID: ChatPreviewData.sessionID, store: ChatPreviewData.store(), outbox: ComposerOutbox())
-        .frame(width: Size.readableChat, height: Size.readableChat)
+        .frame(width: Size.chat, height: Size.windowHeight)
         .previewEnvironment(.dark)
 }
 

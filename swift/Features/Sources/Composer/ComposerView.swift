@@ -311,7 +311,7 @@ private struct ComposerPreview: View {
                 sessionID: "waiting", store: Self.store(state: .waiting, permission: true), outbox: ComposerOutbox())
         }
         .padding(Spacing.l)
-        .frame(width: Size.readableChat)
+        .frame(width: Size.composer)
     }
 
     /// A store holding one session of the given state, asking to run a command when told.
