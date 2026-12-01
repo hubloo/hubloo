@@ -136,9 +136,16 @@ extension Store {
         defer { loadingOlder.remove(list) }
         let page = try await client.listItems(sessionID, before: before, scope: scope)
         var items = itemLists[list] ?? []
-        let known = Set(items.map(\.id))
-        for item in page.items where !known.contains(item.id) && scope.holds(item) {
-            items.upsert(item)
+        let older = page.items.filter(scope.holds).sorted { $0.position < $1.position }
+        if let newest = older.last, let oldest = items.first, newest.position < oldest.position {
+            // A page wholly older than the items held goes before them at once: a long session pages
+            // back without moving its items once per item of the page.
+            items = older + items
+        } else {
+            let known = Set(items.map(\.id))
+            for item in older where !known.contains(item.id) {
+                items.upsert(item)
+            }
         }
         itemLists[list] = items
         olderBefore[list] = page.items.first?.position ?? before
