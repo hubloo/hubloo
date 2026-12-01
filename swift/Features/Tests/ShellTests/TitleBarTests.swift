@@ -58,25 +58,30 @@ import Testing
 /// TitleBarLayoutTests lay the main window out off screen, never ordered front, as the app shows
 /// it, and check what lies on its title bar.
 @MainActor @Suite struct TitleBarLayoutTests {
-    @Test func theNewSessionButtonAndTheTitleOfTheChatAreControlsOfTheTitleBar() async throws {
+    @Test func theLineOfTheTrafficLightsHoldsThemAloneOverTheSidebar() async throws {
         let window = try await TitleBarWindow.laidOut()
-        let plus = try #require(window.controls.first { $0.maxY <= ShellLayout.titleBarStrip + 1 })
-        #expect(plus.maxX <= window.sidebarWidth)
+        let plus = try #require(window.plus)
+        #expect(plus.minY >= ShellLayout.titleBarStrip, "+ \(plus)")
+        #expect(!window.controls.contains { $0.minX < window.sidebarWidth && $0.minY < ShellLayout.titleBarStrip })
+        // The title of the chat, over the card, keeps its own clicks.
         #expect(window.controls.contains { $0.minX > window.sidebarWidth && $0.minY < ShellLayout.titleBarStrip })
     }
 
-    @Test func theNewSessionButtonStandsOnTheLineOfTheTrafficLights() async throws {
+    @Test func theNewSessionButtonStandsOnTheLineOfTheNameAsTheButtonOfTheSettings() async throws {
         let window = try await TitleBarWindow.laidOut()
-        let plus = try #require(window.controls.min { $0.minX < $1.minX })
-        let lights = try window.trafficLights()
-        #expect(abs(plus.midY - lights.midY) <= 1, "+ \(plus), traffic lights \(lights)")
+        let plus = try #require(window.plus)
+        let name = try #require(window.name)
+        let switcher = try #require(window.switcher)
+        #expect(abs(plus.midY - name.midY) <= 1, "+ \(plus), name \(name)")
+        #expect(abs(plus.maxX - switcher.maxX) < 0.5, "+ \(plus), switcher \(switcher)")
+        #expect(plus.size == CGSize(width: Size.profileBlock, height: Size.profileBlock))
     }
 
     @Test func theNameOfTheAppStandsAsFarFromTheTrafficLightsAsFromTheSwitcher() async throws {
         let window = try await TitleBarWindow.laidOut()
         let name = try #require(window.name)
         let switcher = try #require(window.switcher)
-        // Out of the strip a double click zooms, and not a control of it.
+        // Out of the strip a double click fills the screen from, and not a control of it.
         #expect(name.minY >= ShellLayout.titleBarStrip)
         #expect(!window.controls.contains { $0.intersects(name) })
         #expect(abs(name.minX - switcher.minX) < 0.5, "name \(name), switcher \(switcher)")
@@ -110,6 +115,7 @@ import Testing
     var controls: [CGRect] { probe.controls }
     var name: CGRect? { probe.name }
     var switcher: CGRect? { probe.switcher }
+    var plus: CGRect? { probe.plus }
     let sidebarWidth = ColumnLayout.sidebarDefault
 
     /// laidOut hosts the window and waits, up to a deadline, until it has laid out its title bar and
@@ -121,7 +127,7 @@ import Testing
             window.layOut()
             try await Task.sleep(for: .milliseconds(10))
         }
-        try #require(window.controls.count >= 2)
+        try #require(window.isSettled)
         return window
     }
 
@@ -144,9 +150,9 @@ import Testing
         return CGRect(x: line.minX + ink.minX, y: baseline - ink.maxY, width: ink.width, height: ink.height)
     }
 
-    /// isSettled says the controls, the name and the switcher are laid.
+    /// isSettled says the title of the chat, the name, the "+" and the switcher are laid.
     private var isSettled: Bool {
-        controls.count >= 2 && name != nil && switcher != nil
+        !controls.isEmpty && name != nil && plus != nil && switcher != nil
     }
 
     private func layOut() {
@@ -185,6 +191,7 @@ import Testing
             } action: {
                 probe.name = $0[.appName]
                 probe.switcher = $0[.viewSwitcher]
+                probe.plus = $0[.newSession]
             }
         }
         .previewEnvironment(.light, store: store, navigation: Navigation(selection: .session("s1")))
@@ -198,4 +205,5 @@ import Testing
     var controls: [CGRect] = []
     var name: CGRect?
     var switcher: CGRect?
+    var plus: CGRect?
 }

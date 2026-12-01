@@ -11,6 +11,8 @@ public enum LayoutMark: Hashable, Sendable {
     case appName
     /// viewSwitcher is the switcher of the views of the sidebar.
     case viewSwitcher
+    /// newSession is the "+" of a new session, at the top of the sidebar.
+    case newSession
 }
 
 /// LayoutMarks gathers the bounds of the marked views; nothing reads it in the app.
