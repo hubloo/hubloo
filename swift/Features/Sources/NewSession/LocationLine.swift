@@ -67,15 +67,15 @@ private struct FolderMenu: View {
     let recents: [FolderChoice]
     let onPick: (String) -> Void
     @State private var query = ""
-    @FocusState private var isFieldFocused: Bool
+    @State private var isFieldFocused = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SearchField(
-                String(localized: "Search or paste a path…", bundle: #bundle), text: $query, isFocused: $isFieldFocused
-            )
+                String(localized: "Search or paste a path…", bundle: #bundle), isFocused: $isFieldFocused,
+                onKey: submit
+            ) { query = $0 }
             .padding(.bottom, Spacing.xxs)
-            .onSubmit { pickTypedPathOrFirst() }
             if let path = NewSessionChoices.typedPath(query) {
                 MenuItem(path, symbol: .path) { onPick(path) }
             }
@@ -101,6 +101,13 @@ private struct FolderMenu: View {
                 ) { onPick(folder.id) }
             }
         }
+    }
+
+    /// submit picks the typed path or the first folder on Return.
+    private func submit(_ key: SearchFieldKey) -> Bool {
+        guard key == .submit else { return false }
+        pickTypedPathOrFirst()
+        return true
     }
 
     private func pickTypedPathOrFirst() {

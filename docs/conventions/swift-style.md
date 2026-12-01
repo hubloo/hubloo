@@ -83,6 +83,12 @@
   (`SidebarModel`), and each row reads its own observable box, so a session that changes redraws
   its row alone. The views never sort, group or filter the sessions in `body`; the Store keeps the
   sessions not archived in order as they change (`Store.sessions()`).
+- The field of a search (`SearchField`, the search of the model picker) is a text field of AppKit
+  edited by a field editor of its own, laid out by TextKit 1 (`SearchTextField`): the field editor
+  of the window, laid out by TextKit 2, adds a view for its line at each key, which tells every
+  view above it that its constraints changed, and SwiftUI then lays out the whole window again and
+  measures its least size. The field tells its screen each key through a closure, never a binding,
+  whose write would update the views that hold it.
 - The Store is observed entry by entry, never as a whole: each of its dictionaries
   (`ObservedEntries`) gives every entry its own observable box, so a view reading the session, the
   items of a list, the modules, the git state, the activity or the live text of one session is

@@ -33,7 +33,7 @@ import SwiftUI
         }
     }
 
-    /// SearchTextFieldView puts a SearchTextField in SwiftUI.
+    /// SearchTextFieldView puts a SearchTextField in SwiftUI, which takes the focus as it shows.
     private struct SearchTextFieldView: NSViewRepresentable {
         let placeholder: String
         @Binding var text: String
@@ -41,12 +41,13 @@ import SwiftUI
         @Environment(\.theme) private var theme
         @Environment(\.zoom) private var zoom
 
-        func makeCoordinator() -> SearchTextField.Coordinator {
-            SearchTextField.Coordinator()
+        func makeCoordinator() -> Coordinator {
+            Coordinator()
         }
 
         func makeNSView(context: Context) -> SearchTextField {
             let field = SearchTextField()
+            field.focusesWhenShown = true
             field.delegate = context.coordinator
             return field
         }
@@ -58,63 +59,6 @@ import SwiftUI
             field.style(
                 placeholder: placeholder, text: NSColor(theme.textPrimary), hint: NSColor(theme.textSecondary),
                 zoom: zoom)
-        }
-    }
-
-    /// SearchTextField is the field of the search of the picker, without border nor background.
-    final class SearchTextField: NSTextField {
-        /// FieldStyle is the placeholder, the colors and the zoom of the field.
-        private struct FieldStyle: Equatable {
-            let placeholder: String
-            let text: NSColor
-            let hint: NSColor
-            let zoom: Zoom
-        }
-
-        /// The placeholder and the colors the field was given last.
-        private var styled: FieldStyle?
-
-        init() {
-            super.init(frame: .zero)
-            isBordered = false
-            isBezeled = false
-            drawsBackground = false
-            focusRingType = .none
-            usesSingleLineMode = true
-            lineBreakMode = .byTruncatingTail
-            cell?.isScrollable = true
-            cell?.wraps = false
-            font = .systemFont(ofSize: TextStyle.heading.size)
-            setContentHuggingPriority(.defaultLow, for: .horizontal)
-            setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        }
-
-        @available(*, unavailable)
-        required init?(coder: NSCoder) { nil }
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            // The picker opens on its search: typing searches at once. The popover may hand the
-            // focus to another control as it shows, so the search takes it back once it is shown.
-            window?.makeFirstResponder(self)
-            DispatchQueue.main.async { [weak self] in
-                guard let self, let window, currentEditor() == nil else { return }
-                window.makeFirstResponder(self)
-            }
-        }
-
-        /// Draws the text and the placeholder in the given colors, which VoiceOver reads too, in the
-        /// size of the headings at zoom.
-        func style(placeholder: String, text: NSColor, hint: NSColor, zoom: Zoom) {
-            let style = FieldStyle(placeholder: placeholder, text: text, hint: hint, zoom: zoom)
-            guard style != styled else { return }
-            styled = style
-            let font = NSFont.systemFont(ofSize: TextStyle.heading.size(at: zoom))
-            self.font = font
-            textColor = text
-            placeholderAttributedString = NSAttributedString(
-                string: placeholder, attributes: [.font: font, .foregroundColor: hint])
-            setAccessibilityLabel(placeholder)
         }
 
         /// Coordinator carries the text and the keys of the field to its owner.
