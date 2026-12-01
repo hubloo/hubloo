@@ -102,7 +102,8 @@ in the search. You can change this later in Réglages → Machines.
   Réglages → Intégrations: one login covers every repository your account can see. GitHub asks you
   to grant the `repo` scope, the only one that reads private repositories; it also allows writing,
   but Hubloo only reads.
-- **Search** (⌘K): the sessions, the passages of the conversations and the projects.
+- **Search** (⌘K): the sessions, the passages of the conversations and the projects. A passage
+  opens its conversation; what the sub-agents wrote stays out of the results.
 - **Notifications**: when a session needs you (a tool to allow, a question, a plan, the end of a
   turn), when the agent declares the work done or fails; a sound at the end of a session, if you
   want it.

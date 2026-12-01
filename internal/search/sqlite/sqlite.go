@@ -32,9 +32,9 @@ const (
 	// last stored first: bm25 reads the positions of the words in each row it ranks, which for a
 	// word in most items takes seconds. Last stored is the order of the rowids, not the age of the
 	// items: an import stores old items after newer ones. A hit stored before them never comes
-	// back; a rarer word has fewer matches anyway. Only the items the user sees count, so that the
-	// items of another user, or of a session deleted that the purge has yet to remove, never take
-	// their place.
+	// back; a rarer word has fewer matches anyway. Only the items the user sees and searches count,
+	// so that the items of another user, of a session deleted that the purge has yet to remove, or
+	// of a sub-agent, never take their place.
 	recentItems = 2000
 	// titleWeight raises the matches of a title over those of a path, a project or an item, since
 	// a title names a whole session: a heuristic, as is the recency boost.
@@ -59,8 +59,14 @@ const (
 // JOIN fixing their order, so the planner never reads every row of the user instead. The snippets
 // are made for the hits returned only, in one pass over the matches: looking each hit up by its
 // rowid would read the list of the rows of each word once per hit. The sessions deleted, and the
-// items and paths cleared, which the purge has yet to remove from the indexes, never match.
+// items and paths cleared, which the purge has yet to remove from the indexes, never match. Nor do
+// the items of the sub-agents: a hit leads to the conversation of the session, which shows those of
+// its own agent. The agent of an item is in agent_id, but in a session the backfill of the agents
+// has not finished, whose older items may leave it empty whatever their agent, item_agent reads it
+// from the encoded item. A CASE, which SQLite evaluates in order where it may not an OR, keeps
+// item_agent off the items of the other sessions, whose content it would read for nothing.
 const query = `WITH
+	pending AS MATERIALIZED (SELECT session_id FROM items_agent_pending WHERE user_id = :user),
 	title_candidates AS MATERIALIZED (
 		SELECT rowid AS rid, rank FROM sessions_search
 		WHERE sessions_search MATCH :match AND user_id = :user ORDER BY rank LIMIT :candidates),
@@ -81,7 +87,10 @@ const query = `WITH
 				CROSS JOIN items i ON i.rid = m.rowid
 				CROSS JOIN sessions s ON s.id = i.session_id
 			WHERE items_search MATCH :match AND i.user_id = :user AND s.deleted = 0
-				AND i.position >= s.items_from
+				AND i.position >= s.items_from AND i.agent_id = ''
+				AND CASE WHEN NOT EXISTS (SELECT 1 FROM pending) THEN 1
+					WHEN i.session_id NOT IN pending THEN 1
+					ELSE item_agent(i.content) = '' END
 			ORDER BY m.rowid DESC LIMIT :recent)
 		ORDER BY rank LIMIT :others),
 	session_matches AS (
