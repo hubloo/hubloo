@@ -21,6 +21,17 @@
         }
       }
     },
+    "An image cannot be sent" : {
+      "comment" : "The service refused an image of the message: the user takes it out, then sends.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une image ne peut pas être envoyée"
+          }
+        }
+      }
+    },
     "Ask" : {
       "localizations" : {
         "fr" : {
@@ -182,6 +193,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Moyen"
+          }
+        }
+      }
+    },
+    "Message not sent" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Message non envoyé"
           }
         }
       }

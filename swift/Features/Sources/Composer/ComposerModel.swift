@@ -33,12 +33,8 @@ public final class ComposerModel {
     }
     /// The long texts pasted, shown as pills and sent after the text, in the order they came.
     public internal(set) var pastes: [PastedSnippet] = []
-    /// The images attached to the message, shown as chips and sent with it, in the order they came.
-    public internal(set) var images: [AttachedImage] = []
-    /// The number of pastes or drops of images still being prepared.
-    public internal(set) var preparingImages = 0
-    /// The preparations of images under way, which a send waits for.
-    @ObservationIgnored var preparations: [Task<Void, Never>] = []
+    /// The images attached to the message, shown as chips and sent with it.
+    public let attachments = ImageAttachments()
     /// The number of the next paste.
     @ObservationIgnored var nextPasteID = 0
     /// The entries of the open "/" or "@" list, empty when closed.
@@ -52,9 +48,14 @@ public final class ComposerModel {
     var draft = QuestionDraft()
     /// The request whose last answer did not go through, for the dock to show it.
     public private(set) var failedRequestID: String?
-    /// Whether the last message did not go through: its text is back in the composer, which says so
-    /// until it is sent again or cleared.
-    public internal(set) var sendFailed = false
+    /// Why the last message did not go through: its text and its images are back in the composer,
+    /// which says so until it is sent again or cleared.
+    public internal(set) var sendFailure: SendFailure?
+    /// Whether the last message did not go through.
+    public internal(set) var sendFailed: Bool {
+        get { sendFailure != nil }
+        set { sendFailure = newValue ? sendFailure ?? .notSent : nil }
+    }
     /// What a double press of Escape does: the chat starts its rewind.
     @ObservationIgnored public var onRewind: (@MainActor () -> Void)?
     /// What a message relaunching an imported session needs from the app; without it, the message
@@ -120,7 +121,7 @@ public final class ComposerModel {
     }
 
     /// Whether the text, a paste or an image holds something to send.
-    public var canSend: Bool { !pastes.isEmpty || !images.isEmpty || preparingImages > 0 || !Self.isBlank(text) }
+    public var canSend: Bool { !pastes.isEmpty || attachments.holdsAny || !Self.isBlank(text) }
 
     /// Whether the round button stops the agent rather than sends.
     public var showsStop: Bool { isBusy && !canSend }
@@ -248,7 +249,7 @@ public final class ComposerModel {
         sendFailed = false
         text = ""
         pastes = []
-        images.removeAll { attached.contains($0) }
+        attachments.remove(attached)
         if let request = revising {
             isRevisingPlan = false
             let sent = await update {
@@ -269,19 +270,22 @@ public final class ComposerModel {
                     sessionID, text: message, images: attached.map(\.image), now: false, snapshot: snapshot)
                 if snapshot != nil { relaunch?.relaunched(sessionID) }
             } catch {
-                giveBack(typed: typed, pasted: pasted, images: attached)
+                giveBack(typed: typed, pasted: pasted, images: attached, failure: SendFailure(error))
                 logger.error("send a message: \(error.localizedDescription, privacy: .public)")
             }
         }
     }
 
-    /// Puts back in the composer a message that did not go through, and says so. What the user typed,
-    /// pasted or attached while it was on its way stays, after it.
-    private func giveBack(typed: String, pasted: [PastedSnippet], images attached: [AttachedImage] = []) {
+    /// Puts back in the composer a message that did not go through, and says why. What the user
+    /// typed, pasted or attached while it was on its way stays, after it.
+    private func giveBack(
+        typed: String, pasted: [PastedSnippet], images attached: [AttachedImage] = [],
+        failure: SendFailure = .notSent
+    ) {
         pastes = pasted + pastes
-        images = attached + images
+        attachments.restore(attached)
         text = Self.draft(joining: [typed, text])
-        sendFailed = true
+        sendFailure = failure
     }
 
     /// Sends again the message that did not go through, as it is in the composer: a list the

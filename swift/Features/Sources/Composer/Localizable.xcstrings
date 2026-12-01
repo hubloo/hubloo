@@ -192,16 +192,6 @@
         }
       }
     },
-    "Message not sent" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Message non envoyé"
-          }
-        }
-      }
-    },
     "Mode" : {
       "localizations" : {
         "fr" : {

@@ -1,11 +1,12 @@
 import AppKit
 import CoreGraphics
+import FeatureCore
 import ImageIO
-import Kit
 import Testing
 import UniformTypeIdentifiers
 
 @testable import Composer
+@testable import Kit
 
 /// How the composer takes the images of a paste, a drop or the paperclip, and sends them with the
 /// message.
@@ -232,6 +233,29 @@ import UniformTypeIdentifiers
 
         #expect(model.images.count == 1)
         #expect(model.sendFailed)
+    }
+
+    @Test func aRefusedImageIsSaidAndTakingAnImageOutClearsIt() async {
+        let (model, commands) = model()
+        commands.refusesImages = true
+        model.text = "look"
+        model.attach([.data(Self.image(width: 10)), .data(Self.image(width: 20))])
+        await model.imagesPrepared()
+
+        await model.submit()
+
+        #expect(model.sendFailure == .imageRefused)
+        #expect(model.images.count == 2)
+        #expect(model.text == "look")
+        model.removeImage(model.images[0].id)
+        #expect(model.sendFailure == nil)
+    }
+
+    @Test func aFailureSaysWhetherAnImageWasRefused() {
+        #expect(SendFailure(APIError(status: 400, code: "INVALID_IMAGE", message: "")) == .imageRefused)
+        #expect(SendFailure(APIError(status: 400, code: "INVALID_ARGUMENT", message: "")) == .notSent)
+        #expect(SendFailure(CancellationError()) == .notSent)
+        #expect(SendFailure.imageRefused.text != SendFailure.notSent.text)
     }
 
     @Test func whileTheAgentWorksTheImagesWaitWithTheirMessage() async {
