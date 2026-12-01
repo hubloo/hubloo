@@ -219,13 +219,12 @@ public enum MachineModels {
         store.keptModelDefaults(onMachine: machineID)
     }
 
-    /// defaultsAreCurrent tells whether the defaults of machineID, any machine when nil, are those
-    /// its session that answers told last, rather than the last known standing in while it tells
-    /// none.
+    /// defaultsAreCurrent tells whether the defaults of machineID, any machine when nil, which
+    /// defaults(on:from:) gives, were told by the last menu of the entry that holds them, rather than
+    /// kept from an earlier one while the machine tells none.
     @MainActor
     public static func defaultsAreCurrent(on machineID: String?, from store: Store) -> Bool {
-        guard let sessionID = store.latestSessionID(on: machineID) else { return true }
-        return store.keptModelDefaultsAreCurrent(for: sessionID)
+        store.keptMachineModelDefaults(onMachine: machineID)?.isCurrent ?? true
     }
 
     /// loadDefaults asks machineID, any machine when nil, for its models and its defaults, and asks
