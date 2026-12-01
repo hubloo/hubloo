@@ -47,8 +47,9 @@ type Describer interface {
 // ModelLister is a Run whose agent tells the models it can switch to.
 type ModelLister interface {
 	// Models returns the models, in the order of the menu of the composer: by provider, then by
-	// family from the most to the least capable, then by version from the newest.
-	Models(ctx context.Context) ([]*hubloov1.Model, error)
+	// family from the most to the least capable, then by version from the newest; and the model
+	// and the effort the agent runs when it is given none, empty when it cannot tell.
+	Models(ctx context.Context) (*hubloov1.ListModelsResponse, error)
 }
 
 // CommandLister is a Run whose agent tells the slash commands and the skills it offers.

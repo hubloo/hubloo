@@ -27,7 +27,11 @@ var rewindModes = map[hubloov1.RewindMode]runnerv1.RewindMode{
 	hubloov1.RewindMode_REWIND_MODE_CODE:                  runnerv1.RewindMode_REWIND_MODE_CODE,
 }
 
-func (r *run) Models(ctx context.Context) ([]*hubloov1.Model, error) {
+// Models gives the menu of the models without the row that stands for the default, which names no
+// model and resolves to the default of the account rather than to what the settings of the machine
+// name. It tells instead what the agent runs, for display: the default model and effort when the
+// agent was given neither, the effort it runs with when it was given none.
+func (r *run) Models(ctx context.Context) (*hubloov1.ListModelsResponse, error) {
 	reply, err := r.request(ctx, func(requestID string) *runnerv1.Command {
 		return &runnerv1.Command{Command: &runnerv1.Command_ListModels{
 			ListModels: &runnerv1.ListModels{RequestId: requestID},
@@ -36,8 +40,69 @@ func (r *run) Models(ctx context.Context) ([]*hubloov1.Model, error) {
 	if err != nil {
 		return nil, err
 	}
-	return menuModels(reply.GetModels().GetModels(), r.provider), nil
+	list := reply.GetModels()
+	infos := make([]*runnerv1.ModelInfo, 0, len(list.GetModels()))
+	for _, info := range list.GetModels() {
+		if info.GetValue() != defaultModelValue {
+			infos = append(infos, info)
+		}
+	}
+	resp := &hubloov1.ListModelsResponse{Models: menuModels(infos, r.provider)}
+	namedModel, namedEffort := r.namedModel.Load(), r.namedEffort.Load()
+	if !namedModel {
+		resp.DefaultModel = r.runningModel(list)
+	}
+	if !namedEffort {
+		resp.RunningEffort = list.GetAppliedEffort()
+		if !namedModel {
+			resp.DefaultEffort = list.GetAppliedEffort()
+		}
+	}
+	return resp, nil
 }
+
+// runningModel is the model the agent runs as Claude Code applies it, else as it declared it as
+// its last turn started; with the context window the settings of the machine name only when the
+// model they name is the one that runs, which the environment of the session may override.
+func (r *run) runningModel(list *runnerv1.ModelList) string {
+	model := list.GetAppliedModel()
+	if model == "" {
+		r.mu.Lock()
+		model = r.t.model
+		r.mu.Unlock()
+	}
+	if model == "" || strings.HasSuffix(model, "]") {
+		return model
+	}
+	configured := list.GetConfiguredModel()
+	window := contextWindow.FindString(configured)
+	if window == "" || !resolvesTo(strings.TrimSuffix(configured, window), model, list.GetModels()) {
+		return model
+	}
+	return model + strings.ToLower(window)
+}
+
+// resolvesTo tells whether the model name, an alias such as opus or a full identifier, stands for
+// the model that runs, as the rows of the menu resolve the aliases.
+func resolvesTo(name, model string, infos []*runnerv1.ModelInfo) bool {
+	if strings.EqualFold(name, model) {
+		return true
+	}
+	for _, info := range infos {
+		if strings.EqualFold(info.GetValue(), name) && strings.EqualFold(info.GetResolvedModel(), model) {
+			return true
+		}
+	}
+	return false
+}
+
+// defaultModelValue is the value of the row of the menu of Claude Code that stands for its default
+// model.
+const defaultModelValue = "default"
+
+// contextWindow reads the context window a model of the settings asks for, such as [1m] in
+// opus[1m].
+var contextWindow = regexp.MustCompile(`(?i)\[\d+[km]\]$`)
 
 func (r *run) Commands(ctx context.Context) ([]*hubloov1.Command, error) {
 	reply, err := r.request(ctx, func(requestID string) *runnerv1.Command {

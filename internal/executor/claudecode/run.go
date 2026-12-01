@@ -28,6 +28,10 @@ type run struct {
 	// provider serves the models of the agent, as the environment of the session says; empty
 	// when the identifiers of the models tell.
 	provider string
+	// namedModel tells that the agent runs a model it was given, at its start or since, and
+	// namedEffort an effort it was given at its start: what it applies then is no default.
+	namedModel  atomic.Bool
+	namedEffort atomic.Bool
 
 	// mu guards the translator, exited and replies, and orders the commands with what they
 	// produce.
@@ -267,9 +271,13 @@ func (r *run) Answer(ctx context.Context, answer executor.Answer) error {
 }
 
 func (r *run) SetModel(ctx context.Context, model string) error {
-	return r.command(ctx, &runnerv1.Command{Command: &runnerv1.Command_SetModel{
+	err := r.command(ctx, &runnerv1.Command{Command: &runnerv1.Command_SetModel{
 		SetModel: &runnerv1.SetModel{Model: model},
 	}})
+	if err == nil {
+		r.namedModel.Store(model != "")
+	}
+	return err
 }
 
 // SetEffort is unsupported: the SDK takes the effort only when the agent starts.
