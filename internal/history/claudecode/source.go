@@ -39,10 +39,17 @@ const (
 	// DefaultMaxLineSize bounds a line: a single entry holding a large tool result reaches several
 	// megabytes.
 	DefaultMaxLineSize = 64 << 20
-	// DefaultInterval is how often the watcher looks at the history: a stat of every file, cheap
-	// enough every few seconds even on a long history.
-	DefaultInterval   = 2 * time.Second
-	DefaultLiveWindow = 10 * time.Second
+	// DefaultInterval is how often the watcher looks at the history while a conversation is being
+	// written, and DefaultIdleInterval while none is.
+	DefaultInterval     = 2 * time.Second
+	DefaultIdleInterval = 5 * time.Second
+	DefaultLiveWindow   = 10 * time.Second
+	// DefaultRecentWindow keeps a conversation left alone for a few hours, the user away, among
+	// those whose files every look stats: a few hundred files at most on a busy day.
+	DefaultRecentWindow = 6 * time.Hour
+	// DefaultSweepInterval bounds how long a conversation older than the recent window, resumed,
+	// grows unseen; a sweep costs a stat of every file, tens of milliseconds on a long history.
+	DefaultSweepInterval = time.Minute
 )
 
 // Options tune the source and the watcher; a zero field takes its default.
@@ -51,8 +58,16 @@ type Options struct {
 	Dir string
 	// MaxLineSize is the longest line read; longer lines are skipped and counted as malformed.
 	MaxLineSize int
-	// Interval is how often the watcher looks for changes.
+	// Interval is how often the watcher looks for changes while a conversation is being written:
+	// one was within the live window, or the last look found something.
 	Interval time.Duration
+	// IdleInterval is how often the watcher looks for changes otherwise; never below Interval.
+	IdleInterval time.Duration
+	// RecentWindow is how recently a conversation must have been written for every look to stat
+	// its files; the others are looked at again only when their folder changes, or by a sweep.
+	RecentWindow time.Duration
+	// SweepInterval is how often the watcher stats every file of the history again.
+	SweepInterval time.Duration
 	// LiveWindow is how recently a conversation must have been written to be live.
 	LiveWindow time.Duration
 	// Now is the clock, time.Now by default.
@@ -65,6 +80,16 @@ func (o Options) withDefaults() Options {
 	}
 	if o.Interval <= 0 {
 		o.Interval = DefaultInterval
+	}
+	if o.IdleInterval <= 0 {
+		o.IdleInterval = DefaultIdleInterval
+	}
+	o.IdleInterval = max(o.IdleInterval, o.Interval)
+	if o.RecentWindow <= 0 {
+		o.RecentWindow = DefaultRecentWindow
+	}
+	if o.SweepInterval <= 0 {
+		o.SweepInterval = DefaultSweepInterval
 	}
 	if o.LiveWindow <= 0 {
 		o.LiveWindow = DefaultLiveWindow
