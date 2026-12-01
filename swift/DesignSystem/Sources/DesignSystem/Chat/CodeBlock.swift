@@ -182,9 +182,13 @@ public struct CodeBlock: View {
             }
             Spacer()
             Button(action: copy) {
-                Text(isCopied ? "Copié" : "Copier")
-                    .textStyle(.subtitle)
-                    .contentShape(.rect)
+                Text(
+                    isCopied
+                        ? LocalizedStringResource("Copied", bundle: #bundle)
+                        : LocalizedStringResource("Copy", bundle: #bundle)
+                )
+                .textStyle(.subtitle)
+                .contentShape(.rect)
             }
             .buttonStyle(.plain)
         }
@@ -210,9 +214,11 @@ public struct CodeBlock: View {
 /// ContentFold writes the grey line under a long content of the chat cut to its first lines: a
 /// block of code, a diff.
 enum ContentFold {
-    /// "Afficher les N lignes" while the content is cut, "Réduire" once it shows whole.
-    static func title(lineCount: Int, isExpanded: Bool) -> String {
-        isExpanded ? "Réduire" : "Afficher les \(Format.lines(lineCount))"
+    /// "Show all N lines" while the content is cut, "Show less" once it shows whole.
+    static func title(lineCount: Int, isExpanded: Bool, locale: Locale = .current) -> String {
+        isExpanded
+            ? LocalizedStringResource("Show less", bundle: #bundle).string(in: locale)
+            : LocalizedStringResource("Show all \(lineCount) lines", bundle: #bundle).string(in: locale)
     }
 }
 

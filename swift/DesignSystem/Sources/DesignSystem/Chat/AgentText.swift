@@ -57,8 +57,8 @@ struct InlineText: View {
 }
 
 private let previewDone = InlineMarkdown.parse(
-    "C'est fait : le middleware `requireAuth` protège **toutes** les routes, et la PR #142 est ouverte.")
-private let previewAside = InlineMarkdown.parse("Le token est vérifié route par route.")
+    "Done: the `requireAuth` middleware guards **every** route, and PR #142 is open.")
+private let previewAside = InlineMarkdown.parse("The token is checked route by route.")
 
 #Preview("Light") {
     VStack(alignment: .leading, spacing: Spacing.m) {

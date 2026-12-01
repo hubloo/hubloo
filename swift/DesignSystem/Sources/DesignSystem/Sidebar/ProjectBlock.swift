@@ -68,7 +68,7 @@ public struct ProjectBlock: View {
                 SidebarMetaLine(symbol: .branch, text: branch)
             }
             // The one exception to "nothing when empty": a project without remote says so.
-            SidebarMetaLine(symbol: .book, text: project.remote ?? "local")
+            SidebarMetaLine(symbol: .book, text: project.remote ?? String(localized: "local", bundle: #bundle))
             Text(project.age)
                 .textStyle(.subtitle)
                 .frame(height: Size.sidebarLine)

@@ -29,7 +29,7 @@ import Testing
         let commands = folded.hits.map(\.action)
         #expect(commands.contains(.command(MarkdownLayout.foldCommand(key: "m", code: 0))))
         #expect(commands.contains(.copy(code, key: MarkdownLayout.copyCommand(key: "m", code: 0))))
-        #expect(texts(unfolded).contains("Réduire"))
+        #expect(texts(unfolded).contains(ContentFold.title(lineCount: 40, isExpanded: true)))
     }
 
     @Test func aCopiedBlockSaysSo() {
