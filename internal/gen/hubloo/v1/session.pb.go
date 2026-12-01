@@ -221,6 +221,10 @@ type Session struct {
 	Unread bool `protobuf:"varint,8,opt,name=unread,proto3" json:"unread,omitempty"`
 	// Whether it is archived.
 	Archived bool `protobuf:"varint,9,opt,name=archived,proto3" json:"archived,omitempty"`
+	// Whether the service archived it on its own, as when its pull request merged, rather than the
+	// user: an app leaves such a session open where it shows. False for a session not archived, and
+	// for any archive of a service that does not tell, which reads as the user's.
+	ArchivedAutomatically bool `protobuf:"varint,24,opt,name=archived_automatically,json=archivedAutomatically,proto3" json:"archived_automatically,omitempty"`
 	// The session it belongs to, for a sub-agent.
 	ParentSessionId string `protobuf:"bytes,10,opt,name=parent_session_id,json=parentSessionId,proto3" json:"parent_session_id,omitempty"`
 	// The session it was forked from, for a fork; empty for any other. A fork is a session of its
@@ -346,6 +350,13 @@ func (x *Session) GetUnread() bool {
 func (x *Session) GetArchived() bool {
 	if x != nil {
 		return x.Archived
+	}
+	return false
+}
+
+func (x *Session) GetArchivedAutomatically() bool {
+	if x != nil {
+		return x.ArchivedAutomatically
 	}
 	return false
 }
@@ -3250,7 +3261,7 @@ var File_hubloo_v1_session_proto protoreflect.FileDescriptor
 
 const file_hubloo_v1_session_proto_rawDesc = "" +
 	"\n" +
-	"\x17hubloo/v1/session.proto\x12\thubloo.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18hubloo/v1/composer.proto\x1a\x14hubloo/v1/item.proto\x1a\x16hubloo/v1/module.proto\x1a\x17hubloo/v1/project.proto\"\xbf\x06\n" +
+	"\x17hubloo/v1/session.proto\x12\thubloo.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18hubloo/v1/composer.proto\x1a\x14hubloo/v1/item.proto\x1a\x16hubloo/v1/module.proto\x1a\x17hubloo/v1/project.proto\"\xf6\x06\n" +
 	"\aSession\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
@@ -3261,7 +3272,8 @@ const file_hubloo_v1_session_proto_rawDesc = "" +
 	"\x03cwd\x18\x06 \x01(\tR\x03cwd\x126\n" +
 	"\bsettings\x18\a \x01(\v2\x1a.hubloo.v1.SessionSettingsR\bsettings\x12\x16\n" +
 	"\x06unread\x18\b \x01(\bR\x06unread\x12\x1a\n" +
-	"\barchived\x18\t \x01(\bR\barchived\x12*\n" +
+	"\barchived\x18\t \x01(\bR\barchived\x125\n" +
+	"\x16archived_automatically\x18\x18 \x01(\bR\x15archivedAutomatically\x12*\n" +
 	"\x11parent_session_id\x18\n" +
 	" \x01(\tR\x0fparentSessionId\x123\n" +
 	"\x16forked_from_session_id\x18\x17 \x01(\tR\x13forkedFromSessionId\x12;\n" +
