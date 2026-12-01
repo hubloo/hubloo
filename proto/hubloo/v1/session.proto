@@ -494,12 +494,27 @@ message ListItemsRequest {
   int64 before = 2;
   // The size of the page; 100 when 0, 500 at most.
   int32 limit = 3;
+  // The agent whose items the page holds, every agent's when unspecified. The page and has_more
+  // count only those items, so the chat of an agent never reads the items of the others.
+  AgentScope agent_scope = 4;
+  // The sub-agent of AGENT_SCOPE_AGENT, as the agent_id of its items; read with no other scope.
+  string agent_id = 5;
+}
+
+// AgentScope picks the items of a page by the agent they belong to.
+enum AgentScope {
+  // The items of every agent: the session's own and its sub-agents'.
+  AGENT_SCOPE_UNSPECIFIED = 0;
+  // The items of the session's own agent, those with no agent_id.
+  AGENT_SCOPE_MAIN = 1;
+  // The items of one sub-agent, those whose agent_id is the agent_id of the request.
+  AGENT_SCOPE_AGENT = 2;
 }
 
 message ListItemsResponse {
   // The items, oldest first.
   repeated Item items = 1;
-  // Whether older items remain.
+  // Whether older items remain, among those of the agent the request picked.
   bool has_more = 2;
 }
 
