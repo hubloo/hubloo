@@ -245,6 +245,47 @@ private func machine(_ name: String) -> Hubloo_V1_Machine {
         await store.disconnect(machine: "mac")
     }
 
+    @Test func sendsTheImagesOfTheFirstMessage() async throws {
+        let transport = FakeTransport()
+        transport.on("POST", "/v1/sessions", answer: Hubloo_V1_CreateSessionResponse.with { $0.session.id = "ses_1" })
+        let store = await Store.connected(machine: "mac", transport: transport)
+        let model = ready()
+        model.text = ""
+        #expect(!model.canSend)
+        model.attachments.attach([.data(SyntheticImages.jpeg(width: 64, height: 48))])
+        #expect(model.canSend, "an image being prepared can be sent")
+
+        await model.send(
+            in: store, settings: AppSettings(), builder: SessionSettingsBuilder(secrets: InMemorySecretStore()))
+
+        #expect(model.phase == .created("ses_1"))
+        #expect(model.attachments.images.isEmpty)
+        let request = try Hubloo_V1_CreateSessionRequest(serializedBytes: try #require(transport.requests.last).body)
+        #expect(request.text.isEmpty)
+        #expect(request.images.map(\.mediaType) == ["image/jpeg"])
+        await store.disconnect(machine: "mac")
+    }
+
+    @Test func givesTheImagesBackAndSaysWhenOneWasRefused() async {
+        let transport = FakeTransport()
+        transport.on("POST", "/v1/sessions", failWith: MessageImage.refusedCode, status: 400)
+        let store = await Store.connected(machine: "mac", transport: transport)
+        let model = ready()
+        model.attachments.attach([.data(SyntheticImages.jpeg(width: 64, height: 48))])
+
+        await model.send(
+            in: store, settings: AppSettings(), builder: SessionSettingsBuilder(secrets: InMemorySecretStore()))
+
+        #expect(model.phase == .failed)
+        #expect(model.failure == .imageRefused)
+        #expect(model.attachments.images.count == 1)
+        #expect(model.text == "Passe l'auth en middleware")
+        model.reset()
+        #expect(model.attachments.images.isEmpty)
+        #expect(model.failure == nil)
+        await store.disconnect(machine: "mac")
+    }
+
     @Test func putsTheMessageBackWhenTheServiceRefuses() async {
         let store = await Store.connected(machine: "mac", transport: FakeTransport())
         let model = ready()

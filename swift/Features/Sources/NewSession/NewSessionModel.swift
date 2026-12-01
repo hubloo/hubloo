@@ -23,6 +23,8 @@ public final class NewSessionModel {
 
     /// text is the first message.
     public var text = ""
+    /// attachments are the images of the first message.
+    public let attachments = ImageAttachments()
     /// machineID is the machine the session will run on.
     public var machineID: String?
     /// folder is the folder the session will work in.
@@ -38,6 +40,8 @@ public final class NewSessionModel {
     public private(set) var sentText: String?
     /// sentAt is when the message left, for the time of the activity line.
     public private(set) var sentAt: Date?
+    /// failure is why the last message did not go through, nil while none failed.
+    public private(set) var failure: SendFailure?
 
     @ObservationIgnored private let now: @Sendable () -> Date
     /// timeout is how long a creation waits for the service; the tests shorten it for an attempt
@@ -53,6 +57,7 @@ public final class NewSessionModel {
         let machineID: String
         let folder: String
         let text: String
+        let images: [UUID]
         let clientMessageID: String
     }
 
@@ -85,9 +90,11 @@ public final class NewSessionModel {
         return nil
     }
 
-    /// canSend says there is a message, a machine and a folder, and nothing is on its way.
+    /// canSend says there is a message, a text or images, a machine and a folder, and nothing is on
+    /// its way.
     public var canSend: Bool {
-        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && machineID != nil && folder != nil && !isSent
+        (!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || attachments.holdsAny) && machineID != nil
+            && folder != nil && !isSent
     }
 
     /// selection is what the model picker shows: the model and the effort the session will name,
@@ -122,25 +129,35 @@ public final class NewSessionModel {
     }
 
     /// send creates the session on the chosen machine and folder with the first message and the
-    /// snapshot of the settings. A refusal puts the message back in the field; after a service that did
-    /// not answer, sending the same message again carries the identifier of the first attempt.
+    /// snapshot of the settings, and its images once those being prepared are ready. A refusal puts
+    /// the message back in the field, its images too; after a service that did not answer, sending the
+    /// same message again carries the identifier of the first attempt.
     public func send(in store: Store, settings: AppSettings, builder: SessionSettingsBuilder) async {
-        guard canSend, let machineID, let folder else { return }
+        guard canSend else { return }
+        await attachments.prepared()
+        guard let machineID, let folder, !isSent else { return }
         let message = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let attached = attachments.images
+        guard !message.isEmpty || !attached.isEmpty else { return }
         sentText = message
         sentAt = now()
         text = ""
+        attachments.remove(attached)
+        failure = nil
         phase = .sending
-        let clientMessageID = Self.clientMessageID(
-            machineID: machineID, folder: folder, text: message, after: unanswered, makeID: makeID)
+        let attempt = Attempt(
+            machineID: machineID, folder: folder, text: message, images: attached.map(\.id), clientMessageID: "")
+        let clientMessageID = Self.clientMessageID(of: attempt, after: unanswered, makeID: makeID)
         unanswered = nil
+        let images = attached.map(\.image)
         do {
             let snapshot = try await builder.build(from: self.settings(over: settings))
             let timeout = timeout
             let id = try await withThrowingTaskGroup(of: String.self) { group in
                 group.addTask {
                     try await store.createSession(
-                        on: machineID, cwd: folder, snapshot: snapshot, text: message, clientMessageID: clientMessageID)
+                        on: machineID, cwd: folder, snapshot: snapshot, text: message, images: images,
+                        clientMessageID: clientMessageID)
                 }
                 group.addTask {
                     try await Task.sleep(for: timeout)
@@ -154,22 +171,25 @@ public final class NewSessionModel {
         } catch {
             if error as? NewSessionError == .timedOut {
                 unanswered = Attempt(
-                    machineID: machineID, folder: folder, text: message, clientMessageID: clientMessageID)
+                    machineID: machineID, folder: folder, text: message, images: attempt.images,
+                    clientMessageID: clientMessageID)
             }
             text = message
+            attachments.restore(attached)
             sentText = nil
             sentAt = nil
+            failure = SendFailure(error)
             phase = .failed
         }
     }
 
-    /// clientMessageID is the identifier of text sent to folder on machineID: the one of the
-    /// unanswered attempt of the same message to the same place, else a new one.
-    private static func clientMessageID(
-        machineID: String, folder: String, text: String, after unanswered: Attempt?, makeID: () -> String
-    ) -> String {
-        guard let unanswered, unanswered.machineID == machineID, unanswered.folder == folder,
-            unanswered.text == text
+    /// clientMessageID is the identifier of an attempt: the one of the unanswered attempt of the
+    /// same message, its text and its images, to the same place, else a new one.
+    private static func clientMessageID(of attempt: Attempt, after unanswered: Attempt?, makeID: () -> String)
+        -> String
+    {
+        guard let unanswered, unanswered.machineID == attempt.machineID, unanswered.folder == attempt.folder,
+            unanswered.text == attempt.text, unanswered.images == attempt.images
         else { return makeID() }
         return unanswered.clientMessageID
     }
@@ -182,6 +202,8 @@ public final class NewSessionModel {
         permissionMode = nil
         sentText = nil
         sentAt = nil
+        failure = nil
+        attachments.remove(attachments.images)
         phase = .composing
     }
 }
