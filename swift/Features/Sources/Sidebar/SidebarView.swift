@@ -69,15 +69,29 @@ public struct SidebarView: View {
         .padding(.top, Size.titleBarInset)
         .padding(.horizontal, Spacing.sm)
         .padding(.bottom, Spacing.sm)
+        // The lists change as the sessions do: what follows them stands apart, so the sidebar itself
+        // is not drawn again with them.
+        .background { SidebarFollower() }
         .environment(model)
         .onAppear { model.attach(store: store, settings: settings) }
         .onDisappear { model.detach() }
-        .onChange(of: visibleSessionIDs, initial: true) { _, ids in
-            navigation.visibleSessionIDs = ids
-        }
-        .onChange(of: keptOpenProject, initial: true) { _, project in
-            if navigation.openProject != project { navigation.openProject = project }
-        }
+    }
+}
+
+/// SidebarFollower tells the Navigation what the sidebar lists, as the lists change: the sessions
+/// ⌘↑ and ⌘↓ step through, and the project the Projets view keeps open. It draws nothing.
+struct SidebarFollower: View {
+    @Environment(SidebarModel.self) private var model
+    @Environment(Navigation.self) private var navigation
+
+    var body: some View {
+        Color.clear
+            .onChange(of: visibleSessionIDs, initial: true) { _, ids in
+                navigation.visibleSessionIDs = ids
+            }
+            .onChange(of: keptOpenProject, initial: true) { _, project in
+                if navigation.openProject != project { navigation.openProject = project }
+            }
     }
 
     /// keptOpenProject is the project the Projets view keeps open: the open one while it still has a
