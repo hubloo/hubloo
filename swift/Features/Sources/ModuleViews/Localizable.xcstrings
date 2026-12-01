@@ -58,7 +58,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Échec : %@"
+            "value" : "Échec : %@"
           }
         }
       }

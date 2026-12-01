@@ -109,7 +109,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le service n'a pas pris ce choix"
+            "value" : "Le service n’a pas pris ce choix"
           }
         }
       }
@@ -119,7 +119,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Deux secondes pour personnaliser, et c'est parti."
+            "value" : "Deux secondes pour personnaliser, et c’est parti."
           }
         }
       }

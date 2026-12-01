@@ -221,7 +221,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Variables d'environnement"
+            "value" : "Variables d’environnement"
           }
         }
       }
@@ -480,7 +480,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Afficher la ligne d'activité"
+            "value" : "Afficher la ligne d’activité"
           }
         }
       }
@@ -531,7 +531,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Synchronisé · s'applique à toutes les sessions, sur toutes les machines"
+            "value" : "Synchronisé · s’applique à toutes les sessions, sur toutes les machines"
           }
         }
       }
@@ -541,7 +541,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les réglages d'import n'ont pas pu être lus"
+            "value" : "Les réglages d’import n’ont pas pu être lus"
           }
         }
       }
@@ -561,7 +561,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le réglage n'a pas pu être changé"
+            "value" : "Le réglage n’a pas pu être changé"
           }
         }
       }
@@ -571,7 +571,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les raccourcis du terminal, et ceux de l'app"
+            "value" : "Les raccourcis du terminal, et ceux de l’app"
           }
         }
       }
@@ -591,7 +591,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cette version de Hubloo a été compilée sans l'identifiant de son app GitHub : la connexion à GitHub, le suivi des pull requests et des checks, et l'archivage à la fusion sont indisponibles."
+            "value" : "Cette version de Hubloo a été compilée sans l’identifiant de son app GitHub : la connexion à GitHub, le suivi des pull requests et des checks, et l’archivage à la fusion sont indisponibles."
           }
         }
       }
@@ -601,7 +601,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ce service ne parle pas la version de l'app : mets-le à jour"
+            "value" : "Ce service ne parle pas la version de l’app : mets-le à jour"
           }
         }
       }
