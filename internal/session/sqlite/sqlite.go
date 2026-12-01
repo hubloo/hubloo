@@ -133,25 +133,8 @@ func (r *repository) List(ctx context.Context, userID string, includeArchived bo
 	if err := r.outside(ctx); err != nil {
 		return nil, err
 	}
-	rows, err := r.conn.QueryContext(ctx, `SELECT `+selected+` FROM sessions
-		WHERE user_id = ? AND (archived = 0 OR ?) ORDER BY updated_at DESC, id DESC`,
-		userID, includeArchived)
-	if err != nil {
-		return nil, fmt.Errorf("list the sessions: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-	var sessions []*hubloov1.Session
-	for rows.Next() {
-		s, err := scan(rows.Scan)
-		if err != nil {
-			return nil, err
-		}
-		sessions = append(sessions, s)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("list the sessions: %w", err)
-	}
-	return sessions, nil
+	query, args := listQuery(userID, session.Page{IncludeArchived: includeArchived})
+	return r.list(ctx, query, args...)
 }
 
 func (r *repository) Versions(ctx context.Context, userID string) ([]session.Version, error) {
@@ -190,33 +173,55 @@ func (r *repository) ListPage(ctx context.Context, userID string, page session.P
 		limit = session.DefaultPageLimit
 	}
 	limit = min(limit, session.MaxPageLimit)
-	// The order is total on (updated_at, id), so that a page starts exactly after the last
-	// session of the previous one.
-	rows, err := r.conn.QueryContext(ctx, `SELECT `+selected+` FROM sessions
-		WHERE user_id = ? AND (archived = 0 OR ?)
-			AND (? = '' OR updated_at < ? OR (updated_at = ? AND id < ?))
-		ORDER BY updated_at DESC, id DESC LIMIT ?`,
-		userID, page.IncludeArchived, page.AfterID, page.AfterUpdateTime.UnixNano(),
-		page.AfterUpdateTime.UnixNano(), page.AfterID, limit+1)
+	query, args := listQuery(userID, page)
+	// One more row than asked tells whether more follow.
+	sessions, err := r.list(ctx, query+" LIMIT ?", append(args, limit+1)...)
 	if err != nil {
-		return nil, false, fmt.Errorf("list the sessions: %w", err)
+		return nil, false, err
+	}
+	if len(sessions) > limit {
+		return sessions[:limit], true, nil
+	}
+	return sessions, false, nil
+}
+
+// listQuery returns the query of the sessions of the user in the order of the list, from the
+// session after the one page names, and its arguments. Each case is a query of its own, so that it
+// reads its rows in order from the index of its case, sessions_by_update or, without the archived
+// ones, sessions_by_user, rather than sort every session of the user. The order is total on
+// (updated_at, id), so that a page starts exactly after the last session of the previous one.
+func listQuery(userID string, page session.Page) (string, []any) {
+	query := `SELECT ` + selected + ` FROM sessions WHERE user_id = ?`
+	args := []any{userID}
+	if !page.IncludeArchived {
+		query += ` AND archived = 0`
+	}
+	if page.AfterID != "" {
+		query += ` AND (updated_at, id) < (?, ?)`
+		args = append(args, page.AfterUpdateTime.UnixNano(), page.AfterID)
+	}
+	return query + ` ORDER BY updated_at DESC, id DESC`, args
+}
+
+// list reads the sessions a query of listQuery selects.
+func (r *repository) list(ctx context.Context, query string, args ...any) ([]*hubloov1.Session, error) {
+	rows, err := r.conn.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list the sessions: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	var sessions []*hubloov1.Session
 	for rows.Next() {
 		s, err := scan(rows.Scan)
 		if err != nil {
-			return nil, false, err
+			return nil, err
 		}
 		sessions = append(sessions, s)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, false, fmt.Errorf("list the sessions: %w", err)
+		return nil, fmt.Errorf("list the sessions: %w", err)
 	}
-	if len(sessions) > limit {
-		return sessions[:limit], true, nil
-	}
-	return sessions, false, nil
+	return sessions, nil
 }
 
 func (r *repository) Update(ctx context.Context, userID string, s *hubloov1.Session) error {

@@ -2,7 +2,9 @@ package sqlite_test
 
 import (
 	"database/sql"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -149,6 +151,41 @@ func TestCreateFailsWithoutItsTable(t *testing.T) {
 	require.NoError(t, err)
 
 	require.ErrorContains(t, repo.Create(t.Context(), owner, sessiontest.Full()), "create a session")
+}
+
+// Every page of the list reads its sessions in order from an index, with the archived ones or
+// without them, rather than sort every session of the user.
+func TestThePagesOfTheListReadAnIndexInOrder(t *testing.T) {
+	db, _, owner := setUp(t)
+	after := time.Unix(0, 1)
+	for _, c := range []struct {
+		page  session.Page
+		index string
+	}{
+		{session.Page{IncludeArchived: true}, "sessions_by_update"},
+		{session.Page{IncludeArchived: true, AfterID: "ses_1", AfterUpdateTime: after}, "sessions_by_update"},
+		{session.Page{}, "sessions_by_user"},
+		{session.Page{AfterID: "ses_1", AfterUpdateTime: after}, "sessions_by_user"},
+	} {
+		query, args := sqlite.ListQuery(owner, c.page)
+		rows, err := db.QueryContext(t.Context(), "EXPLAIN QUERY PLAN "+query+" LIMIT 10", args...)
+		require.NoError(t, err)
+		var plan []string
+		for rows.Next() {
+			var id, parent, unused int
+			var detail string
+			require.NoError(t, rows.Scan(&id, &parent, &unused, &detail))
+			plan = append(plan, detail)
+		}
+		require.NoError(t, rows.Err())
+		require.NoError(t, rows.Close())
+		joined := strings.Join(plan, "\n")
+		assert.Contains(t, joined, "USING INDEX "+c.index, "%+v", c.page)
+		assert.NotContains(t, joined, "TEMP B-TREE", "%+v", c.page)
+		if c.page.AfterID != "" {
+			assert.Contains(t, joined, "(updated_at,id)<(?,?)", "%+v", c.page)
+		}
+	}
 }
 
 func TestModuleProvidesTheRepository(t *testing.T) {
