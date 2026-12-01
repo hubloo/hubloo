@@ -1,4 +1,5 @@
 import DesignSystem
+import FeatureTesting
 import Foundation
 import Kit
 import Testing
@@ -274,8 +275,9 @@ private func session(
             PreviewFixtures.session("b", "B", cwd: "/b", state: .done, now: now),
             PreviewFixtures.session("c", "C", cwd: "/c", state: .done, archived: true, now: now),
         ]
-        #expect(ManualOrderKeeper.archivedInOrder(["a", "b", "offline"], sessions: sessions) == ["a"])
-        #expect(ManualOrderKeeper.archivedInOrder([], sessions: sessions).isEmpty)
+        let byID = Dictionary(uniqueKeysWithValues: sessions.map { ($0.id, $0) })
+        #expect(ManualOrderKeeper.archivedInOrder(["a", "b", "offline"]) { byID[$0] } == ["a"])
+        #expect(ManualOrderKeeper.archivedInOrder([]) { byID[$0] }.isEmpty)
     }
 
     @Test func dropsTheSessionsTheStoreHoldsArchived() async throws {
@@ -293,4 +295,70 @@ private func session(
 
         #expect(settings.settings.order.sessions == ["b", "offline"])
     }
+
+    @Test func dropsASessionArchivedOnceItRuns() async throws {
+        let kept = PreviewFixtures.session("b", "B", cwd: "/b", state: .done, now: now)
+        let store = Store(snapshot: StoreSnapshot(machines: ["m": .init(sessions: [kept])]))
+        let transport = FakeTransport()
+        transport.on("GET", "/v1/sessions", answer: Hubloo_V1_ListSessionsResponse.with { $0.sessions = [kept] })
+        let stream = ScriptedStreamTransport()
+        await store.connect(machine: "m", client: ServiceClient(transport: transport), transport: stream)
+        let settings = PreviewFixtures.settingsModel()
+        try settings.update { $0.order.sessions = ["b", "c"] }
+
+        let keeper = Task { await ManualOrderKeeper.run(store: store, settings: settings) }
+        var archived = kept
+        archived.archived = true
+        stream.connection.pushSession(archived, seq: 1)
+        for _ in 0..<1_000 where settings.settings.order.sessions.contains("b") {
+            await Task.yield()
+        }
+        keeper.cancel()
+        await store.disconnect(machine: "m")
+
+        #expect(settings.settings.order.sessions == ["c"])
+    }
+
+    @Test func dropsASessionTheCacheRestoresArchived() async throws {
+        let archived = PreviewFixtures.session("a", "A", cwd: "/a", state: .done, archived: true, now: now)
+        let cache = FixedCache(snapshot: StoreSnapshot(machines: ["m": .init(sessions: [archived])]))
+        let store = Store(cache: cache)
+        let settings = PreviewFixtures.settingsModel()
+        try settings.update { $0.order.sessions = ["a", "b"] }
+
+        let keeper = Task { await ManualOrderKeeper.run(store: store, settings: settings) }
+        await Task.yield()
+        await store.restoreCache()
+        for _ in 0..<1_000 where settings.settings.order.sessions.contains("a") {
+            await Task.yield()
+        }
+        keeper.cancel()
+
+        #expect(settings.settings.order.sessions == ["b"])
+    }
+
+    @Test func dropsAnArchivedSessionTheOrderGains() async throws {
+        let archived = PreviewFixtures.session("a", "A", cwd: "/a", state: .done, archived: true, now: now)
+        let store = Store(snapshot: StoreSnapshot(machines: ["m": .init(sessions: [archived])]))
+        let settings = PreviewFixtures.settingsModel()
+
+        let keeper = Task { await ManualOrderKeeper.run(store: store, settings: settings) }
+        await Task.yield()
+        try settings.update { $0.order.sessions = ["b", "a"] }
+        for _ in 0..<1_000 where settings.settings.order.sessions.contains("a") {
+            await Task.yield()
+        }
+        keeper.cancel()
+
+        #expect(settings.settings.order.sessions == ["b"])
+    }
+}
+
+/// FixedCache holds one snapshot and writes nothing.
+private struct FixedCache: Cache {
+    let snapshot: StoreSnapshot
+
+    func load() async -> StoreSnapshot { snapshot }
+    func write(_ batch: CacheBatch) async throws {}
+    func wipe() async throws {}
 }

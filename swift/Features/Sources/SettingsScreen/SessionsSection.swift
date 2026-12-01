@@ -19,7 +19,7 @@ struct SessionsSection: View {
                     onOpen: { Task { await loadModels() } }
                 )
                 // The session that answers changes with the sessions: the menu asks it again then.
-                .task(id: MachineModels.session(on: nil, among: store.sessions(includeArchived: true))) {
+                .task(id: store.latestSessionID(on: nil)) {
                     await loadModels()
                 }
             }

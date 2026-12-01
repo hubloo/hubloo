@@ -31,7 +31,7 @@ public struct StoreModelCatalog: ModelCatalog {
         if let models = await store.refreshModels(for: sessionID), !models.isEmpty {
             return models.map(ModelNaming.choice(for:))
         }
-        return ModelNaming.choices(ids: store.sessions(includeArchived: true).map(\.settings.model))
+        return ModelNaming.choices(ids: store.unorderedSessions().map(\.settings.model))
     }
 
     public func keptModels(for sessionID: String) -> [ModelChoice]? {

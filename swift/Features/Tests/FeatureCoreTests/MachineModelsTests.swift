@@ -37,14 +37,16 @@ private func served(_ id: String, family: String, version: String, order: Int32)
             session("archived", minutesAgo: 1, archived: true),
             session("sub", minutesAgo: 0, parent: "new"),
             session("box", machine: "box", minutesAgo: 0),
+            session("a", machine: "m", minutesAgo: 1, archived: true),
         ]
-        #expect(MachineModels.session(on: PreviewFixtures.machineID, among: sessions) == "new")
-        #expect(MachineModels.session(on: "box", among: sessions) == "box")
-        #expect(MachineModels.session(on: nil, among: sessions) == "box", "any machine: the latest session")
-        #expect(
-            MachineModels.session(on: "m", among: [session("a", machine: "m", minutesAgo: 1, archived: true)]) == "a",
-            "an archived session answers when there is no other")
-        #expect(MachineModels.session(on: "none", among: sessions) == nil)
+        let store = Store(
+            snapshot: StoreSnapshot(
+                machines: Dictionary(grouping: sessions, by: \.machineID).mapValues { .init(sessions: $0) }))
+        #expect(store.latestSessionID(on: PreviewFixtures.machineID) == "new")
+        #expect(store.latestSessionID(on: "box") == "box")
+        #expect(store.latestSessionID(on: nil) == "box", "any machine: the latest session")
+        #expect(store.latestSessionID(on: "m") == "a", "an archived session answers when there is no other")
+        #expect(store.latestSessionID(on: "none") == nil)
     }
 
     @Test func offersTheModelsTheMachineServesInItsOrder() async {
