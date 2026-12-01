@@ -12,6 +12,9 @@ import Testing
         #expect(ChipLabel.tentative("Opus 5.5").text(selected: nil) == "Opus 5.5")
         #expect(ChipLabel.tentative("Opus 5.5").isTentative, "drawn in grey: it may no longer hold")
         #expect(!ChipLabel.known("Opus 5.5").isTentative)
+        #expect(ChipLabel.known(nil).spoken(nil) == "not known yet")
+        #expect(ChipLabel.known("Opus 5.5").spoken("Opus 5.5") == "Opus 5.5")
+        #expect(ChipLabel.tentative("Opus 5.5").spoken("Opus 5.5") == "Opus 5.5, not confirmed")
     }
 
     @Test func aMenuHasAPrimaryHeadingPerSectionAndAGreyOnePerGroup() {
