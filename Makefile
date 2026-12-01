@@ -74,7 +74,9 @@ build: runner hubloo ## Build the runner and the service into bin/
 
 .PHONY: runner
 runner: ## Compile the runner into a standalone executable (bin/hubloo-runner)
-	cd $(RUNNER) && bun build src/main.ts --compile --minify \
+	@# The bytecode spares every start of the runner the parse of its bundle; the format is
+	@# ESM, which the bytecode otherwise defaults away from, for the top-level await of main.ts.
+	cd $(RUNNER) && bun build src/main.ts --compile --minify --bytecode --format=esm \
 		--define 'process.env.HUBLOO_RUNNER_VERSION="$(VERSION)"' \
 		--define 'process.env.HUBLOO_CLAUDE_CODE_VERSION="$(CLAUDE_CODE_VERSION)"' \
 		--outfile ../../bin/hubloo-runner
