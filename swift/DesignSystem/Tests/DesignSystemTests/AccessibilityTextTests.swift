@@ -67,11 +67,8 @@ import Testing
         #expect(!titles.contains(""))
     }
 
-    @Test func theContextSaysItsShareAndDuration() {
-        #expect(AccessibilityText.context(fraction: 0.42, duration: nil) == "Contexte utilisé 42\u{202F}%")
-        #expect(
-            AccessibilityText.context(fraction: 0.42, duration: 12 * 60)
-                == "Contexte utilisé 42\u{202F}%, durée 12 min")
+    @Test func theContextSaysItsShare() {
+        #expect(AccessibilityText.context(fraction: 0.42) == "Contexte utilisé 42\u{202F}%")
     }
 
     @Test func aFileAndAnAgentSayWhatTheirLineShows() {

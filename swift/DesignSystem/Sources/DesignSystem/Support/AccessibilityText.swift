@@ -80,9 +80,9 @@ public enum AccessibilityText {
         }
     }
 
-    /// context says the first line of the inspector: "Contexte utilisé 42 %, durée 12 min".
-    public static func context(fraction: Double, duration: TimeInterval?) -> String {
-        sentence(["Contexte utilisé \(Format.percent(fraction))", duration.map { "durée \(Format.minutes($0))" }])
+    /// context says the first line of the inspector: "Contexte utilisé 42 %".
+    public static func context(fraction: Double) -> String {
+        "Contexte utilisé \(Format.percent(fraction))"
     }
 
     /// file says the header of a file card: its path, its tag and its diff.
