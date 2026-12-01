@@ -2,6 +2,7 @@ package sessionservice_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -199,6 +200,196 @@ func TestARewindDropsTheMessagesQueuedBeforeItAndKeepsThoseQueuedSince(t *testin
 		}
 	}
 	assert.Equal(t, []string{"hello", "hi", "after", "later"}, shown)
+}
+
+func TestWithdrawTakesAMessageOutOfTheQueueAndItsItemOutOfTheConversation(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	converse(t, e, run)
+	run.emit(executor.ItemUpserted{Item: queuedItem("q1", "msg_q1", "never mind")},
+		executor.ItemUpserted{Item: queuedItem("q2", "msg_q2", "and this")})
+	e.frame(t, isItem)
+	e.frame(t, isItem)
+
+	withdrawn, err := e.service.Withdraw(t.Context(), e.owner, &hubloov1.WithdrawMessageRequest{
+		SessionId: s.GetId(), ClientMessageId: "msg_q1",
+	})
+	require.NoError(t, err)
+	e.frame(t, func(f *hubloov1.ServerFrame) bool {
+		return f.GetEvent().GetItem() != nil && f.GetEvent().GetItem().GetContent() == nil
+	})
+
+	assert.True(t, withdrawn)
+	items, err := e.service.ListItems(t.Context(), e.owner, &hubloov1.ListItemsRequest{SessionId: s.GetId()})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"hello", "hi", "more", "done", "", "and this"}, texts(items.GetItems()))
+	// A later update of the item withdrawn is ignored: the message never reaches the conversation.
+	run.emit(executor.ItemUpserted{Item: userItem("q1", "msg_q1", "never mind")},
+		executor.ItemUpserted{Item: agentItem("a3", "later")})
+	e.frame(t, func(f *hubloov1.ServerFrame) bool { return f.GetEvent().GetItem().GetAgentText().GetText() == "later" })
+	items, err = e.service.ListItems(t.Context(), e.owner, &hubloov1.ListItemsRequest{SessionId: s.GetId()})
+	require.NoError(t, err)
+	assert.NotContains(t, texts(items.GetItems()), "never mind")
+}
+
+func TestWithdrawingAMessageTheAgentTookOrWithoutAgentChangesNothing(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	converse(t, e, run)
+	run.emit(executor.ItemUpserted{Item: queuedItem("q1", "msg_q1", "never mind")})
+	e.frame(t, isItem)
+	run.mu.Lock()
+	run.taken = map[string]bool{"msg_q1": true}
+	run.mu.Unlock()
+	queued := &hubloov1.WithdrawMessageRequest{SessionId: s.GetId(), ClientMessageId: "msg_q1"}
+	taken := &hubloov1.WithdrawMessageRequest{SessionId: s.GetId(), ClientMessageId: "msg_2"}
+
+	withdrawn, err := e.service.Withdraw(t.Context(), e.owner, queued)
+	require.NoError(t, err)
+	assert.False(t, withdrawn, "the agent took it first")
+	withdrawn, err = e.service.Withdraw(t.Context(), e.owner, taken)
+	require.NoError(t, err)
+	assert.False(t, withdrawn, "a message out of the queue is never asked for")
+	run.mu.Lock()
+	assert.Empty(t, run.withdrawals)
+	run.capabilityErr = errors.New("the runner is gone")
+	run.mu.Unlock()
+	_, err = e.service.Withdraw(t.Context(), e.owner, queued)
+	require.ErrorIs(t, err, sessionservice.ErrUnavailable)
+	require.NoError(t, e.service.Stop(t.Context(), e.owner, &hubloov1.StopSessionRequest{SessionId: s.GetId()}))
+	withdrawn, err = e.service.Withdraw(t.Context(), e.owner, taken)
+	require.NoError(t, err)
+	assert.False(t, withdrawn, "no agent runs, and the message waits in no queue")
+	_, err = e.service.Withdraw(t.Context(), "someone else", taken)
+	require.Error(t, err)
+}
+
+// manyItems returns n items of the agent of the session, every other one of a sub-agent, the last
+// one's text last.
+func manyItems(n int, last string) []executor.Update {
+	updates := make([]executor.Update, 0, n)
+	for i := range n {
+		it := agentItem(fmt.Sprintf("many_%d", i), fmt.Sprintf("step %d", i))
+		if i%2 == 0 {
+			it.AgentId = "toolu_sub"
+		}
+		if i == n-1 {
+			it.AgentId, it.GetAgentText().Text = "", last
+		}
+		updates = append(updates, executor.ItemUpserted{Item: it})
+	}
+	return updates
+}
+
+func TestWithdrawFindsItsMessageHoweverManyItemsCameSince(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	converse(t, e, run)
+	run.emit(executor.ItemUpserted{Item: queuedItem("q1", "msg_q1", "never mind")})
+	e.frame(t, isItem)
+	run.emit(manyItems(240, "still at work")...)
+	e.frame(t, func(f *hubloov1.ServerFrame) bool {
+		return f.GetEvent().GetItem().GetAgentText().GetText() == "still at work"
+	})
+
+	withdrawn, err := e.service.Withdraw(t.Context(), e.owner, &hubloov1.WithdrawMessageRequest{
+		SessionId: s.GetId(), ClientMessageId: "msg_q1",
+	})
+	require.NoError(t, err)
+	e.frame(t, func(f *hubloov1.ServerFrame) bool {
+		return f.GetEvent().GetItem() != nil && f.GetEvent().GetItem().GetContent() == nil
+	})
+
+	assert.True(t, withdrawn)
+	items, err := e.service.ListItems(t.Context(), e.owner, &hubloov1.ListItemsRequest{SessionId: s.GetId(), Limit: 500})
+	require.NoError(t, err)
+	assert.NotContains(t, texts(items.GetItems()), "never mind")
+}
+
+func TestWithdrawingWithoutAnAgentTakesTheMessageOutOfTheConversation(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	converse(t, e, run)
+	run.emit(executor.ItemUpserted{Item: queuedItem("q1", "msg_q1", "never mind")})
+	e.frame(t, isItem)
+	run.emit(manyItems(160, "still at work")...)
+	e.frame(t, func(f *hubloov1.ServerFrame) bool {
+		return f.GetEvent().GetItem().GetAgentText().GetText() == "still at work"
+	})
+	require.NoError(t, e.service.Stop(t.Context(), e.owner, &hubloov1.StopSessionRequest{SessionId: s.GetId()}))
+	req := &hubloov1.WithdrawMessageRequest{SessionId: s.GetId(), ClientMessageId: "msg_q1"}
+
+	withdrawn, err := e.service.Withdraw(t.Context(), e.owner, req)
+	require.NoError(t, err)
+	again, err := e.service.Withdraw(t.Context(), e.owner, req)
+	require.NoError(t, err)
+
+	assert.True(t, withdrawn)
+	assert.False(t, again, "it waits in the queue no more")
+	items, err := e.service.ListItems(t.Context(), e.owner, &hubloov1.ListItemsRequest{SessionId: s.GetId(), Limit: 500})
+	require.NoError(t, err)
+	assert.NotContains(t, texts(items.GetItems()), "never mind")
+}
+
+func TestAMessageTheAgentLetGoIsGivenAgainOnce(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	converse(t, e, run)
+	preview := &hubloov1.ImagePreview{MediaType: "image/jpeg", Data: []byte("small"), Width: 800, Height: 600}
+	queued := queuedItem("q1", "msg_q1", "and this")
+	queued.GetUserMessage().Images = []*hubloov1.ImagePreview{preview}
+	run.emit(executor.ItemUpserted{Item: queued})
+	e.frame(t, isItem)
+	given := len(run.messages())
+	untaken := executor.Untaken{
+		ClientMessageID: "msg_q1", ItemID: "q1", Text: "and this", Images: []*hubloov1.ImagePreview{preview},
+	}
+
+	run.emit(untaken)
+	require.Eventually(t, func() bool { return len(run.messages()) == given+1 }, waitFor, time.Millisecond)
+	// The item of the message given again, which the agent lets go too.
+	untaken.ItemID = "q2"
+	run.emit(executor.ItemUpserted{Item: queuedItem("q2", "msg_q1", "and this")}, untaken)
+	e.frame(t, isItem)
+	run.emit(executor.ItemUpserted{Item: agentItem("a3", "later")})
+	e.frame(t, func(f *hubloov1.ServerFrame) bool { return f.GetEvent().GetItem().GetAgentText().GetText() == "later" })
+
+	again := run.messages()[given:]
+	require.Len(t, again, 1, "given again once")
+	assert.Equal(t, "msg_q1", again[0].id)
+	assert.Equal(t, "and this", again[0].text)
+	require.Len(t, again[0].images, 1)
+	assert.True(t, proto.Equal(preview, again[0].images[0].Preview))
+	items, err := e.service.ListItems(t.Context(), e.owner, &hubloov1.ListItemsRequest{SessionId: s.GetId()})
+	require.NoError(t, err)
+	got := items.GetItems()
+	require.Equal(t, []string{"hello", "hi", "more", "done", "", "", "and this", "later"}, texts(got),
+		"both items let go are withdrawn, and the message stays as one the agent never got")
+	kept := got[6].GetUserMessage()
+	assert.Equal(t, "msg_q1", kept.GetClientMessageId())
+	assert.False(t, kept.GetQueued())
+	assert.False(t, kept.GetUnacknowledged())
+	require.Len(t, kept.GetImages(), 1)
+	assert.True(t, proto.Equal(preview, kept.GetImages()[0]))
+}
+
+func TestAMessageThatOpenedATurnTheAgentLetGoIsGivenAgain(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	converse(t, e, run)
+	opener := userItem("u3", "msg_3", "go on")
+	opener.GetUserMessage().Unacknowledged = true
+	run.emit(executor.ItemUpserted{Item: opener})
+	e.frame(t, isItem)
+	given := len(run.messages())
+
+	run.emit(executor.Untaken{ClientMessageID: "msg_3", ItemID: "u3", Text: "go on"})
+	require.Eventually(t, func() bool { return len(run.messages()) == given+1 }, waitFor, time.Millisecond)
+
+	assert.Equal(t, "msg_3", run.messages()[given].id)
+	items, err := e.service.ListItems(t.Context(), e.owner, &hubloov1.ListItemsRequest{SessionId: s.GetId()})
+	require.NoError(t, err)
+	assert.NotContains(t, texts(items.GetItems()), "go on", "its item is withdrawn, the next one replaces it")
 }
 
 func queuedItem(id, clientMessageID, text string) *hubloov1.Item {

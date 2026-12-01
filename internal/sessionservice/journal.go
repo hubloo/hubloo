@@ -2,11 +2,14 @@ package sessionservice
 
 import (
 	"context"
+	"errors"
+	"slices"
 
 	"google.golang.org/protobuf/proto"
 
 	"github.com/hubloo/hubloo/internal/bus"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/item"
 	"github.com/hubloo/hubloo/internal/session"
 	"github.com/hubloo/hubloo/internal/store"
 )
@@ -89,17 +92,80 @@ func (w *work) message(sessionID string, message *hubloov1.UserMessage) error {
 	return err
 }
 
-// recentItems is how far back the messages left in the queue are looked for: a queue never holds
-// more than a few.
-const recentItems = 100
+// ownItems visits the items of the session's own agent, the newest first, page after page, until
+// visit says to stop: the messages of the user are items of that agent, however many items its
+// sub-agents wrote since.
+func ownItems(
+	ctx context.Context, items item.ItemRepository, userID, sessionID string, visit func(*hubloov1.Item) (bool, error),
+) error {
+	before := int64(0)
+	for {
+		page, more, err := items.ListAgentPage(ctx, userID, sessionID, "", before, item.MaxPageLimit)
+		if err != nil {
+			return err //nolint:wrapcheck // the error of the repository
+		}
+		for i := len(page) - 1; i >= 0; i-- {
+			if goOn, err := visit(page[i]); err != nil || !goOn {
+				return err
+			}
+		}
+		if !more || len(page) == 0 {
+			return nil
+		}
+		before = page[0].GetPosition()
+	}
+}
 
-// withdrawUntaken withdraws the messages of the user an agent that is gone never took, and returns
-// them: first those it was given but never said it took, when given, then those still in its
-// queue, each the oldest first. They are given again to the next agent, whose items replace them.
-func (w *work) withdrawUntaken(sessionID string, given bool) ([]*hubloov1.UserMessage, error) {
-	items, _, err := w.tx.Items().ListPage(w.ctx, w.userID, sessionID, 0, recentItems)
+// untakenItems reads the items of the messages of the user of a session its agent may not have
+// taken, still queued or never acknowledged, the oldest first. It reads outside any unit of work: a
+// walk of all the items of the session's own agent holds no lock the writes would wait for, and
+// the unit of work that acts on them reads each again.
+func (s *service) untakenItems(ctx context.Context, userID, sessionID string) ([]string, error) {
+	var ids []string
+	err := ownItems(ctx, s.items, userID, sessionID, func(it *hubloov1.Item) (bool, error) {
+		if m := it.GetUserMessage(); m.GetQueued() || m.GetUnacknowledged() {
+			ids = append(ids, it.GetId())
+		}
+		return true, nil
+	})
+	slices.Reverse(ids)
+	return ids, err
+}
+
+// settleGiven records, in a unit of work of its own, that the agent of a session that ended has
+// done with the messages it was given.
+func (s *service) settleGiven(ctx context.Context, userID, sessionID string) error {
+	ids, err := s.untakenItems(ctx, userID, sessionID)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the error of the repository
+		return err
+	}
+	return s.journal.run(ctx, userID, func(w *work) error { return w.settleGiven(ids) })
+}
+
+// current reads again the items under ids, in their order; an item gone is left out.
+func (w *work) current(ids []string) ([]*hubloov1.Item, error) {
+	items := make([]*hubloov1.Item, 0, len(ids))
+	for _, id := range ids {
+		it, err := w.tx.Items().Get(w.ctx, w.userID, id)
+		if errors.Is(err, item.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err //nolint:wrapcheck // the error of the repository
+		}
+		items = append(items, it)
+	}
+	return items, nil
+}
+
+// withdrawUntaken withdraws the messages of the user among the items under ids, which
+// untakenItems read, that an agent that is gone never took, and returns them: first those it was
+// given but never said it took, when given, then those still in its queue, each the oldest first.
+// They are given again to the next agent, whose items replace them.
+func (w *work) withdrawUntaken(ids []string, given bool) ([]*hubloov1.UserMessage, error) {
+	items, err := w.current(ids)
+	if err != nil {
+		return nil, err
 	}
 	var untaken, queued []*hubloov1.UserMessage
 	for _, it := range items {
@@ -120,11 +186,12 @@ func (w *work) withdrawUntaken(sessionID string, given bool) ([]*hubloov1.UserMe
 }
 
 // settleGiven records that the agent of a session that ended has done with the messages it was
-// given, taken or not: none is given again to the next.
-func (w *work) settleGiven(sessionID string) error {
-	items, _, err := w.tx.Items().ListPage(w.ctx, w.userID, sessionID, 0, recentItems)
+// given among the items under ids, which untakenItems read, taken or not: none is given again to
+// the next.
+func (w *work) settleGiven(ids []string) error {
+	items, err := w.current(ids)
 	if err != nil {
-		return err //nolint:wrapcheck // the error of the repository
+		return err
 	}
 	for _, it := range items {
 		if it.GetUserMessage().GetQueued() {
@@ -135,6 +202,21 @@ func (w *work) settleGiven(sessionID string) error {
 		}
 	}
 	return nil
+}
+
+// withdrawQueued withdraws, among the items under ids, which untakenItems read, the item of the
+// message of the user clientMessageID while it waits in the queue, and tells whether it did.
+func (w *work) withdrawQueued(ids []string, clientMessageID string) (bool, error) {
+	items, err := w.current(ids)
+	if err != nil {
+		return false, err
+	}
+	for _, it := range items {
+		if m := it.GetUserMessage(); m.GetQueued() && m.GetClientMessageId() == clientMessageID {
+			return true, w.withdraw(it)
+		}
+	}
+	return false, nil
 }
 
 // acknowledge records that a message of the user was taken by its agent, and journals it; any

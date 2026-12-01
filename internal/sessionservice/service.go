@@ -597,16 +597,12 @@ func (s *service) restart(ctx context.Context, userID, sessionID string, guard *
 
 // queued tells whether messages of the user wait in the queue of the agent of a session.
 func (s *service) queued(ctx context.Context, userID, sessionID string) (bool, error) {
-	items, _, err := s.items.ListPage(ctx, userID, sessionID, 0, recentItems)
-	if err != nil {
-		return false, err //nolint:wrapcheck // the error of the repository
-	}
-	for _, it := range items {
-		if it.GetUserMessage().GetQueued() {
-			return true, nil
-		}
-	}
-	return false, nil
+	queued := false
+	err := ownItems(ctx, s.items, userID, sessionID, func(it *hubloov1.Item) (bool, error) {
+		queued = it.GetUserMessage().GetQueued()
+		return !queued, nil
+	})
+	return queued, err
 }
 
 func (s *service) Send(ctx context.Context, userID string, req *hubloov1.SendMessageRequest) error {
@@ -771,6 +767,49 @@ func (s *service) release(w *work, sess *hubloov1.Session, settings *hubloov1.Se
 		sess.Settings = proto.CloneOf(settings)
 	}
 	return true, nil
+}
+
+func (s *service) Withdraw(ctx context.Context, userID string, req *hubloov1.WithdrawMessageRequest) (bool, error) {
+	withdrawn := false
+	err := s.acted(ctx, userID, req.GetSessionId(), "", func() error {
+		lr, err := s.withdrawWithoutRun(ctx, userID, req, &withdrawn)
+		if err != nil || lr == nil {
+			return err
+		}
+		// A message that opened a turn of its own, or that the agent took, waits in no queue.
+		withdrawer, ok := lr.run.(executor.Withdrawer)
+		if !ok || !lr.waits(req.GetClientMessageId()) {
+			return nil
+		}
+		withdrawn, err = withdrawer.Withdraw(ctx, req.GetClientMessageId())
+		if err != nil && !errors.Is(err, executor.ErrStopped) {
+			return fmt.Errorf("%w: %w", ErrUnavailable, err)
+		}
+		return nil
+	})
+	return withdrawn, err
+}
+
+// withdrawWithoutRun withdraws a message waiting in the queue of no agent, as before the recovery
+// of its session, and returns nil; or returns the agent that runs, whose queue holds the message.
+// No agent starts meanwhile, which would take the messages of the queue.
+func (s *service) withdrawWithoutRun(
+	ctx context.Context, userID string, req *hubloov1.WithdrawMessageRequest, withdrawn *bool,
+) (*liveRun, error) {
+	unlock := s.starting.lock(req.GetSessionId())
+	defer unlock()
+	if lr := s.run(req.GetSessionId()); lr != nil {
+		return lr, nil
+	}
+	ids, err := s.untakenItems(ctx, userID, req.GetSessionId())
+	if err != nil {
+		return nil, err
+	}
+	return nil, s.journal.run(ctx, userID, func(w *work) error {
+		var err error
+		*withdrawn, err = w.withdrawQueued(ids, req.GetClientMessageId())
+		return err
+	})
 }
 
 func (s *service) Interrupt(ctx context.Context, userID string, req *hubloov1.InterruptSessionRequest) error {

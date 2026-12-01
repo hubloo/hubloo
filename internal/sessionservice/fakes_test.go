@@ -216,6 +216,11 @@ type fakeRun struct {
 	rewindDropped []string
 	// rewindExits ends the run instead of saying the rewind is done.
 	rewindExits bool
+	// withdrawals are the messages taken back, and taken those the agent took before; itemIDs the
+	// items of the messages of the user emitted, by their identifier.
+	withdrawals []string
+	taken       map[string]bool
+	itemIDs     map[string]string
 	// onFork runs while the agent forks, before the fork is answered.
 	onFork func(forkID string)
 	// menuGate, when set, holds the menus until it is closed.
@@ -303,6 +308,14 @@ func (r *fakeRun) Stop(context.Context) error {
 // emit produces updates.
 func (r *fakeRun) emit(updates ...executor.Update) {
 	for _, u := range updates {
+		if up, ok := u.(executor.ItemUpserted); ok && up.Item.GetUserMessage() != nil {
+			r.mu.Lock()
+			if r.itemIDs == nil {
+				r.itemIDs = map[string]string{}
+			}
+			r.itemIDs[up.Item.GetUserMessage().GetClientMessageId()] = up.Item.GetId()
+			r.mu.Unlock()
+		}
 		r.updates <- u
 	}
 }
@@ -398,6 +411,20 @@ func (r *fakeRun) Rewind(_ context.Context, clientMessageID string, mode hubloov
 		r.updates <- executor.Rewound{ClientMessageID: clientMessageID, Dropped: r.rewindDropped}
 	}
 	return result, nil
+}
+
+func (r *fakeRun) Withdraw(_ context.Context, clientMessageID string) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.capabilityErr != nil {
+		return false, r.capabilityErr
+	}
+	if r.taken[clientMessageID] {
+		return false, nil
+	}
+	r.withdrawals = append(r.withdrawals, clientMessageID)
+	r.updates <- executor.Withdrawn{ClientMessageID: clientMessageID, ItemID: r.itemIDs[clientMessageID]}
+	return true, nil
 }
 
 func (r *fakeRun) Fork(context.Context, string) (string, error) {
