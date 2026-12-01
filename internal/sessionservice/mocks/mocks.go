@@ -1540,3 +1540,75 @@ func (_c *SessionService_Update_Call) RunAndReturn(run func(ctx context.Context,
 	_c.Call.Return(run)
 	return _c
 }
+
+// Withdraw provides a mock function for the type SessionService
+func (_mock *SessionService) Withdraw(ctx context.Context, userID string, req *hubloov1.WithdrawMessageRequest) (bool, error) {
+	ret := _mock.Called(ctx, userID, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Withdraw")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, *hubloov1.WithdrawMessageRequest) (bool, error)); ok {
+		return returnFunc(ctx, userID, req)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, *hubloov1.WithdrawMessageRequest) bool); ok {
+		r0 = returnFunc(ctx, userID, req)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, *hubloov1.WithdrawMessageRequest) error); ok {
+		r1 = returnFunc(ctx, userID, req)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// SessionService_Withdraw_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Withdraw'
+type SessionService_Withdraw_Call struct {
+	*mock.Call
+}
+
+// Withdraw is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - req *hubloov1.WithdrawMessageRequest
+func (_e *SessionService_Expecter) Withdraw(ctx any, userID any, req any) *SessionService_Withdraw_Call {
+	return &SessionService_Withdraw_Call{Call: _e.mock.On("Withdraw", ctx, userID, req)}
+}
+
+func (_c *SessionService_Withdraw_Call) Run(run func(ctx context.Context, userID string, req *hubloov1.WithdrawMessageRequest)) *SessionService_Withdraw_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 *hubloov1.WithdrawMessageRequest
+		if args[2] != nil {
+			arg2 = args[2].(*hubloov1.WithdrawMessageRequest)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *SessionService_Withdraw_Call) Return(b bool, err error) *SessionService_Withdraw_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *SessionService_Withdraw_Call) RunAndReturn(run func(ctx context.Context, userID string, req *hubloov1.WithdrawMessageRequest) (bool, error)) *SessionService_Withdraw_Call {
+	_c.Call.Return(run)
+	return _c
+}
