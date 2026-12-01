@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import Testing
 import XCTest
 
@@ -32,6 +33,17 @@ import XCTest
         #expect(watcher.isWatching)
     }
 
+    @Test func theWatcherStartsAgainAsItsWindowComesIntoViewWithoutTheKeyboard() throws {
+        let window = ShownWindow()
+        let watcher = try Self.watch(window)
+        window.close()
+        NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: window)
+        #expect(!watcher.isWatching)
+        window.isShown = true
+        NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: window)
+        #expect(watcher.isWatching)
+    }
+
     @Test func theWatcherStopsAsItLeavesItsWindow() throws {
         let (_, watcher) = try Self.watched()
         watcher.removeFromSuperview()
@@ -46,6 +58,11 @@ import XCTest
             contentRect: CGRect(x: screen.minX + 20, y: screen.minY + 20, width: 400, height: 300),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false)
+        return (window, try watch(window))
+    }
+
+    /// watch lays a watcher over window.
+    static func watch(_ window: NSWindow) throws -> TitleBarWatcher {
         window.isReleasedWhenClosed = false
         let watcher = TitleBarWatcher(frame: CGRect(x: 0, y: 0, width: 400, height: 300))
         watcher.stripHeight = 40
@@ -53,7 +70,7 @@ import XCTest
         preferences.set("Maximize", forKey: "AppleActionOnDoubleClick")
         watcher.preferences = preferences
         window.contentView = watcher
-        return (window, watcher)
+        return watcher
     }
 
     /// click is a click of count clicks at depth points under the top of the window, under the
@@ -64,6 +81,20 @@ import XCTest
             NSEvent.mouseEvent(
                 with: .leftMouseDown, location: CGPoint(x: 300, y: height - depth), modifierFlags: [], timestamp: 0,
                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: count, pressure: 1))
+    }
+}
+
+/// ShownWindow tells it is in view when the test says so, never ordered in.
+private final class ShownWindow: NSWindow {
+    var isShown = false
+
+    override var isVisible: Bool { isShown }
+    override var occlusionState: NSWindow.OcclusionState { isShown ? .visible : [] }
+
+    init() {
+        super.init(
+            contentRect: CGRect(x: -20_000, y: -20_000, width: 400, height: 300),
+            styleMask: [.titled, .closable], backing: .buffered, defer: false)
     }
 }
 
@@ -96,5 +127,45 @@ final class TitleBarWatcherReleaseTests: XCTestCase {
             Self.windows.append(window)
             XCTAssertTrue(watcher.isWatching)
         }
+    }
+}
+
+/// TitleBarDoubleClickReleaseTests free the watcher as the app lays it, in SwiftUI, from the
+/// teardown of XCTest on the main actor, then let XCTest drain the main queue.
+final class TitleBarDoubleClickReleaseTests: XCTestCase {
+    @MainActor private static var windows: [NSWindow] = []
+    @MainActor private static weak var watcher: TitleBarWatcher?
+
+    override func tearDown() async throws {
+        await MainActor.run {
+            for window in Self.windows { window.contentView = nil }
+            Self.windows = []
+        }
+        let drained = expectation(description: "the main queue drains")
+        drained.isInverted = true
+        await fulfillment(of: [drained], timeout: 0.1)
+        let freed = await MainActor.run { Self.watcher == nil }
+        XCTAssertTrue(freed)
+    }
+
+    func testAHostedWatcherFreedInATeardownOnTheMainActor() async {
+        await MainActor.run {
+            let window = NSWindow(
+                contentRect: CGRect(x: -20_000, y: -20_000, width: 400, height: 300),
+                styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            let host = NSHostingView(
+                rootView: GeometryReader { _ in TitleBarDoubleClick(stripHeight: 40, controls: []) })
+            window.contentView = host
+            host.layoutSubtreeIfNeeded()
+            Self.watcher = Self.watcher(in: host)
+            Self.windows.append(window)
+            XCTAssertEqual(Self.watcher?.isWatching, true)
+        }
+    }
+
+    @MainActor private static func watcher(in view: NSView) -> TitleBarWatcher? {
+        if let watcher = view as? TitleBarWatcher { return watcher }
+        return view.subviews.lazy.compactMap { watcher(in: $0) }.first
     }
 }

@@ -96,16 +96,22 @@ public enum TitleBarClick {
             guard let window else { return }
             NotificationCenter.default.removeObserver(self, name: NSWindow.willCloseNotification, object: window)
             NotificationCenter.default.removeObserver(self, name: NSWindow.didBecomeKeyNotification, object: window)
+            NotificationCenter.default.removeObserver(
+                self, name: NSWindow.didChangeOcclusionStateNotification, object: window)
         }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             guard let window else { return }
-            // A closed window may be shown again: it takes the keyboard first, and the watcher with it.
+            // A closed window may be shown again, with the keyboard or behind another window: the
+            // watcher starts again as it takes the keyboard or comes into view.
             NotificationCenter.default.addObserver(
                 self, selector: #selector(windowWillClose), name: NSWindow.willCloseNotification, object: window)
             NotificationCenter.default.addObserver(
                 self, selector: #selector(windowDidBecomeKey), name: NSWindow.didBecomeKeyNotification, object: window)
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(windowDidChangeOcclusionState),
+                name: NSWindow.didChangeOcclusionStateNotification, object: window)
             startWatching()
         }
 
@@ -127,6 +133,11 @@ public enum TitleBarClick {
         }
 
         @objc private func windowDidBecomeKey(_ notification: Notification) {
+            startWatching()
+        }
+
+        @objc private func windowDidChangeOcclusionState(_ notification: Notification) {
+            guard let window, window.isVisible, window.occlusionState.contains(.visible) else { return }
             startWatching()
         }
 
