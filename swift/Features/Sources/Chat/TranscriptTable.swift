@@ -124,7 +124,7 @@ final class TranscriptTableController: NSObject {
 
     var memos: [String: MarkdownMemoLayout] = [:]
     var lastRendered: [String: RenderedMarkdown] = [:]
-    var hosted: [String: NSHostingView<AnyView>] = [:]
+    var hosted: [String: NSHostingController<AnyView>] = [:]
     var hostedHeights: [String: HostedHeight] = [:]
 
     /// RowInfo is what a row was laid out from: its content and state, the width, the reading size
