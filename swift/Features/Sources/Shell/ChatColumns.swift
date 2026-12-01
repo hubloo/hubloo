@@ -251,11 +251,15 @@ struct ShownSession: View {
                 }
             }
 
-            /// holdsFocus says the view that has the focus of its window lies within its bounds.
+            /// holdsFocus says the view that has the focus of its window lies within its bounds. A
+            /// view its container clips away entirely, as the field of the search sliding into the
+            /// sidebar over the chats, lies nowhere.
             var holdsFocus: Bool {
                 guard let window, let responder = window.firstResponder as? NSView, responder !== window.contentView
                 else { return false }
-                let visible = responder.convert(responder.visibleRect, to: nil)
+                let shown = responder.visibleRect
+                guard !shown.isEmpty else { return false }
+                let visible = responder.convert(shown, to: nil)
                 return convert(bounds, to: nil).contains(CGPoint(x: visible.midX, y: visible.midY))
             }
         }

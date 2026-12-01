@@ -149,11 +149,13 @@
   sharing the width equally (`ChatColumns`, `EqualColumns`, which ask the chats for no size). The
   active chat of a group carries a faint accent line (`activeOutline`); no other card is framed. A
   press in a chat makes it active and leaves the focus where the press put it, or gives it to its
-  composer when it went elsewhere; the focus landing in the text of a chat makes it active too.
-  Only the text of the active chat asks for the focus (`isActiveChat`), as it shows or when a key
-  or a placement activates it (`Navigation.composerFocusRequest`), and only its dock offers the
-  window its commands. Each chat shown tells the service it is shown and marks its session read
-  (`ShownSession`), and the notifications leave every session the window shows alone.
+  composer when it went elsewhere; the focus landing in the text of a chat makes it active too,
+  not a view that only passes over it hidden, as the field of the search sliding into the sidebar
+  (`ChatActivation`). Only the text of the active chat asks for the focus (`isActiveChat`), as it
+  shows or when a key or a placement activates it (`Navigation.composerFocusRequest`), and only
+  its dock offers the window its commands. Each chat shown tells the service it is shown and marks
+  its session read (`ShownSession`), and the notifications leave every session the window shows
+  alone.
 - The sidebar shows a group as one row of En cours and Récents, where its first session would stand,
   in the order of the list (`SidebarSnapshot.groupRows`, `SidebarRowID`): a block naming it ("Group
   of 2"), on a soft fill tinted by the accent while the window shows it, holding the blocks of its
