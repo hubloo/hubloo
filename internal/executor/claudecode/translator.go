@@ -816,11 +816,14 @@ func (t *translator) toolResult(agent string, block contentBlock, structured jso
 			break
 		}
 		call := content.ToolCall
-		call.Output = cut(toolOutput(block.Content), maxOutput)
+		output := toolOutput(block.Content)
+		call.Output = cut(output, maxOutput)
+		failed := block.IsError && !alreadyRead(call.GetName(), output)
 		switch {
-		case t.refused[block.ToolUseID]:
+		// A denial the agent reports is advisory: a call that answers without an error ran.
+		case failed && t.refused[block.ToolUseID]:
 			call.Status = hubloov1.ToolCallStatus_TOOL_CALL_STATUS_REFUSED
-		case block.IsError:
+		case failed:
 			call.Status = hubloov1.ToolCallStatus_TOOL_CALL_STATUS_FAILED
 		default:
 			call.Status = hubloov1.ToolCallStatus_TOOL_CALL_STATUS_SUCCEEDED

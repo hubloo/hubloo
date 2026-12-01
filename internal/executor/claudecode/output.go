@@ -3,6 +3,7 @@ package claudecode
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -52,4 +53,24 @@ func cut(text string, limit int) string {
 		start++
 	}
 	return fmt.Sprintf("%s\n[… %d bytes cut …]\n%s", text[:end], start-end, text[start:])
+}
+
+// readTool is the tool through which the agent reads a file.
+const readTool = "Read"
+
+// unchangedReads begin the answers of a Read that skips a file already in the context because it
+// has not changed since: the agent may flag them as errors, but the file was read.
+var unchangedReads = []string{
+	"File unchanged since last read",
+	"Wasted call \u2014 file unchanged since your last Read",
+	"<system-reminder>This file is already in your context",
+}
+
+// alreadyRead tells whether the output of a call is a Read that found its file unchanged.
+func alreadyRead(tool, output string) bool {
+	if tool != readTool {
+		return false
+	}
+	output = strings.TrimSpace(output)
+	return slices.ContainsFunc(unchangedReads, func(prefix string) bool { return strings.HasPrefix(output, prefix) })
 }
