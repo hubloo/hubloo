@@ -518,6 +518,11 @@ public nonisolated struct Hubloo_V1_StateFingerprint: Sendable {
   /// update_time as nanoseconds since the Unix epoch in decimal, and a line feed.
   public var sessions: Data = Data()
 
+  /// The same digest of the sessions not archived alone, which an app that loads the archived
+  /// sessions only on demand compares; empty from a service that does not compute it, where such an
+  /// app compares nothing.
+  public var activeSessions: Data = Data()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1277,7 +1282,7 @@ nonisolated extension Hubloo_V1_Pong: SwiftProtobuf.Message, SwiftProtobuf._Mess
 
 nonisolated extension Hubloo_V1_StateFingerprint: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".StateFingerprint"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}cursor\0\u{1}sessions\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}cursor\0\u{1}sessions\0\u{3}active_sessions\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1287,6 +1292,7 @@ nonisolated extension Hubloo_V1_StateFingerprint: SwiftProtobuf.Message, SwiftPr
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularInt64Field(value: &self.cursor) }()
       case 2: try { try decoder.decodeSingularBytesField(value: &self.sessions) }()
+      case 3: try { try decoder.decodeSingularBytesField(value: &self.activeSessions) }()
       default: break
       }
     }
@@ -1299,12 +1305,16 @@ nonisolated extension Hubloo_V1_StateFingerprint: SwiftProtobuf.Message, SwiftPr
     if !self.sessions.isEmpty {
       try visitor.visitSingularBytesField(value: self.sessions, fieldNumber: 2)
     }
+    if !self.activeSessions.isEmpty {
+      try visitor.visitSingularBytesField(value: self.activeSessions, fieldNumber: 3)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Hubloo_V1_StateFingerprint, rhs: Hubloo_V1_StateFingerprint) -> Bool {
     if lhs.cursor != rhs.cursor {return false}
     if lhs.sessions != rhs.sessions {return false}
+    if lhs.activeSessions != rhs.activeSessions {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

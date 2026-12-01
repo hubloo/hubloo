@@ -1044,9 +1044,13 @@ type StateFingerprint struct {
 	// The SHA-256 of the sessions of the user, the archived ones included: for each session in the
 	// increasing order of its id, compared byte by byte in UTF-8, its id, a line feed, its
 	// update_time as nanoseconds since the Unix epoch in decimal, and a line feed.
-	Sessions      []byte `protobuf:"bytes,2,opt,name=sessions,proto3" json:"sessions,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Sessions []byte `protobuf:"bytes,2,opt,name=sessions,proto3" json:"sessions,omitempty"`
+	// The same digest of the sessions not archived alone, which an app that loads the archived
+	// sessions only on demand compares; empty from a service that does not compute it, where such an
+	// app compares nothing.
+	ActiveSessions []byte `protobuf:"bytes,3,opt,name=active_sessions,json=activeSessions,proto3" json:"active_sessions,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *StateFingerprint) Reset() {
@@ -1089,6 +1093,13 @@ func (x *StateFingerprint) GetCursor() int64 {
 func (x *StateFingerprint) GetSessions() []byte {
 	if x != nil {
 		return x.Sessions
+	}
+	return nil
+}
+
+func (x *StateFingerprint) GetActiveSessions() []byte {
+	if x != nil {
+		return x.ActiveSessions
 	}
 	return nil
 }
@@ -1157,10 +1168,11 @@ const file_hubloo_v1_stream_proto_rawDesc = "" +
 	"\x06reason\x18\x01 \x01(\tR\x06reason\"[\n" +
 	"\x04Pong\x12\x14\n" +
 	"\x05nonce\x18\x01 \x01(\x03R\x05nonce\x12=\n" +
-	"\vfingerprint\x18\x02 \x01(\v2\x1b.hubloo.v1.StateFingerprintR\vfingerprint\"F\n" +
+	"\vfingerprint\x18\x02 \x01(\v2\x1b.hubloo.v1.StateFingerprintR\vfingerprint\"o\n" +
 	"\x10StateFingerprint\x12\x16\n" +
 	"\x06cursor\x18\x01 \x01(\x03R\x06cursor\x12\x1a\n" +
-	"\bsessions\x18\x02 \x01(\fR\bsessions*\xd4\x01\n" +
+	"\bsessions\x18\x02 \x01(\fR\bsessions\x12'\n" +
+	"\x0factive_sessions\x18\x03 \x01(\fR\x0eactiveSessions*\xd4\x01\n" +
 	"\rActivityPhase\x12\x1e\n" +
 	"\x1aACTIVITY_PHASE_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17ACTIVITY_PHASE_THINKING\x10\x01\x12\x1c\n" +
