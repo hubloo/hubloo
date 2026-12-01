@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/color"
 	"image/draw"
 	_ "image/gif" // registers the GIF format with image.Decode
 	"image/jpeg"
@@ -45,6 +46,20 @@ const (
 
 // previewQuality is the quality of a preview in JPEG: small, and sharp enough for a thumbnail.
 const previewQuality = 80
+
+// MaxPNGPreview is the most bytes a preview in PNG weighs: every item of the conversation is read
+// and synced with its previews. A transparent image keeps its transparency in a PNG drawn smaller,
+// down to the smallest of pngSides; only one still heavier, such as noise, is flattened onto Matte
+// and kept in JPEG.
+const MaxPNGPreview = 64 << 10
+
+// pngSides are the long edges a transparent preview is tried at in PNG, the largest first. The app
+// draws a thumbnail from at most 320 pixels, so a preview of 320 shows as one of 384.
+var pngSides = []int{PreviewSide, 320, 256}
+
+// Matte is what a transparent image too heavy in PNG at every side is flattened onto: a mid grey,
+// which reads on the card and on the bubble of either appearance.
+var Matte = color.Gray{Y: 0x80}
 
 // ErrInvalidImage is returned for an image a message cannot carry; its text says which rule it
 // breaks, never what the image holds.
@@ -107,8 +122,9 @@ func config(mediaType string, data []byte) (image.Config, error) {
 }
 
 // Preview makes the preview of an image of mediaType: at most PreviewSide pixels on its long edge,
-// never larger than the image, in JPEG, or in PNG when it has transparent pixels; the first frame
-// of an animation. It refuses an image larger than the model takes.
+// never larger than the image, in JPEG, or in PNG when it has transparent pixels, smaller if need
+// be to stay within MaxPNGPreview; the first frame of an animation. It refuses an image larger than
+// the model takes.
 func Preview(mediaType string, data []byte) (*hubloov1.ImagePreview, error) {
 	cfg, err := config(mediaType, data)
 	if err != nil {
@@ -121,38 +137,67 @@ func Preview(mediaType string, data []byte) (*hubloov1.ImagePreview, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: the image cannot be decoded", ErrInvalidImage)
 	}
-	width, height := fit(cfg.Width, cfg.Height)
+	preview := &hubloov1.ImagePreview{
+		Width:  int32(cfg.Width),  //nolint:gosec // bounded by maxSourceSide
+		Height: int32(cfg.Height), //nolint:gosec // bounded by maxSourceSide
+	}
+	preview.MediaType, preview.Data, err = encode(src, cfg)
+	if err != nil {
+		return nil, fmt.Errorf("encode the preview: %w", err)
+	}
+	return preview, nil
+}
+
+// encode encodes the preview of src: in JPEG when it is opaque; in PNG when it has transparent
+// pixels, at the largest of pngSides that stays within MaxPNGPreview; in JPEG flattened onto Matte
+// when none does.
+func encode(src image.Image, cfg image.Config) (string, []byte, error) {
+	img := scaled(src, cfg, PreviewSide)
+	var out bytes.Buffer
+	if !img.Opaque() {
+		for _, side := range pngSides {
+			small := img
+			if side != PreviewSide {
+				small = scaled(src, cfg, side)
+			}
+			out.Reset()
+			if err := png.Encode(&out, small); err != nil {
+				return "", nil, err //nolint:wrapcheck // Preview wraps it
+			}
+			if out.Len() <= MaxPNGPreview {
+				return "image/png", out.Bytes(), nil
+			}
+		}
+		flat := image.NewRGBA(img.Bounds())
+		draw.Draw(flat, flat.Bounds(), image.NewUniform(Matte), image.Point{}, draw.Src)
+		draw.Draw(flat, flat.Bounds(), img, img.Bounds().Min, draw.Over)
+		img = flat
+		out.Reset()
+	}
+	if err := jpeg.Encode(&out, img, &jpeg.Options{Quality: previewQuality}); err != nil {
+		return "", nil, err //nolint:wrapcheck // Preview wraps it
+	}
+	return "image/jpeg", out.Bytes(), nil
+}
+
+// scaled draws src within side pixels on its long edge, never larger than it is.
+func scaled(src image.Image, cfg image.Config, side int) *image.RGBA {
+	width, height := fit(cfg.Width, cfg.Height, side)
 	dst := image.NewRGBA(image.Rect(0, 0, width, height))
 	if width == cfg.Width && height == cfg.Height {
 		draw.Draw(dst, dst.Bounds(), src, src.Bounds().Min, draw.Src)
 	} else {
 		xdraw.BiLinear.Scale(dst, dst.Bounds(), src, src.Bounds(), xdraw.Src, nil)
 	}
-	var out bytes.Buffer
-	preview := &hubloov1.ImagePreview{
-		Width:  int32(cfg.Width),  //nolint:gosec // bounded by maxSourceSide
-		Height: int32(cfg.Height), //nolint:gosec // bounded by maxSourceSide
-	}
-	if dst.Opaque() {
-		preview.MediaType = "image/jpeg"
-		err = jpeg.Encode(&out, dst, &jpeg.Options{Quality: previewQuality})
-	} else {
-		preview.MediaType = "image/png"
-		err = png.Encode(&out, dst)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("encode the preview: %w", err)
-	}
-	preview.Data = out.Bytes()
-	return preview, nil
+	return dst
 }
 
-// fit returns the size of the preview of an image of width by height: within PreviewSide on its
-// long edge, its proportions kept, at least a pixel on each side, never larger than the image.
-func fit(width, height int) (int, int) {
+// fit returns the size of an image of width by height within side pixels on its long edge, its
+// proportions kept, at least a pixel on each side, never larger than the image.
+func fit(width, height, side int) (int, int) {
 	long := max(width, height)
-	if long <= PreviewSide {
+	if long <= side {
 		return width, height
 	}
-	return max(1, width*PreviewSide/long), max(1, height*PreviewSide/long)
+	return max(1, width*side/long), max(1, height*side/long)
 }
