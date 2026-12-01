@@ -28,12 +28,53 @@ import Testing
         #expect(TitleBarAction.from(action: "Something", miniaturizes: true) == .zoom)
     }
 
-    @Test func readsThePreferencesOfTheUser() throws {
-        let defaults = try #require(UserDefaults(suiteName: "TitleBarActionTests"))
-        defaults.removePersistentDomain(forName: "TitleBarActionTests")
-        defaults.set("Minimize", forKey: "AppleActionOnDoubleClick")
-        #expect(TitleBarAction.current(defaults) == .minimize)
-        defaults.removePersistentDomain(forName: "TitleBarActionTests")
+    @Test func readsThePreferencesOfTheUser() {
+        let chosen: [String: Any] = ["AppleActionOnDoubleClick": "Minimize"]
+        #expect(TitleBarAction.current { chosen[$0] } == .minimize)
+        let older: [String: Any] = ["AppleMiniaturizeOnDoubleClick": true]
+        #expect(TitleBarAction.current { older[$0] } == .minimize)
+        #expect(TitleBarAction.current { _ in nil } == .zoom)
+    }
+}
+
+@Suite struct WindowFillTests {
+    private let screen = CGRect(x: 0, y: 40, width: 1500, height: 900)
+    private let fallback = CGSize(width: 1180, height: 760)
+
+    @Test func aWindowFillsTheScreenAndKeepsItsFrameToGoBackTo() {
+        let frame = CGRect(x: 100, y: 120, width: 1000, height: 700)
+        let filled = WindowFill.toggle(
+            frame: frame, screen: screen, restore: nil, screens: [screen], fallback: fallback)
+        #expect(filled == WindowFill.Toggle(frame: screen, restore: frame))
+        let back = WindowFill.toggle(
+            frame: screen, screen: screen, restore: frame, screens: [screen], fallback: fallback)
+        #expect(back == WindowFill.Toggle(frame: frame, restore: nil))
+    }
+
+    @Test func aWindowAPointOffTheScreenFillsIt() {
+        let nearly = screen.insetBy(dx: 0.5, dy: 0.5)
+        #expect(
+            WindowFill.toggle(frame: nearly, screen: screen, restore: nil, screens: [screen], fallback: fallback)
+                .restore == nil)
+    }
+
+    @Test func aWindowThatFillsTheScreenWithNothingToGoBackToTakesTheFallbackCentred() {
+        let back = WindowFill.toggle(frame: screen, screen: screen, restore: nil, screens: [screen], fallback: fallback)
+        #expect(back.frame == CGRect(x: 160, y: 110, width: 1180, height: 760))
+        #expect(back.restore == nil)
+    }
+
+    @Test func aFrameOnAScreenSinceUnpluggedIsDropped() {
+        let gone = CGRect(x: 3000, y: 0, width: 1000, height: 700)
+        let back = WindowFill.toggle(
+            frame: screen, screen: screen, restore: gone, screens: [screen], fallback: fallback)
+        #expect(back.frame == CGRect(x: 160, y: 110, width: 1180, height: 760))
+    }
+
+    @Test func aFallbackLargerThanTheScreenKeepsWithinIt() {
+        let small = CGRect(x: 0, y: 0, width: 800, height: 600)
+        let back = WindowFill.toggle(frame: small, screen: small, restore: nil, screens: [screen], fallback: fallback)
+        #expect(back.frame == small)
     }
 }
 

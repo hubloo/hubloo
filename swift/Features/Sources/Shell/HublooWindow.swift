@@ -22,6 +22,7 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
     @Environment(\.openSettings) private var openSettings
     @Environment(\.appearsActive) private var appearsActive
     @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// HublooWindow builds the chat and the inspector of the open session with chat and inspector;
     /// secrets go with the settings of a new session.
@@ -55,9 +56,14 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
         .ignoresSafeArea(.container, edges: .top)
         .backgroundPreferenceValue(TitleBarControls.self) { anchors in
             #if os(macOS)
+                // From the top of the window, over the title bar: laid in the safe area, the strip
+                // would start under it and no click on the title bar would land in it.
                 GeometryReader { proxy in
-                    TitleBarDoubleClick(stripHeight: ShellLayout.titleBarStrip, controls: anchors.map { proxy[$0] })
+                    TitleBarDoubleClick(
+                        stripHeight: ShellLayout.titleBarStrip, controls: anchors.map { proxy[$0] },
+                        animates: settings.settings.appearance.animates(reduceMotion: reduceMotion))
                 }
+                .ignoresSafeArea()
             #endif
         }
         .appearance(of: settings.settings)
@@ -218,8 +224,8 @@ public enum ShellLayout {
     public static let minimumHeight = Size.windowMinimumHeight
     /// gutter is the gap around the card of the chat.
     public static let gutter = Spacing.s
-    /// titleBarStrip is the height of the top of the window a double click zooms, as a title bar
-    /// does: down to the bottom of the line of the traffic lights and the "+" of the sidebar.
+    /// titleBarStrip is the height of the top of the window where a double click fills the screen,
+    /// as on a title bar: down to the bottom of the line of the traffic lights.
     public static let titleBarStrip = Size.titleBarInset + Size.titleBar
 }
 

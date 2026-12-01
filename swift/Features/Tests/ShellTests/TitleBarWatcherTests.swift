@@ -24,6 +24,32 @@ import XCTest
         #expect(window.frame == before)
     }
 
+    @Test func aDoubleClickOnAWindowInFullScreenLeavesItToTheWindow() throws {
+        let screen = try #require(NSScreen.main).frame
+        let window = FullScreenWindow(contentRect: screen)
+        let watcher = try Self.watch(window)
+        let before = window.frame
+        let click = try Self.click(atStrip: 10, count: 2, in: window)
+        #expect(!watcher.handle(click))
+        // Dispatched as the mouse does, through the monitor of the watcher.
+        NSApplication.shared.sendEvent(click)
+        #expect(window.frame == before)
+    }
+
+    @Test func aWindowMovedAfterItFilledTheScreenNoLongerGoesBack() throws {
+        let (window, watcher) = try Self.watched()
+        let screen = try #require(window.screen ?? NSScreen.main).visibleFrame
+        watcher.handle(try Self.click(atStrip: 35, count: 2, in: window))
+        #expect(window.frame == screen)
+        // The user moves the window, then lays it over the screen again.
+        window.setFrame(screen.insetBy(dx: 40, dy: 40), display: false)
+        window.setFrame(screen, display: false)
+        watcher.handle(try Self.click(atStrip: 35, count: 2, in: window))
+        // Not the frame it had before the first double click: the one of the fallback, centred.
+        #expect(window.frame.midX == screen.midX)
+        #expect(window.frame.size != CGSize(width: 400, height: 300))
+    }
+
     @Test func theWatcherStopsAsItsWindowClosesAndAgainAsItIsShown() throws {
         let (window, watcher) = try Self.watched()
         #expect(watcher.isWatching)
@@ -66,21 +92,32 @@ import XCTest
         window.isReleasedWhenClosed = false
         let watcher = TitleBarWatcher(frame: CGRect(x: 0, y: 0, width: 400, height: 300))
         watcher.stripHeight = 40
-        let preferences = try #require(UserDefaults(suiteName: "TitleBarWatcherTests"))
-        preferences.set("Maximize", forKey: "AppleActionOnDoubleClick")
-        watcher.preferences = preferences
+        watcher.choice = { .zoom }
         window.contentView = watcher
         return watcher
     }
 
-    /// click is a click of count clicks at depth points under the top of the window, under the
-    /// title bar of AppKit, which zooms on its own.
+    /// click is a click of count clicks at depth points under the top of the window.
     static func click(atStrip depth: CGFloat, count: Int, in window: NSWindow) throws -> NSEvent {
         let height = try #require(window.contentView).bounds.height
         return try #require(
             NSEvent.mouseEvent(
                 with: .leftMouseDown, location: CGPoint(x: 300, y: height - depth), modifierFlags: [], timestamp: 0,
                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: count, pressure: 1))
+    }
+}
+
+/// FullScreenWindow tells it is in full screen, never ordered in.
+private final class FullScreenWindow: NSWindow {
+    override var styleMask: NSWindow.StyleMask {
+        get { super.styleMask.union(.fullScreen) }
+        set { super.styleMask = newValue }
+    }
+
+    init(contentRect: CGRect) {
+        super.init(
+            contentRect: contentRect, styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
+            backing: .buffered, defer: false)
     }
 }
 
@@ -155,7 +192,7 @@ final class TitleBarDoubleClickReleaseTests: XCTestCase {
                 styleMask: [.borderless], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             let host = NSHostingView(
-                rootView: GeometryReader { _ in TitleBarDoubleClick(stripHeight: 40, controls: []) })
+                rootView: GeometryReader { _ in TitleBarDoubleClick(stripHeight: 40, controls: [], animates: false) })
             window.contentView = host
             host.layoutSubtreeIfNeeded()
             Self.watcher = Self.watcher(in: host)

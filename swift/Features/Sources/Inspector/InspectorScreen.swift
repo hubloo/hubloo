@@ -27,10 +27,10 @@ public struct InspectorScreen<ModuleContent: View>: View {
         // swiftlint:disable:next redundant_discardable_let
         let _ = BodyCount.record(.inspector)
         // The header stays on the line of the traffic lights and the blocks scroll under it, never
-        // into the title bar, where a double click zooms the window.
+        // into the title bar, where a double click fills the screen.
         VStack(spacing: Spacing.s) {
             if store.session(sessionID) != nil {
-                // On the line of the traffic lights, as the + of the sidebar.
+                // On the line of the traffic lights.
                 InspectorHeader(machineName: InspectorHeader.machineName(of: sessionID, in: store))
                     .padding(.top, Size.titleBarInset)
                     .padding(.horizontal, Spacing.m)
@@ -55,7 +55,7 @@ extension InspectorScreen where ModuleContent == EmptyView {
 }
 
 /// The header of the inspector, "Session" and the name of the machine, as high as the line of the
-/// traffic lights: it sits on the line of the "+" of the sidebar.
+/// traffic lights, which it sits on.
 struct InspectorHeader: View {
     let machineName: String?
 
