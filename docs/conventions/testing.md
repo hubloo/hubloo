@@ -56,8 +56,9 @@
   `TranscriptListTests` check what the conversation holds and where it scrolls: no row
   in view left undrawn, no jump as rows come above the reader, the bottom followed while the agent
   writes, and `ComposerInputTests` how the text of the composer grows, scrolls and takes its keys
-  and pastes (those run in debug too). A measure prints its median, 95th and 99th percentiles,
-  worst frame and share of hitches.
+  and pastes (those run in debug too). `ChatRowsParityTests` runs there with all its seeds: a debug
+  build runs a few, its slow rows holding the main actor from the other tests. A measure prints its
+  median, 95th and 99th percentiles, worst frame and share of hitches.
 - The window of the harness is borderless and lies off every screen: a test never shows a window
   nor takes the focus.
 - The work behind a frame carries signposts of the subsystem `com.hubloo.app`, which Instruments
