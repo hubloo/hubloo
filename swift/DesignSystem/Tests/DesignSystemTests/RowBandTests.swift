@@ -152,6 +152,37 @@ import Testing
         #expect(band.image !== first, "drawn before the next frame")
     }
 
+    @Test func aDrawingOfAFormerWidthShowsWhenNewerThanTheImageShown() {
+        // A resize asks a band for a width each frame: a drawing finished for a width it left
+        // since still shows, newer than the image shown, until the latest comes.
+        let ticket = BandTicket()
+        let shown = ticket.advance()
+        #expect(ticket.takes(shown))
+        let older = ticket.advance(isProgression: true)
+        let newer = ticket.advance(isProgression: true)
+        let latest = ticket.advance(isProgression: true)
+        #expect(!ticket.isCurrent(newer), "superseded, the drawing of newer would not start")
+        #expect(ticket.takes(newer), "newer than the image shown")
+        #expect(!ticket.takes(older), "older than the image shown")
+        #expect(!ticket.takes(newer), "shown already")
+        #expect(ticket.takes(latest))
+    }
+
+    @MainActor
+    @Test func aDrawingOfAFormerWidthIsLetGoAfterAnOrdinaryRedraw() {
+        // A redraw that is no progression, as a hover or another row taking the canvas, lets go
+        // of every drawing asked for before it.
+        let band = RowBand(frame: .zero)
+        let resized = band.ticket.advance(isProgression: true)
+        let redrawn = band.ticket.advance()
+        #expect(!band.ticket.takes(resized))
+        #expect(band.ticket.takes(redrawn))
+        // So does a band letting go of its image.
+        let resizedAgain = band.ticket.advance(isProgression: true)
+        band.clear()
+        #expect(!band.ticket.takes(resizedAgain))
+    }
+
     @MainActor
     @Test func onlyAChangeThatMovesTheRowMovesIt() {
         #expect(RowCanvas.moves(from: Self.fills(at: [0, 100]), to: Self.fills(at: [0, 150])))
