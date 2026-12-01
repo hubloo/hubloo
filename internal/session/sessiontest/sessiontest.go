@@ -58,6 +58,19 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		assert.Empty(t, got.GetPendingPermissions())
 	})
 
+	t.Run("keeps a session the service archived on its own", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+		s := Full()
+		s.Archived, s.ArchivedAutomatically = true, true
+
+		require.NoError(t, repos.Sessions.Create(t.Context(), owner, s))
+		got, err := repos.Sessions.Get(t.Context(), owner, s.GetId())
+
+		require.NoError(t, err)
+		Equal(t, s, got)
+		assert.True(t, got.GetArchivedAutomatically())
+	})
+
 	t.Run("refuses a session that already has an identifier", func(t *testing.T) {
 		repos, owner := setUp(t, open)
 		other, err := repos.Users.Create(t.Context(), "other")
@@ -393,6 +406,7 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		changed.Failure = nil
 		changed.EffortPending = false
 		changed.Archived = true
+		changed.ArchivedAutomatically = true
 		changed.PendingPermissions = nil
 		changed.MachineId = "mch_other"
 		changed.Kind = "codex"
