@@ -13,6 +13,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/hubloo/hubloo/internal/attachment"
 	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/identity"
@@ -322,6 +323,8 @@ var failures = []failure{
 	{sessionservice.ErrPermissionNotFound, http.StatusNotFound, "the agent waits for no such answer"},
 	{module.ErrModuleNotFound, http.StatusNotFound, "the session has no such module"},
 	{module.ErrActionNotFound, http.StatusNotFound, "the module offers no such action"},
+	// An image refused names its own code, so that the app says which part of the message was.
+	{attachment.ErrInvalidImage, http.StatusBadRequest, ""},
 	{sessionservice.ErrInvalidArgument, http.StatusBadRequest, ""},
 	{executor.ErrConversationNotFound, http.StatusConflict, "the conversation of the session is gone"},
 	{sessionservice.ErrFolderMissing, http.StatusConflict, "the folder of the session is gone"},
