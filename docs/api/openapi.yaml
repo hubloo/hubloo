@@ -1849,6 +1849,12 @@ components:
         archived:
           type: boolean
           description: Whether it is archived.
+        archived_automatically:
+          type: boolean
+          description: |-
+            Whether the service archived it on its own, as when its pull request merged, rather than the
+             user: an app leaves such a session open where it shows. False for a session not archived, and
+             for any archive of a service that does not tell, which reads as the user's.
         parent_session_id:
           type: string
           description: The session it belongs to, for a sub-agent.
