@@ -47,6 +47,20 @@ func next(_ count: Int, of stream: AsyncStream<SessionChange>) async -> [Session
         #expect(changes[1].current == nil)
     }
 
+    @Test func aReloadTellsOnlyTheSessionsThatChanged() async {
+        let store = Store(sleep: sleeper.sleep)
+        store.apply(.reload(sessions: [session("ses_1"), session("ses_2")], cursor: 5), from: "m1")
+        let stream = store.sessionChanges()
+
+        store.apply(.reload(sessions: [session("ses_1"), session("ses_2", updated: 6)], cursor: 6), from: "m1")
+        store.apply(sessionEvent(7, session("ses_3")), from: "m1")
+
+        let changes = await next(2, of: stream)
+
+        #expect(changes.map(\.sessionID) == ["ses_2", "ses_3"])
+        #expect(store.sessions().map(\.id).sorted() == ["ses_1", "ses_2", "ses_3"])
+    }
+
     @Test func forgetsTheLiveCursorOfAMachineDisconnected() async {
         let store = Store(sleep: sleeper.sleep)
         await store.connect(machine: "m1", client: ServiceClient(transport: http), transport: FakeStreamTransport())

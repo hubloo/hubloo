@@ -37,6 +37,31 @@ extension Store {
         Store(snapshot: await cache.load(), cache: cache)
     }
 
+    /// Shows what the cache holds of the machines the store neither holds nor follows yet. The app
+    /// makes its store at once and calls it before it connects: the sessions show before the
+    /// service answers, and the connection resumes after the cursor of the cache rather than read
+    /// every session again.
+    public func restoreCache() async {
+        guard let cache else { return }
+        let snapshot = await cache.load()
+        var unknown = StoreSnapshot()
+        for (machineID, machine) in snapshot.machines
+        where machines[machineID] == nil && cursors[machineID] == nil && identities[machineID] == nil {
+            unknown.machines[machineID] = machine
+        }
+        hold(unknown)
+    }
+
+    /// Forgets every machine the store holds or follows but those of kept, in the cache too. The
+    /// cache may hold a machine the app no longer follows, such as the service of this Mac before
+    /// its data was wiped: its sessions would stay on screen with no service to answer for them.
+    public func forgetMachines(except kept: Set<String>) async {
+        let held = Set(machineOfSession.values).union(cursors.keys).union(identities.keys).union(machines.keys)
+        for machineID in held.subtracting(kept) {
+            await disconnect(machine: machineID)
+        }
+    }
+
     /// Writes the changes not written yet and returns once the cache holds them: the app calls it
     /// before it quits.
     public func flushCache() async {

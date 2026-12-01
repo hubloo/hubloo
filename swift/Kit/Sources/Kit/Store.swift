@@ -172,7 +172,11 @@ public final class Store {
             forget(sessionID)
         }
         for session in sessions {
-            apply(session, from: machineID, live: false)
+            // A reload after a resync mostly brings back the sessions held: only those that differ
+            // are applied, so the views and the observers of the changes see only what changed.
+            if sessionsByID[session.id] != session || machineOfSession[session.id] != machineID {
+                apply(session, from: machineID, live: false)
+            }
             noteLiveness(of: session)
         }
         cursors[machineID] = cursor
