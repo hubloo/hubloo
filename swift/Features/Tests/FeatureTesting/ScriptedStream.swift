@@ -34,9 +34,19 @@ public final class ScriptedStreamConnection: StreamConnection {
 
     /// Makes the service write frame.
     public func push(_ frame: Hubloo_V1_ServerFrame.OneOf_Frame) {
+        push(serialized: Self.serialized(frame))
+    }
+
+    /// The bytes of frame as the service writes them, for a test that encodes its frames before it
+    /// measures.
+    public static func serialized(_ frame: Hubloo_V1_ServerFrame.OneOf_Frame) -> Data {
         var message = Hubloo_V1_ServerFrame()
         message.frame = frame
-        let data = (try? message.serializedData()) ?? Data()
+        return (try? message.serializedData()) ?? Data()
+    }
+
+    /// Makes the service write the frame of data, which serialized(_:) encoded.
+    public func push(serialized data: Data) {
         let reader = state.withLock { state -> CheckedContinuation<Data, Error>? in
             guard let reader = state.reader else {
                 state.incoming.append(data)

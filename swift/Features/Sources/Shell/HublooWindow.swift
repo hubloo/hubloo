@@ -35,6 +35,8 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
     }
 
     public var body: some View {
+        // swiftlint:disable:next redundant_discardable_let
+        let _ = BodyCount.record(.window)
         WindowFrame(minWidth: ColumnLayout.minimumWidth, minHeight: ShellLayout.minimumHeight) {
             if !settings.settings.profile.onboarded {
                 OnboardingView()
