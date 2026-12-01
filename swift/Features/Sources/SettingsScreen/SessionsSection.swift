@@ -11,6 +11,8 @@ struct SessionsSection: View {
     @State private var served: [ModelChoice] = []
     /// The model and the effort the machines run a session that names none with, once one told.
     @State private var defaults: ModelDefaults?
+    /// Whether defaults are those the machines told last.
+    @State private var defaultsAreCurrent = true
 
     var body: some View {
         SettingsGroup(String(localized: "New sessions", bundle: #bundle)) {
@@ -19,8 +21,9 @@ struct SessionsSection: View {
                     SettingChoices.modelOptions(
                         keeping: settings.settings.sessions.model, served: served, defaults: defaults),
                     selection: settings.binding(\.sessions.model),
-                    label: .known(
-                        ShownSettings.model(named: settings.settings.sessions.model, defaults: defaults, in: served)),
+                    label: ShownSettings.modelLabel(
+                        named: settings.settings.sessions.model, defaults: defaults, current: defaultsAreCurrent,
+                        in: served),
                     placeholder: String(localized: "Model", bundle: #bundle),
                     onOpen: { Task { await loadModels() } }
                 )
@@ -39,10 +42,9 @@ struct SessionsSection: View {
                             effort: settings.settings.sessions.effort?.rawValue ?? "", defaults: defaults, running: nil)
                     ),
                     selection: Self.effortID(settings.binding(\.sessions.effort)),
-                    label: .known(
-                        ShownSettings.effort(
-                            named: settings.settings.sessions.effort?.rawValue ?? "",
-                            model: settings.settings.sessions.model, defaults: defaults, running: nil)),
+                    label: ShownSettings.effortLabel(
+                        named: settings.settings.sessions.effort?.rawValue ?? "",
+                        model: settings.settings.sessions.model, defaults: defaults, current: defaultsAreCurrent),
                     placeholder: String(localized: "Effort", bundle: #bundle))
             }
             SettingsRow("Mode") {
@@ -72,6 +74,7 @@ struct SessionsSection: View {
         let models = await MachineModels.load(on: nil, from: store)
         if !models.isEmpty { served = models }
         defaults = MachineModels.defaults(on: nil, from: store) ?? defaults
+        defaultsAreCurrent = MachineModels.defaultsAreCurrent(on: nil, from: store)
     }
 
     /// effortID reads an effort as the id of its option.
