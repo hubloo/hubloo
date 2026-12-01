@@ -1200,6 +1200,17 @@
         }
       }
     },
+    "Preview, sent at reduced size" : {
+      "comment" : "The mark of an attached image brought back by an edit: the preview the service kept, sent at its reduced size.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aperçu, envoyé en taille réduite"
+          }
+        }
+      }
+    },
     "Projects" : {
       "comment" : "A view of the sidebar.",
       "localizations" : {

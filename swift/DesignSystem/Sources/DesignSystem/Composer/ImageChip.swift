@@ -22,21 +22,40 @@ public struct ImageThumbnail: View {
 }
 
 /// An image attached to the message the composer writes: its thumbnail, and a round button at its
-/// corner that takes it out of the message.
+/// corner that takes it out of the message. A preview, which goes at reduced size, carries a mark
+/// at its other corner.
 public struct ImageChip: View {
     let image: CGImage
+    let isPreview: Bool
     let onRemove: () -> Void
+    @Environment(\.theme) private var theme
 
-    /// The chip of image; onRemove takes it out of the message.
-    public init(_ image: CGImage, onRemove: @escaping () -> Void) {
+    /// The chip of image, a preview or not; onRemove takes it out of the message.
+    public init(_ image: CGImage, isPreview: Bool = false, onRemove: @escaping () -> Void) {
         self.image = image
+        self.isPreview = isPreview
         self.onRemove = onRemove
     }
 
+    /// What the mark of a preview says, in its tooltip and to VoiceOver.
+    static var previewHelp: String { String(localized: "Preview, sent at reduced size", bundle: #bundle) }
+
     public var body: some View {
         ImageThumbnail(image, side: Size.imageChip)
+            .overlay(alignment: .bottomLeading) {
+                if isPreview {
+                    Image(.compacted)
+                        .iconSize(.small)
+                        .foregroundStyle(theme.textPrimary)
+                        .frame(width: Size.smallControl, height: Size.smallControl)
+                        .background(theme.surface, in: .circle)
+                        .padding(Spacing.xxxs)
+                        .help(Self.previewHelp)
+                }
+            }
             .accessibilityElement()
             .accessibilityLabel(LocalizedStringResource("Attached image", bundle: #bundle))
+            .accessibilityValue(isPreview ? Self.previewHelp : String())
             .accessibilityAction(named: LocalizedStringResource("Remove the image", bundle: #bundle), onRemove)
             .overlay(alignment: .topTrailing) {
                 RoundIconButton(
@@ -62,6 +81,7 @@ private struct ImageChipPreview: View {
         HStack(spacing: Spacing.s) {
             if let image = Self.sample {
                 ImageChip(image) {}
+                ImageChip(image, isPreview: true) {}
                 ImageThumbnail(image, side: Size.queuedImage)
             }
         }
