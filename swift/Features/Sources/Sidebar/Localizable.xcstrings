@@ -191,6 +191,28 @@
           }
         }
       }
+    },
+    "“" : {
+      "comment" : "Opens the quote of a hit in a conversation.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« "
+          }
+        }
+      }
+    },
+    "”" : {
+      "comment" : "Closes the quote of a hit in a conversation.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " »"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

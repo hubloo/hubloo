@@ -141,6 +141,16 @@
         }
       }
     },
+    "Bypass Permissions" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ignorer les autorisations"
+          }
+        }
+      }
+    },
     "Create this file?" : {
       "localizations" : {
         "fr" : {

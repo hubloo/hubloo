@@ -159,8 +159,10 @@ public struct SearchResults: Equatable, Sendable {
 
     private static func quoted(_ snippet: [Hubloo_V1_SnippetSpan]) -> [HighlightedSpan] {
         guard !snippet.isEmpty else { return [] }
-        return [HighlightedSpan("« ")] + snippet.map { HighlightedSpan($0.text, isMatch: $0.match) }
-            + [HighlightedSpan(" »")]
+        // The quotation marks of the language of the app: “ ” in English, « » in French.
+        return [HighlightedSpan(String(localized: "“", bundle: #bundle))]
+            + snippet.map { HighlightedSpan($0.text, isMatch: $0.match) }
+            + [HighlightedSpan(String(localized: "”", bundle: #bundle))]
     }
 }
 

@@ -52,6 +52,16 @@
         }
       }
     },
+    "Bypass Permissions" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ignorer les autorisations"
+          }
+        }
+      }
+    },
     "Change mode" : {
       "localizations" : {
         "fr" : {
@@ -315,6 +325,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Options du modèle"
+          }
+        }
+      }
+    },
+    "Other" : {
+      "comment" : "The heading of the models of no known provider in the model picker.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autres"
           }
         }
       }
