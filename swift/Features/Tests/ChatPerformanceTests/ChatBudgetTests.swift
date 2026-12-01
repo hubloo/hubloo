@@ -58,10 +58,32 @@ final class ChatBudgetTests: XCTestCase {
     }
 
     func testScrollingTheLongSessionStaysInBudget() {
+        let best = scrollLong { ChatHarness() }
+        print("PERF budget scroll long \(best)")
+        assertScrollInBudget(best)
+    }
+
+    func testScrollingALongSessionOfImagesStaysInBudget() {
+        // One message of the user in three carries one to three images: their thumbnails are
+        // decoded as their rows are laid out, ahead of the scroll.
+        let best = scrollLong { ChatHarness(imageEvery: 3) }
+        print("PERF budget scroll images \(best)")
+        assertScrollInBudget(best)
+    }
+
+    func testOpeningALongSessionOfImagesStaysInBudget() {
+        let work = (0..<3).map { _ in ChatHarness(imageEvery: 3).open() }.min() ?? .zero
+        print("PERF budget open images \(work / .milliseconds(1))ms")
+        XCTAssertLessThan(work, Self.openLong)
+    }
+
+    /// The run of the lowest 99th percentile of three scrolls of a long session up, each drawing
+    /// the rows it scrolled to.
+    private func scrollLong(_ make: () -> ChatHarness) -> FrameStats {
         // The best of three runs: a busy machine slows one run, a regression slows them all.
         var runs: [FrameStats] = []
         for _ in 0..<3 {
-            let harness = ChatHarness()
+            let harness = make()
             harness.open()
             harness.settleUntilLaidOut()
             runs.append(FrameStats(harness.scroll(by: -60, frames: 300)))
@@ -69,11 +91,13 @@ final class ChatBudgetTests: XCTestCase {
             XCTAssertTrue(harness.rowsInViewAreDrawn, "the rows scrolled are drawn")
             harness.close()
         }
-        let best = runs.min { $0.p99 < $1.p99 } ?? FrameStats([])
-        print("PERF budget scroll long \(best)")
-        XCTAssertLessThan(best.p95, Self.scrollP95)
-        XCTAssertLessThan(best.p99, Self.scrollP99)
-        XCTAssertLessThanOrEqual(best.hitchRate, Self.scrollHitchRate)
+        return runs.min { $0.p99 < $1.p99 } ?? FrameStats([])
+    }
+
+    private func assertScrollInBudget(_ stats: FrameStats, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertLessThan(stats.p95, Self.scrollP95, file: file, line: line)
+        XCTAssertLessThan(stats.p99, Self.scrollP99, file: file, line: line)
+        XCTAssertLessThanOrEqual(stats.hitchRate, Self.scrollHitchRate, file: file, line: line)
     }
 
     func testResizingTheLongSessionStaysInBudget() throws {

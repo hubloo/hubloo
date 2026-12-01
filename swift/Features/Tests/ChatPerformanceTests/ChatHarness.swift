@@ -52,9 +52,10 @@ final class ChatHarness {
     var appended = 0
 
     /// A harness on a session of itemCount items, its agent writing into a last item when streaming,
-    /// its stream live.
-    init(itemCount: Int = 2_000, endsWithLongAnswer: Bool = false, streaming: Bool = false) {
-        let synthetic = SyntheticSession(itemCount: itemCount, endsWithLongAnswer: endsWithLongAnswer)
+    /// one message of the user in imageEvery carrying images when given, its stream live.
+    init(itemCount: Int = 2_000, endsWithLongAnswer: Bool = false, streaming: Bool = false, imageEvery: Int = 0) {
+        let synthetic = SyntheticSession(
+            itemCount: itemCount, endsWithLongAnswer: endsWithLongAnswer, imageEvery: imageEvery)
         sessionID = synthetic.session.id
         let shown =
             streaming
