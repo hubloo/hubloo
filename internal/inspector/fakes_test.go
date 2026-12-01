@@ -22,6 +22,7 @@ import (
 	eventsqlite "github.com/hubloo/hubloo/internal/event/sqlite"
 	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/history"
 	"github.com/hubloo/hubloo/internal/inspector"
 	inspectorsqlite "github.com/hubloo/hubloo/internal/inspector/sqlite"
 	"github.com/hubloo/hubloo/internal/module"
@@ -386,6 +387,50 @@ func (l *failingLimits) setFail(fail bool) {
 	l.fail = fail
 }
 
+// fakeConversations is a history.Source that describes the conversations it was given, fails on
+// those it was told to, and records those asked for; it reads no entries.
+type fakeConversations struct {
+	history.Source
+	mu        sync.Mutex
+	convs     map[string]history.Conversation
+	failing   map[string]bool
+	requested []string
+}
+
+func (c *fakeConversations) Get(_ context.Context, id string) (history.Conversation, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.requested = append(c.requested, id)
+	if c.failing[id] {
+		return history.Conversation{}, errBoom
+	}
+	conv, ok := c.convs[id]
+	if !ok {
+		return history.Conversation{}, history.ErrConversationNotFound
+	}
+	return conv, nil
+}
+
+func (c *fakeConversations) put(conv history.Conversation) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.convs[conv.ID] = conv
+}
+
+// asked returns the identifiers of the conversations asked for so far.
+func (c *fakeConversations) asked() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.Clone(c.requested)
+}
+
+// fail makes the description of a conversation fail.
+func (c *fakeConversations) fail(id string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.failing[id] = true
+}
+
 // actor is a block whose one action, push, the test counts.
 type actor struct {
 	mu     sync.Mutex
@@ -431,7 +476,9 @@ type env struct {
 	actor     *actor
 	github    *fakeGitHub
 	limits    *failingLimits
-	owner     string
+	// conversations are those the executor keeps outside the service.
+	conversations *fakeConversations
+	owner         string
 	// restart returns a new inspector over the same sources and database, as after a restart.
 	restart func() inspector.Inspector
 
@@ -458,11 +505,13 @@ func newEnv(t *testing.T) *env {
 		projects: &fakeProjects{projects: map[string]*hubloov1.Project{}},
 		store:    &failingStore{Store: storesqlite.New(db)}, events: eventsqlite.New(db), sub: sub,
 		actor: a, github: &fakeGitHub{}, limits: &failingLimits{LimitRepository: inspectorsqlite.New(db)},
-		owner: owner.ID, now: epoch,
+		conversations: &fakeConversations{convs: map[string]history.Conversation{}, failing: map[string]bool{}},
+		owner:         owner.ID, now: epoch,
 	}
 	e.restart = func() inspector.Inspector {
 		i := inspector.NewInspectorWithClock(module.NewRunner(registry), e.tracker, e.poller,
-			connector.NewRegistry(e.github, fakeGitLab{}), e.projects, e.limits, e.store, b, zerolog.Nop(), e.clock)
+			connector.NewRegistry(e.github, fakeGitLab{}), e.projects, e.limits, e.conversations, e.store, b,
+			zerolog.Nop(), e.clock)
 		t.Cleanup(i.Close)
 		return i
 	}

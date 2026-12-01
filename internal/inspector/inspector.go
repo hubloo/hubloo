@@ -16,6 +16,7 @@ import (
 	"github.com/hubloo/hubloo/internal/connector"
 	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/history"
 	"github.com/hubloo/hubloo/internal/module"
 	"github.com/hubloo/hubloo/internal/project"
 	"github.com/hubloo/hubloo/internal/store"
@@ -24,10 +25,10 @@ import (
 // Module provides the Inspector, closed when the process stops.
 var Module = fx.Module("inspector", fx.Provide(func(
 	lc fx.Lifecycle, runner module.Runner, tracker project.Tracker, poller connector.Poller,
-	connectors connector.Registry, projects project.ProjectRepository, limits LimitRepository, s store.Store,
-	b bus.Bus, log zerolog.Logger,
+	connectors connector.Registry, projects project.ProjectRepository, limits LimitRepository,
+	conversations history.Source, s store.Store, b bus.Bus, log zerolog.Logger,
 ) Inspector {
-	i := NewInspector(runner, tracker, poller, connectors, projects, limits, s, b, log)
+	i := NewInspector(runner, tracker, poller, connectors, projects, limits, conversations, s, b, log)
 	lc.Append(fx.StopHook(i.Close))
 	return i
 }))
@@ -76,26 +77,28 @@ type Inspector interface {
 
 // NewInspector returns the Inspector that runs the modules with runner, follows the git states
 // with tracker and the pull requests with poller, through the connectors of their repositories,
-// keeps the limits of each account in limits, and journals the states in s before publishing them
-// on b.
+// keeps the limits of each account in limits, reads the context of a session that never ended a
+// turn in the service from its conversation in conversations, and journals the states in s before
+// publishing them on b.
 func NewInspector(
 	runner module.Runner, tracker project.Tracker, poller connector.Poller, connectors connector.Registry,
-	projects project.ProjectRepository, limits LimitRepository, s store.Store, b bus.Bus, log zerolog.Logger,
+	projects project.ProjectRepository, limits LimitRepository, conversations history.Source, s store.Store,
+	b bus.Bus, log zerolog.Logger,
 ) Inspector {
-	return NewInspectorWithClock(runner, tracker, poller, connectors, projects, limits, s, b, log, time.Now)
+	return NewInspectorWithClock(runner, tracker, poller, connectors, projects, limits, conversations, s, b, log, time.Now)
 }
 
 // NewInspectorWithClock is NewInspector telling the time with now.
 func NewInspectorWithClock(
 	runner module.Runner, tracker project.Tracker, poller connector.Poller, connectors connector.Registry,
-	projects project.ProjectRepository, limits LimitRepository, s store.Store, b bus.Bus, log zerolog.Logger,
-	now func() time.Time,
+	projects project.ProjectRepository, limits LimitRepository, conversations history.Source, s store.Store,
+	b bus.Bus, log zerolog.Logger, now func() time.Time,
 ) Inspector {
 	ctx, cancel := context.WithCancel(context.Background())
 	i := &inspector{
 		ctx: ctx, cancel: cancel,
 		runner: runner, tracker: tracker, poller: poller, connectors: connectors, projects: projects,
-		limitRepo: limits, store: s, bus: b, log: log.With().Str("component", "inspector").Logger(), now: now,
+		limitRepo: limits, conversations: conversations, store: s, bus: b, log: log.With().Str("component", "inspector").Logger(), now: now,
 		sessions: map[string]*followed{}, watchers: map[connector.Target]map[string]bool{},
 		targets: map[string]connector.Target{}, last: map[connector.Target]connector.Update{},
 		viewed: map[string]bool{}, accounts: map[accountKey]*account{},

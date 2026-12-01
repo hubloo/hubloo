@@ -2,10 +2,12 @@ package inspector
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/history"
 	"github.com/hubloo/hubloo/internal/item"
 	"github.com/hubloo/hubloo/internal/store"
 )
@@ -47,12 +49,17 @@ func (i *inspector) restore(f *followed) {
 }
 
 // readUsage returns the usage the last turn of the agent of a session left, from the end of its
-// conversation; the turns of its sub-agents do not count. A conversation without a turn ended left
-// no context.
+// conversation; the turns of its sub-agents do not count. A session that never ended a turn in the
+// service, such as one imported from the history of the executor, has it read from the
+// conversation the executor keeps; without either, the session left no context.
 func (i *inspector) readUsage(ctx context.Context, f *followed) (executor.Usage, error) {
-	var usage executor.Usage
+	var (
+		usage      executor.Usage
+		found      bool
+		executorID string
+	)
 	err := i.store.Read(ctx, func(ctx context.Context, tx store.Tx) error {
-		usage = executor.Usage{}
+		usage, found, executorID = executor.Usage{}, false, ""
 		var before int64
 		for {
 			page, more, err := tx.Items().ListPage(ctx, f.userID, f.id, before, item.MaxPageLimit)
@@ -61,20 +68,47 @@ func (i *inspector) readUsage(ctx context.Context, f *followed) (executor.Usage,
 			}
 			for j := len(page) - 1; j >= 0; j-- {
 				if ended := page[j].GetTurnEnded(); ended != nil && page[j].GetAgentId() == "" {
-					usage = usageOf(ended)
+					usage, found = usageOf(ended), true
 					return nil
 				}
 			}
 			if !more || len(page) == 0 {
-				return nil
+				break
 			}
 			before = page[0].GetPosition()
 		}
+		var err error
+		executorID, _, err = tx.Sessions().ExecutorSessionID(ctx, f.userID, f.id)
+		return err //nolint:wrapcheck // wrapped below
 	})
 	if err != nil {
 		return executor.Usage{}, fmt.Errorf("read the conversation: %w", err)
 	}
-	return usage, nil
+	if found || executorID == "" {
+		return usage, nil
+	}
+	return i.historyUsage(ctx, executorID)
+}
+
+// historyUsage is the context the last call of the agent left in the conversation the executor
+// keeps under executorID; none when the executor keeps no such conversation. The window is guessed
+// from the name of the model, and a context past it can only fit a window of a million tokens.
+func (i *inspector) historyUsage(ctx context.Context, executorID string) (executor.Usage, error) {
+	conv, err := i.conversations.Get(ctx, executorID)
+	if errors.Is(err, history.ErrConversationNotFound) {
+		return executor.Usage{}, nil
+	}
+	if err != nil {
+		return executor.Usage{}, fmt.Errorf("read the conversation of the executor: %w", err)
+	}
+	if conv.ContextTokens <= 0 {
+		return executor.Usage{}, nil
+	}
+	window := contextWindow(conv.Model)
+	if conv.ContextTokens > window {
+		window = millionWindow
+	}
+	return executor.Usage{ContextTokens: conv.ContextTokens, ContextWindow: window}, nil
 }
 
 // usageOf is the context a turn left: what its last call read and wrote, else everything the

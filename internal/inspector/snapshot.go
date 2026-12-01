@@ -60,10 +60,13 @@ func (s *snapshot) Usage(context.Context, string) (module.Usage, error) {
 // models named with [1m], else 200 000.
 func contextWindow(model string) int64 {
 	if strings.Contains(strings.ToLower(model), "[1m]") {
-		return 1_000_000
+		return millionWindow
 	}
 	return 200_000
 }
+
+// millionWindow is the largest context window of the models, in tokens.
+const millionWindow = 1_000_000
 
 // Limits returns the limits, with the soonest reset still to come.
 func (s *snapshot) Limits(context.Context, string) (module.Limits, error) {
