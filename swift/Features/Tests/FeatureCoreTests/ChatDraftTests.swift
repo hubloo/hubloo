@@ -75,8 +75,21 @@ import Testing
     @Test func aChatBesideLeavesWithItsSessionGone() {
         let navigation = Navigation(selection: .session("a"))
         navigation.openDraft(machineID: nil, folder: nil)
+        navigation.draftTexts["a"] = "Half a thought"
         navigation.leave("a") { _ in nil }
         #expect(navigation.draft == nil)
+        #expect(navigation.draftTexts["a"] == nil, "a session reopened gets no text back")
+    }
+
+    @Test func theTextOfAChatBesideNotShownLeavesWithItsSession() {
+        let navigation = Navigation(selection: .session("a"))
+        navigation.openDraft(machineID: nil, folder: nil)
+        navigation.draftTexts["a"] = "Half a thought"
+        navigation.open("b")
+        navigation.openDraft(machineID: nil, folder: nil)
+        navigation.leave("a") { _ in nil }
+        #expect(navigation.draftTexts["a"] == nil)
+        #expect(navigation.draft?.anchorSessionID == "b", "the chat beside of another session stays")
     }
 
     @Test func noChatBesideWithoutASessionOrRoom() {
