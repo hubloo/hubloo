@@ -309,38 +309,3 @@ private struct HarnessChat: View {
         }
     }
 }
-
-/// FrameStats sums up the frames of a measurement.
-struct FrameStats: CustomStringConvertible {
-    let count: Int
-    let median: Double
-    let p95: Double
-    let worst: Double
-    /// The work of all the frames, in milliseconds.
-    let total: Double
-    /// The share of the frames over the budget.
-    let hitchRate: Double
-    /// The time over the budget, in milliseconds per second of frames: the hitch time ratio of
-    /// Instruments.
-    let hitchTimeRatio: Double
-
-    init(_ durations: [Duration], budget: Duration = .microseconds(8_333)) {
-        let milliseconds = durations.map { $0 / .milliseconds(1) }.sorted()
-        let limit = budget / .milliseconds(1)
-        count = milliseconds.count
-        median = milliseconds.isEmpty ? 0 : milliseconds[milliseconds.count / 2]
-        p95 = milliseconds.isEmpty ? 0 : milliseconds[min(milliseconds.count - 1, milliseconds.count * 95 / 100)]
-        worst = milliseconds.last ?? 0
-        total = milliseconds.reduce(0, +)
-        let over = milliseconds.filter { $0 > limit }
-        hitchRate = milliseconds.isEmpty ? 0 : Double(over.count) / Double(count)
-        let seconds = Double(count) * limit / 1_000
-        hitchTimeRatio = seconds == 0 ? 0 : over.map { $0 - limit }.reduce(0, +) / seconds
-    }
-
-    var description: String {
-        String(
-            format: "frames=%d median=%.2fms p95=%.2fms worst=%.2fms total=%.0fms hitches=%.1f%% hitch-time=%.1fms/s",
-            count, median, p95, worst, total, hitchRate * 100, hitchTimeRatio)
-    }
-}
