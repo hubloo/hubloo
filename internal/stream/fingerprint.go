@@ -52,14 +52,20 @@ func (s *storeState) Fingerprint(ctx context.Context, userID string) (*hubloov1.
 		if err != nil {
 			return fmt.Errorf("list the sessions: %w", err)
 		}
-		fingerprint = &hubloov1.StateFingerprint{Cursor: cursor, Sessions: VersionsDigest(versions)}
+		active := slices.DeleteFunc(slices.Clone(versions), func(v session.Version) bool { return v.Archived })
+		fingerprint = &hubloov1.StateFingerprint{
+			Cursor: cursor, Sessions: VersionsDigest(versions), ActiveSessions: VersionsDigest(active),
+		}
 		return nil
 	})
 	if err != nil {
 		return nil, fmt.Errorf("fingerprint the state: %w", err)
 	}
 	s.keep(userID, fingerprint)
-	return &hubloov1.StateFingerprint{Cursor: fingerprint.GetCursor(), Sessions: fingerprint.GetSessions()}, nil
+	return &hubloov1.StateFingerprint{
+		Cursor: fingerprint.GetCursor(), Sessions: fingerprint.GetSessions(),
+		ActiveSessions: fingerprint.GetActiveSessions(),
+	}, nil
 }
 
 func (s *storeState) kept(userID string) *hubloov1.StateFingerprint {
