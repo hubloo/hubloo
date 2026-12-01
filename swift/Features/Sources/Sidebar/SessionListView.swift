@@ -18,30 +18,18 @@ struct SessionListView: View {
     @Environment(SettingsModel.self) private var settings
     @Environment(SidebarModel.self) private var model
     @Environment(\.theme) private var theme
-    /// The session whose deletion waits for the user to confirm it.
-    @State private var deleting: String?
+    /// The action that waits for the user to confirm it, with its session.
+    @State private var asking: AskedAction?
 
     var body: some View {
         if items.isEmpty, let hint {
             hint.view.frame(maxHeight: .infinity, alignment: .top)
         } else {
             list
-                .confirmationDialog(
-                    LocalizedStringResource("Delete this session?", bundle: #bundle), isPresented: isDeleting,
-                    titleVisibility: .visible, presenting: deleting
-                ) { sessionID in
-                    Button(SessionAction.delete.title, role: .destructive) {
-                        run(.delete, on: sessionID)
-                    }
-                    Button(LocalizedStringResource("Cancel", bundle: #bundle), role: .cancel) {}
-                } message: { _ in
-                    Text("The conversation will be permanently deleted.", bundle: #bundle)
+                .confirmation(asking?.action.confirmation, subject: $asking) { asked in
+                    run(asked.action, on: asked.sessionID)
                 }
         }
-    }
-
-    private var isDeleting: Binding<Bool> {
-        Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })
     }
 
     private var list: some View {
@@ -72,10 +60,10 @@ struct SessionListView: View {
         }
     }
 
-    /// perform runs an action, once the user confirmed it when it cannot be undone.
+    /// perform runs an action, once the user confirmed it when it asks for it.
     private func perform(_ action: SessionAction, on sessionID: String) {
-        if action.isDestructive {
-            deleting = sessionID
+        if action.confirmation != nil {
+            asking = AskedAction(action: action, sessionID: sessionID)
         } else {
             run(action, on: sessionID)
         }
@@ -86,6 +74,12 @@ struct SessionListView: View {
         // session as it is, which is what the list keeps showing.
         Task { try? await action.perform(on: sessionID, in: store) }
     }
+}
+
+/// AskedAction is an action of a session that waits for the user to confirm it.
+private struct AskedAction {
+    let action: SessionAction
+    let sessionID: String
 }
 
 /// SessionRowView is the block of one session in a list, which follows the row of its box: a click

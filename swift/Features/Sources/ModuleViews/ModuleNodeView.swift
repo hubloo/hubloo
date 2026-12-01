@@ -181,7 +181,8 @@ private struct ActionButtonView: View {
     let button: ModuleActionButton
     let module: InspectorModule?
     @Environment(\.moduleActions) private var actions
-    @State private var isConfirming = false
+    /// The action that waits for the user to answer the question of the button.
+    @State private var confirming: ModuleAction?
 
     var body: some View {
         let action = module?.action(button)
@@ -203,16 +204,19 @@ private struct ActionButtonView: View {
         ) {
             switch button.tap {
             case .ignore: break
-            case .ask: isConfirming = true
+            case .ask: confirming = action
             case .run: run(action)
             }
         }
-        .confirmationDialog(button.confirm ?? "", isPresented: $isConfirming) {
-            Button(button.label, role: button.style == .destructive ? .destructive : nil) {
-                if button.tap != .ignore { run(action) }
-            }
-            Button(LocalizedStringResource("Cancel", bundle: #bundle), role: .cancel) {}
+        .confirmation(confirmation, subject: $confirming) { action in
+            if button.tap != .ignore { run(action) }
         }
+    }
+
+    /// The question the button asks before its action runs, nil when it runs at once.
+    private var confirmation: Confirmation? {
+        if case .ask(let confirmation) = button.tap { return confirmation }
+        return nil
     }
 
     /// Starts action unless it already runs: the dialog may answer after a first click ran it.

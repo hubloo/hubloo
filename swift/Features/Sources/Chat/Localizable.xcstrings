@@ -296,16 +296,6 @@
         }
       }
     },
-    "OK" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "OK"
-          }
-        }
-      }
-    },
     "Plan approved" : {
       "comment" : "A message approving the plan of another agent.",
       "localizations" : {
