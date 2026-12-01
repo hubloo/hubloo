@@ -88,7 +88,8 @@ type Run interface {
 	Interrupt(ctx context.Context) error
 	// Answer answers a pending permission request: a tool, questions or a plan.
 	Answer(ctx context.Context, answer Answer) error
-	// SetModel changes the model; empty for the default of the machine.
+	// SetModel changes the model; empty for the default of the machine. ErrUnsupported when the
+	// change only applies to the next start.
 	SetModel(ctx context.Context, model string) error
 	// SetEffort changes the effort; ErrUnsupported when it only applies to the next start.
 	SetEffort(ctx context.Context, effort string) error

@@ -270,12 +270,19 @@ func (r *run) Answer(ctx context.Context, answer executor.Answer) error {
 	return nil
 }
 
+// SetModel switches the agent to model. Leaving the model to the settings of the machine is
+// unsupported: the SDK takes no model to mean the default of the account, not the model the
+// settings name, which the runner gives an agent started again with no model as it resumes. A run
+// given a model since its start runs no default any more, and tells none.
 func (r *run) SetModel(ctx context.Context, model string) error {
+	if model == "" {
+		return fmt.Errorf("%w: the settings of the machine name the model when the agent starts", executor.ErrUnsupported)
+	}
 	err := r.command(ctx, &runnerv1.Command{Command: &runnerv1.Command_SetModel{
 		SetModel: &runnerv1.SetModel{Model: model},
 	}})
 	if err == nil {
-		r.namedModel.Store(model != "")
+		r.namedModel.Store(true)
 	}
 	return err
 }
