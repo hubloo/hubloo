@@ -119,6 +119,27 @@ import Testing
     }
 
     @MainActor
+    @Test func aBandInViewDrawsANewWidthAwayFromTheMainThreadShowingItsImageMeanwhile() async throws {
+        // A resize brings a new width frame after frame: the band shows the image it has until the
+        // new one, drawn away from the main thread, comes.
+        let canvas = RowCanvas(frame: CGRect(x: 0, y: 0, width: 300, height: 300))
+        canvas.rowLayout = Self.fills(at: [0])
+        canvas.inView = canvas.bounds
+        canvas.reach = canvas.bounds
+        let band = try #require(canvas.subviews.first as? RowBand)
+        let first = try #require(band.image)
+        var wider = Self.fills(at: [0])
+        wider.width = 260
+        canvas.rowLayout = wider
+        #expect(band.image === first, "the former image shows meanwhile")
+        #expect(band.frame.width == 260)
+        for _ in 0..<400 where band.image === first { try await Task.sleep(for: .milliseconds(5)) }
+        let image = try #require(band.image)
+        #expect(image !== first, "the new image comes")
+        #expect(CGFloat(image.width) / CGFloat(first.width) == CGFloat(260) / 200)
+    }
+
+    @MainActor
     @Test func aBandInViewDrawsAnotherAppearanceOnTheSpot() throws {
         let canvas = RowCanvas(frame: CGRect(x: 0, y: 0, width: 200, height: 300))
         canvas.appearance = NSAppearance(named: .aqua)
