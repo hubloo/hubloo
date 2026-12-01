@@ -57,7 +57,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Archiver quand la PR est mergée"
+            "value" : "Archiver quand la PR est fusionnée"
           }
         }
       }
@@ -336,7 +336,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mascotte (couleur)"
+            "value" : "Couleur de la mascotte"
           }
         }
       }
@@ -407,7 +407,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Notification quand Claude attend ta réponse"
+            "value" : "Prévenir quand Claude attend ta réponse"
           }
         }
       }
@@ -601,7 +601,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ce service ne parle pas la version de l’app : mets-le à jour"
+            "value" : "Ce service ne correspond pas à cette version de l’app. Mets-le à jour."
           }
         }
       }
