@@ -2,20 +2,19 @@ import SwiftUI
 
 /// GalleryForms shows the pieces of the search, the new session, the onboarding and the settings.
 struct GalleryForms: View {
-    @State private var query = "middleware"
     @State private var name = "Maxime"
     @State private var key = "sk-ant-api03-3f9a"
     @State private var memory = true
     @State private var appearance = "auto"
     @State private var effort = "high"
     @State private var style = MascotStyle.standard
-    @FocusState private var isSearchFocused: Bool
+    @State private var isSearchFocused = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.m) {
             GalleryItem("SearchField, SectionLabel, SearchResultRow, SidebarBackButton", on: .background) {
                 VStack(spacing: Spacing.hairline) {
-                    SearchField("Search", text: $query, isFocused: $isSearchFocused)
+                    SearchField("Search", text: "middleware", isFocused: $isSearchFocused) { _ in }
                     SectionLabel("In conversations")
                     SearchResultRow(
                         title: "Fix the Stripe webhooks",

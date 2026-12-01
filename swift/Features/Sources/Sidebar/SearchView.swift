@@ -8,7 +8,7 @@ import SwiftUI
 /// focus; the arrow keys move through the hits and the return key opens one.
 struct SearchView: View {
     @State private var model = SearchModel()
-    @FocusState private var isFieldFocused: Bool
+    @State private var isFieldFocused = false
     @Environment(Store.self) private var store
     @Environment(Navigation.self) private var navigation
     @Environment(SettingsModel.self) private var settings
@@ -17,8 +17,9 @@ struct SearchView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: Spacing.xs) {
-                SearchField(
-                    String(localized: "Search", bundle: #bundle), text: $model.query, isFocused: $isFieldFocused)
+                SearchField(String(localized: "Search", bundle: #bundle), isFocused: $isFieldFocused, onKey: key) {
+                    model.query = $0
+                }
                 if model.failed {
                     Image(.alert)
                         .iconSize(.small)
@@ -27,15 +28,6 @@ struct SearchView: View {
                 }
             }
             .padding(.horizontal, Spacing.xxxs)
-            .onSubmit { open(model.selectedRow) }
-            .onKeyPress(.downArrow) {
-                model.moveSelection(.next)
-                return .handled
-            }
-            .onKeyPress(.upArrow) {
-                model.moveSelection(.previous)
-                return .handled
-            }
             if model.results.isEmpty {
                 if let hint = model.hint {
                     hint.view.padding(.top, Spacing.xs)
@@ -52,6 +44,16 @@ struct SearchView: View {
         .task(id: model.query) { await model.run(in: store) }
         .onAppear { isFieldFocused = true }
         .onChange(of: navigation.searchFocusRequest) { isFieldFocused = true }
+    }
+
+    /// key opens the hit the arrow keys point to on Return, and moves them with ↑ and ↓.
+    private func key(_ key: SearchFieldKey) -> Bool {
+        switch key {
+        case .submit: open(model.selectedRow)
+        case .upArrow: model.moveSelection(.previous)
+        case .downArrow: model.moveSelection(.next)
+        }
+        return true
     }
 
     private func open(_ row: SearchHitRow?) {
