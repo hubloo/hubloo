@@ -5,9 +5,16 @@
         /// The command that opens the chat of a sub-agent.
         public static func openAgentCommand(_ id: String) -> String { "agent/open/\(id)" }
 
+        /// The command that shows or hides the prompt of a sub-agent under its line.
+        public static func toggleAgentPromptCommand(_ id: String) -> String { "agent/prompt/\(id)" }
+
         /// The sub-agents the agent started: a grey title, then a line per agent with its state, its
-        /// name and its task; a click opens the chat of that agent.
-        public static func agents(title: String, agents: [SubagentSummary], width: CGFloat) -> RowLayout {
+        /// name and its task; a click opens the chat of that agent. The chevron of a line shows the
+        /// whole prompt the agent sent in a well under it: `prompts` holds those open, by agent, laid
+        /// out at `agentPromptWidth`.
+        public static func agents(
+            title: String, agents: [SubagentSummary], prompts: [String: RowLayout] = [:], width: CGFloat
+        ) -> RowLayout {
             var result = RowLayout(width: width, height: 0)
             let padding = CGSize(width: Spacing.m, height: Spacing.s)
             let inner = width - padding.width * 2
@@ -30,9 +37,19 @@
             top += titleHeight
             for agent in agents {
                 top += Spacing.xs
-                let line = agentLine(agent, left: textX, top: top, right: width - padding.width)
+                let prompt = agent.prompt.isEmpty ? nil : prompts[agent.id]
+                let line = agentLine(
+                    agent, isOpen: prompt != nil, left: textX, top: top, right: width - padding.width)
                 result.append(line)
                 top += line.height
+                if let prompt {
+                    top += Spacing.xs
+                    let well = peerWell(
+                        title: String(localized: "Prompt", bundle: #bundle), body: prompt,
+                        width: agentPromptWellWidth(width))
+                    result.append(well.offset(right: textX, down: top))
+                    top += well.height
+                }
             }
             top += padding.height
             result.items.insert(
@@ -44,13 +61,15 @@
         }
 
         /// The line of a sub-agent from left to right: its state, its name and its task, which opens
-        /// its chat.
-        private static func agentLine(_ agent: SubagentSummary, left: CGFloat, top: CGFloat, right: CGFloat)
-            -> RowLayout
-        {
+        /// its chat, then the chevron that shows its prompt.
+        private static func agentLine(
+            _ agent: SubagentSummary, isOpen: Bool, left: CGFloat, top: CGFloat, right: CGFloat
+        ) -> RowLayout {
             var result = RowLayout(width: right, height: 0)
             let name = TextBlock(NativeText.label(agent.name, style: .heading), width: right - left, selectable: false)
-            let taskWidth = max(right - left - IconSize.medium.points - Spacing.s * 2 - name.size.width, 1)
+            let chevronWidth = agent.prompt.isEmpty ? 0 : Size.smallControl + Spacing.s
+            let taskWidth = max(
+                right - left - IconSize.medium.points - Spacing.s * 2 - name.size.width - chevronWidth, 1)
             let task = TextBlock(
                 NativeText.label(agent.task, style: .heading, color: .textSecondary, weight: .regular),
                 width: taskWidth,
@@ -74,8 +93,33 @@
             let frame = CGRect(x: Spacing.m, y: top, width: right - Spacing.m, height: height)
             result.hits.append(
                 RowHit(frame, action: .command(openAgentCommand(agent.id)), label: AccessibilityText.agent(agent)))
+            if !agent.prompt.isEmpty {
+                // Over the line, the chevron takes its own click: the last hit wins.
+                let chevron = CGRect(
+                    x: right - Size.smallControl, y: top + (height - Size.smallControl) / 2, width: Size.smallControl,
+                    height: Size.smallControl)
+                result.items.append(
+                    .symbol(
+                        isOpen ? .chevronUp : .chevronDown, frame: chevron, size: .small, color: .textSecondary,
+                        rotation: 0))
+                result.hits.append(
+                    RowHit(
+                        chevron, action: .command(toggleAgentPromptCommand(agent.id)),
+                        label: String(localized: "Prompt of \(agent.name)", bundle: #bundle), hoverFill: .fill,
+                        help: String(localized: "Prompt", bundle: #bundle), isExpanded: isOpen))
+            }
             result.height = height
             return result
+        }
+
+        /// The width the prompt of a sub-agent laid out at width takes, in its well.
+        public static func agentPromptWidth(_ width: CGFloat) -> CGFloat {
+            wellBodyWidth(agentPromptWellWidth(width))
+        }
+
+        /// The width of the well of the prompt of a sub-agent: from under the names to the side.
+        private static func agentPromptWellWidth(_ width: CGFloat) -> CGFloat {
+            max(width - Spacing.m * 2 - IconSize.medium.points - Spacing.s, 1)
         }
 
         /// The plan the agent proposes: a "Plan" header, then the plan in a well.

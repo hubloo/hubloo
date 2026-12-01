@@ -1138,6 +1138,28 @@
         }
       }
     },
+    "Prompt" : {
+      "comment" : "The title of the whole prompt a sub-agent was sent, and of the button that shows it.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consigne"
+          }
+        }
+      }
+    },
+    "Prompt of %@" : {
+      "comment" : "What VoiceOver reads of the button that shows the prompt of a sub-agent, named.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consigne de %@"
+          }
+        }
+      }
+    },
     "Purple" : {
       "comment" : "A color of the avatar.",
       "localizations" : {
