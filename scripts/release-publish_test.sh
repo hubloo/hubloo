@@ -9,6 +9,8 @@
 set -euo pipefail
 
 scripts="$(cd "$(dirname "$0")" && pwd)"
+# The make of the system, before the fake one stands first on the PATH.
+real_make="$(command -v make)"
 root="$(mktemp -d)"
 trap 'rm -rf "$root"' EXIT
 fakes="$root/fakes"
@@ -746,6 +748,20 @@ test_appcast_links_release_notes_on_github_only() {
   grep -q 'url="https://updates.example.test/Hubloo-1.0.0.dmg"' "$root/bucket.xml" || die "the feed names another URL"
   grep -q 'sparkle:edSignature="' "$root/bucket.xml" || die "the disk image is not signed"
   grep -q '^edSignature: ' "$root/bucket.xml" || die "the feed is not signed"
+}
+
+test_make_runs_nothing_under_make_n() {
+  cp "$scripts/../Makefile" "$repo/"
+  git -C "$repo" add Makefile
+  git -C "$repo" -c user.name=test -c user.email=test@example.test commit -qm "chore(tooling): make"
+  local value
+  for value in "" 1; do
+    output="$(cd "$repo" && PATH="$fakes:$PATH" "$real_make" -n publish VERSION=1.2.3 DRY_RUN="$value" 2>&1)" &&
+      status=0 || status=$?
+    expect_status 0
+    expect_output "scripts/release-publish.sh ${value:+--dry-run}"
+  done
+  [[ ! -s "$FAKE_LOG" ]] || die "make -n ran the publication: $(cat "$FAKE_LOG")"
 }
 
 tests=("$@")
