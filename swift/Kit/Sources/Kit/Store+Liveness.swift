@@ -13,7 +13,7 @@ extension Store {
     /// isLive tells whether another process still writes the conversation of the session sessionID,
     /// as the last read of the service or a refused message said.
     public func isLive(_ sessionID: String) -> Bool {
-        liveSessionIDs.contains(sessionID)
+        liveSessionIDs.observedContains(sessionID)
     }
 
     /// refreshSession asks the service of the session sessionID whether another process still

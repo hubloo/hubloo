@@ -8,13 +8,13 @@ extension Store {
     /// changed, one neither archived nor imported when there is one, never a sub-agent. Reading it
     /// follows that answer only, not every change of the sessions.
     public func latestSessionID(on machineID: String?) -> String? {
-        latestSessionIDs[machineID ?? ""]
+        latestSessionIDs.observed(machineID ?? "")
     }
 
     /// Every session, the archived ones included, in no order: cheaper than sessions(includeArchived:)
     /// where the order does not matter.
     public func unorderedSessions() -> [Hubloo_V1_Session] {
-        Array(sessionsByID.values)
+        Array(sessionsByID.observedAll().values)
     }
 
     /// isListedBefore orders the sessions as the lists show them: the most recently changed first,
@@ -54,7 +54,7 @@ extension Store {
                 latest[key] = session.id
             }
         }
-        if latest != latestSessionIDs { latestSessionIDs = latest }
+        latestSessionIDs.update(to: latest)
     }
 
     /// Moves a session in the orders once it changed from previous to current, nil when it was not
@@ -101,7 +101,7 @@ extension Store {
 
     private func reindexLatest(previous: Hubloo_V1_Session?, current: Hubloo_V1_Session?) {
         guard let session = current ?? previous, session.parentSessionID.isEmpty else { return }
-        var latest = latestSessionIDs
+        var latest = latestSessionIDs.dictionary
         for key in [session.machineID, ""] {
             let best = latest[key]
             let answering = best.flatMap { sessionsByID[$0] }
@@ -114,7 +114,7 @@ extension Store {
                 latest[key] = bestSession(on: key.isEmpty ? nil : key)
             }
         }
-        if latest != latestSessionIDs { latestSessionIDs = latest }
+        latestSessionIDs.update(to: latest)
     }
 
     private func bestSession(on machineID: String?) -> String? {
