@@ -93,6 +93,7 @@ public enum ComposerInputMetrics {
         let onPaste: @MainActor (String) -> Bool
         let images: ComposerImages?
         @Environment(\.theme) private var theme
+        @Environment(\.isEnabled) private var isEnabled
 
         /// The text field of the composer, bound to text, holding the focus while isFocused.
         public init(
@@ -139,6 +140,9 @@ public enum ComposerInputMetrics {
             // nothing on each key.
             if text != coordinator.sentText {
                 coordinator.replaceText(with: text)
+            }
+            if textView.isEditable != isEnabled {
+                textView.isEditable = isEnabled
             }
             if isFocused, !textView.isFirstResponder {
                 view.requestFocus()
