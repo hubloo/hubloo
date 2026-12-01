@@ -1,6 +1,7 @@
 package sqlite_test
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"strconv"
@@ -179,6 +180,26 @@ func TestTheModuleBackfillsTheAgentsOnceStarted(t *testing.T) {
 
 	sub, _ := pageIDs(t, repo, owner, sessionID, "toolu_1", 0, 0)
 	assert.Len(t, sub, 1)
+}
+
+// A page of one agent is served even when the session cannot be marked for the backfill: the mark
+// only hastens it.
+func TestAPageOfAnAgentIsServedWhenTheBackfillCannotBeHastened(t *testing.T) {
+	db, _, owner, sessionID := setUp(t)
+	var logged bytes.Buffer
+	repo := sqlite.NewLogged(db, zerolog.New(&logged))
+	_, subs := storeImported(t, repo, owner, sessionID, 1, 2)
+	forgetAgents(t, db, owner, sessionID)
+	_, err := db.ExecContext(t.Context(), `CREATE TRIGGER refuse_marks BEFORE UPDATE ON items_agent_pending
+		BEGIN SELECT RAISE(ABORT, 'refused'); END`)
+	require.NoError(t, err)
+
+	sub, more := pageIDs(t, repo, owner, sessionID, "toolu_1", 0, 10)
+
+	assert.Equal(t, subs, sub)
+	assert.False(t, more)
+	assert.Contains(t, logged.String(), "hasten the backfill of the agents of the session")
+	assert.Contains(t, logged.String(), sessionID)
 }
 
 // A session whose page of one agent is read while it waits is backfilled before the others, those

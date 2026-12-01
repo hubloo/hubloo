@@ -11,6 +11,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/rs/zerolog"
 	"go.uber.org/fx"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -23,24 +24,31 @@ import (
 	"github.com/hubloo/hubloo/pkg/kit/id"
 )
 
-// Module provides the ItemRepository of the database, and backfills the touched paths of the
-// sessions stored before they were kept.
-var Module = fx.Module("item.sqlite", fx.Provide(New), fx.Invoke(backfillInBackground))
+// Module provides the ItemRepository of the database, and backfills the touched paths and the
+// agents of the items stored before they were kept.
+var Module = fx.Module("item.sqlite", fx.Provide(newLogged), fx.Invoke(backfillInBackground))
 
 type repository struct {
 	conn database.Conn
 	// inTx is set for the repositories of a unit of work.
 	inTx bool
+	// log tells what the repository failed to do besides what it was asked.
+	log zerolog.Logger
 }
 
 // New returns the ItemRepository stored in db.
 func New(db *sql.DB) item.ItemRepository {
-	return &repository{conn: db}
+	return newLogged(db, zerolog.Nop())
+}
+
+// newLogged returns the ItemRepository stored in db, which logs to log.
+func newLogged(db *sql.DB, log zerolog.Logger) item.ItemRepository {
+	return &repository{conn: db, log: log}
 }
 
 // NewTx returns the ItemRepository whose reads and writes belong to tx.
 func NewTx(tx *sql.Tx) item.ItemRepository {
-	return &repository{conn: tx, inTx: true}
+	return &repository{conn: tx, inTx: true, log: zerolog.Nop()}
 }
 
 // Upsert reads and writes in one transaction, whose write lock keeps two items of a session from
@@ -225,10 +233,11 @@ func (r *repository) listPage(ctx context.Context, userID, sessionID string, age
 		query, args = pageQuery(userID, sessionID, nil, before, from, -1)
 	}
 	if unindexed && !pending.Bool {
-		// The backfill takes this session first: its next pages read the index.
+		// The backfill takes this session first: its next pages read the index. The page does not
+		// need it, and is read without it.
 		if _, err := r.conn.ExecContext(ctx, "UPDATE items_agent_pending SET read = 1 WHERE session_id = ? AND user_id = ?",
 			sessionID, userID); err != nil {
-			return nil, false, fmt.Errorf("hasten the backfill of the session: %w", err)
+			r.log.Warn().Err(err).Str("session", sessionID).Msg("hasten the backfill of the agents of the session")
 		}
 	}
 	rows, err := r.conn.QueryContext(ctx, query, args...)
