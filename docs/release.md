@@ -238,8 +238,9 @@ make publish VERSION=1.4.0
 The first time `sign_update` reads the private key, macOS asks whether to allow it: Always Allow.
 The check of the keys runs before the build, so the question comes before the long wait.
 
-`make publish VERSION=1.4.0 DRY_RUN=1` does everything but the uploads and the tag, and prints the
-uploads and their URLs, never a secret; without credentials, it skips the check of the bucket. Then
+`make publish VERSION=1.4.0 DRY_RUN=1` (or `DRY_RUN=true`; `0` or nothing publishes, any other value
+stops) does everything but the uploads and the tag, and prints the uploads and their URLs, never a
+secret; without credentials, it skips the check of the bucket. Then
 `make publish VERSION=1.4.0 PUBLISH_FLAGS=--no-build` publishes the very disk image the dry run built
 and checked, checked again. `--no-build` also finishes a publication cut off halfway: it uploads the
 versioned disk image again only if the bucket lacks it, and refuses one that differs.
