@@ -26,7 +26,7 @@ private func observed(_ read: () -> Void) -> Fired {
 
 @MainActor @Suite struct ObservedEntriesTests {
     @Test func anEntryReadIsToldOfItsOwnChangesOnly() {
-        var entries = ObservedEntries<String, Int>(["a": 1, "b": 2])
+        let entries = ObservedEntries<String, Int>(["a": 1, "b": 2])
         let first = observed { _ = entries.observed("a") }
         entries["b"] = 3
         #expect(!first.value)
@@ -35,7 +35,7 @@ private func observed(_ read: () -> Void) -> Fired {
     }
 
     @Test func anEntryChangedInPlaceTellsItsReader() {
-        var entries = ObservedEntries<String, [Int]>(["a": [1]])
+        let entries = ObservedEntries<String, [Int]>(["a": [1]])
         let first = observed { _ = entries.observed("a") }
         entries["a", default: []].append(2)
         #expect(first.value)
@@ -43,14 +43,14 @@ private func observed(_ read: () -> Void) -> Fired {
     }
 
     @Test func anEntryReadBeforeItExistsIsToldWhenItComes() {
-        var entries = ObservedEntries<String, Int>()
+        let entries = ObservedEntries<String, Int>()
         let first = observed { _ = entries.observed("a") }
         entries["a"] = 1
         #expect(first.value)
     }
 
     @Test func anEntryRemovedTellsItsReaderAndDropsItsBox() {
-        var entries = ObservedEntries<String, Int>(["a": 1])
+        let entries = ObservedEntries<String, Int>(["a": 1])
         let first = observed { _ = entries.observed("a") }
         #expect(entries.boxCount == 1)
         entries.removeValue(forKey: "a")
@@ -59,14 +59,14 @@ private func observed(_ read: () -> Void) -> Fired {
     }
 
     @Test func theWholeIsToldOfAnyChange() {
-        var entries = ObservedEntries<String, Int>(["a": 1])
+        let entries = ObservedEntries<String, Int>(["a": 1])
         let all = observed { _ = entries.observedAll() }
         entries["b"] = 2
         #expect(all.value)
     }
 
     @Test func anUpdateTellsOnlyTheEntriesThatDiffer() {
-        var entries = ObservedEntries<String, Int>(["a": 1, "b": 2, "c": 3])
+        let entries = ObservedEntries<String, Int>(["a": 1, "b": 2, "c": 3])
         let first = observed { _ = entries.observed("a") }
         let second = observed { _ = entries.observed("b") }
         let third = observed { _ = entries.observed("c") }
@@ -77,8 +77,19 @@ private func observed(_ read: () -> Void) -> Fired {
         #expect(entries.dictionary == ["a": 1, "b": 5])
     }
 
+    @Test func aSetElementReadBeforeItComesKeepsItsBoxUntilItGoes() {
+        let set = ObservedSet<String>()
+        let first = observed { _ = set.observedContains("a") }
+        set.remove("a")
+        #expect(set.boxCount == 1, "its reader waits for it")
+        set.insert("a")
+        #expect(first.value)
+        set.remove("a")
+        #expect(set.boxCount == 0)
+    }
+
     @Test func aSetElementReadIsToldOfItsOwnChangesOnly() {
-        var set = ObservedSet<String>()
+        let set = ObservedSet<String>()
         let first = observed { _ = set.observedContains("a") }
         set.insert("b")
         #expect(!first.value)
@@ -163,6 +174,51 @@ private func observed(_ read: () -> Void) -> Fired {
                 }), from: "m1")
         store.flushLive()
         #expect(activity.value)
+    }
+
+    @Test func aReaderToldOfAChangeMayReadTheStoreAtOnce() {
+        let store = makeStore()
+        let read = Fired()
+        // The handler runs before the change, on the main actor that writes: it reads the entry
+        // changing, the whole and another entry, as a view model following the store does.
+        withObservationTracking {
+            _ = store.session("ses_1")
+            _ = store.items(for: "ses_1")
+            _ = store.isLive("ses_1")
+        } onChange: {
+            MainActor.assumeIsolated {
+                _ = store.session("ses_1")
+                _ = store.sessions(includeArchived: true)
+                _ = store.items(for: "ses_1")
+                _ = store.isLive("ses_2")
+                _ = store.latestSessionID(on: nil)
+                read.fire()
+            }
+        }
+
+        store.apply(sessionEvent(1, session("ses_1", updated: 5)), from: "m1")
+
+        #expect(read.value)
+        #expect(store.session("ses_1")?.updateTime.seconds == 5)
+    }
+
+    @Test func aReaderOfAListToldOfAnItemMayReadTheListAtOnce() async {
+        let store = makeStore()
+        store.itemLists[ItemList(sessionID: "ses_1", scope: .all)] = []
+        let counted = Fired()
+        withObservationTracking {
+            _ = store.items(for: "ses_1")
+        } onChange: {
+            MainActor.assumeIsolated {
+                _ = store.items(for: "ses_1")?.count
+                counted.fire()
+            }
+        }
+
+        store.apply(itemEvent(1, item("itm_1", at: 1)), from: "m1")
+
+        #expect(counted.value)
+        #expect(store.items(for: "ses_1")?.map(\.id) == ["itm_1"])
     }
 
     @Test func aSessionReadIsToldOfItsOwnEvents() {
