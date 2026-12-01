@@ -3,6 +3,7 @@ import FeatureCore
 import FeatureTesting
 import Foundation
 import Kit
+import Observation
 import SwiftProtobuf
 import Testing
 
@@ -127,6 +128,16 @@ private func itemHit(_ id: String, in sessionID: String) -> Hubloo_V1_SearchHit 
     }
 }
 
+/// Changes counts the changes an observation saw.
+private final class Changes: @unchecked Sendable {
+    private let lock = NSLock()
+    private var changes = 0
+
+    var seen: Int { lock.withLock { changes } }
+
+    func add() { lock.withLock { changes += 1 } }
+}
+
 @MainActor @Suite struct SearchModelTests {
     private func store(answering hits: [Hubloo_V1_SearchHit]) async -> (Store, FakeTransport) {
         let transport = FakeTransport()
@@ -149,6 +160,50 @@ private func itemHit(_ id: String, in sessionID: String) -> Hubloo_V1_SearchHit 
         #expect(model.selectedRow?.target == .session("b"))
         model.moveSelection(.next)
         #expect(model.selectedRow?.target == .session("b"))
+        await store.disconnect(machine: "m")
+    }
+
+    @Test func searchesTheQueryAsItChangesOnceAttached() async {
+        let (store, transport) = await store(answering: [sessionHit("a", title: "Auth")])
+        let model = SearchModel(pause: .zero, now: { now })
+        model.attach(to: store)
+        model.query = "a"
+        model.query = "au"
+        model.query = "auth"
+
+        await model.searched()
+
+        #expect(model.results.rows.map(\.title) == ["Auth"])
+        #expect(transport.requests.map(\.path) == ["/v1/search?query=auth"], "a newer key cancels the search before")
+        model.query = ""
+        await model.searched()
+        #expect(model.results.isEmpty)
+        model.detach()
+        model.query = "webhook"
+        await model.searched()
+        #expect(transport.requests.count == 1, "a model taken off its view searches nothing")
+        await store.disconnect(machine: "m")
+    }
+
+    @Test func theKeysChangeNothingTheViewReadsUntilTheHitsLand() async {
+        let (store, _) = await store(answering: [sessionHit("a", title: "Auth")])
+        let model = SearchModel(pause: .zero, now: { now })
+        model.query = "auth"
+        await model.run(in: store)
+        // The first key of a new query takes back the hint of the one answered.
+        model.query = "auth w"
+        let changes = Changes()
+        withObservationTracking {
+            _ = (model.results, model.items, model.hint, model.failed, model.selectedRowID, model.searchedQuery)
+        } onChange: {
+            changes.add()
+        }
+
+        model.query = "auth we"
+        model.query = "auth web"
+        model.query = "auth webh"
+
+        #expect(changes.seen == 0)
         await store.disconnect(machine: "m")
     }
 

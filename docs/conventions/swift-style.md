@@ -88,7 +88,9 @@
   of the window, laid out by TextKit 2, adds a view for its line at each key, which tells every
   view above it that its constraints changed, and SwiftUI then lays out the whole window again and
   measures its least size. The field tells its screen each key through a closure, never a binding,
-  whose write would update the views that hold it.
+  whose write would update the views that hold it. The search of the sidebar keeps its query in its
+  model, which no body reads, and asks the machines once the keys pause (`SearchModel`): a key draws
+  the field alone, and the hits land a few frames later.
 - The Store is observed entry by entry, never as a whole: each of its dictionaries
   (`ObservedEntries`) gives every entry its own observable box, so a view reading the session, the
   items of a list, the modules, the git state, the activity or the live text of one session is

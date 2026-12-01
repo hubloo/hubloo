@@ -167,15 +167,26 @@ public struct SearchResults: Equatable, Sendable {
 }
 
 /// SearchModel runs the search of the sidebar as the user types: it waits for a short pause, asks
-/// every machine, and keeps the hits of the latest query only.
+/// every machine, and keeps the hits of the latest query only. Only the field reads the query: a
+/// key changes nothing else the view shows until the hits of the search land.
 @MainActor @Observable
 public final class SearchModel {
-    /// query is the text of the field.
-    public var query = ""
+    /// query is the text of the field; a change searches it again once attached to a store.
+    public var query = "" {
+        didSet {
+            guard query != oldValue else { return }
+            updateHint()
+            schedule()
+        }
+    }
     /// searchedQuery is the query results answer, behind query while a search runs.
     public private(set) var searchedQuery = ""
     /// failed says the last query reached no machine.
     public private(set) var failed = false
+    /// hint is the line the view shows while it has no hit: none while a newer query than the one
+    /// answered is still running, so "Aucun résultat" never speaks of a query already replaced. It
+    /// changes as the query empties or a search answers, not at each key.
+    public private(set) var hint: SidebarHint?
     /// selectedRowID is the row the arrow keys point to.
     public var selectedRowID: SearchHitRow.ID?
     /// items are the rows of the list of the hits, titles of the groups included.
@@ -193,6 +204,10 @@ public final class SearchModel {
 
     @ObservationIgnored private let pause: Duration
     @ObservationIgnored private let now: @Sendable () -> Date
+    /// The store a change of the query searches, while the view shows.
+    @ObservationIgnored private weak var store: Store?
+    /// The search of the latest query, which a newer one cancels.
+    @ObservationIgnored private var search: Task<Void, Never>?
 
     /// SearchModel waits pause after the last keystroke before it searches.
     public init(pause: Duration = .milliseconds(180), now: @escaping @Sendable () -> Date = { .now }) {
@@ -200,15 +215,37 @@ public final class SearchModel {
         self.now = now
     }
 
-    /// run searches the current query in store after the pause; the view runs it again on each
-    /// keystroke, which cancels the search before.
+    /// attach searches the query in store as it changes, from now on.
+    public func attach(to store: Store) {
+        self.store = store
+        schedule()
+    }
+
+    /// detach stops searching: the search under way is cancelled.
+    public func detach() {
+        search?.cancel()
+        search = nil
+        store = nil
+    }
+
+    /// schedule cancels the search under way and starts one of the current query.
+    private func schedule() {
+        search?.cancel()
+        guard let store else { return }
+        search = Task { [weak self] in await self?.run(in: store) }
+    }
+
+    /// searched returns once the search of the latest query is over.
+    func searched() async {
+        await search?.value
+    }
+
+    /// run searches the current query in store after the pause; a change of the query runs it
+    /// again, cancelling the search before.
     public func run(in store: Store) async {
         let query = query.trimmingCharacters(in: .whitespaces)
         guard !query.isEmpty else {
-            results = SearchResults()
-            searchedQuery = ""
-            failed = false
-            selectedRowID = nil
+            land(SearchResults(), for: "", failed: false)
             return
         }
         do {
@@ -223,27 +260,35 @@ public final class SearchModel {
                 SearchResults.grouping(hits, query: query, sessions: sessions, now: now, lookup: lookup)
             }.value
             try Task.checkCancellation()
-            results = grouped
-            searchedQuery = query
-            failed = false
+            land(grouped, for: query, failed: false)
         } catch is CancellationError {
             return
         } catch {
-            results = SearchResults()
-            searchedQuery = query
-            failed = true
-        }
-        if !results.rows.contains(where: { $0.id == selectedRowID }) {
-            selectedRowID = results.rows.first?.id
+            land(SearchResults(), for: query, failed: true)
         }
     }
 
-    /// hint is the line the view shows while it has no hit: none while a newer query than the one
-    /// answered is still running, so "Aucun résultat" never speaks of a query already replaced.
-    public var hint: SidebarHint? {
+    /// land shows the results of query, writing only what changed: the views reading a value
+    /// that stays the same are not drawn again.
+    private func land(_ results: SearchResults, for query: String, failed: Bool) {
+        if results != self.results { self.results = results }
+        if query != searchedQuery { searchedQuery = query }
+        if failed != self.failed { self.failed = failed }
+        if !results.rows.contains(where: { $0.id == selectedRowID }) {
+            let first = results.rows.first?.id
+            if first != selectedRowID { selectedRowID = first }
+        }
+        updateHint()
+    }
+
+    /// updateHint follows the query typed and the one answered, writing the hint only when it
+    /// changes.
+    private func updateHint() {
         let typed = query.trimmingCharacters(in: .whitespaces)
-        if !typed.isEmpty && typed != searchedQuery { return nil }
-        return SidebarHint.hint(for: .search, query: searchedQuery, failed: failed)
+        let hint =
+            !typed.isEmpty && typed != searchedQuery
+            ? nil : SidebarHint.hint(for: .search, query: searchedQuery, failed: failed)
+        if hint != self.hint { self.hint = hint }
     }
 
     /// moveSelection points the arrow keys to the row before or after the selected one.
