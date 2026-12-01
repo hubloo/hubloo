@@ -202,11 +202,13 @@ public enum ModelMenu {
 /// the settings and of a new session, ask through a session of the machine.
 public enum MachineModels {
     /// load returns the models of machineID, any machine when nil, as the service lists them; empty
-    /// when it has no session or cannot answer, for the menu to fall back to its own list. The model
-    /// and the effort a session that names none runs with come with them, which the Store keeps.
+    /// when it has no session or cannot answer, for the menu to fall back to its own list. A machine
+    /// whose sessions are all archived, which the Store reads on demand, answers through its latest.
+    /// The model and the effort a session that names none runs with come with them, which the Store
+    /// keeps.
     @MainActor
     public static func load(on machineID: String?, from store: Store) async -> [ModelChoice] {
-        guard let sessionID = store.latestSessionID(on: machineID),
+        guard let sessionID = await store.answeringSessionID(on: machineID),
             let models = await store.refreshModels(for: sessionID)
         else { return [] }
         return models.map(ModelNaming.choice(for:))
