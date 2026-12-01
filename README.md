@@ -115,11 +115,14 @@ in the search. You can change this later in Réglages → Machines.
   inspector and shows it again; the app remembers your choice.
 - **Search** (⌘K): the sessions, the passages of the conversations and the projects. A passage
   opens its conversation; what the sub-agents wrote stays out of the results.
+- **Zoom**: ⌘+ and ⌘- make the whole interface larger or smaller, the conversation included, from
+  85 % to 150 %; ⌘0 puts it back to its actual size. The app remembers the zoom of each Mac. The
+  chat text size of the settings multiplies with it.
 - **Notifications**: when a session needs you (a tool to allow, a question, a plan, the end of a
   turn), when the agent declares the work done or fails; a sound at the end of a session, if you
   want it.
 - **Shortcuts**: ⌘N new session, ⌘K search, ⌘↑ and ⌘↓ the previous and next session, ⌥⌘I the
-  inspector; in the chat, Escape stops the agent and sends the queued messages, Escape twice
+  inspector, ⌘+, ⌘- and ⌘0 the zoom; in the chat, Escape stops the agent and sends the queued messages, Escape twice
   rewinds, Return allows or validates, ⇧Tab switches the mode. Réglages → Raccourcis lists them.
 
 ## Privacy and security
