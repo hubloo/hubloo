@@ -78,7 +78,7 @@ extension TranscriptTableController {
         case .tools(_, let entries):
             return entries.map { AccessibilityText.tool(ToolPresentation.row(for: $0)) }.joined(separator: "\n")
         case .file(_, let call): return ToolPresentation.path(of: call)
-        case .agents(_, let entries): return entries.map { "\($0.name) : \($0.task)" }.joined(separator: "\n")
+        case .agents(_, let entries): return entries.map { "\($0.name), \($0.task)" }.joined(separator: "\n")
         case .agentPrompt, .peerMessage: return PeerMessageText.content(of: row).map(PeerMessageText.accessibility)
         case .notice(_, let text): return text
         case .compaction: return NoticeText.compactedLine
