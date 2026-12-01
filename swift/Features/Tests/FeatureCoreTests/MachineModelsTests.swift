@@ -262,4 +262,31 @@ private func served(_ id: String, family: String, version: String, order: Int32)
         #expect(answers == 2, "a machine that confirms its defaults is asked no more")
         await store.disconnect(machine: PreviewFixtures.machineID)
     }
+
+    @Test func theRetryOfTheDefaultsStopsWithItsTask() async {
+        let transport = FakeTransport()
+        transport.on("GET", "/v1/sessions/ses_1/models", answer: Hubloo_V1_ListModelsResponse())
+        let store = await Store.connected(
+            machine: PreviewFixtures.machineID, transport: transport, sessions: [session("ses_1", minutesAgo: 1)])
+        let answered = AsyncStream<Void>.makeStream()
+        var answers = 0
+        let count: ([ModelChoice]) -> Void = { _ in
+            answers += 1
+            answered.continuation.yield()
+        }
+
+        // A new session asks in the task of the machine it shows: choosing another machine, or
+        // leaving, cancels it.
+        let asking = Task {
+            await MachineModels.loadDefaults(
+                on: PreviewFixtures.machineID, from: store, attempts: 4, pause: .seconds(60), onAnswer: count)
+        }
+        var iterator = answered.stream.makeAsyncIterator()
+        _ = await iterator.next()
+        asking.cancel()
+        await asking.value
+
+        #expect(answers == 1, "a machine that tells no defaults is not asked again once the task ends")
+        await store.disconnect(machine: PreviewFixtures.machineID)
+    }
 }

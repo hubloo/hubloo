@@ -30,10 +30,24 @@ struct KeptLoad<Value> {
     var complete: Bool
 }
 
-/// KeptMenu is a menu a machine gave, and when.
+/// KeptMenu is a menu a machine gave, and when; isCurrent is false while it holds what an earlier
+/// menu told and the last one did not, such as the defaults of a machine.
 struct KeptMenu<Value> {
     var value: Value
     var fetchedAt: Date
+    var isCurrent = true
+}
+
+/// KeptModelDefaults are defaults of a machine as one entry of the Store keeps them, with whether
+/// the menu that holds them told them last.
+public struct KeptModelDefaults: Sendable, Equatable {
+    public let defaults: ModelDefaults
+    public let isCurrent: Bool
+
+    public init(defaults: ModelDefaults, isCurrent: Bool) {
+        self.defaults = defaults
+        self.isCurrent = isCurrent
+    }
 }
 
 /// ComposerMenus are the menus of the composer the machines gave, kept by session and by folder: a
@@ -118,11 +132,22 @@ extension Store {
     /// The model and the effort a session that names none runs with on a machine, any machine when
     /// nil, as one of its sessions last told them; nil while none told.
     public func keptModelDefaults(onMachine machineID: String?) -> ModelDefaults? {
+        keptMachineModelDefaults(onMachine: machineID)?.defaults
+    }
+
+    /// The defaults of keptModelDefaults(onMachine:), with whether the menu that holds them, the
+    /// same one, told them last.
+    public func keptMachineModelDefaults(onMachine machineID: String?) -> KeptModelDefaults? {
         let prefix = machineID.map { ComposerMenus.folderPrefix(machineID: $0) } ?? "folder\u{0}"
         return menus.models
             .filter { $0.key.hasPrefix(prefix) }
             .sorted { $0.value.fetchedAt > $1.value.fetchedAt }
-            .lazy.compactMap { ModelDefaults($0.value.value) }.first
+            .lazy.compactMap { entry in
+                ModelDefaults(entry.value.value).map {
+                    KeptModelDefaults(defaults: $0, isCurrent: entry.value.isCurrent)
+                }
+            }
+            .first
     }
 
     /// The commands last kept for a session, else for its folder until its own load fails; nil when
@@ -256,9 +281,10 @@ extension Store {
                 fetchedAt -= Self.menuRefreshInterval
                 menus.retryAt[loadKey] = menuClock().addingTimeInterval(Self.menuRetryDelay)
             }
-            menus[keyPath: path][sessionKey] = KeptMenu(value: kept.own, fetchedAt: fetchedAt)
+            menus[keyPath: path][sessionKey] = KeptMenu(value: kept.own, fetchedAt: fetchedAt, isCurrent: kept.complete)
             if let folder = folderKey(of: sessionID) {
-                menus[keyPath: path][folder] = KeptMenu(value: kept.shared, fetchedAt: fetchedAt)
+                menus[keyPath: path][folder] = KeptMenu(
+                    value: kept.shared, fetchedAt: fetchedAt, isCurrent: kept.complete)
             }
         }
         menuLoads[loadKey] = load

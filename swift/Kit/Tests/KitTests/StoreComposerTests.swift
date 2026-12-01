@@ -240,4 +240,24 @@ extension StoreTests {
         #expect(store.keptModelDefaultsAreCurrent(for: "ses_1"))
         await store.disconnect(machine: "m1")
     }
+
+    @Test func theDefaultsOfAMachineAndWhetherTheyAreCurrentComeFromOneEntry() async throws {
+        let store = await storeWithSession()
+        var other = session("ses_2", updated: 10)
+        other.cwd = "/elsewhere"
+        store.apply(sessionEvent(2, other), from: "m1")
+        http.on(
+            "GET", "/v1/sessions/ses_1/models",
+            answer: Hubloo_V1_ListModelsResponse.with { $0.defaultModel = "claude-opus-5-5" })
+        http.on("GET", "/v1/sessions/ses_2/models", answer: Hubloo_V1_ListModelsResponse())
+        await store.refreshModels(for: "ses_1")
+        await store.refreshModels(for: "ses_2")
+
+        let kept = store.keptMachineModelDefaults(onMachine: "m1")
+
+        #expect(kept?.defaults.model == "claude-opus-5-5")
+        #expect(kept?.isCurrent == true, "the folder that holds them told them last")
+        #expect(!store.keptModelDefaultsAreCurrent(for: "ses_2"), "another folder told none")
+        await store.disconnect(machine: "m1")
+    }
 }
