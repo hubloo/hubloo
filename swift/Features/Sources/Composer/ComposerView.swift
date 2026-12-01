@@ -71,8 +71,8 @@ public struct ComposerView: View {
             )
             .frame(maxWidth: Size.chat, alignment: .leading)
             if let activity = model.activity {
-                // The line counts whole minutes from the start of the turn: it redraws when one ends.
-                TimelineView(.periodic(from: activity.since, by: 60)) { context in
+                // The line counts the seconds from the start of the turn: it redraws as each one ends.
+                TimelineView(.periodic(from: activity.since, by: 1)) { context in
                     ActivityLine(
                         phase: activity.phase, elapsed: max(context.date.timeIntervalSince(activity.since), 0),
                         detail: activity.detail, isStalled: activity.isStalled)
