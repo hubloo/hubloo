@@ -27,6 +27,12 @@ final class ChatBudgetTests: XCTestCase {
     static let scrollP99: Double = 12
     /// The share of hitches while scrolling the long session.
     static let scrollHitchRate = 0.02
+    /// The 95th percentile of the work of a frame while the window of the long session resizes,
+    /// in milliseconds: the budget of a frame, which laying out and drawing the rows in view of a
+    /// wide window on each frame overshoots.
+    static let resizeP95: Double = 8.3
+    /// The share of hitches while the window resizes.
+    static let resizeHitchRate = 0.05
 
     override func setUpWithError() throws {
         try ChatHarness.skipInDebug()
@@ -68,6 +74,25 @@ final class ChatBudgetTests: XCTestCase {
         XCTAssertLessThan(best.p95, Self.scrollP95)
         XCTAssertLessThan(best.p99, Self.scrollP99)
         XCTAssertLessThanOrEqual(best.hitchRate, Self.scrollHitchRate)
+    }
+
+    func testResizingTheLongSessionStaysInBudget() throws {
+        // The best of three runs, in the wide window of a large display, where the conversation
+        // runs the whole width of the card.
+        var runs: [FrameStats] = []
+        for _ in 0..<3 {
+            let harness = ChatHarness()
+            harness.open(size: ChatHarness.wideWindow)
+            harness.settle()
+            runs.append(FrameStats(harness.resize(frames: 160)))
+            harness.settle()
+            XCTAssertTrue(harness.rowsInViewAreDrawn, "the rows resized are drawn")
+            harness.close()
+        }
+        let best = try XCTUnwrap(runs.min { $0.p95 < $1.p95 })
+        print("PERF budget resize wide long \(best)")
+        XCTAssertLessThan(best.p95, Self.resizeP95)
+        XCTAssertLessThanOrEqual(best.hitchRate, Self.resizeHitchRate)
     }
 
     func testTypingOverAShortSessionStaysInBudget() throws {

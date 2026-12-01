@@ -29,6 +29,8 @@ final class ChatHarness {
     static let openFrameLimit = 10
     /// Where the window of the harness lies: off every screen.
     static let offscreen = CGPoint(x: -20_000, y: -20_000)
+    /// The chat of a Studio Display, the sidebar and the inspector beside it.
+    static let wideWindow = CGSize(width: 1_980, height: 1_300)
     /// What the user types in the composer, a key a frame.
     static let typedMessage = String(repeating: "Peux-tu ajouter les tests et ouvrir la PR ? ", count: 4)
 

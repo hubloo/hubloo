@@ -120,6 +120,34 @@ final class ChatPerformanceTests: XCTestCase {
         report("resize short", frames: harness.resize(frames: 160))
     }
 
+    func testResizeWideLongSession() {
+        let harness = ChatHarness()
+        harness.open(size: ChatHarness.wideWindow)
+        harness.settle()
+        report("resize wide long", frames: harness.resize(frames: 160))
+    }
+
+    func testResizeWideShortSession() {
+        let harness = ChatHarness(itemCount: 30, endsWithLongAnswer: true)
+        harness.open(size: ChatHarness.wideWindow)
+        harness.settle()
+        report("resize wide short", frames: harness.resize(frames: 160))
+    }
+
+    func testScrollWideLongSession() {
+        let harness = ChatHarness()
+        harness.open(size: ChatHarness.wideWindow)
+        harness.settle()
+        report("scroll wide long", frames: harness.scroll(by: -40, frames: 300))
+    }
+
+    func testStreamIntoWideLongSession() throws {
+        let harness = ChatHarness(streaming: true)
+        harness.open(size: ChatHarness.wideWindow)
+        harness.settle()
+        report("stream wide long", frames: try XCTUnwrap(harness.stream(LiveTextScript())))
+    }
+
     // MARK: - Metrics
 
     /// Opening the long session: its time, its CPU, and the building of its rows.
