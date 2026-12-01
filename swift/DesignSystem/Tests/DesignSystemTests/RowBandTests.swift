@@ -310,3 +310,30 @@ private final class TopFill: NSView {
 private final class FlippedView: NSView {
     override var isFlipped: Bool { true }
 }
+
+extension RowBandTests {
+    @MainActor
+    @Test func aBandInViewDrawsANewWidthOnTheSpotWhereTheRowGrewPastItsImage() throws {
+        // A narrower width wraps the text on more lines: the former image would leave the bottom
+        // of the row in view without drawing until the new one came.
+        let canvas = RowCanvas(frame: CGRect(x: 0, y: 0, width: 300, height: 300))
+        canvas.rowLayout = Self.fills(at: [0], height: 200)
+        canvas.inView = canvas.bounds
+        canvas.reach = canvas.bounds
+        let band = try #require(canvas.subviews.first as? RowBand)
+        let first = try #require(band.image)
+        var narrower = Self.fills(at: [0, 260], height: 300)
+        narrower.width = 180
+        canvas.rowLayout = narrower
+        let image = try #require(band.image)
+        #expect(image !== first, "drawn on the spot")
+        #expect(canvas.isDrawn(in: canvas.bounds))
+
+        // Out of view, the grown part waits for the image drawn away from the main thread.
+        canvas.inView = CGRect(x: 0, y: 0, width: 300, height: 100)
+        var narrowest = Self.fills(at: [0, 260, 360], height: 400)
+        narrowest.width = 160
+        canvas.rowLayout = narrowest
+        #expect(band.image === image, "the former image shows meanwhile")
+    }
+}
