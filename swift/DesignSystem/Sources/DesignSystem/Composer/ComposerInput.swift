@@ -94,6 +94,7 @@ public enum ComposerInputMetrics {
         let images: ComposerImages?
         @Environment(\.theme) private var theme
         @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.zoom) private var zoom
 
         /// The text field of the composer, bound to text, holding the focus while isFocused.
         public init(
@@ -130,11 +131,14 @@ public enum ComposerInputMetrics {
             let coordinator = context.coordinator
             coordinator.owner = self
             let textView = view.textView
-            // Setting a font or a color restyles the whole text: only a new theme does it.
-            let style = InputStyle(placeholder: placeholder, text: theme.textPrimary, hint: theme.textSecondary)
+            // Setting a font or a color restyles the whole text: only a new theme or zoom does it.
+            let style = InputStyle(
+                placeholder: placeholder, text: theme.textPrimary, hint: theme.textSecondary, zoom: zoom)
             if style != coordinator.style {
+                let isNewZoom = coordinator.style.map { $0.zoom != zoom } ?? false
                 coordinator.style = style
                 textView.apply(style)
+                if isNewZoom { view.fontDidChange() }
             }
             // The text the view sent is the text it holds: compared to it, the binding costs
             // nothing on each key.
@@ -246,6 +250,8 @@ public enum ComposerInputMetrics {
         let placeholder: String
         let text: Color
         let hint: Color
+        /// The zoom the font of the text follows.
+        var zoom = Zoom.actualSize
     }
 
     /// InputScrollView scrolls the text of the composer once it outgrows its most lines.
@@ -307,6 +313,13 @@ public enum ComposerInputMetrics {
                 // The view that took the focus keeps it; the owner learns the text does not hold it.
                 textView.input?.focusChanged(false)
             }
+        }
+
+        /// Drops the height measured, the lines taking another height, and asks SwiftUI to size the
+        /// view again.
+        func fontDidChange() {
+            measured = nil
+            invalidateIntrinsicContentSize()
         }
 
         /// Drops the height measured, and asks SwiftUI to size the view again when it changes.

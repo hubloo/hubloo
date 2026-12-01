@@ -39,6 +39,7 @@ import SwiftUI
         @Binding var text: String
         let onKey: @MainActor (PickerKey) -> Bool
         @Environment(\.theme) private var theme
+        @Environment(\.zoom) private var zoom
 
         func makeCoordinator() -> SearchTextField.Coordinator {
             SearchTextField.Coordinator()
@@ -54,17 +55,20 @@ import SwiftUI
             context.coordinator.onText = { text = $0 }
             context.coordinator.onKey = onKey
             if field.stringValue != text { field.stringValue = text }
-            field.style(placeholder: placeholder, text: NSColor(theme.textPrimary), hint: NSColor(theme.textSecondary))
+            field.style(
+                placeholder: placeholder, text: NSColor(theme.textPrimary), hint: NSColor(theme.textSecondary),
+                zoom: zoom)
         }
     }
 
     /// SearchTextField is the field of the search of the picker, without border nor background.
     final class SearchTextField: NSTextField {
-        /// FieldStyle is the placeholder and the colors of the field.
+        /// FieldStyle is the placeholder, the colors and the zoom of the field.
         private struct FieldStyle: Equatable {
             let placeholder: String
             let text: NSColor
             let hint: NSColor
+            let zoom: Zoom
         }
 
         /// The placeholder and the colors the field was given last.
@@ -99,15 +103,17 @@ import SwiftUI
             }
         }
 
-        /// Draws the text and the placeholder in the given colors, which VoiceOver reads too.
-        func style(placeholder: String, text: NSColor, hint: NSColor) {
-            let style = FieldStyle(placeholder: placeholder, text: text, hint: hint)
+        /// Draws the text and the placeholder in the given colors, which VoiceOver reads too, in the
+        /// size of the headings at zoom.
+        func style(placeholder: String, text: NSColor, hint: NSColor, zoom: Zoom) {
+            let style = FieldStyle(placeholder: placeholder, text: text, hint: hint, zoom: zoom)
             guard style != styled else { return }
             styled = style
+            let font = NSFont.systemFont(ofSize: TextStyle.heading.size(at: zoom))
+            self.font = font
             textColor = text
             placeholderAttributedString = NSAttributedString(
-                string: placeholder,
-                attributes: [.font: font ?? .systemFont(ofSize: TextStyle.heading.size), .foregroundColor: hint])
+                string: placeholder, attributes: [.font: font, .foregroundColor: hint])
             setAccessibilityLabel(placeholder)
         }
 

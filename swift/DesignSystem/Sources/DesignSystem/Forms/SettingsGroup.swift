@@ -103,7 +103,7 @@ public struct SettingsToggle: View {
         Toggle(title, isOn: $isOn)
             .toggleStyle(.switch)
             .labelsHidden()
-            .controlSize(.small)
+            .controlSize(Zoom.current.controlSize)
             .tint(theme.success)
     }
 }

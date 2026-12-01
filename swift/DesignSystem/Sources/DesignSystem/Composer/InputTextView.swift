@@ -48,13 +48,16 @@
             super.init(frame: frame, textContainer: textContainer)
         }
 
-        /// Draws the text and the placeholder with style, which VoiceOver reads too.
+        /// Draws the text and the placeholder with style, which VoiceOver reads too, in the text
+        /// style at its zoom.
         func apply(_ style: InputStyle) {
+            let font = Zoom.with(style.zoom) { TextStyle.text.nsFont }
+            if self.font != font { self.font = font }
             textColor = NSColor(style.text)
             insertionPointColor = NSColor(style.text)
             placeholder = NSAttributedString(
                 string: style.placeholder,
-                attributes: [.font: TextStyle.text.nsFont, .foregroundColor: NSColor(style.hint)])
+                attributes: [.font: font, .foregroundColor: NSColor(style.hint)])
             setAccessibilityLabel(Self.accessibilityName)
             setAccessibilityPlaceholderValue(style.placeholder)
         }

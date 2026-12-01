@@ -127,6 +127,7 @@ public struct TableList<ID: Hashable & Sendable, Row: View>: View {
             (coordinator.table as? TableListTableView)?.swipe?.animates =
                 context.environment.animatesMotion && !context.environment.accessibilityReduceMotion
             coordinator.apply(items, animated: !context.transaction.disablesAnimations)
+            coordinator.follow(context.environment.zoom)
         }
     }
 
@@ -159,8 +160,10 @@ public struct TableList<ID: Hashable & Sendable, Row: View>: View {
         private var swipeActions: (ID) -> [TableListAction] = { _ in [] }
         private var row: ((ID) -> Row)?
         /// The height of each shape, measured on the first row of the shape: a row never wraps, so
-        /// the width of the list leaves it as it is.
+        /// the width of the list leaves it as it is, but a zoom measures them again.
         private var heights: [Int: CGFloat] = [:]
+        /// The zoom the heights were measured at.
+        private var zoom = Zoom.actualSize
         private lazy var sizer = NSHostingView(rootView: AnyView(EmptyView()))
 
         func take(_ view: TableListView<ID, Row>) {
@@ -194,6 +197,18 @@ public struct TableList<ID: Hashable & Sendable, Row: View>: View {
                     table.moveRow(at: source, to: destination)
                     if !reshaped.isEmpty { table.noteHeightOfRows(withIndexesChanged: reshaped) }
                 }
+            }
+        }
+
+        /// follow measures the shapes again at a new zoom and gives every row its new height, at
+        /// once: the rows draw themselves at the new scale.
+        func follow(_ zoom: Zoom) {
+            guard zoom != self.zoom else { return }
+            self.zoom = zoom
+            heights = [:]
+            guard let table, !items.isEmpty else { return }
+            run(animated: false) {
+                table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<items.count))
             }
         }
 
