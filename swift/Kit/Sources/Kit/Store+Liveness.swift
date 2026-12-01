@@ -13,6 +13,11 @@ extension Store {
     /// have, deleted or never there; "NOT_FOUND" only says a route is unknown.
     public nonisolated static let sessionNotFoundCode = "SESSION_NOT_FOUND"
 
+    /// isSessionNotFound says error is the answer of a service that does not have the session.
+    public nonisolated static func isSessionNotFound(_ error: any Error) -> Bool {
+        (error as? APIError)?.code == sessionNotFoundCode
+    }
+
     /// isLive tells whether another process still writes the conversation of the session sessionID,
     /// as the last read of the service or a refused message said.
     public func isLive(_ sessionID: String) -> Bool {

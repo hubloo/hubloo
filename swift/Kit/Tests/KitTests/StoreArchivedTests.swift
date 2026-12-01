@@ -64,6 +64,43 @@ import Testing
         await store.disconnect(machine: "m1")
     }
 
+    @Test func aMachineThatCouldNotAnswerOutweighsOneWithoutTheSession() async {
+        let notFound: FakeHTTPTransport.Handler = { _ in
+            let envelope = Hubloo_V1_Error.with { $0.code = Store.sessionNotFoundCode }
+            return HTTPResponse(status: 404, headers: [:], body: try envelope.serializedData())
+        }
+        let unavailable: FakeHTTPTransport.Handler = { _ in
+            let envelope = Hubloo_V1_Error.with { $0.code = "UNAVAILABLE" }
+            return HTTPResponse(status: 503, headers: [:], body: try envelope.serializedData())
+        }
+        for answers in [(notFound, unavailable), (unavailable, notFound)] {
+            let first = FakeHTTPTransport()
+            let second = FakeHTTPTransport()
+            first.on("GET", "/v1/sessions/ses_old", answers.0)
+            second.on("GET", "/v1/sessions/ses_old", answers.1)
+            let store = await connected(["m1": first, "m2": second])
+
+            do {
+                try await store.fetchSession("ses_old")
+                Issue.record("no machine gave the session")
+            } catch {
+                #expect(!Store.isSessionNotFound(error), "the machine that failed may have it")
+            }
+            await store.disconnect(machine: "m1")
+            await store.disconnect(machine: "m2")
+        }
+        let alone = FakeHTTPTransport()
+        alone.on("GET", "/v1/sessions/ses_old", notFound)
+        let store = await connected(["m1": alone])
+        do {
+            try await store.fetchSession("ses_old")
+            Issue.record("no machine has the session")
+        } catch {
+            #expect(Store.isSessionNotFound(error), "no machine has it")
+        }
+        await store.disconnect(machine: "m1")
+    }
+
     @Test func aReloadKeepsTheArchivedSessionsHeld() async throws {
         let http = FakeHTTPTransport()
         http.on("GET", "/v1/sessions/ses_old", answer: answer(session("ses_old", archived: true)))
