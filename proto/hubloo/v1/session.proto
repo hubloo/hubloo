@@ -36,10 +36,19 @@ service SessionService {
     };
   }
   // SendMessage gives the agent of a session a message of the user; while the agent works, the
-  // message waits in the queue.
+  // message waits in the queue until the agent takes it, in between two steps of its turn or once
+  // the turn ends.
   rpc SendMessage(SendMessageRequest) returns (SendMessageResponse) {
     option (google.api.http) = {
       post: "/v1/sessions/{session_id}/messages"
+      body: "*"
+    };
+  }
+  // WithdrawMessage takes a message of the user out of the queue before the agent takes it; its
+  // item is withdrawn. A message the agent took already stays.
+  rpc WithdrawMessage(WithdrawMessageRequest) returns (WithdrawMessageResponse) {
+    option (google.api.http) = {
+      post: "/v1/sessions/{session_id}/messages/{client_message_id}/withdraw"
       body: "*"
     };
   }
@@ -420,6 +429,18 @@ message SendMessageRequest {
 }
 
 message SendMessageResponse {}
+
+message WithdrawMessageRequest {
+  string session_id = 1;
+  // The identifier the app gave the message.
+  string client_message_id = 2;
+}
+
+message WithdrawMessageResponse {
+  // Whether the message left the queue: false when the agent took it first, or it waits in no
+  // queue.
+  bool withdrawn = 1;
+}
 
 message InterruptSessionRequest {
   string session_id = 1;
