@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// The bar at the bottom of the sidebar, in two separate blocks: the avatar and the first name of
-/// the user, as wide as the name and cut past a maximum, then a square gear button that opens the
-/// settings.
+/// The bar at the bottom of the sidebar, in two separate blocks: on the leading edge the avatar and
+/// the first name of the user, as wide as the name and cut past a maximum; on the trailing edge a
+/// square gear button that opens the settings.
 public struct ProfileBar: View {
     let name: String
     let avatar: MascotStyle
@@ -46,6 +46,7 @@ public struct ProfileBar: View {
             .buttonStyle(.plain)
             .onHover { hovered = $0 ? .profile : nil }
             .help(name)
+            Spacer(minLength: 0)
             Button(action: onSettings) {
                 Image(.settings)
                     .iconSize(.large)
@@ -58,7 +59,6 @@ public struct ProfileBar: View {
             .onHover { hovered = $0 ? .settings : nil }
             .help("Réglages")
             .accessibilityLabel("Réglages")
-            Spacer(minLength: 0)
         }
         .animation(Motion.quick, value: hovered)
     }
