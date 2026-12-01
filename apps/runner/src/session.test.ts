@@ -234,6 +234,37 @@ describe.concurrent('AgentSession', () => {
     expect(exited?.case === 'exited' && exited.value.reason).toBe('done');
   });
 
+  it('relays each event of the text the agent streams as it comes, before the message whole', async ({
+    expect,
+  }) => {
+    const { session, events } = setup();
+    const words = ['Salut', ' !', ' Comment', ' puis-je', " t'aider", ' ?'];
+    session.send(send('msg-1', `stream:${words.join('')}`));
+    session.stop();
+    const relayed = (): Record<string, unknown>[] =>
+      events.flatMap((event) =>
+        event.event.case === 'agentMessage'
+          ? [JSON.parse(event.event.value.json) as Record<string, unknown>]
+          : [],
+      );
+    const deltas = (): string[] =>
+      relayed().flatMap((message) => {
+        const event = message['event'] as { delta?: { text?: string } } | undefined;
+        return event?.delta?.text === undefined ? [] : [event.delta.text];
+      });
+
+    const running = session.run(create(StartSchema));
+    await waitFor(() => deltas().length > 0);
+    // The first word is out while the agent still writes the others.
+    expect(deltas().length).toBeLessThan(words.length);
+    expect(relayed().some((message) => message['type'] === 'assistant')).toBe(false);
+    await running;
+
+    expect(deltas()).toEqual(words);
+    const types = relayed().map((message) => message['type']);
+    expect(types.lastIndexOf('stream_event')).toBeLessThan(types.indexOf('assistant'));
+  });
+
   it('relays the limits of the subscription as the agent reports them', async ({ expect }) => {
     const { session, events } = setup();
     session.send(send('msg-1', 'limits'));

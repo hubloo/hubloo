@@ -78,6 +78,9 @@ export interface FakeBehaviour {
   suggestions?: PermissionUpdate[];
 }
 
+/** How long a fake agent takes to write each word of a text it streams, in milliseconds. */
+export const streamPace = 5;
+
 /** What rewindFiles answers to a rewind by default: Claude Code tells what changed only in a preview. */
 const applied: RewindFilesResult = { canRewind: true, skippedLinks: 0 };
 
@@ -101,10 +104,11 @@ const defaultSuggestions: PermissionUpdate[] = [
  * message when it starts with "tool:" (with the request already aborted when the name ends with
  * "!", and aborted by an interrupt), or calls the tool of the hubloo server named by the message
  * when it reads "call:<name> <json input>", or emits a system message when it reads
- * "system:<subtype>:<permission mode>", then answers with an assistant message and ends the turn
- * with a result, an error when the turn was interrupted. It fails when told "fail", and stops when
- * told "exit". As Claude Code does, it fails once the messages of the user end after a turn that
- * was interrupted.
+ * "system:<subtype>:<permission mode>", or streams the text in the stream events of the API, a word
+ * every few milliseconds, each with the space before it, when it reads "stream:<text>", then answers
+ * with an assistant message and ends the turn with a result, an error when the turn was interrupted.
+ * It fails when told "fail", and stops when told "exit". As Claude Code does, it fails once the
+ * messages of the user end after a turn that was interrupted.
  */
 export function fakeQuery(behaviour: FakeBehaviour = {}): {
   sdk: AgentSdk;
@@ -250,6 +254,29 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
         if (text.startsWith('system:')) {
           const [subtype, permissionMode] = text.slice('system:'.length).split(':');
           yield { type: 'system', subtype, permissionMode } as unknown as SDKMessage;
+        }
+        if (text.startsWith('stream:')) {
+          // As Claude Code does with partial messages: the events of the API, then the message whole.
+          const event = (streamed: Record<string, unknown>): SDKMessage =>
+            ({
+              type: 'stream_event',
+              event: streamed,
+              // oxlint-disable-next-line unicorn/no-null -- the SDK marks the main agent with null
+              parent_tool_use_id: null,
+              session_id: sessionId,
+            }) as unknown as SDKMessage;
+          yield event({ type: 'message_start', message: { id: 'msg_stream', content: [] } });
+          yield event({ type: 'content_block_start', index: 0, content_block: { type: 'text' } });
+          for (const word of text.slice('stream:'.length).split(/(?= )/)) {
+            await new Promise((resolve) => setTimeout(resolve, streamPace));
+            yield event({
+              type: 'content_block_delta',
+              index: 0,
+              delta: { type: 'text_delta', text: word },
+            });
+          }
+          yield event({ type: 'content_block_stop', index: 0 });
+          yield event({ type: 'message_stop' });
         }
         if (text === 'unreachable') {
           // As Claude Code does when the API cannot be reached: it retries, then gives up with a
