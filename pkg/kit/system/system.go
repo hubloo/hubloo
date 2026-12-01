@@ -33,12 +33,18 @@ type System interface {
 }
 
 // Stamp tells two versions of a file apart without reading it: an install or an update of an
-// executable changes its size or the time it was last modified.
+// executable changes its size or the time it was last modified, and a file put in its place, as an
+// installer that renames a new copy over the old one does, changes its inode too.
 type Stamp struct {
 	// Size is the size of the file, in bytes.
 	Size int64
 	// ModTime is when the file was last modified.
 	ModTime time.Time
+	// Inode is the number of the file in its file system; zero where the platform does not say.
+	Inode uint64
+	// ChangeTime is when the file or its metadata last changed; zero where the platform does not
+	// say.
+	ChangeTime time.Time
 }
 
 type host struct{}
@@ -74,7 +80,9 @@ func (host) Stat(path string) (Stamp, error) {
 	if err != nil {
 		return Stamp{}, fmt.Errorf("stat %s: %w", path, err)
 	}
-	return Stamp{Size: info.Size(), ModTime: info.ModTime()}, nil
+	stamp := Stamp{Size: info.Size(), ModTime: info.ModTime()}
+	stamp.Inode, stamp.ChangeTime = identity(info)
+	return stamp, nil
 }
 
 func (host) Output(ctx context.Context, path string, args ...string) ([]byte, error) {

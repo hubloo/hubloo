@@ -72,13 +72,37 @@ func TestStatFollowsLinksAndChangesWithTheFile(t *testing.T) {
 	require.NoError(t, err)
 	info, err := os.Stat(target)
 	require.NoError(t, err)
-	assert.Equal(t, system.Stamp{Size: info.Size(), ModTime: info.ModTime()}, before)
+	assert.Equal(t, info.Size(), before.Size)
+	assert.Equal(t, info.ModTime(), before.ModTime)
+	assert.NotZero(t, before.Inode)
+	assert.False(t, before.ChangeTime.IsZero())
 	require.NoError(t, os.WriteFile(target, []byte("#!/bin/sh\nexit 0\n"), 0o700))
 	after, err := sys.Stat(link)
 	require.NoError(t, err)
 	assert.NotEqual(t, before, after)
 	_, err = sys.Stat(filepath.Join(dir, "missing"))
 	assert.ErrorContains(t, err, "stat")
+}
+
+func TestStatTellsAFileRenamedOverAnotherOfTheSameSizeAndTime(t *testing.T) {
+	dir := t.TempDir()
+	target := script(t, dir, "true")
+	copied := filepath.Join(dir, "copy")
+	require.NoError(t, os.WriteFile(copied, []byte("#!/bin/sh\nexit\n"), 0o700))
+	info, err := os.Stat(target)
+	require.NoError(t, err)
+	require.NoError(t, os.Chtimes(copied, info.ModTime(), info.ModTime()))
+	sys := system.New()
+	before, err := sys.Stat(target)
+	require.NoError(t, err)
+
+	require.NoError(t, os.Rename(copied, target))
+	after, err := sys.Stat(target)
+	require.NoError(t, err)
+
+	assert.Equal(t, before.Size, after.Size)
+	assert.Equal(t, before.ModTime, after.ModTime)
+	assert.NotEqual(t, before.Inode, after.Inode)
 }
 
 func TestOutputReturnsTheStdoutOfTheExecutable(t *testing.T) {
