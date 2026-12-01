@@ -62,6 +62,26 @@
         }
       }
     },
+    "Chats side by side" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chats côte à côte"
+          }
+        }
+      }
+    },
+    "Close the chat, or the window" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fermer le chat, ou la fenêtre"
+          }
+        }
+      }
+    },
     "Command" : {
       "comment" : "The Command modifier, as VoiceOver reads a shortcut.",
       "localizations" : {
@@ -177,6 +197,16 @@
         }
       }
     },
+    "Left Arrow" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flèche gauche"
+          }
+        }
+      }
+    },
     "Low" : {
       "localizations" : {
         "fr" : {
@@ -227,6 +257,16 @@
         }
       }
     },
+    "New chat beside" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nouveau chat à côté"
+          }
+        }
+      }
+    },
     "New session" : {
       "comment" : "The title of a session the agent has not named yet, and the shortcut that starts one.",
       "localizations" : {
@@ -234,6 +274,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nouvelle session"
+          }
+        }
+      }
+    },
+    "Next chat" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat suivant"
           }
         }
       }
@@ -269,6 +319,16 @@
         }
       }
     },
+    "Previous chat" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat précédent"
+          }
+        }
+      }
+    },
     "Previous session" : {
       "localizations" : {
         "fr" : {
@@ -296,6 +356,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Retour"
+          }
+        }
+      }
+    },
+    "Right Arrow" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flèche droite"
           }
         }
       }

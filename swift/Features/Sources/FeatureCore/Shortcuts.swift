@@ -9,6 +9,8 @@ public struct KeyCombo: Hashable, Sendable {
         case character(Character)
         case upArrow
         case downArrow
+        case leftArrow
+        case rightArrow
         case escape
         case `return`
         case tab
@@ -47,6 +49,8 @@ public struct KeyCombo: Hashable, Sendable {
         case .character(let character): String(character).uppercased()
         case .upArrow: "↑"
         case .downArrow: "↓"
+        case .leftArrow: "←"
+        case .rightArrow: "→"
         case .escape: String(localized: "Esc", bundle: #bundle)
         case .return: "↩"
         case .tab: "Tab"
@@ -69,6 +73,8 @@ public struct KeyCombo: Hashable, Sendable {
         case .character(let character): String(character).uppercased()
         case .upArrow: String(localized: "Up Arrow", bundle: #bundle)
         case .downArrow: String(localized: "Down Arrow", bundle: #bundle)
+        case .leftArrow: String(localized: "Left Arrow", bundle: #bundle)
+        case .rightArrow: String(localized: "Right Arrow", bundle: #bundle)
         case .escape: String(localized: "Escape", bundle: #bundle)
         case .return: String(localized: "Return", bundle: #bundle)
         case .tab: String(localized: "Tab", bundle: #bundle)
@@ -82,6 +88,8 @@ public struct KeyCombo: Hashable, Sendable {
             case .character(let character): KeyEquivalent(character)
             case .upArrow: .upArrow
             case .downArrow: .downArrow
+            case .leftArrow: .leftArrow
+            case .rightArrow: .rightArrow
             case .escape: .escape
             case .return: .return
             case .tab: .tab
@@ -97,6 +105,10 @@ public enum AppShortcut: String, CaseIterable, Identifiable, Sendable {
     case search
     case previousSession
     case nextSession
+    case newChatBeside
+    case previousChat
+    case nextChat
+    case closeChat
     case toggleInspector
     case actualSize
     case zoomIn
@@ -110,6 +122,8 @@ public enum AppShortcut: String, CaseIterable, Identifiable, Sendable {
     public enum Group: CaseIterable, Sendable {
         /// Anywhere in the window: the sessions and the sidebar.
         case sessions
+        /// Anywhere in the window: the chats shown side by side.
+        case chats
         /// Anywhere in the window: what the window shows, as the View menu holds it.
         case view
         /// In the chat of the open session, while it can take the key.
@@ -119,6 +133,7 @@ public enum AppShortcut: String, CaseIterable, Identifiable, Sendable {
         public var title: String {
             switch self {
             case .sessions: String(localized: "Sessions", bundle: #bundle)
+            case .chats: String(localized: "Chats side by side", bundle: #bundle)
             case .view: String(localized: "View", bundle: #bundle)
             case .chat: String(localized: "In the chat", bundle: #bundle)
             }
@@ -134,6 +149,10 @@ public enum AppShortcut: String, CaseIterable, Identifiable, Sendable {
         case .search: String(localized: "Search", bundle: #bundle)
         case .previousSession: String(localized: "Previous session", bundle: #bundle)
         case .nextSession: String(localized: "Next session", bundle: #bundle)
+        case .newChatBeside: String(localized: "New chat beside", bundle: #bundle)
+        case .previousChat: String(localized: "Previous chat", bundle: #bundle)
+        case .nextChat: String(localized: "Next chat", bundle: #bundle)
+        case .closeChat: String(localized: "Close the chat, or the window", bundle: #bundle)
         case .toggleInspector: String(localized: "Show or hide the inspector", bundle: #bundle)
         case .actualSize: String(localized: "Actual size", bundle: #bundle)
         case .zoomIn: String(localized: "Zoom in", bundle: #bundle)
@@ -149,6 +168,7 @@ public enum AppShortcut: String, CaseIterable, Identifiable, Sendable {
     public var group: Group {
         switch self {
         case .newSession, .search, .previousSession, .nextSession: .sessions
+        case .newChatBeside, .previousChat, .nextChat, .closeChat: .chats
         case .toggleInspector, .actualSize, .zoomIn, .zoomOut: .view
         case .stop, .rewind, .validate, .cycleMode: .chat
         }
@@ -161,6 +181,10 @@ public enum AppShortcut: String, CaseIterable, Identifiable, Sendable {
         case .search: KeyCombo(.character("k"), modifiers: .command)
         case .previousSession: KeyCombo(.upArrow, modifiers: .command)
         case .nextSession: KeyCombo(.downArrow, modifiers: .command)
+        case .newChatBeside: KeyCombo(.character("d"), modifiers: .command)
+        case .previousChat: KeyCombo(.leftArrow, modifiers: [.command, .option])
+        case .nextChat: KeyCombo(.rightArrow, modifiers: [.command, .option])
+        case .closeChat: KeyCombo(.character("w"), modifiers: .command)
         case .toggleInspector: KeyCombo(.character("i"), modifiers: [.command, .option])
         case .actualSize: KeyCombo(.character("0"), modifiers: .command)
         case .zoomIn: KeyCombo(.character("+"), modifiers: .command)
@@ -254,7 +278,8 @@ public struct ChatKeyCommands {
         case .rewind: rewind
         case .validate: validate
         case .cycleMode: cycleMode
-        case .newSession, .search, .previousSession, .nextSession, .toggleInspector, .actualSize, .zoomIn, .zoomOut:
+        case .newSession, .search, .previousSession, .nextSession, .newChatBeside, .previousChat, .nextChat,
+            .closeChat, .toggleInspector, .actualSize, .zoomIn, .zoomOut:
             nil
         }
     }
@@ -265,6 +290,30 @@ public struct ChatKeyCommands {
         return ChatKeyCommands(
             stop: stop ?? other.stop, rewind: rewind ?? other.rewind, validate: validate ?? other.validate,
             cycleMode: cycleMode ?? other.cycleMode)
+    }
+}
+
+/// ChatColumnCommands are what the main window offers the menu bar for its chats side by side, while
+/// it is in front: each command is nil while it would do nothing there.
+public struct ChatColumnCommands {
+    /// newChatBeside opens a new chat beside the active one, nil without a session open.
+    public var newChatBeside: (@MainActor () -> Void)?
+    /// previousChat and nextChat make the chat before or after the active one active, nil at an end.
+    public var previousChat: (@MainActor () -> Void)?
+    public var nextChat: (@MainActor () -> Void)?
+    /// closeChat takes the active chat out of its group, or closes the chat beside not yet sent; nil
+    /// where ⌘W closes the window.
+    public var closeChat: (@MainActor () -> Void)?
+
+    /// ChatColumnCommands offers the given commands.
+    public init(
+        newChatBeside: (@MainActor () -> Void)? = nil, previousChat: (@MainActor () -> Void)? = nil,
+        nextChat: (@MainActor () -> Void)? = nil, closeChat: (@MainActor () -> Void)? = nil
+    ) {
+        self.newChatBeside = newChatBeside
+        self.previousChat = previousChat
+        self.nextChat = nextChat
+        self.closeChat = closeChat
     }
 }
 
@@ -298,6 +347,9 @@ extension FocusedValues {
     /// inspectorCommand is the command of the inspector of the window in front, wherever its focus
     /// is.
     @Entry public var inspectorCommand: InspectorCommand?
+    /// chatColumnCommands are the commands of the chats side by side of the main window, while it is
+    /// in front.
+    @Entry public var chatColumnCommands: ChatColumnCommands?
     /// chatKeyCommands are the commands of the composer that has the focus.
     @Entry public var chatKeyCommands: ChatKeyCommands?
     /// chatDockCommands are the commands of the dock that blocks the composer of the window in front,
