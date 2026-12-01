@@ -11,7 +11,8 @@ export interface WarningEmitter {
 
 /**
  * Drops the warnings of the given codes that target emits, and lets every other one through: a
- * warning printed on stderr reaches the logs of the service on every start.
+ * warning printed on stderr would count in the logs of the service, and land in the file of
+ * HUBLOO_DEBUG_RUNNER, on every start.
  */
 export function dropWarnings(target: WarningEmitter, codes: readonly string[]): void {
   const emit = target.emitWarning.bind(target);

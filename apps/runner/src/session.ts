@@ -112,7 +112,10 @@ const defaultFollowTimeout = 10_000;
 /** The model the agent takes for the default of the account, as a new agent given none runs. */
 const accountDefaultModel = 'default';
 
-/** Writes a line in the logs of the service, which reads the stderr of the runner. */
+/**
+ * Writes a line on the stderr of the runner: the service logs how many lines and bytes it wrote,
+ * never their text, which it keeps only in the file of HUBLOO_DEBUG_RUNNER.
+ */
 function logToStderr(line: string): void {
   process.stderr.write(`${line}\n`);
 }
@@ -328,7 +331,7 @@ export class AgentSession {
     private readonly emit: (event: Event) => void,
     private readonly environment: Record<string, string | undefined>,
     timing: SessionTiming = {},
-    /** Writes a line in the logs of the service: never a prompt nor what the agent says. */
+    /** Writes a line on the stderr of the runner, never a prompt nor what the agent says. */
     private readonly log: (line: string) => void = logToStderr,
   ) {
     this.tools = new AgentTools(emit, timing.toolTimeout ?? defaultToolTimeout);
