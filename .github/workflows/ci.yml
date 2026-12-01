@@ -38,6 +38,7 @@ jobs:
       swift: ${{ steps.changes.outputs.swift }}
       swift-generated: ${{ steps.changes.outputs.swift-generated }}
       kit: ${{ steps.changes.outputs.kit }}
+      scripts: ${{ steps.changes.outputs.scripts }}
     steps:
       # A pull request checks out its merge commit: its first parent is the base it merges into.
       - uses: actions/checkout@v5
@@ -52,6 +53,7 @@ jobs:
           swift=true
           swift_generated=true
           kit=true
+          scripts=true
           if [[ "$EVENT" == pull_request ]]; then
             files="$(git diff --name-only HEAD^1 HEAD)"
             shared='^(Makefile|\.github/workflows/ci\.yml|scripts/ci-(swift-tools|mtimes)\.sh)$'
@@ -70,12 +72,16 @@ jobs:
             if ! grep -qE '^(swift/Kit/|proto/|buf\.)' <<<"$files" && ! grep -qE "$shared" <<<"$files"; then
               kit=false
             fi
+            if ! grep -qE '^scripts/release-' <<<"$files" && ! grep -qE "$shared" <<<"$files"; then
+              scripts=false
+            fi
           fi
           echo "go=$go" >> "$GITHUB_OUTPUT"
           echo "runner=$runner" >> "$GITHUB_OUTPUT"
           echo "swift=$swift" >> "$GITHUB_OUTPUT"
           echo "swift-generated=$swift_generated" >> "$GITHUB_OUTPUT"
           echo "kit=$kit" >> "$GITHUB_OUTPUT"
+          echo "scripts=$scripts" >> "$GITHUB_OUTPUT"
 
   go-test:
     name: go (test)
@@ -398,6 +404,20 @@ jobs:
         with:
           path: swift/Kit/.build
           key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  # The tests of the publication of a release, against fakes of the tools it drives: a macOS job
+  # only when the release scripts change, so that it seldom takes one of the five macOS runners.
+  scripts:
+    name: scripts (release)
+    needs: changes
+    if: ${{ needs.changes.outputs.scripts == 'true' }}
+    runs-on: macos-26
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: make test-scripts
 
   # Main keeps one entry per build cache: once the Go jobs and mac saved theirs, the older entries
   # of the same caches go, so they never push the other caches out of the quota. Only the entries
