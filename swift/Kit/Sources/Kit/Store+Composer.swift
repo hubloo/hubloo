@@ -42,6 +42,7 @@ struct KeptMenu<Value> {
 /// the menu that holds them told them last.
 public struct KeptModelDefaults: Sendable, Equatable {
     public let defaults: ModelDefaults
+    /// Current: the last answer of the machine for this entry told these defaults, not none.
     public let isCurrent: Bool
 
     public init(defaults: ModelDefaults, isCurrent: Bool) {
@@ -122,11 +123,21 @@ extension Store {
     /// The model and the effort a session that names none runs with, as its machine last told them
     /// for the session or its folder, else for any session of its machine; nil while none told.
     public func keptModelDefaults(for sessionID: String) -> ModelDefaults? {
-        if let own = kept(\.models, name: "models", for: sessionID)?.value, let defaults = ModelDefaults(own) {
-            return defaults
+        keptSessionModelDefaults(for: sessionID)?.defaults
+    }
+
+    /// The defaults of keptModelDefaults(for:), with whether the entry that holds them, the same
+    /// one, told them last; those of another folder of the machine are never current.
+    public func keptSessionModelDefaults(for sessionID: String) -> KeptModelDefaults? {
+        if let own = kept(\.models, name: "models", for: sessionID), let defaults = ModelDefaults(own.value) {
+            return KeptModelDefaults(defaults: defaults, isCurrent: own.isCurrent)
         }
-        guard let machineID = machineOfSession[sessionID] else { return nil }
-        return keptModelDefaults(onMachine: machineID)
+        guard let machineID = machineOfSession[sessionID],
+            let machine = keptMachineModelDefaults(onMachine: machineID)
+        else { return nil }
+        // The settings of a project can name another model for its folder: defaults borrowed from
+        // another folder are never confirmed for this one.
+        return KeptModelDefaults(defaults: machine.defaults, isCurrent: false)
     }
 
     /// The model and the effort a session that names none runs with on a machine, any machine when
@@ -182,7 +193,7 @@ extension Store {
     /// Whether the defaults kept for a session are those its machine told last: false while the
     /// machine told none since, the last known standing in until its next answer, soon asked.
     public func keptModelDefaultsAreCurrent(for sessionID: String) -> Bool {
-        menus.retryAt[ComposerMenus.loadKey("models", sessionID)] == nil
+        keptSessionModelDefaults(for: sessionID)?.isCurrent ?? true
     }
 
     /// The effort the agent of a session runs with, as its machine last told it, when the session
