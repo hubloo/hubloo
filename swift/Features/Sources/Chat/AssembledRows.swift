@@ -43,13 +43,11 @@ struct AssembledRows {
             directory: directory)
     }
 
-    /// Names the recipients of the messages still unnamed among rows, which hold these rows from
-    /// offset on: by the agents of these rows, then by those known.
-    func resolve(_ rows: inout [TranscriptRow], offset: Int, known: [String: String]) {
-        for index in unresolved {
-            guard case .peerMessage(let message) = rows[index + offset] else { continue }
-            let resolved = message.resolved { directory[$0] ?? known[$0] }
-            if resolved != message { rows[index + offset] = .peerMessage(resolved) }
-        }
+    /// The row with the recipient of its message named, for a message still unnamed among these
+    /// rows: by the agents of these rows, then by those known.
+    func resolved(_ row: TranscriptRow, known: [String: String]) -> TranscriptRow {
+        guard case .peerMessage(let message) = row else { return row }
+        let resolved = message.resolved { directory[$0] ?? known[$0] }
+        return resolved != message ? .peerMessage(resolved) : row
     }
 }

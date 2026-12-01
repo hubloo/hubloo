@@ -63,7 +63,7 @@ import Testing
     private func expectWhole(_ model: ChatModel, _ store: Store, _ step: String) {
         let items = store.items(for: "ses_1", scope: .main) ?? []
         let whole = TranscriptBuilder(queued: QueuedMessage.waiting(in: items)).rows(for: items)
-        #expect(model.rows == whole, "\(step)")
+        #expect(Array(model.rows) == whole, "\(step)")
     }
 
     @Test func theRowsBuiltItemByItemAreThoseOfTheWholeConversation() {
@@ -130,8 +130,9 @@ extension RowsCache {
     /// The cache of rows assembled from items that stand in for a list the store does not hold.
     static func built(_ items: [Hubloo_V1_Item], _ assembled: AssembledRows, builder: TranscriptBuilder) -> RowsCache {
         RowsCache(
-            key: key(items, builder: builder), items: items, rows: builder.finish(assembled), assembled: assembled,
-            offset: 0, builder: builder, previous: nil, change: nil)
+            key: key(items, builder: builder), items: items, rows: RowList(builder.finish(assembled)),
+            assembled: assembled, offset: 0, liveRow: builder.finish(assembled).lastIndex(where: \.followsLiveText),
+            builder: builder, previous: nil, change: nil)
     }
 
     /// The rows of items assembled again from those kept, compared item by item.

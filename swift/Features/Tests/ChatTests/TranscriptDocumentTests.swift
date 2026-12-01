@@ -71,7 +71,7 @@ import Testing
         let head = (0..<100).map { TranscriptRow.notice(id: "n\($0)", text: "") }
 
         let change = TranscriptTableController.RowsChange(
-            from: head + [.streaming, queued], to: head + [taken, .streaming], knownSame: 100)
+            from: RowList(head + [.streaming, queued]), to: RowList(head + [taken, .streaming]), knownSame: 100)
 
         guard case .spliced(let removed, let inserted, let changed) = change else {
             Issue.record("the rows are taken whole")

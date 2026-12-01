@@ -53,38 +53,61 @@ public struct TranscriptBuilder: Sendable {
         return assembly.assembled
     }
 
-    /// The rows assembled, after the prompt of a sub-agent, their messages naming the sub-agents
-    /// they go to, the last text among them following its live text, then the streaming row, the
-    /// pending messages and the queued ones. The rows are copied once.
-    func finish(_ assembled: AssembledRows) -> [TranscriptRow] {
-        finished(assembled).rows
+    /// Where the rows assembled stand among the rows finished: a row assembled at index i stands at
+    /// i + offset, after the prompt of a sub-agent, whose first message is dropped when it repeats
+    /// the prompt.
+    func offset(of assembled: AssembledRows) -> Int {
+        guard hasPrompt else { return 0 }
+        return dropsFirst(of: assembled) ? 0 : 1
     }
 
-    /// The rows finished, and where the rows assembled stand among them: after the prompt of a
-    /// sub-agent, its first message dropped when it repeats the prompt.
-    func finished(_ assembled: AssembledRows) -> (rows: [TranscriptRow], offset: Int) {
-        var rows: [TranscriptRow] = []
-        rows.reserveCapacity(assembled.rows.count + pending.count + queued.count + 2)
-        var dropsFirst = false
-        if !agentID.isEmpty, !agentPrompt.isEmpty {
-            rows.append(.agentPrompt(id: "prompt:\(agentID)", text: agentPrompt))
-            // The service keeps the prompt of a sub-agent in the call that started it, not among the
-            // items of the sub-agent; one that came as its first message shows once, as the prompt.
-            if case .user(let user) = assembled.rows.first {
-                dropsFirst =
-                    user.text.trimmingCharacters(in: .whitespacesAndNewlines)
-                    == agentPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
-            }
+    /// Whether the chat opens on the prompt of a sub-agent.
+    private var hasPrompt: Bool { !agentID.isEmpty && !agentPrompt.isEmpty }
+
+    /// Whether the first row assembled is the prompt again: the service keeps the prompt of a
+    /// sub-agent in the call that started it, not among the items of the sub-agent, and one that
+    /// came as its first message shows once, as the prompt.
+    private func dropsFirst(of assembled: AssembledRows) -> Bool {
+        guard hasPrompt, case .user(let user) = assembled.rows.first else { return false }
+        return user.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            == agentPrompt.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// The rows assembled, finished whole.
+    func finish(_ assembled: AssembledRows) -> [TranscriptRow] {
+        var rows = RowList()
+        finish(assembled, into: &rows)
+        return Array(rows)
+    }
+
+    /// Finishes the rows assembled into rows, which holds the first rows finished already, kept from
+    /// a build before: puts the others after them, the prompt of a sub-agent first, their messages
+    /// naming the sub-agents they go to, the last text among them following its live text, then the
+    /// streaming row, the pending messages and the queued ones. The rows kept hold neither the last
+    /// text nor a message still unnamed.
+    func finish(_ assembled: AssembledRows, into rows: inout RowList) {
+        let start = rows.count
+        if start == 0, hasPrompt { rows.append(.agentPrompt(id: "prompt:\(agentID)", text: agentPrompt)) }
+        let first = min(max(start - offset(of: assembled), dropsFirst(of: assembled) ? 1 : 0), assembled.rows.count)
+        // The rows that change on the way, the others taken by runs: a lookup per message left
+        // unnamed, never one per row.
+        var changed: [Int: TranscriptRow] = [:]
+        for index in assembled.unresolved where index >= first {
+            changed[index] = assembled.resolved(assembled.rows[index], known: agentDirectory)
         }
-        // A row assembled at index i stands at i + offset: the message dropped is no message to name.
-        let offset = rows.count - (dropsFirst ? 1 : 0)
-        rows += dropsFirst ? assembled.rows.dropFirst() : assembled.rows[...]
-        assembled.resolve(&rows, offset: offset, known: agentDirectory)
-        if let last = rows.lastIndex(where: \.isText) { rows[last] = rows[last].followingLive() }
+        if let live = assembled.rows.lastIndex(where: \.isText), live >= first {
+            changed[live] = (changed[live] ?? assembled.rows[live]).followingLive()
+        }
+        var next = first
+        for (index, row) in changed.sorted(by: { $0.key < $1.key }) {
+            rows.append(contentsOf: assembled.rows[next..<index])
+            rows.append(row)
+            next = index + 1
+        }
+        rows.append(contentsOf: assembled.rows[next...])
         rows.append(.streaming)
-        rows += pending.map { .user($0) }
-        rows += queued.map { .queued($0) }
-        return (rows, offset)
+        for user in pending { rows.append(.user(user)) }
+        for message in queued { rows.append(.queued(message)) }
     }
 
     /// The index of the first message of the user among the items, and that of its row: the rows

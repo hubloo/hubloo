@@ -14,8 +14,8 @@ final class PeerMessageScaleTests: XCTestCase {
     static let resolvedBudget: Duration = .microseconds(20)
     /// The same with a dozen messages to agents no call names, looked up again at each build.
     static let unresolvedBudget: Duration = .microseconds(200)
-    /// The rows built from those assembled, which copies them once: the budget of an item that comes
-    /// leaves room for the rest.
+    /// The rows built whole from those assembled, which copies them once: the budget of an item
+    /// that comes leaves room for the rest.
     static let finishBudget: [Int: Duration] = [20_000: .milliseconds(3), 76_000: .milliseconds(8)]
 
     override func setUpWithError() throws {
@@ -38,15 +38,19 @@ final class PeerMessageScaleTests: XCTestCase {
             let assembled = builder.assemble(items[...])
             XCTAssertEqual(assembled.unresolved.count, unknown)
             let resolve = Self.median(runs: 50) { clock in
-                // The rows of their own, as finish holds them: the copy is not the naming.
-                var rows = assembled.rows
-                rows.append(.streaming)
-                return clock.measure { assembled.resolve(&rows, offset: 0, known: [:]) }
+                // The messages finish names, those left unnamed alone: the copy is not the naming.
+                clock.measure {
+                    for index in assembled.unresolved {
+                        _ = assembled.resolved(assembled.rows[index], known: [:])
+                    }
+                }
             }
             let finish = Self.median(runs: 20) { clock in
-                clock.measure { _ = builder.finish(assembled) }
+                var rows = RowList()
+                return clock.measure { builder.finish(assembled, into: &rows) }
             }
-            let rows = builder.finish(assembled)
+            var rows = RowList()
+            builder.finish(assembled, into: &rows)
             let named = rows.filter { row in
                 if case .peerMessage(let message) = row, case .agent(_, _?) = message.recipient { true } else { false }
             }

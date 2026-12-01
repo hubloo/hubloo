@@ -47,7 +47,7 @@ final class RowsBuilder {
 
     /// The rows of the items, built again only when the items, the agent shown, its prompt and the
     /// agents it knows, or the messages pending or queued changed.
-    func rows(from source: RowsSource, builder: TranscriptBuilder) -> [TranscriptRow] {
+    func rows(from source: RowsSource, builder: TranscriptBuilder) -> RowList {
         let key = RowsKey(
             revision: source.revision, items: source.revision == nil ? source.items : nil, agentID: builder.agentID,
             pending: builder.pending, queued: builder.queued, agentPrompt: builder.agentPrompt,
@@ -63,18 +63,23 @@ final class RowsBuilder {
         cache = nil
         let reused = previous?.reassembled(source.items, key: key, change: change, builder: builder)
         let assembled = reused?.assembled ?? builder.assemble(source.items[...])
-        let (rows, offset) = builder.finished(assembled)
-        let next = RowsCache(
-            key: key, items: source.items, rows: rows, assembled: assembled, offset: offset, builder: builder,
-            previous: reused.flatMap { _ in previous }, change: change)
+        let offset = builder.offset(of: assembled)
+        let liveRow = assembled.rows.lastIndex(where: \.isText).map { $0 + offset }
         var keptRows = 0
         if let reused, let previous, previous.offset == offset, previous.key.agentPrompt == key.agentPrompt {
             // The rows kept stand where they stood: up to the first message of them a later agent may
             // name, and to the text that followed the live text before or follows it now.
             let unresolved = assembled.unresolved.first { $0 < reused.keptRows } ?? reused.keptRows
-            keptRows = min(
-                min(reused.keptRows, unresolved) + offset, previous.liveRow ?? .max, next.liveRow ?? .max)
+            keptRows = min(min(reused.keptRows, unresolved) + offset, previous.liveRow ?? .max, liveRow ?? .max)
         }
+        // The rows kept stay in the chunks they share with the rows before; the others are finished
+        // after them.
+        var rows = keptRows > 0 ? previous?.rows ?? RowList() : RowList()
+        rows.removeRows(from: keptRows)
+        builder.finish(assembled, into: &rows)
+        let next = RowsCache(
+            key: key, items: source.items, rows: rows, assembled: assembled, offset: offset, liveRow: liveRow,
+            builder: builder, previous: reused.flatMap { _ in previous }, change: change)
         cache = next
         revision += 1
         kept.append((revision, keptRows))
@@ -96,7 +101,7 @@ final class RowsBuilder {
 /// ids of the items into which the text streams.
 struct RowsCache {
     let key: RowsKey
-    let rows: [TranscriptRow]
+    let rows: RowList
     private(set) var assembled: AssembledRows
     /// Where the rows assembled stand among the rows: after the prompt of a sub-agent.
     let offset: Int
@@ -118,14 +123,14 @@ struct RowsCache {
     }
 
     init(
-        key: RowsKey, items: [Hubloo_V1_Item], rows: [TranscriptRow], assembled: AssembledRows, offset: Int,
+        key: RowsKey, items: [Hubloo_V1_Item], rows: RowList, assembled: AssembledRows, offset: Int, liveRow: Int?,
         builder: TranscriptBuilder, previous: RowsCache?, change: ItemsChange?
     ) {
         self.key = key
         self.rows = rows
         self.assembled = assembled
         self.offset = offset
-        liveRow = rows.lastIndex(where: \.followsLiveText)
+        self.liveRow = liveRow
         head = builder.prefix(of: items, assembled: assembled)
         firstMessage = builder.firstMessage(of: items, assembled: assembled)
         let turnStart = builder.turnStart(of: items)

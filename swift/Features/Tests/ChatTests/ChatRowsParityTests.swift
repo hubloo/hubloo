@@ -222,10 +222,10 @@ import Testing
     @Test(arguments: seeds) func randomEditsBuildTheRowsOfAWholeBuild(seed: Int) {
         let session = Session(seed: seed)
         for _ in 0..<60 { append(session) }
-        #expect(session.model.rows == session.whole, "opened")
+        #expect(Array(session.model.rows) == session.whole, "opened")
         for step in 0..<200 {
             edit(session)
-            let rows = session.model.rows
+            let rows = Array(session.model.rows)
             let whole = session.whole
             guard rows == whole else {
                 let first = rows.indices.first { $0 >= whole.count || rows[$0] != whole[$0] } ?? rows.count
@@ -243,10 +243,10 @@ import Testing
         tool.toolCall.name = "Bash"
         session.store.apply(tool)
         session.store.apply(session.item(at: 300, kind: 1))
-        #expect(session.model.rows == session.whole)
+        #expect(Array(session.model.rows) == session.whole)
         var late = session.item(at: 200, kind: 9)
         late.toolCall.name = "Bash"
         session.store.apply(late)
-        #expect(session.model.rows == session.whole)
+        #expect(Array(session.model.rows) == session.whole)
     }
 }

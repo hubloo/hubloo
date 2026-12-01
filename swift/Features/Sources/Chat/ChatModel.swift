@@ -106,7 +106,7 @@ public final class ChatModel {
     /// The rows of the open chat: the session's, or the sub-agent's without the messages of the user
     /// waiting or pending. They are built again only when the items, the pending or queued messages,
     /// or the open agent change; the live text never rebuilds them.
-    public var rows: [TranscriptRow] {
+    public var rows: RowList {
         let isMain = openedAgent == nil
         // The prompt opens the chat of a sub-agent once its first page came and holds its first
         // items, never above a gap nor before it is known.

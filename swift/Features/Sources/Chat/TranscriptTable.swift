@@ -56,7 +56,7 @@ final class TranscriptTableController: NSObject {
 
     /// The rows shown: the last rows of the conversation, all of them once the older ones are laid
     /// out.
-    var rows: [TranscriptRow] = []
+    var rows = RowList()
     /// The rows above those shown, still laid out in the background.
     var hidden: [TranscriptRow] = []
     /// What each row shown was laid out from, and its height: every row has one, few keep their
@@ -211,7 +211,7 @@ final class TranscriptTableController: NSObject {
         }
         // A conversation that held no item yet opens on the first that come, as when it opened.
         if hidden.isEmpty, !rows.contains(where: \.isItem), snapshot.rows.contains(where: \.isItem) {
-            rows = []
+            rows = RowList()
         }
         if rows.isEmpty, hidden.isEmpty {
             open(snapshot)
@@ -223,7 +223,7 @@ final class TranscriptTableController: NSObject {
         // the first row still there stands for it.
         let firstShown = firstSurvivor(in: all)
         // All the rows shown are the model's own array, which a comparison takes by its storage.
-        let shown = firstShown.map { $0 == 0 ? all : Array(all[$0...]) } ?? all
+        let shown = firstShown.map { $0 == 0 ? all : RowList(all[$0...]) } ?? all
         if firstShown == nil {
             hidden = []
         } else if let firstShown,
@@ -251,7 +251,7 @@ final class TranscriptTableController: NSObject {
         let all = snapshot.rows
         let split = max(all.count - Self.firstRows, 0)
         hidden = Array(all[..<split])
-        rows = Array(all[split...])
+        rows = RowList(all[split...])
         for row in rows { layOutOnMain(row, state: state(for: row, snapshot: snapshot)) }
         rewind = snapshot.rewind
         isPinned = true
@@ -269,7 +269,7 @@ final class TranscriptTableController: NSObject {
         worker?.cancel()
         worker = nil
         shownRowsRevision = nil
-        rows = []
+        rows = RowList()
         hidden = []
         infos = [:]
         staleIDs = []
@@ -286,7 +286,7 @@ final class TranscriptTableController: NSObject {
     /// keeping the reader where they are: on the row at the top of the view, or at the bottom while
     /// they follow it. A row laid out at another width, reading size or zoom is left to the
     /// background.
-    func update(to shown: [TranscriptRow], snapshot: Snapshot, keepAnchor: Bool, knownSame: Int = 0) {
+    func update(to shown: RowList, snapshot: Snapshot, keepAnchor: Bool, knownSame: Int = 0) {
         let wasPinned = followsBottom && !keepAnchor
         let anchor = wasPinned ? nil : captureAnchor()
         let old = rows
@@ -318,7 +318,7 @@ final class TranscriptTableController: NSObject {
     /// Lays out the rows of candidates whose content or state changed, the last first; past the
     /// budget of a frame, a row never laid out takes a height to come and is left to the
     /// background, the reader kept on their row when it lands. Returns the heights that changed.
-    func layOut(_ candidates: Set<Int>, of shown: [TranscriptRow], snapshot: Snapshot) -> [(Int, CGFloat)] {
+    func layOut(_ candidates: Set<Int>, of shown: RowList, snapshot: Snapshot) -> [(Int, CGFloat)] {
         var heights: [(Int, CGFloat)] = []
         let start = ContinuousClock.now
         for index in candidates.sorted().reversed() {
