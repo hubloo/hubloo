@@ -75,6 +75,52 @@ import Testing
     }
 }
 
+@Suite struct ViewTrackingTests {
+    @Test func tellsTheServiceOnlyOfASessionItCanReach() {
+        #expect(ViewTracking.Trigger(sessionID: "s", isReachable: true).viewedSessionID == "s")
+        #expect(ViewTracking.Trigger(sessionID: "s", isReachable: false).viewedSessionID == nil)
+        #expect(ViewTracking.Trigger(sessionID: nil, isReachable: true).viewedSessionID == nil)
+    }
+
+    @Test func tellsAgainWhenTheMachineConnectsAgain() {
+        let offline = ViewTracking.Trigger(sessionID: "s", isReachable: false)
+        let back = ViewTracking.Trigger(sessionID: "s", isReachable: true)
+        #expect(offline != back)
+    }
+
+    @Test func saysTheSessionIsShownThenThatItLeft() async {
+        let calls = Mutex<[Bool]>([])
+        await ViewTracking.show(until: {}, view: { viewed in calls.withLock { $0.append(viewed) } })
+        #expect(calls.withLock { $0 } == [true, false])
+    }
+
+    @Test func saysTheSessionLeftOnceTheTaskIsCancelled() async {
+        let calls = Mutex<[Bool]>([])
+        let task = Task {
+            await ViewTracking.show(view: { viewed in
+                try Task.checkCancellation()
+                calls.withLock { $0.append(viewed) }
+            })
+        }
+        while calls.withLock({ $0.isEmpty }) { await Task.yield() }
+        task.cancel()
+        await task.value
+        #expect(calls.withLock { $0 } == [true, false])
+    }
+
+    @Test func goesOnWhenTheServiceRefuses() async {
+        struct Refused: Error {}
+        let calls = Mutex(0)
+        await ViewTracking.show(
+            until: {},
+            view: { _ in
+                calls.withLock { $0 += 1 }
+                throw Refused()
+            })
+        #expect(calls.withLock { $0 } == 2)
+    }
+}
+
 @Suite struct MarkReadRetryTests {
     private struct Refused: Error {}
 
