@@ -21,9 +21,12 @@
   at the sum of the heights above it, and drawn into layers of a few hundred points (`RowCanvas`):
   a scroll moves layers on the render server and lays out nothing. Every row keeps its height, the
   rows near the view alone their layout, so a session of tens of thousands of items holds a few
-  hundred layouts. The main thread lays out only what changed, the text being written from the block
-  a token lands in, within the budget of a frame; the rest goes to the background on a few threads.
-  The chat of a session pages the items of its own agent (`ItemScope.main`), the chat of a
+  hundred layouts. An item that comes rebuilds the rows of the items after the last one that
+  closes a group, which the Store tells from the edits of its list (`itemsChange(for:scope:since:)`),
+  and the conversation compares only the rows after those kept. The main thread lays out only what
+  changed, the text being written from the block a token lands in, within the budget of a frame;
+  the rest goes to the background on a few threads, the rows ahead of a fast scroll first. The
+  chat of a session pages the items of its own agent (`ItemScope.main`), the chat of a
   sub-agent those of that agent alone, never the items of every agent, of which an imported session
   holds tens of thousands after its own. The older pages come as the reader nears the top, a few at
   most without a move of theirs, up to a bound while none of the conversation shows. Nothing but

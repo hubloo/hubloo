@@ -10,7 +10,8 @@ extension TranscriptTableController {
         case inserted(Range<Int>, [Int])
         case replaced
 
-        init(from old: [TranscriptRow], to new: [TranscriptRow]) {
+        /// How the rows changed, the first knownSame rows known to be the same in both.
+        init(from old: [TranscriptRow], to new: [TranscriptRow], knownSame: Int = 0) {
             let shared = old.withUnsafeBufferPointer { left in
                 new.withUnsafeBufferPointer { right in
                     left.baseAddress == right.baseAddress && left.count == right.count
@@ -20,7 +21,8 @@ extension TranscriptTableController {
                 self = .same
                 return
             }
-            var prefix = 0
+            let known = min(knownSame, old.count, new.count)
+            var prefix = known
             while prefix < min(old.count, new.count), old[prefix].id == new[prefix].id { prefix += 1 }
             var suffix = 0
             while suffix < min(old.count, new.count) - prefix,
@@ -30,11 +32,11 @@ extension TranscriptTableController {
             }
             let differs = { (oldIndex: Int, newIndex: Int) in old[oldIndex] != new[newIndex] }
             if prefix == old.count, old.count == new.count {
-                self = .changed(Self.changes(old[...], new[...], from: 0))
+                self = .changed(Self.changes(old[known...], new[known...], from: known))
             } else if prefix + suffix == old.count, new.count > old.count {
                 let inserted = prefix..<(new.count - suffix)
                 let kept =
-                    Self.changes(old[..<prefix], new[..<prefix], from: 0)
+                    Self.changes(old[known..<prefix], new[known..<prefix], from: known)
                     + (0..<suffix).compactMap { offset in
                         differs(old.count - 1 - offset, new.count - 1 - offset) ? new.count - 1 - offset : nil
                     }

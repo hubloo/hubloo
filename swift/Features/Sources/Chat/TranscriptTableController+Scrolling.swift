@@ -80,6 +80,10 @@ extension TranscriptTableController {
         // Outside a gesture, the view moves for the conversation, AppKit, the keys or a wheel, each
         // of which tells its own step: the next step of a gesture is measured from here.
         if !isReaderScrolling { readerTop = top }
+        // How far the reader moved the view at its last move: a fast scroll looks further ahead. A
+        // move of the conversation itself, rows coming above or an ease, is no step of theirs.
+        let height = scrollView.contentView.bounds.height
+        scrollStep = isAdjusting ? 0 : min(max(viewTop - topBeforeMove, -height), height)
         document.tile()
         // The rows coming near the view are laid out before they show.
         wake()

@@ -69,7 +69,7 @@ public final class ChatModel {
     @ObservationIgnored let commands: any SessionCommands
     @ObservationIgnored let history: any HistoryCommands
     @ObservationIgnored let copy: @MainActor (String) -> Void
-    @ObservationIgnored private var rowsCache: RowsCache?
+    @ObservationIgnored let rowsBuilder = RowsBuilder()
     /// The presses of Escape in the conversation, out of the composer, which keeps its own.
     @ObservationIgnored private var escapes = EscapeTracker()
     /// Whether the detail of each tool row is open, one slot a row, which only that row observes.
@@ -111,28 +111,25 @@ public final class ChatModel {
         let isMain = openedAgent == nil
         // The prompt opens the chat of a sub-agent once its first page came and holds its first
         // items, never above a gap nor before it is known.
-        let key = RowsKey(
-            items: items(in: scope), agentID: openedAgent?.id ?? "",
+        let builder = TranscriptBuilder(
+            agentID: openedAgent?.id ?? "",
             pending: isMain ? store.pendingMessages(for: sessionID).map(UserRow.init(pending:)) : [],
             queued: isMain ? composer.queuedMessages : [],
             agentPrompt: openedAgent.map { $0.id == loadedAgent && !hasOlderItems ? $0.prompt : "" } ?? "",
             agentDirectory: isMain ? [:] : agentDirectory.directory(of: items(in: .main)))
-        if let cached = rowsCache, cached.key == key {
-            // The store may hold equal items in another array: the cache takes it, so the next
-            // comparison finds the same storage at once rather than comparing every item.
-            rowsCache = cached.with(key: key)
-            return cached.rows
+        return rowsBuilder.rows(from: rowsSource(in: scope), builder: builder)
+    }
+
+    /// The items of scope with the revision of their list, and how it changed since another.
+    private func rowsSource(in scope: ItemScope) -> RowsSource {
+        let store = store
+        let sessionID = sessionID
+        guard let items = store.items(for: sessionID, scope: scope) else {
+            return RowsSource(items: items(in: scope), revision: nil) { _ in nil }
         }
-        let state = ChatSignposts.signposter.beginInterval("BuildTranscript")
-        defer { ChatSignposts.signposter.endInterval("BuildTranscript", state) }
-        let builder = TranscriptBuilder(
-            agentID: key.agentID, pending: key.pending, queued: key.queued, agentPrompt: key.agentPrompt,
-            agentDirectory: key.agentDirectory)
-        let assembled =
-            rowsCache.flatMap { $0.reassembled(for: key, with: builder) } ?? builder.assemble(key.items[...])
-        let rows = builder.finish(assembled)
-        rowsCache = RowsCache(key: key, rows: rows, assembled: assembled, builder: builder)
-        return rows
+        return RowsSource(items: items, revision: store.itemsRevision(for: sessionID, scope: scope)) { old in
+            store.itemsChange(for: sessionID, scope: scope, since: old)
+        }
     }
 
     /// Whether the agent works: the last text of the conversation is still being written.
@@ -168,7 +165,7 @@ public final class ChatModel {
 
     /// The text streaming into items not received yet, in the order of their ids.
     public var streamingTexts: [(id: String, text: String)] {
-        let known = rowsCache?.itemIDs ?? []
+        let known = rowsBuilder.itemIDs
         return store.liveState(for: sessionID).text
             .filter { !known.contains($0.key) && !$0.value.isEmpty }
             .sorted { $0.key < $1.key }

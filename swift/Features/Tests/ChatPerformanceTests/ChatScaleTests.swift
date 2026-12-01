@@ -14,14 +14,16 @@ final class ChatScaleTests: XCTestCase {
     /// store, in megabytes: the heights of every row and the layouts of the rows near the view.
     static let memory: [Int: Double] = [20_000: 96, 76_000: 256]
     /// The median work of the main thread for an item that comes, until it is drawn, in
-    /// milliseconds: about three times what it takes at each size (10 and 33 ms), the store and the
-    /// rows still copying and comparing the items of the session once per item. The best of two
-    /// runs: a busy machine slows one, a regression slows both.
-    static let appendMedian: [Int: Double] = [20_000: 30, 76_000: 100]
+    /// milliseconds: about three times what it takes at each size (1.5 and 4 ms), the rows built
+    /// again from the items that changed alone, and compared from the first that changed. The best
+    /// of two runs: a busy machine slows one, a regression slows both.
+    static let appendMedian: [Int: Double] = [20_000: 5, 76_000: 15]
     /// The 95th percentile of a scroll of a large session, in milliseconds.
     static let scrollP95: Double = 8.3
     /// The share of hitches while an answer streams into a large session.
     static let streamHitchRate = 0.05
+    /// The most frames of a fling of 150 that show a row in view still empty.
+    static let flingEmptyFrames = 3
     /// The work of the main thread to copy the whole of a large session: the budget of a frame,
     /// the rows far from the view read in the background.
     static let copyAll: Duration = .milliseconds(8)
@@ -59,6 +61,22 @@ final class ChatScaleTests: XCTestCase {
         XCTAssertEqual(text, controller.selectedText, "the text read in the background is the selection's")
     }
 
+    func testAFlingThroughALargeSessionShowsAlmostNoRowEmpty() throws {
+        // Right after it opens, while the background still lays out the rows above, a fling of
+        // 900 points a frame: the rows ahead of it are laid out before they come into view, but in
+        // a frame or two of the hundred and fifty, as the threads of the machine allow.
+        let harness = ChatHarness(itemCount: 20_000)
+        harness.open()
+        harness.settle(frames: 5)
+        var emptyFrames = 0
+        for _ in 0..<150 {
+            _ = harness.scroll(by: -900, frames: 1)
+            if harness.emptyRowsInView > 0 { emptyFrames += 1 }
+        }
+        print("PERF scale 20k fling empty-frames=\(emptyFrames)/150")
+        XCTAssertLessThanOrEqual(emptyFrames, Self.flingEmptyFrames)
+    }
+
     private func measure(itemCount: Int) throws {
         let harness = ChatHarness(itemCount: itemCount, streaming: true)
         harness.settle(frames: 2)
@@ -92,6 +110,17 @@ final class ChatScaleTests: XCTestCase {
 }
 
 extension ChatHarness {
+    /// The rows in view that show nothing yet: without a layout, or not drawn where they show.
+    var emptyRowsInView: Int {
+        guard let document, let controller, let visible = scrollView?.contentView.bounds else { return 0 }
+        return document.indices(in: visible).filter { index in
+            guard let canvas = document.canvas(at: index) else { return true }
+            if canvas.rowLayout.items.isEmpty { return controller.layout(of: document.ids[index]) == nil }
+            let inView = visible.intersection(canvas.frame).offsetBy(dx: -canvas.frame.minX, dy: -canvas.frame.minY)
+            return !canvas.isDrawn(in: inView)
+        }.count
+    }
+
     /// The memory the heap of the process holds, in bytes.
     static var footprint: Int {
         var stats = malloc_statistics_t()

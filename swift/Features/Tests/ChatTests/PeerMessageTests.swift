@@ -253,9 +253,6 @@ import Testing
 
     @Test func messagesNameTheirAgentsAsTheRowsAreBuiltAgainForTheItemsThatCome() throws {
         let builder = TranscriptBuilder()
-        func key(_ items: [Hubloo_V1_Item]) -> RowsKey {
-            RowsKey(items: items, agentID: "", pending: [], queued: [], agentPrompt: "", agentDirectory: [:])
-        }
         func recipients(_ rows: [TranscriptRow]) -> [PeerRecipient] {
             rows.compactMap { if case .peerMessage(let message) = $0 { message.recipient } else { nil } }
         }
@@ -267,13 +264,13 @@ import Testing
         var items = builder1.items
         let first = builder.assemble(items[...])
         #expect(first.unresolved == [1])
-        let cache = RowsCache(key: key(items), rows: builder.finish(first), assembled: first, builder: builder)
+        let kept = RowsCache.built(items, first, builder: builder)
         var more = ItemBuilder()
         more.tool("Agent", input: Self.agentInput, output: Self.agentOutput)
         var agent = more.items[0]
         agent.id = "itm_agent"
         items.append(agent)
-        let reassembled = try #require(cache.reassembled(for: key(items), with: builder))
+        let reassembled = try #require(kept.reassembled(items, builder: builder))
         #expect(reassembled.unresolved == [1])
         let label = PeerRecipient.agent("a45a20496a42c0c07", label: "Find the callers of redirectTo")
         #expect(recipients(builder.finish(reassembled)) == [label])
@@ -284,8 +281,8 @@ import Testing
         message.id = "itm_after"
         items.append(message)
         let next = try #require(
-            RowsCache(key: key(Array(items.dropLast())), rows: [], assembled: reassembled, builder: builder)
-                .reassembled(for: key(items), with: builder))
+            RowsCache.built(Array(items.dropLast()), reassembled, builder: builder).reassembled(items, builder: builder)
+        )
         #expect(next.unresolved == [1])
         #expect(recipients(builder.finish(next)) == [label, label])
     }

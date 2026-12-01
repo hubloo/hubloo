@@ -91,6 +91,11 @@ final class TranscriptTableController: NSObject {
     var worker: Task<Void, Never>?
     var openedAgent: String?
     var isLoadingOlder = false
+    /// How far the reader moved the view at its last move.
+    var scrollStep: CGFloat = 0
+    /// The revision of the rows of the model the conversation shows whole, nil while it shows part
+    /// of them: the first rows the model kept since are not compared again.
+    var shownRowsRevision: Int?
     /// The rows laid out on the main thread so far, which the tests count.
     var mainLayoutCount = 0
     /// The older pages brought since the reader last moved the view.
@@ -209,7 +214,11 @@ final class TranscriptTableController: NSObject {
             hidden = Array(all[..<firstShown])
             wake()
         }
-        update(to: shown, snapshot: snapshot, keepAnchor: false)
+        let showsAll = hidden.isEmpty && firstShown == 0
+        let knownSame =
+            showsAll ? shownRowsRevision.flatMap { model.rowsBuilder.keptRows(since: $0) } ?? 0 : 0
+        update(to: shown, snapshot: snapshot, keepAnchor: false, knownSame: knownSame)
+        shownRowsRevision = showsAll ? snapshot.rowsRevision : nil
         if snapshot.rewind != rewind {
             rewind = snapshot.rewind
             updateOpacity()
@@ -238,6 +247,7 @@ final class TranscriptTableController: NSObject {
     func reset() {
         worker?.cancel()
         worker = nil
+        shownRowsRevision = nil
         rows = []
         hidden = []
         infos = [:]
@@ -253,11 +263,11 @@ final class TranscriptTableController: NSObject {
     /// Moves the conversation to the given rows, laying out those whose content or state changed,
     /// keeping the reader where they are: on the row at the top of the view, or at the bottom while
     /// they follow it. A row laid out at another width or reading size is left to the background.
-    func update(to shown: [TranscriptRow], snapshot: Snapshot, keepAnchor: Bool) {
+    func update(to shown: [TranscriptRow], snapshot: Snapshot, keepAnchor: Bool, knownSame: Int = 0) {
         let wasPinned = followsBottom && !keepAnchor
         let anchor = wasPinned ? nil : captureAnchor()
         let old = rows
-        let change = RowsChange(from: old, to: shown)
+        let change = RowsChange(from: old, to: shown, knownSame: knownSame)
         rows = shown
         // Rows equal to those shown compare their strings by their storage: an update that brings
         // no new item checks only the rows that follow the live text and those the reader touched.
@@ -307,23 +317,6 @@ final class TranscriptTableController: NSObject {
             if before != nil, before != info.height { heights.append((index, info.height + Spacing.l)) }
         }
         return heights
-    }
-
-    /// The rows that may have changed when no item came: those following the live text, and those
-    /// the reader touched.
-    func changeable(_ shown: [TranscriptRow], snapshot: Snapshot) -> [Int] {
-        var indices: [Int] = []
-        for index in shown.indices.reversed() {
-            switch shown[index] {
-            case .agentText(_, _, true), .plan(_, _, true), .streaming, .queued: indices.append(index)
-            default: break
-            }
-            if case .user(let user) = shown[index], user.isConfirmed { break }
-        }
-        for id in touched {
-            if let index = document.index(of: id), !indices.contains(index) { indices.append(index) }
-        }
-        return indices
     }
 
     /// Gives the document every row and its height.

@@ -55,6 +55,12 @@ public struct TranscriptBuilder: Sendable {
     /// they go to, the last text among them following its live text, then the streaming row, the
     /// pending messages and the queued ones. The rows are copied once.
     func finish(_ assembled: AssembledRows) -> [TranscriptRow] {
+        finished(assembled).rows
+    }
+
+    /// The rows finished, and where the rows assembled stand among them: after the prompt of a
+    /// sub-agent, its first message dropped when it repeats the prompt.
+    func finished(_ assembled: AssembledRows) -> (rows: [TranscriptRow], offset: Int) {
         var rows: [TranscriptRow] = []
         rows.reserveCapacity(assembled.rows.count + pending.count + queued.count + 2)
         var dropsFirst = false
@@ -76,7 +82,7 @@ public struct TranscriptBuilder: Sendable {
         rows.append(.streaming)
         rows += pending.map { .user($0) }
         rows += queued.map { .queued($0) }
-        return rows
+        return (rows, offset)
     }
 
     /// The index of the first message of the user among the items, and that of its row: the rows
@@ -88,14 +94,31 @@ public struct TranscriptBuilder: Sendable {
         return (item, row)
     }
 
-    /// The rows of the items before the last message of the user among them, which items coming
-    /// after never change: a message of the user closes the groups before it. Nil when no message
-    /// of the user stands among them.
+    /// The rows of the items before the last one that closes the groups among them, which items
+    /// coming after never change: a row of its own (a message, a text, a file, a plan, a notice, a
+    /// message to an agent) closes the group of tools or agents before it. Nil when none stands
+    /// among them.
     func prefix(of items: [Hubloo_V1_Item], assembled: AssembledRows) -> TranscriptPrefix? {
-        guard let item = items.lastIndex(where: { $0.agentID == agentID && $0.content.isUserMessage }),
+        guard let item = items.lastIndex(where: { $0.agentID == agentID && closesGroups($0) }),
             let row = assembled.rows.lastIndex(where: { $0.id == items[item].id })
         else { return nil }
-        return TranscriptPrefix(itemCount: item, rows: assembled.prefix(row))
+        return TranscriptPrefix(itemCount: item, rowCount: row)
+    }
+
+    /// The index of the last message of the user among the items: the text streams into the items
+    /// after it alone.
+    func turnStart(of items: [Hubloo_V1_Item]) -> Int? {
+        items.lastIndex { $0.agentID == agentID && $0.content.isUserMessage }
+    }
+
+    /// Whether an item takes a row of its own, which closes the group of tools or agents before it.
+    private func closesGroups(_ item: Hubloo_V1_Item) -> Bool {
+        switch item.content {
+        case .userMessage, .agentText, .plan, .notice: true
+        case .toolCall(let call):
+            !ToolKinds.isHidden(call) && (ToolKinds.files.contains(call.name) || ToolKinds.messages.contains(call.name))
+        case .turnEnded, nil: false
+        }
     }
 
     /// What messages call the given sub-agents, by their handles.
@@ -154,12 +177,13 @@ public struct TranscriptBuilder: Sendable {
     }
 }
 
-/// TranscriptPrefix is the rows of the first items of a session, which the items appended after
-/// them leave as they are.
+/// TranscriptPrefix is the first rows of a session, which the items appended after the items they
+/// come from leave as they are.
 struct TranscriptPrefix {
     /// The number of items the rows come from.
     let itemCount: Int
-    let rows: AssembledRows
+    /// The number of rows.
+    let rowCount: Int
 }
 
 extension Hubloo_V1_Item.OneOf_Content? {
