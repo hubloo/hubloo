@@ -77,7 +77,9 @@ public struct SearchResults: Equatable, Sendable {
 
     /// grouping sorts the hits of the services into their groups, the best first, and adds the
     /// projects lookup places the sessions in whose name, or folder relative to home, holds every
-    /// word of query. A session found twice shows once.
+    /// word of query. A hit leads to the conversation of a session, never to a sub-agent: the hit
+    /// of a sub-agent session leads to the session it belongs to, and is left out when the store
+    /// does not hold that one. A session found twice shows once.
     public static func grouping(
         _ hits: [SearchResult], query: String, sessions: [Hubloo_V1_Session], now: Date,
         lookup: ProjectLookup = ProjectLookup(), home: String = NSHomeDirectory()
@@ -89,21 +91,26 @@ public struct SearchResults: Equatable, Sendable {
             let hit = result.hit
             switch hit.target {
             case .session(let session):
-                guard seenSessions.insert(session.sessionID).inserted else { continue }
+                guard let target = conversation(of: session.sessionID, known: known),
+                    seenSessions.insert(target).inserted
+                else { continue }
+                let title = target == session.sessionID ? session.title : known[target]?.title ?? ""
                 let place = [
-                    known[session.sessionID].flatMap { SessionPresentation.place(of: $0, lookup: lookup) },
+                    known[target].flatMap { SessionPresentation.place(of: $0, lookup: lookup) },
                     Format.age(of: hit.time.date, now: now),
                 ]
                 results.sessions.append(
                     SearchHitRow(
-                        id: "session/\(session.sessionID)", target: .session(session.sessionID),
-                        title: session.title.isEmpty ? SessionPresentation.untitled : session.title,
+                        id: "session/\(target)", target: .session(target),
+                        title: title.isEmpty ? SessionPresentation.untitled : title,
                         detail: [HighlightedSpan(place.compactMap(\.self).joined(separator: " · "))]))
             case .item(let item):
+                guard let target = conversation(of: item.sessionID, known: known) else { continue }
+                let title = target == item.sessionID ? item.sessionTitle : known[target]?.title ?? ""
                 results.conversations.append(
                     SearchHitRow(
-                        id: "item/\(item.itemID)", target: .session(item.sessionID),
-                        title: item.sessionTitle.isEmpty ? SessionPresentation.untitled : item.sessionTitle,
+                        id: "item/\(item.itemID)", target: .session(target),
+                        title: title.isEmpty ? SessionPresentation.untitled : title,
                         detail: quoted(item.snippet)))
             case nil:
                 continue
@@ -122,6 +129,20 @@ public struct SearchResults: Equatable, Sendable {
                     detail: [HighlightedSpan(PathDisplay.abbreviated(project.folder, home: home))])
             }
         return results
+    }
+
+    /// conversation is the session whose conversation shows the session sessionID: the session
+    /// itself, or for a sub-agent the session it belongs to, up to the top. A session the store does
+    /// not hold, as an archived one, is taken as it is; a sub-agent whose session it does not hold
+    /// has none.
+    static func conversation(of sessionID: String, known: [String: Hubloo_V1_Session]) -> String? {
+        var id = sessionID
+        var seen: Set<String> = [id]
+        while let parent = known[id]?.parentSessionID, !parent.isEmpty {
+            guard known[parent] != nil, seen.insert(parent).inserted else { return nil }
+            id = parent
+        }
+        return id
     }
 
     /// relativePath is path without the home folder in front, so the words of the home itself, the
@@ -232,6 +253,20 @@ public final class SearchModel {
     /// selectedRow is the row the return key opens.
     public var selectedRow: SearchHitRow? {
         selectedRowID.flatMap { row($0) }
+    }
+
+    /// open selects row and opens it in navigation: a session on the conversation of its own agent,
+    /// even when the chat of one of its sub-agents is open, or a project in the Projets view.
+    public func open(_ row: SearchHitRow?, in navigation: Navigation) {
+        guard let row else { return }
+        selectedRowID = row.id
+        switch row.target {
+        case .session(let sessionID):
+            navigation.openMainChat(sessionID)
+        case .project(let projectID):
+            navigation.openProject = projectID
+            navigation.sidebarMode = .projects
+        }
     }
 
     /// row is the hit id of the results.

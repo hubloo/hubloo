@@ -31,6 +31,16 @@ public final class Navigation: SessionFocus {
         case next
     }
 
+    /// MainChatRequest asks the chat of a session to show the conversation of the session's own
+    /// agent rather than the chat of a sub-agent open in it. Each request differs from the one
+    /// before, even for the same session.
+    public struct MainChatRequest: Equatable, Sendable {
+        /// sessionID is the session whose conversation shows.
+        public let sessionID: String
+        /// serial tells the request from the one before.
+        let serial: Int
+    }
+
     /// selection is what the centre shows.
     public var selection: Selection
     /// sidebarMode is the view of the sidebar.
@@ -50,6 +60,9 @@ public final class Navigation: SessionFocus {
     public var isWindowActive = false
     /// searchFocusRequest goes up each time ⌘K asks the search field for the focus.
     public private(set) var searchFocusRequest = 0
+    /// mainChatRequest is the last request for the conversation of a session, which the chat of
+    /// that session follows.
+    public private(set) var mainChatRequest: MainChatRequest?
 
     /// Navigation starts on the given selection and view of the sidebar.
     public init(selection: Selection = .newSession, sidebarMode: SidebarMode = .inProgress) {
@@ -71,6 +84,13 @@ public final class Navigation: SessionFocus {
     /// open shows the session sessionID.
     public func open(_ sessionID: String) {
         selection = .session(sessionID)
+    }
+
+    /// openMainChat shows the session sessionID on the conversation of its own agent, closing the
+    /// chat of a sub-agent left open in it.
+    public func openMainChat(_ sessionID: String) {
+        selection = .session(sessionID)
+        mainChatRequest = MainChatRequest(sessionID: sessionID, serial: (mainChatRequest?.serial ?? 0) + 1)
     }
 
     /// leave moves off the session sessionID, gone from the store, when it is the one open: to the

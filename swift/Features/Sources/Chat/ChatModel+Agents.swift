@@ -1,3 +1,4 @@
+import FeatureCore
 import Foundation
 import Kit
 import os
@@ -24,5 +25,12 @@ extension ChatModel {
     /// Goes back to the chat of the session.
     public func closeAgent() {
         openedAgent = nil
+    }
+
+    /// Goes back to the chat of the session when request asks it of this session, as a hit of the
+    /// search does: it leads to the conversation of the session, never to a sub-agent.
+    public func follow(_ request: Navigation.MainChatRequest?) {
+        guard request?.sessionID == sessionID else { return }
+        closeAgent()
     }
 }
