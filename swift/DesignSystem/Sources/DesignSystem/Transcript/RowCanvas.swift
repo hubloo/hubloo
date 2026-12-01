@@ -27,23 +27,29 @@
         /// Marks for drawing what changed from the layout drawn before: the text being written
         /// redraws from the block it lands in down, not the whole message.
         private func invalidate(from old: RowLayout) {
-            guard old.width == rowLayout.width, old.hoverItems.count == rowLayout.hoverItems.count else {
-                redraw(nil)
-                return
-            }
-            let common = min(old.items.count, rowLayout.items.count)
-            var first = common
-            for index in 0..<common where !old.items[index].isSame(as: rowLayout.items[index]) {
-                first = index
-                break
-            }
-            guard first < max(old.items.count, rowLayout.items.count) || old.height != rowLayout.height else { return }
-            let tops = [old.items, rowLayout.items].compactMap {
-                $0.indices.contains(first) ? $0[first].frame.minY : nil
-            }
-            let top = tops.min() ?? min(old.height, rowLayout.height)
+            guard let top = Self.changedTop(from: old, to: rowLayout) else { return }
+            guard top > -.greatestFiniteMagnitude else { return redraw(nil) }
+            // Down to the bottom of the bands, not of the row: a row still at the height estimated
+            // for it takes its layout before it grows to its height, and the bands keep their frame
+            // as it grows, so nothing would draw the text below that estimate.
             let origin = contentOrigin
-            redraw(CGRect(x: 0, y: origin.y + max(top, 0), width: bounds.width, height: max(bounds.height - top, 0)))
+            redraw(CGRect(x: 0, y: origin.y + max(top, 0), width: bounds.width, height: .greatestFiniteMagnitude))
+        }
+
+        /// The top of the part of a row that changed between two layouts, in the coordinates of the
+        /// layout, nil when nothing did and -greatestFiniteMagnitude when all of it did: what the
+        /// row draws again. Items draw in their order, not from the top down, so every item from
+        /// the first that differs on counts, wherever it stands: the marker of a list item, laid
+        /// out after the content of the item, changes above that content.
+        static func changedTop(from old: RowLayout, to new: RowLayout) -> CGFloat? {
+            guard old.width == new.width, old.hoverItems.count == new.hoverItems.count,
+                zip(old.hoverItems, new.hoverItems).allSatisfy({ $0.isSame(as: $1) })
+            else { return -.greatestFiniteMagnitude }
+            let common = min(old.items.count, new.items.count)
+            let first = (0..<common).first { !old.items[$0].isSame(as: new.items[$0]) } ?? common
+            guard first < max(old.items.count, new.items.count) || old.height != new.height else { return nil }
+            let changed = old.items.dropFirst(first) + new.items.dropFirst(first)
+            return changed.map(\.frame.minY).min() ?? min(old.height, new.height)
         }
 
         /// The height of a band: a tall row draws into several layers, so the text being written

@@ -317,80 +317,28 @@ extension TranscriptTableController {
             placeRows()
             loadOlderIfNear()
         case .near, .stale:
-            var changes: [(Int, CGFloat)] = []
-            for (job, layout) in zip(batch.jobs, layouts) {
-                guard let info = infos[job.row.id], info.row == job.row, info.state == job.state,
-                    let index = document.index(of: job.row.id)
-                else { continue }
-                keep(
-                    layout, of: job.row, state: job.state, width: width, readingSize: readingSize,
-                    caching: batch.kind == .near || document.canvas(at: index) != nil)
-                if info.height != layout.height { changes.append((index, layout.height + Spacing.l)) }
-                document.reconfigure(index)
-            }
-            document.setHeights(changes)
+            deliverShown(layouts, of: batch)
         }
         if followsBottom { scrollToBottom() } else if let anchor { restore(anchor) }
     }
-}
 
-/// LayoutResults collects the layouts of a batch, each written by one thread at its index.
-final class LayoutResults: @unchecked Sendable {
-    private var slots: [RowLayout?]
-    private let lock = NSLock()
-
-    init(count: Int) {
-        slots = Array(repeating: nil, count: count)
-    }
-
-    func set(_ layout: RowLayout, at index: Int) {
-        lock.withLock { slots[index] = layout }
-    }
-
-    var layouts: [RowLayout] {
-        lock.withLock { slots.map { $0 ?? .empty(width: 0) } }
-    }
-}
-
-/// LayoutCache keeps the layouts of the rows last used, by row and version, at most `capacity`
-/// of them: the rows in view and near it, which the background brings, and a few more.
-struct LayoutCache {
-    static let capacity = 256
-
-    private struct Entry {
-        let layout: RowLayout
-        let version: Int
-        var stamp: Int
-    }
-
-    private var entries: [String: Entry] = [:]
-    private var clock = 0
-
-    var count: Int { entries.count }
-
-    /// The layout of a row at a version, marked as just used.
-    mutating func layout(for id: String, version: Int) -> RowLayout? {
-        guard let entry = entries[id], entry.version == version else { return nil }
-        clock += 1
-        entries[id]?.stamp = clock
-        return entry.layout
-    }
-
-    /// Keeps a layout, letting go of the one used longest ago past the capacity.
-    mutating func insert(_ layout: RowLayout, for id: String, version: Int) {
-        clock += 1
-        entries[id] = Entry(layout: layout, version: version, stamp: clock)
-        if entries.count > Self.capacity, let oldest = entries.min(by: { $0.value.stamp < $1.value.stamp })?.key {
-            entries[oldest] = nil
+    /// Takes the layouts of rows shown, still as they were laid out. The rows take their height
+    /// before their layout, so each canvas draws its layout at the height it has, not at the one
+    /// estimated for its row.
+    private func deliverShown(_ layouts: [RowLayout], of batch: Batch) {
+        var changes: [(Int, CGFloat)] = []
+        var laidOut: [Int] = []
+        for (job, layout) in zip(batch.jobs, layouts) {
+            guard let info = infos[job.row.id], info.row == job.row, info.state == job.state,
+                let index = document.index(of: job.row.id)
+            else { continue }
+            keep(
+                layout, of: job.row, state: job.state, width: width, readingSize: readingSize,
+                caching: batch.kind == .near || document.canvas(at: index) != nil)
+            if info.height != layout.height { changes.append((index, layout.height + Spacing.l)) }
+            laidOut.append(index)
         }
-    }
-
-    mutating func remove(_ id: String) {
-        entries[id] = nil
-    }
-
-    /// The layouts kept by the id of their row, with their versions, without marking them used.
-    var kept: [String: (layout: RowLayout, version: Int)] {
-        entries.mapValues { ($0.layout, $0.version) }
+        document.setHeights(changes)
+        for index in laidOut { document.reconfigure(index) }
     }
 }
