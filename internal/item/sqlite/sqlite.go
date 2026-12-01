@@ -89,15 +89,16 @@ func (r *repository) Upsert(ctx context.Context, userID string, it *hubloov1.Ite
 	return nil
 }
 
-// insert adds an item after the last one of its session, which it reads through the session of
-// the user: no row comes out when the session is not the user's.
+// insert adds an item after the last one of its session, those cleared included, which it reads
+// through the session of the user: no row comes out when the session is not the user's.
 func insert(ctx context.Context, tx database.Conn, userID, itemID, sessionID string, content []byte, text string, created, now int64) (int64, error) {
 	var position int64
 	err := tx.QueryRowContext(ctx, `INSERT INTO items
 		(id, session_id, user_id, position, content, text, created_at, updated_at)
 		SELECT ?, s.id, s.user_id,
-			COALESCE((SELECT MAX(position) FROM items WHERE session_id = s.id), 0) + 1, ?, ?, ?, ?
-		FROM sessions s WHERE s.id = ? AND s.user_id = ?
+			max(COALESCE((SELECT MAX(position) FROM items WHERE session_id = s.id), 0), s.items_from - 1) + 1,
+			?, ?, ?, ?
+		FROM sessions s WHERE s.id = ? AND s.user_id = ? AND s.deleted = 0
 		RETURNING position`,
 		itemID, content, text, created, now, sessionID, userID).Scan(&position)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -113,7 +114,9 @@ func insert(ctx context.Context, tx database.Conn, userID, itemID, sessionID str
 // creation time. An item that is not the user's, or not in that session, does not exist.
 func update(ctx context.Context, tx database.Conn, userID string, it *hubloov1.Item, content []byte, text string, now int64) (position, created int64, err error) {
 	var sessionID string
-	err = tx.QueryRowContext(ctx, "SELECT session_id, position, created_at FROM items WHERE id = ? AND user_id = ?",
+	err = tx.QueryRowContext(ctx, `SELECT i.session_id, i.position, i.created_at FROM items i
+		CROSS JOIN sessions s ON s.id = i.session_id AND s.user_id = i.user_id
+		WHERE i.id = ? AND i.user_id = ? AND `+visible,
 		it.GetId(), userID).Scan(&sessionID, &position, &created)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && sessionID != it.GetSessionId()) {
 		return 0, 0, fmt.Errorf("item %s: %w", it.GetId(), item.ErrNotFound)
@@ -128,22 +131,33 @@ func update(ctx context.Context, tx database.Conn, userID string, it *hubloov1.I
 	return position, created, nil
 }
 
-// addPath keeps a file the agent of a session touched, once per session. A file inside the folder
-// of the session is kept relative to it: the folders above it, the same for every path of the
-// user, would otherwise make words such as their user name match every path.
-func addPath(ctx context.Context, tx database.Conn, userID, sessionID, path string) error {
-	if path == "" {
-		return nil
-	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO session_paths (session_id, user_id, path)
+// kept selects the path a file the agent of a session touched is kept as, given :path, :session
+// and :user. A file inside the folder of the session is kept relative to it: the folders above it,
+// the same for every path of the user, would otherwise make words such as their user name match
+// every path.
+const kept = `WITH kept (session_id, user_id, path) AS (
 		SELECT s.id, s.user_id, CASE
 			WHEN rtrim(s.cwd, '/') <> '' AND length(:path) > length(rtrim(s.cwd, '/')) + 1
 				AND substr(:path, 1, length(rtrim(s.cwd, '/')) + 1) = rtrim(s.cwd, '/') || '/'
 			THEN substr(:path, length(rtrim(s.cwd, '/')) + 2)
 			ELSE :path END
-		FROM sessions s WHERE s.id = :session AND s.user_id = :user
-		ON CONFLICT (session_id, path) DO NOTHING`,
-		sql.Named("path", path), sql.Named("session", sessionID), sql.Named("user", userID)); err != nil {
+		FROM sessions s WHERE s.id = :session AND s.user_id = :user AND s.deleted = 0)`
+
+// addPath keeps a file the agent of a session touched, once per session. A path cleared before and
+// not purged yet shows again, rather than be removed from the search index and added back.
+func addPath(ctx context.Context, tx database.Conn, userID, sessionID, path string) error {
+	if path == "" {
+		return nil
+	}
+	args := []any{sql.Named("path", path), sql.Named("session", sessionID), sql.Named("user", userID)}
+	if _, err := tx.ExecContext(ctx, kept+` INSERT INTO session_paths (session_id, user_id, path)
+		SELECT session_id, user_id, path FROM kept WHERE true
+		ON CONFLICT (session_id, path) DO NOTHING`, args...); err != nil {
+		return fmt.Errorf("keep the path of the item: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, kept+` DELETE FROM cleared_paths WHERE rid IN (
+		SELECT p.rid FROM kept CROSS JOIN session_paths p ON p.session_id = kept.session_id AND p.path = kept.path)`,
+		args...); err != nil {
 		return fmt.Errorf("keep the path of the item: %w", err)
 	}
 	return nil
@@ -153,8 +167,9 @@ func (r *repository) Get(ctx context.Context, userID, itemID string) (*hubloov1.
 	if err := r.outside(ctx); err != nil {
 		return nil, err
 	}
-	found, err := scan(r.conn.QueryRowContext(ctx,
-		"SELECT id, session_id, position, content, created_at FROM items WHERE id = ? AND user_id = ?",
+	found, err := scan(r.conn.QueryRowContext(ctx, `SELECT i.id, i.session_id, i.position, i.content, i.created_at
+		FROM items i CROSS JOIN sessions s ON s.id = i.session_id AND s.user_id = i.user_id
+		WHERE i.id = ? AND i.user_id = ? AND `+visible,
 		itemID, userID).Scan)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, item.ErrNotFound
@@ -170,8 +185,9 @@ func (r *repository) ListPage(ctx context.Context, userID, sessionID string, bef
 		limit = item.DefaultPageLimit
 	}
 	limit = min(limit, item.MaxPageLimit)
-	var found int
-	err := r.conn.QueryRowContext(ctx, "SELECT 1 FROM sessions WHERE id = ? AND user_id = ?", sessionID, userID).Scan(&found)
+	var from int64
+	err := r.conn.QueryRowContext(ctx, "SELECT items_from FROM sessions WHERE id = ? AND user_id = ? AND deleted = 0",
+		sessionID, userID).Scan(&from)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, false, session.ErrNotFound
 	}
@@ -180,9 +196,9 @@ func (r *repository) ListPage(ctx context.Context, userID, sessionID string, bef
 	}
 	// One more row than asked tells whether older items remain.
 	rows, err := r.conn.QueryContext(ctx, `SELECT id, session_id, position, content, created_at FROM items
-		WHERE session_id = ? AND user_id = ? AND (? = 0 OR position < ?)
+		WHERE session_id = ? AND user_id = ? AND (? = 0 OR position < ?) AND position >= ?
 		ORDER BY position DESC LIMIT ?`,
-		sessionID, userID, before, before, limit+1)
+		sessionID, userID, before, before, from, limit+1)
 	if err != nil {
 		return nil, false, fmt.Errorf("list the items: %w", err)
 	}
@@ -206,30 +222,52 @@ func (r *repository) ListPage(ctx context.Context, userID, sessionID string, bef
 	return items, more, nil
 }
 
-// Clear looks the session up first, in the transaction of the delete: a session of another user
-// has no items to remove but must not look like an empty one.
+// Clear hides the items of the session behind the position after them, and its touched paths in
+// cleared_paths, and marks the session for the purge, which removes them in the background:
+// removing thousands of rows from the search indexes takes seconds, too long to hold the write
+// lock. A session of another user has no items to clear but must not look like an empty one.
 func (r *repository) Clear(ctx context.Context, userID, sessionID string) error {
 	if err := r.outside(ctx); err != nil {
 		return err
 	}
 	return database.InTx(ctx, r.conn, func(tx database.Conn) error {
-		var found int
-		err := tx.QueryRowContext(ctx, "SELECT 1 FROM sessions WHERE id = ? AND user_id = ?", sessionID, userID).Scan(&found)
-		if errors.Is(err, sql.ErrNoRows) {
-			return session.ErrNotFound
+		result, err := tx.ExecContext(ctx, `UPDATE sessions SET purge = 1, items_from = max(items_from,
+			COALESCE((SELECT MAX(position) FROM items WHERE session_id = sessions.id), 0) + 1)
+			WHERE id = ? AND user_id = ? AND deleted = 0`, sessionID, userID)
+		if err := matched(result, err); err != nil {
+			return err
 		}
-		if err != nil {
-			return fmt.Errorf("find the session: %w", err)
+		if _, err := tx.ExecContext(ctx, `INSERT INTO cleared_paths (rid)
+			SELECT rid FROM session_paths WHERE session_id = ? AND user_id = ? ON CONFLICT DO NOTHING`,
+			sessionID, userID); err != nil {
+			return fmt.Errorf("clear the paths of the session: %w", err)
 		}
-		// The paths go with the items they came from.
-		for _, table := range []string{"items", "session_paths", "session_paths_pending"} {
-			if _, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE session_id = ? AND user_id = ?", sessionID, userID); err != nil {
-				return fmt.Errorf("clear the %s of the session: %w", table, err)
-			}
+		// The paths waiting for the backfill go with the items they would come from.
+		if _, err := tx.ExecContext(ctx, "DELETE FROM session_paths_pending WHERE session_id = ? AND user_id = ?",
+			sessionID, userID); err != nil {
+			return fmt.Errorf("clear the pending paths of the session: %w", err)
 		}
 		return nil
 	})
 }
+
+// matched turns the clear of a session that matched no row into session.ErrNotFound.
+func matched(result sql.Result, err error) error {
+	if err != nil {
+		return fmt.Errorf("clear the session: %w", err)
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("clear the session: %w", err)
+	}
+	if n == 0 {
+		return session.ErrNotFound
+	}
+	return nil
+}
+
+// visible holds for an item i of a session s that every call sees: neither deleted nor cleared.
+const visible = `s.deleted = 0 AND i.position >= s.items_from`
 
 // marshal encodes the item without its identity, which the columns hold.
 func marshal(it *hubloov1.Item) ([]byte, error) {

@@ -37,9 +37,10 @@ type ItemRepository interface {
 	// for 0), at most limit (DefaultPageLimit for 0, MaxPageLimit at most), and whether older ones
 	// remain. It fails with session.ErrNotFound when the session is not the user's.
 	ListPage(ctx context.Context, userID, sessionID string, before int64, limit int) ([]*hubloov1.Item, bool, error)
-	// Clear removes every item of a session, and the files they touched, and its next item takes
-	// the first position again. It fails with session.ErrNotFound when the session is not the
-	// user's.
+	// Clear removes every item of a session, and the files they touched; its next item takes the
+	// position after the last one removed, so that a client never confuses an item removed with a
+	// new one. Every call sees them removed at once; the storage may remove them in the
+	// background. It fails with session.ErrNotFound when the session is not the user's.
 	Clear(ctx context.Context, userID, sessionID string) error
 }
 

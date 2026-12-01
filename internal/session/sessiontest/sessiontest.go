@@ -162,8 +162,43 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		require.ErrorIs(t, repos.ReadCursors.Wrote(t.Context(), owner, parent.GetId(), 4), session.ErrNotFound)
 		_, err = repos.Sessions.Get(t.Context(), owner, kept.GetId())
 		require.NoError(t, err)
+		listed, err := repos.Sessions.List(t.Context(), owner, true)
+		require.NoError(t, err)
+		assert.Equal(t, []string{kept.GetId()}, ids(listed))
+		paged, _, err := repos.Sessions.ListPage(t.Context(), owner, session.Page{IncludeArchived: true})
+		require.NoError(t, err)
+		assert.Equal(t, []string{kept.GetId()}, ids(paged))
+		versions, err := repos.Sessions.Versions(t.Context(), owner)
+		require.NoError(t, err)
+		require.Len(t, versions, 1)
+		assert.Equal(t, kept.GetId(), versions[0].ID)
+		_, err = repos.Sessions.GetByExecutorSessionID(t.Context(), owner, "claude-parent")
+		require.ErrorIs(t, err, session.ErrNotFound)
+		_, _, err = repos.Sessions.ExecutorSessionID(t.Context(), owner, parent.GetId())
+		require.ErrorIs(t, err, session.ErrNotFound)
+		require.ErrorIs(t, repos.Sessions.Update(t.Context(), owner, parent), session.ErrNotFound)
+		require.ErrorIs(t, repos.Sessions.SetExecutorSessionID(t.Context(), owner, parent.GetId(), "claude-again"),
+			session.ErrNotFound)
+		orphan := Full()
+		orphan.ParentSessionId = parent.GetId()
+		require.ErrorIs(t, repos.Sessions.Create(t.Context(), owner, orphan), session.ErrNotFound)
 		_, err = repos.Sessions.Delete(t.Context(), owner, parent.GetId())
 		require.ErrorIs(t, err, session.ErrNotFound)
+	})
+
+	t.Run("deletes a sub-agent deleted before only once", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+		parent, child := Full(), Full()
+		require.NoError(t, repos.Sessions.Create(t.Context(), owner, parent))
+		child.ParentSessionId = parent.GetId()
+		require.NoError(t, repos.Sessions.Create(t.Context(), owner, child))
+		_, err := repos.Sessions.Delete(t.Context(), owner, child.GetId())
+		require.NoError(t, err)
+
+		deleted, err := repos.Sessions.Delete(t.Context(), owner, parent.GetId())
+
+		require.NoError(t, err)
+		assert.Equal(t, []string{parent.GetId()}, deleted)
 	})
 
 	t.Run("deletes no session of another user", func(t *testing.T) {

@@ -43,7 +43,7 @@ func (c *cursors) advance(ctx context.Context, userID, sessionID string, read, w
 	}
 	var seq int64
 	err := c.conn.QueryRowContext(ctx, `INSERT INTO read_cursors (user_id, session_id, read_seq, written_seq)
-		SELECT s.user_id, s.id, ?, ? FROM sessions s WHERE s.id = ? AND s.user_id = ?
+		SELECT s.user_id, s.id, ?, ? FROM sessions s WHERE s.id = ? AND s.user_id = ? AND s.deleted = 0
 		ON CONFLICT (user_id, session_id) DO UPDATE SET `+column+` = max(`+column+`, excluded.`+column+`)
 		RETURNING `+column,
 		read, written, sessionID, userID).Scan(&seq)

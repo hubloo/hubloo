@@ -216,7 +216,7 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		require.ErrorIs(t, err, session.ErrNotFound)
 	})
 
-	t.Run("clears the items of a session and numbers the next from the start", func(t *testing.T) {
+	t.Run("clears the items of a session and numbers the next after them", func(t *testing.T) {
 		f := setUp(t, open)
 		other := newSession(t, f.Repositories, f.owner)
 		gone := Text(f.session, "gone")
@@ -232,7 +232,7 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		page, _, err := f.Items.ListPage(t.Context(), f.owner, f.session, 0, 10)
 		require.NoError(t, err)
 		assert.Equal(t, []string{next.GetId()}, ids(page))
-		assert.Equal(t, int64(1), next.GetPosition())
+		assert.Equal(t, int64(3), next.GetPosition())
 		_, err = f.Items.Get(t.Context(), f.owner, gone.GetId())
 		require.ErrorIs(t, err, item.ErrNotFound)
 		_, err = f.Items.Get(t.Context(), f.owner, kept.GetId())

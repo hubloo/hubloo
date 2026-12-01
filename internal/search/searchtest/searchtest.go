@@ -337,6 +337,30 @@ func Run(t *testing.T, open func(t *testing.T) Stores) {
 		assert.Empty(t, f.search("forgotten", 0))
 	})
 
+	t.Run("forgets a session deleted, its items and files", func(t *testing.T) {
+		f := setUp(t, open)
+		s := f.sessionIn("Forgotten title", "/work/shop")
+		f.item(s.GetId(), "forgotten words", time.Time{})
+		f.call(s.GetId(), "Read", "/work/shop/forgotten.go")
+		_, err := f.Sessions.Delete(t.Context(), f.owner, s.GetId())
+		require.NoError(t, err)
+
+		assert.Empty(t, f.search("forgotten", 0))
+		assert.Empty(t, f.search("title", 0))
+	})
+
+	t.Run("forgets the items cleared but finds the next ones", func(t *testing.T) {
+		f := setUp(t, open)
+		s := f.session("Cleared", false)
+		f.item(s.GetId(), "replaced words", time.Time{})
+		require.NoError(t, f.Items.Clear(t.Context(), f.owner, s.GetId()))
+		next := f.item(s.GetId(), "replacing words", time.Time{})
+
+		hits := f.search("words", 0)
+		require.Len(t, hits, 1)
+		assert.Equal(t, next.GetId(), hits[0].GetItem().GetItemId())
+	})
+
 	t.Run("includes the archived sessions and their items", func(t *testing.T) {
 		f := setUp(t, open)
 		live := f.session("Archive test live", false)

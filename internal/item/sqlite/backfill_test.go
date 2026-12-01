@@ -16,6 +16,7 @@ import (
 	"github.com/hubloo/hubloo/internal/item"
 	"github.com/hubloo/hubloo/internal/item/itemtest"
 	"github.com/hubloo/hubloo/internal/item/sqlite"
+	sessionsqlite "github.com/hubloo/hubloo/internal/session/sqlite"
 )
 
 func toolCall(sessionID, tool, input string) *hubloov1.Item {
@@ -90,8 +91,23 @@ func TestClearForgetsTheTouchedPaths(t *testing.T) {
 
 	require.NoError(t, repo.Clear(t.Context(), owner, sessionID))
 
-	assert.Empty(t, paths(t, db, sessionID))
 	assert.Zero(t, pending(t, db))
+	_, err := sessionsqlite.Purge(t.Context(), db)
+	require.NoError(t, err)
+	assert.Empty(t, paths(t, db, sessionID))
+}
+
+func TestAPathTouchedAgainAfterAClearIsKept(t *testing.T) {
+	db, repo, owner, sessionID := setUp(t)
+	require.NoError(t, repo.Upsert(t.Context(), owner, toolCall(sessionID, "Read", `{"file_path":"/app/a.go"}`)))
+	require.NoError(t, repo.Upsert(t.Context(), owner, toolCall(sessionID, "Read", `{"file_path":"/app/b.go"}`)))
+
+	require.NoError(t, repo.Clear(t.Context(), owner, sessionID))
+	require.NoError(t, repo.Upsert(t.Context(), owner, toolCall(sessionID, "Read", `{"file_path":"/app/a.go"}`)))
+	_, err := sessionsqlite.Purge(t.Context(), db)
+	require.NoError(t, err)
+
+	assert.Equal(t, []string{"/app/a.go"}, paths(t, db, sessionID))
 }
 
 func TestBackfillPathsKeepsThePathsOfThePendingSessions(t *testing.T) {
