@@ -170,6 +170,72 @@
             }
         }
 
+        @Test func theTextTakesTheFocusOfTheWindowItLandsInThenHoldsItAsTheWindowTakesTheKeys() {
+            let window = FocusWindow()
+            let view = InputScrollView()
+            view.requestFocus()
+            window.contentView = view
+            #expect(window.firstResponder === view.textView, "the window shows the caret as it comes forward")
+            #expect(view.isFocusPending)
+
+            window.makeFirstResponder(nil)
+            window.takeKeys()
+            #expect(window.firstResponder === view.textView, "nothing else took the focus meanwhile")
+            #expect(!view.isFocusPending)
+        }
+
+        @Test func aSheetKeepsTheKeysUntilItCloses() {
+            let window = FocusWindow()
+            let view = InputScrollView()
+            window.contentView = view
+            window.openSheet = NSWindow()
+            view.requestFocus()
+            #expect(window.firstResponder !== view.textView)
+
+            window.openSheet = nil
+            window.takeKeys()
+            #expect(window.firstResponder === view.textView)
+        }
+
+        @Test func aViewThatTookTheFocusBeforeTheWindowTakesTheKeysKeepsIt() {
+            let window = FocusWindow()
+            let view = InputScrollView()
+            let other = NSTextView()
+            let content = NSView()
+            content.addSubview(view)
+            content.addSubview(other)
+            window.contentView = content
+            view.requestFocus()
+            window.makeFirstResponder(other)
+
+            window.takeKeys()
+            #expect(window.firstResponder === other)
+            #expect(!view.isFocusPending)
+        }
+
+        /// A window off every screen, never ordered in, which the test gives the keys or a sheet.
+        @MainActor
+        final class FocusWindow: NSWindow {
+            var isKey = false
+            var openSheet: NSWindow?
+
+            override var isKeyWindow: Bool { isKey }
+            override var attachedSheet: NSWindow? { openSheet }
+
+            init() {
+                super.init(
+                    contentRect: CGRect(x: -20_000, y: -20_000, width: 400, height: 200), styleMask: [.titled],
+                    backing: .buffered, defer: false)
+                isReleasedWhenClosed = false
+            }
+
+            /// Makes the window key, as AppKit tells it.
+            func takeKeys() {
+                isKey = true
+                NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: self)
+            }
+        }
+
         @Test func aLongLineWrapsAtTheWidth() {
             let view = InputScrollView()
             view.textView.string = String(repeating: "mot ", count: 40)

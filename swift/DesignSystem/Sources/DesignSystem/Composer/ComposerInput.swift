@@ -141,8 +141,7 @@ public enum ComposerInputMetrics {
                 coordinator.replaceText(with: text)
             }
             if isFocused, !textView.isFirstResponder {
-                view.wantsFocus = true
-                textView.window?.makeFirstResponder(textView)
+                view.requestFocus()
             }
         }
 
@@ -248,8 +247,8 @@ public enum ComposerInputMetrics {
     /// InputScrollView scrolls the text of the composer once it outgrows its most lines.
     public final class InputScrollView: NSScrollView {
         let textView = InputTextView()
-        /// Whether the text takes the focus once the view is in a window.
-        var wantsFocus = false
+        /// Whether a request for the focus waits for the window to take the keys.
+        private(set) var isFocusPending = false
         /// The width and the height measured last, kept until the text or the width changes.
         private var measured: (width: CGFloat, height: CGFloat)?
 
@@ -267,9 +266,43 @@ public enum ComposerInputMetrics {
         @available(*, unavailable)
         required init?(coder: NSCoder) { nil }
 
+        /// Gives the text the focus of its window, at once if the view is in a window that shows no
+        /// sheet, else once it is. A window that does not take the keys yet, as when the app
+        /// launches or another window is in front, gets the text its focus all the same, and
+        /// again as it becomes key unless another view took it meanwhile; the window is never
+        /// brought forward, so no other window loses the keys.
+        func requestFocus() {
+            isFocusPending = true
+            guard let window, window.attachedSheet == nil else { return }
+            window.makeFirstResponder(textView)
+            if window.isKeyWindow { isFocusPending = false }
+        }
+
+        override public func viewWillMove(toWindow newWindow: NSWindow?) {
+            super.viewWillMove(toWindow: newWindow)
+            guard let window else { return }
+            NotificationCenter.default.removeObserver(self, name: NSWindow.didBecomeKeyNotification, object: window)
+        }
+
         override public func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            if wantsFocus, let window { window.makeFirstResponder(textView) }
+            guard let window else { return }
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(windowDidBecomeKey), name: NSWindow.didBecomeKeyNotification, object: window)
+            if isFocusPending { requestFocus() }
+        }
+
+        /// Ends a request for the focus as the window takes the keys, its sheet closed.
+        @objc private func windowDidBecomeKey(_ notification: Notification) {
+            guard isFocusPending, let window, window.attachedSheet == nil else { return }
+            isFocusPending = false
+            let holder = window.firstResponder
+            if holder == nil || holder === window || holder === textView {
+                window.makeFirstResponder(textView)
+            } else {
+                // The view that took the focus keeps it; the owner learns the text does not hold it.
+                textView.input?.focusChanged(false)
+            }
         }
 
         /// Drops the height measured, and asks SwiftUI to size the view again when it changes.
