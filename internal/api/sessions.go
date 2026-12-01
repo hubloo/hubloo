@@ -176,9 +176,11 @@ func (s sessionRoutes) handlers() map[string]http.HandlerFunc {
 			if err != nil {
 				return nil, err
 			}
+			scope := agentScope(query.Get("agent_scope"))
 			return s.sessions.ListItems(r.Context(), userID, &hubloov1.ListItemsRequest{
 				SessionId: r.PathValue("session_id"), Before: before,
-				Limit: int32(limit), //nolint:gosec // bounded by intParam
+				Limit:      int32(limit), //nolint:gosec // bounded by intParam
+				AgentScope: scope, AgentId: query.Get("agent_id"),
 			})
 		}),
 		"GET /v1/sessions/{session_id}/modules": s.serve(func(r *http.Request, userID string) (proto.Message, error) {
@@ -367,6 +369,19 @@ func reason(err error, code string) string {
 }
 
 // intParam reads a number of a query, 0 when absent.
+// agentScope reads the scope of a page of items by its name or its number, as protojson does. A
+// scope this service does not know, of a later app, reads every agent.
+func agentScope(value string) hubloov1.AgentScope {
+	if number, ok := hubloov1.AgentScope_value[value]; ok {
+		return hubloov1.AgentScope(number)
+	}
+	number, err := strconv.ParseInt(value, 10, 32)
+	if _, known := hubloov1.AgentScope_name[int32(number)]; err != nil || !known {
+		return hubloov1.AgentScope_AGENT_SCOPE_UNSPECIFIED
+	}
+	return hubloov1.AgentScope(number)
+}
+
 func intParam(value string) (int, error) {
 	if value == "" {
 		return 0, nil
