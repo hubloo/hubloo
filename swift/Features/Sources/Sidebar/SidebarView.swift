@@ -72,13 +72,14 @@ public struct SidebarView: View {
         // is not drawn again with them.
         .background { SidebarFollower() }
         .environment(model)
-        .onAppear { model.attach(store: store, settings: settings) }
+        .onAppear { model.attach(store: store, settings: settings, navigation: navigation) }
         .onDisappear { model.detach() }
     }
 }
 
 /// SidebarFollower tells the Navigation what the sidebar lists, as the lists change: the sessions
-/// ⌘↑ and ⌘↓ step through, and the project the Projets view keeps open. It draws nothing.
+/// ⌘↑ and ⌘↓ step through, a group as one row, and the project the Projets view keeps open. It draws
+/// nothing.
 struct SidebarFollower: View {
     @Environment(SidebarModel.self) private var model
     @Environment(Navigation.self) private var navigation
@@ -101,15 +102,23 @@ struct SidebarFollower: View {
     }
 
     /// visibleSessionIDs are the sessions ⌘↑ and ⌘↓ step through: those listed, or those of En cours
-    /// when the view lists none.
+    /// when the view lists none, a group standing for its active chat, which a step opens it on.
     private var visibleSessionIDs: [String] {
-        switch navigation.sidebarMode {
-        case .recents:
-            model.recents.map(\.id)
-        case .projects where navigation.openProject != nil:
-            (model.projectSessions[navigation.openProject ?? ""] ?? []).map(\.id)
-        default:
-            model.inProgress.map(\.id)
+        let rows: [TableListItem<String>] =
+            switch navigation.sidebarMode {
+            case .recents: model.recents
+            case .projects where navigation.openProject != nil:
+                model.projectSessions[navigation.openProject ?? ""] ?? []
+            default: model.inProgress
+            }
+        return Self.sessionIDs(of: rows.map(\.id), groups: navigation.groups)
+    }
+
+    /// sessionIDs are the sessions rows stand for: a session its own, a group its active chat.
+    nonisolated static func sessionIDs(of rows: [String], groups: ChatGroups) -> [String] {
+        rows.compactMap { row in
+            guard let groupID = SidebarRowID.groupID(of: row) else { return row }
+            return groups.group(id: groupID)?.activeSessionID
         }
     }
 }
@@ -140,10 +149,14 @@ struct SidebarPage: View {
         model.isLaidOut ? SidebarHint.hint(for: mode) : nil
     }
 
+    /// moveSession keeps the order of a drag, a group moving its sessions together.
     private func moveSession(_ offsets: IndexSet, _ destination: Int) {
         let order = ManualOrdering.moving(
             model.inProgress.map(\.id), fromOffsets: offsets, toOffset: destination,
-            order: settings.settings.order.sessions)
+            order: settings.settings.order.sessions
+        ) { row in
+            SidebarRowID.groupID(of: row) == nil ? [row] : model.groupRow(row)?.row.sessionIDs ?? []
+        }
         try? settings.update { $0.order.sessions = order }
     }
 }

@@ -4,7 +4,8 @@ import Kit
 import SwiftUI
 
 /// ProjectsView is the Projets view, in two levels: the projects in their manual order, the one of
-/// the open chat selected, then, once one is clicked, its sessions under a line back to the list.
+/// the open chat selected, then, once one is clicked, its sessions under a line back to the list,
+/// those of a group of chats marked, as a group may span projects.
 /// Going in and back slides like a page pushed and popped.
 struct ProjectsView: View {
     @Environment(SidebarModel.self) private var model
@@ -16,7 +17,7 @@ struct ProjectsView: View {
                 SidebarBackButton(name) {
                     withAnimation(Motion.standard) { navigation.openProject = nil }
                 }
-                SessionListView(items: model.projectSessions[projectID] ?? [], showsProject: false)
+                SessionListView(items: model.projectSessions[projectID] ?? [], showsProject: false, showsGroup: true)
             }
             .transition(SidebarSlide.forward.pushed)
         } else {

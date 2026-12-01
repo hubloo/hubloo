@@ -3,13 +3,17 @@ import FeatureCore
 import Kit
 import SwiftUI
 
-/// SessionListView lists sessions as blocks: a click opens one, a swipe to the left or a right click
-/// shows its actions, and, when onMove is given, a drag reorders the list. An empty list shows its
-/// hint. The list holds ids only: each block reads the row of its session from the SidebarModel, so
-/// a session that changes redraws its block alone.
+/// SessionListView lists sessions as blocks, a group of chats as one block holding those of its
+/// sessions: a click opens a session, on its group when it has one, or a group as it was left; a
+/// swipe to the left or a right click shows the actions of a session, or "Ungroup" for a group;
+/// and, when onMove is given, a drag reorders the list. An empty list shows its hint. The list holds
+/// ids only: each block reads the row of its session or its group from the SidebarModel, so a
+/// session that changes redraws its block alone.
 struct SessionListView: View {
     let items: [TableListItem<String>]
     var showsProject = true
+    /// showsGroup marks the blocks of the sessions of a group, which the list shows apart from it.
+    var showsGroup = false
     var onMove: ((IndexSet, Int) -> Void)?
     /// hint is the line shown in place of the list while it has no session.
     var hint: SidebarHint?
@@ -34,16 +38,32 @@ struct SessionListView: View {
 
     private var list: some View {
         TableList(items, onMove: onMove, swipeActions: swipeActions) { id in
-            if let box = model.sessionRow(id) {
-                SessionRowView(box: box, showsProject: showsProject, perform: perform)
+            if SidebarRowID.groupID(of: id) != nil {
+                if let box = model.groupRow(id) {
+                    GroupRowView(box: box, model: model, perform: perform)
+                        .environment(navigation)
+                        .animationsFollowing(settings)
+                }
+            } else if let box = model.sessionRow(id) {
+                SessionRowView(box: box, showsProject: showsProject, showsGroup: showsGroup, perform: perform)
                     .environment(navigation)
                     .animationsFollowing(settings)
             }
         }
     }
 
-    private func swipeActions(_ sessionID: String) -> [TableListAction] {
-        (model.sessionRow(sessionID)?.row.swiped ?? []).map { action in
+    private func swipeActions(_ rowID: String) -> [TableListAction] {
+        if let groupID = SidebarRowID.groupID(of: rowID) {
+            let ungroup = GroupAction.ungroup
+            return [
+                TableListAction(
+                    id: ungroup.id, title: ungroup.title, symbol: ungroup.symbol, tint: theme.actionNeutral,
+                    isDestructive: false
+                ) { navigation.dissolveGroup(groupID) }
+            ]
+        }
+        let sessionID = rowID
+        return (model.sessionRow(sessionID)?.row.swiped ?? []).map { action in
             TableListAction(
                 id: action.id, title: action.title, symbol: action.symbol, tint: tint(of: action),
                 isDestructive: action.isDestructive
@@ -83,34 +103,90 @@ private struct AskedAction {
 }
 
 /// SessionRowView is the block of one session in a list, which follows the row of its box: a click
-/// opens the session, a right click shows its actions.
+/// opens the session, on its group when it has one, a right click shows its actions, with the one
+/// that takes it out of its group.
 private struct SessionRowView: View {
     let box: SessionRowBox
     let showsProject: Bool
+    var showsGroup = false
     let perform: (SessionAction, String) -> Void
     @Environment(Navigation.self) private var navigation
 
     var body: some View {
         let row = box.row
-        SessionBlock(row.summary, isSelected: navigation.selectedSessionID == row.id, showsProject: showsProject)
-            .onTapGesture { navigation.open(row.id) }
-            .contextMenu {
-                ForEach(row.actions) { action in
-                    if action.isDestructive { Divider() }
-                    Button(role: action.isDestructive ? .destructive : nil) {
-                        perform(action, row.id)
-                    } label: {
-                        Label(action.title, systemImage: action.symbol.rawValue)
-                    }
+        SessionBlock(
+            row.summary, isSelected: navigation.selectedSessionID == row.id, showsProject: showsProject,
+            showsGroup: showsGroup && row.groupID != nil
+        )
+        .onTapGesture { navigation.open(row.id) }
+        .contextMenu {
+            if row.groupID != nil {
+                Button {
+                    navigation.leaveGroup(row.id)
+                } label: {
+                    Label(GroupAction.leave.title, systemImage: GroupAction.leave.symbol.rawValue)
+                }
+                Divider()
+            }
+            ForEach(row.actions) { action in
+                if action.isDestructive { Divider() }
+                Button(role: action.isDestructive ? .destructive : nil) {
+                    perform(action, row.id)
+                } label: {
+                    Label(action.title, systemImage: action.symbol.rawValue)
                 }
             }
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { navigation.open(row.id) }
-            .accessibilityActions {
-                ForEach(row.actions) { action in
-                    Button(action.title) { perform(action, row.id) }
+        }
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { navigation.open(row.id) }
+        .accessibilityActions {
+            if row.groupID != nil {
+                Button(GroupAction.leave.title) { navigation.leaveGroup(row.id) }
+            }
+            ForEach(row.actions) { action in
+                Button(action.title) { perform(action, row.id) }
+            }
+        }
+    }
+}
+
+/// GroupRowView is the block of a group of chats in a list, which follows the row of its box: the
+/// blocks of its sessions, from left to right, under the line that names it. A click on the line
+/// opens the group as it was left; a right click on it, or its swipe, ungroups it.
+private struct GroupRowView: View {
+    let box: GroupRowBox
+    let model: SidebarModel
+    let perform: (SessionAction, String) -> Void
+    @Environment(Navigation.self) private var navigation
+
+    var body: some View {
+        let row = box.row
+        GroupBlock(count: row.count, isShown: navigation.shownGroup?.id == row.groupID) {
+            ForEach(row.sessionIDs, id: \.self) { sessionID in
+                if let session = model.sessionRow(sessionID) {
+                    SessionRowView(box: session, showsProject: true, perform: perform)
                 }
             }
+        } open: {
+            open(row)
+        }
+        .contextMenu {
+            Button {
+                navigation.dissolveGroup(row.groupID)
+            } label: {
+                Label(GroupAction.ungroup.title, systemImage: GroupAction.ungroup.symbol.rawValue)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityActions {
+            Button(GroupAction.ungroup.title) { navigation.dissolveGroup(row.groupID) }
+        }
+    }
+
+    /// open shows the group as it was left: its active chat, with the others beside it.
+    private func open(_ row: GroupRow) {
+        guard let group = navigation.groups.group(id: row.groupID) else { return }
+        navigation.open(group.activeSessionID)
     }
 }
 

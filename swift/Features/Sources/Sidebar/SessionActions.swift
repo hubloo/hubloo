@@ -83,3 +83,30 @@ public enum SessionAction: String, CaseIterable, Sendable, Identifiable {
         }
     }
 }
+
+/// GroupAction is a command on a group of chats the sidebar offers: none stops an agent, each
+/// session going on alone.
+public enum GroupAction: String, Sendable, Identifiable {
+    /// ungroup dissolves the group: its sessions go on alone.
+    case ungroup
+    /// leave takes a session out of its group.
+    case leave
+
+    public var id: String { rawValue }
+
+    /// title is the label of the action in the menu.
+    public var title: String {
+        switch self {
+        case .ungroup: String(localized: "Ungroup", bundle: #bundle)
+        case .leave: String(localized: "Remove from Group", bundle: #bundle)
+        }
+    }
+
+    /// symbol is the symbol of the action.
+    public var symbol: Symbol {
+        switch self {
+        case .ungroup: .ungroup
+        case .leave: .leaveGroup
+        }
+    }
+}

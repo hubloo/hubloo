@@ -28,8 +28,19 @@ public final class ProjectRowBox {
     }
 }
 
-/// SidebarModel lays out the views of the sidebar as the sessions change. It follows the store and
-/// the manual order, builds a SidebarSnapshot off the main thread, the changes of a burst together,
+/// GroupRowBox holds the row of one group of chats, observed on its own.
+@MainActor @Observable
+public final class GroupRowBox {
+    /// row is what the row shows.
+    public internal(set) var row: GroupRow
+
+    init(_ row: GroupRow) {
+        self.row = row
+    }
+}
+
+/// SidebarModel lays out the views of the sidebar as the sessions change. It follows the store, the
+/// manual order and the groups of chats, builds a SidebarSnapshot off the main thread, the changes of a burst together,
 /// then hands each list its ids and each row its own box, so a session whose agent works redraws
 /// its row and nothing else. One timer writes the ages again every minute.
 @MainActor @Observable
@@ -51,9 +62,11 @@ public final class SidebarModel {
 
     @ObservationIgnored private var sessionBoxes: [String: SessionRowBox] = [:]
     @ObservationIgnored private var projectBoxes: [String: ProjectRowBox] = [:]
+    @ObservationIgnored private var groupBoxes: [String: GroupRowBox] = [:]
     @ObservationIgnored private var snapshot = SidebarSnapshot()
     @ObservationIgnored private var store: Store?
     @ObservationIgnored private var settings: SettingsModel?
+    @ObservationIgnored private var navigation: Navigation?
     /// Whether a build of the views runs off the main thread: the changes that come meanwhile mark
     /// the views stale and wait for it.
     @ObservationIgnored private(set) var isBuilding = false
@@ -86,12 +99,19 @@ public final class SidebarModel {
         projectBoxes[id]
     }
 
-    /// attach follows store and settings: it lays the views out at once, then again as they change,
-    /// until detach.
-    public func attach(store: Store, settings: SettingsModel) {
-        guard self.store !== store || self.settings !== settings else { return }
+    /// groupRow is the box of the row of the group of chats the row id names, nil when no list holds
+    /// it.
+    public func groupRow(_ id: String) -> GroupRowBox? {
+        groupBoxes[id]
+    }
+
+    /// attach follows store, settings and the groups of chats of navigation: it lays the views out
+    /// at once, then again as they change, until detach.
+    public func attach(store: Store, settings: SettingsModel, navigation: Navigation? = nil) {
+        guard self.store !== store || self.settings !== settings || self.navigation !== navigation else { return }
         self.store = store
         self.settings = settings
+        self.navigation = navigation
         generation += 1
         guard let input = observedInput() else { return }
         let next = SidebarSnapshot(input)
@@ -103,6 +123,7 @@ public final class SidebarModel {
     public func detach() {
         store = nil
         settings = nil
+        navigation = nil
         isLaidOut = false
         generation += 1
         // A build still running belongs to the store left: the next attach starts afresh.
@@ -117,10 +138,18 @@ public final class SidebarModel {
         guard let store, let settings else { return nil }
         registration += 1
         let registration = registration
+        let navigation = navigation
         return withObservationTracking {
-            SidebarInput(
+            let groups = navigation?.groups ?? ChatGroups()
+            // The sessions of groups the store holds archived, a few at most: those it lists come
+            // with the others.
+            let groupSessions = groups.sessionIDs.sorted().compactMap { id in
+                store.session(id).flatMap { $0.archived ? $0 : nil }
+            }
+            return SidebarInput(
                 sessions: store.sessions(), gitStates: store.gitStates(),
-                projectsByMachine: store.projectsByMachineID(), order: settings.settings.order, now: now())
+                projectsByMachine: store.projectsByMachineID(), order: settings.settings.order, now: now(),
+                groups: groups, groupSessions: groupSessions)
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self, self.registration == registration else { return }
@@ -165,6 +194,7 @@ public final class SidebarModel {
         Self.update(&projectBoxes, ids: changes.projects, rows: next.projectRows, make: ProjectRowBox.init) {
             $0.row = $1
         }
+        Self.update(&groupBoxes, ids: changes.groups, rows: next.groupRows, make: GroupRowBox.init) { $0.row = $1 }
         for list in changes.lists {
             switch list {
             case .inProgress: inProgress = next.inProgress

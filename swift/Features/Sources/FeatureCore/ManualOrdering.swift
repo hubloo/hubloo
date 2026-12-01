@@ -29,10 +29,21 @@ public enum ManualOrdering {
     public static func moving(
         _ displayed: [String], fromOffsets offsets: IndexSet, toOffset destination: Int, order: [String]
     ) -> [String] {
+        moving(displayed, fromOffsets: offsets, toOffset: destination, order: order) { [$0] }
+    }
+
+    /// moving returns the order once the rows at offsets of displayed move before destination, each
+    /// row standing for the ids members gives, which keep their order and move together: the
+    /// sessions of a group of chats, say.
+    public static func moving(
+        _ displayed: [String], fromOffsets offsets: IndexSet, toOffset destination: Int, order: [String],
+        members: (String) -> [String]
+    ) -> [String] {
         var moved = displayed
         moved.move(fromOffsets: offsets, toOffset: destination)
-        let shown = Set(displayed)
-        return moved + order.filter { !shown.contains($0) }
+        let ids = moved.flatMap(members)
+        let shown = Set(ids)
+        return ids + order.filter { !shown.contains($0) }
     }
 }
 

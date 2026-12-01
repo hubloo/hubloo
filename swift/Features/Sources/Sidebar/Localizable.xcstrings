@@ -132,6 +132,16 @@
         }
       }
     },
+    "Remove from Group" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sortir du groupe"
+          }
+        }
+      }
+    },
     "Search" : {
       "localizations" : {
         "fr" : {
@@ -168,6 +178,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "La conversation sera supprimée définitivement."
+          }
+        }
+      }
+    },
+    "Ungroup" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Séparer"
           }
         }
       }
