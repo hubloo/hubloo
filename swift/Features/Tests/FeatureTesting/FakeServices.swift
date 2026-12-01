@@ -26,17 +26,39 @@ public final class FakeTransport: Transport {
         on(method, path) { _ in message }
     }
 
+    /// on answers method on path with the error of the service of code, under status.
+    public func on(_ method: String, _ path: String, failWith code: String, status: Int = 404) {
+        on(method, path) { _ in throw Failure(status: status, code: code) }
+    }
+
+    /// Failure is what a handler throws to answer an error of the service, as the service writes it.
+    public struct Failure: Error {
+        public let status: Int
+        public let code: String
+
+        public init(status: Int, code: String) {
+            self.status = status
+            self.code = code
+        }
+    }
+
     public func send(_ request: HTTPRequest) async throws -> HTTPResponse {
         let route = "\(request.method) \(request.path.split(separator: "?", maxSplits: 1)[0])"
         let handler = state.withLock { state in
             state.requests.append(request)
             return state.handlers[route]
         }
-        guard let handler else {
-            let envelope = Hubloo_V1_Error.with { $0.code = "NOT_FOUND" }
-            return HTTPResponse(status: 404, headers: [:], body: try envelope.serializedData())
+        guard let handler else { return try Self.error(status: 404, code: "NOT_FOUND") }
+        do {
+            return HTTPResponse(status: 200, headers: [:], body: try handler(request).serializedData())
+        } catch let failure as Failure {
+            return try Self.error(status: failure.status, code: failure.code)
         }
-        return HTTPResponse(status: 200, headers: [:], body: try handler(request).serializedData())
+    }
+
+    private static func error(status: Int, code: String) throws -> HTTPResponse {
+        let envelope = Hubloo_V1_Error.with { $0.code = code }
+        return HTTPResponse(status: status, headers: [:], body: try envelope.serializedData())
     }
 }
 
