@@ -114,7 +114,7 @@ fmt: ## Format everything
 	swift format --in-place $(SWIFT_SOURCES)
 
 .PHONY: test
-test: test-go test-runner test-swift ## Run every test
+test: test-go test-runner test-swift test-swift-release ## Run every test
 
 .PHONY: test-go
 test-go: ## Run the Go tests with the race detector and the coverage threshold
@@ -127,6 +127,12 @@ test-runner: ## Run the tests of the runner with their coverage threshold
 .PHONY: test-swift
 test-swift: ## Run the tests of the Swift packages, side by side
 	@scripts/swift-test.sh $(SWIFT_TEST_FLAGS) -- $(SWIFT_PACKAGES)
+
+# The tests of Kit built in release too, as the app is: the optimizer changes how some concurrent
+# code behaves. Run next to test-swift, it waits for the lock of the .build of the package.
+.PHONY: test-swift-release
+test-swift-release: ## Run the tests of Kit built in release
+	cd swift/Kit && swift test -c release -Xswiftc -enable-testing $(SWIFT_TEST_FLAGS)
 
 # The performance tests of the chat, built in release (testable, for the tests of the package). A
 # test filter narrows them: make perf-swift PERF_FILTER=testStreamIntoLongSession.
