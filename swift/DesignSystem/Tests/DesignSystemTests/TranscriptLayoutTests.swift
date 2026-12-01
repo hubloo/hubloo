@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import Testing
 
 @testable import DesignSystem
@@ -92,6 +93,16 @@ import Testing
         }.first
         // The bubble sits on the right.
         #expect(abs((bubble?.maxX ?? 0) - width) < 0.5)
+    }
+
+    @MainActor
+    @Test func theRowOfABubbleOfferedNoBoundIsAsWideAsItsBubble() {
+        let row = NSHostingController(rootView: BubbleRow { Color.clear.frame(width: 120, height: 30) })
+        let unbounded = row.sizeThatFits(in: CGSize(width: CGFloat.infinity, height: .infinity))
+        #expect(unbounded == CGSize(width: 120, height: 30))
+        // Offered a width, it takes all of it, its bubble on the right.
+        let bounded = row.sizeThatFits(in: CGSize(width: 400, height: CGFloat.infinity))
+        #expect(bounded == CGSize(width: 400, height: 30))
     }
 
     @Test(arguments: [CGFloat(392), 1_000, 2_512])

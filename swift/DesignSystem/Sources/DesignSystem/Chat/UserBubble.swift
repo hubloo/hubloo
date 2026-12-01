@@ -120,12 +120,13 @@ struct BubbleText: View {
 
 /// BubbleRow takes the whole width it is offered and lays its bubble on the right, at the width the
 /// bubble needs, never wider than `Size.bubble(in:)` of that width: as the conversation lays out
-/// the bubble of a message.
+/// the bubble of a message. Offered no bound, it is as wide as its bubble.
 struct BubbleRow: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard let bubble = subviews.first else { return .zero }
         let size = bubble.sizeThatFits(ProposedViewSize(width: proposal.width.map(Size.bubble(in:)), height: nil))
-        return CGSize(width: proposal.width ?? size.width, height: size.height)
+        guard let width = proposal.width, width.isFinite else { return size }
+        return CGSize(width: width, height: size.height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
