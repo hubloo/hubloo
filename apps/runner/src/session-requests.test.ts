@@ -11,13 +11,13 @@ import {
   SendSchema,
   StartSchema,
 } from './gen/hubloo/runner/v1/runner_pb.js';
-import { AgentSession } from './session.js';
+import { AgentSession, type SessionTiming } from './session.js';
 import { type FakeBehaviour, fakeQuery } from './testing/fake-query.js';
 
-function setup(behaviour?: FakeBehaviour) {
+function setup(behaviour?: FakeBehaviour, timing?: SessionTiming) {
   const { sdk, agent } = fakeQuery(behaviour);
   const events: Event[] = [];
-  const session = new AgentSession(sdk, (event) => events.push(event), {});
+  const session = new AgentSession(sdk, (event) => events.push(event), {}, timing);
   return { session, agent, events };
 }
 
@@ -58,8 +58,13 @@ function waitFor(predicate: () => boolean): Promise<void> {
 }
 
 /** Starts a session in /work whose agent has answered the messages of texts, m1, m2… */
-async function conversation(texts: string[], behaviour?: FakeBehaviour, sessionId = '') {
-  const context = setup(behaviour);
+async function conversation(
+  texts: string[],
+  behaviour?: FakeBehaviour,
+  timing?: SessionTiming,
+  sessionId = '',
+) {
+  const context = setup(behaviour, timing);
   for (const [index, text] of texts.entries()) {
     context.session.send(send(`m${String(index + 1)}`, text));
   }
@@ -69,6 +74,52 @@ async function conversation(texts: string[], behaviour?: FakeBehaviour, sessionI
 }
 
 describe.concurrent('the requests of AgentSession', () => {
+  it('replies with the model and the effort the agent runs with', async ({ expect }) => {
+    const { session, events, running } = await conversation([], {
+      models: [{ value: 'opus', displayName: 'Opus', description: '' }],
+      settings: {
+        applied: { model: 'claude-opus-5-5', effort: 'medium', ultracode: false },
+        effective: { model: 'opus[1m]', effortLevel: 'xhigh' },
+      },
+    });
+
+    await session.listModels('req-1');
+    session.stop();
+    await running;
+
+    const answer = reply(events, 'req-1');
+    expect(answer?.result.case === 'models' && answer.result.value.appliedModel).toBe(
+      'claude-opus-5-5',
+    );
+    expect(answer?.result.case === 'models' && answer.result.value.appliedEffort).toBe('medium');
+    expect(answer?.result.case === 'models' && answer.result.value.configuredModel).toBe(
+      'opus[1m]',
+    );
+  });
+
+  it('leaves the model and the effort applied empty when the agent does not say', async ({
+    expect,
+  }) => {
+    for (const settings of [
+      undefined,
+      'refused',
+      { applied: { model: 3, effort: false } },
+      'x'.length,
+    ]) {
+      const { session, events, running } = await conversation([], { models: [], settings });
+
+      await session.listModels('req-1');
+      session.stop();
+      await running;
+
+      const answer = reply(events, 'req-1');
+      expect(answer?.error).toBe('');
+      expect(answer?.result.case === 'models' && answer.result.value.appliedModel).toBe('');
+      expect(answer?.result.case === 'models' && answer.result.value.appliedEffort).toBe('');
+      expect(answer?.result.case === 'models' && answer.result.value.configuredModel).toBe('');
+    }
+  });
+
   it('replies with the models the agent can run', async ({ expect }) => {
     const { session, events, running } = await conversation([], {
       models: [
@@ -705,7 +756,7 @@ describe.concurrent('the requests of AgentSession', () => {
   it('names no session for the agent that takes over a session the service named', async ({
     expect,
   }) => {
-    const { session, agent, events, running } = await conversation(['one', 'two'], {}, 'ses-1');
+    const { session, agent, events, running } = await conversation(['one', 'two'], {}, {}, 'ses-1');
 
     await session.rewind(rewind('req-1', 'm2', RewindMode.CONVERSATION));
     await session.rewind(rewind('req-2', 'm1', RewindMode.CONVERSATION));
