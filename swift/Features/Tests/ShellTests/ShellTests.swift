@@ -44,6 +44,28 @@ import Testing
     @Test func theWindowFitsTheThreeMinimums() {
         #expect(ColumnLayout.minimumWidth == 900)
     }
+
+    @Test func theChosenWidthsFollowTheZoomAboveTheMinimums() {
+        let large = Zoom(percent: 150)
+        #expect(
+            ColumnLayout.resolve(total: 1400, sidebar: 260, inspector: 280, zoom: large)
+                == ColumnWidths(sidebar: 390, chat: 590, inspector: 420))
+        #expect(
+            ColumnLayout.resolve(total: 1180, sidebar: 260, inspector: 280, zoom: large)
+                == ColumnWidths(sidebar: 390, chat: 440, inspector: 350), "the inspector still gives way first")
+        #expect(
+            ColumnLayout.resolve(total: 1200, sidebar: 240, inspector: 250, zoom: Zoom(percent: 85))
+                == ColumnWidths(sidebar: 220, chat: 740, inspector: 240), "the minimums keep their size")
+        #expect(ColumnLayout.minimumWidth == 900, "a zoom never widens the window")
+    }
+
+    @Test func aDragKeepsTheWidthAtTheActualSize() {
+        let large = Zoom(percent: 150)
+        #expect(ColumnLayout.sidebarWidth(proposed: 390, total: 1400, inspector: 420, zoom: large) == 260)
+        #expect(ColumnLayout.inspectorWidth(proposed: 420, total: 1400, sidebar: 390, zoom: large) == 280)
+        let kept = ColumnLayout.sidebarWidth(proposed: 300, total: 1400, inspector: 420, zoom: large)
+        #expect(ColumnLayout.resolve(total: 1400, sidebar: kept, inspector: 280, zoom: large).sidebar == 300)
+    }
 }
 
 @Suite struct ShellTests {

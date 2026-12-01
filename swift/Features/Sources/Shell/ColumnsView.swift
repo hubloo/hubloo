@@ -4,7 +4,8 @@ import Kit
 import SwiftUI
 
 /// ColumnsView lays the sidebar, the card of the centre and the inspector side by side. The edges of
-/// the sidebar and of the inspector are dragged to resize them; the widths are kept between launches.
+/// the sidebar and of the inspector are dragged to resize them; the widths are kept between launches,
+/// at the actual size, and follow the zoom.
 /// The handles are invisible: only the pointer tells them.
 struct ColumnsView<Sidebar: View, Center: View, Inspector: View>: View {
     let sidebar: () -> Sidebar
