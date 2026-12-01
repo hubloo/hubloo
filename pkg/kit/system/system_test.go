@@ -61,6 +61,26 @@ func TestEvalSymlinksResolvesALink(t *testing.T) {
 	assert.ErrorContains(t, err, "resolve the links")
 }
 
+func TestStatFollowsLinksAndChangesWithTheFile(t *testing.T) {
+	dir := t.TempDir()
+	target := script(t, dir, "true")
+	link := filepath.Join(dir, "link")
+	require.NoError(t, os.Symlink(target, link))
+	sys := system.New()
+
+	before, err := sys.Stat(link)
+	require.NoError(t, err)
+	info, err := os.Stat(target)
+	require.NoError(t, err)
+	assert.Equal(t, system.Stamp{Size: info.Size(), ModTime: info.ModTime()}, before)
+	require.NoError(t, os.WriteFile(target, []byte("#!/bin/sh\nexit 0\n"), 0o700))
+	after, err := sys.Stat(link)
+	require.NoError(t, err)
+	assert.NotEqual(t, before, after)
+	_, err = sys.Stat(filepath.Join(dir, "missing"))
+	assert.ErrorContains(t, err, "stat")
+}
+
 func TestOutputReturnsTheStdoutOfTheExecutable(t *testing.T) {
 	dir := t.TempDir()
 	path := script(t, dir, `echo "$1 out"; echo err >&2`)
