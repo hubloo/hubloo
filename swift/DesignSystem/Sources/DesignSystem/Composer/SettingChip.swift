@@ -7,22 +7,24 @@ public struct SettingChip<Value: Hashable & Sendable>: View {
     let sections: [MenuSection<Value>]
     let options: [MenuOption<Value>]
     let title: String?
+    let label: ChipLabel
     @Binding var selection: Value
     let onOpen: (() -> Void)?
     @State private var isPresented = false
     @State private var hoveredID: Value?
     @Environment(\.theme) private var theme
 
-    /// A chip showing the label of the selected entry, with a menu of the given entries in order;
-    /// title names what it picks for VoiceOver, which reads the entry as its value. onOpen runs each
-    /// time the menu opens, for an owner that fetches its entries then: the menu shows the new
-    /// entries as they come.
+    /// A chip showing its label, by default that of the selected entry, with a menu of the given
+    /// entries in order; title names what it picks for VoiceOver, which reads the label as its
+    /// value, and stands in grey for a label not known yet. onOpen runs each time the menu opens,
+    /// for an owner that fetches its entries then: the menu shows the new entries as they come.
     public init(
         _ options: [MenuOption<Value>], selection: Binding<Value>, title: String? = nil,
-        onOpen: (() -> Void)? = nil
+        label: ChipLabel = .selected, onOpen: (() -> Void)? = nil
     ) {
         self.options = options
         self.title = title
+        self.label = label
         sections = MenuSection.sections(of: options)
         _selection = selection
         self.onOpen = onOpen
@@ -34,7 +36,8 @@ public struct SettingChip<Value: Hashable & Sendable>: View {
             if isPresented { onOpen?() }
         } label: {
             HStack(spacing: Spacing.xxs) {
-                Text(selectedTitle).textStyle(.subtitle, tone: .primary)
+                Text(selectedTitle ?? title ?? "").textStyle(
+                    .subtitle, tone: selectedTitle == nil || label.isTentative ? .secondary : .primary)
                 Image(.chevronDown)
                     .iconSize(.small)
                     .foregroundStyle(theme.textSecondary)
@@ -46,8 +49,8 @@ public struct SettingChip<Value: Hashable & Sendable>: View {
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(title ?? selectedTitle)
-        .accessibilityValue(title == nil ? "" : selectedTitle)
+        .accessibilityLabel(title ?? selectedTitle ?? "")
+        .accessibilityValue(title == nil ? "" : selectedTitle ?? Self.unknownValue)
         // The arrow on the bottom edge puts the menu above the chip, over the conversation, where
         // the "/" and "@" lists also open.
         .popover(isPresented: $isPresented, arrowEdge: .bottom) {
@@ -55,8 +58,12 @@ public struct SettingChip<Value: Hashable & Sendable>: View {
         }
     }
 
-    private var selectedTitle: String {
-        options.first { $0.id == selection }?.title ?? ""
+    /// What VoiceOver reads of a chip whose value is not known yet.
+    static var unknownValue: String { String(localized: "not known yet", bundle: #bundle) }
+
+    /// The label of the selection, nil while it is not known.
+    private var selectedTitle: String? {
+        label.text(selected: options.first { $0.id == selection }?.title)
     }
 
     private var menu: some View {
@@ -91,6 +98,32 @@ public struct SettingChip<Value: Hashable & Sendable>: View {
                 .iconSize(.small)
                 .foregroundStyle(hoveredID == option.id ? theme.onAccent : theme.accent)
         }
+    }
+}
+
+/// ChipLabel is what a chip or a menu button shows of its selection.
+public enum ChipLabel: Sendable, Equatable {
+    /// The label of the selected entry.
+    case selected
+    /// What the owner knows the selection stands for, such as the value a setting left to the
+    /// machine resolves to; nil while it is not known, which shows a placeholder.
+    case known(String?)
+    /// What the owner last knew the selection stood for, which may no longer hold: shown in grey.
+    case tentative(String)
+
+    /// The text shown, given the label of the selected entry; nil while it is not known.
+    public func text(selected: String?) -> String? {
+        switch self {
+        case .selected: selected
+        case .known(let text): text
+        case .tentative(let text): text
+        }
+    }
+
+    /// Whether the text shown may no longer hold, which draws it in grey.
+    public var isTentative: Bool {
+        if case .tentative = self { return true }
+        return false
     }
 }
 

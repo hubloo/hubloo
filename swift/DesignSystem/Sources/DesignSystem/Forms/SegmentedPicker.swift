@@ -51,16 +51,29 @@ public struct SegmentedPicker<Value: Hashable & Sendable>: View {
 public struct OptionMenuButton<Value: Hashable & Sendable>: View {
     let options: [MenuOption<Value>]
     @Binding var selection: Value
+    let label: ChipLabel
+    let placeholder: String
     let onOpen: (() -> Void)?
     @State private var isPresented = false
     @Environment(\.theme) private var theme
 
-    /// OptionMenuButton picks among options, bound to the selected value. onOpen runs each time the
-    /// menu opens, for an owner that fetches its options then.
-    public init(_ options: [MenuOption<Value>], selection: Binding<Value>, onOpen: (() -> Void)? = nil) {
+    /// OptionMenuButton picks among options, bound to the selected value, and shows its label, by
+    /// default that of the selected option, placeholder in grey while it is not known. onOpen runs
+    /// each time the menu opens, for an owner that fetches its options then.
+    public init(
+        _ options: [MenuOption<Value>], selection: Binding<Value>, label: ChipLabel = .selected,
+        placeholder: String = "", onOpen: (() -> Void)? = nil
+    ) {
         self.options = options
         _selection = selection
+        self.label = label
+        self.placeholder = placeholder
         self.onOpen = onOpen
+    }
+
+    /// The label of the selection, nil while it is not known.
+    private var selectedTitle: String? {
+        label.text(selected: options.first { $0.id == selection }?.title)
     }
 
     public var body: some View {
@@ -69,8 +82,11 @@ public struct OptionMenuButton<Value: Hashable & Sendable>: View {
             if isPresented { onOpen?() }
         } label: {
             HStack(spacing: Spacing.xs) {
-                Text(options.first { $0.id == selection }?.title ?? "")
-                    .textStyle(.heading, tone: .primary, weight: .regular)
+                Text(selectedTitle ?? placeholder)
+                    .textStyle(
+                        .heading, tone: selectedTitle == nil || label.isTentative ? .secondary : .primary,
+                        weight: .regular
+                    )
                     .lineLimit(1)
                 Image(.chevronDown)
                     .iconSize(.small)
@@ -82,6 +98,7 @@ public struct OptionMenuButton<Value: Hashable & Sendable>: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .accessibilityValue(selectedTitle ?? String(localized: "not known yet", bundle: #bundle))
         .popover(isPresented: $isPresented, arrowEdge: .bottom) {
             OptionMenu(options: options, selection: selection) { value in
                 selection = value

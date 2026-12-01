@@ -4,6 +4,16 @@ import Testing
 @testable import DesignSystem
 
 @Suite struct ComposerTests {
+    @Test func aChipShowsItsSelectedEntryOrWhatItsOwnerKnows() {
+        #expect(ChipLabel.selected.text(selected: "Opus 5.5") == "Opus 5.5")
+        #expect(ChipLabel.selected.text(selected: nil) == nil)
+        #expect(ChipLabel.known("Opus 5.5 · 1M").text(selected: "Claude Code config") == "Opus 5.5 · 1M")
+        #expect(ChipLabel.known(nil).text(selected: "Claude Code config") == nil, "a placeholder while unknown")
+        #expect(ChipLabel.tentative("Opus 5.5").text(selected: nil) == "Opus 5.5")
+        #expect(ChipLabel.tentative("Opus 5.5").isTentative, "drawn in grey: it may no longer hold")
+        #expect(!ChipLabel.known("Opus 5.5").isTentative)
+    }
+
     @Test func aMenuHasAPrimaryHeadingPerSectionAndAGreyOnePerGroup() {
         let options = [
             MenuOption("a1", title: "A 1", section: "One", group: "A"),
