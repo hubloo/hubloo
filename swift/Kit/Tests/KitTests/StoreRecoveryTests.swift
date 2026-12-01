@@ -58,7 +58,7 @@ extension StoreTests {
         let store = makeStore()
         await store.connect(machine: "m1", client: ServiceClient(transport: http), transport: stream)
         await eventually("the delay before a retry") { !sleeper.pending.isEmpty }
-        #expect(store.connectionState(of: "m1") == .reconnecting(attempt: 1))
+        await eventually("reconnecting") { store.connectionState(of: "m1") == .reconnecting(attempt: 1) }
 
         await store.reconnectNow()
 
