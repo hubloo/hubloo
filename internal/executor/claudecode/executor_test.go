@@ -446,13 +446,13 @@ func TestCommandsReachTheRunner(t *testing.T) {
 	h := startRun(t)
 
 	require.NoError(t, h.run.Interrupt(t.Context()))
-	require.NoError(t, h.run.SetModel(t.Context(), "claude-sonnet-5"))
+	require.NoError(t, h.run.SetModel(t.Context(), "sonnet[1m]"))
 	require.NoError(t, h.run.SetPermissionMode(t.Context(), "acceptEdits"))
 
 	commands := h.process.sent()
 	require.Len(t, commands, 3)
 	assert.NotNil(t, commands[0].GetInterrupt())
-	assert.Equal(t, "claude-sonnet-5", commands[1].GetSetModel().GetModel())
+	assert.Equal(t, "sonnet[1m]", commands[1].GetSetModel().GetModel())
 	assert.Equal(t, "acceptEdits", commands[2].GetSetPermissionMode().GetMode())
 }
 
