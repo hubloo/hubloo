@@ -377,7 +377,10 @@ jobs:
           restore-keys: |
             swiftpm-features-${{ hashFiles('swift/Features/Package.resolved') }}-
             swiftpm-features-
-      - run: make test-swift SWIFT_PACKAGES=swift/Features
+      # Built once, its XCTest classes run in two processes beside its Swift Testing tests.
+      - env:
+          SWIFT_TEST_GROUPS: 2
+        run: make test-swift SWIFT_PACKAGES=swift/Features
       - if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:

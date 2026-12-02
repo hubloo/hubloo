@@ -36,7 +36,10 @@
   runs those in debug alone, a release build of Features taking its job past its time.
 - CI tests Features in a job of its own, `swift (features)`, and the other packages side by side
   in `swift (packages)`, next to the build of the app, `mac (app)`; each job runs only when a file
-  it checks changed, and stays under two minutes.
+  it checks changed, and stays under two minutes. Features is built once, then its XCTest classes
+  run in two processes beside its Swift Testing tests (`SWIFT_TEST_GROUPS=2`, read by
+  `scripts/swift-test.sh`), so a test shares nothing with the other processes either: no general
+  pasteboard, no file at a fixed path.
 - A Swift test never bounds by a short time what a busy machine delays: CI tests the packages side
   by side on a few cores, where a test may wait seconds for the main actor. It awaits a signal of
   the work it waits for, as the drawings of the bands of a row (`BandRenderer.drawingsLanded`), or
