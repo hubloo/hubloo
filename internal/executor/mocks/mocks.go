@@ -1036,6 +1036,75 @@ func (_c *Run_Send_Call) RunAndReturn(run func(ctx context.Context, clientMessag
 	return _c
 }
 
+// SendAgain provides a mock function for the type Run
+func (_mock *Run) SendAgain(ctx context.Context, clientMessageID string, text string, images []executor.Image) error {
+	ret := _mock.Called(ctx, clientMessageID, text, images)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SendAgain")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, []executor.Image) error); ok {
+		r0 = returnFunc(ctx, clientMessageID, text, images)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// Run_SendAgain_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SendAgain'
+type Run_SendAgain_Call struct {
+	*mock.Call
+}
+
+// SendAgain is a helper method to define mock.On call
+//   - ctx context.Context
+//   - clientMessageID string
+//   - text string
+//   - images []executor.Image
+func (_e *Run_Expecter) SendAgain(ctx any, clientMessageID any, text any, images any) *Run_SendAgain_Call {
+	return &Run_SendAgain_Call{Call: _e.mock.On("SendAgain", ctx, clientMessageID, text, images)}
+}
+
+func (_c *Run_SendAgain_Call) Run(run func(ctx context.Context, clientMessageID string, text string, images []executor.Image)) *Run_SendAgain_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 []executor.Image
+		if args[3] != nil {
+			arg3 = args[3].([]executor.Image)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *Run_SendAgain_Call) Return(err error) *Run_SendAgain_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *Run_SendAgain_Call) RunAndReturn(run func(ctx context.Context, clientMessageID string, text string, images []executor.Image) error) *Run_SendAgain_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // SetEffort provides a mock function for the type Run
 func (_mock *Run) SetEffort(ctx context.Context, effort string) error {
 	ret := _mock.Called(ctx, effort)
