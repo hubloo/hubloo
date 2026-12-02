@@ -68,7 +68,8 @@ message ToolDefinition {
 // queue until the agent takes it, in between two steps of its turn or after it; the agent tells
 // when it takes it by its id.
 message Send {
-  // The identifier the app gave the message, echoed by the agent in its answer.
+  // The identifier of the message, echoed by the agent in its answer: the one the app gave it, or
+  // one of its own for a message given again, which the conversation may hold under the first.
   string id = 1;
   // The text of the message.
   string text = 2;
@@ -245,7 +246,8 @@ message PermissionCancelled {
 
 // MessageDropped says a message of the user left the queue of the agent before the agent took it,
 // without a Reply of the runner saying so: the agent cancelled it once a Withdraw had answered it
-// was too late, or let it go on its own. The agent never reads it.
+// was too late, or let it go on its own, as a message whose identifier its conversation already
+// holds. The agent never reads it.
 message MessageDropped {
   // The message: the id of its Send.
   string message_id = 1;
