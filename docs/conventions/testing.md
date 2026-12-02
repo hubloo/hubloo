@@ -27,8 +27,11 @@
   `apps/mac/` (`ServiceSetup`, `Notifications`), every one listed in `SWIFT_PACKAGES`
   (`make test-swift`). What touches macOS sits behind a protocol the tests replace with a fake:
   `ServiceInstaller` for launchd, `NotificationCenterClient` for the notification center.
-- The tests of Kit run in release as well (`make test-swift-release`, the job `kit (release)` of
+- The tests of Kit run in release as well (`make test-kit-release`, the job `kit (release)` of
   CI): the app is built with the optimizer, which changes how some concurrent code behaves.
+  `make test-swift-release` runs them with the invariants of the conversation built in release
+  (`make test-chat-release`, below), which a change to the chat passes before it is pushed: CI
+  runs those in debug alone, a release build of Features taking its job past its time.
 - A Swift test never bounds by a short time what a busy machine delays: CI tests every package side
   by side on a few cores, where a test may wait seconds for the main actor. It awaits a signal of
   the work it waits for, as the drawings of the bands of a row (`BandRenderer.drawingsLanded`), or
@@ -83,6 +86,17 @@
   median, 95th and 99th percentiles, worst frame and share of hitches. A budget a busy Mac
   exceeds, as a scroll or a fling through a large session, takes the best of three runs: a busy
   machine slows one, a regression all three.
+- `TranscriptInvariantTests` open conversations of every shape, an empty one, a short one, one
+  compacted, a long one paged in, and live them as the app does: a message sent, pending then
+  taken, the agent answering with a command running then done and a long text, the older pages,
+  a resize, a zoom, a message waiting in the queue then taken. After each step, once the
+  conversation rests, `ChatHarness.invariantProblems` must find nothing: every row of the model in
+  the document, in order, laid out at the size of the conversation and placed at the height of its
+  layout right under the row above, the document as tall as its rows, each canvas drawing the
+  layout of its own row within its frame, no canvas showing for no row, every message of the user
+  once, pending, waiting or taken, a conversation shorter than its view at its top, and no failed
+  load. They run in debug with the others, and in release with `make test-chat-release`,
+  `make test-swift-release` and `make perf-swift-budget`.
 - The window of the harness is borderless and lies off every screen: a test never shows a window
   nor takes the focus.
 - The work behind a frame carries signposts of the subsystem `com.hubloo.app`, which Instruments
