@@ -27,7 +27,7 @@ extension ChatHarness {
                         next += 1
                         expected = delta.offset + delta.text.utf8.count
                     }
-                    spin(timeout: 1) { liveTextLength >= expected }
+                    runMainLoop { liveTextLength >= expected }
                     arrived = liveTextLength >= expected
                     drawFrame()
                 })

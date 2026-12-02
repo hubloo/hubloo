@@ -102,7 +102,7 @@ final class TranscriptInvariantTests: XCTestCase {
                 $0.clientMessageID = "cmsg_invariants_queued"
             }
         }
-        harness.spin(timeout: 30) { harness.model.rows.allSatisfy { if case .queued = $0 { false } else { true } } }
+        runMainLoop { harness.model.rows.allSatisfy { if case .queued = $0 { false } else { true } } }
         harness.assertInvariants("the agent took the message waiting")
         harness.liveAnswer()
     }
@@ -209,7 +209,7 @@ extension ChatHarness {
     func live(send text: String) -> String {
         model.composer.text = text
         Task { await model.composer.submit() }
-        spin(timeout: 30) { !store.pendingMessages(for: sessionID).isEmpty }
+        runMainLoop { !store.pendingMessages(for: sessionID).isEmpty }
         let pending = store.pendingMessages(for: sessionID)
         XCTAssertEqual(pending.count, 1, "the message is pending")
         assertInvariants("“\(text)” pending")
@@ -222,7 +222,7 @@ extension ChatHarness {
             }
         }
         waitForItem(id)
-        spin(timeout: 30) { store.pendingMessages(for: sessionID).isEmpty }
+        runMainLoop { store.pendingMessages(for: sessionID).isEmpty }
         assertInvariants("“\(text)” taken")
         return id
     }
@@ -251,7 +251,7 @@ extension ChatHarness {
             $0.position = position
             $0.toolCall = call
         }
-        spin(timeout: 30) {
+        runMainLoop {
             (store.items(for: sessionID, scope: .main) ?? []).contains {
                 $0.id == callID && $0.toolCall.status == .succeeded
             }
@@ -295,7 +295,7 @@ extension ChatHarness {
 
     /// Runs the main actor until the store holds the item id.
     func waitForItem(_ id: String) {
-        spin(timeout: 30) { (store.items(for: sessionID, scope: .main) ?? []).contains { $0.id == id } }
+        runMainLoop { (store.items(for: sessionID, scope: .main) ?? []).contains { $0.id == id } }
         XCTAssertTrue(
             (store.items(for: sessionID, scope: .main) ?? []).contains { $0.id == id }, "the store holds \(id)")
     }

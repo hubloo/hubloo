@@ -165,7 +165,7 @@ final class TranscriptSelectionTests: XCTestCase {
         let (session, items) = ChatHarness.sessionEndingWithALink()
         let harness = ChatHarness(session: session, items: items)
         harness.open()
-        harness.spin(timeout: 5) { harness.model.rows.contains { $0.isItem } }
+        runMainLoop { harness.model.rows.contains { $0.isItem } }
         harness.settleUntilLaidOut()
         let controller = try XCTUnwrap(harness.controller)
         var opened: [URL] = []

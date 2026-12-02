@@ -346,10 +346,10 @@ extension ChatHarness {
         return controller.worker == nil
     }
 
-    /// Draws frames until every row of the conversation is laid out and placed.
-    func settleUntilLaidOut(timeout: TimeInterval = 5) {
-        let deadline = Date(timeIntervalSinceNow: timeout)
-        while (document?.count ?? 0) < model.rows.count, Date() < deadline {
+    /// Draws frames until every row of the conversation is laid out and placed, or timeout passes.
+    func settleUntilLaidOut(timeout: Duration = hangGuard) {
+        let deadline = ContinuousClock.now + timeout
+        while (document?.count ?? 0) < model.rows.count, ContinuousClock.now < deadline {
             settle(frames: 2)
         }
         settle(frames: 2)

@@ -64,7 +64,7 @@ final class SidebarHarness {
                 await store.connect(machine: machine, client: ServiceClient(transport: transport), transport: stream)
             }
         }
-        spin { SyntheticSidebar.machines.allSatisfy { self.store.connectionState(of: $0) == .live } }
+        runMainLoop { SyntheticSidebar.machines.allSatisfy { self.store.connectionState(of: $0) == .live } }
     }
 
     /// groups are the groups of chats of the heavy user: ten groups of three of the sessions listed,
@@ -241,14 +241,6 @@ final class SidebarHarness {
         let end = Date(timeIntervalSinceNow: seconds)
         while Date() < end {
             RunLoop.main.run(mode: .default, before: end)
-        }
-    }
-
-    /// Runs the main thread until done says so, for at most timeout seconds.
-    func spin(timeout: TimeInterval = 2, until done: () -> Bool) {
-        let deadline = Date(timeIntervalSinceNow: timeout)
-        while !done(), Date() < deadline {
-            RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.000_5))
         }
     }
 

@@ -24,7 +24,7 @@ final class ChatBottomTests: XCTestCase {
     func testAFlingToTheBottomMovesTheConversationOnlyAsTheReaderAsks() throws {
         let harness = ChatHarness(itemCount: 2_000)
         harness.open()
-        harness.settleUntilLaidOut(timeout: 60)
+        harness.settleUntilLaidOut(timeout: .seconds(60))
         // Far up, where the rows near the bottom let go of their layouts, then a fling that ends on
         // the bottom while the rows coming into view are laid out again.
         harness.travelUp()
@@ -39,7 +39,7 @@ final class ChatBottomTests: XCTestCase {
     func testASlowScrollToTheBottomWhileTheAgentWritesMovesTheConversationOnlyAsTheReaderAsks() throws {
         let harness = ChatHarness(itemCount: 2_000, streaming: true)
         harness.open()
-        harness.settleUntilLaidOut(timeout: 60)
+        harness.settleUntilLaidOut(timeout: .seconds(60))
         harness.travelUp()
         _ = harness.scroll(by: harness.maxScroll - 300 - (harness.scrollView?.contentView.bounds.minY ?? 0), frames: 1)
         // A few points a frame, as a trackpad moved slowly, through the last screen and past it,
@@ -52,7 +52,7 @@ final class ChatBottomTests: XCTestCase {
     func testAGestureThatStopsNearTheBottomEasesToItsEnd() throws {
         let harness = ChatHarness(itemCount: 2_000)
         harness.open()
-        harness.settleUntilLaidOut(timeout: 60)
+        harness.settleUntilLaidOut(timeout: .seconds(60))
         // A gesture that ends short of the bottom, within the distance that follows it: the newest
         // text is brought into view.
         _ = harness.liveScroll(Array(repeating: -3, count: 10))
@@ -66,7 +66,7 @@ final class ChatBottomTests: XCTestCase {
     func testAKeyPressedWhileTheViewEasesKeepsWhereTheKeyTookIt() throws {
         let harness = ChatHarness(itemCount: 2_000)
         harness.open()
-        harness.settleUntilLaidOut(timeout: 60)
+        harness.settleUntilLaidOut(timeout: .seconds(60))
         let document = try XCTUnwrap(harness.document)
         let clip = try XCTUnwrap(harness.scrollView?.contentView)
         let keys: [(String, () -> Void)] = [
@@ -89,7 +89,7 @@ final class ChatBottomTests: XCTestCase {
     func testFingersRestingAtTheBottomWhileTheAgentWritesKeepFollowingIt() throws {
         let harness = ChatHarness(itemCount: 2_000, streaming: true)
         harness.open()
-        harness.settleUntilLaidOut(timeout: 60)
+        harness.settleUntilLaidOut(timeout: .seconds(60))
         let tokens = harness.tokens()
         // Fingers on the trackpad, not moving, while the text grows below the view.
         _ = harness.liveScroll(Array(repeating: 0, count: 60)) { _ in tokens(4) }
@@ -106,7 +106,7 @@ final class ChatBottomTests: XCTestCase {
     func testFingersThatNudgeDownAfterRestingWhileTheAgentWritesKeepFollowingIt() throws {
         let harness = ChatHarness(itemCount: 2_000, streaming: true)
         harness.open()
-        harness.settleUntilLaidOut(timeout: 60)
+        harness.settleUntilLaidOut(timeout: .seconds(60))
         harness.placeView(by: -146)
         let tokens = harness.tokens()
         // Fingers resting while a few hundred points of text come below, then a few points down.
@@ -121,7 +121,7 @@ final class ChatBottomTests: XCTestCase {
     func testTheWheelOfAMouseLetsGoOfTheBottom() throws {
         let harness = ChatHarness(itemCount: 2_000, streaming: true)
         harness.open()
-        harness.settleUntilLaidOut(timeout: 60)
+        harness.settleUntilLaidOut(timeout: .seconds(60))
         // A classic mouse: no live scroll around its moves, only the move told after.
         for _ in 0..<20 { _ = harness.scroll(by: -40, frames: 1, legacyWheel: true) }
         let offset = harness.scrollOffset
@@ -134,7 +134,7 @@ final class ChatBottomTests: XCTestCase {
     func testShortNotchesOfAWheelWhileTheAgentWritesLetGoOfTheBottom() throws {
         let harness = ChatHarness(itemCount: 2_000, streaming: true)
         harness.open()
-        harness.settleUntilLaidOut(timeout: 60)
+        harness.settleUntilLaidOut(timeout: .seconds(60))
         let tokens = harness.tokens()
         // Notches no longer than the distance that follows the bottom, a token landing after each.
         for _ in 0..<20 {
@@ -156,7 +156,7 @@ final class ChatBottomTests: XCTestCase {
     func testTheDownKeyWhileTheViewEasesKeepsFollowingTheBottom() throws {
         let harness = ChatHarness(itemCount: 2_000)
         harness.open()
-        harness.settleUntilLaidOut(timeout: 60)
+        harness.settleUntilLaidOut(timeout: .seconds(60))
         harness.placeView(by: -146)
         let document = try XCTUnwrap(harness.document)
         // A gesture that stops near the bottom starts to ease to it; the Down key comes meanwhile.
@@ -171,7 +171,7 @@ final class ChatBottomTests: XCTestCase {
     func testAScrollToTheBottomWhileTheAgentWritesHoldsTheRowsTheReaderSees() throws {
         let harness = ChatHarness(itemCount: 2_000, streaming: true)
         harness.open()
-        harness.settleUntilLaidOut(timeout: 60)
+        harness.settleUntilLaidOut(timeout: .seconds(60))
         harness.travelUp()
         _ = harness.scroll(
             by: harness.maxScroll - 1_600 - (harness.scrollView?.contentView.bounds.minY ?? 0), frames: 1)
@@ -211,14 +211,14 @@ extension ChatHarness {
         _ message: String = "the view reaches the bottom", file: StaticString = #filePath, line: UInt = #line
     ) {
         XCTAssertTrue(controller?.isPinned ?? false, "the reader follows the bottom", file: file, line: line)
-        spin(timeout: 3) { (controller?.distanceToBottom ?? .infinity) < 1 }
+        runMainLoop { (controller?.distanceToBottom ?? .infinity) < 1 }
         XCTAssertLessThan(controller?.distanceToBottom ?? .infinity, 1, message, file: file, line: line)
     }
 
     /// Draws frames until the view no longer eases after a gesture: the ease lasts a time, not a
     /// number of frames.
     func settleEase() {
-        spin(timeout: 2) { controller?.ease == nil }
+        runMainLoop { controller?.ease == nil }
         settle(frames: 4)
     }
 
