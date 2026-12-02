@@ -161,8 +161,8 @@ extension ChatHarness {
     }
 
     /// Runs the main actor until the conversation rests in step with its model: the pages asked
-    /// came and were taken, and the background laid out every row it was given. The hang guard
-    /// alone is a time.
+    /// came and were taken, the Markdown rendering away from the main thread landed, and the
+    /// background laid out every row it was given. The hang guard alone is a time.
     func settleUntilInStep(hangGuard: Duration = .seconds(30)) {
         let deadline = ContinuousClock.now + hangGuard
         repeat {
@@ -174,6 +174,7 @@ extension ChatHarness {
                 store.items(for: sessionID, scope: model.scope) == nil
                 || store.loadingLatest.keys.contains { $0.sessionID == sessionID }
                 || store.loadingOlder.contains { $0.sessionID == sessionID }
+                || model.renderCache.isRendering
             if held == model.rows.map(\.id), !loading { return }
         } while ContinuousClock.now < deadline
     }

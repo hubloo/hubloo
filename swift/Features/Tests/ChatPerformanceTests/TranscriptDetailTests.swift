@@ -179,8 +179,7 @@ final class TranscriptDetailTests: XCTestCase {
         let harness = ChatHarness(session: synthetic.session, items: items, pageSize: 400)
         harness.open()
         // The text shows its plain lines, the whole block of code, until its Markdown lands from
-        // away from the main thread, folded.
-        harness.spin(timeout: 30) { !harness.model.renderCache.isRendering }
+        // away from the main thread, folded: the conversation is in step once it landed.
         harness.settleUntilInStep()
         return harness
     }
@@ -219,15 +218,11 @@ final class TranscriptDetailTests: XCTestCase {
 
     func testALongBlockOfCodeUnfoldedAtTheBottomKeepsItsHeaderInView() throws {
         let harness = highRowsHarness()
-        // The Markdown of a long text renders away from the main thread: its block of code folds
-        // once it lands.
         let fold = { () -> String? in
             harness.controller?.layout(of: "itm_detail_code")?.hits.lazy.compactMap { hit -> String? in
                 if case .command(let command) = hit.action, command.contains("/code-fold/") { command } else { nil }
             }.first
         }
-        harness.spin(timeout: 30) { fold() != nil }
-        harness.settleUntilInStep()
         try assertTopStays(
             of: "itm_detail_code", through: [try XCTUnwrap(fold(), "the block of code folds")], in: harness)
     }
