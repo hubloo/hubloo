@@ -17,6 +17,8 @@ let usage = """
       launch <app> <arg>…                  launch a new instance of app in the background, print its pid
       windows <pid>                        the windows of pid: number, layer, bounds
       check <pid> <display id>             fail unless every window of pid on screen lies on the display
+      watch <pid> <display id> <seconds>   check every 10 ms, until seconds passed or a window of pid is
+                                           off the display; the harness stops it once the launch is over
       frontmost                            the pid and bundle of the frontmost app
       wake <pid>                           make SwiftUI in pid build its accessibility elements
       permissions                          what macOS lets the harness do, asking nothing
@@ -43,7 +45,7 @@ func int(_ text: String, _ name: String) -> Int {
     NSApp.setActivationPolicy(.prohibited)
     let display = try VirtualDisplay(width: width, height: height, scale: scale)
     try display.waitUntilOnline()
-    display.moveAway()
+    try display.moveAway()
     let bounds = display.bounds
     let line = "\(display.id) \(Int(bounds.minX)) \(Int(bounds.minY)) \(Int(bounds.width)) \(Int(bounds.height))\n"
     try line.write(toFile: ready, atomically: true, encoding: .utf8)
@@ -168,6 +170,14 @@ do {
     case ("windows", 1):
         for window in WindowList.windows(of: pid_t(int(rest[0], "pid"))) {
             print("\(window.id) layer=\(window.layer) onscreen=\(window.isOnScreen) \(window.bounds)")
+        }
+    case ("watch", 3):
+        let pid = pid_t(int(rest[0], "pid"))
+        let display = CGDirectDisplayID(int(rest[1], "display"))
+        let deadline = Date().addingTimeInterval(TimeInterval(int(rest[2], "seconds")))
+        while Date() < deadline {
+            try check(pid: pid, display: display)
+            usleep(10_000)
         }
     case ("check", 2):
         try check(pid: pid_t(int(rest[0], "pid")), display: CGDirectDisplayID(int(rest[1], "display")))
