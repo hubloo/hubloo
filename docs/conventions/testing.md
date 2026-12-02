@@ -28,7 +28,9 @@
   (`make test-swift`). What touches macOS sits behind a protocol the tests replace with a fake:
   `ServiceInstaller` for launchd, `NotificationCenterClient` for the notification center.
 - The tests of Kit run in release as well (`make test-kit-release`, the job `kit (release)` of
-  CI): the app is built with the optimizer, which changes how some concurrent code behaves.
+  CI): the app is built with the optimizer, which changes how some concurrent code behaves. Kit is
+  optimized as in the app; the code of its tests is not (`-Onone` in release, `Package.swift`),
+  since optimizing it would take most of the build and checks nothing of Kit.
   `make test-swift-release` runs them with the invariants of the conversation built in release
   (`make test-chat-release`, below), which a change to the chat passes before it is pushed: CI
   runs those in debug alone, a release build of Features taking its job past its time.

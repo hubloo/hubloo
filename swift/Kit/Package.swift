@@ -17,8 +17,14 @@ let package = Package(
         .target(
             name: "Kit", dependencies: [.product(name: "SwiftProtobuf", package: "swift-protobuf")],
             resources: [.process("Localizable.xcstrings")]),
+        // Built in release, the tests check Kit as the optimizer compiles it (make test-kit-release);
+        // their own code is compiled as in debug, file by file on every core, which a whole module
+        // optimized would take most of the build to do on one.
         .testTarget(
             name: "KitTests",
-            dependencies: ["Kit", .product(name: "SwiftProtobuf", package: "swift-protobuf")]),
+            dependencies: ["Kit", .product(name: "SwiftProtobuf", package: "swift-protobuf")],
+            swiftSettings: [
+                .unsafeFlags(["-Onone", "-no-whole-module-optimization"], .when(configuration: .release))
+            ]),
     ]
 )
