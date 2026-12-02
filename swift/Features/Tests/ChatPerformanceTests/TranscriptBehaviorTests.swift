@@ -177,7 +177,7 @@ final class TranscriptBehaviorTests: XCTestCase {
         // One block past the limit the cache renders inline: a list of three hundred items.
         let list = (0..<300).map { "- point \($0) de la liste" }
         harness.append(text: list.joined(separator: "\n"))
-        harness.spin(timeout: 5) { !rendered.isEmpty }
+        runMainLoop { !rendered.isEmpty }
         let id = try XCTUnwrap(rendered.first)
         // The row showed its plain text, one text, until the render landed away from the main
         // thread; then it lays out again, a text per item.
@@ -208,7 +208,7 @@ final class TranscriptBehaviorTests: XCTestCase {
         let (session, items) = importedShape(subagentItems: 350)
         let harness = ChatHarness(session: session, items: items, knowsScopes: false)
         harness.open()
-        harness.spin(timeout: 5) { (harness.document?.count ?? 0) > 10 }
+        runMainLoop { (harness.document?.count ?? 0) > 10 }
         // No scroll of the reader: the pages of the sub-agent come one after the other, then the
         // conversation before them.
         XCTAssertGreaterThan(harness.document?.count ?? 0, 10)
@@ -220,7 +220,7 @@ final class TranscriptBehaviorTests: XCTestCase {
         let (session, items) = importedShape(subagentItems: 900)
         let harness = ChatHarness(session: session, items: items, knowsScopes: false)
         harness.open()
-        harness.spin(timeout: 10) { harness.model.rows.contains { $0.isItem } && (harness.document?.count ?? 0) > 10 }
+        runMainLoop { harness.model.rows.contains { $0.isItem } && (harness.document?.count ?? 0) > 10 }
         XCTAssertTrue(harness.model.rows.contains { $0.isItem })
         XCTAssertGreaterThan(harness.document?.count ?? 0, 10)
     }
@@ -231,7 +231,7 @@ final class TranscriptBehaviorTests: XCTestCase {
         let harness = ChatHarness(session: synthetic.session, items: synthetic.items, pageSize: 4)
         let view = { harness.scrollView?.contentView.bounds.height ?? 0 }
         harness.open()
-        harness.spin(timeout: 10) { (harness.document?.frame.height ?? 0) > view() }
+        runMainLoop { (harness.document?.frame.height ?? 0) > view() }
         // No scroll of the reader: the pages came until the rows fill the view.
         XCTAssertGreaterThan(harness.store.items(for: synthetic.session.id, scope: .main)?.count ?? 0, 4)
         XCTAssertGreaterThan(harness.document?.frame.height ?? 0, view())
@@ -252,7 +252,7 @@ final class TranscriptBehaviorTests: XCTestCase {
         let (session, items) = importedShape(subagentItems: (bound + 20) * 20)
         let harness = ChatHarness(session: session, items: items, pageSize: 20, knowsScopes: false)
         harness.open()
-        harness.spin(timeout: 20) { (harness.controller?.olderPagesUnasked ?? 0) >= bound }
+        runMainLoop { (harness.controller?.olderPagesUnasked ?? 0) >= bound }
         harness.settle(frames: 120)
         XCTAssertEqual(harness.controller?.olderPagesUnasked, bound)
         XCTAssertTrue(harness.model.hasOlderItems, "the pages stop before the conversation")
@@ -263,7 +263,7 @@ final class TranscriptBehaviorTests: XCTestCase {
         let (session, items) = importedShape(subagentItems: 12_000)
         let harness = ChatHarness(session: session, items: items)
         harness.open()
-        harness.spin(timeout: 5) { (harness.document?.count ?? 0) > 10 }
+        runMainLoop { (harness.document?.count ?? 0) > 10 }
         XCTAssertGreaterThan(harness.document?.count ?? 0, 10)
         let held = harness.store.items(for: session.id, scope: .main) ?? []
         XCTAssertTrue(held.allSatisfy { $0.agentID.isEmpty })

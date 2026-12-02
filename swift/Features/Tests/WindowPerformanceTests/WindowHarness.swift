@@ -72,7 +72,7 @@ final class WindowHarness {
                 await store.connect(machine: machine, client: ServiceClient(transport: transport), transport: stream)
             }
         }
-        let live = spin { SyntheticSidebar.machines.allSatisfy { self.store.connectionState(of: $0) == .live } }
+        let live = runMainLoop { SyntheticSidebar.machines.allSatisfy { self.store.connectionState(of: $0) == .live } }
         // A machine that never connects streams nothing: a window drawn for nothing would pass.
         if !live { XCTFail("the machines are not all live") }
         script = AgentScript(sessions: synthetic.sessions.filter { $0.state == .working }, now: synthetic.now)
@@ -178,17 +178,6 @@ final class WindowHarness {
             activities[session.id] = store.activity(for: session.id)
         }
         return activities
-    }
-
-    /// Runs the main thread until done says so, for at most timeout seconds; returns whether done
-    /// said so.
-    @discardableResult
-    func spin(timeout: TimeInterval = 5, until done: () -> Bool) -> Bool {
-        let deadline = Date(timeIntervalSinceNow: timeout)
-        while !done(), Date() < deadline {
-            RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.000_5))
-        }
-        return done()
     }
 
     private func draw() {

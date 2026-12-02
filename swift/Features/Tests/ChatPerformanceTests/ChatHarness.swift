@@ -78,7 +78,7 @@ final class ChatHarness {
         Task {
             await store.connect(machine: Self.machine, client: ServiceClient(transport: transport), transport: stream)
         }
-        spin { store.connectionState(of: Self.machine) == .live }
+        runMainLoop { store.connectionState(of: Self.machine) == .live }
     }
 
     /// A harness on a session the store has not loaded yet, its items served by pages of pageSize,
@@ -105,7 +105,7 @@ final class ChatHarness {
         Task {
             await store.connect(machine: Self.machine, client: ServiceClient(transport: transport), transport: stream)
         }
-        spin { store.connectionState(of: Self.machine) == .live }
+        runMainLoop { store.connectionState(of: Self.machine) == .live }
     }
 
     /// A harness on a session of a running service, reached on its Unix socket as the app reaches
@@ -121,7 +121,7 @@ final class ChatHarness {
                 machine: Self.machine, client: ServiceClient(transport: UnixSocketTransport(path: path)),
                 transport: UnixSocketStreamTransport(path: path))
         }
-        spin(timeout: 30) { store.session(sessionID) != nil }
+        runMainLoop { store.session(sessionID) != nil }
     }
 
     /// The page of items a request asks, as the service answers it: the latest before a position.
@@ -264,7 +264,7 @@ final class ChatHarness {
         for index in 0..<count {
             append(text: "Réponse \(index) : c'est fait.")
         }
-        spin { (store.items(for: sessionID, scope: .main) ?? []).count >= start + count }
+        runMainLoop { (store.items(for: sessionID, scope: .main) ?? []).count >= start + count }
         settle()
     }
 
@@ -297,14 +297,6 @@ final class ChatHarness {
     /// The live text the store holds.
     var liveTextLength: Int {
         store.liveState(for: sessionID).text[Self.streamingItemID]?.utf8.count ?? 0
-    }
-
-    /// Runs the main thread until done says so, for at most timeout seconds.
-    func spin(timeout: TimeInterval = 2, until done: () -> Bool) {
-        let deadline = Date(timeIntervalSinceNow: timeout)
-        while !done(), Date() < deadline {
-            RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.000_5))
-        }
     }
 
     func drawFrame() {

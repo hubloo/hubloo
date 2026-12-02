@@ -62,7 +62,7 @@ final class ChatScaleTests: XCTestCase {
     func testCopyingAllOfASessionOf20000ItemsStaysInAFrame() throws {
         let harness = ChatHarness(itemCount: 20_000)
         harness.open()
-        harness.settleUntilLaidOut(timeout: 120)
+        harness.settleUntilLaidOut(timeout: .seconds(120))
         let controller = try XCTUnwrap(harness.controller)
         controller.selectAllText()
         var copied: CopiedText?
@@ -79,7 +79,7 @@ final class ChatScaleTests: XCTestCase {
     func testZoomingASessionOf20000ItemsStaysInBudget() throws {
         let harness = ChatHarness(itemCount: 20_000)
         harness.open()
-        harness.settleUntilLaidOut(timeout: 120)
+        harness.settleUntilLaidOut(timeout: .seconds(120))
         _ = harness.scroll(by: -20_000, frames: 1)
         harness.settle()
         let document = try XCTUnwrap(harness.document)
@@ -139,11 +139,11 @@ final class ChatScaleTests: XCTestCase {
         // leaving the queue builds again only what came after it, never the whole conversation.
         let harness = ChatHarness(itemCount: 76_000, streaming: true)
         harness.open()
-        harness.settleUntilLaidOut(timeout: 120)
+        harness.settleUntilLaidOut(timeout: .seconds(120))
         _ = harness.scroll(by: 1_000_000, frames: 1)
         harness.settle()
         let queued = harness.queue("stop, stop everything")
-        harness.spin { harness.model.composer.queuedMessages.count == 1 }
+        runMainLoop { harness.model.composer.queuedMessages.count == 1 }
         harness.settle()
         XCTAssertTrue(harness.model.rows.last?.id.hasPrefix("queued:") == true)
 
@@ -164,7 +164,7 @@ final class ChatScaleTests: XCTestCase {
         harness.settle(frames: 2)
         let before = ChatHarness.footprint
         let open = harness.open()
-        harness.settleUntilLaidOut(timeout: 120)
+        harness.settleUntilLaidOut(timeout: .seconds(120))
         XCTAssertEqual(harness.document?.count, harness.model.rows.count)
         let memory = Double(ChatHarness.footprint - before) / 1_048_576
         let scroll = FrameStats(harness.scroll(by: -60, frames: 300))
@@ -249,7 +249,7 @@ extension ChatHarness {
                 }
             }
             let sessionID = sessionID
-            spin { store.items(for: sessionID, scope: .main)?.last?.id == "itm_taken" }
+            runMainLoop { store.items(for: sessionID, scope: .main)?.last?.id == "itm_taken" }
             RunLoop.main.run(mode: .default, before: .now)
             drawFrame()
         }
@@ -263,7 +263,7 @@ extension ChatHarness {
             let start = (store.items(for: sessionID, scope: .main) ?? []).count
             return Self.work {
                 append(text: "Réponse \(index) : c'est fait.")
-                spin { (store.items(for: sessionID, scope: .main) ?? []).count > start }
+                runMainLoop { (store.items(for: sessionID, scope: .main) ?? []).count > start }
                 RunLoop.main.run(mode: .default, before: .now)
                 drawFrame()
             }

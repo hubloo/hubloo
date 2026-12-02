@@ -45,7 +45,7 @@ final class TranscriptPointerTests: XCTestCase {
             harness.settle(frames: 1)
         }
         XCTAssertNil(document.pointer.hovered, "the pointer was told on a frame of the stream")
-        harness.spin(timeout: 1) { document.pointer.hovered != nil }
+        runMainLoop { document.pointer.hovered != nil }
         XCTAssertNotNil(document.pointer.hovered, "the rows rested")
         XCTAssertTrue(document.pointer.hovered === under())
     }
@@ -53,7 +53,7 @@ final class TranscriptPointerTests: XCTestCase {
     func testAGestureThatEndsInAnEaseSaysWhatLiesUnderThePointerOnceTheEaseStops() throws {
         let harness = ChatHarness(itemCount: 2_000)
         harness.open()
-        harness.settleUntilLaidOut(timeout: 60)
+        harness.settleUntilLaidOut(timeout: .seconds(60))
         let under = try standPointer(in: harness)
         let document = try XCTUnwrap(harness.document)
         // The gesture and the ease alone: the rows coming to rest wait for the pointer to come in.
@@ -62,7 +62,7 @@ final class TranscriptPointerTests: XCTestCase {
         _ = harness.liveScroll(Array(repeating: -3, count: 10))
         XCTAssertNotNil(harness.controller?.ease)
         XCTAssertNil(document.pointer.hovered, "the end of the gesture told the pointer, then the ease again")
-        harness.spin(timeout: 2) { harness.controller?.ease == nil }
+        runMainLoop { harness.controller?.ease == nil }
         XCTAssertNotNil(document.pointer.hovered, "the end of the ease told the pointer")
         XCTAssertTrue(document.pointer.hovered === under())
     }
@@ -103,7 +103,7 @@ final class TranscriptPointerTests: XCTestCase {
                 move()
                 XCTAssertNil(document.pointer.hovered, "\(name): the pointer was told on a step of the scroll")
             }
-            harness.spin(timeout: 1) { document.pointer.hovered != nil }
+            runMainLoop { document.pointer.hovered != nil }
             XCTAssertNotNil(document.pointer.hovered, "\(name): the rows rested")
             XCTAssertTrue(document.pointer.hovered === under(), name)
         }
@@ -217,7 +217,7 @@ final class TranscriptPointerTests: XCTestCase {
                 let before = arrows()
                 // The draft grows the composer under the still pointer.
                 harness.fill(draft)
-                harness.spin(timeout: 1) { document.pointer.restsAt == nil && document.pointer.timer == nil }
+                runMainLoop { document.pointer.restsAt == nil && document.pointer.timer == nil }
                 XCTAssertNil(document.pointer.hovered, "\(place), \(name): the composer covers the pointer")
                 XCTAssertEqual(arrows() - before, expected, "\(place), \(name)")
                 harness.fill("")

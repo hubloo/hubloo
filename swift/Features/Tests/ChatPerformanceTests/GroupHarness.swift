@@ -59,7 +59,7 @@ final class GroupHarness {
             await store.connect(
                 machine: ChatHarness.machine, client: ServiceClient(transport: transport), transport: stream)
         }
-        spin { store.connectionState(of: ChatHarness.machine) == .live }
+        runMainLoop { store.connectionState(of: ChatHarness.machine) == .live }
     }
 
     /// streamingItemID is the item the agent of sessionID writes into.
@@ -141,7 +141,7 @@ final class GroupHarness {
                         next += 1
                         expected = delta.offset + delta.text.utf8.count
                     }
-                    spin(timeout: 1) { writers.allSatisfy { liveTextLength(of: $0) >= expected } }
+                    runMainLoop { writers.allSatisfy { liveTextLength(of: $0) >= expected } }
                     arrived = writers.allSatisfy { liveTextLength(of: $0) >= expected }
                     drawFrame()
                 })
@@ -180,14 +180,6 @@ final class GroupHarness {
         for _ in 0..<count {
             RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.005))
             drawFrame()
-        }
-    }
-
-    /// Runs the main thread until done says so, for at most timeout seconds.
-    func spin(timeout: TimeInterval = 2, until done: () -> Bool) {
-        let deadline = Date(timeIntervalSinceNow: timeout)
-        while !done(), Date() < deadline {
-            RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.000_5))
         }
     }
 

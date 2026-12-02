@@ -109,7 +109,7 @@ final class TranscriptDetailTests: XCTestCase {
         let before = try commandBottom(in: harness)
         for lines in [3, 6] {
             harness.update { $0 = Self.command(session: harness.sessionID, output: Self.output(lines: lines)) }
-            harness.spin(timeout: 30) {
+            runMainLoop {
                 (harness.store.items(for: harness.sessionID, scope: .main) ?? []).contains {
                     $0.toolCall.output.hasSuffix("\(lines) passed (0.0\(lines % 10) seconds).")
                 }
