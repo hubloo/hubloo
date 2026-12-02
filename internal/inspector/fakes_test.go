@@ -496,8 +496,8 @@ func newEnv(t *testing.T) *env {
 	t.Cleanup(sub.Close)
 	a := &actor{}
 	registry, err := module.NewRegistry(module.RegistryParams{Blocks: []module.Block{
-		builtin.NewContext(), builtin.NewLimits(), builtin.NewAgents(), builtin.NewTasks(),
-		builtin.NewGit(), builtin.NewCI(), builtin.NewCommits(), a,
+		builtin.NewContext(), builtin.NewLimits(), builtin.NewAgents(), builtin.NewBackground(),
+		builtin.NewTasks(), builtin.NewGit(), builtin.NewCI(), builtin.NewCommits(), a,
 	}})
 	require.NoError(t, err)
 	e := &env{

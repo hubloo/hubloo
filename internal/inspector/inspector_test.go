@@ -58,6 +58,10 @@ func toolCall(id, name, input string, status hubloov1.ToolCallStatus) executor.I
 	}}
 }
 
+func background(id, command string, shell bool, status executor.BackgroundStatus) executor.BackgroundTask {
+	return executor.BackgroundTask{ID: id, Command: command, Shell: shell, Status: status}
+}
+
 const (
 	running   = hubloov1.ToolCallStatus_TOOL_CALL_STATUS_RUNNING
 	succeeded = hubloov1.ToolCallStatus_TOOL_CALL_STATUS_SUCCEEDED
@@ -152,6 +156,58 @@ func TestSubAgentsShowWhileOneRuns(t *testing.T) {
 	shown = e.shown(t, ses, "agents")
 	assert.Contains(t, shown, `text:"Agent"`)
 	assert.NotContains(t, shown, "Explore the code", "a new batch starts empty")
+}
+
+func TestBackgroundTasksShowWhileOneRuns(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.follow(t, ses, nil)
+	serve := "npm run dev\n# until stopped"
+
+	e.inspector.Apply(t.Context(), e.owner, ses, background("b1", "Start the dev server", false, executor.BackgroundRunning))
+	e.inspector.Apply(t.Context(), e.owner, ses, background("b1", serve, true, executor.BackgroundRunning))
+	e.inspector.Apply(t.Context(), e.owner, ses, background("b2", "go test ./...", true, executor.BackgroundRunning))
+	e.advance(90 * time.Second)
+	e.inspector.Apply(t.Context(), e.owner, ses, background("b2", "go test ./...", true, executor.BackgroundFailed))
+
+	shown := e.shown(t, ses, "background")
+	assert.NotContains(t, shown, "Start the dev server", "the command replaces what the agent said of it")
+	assert.Contains(t, shown, `text:"npm run dev"`)
+	assert.Contains(t, shown, `tooltip:"npm run dev\n# until stopped"`)
+	assert.Contains(t, shown, "STATUS_KIND_FAILED")
+	assert.Contains(t, shown, `trailing_value:"1 min"`)
+	assert.Contains(t, shown, "trailing_since:", "the app keeps the time of the running one going")
+
+	e.inspector.Apply(t.Context(), e.owner, ses, background("b1", serve, true, executor.BackgroundStopped))
+	assert.Empty(t, e.shown(t, ses, "background"), "the block goes once none runs")
+
+	e.inspector.Apply(t.Context(), e.owner, ses, background("b2", "go test ./...", true, executor.BackgroundSucceeded))
+	e.inspector.Apply(t.Context(), e.owner, ses, background("b9", "make lint", true, executor.BackgroundFailed))
+	assert.Empty(t, e.shown(t, ses, "background"), "the end of a task not running changes nothing")
+
+	e.inspector.Apply(t.Context(), e.owner, ses, background("b3", "make watch", true, executor.BackgroundRunning))
+	shown = e.shown(t, ses, "background")
+	assert.Contains(t, shown, `text:"make watch"`)
+	assert.NotContains(t, shown, "npm run dev", "a new batch starts empty")
+}
+
+func TestABackgroundTaskEndedWithoutAWordLeavesTheBlock(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.follow(t, ses, nil)
+
+	e.inspector.Apply(t.Context(), e.owner, ses, background("b1", "make watch", true, executor.BackgroundRunning))
+	e.inspector.Apply(t.Context(), e.owner, ses, background("b2", "Watch the deploy", false, executor.BackgroundRunning))
+	e.inspector.Apply(t.Context(), e.owner, ses, background("b1", "make watch", true, executor.BackgroundUnknown))
+
+	shown := e.shown(t, ses, "background")
+	assert.NotContains(t, shown, "make watch")
+	assert.Contains(t, shown, `text:"Watch the deploy"`)
+
+	e.advance(5 * time.Minute)
+	e.inspector.Apply(t.Context(), e.owner, ses, background("b1", "make watch", true, executor.BackgroundRunning))
+	shown = e.shown(t, ses, "background")
+	assert.Contains(t, shown, `text:"make watch"`, "a task that runs again shows again")
 }
 
 func TestWhatTheAgentRanReadsTheGitStateAndThePullRequestAgain(t *testing.T) {

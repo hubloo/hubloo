@@ -405,7 +405,8 @@ func (i *inspector) input(f *followed) module.Input {
 	defer f.mu.Unlock()
 	snap := &snapshot{
 		now: now, usage: f.usage, model: f.model, limits: limits, agents: f.agents(now),
-		tasks: f.tasks, git: proto.CloneOf(f.git), project: proto.CloneOf(f.project), summary: f.summary,
+		tasks: f.tasks, background: f.backgroundTasks(now), git: proto.CloneOf(f.git),
+		project: proto.CloneOf(f.project), summary: f.summary,
 	}
 	if f.pr != nil {
 		pr := *f.pr
@@ -413,6 +414,7 @@ func (i *inspector) input(f *followed) module.Input {
 	}
 	capabilities := []module.Capability{
 		module.CapabilityContext, module.CapabilityLimits, module.CapabilityAgents, module.CapabilityTasks,
+		module.CapabilityBackgroundTasks,
 	}
 	if f.git.GetIsRepo() {
 		capabilities = append(capabilities, module.CapabilityGit)
@@ -425,6 +427,7 @@ func (i *inspector) input(f *followed) module.Input {
 	}
 	return module.Input{
 		SessionID: f.id, Now: now, Capabilities: capabilities, Unknown: f.unknown(limitsKnown),
-		Usage: snap, Limits: snap, Agents: snap, Tasks: snap, Git: snap, PullRequests: snap, Checks: snap,
+		Usage: snap, Limits: snap, Agents: snap, Tasks: snap, BackgroundTasks: snap, Git: snap,
+		PullRequests: snap, Checks: snap,
 	}
 }
