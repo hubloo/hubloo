@@ -951,7 +951,7 @@ export class AgentSession {
       }
       let handedOver = false;
       try {
-        const { uuid, before } = await this.findMessage(rewind.messageId);
+        const { uuid, before } = await this.findMessage(rewind.messageId, rewind.againMessageId);
         const turn = this.turn;
         if (turn !== undefined) {
           dropping.push(...(await this.interruptAll(agent)));
@@ -1053,7 +1053,7 @@ export class AgentSession {
    */
   async fork(fork: Fork): Promise<void> {
     await this.reply(fork.requestId, async () => {
-      const { before } = await this.findMessage(fork.messageId);
+      const { before } = await this.findMessage(fork.messageId, fork.againMessageId);
       if (before === undefined) {
         return { case: 'forked', value: {} };
       }
@@ -1257,10 +1257,13 @@ export class AgentSession {
    * Finds the message of the user messageId in the conversation: its identifier there, and the one
    * of the entry right before it, undefined when the message opens the conversation. A message a
    * fork copied, from the session forked or from one that session was forked from, goes by another
-   * identifier in the conversation than the one it was sent with.
+   * identifier in the conversation than the one it was sent with. A message given again under
+   * againId is found under messageId first: an agent that wrote it before keeps that first copy,
+   * which comes before the other.
    */
   private async findMessage(
     messageId: string,
+    againId = '',
   ): Promise<{ uuid: string; before: string | undefined }> {
     if (this.sessionId === '') {
       throw new Error('the agent has no session yet');
@@ -1272,15 +1275,17 @@ export class AgentSession {
     const users = messages.flatMap((message, index) =>
       message.type === 'user' ? [{ uuid: message.uuid, index }] : [],
     );
-    let found = users.find((user) => user.uuid === messageId);
-    if (found === undefined) {
-      const copied = await this.copiedFrom(messageId);
-      found = users.find((user) => copied.has(user.uuid));
+    for (const id of againId === '' ? [messageId] : [messageId, againId]) {
+      let found = users.find((user) => user.uuid === id);
+      if (found === undefined) {
+        const copied = await this.copiedFrom(id);
+        found = users.find((user) => copied.has(user.uuid));
+      }
+      if (found !== undefined) {
+        return { uuid: found.uuid, before: messages[found.index - 1]?.uuid };
+      }
     }
-    if (found === undefined) {
-      throw new Error(`no message ${messageId} of the user in the session`);
-    }
-    return { uuid: found.uuid, before: messages[found.index - 1]?.uuid };
+    throw new Error(`no message ${messageId} of the user in the session`);
   }
 
   /**
