@@ -1877,7 +1877,10 @@ type Exited struct {
 	// Why: done, stopped or failed.
 	Reason string `protobuf:"bytes,1,opt,name=reason,proto3" json:"reason,omitempty"`
 	// What failed, when it failed, or when the agent failed on its way out of a stop.
-	Error         string `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"`
+	Error string `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"`
+	// Whether a signal killed the agent, which then stopped none of what it ran in the background:
+	// the service kills what it left.
+	AgentKilled   bool `protobuf:"varint,3,opt,name=agent_killed,json=agentKilled,proto3" json:"agent_killed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1924,6 +1927,13 @@ func (x *Exited) GetError() string {
 		return x.Error
 	}
 	return ""
+}
+
+func (x *Exited) GetAgentKilled() bool {
+	if x != nil {
+		return x.AgentKilled
+	}
+	return false
 }
 
 // Reply answers a command that carries a request id, with its result or what failed.
@@ -2712,10 +2722,11 @@ const file_hubloo_runner_v1_runner_proto_rawDesc = "" +
 	"\rinvocation_id\x18\x01 \x01(\tR\finvocationId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1d\n" +
 	"\n" +
-	"input_json\x18\x03 \x01(\tR\tinputJson\"6\n" +
+	"input_json\x18\x03 \x01(\tR\tinputJson\"Y\n" +
 	"\x06Exited\x12\x16\n" +
 	"\x06reason\x18\x01 \x01(\tR\x06reason\x12\x14\n" +
-	"\x05error\x18\x02 \x01(\tR\x05error\"\xe2\x02\n" +
+	"\x05error\x18\x02 \x01(\tR\x05error\x12!\n" +
+	"\fagent_killed\x18\x03 \x01(\bR\vagentKilled\"\xe2\x02\n" +
 	"\x05Reply\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x14\n" +
