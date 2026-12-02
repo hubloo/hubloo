@@ -158,7 +158,16 @@
   the others, and in release with `make test-chat-release`,
   `make test-swift-release` and `make perf-swift-budget`.
 - The window of the harness is borderless and lies off every screen: a test never shows a window
-  nor takes the focus.
+  nor takes the focus. Every window of a harness is an `OffscreenWindow` (`FeatureTesting`), which
+  stands a hundred thousand points below and left of all the screens and keeps that origin whatever
+  moves it: AppKit puts back on a screen a window it orders in, or every window as the screens
+  change, and SwiftUI sizes the window of its content. A chat harness fails its test, the window
+  ordered out, should its window ever stand on a screen.
+- A test never waits without a bound, for it may hang a run past its end, its window left open: a
+  wait spins with a hang guard, a loop counts its frames, and the window of a chat harness never
+  waits for the queue of the app, which nothing fills in a test, for an event a view asks while it
+  follows a press (`HarnessWindow`). After a run, no `xctest` process of it is left
+  (`pgrep -fl xctest`).
 - The work behind a frame carries signposts of the subsystem `com.hubloo.app`, which Instruments
   shows next to the hitches of the app: `BuildTranscript`, `RenderMarkdown`, `ParseDiff` (category
   `chat`), `ApplyLiveText` (`store`), `Highlight` (`rendering`).
