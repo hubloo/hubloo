@@ -398,7 +398,7 @@ jobs:
           restore-keys: |
             kit-release-${{ hashFiles('swift/Kit/Package.resolved') }}-
             kit-release-
-      - run: make test-swift-release SWIFT_TEST_FLAGS=--disable-index-store
+      - run: make test-kit-release SWIFT_TEST_FLAGS=--disable-index-store
       - if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
