@@ -67,9 +67,10 @@ extension Store {
 
     /// Sends a message as sendMessage(_:text:images:now:snapshot:) does, under clientMessageID when
     /// given: a message sent again under the identifier it went under, which the service takes once.
-    /// A message the conversation holds already is sent: sent again, it goes nowhere, and a failure
-    /// answered once it came is no failure. A service that answers an error after it kept the
-    /// message, before its item comes, has it given back; sent again, it goes nowhere.
+    /// A message the conversation holds already is sent: sent again after its send failed, it goes
+    /// nowhere, and a failure answered once it came is no failure. A service that answers an error
+    /// after it kept the message, before its item comes, has it given back; sent again, it goes
+    /// nowhere.
     public func sendMessage(
         _ sessionID: String, text: String, images: [MessageImage] = [], now: Bool, snapshot: SessionSnapshot?,
         clientMessageID: String?
@@ -77,38 +78,44 @@ extension Store {
         let client = try client(for: sessionID)
         let message = PendingMessage(
             clientMessageID: clientMessageID ?? makeID(), sessionID: sessionID, text: text, images: images)
-        if clientMessageID != nil, holdsMessage(message.clientMessageID, of: sessionID) { return }
+        let id = message.clientMessageID
+        // Only a message whose send failed is looked for: one sent for the first time is not there.
+        if unsentMessages.contains(id), holdsMessage(id, of: sessionID) {
+            unsentMessages.remove(id)
+            return
+        }
         pending[sessionID, default: []].append(message)
-        imagesSent.keep(images, of: message.clientMessageID)
+        imagesSent.keep(images, of: id)
         do {
-            try await retrying(message.clientMessageID) { id in
+            try await retrying(id) { id in
                 try await client.sendMessage(
                     sessionID, text: text, images: images, clientMessageID: id, now: now, settings: snapshot?.message)
             }
+            unsentMessages.remove(id)
         } catch {
-            removePending(message.clientMessageID, in: sessionID)
-            _ = imagesSent.take(message.clientMessageID)
-            if holdsMessage(message.clientMessageID, of: sessionID) { return }
+            removePending(id, in: sessionID)
+            _ = imagesSent.take(id)
+            if holdsMessage(id, of: sessionID) {
+                unsentMessages.remove(id)
+                return
+            }
+            unsentMessages.insert(id)
             noteRefusal(error, of: sessionID)
             throw error
         }
     }
 
-    /// The last items of a conversation a message just sent stands among, the notices and the
-    /// items of an agent that came after it included.
-    static let recentItems = 64
-
-    /// Whether the last items of the conversation of a session hold the message of the user
-    /// clientMessageID: one just sent stands there, and a long session is never read whole.
+    /// Whether the conversation of a session holds the message of the user clientMessageID, read from
+    /// its end, where a message just sent stands: a failed send alone reads it, which allocates nothing.
     func holdsMessage(_ clientMessageID: String, of sessionID: String) -> Bool {
         let items = items(for: sessionID, scope: .main) ?? items(for: sessionID) ?? []
-        return items.suffix(Self.recentItems).contains { item in
+        return items.lastIndex { item in
             if case .userMessage(let message) = item.content {
                 message.clientMessageID == clientMessageID
             } else {
                 false
             }
-        }
+        } != nil
     }
 
     /// Takes the images of a message sent while the agent worked, as they were sent, to edit it
