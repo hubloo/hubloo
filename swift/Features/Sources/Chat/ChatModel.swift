@@ -204,8 +204,8 @@ public final class ChatModel {
                 // An archived session, opened from a search hit say, is read when it opens.
                 if store.session(sessionID) == nil { try await store.fetchSession(sessionID) }
                 try await store.loadItems(for: sessionID, scope: .main)
-            } catch StoreError.unknownMachine where attempt < 60 {
-                do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+            } catch StoreError.unknownMachine where attempt < machineRetry.tries {
+                do { try await Task.sleep(for: machineRetry.delay) } catch { return }
                 continue
             } catch {
                 loadFailed = true
@@ -215,6 +215,9 @@ public final class ChatModel {
         }
         if store.session(sessionID)?.imported == true || isReadOnly { try? await store.refreshSession(sessionID) }
     }
+
+    /// The tries of a load while the app has not reached its machine, and the wait before each: 30 s.
+    @ObservationIgnored var machineRetry = (tries: 60, delay: Duration.milliseconds(500))
 
     /// Whether another process, such as the agent in a terminal, still writes the conversation: the
     /// chat shows the read-only mark in place of the composer.

@@ -56,6 +56,20 @@ import Testing
         await store.disconnect(machine: PreviewFixtures.machineID)
     }
 
+    /// A chat whose machine the app never reaches stops trying once its tries are spent, and says
+    /// it could not load.
+    @Test func aChatWhoseMachineIsNeverReachedSaysSoOnceItsTriesAreSpent() async {
+        let session = PreviewFixtures.session("ses_never", "Auth", cwd: "/repo", state: .waiting)
+        let store = Store(snapshot: StoreSnapshot(machines: [PreviewFixtures.machineID: .init(sessions: [session])]))
+        let model = ChatModel(sessionID: "ses_never", store: store, commands: NoCommands())
+        model.machineRetry = (tries: 3, delay: .milliseconds(1))
+
+        await model.load()
+
+        #expect(model.loadFailed)
+        #expect(store.items(for: "ses_never", scope: .main) == nil)
+    }
+
     @Test func anArchivedSessionTheStoreDoesNotHoldIsReadAsItOpens() async {
         let transport = FakeTransport()
         var archived = PreviewFixtures.session("ses_old", "Import", cwd: "/repo", state: .done)
