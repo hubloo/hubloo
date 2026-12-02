@@ -338,6 +338,40 @@ func TestARewindOfTheConversationSaysSoAfterTheTailOfTheTurn(t *testing.T) {
 	assert.Equal(t, executor.Rewound{ClientMessageID: "c2"}, rewound)
 }
 
+func TestARewindOfTheConversationStopsTheBackgroundTasks(t *testing.T) {
+	h := startRun(t)
+	rewinder, ok := h.run.(executor.Rewinder)
+	require.True(t, ok)
+	h.process.events <- &runnerv1.Event{Event: &runnerv1.Event_AgentMessage{AgentMessage: &runnerv1.AgentMessage{
+		Json: `{"type":"system","subtype":"task_started","task_id":"bash_1","task_type":"local_bash","description":"Watch"}`,
+	}}}
+	done := call(func() error {
+		_, err := rewinder.Rewind(t.Context(), "c2", hubloov1.RewindMode_REWIND_MODE_CONVERSATION)
+		return err
+	})
+	command := h.awaitRequest(t)
+	h.process.events <- &runnerv1.Event{Event: &runnerv1.Event_Reply{Reply: &runnerv1.Reply{
+		RequestId: requestOf(command), Result: &runnerv1.Reply_Rewound{Rewound: &runnerv1.Rewound{}},
+	}}}
+	require.NoError(t, <-done)
+
+	// The agent that takes over runs in a new process: the one before stopped its tasks.
+	var tasks []executor.BackgroundTask
+	for {
+		u := h.next(t)
+		if task, ok := u.(executor.BackgroundTask); ok {
+			tasks = append(tasks, task)
+		}
+		if _, ok := u.(executor.Rewound); ok {
+			break
+		}
+	}
+	assert.Equal(t, []executor.BackgroundTask{
+		{ID: "bash_1", Command: "Watch", Status: executor.BackgroundRunning},
+		{ID: "bash_1", Command: "Watch", Status: executor.BackgroundStopped},
+	}, tasks)
+}
+
 func TestARewindOfTheConversationDropsTheMessagesTheRunnerDropped(t *testing.T) {
 	h := startRun(t)
 	for _, id := range []string{"c1", "c2", "c3", "c4"} {
