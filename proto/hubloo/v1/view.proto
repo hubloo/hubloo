@@ -116,6 +116,9 @@ message Row {
   // since, to the minute, and keeps it going between two views. trailing_value is what an app
   // that does not read it shows.
   google.protobuf.Timestamp trailing_since = 12;
+  // The whole of what the line says, shown when the pointer rests on it, such as a command the
+  // text gives only the first line of; shown as it is.
+  string tooltip = 13;
 }
 
 // ProgressRow is a thin bar between a label and its value.
