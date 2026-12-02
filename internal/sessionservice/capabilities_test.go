@@ -357,6 +357,7 @@ func TestAMessageTheAgentLetGoIsGivenAgainOnce(t *testing.T) {
 	again := run.messages()[given:]
 	require.Len(t, again, 1, "given again once")
 	assert.Equal(t, "msg_q1", again[0].id)
+	assert.True(t, again[0].again)
 	assert.Equal(t, "and this", again[0].text)
 	require.Len(t, again[0].images, 1)
 	assert.True(t, proto.Equal(preview, again[0].images[0].Preview))
@@ -387,6 +388,7 @@ func TestAMessageThatOpenedATurnTheAgentLetGoIsGivenAgain(t *testing.T) {
 	require.Eventually(t, func() bool { return len(run.messages()) == given+1 }, waitFor, time.Millisecond)
 
 	assert.Equal(t, "msg_3", run.messages()[given].id)
+	assert.True(t, run.messages()[given].again, "under an identifier of its own, the agent may hold the first")
 	items, err := e.service.ListItems(t.Context(), e.owner, &hubloov1.ListItemsRequest{SessionId: s.GetId()})
 	require.NoError(t, err)
 	assert.NotContains(t, texts(items.GetItems()), "go on", "its item is withdrawn, the next one replaces it")

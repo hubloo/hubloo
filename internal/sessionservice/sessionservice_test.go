@@ -1295,7 +1295,7 @@ func TestTheMessagesQueuedBehindALostQuestionGoToTheAgentStartedAgain(t *testing
 	again := after.exec.next(t)
 	assert.Equal(t, "claude-1", after.exec.spec(0).Resume)
 	require.Eventually(t, func() bool { return len(again.messages()) == 1 }, waitFor, time.Millisecond)
-	assert.Equal(t, []sent{{id: "msg_q", text: "later"}}, again.messages())
+	assert.Equal(t, []sent{{id: "msg_q", text: "later", again: true}}, again.messages())
 	got, err := after.service.Get(t.Context(), after.owner, s.GetId())
 	require.NoError(t, err)
 	assert.Empty(t, got.GetPendingPermissions())

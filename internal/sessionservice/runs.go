@@ -133,6 +133,18 @@ func (lr *liveRun) give(ctx context.Context, clientMessageID, text string, image
 	return nil
 }
 
+// giveAgain gives the agent of a run again a message of the user an agent was given and did not
+// take, counted for the restarts: under an identifier of its own, since the agent before may have
+// written it in the conversation, where the agent would drop it.
+func (lr *liveRun) giveAgain(ctx context.Context, clientMessageID, text string, images []executor.Image) error {
+	lr.sends.Add(1)
+	if err := lr.run.SendAgain(ctx, clientMessageID, text, images); err != nil {
+		lr.sends.Add(-1)
+		return err //nolint:wrapcheck // the error of the executor, which its callers wrap
+	}
+	return nil
+}
+
 // settled tells whether every message given to the agent of a run has come back as an item.
 func (lr *liveRun) settled() bool {
 	return lr.sends.Load() == lr.applied.Load()
@@ -572,7 +584,7 @@ func (s *service) untaken(ctx context.Context, lr *liveRun, u executor.Untaken) 
 	}
 	lr.givenAgain[u.ClientMessageID] = true
 	images := fromPreviews(u.Images)
-	if err := lr.give(ctx, u.ClientMessageID, u.Text, images, false); err != nil {
+	if err := lr.giveAgain(ctx, u.ClientMessageID, u.Text, images); err != nil {
 		lr.log.Warn().Err(err).Msg("give again a message the agent let go")
 		s.keep(context.WithoutCancel(ctx), lr.userID, lr.sessionID, undelivered)
 	}
@@ -1055,7 +1067,7 @@ func (s *service) giveQueued(
 		return
 	}
 	for _, m := range queued {
-		if err := lr.give(ctx, m.GetClientMessageId(), m.GetText(), fromPreviews(m.GetImages()), false); err != nil {
+		if err := lr.giveAgain(ctx, m.GetClientMessageId(), m.GetText(), fromPreviews(m.GetImages())); err != nil {
 			log.Warn().Err(err).Msg("give a queued message to the agent started again")
 			s.keep(ctx, userID, sessionID, m)
 		}
