@@ -41,11 +41,13 @@ setup() {
   GO="$(commit internal/session/session.go)"
 }
 
-# changes <event>: the outputs of the script for the event, on one line.
+# changes <event>: the outputs of the script for the event, on one line, at the attempt ATTEMPT (1
+# by default).
 changes() {
   local output
   output="$(mktemp)"
-  EVENT="$1" GITHUB_REPOSITORY=hubloo/hubloo GITHUB_OUTPUT="$output" PATH="$root/fakes:$PATH" "$script" 2>/dev/null
+  EVENT="$1" RUN_ATTEMPT="${ATTEMPT:-1}" GITHUB_REPOSITORY=hubloo/hubloo GITHUB_OUTPUT="$output" \
+    PATH="$root/fakes:$PATH" "$script" 2>/dev/null
   tr '\n' ' ' <"$output" | sed 's/ $//'
 }
 
@@ -68,6 +70,24 @@ test_push_checks_again_what_a_run_that_failed_skipped() {
   # The run of KIT failed: the push of GO checks Kit as well.
   FAKE_SUCCESS="$START" expect push \
     'go=true runner=false swift=true swift-generated=false features=true packages=true kit=true scripts=false'
+}
+
+test_push_attempted_again_runs_every_job() {
+  # The run of GO succeeded and is attempted again: it is the last commit that succeeded.
+  FAKE_SUCCESS="$GO" ATTEMPT=2 expect push "$every"
+}
+
+test_push_attempted_once_skips_what_did_not_change() {
+  FAKE_SUCCESS="$GO" expect push \
+    'go=false runner=false swift=false swift-generated=false features=false packages=false kit=false scripts=false'
+}
+
+test_pull_request_attempted_again_runs_every_job() {
+  git checkout --quiet -b feature "$START"
+  commit scripts/release-publish.sh >/dev/null
+  git checkout --quiet main
+  git merge --quiet --no-ff -m merge feature
+  ATTEMPT=3 expect pull_request "$every"
 }
 
 test_push_runs_every_job_without_a_run_that_succeeded() {
