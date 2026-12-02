@@ -23,15 +23,6 @@ import Testing
         return ""
     }
 
-    /// Waits, a few milliseconds at a time, for done; false when it never comes.
-    private func wait(for done: () -> Bool) async -> Bool {
-        for _ in 0..<500 {
-            if done() { return true }
-            try? await Task.sleep(for: .milliseconds(2))
-        }
-        return done()
-    }
-
     @Test func theTextGrowsDeltaByDeltaBeforeItsItemCompletes() async throws {
         let session = PreviewFixtures.session("ses_1", "Salut", cwd: "/repo", state: .working)
         let user = Hubloo_V1_Item.with {
@@ -65,15 +56,17 @@ import Testing
             stream.connection.pushText(piece, offset: offset, item: answer.id, session: "ses_1")
             offset += piece.utf8.count
             let expected = pieces.prefix(shown.count + 1).joined()
-            let arrived = await wait { shownText(model) == expected }
-            #expect(arrived, "the chat shows \(expected.debugDescription), not \(shownText(model).debugDescription)")
+            await eventually("the chat to show \(expected.debugDescription)") { shownText(model) == expected }
+            #expect(shownText(model) == expected)
             shown.append(shownText(model))
         }
         #expect(Set(shown).count == pieces.count, "each delta shows on its own, before the answer completes")
 
         answer.agentText.text = pieces.joined()
         stream.connection.pushItem(answer, seq: 2)
-        #expect(await wait { model.liveText(of: answer.id).isEmpty && shownText(model) == answer.agentText.text })
+        await eventually("the completed answer to replace its live text") {
+            model.liveText(of: answer.id).isEmpty && shownText(model) == answer.agentText.text
+        }
         await store.disconnect(machine: Self.machine)
     }
 }

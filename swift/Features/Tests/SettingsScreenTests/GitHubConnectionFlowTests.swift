@@ -1,4 +1,5 @@
 import FeatureCore
+import FeatureTesting
 import Foundation
 import Kit
 import Testing
@@ -30,7 +31,7 @@ private struct PatientConnector: GitHubConnector {
         let model = GitHubConnectionModel(connector: connector)
 
         let connecting = Task { await model.connect(in: settings) }
-        for _ in 0..<1_000 where model.phase != .waiting(connector.code) { await Task.yield() }
+        await eventually("the code to show") { model.phase == .waiting(connector.code) }
         #expect(model.phase == .waiting(connector.code))
         connecting.cancel()
         await connecting.value

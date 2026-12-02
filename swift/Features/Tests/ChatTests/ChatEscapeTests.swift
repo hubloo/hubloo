@@ -39,7 +39,7 @@ import Testing
         let model = model(conversation, state: .working)
         #expect(model.stopsOnEscape)
         #expect(model.escapeInConversation())
-        for _ in 0..<1000 where commands.interrupts == 0 { await Task.yield() }
+        await eventually("the interrupt") { commands.interrupts != 0 }
         #expect(commands.interrupts == 1)
     }
 
