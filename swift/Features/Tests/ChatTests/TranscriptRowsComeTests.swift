@@ -95,6 +95,19 @@ import Testing
         #expect(misplaced(controller).isEmpty, "a command runs")
     }
 
+    /// A row laid out for the first time gives the document its height, whatever change brings it.
+    @Test func aRowLaidOutForTheFirstTimeGivesItsHeight() throws {
+        let session = "ses_come_first"
+        let (controller, _) = conversation(session, items: [text("itm_come_first_1", session, at: 1)])
+        let index = try #require(controller.rows.firstIndex { $0.id == "itm_come_first_1" })
+        controller.infos["itm_come_first_1"] = nil
+
+        let heights = controller.layOut([index], of: controller.rows, snapshot: controller.snapshot())
+
+        let info = try #require(controller.infos["itm_come_first_1"])
+        #expect(heights.contains { $0.0 == index && $0.1 == info.height + controller.rowGap })
+    }
+
     @Test func aMessageWaitingIsLaidOutThenTaken() {
         let session = "ses_come_queued"
         let (controller, store) = conversation(session, items: [text("itm_come_queued_1", session, at: 1)])
