@@ -40,6 +40,8 @@ const (
 	// stderrMaxDelay bounds how long a line of stderr waits to be logged when stderr never goes
 	// quiet.
 	stderrMaxDelay = time.Second
+	// scanInterval is how often the processes of the runners are recorded.
+	scanInterval = 2 * time.Second
 )
 
 // Options tune the launcher; a zero field takes its default.
@@ -54,6 +56,9 @@ type Options struct {
 	StderrMaxDelay time.Duration
 	// StderrFileMax is the size past which the stderr file is moved aside.
 	StderrFileMax int64
+	// ScanInterval is how often the processes of the runners are recorded, for those an agent
+	// killed before its runner leaves behind.
+	ScanInterval time.Duration
 }
 
 func (o Options) withDefaults() Options {
@@ -69,6 +74,9 @@ func (o Options) withDefaults() Options {
 	if o.StderrFileMax <= 0 {
 		o.StderrFileMax = maxStderrFile
 	}
+	if o.ScanInterval <= 0 {
+		o.ScanInterval = scanInterval
+	}
 	return o
 }
 
@@ -79,6 +87,8 @@ type processLauncher struct {
 	opts    Options
 	// stderrFile keeps the text of stderr; nil, only its size is logged.
 	stderrFile *stderrFile
+	// watch records the processes of the runners.
+	watch *watch
 }
 
 // NewLauncher returns the Launcher running the runner the locator finds in the environment of the
@@ -91,6 +101,7 @@ func NewLauncher(cfg config.Config, locator Locator, env userenv.Environment, lo
 // NewLauncherWithOptions is NewLauncher tuned by opts.
 func NewLauncherWithOptions(cfg config.Config, locator Locator, env userenv.Environment, log zerolog.Logger, opts Options) Launcher {
 	l := &processLauncher{locator: locator, env: env, log: log, opts: opts.withDefaults()}
+	l.watch = &watch{interval: l.opts.ScanInterval, lineages: map[*lineage]bool{}}
 	if cfg.DebugRunner {
 		l.stderrFile = &stderrFile{path: cfg.RunnerStderrPath(), max: l.opts.StderrFileMax}
 	}
@@ -125,6 +136,7 @@ func (l *processLauncher) Launch(ctx context.Context, start *runnerv1.Start) (Pr
 	}
 	p := &process{
 		pid:         cmd.Process.Pid,
+		lineage:     newLineage(cmd.Process.Pid, startOf(cmd.Process.Pid)),
 		stdin:       pipes.stdinWrite,
 		log:         l.log.With().Int("pid", cmd.Process.Pid).Logger(),
 		grace:       l.opts.Grace,
@@ -136,6 +148,7 @@ func (l *processLauncher) Launch(ctx context.Context, start *runnerv1.Start) (Pr
 		exited:      make(chan struct{}),
 		done:        make(chan struct{}),
 	}
+	l.watch.add(p.lineage)
 	// exec.CommandContext only kills the runner itself when ctx is done; its children go too.
 	stopKilling := context.AfterFunc(ctx, p.kill)
 	var readers sync.WaitGroup
@@ -144,11 +157,18 @@ func (l *processLauncher) Launch(ctx context.Context, start *runnerv1.Start) (Pr
 	go func() {
 		p.waitErr = cmd.Wait()
 		stopKilling()
+		l.watch.remove(p.lineage)
 		// Whatever the runner left behind in its group goes with it, whether it holds the pipes
 		// or not. The group ID cannot be reused while one of its members lives; once the group is
 		// empty, a new process taking that ID in the instant before the kill is a risk accepted
 		// here: waiting for the exit without reaping (waitid with WNOWAIT) is unreliable on macOS.
-		p.kill()
+		// A runner that crashed or was killed takes along what it started that left the group;
+		// one that exited leaves it to the cleanup of its agent, as a stop does.
+		if p.waitErr != nil {
+			p.kill()
+		} else {
+			p.killGroup()
+		}
 		close(p.exited)
 		p.closeStdin()
 		readers.Wait()
@@ -163,9 +183,11 @@ func (l *processLauncher) Launch(ctx context.Context, start *runnerv1.Start) (Pr
 }
 
 type process struct {
-	pid   int
-	log   zerolog.Logger
-	grace time.Duration
+	pid int
+	// lineage records the processes the runner started.
+	lineage *lineage
+	log     zerolog.Logger
+	grace   time.Duration
 	// stderrQuiet and stderrDelay group the lines of stderr into bursts.
 	stderrQuiet time.Duration
 	stderrDelay time.Duration
@@ -288,10 +310,43 @@ func (p *process) closeStdin() {
 	p.closeOnce.Do(func() { _ = p.stdin.Close() })
 }
 
-// kill kills the process group of the runner: the runner and the agent it spawned.
+// kill ends a runner that crashed, was killed, or does not end as it is asked to: it kills its
+// process group, the runner and the agent it spawned, and what they started that left the group,
+// such as the commands Claude Code runs in a session of their own, which it stops as it exits but
+// not when it is killed. The processes are recorded once more first, while the agent may still be
+// alive to be their parent.
 func (p *process) kill() {
+	table := p.record()
+	p.killGroup()
+	p.killLineage(table)
+}
+
+// killGroup kills the process group of the runner: the runner and the agent it spawned.
+func (p *process) killGroup() {
 	if err := syscall.Kill(-p.pid, syscall.SIGKILL); err != nil && !errors.Is(err, syscall.ESRCH) {
 		p.log.Warn().Err(err).Msg("kill the runner")
+	}
+}
+
+// record records the processes of the runner as they stand, and returns the table it read them
+// from; nil when the processes cannot be listed.
+func (p *process) record() map[int]proc {
+	table, err := processes()
+	if err != nil {
+		p.log.Warn().Err(err).Msg("list the processes of the runner")
+		return nil
+	}
+	p.lineage.observe(table)
+	return table
+}
+
+// killLineage kills what the runner started and recorded, as table lists it.
+func (p *process) killLineage(table map[int]proc) {
+	if table == nil {
+		return
+	}
+	if killed := p.lineage.kill(table); killed > 0 {
+		p.log.Info().Int("count", killed).Msg("killed what the runner left running")
 	}
 }
 
@@ -311,6 +366,10 @@ func (p *process) readEvents(stdout *os.File) {
 		if err := proto.Unmarshal(payload, event); err != nil {
 			p.protocolError(err)
 			return
+		}
+		if event.GetExited().GetAgentKilled() {
+			// The agent died without stopping its commands, and its runner exits as it should.
+			p.killLineage(p.record())
 		}
 		p.events <- event
 	}
