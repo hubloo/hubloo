@@ -105,6 +105,38 @@ type Task struct {
 	Status TaskStatus
 }
 
+// BackgroundTaskReader reads the tasks the agent of a session runs in the background.
+type BackgroundTaskReader interface {
+	// BackgroundTasks returns the tasks, in the order they started.
+	BackgroundTasks(ctx context.Context, sessionID string) ([]BackgroundTask, error)
+}
+
+// BackgroundTaskStatus is where a background task stands.
+type BackgroundTaskStatus int
+
+// The states of a background task. The zero value is unknown, so a source that forgets to set it
+// shows nothing rather than a false state.
+const (
+	BackgroundTaskUnknown BackgroundTaskStatus = iota
+	BackgroundTaskRunning
+	BackgroundTaskSucceeded
+	BackgroundTaskFailed
+	// BackgroundTaskStopped: stopped before it ended.
+	BackgroundTaskStopped
+)
+
+// BackgroundTask is a task the agent runs in the background, such as a command it left running.
+type BackgroundTask struct {
+	// Command is what the task runs: a command line when Shell, else what the agent said of it.
+	Command string
+	Shell   bool
+	Status  BackgroundTaskStatus
+	// Started is when it started; zero when unknown.
+	Started time.Time
+	// Duration is how long it ran, or has been running.
+	Duration time.Duration
+}
+
 // GitReader reads the state of the repository a session works in.
 type GitReader interface {
 	// Git returns the state of the repository.
