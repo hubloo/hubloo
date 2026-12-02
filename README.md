@@ -163,7 +163,12 @@ in the search. You can change this later in Réglages → Machines.
 - **`hubloo doctor`** checks that the service answers, that Claude Code is found, compatible and
   logged in (`claude auth status`, which calls no model), that the runner is found and that the data
   directory is private. It sees the login from your shell: a key exported there does not reach the
-  service, which launchd starts with its own environment. The app embeds the command line.
+  agents, which take the variables of Claude Code from the app alone. The app embeds the command
+  line.
+- **A tool is missing for an agent**: the agents run with the environment of your login shell, as
+  a terminal does, read when the service starts and again when an agent starts five minutes after.
+  A shell that takes more than five seconds to start, or fails, leaves them the folders of the
+  system and the usual ones of Homebrew and of your tools, and the log of the service says so.
 - **The log of the service**: Console shows it, under Log Reports, in the Hubloo folder.
 - **The service does not start after a rebuild**: launchd pins the code of the service it
   registered. The app registers it again when its build changes; if the service still stays
