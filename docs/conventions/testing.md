@@ -32,7 +32,10 @@
   `make test-swift-release` runs them with the invariants of the conversation built in release
   (`make test-chat-release`, below), which a change to the chat passes before it is pushed: CI
   runs those in debug alone, a release build of Features taking its job past its time.
-- A Swift test never bounds by a short time what a busy machine delays: CI tests every package side
+- CI tests Features in a job of its own, `swift (features)`, and the other packages side by side
+  in `swift (packages)`, next to the build of the app, `mac (app)`; each job runs only when a file
+  it checks changed, and stays under two minutes.
+- A Swift test never bounds by a short time what a busy machine delays: CI tests the packages side
   by side on a few cores, where a test may wait seconds for the main actor. It awaits a signal of
   the work it waits for, as the drawings of the bands of a row (`BandRenderer.drawingsLanded`), or
   reads its condition with `eventually`, whose bound of thirty seconds only guards against a hang;

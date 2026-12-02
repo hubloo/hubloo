@@ -37,6 +37,8 @@ jobs:
       runner: ${{ steps.changes.outputs.runner }}
       swift: ${{ steps.changes.outputs.swift }}
       swift-generated: ${{ steps.changes.outputs.swift-generated }}
+      features: ${{ steps.changes.outputs.features }}
+      packages: ${{ steps.changes.outputs.packages }}
       kit: ${{ steps.changes.outputs.kit }}
       scripts: ${{ steps.changes.outputs.scripts }}
     steps:
@@ -48,40 +50,30 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
         run: |
-          go=true
-          runner=true
-          swift=true
-          swift_generated=true
-          kit=true
-          scripts=true
+          all=true
           if [[ "$EVENT" == pull_request ]]; then
             files="$(git diff --name-only HEAD^1 HEAD)"
-            shared='^(Makefile|\.github/workflows/ci\.yml|scripts/ci-(swift-tools|mtimes)\.sh)$'
-            if ! grep -qE '\.go$|^(proto/|docs/api/|go\.mod$|go\.sum$|buf\.|\.golangci\.yml$|\.mockery\.yml$|scripts/coverage\.sh$)' <<<"$files" && ! grep -qE "$shared" <<<"$files"; then
-              go=false
-            fi
-            if ! grep -qE '^(apps/runner/|proto/|buf\.|oxlint\.base\.mts$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.nvmrc$|\.bun-version$)' <<<"$files" && ! grep -qE "$shared" <<<"$files"; then
-              runner=false
-            fi
-            if ! grep -qE '^(apps/mac/|swift/|proto/|buf\.|\.swift-format$|\.swiftlint\.yml$|scripts/mac-embed-service\.sh$|scripts/swift-test\.sh$|scripts/check-strings\.sh$|scripts/check-string-keys\.sh$)' <<<"$files" && ! grep -qE "$shared" <<<"$files"; then
-              swift=false
-            fi
-            if ! grep -qE '^(proto/|buf\.gen\.swift\.yaml$|scripts/ci-swift-tools\.sh$)' <<<"$files" && ! grep -qE "$shared" <<<"$files"; then
-              swift_generated=false
-            fi
-            if ! grep -qE '^(swift/Kit/|proto/|buf\.)' <<<"$files" && ! grep -qE "$shared" <<<"$files"; then
-              kit=false
-            fi
-            if ! grep -qE '^scripts/release-' <<<"$files" && ! grep -qE "$shared" <<<"$files"; then
-              scripts=false
-            fi
+            all=false
           fi
-          echo "go=$go" >> "$GITHUB_OUTPUT"
-          echo "runner=$runner" >> "$GITHUB_OUTPUT"
-          echo "swift=$swift" >> "$GITHUB_OUTPUT"
-          echo "swift-generated=$swift_generated" >> "$GITHUB_OUTPUT"
-          echo "kit=$kit" >> "$GITHUB_OUTPUT"
-          echo "scripts=$scripts" >> "$GITHUB_OUTPUT"
+          shared='^(Makefile|\.github/workflows/ci\.yml|scripts/ci-(swift-tools|mtimes)\.sh)$'
+          # changed <pattern>: whether a file the pattern matches changed, or a file every job reads.
+          changed() {
+            $all || grep -qE "$1" <<<"$files" || grep -qE "$shared" <<<"$files"
+          }
+          output() {
+            if changed "$2"; then echo "$1=true"; else echo "$1=false"; fi >> "$GITHUB_OUTPUT"
+          }
+          output go '\.go$|^(proto/|docs/api/|go\.mod$|go\.sum$|buf\.|\.golangci\.yml$|\.mockery\.yml$|scripts/coverage\.sh$)'
+          output runner '^(apps/runner/|proto/|buf\.|oxlint\.base\.mts$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.nvmrc$|\.bun-version$)'
+          # The app builds every Swift package.
+          output swift '^(apps/mac/|swift/|proto/|buf\.|\.swift-format$|\.swiftlint\.yml$|scripts/mac-embed-service\.sh$|scripts/check-strings\.sh$|scripts/check-string-keys\.sh$)'
+          output swift-generated '^(proto/|buf\.gen\.swift\.yaml$|scripts/ci-swift-tools\.sh$)'
+          # Features builds DesignSystem and Kit; the other packages build themselves only.
+          output features '^(swift/|proto/|buf\.|scripts/swift-test\.sh$)'
+          output packages '^(swift/(DesignSystem|Kit)/|apps/mac/(ServiceSetup|Notifications)/|proto/|buf\.|scripts/swift-test\.sh$)'
+          output kit '^(swift/Kit/|proto/|buf\.)'
+          output scripts '^scripts/release-'
+          cat "$GITHUB_OUTPUT"
 
   go-test:
     name: go (test)
@@ -245,12 +237,20 @@ jobs:
       - run: make test-runner
       - run: make runner && bin/hubloo-runner --version
 
-  # Everything Swift in one macOS job, since GitHub runs only five macOS jobs at once for the whole
-  # organization: a job per package would take them all for one run, and every other run would wait.
-  # One cache holds the builds of every package and the derived data of the app; the tests of the
-  # packages run side by side (scripts/swift-test.sh), next to the build of the app.
+  # The Swift jobs split the work so that each stays under two minutes: the app, the tests of
+  # Features, the tests of the other packages, and those of Kit in release. GitHub runs only five
+  # macOS jobs at once for the whole organization, so each runs only for the changes it checks
+  # (changes), and keeps its own cache of the builds it makes: a pull request or a manual run
+  # restores the closest of main, main saves its own when it changed (cache-prune drops the older
+  # ones). When the pinned packages changed, the last build of main still holds every build that did
+  # not.
+
+  # The app, built as a developer builds it (make mac-debug), the lint of the Swift sources beside it,
+  # then the keys its strings typed, against the catalogs. The build checks the embedding and the
+  # signing: small executables stand in for the service and the runner, which the go and runner jobs
+  # build.
   mac:
-    name: mac (build, lint, test)
+    name: mac (app)
     needs: changes
     if: ${{ needs.changes.outputs.swift == 'true' }}
     runs-on: macos-26
@@ -326,59 +326,116 @@ jobs:
             ~/.local/bin/swiftlint
             ~/.local/opt/xcodegen
           key: ${{ steps.tools.outputs.cache-primary-key }}
-      - run: make lint-swift
-      # The builds of main: the .build of each package of the Makefile and the derived data of the
-      # app, keyed on the pinned packages, then on every Swift source. A pull request or a manual run
-      # only restores the closest, main saves its own (cache-prune drops the older ones). When the
-      # pinned packages changed, the last build of main still holds every build that did not.
-      - id: paths
+      # The derived data of the app, keyed on the packages it pins, then on every Swift source.
+      - id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .build/mac
+          key: xcode-app-${{ hashFiles('apps/mac/Package.resolved') }}-${{ hashFiles('swift/**', 'apps/mac/**', '!**/.build/**') }}
+          restore-keys: |
+            xcode-app-${{ hashFiles('apps/mac/Package.resolved') }}-
+            xcode-app-
+      # The packages are fetched again only when the derived data restored pins other versions. The
+      # build writes no index, which only an editor reads. The stand-ins keep one modification time,
+      # so that Xcode embeds and signs them again only when the app changed.
+      - env:
+          HUBLOO_PREBUILT_SERVICE: '1'
+          XCODEBUILD_FLAGS: ${{ startsWith(steps.cache.outputs.cache-matched-key, format('xcode-app-{0}-', hashFiles('apps/mac/Package.resolved'))) && '-skipPackageUpdates' || '' }} COMPILER_INDEX_STORE_ENABLE=NO
         run: |
+          mkdir -p bin
+          for binary in hubloo hubloo-runner; do
+            echo 'int main(void) { return 0; }' | cc -x c -o "bin/$binary" -
+            touch -t 200001010000 "bin/$binary"
+          done
+          lint="$RUNNER_TEMP/lint.log"
+          make lint-swift >"$lint" 2>&1 &
+          linting=$!
+          status=0
+          make mac-debug XCODEBUILD_FLAGS="$XCODEBUILD_FLAGS" || status=1
+          # The keys the compiler typed in the build, against the catalogs.
+          if [[ "$status" == 0 ]]; then make check-string-keys || status=1; fi
+          if wait "$linting"; then result=passed; else result=failed; status=1; fi
+          echo "=== make lint-swift: $result"
+          cat "$lint"
+          exit "$status"
+      - if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: .build/mac
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  # The tests of the Swift packages, in two jobs side by side: Features, which builds DesignSystem
+  # and Kit as well and holds most of the tests, and every other package of the Makefile, side by
+  # side (scripts/swift-test.sh). Each job keeps the .build of its packages in its cache, keyed on
+  # the packages they pin, then on their sources.
+  swift-features:
+    name: swift (features)
+    needs: changes
+    if: ${{ needs.changes.outputs.features == 'true' }}
+    runs-on: macos-26
+    timeout-minutes: 10
+    outputs:
+      cache: ${{ steps.cache.outputs.cache-primary-key }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: scripts/ci-mtimes.sh
+      - id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: swift/Features/.build
+          key: swiftpm-features-${{ hashFiles('swift/Features/Package.resolved') }}-${{ hashFiles('swift/**', '!**/.build/**') }}
+          restore-keys: |
+            swiftpm-features-${{ hashFiles('swift/Features/Package.resolved') }}-
+            swiftpm-features-
+      - run: make test-swift SWIFT_PACKAGES=swift/Features SWIFT_TEST_FLAGS=--disable-index-store
+      - if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: swift/Features/.build
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  swift-packages:
+    name: swift (packages)
+    needs: changes
+    if: ${{ needs.changes.outputs.packages == 'true' }}
+    runs-on: macos-26
+    timeout-minutes: 10
+    outputs:
+      cache: ${{ steps.cache.outputs.cache-primary-key }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: scripts/ci-mtimes.sh
+      - id: packages
+        run: |
+          packages=()
+          for package in $(make -s print-swift-packages); do
+            [[ "$package" == swift/Features ]] || packages+=("$package")
+          done
           {
+            echo "packages=${packages[*]}"
             echo 'paths<<EOF'
-            for package in $(make -s print-swift-packages); do echo "$package/.build"; done
-            echo .build/mac
+            printf '%s/.build\n' "${packages[@]}"
             echo EOF
           } >> "$GITHUB_OUTPUT"
       - id: cache
         uses: actions/cache/restore@v4
         with:
-          path: ${{ steps.paths.outputs.paths }}
-          key: mac-${{ hashFiles('**/Package.resolved', '!**/.build/**') }}-${{ hashFiles('swift/**', 'apps/mac/**', '!**/.build/**') }}
+          path: ${{ steps.packages.outputs.paths }}
+          key: swiftpm-packages-${{ hashFiles('swift/Kit/Package.resolved') }}-${{ hashFiles('swift/DesignSystem/**', 'swift/Kit/**', 'apps/mac/ServiceSetup/**', 'apps/mac/Notifications/**', '!**/.build/**') }}
           restore-keys: |
-            mac-${{ hashFiles('**/Package.resolved', '!**/.build/**') }}-
-            mac-
-      # The tests of the packages, side by side with the build of the app. The build checks the
-      # embedding and the signing: small executables stand in for the service and the runner, which
-      # the go and runner jobs build. The packages are fetched again only when the derived data
-      # restored pins other versions.
+            swiftpm-packages-${{ hashFiles('swift/Kit/Package.resolved') }}-
+            swiftpm-packages-
       - env:
-          HUBLOO_PREBUILT_SERVICE: '1'
-          XCODEBUILD_FLAGS: ${{ startsWith(steps.cache.outputs.cache-matched-key, format('mac-{0}-', hashFiles('**/Package.resolved', '!**/.build/**'))) && '-skipPackageUpdates' || '' }}
-        run: |
-          mkdir -p bin
-          for binary in hubloo hubloo-runner; do
-            echo 'int main(void) { return 0; }' | cc -x c -o "bin/$binary" -
-          done
-          log="$RUNNER_TEMP/mac.log"
-          make mac-debug XCODEBUILD_FLAGS="$XCODEBUILD_FLAGS" >"$log" 2>&1 &
-          mac=$!
-          status=0
-          make test-swift SWIFT_TEST_FLAGS=--disable-index-store || status=1
-          if wait "$mac"; then result=passed; else result=failed; status=1; fi
-          echo "=== make mac-debug: $result"
-          cat "$log"
-          # The keys the compiler typed in the build, against the catalogs.
-          if [[ "$result" == passed ]]; then make check-string-keys || status=1; fi
-          exit "$status"
+          PACKAGES: ${{ steps.packages.outputs.packages }}
+        run: make test-swift SWIFT_PACKAGES="$PACKAGES" SWIFT_TEST_FLAGS=--disable-index-store
       - if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
-          path: ${{ steps.paths.outputs.paths }}
+          path: ${{ steps.packages.outputs.paths }}
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
   # The tests of Kit built in release, as the app is: the optimizer changes how some concurrent code
-  # behaves. A job of its own, side by side with mac, so the release build adds nothing to its time.
-  # Its cache holds the release build of the package only.
+  # behaves. Its cache holds the release build of the package only.
   kit-release:
     name: kit (release)
     needs: changes
@@ -419,12 +476,12 @@ jobs:
           persist-credentials: false
       - run: make test-scripts
 
-  # Main keeps one entry per build cache: once the Go jobs and mac saved theirs, the older entries
+  # Main keeps one entry per build cache: once the Go and Swift jobs saved theirs, the older entries
   # of the same caches go, so they never push the other caches out of the quota. Only the entries
   # created before the one kept are deleted, and nothing when it was not saved.
   cache-prune:
     name: cache (prune)
-    needs: [go-test, go-lint, generated, mac, kit-release]
+    needs: [go-test, go-lint, generated, mac, swift-features, swift-packages, kit-release]
     if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -436,6 +493,8 @@ jobs:
       GO_LINT: ${{ needs.go-lint.outputs.cache }}
       GENERATED: ${{ needs.generated.outputs.cache }}
       MAC: ${{ needs.mac.outputs.cache }}
+      FEATURES: ${{ needs.swift-features.outputs.cache }}
+      PACKAGES: ${{ needs.swift-packages.outputs.cache }}
       KIT_RELEASE: ${{ needs.kit-release.outputs.cache }}
     steps:
       - run: |
@@ -457,7 +516,9 @@ jobs:
           prune go-test- "$GO_TEST"
           prune go-lint- "$GO_LINT"
           prune go-generated- "$GENERATED"
-          prune mac- "$MAC"
+          prune xcode-app- "$MAC"
+          prune swiftpm-features- "$FEATURES"
+          prune swiftpm-packages- "$PACKAGES"
           prune kit-release- "$KIT_RELEASE"
 
   repo:
