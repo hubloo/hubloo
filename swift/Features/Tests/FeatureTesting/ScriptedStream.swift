@@ -19,8 +19,8 @@ public final class ScriptedStreamTransport: StreamTransport {
     }
 }
 
-/// ScriptedStreamConnection hands out the frames pushed to it, in order, and swallows what the
-/// client sends.
+/// ScriptedStreamConnection hands out the frames pushed to it, in order, and answers the pings of
+/// the client as the service does; it swallows the rest of what the client sends.
 public final class ScriptedStreamConnection: StreamConnection {
     private struct State {
         var incoming: [Data] = []
@@ -92,7 +92,13 @@ public final class ScriptedStreamConnection: StreamConnection {
                 }))
     }
 
-    public func send(_ message: Data) async throws {}
+    /// send answers a Ping with its Pong, as the service does. The client drops a stream that leaves
+    /// its pings unanswered for long, as one a test keeps quiet while another test holds the main
+    /// actor on a busy machine.
+    public func send(_ message: Data) async throws {
+        guard case .ping(let ping) = try? Hubloo_V1_ClientFrame(serializedBytes: message).frame else { return }
+        push(.pong(.with { $0.nonce = ping.nonce }))
+    }
 
     public func receive() async throws -> Data {
         try await withCheckedThrowingContinuation { continuation in
