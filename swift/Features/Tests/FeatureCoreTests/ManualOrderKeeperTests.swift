@@ -29,7 +29,7 @@ private let now = Date(timeIntervalSince1970: 1_000_000)
         try settings.update { $0.order.sessions = ["a", "b", "offline"] }
 
         let keeper = Task { await ManualOrderKeeper.run(store: store, settings: settings) }
-        await waitUntil { !settings.settings.order.sessions.contains("a") }
+        await eventually("the archived session to leave the order") { !settings.settings.order.sessions.contains("a") }
         keeper.cancel()
         await store.disconnect(machine: "m")
 
@@ -50,7 +50,7 @@ private let now = Date(timeIntervalSince1970: 1_000_000)
         var archived = kept
         archived.archived = true
         stream.connection.pushSession(archived, seq: 1)
-        await waitUntil { !settings.settings.order.sessions.contains("b") }
+        await eventually("the session archived to leave the order") { !settings.settings.order.sessions.contains("b") }
         keeper.cancel()
         await store.disconnect(machine: "m")
 
@@ -68,7 +68,7 @@ private let now = Date(timeIntervalSince1970: 1_000_000)
         await Task.yield()
         await store.restoreCache()
         await connect(store, archived: [archived])
-        await waitUntil { !settings.settings.order.sessions.contains("a") }
+        await eventually("the archived session to leave the order") { !settings.settings.order.sessions.contains("a") }
         keeper.cancel()
         await store.disconnect(machine: "m")
 
@@ -84,7 +84,7 @@ private let now = Date(timeIntervalSince1970: 1_000_000)
         let keeper = Task { await ManualOrderKeeper.run(store: store, settings: settings) }
         await Task.yield()
         try settings.update { $0.order.sessions = ["b", "a"] }
-        await waitUntil { !settings.settings.order.sessions.contains("a") }
+        await eventually("the archived session to leave the order") { !settings.settings.order.sessions.contains("a") }
         keeper.cancel()
         await store.disconnect(machine: "m")
 
@@ -110,7 +110,7 @@ private let now = Date(timeIntervalSince1970: 1_000_000)
         let keeper = Task {
             await ManualOrderKeeper.run(store: store, settings: settings, retryDelays: [.milliseconds(1)])
         }
-        await waitUntil { !settings.settings.order.sessions.contains("a") }
+        await eventually("the archived session to leave the order") { !settings.settings.order.sessions.contains("a") }
         keeper.cancel()
         await store.disconnect(machine: "m")
 
@@ -130,10 +130,12 @@ private let now = Date(timeIntervalSince1970: 1_000_000)
         let keeper = Task {
             await ManualOrderKeeper.run(store: store, settings: settings, retryDelays: [.milliseconds(1)])
         }
-        await waitUntil { transport.requests.contains { $0.path == "/v1/sessions/gone" } }
+        await eventually("the session gone asked for") {
+            transport.requests.contains { $0.path == "/v1/sessions/gone" }
+        }
         try settings.update { $0.order.sessions = ["gone", "b"] }
-        await waitUntil { transport.requests.contains { $0.path == "/v1/sessions/b" } }
-        await waitUntil(turns: 50) { false }
+        await eventually("the session b asked for") { transport.requests.contains { $0.path == "/v1/sessions/b" } }
+        await letRun(turns: 50)
         keeper.cancel()
         await store.disconnect(machine: "m")
 
@@ -158,11 +160,10 @@ private let now = Date(timeIntervalSince1970: 1_000_000)
         return transport
     }
 
-    /// waitUntil lets the main actor run until done holds, turns at most. It counts the turns rather
-    /// than the time: other suites may hold the main actor for seconds, which spends no turn of
-    /// this one.
-    private func waitUntil(turns: Int = 5_000, _ done: () -> Bool) async {
-        for _ in 0..<turns where !done() {
+    /// letRun lets the main actor run for turns of a millisecond, for a check that something does not
+    /// happen.
+    private func letRun(turns: Int) async {
+        for _ in 0..<turns {
             await Task.yield()
             try? await Task.sleep(for: .milliseconds(1))
         }
