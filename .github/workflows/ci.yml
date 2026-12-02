@@ -25,6 +25,12 @@ permissions:
 # run restores the closest cache of main; only main saves its own when it changed, so that the
 # branches never fill the quota and evict the caches of main.
 
+env:
+  # The flags of swift test (Makefile): no index, which only an editor reads, and the compiled
+  # manifests kept in the .build of each package, which the caches restore, rather than in the caches
+  # of the runner, which start empty.
+  SWIFT_TEST_FLAGS: --disable-index-store --manifest-cache local
+
 jobs:
   # What a pull request changed, for the jobs it calls for. A push to main runs every job. A job
   # skipped by its condition reports success, so it never holds a pull request.
@@ -387,7 +393,7 @@ jobs:
           restore-keys: |
             swiftpm-features-${{ hashFiles('swift/Features/Package.resolved') }}-
             swiftpm-features-
-      - run: make test-swift SWIFT_PACKAGES=swift/Features SWIFT_TEST_FLAGS=--disable-index-store
+      - run: make test-swift SWIFT_PACKAGES=swift/Features
       - if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
@@ -427,7 +433,7 @@ jobs:
             swiftpm-packages-
       - env:
           PACKAGES: ${{ steps.packages.outputs.packages }}
-        run: make test-swift SWIFT_PACKAGES="$PACKAGES" SWIFT_TEST_FLAGS=--disable-index-store
+        run: make test-swift SWIFT_PACKAGES="$PACKAGES"
       - if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
@@ -455,7 +461,7 @@ jobs:
           restore-keys: |
             kit-release-${{ hashFiles('swift/Kit/Package.resolved') }}-
             kit-release-
-      - run: make test-kit-release SWIFT_TEST_FLAGS=--disable-index-store
+      - run: make test-kit-release
       - if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
