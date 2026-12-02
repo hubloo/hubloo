@@ -168,16 +168,12 @@ private func session(_ id: String, cwd: String = "/dev/api", minutesAgo: Double 
 
         navigation.place("c", beside: "a", side: .trailing)
         let row = SidebarRowID.group(try #require(navigation.shownGroup?.id))
-        for _ in 0..<1_000 where model.groupRow(row) == nil {
-            await Task.yield()
-        }
+        await eventually("the row of the group") { model.groupRow(row) != nil }
 
         #expect(model.recents.map(\.id) == [row, "b"])
         #expect(model.groupRow(row)?.row.sessionIDs == ["a", "c"])
         navigation.leaveGroup("c")
-        for _ in 0..<1_000 where model.groupRow(row) != nil {
-            await Task.yield()
-        }
+        await eventually("the row of the group to leave") { model.groupRow(row) == nil }
         #expect(model.groupRow(row) == nil)
         #expect(model.recents.map(\.id) == ["c", "b", "a"])
         model.detach()

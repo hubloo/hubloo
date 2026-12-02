@@ -90,9 +90,7 @@ private func local(_ folder: String) -> String {
         let stream = ScriptedStreamTransport()
         await store.connect(
             machine: PreviewFixtures.machineID, client: ServiceClient(transport: transport), transport: stream)
-        for _ in 0..<1_000 where store.connectionState(of: PreviewFixtures.machineID) != .live {
-            await Task.yield()
-        }
+        await eventually("the machine live") { store.connectionState(of: PreviewFixtures.machineID) == .live }
         return (store, stream)
     }
 
@@ -120,9 +118,7 @@ private func local(_ folder: String) -> String {
         var changed = session("b", minutesAgo: 2)
         changed.unread = true
         stream.connection.pushSession(changed, seq: 1)
-        for _ in 0..<1_000 where box.row.summary.status != .unread {
-            await Task.yield()
-        }
+        await eventually("the row of b unread") { box.row.summary.status == .unread }
 
         #expect(box.row.summary.status == .unread)
         #expect(model.sessionRow("b") === box, "the row keeps its box")
@@ -138,9 +134,7 @@ private func local(_ folder: String) -> String {
 
         stream.connection.pushSession(session("new", minutesAgo: 0), seq: 1)
         stream.connection.pushSession(session("a", archived: true, minutesAgo: 1), seq: 2)
-        for _ in 0..<1_000 where model.recents.map(\.id) != ["new"] {
-            await Task.yield()
-        }
+        await eventually("the recents to hold only new") { model.recents.map(\.id) == ["new"] }
 
         #expect(model.recents.map(\.id) == ["new"])
         #expect(model.sessionRow("a") == nil)
@@ -176,23 +170,17 @@ extension SidebarModelTests {
         var first = session("a", minutesAgo: 1)
         first.unread = true
         stream.connection.pushSession(first, seq: 1)
-        for _ in 0..<1_000 where !model.isBuilding {
-            await Task.yield()
-        }
+        await eventually("a build") { model.isBuilding }
         #expect(model.isBuilding)
         model.detach()
         model.attach(store: store, settings: settings)
         var second = session("b", minutesAgo: 2)
         second.unread = true
         stream.connection.pushSession(second, seq: 2)
-        for _ in 0..<1_000 where !model.isBuilding {
-            await Task.yield()
-        }
+        await eventually("a build after the attach") { model.isBuilding }
         gate.release()
         let box = try #require(model.sessionRow("b"))
-        for _ in 0..<10_000 where box.row.summary.status != .unread {
-            await Task.yield()
-        }
+        await eventually("the row of b unread") { box.row.summary.status == .unread }
 
         #expect(box.row.summary.status == .unread)
         model.detach()
