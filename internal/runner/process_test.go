@@ -63,6 +63,14 @@ func (p path) Locate(context.Context) (string, error) { return string(p), nil }
 
 func (p path) Inspect(context.Context) (runner.Info, error) { return runner.Info{Path: string(p)}, nil }
 
+// environ is an Environment always answering the same variables.
+type environ []string
+
+func (e environ) Environ(context.Context) []string { return e }
+
+// inherited is the environment of the test, which the fake runner needs to run.
+var inherited = environ(os.Environ())
+
 type failingLocator struct{}
 
 func (failingLocator) Locate(context.Context) (string, error) { return "", runner.ErrNotFound }
@@ -104,7 +112,7 @@ func atExit(grace time.Duration) runner.Options {
 func launchWith(t *testing.T, cfg config.Config, model string, opts runner.Options) (runner.Process, *syncBuffer) {
 	t.Helper()
 	logs := &syncBuffer{}
-	launcher := runner.NewLauncherWithOptions(cfg, path(fakeRunner), zerolog.New(logs), opts)
+	launcher := runner.NewLauncherWithOptions(cfg, path(fakeRunner), inherited, zerolog.New(logs), opts)
 	proc, err := launcher.Launch(t.Context(), &runnerv1.Start{Cwd: "/work", Model: model})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = proc.Stop(context.Background()) })
@@ -502,7 +510,7 @@ func TestSendRefusesADoneContext(t *testing.T) {
 
 func TestTheRunnerDiesWithTheContextOfItsLaunch(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
-	proc, err := runner.NewLauncher(config.Config{}, path(fakeRunner), zerolog.Nop()).Launch(ctx, &runnerv1.Start{Model: "stubborn"})
+	proc, err := runner.NewLauncher(config.Config{}, path(fakeRunner), inherited, zerolog.Nop()).Launch(ctx, &runnerv1.Start{Model: "stubborn"})
 	require.NoError(t, err)
 
 	cancel()
@@ -512,7 +520,7 @@ func TestTheRunnerDiesWithTheContextOfItsLaunch(t *testing.T) {
 }
 
 func TestLaunchFailsWithoutARunner(t *testing.T) {
-	_, err := runner.NewLauncher(config.Config{}, failingLocator{}, zerolog.Nop()).Launch(t.Context(), &runnerv1.Start{})
+	_, err := runner.NewLauncher(config.Config{}, failingLocator{}, inherited, zerolog.Nop()).Launch(t.Context(), &runnerv1.Start{})
 
 	require.ErrorIs(t, err, runner.ErrNotFound)
 }
@@ -521,7 +529,7 @@ func TestLaunchFailsWhenTheRunnerCannotStart(t *testing.T) {
 	notExecutable := filepath.Join(t.TempDir(), "hubloo-runner")
 	require.NoError(t, os.WriteFile(notExecutable, nil, 0o600))
 
-	_, err := runner.NewLauncher(config.Config{}, path(notExecutable), zerolog.Nop()).Launch(t.Context(), &runnerv1.Start{})
+	_, err := runner.NewLauncher(config.Config{}, path(notExecutable), inherited, zerolog.Nop()).Launch(t.Context(), &runnerv1.Start{})
 
 	require.ErrorContains(t, err, "start the runner")
 }
@@ -529,7 +537,7 @@ func TestLaunchFailsWhenTheRunnerCannotStart(t *testing.T) {
 func TestLaunchRefusesAStartOverTheFrameLimit(t *testing.T) {
 	start := &runnerv1.Start{SystemPromptAppend: strings.Repeat("x", 64<<20)}
 
-	_, err := runner.NewLauncher(config.Config{}, path(fakeRunner), zerolog.Nop()).Launch(t.Context(), start)
+	_, err := runner.NewLauncher(config.Config{}, path(fakeRunner), inherited, zerolog.Nop()).Launch(t.Context(), start)
 
 	require.ErrorIs(t, err, frame.ErrTooLarge)
 }
@@ -538,4 +546,23 @@ func TestSendRefusesACommandOverTheFrameLimit(t *testing.T) {
 	proc, _ := launch(t, "", time.Minute)
 
 	require.ErrorIs(t, proc.Send(t.Context(), send(strings.Repeat("x", 64<<20))), frame.ErrTooLarge)
+}
+
+func TestTheRunnerRunsInTheEnvironmentOfTheUserAndIsGivenTheVariablesOfTheSession(t *testing.T) {
+	resolved := "/resolved/bin" + string(os.PathListSeparator) + os.Getenv("PATH")
+	env := append(environ{}, inherited...)
+	env = append(env, "PATH="+resolved, "KEEP=user")
+	start := &runnerv1.Start{Cwd: "/work", Env: map[string]string{"KEEP": "session"}}
+
+	proc, err := runner.NewLauncher(config.Config{}, path(fakeRunner), env, zerolog.Nop()).Launch(t.Context(), start)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = proc.Stop(context.Background()) })
+
+	next(t, proc)
+	assert.Contains(t, next(t, proc).GetAgentMessage().GetJson(), `"env":{"KEEP":"session"}`,
+		"the variables of the session reach the runner, which sets them over its own")
+	require.NoError(t, proc.Send(t.Context(), send("env PATH")))
+	assert.Equal(t, "PATH="+resolved, next(t, proc).GetAgentMessage().GetJson())
+	require.NoError(t, proc.Send(t.Context(), send("env KEEP")))
+	assert.Equal(t, "KEEP=user", next(t, proc).GetAgentMessage().GetJson())
 }

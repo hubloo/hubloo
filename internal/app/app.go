@@ -59,6 +59,7 @@ import (
 	"github.com/hubloo/hubloo/internal/transport/unixsocket"
 	"github.com/hubloo/hubloo/internal/user"
 	usersqlite "github.com/hubloo/hubloo/internal/user/sqlite"
+	"github.com/hubloo/hubloo/internal/userenv"
 	"github.com/hubloo/hubloo/internal/workspace/fsnotify"
 	"github.com/hubloo/hubloo/internal/workspace/gitcli"
 	"github.com/hubloo/hubloo/pkg/kit/logger"
@@ -95,6 +96,7 @@ func Modules(cfg config.Config, log zerolog.Logger) fx.Option {
 		connector.Module,
 		github.Module,
 		fx.Provide(system.New),
+		userenv.Module,
 		runner.Module,
 		compat.Module,
 		fx.Provide(DefaultUser),

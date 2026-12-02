@@ -18,6 +18,7 @@ import (
 
 	"github.com/hubloo/hubloo/internal/config"
 	runnerv1 "github.com/hubloo/hubloo/internal/gen/hubloo/runner/v1"
+	"github.com/hubloo/hubloo/internal/userenv"
 	"github.com/hubloo/hubloo/pkg/kit/frame"
 )
 
@@ -73,21 +74,23 @@ func (o Options) withDefaults() Options {
 
 type processLauncher struct {
 	locator Locator
+	env     userenv.Environment
 	log     zerolog.Logger
 	opts    Options
 	// stderrFile keeps the text of stderr; nil, only its size is logged.
 	stderrFile *stderrFile
 }
 
-// NewLauncher returns the Launcher running the runner the locator finds; the configuration tells
-// whether the text the runner writes on stderr is kept in the stderr file of its data directory.
-func NewLauncher(cfg config.Config, locator Locator, log zerolog.Logger) Launcher {
-	return NewLauncherWithOptions(cfg, locator, log, Options{})
+// NewLauncher returns the Launcher running the runner the locator finds in the environment of the
+// user, which the agent inherits; the configuration tells whether the text the runner writes on
+// stderr is kept in the stderr file of its data directory.
+func NewLauncher(cfg config.Config, locator Locator, env userenv.Environment, log zerolog.Logger) Launcher {
+	return NewLauncherWithOptions(cfg, locator, env, log, Options{})
 }
 
 // NewLauncherWithOptions is NewLauncher tuned by opts.
-func NewLauncherWithOptions(cfg config.Config, locator Locator, log zerolog.Logger, opts Options) Launcher {
-	l := &processLauncher{locator: locator, log: log, opts: opts.withDefaults()}
+func NewLauncherWithOptions(cfg config.Config, locator Locator, env userenv.Environment, log zerolog.Logger, opts Options) Launcher {
+	l := &processLauncher{locator: locator, env: env, log: log, opts: opts.withDefaults()}
 	if cfg.DebugRunner {
 		l.stderrFile = &stderrFile{path: cfg.RunnerStderrPath(), max: l.opts.StderrFileMax}
 	}
@@ -99,6 +102,8 @@ func (l *processLauncher) Launch(ctx context.Context, start *runnerv1.Start) (Pr
 	if err != nil {
 		return nil, err
 	}
+	// The environment of the user, under the variables of the session the runner sets on top.
+	env := l.env.Environ(ctx)
 	first, err := encode(&runnerv1.Command{Command: &runnerv1.Command_Start{Start: start}})
 	if err != nil {
 		return nil, err
@@ -110,6 +115,7 @@ func (l *processLauncher) Launch(ctx context.Context, start *runnerv1.Start) (Pr
 	defer pipes.closeChildEnds()
 
 	cmd := exec.CommandContext(ctx, path) //nolint:gosec // the runner the locator found
+	cmd.Env = env
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = pipes.stdinRead, pipes.stdoutWrite, pipes.stderrWrite
 	// Its own process group, so that killing the group also kills the agent it spawned.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
