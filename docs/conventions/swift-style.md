@@ -39,7 +39,10 @@
   answers SwiftUI its size itself, which spares Auto Layout measuring its scroll view at each
   change of the chat. The main thread lays out only what
   changed, the text being written from the block a token lands in, within the budget of a frame;
-  the rest goes to the background on a few threads, the rows ahead of a fast scroll first. The
+  the rest goes to the background on a few threads, the rows ahead of a fast scroll first. A row
+  that comes, an item, a message pending or one leaving the queue, is laid out as a row that
+  changed is, or given a height to come past the budget: no row stands in the document without a
+  layout, and each stands at the height of its own. The
   chat of a session pages the items of its own agent (`ItemScope.main`), the chat of a
   sub-agent those of that agent alone, never the items of every agent, of which an imported session
   holds tens of thousands after its own. The older pages come as the reader nears the top, a few at
