@@ -28,7 +28,12 @@ type sdkMessage struct {
 	Cwd string `json:"cwd"`
 
 	// result
-	IsError              bool                     `json:"is_error"`
+	IsError bool `json:"is_error"`
+	// NumTurns counts the calls of the model in the turn a result ends.
+	NumTurns int `json:"num_turns"`
+	// Origin says who opened the turn a result ends, read only by originKind: another message may
+	// give the name another shape.
+	Origin               json.RawMessage          `json:"origin"`
 	DurationMS           float64                  `json:"duration_ms"`
 	Usage                sdkUsage                 `json:"usage"`
 	ModelUsage           map[string]sdkModelUsage `json:"modelUsage"`
@@ -58,6 +63,17 @@ type sdkMessage struct {
 	MaxRetries int32 `json:"max_retries"`
 	// ErrorStatus is the HTTP status of the failed call, null when no response came.
 	ErrorStatus *int `json:"error_status"`
+}
+
+// originKind is the kind of what opened the turn a result ends: human for the user, or another,
+// such as task-notification for a turn the agent ran on its own once a background task ended;
+// empty when the agent does not say.
+func (m *sdkMessage) originKind() string {
+	var origin struct {
+		Kind string `json:"kind"`
+	}
+	_ = json.Unmarshal(m.Origin, &origin)
+	return origin.Kind
 }
 
 // failed tells whether an assistant message is the one the agent wrote for a failure of the API.

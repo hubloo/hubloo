@@ -491,6 +491,10 @@ func (t *translator) message(raw []byte) {
 		t.activity.retry = apiRetry{}
 		t.retried = hubloov1.ApiErrorKind_API_ERROR_KIND_UNSPECIFIED
 	}
+	if envelope.Type == "result" && t.ownTurn(&m) {
+		t.ownTurnEnded(&m)
+		return
+	}
 	if envelope.Type == "assistant" || envelope.Type == "stream_event" || envelope.Type == "result" {
 		// The agent answers: it took the message that opened its turn.
 		t.opener = ""
@@ -1065,13 +1069,30 @@ func (t *translator) setMainPhase(main bool, phase hubloov1.ActivityPhase) {
 	}
 }
 
-func (t *translator) result(m *sdkMessage) {
-	// A message folded into the turn may be stamped on the result only.
-	t.stamp(m.stamps())
-	// The turn took every message out of the queue, as one interrupted before it answered did,
-	// whatever it stamped.
-	t.acknowledge(t.unacknowledged())
+// ownTurn tells whether a result ends a turn the agent ran on its own while a message of the user
+// waits for its own turn: a turn no message of the user opened, as when an agent resumed tells its
+// model that a background task of the agent before it stopped, and that names none of them.
+func (t *translator) ownTurn(m *sdkMessage) bool {
+	kind := m.originKind()
+	if kind == "" || kind == "human" || len(m.stamps()) > 0 {
+		return false
+	}
+	return t.opener != "" || len(t.queued) > 0 || len(t.unacked) > 0
+}
+
+// ownTurnEnded records the end of a turn the agent ran on its own while a message of the user
+// waits: the turn of the message is still to come, so the turn under way goes on and no message is
+// taken. A turn that called the model shows what it used; one that did not shows nothing.
+func (t *translator) ownTurnEnded(m *sdkMessage) {
+	if m.NumTurns == 0 {
+		return
+	}
 	t.finishStreamed()
+	t.turnEnded(m)
+}
+
+// turnEnded adds the item of the end of the turn a result ends, with what it used.
+func (t *translator) turnEnded(m *sdkMessage) {
 	item := t.newItem("")
 	item.Content = &hubloov1.Item_TurnEnded{TurnEnded: &hubloov1.TurnEnded{
 		InputTokens:      m.Usage.InputTokens,
@@ -1085,6 +1106,16 @@ func (t *translator) result(m *sdkMessage) {
 	}}
 	t.upsert(item)
 	t.reportUsage(m.ModelUsage)
+}
+
+func (t *translator) result(m *sdkMessage) {
+	// A message folded into the turn may be stamped on the result only.
+	t.stamp(m.stamps())
+	// The turn took every message out of the queue, as one interrupted before it answered did,
+	// whatever it stamped.
+	t.acknowledge(t.unacknowledged())
+	t.finishStreamed()
+	t.turnEnded(m)
 	t.out = append(t.out, executor.TurnEnded{Error: m.IsError})
 	// A failure to start is the only one the agent cannot recover from by itself.
 	t.endTurn(m.StartupFailureReason != "")
