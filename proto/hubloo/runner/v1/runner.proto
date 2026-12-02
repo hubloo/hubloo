@@ -277,6 +277,9 @@ message Exited {
   string reason = 1;
   // What failed, when it failed, or when the agent failed on its way out of a stop.
   string error = 2;
+  // Whether a signal killed the agent, which then stopped none of what it ran in the background:
+  // the service kills what it left.
+  bool agent_killed = 3;
 }
 
 // Reply answers a command that carries a request id, with its result or what failed.
