@@ -30,6 +30,39 @@ import Testing
         #expect(model.text.isEmpty)
     }
 
+    /// The message given back after a failure goes again under its identifier, which the service
+    /// takes once even when it kept the message the first time; another text is another message.
+    @Test func aRetrySendsTheMessageGivenBackUnderItsIdentifier() async throws {
+        let (model, commands) = model(Sessions.session())
+        commands.failsSending = true
+        model.text = "bonjour"
+        await model.submit()
+        let first = try #require(commands.clientMessageIDs.first ?? nil)
+
+        commands.failsSending = false
+        await model.retrySend()
+        #expect(commands.clientMessageIDs.last == first, "the same message goes under the same identifier")
+
+        model.text = "bonjour"
+        await model.submit()
+        #expect(commands.clientMessageIDs.last != first, "a message sent anew goes under a new identifier")
+    }
+
+    @Test func anEditedMessageGivenBackGoesUnderANewIdentifier() async throws {
+        let (model, commands) = model(Sessions.session())
+        commands.failsSending = true
+        model.text = "bonjour"
+        await model.submit()
+        let first = try #require(commands.clientMessageIDs.first ?? nil)
+
+        commands.failsSending = false
+        model.text = "bonsoir"
+        await model.retrySend()
+
+        #expect(commands.clientMessageIDs.count == 2)
+        #expect(commands.clientMessageIDs.last != first)
+    }
+
     @Test func aFailedSendKeepsWhatWasTypedMeanwhile() async {
         let (model, commands) = model(Sessions.session())
         commands.failsSending = true

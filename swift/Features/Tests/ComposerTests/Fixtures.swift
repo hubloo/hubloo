@@ -23,6 +23,8 @@ final class RecordingCommands: SessionCommands {
     private(set) var sentImages: [[MessageImage]] = []
     /// Whether each message sent carried the settings of the app, in order.
     private(set) var carriedSettings: [Bool] = []
+    /// The identifier each message went under, in order, those that failed included.
+    private(set) var clientMessageIDs: [String?] = []
     var failsSending = false
     /// Whether the service refuses the images of a message.
     var refusesImages = false
@@ -55,6 +57,13 @@ final class RecordingCommands: SessionCommands {
     ) async throws {
         try await sendMessage(sessionID, text: text, images: images, now: now)
         carriedSettings.append(snapshot != nil)
+    }
+
+    func sendMessage(
+        _ sessionID: String, text: String, images: [MessageImage], snapshot: SessionSnapshot?, clientMessageID: String?
+    ) async throws {
+        clientMessageIDs.append(clientMessageID)
+        try await sendMessage(sessionID, text: text, images: images, now: false, snapshot: snapshot)
     }
 
     func withdrawMessage(_ sessionID: String, clientMessageID: String) async throws -> Bool {

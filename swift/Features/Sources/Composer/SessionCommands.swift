@@ -12,6 +12,11 @@ public protocol SessionCommands: AnyObject {
     func sendMessage(
         _ sessionID: String, text: String, images: [MessageImage], now: Bool, snapshot: SessionSnapshot?
     ) async throws
+    /// Sends a message, with the snapshot of the settings a relaunch takes, under the identifier the
+    /// composer gave it: sent again under the same one, as after a failure, the service takes it once.
+    func sendMessage(
+        _ sessionID: String, text: String, images: [MessageImage], snapshot: SessionSnapshot?, clientMessageID: String?
+    ) async throws
     /// Takes a message of the user out of the queue of the agent, before the agent takes it, and
     /// returns whether it did: false when the agent took it first.
     func withdrawMessage(_ sessionID: String, clientMessageID: String) async throws -> Bool
@@ -41,9 +46,24 @@ extension SessionCommands {
     ) async throws {
         try await sendMessage(sessionID, text: text, images: images, now: now)
     }
+
+    /// Sends the message without its identifier, for commands that give it none of their own.
+    public func sendMessage(
+        _ sessionID: String, text: String, images: [MessageImage], snapshot: SessionSnapshot?, clientMessageID: String?
+    ) async throws {
+        try await sendMessage(sessionID, text: text, images: images, now: false, snapshot: snapshot)
+    }
 }
 
-extension Store: SessionCommands {}
+extension Store: SessionCommands {
+    /// Sends a message under the identifier the composer gave it.
+    public func sendMessage(
+        _ sessionID: String, text: String, images: [MessageImage], snapshot: SessionSnapshot?, clientMessageID: String?
+    ) async throws {
+        try await sendMessage(
+            sessionID, text: text, images: images, now: false, snapshot: snapshot, clientMessageID: clientMessageID)
+    }
+}
 
 /// Relaunch is what the app gives the chat for a message that relaunches a session imported from the
 /// history: the settings the session takes, and what records when the app relaunched it, so it comes
