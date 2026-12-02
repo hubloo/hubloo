@@ -81,6 +81,41 @@ enum ScratchElement {
         throw ScratchError("nothing in the window matches \(query)")
     }
 
+    /// Control is an element a click acts on: its role, its label and its frame on the screen.
+    struct Control {
+        let element: NSObject
+        let role: String
+        let label: String
+        let frame: CGRect
+    }
+
+    /// Whether root offers any element to accessibility: the views of SwiftUI offer none until a
+    /// client of accessibility asked the app something.
+    static func hasElements(under root: NSObject) -> Bool {
+        !children(of: root).isEmpty
+    }
+
+    /// The controls under root, at any depth.
+    static func controls(under root: NSObject) -> [Control] {
+        let roles: Set<String> = [
+            NSAccessibility.Role.button.rawValue, NSAccessibility.Role.link.rawValue,
+            NSAccessibility.Role.checkBox.rawValue, NSAccessibility.Role.disclosureTriangle.rawValue,
+        ]
+        var found: [Control] = []
+        var queue = children(of: root)
+        var head = 0
+        while head < queue.count, head < 5_000 {
+            let element = queue[head]
+            head += 1
+            if let role = string(element, "accessibilityRole"), roles.contains(role) {
+                let label = string(element, "accessibilityLabel") ?? string(element, "accessibilityTitle") ?? ""
+                found.append(Control(element: element, role: role, label: label, frame: frame(of: element)))
+            }
+            queue.append(contentsOf: children(of: element))
+        }
+        return found
+    }
+
     private static func matches(_ element: NSObject, role: String?, text: String) -> Bool {
         if let role, string(element, "accessibilityRole") != role { return false }
         guard !text.isEmpty else { return true }
