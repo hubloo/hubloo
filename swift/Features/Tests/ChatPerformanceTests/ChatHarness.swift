@@ -98,6 +98,8 @@ final class ChatHarness {
         transport.on("GET", "/v1/sessions/\(session.id)/items") { request in
             Self.page(of: items, query: request.path, pageSize: pageSize, knowsScopes: knowsScopes)
         }
+        // A message sent is taken: its item comes on the stream, which the test pushes.
+        transport.on("POST", "/v1/sessions/\(session.id)/messages", answer: Hubloo_V1_SendMessageResponse())
         let store = store
         let stream = stream
         Task {
