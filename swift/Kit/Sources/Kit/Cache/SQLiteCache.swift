@@ -42,7 +42,7 @@ public actor SQLiteCache: Cache {
         self.pageLimit = pageLimit
     }
 
-    /// Opens a cache held in memory, gone with it: for the tests.
+    /// Opens a cache held in memory, gone with it: for the tests and a scratch instance of the app.
     public init(keys: any CacheKeyStore, pageLimit: Int = 20) async throws {
         seal = CacheSeal(key: try keys.key())
         database = try Self.open(":memory:", seal: seal)

@@ -10,7 +10,8 @@ public protocol CacheKeyStore: Sendable {
     func key() throws -> SymmetricKey
 }
 
-/// InMemoryCacheKeyStore holds the key in memory, for the tests and the previews.
+/// InMemoryCacheKeyStore holds the key in memory, for the tests, the previews and a scratch instance
+/// of the app.
 public final class InMemoryCacheKeyStore: CacheKeyStore {
     private let stored = Mutex<SymmetricKey?>(nil)
 
