@@ -3,6 +3,7 @@ package inspector
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"time"
 
 	"github.com/hubloo/hubloo/internal/executor"
@@ -27,6 +28,10 @@ type reported struct {
 	usageKnown, tasksKnown, restoring bool
 	// subAgents are the sub-agents of the current batch, in the order they started.
 	subAgents []*subAgent
+	// background are the tasks the agent runs in the background of the current batch, in the
+	// order they started. None is known after a restart, and none runs: the agents stop with the
+	// service, and their tasks with them.
+	background []*backgroundTask
 	// finished holds the tool calls of the turn seen finished, so that each is observed once.
 	finished map[string]bool
 }
@@ -38,6 +43,17 @@ type subAgent struct {
 	status    module.AgentStatus
 	started   time.Time
 	// ended is when it finished; zero while it runs.
+	ended time.Time
+}
+
+// backgroundTask is a task the agent runs in the background.
+type backgroundTask struct {
+	id      string
+	command string
+	shell   bool
+	status  module.BackgroundTaskStatus
+	started time.Time
+	// ended is when it ended; zero while it runs.
 	ended time.Time
 }
 
@@ -71,6 +87,23 @@ func (r *reported) agents(now time.Time) []module.Agent {
 		}
 		out = append(out, module.Agent{
 			Name: a.name, Status: a.status, Started: a.started, Duration: max(end.Sub(a.started), 0),
+		})
+	}
+	return out
+}
+
+// backgroundTasks returns the tasks the agent runs in the background as the modules read them at
+// now.
+func (r *reported) backgroundTasks(now time.Time) []module.BackgroundTask {
+	out := make([]module.BackgroundTask, 0, len(r.background))
+	for _, b := range r.background {
+		end := b.ended
+		if end.IsZero() {
+			end = now
+		}
+		out = append(out, module.BackgroundTask{
+			Command: b.command, Shell: b.shell, Status: b.status, Started: b.started,
+			Duration: max(end.Sub(b.started), 0),
 		})
 	}
 	return out
@@ -127,6 +160,8 @@ func (f *followed) apply(update executor.Update, now time.Time) (bool, effects) 
 	case executor.Tasks:
 		f.tasks, f.tasksKnown = u.Tasks, true
 		return true, effects{}
+	case executor.BackgroundTask:
+		return f.backgroundTask(u, now), effects{}
 	case executor.ItemUpserted:
 		return f.item(u.Item, now)
 	case executor.StateChanged:
@@ -223,6 +258,56 @@ func (f *followed) agentRunning() bool {
 		}
 	}
 	return false
+}
+
+// backgroundStatuses are the states of the background tasks as the modules name them; a task that
+// ended without saying how is unknown.
+var backgroundStatuses = map[executor.BackgroundStatus]module.BackgroundTaskStatus{
+	executor.BackgroundRunning:   module.BackgroundTaskRunning,
+	executor.BackgroundSucceeded: module.BackgroundTaskSucceeded,
+	executor.BackgroundFailed:    module.BackgroundTaskFailed,
+	executor.BackgroundStopped:   module.BackgroundTaskStopped,
+}
+
+// backgroundTask records where a task the agent runs in the background stands. As the sub-agents,
+// the tasks of a batch stay together until the last one ends: the first one started after that
+// begins a new batch. The end of a task the batch does not hold changes nothing.
+func (f *followed) backgroundTask(u executor.BackgroundTask, now time.Time) bool {
+	status := backgroundStatuses[u.Status]
+	var b *backgroundTask
+	for _, known := range f.background {
+		if known.id == u.ID {
+			b = known
+		}
+	}
+	if b == nil {
+		if status != module.BackgroundTaskRunning {
+			return false
+		}
+		if !f.backgroundRunning() {
+			f.background = nil
+		}
+		b = &backgroundTask{id: u.ID, started: now}
+		f.background = append(f.background, b)
+	}
+	if b.command == u.Command && b.shell == u.Shell && b.status == status {
+		return false
+	}
+	if status == module.BackgroundTaskRunning && !b.ended.IsZero() {
+		// A task that runs again, as a workflow the agent resumes, counts its time from now.
+		b.started, b.ended = now, time.Time{}
+	}
+	b.command, b.shell, b.status = u.Command, u.Shell, status
+	if status != module.BackgroundTaskRunning && b.ended.IsZero() {
+		b.ended = now
+	}
+	return true
+}
+
+func (f *followed) backgroundRunning() bool {
+	return slices.ContainsFunc(f.background, func(b *backgroundTask) bool {
+		return b.status == module.BackgroundTaskRunning
+	})
 }
 
 // agentName is what the agent said the sub-agent does, else its kind.

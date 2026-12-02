@@ -15,16 +15,17 @@ import (
 // snapshot is what the modules of a session read for one run, copied out of the session so that
 // they compute without its lock. It is every source of module.Input.
 type snapshot struct {
-	now     time.Time
-	usage   executor.Usage
-	model   string
-	limits  []executor.Limit
-	agents  []module.Agent
-	tasks   []executor.Task
-	git     *hubloov1.GitState
-	project *hubloov1.Project
-	pr      *connector.PullRequest
-	summary connector.CheckSummary
+	now        time.Time
+	usage      executor.Usage
+	model      string
+	limits     []executor.Limit
+	agents     []module.Agent
+	tasks      []executor.Task
+	background []module.BackgroundTask
+	git        *hubloov1.GitState
+	project    *hubloov1.Project
+	pr         *connector.PullRequest
+	summary    connector.CheckSummary
 }
 
 // limitNames are the names the inspector gives the limits Claude Code reports; another limit
@@ -91,6 +92,10 @@ func (s *snapshot) Limits(context.Context, string) (module.Limits, error) {
 
 func (s *snapshot) Agents(context.Context, string) ([]module.Agent, error) {
 	return s.agents, nil
+}
+
+func (s *snapshot) BackgroundTasks(context.Context, string) ([]module.BackgroundTask, error) {
+	return s.background, nil
 }
 
 // taskStatuses are the statuses of the tasks of the agent as the modules name them.
