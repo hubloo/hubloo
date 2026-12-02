@@ -53,7 +53,8 @@
 - Scripts: a script whose mistakes no test could undo, as the publication of a release, has a test
   next to it, `scripts/<name>_test.sh`, that runs it in a temporary repository against fakes of the
   tools it drives, put first on the `PATH`: never the network, a keychain, a signature or a
-  notarization (`make test-scripts`).
+  notarization (`make test-scripts`). So does `scripts/ci-changes.sh`, which chooses the jobs of CI
+  a change calls for: a job it skips wrongly shows no failure; the job `repo` runs its test.
 - Before pushing: `make lint` and `make test`.
 
 ## Visual checks on a virtual display

@@ -132,8 +132,9 @@ test-runner: ## Run the tests of the runner with their coverage threshold
 	pnpm --dir $(RUNNER) test
 
 .PHONY: test-scripts
-test-scripts: ## Run the tests of the publication of a release, against fakes of the tools it drives
+test-scripts: ## Run the tests of the publication of a release and of the jobs CI runs, against fakes of the tools they drive
 	scripts/release-publish_test.sh
+	scripts/ci-changes_test.sh
 
 .PHONY: test-swift
 test-swift: ## Run the tests of the Swift packages, side by side
