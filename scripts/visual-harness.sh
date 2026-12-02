@@ -271,6 +271,15 @@ finish() {
   exit "$status"
 }
 
+# watch_ended stops the run on a watch of the launch that ended before it was stopped: on a window off
+# the display, which the watch fails on, or past its time, which it ends on with success.
+watch_ended() {
+  if wait "$1"; then
+    die "the watch of the launch ran out of time before the app showed its window"
+  fi
+  die "a window of the app showed off the virtual display while it launched"
+}
+
 # supervise holds a run: it starts everything, then waits, and removes everything when it ends.
 supervise() {
   local run="$1" app="$2" size="$3" lang="$4"
@@ -320,19 +329,20 @@ supervise() {
     --scratch-display "$display" -ApplePersistenceIgnoreState YES -AppleLanguages "($lang)")"
   echo "$pid" >"$run/app.pid"
   # Every window the app shows while it launches stands on the display, checked every 10 ms: from the
-  # launch to 3 s after its first window, which may take 30 s to come.
-  "$helper" watch "$pid" "$display" 40 2>>"$run/supervisor.log" &
+  # launch to 3 s after its first window, which may take 30 s to come. The watch outlasts both, and
+  # ends on its own only on a window off the display, or past its time.
+  "$helper" watch "$pid" "$display" 45 2>>"$run/supervisor.log" &
   sv_watch=$!
   local watch=$sv_watch
-  waited=0
+  local deadline=$((SECONDS + 30))
   until "$helper" windows "$pid" | grep -q 'layer=0 onscreen=true'; do
     kill -0 "$pid" 2>/dev/null || die "the app quit at launch"
-    kill -0 "$watch" 2>/dev/null || die "a window of the app showed off the virtual display while it launched"
-    ((waited++ < 300)) || die "the app showed no window within 30 s"
+    kill -0 "$watch" 2>/dev/null || watch_ended "$watch"
+    ((SECONDS < deadline)) || die "the app showed no window within 30 s"
     sleep 0.1
   done
   sleep 3
-  kill -0 "$watch" 2>/dev/null || die "a window of the app showed off the virtual display while it launched"
+  kill -0 "$watch" 2>/dev/null || watch_ended "$watch"
   kill "$watch" 2>/dev/null || true
   wait "$watch" 2>/dev/null || true
   "$helper" check "$pid" "$display" || die "a window of the app left the virtual display"
