@@ -65,13 +65,24 @@ final class VirtualDisplay {
     /// it: macOS places a display as near the place asked as it may, touching another without
     /// overlapping it, so a corner that touches no display, or one another harness took, moves it
     /// elsewhere. A window placed on the display before it settled would land on another. The
-    /// arrangement holds only while this process runs. Fails if the display overlaps another.
+    /// display counts as moved once it left where it stood, or once macOS reported the arrangement
+    /// applied: steady reads before that prove only that it has not moved yet. The arrangement holds
+    /// only while this process runs. Fails if the display overlaps another, or within timeout.
     func moveAway(timeout: TimeInterval = 10) throws {
         let id = id
         let union = Display.online.filter { !HarnessDisplay.isHarness($0) }.map { CGDisplayBounds($0) }
             .reduce(CGRect.null) { $0.union($1) }
         guard !union.isNull else { return }
         let target = CGPoint(x: union.maxX, y: union.maxY)
+        let initial = bounds.origin
+        let reports = Reconfigurations()
+        let info = Unmanaged.passUnretained(reports).toOpaque()
+        let callback: CGDisplayReconfigurationCallBack = { _, flags, info in
+            guard let info, !flags.contains(.beginConfigurationFlag) else { return }
+            Unmanaged<Reconfigurations>.fromOpaque(info).takeUnretainedValue().applied += 1
+        }
+        CGDisplayRegisterReconfigurationCallback(callback, info)
+        defer { CGDisplayRemoveReconfigurationCallback(callback, info) }
         let moved = DispatchSemaphore(value: 0)
         DispatchQueue.global().async {
             var config: CGDisplayConfigRef?
@@ -87,7 +98,15 @@ final class VirtualDisplay {
         guard moved.wait(timeout: .now() + timeout) == .success else {
             throw HarnessError("macOS did not arrange the virtual display within \(Int(timeout)) s")
         }
+        while initial != target, bounds.origin == initial, reports.applied == 0 {
+            guard Date() < deadline else {
+                throw HarnessError(
+                    "macOS did not apply the arrangement of the virtual display within \(Int(timeout)) s")
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
         try waitUntilSettled(before: deadline)
+        withExtendedLifetime(reports) {}
         let overlapped = Display.online.filter { $0 != id }.filter { other in
             let shared = CGDisplayBounds(other).intersection(bounds)
             return !shared.isNull && shared.width > 0 && shared.height > 0
@@ -121,6 +140,12 @@ final class VirtualDisplay {
         }
         return false
     }
+}
+
+/// Reconfigurations counts the arrangements of the displays macOS reports applied, which its callback
+/// tells on the run loop of the thread that registered it.
+private final class Reconfigurations {
+    var applied = 0
 }
 
 /// HarnessDisplay recognizes the displays of the harness among those macOS knows: they claim a
