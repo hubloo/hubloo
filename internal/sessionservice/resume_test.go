@@ -165,7 +165,7 @@ func TestShutdownCancelsTheBackgroundWorkOfResume(t *testing.T) {
 
 	run := again.exec.next(t)
 	require.Eventually(t, func() bool { return len(run.messages()) == 1 }, waitFor, time.Millisecond)
-	assert.Equal(t, []sent{{id: "msg_q", text: "later"}}, run.messages(), "the next start gives the message")
+	assert.Equal(t, []sent{{id: "msg_q", text: "later", again: true}}, run.messages(), "the next start gives the message")
 	assert.Equal(t, []hubloov1.NoticeKind{hubloov1.NoticeKind_NOTICE_KIND_RESUMED_AFTER_RESTART}, notices(t, again, s.GetId()))
 }
 
@@ -194,7 +194,7 @@ func TestAMessageSentWhileTheSessionRecoversComesAfterTheRecovery(t *testing.T) 
 	run := after.exec.next(t)
 	assert.Equal(t, 1, after.exec.count(), "one agent, started again")
 	assert.Equal(t, "claude-1", after.exec.spec(0).Resume)
-	assert.Equal(t, []sent{{id: "msg_q", text: "later"}, {id: "msg_now", text: "now"}}, run.messages())
+	assert.Equal(t, []sent{{id: "msg_q", text: "later", again: true}, {id: "msg_now", text: "now"}}, run.messages())
 	items, err := after.service.ListItems(t.Context(), after.owner, &hubloov1.ListItemsRequest{SessionId: s.GetId()})
 	require.NoError(t, err)
 	var notices []hubloov1.NoticeKind
@@ -362,7 +362,7 @@ func TestAMessageTheAgentNeverTookIsGivenAgainAfterARestartBeforeTheQueue(t *tes
 
 	run := after.exec.next(t)
 	require.Eventually(t, func() bool { return len(run.messages()) == 2 }, waitFor, time.Millisecond)
-	assert.Equal(t, []sent{{id: "msg_given", text: "in flight"}, {id: "msg_q", text: "later"}}, run.messages(),
+	assert.Equal(t, []sent{{id: "msg_given", text: "in flight", again: true}, {id: "msg_q", text: "later", again: true}}, run.messages(),
 		"the message the agent never took first, then the queue, the one it took never")
 	assert.Equal(t, []queuedText{{text: "hello"}}, userMessages(t, after, s.GetId()),
 		"the items of the messages given again make way for those of the new agent")
@@ -381,7 +381,7 @@ func TestAMessageTheAgentNeverTookIsGivenAgainAfterARestartBeforeTheQueue(t *tes
 
 	next := again.exec.next(t)
 	require.Eventually(t, func() bool { return len(next.messages()) == 1 }, waitFor, time.Millisecond)
-	assert.Equal(t, []sent{{id: "msg_q", text: "later"}}, next.messages(), "a message taken is given once")
+	assert.Equal(t, []sent{{id: "msg_q", text: "later", again: true}}, next.messages(), "a message taken is given once")
 	assert.Equal(t, []queuedText{{text: "hello"}, {text: "in flight"}}, userMessages(t, again, s.GetId()))
 }
 
@@ -395,7 +395,7 @@ func TestAMessageTheAgentNeverTookIsGivenAgainWhenTheAgentIsLost(t *testing.T) {
 
 	again := e.exec.next(t)
 	require.Eventually(t, func() bool { return len(again.messages()) == 1 }, waitFor, time.Millisecond)
-	assert.Equal(t, []sent{{id: "msg_1", text: "hello"}}, again.messages())
+	assert.Equal(t, []sent{{id: "msg_1", text: "hello", again: true}}, again.messages())
 }
 
 func TestAnAgentThatEndsLeavesNoMessageToGiveAgain(t *testing.T) {
