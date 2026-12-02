@@ -432,13 +432,14 @@ export class AgentSession {
       this.exit('done', '');
     } catch (error: unknown) {
       const why = error instanceof Error ? error.message : String(error);
+      const killed = killedBySignal(error);
       // A stop asked for ends as stopped, even when the agent fails on its way out, as Claude Code
       // does when its input ends after a turn that failed; why it failed still goes with it.
       if (this.stopped && this.agent !== undefined) {
-        this.exit('stopped', why);
+        this.exit('stopped', why, killed);
         return;
       }
-      this.exit('failed', why);
+      this.exit('failed', why, killed);
     }
   }
 
@@ -1365,13 +1366,28 @@ export class AgentSession {
     }
   }
 
-  private exit(reason: string, error: string): void {
+  private exit(reason: string, error: string, agentKilled = false): void {
     if (this.exited) {
       return;
     }
     this.exited = true;
-    this.emit(create(EventSchema, { event: { case: 'exited', value: { reason, error } } }));
+    this.emit(
+      create(EventSchema, { event: { case: 'exited', value: { reason, error, agentKilled } } }),
+    );
   }
+}
+
+/**
+ * Whether error says a signal the runner did not send ended Claude Code, which then stopped none of
+ * what it ran in the background: the SDK tags the error so, and gives an agent the runner closed
+ * an error of its own.
+ */
+function killedBySignal(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    (error as { errorClass?: unknown }).errorClass === 'process_killed_by_signal'
+  );
 }
 
 /** What an agent announces as a turn starts that its list of commands does not tell. */
