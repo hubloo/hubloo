@@ -178,6 +178,9 @@ final class TranscriptDetailTests: XCTestCase {
         }
         let harness = ChatHarness(session: synthetic.session, items: items, pageSize: 400)
         harness.open()
+        // The text shows its plain lines, the whole block of code, until its Markdown lands from
+        // away from the main thread, folded.
+        harness.spin(timeout: 30) { !harness.model.renderCache.isRendering }
         harness.settleUntilInStep()
         return harness
     }

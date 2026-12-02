@@ -43,6 +43,9 @@ public final class RenderCache {
     /// The number of rendered chunks kept, for the tests of the eviction.
     var chunkCount: Int { chunks.values.reduce(0) { $0 + $1.count } }
 
+    /// Whether a render runs away from the main thread, for the tests that wait for it to land.
+    var isRendering: Bool { !inFlight.isEmpty }
+
     /// renderedMessages is the Markdown of the complete texts rendered whole, as the cache holds it
     /// now, for the rows laid out away from the main thread.
     var renderedMessages: RenderedMessages {
