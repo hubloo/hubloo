@@ -110,6 +110,17 @@ final class ScratchControl: NSObject {
             try control.toggleDetail(number)
             return ""
         },
+        "click": { control, arguments in
+            guard let left = Double(try argument(0, of: arguments)), let top = Double(try argument(1, of: arguments))
+            else {
+                throw ScratchError("the point is two numbers of points, from the top left corner of the window")
+            }
+            try ScratchPointer.click(at: CGPoint(x: left, y: top), in: control.mainWindow())
+            return ""
+        },
+        "hits": { control, _ in
+            try ScratchPointer.hits(in: control.mainWindow(), conversation: control.conversation())
+        },
         "resize": { control, arguments in
             guard let width = Double(try argument(0, of: arguments)),
                 let height = Double(try argument(1, of: arguments))

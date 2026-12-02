@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// ScratchInstance is a copy of the app run beside the one of the user, for the visual checks of the
@@ -60,6 +61,23 @@ public struct ScratchInstance: Equatable, Sendable {
             name.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || "._-".contains($0)) })
         else { return nil }
         return url
+    }
+
+    /// The frame a window of a scratch instance takes on its display, given the frame of the display
+    /// under its menu bar: the main window fills it; any other keeps its size, as much of it as the
+    /// display holds, centred on it.
+    public static func frame(of window: CGRect, isMain: Bool, on display: CGRect) -> CGRect {
+        if isMain { return display }
+        let size = CGSize(width: min(window.width, display.width), height: min(window.height, display.height))
+        return CGRect(
+            x: (display.midX - size.width / 2).rounded(.down), y: (display.midY - size.height / 2).rounded(.down),
+            width: size.width, height: size.height)
+    }
+
+    /// Where an event lands in a window, in the coordinates of AppKit, origin bottom left, for a point
+    /// the harness counts from the top left corner of the window, as it gives frames.
+    public static func eventLocation(of point: CGPoint, inWindowOfHeight height: CGFloat) -> CGPoint {
+        CGPoint(x: point.x, y: height - point.y)
     }
 }
 

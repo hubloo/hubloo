@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Testing
 
@@ -79,5 +80,37 @@ struct ScratchInstanceTests {
         await setup.install()
 
         #expect(setup.state == .enabled)
+    }
+
+    @Test func theMainWindowFillsTheDisplayUnderItsMenuBar() {
+        let display = CGRect(x: 1512, y: -1117, width: 1728, height: 1087)
+
+        let frame = ScratchInstance.frame(
+            of: CGRect(x: 100, y: 100, width: 1180, height: 760), isMain: true, on: display)
+
+        #expect(frame == display)
+    }
+
+    @Test func anotherWindowKeepsItsSizeCentredOnTheDisplay() {
+        let display = CGRect(x: 1512, y: -1117, width: 1728, height: 1087)
+
+        let frame = ScratchInstance.frame(
+            of: CGRect(x: 40, y: 300, width: 900, height: 552), isMain: false, on: display)
+
+        #expect(frame == CGRect(x: 1926, y: -850, width: 900, height: 552))
+    }
+
+    @Test func aWindowLargerThanTheDisplayShrinksToIt() {
+        let display = CGRect(x: 0, y: 0, width: 1728, height: 1087)
+
+        let frame = ScratchInstance.frame(of: CGRect(x: 0, y: 0, width: 3000, height: 2000), isMain: false, on: display)
+
+        #expect(frame == display)
+    }
+
+    @Test func aPointFromTheTopLeftLandsFromTheBottomLeft() {
+        #expect(
+            ScratchInstance.eventLocation(of: CGPoint(x: 349, y: 380), inWindowOfHeight: 1087)
+                == CGPoint(x: 349, y: 707))
     }
 }
