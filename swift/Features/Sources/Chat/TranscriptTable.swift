@@ -294,10 +294,14 @@ final class TranscriptTableController: NSObject {
         rows = shown
         // Rows equal to those shown compare their strings by their storage: an update that brings
         // no new item checks only the rows that follow the live text and those the reader touched.
+        // The rows that come are laid out with those that changed: the background only lays out
+        // again a row that has a layout, or a height to come.
         var candidates = Set(changeable(shown, snapshot: snapshot))
         switch change {
         case .same: break
-        case .changed(let indices), .inserted(_, let indices), .spliced(_, _, let indices):
+        case .changed(let indices): candidates.formUnion(indices)
+        case .inserted(let range, let indices), .spliced(_, let range, let indices):
+            candidates.formUnion(range)
             candidates.formUnion(indices)
         case .replaced: candidates.formUnion(shown.indices.filter { infos[shown[$0].id]?.row != shown[$0] })
         }
@@ -317,7 +321,8 @@ final class TranscriptTableController: NSObject {
 
     /// Lays out the rows of candidates whose content or state changed, the last first; past the
     /// budget of a frame, a row never laid out takes a height to come and is left to the
-    /// background, the reader kept on their row when it lands. Returns the heights that changed.
+    /// background, the reader kept on their row when it lands. Returns the heights that changed,
+    /// those of the rows laid out for the first time included.
     func layOut(_ candidates: Set<Int>, of shown: RowList, snapshot: Snapshot) -> [(Int, CGFloat)] {
         var heights: [(Int, CGFloat)] = []
         let start = ContinuousClock.now
@@ -331,7 +336,7 @@ final class TranscriptTableController: NSObject {
                 continue
             }
             let info = layOutOnMain(row, state: state)
-            if before != nil, before != info.height { heights.append((index, info.height + rowGap)) }
+            if before != info.height { heights.append((index, info.height + rowGap)) }
         }
         return heights
     }
