@@ -100,13 +100,13 @@ private func session(_ id: String, archived: Bool = false, minutesAgo: Double = 
         await Task.yield()
 
         stream.connection.pushSession(archived(sessions[1]), seq: 1)
-        await waitUntil { navigation.selection != .session("b") }
+        await eventually("the reader to leave b") { navigation.selection != .session("b") }
         #expect(navigation.selection == .session("c"), "the most recent of the others")
 
         navigation.visibleSessionIDs = ["a", "c"]
         stream.connection.pushSession(archived(sessions[0]), seq: 2)
         stream.connection.pushSession(archived(sessions[2]), seq: 3)
-        await waitUntil { navigation.selection != .session("c") }
+        await eventually("the reader to leave c") { navigation.selection != .session("c") }
         following.cancel()
         await store.disconnect(machine: "m")
 
@@ -128,14 +128,14 @@ private func session(_ id: String, archived: Bool = false, minutesAgo: Double = 
         // Had the archive moved the reader, they would be on c, then on a once c is archived too.
         stream.connection.pushSession(archived(sessions[1], automatically: true), seq: 1)
         stream.connection.pushSession(archived(sessions[2]), seq: 2)
-        await waitUntil { store.session("c")?.archived == true }
-        await waitUntil(turns: 50) { false }
+        await eventually("c archived") { store.session("c")?.archived == true }
+        await letRun(turns: 50)
         let afterArchives = navigation.selection
         stream.connection.pushSession(
             .with {
                 $0.id = "b"; $0.deleted = true
             }, seq: 3)
-        await waitUntil { navigation.selection != .session("b") }
+        await eventually("the reader to leave b") { navigation.selection != .session("b") }
         following.cancel()
         await store.disconnect(machine: "m")
 
@@ -164,10 +164,10 @@ private func session(_ id: String, archived: Bool = false, minutesAgo: Double = 
         return SessionChange(machineID: "m", previous: previous, current: held[id], live: true)
     }
 
-    /// waitUntil lets the main actor run until done holds, turns at most, counting turns rather
-    /// than time, which other suites holding the main actor would spend.
-    private func waitUntil(turns: Int = 5_000, _ done: () -> Bool) async {
-        for _ in 0..<turns where !done() {
+    /// letRun lets the main actor run for turns of a millisecond, for a check that something does not
+    /// happen.
+    private func letRun(turns: Int) async {
+        for _ in 0..<turns {
             await Task.yield()
             try? await Task.sleep(for: .milliseconds(1))
         }

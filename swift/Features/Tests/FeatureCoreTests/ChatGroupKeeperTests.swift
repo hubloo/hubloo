@@ -24,7 +24,7 @@ private let now = Date(timeIntervalSince1970: 1_000_000)
         var archived = other
         archived.archived = true
         stream.connection.pushSession(archived, seq: 1)
-        await waitUntil { navigation.groups.isEmpty }
+        await eventually("the group to dissolve") { navigation.groups.isEmpty }
         keeper.cancel()
         await store.disconnect(machine: "m")
 
@@ -48,13 +48,13 @@ private let now = Date(timeIntervalSince1970: 1_000_000)
             selection: .session("b"), groups: ChatGroups([ChatGroup(id: "g", sessionIDs: ["a", "b", "c"])]))
 
         let keeper = Task { await ChatGroupKeeper.run(store: store, navigation: navigation) }
-        await waitUntil { store.session("c") != nil }
+        await eventually("c read") { store.session("c") != nil }
         var archived = merged
         archived.archived = true
         archived.archivedAutomatically = true
         stream.connection.pushSession(archived, seq: 1)
-        await waitUntil { store.session("b")?.archived == true }
-        await waitUntil(turns: 50) { false }
+        await eventually("b archived") { store.session("b")?.archived == true }
+        await letRun(turns: 50)
         keeper.cancel()
 
         #expect(store.session("c")?.archived == true, "read at launch, archived when its pull request merged")
@@ -85,8 +85,8 @@ private let now = Date(timeIntervalSince1970: 1_000_000)
         let keeper = Task {
             await ChatGroupKeeper.run(store: store, navigation: navigation, retryDelays: [.milliseconds(1)])
         }
-        await waitUntil { navigation.groups.group(id: "g1")?.sessionIDs == ["a", "c"] }
-        await waitUntil { navigation.groups.group(id: "g2")?.sessionIDs == ["d", "e"] }
+        await eventually("g1 to drop b") { navigation.groups.group(id: "g1")?.sessionIDs == ["a", "c"] }
+        await eventually("g2 to drop gone") { navigation.groups.group(id: "g2")?.sessionIDs == ["d", "e"] }
         keeper.cancel()
         await store.disconnect(machine: "m")
 
@@ -104,17 +104,16 @@ private let now = Date(timeIntervalSince1970: 1_000_000)
         let navigation = Navigation(groups: ChatGroups([ChatGroup(id: "g", sessionIDs: ["a", "b"])]))
 
         let keeper = Task { await ChatGroupKeeper.run(store: store, navigation: navigation) }
-        await waitUntil(turns: 50) { false }
+        await letRun(turns: 50)
         keeper.cancel()
 
         #expect(navigation.groups.group(id: "g")?.sessionIDs == ["a", "b"], "unknown is not gone")
     }
 
-    /// waitUntil lets the main actor run until done holds, turns at most. It counts the turns rather
-    /// than the time: other suites may hold the main actor for seconds, which spends no turn of
-    /// this one.
-    private func waitUntil(turns: Int = 5_000, _ done: () -> Bool) async {
-        for _ in 0..<turns where !done() {
+    /// letRun lets the main actor run for turns of a millisecond, for a check that something does not
+    /// happen.
+    private func letRun(turns: Int) async {
+        for _ in 0..<turns {
             await Task.yield()
             try? await Task.sleep(for: .milliseconds(1))
         }
