@@ -57,7 +57,9 @@
   view; a long diff or block of code unfolded high in the view, as a reader up in the conversation,
   keeps the top of its row where it was, what opens growing below it. A rare
   view that needs SwiftUI (an open tool detail, a queued message) stands in a slot of its row, as
-  high as SwiftUI lays it out at the width of the rows. The messages of the user waiting in the
+  high as SwiftUI lays it out at the width of the rows; what the reader opens in it, as every line
+  of an output, the conversation holds and lays the row out again for, never a state of the view
+  alone, which the slot would not follow. The messages of the user waiting in the
   queue of the agent are no rows of the conversation yet: they follow it, in the order they were
   sent, until the agent takes them, and the rows before the first of them are never built again
   for them.
