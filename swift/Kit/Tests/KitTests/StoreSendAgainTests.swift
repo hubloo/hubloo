@@ -30,19 +30,40 @@ extension StoreTests {
         await store.disconnect(machine: "m1")
     }
 
-    @Test func aMessageSentAgainThatTheConversationHoldsGoesNowhere() async throws {
+    /// The agent took a message whose send failed, as when its answer was too slow to come, and
+    /// wrote on long before the user sends it again: it is in the conversation, far from its end, and
+    /// goes nowhere, nor shows pending.
+    @Test func aMessageSentAgainAfterItsSendFailedThatTheConversationHoldsGoesNowhere() async throws {
         let store = await storeWithSession()
-        http.on("GET", "/v1/sessions/ses_1/items", answer: page([message("cmsg_kept", at: 1)]))
+        http.on("GET", "/v1/sessions/ses_1/items", answer: page([]))
         try await store.loadItems(for: "ses_1", scope: .main)
         http.on("POST", "/v1/sessions/ses_1/messages") { _ in
             let envelope = Hubloo_V1_Error.with { $0.code = "EXECUTOR_UNAVAILABLE" }
             return HTTPResponse(status: 503, headers: [:], body: try envelope.serializedData())
         }
+        await #expect(throws: APIError.self) {
+            try await store.sendMessage("ses_1", text: "hi", now: false, snapshot: nil, clientMessageID: "cmsg_slow")
+        }
 
-        try await store.sendMessage("ses_1", text: "hi", now: false, snapshot: nil, clientMessageID: "cmsg_kept")
+        store.apply(message("cmsg_slow", at: 1))
+        for position in 2...200 { store.apply(item("itm_\(position)", at: Int64(position), text: "suite")) }
+        http.on("POST", "/v1/sessions/ses_1/messages", answer: Hubloo_V1_SendMessageResponse())
+        try await store.sendMessage("ses_1", text: "hi", now: false, snapshot: nil, clientMessageID: "cmsg_slow")
 
-        #expect(http.requests.filter { $0.method == "POST" }.isEmpty, "the service kept it: nothing goes again")
+        #expect(http.requests.filter { $0.method == "POST" }.count == 1, "the agent took it: nothing goes again")
         #expect(store.pendingMessages(for: "ses_1").isEmpty, "the message shows in the conversation, not pending")
+        await store.disconnect(machine: "m1")
+    }
+
+    @Test func aMessageSentForTheFirstTimeIsNotLookedFor() async throws {
+        let store = await storeWithSession()
+        http.on("GET", "/v1/sessions/ses_1/items", answer: page([message("cmsg_reused", at: 1)]))
+        try await store.loadItems(for: "ses_1", scope: .main)
+        http.on("POST", "/v1/sessions/ses_1/messages", answer: Hubloo_V1_SendMessageResponse())
+
+        try await store.sendMessage("ses_1", text: "hi", now: false, snapshot: nil, clientMessageID: "cmsg_reused")
+
+        #expect(http.requests.filter { $0.method == "POST" }.count == 1, "a send that never failed goes")
         await store.disconnect(machine: "m1")
     }
 
