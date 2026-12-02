@@ -1,8 +1,8 @@
 {
   "fill": {
     "linear-gradient": [
-      "srgb:0.43529,0.82745,1.00000,1.00000",
-      "srgb:0.11373,0.16471,0.56078,1.00000"
+      "srgb:0.94902,0.95294,0.96078,1.00000",
+      "srgb:0.67843,0.69804,0.72549,1.00000"
     ],
     "orientation": {
       "start": {
@@ -20,7 +20,6 @@
       "layers": [
         {
           "glass": false,
-          "hidden": false,
           "name": "foreground",
           "image-name-specializations": [
             {
@@ -37,7 +36,8 @@
               0,
               0
             ]
-          }
+          },
+          "hidden": false
         }
       ],
       "name": "foreground",
@@ -64,6 +64,13 @@
               "value": "background-dark.png"
             }
           ],
+          "position": {
+            "scale": 2,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          },
           "hidden-specializations": [
             {
               "value": false
@@ -72,14 +79,7 @@
               "appearance": "tinted",
               "value": true
             }
-          ],
-          "position": {
-            "scale": 2,
-            "translation-in-points": [
-              0,
-              0
-            ]
-          }
+          ]
         }
       ],
       "name": "background",
