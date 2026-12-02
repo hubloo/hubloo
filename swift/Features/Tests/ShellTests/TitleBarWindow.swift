@@ -3,6 +3,7 @@ import Chat
 import Composer
 import DesignSystem
 import FeatureCore
+import FeatureTesting
 import Inspector
 import Kit
 import SwiftUI
@@ -25,9 +26,8 @@ import Testing
     /// titleBarHeight is the height of the title bar AppKit lays over the content.
     var titleBarHeight: CGFloat { window.frame.height - window.contentLayoutRect.height }
 
-    /// laidOut hosts the window, its session titled title when given, and waits, up to a deadline,
-    /// until it has laid out its header row; the tasks of the main actor run while the test waits,
-    /// as in the app.
+    /// laidOut hosts the window, its session titled title when given, and waits until it has laid
+    /// out its header row; the tasks of the main actor run while the test waits, as in the app.
     static func laidOut(title: String? = nil) async throws -> TitleBarWindow {
         let window = try TitleBarWindow(title: title)
         try await window.settle {
@@ -37,12 +37,11 @@ import Testing
         return window
     }
 
-    /// settle lays the window out until done says so, up to a deadline.
+    /// settle lays the window out until done says so.
     func settle(until done: (TitleBarWindow) -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(5)
-        while !done(self), ContinuousClock.now < deadline {
+        await eventually("the window to lay out") {
             host.layoutSubtreeIfNeeded()
-            try await Task.sleep(for: .milliseconds(10))
+            return done(self)
         }
         try #require(done(self))
         // The frames of a transition settle a few frames after its last change.

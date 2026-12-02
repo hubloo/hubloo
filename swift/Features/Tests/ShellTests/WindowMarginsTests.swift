@@ -3,6 +3,7 @@ import Chat
 import Composer
 import DesignSystem
 import FeatureCore
+import FeatureTesting
 import Kit
 import SwiftUI
 import Testing
@@ -149,12 +150,10 @@ import Testing
         let host = NSHostingView(rootView: root)
         window.contentView = host
         self.host = host
-        for _ in 0..<50
-        where probe.marks[.chatTitle] == nil || probe.marks[.chatComposer] == nil
-            || (inspectorShown && probe.inspector == .zero)
-        {
+        runMainLoop(slice: 0.01) {
             host.layoutSubtreeIfNeeded()
-            RunLoop.main.run(until: .now.addingTimeInterval(0.01))
+            return probe.marks[.chatTitle] != nil && probe.marks[.chatComposer] != nil
+                && (!inspectorShown || probe.inspector != .zero)
         }
         host.layoutSubtreeIfNeeded()
         try #require(probe.card != .zero)
@@ -164,7 +163,7 @@ import Testing
     /// once they show: each row drawn, from the start of its layout to its end.
     func rowContents() -> [CGRect] {
         var rows: [CGRect] = []
-        for _ in 0..<200 {
+        runMainLoop(slice: 0.01) {
             host.layoutSubtreeIfNeeded()
             rows = Self.views(in: host).compactMap { $0 as? RowCanvas }
                 .filter { !$0.isHidden && $0.rowLayout.width > 1 && !$0.rowLayout.items.isEmpty }
@@ -173,8 +172,7 @@ import Testing
                         origin: canvas.contentOrigin, size: CGSize(width: canvas.rowLayout.width, height: 1))
                     return canvas.convert(content, to: nil)
                 }
-            if !rows.isEmpty { break }
-            RunLoop.main.run(until: .now.addingTimeInterval(0.01))
+            return !rows.isEmpty
         }
         return rows
     }

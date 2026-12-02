@@ -3,6 +3,7 @@ import Chat
 import Composer
 import DesignSystem
 import FeatureCore
+import FeatureTesting
 import Kit
 import SwiftUI
 import Testing
@@ -104,10 +105,9 @@ import Testing
     /// laidOut lays the window out and waits until its watcher knows the controls of the title bar.
     static func laidOut(choice: String, animations: Bool = true) async throws -> AppWindow {
         let app = try AppWindow(choice: choice, animations: animations)
-        let deadline = ContinuousClock.now + .seconds(5)
-        while app.watcher.controls.count < 3, ContinuousClock.now < deadline {
+        await eventually("the controls of the title bar") {
             app.host.layoutSubtreeIfNeeded()
-            try await Task.sleep(for: .milliseconds(10))
+            return app.watcher.controls.count >= 3
         }
         try #require(app.watcher.controls.count == 3)
         return app
