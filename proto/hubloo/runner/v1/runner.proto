@@ -176,10 +176,14 @@ enum RewindMode {
 message Rewind {
   // The identifier of the request, echoed by its Reply.
   string request_id = 1;
-  // The message of the user to go back before: the id of its Send.
+  // The message of the user to go back before: the id of its Send, the one the app gave it.
   string message_id = 2;
   // What to take back.
   RewindMode mode = 3;
+  // The id of the Send that gave the message again under one of its own, tried when the
+  // conversation holds no copy under message_id: an agent that wrote the message first keeps it
+  // there, and the rewind goes back before that first copy. Empty when it was given once.
+  string again_message_id = 4;
 }
 
 // Fork copies the conversation before a message of the user into a new session of the agent, which
@@ -187,8 +191,11 @@ message Rewind {
 message Fork {
   // The identifier of the request, echoed by its Reply.
   string request_id = 1;
-  // The message of the user the copy stops before: the id of its Send.
+  // The message of the user the copy stops before: the id of its Send, the one the app gave it.
   string message_id = 2;
+  // The id of the Send that gave the message again under one of its own, tried when the
+  // conversation holds no copy under message_id. Empty when it was given once.
+  string again_message_id = 3;
 }
 
 // Event is a frame the runner writes to the service.
