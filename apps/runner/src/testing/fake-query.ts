@@ -109,6 +109,17 @@ export interface FakeBehaviour {
   cancelsLate?: boolean;
   /** Lets a message of this text go before it takes it, as a session that ends does. */
   discards?: string;
+  /**
+   * Resumes after a crash a background task outlived: before it comes to the first message of the
+   * user, it says the task stopped and runs a turn of its own that calls no model, as Claude Code
+   * does, the message queued first unless the conversation holds it.
+   */
+  outlived?: boolean;
+  /**
+   * The identifiers the conversation already holds: a message given under one of them is let go,
+   * said completed and never started, as Claude Code does.
+   */
+  holds?: string[];
 }
 
 /** How long a fake agent takes to write each word of a text it streams, in milliseconds. */
@@ -247,9 +258,38 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
       if (cancelling.delete(message.uuid ?? '')) {
         return 'cancelled';
       }
+      if (behaviour.holds?.includes(message.uuid ?? '') === true) {
+        return 'completed';
+      }
       const text = typeof message.message.content === 'string' ? message.message.content : '';
       return text === behaviour.discards ? 'discarded' : undefined;
     };
+    let outlived = behaviour.outlived === true;
+    /** The turn of its own a resumed agent runs for a background task it outlived. */
+    function* ownTurn(message: SDKUserMessage): Generator<SDKMessage, void> {
+      outlived = false;
+      yield {
+        type: 'system',
+        subtype: 'task_notification',
+        task_id: 'bash_7',
+        status: 'stopped',
+        reason: 'worker_restart',
+        session_id: sessionId,
+      } as unknown as SDKMessage;
+      if (behaviour.holds?.includes(message.uuid ?? '') !== true) {
+        yield* lifecycle(message.uuid, 'queued');
+      }
+      yield { type: 'system', subtype: 'init', session_id: sessionId } as unknown as SDKMessage;
+      yield {
+        type: 'result',
+        subtype: 'success',
+        is_error: false,
+        num_turns: 0,
+        duration_ms: 31,
+        origin: { kind: 'task-notification' },
+        session_id: sessionId,
+      } as unknown as SDKMessage;
+    }
     let gate = Promise.withResolvers<boolean>();
     agent.step = () => {
       gate.resolve(true);
@@ -305,6 +345,9 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
         } as unknown as SDKMessage;
       }
       for (let message = await next(); message !== undefined; message = await next()) {
+        if (outlived) {
+          yield* ownTurn(message);
+        }
         const gone = letGo(message);
         if (gone !== undefined) {
           yield* lifecycle(message.uuid, gone);

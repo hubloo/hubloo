@@ -373,6 +373,35 @@ describe.concurrent('AgentSession', () => {
     expect(exited?.case === 'exited' && exited.value.reason).toBe('done');
   });
 
+  it('waits for the turn of a message past the turn a resumed agent runs on its own', async ({
+    expect,
+  }) => {
+    const { session, agent, events } = setup(undefined, { outlived: true });
+    session.send(send('msg-1', 'still there?'));
+    session.stop();
+
+    await session.run(create(StartSchema, { resume: 'fake-1' }));
+
+    expect(agent.received.map((message) => message.uuid)).toEqual(['msg-1']);
+    expect(events.some((event) => event.event.case === 'messageDropped')).toBe(false);
+    const exited = events.at(-1)?.event;
+    expect(exited?.case === 'exited' && exited.value.reason).toBe('done');
+  });
+
+  it('says a message the resumed agent let go without a turn was dropped', async ({ expect }) => {
+    const { session, agent, events } = setup(undefined, { outlived: true, holds: ['msg-1'] });
+    session.send(send('msg-1', 'and now?'));
+    session.stop();
+
+    await session.run(create(StartSchema, { resume: 'fake-1' }));
+
+    expect(agent.received).toEqual([]);
+    const dropped = events.flatMap((event) =>
+      event.event.case === 'messageDropped' ? [event.event.value] : [],
+    );
+    expect(dropped).toMatchObject([{ messageId: 'msg-1', withdrawn: false }]);
+  });
+
   it('says it failed when the agent fails', async ({ expect }) => {
     const { session, events } = setup();
     session.send(send('msg-1', 'fail'));

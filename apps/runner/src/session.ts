@@ -676,6 +676,10 @@ export class AgentSession {
     }
     this.asked.delete(id);
     this.leaveQueue([id]);
+    if (state !== 'started') {
+      // The turn a message let go was waiting for may be over: what follows it comes next.
+      this.release();
+    }
   }
 
   /** Ends the turn once the agent has ended its own and nothing waits in its queue. */
@@ -1339,9 +1343,11 @@ export class AgentSession {
       this.interruptedLast = message.subtype === 'error_during_execution';
       this.working = false;
       // An agent that does not tell when it takes a message took, in the turn that ends, those its
-      // result names, or the oldest it was given when it names none.
+      // result names, or the oldest it was given when it names none; a turn it ran on its own, as
+      // an agent resumed does for a background task of the agent before it, took none.
       const named = stamps(message);
-      const oldest = this.waiting[0]?.uuid;
+      const ownTurn = message.origin !== undefined && message.origin.kind !== 'human';
+      const oldest = ownTurn ? undefined : this.waiting[0]?.uuid;
       this.leaveQueue(
         named.length > 0 || this.tellsTaking || oldest === undefined ? named : [oldest],
       );
@@ -1487,8 +1493,12 @@ interface Taking {
   state: string;
 }
 
-/** The states after which a message no longer waits in the queue of the agent. */
-const leavesQueue = new Set(['started', 'cancelled', 'discarded', 'refused']);
+/**
+ * The states after which a message no longer waits in the queue of the agent. A message said
+ * completed while it still waits was let go without a turn, as Claude Code does with a message whose
+ * identifier its conversation already holds.
+ */
+const leavesQueue = new Set(['started', 'cancelled', 'discarded', 'refused', 'completed']);
 
 /**
  * What a message of the agent tells of a message of its queue, which Claude Code says as it queues
