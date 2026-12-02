@@ -224,6 +224,35 @@ import UniformTypeIdentifiers
         #expect(model.images.map(\.image.width) == [20])
     }
 
+    /// A message of images alone given back goes again under its identifier; other images make
+    /// another message, under a new one, which the service never mistakes for the first.
+    @Test func aMessageGivenBackGoesAgainUnderItsIdentifierWithTheSameImagesAlone() async throws {
+        let (model, commands) = model()
+        commands.failsSending = true
+        model.attach([.data(Self.image(width: 10))])
+        await model.imagesPrepared()
+        await model.submit()
+        let first = try #require(commands.clientMessageIDs.first ?? nil)
+
+        commands.failsSending = false
+        await model.retrySend()
+        #expect(commands.clientMessageIDs.last == first, "the same images go under the same identifier")
+
+        commands.failsSending = true
+        model.attach([.data(Self.image(width: 20))])
+        await model.imagesPrepared()
+        await model.submit()
+        let second = try #require(commands.clientMessageIDs.last ?? nil)
+        #expect(second != first, "other images are another message")
+
+        commands.failsSending = false
+        model.removeImage(model.images[0].id)
+        model.attach([.data(Self.image(width: 30))])
+        await model.imagesPrepared()
+        await model.submit()
+        #expect(commands.clientMessageIDs.last != second, "images swapped are another message")
+    }
+
     @Test func imagesThatDidNotGoThroughComeBack() async {
         let (model, commands) = model()
         commands.failsSending = true

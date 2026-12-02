@@ -52,6 +52,11 @@ public final class ComposerModel {
     /// Why the last message did not go through: its text and its images are back in the composer,
     /// which says so until it is sent again or cleared.
     public internal(set) var sendFailure: SendFailure?
+    /// The last message that did not go through, its images, and the identifier it went under.
+    @ObservationIgnored var unsent: UnsentMessage?
+
+    /// A new identifier of a message.
+    static func newMessageID() -> String { UUID().uuidString.lowercased() }
     /// Whether the last message did not go through.
     public internal(set) var sendFailed: Bool {
         get { sendFailure != nil }
@@ -259,12 +264,19 @@ public final class ComposerModel {
                 giveBack(typed: typed, pasted: pasted)
             }
         } else {
+            // The message given back after a failure goes again under its identifier, which the
+            // service takes once; another text or other images make another message.
+            let imageIDs = attached.map(\.image.id)
+            let isSameMessage = unsent.map { $0.text == message && $0.imageIDs == imageIDs } ?? false
+            let id = isSameMessage ? unsent?.clientMessageID ?? Self.newMessageID() : Self.newMessageID()
+            unsent = nil
             do {
                 let snapshot = try await relaunchSnapshot()
                 try await commands.sendMessage(
-                    sessionID, text: message, images: attached.map(\.image), now: false, snapshot: snapshot)
+                    sessionID, text: message, images: attached.map(\.image), snapshot: snapshot, clientMessageID: id)
                 if snapshot != nil { relaunch?.relaunched(sessionID) }
             } catch {
+                unsent = UnsentMessage(text: message, imageIDs: imageIDs, clientMessageID: id)
                 giveBack(typed: typed, pasted: pasted, images: attached, failure: SendFailure(error))
                 logger.error("send a message: \(error.localizedDescription, privacy: .public)")
             }
@@ -375,4 +387,12 @@ public final class ComposerModel {
             return false
         }
     }
+}
+
+/// UnsentMessage is a message that did not go through: its text, its images, and the identifier it
+/// went under, which it goes under again as long as it stays the same.
+struct UnsentMessage {
+    let text: String
+    let imageIDs: [UUID]
+    let clientMessageID: String
 }
