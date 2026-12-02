@@ -66,6 +66,14 @@ private struct FakeTransport: Transport {
     @Test func localMachineUsesTheDataDirectory() {
         #expect(UnixSocketTransport.localMachine.path.hasSuffix("Application Support/Hubloo/hubloo.sock"))
     }
+
+    @Test func localMachineIsTheSocketTheAppFollows() {
+        #expect(
+            UnixSocketTransport.localMachine(following: "/tmp/hvh/r.abc/data/hubloo.sock").path
+                == "/tmp/hvh/r.abc/data/hubloo.sock")
+        #expect(
+            UnixSocketTransport.localMachine(following: nil).path.hasSuffix("Application Support/Hubloo/hubloo.sock"))
+    }
 }
 
 @Suite(.timeLimit(.minutes(1))) struct TimeoutTests {
