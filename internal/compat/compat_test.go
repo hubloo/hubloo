@@ -13,6 +13,7 @@ import (
 	"github.com/hubloo/hubloo/internal/compat"
 	"github.com/hubloo/hubloo/internal/runner"
 	runnermocks "github.com/hubloo/hubloo/internal/runner/mocks"
+	envmocks "github.com/hubloo/hubloo/internal/userenv/mocks"
 	"github.com/hubloo/hubloo/pkg/kit/system"
 	"github.com/hubloo/hubloo/pkg/kit/system/mocks"
 )
@@ -303,4 +304,37 @@ func TestCompareVersionsRefusesWhatIsNoVersion(t *testing.T) {
 
 		require.ErrorIs(t, err, compat.ErrVersionUnreadable, tc)
 	}
+}
+
+func TestCheckFindsClaudeInThePathOfTheAgents(t *testing.T) {
+	sys := mocks.NewSystem(t)
+	sys.EXPECT().LookPath("claude").Return("", errMissing)
+	sys.EXPECT().HomeDir().Return("/Users/me", nil)
+	sys.EXPECT().EvalSymlinks("/Users/me/.local/share/mise/shims/claude").Return("", errMissing)
+	nvm := "/Users/me/.nvm/versions/node/v22.0.0/bin/claude"
+	sys.EXPECT().EvalSymlinks(nvm).Return(nvm, nil)
+	sys.EXPECT().IsExecutable(nvm).Return(true)
+	sys.EXPECT().Output(mock.Anything, nvm, []string{"--version"}).Return([]byte("2.1.332 (Claude Code)\n"), nil)
+	stamped(sys, nvm)
+	env := envmocks.NewEnvironment(t)
+	env.EXPECT().Environ(mock.Anything).Return([]string{
+		"HOME=/Users/me", "PATH=/Users/me/.local/share/mise/shims::relative:/Users/me/.nvm/versions/node/v22.0.0/bin:/usr/bin",
+	})
+
+	got, err := compat.NewCheckerWithEnvironment(sys, testedWith(t, "2.1.332"), env).Check(t.Context())
+
+	require.NoError(t, err)
+	assert.Equal(t, nvm, got.ClaudePath)
+	assert.Equal(t, compat.StatusOK, got.Status)
+}
+
+func TestCheckPrefersTheClaudeOfThePathOfTheService(t *testing.T) {
+	env := envmocks.NewEnvironment(t)
+	env.EXPECT().Environ(mock.Anything).Return([]string{"PATH=/Users/me/.nvm/versions/node/v22.0.0/bin"})
+
+	got, err := compat.NewCheckerWithEnvironment(machine(t, "2.1.332 (Claude Code)\n"), testedWith(t, "2.1.332"), env).
+		Check(t.Context())
+
+	require.NoError(t, err)
+	assert.Equal(t, "/opt/claude/2.1.332/claude", got.ClaudePath)
 }
