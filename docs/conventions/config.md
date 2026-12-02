@@ -1,7 +1,8 @@
 # Configuration
 
 - The service needs no environment: every setting has a default (`internal/config`).
-- The environment is read only by `pkg/kit/config`, into structs tagged `env:"…"`.
+- The environment is read only by `pkg/kit/config`, into structs tagged `env:"…"`, and whole by its
+  `Environ`, which the environment of the agents starts from.
 - The settings of a user (model, mode, overrides, keys) live in the app, synced by iCloud, and are
   never synced to a service: the app sends a full snapshot when it creates a session, and the
   service keeps it with the session.
@@ -20,6 +21,37 @@
 
 The Mac app reads no environment: `HUBLOO_GITHUB_CLIENT_ID` is a build setting of it, set at build
 time and kept in its Info.plist (docs/connectors.md).
+
+## The environment of the agents
+
+launchd starts the service with a handful of variables and a `PATH` of the system folders alone
+(`/usr/bin:/bin:/usr/sbin:/sbin`), where the tools of the user are missing. The agents run with the
+environment of the login shell of the user instead, as a terminal gives it (`internal/userenv`):
+
+- The service reads the login shell from the user record (`id -P` on macOS, `getent passwd`
+  elsewhere), never from `SHELL`. At its start, it runs it as an interactive login shell (`-l -i
+  -c`; `-i -c` for csh and tcsh), in the home directory, with no stdin and in a session of its own,
+  and has it print its environment with `env -0` between two markers: what the startup files print
+  around them is ignored. While it runs, `HUBLOO_RESOLVING_ENVIRONMENT=1`: a startup file can test
+  it to skip what an agent does not need.
+- The shell has 5 s. Past them, or when it prints no environment, it is killed with what it
+  started, the service logs a warning, and the agents run with the environment of the service,
+  `~/.local/bin`, `/opt/homebrew/bin`, `/opt/homebrew/sbin`, `/usr/local/bin` and `~/go/bin` first in
+  its `PATH`, those that exist.
+- The environment of the agents is the one of the service overlaid with the one of the shell, but
+  for the variables of launchd (`XPC_SERVICE_NAME`, `XPC_FLAGS`, `OSLogRateLimit`,
+  `LaunchInstanceID`, `__CFBundleIdentifier`), dropped from both, those of the run of the shell
+  (`PWD`, `OLDPWD`, `SHLVL`, `_`), and those the service decides, over which the shell has no say:
+  `HUBLOO_*`, and the `CLAUDE_*` and `ANTHROPIC_*` of Claude Code, which the settings of a session
+  give and the service reads for the provider, the account and the model of an agent. The variables
+  of the session apply over it all.
+- An environment serves 5 minutes; the next agent to start after resolves it again, so that a tool
+  installed meanwhile is found without a restart. That agent waits a second at most, then starts
+  with the last environment, as it does when the shell fails.
+- The logs hold the shell, how many variables it gave and how long it took, never a value: one may
+  be a token.
+
+## Switches for developers
 
 `HUBLOO_DEBUG_RUNNER` is a switch for debugging hubloo itself. The stderr of a runner can hold a
 prompt, so the service logs only how many lines and bytes it wrote, never its text, switch on or
