@@ -94,15 +94,34 @@ extension ChatHarness {
                 problems.append("row \(index) draws \(item.frame.maxY - canvas.rowLayout.height) past its layout")
                 break
             }
-            for view in canvas.hostedViews where !canvas.bounds.insetBy(dx: -0.5, dy: -0.5).contains(view.frame) {
-                problems.append("a view of row \(index) stands out of its frame")
-            }
+            problems += hostedViewProblems(of: canvas, row: index, controller: controller)
         }
         let inUse = Set(document.canvasesInUse.values.map(ObjectIdentifier.init))
         for case let canvas as RowCanvas in document.subviews where !canvas.isHidden {
             if !inUse.contains(ObjectIdentifier(canvas)) { problems.append("a canvas shows for no row") }
         }
         return problems
+    }
+
+    /// The views of their own of a row within its frame, each as high as SwiftUI lays it out,
+    /// whatever it opened.
+    private func hostedViewProblems(of canvas: RowCanvas, row index: Int, controller: TranscriptTableController)
+        -> [String]
+    {
+        canvas.hostedViews.flatMap { view -> [String] in
+            var problems: [String] = []
+            if !canvas.bounds.insetBy(dx: -0.5, dy: -0.5).contains(view.frame) {
+                problems.append("a view of row \(index) stands out of its frame")
+            }
+            if let hosting = controller.hosted.values.first(where: { $0.view === view }) {
+                let fitting = hosting.sizeThatFits(
+                    in: CGSize(width: view.frame.width, height: .greatestFiniteMagnitude))
+                if abs(ceil(fitting.height) - view.frame.height) > 1 {
+                    problems.append("a view of row \(index) is \(view.frame.height) tall for \(ceil(fitting.height))")
+                }
+            }
+            return problems
+        }
     }
 
     /// Every message of the user the agent took shows once, in order, as do the messages pending
