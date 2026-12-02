@@ -58,7 +58,9 @@
   the detail of a command, keeps a reader at the bottom there, its end right above the composer,
   also as the output of a command still running grows in it, as long as the top of the row stays in
   view; a long diff or block of code unfolded high in the view, as a reader up in the conversation,
-  keeps the top of its row where it was, what opens growing below it. A rare
+  keeps the top of its row where it was, what opens growing below it. What folds back while the
+  top of the view stands within its row keeps the end of the row where it was instead, so the
+  footer the reader clicked stays under the pointer. A rare
   view that needs SwiftUI (an open tool detail, a queued message) stands in a slot of its row, as
   high as SwiftUI lays it out at the width of the rows; what the reader opens in it, as every line
   of an output and back to its last lines, the chat model holds with the open details, by the id
