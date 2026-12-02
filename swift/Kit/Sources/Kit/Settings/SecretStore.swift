@@ -43,8 +43,8 @@ extension SecretStore {
     }
 }
 
-/// InMemorySecretStore is a SecretStore that forgets everything when the process ends, for tests and
-/// previews.
+/// InMemorySecretStore is a SecretStore that forgets everything when the process ends, for tests,
+/// previews and a scratch instance of the app.
 public final class InMemorySecretStore: SecretStore {
     private let secrets: Mutex<[SecretKey: String]>
 
