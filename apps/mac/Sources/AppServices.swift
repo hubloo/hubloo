@@ -10,7 +10,8 @@ import os
 /// the sessions, the settings, the secrets, the navigation, which is the SessionFocus of the app, the
 /// zoom of the interface, the actions of the views of the modules, and the notifications of the
 /// sessions.
-/// It connects the store to the service of this Mac.
+/// It connects the store to the service of this Mac, or to the scratch service of a scratch instance,
+/// which keeps its cache, its settings and its secrets in memory.
 @MainActor @Observable
 final class AppServices {
     /// Secrets are what the screens that read or write secrets need, built once the secret store is
@@ -39,17 +40,31 @@ final class AppServices {
     @ObservationIgnored private let restoring: Task<Void, Never>
     /// The session link received before the store held its session.
     @ObservationIgnored private var pendingLink: PendingSessionLink?
+    /// Whether the app runs as a scratch instance (ScratchInstance), not as the app of the user.
+    @ObservationIgnored private let isScratch: Bool
 
-    init() {
-        let store = Store(cache: DeferredCache { try await SQLiteCache.inCachesDirectory() })
+    init(isScratch: Bool) {
+        self.isScratch = isScratch
+        let store = Store(
+            cache: DeferredCache {
+                if isScratch { return try await SQLiteCache(keys: InMemoryCacheKeyStore()) }
+                return try await SQLiteCache.inCachesDirectory()
+            })
         self.store = store
         restoring = Task { await store.restoreCache() }
         moduleActions = ModuleActions { action in
             try await store.runModuleAction(
                 sessionID: action.sessionID, moduleID: action.moduleID, actionID: action.actionID)
         }
-        settingsStore = KeyValueSettingsStore()
+        settingsStore = isScratch ? KeyValueSettingsStore(store: MemoryKeyValueStore()) : KeyValueSettingsStore()
         settings = SettingsModel(store: settingsStore)
+        if isScratch {
+            // A scratch instance starts on the window of a user who went through the onboarding.
+            try? settings.update {
+                $0.profile.firstName = "Scratch"
+                $0.profile.onboarded = true
+            }
+        }
         notifications = NotificationController(store: store, navigation: navigation, settings: settings)
     }
 
@@ -114,6 +129,10 @@ final class AppServices {
     /// run off the main actor.
     func prepare() async {
         guard secrets == nil else { return }
+        if isScratch {
+            secrets = Secrets(store: InMemorySecretStore(), gitHubLogin: nil)
+            return
+        }
         let accessGroup = KeychainAccessGroup.shared(in: Bundle.main.infoDictionary)
         let store = await Task.detached { KeychainSecretStore.chosen(accessGroup: accessGroup) }.value
         guard secrets == nil else { return }
@@ -141,7 +160,8 @@ final class AppServices {
         GitHubAppConfiguration.clientID(in: Bundle.main.infoDictionary)
     }
 
-    /// connectLocalMachine follows the service of this Mac, asking again until it answers.
+    /// connectLocalMachine follows the service of this Mac, or the scratch service, asking again until
+    /// it answers.
     func connectLocalMachine() async {
         await restoring.value
         let client = ServiceClient(transport: UnixSocketTransport.localMachine)

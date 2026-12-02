@@ -5,7 +5,8 @@ import Shell
 import SwiftUI
 
 /// The app: the main window, the settings window, and a small menu in the menu bar that keeps the
-/// app reachable once the window is closed. The app menu and the menu bar menu check for updates.
+/// app reachable once the window is closed, which a scratch instance leaves out of the menu bar of
+/// the user. The app menu and the menu bar menu check for updates.
 @main
 struct HublooApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
@@ -44,7 +45,7 @@ struct HublooApp: App {
         .windowStyle(.hiddenTitleBar)
         .windowToolbarStyle(.unified(showsTitle: false))
 
-        MenuBarExtra {
+        MenuBarExtra(isInserted: .constant(delegate.scratch == nil)) {
             StatusMenu(updater: delegate.updater)
                 .environment(delegate.monitor)
         } label: {
