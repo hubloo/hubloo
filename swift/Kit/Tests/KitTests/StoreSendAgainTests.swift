@@ -55,6 +55,40 @@ extension StoreTests {
         await store.disconnect(machine: "m1")
     }
 
+    @Test func aSessionForgottenForgetsTheMessagesWhoseSendFailed() async throws {
+        let store = await storeWithSession()
+        http.on("POST", "/v1/sessions/ses_1/messages") { _ in
+            let envelope = Hubloo_V1_Error.with { $0.code = "EXECUTOR_UNAVAILABLE" }
+            return HTTPResponse(status: 503, headers: [:], body: try envelope.serializedData())
+        }
+        await #expect(throws: APIError.self) {
+            try await store.sendMessage("ses_1", text: "hi", now: false, snapshot: nil, clientMessageID: "cmsg_lost")
+        }
+        #expect(store.unsentMessages["ses_1"] == ["cmsg_lost"])
+
+        store.forget("ses_1")
+
+        #expect(store.unsentMessages["ses_1"] == nil)
+        await store.disconnect(machine: "m1")
+    }
+
+    @Test func aMessageSentOnceItsSendFailedIsNoLongerUnsent() async throws {
+        let store = await storeWithSession()
+        http.on("POST", "/v1/sessions/ses_1/messages") { _ in
+            let envelope = Hubloo_V1_Error.with { $0.code = "EXECUTOR_UNAVAILABLE" }
+            return HTTPResponse(status: 503, headers: [:], body: try envelope.serializedData())
+        }
+        await #expect(throws: APIError.self) {
+            try await store.sendMessage("ses_1", text: "hi", now: false, snapshot: nil, clientMessageID: "cmsg_again")
+        }
+        http.on("POST", "/v1/sessions/ses_1/messages", answer: Hubloo_V1_SendMessageResponse())
+
+        try await store.sendMessage("ses_1", text: "hi", now: false, snapshot: nil, clientMessageID: "cmsg_again")
+
+        #expect(store.unsentMessages.isEmpty)
+        await store.disconnect(machine: "m1")
+    }
+
     @Test func aMessageSentForTheFirstTimeIsNotLookedFor() async throws {
         let store = await storeWithSession()
         http.on("GET", "/v1/sessions/ses_1/items", answer: page([message("cmsg_reused", at: 1)]))
