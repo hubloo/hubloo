@@ -551,6 +551,26 @@ describe.concurrent('the requests of AgentSession', () => {
     expect(reply(silent.events, 'req-4')?.error).toBe('the files cannot be rewound');
   });
 
+  it('rewinds before the first copy of a message given again', async ({ expect }) => {
+    const { session, agent, events, running } = await conversation(['one', 'two']);
+    session.send(send('k2', 'two'));
+    await waitFor(() => answers(events).length === 3);
+
+    await session.rewind(
+      create(RewindSchema, {
+        requestId: 'req-1',
+        messageId: 'm2',
+        againMessageId: 'k2',
+        mode: RewindMode.CONVERSATION,
+      }),
+    );
+    session.stop();
+    await running;
+
+    expect(reply(events, 'req-1')?.error).toBe('');
+    expect(agent.starts[1]).toMatchObject({ resume: 'fake-1', resumeSessionAt: 'fake-1-a1' });
+  });
+
   it('resumes the conversation before the message in a new agent', async ({ expect }) => {
     const { session, agent, events, running } = await conversation(['one', 'two']);
     await session.setPermissionMode('plan');
@@ -1232,6 +1252,30 @@ describe.concurrent('the requests of AgentSession', () => {
     await running;
 
     expect(agent.configDirectories).toEqual(['/home/me/.claude']);
+  });
+
+  it('forks before the first copy of a message given again', async ({ expect }) => {
+    // The agent killed wrote m2 and never answered it; given again as k2, it holds both copies.
+    // m3 was let go before it was written, and given again as k3.
+    const { session, agent, events, running } = await conversation(['one', 'two']);
+    session.send(send('k2', 'two'));
+    session.send(send('k3', 'three'));
+    await waitFor(() => answers(events).length === 4);
+
+    await session.fork(
+      create(ForkSchema, { requestId: 'req-1', messageId: 'm2', againMessageId: 'k2' }),
+    );
+    await session.fork(
+      create(ForkSchema, { requestId: 'req-2', messageId: 'm3', againMessageId: 'k3' }),
+    );
+    session.stop();
+    await running;
+
+    expect(agent.forks).toEqual([
+      { sessionId: 'fake-1', upToMessageId: 'fake-1-a1', dir: '/work' },
+      { sessionId: 'fake-1', upToMessageId: 'fake-1-a5', dir: '/work' },
+    ]);
+    expect(replies(events).map((answer) => answer.error)).toEqual(['', '']);
   });
 
   it('forks the conversation before the message into a new session', async ({ expect }) => {
