@@ -16,6 +16,7 @@ import (
 	"go.uber.org/fx"
 	"go.uber.org/fx/fxtest"
 
+	"github.com/hubloo/hubloo/internal/config"
 	"github.com/hubloo/hubloo/internal/connector"
 )
 
@@ -397,7 +398,7 @@ func TestModuleProvidesTheRegistryAndClosesThePoller(t *testing.T) {
 	var registry connector.Registry
 	var poller connector.Poller
 	app := fxtest.New(t,
-		fx.Supply(zerolog.Nop()),
+		fx.Supply(config.Config{}, zerolog.Nop()),
 		fx.Provide(fx.Annotate(func() connector.Connector { return &fake{id: "github", hosts: []string{"github.com"}} },
 			fx.ResultTags(connector.Group))),
 		connector.Module,

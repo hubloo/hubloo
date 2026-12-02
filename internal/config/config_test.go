@@ -109,6 +109,20 @@ func TestLoadReadsTheRunnerPath(t *testing.T) {
 	assert.Equal(t, "/opt/hubloo/hubloo-runner", cfg.RunnerPath)
 }
 
+func TestLoadKeepsTheConnectorsOnUnlessTurnedOff(t *testing.T) {
+	t.Setenv("HUBLOO_DATA_DIR", "/data")
+	t.Setenv("HUBLOO_NO_CONNECTORS", "")
+	on, err := config.Load()
+	require.NoError(t, err)
+	t.Setenv("HUBLOO_NO_CONNECTORS", "true")
+
+	off, err := config.Load()
+
+	require.NoError(t, err)
+	assert.False(t, on.NoConnectors)
+	assert.True(t, off.NoConnectors)
+}
+
 func TestLoadTurnsTheProfilesOn(t *testing.T) {
 	t.Setenv("HUBLOO_DATA_DIR", t.TempDir())
 	t.Setenv("HUBLOO_PPROF", "true")

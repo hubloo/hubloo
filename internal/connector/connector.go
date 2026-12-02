@@ -9,17 +9,28 @@ import (
 	"time"
 
 	"go.uber.org/fx"
+
+	"github.com/hubloo/hubloo/internal/config"
 )
 
-// Module provides the Registry of the connectors provided in the Group, and the Poller watching
-// them.
+// Module provides the Registry of the connectors provided in the Group, or of none when the
+// configuration turns them off, and the Poller watching them.
 var Module = fx.Module("connector",
 	fx.Provide(
-		fx.Annotate(NewRegistry, fx.ParamTags(Group)),
+		fx.Annotate(newConfiguredRegistry, fx.ParamTags(``, Group)),
 		NewPoller,
 	),
 	fx.Invoke(stopPoller),
 )
+
+// newConfiguredRegistry returns the registry of connectors, empty when the configuration turns
+// them off: every repository then has no connector, and nothing reaches an outside service.
+func newConfiguredRegistry(cfg config.Config, connectors ...Connector) Registry {
+	if cfg.NoConnectors {
+		return NewRegistry()
+	}
+	return NewRegistry(connectors...)
+}
 
 // Group is the Fx value group a connector is provided in, for the Registry to find it.
 const Group = `group:"connectors"`
