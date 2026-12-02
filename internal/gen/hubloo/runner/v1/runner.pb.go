@@ -1153,12 +1153,16 @@ type Rewind struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The identifier of the request, echoed by its Reply.
 	RequestId string `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
-	// The message of the user to go back before: the id of its Send.
+	// The message of the user to go back before: the id of its Send, the one the app gave it.
 	MessageId string `protobuf:"bytes,2,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
 	// What to take back.
-	Mode          RewindMode `protobuf:"varint,3,opt,name=mode,proto3,enum=hubloo.runner.v1.RewindMode" json:"mode,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Mode RewindMode `protobuf:"varint,3,opt,name=mode,proto3,enum=hubloo.runner.v1.RewindMode" json:"mode,omitempty"`
+	// The id of the Send that gave the message again under one of its own, tried when the
+	// conversation holds no copy under message_id: an agent that wrote the message first keeps it
+	// there, and the rewind goes back before that first copy. Empty when it was given once.
+	AgainMessageId string `protobuf:"bytes,4,opt,name=again_message_id,json=againMessageId,proto3" json:"again_message_id,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Rewind) Reset() {
@@ -1212,16 +1216,26 @@ func (x *Rewind) GetMode() RewindMode {
 	return RewindMode_REWIND_MODE_UNSPECIFIED
 }
 
+func (x *Rewind) GetAgainMessageId() string {
+	if x != nil {
+		return x.AgainMessageId
+	}
+	return ""
+}
+
 // Fork copies the conversation before a message of the user into a new session of the agent, which
 // the current one leaves untouched. A Reply with forked answers it.
 type Fork struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The identifier of the request, echoed by its Reply.
 	RequestId string `protobuf:"bytes,1,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
-	// The message of the user the copy stops before: the id of its Send.
-	MessageId     string `protobuf:"bytes,2,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// The message of the user the copy stops before: the id of its Send, the one the app gave it.
+	MessageId string `protobuf:"bytes,2,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
+	// The id of the Send that gave the message again under one of its own, tried when the
+	// conversation holds no copy under message_id. Empty when it was given once.
+	AgainMessageId string `protobuf:"bytes,3,opt,name=again_message_id,json=againMessageId,proto3" json:"again_message_id,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Fork) Reset() {
@@ -1264,6 +1278,13 @@ func (x *Fork) GetRequestId() string {
 func (x *Fork) GetMessageId() string {
 	if x != nil {
 		return x.MessageId
+	}
+	return ""
+}
+
+func (x *Fork) GetAgainMessageId() string {
+	if x != nil {
+		return x.AgainMessageId
 	}
 	return ""
 }
@@ -2674,18 +2695,20 @@ const file_hubloo_runner_v1_runner_proto_rawDesc = "" +
 	"request_id\x18\x01 \x01(\tR\trequestId\"-\n" +
 	"\fListCommands\x12\x1d\n" +
 	"\n" +
-	"request_id\x18\x01 \x01(\tR\trequestId\"x\n" +
+	"request_id\x18\x01 \x01(\tR\trequestId\"\xa2\x01\n" +
 	"\x06Rewind\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x1d\n" +
 	"\n" +
 	"message_id\x18\x02 \x01(\tR\tmessageId\x120\n" +
-	"\x04mode\x18\x03 \x01(\x0e2\x1c.hubloo.runner.v1.RewindModeR\x04mode\"D\n" +
+	"\x04mode\x18\x03 \x01(\x0e2\x1c.hubloo.runner.v1.RewindModeR\x04mode\x12(\n" +
+	"\x10again_message_id\x18\x04 \x01(\tR\x0eagainMessageId\"n\n" +
 	"\x04Fork\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x01 \x01(\tR\trequestId\x12\x1d\n" +
 	"\n" +
-	"message_id\x18\x02 \x01(\tR\tmessageId\"\x9c\x05\n" +
+	"message_id\x18\x02 \x01(\tR\tmessageId\x12(\n" +
+	"\x10again_message_id\x18\x03 \x01(\tR\x0eagainMessageId\"\x9c\x05\n" +
 	"\x05Event\x12/\n" +
 	"\x05ready\x18\x01 \x01(\v2\x17.hubloo.runner.v1.ReadyH\x00R\x05ready\x12E\n" +
 	"\ragent_message\x18\x02 \x01(\v2\x1e.hubloo.runner.v1.AgentMessageH\x00R\fagentMessage\x12T\n" +
