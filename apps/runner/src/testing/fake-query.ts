@@ -144,8 +144,9 @@ const defaultSuggestions: PermissionUpdate[] = [
  * "system:<subtype>:<permission mode>", or streams the text in the stream events of the API, a word
  * every few milliseconds, each with the space before it, when it reads "stream:<text>", then answers
  * with an assistant message and ends the turn with a result, an error when the turn was interrupted.
- * It fails when told "fail", and stops when told "exit". As Claude Code does, it fails once the
- * messages of the user end after a turn that was interrupted.
+ * It fails when told "fail", dies as a signal kills it when told "killed", and stops when told
+ * "exit". As Claude Code does, it fails once the messages of the user end after a turn that was
+ * interrupted.
  */
 export function fakeQuery(behaviour: FakeBehaviour = {}): {
   sdk: AgentSdk;
@@ -363,6 +364,13 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
         }
         if (text === 'fail' || text === behaviour.failsOn) {
           throw new Error('the agent failed');
+        }
+        if (text === 'killed') {
+          // The error of the SDK for a Claude Code a signal ended.
+          throw Object.assign(new Error('Claude Code process terminated by signal SIGKILL'), {
+            errorClass: 'process_killed_by_signal',
+            signal: 'SIGKILL',
+          });
         }
         if (text === behaviour.stallsOn) {
           await closed;

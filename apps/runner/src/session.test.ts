@@ -383,6 +383,35 @@ describe.concurrent('AgentSession', () => {
     expect(exited?.case === 'exited' && exited.value).toMatchObject({
       reason: 'failed',
       error: 'the agent failed',
+      agentKilled: false,
+    });
+  });
+
+  it('says a signal killed the agent, which stopped none of its commands', async ({ expect }) => {
+    const { session, events } = setup();
+    session.send(send('msg-1', 'killed'));
+
+    await session.run(create(StartSchema));
+
+    const exited = events.at(-1)?.event;
+    expect(exited?.case === 'exited' && exited.value).toMatchObject({
+      reason: 'failed',
+      error: 'Claude Code process terminated by signal SIGKILL',
+      agentKilled: true,
+    });
+  });
+
+  it('says a stopped agent a signal killed on its way out was killed', async ({ expect }) => {
+    const { session, events } = setup();
+    session.send(send('msg-1', 'killed'));
+    session.stop();
+
+    await session.run(create(StartSchema));
+
+    const exited = events.at(-1)?.event;
+    expect(exited?.case === 'exited' && exited.value).toMatchObject({
+      reason: 'stopped',
+      agentKilled: true,
     });
   });
 
