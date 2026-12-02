@@ -38,3 +38,9 @@ func TestLoadRefusesAMalformedValue(t *testing.T) {
 
 	require.Error(t, err)
 }
+
+func TestEnvironReturnsTheWholeEnvironment(t *testing.T) {
+	t.Setenv("KIT_TEST_NAME", "given")
+
+	assert.Contains(t, config.Environ(), "KIT_TEST_NAME=given")
+}
