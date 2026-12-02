@@ -118,3 +118,23 @@ func TestLoadTurnsTheProfilesOn(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, cfg.Pprof)
 }
+
+func TestLoadReadsTheLoginShellOfTheUserRecord(t *testing.T) {
+	t.Setenv("HUBLOO_DATA_DIR", "/data")
+	t.Setenv("SHELL", "/not/the/record")
+
+	cfg, err := config.Load()
+
+	require.NoError(t, err)
+	assert.True(t, filepath.IsAbs(cfg.UserShell), "an absolute path: %q", cfg.UserShell)
+	assert.NotEqual(t, "/not/the/record", cfg.UserShell, "the record, never the environment")
+}
+
+func TestShellOfRecordTakesTheLastFieldOfTheEntry(t *testing.T) {
+	assert.Equal(t, "/bin/zsh", config.ShellOfRecord("me:********:501:20::0:0:Me:/Users/me:/bin/zsh\n"))
+	assert.Equal(t, "/usr/bin/fish", config.ShellOfRecord("me:x:1000:1000:Me,,,:/home/me:/usr/bin/fish\n"))
+	assert.Empty(t, config.ShellOfRecord("me:x:1000:1000:Me:/home/me:\n"), "no shell")
+	assert.Empty(t, config.ShellOfRecord("me:x:1000:1000:Me:/home/me:zsh"), "not an absolute path")
+	assert.Empty(t, config.ShellOfRecord("garbage"))
+	assert.Empty(t, config.ShellOfRecord(""))
+}
