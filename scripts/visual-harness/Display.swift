@@ -60,26 +60,54 @@ final class VirtualDisplay {
         throw HarnessError("the virtual display \(id) did not come online")
     }
 
-    /// Moves the display to the far corner of the displays of the user, touching them by a corner
-    /// alone, so that the pointer has no edge to cross onto it. The arrangement holds only while
-    /// this process runs. The move waits at most timeout, then goes on in the background.
-    func moveAway(timeout: TimeInterval = 3) {
+    /// Asks macOS to move the display to the far corner of the displays of the user, where the pointer
+    /// has the least edge to cross onto it, then waits until the display settled, wherever macOS put
+    /// it: macOS places a display as near the place asked as it may, touching another without
+    /// overlapping it, so a corner that touches no display, or one another harness took, moves it
+    /// elsewhere. A window placed on the display before it settled would land on another. The
+    /// arrangement holds only while this process runs. Fails if the display overlaps another.
+    func moveAway(timeout: TimeInterval = 10) throws {
         let id = id
-        let others = Display.online.filter { !HarnessDisplay.isHarness($0) }
-        let union = others.map { CGDisplayBounds($0) }.reduce(CGRect.null) { $0.union($1) }
+        let union = Display.online.filter { !HarnessDisplay.isHarness($0) }.map { CGDisplayBounds($0) }
+            .reduce(CGRect.null) { $0.union($1) }
         guard !union.isNull else { return }
+        let target = CGPoint(x: union.maxX, y: union.maxY)
         let moved = DispatchSemaphore(value: 0)
         DispatchQueue.global().async {
             var config: CGDisplayConfigRef?
             if CGBeginDisplayConfiguration(&config) == .success {
-                CGConfigureDisplayOrigin(config, id, Int32(union.maxX), Int32(union.maxY))
+                CGConfigureDisplayOrigin(config, id, Int32(target.x), Int32(target.y))
                 if CGCompleteDisplayConfiguration(config, .forAppOnly) != .success {
                     CGCancelDisplayConfiguration(config)
                 }
             }
             moved.signal()
         }
-        _ = moved.wait(timeout: .now() + timeout)
+        let deadline = Date().addingTimeInterval(timeout)
+        guard moved.wait(timeout: .now() + timeout) == .success else {
+            throw HarnessError("macOS did not arrange the virtual display within \(Int(timeout)) s")
+        }
+        try waitUntilSettled(before: deadline)
+        let overlapped = Display.online.filter { $0 != id }.filter { other in
+            let shared = CGDisplayBounds(other).intersection(bounds)
+            return !shared.isNull && shared.width > 0 && shared.height > 0
+        }
+        guard overlapped.isEmpty else {
+            throw HarnessError("the virtual display at \(bounds) overlaps the displays \(overlapped)")
+        }
+    }
+
+    /// Waits until the bounds of the display read the same five times in a row, 50 ms apart.
+    private func waitUntilSettled(before deadline: Date) throws {
+        var last = bounds
+        var steady = 0
+        while steady < 5 {
+            guard Date() < deadline else { throw HarnessError("the virtual display did not settle, at \(bounds)") }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+            let now = bounds
+            steady = now == last ? steady + 1 : 0
+            last = now
+        }
     }
 
     /// Releases the display and waits until macOS removed it; false if it is still there after

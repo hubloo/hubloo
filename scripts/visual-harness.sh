@@ -244,6 +244,7 @@ release_display() {
 sv_run=""
 sv_service=""
 sv_display=""
+sv_watch=""
 
 # finish removes everything of the run, whatever stopped it.
 finish() {
@@ -261,6 +262,7 @@ finish() {
       { cat "$run/supervisor.log" && tail -5 "$run/service.log"; } >"$run.log"
     ) 2>/dev/null || true
   fi
+  [[ -z "$sv_watch" ]] || kill "$sv_watch" 2>/dev/null || true
   stop_pid "$(cat "$run/app.pid" 2>/dev/null || true)"
   stop_pid "$sv_service"
   release_display "$sv_display"
@@ -277,13 +279,14 @@ supervise() {
   trap finish EXIT
   trap 'exit 0' INT TERM HUP
 
-  # The display first: the window of the app opens on it, and nowhere else.
+  # The display first: the window of the app opens on it, and nowhere else. The helper takes up to
+  # 10 s for the display to come online and 10 s for it to settle; its own error goes to the log.
   "$helper" display "${size%x*}" "${size#*x}" 2 "$run/display" 2>>"$run/supervisor.log" &
   sv_display=$!
   local waited=0
   until [[ -s "$run/display" ]]; do
-    kill -0 "$sv_display" 2>/dev/null || die "the virtual display could not be created"
-    ((waited++ < 100)) || die "the virtual display did not come up"
+    kill -0 "$sv_display" 2>/dev/null || die "the virtual display could not be created (above)"
+    ((waited++ < 250)) || die "the virtual display did not come up within 25 s"
     sleep 0.1
   done
   display="$(cut -d' ' -f1 "$run/display")"
@@ -316,12 +319,22 @@ supervise() {
   pid="$("$helper" launch "$run/app/Hubloo.app" --scratch-service "$run/data/hubloo.sock" \
     --scratch-display "$display" -ApplePersistenceIgnoreState YES -AppleLanguages "($lang)")"
   echo "$pid" >"$run/app.pid"
+  # Every window the app shows while it launches stands on the display, checked every 10 ms: from the
+  # launch to 3 s after its first window, which may take 30 s to come.
+  "$helper" watch "$pid" "$display" 40 2>>"$run/supervisor.log" &
+  sv_watch=$!
+  local watch=$sv_watch
   waited=0
   until "$helper" windows "$pid" | grep -q 'layer=0 onscreen=true'; do
     kill -0 "$pid" 2>/dev/null || die "the app quit at launch"
+    kill -0 "$watch" 2>/dev/null || die "a window of the app showed off the virtual display while it launched"
     ((waited++ < 300)) || die "the app showed no window within 30 s"
     sleep 0.1
   done
+  sleep 3
+  kill -0 "$watch" 2>/dev/null || die "a window of the app showed off the virtual display while it launched"
+  kill "$watch" 2>/dev/null || true
+  wait "$watch" 2>/dev/null || true
   "$helper" check "$pid" "$display" || die "a window of the app left the virtual display"
   if [[ "$("$helper" frontmost)" != "$front_before" ]]; then
     log "warning: the frontmost app changed during the launch: $("$helper" frontmost)"
