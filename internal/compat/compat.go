@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -16,11 +17,12 @@ import (
 	"go.uber.org/fx"
 
 	"github.com/hubloo/hubloo/internal/runner"
+	"github.com/hubloo/hubloo/internal/userenv"
 	"github.com/hubloo/hubloo/pkg/kit/system"
 )
 
-// Module provides the Checker.
-var Module = fx.Module("compat", fx.Provide(NewChecker))
+// Module provides the Checker of the service, which looks for claude in the PATH of the agents too.
+var Module = fx.Module("compat", fx.Provide(NewCheckerWithEnvironment))
 
 var (
 	// ErrClaudeNotFound is returned when no claude executable can be found.
@@ -108,6 +110,9 @@ func leadingNumber(version string) string {
 type executableChecker struct {
 	sys     system.System
 	runners runner.Locator
+	// env is the environment of the agents, in whose PATH claude is looked for after the one of
+	// the process; nil, it is not.
+	env userenv.Environment
 
 	// mu guards last.
 	mu sync.Mutex
@@ -137,8 +142,15 @@ func NewChecker(sys system.System, runners runner.Locator) Checker {
 	return &executableChecker{sys: sys, runners: runners}
 }
 
+// NewCheckerWithEnvironment is NewChecker looking for claude in the PATH of env too, after the
+// one of the process: launchd gives the service the folders of the system alone, where a claude
+// installed through nvm or mise is missing.
+func NewCheckerWithEnvironment(sys system.System, runners runner.Locator, env userenv.Environment) Checker {
+	return &executableChecker{sys: sys, runners: runners, env: env}
+}
+
 func (c *executableChecker) Check(ctx context.Context) (Report, error) {
-	path, found := c.findClaude()
+	path, found := c.findClaude(ctx)
 	if !found {
 		return Report{Status: StatusNotFound}, nil
 	}
@@ -238,12 +250,15 @@ func MinimumVersion(tested string) (string, error) {
 	return fmt.Sprintf("%d.%d.0", parts[0], part(parts, 1)), nil
 }
 
-// findClaude returns the first claude of PATH, then of the common locations, its links resolved.
-func (c *executableChecker) findClaude() (string, bool) {
+// findClaude returns the first claude of the PATH of the process, then of the PATH of the agents,
+// then of the common locations, its links resolved. The PATH of the process comes first, so that
+// a service run with a claude of its own runs that one.
+func (c *executableChecker) findClaude(ctx context.Context) (string, bool) {
 	candidates := make([]string, 0, 1+len(commonLocations))
 	if path, err := c.sys.LookPath("claude"); err == nil {
 		candidates = append(candidates, path)
 	}
+	candidates = append(candidates, c.inAgentPath(ctx)...)
 	home, homeErr := c.sys.HomeDir()
 	for _, location := range commonLocations {
 		if !filepath.IsAbs(location) {
@@ -261,6 +276,26 @@ func (c *executableChecker) findClaude() (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// inAgentPath returns where claude would be in each folder of the PATH of the agents.
+func (c *executableChecker) inAgentPath(ctx context.Context) []string {
+	if c.env == nil {
+		return nil
+	}
+	var candidates []string
+	for _, entry := range c.env.Environ(ctx) {
+		path, ok := strings.CutPrefix(entry, "PATH=")
+		if !ok {
+			continue
+		}
+		for dir := range strings.SplitSeq(path, string(os.PathListSeparator)) {
+			if filepath.IsAbs(dir) {
+				candidates = append(candidates, filepath.Join(dir, "claude"))
+			}
+		}
+	}
+	return candidates
 }
 
 // CompareVersions compares two versions on their dotted numbers, a missing number counting as 0:
