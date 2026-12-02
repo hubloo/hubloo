@@ -39,6 +39,11 @@ type Config struct {
 	// Pprof serves the profiles of the service (net/http/pprof) on PprofSocketPath, a Unix socket
 	// only its owner opens. A switch for the developers of hubloo, never for a user.
 	Pprof bool `env:"HUBLOO_PPROF"`
+	// NoConnectors keeps the connectors from their outside services, as GitHub for the pull requests
+	// and the checks of a session: no connector serves any repository, and nothing is asked of those
+	// services. The scratch service of the visual checks of the developers runs so, on a copy of the
+	// data of a user, without spending their rate limit.
+	NoConnectors bool `env:"HUBLOO_NO_CONNECTORS"`
 	// HomeDir is the home directory of the user the service runs as, which Load fills; empty when
 	// it cannot be found and nothing else needed it.
 	HomeDir string

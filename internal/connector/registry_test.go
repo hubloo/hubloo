@@ -9,6 +9,7 @@ import (
 	"go.uber.org/fx"
 	"go.uber.org/fx/fxtest"
 
+	"github.com/hubloo/hubloo/internal/config"
 	"github.com/hubloo/hubloo/internal/connector"
 )
 
@@ -31,7 +32,7 @@ func TestRegistryResolvesTheConnectorOfAHost(t *testing.T) {
 func TestModuleProvidesTheRegistryOfTheGroup(t *testing.T) {
 	var registry connector.Registry
 	app := fxtest.New(t,
-		fx.Supply(zerolog.Nop()),
+		fx.Supply(config.Config{}, zerolog.Nop()),
 		fx.Provide(fx.Annotate(func() connector.Connector { return &fake{id: "github", hosts: []string{"github.com"}} },
 			fx.ResultTags(connector.Group))),
 		connector.Module,
@@ -44,4 +45,22 @@ func TestModuleProvidesTheRegistryOfTheGroup(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, connector.ID("github"), c.ID())
+}
+
+func TestModuleServesNoRepositoryWithTheConnectorsOff(t *testing.T) {
+	var registry connector.Registry
+	app := fxtest.New(t,
+		fx.Supply(config.Config{NoConnectors: true}, zerolog.Nop()),
+		fx.Provide(fx.Annotate(func() connector.Connector { return &fake{id: "github", hosts: []string{"github.com"}} },
+			fx.ResultTags(connector.Group))),
+		connector.Module,
+		fx.Populate(&registry),
+	)
+	app.RequireStart()
+	defer app.RequireStop()
+
+	_, err := registry.For(connector.RepoRef{Host: "github.com", Owner: "o", Name: "r"})
+
+	require.ErrorIs(t, err, connector.ErrNoConnector)
+	assert.Empty(t, registry.Connectors())
 }
