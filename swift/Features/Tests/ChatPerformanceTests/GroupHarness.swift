@@ -71,12 +71,7 @@ final class GroupHarness {
     func open() {
         let size = CGSize(
             width: Self.chatWidth * CGFloat(models.count) + Spacing.s * CGFloat(models.count), height: Self.height)
-        let window = HarnessWindow(
-            contentRect: CGRect(origin: ChatHarness.offscreen, size: size), styleMask: [.borderless],
-            backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.ignoresMouseEvents = true
-        window.setFrameOrigin(ChatHarness.offscreen)
+        let window = HarnessWindow(size: size)
         self.window = window
         Self.openWindows.append(window)
         let models = models

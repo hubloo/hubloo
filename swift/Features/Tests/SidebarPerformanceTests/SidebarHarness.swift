@@ -26,8 +26,6 @@ import XCTest
 final class SidebarHarness {
     /// The time of a frame on a 120 Hz display.
     static let frameBudget: Duration = .microseconds(8_333)
-    /// Where the window of the harness lies: off every screen.
-    static let offscreen = CGPoint(x: -20_000, y: -20_000)
     /// The frames between two keys while typing: about fifteen keys a second.
     static let framesPerKey = 8
     /// The frames between two changes of a session while live updates arrive: every 100 ms.
@@ -83,12 +81,7 @@ final class SidebarHarness {
     /// main thread until then.
     @discardableResult
     func open(height: CGFloat = 900) -> Duration {
-        let window = NSWindow(
-            contentRect: CGRect(origin: Self.offscreen, size: CGSize(width: Size.sidebar, height: height)),
-            styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.ignoresMouseEvents = true
-        window.setFrameOrigin(Self.offscreen)
+        let window = OffscreenWindow(size: CGSize(width: Size.sidebar, height: height))
         self.window = window
         Self.openWindows.append(window)
         return Self.work {

@@ -114,15 +114,25 @@ extension ChatHarness {
 /// HarnessWindow is the window of a chat harness: a view that follows a press reads the events the
 /// harness made for it from the window itself, before anything in the queue of the app. An event
 /// posted to that queue may come back with another location in the window on a busy machine, a
-/// mouse up moved by thousands of points, which took a click off the link it was made on.
-final class HarnessWindow: NSWindow {
+/// mouse up moved by thousands of points, which took a click off the link it was made on. A view
+/// that asks for more than the harness made never waits for the queue, which nothing fills in a
+/// test: it is given the lift of the press, or nothing, and the test goes on.
+final class HarnessWindow: OffscreenWindow {
     /// The events of the press in progress, in their order.
     var followingEvents: [NSEvent] = []
+    /// Where the last event given stood, for the lift that ends a press the harness made no more of.
+    private var lastLocation = CGPoint.zero
 
     override func nextEvent(matching mask: NSEvent.EventTypeMask) -> NSEvent? {
         if let index = followingEvents.firstIndex(where: { mask.contains(NSEvent.EventTypeMask(type: $0.type)) }) {
-            return followingEvents.remove(at: index)
+            let event = followingEvents.remove(at: index)
+            lastLocation = event.locationInWindow
+            return event
         }
-        return super.nextEvent(matching: mask)
+        guard mask.contains(.leftMouseUp) else { return nil }
+        return NSEvent.mouseEvent(
+            with: .leftMouseUp, location: lastLocation, modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: windowNumber, context: nil, eventNumber: 0,
+            clickCount: 1, pressure: 0)
     }
 }

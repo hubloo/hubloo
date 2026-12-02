@@ -29,8 +29,6 @@ final class WindowHarness {
     static let frameBudget: Duration = .microseconds(8_333)
     /// The frames of a second.
     static let framesPerSecond = 120
-    /// Where the window of the harness lies: off every screen.
-    static let offscreen = CGPoint(x: -20_000, y: -20_000)
     /// The sessions the store holds: those listed, the rest archived imports.
     static let sessionCount = 9_000
     /// The sessions listed, neither archived nor imported.
@@ -82,12 +80,7 @@ final class WindowHarness {
 
     /// Opens the window and draws frames until the main thread rests.
     func open() {
-        let window = NSWindow(
-            contentRect: CGRect(origin: Self.offscreen, size: CGSize(width: 1_400, height: 900)),
-            styleMask: [.borderless], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.ignoresMouseEvents = true
-        window.setFrameOrigin(Self.offscreen)
+        let window = OffscreenWindow(size: CGSize(width: 1_400, height: 900))
         self.window = window
         Self.openWindows.append(window)
         let store = store
