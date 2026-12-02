@@ -6,8 +6,10 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"io"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -27,9 +29,9 @@ const (
 // environment of the service, and returns the environment it exports. The shell prints it with
 // NUL separators, which no value holds, between two markers, so that what its files print around
 // it is ignored. Each marker is printed in two halves, so that the command line, which a shell may
-// echo, never holds it whole. Nothing is read from stdin, nothing written on stderr is kept, and
-// the shell runs in a session of its own: it holds no terminal, and once ctx is done or the
-// timeout passes, it is killed with everything it started.
+// echo, never holds it whole. stdin holds nothing but the command a csh reads there, nothing
+// written on stderr is kept, and the shell runs in a session of its own: it holds no terminal, and
+// once ctx is done or the timeout passes, it is killed with everything it started.
 func run(ctx context.Context, shell, home string, service []string, timeout time.Duration) ([]string, error) {
 	token := rand.Text()
 	begin, end := "hubloo-env-begin-"+token, "hubloo-env-end-"+token
@@ -37,8 +39,10 @@ func run(ctx context.Context, shell, home string, service []string, timeout time
 		"/usr/bin/printf '%%s%%s' 'hubloo-env-' 'end-%[1]s'", token)
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, shell, append(shellFlags(shell), script)...) //nolint:gosec // the shell of the user record
+	args, stdin := invocation(shell, script)
+	cmd := exec.CommandContext(ctx, shell, args...) //nolint:gosec // the shell of the user record
 	cmd.Dir = home
+	cmd.Stdin = stdin
 	cmd.Env = append(append(make([]string, 0, len(service)+1), service...), ResolvingVariable+"=1")
 	out := &capped{max: maxOutput}
 	cmd.Stdout = out
@@ -64,14 +68,16 @@ func run(ctx context.Context, shell, home string, service []string, timeout time
 	return nil, fmt.Errorf("the login shell %s exited: %w", shell, ErrNoEnvironment)
 }
 
-// shellFlags are the flags that make shell an interactive login shell running a command. csh and
-// tcsh take -l only as their sole flag: they run interactive alone.
-func shellFlags(shell string) []string {
+// invocation returns the arguments that make shell a login shell running script, and what it
+// reads on stdin. Most shells run it with -c, interactive so that they read their rc file too. csh
+// and tcsh take -l only as their sole flag: they read script on stdin, after their .cshrc and their
+// .login.
+func invocation(shell, script string) ([]string, io.Reader) {
 	switch filepath.Base(shell) {
 	case "csh", "tcsh":
-		return []string{"-i", "-c"}
+		return []string{"-l"}, strings.NewReader(script + "\n")
 	}
-	return []string{"-l", "-i", "-c"}
+	return []string{"-l", "-i", "-c", script}, nil
 }
 
 // between returns the entries of the environment printed between begin and end, separated by

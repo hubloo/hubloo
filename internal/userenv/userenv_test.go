@@ -58,7 +58,9 @@ func withFakeShells(m *testing.M) int {
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 	// FAKE_RC runs as the startup files of the shell would, FAKE_LOGOUT as its logout file.
-	script := "#!/bin/sh\neval \"$FAKE_RC\"\nfor last; do :; done\n/bin/sh -c \"$last\"\neval \"$FAKE_LOGOUT\"\n"
+	// A csh, given -l alone, reads its command on stdin.
+	script := "#!/bin/sh\neval \"$FAKE_RC\"\nfor last; do :; done\nif [ \"$last\" = -l ]; then last=$(cat); fi\n" +
+		"/bin/sh -c \"$last\"\neval \"$FAKE_LOGOUT\"\n"
 	zsh := filepath.Join(dir, "zsh")
 	if err := os.WriteFile(zsh, []byte(script), 0o700); err != nil { //nolint:gosec // the fake shell
 		_, _ = fmt.Fprintln(os.Stderr, err)
@@ -186,16 +188,38 @@ pwd > ` + args + `.pwd
 	assert.Contains(t, f.logs.String(), `"variables":`)
 }
 
-func TestCshAndTcshAreGivenLoginAlone(t *testing.T) {
+func TestCshAndTcshAreGivenLoginAloneAndTheirCommandOnStdin(t *testing.T) {
 	args := filepath.Join(t.TempDir(), "args")
-	shell := login{name: "tcsh", rc: `echo "$@" > ` + args}
+	shell := login{name: "tcsh", rc: `echo "$@" > ` + args + `; export FROM_SHELL=yes`}
 
 	f := start(t, shell, userenv.Options{})
-	f.env.Environ(t.Context())
+	env := f.env.Environ(t.Context())
 
 	given, err := os.ReadFile(args)
 	require.NoError(t, err)
-	assert.Regexp(t, `^-i -c `, string(given))
+	assert.Equal(t, "-l\n", string(given))
+	assert.Equal(t, "yes", value(t, env, "FROM_SHELL"))
+}
+
+func TestARealTcshReadsItsCshrcAndItsLogin(t *testing.T) {
+	const tcsh = "/bin/tcsh"
+	if _, err := os.Stat(tcsh); err != nil {
+		t.Skip("no tcsh on this machine")
+	}
+	home := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(home, ".cshrc"), []byte("setenv FROM_CSHRC yes\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(home, ".login"), []byte("echo welcome\nsetenv FROM_LOGIN yes\n"), 0o600))
+	lc := fxtest.NewLifecycle(t)
+	svc := []string{"HOME=" + home, "PATH=/usr/bin:/bin:/usr/sbin:/sbin", "USER=someone"}
+	env := userenv.NewEnvironmentWithOptions(lc, config.Config{UserShell: tcsh, HomeDir: home}, zerolog.Nop(),
+		userenv.Options{Service: svc, ToolDirs: []string{}})
+	lc.RequireStart()
+	t.Cleanup(func() { lc.RequireStop() })
+
+	got := env.Environ(t.Context())
+
+	assert.Equal(t, "yes", value(t, got, "FROM_CSHRC"))
+	assert.Equal(t, "yes", value(t, got, "FROM_LOGIN"))
 }
 
 func TestTheShellReadsNothingAndKnowsItResolves(t *testing.T) {
