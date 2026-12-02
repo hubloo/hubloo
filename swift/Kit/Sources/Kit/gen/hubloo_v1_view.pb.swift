@@ -415,6 +415,10 @@ public nonisolated struct Hubloo_V1_Row: Sendable {
   /// Clears the value of `trailingSince`. Subsequent reads from it will return its default value.
   public mutating func clearTrailingSince() {self._trailingSince = nil}
 
+  /// The whole of what the line says, shown when the pointer rests on it, such as a command the
+  /// text gives only the first line of; shown as it is.
+  public var tooltip: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -882,7 +886,7 @@ nonisolated extension Hubloo_V1_Section: SwiftProtobuf.Message, SwiftProtobuf._M
 
 nonisolated extension Hubloo_V1_Row: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Row"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}symbol\0\u{1}text\0\u{1}mono\0\u{3}trailing_value\0\u{3}trailing_tone\0\u{1}link\0\u{3}symbol_tone\0\u{1}status\0\u{1}code\0\u{3}trailing_diff\0\u{1}muted\0\u{3}trailing_since\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}symbol\0\u{1}text\0\u{1}mono\0\u{3}trailing_value\0\u{3}trailing_tone\0\u{1}link\0\u{3}symbol_tone\0\u{1}status\0\u{1}code\0\u{3}trailing_diff\0\u{1}muted\0\u{3}trailing_since\0\u{1}tooltip\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -902,6 +906,7 @@ nonisolated extension Hubloo_V1_Row: SwiftProtobuf.Message, SwiftProtobuf._Messa
       case 10: try { try decoder.decodeSingularMessageField(value: &self._trailingDiff) }()
       case 11: try { try decoder.decodeSingularBoolField(value: &self.muted) }()
       case 12: try { try decoder.decodeSingularMessageField(value: &self._trailingSince) }()
+      case 13: try { try decoder.decodeSingularStringField(value: &self.tooltip) }()
       default: break
       }
     }
@@ -948,6 +953,9 @@ nonisolated extension Hubloo_V1_Row: SwiftProtobuf.Message, SwiftProtobuf._Messa
     try { if let v = self._trailingSince {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 12)
     } }()
+    if !self.tooltip.isEmpty {
+      try visitor.visitSingularStringField(value: self.tooltip, fieldNumber: 13)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -964,6 +972,7 @@ nonisolated extension Hubloo_V1_Row: SwiftProtobuf.Message, SwiftProtobuf._Messa
     if lhs._trailingDiff != rhs._trailingDiff {return false}
     if lhs.muted != rhs.muted {return false}
     if lhs._trailingSince != rhs._trailingSince {return false}
+    if lhs.tooltip != rhs.tooltip {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

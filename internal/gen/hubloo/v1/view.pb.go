@@ -570,6 +570,9 @@ type Row struct {
 	// since, to the minute, and keeps it going between two views. trailing_value is what an app
 	// that does not read it shows.
 	TrailingSince *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=trailing_since,json=trailingSince,proto3" json:"trailing_since,omitempty"`
+	// The whole of what the line says, shown when the pointer rests on it, such as a command the
+	// text gives only the first line of; shown as it is.
+	Tooltip       string `protobuf:"bytes,13,opt,name=tooltip,proto3" json:"tooltip,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -686,6 +689,13 @@ func (x *Row) GetTrailingSince() *timestamppb.Timestamp {
 		return x.TrailingSince
 	}
 	return nil
+}
+
+func (x *Row) GetTooltip() string {
+	if x != nil {
+		return x.Tooltip
+	}
+	return ""
 }
 
 // ProgressRow is a thin bar between a label and its value.
@@ -1254,7 +1264,7 @@ const file_hubloo_v1_view_proto_rawDesc = "" +
 	"\x05title\x18\x01 \x01(\tR\x05title\x12#\n" +
 	"\rtrailing_text\x18\x02 \x01(\tR\ftrailingText\x12+\n" +
 	"\bchildren\x18\x03 \x03(\v2\x0f.hubloo.v1.ViewR\bchildren\x12\x12\n" +
-	"\x04link\x18\x04 \x01(\tR\x04link\"\xbf\x03\n" +
+	"\x04link\x18\x04 \x01(\tR\x04link\"\xd9\x03\n" +
 	"\x03Row\x12\x16\n" +
 	"\x06symbol\x18\x01 \x01(\tR\x06symbol\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12\x12\n" +
@@ -1269,7 +1279,8 @@ const file_hubloo_v1_view_proto_rawDesc = "" +
 	"\rtrailing_diff\x18\n" +
 	" \x01(\v2\x14.hubloo.v1.DiffStatsR\ftrailingDiff\x12\x14\n" +
 	"\x05muted\x18\v \x01(\bR\x05muted\x12A\n" +
-	"\x0etrailing_since\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\rtrailingSince\"\x83\x01\n" +
+	"\x0etrailing_since\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\rtrailingSince\x12\x18\n" +
+	"\atooltip\x18\r \x01(\tR\atooltip\"\x83\x01\n" +
 	"\vProgressRow\x12\x14\n" +
 	"\x05label\x18\x01 \x01(\tR\x05label\x12\x1a\n" +
 	"\bfraction\x18\x02 \x01(\x01R\bfraction\x12\x1d\n" +

@@ -1760,6 +1760,11 @@ components:
              since, to the minute, and keeps it going between two views. trailing_value is what an app
              that does not read it shows.
           format: date-time
+        tooltip:
+          type: string
+          description: |-
+            The whole of what the line says, shown when the pointer rests on it, such as a command the
+             text gives only the first line of; shown as it is.
       description: 'Row is a line: an icon, a text and a value on the right.'
     hubloo.v1.RunModuleActionRequest:
       type: object
