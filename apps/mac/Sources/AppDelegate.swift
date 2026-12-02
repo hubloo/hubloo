@@ -67,6 +67,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSWindow.allowsAutomaticWindowTabbing = false
         // Before the launch ends, so that a click on a notification that launched the app reaches it.
         if scratch == nil { services.notifications.install() }
+        // Before any window shows: a window of a scratch instance shows on its display alone.
+        scratchWindow?.start()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -78,7 +80,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .enableOnce()
         }
         control?.start()
-        scratchWindow?.start()
         monitor.signals = { [services] in
             ServiceSignals(
                 streamLive: services.store.connectionStates.values.contains(.live), active: NSApp.isActive)

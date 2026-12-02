@@ -4,47 +4,119 @@ import ServiceSetup
 import UniformTypeIdentifiers
 
 /// ScratchWindow keeps the windows of a scratch instance on the display the harness named, a virtual
-/// display nobody sees: each titled window the app opens moves there, filling the display under its
-/// menu bar, and the main window shows there without the app ever coming to the front, which a
-/// scratch instance never does.
+/// display nobody sees, and never brings the app to the front, which a scratch instance never does.
+///
+/// macOS opens a window on the display of the user, and SwiftUI may show the main window there as the
+/// app launches: so each window of its own, titled and neither a sheet nor a child, moves to the
+/// display as it is about to show, before AppKit orders it in (ScratchWindow.guardOrdering), and is
+/// not ordered in at all while the display is not listed. The main window, which SwiftUI may leave
+/// out, shows there once placed.
 @MainActor
 final class ScratchWindow {
+    /// The keeper of the windows of the process, while one keeps them.
+    private(set) static var current: ScratchWindow?
+    /// Whether the ordering methods of NSWindow gave way to those of a scratch instance: exchanged
+    /// twice, they would be AppKit's again.
+    private static var isGuarding = false
+
     private let displayID: CGDirectDisplayID
-    private var placed: Set<ObjectIdentifier> = []
     private var watching: Task<Void, Never>?
 
     init(displayID: CGDirectDisplayID) {
         self.displayID = displayID
     }
 
-    /// Places the windows from now on: the app opens them as it goes, so they are looked at twice a
-    /// second, a few windows each time.
+    /// Keeps the windows from now on: called as the launch begins, before any window shows.
     func start() {
+        Self.current = self
+        Self.guardOrdering()
         watching = Task { [weak self] in
             while !Task.isCancelled {
-                self?.place()
+                self?.showMainWindow()
                 try? await Task.sleep(for: .milliseconds(500))
             }
         }
     }
 
-    private func place() {
-        guard
-            let screen = NSScreen.screens.first(where: {
-                ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
-                    == displayID
-            })
-        else { return }
-        for window in NSApp.windows where window.styleMask.contains(.titled) && window.parent == nil {
-            let id = ObjectIdentifier(window)
-            if !placed.contains(id) || window.screen != screen {
-                window.setFrame(screen.visibleFrame, display: false)
-                placed.insert(id)
-            }
-            if !window.isVisible, window.identifier?.rawValue.hasPrefix(HomeView.windowID) == true {
-                window.orderFrontRegardless()
-            }
+    /// The screen of the display, once AppKit lists it.
+    private var screen: NSScreen? {
+        NSScreen.screens.first {
+            ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == displayID
         }
+    }
+
+    /// Moves a window of its own to the display, unless it stands there already, and tells whether it
+    /// may show: the main window fills the display under its menu bar, any other keeps its size,
+    /// centred on it (ScratchInstance.frame). Sheets, child windows, panels without a title, menus
+    /// and popovers go where their window goes. A window of its own may not show while the display
+    /// is not listed: it would show on a display of the user.
+    fileprivate func place(_ window: NSWindow) -> Bool {
+        guard window.styleMask.contains(.titled), window.parent == nil, window.sheetParent == nil else {
+            return true
+        }
+        guard let screen else { return false }
+        guard window.screen != screen else { return true }
+        let isMain = window.identifier?.rawValue.hasPrefix(HomeView.windowID) == true
+        window.setFrame(
+            ScratchInstance.frame(of: window.frame, isMain: isMain, on: screen.visibleFrame), display: false)
+        return true
+    }
+
+    /// Shows the main window on the display, if SwiftUI left it out.
+    private func showMainWindow() {
+        for window in NSApp.windows where window.identifier?.rawValue.hasPrefix(HomeView.windowID) == true {
+            if !window.isVisible, place(window), window.screen == screen { window.orderFrontRegardless() }
+        }
+    }
+
+    /// Has every window of the process pass by place before AppKit orders it in, however it is asked
+    /// to: the ordering methods of NSWindow give way to those of a scratch instance, which place the
+    /// window, then call them.
+    private static func guardOrdering() {
+        guard !isGuarding else { return }
+        isGuarding = true
+        let pairs: [(Selector, Selector)] = [
+            (#selector(NSWindow.order(_:relativeTo:)), #selector(NSWindow.scratchOrder(_:relativeTo:))),
+            (#selector(NSWindow.orderFront(_:)), #selector(NSWindow.scratchOrderFront(_:))),
+            (#selector(NSWindow.orderFrontRegardless), #selector(NSWindow.scratchOrderFrontRegardless)),
+            (#selector(NSWindow.makeKeyAndOrderFront(_:)), #selector(NSWindow.scratchMakeKeyAndOrderFront(_:))),
+        ]
+        for (original, guarded) in pairs {
+            guard let original = class_getInstanceMethod(NSWindow.self, original),
+                let guarded = class_getInstanceMethod(NSWindow.self, guarded)
+            else { continue }
+            method_exchangeImplementations(original, guarded)
+        }
+    }
+}
+
+/// The ordering methods of a scratch instance, which ScratchWindow puts in the place of those of
+/// AppKit: the window moves to the display of the harness, then AppKit orders it as asked. The
+/// implementations are exchanged, so each calls the one of AppKit under its own name.
+extension NSWindow {
+    @objc fileprivate func scratchOrder(_ place: NSWindow.OrderingMode, relativeTo other: Int) {
+        guard place == .out || mayShow else { return }
+        scratchOrder(place, relativeTo: other)
+    }
+
+    @objc fileprivate func scratchOrderFront(_ sender: Any?) {
+        guard mayShow else { return }
+        scratchOrderFront(sender)
+    }
+
+    @objc fileprivate func scratchOrderFrontRegardless() {
+        guard mayShow else { return }
+        scratchOrderFrontRegardless()
+    }
+
+    @objc fileprivate func scratchMakeKeyAndOrderFront(_ sender: Any?) {
+        guard mayShow else { return }
+        scratchMakeKeyAndOrderFront(sender)
+    }
+
+    /// Whether the window may show, once placed on the display of the harness.
+    private var mayShow: Bool {
+        ScratchWindow.current?.place(self) ?? true
     }
 }
 
