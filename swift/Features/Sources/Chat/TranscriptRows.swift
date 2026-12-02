@@ -15,10 +15,13 @@ enum FileFold {
 }
 
 /// What a tool row opens under it. While the call runs, a running line stands where its result
-/// will come, rather than an empty result.
+/// will come, rather than an empty result. A long output shows its last lines, then all of them
+/// once the reader asks with onShowAll, the conversation laying the row out again at its height.
 struct ToolDetailView: View {
     let detail: ToolDetail
     let isRunning: Bool
+    var showsAll = false
+    var onShowAll: (() -> Void)?
 
     var body: some View {
         ChipDetail {
@@ -31,13 +34,22 @@ struct ToolDetailView: View {
                 if more > 0 { DetailLine(String(localized: "+ \(more) more", bundle: #bundle), mono: false) }
                 if isRunning { RunningLine() }
             case .output(let command, let lines):
-                LongOutput(command: command, lines: lines, isRunning: isRunning)
+                output(command: command, lines: lines)
             case .raw(let input, let output):
                 DetailWell { Text(input).textStyle(.mono, tone: .secondary).textSelection(.enabled) }
                 if !output.isEmpty || isRunning {
-                    LongOutput(lines: ToolPresentation.resultLines(output, keepBlank: true), isRunning: isRunning)
+                    self.output(command: nil, lines: ToolPresentation.resultLines(output, keepBlank: true))
                 }
             }
+        }
+    }
+
+    /// The output of the call: every line once the reader asked, else the last ones.
+    @ViewBuilder private func output(command: String?, lines: [String]) -> some View {
+        if showsAll {
+            LongOutput(command: command, lines: lines, tailCount: lines.count, isRunning: isRunning)
+        } else {
+            LongOutput(command: command, lines: lines, isRunning: isRunning, onShowAll: onShowAll)
         }
     }
 

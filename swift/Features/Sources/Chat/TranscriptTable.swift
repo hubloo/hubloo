@@ -127,6 +127,8 @@ final class TranscriptTableController: NSObject {
     var unfoldedCode: [String: Set<Int>] = [:]
     var copiedCode: [String: Set<Int>] = [:]
     var expandedPasted: Set<String> = []
+    /// The tool lines whose detail shows every line of the output, by the id of their entry.
+    var outputsShownWhole: Set<String> = []
 
     var memos: [String: MarkdownMemoLayout] = [:]
     var lastRendered: [String: RenderedMarkdown] = [:]

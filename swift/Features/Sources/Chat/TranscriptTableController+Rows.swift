@@ -91,13 +91,26 @@ extension TranscriptTableController {
 
     func detailHeight(_ entry: ToolEntry) -> CGFloat {
         let detail = ToolPresentation.detail(for: entry)
+        let showsAll = outputsShownWhole.contains(entry.id)
         var content = Hasher()
         content.combine(String(describing: detail))
         content.combine(entry.isRunning)
+        content.combine(showsAll)
         return hostedHeight(key: "detail:\(entry.id)", content: content.finalize()) {
             AnyView(
-                ToolDetailView(detail: detail, isRunning: entry.isRunning).environment(\.readingSize, self.readingSize))
+                ToolDetailView(
+                    detail: detail, isRunning: entry.isRunning, showsAll: showsAll,
+                    onShowAll: { [weak self] in self?.showWholeOutput(of: entry.id) }
+                )
+                .environment(\.readingSize, self.readingSize))
         }
+    }
+
+    /// Shows every line of the output in the detail of a tool line, as the reader asked: its row
+    /// lays out again at the height the detail takes.
+    func showWholeOutput(of entryID: String) {
+        guard outputsShownWhole.insert(entryID).inserted else { return }
+        detailToggled(entryID)
     }
 
     func queuedHeight(_ message: QueuedMessage) -> CGFloat {
