@@ -35,7 +35,8 @@ jobs:
   # What a pull request or a push to main changed, for the jobs it calls for (scripts/ci-changes.sh):
   # the macOS jobs wait for one of the five macOS runners of the organization, so none runs for a
   # change it cannot check. A push to main compares with the last commit of main whose run
-  # succeeded. A job skipped by its condition reports success, so it never holds a pull request.
+  # succeeded; a run attempted again runs every job. A job skipped by its condition reports
+  # success, so it never holds a pull request.
   changes:
     name: changes
     runs-on: ubuntu-latest
@@ -60,6 +61,7 @@ jobs:
       - id: changes
         env:
           EVENT: ${{ github.event_name }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
           GH_TOKEN: ${{ github.token }}
         run: |
           scripts/ci-changes.sh

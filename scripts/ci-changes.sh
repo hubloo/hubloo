@@ -4,16 +4,23 @@
 # merges into, its first parent. A push to main compares with the last commit of main whose run of
 # CI succeeded: a job of a later run that failed, or never got a runner, runs again until a run
 # succeeds, and a job it skips would have restored its cache exactly and saved nothing. Without that
-# commit, and on any other event, every job runs.
+# commit, on any other event, and when a run is attempted again (RUN_ATTEMPT above 1), every job
+# runs: the commit of a run of main that succeeded is the last one that succeeded, so its own
+# second attempt would compare it with itself and run nothing.
 #
-#   EVENT=pull_request|push|workflow_dispatch GITHUB_REPOSITORY=owner/name scripts/ci-changes.sh
+#   EVENT=pull_request|push|workflow_dispatch RUN_ATTEMPT=1 GITHUB_REPOSITORY=owner/name scripts/ci-changes.sh
 #
 # Run it at the root of the checkout; a push needs gh, with a token that reads the runs of Actions.
 set -euo pipefail
 
 all=true
 files=""
-case "${EVENT:-}" in
+event="${EVENT:-}"
+if ((${RUN_ATTEMPT:-1} > 1)); then
+  echo "attempt ${RUN_ATTEMPT} of the run: every job runs" >&2
+  event=again
+fi
+case "$event" in
   pull_request)
     if files="$(git diff --name-only HEAD^1 HEAD)"; then
       all=false
