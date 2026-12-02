@@ -641,6 +641,11 @@ func (s *service) Send(ctx context.Context, userID string, req *hubloov1.SendMes
 			ClientMessageId: req.GetClientMessageId(), Text: req.GetText(), Images: previews(images),
 		}
 		lr, err := s.ensureRunLocked(ctx, userID, req.GetSessionId(), first)
+		if errors.Is(err, errMessageKept) {
+			// The conversation holds the message and says why its agent did not start: the app has
+			// nothing to send again, and a repeat finds the message recorded.
+			return nil
+		}
 		if err != nil {
 			return err
 		}
