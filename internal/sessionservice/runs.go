@@ -261,7 +261,10 @@ func (s *service) start(
 		return nil, ErrShuttingDown
 	}
 	log.Warn().Err(err).Msg("start the agent")
-	s.fail(context.WithoutCancel(ctx), userID, sessionID, startFailure(err), first)
+	recorded := s.fail(context.WithoutCancel(ctx), userID, sessionID, startFailure(err), first)
+	if first != nil && recorded {
+		return nil, fmt.Errorf("%w: %w: %w", ErrUnavailable, errMessageKept, err)
+	}
 	return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
 }
 
@@ -919,10 +922,11 @@ func startFailure(err error) *hubloov1.SessionFailure {
 }
 
 // fail records that a session failed and why, and says so in its conversation with a notice of the
-// same kind, in one unit of work; first, the message the agent was to take, comes before it.
+// same kind, in one unit of work; first, the message the agent was to take, comes before it. It
+// tells whether that unit of work committed: when it did not, first is kept nowhere.
 func (s *service) fail(
 	ctx context.Context, userID, sessionID string, failure *hubloov1.SessionFailure, first *hubloov1.UserMessage,
-) {
+) bool {
 	s.forgetResumes(sessionID)
 	notice := &hubloov1.Notice{Kind: failure.GetKind(), Code: failure.GetCode()}
 	given, err := s.untakenItems(ctx, userID, sessionID)
@@ -953,7 +957,9 @@ func (s *service) fail(
 	})
 	if err != nil {
 		s.log.Error().Err(err).Str("session_id", sessionID).Msg("record that the session failed")
+		return false
 	}
+	return true
 }
 
 // keep adds a message of the user the agent never got to the conversation, for the user to see.

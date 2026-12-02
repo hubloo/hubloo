@@ -222,9 +222,70 @@ func TestASessionWhoseAgentCannotStartFailsAndSaysWhy(t *testing.T) {
 		assert.Equal(t, c.kind, notice.GetKind(), name)
 		assert.Equal(t, c.code, notice.GetCode(), name)
 		assert.Empty(t, notice.GetText(), name)
-		err = e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{SessionId: s.GetId(), Text: "again"})
-		require.ErrorIs(t, err, sessionservice.ErrUnavailable, name)
+		// The message is kept with the notice of the failure: it is sent, and its repeat, as when the
+		// answer was lost, keeps no second one.
+		again := &hubloov1.SendMessageRequest{SessionId: s.GetId(), ClientMessageId: "msg_again", Text: "again"}
+		require.NoError(t, e.service.Send(t.Context(), e.owner, again), name)
+		require.NoError(t, e.service.Send(t.Context(), e.owner, again), name)
+		assert.Equal(t, 1, countMessages(t, e, s.GetId(), "again"), name)
 	}
+}
+
+// countMessages counts the messages of the user of text in the conversation of a session.
+func countMessages(t *testing.T, e *env, sessionID, text string) int {
+	t.Helper()
+	count := 0
+	for _, entry := range conversationOrder(t, e, sessionID) {
+		if entry == text {
+			count++
+		}
+	}
+	return count
+}
+
+func TestASendWhoseFailureCannotBeRecordedIsNotSent(t *testing.T) {
+	e := newEnv(t)
+	e.exec.failStarts(errBoom)
+	s, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{Cwd: work})
+	require.NoError(t, err)
+	_, err = e.db.ExecContext(t.Context(),
+		"CREATE TRIGGER refuse BEFORE INSERT ON items BEGIN SELECT RAISE(ABORT, 'refused'); END")
+	require.NoError(t, err)
+	req := &hubloov1.SendMessageRequest{SessionId: s.GetId(), ClientMessageId: "msg_lost", Text: "again"}
+
+	require.ErrorIs(t, e.service.Send(t.Context(), e.owner, req), sessionservice.ErrUnavailable,
+		"the message is kept nowhere: it is not sent")
+
+	_, err = e.db.ExecContext(t.Context(), "DROP TRIGGER refuse")
+	require.NoError(t, err)
+	require.NoError(t, e.service.Send(t.Context(), e.owner, req), "sent again under its identifier, it is kept")
+	assert.Equal(t, 1, countMessages(t, e, s.GetId(), "again"))
+}
+
+func TestTwoSendsOfAMessageWhileTheAgentFailsToStartKeepItOnce(t *testing.T) {
+	e := newEnv(t)
+	e.exec.failStarts(errBoom)
+	s, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{Cwd: work})
+	require.NoError(t, err)
+	gate := make(chan struct{})
+	e.exec.mu.Lock()
+	e.exec.startGate = gate
+	e.exec.mu.Unlock()
+	req := &hubloov1.SendMessageRequest{SessionId: s.GetId(), ClientMessageId: "msg_twice", Text: "twice"}
+
+	errs := make(chan error, 2)
+	var sends sync.WaitGroup
+	for range 2 {
+		sends.Go(func() { errs <- e.service.Send(t.Context(), e.owner, req) })
+	}
+	close(gate)
+	sends.Wait()
+	close(errs)
+
+	for err := range errs {
+		require.NoError(t, err)
+	}
+	assert.Equal(t, 1, countMessages(t, e, s.GetId(), "twice"))
 }
 
 func TestAFailureIsDroppedOnceTheAgentWorksAgain(t *testing.T) {
@@ -701,7 +762,10 @@ func TestSendToAnImportedSessionWhoseConversationIsGoneKeepsTheMessage(t *testin
 		SessionId: imported.GetId(), Text: "go on", ClientMessageId: "msg_lost",
 	})
 
-	require.ErrorIs(t, err, executor.ErrConversationNotFound)
+	require.NoError(t, err, "the message is kept: it is sent")
+	require.NoError(t, e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{
+		SessionId: imported.GetId(), Text: "go on", ClientMessageId: "msg_lost",
+	}), "a repeat changes nothing")
 	got, err := e.service.Get(t.Context(), e.owner, imported.GetId())
 	require.NoError(t, err)
 	assert.Equal(t, failed, got.GetState())

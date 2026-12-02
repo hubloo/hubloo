@@ -51,6 +51,10 @@ var (
 	// ErrFolderMissing is returned for a message to a session whose folder is gone and whose agent
 	// does not run: a new agent cannot start there.
 	ErrFolderMissing = errors.New("FOLDER_MISSING")
+
+	// errMessageKept says an agent that could not start failed its session with the message it was
+	// to take kept in the conversation, the notice of the failure after it.
+	errMessageKept = errors.New("MESSAGE_KEPT")
 )
 
 // SessionService creates and drives the sessions of the users. A command that carries the
@@ -76,8 +80,9 @@ type SessionService interface {
 	// when it has none, and refuses it with ErrSessionLive while another process writes its
 	// conversation. A session whose folder is gone is refused with ErrFolderMissing when its agent
 	// would start. An agent that cannot start fails the session, the message kept in its
-	// conversation, with ErrUnavailable, or executor.ErrConversationNotFound when the conversation
-	// to resume is gone.
+	// conversation with the notice of the failure: the message is sent, and a repeat of it changes
+	// nothing. A failure that cannot be recorded, or a running agent that cannot take the message,
+	// refuses it with ErrUnavailable, the message kept nowhere.
 	Send(ctx context.Context, userID string, req *hubloov1.SendMessageRequest) error
 	// Withdraw takes a message of the user out of the queue before the agent takes it, its item
 	// withdrawn, and tells whether it did: false when the agent took it first, or no agent runs.
