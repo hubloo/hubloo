@@ -11,21 +11,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The name of the LaunchAgent of the service, in Contents/Library/LaunchAgents.
     static let agentPlist = "com.hubloo.service.plist"
 
+    /// The scratch instance the app runs as, for the visual checks, or nil for the app of the user.
+    /// Set first: a scratch instance takes its scratch service for the service of this Mac before
+    /// anything reads it.
+    let scratch = AppDelegate.followScratchService()
+
     /// The store, the settings, the secrets and the session in focus, one for the whole app.
-    let services = AppServices()
+    let services = AppServices(isScratch: ScratchInstance.current != nil)
 
     /// The service of this Mac, as the window and the menu show it.
     let monitor = ServiceMonitor(
         setup: ServiceSetup(
-            installer: SMAppServiceInstaller.agent(plistName: agentPlist),
+            installer: AppDelegate.serviceInstaller,
             record: UserDefaultsRegistrationRecord(),
             build: { Bundle.main.serviceBuild }),
         diagnose: { UnixSocketTransport.localMachine.untrustedReason },
         sleep: SystemClock.sleep,
         probe: { await MachineIdentity.localMachine() })
 
-    /// The updates of the app.
-    let updater = Updater()
+    /// The updates of the app, never checked by a scratch instance.
+    let updater = Updater(checks: ScratchInstance.current == nil)
+
+    /// The commands of the harness a scratch instance runs.
+    private lazy var control = scratch.map { ScratchControl(instance: $0, services: services) }
+    /// The windows of a scratch instance, kept on the display the harness named.
+    private lazy var scratchWindow = scratch?.displayID.map { ScratchWindow(displayID: $0) }
+
+    /// The scratch instance the process runs as, whose scratch service it follows from now on.
+    private static func followScratchService() -> ScratchInstance? {
+        if let scratch = ScratchInstance.current {
+            UnixSocketTransport.followLocalMachine(at: scratch.socketPath)
+        }
+        return ScratchInstance.current
+    }
+
+    /// The installer of the service: launchd for the app of the user, nothing for a scratch instance,
+    /// whose service the harness runs.
+    private static var serviceInstaller: any ServiceInstaller {
+        ScratchInstance.current == nil ? SMAppServiceInstaller.agent(plistName: agentPlist) : ScratchInstaller()
+    }
 
     /// The shortcuts pressed with another key than the one their menu item binds: ⌘= zooms in.
     private lazy var shortcutAliases = ShortcutAliases { [services] in services.zoom.command(for: $0) }
@@ -42,15 +66,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // and the View menu loses its tab items.
         NSWindow.allowsAutomaticWindowTabbing = false
         // Before the launch ends, so that a click on a notification that launched the app reaches it.
-        services.notifications.install()
+        if scratch == nil { services.notifications.install() }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        LoginItem(
-            installer: SMAppServiceInstaller.mainApp, record: UserDefaultsRegistrationRecord(),
-            build: Bundle.main.appBuild
-        )
-        .enableOnce()
+        if scratch == nil {
+            LoginItem(
+                installer: SMAppServiceInstaller.mainApp, record: UserDefaultsRegistrationRecord(),
+                build: Bundle.main.appBuild
+            )
+            .enableOnce()
+        }
+        control?.start()
+        scratchWindow?.start()
         monitor.signals = { [services] in
             ServiceSignals(
                 streamLive: services.store.connectionStates.values.contains(.live), active: NSApp.isActive)
@@ -64,7 +92,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         keepingGroups = Task { [services] in
             await ChatGroupKeeper.run(store: services.store, navigation: services.navigation)
         }
-        notifying = Task { [services] in await services.notifications.run() }
+        if scratch == nil {
+            notifying = Task { [services] in await services.notifications.run() }
+        }
         shortcutAliases.start()
     }
 

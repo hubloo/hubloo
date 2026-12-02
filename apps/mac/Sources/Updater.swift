@@ -5,7 +5,7 @@ import SwiftUI
 
 /// Updater keeps the app up to date with Sparkle: it checks the feed of the updates once a day, and
 /// when the user asks. A build without a feed or without the public key of the updates never checks
-/// (Hubloo.xcconfig).
+/// (Hubloo.xcconfig), nor does an updater told not to, as a scratch instance's.
 ///
 /// The service needs nothing more: the new app embeds the new service, which the app registers
 /// again at its next launch, since the build it embeds changed.
@@ -20,10 +20,12 @@ final class Updater {
     @ObservationIgnored private let controller: SPUStandardUpdaterController
     @ObservationIgnored private var observation: NSKeyValueObservation?
 
-    init(bundle: Bundle = .main) {
-        isConfigured = ["SUFeedURL", "SUPublicEDKey"].allSatisfy { key in
-            (bundle.object(forInfoDictionaryKey: key) as? String)?.isEmpty == false
-        }
+    init(bundle: Bundle = .main, checks: Bool = true) {
+        isConfigured =
+            checks
+            && ["SUFeedURL", "SUPublicEDKey"].allSatisfy { key in
+                (bundle.object(forInfoDictionaryKey: key) as? String)?.isEmpty == false
+            }
         controller = SPUStandardUpdaterController(
             startingUpdater: isConfigured, updaterDelegate: nil, userDriverDelegate: nil)
         let update: @Sendable (SPUUpdater, NSKeyValueObservedChange<Bool>) -> Void = { [weak self] updater, _ in
