@@ -97,10 +97,6 @@ final class TranscriptUnfoldTests: XCTestCase {
         let controller = try XCTUnwrap(harness.controller)
         var done: Set<String> = []
         for screen in 0..<8 {
-            // The Markdown of a long text renders away from the main thread: its blocks of code
-            // fold once it lands.
-            harness.spin(timeout: 30) { !harness.model.renderCache.isRendering }
-            harness.settleUntilInStep()
             for (rowID, command) in Self.toggles(in: harness) where done.insert(rowID + command).inserted {
                 controller.perform(.command(command), on: rowID)
                 harness.assertInvariants("screen \(screen): \(command) once")
