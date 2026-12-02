@@ -231,7 +231,7 @@ private func nextChange(_ changes: AsyncStream<Void>) async -> Bool {
         remote.appearance.chatTextSize = .small
         backing.receive([SettingsSection.appearance.key: try SettingsCodec.encode(.appearance, of: remote)])
         backing.receive([:], change: .quotaViolation)
-        for _ in 0..<10_000 where model.syncStatus != .full { await Task.yield() }
+        await eventually("the full sync") { model.syncStatus == .full }
         #expect(model.settings == remote)
         #expect(model.syncStatus == .full)
     }
