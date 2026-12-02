@@ -236,12 +236,20 @@ extension TranscriptTableController {
         return DiffLine.parse(call.diff).count <= FileFold.expandedLineLimit
     }
 
-    /// Lays one row out again after the reader opened or closed something in it: the row stays
-    /// where it is and what opens grows below it, and the conversation follows the bottom only if it
-    /// is still in view.
+    /// Lays one row out again after the reader opened or closed something in it. A reader at the
+    /// bottom stays there, what opens pushing the conversation up to end right above the composer,
+    /// as long as the top of the row stays in view; else, as for a reader up in the conversation,
+    /// the top of the row stays where it was and what opens grows below it.
     func relayout(_ rowID: String) {
+        let followed = followsBottom
+        let topInView = document.index(of: rowID).map { document.offsets[$0] - scrollView.contentView.bounds.minY }
         touched.insert(rowID)
-        update(to: rows, snapshot: snapshot(), keepAnchor: true)
+        update(to: rows, snapshot: snapshot(), keepAnchor: !followed)
+        if followed, let topInView, let index = document.index(of: rowID),
+            document.offsets[index] - scrollView.contentView.bounds.minY < scrollView.contentInsets.top
+        {
+            scroll(to: document.offsets[index] - topInView)
+        }
         isPinned = distanceToBottom <= Size.followDistance
     }
 }
