@@ -3,8 +3,9 @@ import SwiftUI
 /// The long output of a command, inside the detail of its row: the command in full, then only the
 /// last lines under a fade, and "Show all N lines" in grey under a chevron when everything can be
 /// read, which shows them at once: every line
-/// was received, or the owner can fetch them. An output still empty draws no well, and while the
-/// command runs, a running line stands under what came so far.
+/// was received, or the owner can fetch them. An owner that shows every line itself and can fold
+/// them back gets "Show less" under them, the chevron up. An output still empty draws no well, and
+/// while the command runs, a running line stands under what came so far.
 public struct LongOutput: View {
     let command: String?
     let lines: [String]
@@ -12,15 +13,20 @@ public struct LongOutput: View {
     let tailCount: Int
     let isRunning: Bool
     let onShowAll: (() -> Void)?
+    let onShowLess: (() -> Void)?
     @State private var isExpanded = false
     @Environment(\.theme) private var theme
     @Environment(\.locale) private var locale
 
+    /// defaultTailCount is the number of lines a long output shows while folded.
+    public static let defaultTailCount = 8
+
     /// The output of the given lines. `totalCount` is the length of the whole output when only its
-    /// end was received; without `onShowAll`, the lines received unfold in place, at once.
+    /// end was received; without `onShowAll`, the lines received unfold in place, at once. With
+    /// `onShowLess`, the output shown whole folds back as the owner does it.
     public init(
-        command: String? = nil, lines: [String], totalCount: Int? = nil, tailCount: Int = 8, isRunning: Bool = false,
-        onShowAll: (() -> Void)? = nil
+        command: String? = nil, lines: [String], totalCount: Int? = nil, tailCount: Int = defaultTailCount,
+        isRunning: Bool = false, onShowAll: (() -> Void)? = nil, onShowLess: (() -> Void)? = nil
     ) {
         self.command = command
         self.lines = lines
@@ -28,6 +34,7 @@ public struct LongOutput: View {
         self.tailCount = tailCount
         self.isRunning = isRunning
         self.onShowAll = onShowAll
+        self.onShowLess = onShowLess
     }
 
     public var body: some View {
@@ -47,6 +54,14 @@ public struct LongOutput: View {
                     } else {
                         isExpanded = true
                     }
+                }
+                .padding(.horizontal, Spacing.sm)
+                .padding(.bottom, Spacing.xxs)
+            } else if !isFolded, let onShowLess {
+                FoldFooter(
+                    title: ContentFold.title(lineCount: totalCount, isExpanded: true, locale: locale), isExpanded: true
+                ) {
+                    onShowLess()
                 }
                 .padding(.horizontal, Spacing.sm)
                 .padding(.bottom, Spacing.xxs)
