@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"go.uber.org/fx"
 	"go.uber.org/fx/fxtest"
 	"google.golang.org/protobuf/encoding/prototext"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/machine"
@@ -29,14 +31,15 @@ var (
 
 // source answers every reader with what the test sets, or err.
 type source struct {
-	usage  module.Usage
-	limits module.Limits
-	agents []module.Agent
-	tasks  []module.Task
-	git    module.GitState
-	pr     *module.PullRequest
-	checks module.Checks
-	err    error
+	usage      module.Usage
+	limits     module.Limits
+	agents     []module.Agent
+	tasks      []module.Task
+	background []module.BackgroundTask
+	git        module.GitState
+	pr         *module.PullRequest
+	checks     module.Checks
+	err        error
 }
 
 func (s *source) Usage(context.Context, string) (module.Usage, error)    { return s.usage, s.err }
@@ -49,15 +52,19 @@ func (s *source) PullRequest(context.Context, string) (*module.PullRequest, erro
 	return s.pr, s.err
 }
 
+func (s *source) BackgroundTasks(context.Context, string) ([]module.BackgroundTask, error) {
+	return s.background, s.err
+}
+
 var everything = []module.Capability{
 	module.CapabilityContext, module.CapabilityLimits, module.CapabilityAgents, module.CapabilityTasks,
-	module.CapabilityGit, module.CapabilityPullRequests, module.CapabilityChecks,
+	module.CapabilityBackgroundTasks, module.CapabilityGit, module.CapabilityPullRequests, module.CapabilityChecks,
 }
 
 func input(s *source) module.Input {
 	return module.Input{
 		SessionID: "ses_1", Now: now, Capabilities: everything,
-		Usage: s, Limits: s, Agents: s, Tasks: s, Git: s, PullRequests: s, Checks: s,
+		Usage: s, Limits: s, Agents: s, Tasks: s, BackgroundTasks: s, Git: s, PullRequests: s, Checks: s,
 	}
 }
 
@@ -203,6 +210,63 @@ func TestAgents(t *testing.T) {
 			row(&hubloov1.Row{Status: hubloov1.StatusKind_STATUS_KIND_FAILED, Text: "Tests"}),
 			row(&hubloov1.Row{Status: hubloov1.StatusKind_STATUS_KIND_RUNNING, Text: "Long", TrailingValue: "1 h 30"}),
 		)},
+	})
+}
+
+func TestBackground(t *testing.T) {
+	started := now.Add(-3 * time.Minute)
+	script := "cat > notes.md <<EOF\nhello\nEOF"
+	long := "pnpm exec vitest " + strings.Repeat("--reporter=dot ", 20)
+	runCases(t, builtin.NewBackground(), []viewCase{
+		{"no task", &source{}, nil},
+		{"every task ended", &source{background: []module.BackgroundTask{
+			{Command: "make lint", Shell: true, Status: module.BackgroundTaskSucceeded, Duration: time.Minute},
+		}}, nil},
+		{"while one runs", &source{background: []module.BackgroundTask{
+			{Command: "npm run dev", Shell: true, Status: module.BackgroundTaskRunning, Started: started, Duration: 3 * time.Minute},
+			{Command: "go test ./...", Shell: true, Status: module.BackgroundTaskFailed, Duration: 2 * time.Minute},
+			{Command: "make lint", Shell: true, Status: module.BackgroundTaskSucceeded, Duration: 20 * time.Second},
+			{Command: "tail -f log", Shell: true, Status: module.BackgroundTaskStopped},
+			{Command: "Watch the deploy", Status: module.BackgroundTaskRunning, Duration: 90 * time.Minute},
+			{Command: "ended without a word", Shell: true},
+			{Command: "  \n ", Shell: true, Status: module.BackgroundTaskRunning},
+		}}, view.Section("Arrière-plan", "",
+			row(&hubloov1.Row{
+				Status: hubloov1.StatusKind_STATUS_KIND_RUNNING, Text: "npm run dev", Mono: true, TrailingValue: "3 min",
+				TrailingSince: timestamppb.New(started),
+			}),
+			row(&hubloov1.Row{Status: hubloov1.StatusKind_STATUS_KIND_FAILED, Text: "go test ./...", Mono: true, TrailingValue: "2 min"}),
+			row(&hubloov1.Row{Status: hubloov1.StatusKind_STATUS_KIND_SUCCEEDED, Text: "make lint", Mono: true}),
+			row(&hubloov1.Row{Status: hubloov1.StatusKind_STATUS_KIND_CANCELLED, Text: "tail -f log", Mono: true}),
+			row(&hubloov1.Row{Status: hubloov1.StatusKind_STATUS_KIND_RUNNING, Text: "Watch the deploy", TrailingValue: "1 h 30"}),
+		)},
+		{"a command cut short keeps its whole text in its tooltip", &source{background: []module.BackgroundTask{
+			{Command: script, Shell: true, Status: module.BackgroundTaskRunning},
+			{Command: "  make   watch\t-j4 ", Shell: true, Status: module.BackgroundTaskRunning},
+			{Command: long, Shell: true, Status: module.BackgroundTaskRunning},
+		}}, view.Section("Arrière-plan", "",
+			row(&hubloov1.Row{
+				Status: hubloov1.StatusKind_STATUS_KIND_RUNNING, Text: "cat > notes.md <<EOF", Mono: true, Tooltip: script,
+			}),
+			row(&hubloov1.Row{
+				Status: hubloov1.StatusKind_STATUS_KIND_RUNNING, Text: "make watch -j4", Mono: true, Tooltip: "make   watch\t-j4",
+			}),
+			row(&hubloov1.Row{
+				Status: hubloov1.StatusKind_STATUS_KIND_RUNNING, Text: strings.TrimSpace(long)[:200] + "…", Mono: true,
+				Tooltip: strings.TrimSpace(long),
+			}),
+		)},
+		{"a script longer than its tooltip", &source{background: []module.BackgroundTask{
+			{Command: "echo start\n" + strings.Repeat("é", 1200), Shell: true, Status: module.BackgroundTaskRunning},
+		}}, view.Section("Arrière-plan", "",
+			row(&hubloov1.Row{
+				Status: hubloov1.StatusKind_STATUS_KIND_RUNNING, Text: "echo start", Mono: true,
+				Tooltip: "echo start\n" + strings.Repeat("é", 989) + "…",
+			}),
+		)},
+		{"only tasks without words", &source{background: []module.BackgroundTask{
+			{Status: module.BackgroundTaskRunning},
+		}}, nil},
 	})
 }
 
@@ -392,5 +456,5 @@ func TestTheBlocksAreDistinctAndRequireCapabilities(t *testing.T) {
 			assert.NotEmpty(t, b.Requires(), b.ID())
 		}
 	}
-	assert.Equal(t, []string{"context", "limits", "machine", "agents", "tasks", "git", "ci", "commits"}, ids)
+	assert.Equal(t, []string{"context", "limits", "machine", "agents", "background", "tasks", "git", "ci", "commits"}, ids)
 }

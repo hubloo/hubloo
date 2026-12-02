@@ -40,6 +40,9 @@ const (
 	CapabilityAgents Capability = "agents"
 	// CapabilityTasks is the executor reporting the tasks of the agent.
 	CapabilityTasks Capability = "tasks"
+	// CapabilityBackgroundTasks is the executor reporting the tasks the agent runs in the
+	// background.
+	CapabilityBackgroundTasks Capability = "background_tasks"
 	// CapabilityGit is a git repository in the folder of the session.
 	CapabilityGit Capability = "git"
 	// CapabilityPullRequests is a connector knowing the pull requests of the repository.
@@ -78,14 +81,15 @@ type Input struct {
 	// Unknown are the capabilities whose source has said nothing yet since the service started,
 	// such as the context of a session whose agent has not run since: a block that needs one is
 	// left as the app holds it, neither computed nor removed.
-	Unknown      []Capability
-	Usage        UsageReader
-	Limits       LimitReader
-	Agents       AgentReader
-	Tasks        TaskReader
-	Git          GitReader
-	PullRequests PullRequestReader
-	Checks       CheckReader
+	Unknown         []Capability
+	Usage           UsageReader
+	Limits          LimitReader
+	Agents          AgentReader
+	Tasks           TaskReader
+	BackgroundTasks BackgroundTaskReader
+	Git             GitReader
+	PullRequests    PullRequestReader
+	Checks          CheckReader
 }
 
 // Has tells whether the session offers every one of the capabilities.
