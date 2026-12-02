@@ -70,8 +70,12 @@
 - `make mac`, then `eval "$(scripts/visual-harness.sh start)"` (`--size 2560x1440` for a large
   display, `--lang fr`, `--app` for another build), which sets `HVH_RUN` to the id of the run, then
   `open-session <id>`, `scroll top|middle|bottom`, `wheel <lines>`, `toggle-detail [n]`,
-  `send <text>`, `zoom in|out|reset`, `resize <w> <h>`, `key <combo>`, `screenshot <file.png>`, and
-  `stop`. `sessions` and `pick` find sessions; `smoke` opens five real ones, a long one and a
+  `send <text>`, `zoom in|out|reset`, `resize <w> <h>`, `key <combo>`, `click <x> <y>`,
+  `screenshot <file.png>`, and `stop`. `dump` prints the accessibility elements of the window, and
+  `dump --hits` where a click acts in the rows of the conversation in view, with the views a row
+  holds, as the detail of a tool, whose controls accessibility does not reach: `click` at the centre
+  it gives presses one. A click on a view of SwiftUI needs Accessibility for the terminal, as `dump`
+  and `press` do to reach those views, and fails without it. `sessions` and `pick` find sessions; `smoke` opens five real ones, a long one and a
   compacted one among them, captures each at its top, middle and bottom, and sends a message into a
   short one, in a run of its own. An agent reads the PNGs.
 - Every command acts on the run `HVH_RUN` names, and none falls back on another: agents in other
@@ -83,7 +87,11 @@
   GitHub on the rate limit of the user; on an empty history of Claude Code, so nothing of the user's
   is read or imported. It launches a copy of the app as a scratch instance (config.md): a bundle
   identifier of its own, the only kind of app that heeds the scratch arguments, no Dock icon, no URL
-  scheme, signed ad hoc, launched in the background with its window on the virtual display. A
+  scheme, signed ad hoc, launched in the background with its window on the virtual display: the copy
+  moves each window there as AppKit orders it in, and shows none while the display is not listed;
+  the supervisor checks its windows every 10 ms from the launch to 3 s after the first one, stopping
+  the run on any off the display. macOS places the display as near a corner of the displays of the
+  user as it may, wherever that is, never over one of them. A
   supervisor removes the display, the service, the copies and what macOS kept of the copy on `stop`,
   on a signal, or after an hour.
 - Nothing touches the app of the user, its service, its data, the pointer or the keyboard focus. The
