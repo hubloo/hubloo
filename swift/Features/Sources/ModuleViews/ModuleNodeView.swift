@@ -116,7 +116,15 @@ private struct RowView: View {
         }
     }
 
-    private var content: some View {
+    @ViewBuilder private var content: some View {
+        if let tooltip = row.tooltip {
+            line.help(tooltip)
+        } else {
+            line
+        }
+    }
+
+    private var line: some View {
         Row(row.text, code: row.code, mono: row.mono, muted: row.muted) {
             switch row.leading {
             case .status(let status): StatusIcon(status, size: .medium)

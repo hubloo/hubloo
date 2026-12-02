@@ -160,6 +160,25 @@ enum ModuleSamples {
                     },
                 ])),
         ProtoView.state(
+            "background", order: 35,
+            ProtoView.section(
+                "Background",
+                [
+                    ProtoView.row {
+                        $0.status = .running
+                        $0.text = "pnpm dev --port 3000"
+                        $0.mono = true
+                        $0.trailingValue = "4 min"
+                    },
+                    ProtoView.row {
+                        $0.status = .failed
+                        $0.text = "go test ./internal/..."
+                        $0.mono = true
+                        $0.tooltip = "go test ./internal/...\n  -run TestLogin"
+                        $0.trailingValue = "2 min"
+                    },
+                ])),
+        ProtoView.state(
             "tasks", order: 40,
             ProtoView.section(
                 "Tasks",
