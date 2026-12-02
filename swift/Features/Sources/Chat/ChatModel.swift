@@ -194,16 +194,24 @@ public final class ChatModel {
 
     // MARK: - Loading
 
-    /// Loads the latest page of the session; the window marks it read while it is in front.
+    /// Loads the latest page of the session; the window marks it read while it is in front. A chat
+    /// opened before the app reaches the service of its machine, as when the service restarts with
+    /// a new version of the app, tries again every half second, for 30 seconds at most.
     public func load() async {
         loadFailed = false
-        do {
-            // An archived session, opened from a search hit say, is read when it opens.
-            if store.session(sessionID) == nil { try await store.fetchSession(sessionID) }
-            try await store.loadItems(for: sessionID, scope: .main)
-        } catch {
-            loadFailed = true
-            logger.error("load a session: \(error.localizedDescription, privacy: .public)")
+        for attempt in 0... {
+            do {
+                // An archived session, opened from a search hit say, is read when it opens.
+                if store.session(sessionID) == nil { try await store.fetchSession(sessionID) }
+                try await store.loadItems(for: sessionID, scope: .main)
+            } catch StoreError.unknownMachine where attempt < 60 {
+                do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+                continue
+            } catch {
+                loadFailed = true
+                logger.error("load a session: \(error.localizedDescription, privacy: .public)")
+            }
+            break
         }
         if store.session(sessionID)?.imported == true || isReadOnly { try? await store.refreshSession(sessionID) }
     }
