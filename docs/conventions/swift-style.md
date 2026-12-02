@@ -51,7 +51,11 @@
   rows that land or grow meanwhile keep the rows they see in place. A reader whose last move left
   them within a few lines of the bottom, or who did not move up since, follows it: once the
   gesture ends, the view eases to the very bottom, where the newest text shows. A notch of a
-  wheel or a key up lets go of the bottom however short it is. A rare
+  wheel or a key up lets go of the bottom however short it is. What the reader opens in a row, as
+  the detail of a command, keeps a reader at the bottom there, its end right above the composer,
+  also as the output of a command still running grows in it, as long as the top of the row stays in
+  view; a long diff or block of code unfolded high in the view, as a reader up in the conversation,
+  keeps the top of its row where it was, what opens growing below it. A rare
   view that needs SwiftUI (an open tool detail, a queued message) stands in a slot of its row, as
   high as SwiftUI lays it out at the width of the rows. The messages of the user waiting in the
   queue of the agent are no rows of the conversation yet: they follow it, in the order they were
