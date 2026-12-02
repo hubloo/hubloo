@@ -120,6 +120,28 @@ final class TranscriptDetailTests: XCTestCase {
         XCTAssertGreaterThan(try commandBottom(in: harness).row, before.row, "the detail grew")
     }
 
+    /// An output shown whole, then folded back while the reader sits at the bottom: the
+    /// conversation stays at the bottom, the end of the row right above the composer, nothing under
+    /// it.
+    func testAnOutputFoldedBackAtTheBottomKeepsTheBottom() throws {
+        let harness = harness(outputLines: 40)
+        let gap = try XCTUnwrap(harness.controller).rowGap
+        harness.model.toggleDetail("itm_detail_command")
+        harness.settleUntilInStep()
+        harness.model.showWholeOutput("itm_detail_command", true)
+        harness.settleUntilInStep()
+        // The reader scrolls down to the end of the output.
+        _ = harness.scroll(by: harness.distanceToBottom, frames: 1)
+        harness.settleUntilInStep()
+        XCTAssertEqual(harness.distanceToBottom, 0, accuracy: 1, "the reader is at the bottom")
+
+        harness.model.showWholeOutput("itm_detail_command", false)
+        harness.assertInvariants("folded back")
+        XCTAssertEqual(harness.distanceToBottom, 0, accuracy: 1, "the conversation stays at the bottom")
+        XCTAssertTrue(try XCTUnwrap(harness.controller).isPinned, "the reader follows the bottom still")
+        assertJustAbove(try commandBottom(in: harness), gap: gap, "folded back")
+    }
+
     func testADetailOpenedUpInTheConversationKeepsTheReaderOnTheirRow() throws {
         let harness = harness()
         _ = harness.scroll(by: -900, frames: 1)

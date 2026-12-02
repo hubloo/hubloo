@@ -75,17 +75,42 @@ final class TranscriptUnfoldTests: XCTestCase {
         return harness
     }
 
-    func testShowingAllTheOutputOfADetailGrowsItsRow() throws {
+    func testShowingAllTheOutputOfADetailThenLessFoldsItsRowBack() throws {
         let harness = open()
         let controller = try XCTUnwrap(harness.controller)
         harness.model.toggleDetail(Self.commandID)
         harness.assertInvariants("the detail opened")
         let index = try XCTUnwrap(harness.document?.index(of: controller.rows.last { Self.holdsCommand($0) }?.id ?? ""))
         let folded = try XCTUnwrap(harness.document).heights[index]
-        // What "Show all" at the foot of the output does.
-        controller.showWholeOutput(of: Self.commandID)
+        // What "Show all" at the foot of the output does, then "Show less", then "Show all" again.
+        harness.model.showWholeOutput(Self.commandID, true)
         harness.assertInvariants("all the output shows")
-        XCTAssertGreaterThan(try XCTUnwrap(harness.document).heights[index], folded + 200, "the row grew")
+        let whole = try XCTUnwrap(harness.document).heights[index]
+        XCTAssertGreaterThan(whole, folded + 200, "the row grew")
+        harness.model.showWholeOutput(Self.commandID, false)
+        harness.assertInvariants("the output folded back")
+        XCTAssertEqual(try XCTUnwrap(harness.document).heights[index], folded, "the row is as it was folded")
+        harness.model.showWholeOutput(Self.commandID, true)
+        harness.assertInvariants("all the output shows again")
+        XCTAssertEqual(try XCTUnwrap(harness.document).heights[index], whole, "the row is as it was whole")
+    }
+
+    /// What the reader shows of an output stays with the chat: a conversation shown again, as
+    /// when the chat comes back to the window, shows it as the reader left it.
+    func testAnOutputShownWholeStaysSoInAConversationShownAgain() throws {
+        let harness = open()
+        harness.model.toggleDetail(Self.commandID)
+        harness.model.showWholeOutput(Self.commandID, true)
+        harness.assertInvariants("all the output shows")
+        let whole = try XCTUnwrap(harness.controller?.hostedHeights["detail:\(Self.commandID)"]?.height)
+
+        let again = TranscriptTableController(model: harness.model)
+        again.scrollView.frame = CGRect(origin: .zero, size: ChatHarness.wideWindow)
+        again.frameDidChange()
+        let row = try XCTUnwrap(again.rows.last(where: Self.holdsCommand))
+        let state = again.state(for: row, snapshot: again.snapshot())
+        XCTAssertEqual(state.openTools[Self.commandID], whole, "the detail shows whole at once")
+        again.stop()
     }
 
     private static func holdsCommand(_ row: TranscriptRow) -> Bool {
