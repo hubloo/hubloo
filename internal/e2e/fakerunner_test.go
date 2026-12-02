@@ -5,8 +5,8 @@ package e2e_test
 // binary is the fake runner when it runs as hubloo-runner (see TestMain), so that no other
 // executable is built.
 //
-// It writes each Start it receives to start-<n>.json in the folder of the session, for the test to
-// check what reached the runner. It names a new session with the identifier the service claimed for
+// It writes each Start it receives to start-<n>.json in the folder of the session, and its
+// environment to environ-<n>, NUL-separated, for the test to check what reached the runner. It names a new session with the identifier the service claimed for
 // it. The first turn of a new session streams a text, names the session with set_title, then runs
 // Bash once the user allows it; every other turn answers with a text that tells whether the agent
 // was resumed, but for three: "Complete" completes the session with complete_session before its
@@ -318,7 +318,8 @@ func (a *fakeAgent) message(msg map[string]any) {
 	fakeEmit(&runnerv1.Event{Event: &runnerv1.Event_AgentMessage{AgentMessage: &runnerv1.AgentMessage{Json: string(data)}}})
 }
 
-// fakeRecord writes start to the first free start-<n>.json of the folder of the session.
+// fakeRecord writes start to the first free start-<n>.json of the folder of the session, and the
+// environment of the runner to environ-<n>.
 func fakeRecord(start *runnerv1.Start) {
 	data, err := protojson.Marshal(start)
 	if err != nil {
@@ -337,6 +338,10 @@ func fakeRecord(start *runnerv1.Start) {
 			err = closeErr
 		}
 		if err != nil {
+			fakeFail(err.Error())
+		}
+		environ := []byte(strings.Join(os.Environ(), "\x00"))
+		if err := os.WriteFile(filepath.Join(start.GetCwd(), fmt.Sprintf("environ-%d", n)), environ, 0o600); err != nil {
 			fakeFail(err.Error())
 		}
 		return

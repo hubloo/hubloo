@@ -31,7 +31,7 @@ import (
 const timeout = 10 * time.Second
 
 // fakeRunner is the path of the fake runner, a link named hubloo-runner to the test binary, and
-// fakeBin the folder holding it and the fake claude.
+// fakeBin the folder holding it, the fake claude and the fake login shell zsh.
 var fakeRunner, fakeBin string
 
 func TestMain(m *testing.M) {
@@ -42,6 +42,9 @@ func TestMain(m *testing.M) {
 	case "claude":
 		// The service only asks the version of claude.
 		_, _ = os.Stdout.WriteString("2.1.300 (Claude Code)\n")
+		fakeExit(0)
+	case "zsh":
+		fakeShellMain()
 		fakeExit(0)
 	}
 	os.Exit(linkAndRun(m))
@@ -67,13 +70,15 @@ func linkAndRun(m *testing.M) int {
 	}
 	// A hard link: the service resolves the symbolic links of claude, which would name it after the
 	// test binary. A new executable would also take seconds to run first on macOS, which assesses it.
-	if err := os.Link(self, filepath.Join(dir, "claude")); err != nil {
-		_, _ = fmt.Fprintln(os.Stderr, "link the fake claude:", err)
-		return 1
+	for _, name := range []string{"claude", "zsh"} {
+		if err := os.Link(self, filepath.Join(dir, name)); err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, "link the fake", name+":", err)
+			return 1
+		}
 	}
 	// macOS assesses a new executable the first time it runs, which takes seconds on a loaded
 	// machine: run each fake once here, outside the time the test gives them.
-	for _, fake := range []string{fakeRunner, filepath.Join(dir, "claude")} {
+	for _, fake := range []string{fakeRunner, filepath.Join(dir, "claude"), filepath.Join(dir, "zsh")} {
 		if err := exec.CommandContext(context.Background(), fake, "--version").Run(); err != nil {
 			_, _ = fmt.Fprintln(os.Stderr, "run the fake", filepath.Base(fake)+":", err)
 			return 1
