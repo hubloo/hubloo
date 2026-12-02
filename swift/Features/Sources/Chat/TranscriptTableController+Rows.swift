@@ -246,16 +246,29 @@ extension TranscriptTableController {
     /// Lays one row out again after the reader opened or closed something in it. A reader at the
     /// bottom stays there, what opens pushing the conversation up to end right above the composer,
     /// as long as the top of the row stays in view; else, as for a reader up in the conversation,
-    /// the top of the row stays where it was and what opens grows below it.
+    /// the top of the row stays where it was and what opens grows below it. A row folded back while
+    /// the top of the view stands within it keeps its end where it was instead: what folded stands
+    /// above the footer the reader clicked, which stays under the pointer.
     func relayout(_ rowID: String) {
         let followed = followsBottom
-        let topInView = document.index(of: rowID).map { document.offsets[$0] - scrollView.contentView.bounds.minY }
+        let viewTop = scrollView.contentView.bounds.minY
+        let before = document.index(of: rowID).map { index in
+            (
+                top: document.offsets[index] - viewTop, end: document.offsets[index + 1] - viewTop,
+                height: document.heights[index]
+            )
+        }
+        let anchoredInRow = !followed && captureAnchor()?.id == rowID
         touched.insert(rowID)
         update(to: rows, snapshot: snapshot(), keepAnchor: !followed)
-        if followed, let topInView, let index = document.index(of: rowID),
-            document.offsets[index] - scrollView.contentView.bounds.minY < scrollView.contentInsets.top
-        {
-            scroll(to: document.offsets[index] - topInView)
+        guard let before, let index = document.index(of: rowID) else {
+            isPinned = distanceToBottom <= Size.followDistance
+            return
+        }
+        if followed, document.offsets[index] - scrollView.contentView.bounds.minY < scrollView.contentInsets.top {
+            scroll(to: document.offsets[index] - before.top)
+        } else if anchoredInRow, document.heights[index] < before.height {
+            scroll(to: document.offsets[index + 1] - before.end)
         }
         isPinned = distanceToBottom <= Size.followDistance
     }

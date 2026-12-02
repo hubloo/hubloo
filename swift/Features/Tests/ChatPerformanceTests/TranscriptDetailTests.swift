@@ -25,7 +25,7 @@ final class TranscriptDetailTests: XCTestCase {
     private static let commandPosition: Int64 = 1_000_000
 
     /// A session ending on a command still running, whose output already holds lines.
-    private func harness(outputLines: Int = 12) -> ChatHarness {
+    func harness(outputLines: Int = 12) -> ChatHarness {
         let synthetic = SyntheticSession(id: "ses_detail", itemCount: 300)
         var items = synthetic.items
         items.append(
@@ -69,7 +69,7 @@ final class TranscriptDetailTests: XCTestCase {
         return (document.offsets[index] + info.height, clip.maxY - scrollView.contentInsets.bottom)
     }
 
-    private func isCommand(_ row: TranscriptRow) -> Bool {
+    func isCommand(_ row: TranscriptRow) -> Bool {
         if case .tools(_, let entries) = row { entries.contains { $0.id == "itm_detail_command" } } else { false }
     }
 
@@ -168,7 +168,7 @@ final class TranscriptDetailTests: XCTestCase {
 
     /// A session ending on a file edited with a diff of 2,000 lines, then a text holding a block of
     /// 200 lines of code, then short answers: at the bottom, both rows stand high in the view.
-    private func highRowsHarness() -> ChatHarness {
+    func highRowsHarness() -> ChatHarness {
         let synthetic = SyntheticSession(id: "ses_detail_high", itemCount: 300)
         var items = synthetic.items
         var position = Self.commandPosition
