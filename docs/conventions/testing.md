@@ -51,6 +51,52 @@
   notarization (`make test-scripts`).
 - Before pushing: `make lint` and `make test`.
 
+## Visual checks on a virtual display
+
+- A pull request that changes what the app draws or how it moves, the chat above all (its rows,
+  scrolling, details, composer, zoom, the sizes of the window), shows it in the real app before it
+  is reviewed: its author runs `scripts/visual-harness.sh smoke` and the scenario of the change,
+  reads the captures, and says in the description what they showed. CI cannot: it needs the session
+  of a Mac with a display.
+- `make mac`, then `eval "$(scripts/visual-harness.sh start)"` (`--size 2560x1440` for a large
+  display, `--lang fr`, `--app` for another build), which sets `HVH_RUN` to the id of the run, then
+  `open-session <id>`, `scroll top|middle|bottom`, `wheel <lines>`, `toggle-detail [n]`,
+  `send <text>`, `zoom in|out|reset`, `resize <w> <h>`, `key <combo>`, `screenshot <file.png>`, and
+  `stop`. `sessions` and `pick` find sessions; `smoke` opens five real ones, a long one and a
+  compacted one among them, captures each at its top, middle and bottom, and sends a message into a
+  short one, in a run of its own. An agent reads the PNGs.
+- Every command acts on the run `HVH_RUN` names, and none falls back on another: agents in other
+  worktrees run side by side, each its own display, service and copy, in a folder of its own under
+  `$TMPDIR/hvh`, the user's alone.
+- `start` creates a virtual display (CGVirtualDisplay, 1728×1117 points at 2×) nobody sees, clones
+  the database of the Mac with its key, and starts a scratch `hubloo serve` on the clone: without a
+  runner, so no agent ever runs; without connectors (`HUBLOO_NO_CONNECTORS`), so nothing is asked of
+  GitHub on the rate limit of the user; on an empty history of Claude Code, so nothing of the user's
+  is read or imported. It launches a copy of the app as a scratch instance (config.md): a bundle
+  identifier of its own, the only kind of app that heeds the scratch arguments, no Dock icon, no URL
+  scheme, signed ad hoc, launched in the background with its window on the virtual display. A
+  supervisor removes the display, the service, the copies and what macOS kept of the copy on `stop`,
+  on a signal, or after an hour.
+- Nothing touches the app of the user, its service, its data, the pointer or the keyboard focus. The
+  commands act from inside the scratch instance, which captures its own windows: the harness needs
+  no permission. The instance writes its answers and captures in the `out` folder of its run alone,
+  never through a link, and `screenshot` moves a capture from there. With Accessibility, `dump` and
+  `press` also reach the views of SwiftUI, which build their elements once a client of
+  accessibility asks; the harness only reads whether it has the permission, never asks for it.
+- Adding the virtual display, and removing it, reconfigures the displays of the Mac for a moment, as
+  plugging a screen does: the screens of the user may redraw once. The display stands at a corner of
+  their arrangement, where the pointer has no edge to cross onto it.
+- macOS adds and removes displays only while the session is unlocked and awake, and keeps any display
+  released past a lock until the session comes back: `start` refuses to run on a locked or sleeping
+  Mac, and a display whose run stopped past a lock is released once it is unlocked.
+  `scripts/visual-harness.sh cleanup`, once the Mac is unlocked, removes what runs whose supervisor
+  died left behind, and the displays no live run holds; it never touches a live run.
+- The window is never in front, so it draws as an inactive window. A message sent fails, without a
+  runner. The clone and the captures hold the conversations of the user: they stay in the temporary
+  folder of the user, and a capture is never committed.
+
+## Performance of the chat
+
 ## Performance of the chat
 
 - `ChatPerformanceTests` (`swift/Features`) open a synthetic session of 2,000 items

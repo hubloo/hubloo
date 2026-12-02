@@ -18,9 +18,18 @@
 | `LOG_PRETTY`                 | `false`                                                                                                           |
 | `HUBLOO_DEBUG_RUNNER`        | `false`; developers only: keeps the stderr of the runners in a file                                               |
 | `HUBLOO_PPROF`               | `false`; developers only: serves the profiles of the service on `pprof.sock` in the data directory                |
+| `HUBLOO_NO_CONNECTORS`       | `false`; developers only: keeps the connectors from GitHub and every outside service                              |
 
 The Mac app reads no environment: `HUBLOO_GITHUB_CLIENT_ID` is a build setting of it, set at build
 time and kept in its Info.plist (docs/connectors.md).
+
+Nor does it take an argument, but for the visual checks of the developers (testing.md):
+`--scratch-service <socket>` runs it as a scratch instance, which follows the service listening on
+that socket and leaves the Mac alone (no launchd job, no login item, no update check, no
+notification, no menu bar item, its cache, settings and secrets in memory), and
+`--scratch-display <id>` shows its window on that display and lets the harness drive it. Only a
+copy whose bundle identifier starts with `com.hubloo.app.scratch.`, as `scripts/visual-harness.sh`
+makes one, heeds them: the app of the user ignores them, whoever passes them.
 
 ## The environment of the agents
 
