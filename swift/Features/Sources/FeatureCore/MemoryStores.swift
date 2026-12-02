@@ -2,7 +2,8 @@ import Foundation
 import Kit
 import Synchronization
 
-/// MemoryKeyValueStore keeps the blobs of a KeyValueStore in memory, for the previews and the tests.
+/// MemoryKeyValueStore keeps the blobs of a KeyValueStore in memory, for the previews, the tests and
+/// a scratch instance of the app.
 public final class MemoryKeyValueStore: KeyValueStore {
     private let blobs = Mutex<[String: Data]>([:])
 
