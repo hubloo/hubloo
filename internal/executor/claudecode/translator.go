@@ -296,11 +296,25 @@ func (t *translator) dropped(key string, withdrawn bool) {
 
 // knows tells whether a message of the user was already given to the agent.
 func (t *translator) knows(clientMessageID string) bool {
-	if clientMessageID == "" {
-		return false
-	}
-	_, ok := t.users[clientMessageID]
+	_, ok := t.keyOf(clientMessageID)
 	return ok
+}
+
+// keyOf returns the identifier the agent was given the message of the user clientMessageID under:
+// the one of the app, or one of its own for a message given again; false when it was not given it.
+func (t *translator) keyOf(clientMessageID string) (string, bool) {
+	if clientMessageID == "" {
+		return "", false
+	}
+	if _, ok := t.users[clientMessageID]; ok {
+		return clientMessageID, true
+	}
+	for key, item := range t.users {
+		if item.GetUserMessage().GetClientMessageId() == clientMessageID {
+			return key, true
+		}
+	}
+	return "", false
 }
 
 // pendingPermission returns the permission request that waits for its answer under requestID.

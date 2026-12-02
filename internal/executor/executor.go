@@ -97,6 +97,11 @@ type Run interface {
 	// ends, unless now interrupts the turn for it. Sending the same clientMessageID again changes
 	// nothing.
 	Send(ctx context.Context, clientMessageID, text string, images []Image, now bool) error
+	// SendAgain gives the agent again a message of the user that this agent or one before it was
+	// given and did not take: the agent before may have written it in the conversation without
+	// answering it, and an agent drops a message its conversation already holds, so it goes under
+	// an identifier of its own. Otherwise as Send, never now.
+	SendAgain(ctx context.Context, clientMessageID, text string, images []Image) error
 	// Interrupt stops what the agent does; the messages in the queue are given to it afterwards.
 	Interrupt(ctx context.Context) error
 	// Answer answers a pending permission request: a tool, questions or a plan.

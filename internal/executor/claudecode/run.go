@@ -46,8 +46,9 @@ type run struct {
 	// request id.
 	rewinds map[string]executor.Rewound
 	// withdrawals hold the message of the user each withdrawal takes back, by request id; withdrawn
-	// the messages taken back since they were last given, which a repeat finds withdrawn.
-	withdrawals map[string]string
+	// the messages taken back since they were last given, by ClientMessageID, which a repeat finds
+	// withdrawn.
+	withdrawals map[string]withdrawal
 	withdrawn   map[string]bool
 	requests    atomic.Uint64
 
@@ -76,7 +77,7 @@ func startRun(
 		replies:     map[string]chan *runnerv1.Reply{},
 		rewinds:     map[string]executor.Rewound{},
 		wake:        make(chan struct{}, 1),
-		withdrawals: map[string]string{},
+		withdrawals: map[string]withdrawal{},
 		withdrawn:   map[string]bool{},
 		updates:     make(chan executor.Update),
 		loopDone:    make(chan struct{}),
@@ -228,6 +229,18 @@ func (r *run) pump() {
 func (r *run) Updates() <-chan executor.Update { return r.updates }
 
 func (r *run) Send(ctx context.Context, clientMessageID, text string, images []executor.Image, now bool) error {
+	return r.give(ctx, clientMessageID, clientMessageID, text, images, now)
+}
+
+func (r *run) SendAgain(ctx context.Context, clientMessageID, text string, images []executor.Image) error {
+	return r.give(ctx, newMessageID(), clientMessageID, text, images, false)
+}
+
+// give gives the agent a message of the user under key, the identifier the agent echoes when it
+// takes it.
+func (r *run) give(
+	ctx context.Context, key, clientMessageID, text string, images []executor.Image, now bool,
+) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.exited {
@@ -236,9 +249,7 @@ func (r *run) Send(ctx context.Context, clientMessageID, text string, images []e
 	if r.t.knows(clientMessageID) {
 		return nil
 	}
-	// The agent echoes the identifier of the message it takes; one the app gave none of still
-	// needs one, or it would wait in the queue forever.
-	key := clientMessageID
+	// A message the app gave no identifier still needs one, or it would wait in the queue forever.
 	if key == "" {
 		key = newMessageID()
 	}
@@ -252,7 +263,7 @@ func (r *run) Send(ctx context.Context, clientMessageID, text string, images []e
 	if err := r.send(ctx, &runnerv1.Command{Command: &runnerv1.Command_Send{Send: send}}); err != nil {
 		return err
 	}
-	delete(r.withdrawn, key)
+	delete(r.withdrawn, clientMessageID)
 	updates, _ := r.t.userSent(key, clientMessageID, text, previews...)
 	if now {
 		r.t.next(key)
@@ -344,6 +355,34 @@ func (r *run) send(ctx context.Context, command *runnerv1.Command) error {
 		return fmt.Errorf("send a command to the runner: %w", err)
 	}
 	return nil
+}
+
+// withdrawal is a message of the user a withdrawal takes back: the identifier the agent was given
+// it under, and the one the app gave it.
+type withdrawal struct {
+	key, clientMessageID string
+}
+
+// messageKey returns the identifier the agent knows the message of the user clientMessageID by: the
+// one this agent was given it under, else the one of the app, under which an agent before was
+// given it first.
+func (r *run) messageKey(clientMessageID string) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if key, ok := r.t.keyOf(clientMessageID); ok {
+		return key
+	}
+	return clientMessageID
+}
+
+// againKey returns the identifier this agent was given the message of the user clientMessageID
+// under when it was given again under one of its own; empty when it was given under the one of
+// the app, or not at all.
+func (r *run) againKey(clientMessageID string) string {
+	if key := r.messageKey(clientMessageID); key != clientMessageID {
+		return key
+	}
+	return ""
 }
 
 // newMessageID returns a random UUID, the form the agent expects for the identifier of a message.

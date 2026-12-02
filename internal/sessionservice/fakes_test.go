@@ -185,6 +185,8 @@ type sent struct {
 	id, text string
 	images   []executor.Image
 	now      bool
+	// again tells that the message was given again, under an identifier of its own.
+	again bool
 }
 
 // fakeRun records the commands it gets; the test produces its updates.
@@ -244,6 +246,19 @@ func (r *fakeRun) Send(_ context.Context, id, text string, images []executor.Ima
 		return r.sendErr
 	}
 	r.sends = append(r.sends, sent{id: id, text: text, images: images, now: now})
+	return nil
+}
+
+func (r *fakeRun) SendAgain(_ context.Context, id, text string, images []executor.Image) error {
+	if r.gate != nil {
+		<-r.gate
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.sendErr != nil {
+		return r.sendErr
+	}
+	r.sends = append(r.sends, sent{id: id, text: text, images: images, again: true})
 	return nil
 }
 

@@ -156,12 +156,13 @@ func (r *run) Rewind(
 	// A refused rewind may still have brought the files back: its reply says so. A rewind of the
 	// conversation posts Rewound once its reply comes, in the order of the events of the runner:
 	// after the items of the turn it interrupted.
+	again := r.againKey(clientMessageID)
 	reply, err := r.request(ctx, func(requestID string) *runnerv1.Command {
 		if mode != hubloov1.RewindMode_REWIND_MODE_CODE {
 			r.rewinds[requestID] = executor.Rewound{ClientMessageID: clientMessageID}
 		}
 		return &runnerv1.Command{Command: &runnerv1.Command_Rewind{Rewind: &runnerv1.Rewind{
-			RequestId: requestID, MessageId: clientMessageID, Mode: runnerMode,
+			RequestId: requestID, MessageId: clientMessageID, Mode: runnerMode, AgainMessageId: again,
 		}}}
 	})
 	rewound := reply.GetRewound()
@@ -177,9 +178,10 @@ func (r *run) Fork(ctx context.Context, clientMessageID string) (string, error) 
 	if clientMessageID == "" {
 		return "", &executor.RefusalError{Reason: "no message to fork from"}
 	}
+	again := r.againKey(clientMessageID)
 	reply, err := r.request(ctx, func(requestID string) *runnerv1.Command {
 		return &runnerv1.Command{Command: &runnerv1.Command_Fork{Fork: &runnerv1.Fork{
-			RequestId: requestID, MessageId: clientMessageID,
+			RequestId: requestID, MessageId: clientMessageID, AgainMessageId: again,
 		}}}
 	})
 	if err != nil {
@@ -201,10 +203,11 @@ func (r *run) Withdraw(ctx context.Context, clientMessageID string) (bool, error
 	if again {
 		return true, nil
 	}
+	key := r.messageKey(clientMessageID)
 	reply, err := r.request(ctx, func(requestID string) *runnerv1.Command {
-		r.withdrawals[requestID] = clientMessageID
+		r.withdrawals[requestID] = withdrawal{key: key, clientMessageID: clientMessageID}
 		return &runnerv1.Command{Command: &runnerv1.Command_Withdraw{Withdraw: &runnerv1.Withdraw{
-			RequestId: requestID, MessageId: clientMessageID,
+			RequestId: requestID, MessageId: key,
 		}}}
 	})
 	if err != nil {
@@ -266,11 +269,11 @@ func (r *run) resolve(reply *runnerv1.Reply) {
 			r.post(append(r.t.flush(), rewound))
 		}
 	}
-	if key, ok := r.withdrawals[reply.GetRequestId()]; ok {
+	if w, ok := r.withdrawals[reply.GetRequestId()]; ok {
 		delete(r.withdrawals, reply.GetRequestId())
 		if reply.GetWithdrawn().GetWithdrawn() {
-			r.withdrawn[key] = true
-			r.post(r.t.takeBack(key))
+			r.withdrawn[w.clientMessageID] = true
+			r.post(r.t.takeBack(w.key))
 		}
 	}
 	if answered, ok := r.replies[reply.GetRequestId()]; ok {
