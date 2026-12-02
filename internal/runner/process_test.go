@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -221,6 +223,115 @@ func TestACleanStopKillsTheChildrenThatHoldNoPipe(t *testing.T) {
 		assert.Eventually(t, func() bool { return errors.Is(syscall.Kill(child, 0), syscall.ESRCH) },
 			5*time.Second, 20*time.Millisecond)
 	}
+}
+
+// spawnAgent has the fake runner start a fake agent and returns its pid and the one of the command
+// it runs in a session of its own.
+func spawnAgent(t *testing.T, proc runner.Process) (agent, command int) {
+	t.Helper()
+	require.NoError(t, proc.Send(t.Context(), send("spawn agent")))
+	pids := strings.Fields(next(t, proc).GetAgentMessage().GetJson())
+	require.Len(t, pids, 2)
+	agent, err := strconv.Atoi(pids[0])
+	require.NoError(t, err)
+	command, err = strconv.Atoi(pids[1])
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = syscall.Kill(command, syscall.SIGKILL); _ = syscall.Kill(agent, syscall.SIGKILL) })
+	return agent, command
+}
+
+// gone tells whether the process pid has ended.
+func gone(pid int) func() bool {
+	return func() bool { return errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) }
+}
+
+func TestAKilledRunnerTakesTheCommandsItsAgentRanInASessionOfTheirOwn(t *testing.T) {
+	proc, logs := launch(t, "", time.Minute)
+	started(t, proc)
+	agent, command := spawnAgent(t, proc)
+	// A process the runner did not start, which must outlive it.
+	bystander := exec.CommandContext(t.Context(), "sleep", "60")
+	bystander.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	require.NoError(t, bystander.Start())
+	t.Cleanup(func() { _ = bystander.Process.Kill(); _ = bystander.Wait() })
+
+	require.NoError(t, proc.Send(t.Context(), send("die")))
+
+	drain(proc)
+	require.Error(t, proc.Wait())
+	assert.Eventually(t, gone(command), 5*time.Second, 20*time.Millisecond)
+	assert.Eventually(t, gone(agent), 5*time.Second, 20*time.Millisecond)
+	require.NoError(t, syscall.Kill(bystander.Process.Pid, 0), "a process the runner did not start is spared")
+	assert.Contains(t, logs.String(), "killed what the runner left running")
+}
+
+// recordedAgent launches the fake runner with a quick scan of its processes, has it start a fake
+// agent, and waits until the command of the agent is recorded.
+func recordedAgent(t *testing.T, model string) (proc runner.Process, agent, command int) {
+	t.Helper()
+	opts := atExit(time.Minute)
+	opts.ScanInterval = 10 * time.Millisecond
+	proc, _ = launchWith(t, config.Config{}, model, opts)
+	started(t, proc)
+	agent, command = spawnAgent(t, proc)
+	require.Eventually(t, func() bool { return slices.Contains(runner.Recorded(proc), command) },
+		5*time.Second, 10*time.Millisecond)
+	return proc, agent, command
+}
+
+// killAgent kills the fake agent, which leaves its command to launchd, out of every group of the
+// runner.
+func killAgent(t *testing.T, agent, command int) {
+	t.Helper()
+	require.NoError(t, syscall.Kill(agent, syscall.SIGKILL))
+	require.Eventually(t, gone(agent), 5*time.Second, 10*time.Millisecond)
+	require.NoError(t, syscall.Kill(command, 0))
+}
+
+func TestARunnerThatCrashesAfterItsAgentWasKilledTakesTheCommands(t *testing.T) {
+	proc, agent, command := recordedAgent(t, "")
+	killAgent(t, agent, command)
+
+	require.NoError(t, proc.Send(t.Context(), send("crash")))
+
+	drain(proc)
+	require.Error(t, proc.Wait())
+	assert.Eventually(t, gone(command), 5*time.Second, 20*time.Millisecond)
+}
+
+func TestARunnerThatSaysASignalKilledItsAgentTakesTheCommands(t *testing.T) {
+	proc, agent, command := recordedAgent(t, "")
+	killAgent(t, agent, command)
+
+	require.NoError(t, proc.Send(t.Context(), send("agent killed")))
+
+	assert.True(t, next(t, proc).GetExited().GetAgentKilled())
+	drain(proc)
+	require.NoError(t, proc.Wait())
+	assert.Eventually(t, gone(command), 5*time.Second, 20*time.Millisecond)
+}
+
+func TestACleanStopLeavesTheCommandsOfTheAgentToIt(t *testing.T) {
+	proc, agent, command := recordedAgent(t, "")
+
+	require.NoError(t, proc.Stop(t.Context()))
+
+	drain(proc)
+	require.NoError(t, proc.Wait())
+	assert.Eventually(t, gone(agent), 5*time.Second, 20*time.Millisecond, "the group of the runner goes")
+	require.NoError(t, syscall.Kill(command, 0), "a command the agent left is its own business")
+}
+
+func TestStopTakesTheCommandsOfTheAgent(t *testing.T) {
+	proc, _ := launch(t, "stubborn", 100*time.Millisecond)
+	started(t, proc)
+	agent, command := spawnAgent(t, proc)
+
+	require.NoError(t, proc.Stop(t.Context()))
+
+	drain(proc)
+	assert.Eventually(t, gone(command), 5*time.Second, 20*time.Millisecond)
+	assert.Eventually(t, gone(agent), 5*time.Second, 20*time.Millisecond)
 }
 
 func TestACrashEndsTheEventsAndRefusesCommands(t *testing.T) {

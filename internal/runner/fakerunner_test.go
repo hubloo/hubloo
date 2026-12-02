@@ -11,9 +11,15 @@ package runner_test
 // The text of a Send triggers the rest: "crash" writes why to stderr and exits with status 3,
 // "late crash" too but on the next command, "stderr" writes a few lines to stderr, "flood" two
 // lines of 4096 bytes then a short one, "garbage" writes a frame that is no event, "spawn" starts a
-// child and answers its pid, "env NAME" answers NAME=value from its environment.
+// child and answers its pid, "spawn agent" starts a fake agent that runs a command in a session of
+// its own, as Claude Code does, and answers both pids, "die" kills the fake runner as a crash would,
+// "agent killed" says a signal killed the agent and exits, "env NAME" answers NAME=value from its
+// environment.
+//
+// The fake agent is the test binary too, run by the fake runner with fakeAgentVariable set.
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"io"
@@ -31,8 +37,27 @@ import (
 	"github.com/hubloo/hubloo/pkg/kit/frame"
 )
 
+// fakeAgentVariable makes the fake runner a fake agent.
+const fakeAgentVariable = "FAKERUNNER_AGENT"
+
+// fakeAgentMain is the main function of the fake agent: it starts a command in a session of its
+// own, writes its pid, and waits.
+func fakeAgentMain() {
+	command := exec.CommandContext(context.Background(), "sleep", "60")
+	command.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := command.Start(); err != nil {
+		fakeFail(err.Error())
+	}
+	_, _ = os.Stdout.WriteString(strconv.Itoa(command.Process.Pid) + "\n")
+	time.Sleep(time.Hour)
+}
+
 // fakeRunnerMain is the main function of the fake runner.
 func fakeRunnerMain() {
+	if os.Getenv(fakeAgentVariable) != "" {
+		fakeAgentMain()
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "--version" {
 		_, _ = os.Stdout.WriteString("hubloo-runner 1.2.3 (claude code 2.1.300)\n")
 		return
@@ -94,6 +119,31 @@ func fakeHandle(text string) {
 			fakeFail(err.Error())
 		}
 		fakeMessage(strconv.Itoa(child.Process.Pid))
+	case "spawn agent":
+		agent := exec.CommandContext(context.Background(), os.Args[0])
+		agent.Env = append(os.Environ(), fakeAgentVariable+"=1")
+		out, err := agent.StdoutPipe()
+		if err != nil {
+			fakeFail(err.Error())
+		}
+		if err := agent.Start(); err != nil {
+			fakeFail(err.Error())
+		}
+		line, err := bufio.NewReader(out).ReadString('\n')
+		if err != nil {
+			fakeFail(err.Error())
+		}
+		// The fake runner reads how its agent ends, as the SDK does, so that a killed agent goes.
+		go func() { _ = agent.Wait() }()
+		fakeMessage(strconv.Itoa(agent.Process.Pid) + " " + strings.TrimSpace(line))
+	case "agent killed":
+		fakeEmit(&runnerv1.Event{Event: &runnerv1.Event_Exited{Exited: &runnerv1.Exited{
+			Reason: "failed", AgentKilled: true,
+		}}})
+		fakeExit(0)
+	case "die":
+		_ = syscall.Kill(os.Getpid(), syscall.SIGKILL)
+		time.Sleep(time.Hour)
 	default:
 		if name, ok := strings.CutPrefix(text, "env "); ok {
 			fakeMessage(name + "=" + os.Getenv(name))
