@@ -63,11 +63,14 @@ eval "$(scripts/visual-harness.sh start)" sets.
   zoom in|out|reset      zoom the interface, as View > Zoom In does
   resize <w> <h>         resize the window, in points
   key <combo>            press a key in the window, such as cmd+f or escape
+  click <x> <y>          click at a point of the window, in points from its top left corner
   press <query>          press the element an accessibility identifier or text names
                          (role:AXButton Later, Send#2)
   set-value <query> <text>
                          set the value of the element query names
   dump [depth]           print the accessibility elements of the window
+  dump --hits            print where a click acts in the rows of the conversation in view, and the
+                         views the rows hold, with the centre to click
   screenshot <file.png>  capture the window of the app
   smoke [<out dir>] [<id>…]
                          the end-to-end scenario in a run of its own, PNGs in out dir
@@ -695,7 +698,17 @@ main() {
     key) app 10 key "$@" ;;
     press) app 10 press "$@" ;;
     set-value) app 10 set-value "$@" ;;
-    dump) app 30 dump "$@" ;;
+    click)
+      [[ $# -eq 2 ]] || usage
+      app 10 click "$1" "$2"
+      ;;
+    dump)
+      if [[ "${1:-}" == --hits ]]; then
+        app 30 hits
+      else
+        app 30 dump "$@"
+      fi
+      ;;
     screenshot)
       [[ $# -eq 1 ]] || usage
       local out="$1"
