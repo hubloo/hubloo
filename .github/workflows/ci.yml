@@ -32,12 +32,17 @@ env:
   SWIFT_TEST_FLAGS: --disable-index-store --manifest-cache local
 
 jobs:
-  # What a pull request changed, for the jobs it calls for. A push to main runs every job. A job
-  # skipped by its condition reports success, so it never holds a pull request.
+  # What a pull request or a push to main changed, for the jobs it calls for (scripts/ci-changes.sh):
+  # the macOS jobs wait for one of the five macOS runners of the organization, so none runs for a
+  # change it cannot check. A push to main compares with the last commit of main whose run
+  # succeeded. A job skipped by its condition reports success, so it never holds a pull request.
   changes:
     name: changes
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     outputs:
       go: ${{ steps.changes.outputs.go }}
       runner: ${{ steps.changes.outputs.runner }}
@@ -55,30 +60,9 @@ jobs:
       - id: changes
         env:
           EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          all=true
-          if [[ "$EVENT" == pull_request ]]; then
-            files="$(git diff --name-only HEAD^1 HEAD)"
-            all=false
-          fi
-          shared='^(Makefile|\.github/workflows/ci\.yml|scripts/ci-(swift-tools|mtimes)\.sh)$'
-          # changed <pattern>: whether a file the pattern matches changed, or a file every job reads.
-          changed() {
-            $all || grep -qE "$1" <<<"$files" || grep -qE "$shared" <<<"$files"
-          }
-          output() {
-            if changed "$2"; then echo "$1=true"; else echo "$1=false"; fi >> "$GITHUB_OUTPUT"
-          }
-          output go '\.go$|^(proto/|docs/api/|go\.mod$|go\.sum$|buf\.|\.golangci\.yml$|\.mockery\.yml$|scripts/coverage\.sh$)'
-          output runner '^(apps/runner/|proto/|buf\.|oxlint\.base\.mts$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.nvmrc$|\.bun-version$)'
-          # The app builds every Swift package.
-          output swift '^(apps/mac/|swift/|proto/|buf\.|\.swift-format$|\.swiftlint\.yml$|scripts/mac-embed-service\.sh$|scripts/check-strings\.sh$|scripts/check-string-keys\.sh$)'
-          output swift-generated '^(proto/|buf\.gen\.swift\.yaml$|scripts/ci-swift-tools\.sh$)'
-          # Features builds DesignSystem and Kit; the other packages build themselves only.
-          output features '^(swift/|proto/|buf\.|scripts/swift-test\.sh$)'
-          output packages '^(swift/(DesignSystem|Kit)/|apps/mac/(ServiceSetup|Notifications)/|proto/|buf\.|scripts/swift-test\.sh$)'
-          output kit '^(swift/Kit/|proto/|buf\.)'
-          output scripts '^scripts/release-'
+          scripts/ci-changes.sh
           cat "$GITHUB_OUTPUT"
 
   go-test:
@@ -482,13 +466,14 @@ jobs:
           persist-credentials: false
       - run: make test-scripts
 
-  # Main keeps one entry per build cache: once the Go and Swift jobs saved theirs, the older entries
-  # of the same caches go, so they never push the other caches out of the quota. Only the entries
-  # created before the one kept are deleted, and nothing when it was not saved.
+  # Main keeps one entry per build cache: once the jobs that ran saved theirs, the older entries of
+  # the same caches go, so they never push the other caches out of the quota. Only the entries
+  # created before the one kept are deleted, and nothing when it was not saved; a job skipped leaves
+  # its cache as it is.
   cache-prune:
     name: cache (prune)
     needs: [go-test, go-lint, generated, mac, swift-features, swift-packages, kit-release]
-    if: ${{ github.event_name == 'push' }}
+    if: ${{ github.event_name == 'push' && !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -506,6 +491,7 @@ jobs:
       - run: |
           prune() {
             local prefix="$1" keep="$2" caches kept
+            [[ -n "$keep" ]] || return 0
             caches="$(gh cache list --repo "$GITHUB_REPOSITORY" --ref refs/heads/main --key "$prefix" \
               --limit 100 --json id,key,createdAt)"
             kept="$(jq -r --arg keep "$keep" '.[] | select(.key == $keep) | .createdAt' <<<"$caches")"
@@ -542,6 +528,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec oxfmt --check
+      # The choice of the jobs a change calls for, which no other job would show wrong.
+      - run: scripts/ci-changes_test.sh
       - name: commitlint
         if: ${{ github.event_name == 'pull_request' }}
         env:
