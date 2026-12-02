@@ -43,13 +43,20 @@
 - A Swift test never bounds by a short time what a busy machine delays: CI tests the packages side
   by side on a few cores, where a test may wait seconds for the main actor. It awaits a signal of
   the work it waits for, as the drawings of the bands of a row (`BandRenderer.drawingsLanded`), or
-  reads its condition with `eventually`, whose bound of thirty seconds only guards against a hang;
-  a sleep before an assertion, or a deadline of a few seconds, fails there. A test shares nothing
-  the tests beside it write, which run in parallel in any order: the images of the rows, decoded
-  once for the process, are kept by the item they belong to, so each test names its own items.
-  SwiftUI edits the text fields of all its windows with one field editor, which a field taking the
-  focus takes from any other window: the tests that put the caret in a field of SwiftUI run one at
-  a time (`.serialized`, as `FocusTests.Search`).
+  reads its condition with `eventually` (`KitTests`, `FeatureTesting`), whose bound of thirty
+  seconds only guards against a hang; a test that drives AppKit from the main thread runs the run
+  loop with `runMainLoop` (`FeatureTesting`), under the same bound. In `Features`, `eventually`
+  counts its own pauses rather than the clock: a test that lays a window out holds the main actor,
+  the wait and the work it waits for alike, as long as a busy machine makes it last, a minute or
+  more at background priority, and the scripted stream answers the pings of the client, which
+  would otherwise drop a stream left quiet that long. A ceiling of five minutes on the clock still
+  ends a wait that fails behind such a hold, or that reads an expensive condition. A sleep before
+  an assertion, or a deadline of a few seconds, fails there. A test shares nothing the tests
+  beside it write, which run in parallel in any order: the images of the rows, decoded once for
+  the process, are kept by the item they belong to, so each test names its own items. SwiftUI
+  edits the text fields of all its windows with one field editor, which a field taking the focus
+  takes from any other window: the tests that put the caret in a field of SwiftUI run one at a
+  time (`.serialized`, as `FocusTests.Search`).
 - The Swift tests read the English of the code, but for the packages of `SWIFT_BUILD_PACKAGES`,
   built by Swift Build so their catalogs are compiled: their tests ask for each language with an
   explicit locale, never the locale of the Mac they run on (swift-style.md, Strings and languages).
