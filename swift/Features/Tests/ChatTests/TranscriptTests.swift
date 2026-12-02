@@ -1,5 +1,6 @@
 import Composer
 import DesignSystem
+import FeatureTesting
 import Foundation
 import Kit
 import Testing
@@ -328,9 +329,7 @@ import Testing
         let cache = RenderCache()
         let large = String(repeating: "mot ", count: 1_000)
         #expect(cache.markdown(large, id: "big") == nil)
-        for _ in 0..<200 where cache.markdown(large, id: "big") == nil {
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        await eventually("the large text rendered") { cache.markdown(large, id: "big") != nil }
         #expect(cache.markdown(large, id: "big")?.blocks.count == 1)
     }
 }
