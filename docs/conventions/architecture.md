@@ -7,7 +7,12 @@
   command line.
 - **The runner** (`apps/runner`, TypeScript compiled by Bun): one process per agent session, started
   by the service, driving the agent through the official Claude Agent SDK. It talks to the service
-  in length-prefixed frames on stdin and stdout.
+  in length-prefixed frames on stdin and stdout. The service kills its process group once it
+  exits. When the runner crashes or is killed, does not stop in time, or says a signal killed its
+  agent, the service also kills what the runner started that left the group, such as a command
+  Claude Code runs in a session of its own, which Claude Code stops as it exits but not when it is
+  killed; the service records those processes every two seconds and once more as it kills. A
+  runner that exits as asked leaves them to its agent.
 - **The app** (`apps/mac`, SwiftUI): displays and commands, nothing more. It keeps a local cache so
   it never opens empty, and nothing else: the truth lives in the services.
 
