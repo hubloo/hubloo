@@ -544,7 +544,8 @@ func (x *ToolDefinition) GetInputSchemaJson() string {
 // when it takes it by its id.
 type Send struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The identifier the app gave the message, echoed by the agent in its answer.
+	// The identifier of the message, echoed by the agent in its answer: the one the app gave it, or
+	// one of its own for a message given again, which the conversation may hold under the first.
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	// The text of the message.
 	Text string `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
@@ -1704,7 +1705,8 @@ func (x *PermissionCancelled) GetRequestId() string {
 
 // MessageDropped says a message of the user left the queue of the agent before the agent took it,
 // without a Reply of the runner saying so: the agent cancelled it once a Withdraw had answered it
-// was too late, or let it go on its own. The agent never reads it.
+// was too late, or let it go on its own, as a message whose identifier its conversation already
+// holds. The agent never reads it.
 type MessageDropped struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The message: the id of its Send.
