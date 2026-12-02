@@ -111,6 +111,9 @@ type translator struct {
 	// tasks are the tasks of the agent, and taskCalls the calls that change them, by tool_use_id.
 	tasks     []executor.Task
 	taskCalls map[string]taskCall
+	// background holds, by task_id, the tasks the agent runs or ran in the background, and those
+	// it may send there, of the process of the agent that runs now.
+	background map[string]*backgroundTask
 	// streamed holds, by message of the API, the text items streamed but not yet completed.
 	streamed    map[string][]*hubloov1.Item
 	permissions map[string]permission
@@ -174,6 +177,7 @@ func newTranslator(
 		streamed:    map[string][]*hubloov1.Item{},
 		byMessage:   map[string][]*hubloov1.Item{},
 		taskCalls:   map[string]taskCall{},
+		background:  map[string]*backgroundTask{},
 		permissions: map[string]permission{},
 		limits:      map[string]executor.Limit{},
 	}
@@ -425,6 +429,7 @@ func (t *translator) exited(reason, why string) []executor.Update {
 	t.finishStreamed()
 	t.dropPermissions()
 	t.endCalls()
+	t.endBackground()
 	t.working = false
 	t.activity = activity{phase: hubloov1.ActivityPhase_ACTIVITY_PHASE_IDLE, since: t.activity.since}
 	var cause error
@@ -500,7 +505,7 @@ func (t *translator) message(raw []byte) {
 	case "result":
 		t.result(&m)
 	case "system":
-		t.system(&m)
+		t.system(&m, raw)
 	case "rate_limit_event":
 		t.rateLimit(m.RateLimitInfo)
 	}
@@ -514,7 +519,7 @@ func (t *translator) frame() {
 	}
 }
 
-func (t *translator) system(m *sdkMessage) {
+func (t *translator) system(m *sdkMessage, raw []byte) {
 	switch m.Subtype {
 	case "init":
 		if m.SessionID != "" && (m.SessionID != t.executorSessionID || m.Model != t.model) {
@@ -555,6 +560,8 @@ func (t *translator) system(m *sdkMessage) {
 		t.refuse(m.ToolUseID)
 	case "api_retry":
 		t.apiRetried(m)
+	case "task_started", "task_updated", "task_notification", "background_tasks_changed":
+		t.taskMessage(m.Subtype, raw)
 	}
 }
 

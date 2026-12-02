@@ -260,6 +260,9 @@ func (r *run) resolve(reply *runnerv1.Reply) {
 		if reply.GetError() == "" {
 			rewound.Dropped = r.t.drop(reply.GetRewound().GetDroppedMessageIds())
 			r.t.endLeftTurn()
+			// The agent that resumed the conversation runs in a new process: the one before
+			// stopped its tasks as it exited.
+			r.t.endBackground()
 			r.post(append(r.t.flush(), rewound))
 		}
 	}

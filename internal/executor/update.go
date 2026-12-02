@@ -7,8 +7,8 @@ import (
 )
 
 // Update is something a running agent produced: one of ExecutorSessionKnown, ItemUpserted, Live,
-// StateChanged, PermissionPending, PermissionResolved, ModeChanged, TurnEnded, Tasks, Usage, Limits
-// and Exited.
+// StateChanged, PermissionPending, PermissionResolved, ModeChanged, TurnEnded, Tasks,
+// BackgroundTask, Usage, Limits and Exited.
 type Update interface {
 	update()
 }
@@ -118,6 +118,33 @@ type Tasks struct {
 	Tasks []Task
 }
 
+// BackgroundTask is a task the agent runs in the background, beside its turns, such as a command it
+// left running, each time where it stands changes: once it runs in the background, then once it
+// ends. A task the agent waits for is not one until it goes to the background. Its tasks end with
+// the agent: none outlives the run.
+type BackgroundTask struct {
+	// ID identifies the task within the run.
+	ID string
+	// Command is what the task runs: a command line when Shell, else what the agent said of it.
+	Command string
+	Shell   bool
+	Status  BackgroundStatus
+}
+
+// BackgroundStatus is where a background task stands.
+type BackgroundStatus int
+
+// The states of a background task. The zero value is unknown, which a task that ended without a
+// word of how it ended keeps.
+const (
+	BackgroundUnknown BackgroundStatus = iota
+	BackgroundRunning
+	BackgroundSucceeded
+	BackgroundFailed
+	// BackgroundStopped: stopped before it ended, by the agent or with it.
+	BackgroundStopped
+)
+
 // Usage is how much of its context window the agent fills, after each of its turns.
 type Usage struct {
 	// ContextTokens are the tokens of the conversation the model read and wrote at its last call.
@@ -205,6 +232,7 @@ func (CwdChanged) update()           {}
 func (ModeChanged) update()          {}
 func (TurnEnded) update()            {}
 func (Tasks) update()                {}
+func (BackgroundTask) update()       {}
 func (Usage) update()                {}
 func (Limits) update()               {}
 func (Taken) update()                {}
