@@ -119,8 +119,9 @@ in the search. You can change this later in Réglages → Machines.
 - **Model, effort and mode**: switch the model, the effort and the permission mode of a session
   from the composer; the settings hold the defaults of new sessions.
 - **Inspector**: the context window, the limits of your subscription, the machine the session runs
-  on, the tasks and the sub-agents of the agent, the git state (branch, uncommitted lines, pull
-  request), the CI checks and the commits of the branch. The pull request and the checks come from
+  on, the tasks and the sub-agents of the agent, the commands it left running in the background
+  (the whole command under the pointer), the git state (branch, uncommitted lines, pull request),
+  the CI checks and the commits of the branch. The pull request and the checks come from
   GitHub, once connected in Réglages → Intégrations: one login covers every repository your account
   can see. GitHub asks you to grant the `repo` scope, the only one that reads private repositories;
   it also allows writing, but Hubloo only reads. The button at the top right, or ⌥⌘I, hides the
