@@ -30,10 +30,15 @@ environment of the login shell of the user instead, as a terminal gives it (`int
 
 - The service reads the login shell from the user record (`id -P` on macOS, `getent passwd`
   elsewhere), never from `SHELL`. At its start, it runs it as an interactive login shell (`-l -i
-  -c`; `-i -c` for csh and tcsh), in the home directory, with no stdin and in a session of its own,
-  and has it print its environment with `env -0` between two markers: what the startup files print
-  around them is ignored. While it runs, `HUBLOO_RESOLVING_ENVIRONMENT=1`: a startup file can test
-  it to skip what an agent does not need.
+  -c`), in the home directory, with no stdin and in a session of its own, and has it print its
+  environment with `env -0` between two markers: what the startup files print around them is
+  ignored. csh and tcsh take `-l` only alone: they are given it, and the command on stdin, so that
+  they read their `.cshrc` and their `.login`.
+- While the shell runs, `HUBLOO_RESOLVING_ENVIRONMENT=1`. A startup file tests it to skip what an
+  agent does not need, and above all what starts a process in the background (`… &`, an
+  `ssh-agent`, a daemon): the service kills such a process only with a shell that times out, or
+  when it stops, so every resolution would leave one more behind. In sh, bash or zsh:
+  `[ -n "$HUBLOO_RESOLVING_ENVIRONMENT" ] || eval "$(ssh-agent -s)"`.
 - The shell has 5 s. Past them, or when it prints no environment, it is killed with what it
   started, the service logs a warning, and the agents run with the environment of the service,
   `~/.local/bin`, `/opt/homebrew/bin`, `/opt/homebrew/sbin`, `/usr/local/bin` and `~/go/bin` first in
@@ -48,6 +53,8 @@ environment of the login shell of the user instead, as a terminal gives it (`int
 - An environment serves 5 minutes; the next agent to start after resolves it again, so that a tool
   installed meanwhile is found without a restart. That agent waits a second at most, then starts
   with the last environment, as it does when the shell fails.
+- The service looks for `claude` in its own `PATH`, then in the one of the agents, then where the
+  installers of Claude Code put it: a `claude` installed through nvm or mise is found.
 - The logs hold the shell, how many variables it gave and how long it took, never a value: one may
   be a token.
 
