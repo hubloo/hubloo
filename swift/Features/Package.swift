@@ -38,7 +38,8 @@ let package = Package(
     dependencies: [
         .package(path: "../DesignSystem"),
         .package(path: "../Kit"),
-        .package(url: "https://github.com/apple/swift-protobuf.git", from: "1.41.0"),
+        // None of its traits, as Kit: their order changes from one build to the next.
+        .package(url: "https://github.com/apple/swift-protobuf.git", from: "1.41.0", traits: []),
     ],
     targets: [
         .target(name: "FeatureCore", dependencies: common, resources: strings),
