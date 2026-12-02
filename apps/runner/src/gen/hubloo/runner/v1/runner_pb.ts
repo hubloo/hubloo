@@ -247,7 +247,8 @@ export const ToolDefinitionSchema: GenMessage<ToolDefinition> = /*@__PURE__*/
  */
 export type Send = Message<"hubloo.runner.v1.Send"> & {
   /**
-   * The identifier the app gave the message, echoed by the agent in its answer.
+   * The identifier of the message, echoed by the agent in its answer: the one the app gave it, or
+   * one of its own for a message given again, which the conversation may hold under the first.
    *
    * @generated from field: string id = 1;
    */
@@ -819,7 +820,8 @@ export const PermissionCancelledSchema: GenMessage<PermissionCancelled> = /*@__P
 /**
  * MessageDropped says a message of the user left the queue of the agent before the agent took it,
  * without a Reply of the runner saying so: the agent cancelled it once a Withdraw had answered it
- * was too late, or let it go on its own. The agent never reads it.
+ * was too late, or let it go on its own, as a message whose identifier its conversation already
+ * holds. The agent never reads it.
  *
  * @generated from message hubloo.runner.v1.MessageDropped
  */
