@@ -139,11 +139,22 @@ test-scripts: ## Run the tests of the publication of a release, against fakes of
 test-swift: ## Run the tests of the Swift packages, side by side
 	@SWIFT_BUILD_PACKAGES="$(SWIFT_BUILD_PACKAGES)" scripts/swift-test.sh $(SWIFT_TEST_FLAGS) -- $(SWIFT_PACKAGES)
 
-# The tests of Kit built in release too, as the app is: the optimizer changes how some concurrent
-# code behaves. Run next to test-swift, it waits for the lock of the .build of the package.
+# The tests built in release too, as the app is: the optimizer changes how some concurrent code
+# behaves. Run next to test-swift, each waits for the lock of the .build of its package.
 .PHONY: test-swift-release
-test-swift-release: ## Run the tests of Kit built in release
+test-swift-release: test-kit-release test-chat-release ## Run the tests of Kit and the invariants of the conversation built in release
+
+# The job kit (release) of CI runs the tests of Kit alone: a release build of Features would take
+# it past its time.
+.PHONY: test-kit-release
+test-kit-release: ## Run the tests of Kit built in release
 	cd swift/Kit && swift test -c release -Xswiftc -enable-testing $(SWIFT_TEST_FLAGS)
+
+# What the reader of the conversation sees, in release, as conversations of every shape are opened
+# and lived (docs/conventions/testing.md); test-swift runs them in debug.
+.PHONY: test-chat-release
+test-chat-release: ## Hold the conversation to its invariants in release: every row laid out, placed and drawn in its frame
+	cd swift/Features && swift test -c release -Xswiftc -enable-testing $(SWIFT_TEST_FLAGS) --filter 'TranscriptInvariantTests'
 
 # The performance tests of the chat, built in release (testable, for the tests of the package). A
 # test filter narrows them: make perf-swift PERF_FILTER=testStreamIntoLongSession.
@@ -154,7 +165,7 @@ perf-swift: ## Measure the chat in release: every scenario prints its frames, th
 
 .PHONY: perf-swift-budget
 perf-swift-budget: ## Hold the chat, the lists of the sidebar and the window to their budgets in release
-	cd swift/Features && swift test -c release -Xswiftc -enable-testing $(SWIFT_TEST_FLAGS) --filter 'ChatBudgetTests|GroupBudgetTests|ChatBottomTests|ChatScaleTests|PeerMessageScaleTests|TranscriptListTests|ComposerInputTests|ChatRowsParityTests|SidebarBudgetTests|WindowBudgetTests'
+	cd swift/Features && swift test -c release -Xswiftc -enable-testing $(SWIFT_TEST_FLAGS) --filter 'ChatBudgetTests|GroupBudgetTests|ChatBottomTests|ChatScaleTests|PeerMessageScaleTests|TranscriptListTests|TranscriptInvariantTests|ComposerInputTests|ChatRowsParityTests|SidebarBudgetTests|WindowBudgetTests'
 
 # The Swift packages, for CI to cache the build of each.
 .PHONY: print-swift-packages
