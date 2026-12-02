@@ -3,6 +3,7 @@ import Chat
 import Composer
 import DesignSystem
 import FeatureCore
+import FeatureTesting
 import Inspector
 import Kit
 import SwiftUI
@@ -289,13 +290,16 @@ import Testing
     }
 
     /// Lays the window out, the tasks of the main actor running between the passes as in the app,
-    /// until done says so, up to thirty seconds, which only guard against a hang.
+    /// until done says so. done is read only after a first pass, so a change the test just made
+    /// lands before it.
     func settle(until done: (FocusWindow) -> Bool) async throws {
-        let deadline = ContinuousClock.now + .seconds(30)
-        repeat {
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(10))
+        await eventually("the window to settle") {
+            if done(self) { return true }
             host.layoutSubtreeIfNeeded()
-            try await Task.sleep(for: .milliseconds(10))
-        } while !done(self) && ContinuousClock.now < deadline
+            return false
+        }
         try #require(done(self))
     }
 }

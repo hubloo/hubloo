@@ -1,6 +1,7 @@
 import AppKit
 import DesignSystem
 import FeatureCore
+import FeatureTesting
 import SwiftUI
 import Testing
 
@@ -39,9 +40,9 @@ import Testing
             .previewEnvironment(.light, store: store)
         let host = NSHostingView(rootView: root)
         host.frame = CGRect(x: 0, y: 0, width: Size.inspector, height: Size.windowHeight)
-        for _ in 0..<50 where probe.marks.isEmpty {
+        runMainLoop(slice: 0.01) {
             host.layoutSubtreeIfNeeded()
-            RunLoop.main.run(until: .now.addingTimeInterval(0.01))
+            return !probe.marks.isEmpty
         }
         return probe.marks
     }
