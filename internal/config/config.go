@@ -42,6 +42,10 @@ type Config struct {
 	// HomeDir is the home directory of the user the service runs as, which Load fills; empty when
 	// it cannot be found and nothing else needed it.
 	HomeDir string
+	// UserShell is the login shell of the user record, which Load fills: the agents run with the
+	// environment it gives a terminal. Empty, they run with the environment of the service, the
+	// usual folders of tools added to its PATH.
+	UserShell string
 }
 
 // SocketPath is the Unix socket the service listens on, inside the data directory.
@@ -76,13 +80,14 @@ func (c Config) DatabasePath() string {
 	return filepath.Join(c.DataDir, "hubloo.db")
 }
 
-// Load reads the configuration from the environment and fills the data directory of the platform
-// when none is given.
+// Load reads the configuration from the environment, fills the data directory of the platform
+// when none is given, and reads the login shell of the user record.
 func Load() (Config, error) {
 	cfg, err := config.Load[Config]()
 	if err != nil {
 		return cfg, fmt.Errorf("load the hubloo configuration: %w", err)
 	}
+	cfg.UserShell = userShell()
 	if cfg.ClaudeProjectsDir == "" && cfg.ClaudeConfigDir != "" {
 		cfg.ClaudeProjectsDir = filepath.Join(cfg.ClaudeConfigDir, "projects")
 	}
