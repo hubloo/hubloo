@@ -63,8 +63,11 @@ extension ChatHarness {
             if let rowBefore, let rowAfter { rowMoved = rowAfter - rowBefore }
             shifts.append(FrameShift(asked: target - before, viewMoved: after - before, rowMoved: rowMoved))
         }
-        // The elastic edge comes back to the bottom, still within the live scroll.
-        while clip.bounds.minY > maxScroll + 0.5 {
+        // The elastic edge comes back to the bottom, still within the live scroll, in a bounded
+        // number of frames: a view held away from it never hangs the test.
+        var easing = 0
+        while clip.bounds.minY > maxScroll + 0.5, easing < Self.easeFrameLimit {
+            easing += 1
             let before = clip.bounds.minY
             let target = max(maxScroll, before - max((before - maxScroll) * 0.35, 1))
             clip.scroll(to: CGPoint(x: 0, y: target))

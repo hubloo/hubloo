@@ -27,8 +27,8 @@ final class ChatHarness {
     static let frameBudget: Duration = .microseconds(8_333)
     /// The frames the chat may take to show its conversation once its window opens.
     static let openFrameLimit = 10
-    /// Where the window of the harness lies: off every screen.
-    static let offscreen = CGPoint(x: -20_000, y: -20_000)
+    /// The most frames the elastic edge of a live scroll takes to come back to the bottom.
+    static let easeFrameLimit = 600
     /// The chat of a Studio Display, the sidebar and the inspector beside it.
     static let wideWindow = CGSize(width: 1_980, height: 1_300)
     /// What the user types in the composer, a key a frame.
@@ -152,12 +152,7 @@ final class ChatHarness {
     /// draws as a shown window does, never seen and never taking the focus.
     @discardableResult
     func open(size: CGSize = CGSize(width: 900, height: 900)) -> Duration {
-        let window = HarnessWindow(
-            contentRect: CGRect(origin: Self.offscreen, size: size), styleMask: [.borderless], backing: .buffered,
-            defer: false)
-        window.isReleasedWhenClosed = false
-        window.ignoresMouseEvents = true
-        window.setFrameOrigin(Self.offscreen)
+        let window = HarnessWindow(size: size)
         self.window = window
         Self.openWindows.append(window)
         return Self.work {
@@ -314,9 +309,18 @@ final class ChatHarness {
 
     func drawFrame() {
         guard let window, let view = window.contentView else { return }
+        Self.keepOffscreen(window)
         view.layoutSubtreeIfNeeded()
         view.displayIfNeeded()
         CATransaction.flush()
+    }
+
+    /// Takes a window of a harness out of sight and fails the test, should it ever stand on a
+    /// screen: no test shows a window to the user.
+    static func keepOffscreen(_ window: NSWindow) {
+        guard NSScreen.screens.contains(where: { $0.frame.intersects(window.frame) }) else { return }
+        window.orderOut(nil)
+        XCTFail("the window of the harness stands on a screen at \(window.frame)")
     }
 
     /// The time the calling thread worked while body ran.
