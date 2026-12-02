@@ -267,7 +267,7 @@ jobs:
         if: ${{ needs.changes.outputs.swift-generated == 'true' }}
         run: |
           version="$(sed -n 's/^SWIFT_PROTOBUF_VERSION := //p' Makefile)"
-          pinned="$(sed -n 's|.*swift-protobuf\.git", exact: "\([^"]*\)").*|\1|p' swift/Kit/Package.swift)"
+          pinned="$(sed -n 's|.*swift-protobuf\.git", exact: "\([^"]*\)".*|\1|p' swift/Kit/Package.swift)"
           resolved="$(jq -r '.pins[] | select(.identity == "swift-protobuf") | .state.version' swift/Kit/Package.resolved)"
           if [[ -z "$version" || "$version" != "$pinned" || "$version" != "$resolved" ]]; then
             echo "::error::SwiftProtobuf disagrees: Makefile ${version:-?}, Package.swift ${pinned:-?}, Package.resolved ${resolved:-?}"

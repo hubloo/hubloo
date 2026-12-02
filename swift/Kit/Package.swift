@@ -8,8 +8,10 @@ let package = Package(
     products: [.library(name: "Kit", targets: ["Kit"])],
     dependencies: [
         // The runtime of the code generated in gen/: exactly the version of the protoc-gen-swift
-        // that generates it.
-        .package(url: "https://github.com/apple/swift-protobuf.git", exact: "1.41.0")
+        // that generates it. None of its traits, whose APIs nothing calls: SwiftPM passes the
+        // traits enabled in an order that changes from one build to the next, and SwiftProtobuf
+        // would be compiled again whole each time it does.
+        .package(url: "https://github.com/apple/swift-protobuf.git", exact: "1.41.0", traits: [])
     ],
     targets: [
         .target(
