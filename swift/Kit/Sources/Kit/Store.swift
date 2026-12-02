@@ -39,8 +39,9 @@ public final class Store {
     /// The images of the messages sent with images, as they were sent, by their identifier, until
     /// the agent takes them: a message waiting in the queue comes back to edit with them.
     @ObservationIgnored var imagesSent = ImagesSent()
-    /// The identifiers of the messages whose send failed, which the conversation may hold anyway.
-    @ObservationIgnored var unsentMessages: Set<String> = []
+    /// The identifiers of the messages whose send failed, which the conversation may hold anyway, by
+    /// session.
+    @ObservationIgnored var unsentMessages: [String: Set<String>] = [:]
     @ObservationIgnored let modulesBySession = ObservedEntries<String, [String: Hubloo_V1_ModuleState]>()
     @ObservationIgnored let gitBySession = ObservedEntries<String, Hubloo_V1_GitState>()
     /// The context window the agent of each session reported at the end of its last turn, in
@@ -264,6 +265,7 @@ public final class Store {
         reindex(previous: previous, current: nil)
         liveSessionIDs.remove(sessionID)
         machineOfSession[sessionID] = nil
+        unsentMessages[sessionID] = nil
         for list in itemLists.keys where list.sessionID == sessionID {
             itemLists[list] = nil
             listsWithOlderItems.remove(list)

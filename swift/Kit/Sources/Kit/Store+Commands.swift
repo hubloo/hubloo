@@ -80,8 +80,8 @@ extension Store {
             clientMessageID: clientMessageID ?? makeID(), sessionID: sessionID, text: text, images: images)
         let id = message.clientMessageID
         // Only a message whose send failed is looked for: one sent for the first time is not there.
-        if unsentMessages.contains(id), holdsMessage(id, of: sessionID) {
-            unsentMessages.remove(id)
+        if unsentMessages[sessionID]?.contains(id) == true, holdsMessage(id, of: sessionID) {
+            unsent(id, of: sessionID, false)
             return
         }
         pending[sessionID, default: []].append(message)
@@ -91,17 +91,27 @@ extension Store {
                 try await client.sendMessage(
                     sessionID, text: text, images: images, clientMessageID: id, now: now, settings: snapshot?.message)
             }
-            unsentMessages.remove(id)
+            unsent(id, of: sessionID, false)
         } catch {
             removePending(id, in: sessionID)
             _ = imagesSent.take(id)
             if holdsMessage(id, of: sessionID) {
-                unsentMessages.remove(id)
+                unsent(id, of: sessionID, false)
                 return
             }
-            unsentMessages.insert(id)
+            unsent(id, of: sessionID, true)
             noteRefusal(error, of: sessionID)
             throw error
+        }
+    }
+
+    /// Records that the send of a message of a session failed, or no longer counts as failed.
+    private func unsent(_ clientMessageID: String, of sessionID: String, _ failed: Bool) {
+        if failed {
+            unsentMessages[sessionID, default: []].insert(clientMessageID)
+        } else if unsentMessages[sessionID]?.remove(clientMessageID) != nil, unsentMessages[sessionID]?.isEmpty == true
+        {
+            unsentMessages[sessionID] = nil
         }
     }
 
