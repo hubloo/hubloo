@@ -104,6 +104,30 @@ import Testing
         #expect(row.trailingText(at: start.addingTimeInterval(12 * 60 + 30)) == "12 min")
     }
 
+    @Test func keepsTheWholeTextOfARowForItsTooltip() throws {
+        let command = "cat > notes.md <<EOF\nhello\nEOF"
+        let view = ProtoView.row {
+            $0.status = .running
+            $0.text = "cat > notes.md <<EOF"
+            $0.mono = true
+            $0.tooltip = command
+        }
+        guard case .row(let row) = try #require(ModuleNode(view)) else {
+            Issue.record("not a row")
+            return
+        }
+        #expect(row.tooltip == command)
+        #expect(row.text == "cat > notes.md <<EOF")
+    }
+
+    @Test func leavesARowWithoutTooltipWhenItsTextIsWhole() throws {
+        guard case .row(let row) = try #require(ModuleNode(ProtoView.row { $0.text = "make watch" })) else {
+            Issue.record("not a row")
+            return
+        }
+        #expect(row.tooltip == nil)
+    }
+
     @Test func writesTheValueOfARowThatCountsNothing() {
         let row = ModuleRow(text: "main", mono: false, muted: false, trailingValue: "↑3")
         #expect(row.trailingText(at: .now) == "↑3")

@@ -71,6 +71,9 @@ public struct ModuleRow: Equatable, Sendable {
     /// When what the row counts started: the value on the right is then the time since, which the
     /// view keeps going.
     public var trailingSince: Date?
+    /// The whole of what the row says, shown when the pointer rests on it, such as a command whose
+    /// first line alone is the text.
+    public var tooltip: String?
 
     /// trailingText is the value on the right at now: the time since trailingSince to the minute,
     /// else trailingValue.

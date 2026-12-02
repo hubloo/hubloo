@@ -279,6 +279,9 @@ import Testing
 
     @Test func mapsTheSectionsOfTheBuiltInModules() {
         let blocks = InspectorModule.blocks(ModuleSamples.states)
-        #expect(blocks.map(\.moduleID) == ["context", "limits", "machine", "agents", "tasks", "git", "ci", "commits"])
+        #expect(
+            blocks.map(\.moduleID) == [
+                "context", "limits", "machine", "agents", "background", "tasks", "git", "ci", "commits",
+            ])
     }
 }
