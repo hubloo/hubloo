@@ -16,12 +16,14 @@ enum FileFold {
 
 /// What a tool row opens under it. While the call runs, a running line stands where its result
 /// will come, rather than an empty result. A long output shows its last lines, then all of them
-/// once the reader asks with onShowAll, the conversation laying the row out again at its height.
+/// once the reader asks with onShowAll, and its last lines again with onShowLess, the conversation
+/// laying the row out again at its height each time.
 struct ToolDetailView: View {
     let detail: ToolDetail
     let isRunning: Bool
     var showsAll = false
     var onShowAll: (() -> Void)?
+    var onShowLess: (() -> Void)?
 
     var body: some View {
         ChipDetail {
@@ -47,7 +49,10 @@ struct ToolDetailView: View {
     /// The output of the call: every line once the reader asked, else the last ones.
     @ViewBuilder private func output(command: String?, lines: [String]) -> some View {
         if showsAll {
-            LongOutput(command: command, lines: lines, tailCount: lines.count, isRunning: isRunning)
+            // Every line shows; an output longer than its last lines folds back to them.
+            LongOutput(
+                command: command, lines: lines, tailCount: lines.count, isRunning: isRunning,
+                onShowLess: lines.count > LongOutput.defaultTailCount ? onShowLess : nil)
         } else {
             LongOutput(command: command, lines: lines, isRunning: isRunning, onShowAll: onShowAll)
         }
