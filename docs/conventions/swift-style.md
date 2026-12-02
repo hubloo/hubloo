@@ -61,8 +61,9 @@
   keeps the top of its row where it was, what opens growing below it. A rare
   view that needs SwiftUI (an open tool detail, a queued message) stands in a slot of its row, as
   high as SwiftUI lays it out at the width of the rows; what the reader opens in it, as every line
-  of an output, the conversation holds and lays the row out again for, never a state of the view
-  alone, which the slot would not follow. The messages of the user waiting in the
+  of an output and back to its last lines, the chat model holds with the open details, by the id
+  of the entry, and the conversation lays the row out again for, never a state of the view alone,
+  which the slot would not follow. The messages of the user waiting in the
   queue of the agent are no rows of the conversation yet: they follow it, in the order they were
   sent, until the agent takes them, and the rows before the first of them are never built again
   for them.
