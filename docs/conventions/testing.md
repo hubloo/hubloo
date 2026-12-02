@@ -75,9 +75,10 @@
   `dump --hits` where a click acts in the rows of the conversation in view, with the views a row
   holds, as the detail of a tool, whose controls accessibility does not reach: `click` at the centre
   it gives presses one. A click on a view of SwiftUI needs Accessibility for the terminal, as `dump`
-  and `press` do to reach those views, and fails without it. `sessions` and `pick` find sessions; `smoke` opens five real ones, a long one and a
-  compacted one among them, captures each at its top, middle and bottom, and sends a message into a
-  short one, in a run of its own. An agent reads the PNGs.
+  and `press` do to reach those views, and fails without it. `sessions` and `pick` find sessions;
+  `smoke` opens five real ones, a long one and a compacted one among them, captures each at its top,
+  middle and bottom, and sends a message into a short one, in a run of its own. An agent reads the
+  PNGs.
 - Every command acts on the run `HVH_RUN` names, and none falls back on another: agents in other
   worktrees run side by side, each its own display, service and copy, in a folder of its own under
   `$TMPDIR/hvh`, the user's alone.
