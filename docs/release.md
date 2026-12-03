@@ -68,8 +68,17 @@ signs ad hoc; unset, the release is signed again with the identity Xcode signed 
 
 The app keeps the API key, the GitHub token and the environment of the sessions in the iCloud
 Keychain, which is the data protection keychain (`kSecUseDataProtectionKeychain`,
-`kSecAttrSynchronizable`), and the key of its cache in the same keychain, on this device only.
-That keychain serves only an app holding a keychain entitlement:
+`kSecAttrSynchronizable`), and the key of its cache in the same keychain, on this device only. The
+key the person signs with on the remote machines (docs/remote.md) is synced the same way, under a
+service of its own, `com.hubloo.keys`, so that removing the `com.hubloo.secrets` items below never
+removes it: a lost key is paired again with `hubloo pair --user` on every machine. Each key is an
+item of its own, named after its key id (`person-key.<key id>`), and two items name the key of the
+person and, during a change of key, the previous one (`current-person-key`,
+`previous-person-key`): two devices that each make a key before the keychain synced end up holding
+both, and the app tries every key it holds on a machine that refuses one, so every machine paired
+with either stays reachable; the next change of key moves them all to one key. The app makes no key
+while no keychain takes writes, since a pairing would use up its code for a key gone at the next
+launch. That keychain serves only an app holding a keychain entitlement:
 
 - **Signed by a team**: the app holds `apps/mac/Hubloo.entitlements`, resolved by Xcode:
   `com.apple.application-identifier = <team>.com.hubloo.app`,
