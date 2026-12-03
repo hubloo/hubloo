@@ -5,12 +5,16 @@ import SwiftUI
 /// composer, a conversation that did not load.
 public struct FailureLine: View {
     let text: String
+    let retryTitle: String?
     let retry: (() -> Void)?
     @Environment(\.theme) private var theme
 
-    /// The line saying text, with a "Retry" button running retry when given.
-    public init(_ text: String, retry: (() -> Void)? = nil) {
+    /// The line saying text, with a button running retry when given, titled retryTitle, "Retry"
+    /// when none: another title tells apart what it tries again when two lines stand one above the
+    /// other.
+    public init(_ text: String, retryTitle: String? = nil, retry: (() -> Void)? = nil) {
         self.text = text
+        self.retryTitle = retryTitle
         self.retry = retry
     }
 
@@ -27,7 +31,7 @@ public struct FailureLine: View {
             }
             .accessibilityElement(children: .combine)
             if let retry {
-                ActionButton(String(localized: "Retry", bundle: #bundle), action: retry)
+                ActionButton(retryTitle ?? String(localized: "Retry", bundle: #bundle), action: retry)
             }
         }
     }
