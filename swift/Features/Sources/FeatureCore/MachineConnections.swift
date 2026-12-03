@@ -43,11 +43,19 @@ public struct MachineLink: Sendable {
 /// The changes of the connections run one at a time, in the order they came: the store replaces
 /// the connection of a machine connected again, and two connections of one machine never start at
 /// once.
+///
+/// It pins, per device, the signing key of the service of this Mac as it first reads it, which the
+/// secrets of a session are sealed against, as a machine of the network is pinned at its pairing
+/// (docs/remote.md).
 @MainActor @Observable
 public final class MachineConnections {
     /// NetworkLink returns the link of a machine of the settings reached through the network, from
     /// its id and how it is reached.
     public typealias NetworkLink = @MainActor (String, NetworkMachine) -> MachineLink
+
+    /// pinnedKeysKey names the key ids pinned for the services of this Mac, by machine, in the
+    /// defaults.
+    public static let pinnedKeysKey = "pinnedMachineKeys"
 
     /// localMachineID is the identifier the service of this Mac gave, nil until it answered.
     public private(set) var localMachineID: String?
@@ -55,6 +63,9 @@ public final class MachineConnections {
     @ObservationIgnored private let store: Store
     @ObservationIgnored private let settings: SettingsModel
     @ObservationIgnored private let sleep: MachineConnection.Sleep
+    @ObservationIgnored private let defaults: UserDefaults?
+    /// The key id of the signing key of the service of this Mac, by machine, as first read.
+    @ObservationIgnored private var pins: [String: String]
     /// The machines followed through the network, by id, as they are reached.
     @ObservationIgnored private var followed: [String: NetworkMachine] = [:]
     @ObservationIgnored private var networkLink: NetworkLink?
@@ -62,11 +73,17 @@ public final class MachineConnections {
     @ObservationIgnored private var lastChange: Task<Void, Never>?
 
     /// MachineConnections connects store to the machines of settings, waiting with sleep between two
-    /// questions to the service of this Mac.
-    public init(store: Store, settings: SettingsModel, sleep: @escaping MachineConnection.Sleep = SystemClock.sleep) {
+    /// questions to the service of this Mac. It keeps the keys it pins in defaults, in memory alone
+    /// without them.
+    public init(
+        store: Store, settings: SettingsModel, defaults: UserDefaults? = nil,
+        sleep: @escaping MachineConnection.Sleep = SystemClock.sleep
+    ) {
         self.store = store
         self.settings = settings
+        self.defaults = defaults
         self.sleep = sleep
+        pins = defaults?.dictionary(forKey: Self.pinnedKeysKey) as? [String: String] ?? [:]
     }
 
     /// connectLocal follows the service of this Mac through link, asking for its identity again
@@ -77,6 +94,7 @@ public final class MachineConnections {
     public func connectLocal(through link: MachineLink = .localMachine, retryDelay: Duration = .seconds(2)) async {
         while !Task.isCancelled {
             if let machine = try? await link.client.machine() {
+                pin(machine)
                 await changing { await self.followLocal(machine.id, through: link) }
                 return
             }
@@ -151,6 +169,24 @@ public final class MachineConnections {
         guard let state = store.connectionStates[machineID] else { return .connecting }
         return ConnectionStatus.of(
             state, machine: store.machineInfo[machineID], failure: store.connectionFailure(of: machineID))
+    }
+
+    /// pinnedKeyID is the key id of the signing key the machine machineID must hold for the app to
+    /// seal secrets for it: the one pinned at pairing for a machine of the network, the one read
+    /// first for the service of this Mac, nil while none is known.
+    public func pinnedKeyID(of machineID: String) -> String? {
+        if isRemote(machineID) { return Self.networkMachines(in: settings.settings.machines)[machineID]?.serverKeyID }
+        return pins[machineID]
+    }
+
+    /// pin pins the signing key of machine, the service of this Mac, unless a key is pinned for it
+    /// already: a service that shows another key later does not hold the one first read.
+    private func pin(_ machine: Hubloo_V1_Machine) {
+        guard machine.hasKeys, pins[machine.id] == nil,
+            let keyID = try? KeyID.of(publicKeyDER: machine.keys.signingPublicKey)
+        else { return }
+        pins[machine.id] = keyID
+        defaults?.set(pins, forKey: Self.pinnedKeysKey)
     }
 
     /// networkMachines are the machines of entries reached through the network, by id, the first of
