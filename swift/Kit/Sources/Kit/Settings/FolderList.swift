@@ -205,6 +205,19 @@ public struct FolderList: Codable, Sendable, Equatable {
     }
 }
 
+extension FolderList {
+    /// fitted returns the list without as many of its oldest removed paths as it takes for its
+    /// section of the settings to hold in SettingsSection.maximumSize; nil when the folders alone
+    /// do not.
+    public func fitted() -> FolderList? {
+        trimmed(toFit: SettingsSection.maximumSize) { list in
+            var settings = AppSettings()
+            settings.folders = list
+            return (try? SettingsCodec.encode(.folders, of: settings).count) ?? .max
+        }
+    }
+}
+
 extension Folder {
     /// isSame tells whether a path of identity, named name, is the same folder as this one.
     fileprivate func isSame(as identity: FolderIdentity, named name: String) -> Bool {
