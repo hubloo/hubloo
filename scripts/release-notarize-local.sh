@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Notarizes the app or the disk image of make release-app and make dmg with a keychain profile of
-# notarytool, then checks that Gatekeeper accepts it; does nothing without a profile. The profile is
+# Notarizes the app, the disk image or the archive of the service of make release-app, make dmg and
+# make release-service with a keychain profile of notarytool, then checks that Gatekeeper accepts
+# the app or the disk image; does nothing without a profile. The profile is
 # NOTARY_PROFILE, else the HUBLOO_NOTARY_PROFILE of the Release build settings, which Xcode reads
 # from apps/mac/Local.xcconfig as it reads any setting, comments and includes resolved.
 # NOTARY_PROFILE=- notarizes nothing, whatever that file says: an ad hoc build cannot be notarized.
 #
-#   scripts/release-notarize-local.sh dist/Hubloo.app|dist/Hubloo-1.2.0.dmg
+#   scripts/release-notarize-local.sh dist/Hubloo.app|dist/Hubloo-1.2.0.dmg|dist/hubloo-service-1.2.0.zip
 set -euo pipefail
 
 path="$1"
@@ -28,6 +29,9 @@ fi
 NOTARY_PROFILE="$profile" "$root/scripts/release-notarize.sh" "$path"
 if [[ "$path" == *.app ]]; then
   spctl --assess --type execute --verbose=2 "$path"
+elif [[ "$path" == *.zip ]]; then
+  # Gatekeeper assesses apps and disk images, not the binaries of an archive.
+  :
 else
   spctl --assess --type open --context context:primary-signature --verbose=2 "$path"
 fi
