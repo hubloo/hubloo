@@ -487,7 +487,7 @@ func TestABodyLargerThan24MiBIsTooLargeBeforeAnySignatureIsChecked(t *testing.T)
 
 			got, err := id.UserID(build(t))
 
-			require.ErrorIs(t, err, signed.ErrBodyTooLarge)
+			require.ErrorIs(t, err, identity.ErrBodyTooLarge)
 			require.NotErrorIs(t, err, identity.ErrUnauthenticated)
 			assert.Empty(t, got)
 			assert.Contains(t, logs.String(), "refuse a body too large")
