@@ -1,0 +1,238 @@
+import DesignSystem
+import Foundation
+import Kit
+import Observation
+
+/// MachineLink is how the store reaches a machine: the client of its API and the transport of its
+/// stream.
+public struct MachineLink: Sendable {
+    /// client sends the requests of the API.
+    public let client: ServiceClient
+    /// stream opens the stream of the machine.
+    public let stream: any StreamTransport
+
+    /// MachineLink reaches a machine through client and stream.
+    public init(client: ServiceClient, stream: any StreamTransport) {
+        self.client = client
+        self.stream = stream
+    }
+
+    /// localMachine is the link of the service of this Mac, through the Unix socket of its data
+    /// directory, or of the scratch service a scratch instance follows.
+    public static var localMachine: MachineLink {
+        MachineLink(
+            client: ServiceClient(transport: UnixSocketTransport.localMachine),
+            stream: UnixSocketStreamTransport.localMachine)
+    }
+
+    /// network is the link of the machine machineID, reached through its network listener as machine
+    /// says (docs/remote.md), every request and stream signed with the key of the person in keys.
+    public static func network(_ machine: NetworkMachine, id machineID: String, keys: any UserKey) -> MachineLink {
+        MachineLink(
+            client: ServiceClient(transport: NetworkTransport(machine: machine, machineID: machineID, keys: keys)),
+            stream: NetworkStreamTransport(machine: machine, machineID: machineID, keys: keys))
+    }
+}
+
+/// MachineConnections keeps the store connected to every machine of the user: the service of this
+/// Mac through its socket, and each machine of the settings reached through the network, following
+/// the list as it changes, here or on another device through iCloud. A machine taken off the list
+/// is disconnected and forgotten, what the cache held of it too. With no other machine in the list,
+/// the service of this Mac is the only one followed, as it always was.
+///
+/// The changes of the connections run one at a time, in the order they came: the store replaces
+/// the connection of a machine connected again, and two connections of one machine never start at
+/// once.
+@MainActor @Observable
+public final class MachineConnections {
+    /// NetworkLink returns the link of a machine of the settings reached through the network, from
+    /// its id and how it is reached.
+    public typealias NetworkLink = @MainActor (String, NetworkMachine) -> MachineLink
+
+    /// localMachineID is the identifier the service of this Mac gave, nil until it answered.
+    public private(set) var localMachineID: String?
+
+    @ObservationIgnored private let store: Store
+    @ObservationIgnored private let settings: SettingsModel
+    @ObservationIgnored private let sleep: MachineConnection.Sleep
+    /// The machines followed through the network, by id, as they are reached.
+    @ObservationIgnored private var followed: [String: NetworkMachine] = [:]
+    @ObservationIgnored private var networkLink: NetworkLink?
+    /// The last change of the connections, which the next one waits for.
+    @ObservationIgnored private var lastChange: Task<Void, Never>?
+
+    /// MachineConnections connects store to the machines of settings, waiting with sleep between two
+    /// questions to the service of this Mac.
+    public init(store: Store, settings: SettingsModel, sleep: @escaping MachineConnection.Sleep = SystemClock.sleep) {
+        self.store = store
+        self.settings = settings
+        self.sleep = sleep
+    }
+
+    /// connectLocal follows the service of this Mac through link, asking for its identity again
+    /// every retryDelay until it answers, or until the task that runs it is cancelled. The machines
+    /// the store holds that neither this Mac nor the settings name are forgotten then: the cache may
+    /// hold the service of this Mac before its data was wiped, whose sessions no service answers
+    /// for any more.
+    public func connectLocal(through link: MachineLink = .localMachine, retryDelay: Duration = .seconds(2)) async {
+        while !Task.isCancelled {
+            if let machine = try? await link.client.machine() {
+                await changing { await self.followLocal(machine.id, through: link) }
+                return
+            }
+            try? await sleep(retryDelay)
+        }
+    }
+
+    /// follow connects the machines of the settings reached through the network, each through the
+    /// link networkLink gives, then follows the changes of the list until the task that runs it is
+    /// cancelled. The app calls it once its cache is read, so a machine shows what the cache held of
+    /// it before it answers.
+    public func follow(through networkLink: @escaping NetworkLink) async {
+        self.networkLink = networkLink
+        let lists = Observations { [settings] in settings.settings.machines }
+        for await entries in lists {
+            await changing { await self.connect(entries) }
+        }
+    }
+
+    /// isLocal tells whether machineID is the machine of this Mac.
+    public func isLocal(_ machineID: String) -> Bool {
+        localMachineID == machineID
+    }
+
+    /// isRemote tells whether machineID is a machine of the settings reached through the network,
+    /// another than this Mac.
+    public func isRemote(_ machineID: String) -> Bool {
+        machineID != localMachineID && Self.networkMachines(in: settings.settings.machines)[machineID] != nil
+    }
+
+    /// liveRemoteMachineIDs are the machines of the network whose stream is live.
+    public var liveRemoteMachineIDs: Set<String> {
+        Set(remoteMachineIDs.filter { store.connectionState(of: $0) == .live })
+    }
+
+    /// remoteMachineIDs are the machines of the settings reached through the network, this Mac aside.
+    private var remoteMachineIDs: [String] {
+        Self.networkMachines(in: settings.settings.machines).keys.filter { $0 != localMachineID }.sorted()
+    }
+
+    /// isLocalLive tells whether the stream of the service of this Mac is live.
+    public var isLocalLive: Bool {
+        localMachineID.map { store.connectionState(of: $0) == .live } ?? false
+    }
+
+    /// hasLoaded tells whether the store follows a machine, and every machine it follows loaded its
+    /// sessions or is out of reach: a machine offline never holds back what waits for the others.
+    public var hasLoaded: Bool {
+        let states = store.connectionStates
+        return !states.isEmpty
+            && states.values.allSatisfy { state in
+                switch ConnectionStatus.of(state, machine: nil) {
+                case .live, .offline, .outdated, .keyRefused, .untrusted: true
+                case .connecting: false
+                }
+            }
+    }
+
+    /// remoteStatus is how the app stands with the machine the session sessionID runs on, when it
+    /// calls for attention: nil for a session of this Mac, of a machine the settings do not reach
+    /// through the network, or of a machine live. The inspector shows nothing when all is well.
+    public func remoteStatus(ofSession sessionID: String) -> ConnectionStatus? {
+        guard let machineID = store.machine(of: sessionID), isRemote(machineID) else { return nil }
+        let status = status(of: machineID)
+        return status == .live ? nil : status
+    }
+
+    /// status is how the app stands with the machine machineID: the state of its connection and why
+    /// it last failed, out of date when its service does not speak the API of the app. A machine of
+    /// the settings not connected yet is connecting.
+    public func status(of machineID: String) -> ConnectionStatus {
+        guard let state = store.connectionStates[machineID] else { return .connecting }
+        return ConnectionStatus.of(
+            state, machine: store.machineInfo[machineID], failure: store.connectionFailure(of: machineID))
+    }
+
+    /// networkMachines are the machines of entries reached through the network, by id, the first of
+    /// an id kept.
+    public static func networkMachines(in entries: [MachineEntry]) -> [String: NetworkMachine] {
+        entries.reduce(into: [:]) { machines, entry in
+            if case .network(let machine) = entry.transport, machines[entry.id] == nil {
+                machines[entry.id] = machine
+            }
+        }
+    }
+
+    /// followLocal follows the service of this Mac, machineID, through link: a machine of the
+    /// settings that is this Mac is reached through its socket rather than the network.
+    private func followLocal(_ machineID: String, through link: MachineLink) async {
+        localMachineID = machineID
+        followed[machineID] = nil
+        let kept = Set(Self.networkMachines(in: settings.settings.machines).keys)
+            .union(followed.keys)
+            .union([machineID])
+        await store.forgetMachines(except: kept)
+        await store.connect(machine: machineID, client: link.client, transport: link.stream)
+    }
+
+    /// connect follows the machines of entries reached through the network and stops following those
+    /// it no longer names, which the store forgets. A machine reached another way than before, paired
+    /// again say, is connected again that way, keeping what it showed.
+    private func connect(_ entries: [MachineEntry]) async {
+        guard let networkLink else { return }
+        var wanted = Self.networkMachines(in: entries)
+        if let localMachineID { wanted[localMachineID] = nil }
+        for machineID in followed.keys.sorted() where wanted[machineID] == nil {
+            followed[machineID] = nil
+            await store.disconnect(machine: machineID)
+        }
+        for (machineID, machine) in wanted.sorted(by: { $0.key < $1.key }) where followed[machineID] != machine {
+            followed[machineID] = machine
+            let link = networkLink(machineID, machine)
+            await store.connect(machine: machineID, client: link.client, transport: link.stream)
+        }
+    }
+
+    /// changing runs change once the changes before it ended.
+    private func changing(_ change: @escaping @MainActor () async -> Void) async {
+        let previous = lastChange
+        let task = Task { @MainActor in
+            await previous?.value
+            await change()
+        }
+        lastChange = task
+        await task.value
+    }
+}
+
+extension ConnectionStatus {
+    /// failuresBeforeOffline is how many attempts in a row a connection fails before its machine
+    /// shows offline: a service that restarts answers again within the first ones.
+    public static let failuresBeforeOffline = 3
+    /// refusalsBeforeKeyRefused is how many attempts in a row a machine refuses the key before it
+    /// shows so: a TLS connection reset once reads as a refusal.
+    public static let refusalsBeforeKeyRefused = 2
+
+    /// of is how the app stands with a machine, from the state of its connection, what the machine
+    /// said of itself in its last Hello and why its stream last failed to open: a service that does
+    /// not speak the API of the app is out of date, whatever its connection; a machine that does not
+    /// prove its key says so at once, one that refuses the key once it refused it again, and one out
+    /// of reach waits a few attempts.
+    public static func of(
+        _ state: ConnectionState, machine: Hubloo_V1_Machine?, failure: ConnectionFailure? = nil
+    ) -> ConnectionStatus {
+        if let machine, !MachineCompatibility.isCompatible(machine) { return .outdated }
+        switch (failure, state) {
+        case (.untrusted, let state) where state != .live: return .untrusted
+        case (.keyRefused, .reconnecting(let attempt, _)) where attempt >= refusalsBeforeKeyRefused:
+            return .keyRefused
+        default: break
+        }
+        switch state {
+        case .live: return .live
+        case .connecting: return .connecting
+        case .reconnecting(let attempt, _): return attempt < failuresBeforeOffline ? .connecting : .offline
+        case .offline: return .offline
+        }
+    }
+}
