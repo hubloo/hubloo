@@ -8,10 +8,11 @@ import XCTest
 
 /// Conversations of every shape, opened in a window, then lived as the app lives them: a message
 /// sent, pending then taken, the agent answering with tools and text, a compaction, older pages,
-/// a resize, a zoom, a message waiting in the queue then taken. After each step, once the
-/// conversation rests, what the reader sees must hold (ChatHarness.invariantProblems): every row
-/// laid out and placed at the height of its layout, one under the other, each drawn within its own
-/// frame, every message once, a short conversation at the top. They run in every build, and in
+/// a resize, a zoom, a message waiting in the queue then taken, a jump to rows far from the view.
+/// After each step, once the conversation rests, what the reader sees must hold
+/// (ChatHarness.invariantProblems): every row laid out and placed at the height of its layout, one
+/// under the other, each showing its own drawing within its own frame, every message once, a short
+/// conversation at the top. They run in every build, and in
 /// release with make test-swift-release, where the app runs.
 @MainActor
 final class TranscriptInvariantTests: XCTestCase {
@@ -107,9 +108,31 @@ final class TranscriptInvariantTests: XCTestCase {
         harness.liveAnswer()
     }
 
+    func testRowsAJumpBringsIntoViewShowTheirOwnDrawingWithinTheirFrame() throws {
+        // Short answers, with a long one every thirty: a jump to a long one far from the view, as
+        // to an anchor, brings it into view in a canvas taken back from a short row, which draws on
+        // the spot the bands the short row did not have.
+        var items: [Hubloo_V1_Item] = []
+        let long = (1...40).map { "\($0). Une étape de la réponse, assez longue pour tenir sa ligne." }
+            .joined(separator: "\n")
+        for position in Int64(1)...360 {
+            items.append(text(position % 30 == 0 ? long : "Étape \(position) faite.", at: position))
+        }
+        let harness = open("ses_jump", items: items, pageSize: 1_000)
+        harness.assertInvariants("opened")
+        let controller = try XCTUnwrap(harness.controller)
+        // The reader leaves the bottom, which would otherwise take the view back.
+        _ = harness.scroll(by: -400, frames: 1)
+        harness.assertInvariants("up from the bottom")
+        for position in [60, 330, 30, 240, 120, 360] {
+            controller.restore(.init(id: "itm_jump_\(position)", offset: 0))
+            harness.assertInvariants("jumped to the long answer \(position)")
+        }
+    }
+
     // MARK: - Helpers
 
-    private func open(_ sessionID: String, items: [Hubloo_V1_Item]) -> ChatHarness {
+    private func open(_ sessionID: String, items: [Hubloo_V1_Item], pageSize: Int = 100) -> ChatHarness {
         let session = Hubloo_V1_Session.with {
             $0.id = sessionID
             $0.title = "Invariants"
@@ -122,7 +145,7 @@ final class TranscriptInvariantTests: XCTestCase {
                 item.sessionID = sessionID
                 item.id = item.id.replacingOccurrences(of: "itm_", with: "itm_\(sessionID.dropFirst(4))_")
                 return item
-            }, pageSize: 100)
+            }, pageSize: pageSize)
         harness.open(size: ChatHarness.wideWindow)
         return harness
     }

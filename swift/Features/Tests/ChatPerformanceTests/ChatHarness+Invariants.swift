@@ -30,6 +30,7 @@ extension ChatHarness {
         }
         problems += placementProblems(of: document, controller: controller)
         problems += canvasProblems(of: document, controller: controller)
+        problems += drawingProblems(of: document)
         problems += messageProblems()
         // A conversation shorter than its view starts at the top of it.
         let clip = scrollView.contentView.bounds
