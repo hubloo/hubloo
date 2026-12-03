@@ -62,7 +62,8 @@ eval "$(scripts/visual-harness.sh start)" sets.
   toggle-detail [n]      open or close the details of the n-th tool line in view (1)
   zoom in|out|reset      zoom the interface, as View > Zoom In does
   resize <w> <h>         resize the window, in points
-  key <combo>            press a key in the window, such as cmd+f or escape
+  key <combo>            press a key in the window, such as cmd+f or escape; cmd+, opens the
+                         settings, which the commands act on from then on
   click <x> <y>          click at a point of the window, in points from its top left corner
   press <query>          press the element an accessibility identifier or text names
                          (role:AXButton Later, Send#2)

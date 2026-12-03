@@ -68,15 +68,15 @@ final class ScratchControl: NSObject {
             return ""
         },
         "dump": { control, arguments in
-            try ScratchElement.dump(of: control.mainWindow(), depth: arguments.first.flatMap(Int.init) ?? 60)
+            try ScratchElement.dump(of: control.frontWindow(), depth: arguments.first.flatMap(Int.init) ?? 60)
         },
         "press": { control, arguments in
-            try ScratchElement.press(try argument(0, of: arguments), in: control.mainWindow())
+            try ScratchElement.press(try argument(0, of: arguments), in: control.frontWindow())
             return ""
         },
         "set-value": { control, arguments in
             try ScratchElement.setValue(
-                try argument(1, of: arguments), of: try argument(0, of: arguments), in: control.mainWindow())
+                try argument(1, of: arguments), of: try argument(0, of: arguments), in: control.frontWindow())
             return ""
         },
         "scroll": { control, arguments in
@@ -115,7 +115,7 @@ final class ScratchControl: NSObject {
             else {
                 throw ScratchError("the point is two numbers of points, from the top left corner of the window")
             }
-            try ScratchPointer.click(at: CGPoint(x: left, y: top), in: control.mainWindow())
+            try ScratchPointer.click(at: CGPoint(x: left, y: top), in: control.frontWindow())
             return ""
         },
         "hits": { control, _ in
@@ -146,6 +146,16 @@ final class ScratchControl: NSObject {
         frame.origin.y += frame.height - height
         frame.size = CGSize(width: width, height: height)
         window.setFrame(frame, display: true)
+    }
+
+    /// The window dump, press, set-value, click and key act on: the sheet open on the window in front
+    /// of the app, or that window, the settings once cmd+, opened them, the main window otherwise.
+    private func frontWindow() throws -> NSWindow {
+        let front = NSApp.orderedWindows.first {
+            $0.isVisible && $0.styleMask.contains(.titled) && $0.sheetParent == nil && !($0 is NSPanel)
+        }
+        let window = try front ?? mainWindow()
+        return window.attachedSheet ?? window
     }
 
     private func mainWindow() throws -> NSWindow {
@@ -246,9 +256,9 @@ final class ScratchControl: NSObject {
         input.doCommand(by: #selector(NSResponder.insertNewline(_:)))
     }
 
-    /// Sends the keys of combo, such as cmd+f or escape, to the window, as the keyboard does.
+    /// Sends the keys of combo, such as cmd+f or escape, to the window in front, as the keyboard does.
     private func key(_ combo: String) throws {
-        let window = try mainWindow()
+        let window = try frontWindow()
         let parts = combo.lowercased().split(separator: "+").map(String.init)
         guard let name = parts.last, let key = ScratchKey.named[name] else {
             throw ScratchError("unknown key \(combo)")
