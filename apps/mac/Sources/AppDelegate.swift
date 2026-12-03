@@ -83,8 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         control?.start()
         monitor.signals = { [services] in
-            ServiceSignals(
-                streamLive: services.store.connectionStates.values.contains(.live), active: NSApp.isActive)
+            ServiceSignals(streamLive: services.machines.isLocalLive, active: NSApp.isActive)
         }
         monitoring = Task { [monitor] in await monitor.run() }
         Task { [services] in await services.prepare() }
