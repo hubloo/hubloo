@@ -44,7 +44,10 @@ type connection struct {
 	stream *stream
 	ws     *websocket.Conn
 	userID string
-	log    zerolog.Logger
+	// began is the generation of the stream when the connection began, before its user was
+	// resolved.
+	began uint64
+	log   zerolog.Logger
 	// sub receives the live frames once the client has subscribed.
 	sub bus.Subscription
 	// lastSent is the sequence of the last durable event the client has.
@@ -74,6 +77,8 @@ func (c *connection) serve(parent context.Context) {
 	defer cancel(nil)
 	stopWatch := context.AfterFunc(c.stream.stopped, func() { cancel(errStopped) })
 	defer stopWatch()
+	c.stream.track(c, cancel)
+	defer c.stream.untrack(c)
 	defer c.unsubscribe()
 
 	incoming := make(chan *hubloov1.ClientFrame, incomingFrames)
@@ -428,6 +433,8 @@ func (c *connection) close(err error) {
 		_ = c.ws.Close(ce.status, ce.reason)
 	case errors.Is(err, errStopped):
 		_ = c.ws.Close(websocket.StatusGoingAway, errStopped.Error())
+	case errors.Is(err, errDisconnected):
+		_ = c.ws.Close(websocket.StatusPolicyViolation, errDisconnected.Error())
 	default:
 		c.log.Debug().Err(err).Msg("drop a stream")
 		_ = c.ws.CloseNow()
