@@ -26,6 +26,7 @@ suites=(
   search/searchtest
   identity/identitytest
   executor/executortest
+  directory/directorytest
   database/sqlite/sqlitetest
 )
 excluded="$(IFS='|' && echo "${suites[*]}")"
