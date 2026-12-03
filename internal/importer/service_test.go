@@ -180,7 +180,7 @@ func setUp(t *testing.T, options ...option) *fixture {
 	imports := history.NewMemoryImporter(f.source, liveSink{RecordingSink: f.sink, watcher: f.watcher, live: f.live}, zerolog.Nop())
 	t.Cleanup(func() { _ = imports.Close(context.Background()) })
 	deps := importer.Deps{
-		Lifecycle: f.lc, Importer: imports, Watcher: f.watcher, Settings: f.settings, Imports: f.imports,
+		Lifecycle: f.lc, Importer: imports, Watcher: f.watcher, Settings: f.settings, Imports: f.imports, Sink: f.sink,
 		Store: f.store, Publish: f.published.publish, Live: f.live, DefaultUser: identity.FixedUser(owner.ID), Log: zerolog.Nop(),
 	}
 	for _, opt := range options {
@@ -787,12 +787,52 @@ func TestTheSettingsOfABrokenDatabaseFail(t *testing.T) {
 	require.ErrorContains(t, err, "read the settings")
 }
 
-func TestTheSettingsOfAnUnknownUserCannotBeStored(t *testing.T) {
-	f := setUp(t)
+func TestTheSettingsOfAnOwnerTheDatabaseDoesNotKnowCannotBeStored(t *testing.T) {
+	const unknown = "usr_01jzzzzzzzzzzzzzzzzzzzzzzz"
+	f := setUp(t, func(d *importer.Deps) { d.DefaultUser = identity.FixedUser(unknown) })
 
-	_, err := f.service.UpdateSettings(t.Context(), "usr_01jzzzzzzzzzzzzzzzzzzzzzzz", importer.SettingsChange{AutoImport: no()})
+	_, err := f.service.UpdateSettings(t.Context(), unknown, importer.SettingsChange{AutoImport: no()})
 
 	require.ErrorContains(t, err, "store the settings")
+}
+
+// The history of the terminal is the default user's alone: a person the service serves through
+// the network neither changes how it is imported nor gets it, whatever their settings say.
+func TestTheHistoryIsImportedForTheDefaultUserAlone(t *testing.T) {
+	f := setUp(t)
+	other, err := usersqlite.New(f.db).Create(t.Context(), "other")
+	require.NoError(t, err)
+	theirs := importer.Settings{ImportExisting: true, AutoImport: true, FollowedAt: now.Add(-time.Hour)}
+	require.NoError(t, f.settings.Put(t.Context(), other.ID, theirs))
+	put(f.source, "a")
+
+	_, err = f.service.Settings(t.Context(), other.ID)
+	require.ErrorIs(t, err, importer.ErrNotOwner)
+	_, err = f.service.UpdateSettings(t.Context(), other.ID, importer.SettingsChange{ImportExisting: yes(), AutoImport: yes()})
+	require.ErrorIs(t, err, importer.ErrNotOwner)
+	f.start(t)
+	f.watcher.write(t, "a")
+	f.watcher.write(t, "a")
+
+	assert.Equal(t, []string{"a"}, f.sink.Imports())
+	assert.NotEmpty(t, f.sink.Stored(f.owner, "a"))
+	assert.Empty(t, f.sink.Stored(other.ID, "a"))
+	_, running := f.service.Progress(other.ID)
+	assert.False(t, running)
+	kept, err := f.settings.Get(t.Context(), other.ID)
+	require.NoError(t, err)
+	assert.Equal(t, theirs, kept, "a refused change changes nothing")
+}
+
+func TestTheSettingsFailWhenTheOwnerOfTheHistoryCannotBeFound(t *testing.T) {
+	f := setUp(t, func(d *importer.Deps) {
+		d.DefaultUser = func(context.Context) (string, error) { return "", errors.New("disk") }
+	})
+
+	_, err := f.service.Settings(t.Context(), f.owner)
+	require.ErrorContains(t, err, "find the owner of the history")
+	_, err = f.service.UpdateSettings(t.Context(), f.owner, importer.SettingsChange{AutoImport: no()})
+	require.ErrorContains(t, err, "find the owner of the history")
 }
 
 func TestMarkLiveShowsTheImportedSessionsStillWritten(t *testing.T) {
@@ -835,7 +875,10 @@ func TestMarkLiveShowsTheImportedSessionsStillWritten(t *testing.T) {
 
 func TestModuleProvidesTheService(t *testing.T) {
 	f := setUp(t)
-	var service importer.Service
+	var (
+		service importer.Service
+		claims  importer.Claims
+	)
 	app := fxtest.New(t,
 		fx.Supply(zerolog.Nop(), identity.FixedUser(f.owner)),
 		fx.Provide(
@@ -846,11 +889,13 @@ func TestModuleProvidesTheService(t *testing.T) {
 			func() store.Store { return f.store },
 			func() history.Publisher { return f.published.publish },
 			func() *history.LiveSet { return f.live },
+			func() history.Sink { return f.sink },
 		),
-		importer.Module, fx.Populate(&service))
+		importer.Module, fx.Populate(&service, &claims))
 	app.RequireStart().RequireStop()
 
 	require.NotNil(t, service)
+	assert.Same(t, service, claims)
 }
 
 func TestASessionACatchUpShowedLiveIsShownNoLongerLiveOnceItsConversationStops(t *testing.T) {
@@ -887,4 +932,78 @@ func TestASessionACatchUpShowedLiveIsShownNoLongerLiveOnceItsConversationStops(t
 	assert.Equal(t, shown[0].GetSession().GetId(), sent[len(sent)-1].GetSession().GetId())
 	assert.False(t, sent[len(sent)-1].GetSession().GetIsLive())
 	assert.Empty(t, f.live.List())
+}
+
+func TestAConversationAnotherUserClaimedIsReleasedForTheDefaultUser(t *testing.T) {
+	f := setUp(t)
+
+	f.service.Claimed(t.Context(), "usr_other", "a")
+	f.service.Claimed(t.Context(), f.owner, "b")
+
+	assert.Equal(t, []string{f.owner + "/a"}, f.sink.Released(), "the default user's own claims release nothing")
+}
+
+func TestAFailedReleaseIsLogged(t *testing.T) {
+	logs := &lines{}
+	f := setUp(t, func(d *importer.Deps) { d.Log = zerolog.New(logs) })
+	f.sink.Fail("a", errors.New("disk"))
+
+	f.service.Claimed(t.Context(), "usr_other", "a")
+
+	assert.Contains(t, logs.String(), "release a conversation another user claimed")
+}
+
+func TestNothingIsReleasedWhenTheOwnerOfTheHistoryCannotBeFound(t *testing.T) {
+	logs := &lines{}
+	f := setUp(t, func(d *importer.Deps) {
+		d.Log = zerolog.New(logs)
+		d.DefaultUser = func(context.Context) (string, error) { return "", errors.New("disk") }
+	})
+
+	f.service.Claimed(t.Context(), "usr_other", "a")
+
+	assert.Empty(t, f.sink.Released())
+	assert.Contains(t, logs.String(), "find the owner of the history")
+}
+
+// The agent of a fork another user made wrote its conversation, the following of the history made
+// a session of it for the default user, and only then did the fork record it: nothing writes the
+// conversation again, and the claim alone takes the copy away, however much the import remembers.
+func TestTheCopyOfAConversationAnotherUserClaimsAfterItsImportGoesOnTheClaim(t *testing.T) {
+	source := historytest.NewMemorySource()
+	f := setUp(t, func(d *importer.Deps) {
+		machines := machinemocks.NewMachineService(t)
+		machines.EXPECT().Get(mock.Anything).Return(&hubloov1.Machine{Id: "mch_1"}, nil).Maybe()
+		insp := inspectormocks.NewInspector(t)
+		insp.EXPECT().Unfollow(mock.Anything).Return()
+		sink := storesink.New(d.Store, claudecode.NewHistoryTranslator(), d.Watcher, machines, d.Publish, d.Live,
+			insp, zerolog.Nop())
+		imports := history.NewMemoryImporter(source, sink, zerolog.Nop())
+		t.Cleanup(func() { _ = imports.Close(context.Background()) })
+		d.Importer, d.Sink = imports, sink
+	})
+	other, err := usersqlite.New(f.db).Create(t.Context(), "other")
+	require.NoError(t, err)
+	source.Put(history.Conversation{ID: "fork", Title: "fork", UpdatedAt: now, Path: "/history/fork.jsonl"},
+		history.Entry{UUID: "fork-1", Role: history.RoleUser, Raw: []byte(`{"type":"user","message":{"role":"user","content":"hi"}}`)})
+	f.start(t)
+	f.watcher.write(t, "fork")
+	f.watcher.write(t, "fork")
+	copied, err := f.sessions.GetByExecutorSessionID(t.Context(), f.owner, "fork")
+	require.NoError(t, err)
+	theirs := &hubloov1.Session{Kind: claudecode.Kind}
+	require.NoError(t, f.sessions.Create(t.Context(), other.ID, theirs))
+	require.NoError(t, f.sessions.SetExecutorSessionID(t.Context(), other.ID, theirs.GetId(), "fork"))
+
+	f.service.Claimed(t.Context(), other.ID, "fork")
+
+	_, err = f.sessions.Get(t.Context(), f.owner, copied.GetId())
+	require.ErrorIs(t, err, session.ErrNotFound)
+	listed, err := f.sessions.List(t.Context(), f.owner, true)
+	require.NoError(t, err)
+	assert.Empty(t, listed)
+	sent := f.published.all()
+	require.NotEmpty(t, sent)
+	assert.Equal(t, copied.GetId(), sent[len(sent)-1].GetSession().GetId())
+	assert.True(t, sent[len(sent)-1].GetSession().GetDeleted())
 }

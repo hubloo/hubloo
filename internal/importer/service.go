@@ -18,8 +18,11 @@ import (
 )
 
 // Module provides the Service, which follows the history from the start of the service to its
-// stop whether anything asks for it or not.
-var Module = fx.Module("importer", fx.Provide(NewService), fx.Invoke(func(Service) {}))
+// stop whether anything asks for it or not, and the Claims it is.
+var Module = fx.Module("importer",
+	fx.Provide(NewService, func(s Service) Claims { return s }),
+	fx.Invoke(func(Service) {}),
+)
 
 // catchUpSlack widens the catch-up back in time: the watcher looks at the history now and then,
 // so what was written in its last moments before it stopped may have gone unseen.
@@ -65,8 +68,10 @@ type Deps struct {
 	Watcher   history.Watcher
 	Settings  SettingsRepository
 	Imports   history.ImportRepository
-	Store     store.Store
-	Publish   history.Publisher
+	// Sink releases what the import made of a conversation another user claimed.
+	Sink    history.Sink
+	Store   store.Store
+	Publish history.Publisher
 	// Live holds the conversations whose imported session was shown live, by whatever import
 	// brought them in: the service shows them no longer live once they stop growing.
 	Live *history.LiveSet
@@ -428,7 +433,22 @@ func (s *service) await(userID string, job history.Job) {
 	}
 }
 
+// owns refuses, with ErrNotOwner, another user than the one the history belongs to.
+func (s *service) owns(ctx context.Context, userID string) error {
+	owner, err := s.deps.DefaultUser(ctx)
+	if err != nil {
+		return fmt.Errorf("find the owner of the history: %w", err)
+	}
+	if userID != owner {
+		return ErrNotOwner
+	}
+	return nil
+}
+
 func (s *service) Settings(ctx context.Context, userID string) (Settings, error) {
+	if err := s.owns(ctx, userID); err != nil {
+		return Settings{}, err
+	}
 	settings, err := s.deps.Settings.Get(ctx, userID)
 	if err != nil {
 		return Settings{}, fmt.Errorf("read the settings: %w", err)
@@ -439,6 +459,9 @@ func (s *service) Settings(ctx context.Context, userID string) (Settings, error)
 // UpdateSettings starts a pass over the existing conversations whenever they are asked for, even
 // when they already were: it imports only what changed since the last one.
 func (s *service) UpdateSettings(ctx context.Context, userID string, change SettingsChange) (Settings, error) {
+	if err := s.owns(ctx, userID); err != nil {
+		return Settings{}, err
+	}
 	s.settingsMu.Lock()
 	defer s.settingsMu.Unlock()
 	settings, err := s.deps.Settings.Get(ctx, userID)
@@ -486,6 +509,24 @@ func (s *service) cancelJob(userID string) {
 	defer s.mu.Unlock()
 	if job, ok := s.jobs[userID]; ok {
 		job.Cancel()
+	}
+}
+
+// Claimed releases synchronously, once the unit of work that recorded the conversation is kept: the
+// command that recorded it answers once the import of the default user holds nothing of it. The
+// release outlives the request.
+func (s *service) Claimed(ctx context.Context, userID, conversationID string) {
+	ctx = context.WithoutCancel(ctx)
+	owner, err := s.deps.DefaultUser(ctx)
+	if err != nil {
+		s.log.Warn().Err(err).Msg("find the owner of the history to release a conversation")
+		return
+	}
+	if userID == owner {
+		return
+	}
+	if err := s.deps.Sink.Release(ctx, owner, conversationID); err != nil {
+		s.log.Warn().Err(err).Str("conversation", conversationID).Msg("release a conversation another user claimed")
 	}
 }
 
