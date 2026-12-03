@@ -14,6 +14,9 @@
 | `HUBLOO_GITHUB_CLIENT_ID`    | none: the public client id of the OAuth App the app logs in to                                                    |
 | `HUBLOO_CLAUDE_PROJECTS_DIR` | `$CLAUDE_CONFIG_DIR/projects`, else `~/.claude/projects`: the history the claudecode executor imports and resumes |
 | `CLAUDE_CONFIG_DIR`          | none: the configuration folder of Claude Code, as Claude Code reads it                                            |
+| `HUBLOO_NETWORK`             | `off`; `mtls` or `cloudflare` opens the network listener (docs/remote.md)                                         |
+| `HUBLOO_NETWORK_ADDRESS`     | `:7443`: the address of the network listener; in `cloudflare`, its port on `127.0.0.1`                            |
+| `HUBLOO_PUBLIC_URL`          | none: the address the apps reach the network listener at, written in the pairing codes                            |
 | `LOG_LEVEL`                  | `info`                                                                                                            |
 | `LOG_PRETTY`                 | `false`                                                                                                           |
 | `HUBLOO_DEBUG_RUNNER`        | `false`; developers only: keeps the stderr of the runners in a file                                               |
