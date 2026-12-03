@@ -20,10 +20,19 @@ import (
 	compatmocks "github.com/hubloo/hubloo/internal/compat/mocks"
 	"github.com/hubloo/hubloo/internal/config"
 	"github.com/hubloo/hubloo/internal/doctor"
+	"github.com/hubloo/hubloo/internal/install"
+	"github.com/hubloo/hubloo/internal/install/launchd"
 	"github.com/hubloo/hubloo/internal/runner"
 	runnermocks "github.com/hubloo/hubloo/internal/runner/mocks"
 	"github.com/hubloo/hubloo/pkg/kit/system"
 )
+
+// notInstalled is a machine where hubloo install installed nothing.
+type notInstalled struct{}
+
+func (notInstalled) Installed(context.Context) (install.Network, error) {
+	return install.Network{}, install.ErrNotInstalled
+}
 
 // probe is a service that answers err, or its health when err is nil.
 type probe struct{ err error }
@@ -86,7 +95,7 @@ var (
 func TestRunPassesOnAHealthyMachine(t *testing.T) {
 	dir := privateDir(t)
 	d := doctor.NewDoctor(config.Config{DataDir: dir}, probe{},
-		checkerSaying(t, healthyClaude, nil), runnerSaying(t, healthyRunner, nil), loggedIn)
+		checkerSaying(t, healthyClaude, nil), runnerSaying(t, healthyRunner, nil), loggedIn, notInstalled{})
 	var out bytes.Buffer
 
 	require.NoError(t, d.Run(t.Context(), &out))
@@ -97,6 +106,7 @@ func TestRunPassesOnAHealthyMachine(t *testing.T) {
 		"✓ login    logged in (oauth_token), " + shell,
 		"✓ runner   0.4.0 at /opt/hubloo-runner (tested with claude 2.1.332)",
 		"✓ data     " + dir + ", private to its owner",
+		"✓ network  off: no service of hubloo install here, and the service of the app opens no network port",
 	}, "\n")+"\n", out.String())
 	entries, err := os.ReadDir(dir)
 	require.NoError(t, err)
@@ -106,7 +116,7 @@ func TestRunPassesOnAHealthyMachine(t *testing.T) {
 func TestRunWarnsWithoutFailingOnANewerClaude(t *testing.T) {
 	newer := compat.Report{ClaudePath: "/opt/claude", ClaudeVersion: "2.2.0", TestedVersion: "2.1.332", Status: compat.StatusNewer}
 	d := doctor.NewDoctor(config.Config{DataDir: privateDir(t)}, probe{},
-		checkerSaying(t, newer, nil), runnerSaying(t, healthyRunner, nil), loggedIn)
+		checkerSaying(t, newer, nil), runnerSaying(t, healthyRunner, nil), loggedIn, notInstalled{})
 	var out bytes.Buffer
 
 	require.NoError(t, d.Run(t.Context(), &out))
@@ -164,13 +174,13 @@ func TestRunFailsOnEveryBlockingProblem(t *testing.T) {
 				tc.dataDir = privateDir(t)
 			}
 			d := doctor.NewDoctor(config.Config{DataDir: tc.dataDir}, probe{err: tc.service},
-				checkerSaying(t, tc.claude, tc.check), runnerSaying(t, healthyRunner, tc.runner), loggedIn)
+				checkerSaying(t, tc.claude, tc.check), runnerSaying(t, healthyRunner, tc.runner), loggedIn, notInstalled{})
 			var out bytes.Buffer
 
 			err := d.Run(t.Context(), &out)
 
 			require.ErrorIs(t, err, doctor.ErrChecksFailed)
-			assert.Contains(t, err.Error(), "1 of 5 checks failed")
+			assert.Contains(t, err.Error(), "1 of 6 checks failed")
 			assert.Contains(t, out.String(), tc.want)
 		})
 	}
@@ -213,7 +223,7 @@ func TestRunChecksThatClaudeCanAuthenticate(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := doctor.NewDoctor(config.Config{DataDir: privateDir(t)}, probe{},
-				checkerSaying(t, healthyClaude, nil), runnerSaying(t, healthyRunner, nil), tc.auth)
+				checkerSaying(t, healthyClaude, nil), runnerSaying(t, healthyRunner, nil), tc.auth, notInstalled{})
 			var out bytes.Buffer
 
 			err := d.Run(t.Context(), &out)
@@ -236,7 +246,7 @@ func TestRunFailsOnADataDirThatCannotBeRead(t *testing.T) {
 	require.NoError(t, os.Chmod(parent, 0o000))
 	t.Cleanup(func() { _ = os.Chmod(parent, 0o700) })
 	d := doctor.NewDoctor(config.Config{DataDir: filepath.Join(parent, "data")}, probe{},
-		checkerSaying(t, healthyClaude, nil), runnerSaying(t, healthyRunner, nil), loggedIn)
+		checkerSaying(t, healthyClaude, nil), runnerSaying(t, healthyRunner, nil), loggedIn, notInstalled{})
 	var out bytes.Buffer
 
 	require.ErrorIs(t, d.Run(t.Context(), &out), doctor.ErrChecksFailed)
@@ -249,7 +259,7 @@ func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("closed")
 
 func TestRunReportsAWriterThatFails(t *testing.T) {
 	checker := compatmocks.NewChecker(t)
-	d := doctor.NewDoctor(config.Config{DataDir: privateDir(t)}, probe{}, checker, runnermocks.NewLocator(t), loggedIn)
+	d := doctor.NewDoctor(config.Config{DataDir: privateDir(t)}, probe{}, checker, runnermocks.NewLocator(t), loggedIn, notInstalled{})
 
 	require.ErrorContains(t, d.Run(t.Context(), failingWriter{}), "write the report")
 }
@@ -313,7 +323,7 @@ func TestCommandFailsOnAMachineWithoutService(t *testing.T) {
 	t.Setenv("HUBLOO_RUNNER_PATH", filepath.Join(t.TempDir(), "missing"))
 	t.Setenv("PATH", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
-	cmd := doctor.Command()
+	cmd := doctor.Command(launchd.New)
 	var out bytes.Buffer
 	cmd.SetOut(&out)
 	cmd.SetContext(t.Context())
@@ -327,7 +337,7 @@ func TestCommandFailsOnAMachineWithoutService(t *testing.T) {
 
 func TestCommandRefusesABadConfiguration(t *testing.T) {
 	t.Setenv("LOG_PRETTY", "maybe")
-	cmd := doctor.Command()
+	cmd := doctor.Command(launchd.New)
 	cmd.SetContext(t.Context())
 
 	require.Error(t, cmd.RunE(cmd, nil))

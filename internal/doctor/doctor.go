@@ -1,7 +1,8 @@
 // Package doctor checks that the service of this machine can run sessions: the service answers,
 // claude is found, compatible and logged in, the runner is found, and the data directory is
-// private. It also
-// reads the versions of the runner and of claude that `hubloo version` prints.
+// private; and how people reach it: its network, whether its port listens, the certificate of
+// mtls and the cloudflared of cloudflare. It also reads the versions of the runner and of claude
+// that `hubloo version` prints.
 package doctor
 
 import (
@@ -22,6 +23,7 @@ import (
 	"github.com/hubloo/hubloo/internal/api"
 	"github.com/hubloo/hubloo/internal/compat"
 	"github.com/hubloo/hubloo/internal/config"
+	"github.com/hubloo/hubloo/internal/install"
 	"github.com/hubloo/hubloo/internal/runner"
 	"github.com/hubloo/hubloo/pkg/kit/system"
 )
@@ -40,6 +42,15 @@ type ServiceProbe interface {
 	Address() string
 }
 
+// Installation tells how hubloo install installed the service of this machine, if it did: the
+// network the service runs with is in the environment of its job, which the shell of the doctor
+// does not share.
+type Installation interface {
+	// Installed returns the network of the service hubloo install installed, or
+	// install.ErrNotInstalled.
+	Installed(ctx context.Context) (install.Network, error)
+}
+
 // Doctor runs the checks of the machine.
 type Doctor interface {
 	// Run writes one line per check to w and returns ErrChecksFailed when a blocking check fails.
@@ -47,19 +58,31 @@ type Doctor interface {
 }
 
 type doctor struct {
-	dataDir string
-	service ServiceProbe
-	checker compat.Checker
-	runners runner.Locator
-	sys     system.System
+	dataDir      string
+	service      ServiceProbe
+	checker      compat.Checker
+	runners      runner.Locator
+	sys          system.System
+	installation Installation
 }
 
-// NewDoctor returns the Doctor checking the service, claude and its login, the runner and the data
-// directory of the configuration; sys runs claude to ask for its login.
+// NewDoctor returns the Doctor checking the service, claude and its login, the runner, the data
+// directory of the configuration, and the network of the installation; sys runs claude to ask for
+// its login, and looks for cloudflared.
 func NewDoctor(
 	cfg config.Config, service ServiceProbe, checker compat.Checker, runners runner.Locator, sys system.System,
+	installation Installation,
 ) Doctor {
-	return &doctor{dataDir: cfg.DataDir, service: service, checker: checker, runners: runners, sys: sys}
+	return &doctor{
+		dataDir: cfg.DataDir, service: service, checker: checker, runners: runners, sys: sys,
+		installation: installation,
+	}
+}
+
+// check is one line of the report.
+type check struct {
+	name string
+	run  func(context.Context) result
 }
 
 // result is the outcome of one check.
@@ -82,10 +105,7 @@ func failed(format string, args ...any) result {
 func (d *doctor) Run(ctx context.Context, w io.Writer) error {
 	// The claude the check of claude found, whose login is checked next; empty when none was.
 	var claude string
-	checks := []struct {
-		name string
-		run  func(context.Context) result
-	}{
+	checks := []check{
 		{"service", d.checkService},
 		{"claude", func(ctx context.Context) result {
 			res, path := d.checkClaude(ctx)
@@ -97,6 +117,7 @@ func (d *doctor) Run(ctx context.Context, w io.Writer) error {
 		{"data", d.checkDataDir},
 		// The database and the key of the service get their checks with the bricks that bring them.
 	}
+	checks = append(checks, d.networkChecks(ctx)...)
 	failures := 0
 	for _, check := range checks {
 		checkCtx, cancel := context.WithTimeout(ctx, checkTimeout)
@@ -291,20 +312,26 @@ func (p *socketProbe) Health(ctx context.Context) (api.Health, error) {
 	return health, nil
 }
 
-// Command is `hubloo doctor`: it checks this machine and fails when sessions cannot run on it.
-func Command() *cobra.Command {
+// Command is `hubloo doctor`: it checks this machine and fails when sessions cannot run on it or
+// people cannot reach it; newManager reads the job hubloo install defined.
+func Command(newManager install.NewServiceManager) *cobra.Command {
 	return &cobra.Command{
 		Use:   "doctor",
-		Short: "Check that this machine can run sessions",
+		Short: "Check that this machine can run sessions and that people can reach it",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cfg, err := config.Load()
 			if err != nil {
 				return err //nolint:wrapcheck // already says what failed
 			}
+			installation, err := install.New(newManager)
+			if err != nil {
+				return err //nolint:wrapcheck // already says what failed
+			}
 			sys := system.New()
 			runners := runner.NewLocator(cfg, sys)
-			d := NewDoctor(cfg, NewSocketProbe(cfg.SocketPath()), compat.NewChecker(sys, runners), runners, sys)
+			d := NewDoctor(cfg, NewSocketProbe(cfg.SocketPath()), compat.NewChecker(sys, runners), runners, sys,
+				installation)
 			return d.Run(cmd.Context(), cmd.OutOrStdout())
 		},
 	}
