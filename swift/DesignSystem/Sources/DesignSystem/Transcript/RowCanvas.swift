@@ -158,8 +158,13 @@
         /// everything else it holds, and lets go of the others. A band in view of a row laid out at a
         /// new zoom draws on the spot when now is set: a zoom comes once, not frame after frame, and
         /// its image at the zoom before would show the text at another size.
+        ///
+        /// A row without a layout, as a canvas taken back from its row, holds no band. AppKit
+        /// changes the geometry of the layer of a view that goes through no width, and settles it
+        /// only as the window next displays: a band shown in between, as one in view of a row a
+        /// jump brings, would show its image from the bottom of the band, below the row.
         private func layoutBands(now: Bool = false) {
-            let wanted = bandOrders(in: reach)
+            let wanted = rowLayout.width > 0 ? bandOrders(in: reach) : 0..<0
             for (order, band) in bands where !wanted.contains(order) {
                 band.clear()
                 band.removeFromSuperview()
