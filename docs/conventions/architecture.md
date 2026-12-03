@@ -27,20 +27,21 @@ implementations behind it.
   `…/claudecode`, `…/unixsocket`); Fx picks the one to wire at start.
 - Each interface has a contract test suite that every implementation passes.
 
-| Concept     | Role                                              | Today                    | Later             |
-| ----------- | ------------------------------------------------- | ------------------------ | ----------------- |
-| Machine     | the identity of a service; the machines of an app | this Mac                 | remote machines   |
-| User        | the owner of everything                           | one user                 | several           |
-| Session     | a generic conversation with a `kind`              | `claude_code`            | `codex`, …        |
-| Executor    | runs an agent                                     | Claude Code (the runner) | others            |
-| Environment | the variables an agent runs with                  | the login shell          | —                 |
-| Workspace   | where a session works                             | a local folder           | —                 |
-| Project     | groups workspaces, by git remote                  | per machine              | —                 |
-| Transport   | how a client reaches a service                    | Unix socket              | network with TLS  |
-| Event       | what happens, durable or live                     | SQLite + memory          | a bus             |
-| Repository  | the storage of a domain                           | SQLite                   | PostgreSQL        |
-| Connector   | an outside service and its capabilities           | GitHub                   | GitLab, Linear, … |
-| Module      | a block of information about a session            | built in                 | installable       |
-| AgentTools  | the tools the agent may call                      | complete, set title      | views in the chat |
+| Concept     | Role                                              | Today                     | Later             |
+| ----------- | ------------------------------------------------- | ------------------------- | ----------------- |
+| Machine     | the identity of a service; the machines of an app | this Mac                  | remote machines   |
+| User        | the owner of everything                           | one user                  | several           |
+| Session     | a generic conversation with a `kind`              | `claude_code`             | `codex`, …        |
+| Executor    | runs an agent                                     | Claude Code (the runner)  | others            |
+| Environment | the variables an agent runs with                  | the login shell           | —                 |
+| Workspace   | where a session works                             | a local folder            | —                 |
+| Project     | groups workspaces, by git remote                  | per machine               | —                 |
+| Folder      | a folder of the user, its path on each machine    | the settings iCloud syncs | —                 |
+| Transport   | how a client reaches a service                    | Unix socket               | network with TLS  |
+| Event       | what happens, durable or live                     | SQLite + memory           | a bus             |
+| Repository  | the storage of a domain                           | SQLite                    | PostgreSQL        |
+| Connector   | an outside service and its capabilities           | GitHub                    | GitLab, Linear, … |
+| Module      | a block of information about a session            | built in                  | installable       |
+| AgentTools  | the tools the agent may call                      | complete, set title       | views in the chat |
 
 Every query is scoped to a user, even while there is only one.

@@ -196,9 +196,9 @@
 
 - `SidebarPerformanceTests` (`swift/Features`) show the sidebar of a heavy user
   (`SyntheticSidebar`, in `FeatureTesting`): 300, 1,000 and 3,000 sessions listed among 8,849,
-  the others archived imports, over three machines and many projects, ten groups of three chats
+  the others archived imports, over three machines and many folders, ten groups of three chats
   among them. They scroll En cours,
-  Récents and Projets top to bottom, Récents and En cours again while a session changes every
+  Récents and Dossiers top to bottom, Récents and En cours again while a session changes every
   100 ms, En cours with twenty sessions working, type in the search, and scroll its hits.
   `make perf-swift PERF_FILTER=SidebarPerformanceTests` prints a `PERF` line per scenario and size.
 - `SidebarBudgetTests`, run by `make perf-swift-budget`, hold the 3,000 sessions to their budgets.

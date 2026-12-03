@@ -112,6 +112,19 @@
   (`SidebarModel`), and each row reads its own observable box, so a session that changes redraws
   its row alone. The views never sort, group or filter the sessions in `body`; the Store keeps the
   sessions not archived in order as they change (`Store.sessions()`).
+- The Dossiers view lists the folders of the user, a list of the settings iCloud syncs
+  (`FolderList`, in `Kit`), never folders gathered from the sessions: a folder knows its path on
+  each machine, and a session belongs to the folder whose path on its machine is the folder it
+  was created in. Only what the user does changes the list. A new chat, a duplicate or a fork adds
+  its folder (`FolderKeeper`): the machine first tells where the path lies in git
+  (`InspectFolder`), and the path joins a folder without a path on that machine of the same
+  remote and the same place in the repository, or of the same name outside git; a linked worktree
+  joins none. A machine that cannot tell is asked again, and the folder left out when it never
+  can: only a service too old for the question makes a folder outside git. Removing a folder takes it off every machine and leaves its sessions and the disk
+  as they are; its paths are remembered, so the one-time filling of the list from the chats made
+  in Hubloo, once per device and machine, never brings it back, but a new chat in it does. An
+  imported conversation adds nothing. A new chat whose machine changes takes the path of its
+  folder on the new one, or none, so the user browses to it.
 - The field of a search (`SearchField`, the search of the model picker) is a text field of AppKit
   edited by a field editor of its own, laid out by TextKit 1 (`SearchTextField`): the field editor
   of the window, laid out by TextKit 2, adds a view for its line at each key, which tells every
@@ -216,8 +229,8 @@
   left, and ⌘↑ and ⌘↓ step over a group as one row, onto its active chat. A drag moves a group's
   sessions together in the manual order: it writes the sessions of every group side by side, at the
   place of their group, where they stand once the group is dissolved. "Ungroup", in the menu and the swipe of the block,
-  dissolves the group; "Remove from Group", in the menu of a session, takes it out. Projets, where
-  a group may span projects, lists the sessions of a group apart, each marked with the symbol of a
+  dissolves the group; "Remove from Group", in the menu of a session, takes it out. Dossiers, where
+  a group may span folders, lists the sessions of a group apart, each marked with the symbol of a
   group.
 - A session dragged within the window carries its id under a type the app declares
   (`SessionDrag`, `com.hubloo.session`), and the navigation keeps which one it is while it lasts
@@ -230,7 +243,7 @@
   its group when it stood above it, so the row of the group stays where it was
   (`SidebarLists.orderKeepingGroup`); a move within a group changes no order. The title of a chat
   of a group dragged onto the lists of the sidebar takes the session out of its group
-  (`LeaveGroupDrop`); a row of the sidebar dragged over them, a session of a group in Projets
+  (`LeaveGroupDrop`); a row of the sidebar dragged over them, a session of a group in Dossiers
   included, does not (`isDraggingTitle`).
 - A chat keeps its minimum width (`Size.chatMinimum`). Where the window cannot hold the chats with
   the inspector, the inspector hides for that view (`ColumnLayout.fitsInspector`); where it cannot
@@ -315,7 +328,7 @@ as its localizations, and macOS picks. There is no language setting.
   follows the language of the app. A function of the design system that writes a string for a
   view (`Format`, `AccessibilityText`) takes the locale, so a test can ask for each language.
 - What the app does not write is shown as it is: the content of the conversation, the names of
-  sessions, projects and files, and the messages of the service (`Text(verbatim:)` or a `String`).
+  sessions, folders and files, and the messages of the service (`Text(verbatim:)` or a `String`).
   So are the samples of the previews and of the gallery, written in English.
 - `make lint-swift` holds what it can of the rule:
   - SwiftLint refuses a string with accented French letters in the sources, out of the tests; a
