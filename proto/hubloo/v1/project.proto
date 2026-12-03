@@ -5,8 +5,8 @@ package hubloo.v1;
 import "google/api/annotations.proto";
 import "google/protobuf/timestamp.proto";
 
-// ProjectService lists the projects of the user on this machine: the git repositories its sessions
-// work in. Every call is scoped to the user who makes it.
+// ProjectService lists the projects of the user on this machine, the git repositories its sessions
+// work in, and tells what a folder of the machine is. Every call is scoped to the user who makes it.
 service ProjectService {
   // ListProjects returns the projects of the user by their update time, the most recent first.
   rpc ListProjects(ListProjectsRequest) returns (ListProjectsResponse) {
@@ -15,6 +15,12 @@ service ProjectService {
   // GetProject returns one project.
   rpc GetProject(GetProjectRequest) returns (GetProjectResponse) {
     option (google.api.http) = {get: "/v1/projects/{project_id}"};
+  }
+  // InspectFolder tells what a folder of this machine is: whether it exists, and where it lies in
+  // its git repository. The app keeps the folders of the user across machines, and knows a folder
+  // of one machine for the same folder of another by its repository.
+  rpc InspectFolder(InspectFolderRequest) returns (InspectFolderResponse) {
+    option (google.api.http) = {get: "/v1/folders/inspect"};
   }
 }
 
@@ -131,4 +137,27 @@ message GetProjectRequest {
 
 message GetProjectResponse {
   Project project = 1;
+}
+
+message InspectFolderRequest {
+  // The absolute path of the folder.
+  string path = 1;
+}
+
+message InspectFolderResponse {
+  // The path through its symbolic links, as a session started in it is given: /tmp is /private/tmp
+  // on macOS.
+  string path = 1;
+  // Whether the folder exists; nothing else is set when it does not.
+  bool exists = 2;
+  // Whether the folder is inside the working tree of a git repository.
+  bool is_repo = 3;
+  // The normalized remote of the repository, such as github.com/owner/repo, as Project.remote
+  // writes it; empty outside a repository or without a remote.
+  string remote = 4;
+  // Where the folder lies in its working tree, relative to its top with slashes, such as apps/mac;
+  // empty at the top and outside a repository.
+  string place = 5;
+  // Whether the folder lies in a linked worktree rather than the main working tree.
+  bool worktree = 6;
 }
