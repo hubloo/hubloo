@@ -162,11 +162,17 @@
   never touched by the list, and a remote machine connects whether this Mac runs its service or
   not; at launch, a machine the list no longer names leaves even while this Mac does not answer.
   Which machine is this Mac is known once its service answers: only it offers the import of the
-  history, and its signing key is pinned, per device, as first read. A session is created on this
-  Mac alone, the new session and ⌘D leaving the machines of the network out, until the secrets of
-  a session are sealed for them as it is created; a message relaunching an imported session
-  carries the settings of the user only for a session of this Mac, asked as the message goes. A
-  session the store does not hold is asked for once every machine loaded or is out of reach. The
+  history, and its signing key is pinned, per device, as first read. The windows read the keys the
+  machines must hold from their environment (`PinnedKeys`, `\.pinnedKeys`, which the connections
+  give): the settings of a session, as it is created or a message relaunches an imported one, go
+  to its machine through `Store.prepare`, sealed for the key of that machine, in clear only to a
+  service without keys over the socket, and not at all when its keys fail their checks; the
+  commands take nothing but what prepare returns (`PreparedSnapshot`). The new session offers
+  every machine, this Mac first, known before its service answers by the id this device saved of
+  it, each with the symbol the settings draw it with, those offline faded behind their state; it
+  follows the machines as they connect until the user picks one, and browses the disk of a remote
+  machine through its service (`GET /v1/directories`). A session the store does not hold is asked
+  for once every machine loaded or is out of reach. The
   state of a remote machine shows as an icon (`ConnectionIcon`), in Settings › Machines always, in
   the block of its machine in the inspector only when it is not live; a machine that refuses the
   key says to pair again. A change of key not finished goes on by itself once a machine it did not
