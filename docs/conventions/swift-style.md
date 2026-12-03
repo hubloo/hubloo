@@ -78,6 +78,18 @@
   the same share of it. A batch laid out at a zoom the conversation left is let go whole, a row in
   view at another width alone being taken, as a resize goes on. A row draws at the zoom it was laid
   out at (`RowLayout.zoom`), whatever the zoom of the app meanwhile.
+- A tool or a sub-agent that runs past five seconds writes how long it has run after its spinner,
+  counting on every second (every minute past ten), and for a command the timeout it runs under, in
+  parentheses: "12 s (2 min)" (`RunningClock`). It counts from the start of its call, which the
+  service sets as the agent calls it, unsets while the call waits for the user and sets again once
+  the user allows it, then corrects from the time the agent says the call has run, as for a call
+  that waited for its turn: a call without a start, waiting for the user or sent by a service that
+  does not tell it, shows no clock. The timeout of a command is the one it asks for, or the two
+  minutes of Claude Code, ten at most: the app cannot read the defaults a user sets for Claude
+  Code. The row keeps room for the widest label of its clock, where its text keeps as much, a
+  narrow line showing none, and writes it on a layer of its own, over its bands, as it turns its
+  spinners (`RowOverlays`): a second that turns lays nothing out and draws no band, and a row out
+  of a window counts nothing.
 - The text of the conversation is selected across rows, as in one document: a selection names its
   ends by the id of their row, the order of a text in it and an offset, so it stays on its text as
   rows come above, leave the view or grow. Its highlight and its copy are read from the layouts of
