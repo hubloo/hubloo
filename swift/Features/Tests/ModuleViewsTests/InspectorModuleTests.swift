@@ -1,3 +1,4 @@
+import DesignSystem
 import Kit
 import Testing
 
@@ -98,5 +99,15 @@ import Testing
             return
         }
         #expect(block.action(button) == ModuleAction(sessionID: "ses_preview", moduleID: "git", actionID: "push"))
+    }
+
+    @MainActor @Test func showsTheStateOfAMachineInItsBlockAlone() {
+        let blocks = InspectorModule.blocks([
+            ProtoView.state("context", order: 10, block("Context")),
+            ProtoView.state(InspectorModule.machineID, order: 30, block("Machine")),
+        ])
+        let view = InspectorModulesView(blocks, machineStatus: .offline)
+        #expect(blocks.map(view.status(of:)) == [nil, .offline])
+        #expect(blocks.map(InspectorModulesView(blocks).status(of:)) == [nil, nil])
     }
 }

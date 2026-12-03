@@ -60,10 +60,13 @@ struct IndexedNode: Identifiable {
     }
 }
 
-private struct SectionView: View {
+/// SectionView draws a titled block; status, when given, stands right of its title, as the state of
+/// the machine of its block.
+struct SectionView: View {
     let section: ModuleSection
     let module: InspectorModule?
     let nested: Bool
+    var status: ConnectionStatus?
 
     var body: some View {
         if nested {
@@ -90,6 +93,7 @@ private struct SectionView: View {
         HStack(spacing: Spacing.xxs) {
             if let trailing = section.trailingText { Text(trailing).textStyle(.subtitle) }
             if let link = section.link { ExternalLinkButton(url: link) }
+            if let status { ConnectionIcon(status, size: .small) }
         }
     }
 
