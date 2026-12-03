@@ -26,6 +26,7 @@ change.
 | API: evolving proto/, versions, view catalogue  | [docs/conventions/api-evolution.md](docs/conventions/api-evolution.md) |
 | Releases: signing, notarization, updates        | [docs/release.md](docs/release.md)                                     |
 | Connectors: GitHub, the poller, the rate limit  | [docs/connectors.md](docs/connectors.md)                               |
+| Remote machines: network port, keys, pairing    | [docs/remote.md](docs/remote.md)                                       |
 
 ## Layout
 
