@@ -14,6 +14,8 @@ import SwiftProtobuf
 public actor MachineConnection {
     /// Sleep waits for a duration; tests replace it to drive time by hand.
     public typealias Sleep = @Sendable (Duration) async throws -> Void
+    /// Now reads the time the next try is due from; tests replace it with a fixed date.
+    public typealias Now = @Sendable () -> Date
     /// Fingerprint returns the digest of the sessions not archived the owner holds, as
     /// StateFingerprint describes it (SessionsDigest), or nil to compare nothing.
     public typealias Fingerprint = @Sendable () async -> Data?
@@ -31,6 +33,7 @@ public actor MachineConnection {
     private let transport: any StreamTransport
     private let policy: SyncPolicy
     private let sleep: Sleep
+    private let now: Now
     private let random: @Sendable () -> Double
     private let onUpdate: @Sendable (SyncUpdate) async -> Void
     private let fingerprint: Fingerprint?
@@ -46,7 +49,11 @@ public actor MachineConnection {
     private var running = false
     /// Counts the runs; a run hands nothing over once a newer one, or stop(), replaced it.
     private var generation = 0
+    /// The failures that set the delay before the next try; reconnectNow() starts it over.
     private var failures = 0
+    /// The failures in a row the state tells, which reconnectNow() leaves: the line of a lost
+    /// connection keeps counting across a retry the user asked for.
+    private var failuresInARow = 0
     private var runTask: Task<Void, Never>?
     private var backoffTask: Task<Void, Error>?
     private var heartbeatTask: Task<Void, Never>?
@@ -73,6 +80,7 @@ public actor MachineConnection {
         client: ServiceClient, transport: any StreamTransport, lastSeq: Int64 = 0, identity: String = "",
         policy: SyncPolicy = SyncPolicy(),
         sleep: @escaping Sleep = SystemClock.sleep,
+        now: @escaping Now = SystemClock.now,
         random: @escaping @Sendable () -> Double = { Double.random(in: 0..<1) },
         fingerprint: Fingerprint? = nil,
         onUpdate: @escaping @Sendable (SyncUpdate) async -> Void
@@ -84,6 +92,7 @@ public actor MachineConnection {
         self.needsReload = lastSeq == 0
         self.policy = policy
         self.sleep = sleep
+        self.now = now
         self.random = random
         self.onUpdate = onUpdate
         self.fingerprint = fingerprint
@@ -94,6 +103,7 @@ public actor MachineConnection {
         guard runTask == nil else { return }
         running = true
         failures = 0
+        failuresInARow = 0
         generation += 1
         let generation = generation
         runTask = Task { await self.run(generation) }
@@ -115,8 +125,9 @@ public actor MachineConnection {
     }
 
     /// Reconnects right away: the app calls it when the network comes back, on wake and in the
-    /// foreground. A pending retry happens now; a live stream is probed, and dropped if it stays
-    /// silent.
+    /// foreground, and for the machine whose lost connection the user asks to retry. A pending retry
+    /// happens now, the delays starting over while the state keeps counting the failures in a row; a
+    /// live stream is probed, and dropped if it stays silent.
     public func reconnectNow() async {
         guard running else { return }
         if let backoffTask {
@@ -129,18 +140,22 @@ public actor MachineConnection {
         }
     }
 
-    /// Connects again and again until stop(). failures goes back to 0 only once a stream answered a
-    /// ping, so a stream that keeps breaking right away backs off even when events flow.
+    /// Connects again and again until stop(). The failures go back to 0 only once a stream answered
+    /// a ping, so a stream that keeps breaking right away backs off even when events flow.
     private func run(_ generation: Int) async {
         while isCurrent(generation) {
-            await publish(failures == 0 ? .connecting : .reconnecting(attempt: failures), generation)
+            await publish(
+                failuresInARow == 0 ? .connecting : .reconnecting(attempt: failuresInARow, next: nil), generation)
             let reason = await connectOnce(generation)
             guard isCurrent(generation) else { return }
             let immediate = failures == 0 && (reason == .gap || reason == .resync)
             failures += 1
+            failuresInARow += 1
             if !immediate {
-                await publish(.reconnecting(attempt: failures), generation)
-                await waitBeforeRetry(policy.backoff(attempt: failures, random: random()))
+                let delay = policy.backoff(attempt: failures, random: random())
+                let next = now().addingTimeInterval(delay / .seconds(1))
+                await publish(.reconnecting(attempt: failuresInARow, next: next), generation)
+                await waitBeforeRetry(delay)
             }
         }
     }
@@ -215,6 +230,7 @@ public actor MachineConnection {
             throw Drop.resync
         case .pong(let pong):
             failures = 0
+            failuresInARow = 0
             if await missedAChange(pong) {
                 needsReload = true
                 reloadingForFingerprint = true

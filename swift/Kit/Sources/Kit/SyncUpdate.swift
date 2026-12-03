@@ -6,8 +6,9 @@ public enum ConnectionState: Sendable, Equatable {
     case connecting
     /// Subscribed: the events arrive as they happen.
     case live
-    /// The stream broke or could not open; attempt counts the failures in a row.
-    case reconnecting(attempt: Int)
+    /// The stream broke or could not open. attempt counts the failures in a row, which a retry the
+    /// app asks for keeps counting; next is when the next try starts, nil while one is underway.
+    case reconnecting(attempt: Int, next: Date?)
     /// Not trying: stopped, or never started.
     case offline
 }

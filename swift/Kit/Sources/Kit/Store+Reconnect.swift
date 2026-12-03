@@ -9,4 +9,10 @@ extension Store {
             await machine.connection.reconnectNow()
         }
     }
+
+    /// Reconnects the machine machineID right away: the user asks for it where its connection is
+    /// lost.
+    public func reconnectNow(machine machineID: String) async {
+        await machines[machineID]?.connection.reconnectNow()
+    }
 }
