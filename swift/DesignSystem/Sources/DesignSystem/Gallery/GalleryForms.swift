@@ -36,6 +36,9 @@ struct GalleryForms: View {
                     VStack(spacing: 0) {
                         MenuItem("api", symbol: .folder, detail: "~/dev/api", isChecked: true) {}
                         MenuItem("Downloads", symbol: .folder, detail: "~", isSelected: true) {}
+                        MenuItem("Mac mini", symbol: .laptop, badge: StateBadge(.offline, label: "Offline")) {
+                        }
+                        .disabled(true)
                     }
                     .frame(width: Size.folderMenu)
                     PrimaryButton("Start") {}
