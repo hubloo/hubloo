@@ -73,6 +73,16 @@ var routes = []Route{
 	{Method: http.MethodGet, Path: "/v1/history/settings"},
 	{Method: http.MethodPatch, Path: "/v1/history/settings"},
 	{Method: http.MethodGet, Path: "/v1/history/progress"},
+	{Method: http.MethodGet, Path: "/v1/directories"},
+	{Method: http.MethodPost, Path: "/v1/pair"},
+	{Method: http.MethodGet, Path: "/v1/keys"},
+	{Method: http.MethodPost, Path: "/v1/keys"},
+	{Method: http.MethodDelete, Path: "/v1/keys/{key_id}"},
+	{Method: http.MethodPost, Path: "/v1/admin/pairings"},
+	{Method: http.MethodGet, Path: "/v1/admin/pairings/{code_id}"},
+	{Method: http.MethodDelete, Path: "/v1/admin/pairings/{code_id}"},
+	{Method: http.MethodGet, Path: "/v1/admin/users"},
+	{Method: http.MethodDelete, Path: "/v1/admin/users/{user_id}"},
 }
 
 // Routes returns the routes the API serves.
