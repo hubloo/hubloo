@@ -245,6 +245,51 @@ final class FakeMachines {
         await stop(following)
     }
 
+    @Test func forgetsAtLaunchTheMachinesRemovedWhileTheAppWasClosed() async throws {
+        let suite = "MachineConnectionsTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set("mac", forKey: MachineConnections.localMachineKey)
+        let store = Store(
+            snapshot: StoreSnapshot(machines: [
+                "mac": .init(sessions: [session("s1", on: "mac")]),
+                "turing": .init(sessions: [session("t1", on: "turing")]),
+                "removed": .init(sessions: [session("r1", on: "removed")]),
+            ]))
+        try settings.update { $0.machines = [network("turing", "Turing")] }
+        let connections = MachineConnections(store: store, settings: settings, defaults: defaults)
+
+        // The service of this Mac does not answer: the list alone tells what goes.
+        let following = Task {
+            await connections.follow { _, _ in
+                MachineLink(client: ServiceClient(transport: FakeTransport()), stream: OfflineStreamTransport())
+            }
+        }
+        await eventually("the removed machine to be forgotten") { store.session("r1") == nil }
+
+        #expect(store.session("s1") != nil, "this Mac, as it last answered, keeps what it showed")
+        #expect(store.session("t1") != nil)
+        following.cancel()
+        await store.disconnect(machine: "turing")
+    }
+
+    @Test func forgetsNothingAtLaunchWithoutKnowingThisMac() async throws {
+        // An app that never heard this Mac answer, as one just updated, keeps what its cache holds.
+        let store = Store(snapshot: StoreSnapshot(machines: ["mac": .init(sessions: [session("s1", on: "mac")])]))
+        try settings.update { $0.machines = [network("turing", "Turing")] }
+        let connections = MachineConnections(store: store, settings: settings)
+        let following = Task {
+            await connections.follow { _, _ in
+                MachineLink(client: ServiceClient(transport: FakeTransport()), stream: OfflineStreamTransport())
+            }
+        }
+        await eventually("the list to be followed") { store.connectionStates["turing"] != nil }
+
+        #expect(store.session("s1") != nil)
+        following.cancel()
+        await store.disconnect(machine: "turing")
+    }
+
     @Test func pinsTheKeyOfThisMacAsFirstReadOnThisDevice() async throws {
         let suite = "MachineConnectionsTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
