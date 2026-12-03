@@ -1,16 +1,21 @@
 package api_test
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"strconv"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
@@ -379,4 +384,190 @@ func TestTheNetworkRefusesABodyItCannotRead(t *testing.T) {
 		httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v1/sessions", brokenBody{}))
 
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
+}
+
+// send sends server the head of a request, line by line, that declares a body of size bytes, then
+// body, and returns the connection and what the server answers on it.
+func send(t *testing.T, server *httptest.Server, head []string, size int, body []byte) (net.Conn, *bufio.Reader) {
+	t.Helper()
+	conn, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", server.Listener.Addr().String())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.Close() })
+	lines := append(append([]string{}, head...), "Host: hubloo")
+	if size > 0 {
+		lines = append(lines, "Content-Length: "+strconv.Itoa(size))
+	}
+	_, err = io.WriteString(conn, strings.Join(lines, "\r\n")+"\r\n\r\n")
+	require.NoError(t, err)
+	_, err = conn.Write(body)
+	require.NoError(t, err)
+	return conn, bufio.NewReader(conn)
+}
+
+// answer reads the answer of the server on conn. Its deadline only guards against a hang.
+func answer(t *testing.T, conn net.Conn, answers *bufio.Reader) *http.Response {
+	t.Helper()
+	require.NoError(t, conn.SetReadDeadline(time.Now().Add(30*time.Second)))
+	res, err := http.ReadResponse(answers, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = res.Body.Close() })
+	return res
+}
+
+// requireTimedOut fails unless res is the envelope of DEADLINE_EXCEEDED, whose connection the
+// server closes right after.
+func requireTimedOut(t *testing.T, res *http.Response, answers *bufio.Reader, what string) {
+	t.Helper()
+	require.Equal(t, http.StatusRequestTimeout, res.StatusCode, what)
+	assert.True(t, res.Close, "%s: the answer closes the connection", what)
+	body, err := io.ReadAll(res.Body)
+	require.NoError(t, err, what)
+	var envelope map[string]any
+	require.NoError(t, json.Unmarshal(body, &envelope), what)
+	assert.Equal(t, "DEADLINE_EXCEEDED", envelope["code"], what)
+	_, err = answers.ReadByte()
+	assert.ErrorIs(t, err, io.EOF, "%s: the server closed the connection", what)
+}
+
+func TestTheNetworkRefusesABodyThatStopsArriving(t *testing.T) {
+	t.Cleanup(api.SetBodyDeadlines(300*time.Millisecond, time.Minute))
+	for name, path := range map[string]string{"a route": "/v1/sessions", "the pairing": "/v1/pair"} {
+		pairings := pairingmocks.NewPairing(t)
+		pairings.EXPECT().Pending().Return(true).Maybe()
+		server := httptest.NewServer(api.NewNetworkHandler(signedIdentity{}, pairings, generations(t), &recorder{}, zerolog.Nop()))
+		t.Cleanup(server.Close)
+
+		conn, answers := send(t, server, []string{"POST " + path + " HTTP/1.1"}, 1<<10, bytes.Repeat([]byte{'x'}, 10))
+
+		requireTimedOut(t, answer(t, conn, answers), answers, name)
+	}
+}
+
+func TestTheNetworkWaitsForABodyThatKeepsArriving(t *testing.T) {
+	const idle = 400 * time.Millisecond
+	t.Cleanup(api.SetBodyDeadlines(idle, time.Minute))
+	// The route outlives the wait for the body: once read whole, nothing bounds the request.
+	route := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		time.Sleep(2 * idle)
+		if r.Context().Err() != nil {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		_, _ = w.Write(body)
+	})
+	server := httptest.NewServer(api.NewNetworkHandler(signedIdentity{}, pairingmocks.NewPairing(t), generations(t), route, zerolog.Nop()))
+	t.Cleanup(server.Close)
+
+	conn, answers := send(t, server, []string{"POST /v1/sessions HTTP/1.1", "Signature: " + validSignature}, 4, []byte("h"))
+	for _, b := range []byte("ubl") {
+		time.Sleep(idle / 2)
+		_, err := conn.Write([]byte{b})
+		require.NoError(t, err)
+	}
+	res := answer(t, conn, answers)
+
+	require.Equal(t, http.StatusOK, res.StatusCode)
+	got, err := io.ReadAll(res.Body)
+	require.NoError(t, err)
+	assert.Equal(t, "hubl", string(got))
+}
+
+func TestTheNetworkLetsTheRouteOfARequestWithoutABodyTakeItsTime(t *testing.T) {
+	const idle = 200 * time.Millisecond
+	t.Cleanup(api.SetBodyDeadlines(idle, time.Minute))
+	route := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(2 * idle)
+		if r.Context().Err() != nil {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusTeapot)
+	})
+	server := httptest.NewServer(api.NewNetworkHandler(signedIdentity{}, pairingmocks.NewPairing(t), generations(t), route, zerolog.Nop()))
+	t.Cleanup(server.Close)
+
+	conn, answers := send(t, server, []string{"GET /v1/machine HTTP/1.1", "Signature: " + validSignature}, 0, nil)
+
+	assert.Equal(t, http.StatusTeapot, answer(t, conn, answers).StatusCode, "the request is not cancelled")
+}
+
+func TestTheNetworkRefusesABodyThatTakesTooLong(t *testing.T) {
+	const idle, most = 400 * time.Millisecond, 1200 * time.Millisecond
+	t.Cleanup(api.SetBodyDeadlines(idle, most))
+	server := httptest.NewServer(api.NewNetworkHandler(signedIdentity{}, pairingmocks.NewPairing(t), generations(t), &recorder{}, zerolog.Nop()))
+	t.Cleanup(server.Close)
+	start := time.Now()
+	conn, answers := send(t, server, []string{"POST /v1/sessions HTTP/1.1"}, 1<<10, []byte("x"))
+	answered := make(chan struct{})
+	trickled := make(chan struct{})
+	go func() {
+		defer close(trickled)
+		for {
+			select {
+			case <-answered:
+				return
+			case <-time.After(idle / 2):
+			}
+			if _, err := conn.Write([]byte("x")); err != nil {
+				return
+			}
+		}
+	}()
+
+	res := answer(t, conn, answers)
+	close(answered)
+	<-trickled
+
+	requireTimedOut(t, res, answers, "still arriving")
+	assert.GreaterOrEqual(t, time.Since(start), most, "refused for its length, not for a pause")
+}
+
+func TestTheNetworkKeepsAStreamOpenPastTheWaitForABody(t *testing.T) {
+	const idle, most = 200 * time.Millisecond, 500 * time.Millisecond
+	t.Cleanup(api.SetBodyDeadlines(idle, most))
+	events := streammocks.NewStream(t)
+	// The server no longer tracks a connection taken over, so the test waits for the stream to end,
+	// once its connection closes, before the mock checks its calls and reads the request and the
+	// writer the stream still holds. Cleanups run in reverse: this one runs before that check.
+	started, done := make(chan struct{}), make(chan struct{})
+	t.Cleanup(func() {
+		select {
+		case <-started:
+			<-done
+		default:
+		}
+	})
+	events.EXPECT().Generation().Return(0)
+	// The stream takes the connection over and echoes what comes on it.
+	events.EXPECT().ServeHTTP(mock.Anything, mock.Anything).Run(func(w http.ResponseWriter, _ *http.Request) {
+		close(started)
+		defer close(done)
+		conn, rw, err := http.NewResponseController(w).Hijack()
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		if _, err := io.WriteString(conn, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: echo\r\nConnection: Upgrade\r\n\r\n"); err != nil {
+			return
+		}
+		_, _ = io.Copy(conn, rw)
+	})
+	routes := api.NewHandler(mocks.NewMachineService(t), events, searchmocks.NewSearchIndex(t), identity.Resolved(),
+		projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t), sessionmocks.NewSessionService(t), modulemocks.NewRunner(t),
+		inspectormocks.NewInspector(t), importermocks.NewService(t), directorymocks.NewDisk(t), usermocks.NewKeyRepository(t), zerolog.Nop())
+	server := httptest.NewServer(api.NewNetworkHandler(signedIdentity{}, pairingmocks.NewPairing(t), events, routes, zerolog.Nop()))
+	t.Cleanup(server.Close)
+
+	conn, answers := send(t, server, []string{"GET /v1/stream HTTP/1.1", "Signature: " + validSignature}, 0, nil)
+	res := answer(t, conn, answers)
+	require.Equal(t, http.StatusSwitchingProtocols, res.StatusCode)
+	time.Sleep(most + idle)
+	_, err := io.WriteString(conn, "ping")
+	require.NoError(t, err)
+	echoed := make([]byte, 4)
+	_, err = io.ReadFull(answers, echoed)
+
+	require.NoError(t, err, "the stream is still open")
+	assert.Equal(t, "ping", string(echoed))
 }

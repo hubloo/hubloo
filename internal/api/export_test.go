@@ -29,5 +29,13 @@ func AdminRoutes(pairings pairing.Pairing, people admin.Admin, log zerolog.Logge
 	return adminRoutes{pairings: pairings, people: people, enc: encoder{log: log}}.handler()
 }
 
+// SetBodyDeadlines sets how long the network handlers built from then on wait for the next bytes of
+// a body, and for a whole body, until the test ends, and returns the function that sets them back.
+func SetBodyDeadlines(idle, most time.Duration) func() {
+	beforeIdle, beforeMax := bodyIdle, bodyMax
+	bodyIdle, bodyMax = idle, most
+	return func() { bodyIdle, bodyMax = beforeIdle, beforeMax }
+}
+
 // MaxLimited exposes maxLimited to the tests.
 const MaxLimited = maxLimited
