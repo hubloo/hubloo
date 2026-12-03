@@ -91,6 +91,9 @@ public struct StoreSnapshot: Sendable {
 public enum StoreError: Error, Equatable {
     case unknownMachine(String)
     case unknownSession(String)
+    /// preparedForAnotherMachine says settings prepared for one machine were about to go to the
+    /// machine of the given id.
+    case preparedForAnotherMachine(String)
 }
 
 extension Store {
