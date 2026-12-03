@@ -664,6 +664,74 @@ func (_c *UserRepository_EnsureDefault_Call) RunAndReturn(run func(ctx context.C
 	return _c
 }
 
+// FindByName provides a mock function for the type UserRepository
+func (_mock *UserRepository) FindByName(ctx context.Context, name string) (*user.User, error) {
+	ret := _mock.Called(ctx, name)
+
+	if len(ret) == 0 {
+		panic("no return value specified for FindByName")
+	}
+
+	var r0 *user.User
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (*user.User, error)); ok {
+		return returnFunc(ctx, name)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) *user.User); ok {
+		r0 = returnFunc(ctx, name)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*user.User)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = returnFunc(ctx, name)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// UserRepository_FindByName_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'FindByName'
+type UserRepository_FindByName_Call struct {
+	*mock.Call
+}
+
+// FindByName is a helper method to define mock.On call
+//   - ctx context.Context
+//   - name string
+func (_e *UserRepository_Expecter) FindByName(ctx any, name any) *UserRepository_FindByName_Call {
+	return &UserRepository_FindByName_Call{Call: _e.mock.On("FindByName", ctx, name)}
+}
+
+func (_c *UserRepository_FindByName_Call) Run(run func(ctx context.Context, name string)) *UserRepository_FindByName_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *UserRepository_FindByName_Call) Return(user1 *user.User, err error) *UserRepository_FindByName_Call {
+	_c.Call.Return(user1, err)
+	return _c
+}
+
+func (_c *UserRepository_FindByName_Call) RunAndReturn(run func(ctx context.Context, name string) (*user.User, error)) *UserRepository_FindByName_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Get provides a mock function for the type UserRepository
 func (_mock *UserRepository) Get(ctx context.Context, id string) (*user.User, error) {
 	ret := _mock.Called(ctx, id)
@@ -790,6 +858,63 @@ func (_c *UserRepository_List_Call) Return(users []*user.User, err error) *UserR
 }
 
 func (_c *UserRepository_List_Call) RunAndReturn(run func(ctx context.Context) ([]*user.User, error)) *UserRepository_List_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Remove provides a mock function for the type UserRepository
+func (_mock *UserRepository) Remove(ctx context.Context, id string) error {
+	ret := _mock.Called(ctx, id)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Remove")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) error); ok {
+		r0 = returnFunc(ctx, id)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// UserRepository_Remove_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Remove'
+type UserRepository_Remove_Call struct {
+	*mock.Call
+}
+
+// Remove is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id string
+func (_e *UserRepository_Expecter) Remove(ctx any, id any) *UserRepository_Remove_Call {
+	return &UserRepository_Remove_Call{Call: _e.mock.On("Remove", ctx, id)}
+}
+
+func (_c *UserRepository_Remove_Call) Run(run func(ctx context.Context, id string)) *UserRepository_Remove_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *UserRepository_Remove_Call) Return(err error) *UserRepository_Remove_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *UserRepository_Remove_Call) RunAndReturn(run func(ctx context.Context, id string) error) *UserRepository_Remove_Call {
 	_c.Call.Return(run)
 	return _c
 }
