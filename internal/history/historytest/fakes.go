@@ -195,6 +195,7 @@ type RecordingSink struct {
 	changed   map[string]bool
 	resets    map[string]int
 	announced map[string]int
+	released  []string
 }
 
 // NewRecordingSink returns an empty RecordingSink.
@@ -280,6 +281,24 @@ func (s *RecordingSink) Imported(_ context.Context, userID, id string) (history.
 	kept, ok := s.kept[key(userID, id)]
 	kept.Cursor = maps.Clone(kept.Cursor)
 	return kept, ok, nil
+}
+
+// Release records the release, and leaves what it keeps as it is: it knows no other user.
+func (s *RecordingSink) Release(_ context.Context, userID, id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.failing[id]; err != nil {
+		return err
+	}
+	s.released = append(s.released, key(userID, id))
+	return nil
+}
+
+// Released returns the conversations released, as user/id, in order.
+func (s *RecordingSink) Released() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]string(nil), s.released...)
 }
 
 // Resets counts the times the items of the conversation of the user were announced reset.

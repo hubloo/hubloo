@@ -68,6 +68,19 @@ func SinkContract(t *testing.T, newSink NewSink) {
 		assert.False(t, otherUser)
 	})
 
+	t.Run("releases nothing of a conversation no other user holds", func(t *testing.T) {
+		sink := newSink(t).Sink
+		require.NoError(t, sink.Write(t.Context(), "usr_1", replace(conv, entries("1"), history.Cursor{"": 1})))
+
+		require.NoError(t, sink.Release(t.Context(), "usr_1", "a"))
+		require.NoError(t, sink.Release(t.Context(), "usr_1", "never"))
+
+		kept, found, err := sink.Imported(t.Context(), "usr_1", "a")
+		require.NoError(t, err)
+		assert.True(t, found)
+		assert.Equal(t, history.Cursor{"": 1}, kept.Cursor)
+	})
+
 	t.Run("forgets the cursor of a conversation imported again", func(t *testing.T) {
 		sink := newSink(t).Sink
 		require.NoError(t, sink.Write(t.Context(), "usr_1", replace(conv, entries("1"), history.Cursor{"": 1})))

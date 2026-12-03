@@ -39,6 +39,18 @@ func (l *LiveSet) Remove(conv LiveConversation) {
 	delete(l.convs, conv)
 }
 
+// Forget forgets the conversation of the user, whatever session showed it live: its session is
+// gone.
+func (l *LiveSet) Forget(userID, id string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for conv := range l.convs {
+		if conv.UserID == userID && conv.ID == id {
+			delete(l.convs, conv)
+		}
+	}
+}
+
 // List returns the conversations shown live, in no order.
 func (l *LiveSet) List() []LiveConversation {
 	l.mu.Lock()

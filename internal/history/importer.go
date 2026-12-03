@@ -72,13 +72,21 @@ type Write struct {
 // The import owns the session of a conversation until the service relaunches it: the unit of work
 // that relaunches an imported session also deletes its import state (ImportRepository.Delete), and
 // from then on the sink refuses the conversation with ErrNotImported, as it refuses any
-// conversation whose executor session identifier a session of the service already holds.
+// conversation whose executor session identifier a session of the service already holds, whoever
+// owns it: the history of the machine is one for all its users, and the conversation of one never
+// arrives in the import of another. A session the import made of a conversation before a session
+// of another user claimed it is released: deleted as the user would delete it.
 type Sink interface {
 	// Write stores a write of an import of a conversation of the user.
 	Write(ctx context.Context, userID string, w Write) error
 	// Imported returns what was kept of the conversation of the user, and whether it was ever
 	// imported.
 	Imported(ctx context.Context, userID, id string) (Imported, bool, error)
+	// Release deletes the session the import of the user made of the conversation when a session
+	// of another user holds it, or held it: the import came between the moment its agent wrote it
+	// and the moment the service recorded it, as for a fork. A conversation no other user holds,
+	// or of which the import of the user owns no session, is left as it is.
+	Release(ctx context.Context, userID, id string) error
 }
 
 // Progress is how far an import job went.

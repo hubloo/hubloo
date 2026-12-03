@@ -25,3 +25,18 @@ func TestTheLiveSetHoldsTheConversationsShownLive(t *testing.T) {
 	assert.Equal(t, map[string]bool{"ses_a": true}, live.Sessions("usr_1"))
 	assert.Empty(t, live.Sessions("usr_2"))
 }
+
+func TestForgetForgetsTheConversationOfTheUserWhateverSessionShowedIt(t *testing.T) {
+	live := history.NewLiveSet()
+	mine := history.LiveConversation{UserID: "usr_1", ID: "c", Path: "/c.jsonl", SessionID: "ses_c"}
+	moved := history.LiveConversation{UserID: "usr_1", ID: "c", Path: "/moved/c.jsonl", SessionID: "ses_c"}
+	other := history.LiveConversation{UserID: "usr_1", ID: "d", Path: "/d.jsonl", SessionID: "ses_d"}
+	theirs := history.LiveConversation{UserID: "usr_2", ID: "c", Path: "/c.jsonl", SessionID: "ses_x"}
+	for _, c := range []history.LiveConversation{mine, moved, other, theirs} {
+		live.Add(c)
+	}
+
+	live.Forget("usr_1", "c")
+
+	assert.ElementsMatch(t, []history.LiveConversation{other, theirs}, live.List())
+}

@@ -18,8 +18,10 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/hubloo/hubloo/internal/event"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/history"
+	"github.com/hubloo/hubloo/internal/inspector"
 	"github.com/hubloo/hubloo/internal/item"
 	"github.com/hubloo/hubloo/internal/machine"
 	"github.com/hubloo/hubloo/internal/session"
@@ -36,6 +38,7 @@ type sink struct {
 	machines   machine.MachineService
 	publish    history.Publisher
 	lives      *history.LiveSet
+	inspector  inspector.Inspector
 	log        zerolog.Logger
 
 	mu        sync.Mutex
@@ -45,13 +48,15 @@ type sink struct {
 // New returns the Sink that stores the conversations through st, their entries translated by
 // translator, and hands their events to publish once kept. A session is shown live while watcher
 // says another process writes its conversation, and its conversation is then kept in lives, so
-// that it is shown no longer live once it stops growing.
+// that it is shown no longer live once it stops growing. insp stops following a session the sink
+// releases.
 func New(
 	st store.Store, translator history.EntryTranslator, watcher history.Watcher, machines machine.MachineService,
-	publish history.Publisher, lives *history.LiveSet, log zerolog.Logger,
+	publish history.Publisher, lives *history.LiveSet, insp inspector.Inspector, log zerolog.Logger,
 ) history.Sink {
 	return &sink{
-		store: st, translator: translator, watcher: watcher, machines: machines, publish: publish, lives: lives, log: log,
+		store: st, translator: translator, watcher: watcher, machines: machines, publish: publish, lives: lives,
+		inspector: insp, log: log,
 	}
 }
 
@@ -61,6 +66,11 @@ func (s *sink) Imported(ctx context.Context, userID, id string) (history.Importe
 		found bool
 	)
 	err := s.store.WithTx(ctx, func(ctx context.Context, tx store.Tx) error {
+		// The import of a conversation another user holds is not found: the replacing write that
+		// follows takes away what the import made of it.
+		if theirs, err := heldByOthers(ctx, tx, userID, id); err != nil || theirs {
+			return err
+		}
 		if err := notDeleted(ctx, tx, userID, id); err != nil {
 			return err
 		}
@@ -82,6 +92,10 @@ func (s *sink) Imported(ctx context.Context, userID, id string) (history.Importe
 // conversation the import does not own is the service's, left alone. The last write of an import
 // describes the session and journals it; a replacing write journals the session it creates or
 // empties, and the writes in between only add items, which change no session.
+//
+// A conversation a session of another user holds, or held, is refused whatever the write: it is
+// theirs, and must never show up among the sessions and in the search of the user. The session the
+// import made of it before, if any, is released.
 //
 // An import that appends to a conversation imported in full journals each item it stores, in
 // every write, so that a client holding the items adds them to those it has. An import that
@@ -106,6 +120,7 @@ func (s *sink) Write(ctx context.Context, userID string, w history.Write) error 
 	var (
 		journal   []*hubloov1.Event
 		sessionID string
+		theirs    bool
 	)
 	err := s.store.WithTx(ctx, func(ctx context.Context, tx store.Tx) error {
 		journal, sessionID = nil, ""
@@ -114,6 +129,9 @@ func (s *sink) Write(ctx context.Context, userID string, w history.Write) error 
 			state history.ImportState
 			err   error
 		)
+		if theirs, err = heldByOthers(ctx, tx, userID, conv.ID); err != nil || theirs {
+			return err
+		}
 		if w.Replace {
 			ses, err = s.replace(ctx, tx, userID, machineID, conv, cwd)
 			state = history.ImportState{SessionID: ses.GetId()}
@@ -162,6 +180,12 @@ func (s *sink) Write(ctx context.Context, userID string, w history.Write) error 
 	})
 	if err != nil {
 		return fmt.Errorf("import %s: %w", conv.ID, err)
+	}
+	if theirs {
+		if err := s.Release(ctx, userID, conv.ID); err != nil {
+			return fmt.Errorf("import %s: %w", conv.ID, err)
+		}
+		return fmt.Errorf("import %s: held by another user: %w", conv.ID, history.ErrNotImported)
 	}
 	if sessionID != "" {
 		shown := history.LiveConversation{UserID: userID, ID: conv.ID, Path: conv.Path, SessionID: sessionID}
@@ -286,6 +310,78 @@ func notDeleted(ctx context.Context, tx store.Tx, userID, id string) error {
 		return fmt.Errorf("deleted by the user: %w: %w", history.ErrConversationDeleted, history.ErrNotImported)
 	}
 	return nil
+}
+
+// heldByOthers tells whether a session of another user than userID holds the conversation, or held
+// it.
+func heldByOthers(ctx context.Context, tx store.Tx, userID, id string) (bool, error) {
+	held, err := tx.Sessions().ConversationHeldByOthers(ctx, userID, id)
+	if err != nil {
+		return false, fmt.Errorf("look up the conversations of the other users: %w", err)
+	}
+	return held, nil
+}
+
+// Release deletes the session as the service deletes one: the inspector stops following it first,
+// so that no state of it is journaled after its deletion, then one unit of work deletes it, which
+// remembers its conversation as deleted, so that no import of the user brings it back, and
+// replaces its events with the one that tells the clients to forget it.
+func (s *sink) Release(ctx context.Context, userID, id string) error {
+	copied, err := s.copied(ctx, userID, id)
+	if err != nil || copied == "" {
+		return err
+	}
+	s.inspector.Unfollow(copied)
+	var journal []*hubloov1.Event
+	err = s.store.WithTx(ctx, func(ctx context.Context, tx store.Tx) error {
+		journal = nil
+		ses, _, err := owned(ctx, tx, userID, id)
+		if err != nil || ses.GetId() != copied {
+			// A session gone since leaves nothing to release.
+			return err
+		}
+		ids, err := tx.Sessions().Delete(ctx, userID, copied)
+		if err != nil {
+			return fmt.Errorf("delete the session: %w", err)
+		}
+		for _, deleted := range ids {
+			if err := tx.Events().Erase(ctx, userID, deleted); err != nil {
+				return fmt.Errorf("erase the events of the session: %w", err)
+			}
+			e := event.Deleted(deleted)
+			if _, err := tx.Events().Append(ctx, userID, e); err != nil {
+				return fmt.Errorf("journal the deletion: %w", err)
+			}
+			journal = append(journal, e)
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("release %s: %w", id, err)
+	}
+	s.lives.Forget(userID, id)
+	s.publish(userID, journal)
+	return nil
+}
+
+// copied returns the session the import of the user owns of a conversation another user holds or
+// held; empty when there is none.
+func (s *sink) copied(ctx context.Context, userID, id string) (string, error) {
+	var copied string
+	err := s.store.WithTx(ctx, func(ctx context.Context, tx store.Tx) error {
+		copied = ""
+		theirs, err := heldByOthers(ctx, tx, userID, id)
+		if err != nil || !theirs {
+			return err
+		}
+		ses, _, err := owned(ctx, tx, userID, id)
+		copied = ses.GetId()
+		return err
+	})
+	if err != nil {
+		return "", fmt.Errorf("release %s: %w", id, err)
+	}
+	return copied, nil
 }
 
 // owned returns the session of the conversation and the state of its import when the import owns
