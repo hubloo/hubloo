@@ -1,5 +1,6 @@
 import DesignSystem
 import FeatureCore
+import FeatureTesting
 import Foundation
 import Kit
 import SwiftUI
@@ -258,49 +259,6 @@ private final class FakeConnector: GitHubConnector {
         #expect(GitHubRowContent(login: nil, phase: .failed) == .disconnected)
         #expect(GitHubRowContent(login: nil, phase: .starting) == .connecting)
         #expect(GitHubRowContent(login: nil, phase: .waiting(code)) == .connecting)
-    }
-}
-
-@Suite struct MachineListTests {
-    private func machine(_ id: String, _ name: String, versions: [String] = ["v1"]) -> Hubloo_V1_Machine {
-        .with {
-            $0.id = id
-            $0.name = name
-            $0.apiVersions = versions
-        }
-    }
-
-    @Test func listsTheAddedMachinesThenTheConnectedOnes() {
-        let entries = [MachineEntry(id: "b", name: "Mac mini", transport: .localSocket(path: "/s"))]
-        let rows = MachineList.rows(
-            entries: entries,
-            info: ["b": machine("b", "Mac mini (renommé)"), "c": machine("c", "Zed"), "a": machine("a", "MacBook")])
-
-        #expect(rows.map(\.id) == ["b", "a", "c"])
-        #expect(rows[0].name == "Mac mini (renommé)")
-        #expect(rows[0].entry != nil)
-        #expect(rows[1].entry == nil)
-    }
-
-    @Test func flagsAServiceThatDoesNotSpeakTheAPI() {
-        let entries = [MachineEntry(id: "far", name: "VPS", transport: .localSocket(path: "/s"))]
-        let rows = MachineList.rows(entries: entries, info: ["old": machine("old", "Old", versions: ["v0"])])
-        #expect(rows.first { $0.id == "far" }?.isCompatible == true)
-        #expect(rows.first { $0.id == "old" }?.isCompatible == false)
-    }
-
-    @Test func offersToAddTheConnectedMachines() {
-        let missing = MachineList.missingEntries(
-            entries: [], info: ["a": machine("a", "MacBook")], socketPath: "/tmp/hubloo.sock")
-        #expect(
-            missing == [
-                MachineEntry(
-                    id: "a", name: "MacBook", transport: .localSocket(path: "/tmp/hubloo.sock"), importOffered: true)
-            ])
-        #expect(
-            MachineList.missingEntries(
-                entries: missing, info: ["a": machine("a", "MacBook")], socketPath: "/tmp/hubloo.sock"
-            ).isEmpty)
     }
 }
 

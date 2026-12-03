@@ -1,6 +1,17 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "A change of key hasn’t reached every machine yet." : {
+      "comment" : "A change of key left under way.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un changement de clé n’a pas encore atteint toutes les machines."
+          }
+        }
+      }
+    },
     "Accept Edits" : {
       "localizations" : {
         "fr" : {
@@ -318,6 +329,17 @@
         }
       }
     },
+    "Not reached yet: %@. Your old key stays until they all have the new one." : {
+      "comment" : "A change of key: the machines it did not reach, listed.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas encore jointes : %@. Ton ancienne clé reste valable jusqu’à ce qu’elles aient toutes la nouvelle."
+          }
+        }
+      }
+    },
     "Option" : {
       "comment" : "The Option modifier, as VoiceOver reads a shortcut.",
       "localizations" : {
@@ -464,6 +486,17 @@
         }
       }
     },
+    "The key couldn’t be changed." : {
+      "comment" : "A change of key failed.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La clé n’a pas pu être changée."
+          }
+        }
+      }
+    },
     "Up Arrow" : {
       "localizations" : {
         "fr" : {
@@ -481,6 +514,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Présentation"
+          }
+        }
+      }
+    },
+    "Your new key can’t be kept: no keychain of this Mac takes it. Nothing changed." : {
+      "comment" : "A change of key: no keychain keeps the new key.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ta nouvelle clé ne peut pas être gardée : aucun trousseau de ce Mac ne l’accepte. Rien n’a changé."
           }
         }
       }
