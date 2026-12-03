@@ -51,6 +51,7 @@ import (
 	projectsqlite "github.com/hubloo/hubloo/internal/project/sqlite"
 	"github.com/hubloo/hubloo/internal/runner"
 	searchsqlite "github.com/hubloo/hubloo/internal/search/sqlite"
+	serverkeyfile "github.com/hubloo/hubloo/internal/serverkey/file"
 	sessionsqlite "github.com/hubloo/hubloo/internal/session/sqlite"
 	"github.com/hubloo/hubloo/internal/sessionservice"
 	storesqlite "github.com/hubloo/hubloo/internal/store/sqlite"
@@ -76,6 +77,7 @@ func Modules(cfg config.Config, log zerolog.Logger) fx.Option {
 		fx.WithLogger(func() fxevent.Logger { return fxevent.NopLogger }),
 		datadir.Module,
 		keystorefile.Module,
+		serverkeyfile.Module,
 		sqlite.Module,
 		usersqlite.Module,
 		sessionsqlite.Module,
