@@ -140,9 +140,9 @@ The app proves the service at the handshake in `mtls` (the pinned key) and throu
 the stream in both modes: the request that opens the stream carries `Hubloo-Challenge`, 32 random
 bytes base64url without padding, and `Hello.server_proof` is the signature (`r‖s`) by the signing
 key over the SHA-256 of `"hubloo-hello-v1" ‖ the 32 bytes of the challenge ‖ the machine id`. A
-challenge that does not decode to 32 bytes is refused with `400 INVALID_ARGUMENT` before the
-upgrade. Without the header, the proof is empty. The app drops a stream whose proof does not
-verify with the key it pinned.
+challenge that does not decode to 32 bytes, or a request that carries the header twice, is refused
+with `400 INVALID_ARGUMENT` before the upgrade. Without the header, the proof is empty. The app
+drops a stream whose proof does not verify with the key it pinned.
 
 ## The people
 
@@ -232,6 +232,10 @@ reads the status.
 | `GET /v1/directories`                   | missing                                                                            | `404 NOT_FOUND`           |
 | `GET /v1/directories`                   | not readable by the account of the service                                         | `403 PERMISSION_DENIED`   |
 | `/v1/history/…`                         | a request not marked local                                                         | `403 PERMISSION_DENIED`   |
+| `GET /v1/stream`                        | `Hubloo-Challenge` that does not decode to 32 bytes, or given twice                | `400 INVALID_ARGUMENT`    |
+| `POST /v1/sessions`                     | secrets both sealed and in clear, a seal that does not open                        | `400 INVALID_ARGUMENT`    |
+| `POST /v1/sessions`                     | secrets in clear on a request not marked local                                     | `400 INVALID_ARGUMENT`    |
+| `POST /v1/sessions/{id}/messages`       | as `POST /v1/sessions`, for the settings it carries                                | `400 INVALID_ARGUMENT`    |
 | any route of the network listener       | a body larger than 24 MiB                                                          | `413 PAYLOAD_TOO_LARGE`   |
 
 ## The routes of the socket only
