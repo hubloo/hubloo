@@ -24,10 +24,11 @@
         /// The key of the slot of the open detail of a line.
         public static func detailSlot(_ id: String) -> String { "tool/detail/\(id)" }
 
-        /// Consecutive small actions, one line each, the detail of an open one under it.
+        /// Consecutive small actions, one line each, the detail of an open one under it. The room
+        /// above and below sets the block apart from the text of the agent around it.
         public static func tools(_ lines: [ToolLine], width: CGFloat) -> RowLayout {
             var result = RowLayout(width: width, height: 0)
-            var top: CGFloat = 0
+            var top = Spacing.xs
             for (index, line) in lines.enumerated() {
                 if index > 0 { top += Spacing.xxxs }
                 let laid = toolLine(line.content, width: width)
@@ -49,52 +50,56 @@
                     top += line.detailHeight
                 }
             }
-            result.height = top
+            result.height = top + Spacing.xs
             return result
         }
 
-        /// The icon of the outcome of a tool: a spinner while it runs, a check or a cross once done.
+        /// The icon of the outcome of a tool: a spinner while it runs, a red cross once it failed.
         private static func outcomeItem(_ outcome: ToolResult, in rect: CGRect) -> DrawItem {
             switch outcome {
             case .running:
                 .spinner(rect.insetBy(dx: 0, dy: (rect.height - IconSize.small.points) / 2), color: .textSecondary)
-            case .succeeded: .symbol(.done, frame: rect, size: .medium, color: .success, rotation: 0)
             case .failed: .symbol(.failed, frame: rect, size: .medium, color: .danger, rotation: 0)
             }
         }
 
+        /// The height of a line of a block of tools, its icon or its text, whichever is taller.
+        private static var toolLineHeight: CGFloat {
+            max(ceil(NativeFont.style(.heading).boundingRectForFont.height), IconSize.medium.points) + Spacing.xxs * 2
+        }
+
+        /// Where the label of a line starts, past the slot of its icon.
+        private static var toolLabelLeft: CGFloat {
+            Spacing.sm + IconSize.medium.slot + Spacing.xs
+        }
+
+        private static func greyLabel(_ string: String, style: TextStyle = .heading) -> NSAttributedString {
+            NativeText.label(string, style: style, color: .textSecondary, weight: .regular)
+        }
+
         private static func toolLine(_ content: ToolRowContent, width: CGFloat) -> RowLayout {
             var result = RowLayout(width: width, height: 0)
-            let padding = CGSize(width: Spacing.sm, height: Spacing.xxs)
-            var left = padding.width
-            let lineHeight = ceil(NativeFont.style(.heading).boundingRectForFont.height)
-            let height = max(lineHeight, IconSize.medium.points) + padding.height * 2
-            let icon = CGRect(x: left, y: 0, width: IconSize.medium.slot, height: height)
+            let padding = Spacing.sm
+            let height = toolLineHeight
+            let icon = CGRect(x: padding, y: 0, width: IconSize.medium.slot, height: height)
             result.items.append(
                 .symbol(content.kind.symbol, frame: icon, size: .medium, color: .textSecondary, rotation: 0))
-            left = icon.maxX + Spacing.xs
+            var left = toolLabelLeft
             var trailing: [TextBlock] = []
             var leading: [TextBlock] = []
             if let verb = content.verb {
-                leading.append(
-                    TextBlock(
-                        NativeText.label(verb, style: .heading, color: .textSecondary, weight: .regular), width: width,
-                        selectable: false))
+                leading.append(TextBlock(greyLabel(verb), width: width, selectable: false))
             }
             if let count = content.count {
-                trailing.append(
-                    TextBlock(
-                        NativeText.label("· \(count)", style: .heading, color: .textSecondary, weight: .regular),
-                        width: width, selectable: false))
+                trailing.append(TextBlock(greyLabel("· \(count)"), width: width, selectable: false))
             }
             let resultWidth: CGFloat = content.result == nil ? 0 : IconSize.medium.points + Spacing.xs
             let fixed =
                 leading.reduce(0) { $0 + $1.size.width + Spacing.xxs }
                 + trailing.reduce(0) { $0 + $1.size.width + Spacing.xxs }
-            let subjectWidth = max(width - left - padding.width - fixed - resultWidth, 1)
+            let subjectWidth = max(width - left - padding - fixed - resultWidth, 1)
             let subject = TextBlock(
-                NativeText.label(content.subject, style: content.mono ? .mono : .heading, weight: .medium),
-                width: subjectWidth,
+                greyLabel(content.subject, style: content.mono ? .mono : .heading), width: subjectWidth,
                 maximumLines: 1, lineBreak: .byTruncatingMiddle, selectable: false)
             for block in leading + [subject] + trailing {
                 result.items.append(
@@ -109,5 +114,6 @@
             result.height = height
             return result
         }
+
     }
 #endif

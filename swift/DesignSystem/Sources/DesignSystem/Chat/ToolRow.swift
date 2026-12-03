@@ -40,18 +40,17 @@ public enum ToolKind: CaseIterable, Sendable, Hashable {
     }
 }
 
-/// The outcome of a small action of the agent.
+/// The outcome of a small action of the agent. A success shows nothing: the line stays grey, so a
+/// failure is the one color of a block of tools.
 public enum ToolResult: Sendable, Hashable {
     /// Still running: a spinner after the label.
     case running
-    /// Succeeded: a green check after the label.
-    case succeeded
     /// Failed: a red cross after the label.
     case failed
 }
 
-/// What a tool row says: the icon of its kind, a grey verb, the subject in the primary color, a
-/// grey count.
+/// What a tool row says, all of it grey, so the text of the agent stands apart: the icon of its
+/// kind, a verb, the subject, a count.
 public struct ToolRowContent: Hashable, Sendable {
     /// The kind of action, which gives the icon.
     public var kind: ToolKind
@@ -82,7 +81,7 @@ public struct ToolRowContent: Hashable, Sendable {
 
 /// A small action of the agent on a line of its own, its detail under it while it is open. A click
 /// toggles the detail at once, with no animation; an open line, like a hovered one, takes the light
-/// fill. The icon stays grey: only the status after the label has a color.
+/// fill. The line is grey: only the status after the label has a color.
 public struct ToolRow<Detail: View>: View {
     let content: ToolRowContent
     let isOpen: Bool
@@ -139,7 +138,7 @@ public struct ToolRow<Detail: View>: View {
                 Text(verb).textStyle(.heading, tone: .secondary, weight: .regular)
             }
             Text(content.subject)
-                .textStyle(content.mono ? .mono : .heading, tone: .primary, weight: .medium)
+                .textStyle(content.mono ? .mono : .heading, tone: .secondary, weight: .regular)
                 .lineLimit(1)
                 .truncationMode(.middle)
             if let count = content.count {
@@ -152,7 +151,6 @@ public struct ToolRow<Detail: View>: View {
     @ViewBuilder private var trailingResult: some View {
         switch content.result {
         case .running: Spinner()
-        case .succeeded: StatusIcon(.done, size: .medium)
         case .failed: StatusIcon(.failed, size: .medium)
         case nil: EmptyView()
         }
@@ -172,7 +170,7 @@ private struct ToolRowPreview: View {
     private let rows = [
         ToolRowContent(kind: .read, subject: "4 files read"),
         ToolRowContent(kind: .search, subject: "authenticate", count: "14", mono: true),
-        ToolRowContent(kind: .command, subject: "npm run build", mono: true, result: .succeeded),
+        ToolRowContent(kind: .command, subject: "npm run build", mono: true),
         ToolRowContent(kind: .command, subject: "npm test", mono: true, result: .failed),
         ToolRowContent(kind: .command, subject: "npm run e2e", mono: true, result: .running),
         ToolRowContent(kind: .webFetch, subject: "expressjs.com"),
