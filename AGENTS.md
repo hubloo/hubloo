@@ -32,7 +32,7 @@ change.
 ```
 apps/hubloo/        the service and its command line (bin/hubloo)
 apps/runner/        the runner of one agent session (bin/hubloo-runner)
-apps/mac/           the Mac app (XcodeGen project.yml, Sources/, AppIcon.icon, ServiceSetup/, Notifications/)
+apps/mac/           the Mac app (XcodeGen project.yml, Sources/, AppIcon.icon, Assets.xcassets, ServiceSetup/, Notifications/)
 internal/<domain>/  the packages of the service, one Fx module each
 pkg/kit/            the shared kit: cli, config, logger
 pkg/version/        the build metadata

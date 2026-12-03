@@ -151,6 +151,15 @@
   `ictool AppIcon.icon --export-image --output-file out.png --platform macOS --rendition Dark --width 512 --height 512 --scale 2`,
   in each rendition (`Default`, `Dark`, `TintedLight`, `TintedDark`, `ClearLight`, `ClearDark`).
 - The formatter leaves a document as Icon Composer writes it (`.oxfmtrc.json`).
+- The menu bar shows the head of the robot of the icon, its rim and its two eyes in one color, the
+  visor left empty: `MenuBarMark`, a vector SVG of 16 points in the asset catalog of the app
+  (`apps/mac/Assets.xcassets`), which actool compiles into the same `Assets.car`. It is a template
+  image: the menu bar colors it white or black to its appearance, as it does the symbols beside
+  it, so the SVG draws in black on transparent and only its shape counts. The app names it by the
+  symbol Xcode generates (`Image(.menuBarMark)`), so a renamed image fails the build. It keeps the
+  centre and the oval eyes of the icon, its rim thinner (1.4 points rather than 2.2) and its eyes
+  about a third larger, to read at that size beside the SF Symbols. The formatter leaves the catalog
+  as Xcode writes it (`.oxfmtrc.json`).
 
 ## Groups of chats
 
@@ -407,7 +416,8 @@ component, and each has previews in light and dark.
   it, with its shortcut. The search shows its field alone until the user types.
 - Every clickable row of the sidebar takes the same faint fill under the pointer, lighter than the
   fill of the selected row.
-- SF Symbols only.
+- SF Symbols only. The one exception is the mark of the app in the menu bar, the robot of its icon
+  (`MenuBarMark`, see the icon of the app).
 - The conversation runs the whole width of the card of the chat, however wide the window, less
   `Spacing.chatSide` on each side: its text, its code, its diffs and its cards take all of it. A
   message of the user stays on the right, its bubble never wider than `Size.bubble(in:)` of that
