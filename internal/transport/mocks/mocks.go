@@ -7,7 +7,9 @@ package mocks
 import (
 	"context"
 	"net"
+	"net/http"
 
+	"github.com/hubloo/hubloo/internal/transport"
 	mock "github.com/stretchr/testify/mock"
 )
 
@@ -149,6 +151,57 @@ func (_c *Transport_Listen_Call) Return(listener net.Listener, err error) *Trans
 }
 
 func (_c *Transport_Listen_Call) RunAndReturn(run func(ctx context.Context) (net.Listener, error)) *Transport_Listen_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Peer provides a mock function for the type Transport
+func (_mock *Transport) Peer(r *http.Request) transport.Peer {
+	ret := _mock.Called(r)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Peer")
+	}
+
+	var r0 transport.Peer
+	if returnFunc, ok := ret.Get(0).(func(*http.Request) transport.Peer); ok {
+		r0 = returnFunc(r)
+	} else {
+		r0 = ret.Get(0).(transport.Peer)
+	}
+	return r0
+}
+
+// Transport_Peer_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Peer'
+type Transport_Peer_Call struct {
+	*mock.Call
+}
+
+// Peer is a helper method to define mock.On call
+//   - r *http.Request
+func (_e *Transport_Expecter) Peer(r any) *Transport_Peer_Call {
+	return &Transport_Peer_Call{Call: _e.mock.On("Peer", r)}
+}
+
+func (_c *Transport_Peer_Call) Run(run func(r *http.Request)) *Transport_Peer_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 *http.Request
+		if args[0] != nil {
+			arg0 = args[0].(*http.Request)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *Transport_Peer_Call) Return(peer transport.Peer) *Transport_Peer_Call {
+	_c.Call.Return(peer)
+	return _c
+}
+
+func (_c *Transport_Peer_Call) RunAndReturn(run func(r *http.Request) transport.Peer) *Transport_Peer_Call {
 	_c.Call.Return(run)
 	return _c
 }
