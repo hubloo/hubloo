@@ -172,8 +172,8 @@
             }
             let origin = contentOrigin
             for order in wanted {
-                // Every band is as tall as the others, the last one too: a canvas taken by a row of
-                // another height keeps the backing of its bands rather than making new ones.
+                // Every band is as tall as the others, the last one too: a row whose height changes
+                // keeps the backing of its bands rather than making new ones.
                 let frame = CGRect(
                     x: origin.x, y: CGFloat(order) * Self.bandHeight, width: rowLayout.width, height: Self.bandHeight)
                 if let band = bands[order] {
