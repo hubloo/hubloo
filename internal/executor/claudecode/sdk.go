@@ -67,6 +67,15 @@ type sdkMessage struct {
 	MaxRetries int32 `json:"max_retries"`
 	// ErrorStatus is the HTTP status of the failed call, null when no response came.
 	ErrorStatus *int `json:"error_status"`
+	// RetryDelayMs is how long the agent waits before it retries, nil when it does not say.
+	RetryDelayMs *int64 `json:"retry_delay_ms"`
+	// NoResponse is set when the failed call gave up on an API that sent nothing back in time.
+	NoResponse *noResponse `json:"no_response"`
+}
+
+// noResponse is how long a call to the API waited for the API to start answering before it gave up.
+type noResponse struct {
+	WaitedMs int64 `json:"waited_ms"`
 }
 
 // originKind is the kind of what opened the turn a result ends: human for the user, or another,

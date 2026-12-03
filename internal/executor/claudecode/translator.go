@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/hubloo/hubloo/internal/executor"
@@ -138,10 +139,21 @@ type activity struct {
 	retry                     apiRetry
 }
 
+// longestRetryWait bounds the waits the agent tells of a retry: one longer is a number it got
+// wrong, left out rather than overflow a duration.
+const longestRetryWait = 24 * time.Hour
+
 // apiRetry is a call to the API the agent retries; attempt is zero when none.
 type apiRetry struct {
 	attempt, maxRetries int32
 	kind                hubloov1.ApiErrorKind
+	// at is when the agent makes the retry, zero when it did not say.
+	at time.Time
+	// status is the HTTP status of the failed call, zero when no answer came.
+	status int32
+	// noResponseAfter is how long the failed call waited for the API to start answering before it
+	// gave up, zero when it did not give up on a silent API.
+	noResponseAfter time.Duration
 }
 
 // stream is the message the API is streaming for one agent.
@@ -609,7 +621,17 @@ func (t *translator) apiRetried(m *sdkMessage) {
 	kind := apiErrorKind(m.apiError(), m.ErrorStatus)
 	t.retried = kind
 	t.setPhase(hubloov1.ActivityPhase_ACTIVITY_PHASE_SENDING, "")
-	t.activity.retry = apiRetry{attempt: m.Attempt, maxRetries: max(m.MaxRetries, m.Attempt), kind: kind}
+	retry := apiRetry{attempt: m.Attempt, maxRetries: max(m.MaxRetries, m.Attempt), kind: kind}
+	if m.RetryDelayMs != nil && *m.RetryDelayMs >= 0 && *m.RetryDelayMs <= longestRetryWait.Milliseconds() {
+		retry.at = t.now().Add(time.Duration(*m.RetryDelayMs) * time.Millisecond)
+	}
+	if m.ErrorStatus != nil && *m.ErrorStatus > 0 && *m.ErrorStatus <= math.MaxInt32 {
+		retry.status = int32(*m.ErrorStatus)
+	}
+	if m.NoResponse != nil && m.NoResponse.WaitedMs > 0 && m.NoResponse.WaitedMs <= longestRetryWait.Milliseconds() {
+		retry.noResponseAfter = time.Duration(m.NoResponse.WaitedMs) * time.Millisecond
+	}
+	t.activity.retry = retry
 }
 
 // apiFailed adds the notice of a failure of the API the turn ends on, in place of the text the
@@ -1470,5 +1492,12 @@ func (r apiRetry) proto() *hubloov1.ApiRetry {
 	if r.attempt == 0 {
 		return nil
 	}
-	return &hubloov1.ApiRetry{Attempt: r.attempt, MaxRetries: r.maxRetries, Kind: r.kind}
+	retry := &hubloov1.ApiRetry{Attempt: r.attempt, MaxRetries: r.maxRetries, Kind: r.kind, HttpStatus: r.status}
+	if !r.at.IsZero() {
+		retry.RetryTime = timestamppb.New(r.at)
+	}
+	if r.noResponseAfter > 0 {
+		retry.NoResponseAfter = durationpb.New(r.noResponseAfter)
+	}
+	return retry
 }
