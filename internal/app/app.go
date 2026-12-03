@@ -66,6 +66,7 @@ import (
 	"github.com/hubloo/hubloo/internal/workspace/gitcli"
 	"github.com/hubloo/hubloo/pkg/kit/logger"
 	"github.com/hubloo/hubloo/pkg/kit/system"
+	"github.com/hubloo/hubloo/pkg/version"
 )
 
 // ErrServiceFailed is returned by Run when a module shut the service down because it failed.
@@ -202,6 +203,9 @@ func ServeCommand(logs io.Writer) *cobra.Command {
 			if err != nil {
 				return err //nolint:wrapcheck // already says what failed
 			}
+			// The first line of a new process: what follows in a shared log is its own, as hubloo
+			// install and update read it.
+			log.Info().Str("version", version.Version).Msg("starting")
 			return Run(cmd.Context(), cfg, log)
 		},
 	}

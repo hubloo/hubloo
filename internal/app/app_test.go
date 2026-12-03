@@ -315,7 +315,9 @@ func TestServeCommandAppendsTheLogsToTheLogFile(t *testing.T) {
 	content, err := os.ReadFile(path)
 	require.NoError(t, err)
 	assert.True(t, strings.HasPrefix(string(content), "earlier\n"), "the earlier logs are kept")
-	assert.Contains(t, string(content), "stopped")
+	starting := strings.Index(string(content), `"message":"starting"`)
+	require.Positive(t, starting, "the new process says it starts")
+	assert.Greater(t, strings.Index(string(content), `"message":"stopped"`), starting)
 	assert.Empty(t, stderr.String())
 }
 
