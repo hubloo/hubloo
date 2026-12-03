@@ -56,6 +56,8 @@ public final class MachineConnections {
     /// pinnedKeysKey names the key ids pinned for the services of this Mac, by machine, in the
     /// defaults.
     public static let pinnedKeysKey = "pinnedMachineKeys"
+    /// localMachineKey names the id the service of this Mac last gave, in the defaults.
+    public static let localMachineKey = "localMachineID"
 
     /// localMachineID is the identifier the service of this Mac gave, nil until it answered.
     public private(set) var localMachineID: String?
@@ -71,6 +73,8 @@ public final class MachineConnections {
     @ObservationIgnored private var networkLink: NetworkLink?
     /// The last change of the connections, which the next one waits for.
     @ObservationIgnored private var lastChange: Task<Void, Never>?
+    /// Whether the list of the settings was followed once since the launch.
+    @ObservationIgnored private var listed = false
 
     /// MachineConnections connects store to the machines of settings, waiting with sleep between two
     /// questions to the service of this Mac. It keeps the keys it pins in defaults, in memory alone
@@ -203,6 +207,7 @@ public final class MachineConnections {
     /// settings that is this Mac is reached through its socket rather than the network.
     private func followLocal(_ machineID: String, through link: MachineLink) async {
         localMachineID = machineID
+        defaults?.set(machineID, forKey: Self.localMachineKey)
         followed[machineID] = nil
         let kept = Set(Self.networkMachines(in: settings.settings.machines).keys)
             .union(followed.keys)
@@ -217,6 +222,10 @@ public final class MachineConnections {
     private func connect(_ entries: [MachineEntry]) async {
         guard let networkLink else { return }
         var wanted = Self.networkMachines(in: entries)
+        if !listed {
+            listed = true
+            await forgetUnlisted(keeping: Set(wanted.keys))
+        }
         if let localMachineID { wanted[localMachineID] = nil }
         for machineID in followed.keys.sorted() where wanted[machineID] == nil {
             followed[machineID] = nil
@@ -227,6 +236,15 @@ public final class MachineConnections {
             let link = networkLink(machineID, machine)
             await store.connect(machine: machineID, client: link.client, transport: link.stream)
         }
+    }
+
+    /// forgetUnlisted forgets, at the first list of the launch, the machines the store holds from its
+    /// cache that are neither in the list, kept, nor this Mac, as it last answered: a machine removed
+    /// on another device while the app was closed leaves even when the service of this Mac does not
+    /// answer. Without a known id of this Mac, nothing is forgotten here.
+    private func forgetUnlisted(keeping kept: Set<String>) async {
+        guard let local = localMachineID ?? defaults?.string(forKey: Self.localMachineKey) else { return }
+        await store.forgetMachines(except: kept.union(followed.keys).union([local]))
     }
 
     /// changing runs change once the changes before it ended.
