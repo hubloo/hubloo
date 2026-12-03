@@ -9,6 +9,13 @@ public struct PairedMachine: Sendable, Equatable {
     /// entry is the machine as the settings keep it, its import offered already: the import of the
     /// history of the terminal is offered for the own Mac alone.
     public let entry: MachineEntry
+
+    /// Creates a machine paired, for a fake in the tests of the screens.
+    public init(user: Hubloo_V1_User, machine: Hubloo_V1_Machine, entry: MachineEntry) {
+        self.user = user
+        self.machine = machine
+        self.entry = entry
+    }
 }
 
 /// PairingClient pairs the key of the person with a machine, with a code `hubloo pair` made on it

@@ -160,6 +160,16 @@ import Testing
         await #expect(throws: RemoteMachineError.serverProofMismatch) { try await client.pair(behindCloudflare) }
     }
 
+    @Test func aFakeBuildsAMachinePaired() throws {
+        let entry = MachineEntry(id: vectors.machineID, name: "Turing", transport: .localSocket(path: "/tmp/h.sock"))
+
+        let paired = PairedMachine(user: try answer().user, machine: try answer().machine, entry: entry)
+
+        #expect(paired.user.name == "antoine")
+        #expect(paired.machine.id == vectors.machineID)
+        #expect(paired.entry == entry)
+    }
+
     /// noStream stands for the stream of a machine reached in mtls, which pairing never opens.
     private static let noStream: PairingClient.ProveStream = { _, _, _ in }
 

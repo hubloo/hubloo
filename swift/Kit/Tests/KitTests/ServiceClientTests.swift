@@ -14,6 +14,14 @@ private struct FakeTransport: Transport {
 }
 
 @Suite struct ServiceClientTests {
+    @Test func aFakeBuildsTheErrorTheAPIAnswers() {
+        let error = APIError(status: 401, code: "UNAUTHENTICATED", message: "")
+
+        #expect(error.status == 401)
+        #expect(error.code == "UNAUTHENTICATED")
+        #expect(error.message.isEmpty)
+    }
+
     @Test func readsTheHealth() async throws {
         let body = Data(#"{"status":"ok","version":"1.2.3","commit":"abc"}"#.utf8)
         let transport = FakeTransport(
