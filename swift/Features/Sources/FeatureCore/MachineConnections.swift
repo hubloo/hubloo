@@ -129,6 +129,29 @@ public final class MachineConnections {
         machineID != localMachineID && Self.networkMachines(in: settings.settings.machines)[machineID] != nil
     }
 
+    /// canCreateSessions tells whether the app may create a session on machineID: not on a machine of
+    /// the network, until the secrets of the session are sealed for it as it is created.
+    public func canCreateSessions(on machineID: String) -> Bool {
+        !isRemote(machineID)
+    }
+
+    /// canRelaunch tells whether a message may relaunch the imported session sessionID, which sends the
+    /// settings of the user with their secrets: on a machine sessions may be created on, never on one
+    /// the store does not place yet. A chat asks it as each message goes, the session it shows coming
+    /// from a machine after the chat opened.
+    public func canRelaunch(_ sessionID: String) -> Bool {
+        store.machine(of: sessionID).map(canCreateSessions(on:)) ?? false
+    }
+
+    /// draftPlace is where a new chat beside a session of machineID, in folder, starts: there, or on
+    /// this Mac, without a folder, beside a machine no session may be created on, as connections says.
+    public static func draftPlace(machineID: String?, folder: String?, connections: MachineConnections?) -> (
+        machineID: String?, folder: String?
+    ) {
+        guard let machineID, connections?.canCreateSessions(on: machineID) == false else { return (machineID, folder) }
+        return (nil, nil)
+    }
+
     /// liveRemoteMachineIDs are the machines of the network whose stream is live.
     public var liveRemoteMachineIDs: Set<String> {
         Set(remoteMachineIDs.filter { store.connectionState(of: $0) == .live })
