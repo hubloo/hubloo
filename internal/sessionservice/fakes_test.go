@@ -468,6 +468,8 @@ func (m fakeMachine) Get(context.Context) (*hubloov1.Machine, error) {
 	return &hubloov1.Machine{Id: "mch_test"}, nil
 }
 
+func (m fakeMachine) Prove(context.Context, []byte) ([]byte, error) { return nil, m.err }
+
 // fakeWatcher tells the conversations written by another process by their path.
 type fakeWatcher struct {
 	mu   sync.Mutex

@@ -1,5 +1,6 @@
 // Package machine knows the identity of the machine whose service runs: its identifier, kept in
-// the data directory so it survives restarts, its name and its platform.
+// the data directory so it survives restarts, its name, its platform and the public keys of its
+// service, which prove it.
 package machine
 
 import (
@@ -17,6 +18,7 @@ import (
 
 	"github.com/hubloo/hubloo/internal/config"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/serverkey"
 	"github.com/hubloo/hubloo/pkg/kit/id"
 	"github.com/hubloo/hubloo/pkg/kit/system"
 	"github.com/hubloo/hubloo/pkg/version"
@@ -28,10 +30,19 @@ var Module = fx.Module("machine", fx.Provide(NewMachineService))
 // APIVersions are the versions of the API this build serves.
 var APIVersions = []string{"v1"}
 
+// ErrInvalidChallenge is returned when a challenge to prove the service is not
+// serverkey.HelloChallengeSize bytes.
+var ErrInvalidChallenge = errors.New("INVALID_CHALLENGE")
+
 // MachineService answers the identity of this machine.
 type MachineService interface {
-	// Get returns the machine.
+	// Get returns the machine, with the public keys of its service.
 	Get(ctx context.Context) (*hubloov1.Machine, error)
+	// Prove returns the proof of the service for the challenge of a client, as Hello.server_proof
+	// carries it: the signature (r‖s) by the signing key of the service over
+	// serverkey.HelloDigest of the challenge and the identifier of the machine (docs/remote.md). A
+	// challenge that is not serverkey.HelloChallengeSize bytes fails with ErrInvalidChallenge.
+	Prove(ctx context.Context, challenge []byte) ([]byte, error)
 }
 
 // Hostname returns the name of the machine; SystemName outside the tests.
@@ -40,6 +51,7 @@ type Hostname func() (string, error)
 type machineService struct {
 	idPath   string
 	hostname Hostname
+	keys     serverkey.ServerKey
 
 	// mu guards machineID, the identifier once read or created: concurrent first calls must agree
 	// on one identifier.
@@ -47,19 +59,19 @@ type machineService struct {
 	machineID string
 }
 
-// NewMachineService returns the service of the machine whose identity lives in the data directory
-// and whose name sys reads.
-func NewMachineService(cfg config.Config, sys system.System) MachineService {
-	return &machineService{idPath: filepath.Join(cfg.DataDir, "machine-id"), hostname: SystemName(sys)}
+// NewMachineService returns the service of the machine whose identity lives in the data directory,
+// whose name sys reads and whose service keys keeps.
+func NewMachineService(cfg config.Config, sys system.System, keys serverkey.ServerKey) MachineService {
+	return NewMachineServiceWithHostname(cfg, SystemName(sys), keys)
 }
 
 // NewMachineServiceWithHostname is NewMachineService with the name of the machine read from
 // hostname.
-func NewMachineServiceWithHostname(cfg config.Config, hostname Hostname) MachineService {
-	return &machineService{idPath: filepath.Join(cfg.DataDir, "machine-id"), hostname: hostname}
+func NewMachineServiceWithHostname(cfg config.Config, hostname Hostname, keys serverkey.ServerKey) MachineService {
+	return &machineService{idPath: filepath.Join(cfg.DataDir, "machine-id"), hostname: hostname, keys: keys}
 }
 
-func (s *machineService) Get(context.Context) (*hubloov1.Machine, error) {
+func (s *machineService) Get(ctx context.Context) (*hubloov1.Machine, error) {
 	machineID, err := s.identifier()
 	if err != nil {
 		return nil, err
@@ -68,6 +80,10 @@ func (s *machineService) Get(context.Context) (*hubloov1.Machine, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read the name of the machine: %w", err)
 	}
+	keys, err := s.keys.Keys(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read the keys of the service: %w", err)
+	}
 	return &hubloov1.Machine{
 		Id:          machineID,
 		Name:        strings.TrimSuffix(name, ".local"),
@@ -75,7 +91,23 @@ func (s *machineService) Get(context.Context) (*hubloov1.Machine, error) {
 		Arch:        runtime.GOARCH,
 		Version:     version.Version,
 		ApiVersions: APIVersions,
+		Keys:        keys,
 	}, nil
+}
+
+func (s *machineService) Prove(ctx context.Context, challenge []byte) ([]byte, error) {
+	if len(challenge) != serverkey.HelloChallengeSize {
+		return nil, fmt.Errorf("a challenge of %d bytes: %w", len(challenge), ErrInvalidChallenge)
+	}
+	machineID, err := s.identifier()
+	if err != nil {
+		return nil, err
+	}
+	proof, err := s.keys.Sign(ctx, serverkey.HelloDigest(challenge, machineID))
+	if err != nil {
+		return nil, fmt.Errorf("sign the proof of the hello: %w", err)
+	}
+	return proof, nil
 }
 
 // identifier returns the identifier of the machine, read or created by the first call that

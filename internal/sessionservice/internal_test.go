@@ -37,6 +37,8 @@ func (oneMachine) Get(context.Context) (*hubloov1.Machine, error) {
 	return &hubloov1.Machine{Id: "mch_1"}, nil
 }
 
+func (oneMachine) Prove(context.Context, []byte) ([]byte, error) { return nil, nil }
+
 // quietHistory is a history nobody writes in.
 type quietHistory struct{}
 
