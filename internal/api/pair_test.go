@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -170,4 +172,93 @@ func TestTheLimitOfThePairingCountsAFewClientsAtMost(t *testing.T) {
 		"a client counted goes on")
 	now.advance(2 * time.Minute)
 	assert.Equal(t, http.StatusUnauthorized, pair(t, handler, pairRequest, transport.Peer{Address: "198.51.100.1"}).Code)
+}
+
+// countingBody is a body of size bytes that counts what was read of it.
+type countingBody struct {
+	size, read int
+}
+
+func (b *countingBody) Read(p []byte) (int, error) {
+	if b.read >= b.size {
+		return 0, io.EOF
+	}
+	n := min(len(p), b.size-b.read)
+	b.read += n
+	return n, nil
+}
+
+// stalledBody is a body that never sends a byte, as a client that declared a large body and sends
+// it slowly; it counts the reads tried.
+type stalledBody struct {
+	reads atomic.Int32
+	done  chan struct{}
+}
+
+func (b *stalledBody) Read([]byte) (int, error) {
+	b.reads.Add(1)
+	<-b.done
+	return 0, io.EOF
+}
+
+func TestThePairingReadsAFewKiBOfItsBodyAtMost(t *testing.T) {
+	handler := pairingHandler(t, pairingmocks.NewPairing(t), &clock{})
+	body := &countingBody{size: 16 << 20}
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v1/pair", body)
+	r.ContentLength = -1
+	rec := httptest.NewRecorder()
+
+	handler.ServeHTTP(rec, r)
+
+	assert.Equal(t, http.StatusRequestEntityTooLarge, rec.Code)
+	assert.Equal(t, "PAYLOAD_TOO_LARGE", errorCode(t, rec))
+	assert.Less(t, body.read, 128<<10, "read no further than the cap of the pairing")
+}
+
+func TestThePairingRefusesABodyDeclaredTooLargeWithoutReadingIt(t *testing.T) {
+	for name, pending := range map[string]bool{"a code pending": true, "no code pending": false} {
+		pairings := pairingmocks.NewPairing(t)
+		pairings.EXPECT().Pending().Return(pending)
+		handler := api.NewNetworkHandlerAt(signedIdentity{}, pairings, generations(t), &recorder{}, zerolog.Nop(), (&clock{}).Now)
+		body := &stalledBody{done: make(chan struct{})}
+		t.Cleanup(func() { close(body.done) })
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v1/pair", body)
+		r.ContentLength = 20 << 20
+		rec := httptest.NewRecorder()
+		answered := make(chan struct{})
+
+		go func() {
+			defer close(answered)
+			handler.ServeHTTP(rec, r)
+		}()
+
+		select {
+		case <-answered:
+		case <-time.After(10 * time.Second):
+			t.Fatalf("%s: the pairing waited for a body it refuses", name)
+		}
+		want := map[bool]int{true: http.StatusRequestEntityTooLarge, false: http.StatusUnauthorized}[pending]
+		assert.Equal(t, want, rec.Code, name)
+		assert.Zero(t, body.reads.Load(), "%s: nothing read", name)
+	}
+}
+
+func TestThePairingRefusesALargeBody(t *testing.T) {
+	handler := pairingHandler(t, pairingmocks.NewPairing(t), &clock{})
+	large := bytes.Repeat([]byte{'x'}, 64<<10+1)
+
+	for name, r := range map[string]*http.Request{
+		"read":     httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v1/pair", bytes.NewReader(large)),
+		"declared": httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v1/pair", bytes.NewReader(nil)),
+	} {
+		if name == "declared" {
+			r.ContentLength = int64(len(large))
+		} else {
+			r.ContentLength = -1
+		}
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, r)
+
+		assert.Equal(t, http.StatusRequestEntityTooLarge, rec.Code, name)
+	}
 }

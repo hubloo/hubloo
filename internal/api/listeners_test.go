@@ -194,6 +194,7 @@ func TestTheNetworkAnswersAFailureToResolveThePerson(t *testing.T) {
 	}{
 		{err: context.Canceled, status: 499},
 		{err: errors.New("disk"), status: http.StatusInternalServerError},
+		{err: identity.ErrBodyTooLarge, status: http.StatusRequestEntityTooLarge},
 	} {
 		handler := api.NewNetworkHandler(failingIdentity{err: tc.err}, pairingmocks.NewPairing(t), generations(t), &recorder{}, zerolog.Nop())
 		rec := httptest.NewRecorder()
@@ -348,7 +349,7 @@ func TestTheNetworkReadsABodyAsLargeAsTheAPIAcceptsAndNoMore(t *testing.T) {
 
 	for name, r := range map[string]*http.Request{
 		"read":     httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v1/sessions", bytes.NewReader(append(largest, 'x'))),
-		"declared": httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v1/pair", bytes.NewReader(nil)),
+		"declared": httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v1/sessions", bytes.NewReader(nil)),
 	} {
 		if name == "declared" {
 			r.ContentLength = most + 1
