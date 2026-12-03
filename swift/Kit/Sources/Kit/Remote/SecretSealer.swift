@@ -1,0 +1,79 @@
+import CryptoKit
+import Foundation
+
+/// SecretSealer seals the secrets of the settings of a session for the sealing key of a service, so
+/// that they cross whatever stands between the app and the service, Cloudflare included, unreadable
+/// (docs/remote.md): HPKE (RFC 9180) in base mode, DHKEM(P-256, HKDF-SHA256), HKDF-SHA256 and
+/// AES-256-GCM, with the info "hubloo-session-secrets-v1" and no additional data; the bytes are the
+/// encapsulated key followed by the ciphertext.
+public struct SecretSealer: Sendable {
+    /// info binds the seal to the secrets of a session.
+    static let info = Data("hubloo-session-secrets-v1".utf8)
+    static let ciphersuite = HPKE.Ciphersuite.P256_SHA256_AES_GCM_256
+
+    let sealingKey: P256.KeyAgreement.PublicKey
+
+    /// Creates the sealer of keys, the keys Machine.keys carries, once they are proven: the signing key
+    /// must have the pinned key id (RemoteMachineError.serverKeyMismatch otherwise), and the sealing
+    /// key must be signed by it (RemoteMachineError.invalidServerKeys otherwise).
+    public init(keys: Hubloo_V1_ServerKeys, pinnedKeyID: String) throws(RemoteMachineError) {
+        guard (try? KeyID.of(publicKeyDER: keys.signingPublicKey)) == pinnedKeyID,
+            let signingKey = try? P256.Signing.PublicKey(derRepresentation: keys.signingPublicKey)
+        else { throw .serverKeyMismatch }
+        guard
+            signingKey.isValidSignature(
+                keys.sealingKeySignature,
+                of: RemoteProof.sealingKeyMessage(sealingPublicKey: keys.sealingPublicKey)),
+            let sealingKey = try? P256.KeyAgreement.PublicKey(derRepresentation: keys.sealingPublicKey)
+        else { throw .invalidServerKeys }
+        self.sealingKey = sealingKey
+    }
+
+    /// seal returns secrets sealed for the service.
+    public func seal(_ secrets: Hubloo_V1_SessionSecrets) throws -> Data {
+        var sender = try HPKE.Sender(recipientKey: sealingKey, ciphersuite: Self.ciphersuite, info: Self.info)
+        let ciphertext = try sender.seal(try secrets.serializedData())
+        return sender.encapsulatedKey + ciphertext
+    }
+}
+
+extension SessionSnapshot {
+    /// isSealed tells whether the secrets of the snapshot are sealed for a service.
+    public var isSealed: Bool { !message.sealedSecrets.isEmpty }
+
+    /// prepared returns the snapshot as a session created on machine sends it (docs/remote.md): its
+    /// secrets sealed whenever the machine gives Machine.keys, once the key id of its signing key is
+    /// pinnedKeyID and its sealing key is signed by it; in clear only to a service without
+    /// Machine.keys reached over its Unix socket. pinnedKeyID is the key id pinned at pairing for a
+    /// remote machine, and for the machine of the socket the one of the keys read first, which the
+    /// caller pins (KeyID.of). Anything else throws, and no secret leaves:
+    /// RemoteMachineError.serverKeyMismatch for keys not pinned or another key id,
+    /// RemoteMachineError.invalidServerKeys for a sealing key not signed, or a network listener
+    /// without keys.
+    public func prepared(for machine: Hubloo_V1_Machine, pinnedKeyID: String?, overSocket: Bool) throws
+        -> SessionSnapshot
+    {
+        guard machine.hasKeys else {
+            guard overSocket else { throw RemoteMachineError.invalidServerKeys }
+            return self
+        }
+        guard let pinnedKeyID else { throw RemoteMachineError.serverKeyMismatch }
+        return try sealed(by: SecretSealer(keys: machine.keys, pinnedKeyID: pinnedKeyID))
+    }
+
+    /// sealed returns the snapshot with its secrets, the environment, the credentials and the
+    /// settings.json of Claude Code, sealed by sealer in sealed_secrets, and none of them in clear: what
+    /// a session created on a remote machine sends.
+    public func sealed(by sealer: SecretSealer) throws -> SessionSnapshot {
+        var secrets = Hubloo_V1_SessionSecrets()
+        secrets.env = message.env
+        secrets.credentials = message.credentials
+        secrets.claudeSettingsJson = message.claudeSettingsJson
+        var sealed = message
+        sealed.env = [:]
+        sealed.credentials = [:]
+        sealed.claudeSettingsJson = ""
+        sealed.sealedSecrets = try sealer.seal(secrets)
+        return SessionSnapshot(sealed)
+    }
+}
