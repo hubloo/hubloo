@@ -28,10 +28,12 @@
   view first, on half the cores, a batch of rows out of view stopping at the next width; until
   its new layout and its new images come, a frame or two later, a row shows those it has,
   centred, and then the latest drawn; a band in view whose row grew past its image draws on the
-  spot. A canvas taken back from a row out of view holds no band until the layout of its next row:
-  AppKit changes the geometry of the layer of a view that goes through no width until the window
-  next displays, and a band shown in between, as in view of a row a jump brings, would show its
-  image from its bottom, over the rows below. Every row keeps its height, the
+  spot. A band turns the image it shows once, as it is made, the way a flipped view draws, never
+  from the layers above it as the image comes: AppKit changes the geometry of the layer of a view
+  that goes through no width, and settles it only as the window next displays, so a band shown in
+  between, as in view of a row a jump brings, would show its image from its bottom, over the rows
+  below. A canvas taken back from a row out of view holds no band until the layout of its next row
+  either. Every row keeps its height, the
   rows near the view alone their layout, so a session of tens of thousands of items holds a few
   hundred layouts. An item that comes rebuilds the rows of the items after the last one that
   closes a group, which the Store tells from the edits of its list (`itemsChange(for:scope:since:)`),
