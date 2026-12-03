@@ -19,6 +19,7 @@ struct HublooApp: App {
                 .environment(delegate.services.store)
                 .environment(delegate.services.settings)
                 .environment(delegate.services.navigation)
+                .environment(delegate.services.machines)
         }
         .windowStyle(.hiddenTitleBar)
         // The window holds the empty unified toolbar the main window installs: a header row that
@@ -36,10 +37,14 @@ struct HublooApp: App {
 
         Settings {
             if let secrets = delegate.services.secrets {
-                SettingsView(secrets: secrets.store, gitHubLogin: secrets.gitHubLogin)
-                    .environment(delegate.services.store)
-                    .environment(delegate.services.settings)
-                    .appearance(of: delegate.services.settings.settings)
+                SettingsView(
+                    secrets: secrets.store, gitHubLogin: secrets.gitHubLogin, machineAccess: secrets.machineAccess
+                )
+                .environment(delegate.services.store)
+                .environment(delegate.services.settings)
+                .environment(delegate.services.machines)
+                .environment(delegate.services.keyChange)
+                .appearance(of: delegate.services.settings.settings)
             }
         }
         .windowStyle(.hiddenTitleBar)

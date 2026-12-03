@@ -55,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var shortcutAliases = ShortcutAliases { [services] in services.zoom.command(for: $0) }
 
     private var monitoring: Task<Void, Never>?
+    private var followingMachines: Task<Void, Never>?
     private var observingSettings: Task<Void, Never>?
     private var keepingOrder: Task<Void, Never>?
     private var keepingGroups: Task<Void, Never>?
@@ -87,12 +88,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         monitoring = Task { [monitor] in await monitor.run() }
         Task { [services] in await services.prepare() }
+        followingMachines = Task { [services] in await services.followMachines() }
         observingSettings = Task { [services] in await services.settings.observe() }
+        // A session the store does not hold is asked for once every machine loaded or is out of reach:
+        // a machine of the settings not followed yet would leave it for gone.
         keepingOrder = Task { [services] in
-            await ManualOrderKeeper.run(store: services.store, settings: services.settings)
+            await ManualOrderKeeper.run(
+                store: services.store, settings: services.settings, canAsk: { services.machines.canAskForSessions })
         }
         keepingGroups = Task { [services] in
-            await ChatGroupKeeper.run(store: services.store, navigation: services.navigation)
+            await ChatGroupKeeper.run(
+                store: services.store, navigation: services.navigation,
+                canAsk: { services.machines.canAskForSessions })
         }
         keepingFolders = Task { [services] in
             await FolderKeeper.run(store: services.store, settings: services.settings)
@@ -135,6 +142,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         monitoring?.cancel()
+        followingMachines?.cancel()
         observingSettings?.cancel()
         keepingOrder?.cancel()
         keepingGroups?.cancel()
