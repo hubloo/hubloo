@@ -23,7 +23,8 @@ const (
 	importUnreadable = "HISTORY_UNREADABLE"
 )
 
-// historyRoutes serve the routes of HistoryService, for the user the request acts for.
+// historyRoutes serve the routes of HistoryService, for the user the request acts for: the user of
+// the Unix socket alone, whose account keeps the history of the terminal.
 type historyRoutes struct {
 	imports importer.Service
 	enc     encoder
@@ -46,14 +47,23 @@ func (h historyRoutes) register(mux *http.ServeMux, users identity.Identity) []s
 }
 
 // user returns the user authenticated put in the context of the request, having answered the
-// request when there is none.
+// request when there is none, or when the handler of the socket did not mark it local.
 func (h historyRoutes) user(w http.ResponseWriter, r *http.Request) (string, bool) {
 	userID, err := identity.UserFrom(r.Context())
 	if err != nil {
 		h.enc.unauthenticated(w, r)
 		return "", false
 	}
+	if !identity.IsLocal(r.Context()) {
+		h.denied(w, r, "PERMISSION_DENIED")
+		return "", false
+	}
 	return userID, true
+}
+
+// denied answers, with code, a request of a user the history of the terminal is not imported for.
+func (h historyRoutes) denied(w http.ResponseWriter, r *http.Request, code string) {
+	h.enc.error(w, r, http.StatusForbidden, code, "the history of the terminal is imported for the user of the machine alone")
 }
 
 func (h historyRoutes) getSettings(w http.ResponseWriter, r *http.Request) {
@@ -62,6 +72,10 @@ func (h historyRoutes) getSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	settings, err := h.imports.Settings(r.Context(), userID)
+	if errors.Is(err, importer.ErrNotOwner) {
+		h.denied(w, r, importer.ErrNotOwner.Error())
+		return
+	}
 	if err != nil {
 		h.enc.log.Error().Err(err).Msg("read the import settings")
 		h.enc.error(w, r, http.StatusInternalServerError, "INTERNAL", "the settings cannot be read")
@@ -83,6 +97,10 @@ func (h historyRoutes) updateSettings(w http.ResponseWriter, r *http.Request) {
 	change := importer.SettingsChange{ImportExisting: req.ImportExisting, AutoImport: req.AutoImport}
 	// The import it may start outlives the request.
 	settings, err := h.imports.UpdateSettings(context.WithoutCancel(r.Context()), userID, change)
+	if errors.Is(err, importer.ErrNotOwner) {
+		h.denied(w, r, importer.ErrNotOwner.Error())
+		return
+	}
 	if err != nil {
 		h.enc.log.Error().Err(err).Msg("change the import settings")
 		h.enc.error(w, r, http.StatusInternalServerError, "INTERNAL", "the settings cannot be changed")
