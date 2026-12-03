@@ -36,7 +36,7 @@ var studio = &hubloov1.Machine{Id: "mch_01", Name: "studio", Os: "darwin", Arch:
 func get(t *testing.T, machines *mocks.MachineService, path, accept string) *httptest.ResponseRecorder {
 	t.Helper()
 	return serve(t, api.NewHandler(machines, streammocks.NewStream(t), searchmocks.NewSearchIndex(t), defaultUser,
-		projectmocks.NewProjectRepository(t),
+		projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t),
 		sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), inspectormocks.NewInspector(t), importermocks.NewService(t), zerolog.Nop()), path, accept)
 }
 
@@ -116,7 +116,7 @@ func TestStreamIsServedByTheStream(t *testing.T) {
 	rec := httptest.NewRecorder()
 
 	api.NewHandler(mocks.NewMachineService(t), events, searchmocks.NewSearchIndex(t), defaultUser,
-		projectmocks.NewProjectRepository(t),
+		projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t),
 		sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), inspectormocks.NewInspector(t), importermocks.NewService(t), zerolog.Nop()).ServeHTTP(rec, req)
 
 	assert.Equal(t, http.StatusSwitchingProtocols, rec.Code)

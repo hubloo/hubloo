@@ -36,6 +36,7 @@ func Run(t *testing.T, open func(t *testing.T) workspace.GitRepository) {
 		"no commits before the first commit":       contract.commitsUnborn,
 		"commits against an unknown base":          contract.commitsUnknownBase,
 		"commits of a folder outside a repository": contract.commitsNotARepository,
+		"where a folder lies in git":               contract.locate,
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -314,4 +315,32 @@ func (c contract) commitsNotARepository(t *testing.T) {
 	_, err := c.repo.Commits(t.Context(), Dir(t), "main", 0)
 
 	require.ErrorIs(t, err, workspace.ErrNotARepository)
+}
+
+func (c contract) locate(t *testing.T) {
+	r := NewRepo(t)
+	r.Commit("apps/mac/a.txt", "1\n", "start")
+	r.Git("remote", "add", "origin", "https://github.com/Hubloo/Api.git")
+	r.Write("apps/mac/new.txt", "untracked\n")
+	linked := filepath.Join(Dir(t), "wt-thing")
+	r.Git("worktree", "add", "--quiet", "-b", "thing", linked)
+
+	top, err := c.repo.Locate(t.Context(), r.Dir)
+	require.NoError(t, err)
+	assert.Equal(t, workspace.State{
+		IsRepo: true, Root: r.Dir, GitDir: filepath.Join(r.Dir, ".git"), CommonDir: filepath.Join(r.Dir, ".git"),
+		Remote: "github.com/hubloo/api", RemoteName: "Api",
+	}, top, "only where it lies, never its changes")
+	sub, err := c.repo.Locate(t.Context(), filepath.Join(r.Dir, "apps", "mac"))
+	require.NoError(t, err)
+	assert.Equal(t, r.Dir, sub.Root)
+	wt, err := c.repo.Locate(t.Context(), linked)
+	require.NoError(t, err)
+	assert.Equal(t, "wt-thing", wt.Worktree)
+	assert.Equal(t, "github.com/hubloo/api", wt.Remote)
+	outside, err := c.repo.Locate(t.Context(), Dir(t))
+	require.NoError(t, err)
+	assert.Equal(t, workspace.State{}, outside)
+	_, err = c.repo.Locate(t.Context(), filepath.Join(Dir(t), "gone"))
+	require.ErrorIs(t, err, workspace.ErrDirectoryNotFound)
 }

@@ -288,6 +288,20 @@ func (g *gitCLI) State(ctx context.Context, dir string) (_ workspace.State, err 
 	return g.state(ctx, dir)
 }
 
+func (g *gitCLI) Locate(ctx context.Context, dir string) (workspace.State, error) {
+	st, err := g.locate(ctx, dir)
+	if errors.Is(err, workspace.ErrNotARepository) {
+		return workspace.State{}, nil
+	}
+	if err != nil {
+		return workspace.State{}, err
+	}
+	if err := g.remote(ctx, &st); err != nil {
+		return workspace.State{}, err
+	}
+	return st, nil
+}
+
 func (g *gitCLI) state(ctx context.Context, dir string) (workspace.State, error) {
 	st, err := g.locate(ctx, dir)
 	if errors.Is(err, workspace.ErrNotARepository) {
@@ -399,11 +413,7 @@ const noSuchRemote = 2
 
 // origin reads the URL and the default branch of origin; a repository without origin has neither.
 func (g *gitCLI) origin(ctx context.Context, st *workspace.State, _ []workspace.GitSetting) error {
-	url, err := g.runExpecting(ctx, st.Root, noSuchRemote, "remote", "get-url", "origin")
-	switch {
-	case err == nil:
-		st.Remote, st.RemoteName = workspace.NormalizeRemoteURL(url), workspace.RemoteName(url)
-	case exitCode(err) < 0:
+	if err := g.remote(ctx, st); err != nil {
 		return err
 	}
 	// origin/HEAD names the default branch after a clone; a remote added by hand has none,
@@ -414,6 +424,18 @@ func (g *gitCLI) origin(ctx context.Context, st *workspace.State, _ []workspace.
 		return err
 	}
 	st.DefaultBranch = defaultBranch(refs)
+	return nil
+}
+
+// remote reads the URL of origin; a repository without origin has none.
+func (g *gitCLI) remote(ctx context.Context, st *workspace.State) error {
+	url, err := g.runExpecting(ctx, st.Root, noSuchRemote, "remote", "get-url", "origin")
+	switch {
+	case err == nil:
+		st.Remote, st.RemoteName = workspace.NormalizeRemoteURL(url), workspace.RemoteName(url)
+	case exitCode(err) < 0:
+		return err
+	}
 	return nil
 }
 

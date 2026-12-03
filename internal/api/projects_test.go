@@ -33,8 +33,19 @@ var apiProject = &hubloov1.Project{Id: "prj_1", Name: "api", Remote: "github.com
 // projectsRequest answers a request of users to the API whose projects are projects.
 func projectsRequest(t *testing.T, projects *projectmocks.ProjectRepository, users identity.Identity, target, accept string) *httptest.ResponseRecorder {
 	t.Helper()
+	return foldersRequest(t, projects, projectmocks.NewFolderInspector(t), users, target, accept)
+}
+
+// foldersRequest answers a request of users to the API whose projects are projects and whose
+// folders folders inspects.
+func foldersRequest(
+	t *testing.T, projects *projectmocks.ProjectRepository, folders *projectmocks.FolderInspector, users identity.Identity,
+	target, accept string,
+) *httptest.ResponseRecorder {
+	t.Helper()
 	handler := api.NewHandler(mocks.NewMachineService(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t), users,
-		projects, sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), inspectormocks.NewInspector(t), importermocks.NewService(t), zerolog.Nop())
+		projects, folders, sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), inspectormocks.NewInspector(t),
+		importermocks.NewService(t), zerolog.Nop())
 	return serve(t, handler, target, accept)
 }
 
@@ -96,10 +107,46 @@ func TestGetProjectAnswersAnErrorEnvelope(t *testing.T) {
 func TestTheProjectsNeedAUser(t *testing.T) {
 	nobody := local.New(identity.FixedUser(""))
 
-	for _, target := range []string{"/v1/projects", "/v1/projects/prj_1"} {
+	for _, target := range []string{"/v1/projects", "/v1/projects/prj_1", "/v1/folders/inspect?path=/work"} {
 		rec := projectsRequest(t, projectmocks.NewProjectRepository(t), nobody, target, "")
 
 		assert.Equal(t, http.StatusUnauthorized, rec.Code)
 		assert.Equal(t, "UNAUTHENTICATED", errorCode(t, rec))
 	}
+}
+
+func TestInspectFolderAnswersWhatTheFolderIs(t *testing.T) {
+	folders := projectmocks.NewFolderInspector(t)
+	inspected := &hubloov1.InspectFolderResponse{
+		Path: "/work/api", Exists: true, IsRepo: true, Remote: "github.com/hubloo/api", Place: "apps/mac",
+	}
+	folders.EXPECT().Inspect(mock.Anything, "/work/api/apps/mac").Return(inspected, nil)
+
+	rec := foldersRequest(t, projectmocks.NewProjectRepository(t), folders, defaultUser,
+		"/v1/folders/inspect?path=%2Fwork%2Fapi%2Fapps%2Fmac", api.ContentTypeProtobuf)
+
+	assert.Equal(t, http.StatusOK, rec.Code)
+	var got hubloov1.InspectFolderResponse
+	require.NoError(t, proto.Unmarshal(rec.Body.Bytes(), &got))
+	assert.True(t, proto.Equal(inspected, &got))
+}
+
+func TestInspectFolderRefusesARelativePath(t *testing.T) {
+	folders := projectmocks.NewFolderInspector(t)
+	folders.EXPECT().Inspect(mock.Anything, "work").Return(nil, project.ErrRelativeFolder)
+
+	rec := foldersRequest(t, projectmocks.NewProjectRepository(t), folders, defaultUser, "/v1/folders/inspect?path=work", "")
+
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.Equal(t, "INVALID_ARGUMENT", errorCode(t, rec))
+}
+
+func TestInspectFolderAnswersAnErrorEnvelope(t *testing.T) {
+	folders := projectmocks.NewFolderInspector(t)
+	folders.EXPECT().Inspect(mock.Anything, "/work").Return(nil, errors.New("git"))
+
+	rec := foldersRequest(t, projectmocks.NewProjectRepository(t), folders, defaultUser, "/v1/folders/inspect?path=/work", "")
+
+	assert.Equal(t, http.StatusInternalServerError, rec.Code)
+	assert.Equal(t, "INTERNAL", errorCode(t, rec))
 }
