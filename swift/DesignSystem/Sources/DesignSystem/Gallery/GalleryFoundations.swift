@@ -99,12 +99,15 @@ struct GalleryTokens: View {
 struct GalleryStatus: View {
     var body: some View {
         GalleryItem(
-            "StatusIcon, Spinner, PlainIconButton, SquareIconButton, ExternalLinkButton, PullRequestIcon, ActionButton, "
-                + "JobProgressLine, ReadOnlyMark"
+            "StatusIcon, ConnectionIcon, Spinner, PlainIconButton, SquareIconButton, ExternalLinkButton, PullRequestIcon, "
+                + "ActionButton, JobProgressLine, ReadOnlyMark"
         ) {
             VStack(alignment: .leading, spacing: Spacing.m) {
                 HStack(spacing: Spacing.l) {
                     ForEach(ActivityStatus.allCases, id: \.self) { StatusIcon($0, size: .medium) }
+                }
+                HStack(spacing: Spacing.l) {
+                    ForEach(ConnectionStatus.allCases, id: \.self) { ConnectionIcon($0) }
                 }
                 HStack(spacing: Spacing.l) {
                     ForEach(IconSize.allCases, id: \.self) { Spinner(size: $0) }
