@@ -14,20 +14,18 @@ extension ChatHarness {
     /// drawing below their frame.
     func drawingProblems(of document: TranscriptDocument) -> [String] {
         guard let root = document.layer, let scrollView else { return [] }
-        // The images the bands asked land first: a band shows the image it has, of the layout
-        // before or at the width before, until its own comes from away from the main thread.
-        var landed = false
-        Task { @MainActor in
-            await RowCanvas.drawingsLanded()
-            landed = true
-        }
-        guard runMainLoop(until: { landed }) else { return ["the images of the bands did not land"] }
+        let visible = scrollView.contentView.bounds
+        let rows = document.indices(in: visible).compactMap { index in document.canvas(at: index).map { (index, $0) } }
+        // A band shows the image it has, of the layout before or at the width before, until its own
+        // comes from away from the main thread: the rows in view show their layout once theirs
+        // land. The wait follows those rows alone, whose bands draw first, not every drawing the
+        // process asked, which a busy machine takes far longer to drain.
+        runMainLoop { rows.allSatisfy { $0.1.showsItsLayout } }
         let layers = document.subviews.compactMap { ($0 as? RowCanvas)?.layer }
         var problems: [String] = []
         var seen = false
-        let visible = scrollView.contentView.bounds
-        for index in document.indices(in: visible) {
-            guard let canvas = document.canvas(at: index), let layer = canvas.layer else { continue }
+        for (index, canvas) in rows {
+            guard let layer = canvas.layer else { continue }
             if !canvas.showsItsLayout { problems.append("row \(index) shows the drawing of another layout") }
             let bands = canvas.drawnBandFrames
             let reach = bands.reduce(CGRect.null) { $0.union($1) }
