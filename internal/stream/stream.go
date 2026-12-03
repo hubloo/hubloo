@@ -82,6 +82,25 @@ type Stream interface {
 	// Disconnect closes the open connections of the user, who opens them again if still allowed:
 	// a key of the user was revoked, or the user removed.
 	Disconnect(userID string)
+	// Generation returns how many Disconnects happened so far. A handler that resolves the user of
+	// a request before the stream serves it takes it first and puts it in the context of the
+	// request (WithGeneration), so that a Disconnect landing in between still cuts the stream.
+	Generation() uint64
+}
+
+// generationKey is the key of the generation of a stream in the context of its request.
+type generationKey struct{}
+
+// WithGeneration returns ctx carrying gen, the Generation taken before the user of the request was
+// resolved: the stream counts the connection from it rather than from when it serves the request.
+func WithGeneration(ctx context.Context, gen uint64) context.Context {
+	return context.WithValue(ctx, generationKey{}, gen)
+}
+
+// GenerationFrom returns the generation WithGeneration put in ctx, and whether there is one.
+func GenerationFrom(ctx context.Context) (uint64, bool) {
+	gen, ok := ctx.Value(generationKey{}).(uint64)
+	return gen, ok
 }
 
 // Options tune a Stream; DefaultOptions are those of the service.
@@ -151,7 +170,10 @@ func NewStreamWithOptions(id identity.Identity, b bus.Bus, source EventSource, s
 }
 
 func (s *stream) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	began := s.generation()
+	began, taken := GenerationFrom(r.Context())
+	if !taken {
+		began = s.generation()
+	}
 	userID, err := s.identity.UserID(r)
 	if errors.Is(err, identity.ErrUnauthenticated) {
 		s.log.Warn().Err(err).Msg("refuse a stream")
@@ -214,6 +236,10 @@ func (s *stream) register() bool {
 	}
 	s.conns.Add(1)
 	return true
+}
+
+func (s *stream) Generation() uint64 {
+	return s.generation()
 }
 
 // generation returns how many Disconnects happened so far.
