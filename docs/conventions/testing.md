@@ -172,7 +172,8 @@
   once, pending, waiting or taken, a conversation shorter than its view at its top, and no failed
   load. `TranscriptUnfoldTests` hold to the same what the reader opens and closes in the rows: the
   detail of a command and all of its output, a block of code, a file and all its lines, a pasted
-  text, a compaction, the prompt of a sub-agent; `TranscriptDetailTests` where the view stands as a
+  text, a compaction, the prompt of a sub-agent, a long block of tool lines, as it is and as it
+  grows past four lines; `TranscriptDetailTests` where the view stands as a
   detail opens at the bottom, high in the view or up in the conversation. They run in debug with
   the others, and in release with `make test-chat-release`,
   `make test-swift-release` and `make perf-swift-budget`.

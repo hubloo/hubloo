@@ -413,6 +413,11 @@ component, and each has previews in light and dark.
 - No borders around cards: filled surfaces, a very light shadow at most. The one exception is the
   faint accent line of the active chat of a group of chats (`activeOutline`).
 - States are icons, never words; nothing pulses.
+- The tool lines of the chat are grey, so the text of the agent alone takes the primary color: a
+  success shows nothing, a failure its red cross. A block of five lines or more shows its first
+  three, then a line that unfolds the rest, naming the action among them still running
+  (`ToolPresentation.fold`); a block whose line past the third is open shows every line until the
+  reader folds it, so it never hides a detail the reader opened.
 - Nothing is shown when there is nothing to show: no "none", no zero counters. The one exception
   is a list of the sidebar left empty, which shows one discreet `EmptyListHint` saying how to fill
   it, with its shortcut. The search shows its field alone until the user types.
