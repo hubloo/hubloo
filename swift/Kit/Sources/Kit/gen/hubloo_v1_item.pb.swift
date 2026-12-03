@@ -266,81 +266,96 @@ public nonisolated enum Hubloo_V1_ApiErrorKind: SwiftProtobuf.Enum, Swift.CaseIt
 /// Item is one element of the conversation of a session, as the app shows it: a message, an action
 /// of the agent, a plan. Its content may change while it is in progress (a command that runs, a
 /// message that streams); its id and position never do.
-public nonisolated struct Hubloo_V1_Item: Sendable {
+public nonisolated struct Hubloo_V1_Item: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
   /// The identifier, a TypeID with the prefix itm.
-  public var id: String = String()
+  public var id: String {
+    get {_storage._id}
+    set {_uniqueStorage()._id = newValue}
+  }
 
   /// The session it belongs to.
-  public var sessionID: String = String()
+  public var sessionID: String {
+    get {_storage._sessionID}
+    set {_uniqueStorage()._sessionID = newValue}
+  }
 
   /// Its position in the conversation, increasing.
-  public var position: Int64 = 0
+  public var position: Int64 {
+    get {_storage._position}
+    set {_uniqueStorage()._position = newValue}
+  }
 
   /// When it was created.
   public var createTime: SwiftProtobuf.Google_Protobuf_Timestamp {
-    get {_createTime ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
-    set {_createTime = newValue}
+    get {_storage._createTime ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_uniqueStorage()._createTime = newValue}
   }
   /// Returns true if `createTime` has been explicitly set.
-  public var hasCreateTime: Bool {self._createTime != nil}
+  public var hasCreateTime: Bool {_storage._createTime != nil}
   /// Clears the value of `createTime`. Subsequent reads from it will return its default value.
-  public mutating func clearCreateTime() {self._createTime = nil}
+  public mutating func clearCreateTime() {_uniqueStorage()._createTime = nil}
 
   /// The sub-agent it belongs to, empty for the session's own agent.
-  public var agentID: String = String()
+  public var agentID: String {
+    get {_storage._agentID}
+    set {_uniqueStorage()._agentID = newValue}
+  }
 
-  public var content: Hubloo_V1_Item.OneOf_Content? = nil
+  public var content: OneOf_Content? {
+    get {return _storage._content}
+    set {_uniqueStorage()._content = newValue}
+  }
 
   public var userMessage: Hubloo_V1_UserMessage {
     get {
-      if case .userMessage(let v)? = content {return v}
+      if case .userMessage(let v)? = _storage._content {return v}
       return Hubloo_V1_UserMessage()
     }
-    set {content = .userMessage(newValue)}
+    set {_uniqueStorage()._content = .userMessage(newValue)}
   }
 
   public var agentText: Hubloo_V1_AgentText {
     get {
-      if case .agentText(let v)? = content {return v}
+      if case .agentText(let v)? = _storage._content {return v}
       return Hubloo_V1_AgentText()
     }
-    set {content = .agentText(newValue)}
+    set {_uniqueStorage()._content = .agentText(newValue)}
   }
 
   public var toolCall: Hubloo_V1_ToolCall {
     get {
-      if case .toolCall(let v)? = content {return v}
+      if case .toolCall(let v)? = _storage._content {return v}
       return Hubloo_V1_ToolCall()
     }
-    set {content = .toolCall(newValue)}
+    set {_uniqueStorage()._content = .toolCall(newValue)}
   }
 
   public var plan: Hubloo_V1_Plan {
     get {
-      if case .plan(let v)? = content {return v}
+      if case .plan(let v)? = _storage._content {return v}
       return Hubloo_V1_Plan()
     }
-    set {content = .plan(newValue)}
+    set {_uniqueStorage()._content = .plan(newValue)}
   }
 
   public var turnEnded: Hubloo_V1_TurnEnded {
     get {
-      if case .turnEnded(let v)? = content {return v}
+      if case .turnEnded(let v)? = _storage._content {return v}
       return Hubloo_V1_TurnEnded()
     }
-    set {content = .turnEnded(newValue)}
+    set {_uniqueStorage()._content = .turnEnded(newValue)}
   }
 
   public var notice: Hubloo_V1_Notice {
     get {
-      if case .notice(let v)? = content {return v}
+      if case .notice(let v)? = _storage._content {return v}
       return Hubloo_V1_Notice()
     }
-    set {content = .notice(newValue)}
+    set {_uniqueStorage()._content = .notice(newValue)}
   }
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -357,7 +372,7 @@ public nonisolated struct Hubloo_V1_Item: Sendable {
 
   public init() {}
 
-  fileprivate var _createTime: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+  fileprivate var _storage = _StorageClass.defaultInstance
 }
 
 /// UserMessage is a message of the user.
@@ -457,9 +472,23 @@ public nonisolated struct Hubloo_V1_ToolCall: Sendable {
   /// The unified diff of an edit or a write.
   public var diff: String = String()
 
+  /// When the tool started to run: when the agent called it, when the user allowed it for a call
+  /// that asked, then as the agent tells how long it has run, which a call waiting for its turn
+  /// corrects. Unset while the call waits for the user, and from a service that does not know it.
+  public var startTime: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_startTime ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_startTime = newValue}
+  }
+  /// Returns true if `startTime` has been explicitly set.
+  public var hasStartTime: Bool {self._startTime != nil}
+  /// Clears the value of `startTime`. Subsequent reads from it will return its default value.
+  public mutating func clearStartTime() {self._startTime = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
+
+  fileprivate var _startTime: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
 }
 
 /// Plan is a plan the agent proposes before it works.
@@ -556,157 +585,203 @@ nonisolated extension Hubloo_V1_Item: SwiftProtobuf.Message, SwiftProtobuf._Mess
   public static let protoMessageName: String = _protobuf_package + ".Item"
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}session_id\0\u{1}position\0\u{3}create_time\0\u{3}agent_id\0\u{4}\u{5}user_message\0\u{3}agent_text\0\u{3}tool_call\0\u{1}plan\0\u{3}turn_ended\0\u{1}notice\0")
 
+  fileprivate class _StorageClass {
+    var _id: String = String()
+    var _sessionID: String = String()
+    var _position: Int64 = 0
+    var _createTime: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+    var _agentID: String = String()
+    var _content: Hubloo_V1_Item.OneOf_Content?
+
+      // This property is used as the initial default value for new instances of the type.
+      // The type itself is protecting the reference to its storage via CoW semantics.
+      // This will force a copy to be made of this reference when the first mutation occurs;
+      // hence, it is safe to mark this as `nonisolated(unsafe)`.
+      static nonisolated(unsafe) let defaultInstance = _StorageClass()
+
+    private init() {}
+
+    init(copying source: _StorageClass) {
+      _id = source._id
+      _sessionID = source._sessionID
+      _position = source._position
+      _createTime = source._createTime
+      _agentID = source._agentID
+      _content = source._content
+    }
+  }
+
+  fileprivate mutating func _uniqueStorage() -> _StorageClass {
+    if !isKnownUniquelyReferenced(&_storage) {
+      _storage = _StorageClass(copying: _storage)
+    }
+    return _storage
+  }
+
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    while let fieldNumber = try decoder.nextFieldNumber() {
-      // The use of inline closures is to circumvent an issue where the compiler
-      // allocates stack space for every case branch when no optimizations are
-      // enabled. https://github.com/apple/swift-protobuf/issues/1034
-      switch fieldNumber {
-      case 1: try { try decoder.decodeSingularStringField(value: &self.id) }()
-      case 2: try { try decoder.decodeSingularStringField(value: &self.sessionID) }()
-      case 3: try { try decoder.decodeSingularInt64Field(value: &self.position) }()
-      case 4: try { try decoder.decodeSingularMessageField(value: &self._createTime) }()
-      case 5: try { try decoder.decodeSingularStringField(value: &self.agentID) }()
-      case 10: try {
-        var v: Hubloo_V1_UserMessage?
-        var hadOneofValue = false
-        if let current = self.content {
-          hadOneofValue = true
-          if case .userMessage(let m) = current {v = m}
+    _ = _uniqueStorage()
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      while let fieldNumber = try decoder.nextFieldNumber() {
+        // The use of inline closures is to circumvent an issue where the compiler
+        // allocates stack space for every case branch when no optimizations are
+        // enabled. https://github.com/apple/swift-protobuf/issues/1034
+        switch fieldNumber {
+        case 1: try { try decoder.decodeSingularStringField(value: &_storage._id) }()
+        case 2: try { try decoder.decodeSingularStringField(value: &_storage._sessionID) }()
+        case 3: try { try decoder.decodeSingularInt64Field(value: &_storage._position) }()
+        case 4: try { try decoder.decodeSingularMessageField(value: &_storage._createTime) }()
+        case 5: try { try decoder.decodeSingularStringField(value: &_storage._agentID) }()
+        case 10: try {
+          var v: Hubloo_V1_UserMessage?
+          var hadOneofValue = false
+          if let current = _storage._content {
+            hadOneofValue = true
+            if case .userMessage(let m) = current {v = m}
+          }
+          try decoder.decodeSingularMessageField(value: &v)
+          if let v = v {
+            if hadOneofValue {try decoder.handleConflictingOneOf()}
+            _storage._content = .userMessage(v)
+          }
+        }()
+        case 11: try {
+          var v: Hubloo_V1_AgentText?
+          var hadOneofValue = false
+          if let current = _storage._content {
+            hadOneofValue = true
+            if case .agentText(let m) = current {v = m}
+          }
+          try decoder.decodeSingularMessageField(value: &v)
+          if let v = v {
+            if hadOneofValue {try decoder.handleConflictingOneOf()}
+            _storage._content = .agentText(v)
+          }
+        }()
+        case 12: try {
+          var v: Hubloo_V1_ToolCall?
+          var hadOneofValue = false
+          if let current = _storage._content {
+            hadOneofValue = true
+            if case .toolCall(let m) = current {v = m}
+          }
+          try decoder.decodeSingularMessageField(value: &v)
+          if let v = v {
+            if hadOneofValue {try decoder.handleConflictingOneOf()}
+            _storage._content = .toolCall(v)
+          }
+        }()
+        case 13: try {
+          var v: Hubloo_V1_Plan?
+          var hadOneofValue = false
+          if let current = _storage._content {
+            hadOneofValue = true
+            if case .plan(let m) = current {v = m}
+          }
+          try decoder.decodeSingularMessageField(value: &v)
+          if let v = v {
+            if hadOneofValue {try decoder.handleConflictingOneOf()}
+            _storage._content = .plan(v)
+          }
+        }()
+        case 14: try {
+          var v: Hubloo_V1_TurnEnded?
+          var hadOneofValue = false
+          if let current = _storage._content {
+            hadOneofValue = true
+            if case .turnEnded(let m) = current {v = m}
+          }
+          try decoder.decodeSingularMessageField(value: &v)
+          if let v = v {
+            if hadOneofValue {try decoder.handleConflictingOneOf()}
+            _storage._content = .turnEnded(v)
+          }
+        }()
+        case 15: try {
+          var v: Hubloo_V1_Notice?
+          var hadOneofValue = false
+          if let current = _storage._content {
+            hadOneofValue = true
+            if case .notice(let m) = current {v = m}
+          }
+          try decoder.decodeSingularMessageField(value: &v)
+          if let v = v {
+            if hadOneofValue {try decoder.handleConflictingOneOf()}
+            _storage._content = .notice(v)
+          }
+        }()
+        default: break
         }
-        try decoder.decodeSingularMessageField(value: &v)
-        if let v = v {
-          if hadOneofValue {try decoder.handleConflictingOneOf()}
-          self.content = .userMessage(v)
-        }
-      }()
-      case 11: try {
-        var v: Hubloo_V1_AgentText?
-        var hadOneofValue = false
-        if let current = self.content {
-          hadOneofValue = true
-          if case .agentText(let m) = current {v = m}
-        }
-        try decoder.decodeSingularMessageField(value: &v)
-        if let v = v {
-          if hadOneofValue {try decoder.handleConflictingOneOf()}
-          self.content = .agentText(v)
-        }
-      }()
-      case 12: try {
-        var v: Hubloo_V1_ToolCall?
-        var hadOneofValue = false
-        if let current = self.content {
-          hadOneofValue = true
-          if case .toolCall(let m) = current {v = m}
-        }
-        try decoder.decodeSingularMessageField(value: &v)
-        if let v = v {
-          if hadOneofValue {try decoder.handleConflictingOneOf()}
-          self.content = .toolCall(v)
-        }
-      }()
-      case 13: try {
-        var v: Hubloo_V1_Plan?
-        var hadOneofValue = false
-        if let current = self.content {
-          hadOneofValue = true
-          if case .plan(let m) = current {v = m}
-        }
-        try decoder.decodeSingularMessageField(value: &v)
-        if let v = v {
-          if hadOneofValue {try decoder.handleConflictingOneOf()}
-          self.content = .plan(v)
-        }
-      }()
-      case 14: try {
-        var v: Hubloo_V1_TurnEnded?
-        var hadOneofValue = false
-        if let current = self.content {
-          hadOneofValue = true
-          if case .turnEnded(let m) = current {v = m}
-        }
-        try decoder.decodeSingularMessageField(value: &v)
-        if let v = v {
-          if hadOneofValue {try decoder.handleConflictingOneOf()}
-          self.content = .turnEnded(v)
-        }
-      }()
-      case 15: try {
-        var v: Hubloo_V1_Notice?
-        var hadOneofValue = false
-        if let current = self.content {
-          hadOneofValue = true
-          if case .notice(let m) = current {v = m}
-        }
-        try decoder.decodeSingularMessageField(value: &v)
-        if let v = v {
-          if hadOneofValue {try decoder.handleConflictingOneOf()}
-          self.content = .notice(v)
-        }
-      }()
-      default: break
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    // The use of inline closures is to circumvent an issue where the compiler
-    // allocates stack space for every if/case branch local when no optimizations
-    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
-    // https://github.com/apple/swift-protobuf/issues/1182
-    if !self.id.isEmpty {
-      try visitor.visitSingularStringField(value: self.id, fieldNumber: 1)
-    }
-    if !self.sessionID.isEmpty {
-      try visitor.visitSingularStringField(value: self.sessionID, fieldNumber: 2)
-    }
-    if self.position != 0 {
-      try visitor.visitSingularInt64Field(value: self.position, fieldNumber: 3)
-    }
-    try { if let v = self._createTime {
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
-    } }()
-    if !self.agentID.isEmpty {
-      try visitor.visitSingularStringField(value: self.agentID, fieldNumber: 5)
-    }
-    switch self.content {
-    case .userMessage?: try {
-      guard case .userMessage(let v)? = self.content else { preconditionFailure() }
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 10)
-    }()
-    case .agentText?: try {
-      guard case .agentText(let v)? = self.content else { preconditionFailure() }
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 11)
-    }()
-    case .toolCall?: try {
-      guard case .toolCall(let v)? = self.content else { preconditionFailure() }
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 12)
-    }()
-    case .plan?: try {
-      guard case .plan(let v)? = self.content else { preconditionFailure() }
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 13)
-    }()
-    case .turnEnded?: try {
-      guard case .turnEnded(let v)? = self.content else { preconditionFailure() }
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 14)
-    }()
-    case .notice?: try {
-      guard case .notice(let v)? = self.content else { preconditionFailure() }
-      try visitor.visitSingularMessageField(value: v, fieldNumber: 15)
-    }()
-    case nil: break
+    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every if/case branch local when no optimizations
+      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+      // https://github.com/apple/swift-protobuf/issues/1182
+      if !_storage._id.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._id, fieldNumber: 1)
+      }
+      if !_storage._sessionID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._sessionID, fieldNumber: 2)
+      }
+      if _storage._position != 0 {
+        try visitor.visitSingularInt64Field(value: _storage._position, fieldNumber: 3)
+      }
+      try { if let v = _storage._createTime {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+      } }()
+      if !_storage._agentID.isEmpty {
+        try visitor.visitSingularStringField(value: _storage._agentID, fieldNumber: 5)
+      }
+      switch _storage._content {
+      case .userMessage?: try {
+        guard case .userMessage(let v)? = _storage._content else { preconditionFailure() }
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 10)
+      }()
+      case .agentText?: try {
+        guard case .agentText(let v)? = _storage._content else { preconditionFailure() }
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 11)
+      }()
+      case .toolCall?: try {
+        guard case .toolCall(let v)? = _storage._content else { preconditionFailure() }
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 12)
+      }()
+      case .plan?: try {
+        guard case .plan(let v)? = _storage._content else { preconditionFailure() }
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 13)
+      }()
+      case .turnEnded?: try {
+        guard case .turnEnded(let v)? = _storage._content else { preconditionFailure() }
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 14)
+      }()
+      case .notice?: try {
+        guard case .notice(let v)? = _storage._content else { preconditionFailure() }
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 15)
+      }()
+      case nil: break
+      }
     }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Hubloo_V1_Item, rhs: Hubloo_V1_Item) -> Bool {
-    if lhs.id != rhs.id {return false}
-    if lhs.sessionID != rhs.sessionID {return false}
-    if lhs.position != rhs.position {return false}
-    if lhs._createTime != rhs._createTime {return false}
-    if lhs.agentID != rhs.agentID {return false}
-    if lhs.content != rhs.content {return false}
+    if lhs._storage !== rhs._storage {
+      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
+        let _storage = _args.0
+        let rhs_storage = _args.1
+        if _storage._id != rhs_storage._id {return false}
+        if _storage._sessionID != rhs_storage._sessionID {return false}
+        if _storage._position != rhs_storage._position {return false}
+        if _storage._createTime != rhs_storage._createTime {return false}
+        if _storage._agentID != rhs_storage._agentID {return false}
+        if _storage._content != rhs_storage._content {return false}
+        return true
+      }
+      if !storagesAreEqual {return false}
+    }
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -839,7 +914,7 @@ nonisolated extension Hubloo_V1_AgentText: SwiftProtobuf.Message, SwiftProtobuf.
 
 nonisolated extension Hubloo_V1_ToolCall: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ToolCall"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}tool_use_id\0\u{1}name\0\u{3}input_json\0\u{1}status\0\u{1}output\0\u{3}file_path\0\u{3}lines_added\0\u{3}lines_removed\0\u{1}diff\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}tool_use_id\0\u{1}name\0\u{3}input_json\0\u{1}status\0\u{1}output\0\u{3}file_path\0\u{3}lines_added\0\u{3}lines_removed\0\u{1}diff\0\u{3}start_time\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -856,12 +931,17 @@ nonisolated extension Hubloo_V1_ToolCall: SwiftProtobuf.Message, SwiftProtobuf._
       case 7: try { try decoder.decodeSingularInt32Field(value: &self.linesAdded) }()
       case 8: try { try decoder.decodeSingularInt32Field(value: &self.linesRemoved) }()
       case 9: try { try decoder.decodeSingularStringField(value: &self.diff) }()
+      case 10: try { try decoder.decodeSingularMessageField(value: &self._startTime) }()
       default: break
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
     if !self.toolUseID.isEmpty {
       try visitor.visitSingularStringField(value: self.toolUseID, fieldNumber: 1)
     }
@@ -889,6 +969,9 @@ nonisolated extension Hubloo_V1_ToolCall: SwiftProtobuf.Message, SwiftProtobuf._
     if !self.diff.isEmpty {
       try visitor.visitSingularStringField(value: self.diff, fieldNumber: 9)
     }
+    try { if let v = self._startTime {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 10)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -902,6 +985,7 @@ nonisolated extension Hubloo_V1_ToolCall: SwiftProtobuf.Message, SwiftProtobuf._
     if lhs.linesAdded != rhs.linesAdded {return false}
     if lhs.linesRemoved != rhs.linesRemoved {return false}
     if lhs.diff != rhs.diff {return false}
+    if lhs._startTime != rhs._startTime {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

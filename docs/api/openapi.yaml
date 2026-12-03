@@ -2111,6 +2111,13 @@ components:
         diff:
           type: string
           description: The unified diff of an edit or a write.
+        start_time:
+          type: string
+          description: |-
+            When the tool started to run: when the agent called it, when the user allowed it for a call
+             that asked, then as the agent tells how long it has run, which a call waiting for its turn
+             corrects. Unset while the call waits for the user, and from a service that does not know it.
+          format: date-time
       description: |-
         ToolCall is an action of the agent: a read, a search, a command, an edit, a web request, a call
          of an MCP tool, a sub-agent.

@@ -237,83 +237,74 @@ public nonisolated struct Hubloo_V1_Hello: Sendable {
 
 /// Event is a durable change, numbered in the order it happened for the user. The app applies the
 /// events in order; a gap in the sequences means one was missed.
-public nonisolated struct Hubloo_V1_Event: @unchecked Sendable {
+public nonisolated struct Hubloo_V1_Event: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
   /// The sequence of the event, increasing for the user.
-  public var seq: Int64 {
-    get {_storage._seq}
-    set {_uniqueStorage()._seq = newValue}
-  }
+  public var seq: Int64 = 0
 
   public var time: SwiftProtobuf.Google_Protobuf_Timestamp {
-    get {_storage._time ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
-    set {_uniqueStorage()._time = newValue}
+    get {_time ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_time = newValue}
   }
   /// Returns true if `time` has been explicitly set.
-  public var hasTime: Bool {_storage._time != nil}
+  public var hasTime: Bool {self._time != nil}
   /// Clears the value of `time`. Subsequent reads from it will return its default value.
-  public mutating func clearTime() {_uniqueStorage()._time = nil}
+  public mutating func clearTime() {self._time = nil}
 
-  public var change: OneOf_Change? {
-    get {return _storage._change}
-    set {_uniqueStorage()._change = newValue}
-  }
+  public var change: Hubloo_V1_Event.OneOf_Change? = nil
 
   /// A session was created or changed.
   public var session: Hubloo_V1_Session {
     get {
-      if case .session(let v)? = _storage._change {return v}
+      if case .session(let v)? = change {return v}
       return Hubloo_V1_Session()
     }
-    set {_uniqueStorage()._change = .session(newValue)}
+    set {change = .session(newValue)}
   }
 
   /// An item was added or changed.
   public var item: Hubloo_V1_Item {
     get {
-      if case .item(let v)? = _storage._change {return v}
+      if case .item(let v)? = change {return v}
       return Hubloo_V1_Item()
     }
-    set {_uniqueStorage()._change = .item(newValue)}
+    set {change = .item(newValue)}
   }
 
   /// What a module shows for a session changed.
   public var module: Hubloo_V1_ModuleState {
     get {
-      if case .module(let v)? = _storage._change {return v}
+      if case .module(let v)? = change {return v}
       return Hubloo_V1_ModuleState()
     }
-    set {_uniqueStorage()._change = .module(newValue)}
+    set {change = .module(newValue)}
   }
 
   /// The git state of the folder of a session changed.
   public var git: Hubloo_V1_GitState {
     get {
-      if case .git(let v)? = _storage._change {return v}
+      if case .git(let v)? = change {return v}
       return Hubloo_V1_GitState()
     }
-    set {_uniqueStorage()._change = .git(newValue)}
+    set {change = .git(newValue)}
   }
 
   /// A project was found or changed.
   public var project: Hubloo_V1_Project {
     get {
-      if case .project(let v)? = _storage._change {return v}
+      if case .project(let v)? = change {return v}
       return Hubloo_V1_Project()
     }
-    set {_uniqueStorage()._change = .project(newValue)}
+    set {change = .project(newValue)}
   }
 
   /// Set on a session event when the items of the session changed in bulk, as an import writes
   /// them, without an event per item: a client holding items of the session reloads its latest
   /// page.
-  public var itemsReset: Bool {
-    get {_storage._itemsReset}
-    set {_uniqueStorage()._itemsReset = newValue}
-  }
+  public var itemsReset: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -333,7 +324,7 @@ public nonisolated struct Hubloo_V1_Event: @unchecked Sendable {
 
   public init() {}
 
-  fileprivate var _storage = _StorageClass.defaultInstance
+  fileprivate var _time: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
 }
 
 /// LiveEvent is a passing state, never journaled: the text the agent writes word by word, what it
@@ -829,172 +820,130 @@ nonisolated extension Hubloo_V1_Event: SwiftProtobuf.Message, SwiftProtobuf._Mes
   public static let protoMessageName: String = _protobuf_package + ".Event"
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}seq\0\u{1}time\0\u{3}items_reset\0\u{2}\u{7}session\0\u{1}item\0\u{1}module\0\u{1}git\0\u{1}project\0")
 
-  fileprivate class _StorageClass {
-    var _seq: Int64 = 0
-    var _time: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
-    var _change: Hubloo_V1_Event.OneOf_Change?
-    var _itemsReset: Bool = false
-
-      // This property is used as the initial default value for new instances of the type.
-      // The type itself is protecting the reference to its storage via CoW semantics.
-      // This will force a copy to be made of this reference when the first mutation occurs;
-      // hence, it is safe to mark this as `nonisolated(unsafe)`.
-      static nonisolated(unsafe) let defaultInstance = _StorageClass()
-
-    private init() {}
-
-    init(copying source: _StorageClass) {
-      _seq = source._seq
-      _time = source._time
-      _change = source._change
-      _itemsReset = source._itemsReset
-    }
-  }
-
-  fileprivate mutating func _uniqueStorage() -> _StorageClass {
-    if !isKnownUniquelyReferenced(&_storage) {
-      _storage = _StorageClass(copying: _storage)
-    }
-    return _storage
-  }
-
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
-    _ = _uniqueStorage()
-    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
-      while let fieldNumber = try decoder.nextFieldNumber() {
-        // The use of inline closures is to circumvent an issue where the compiler
-        // allocates stack space for every case branch when no optimizations are
-        // enabled. https://github.com/apple/swift-protobuf/issues/1034
-        switch fieldNumber {
-        case 1: try { try decoder.decodeSingularInt64Field(value: &_storage._seq) }()
-        case 2: try { try decoder.decodeSingularMessageField(value: &_storage._time) }()
-        case 3: try { try decoder.decodeSingularBoolField(value: &_storage._itemsReset) }()
-        case 10: try {
-          var v: Hubloo_V1_Session?
-          var hadOneofValue = false
-          if let current = _storage._change {
-            hadOneofValue = true
-            if case .session(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._change = .session(v)
-          }
-        }()
-        case 11: try {
-          var v: Hubloo_V1_Item?
-          var hadOneofValue = false
-          if let current = _storage._change {
-            hadOneofValue = true
-            if case .item(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._change = .item(v)
-          }
-        }()
-        case 12: try {
-          var v: Hubloo_V1_ModuleState?
-          var hadOneofValue = false
-          if let current = _storage._change {
-            hadOneofValue = true
-            if case .module(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._change = .module(v)
-          }
-        }()
-        case 13: try {
-          var v: Hubloo_V1_GitState?
-          var hadOneofValue = false
-          if let current = _storage._change {
-            hadOneofValue = true
-            if case .git(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._change = .git(v)
-          }
-        }()
-        case 14: try {
-          var v: Hubloo_V1_Project?
-          var hadOneofValue = false
-          if let current = _storage._change {
-            hadOneofValue = true
-            if case .project(let m) = current {v = m}
-          }
-          try decoder.decodeSingularMessageField(value: &v)
-          if let v = v {
-            if hadOneofValue {try decoder.handleConflictingOneOf()}
-            _storage._change = .project(v)
-          }
-        }()
-        default: break
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularInt64Field(value: &self.seq) }()
+      case 2: try { try decoder.decodeSingularMessageField(value: &self._time) }()
+      case 3: try { try decoder.decodeSingularBoolField(value: &self.itemsReset) }()
+      case 10: try {
+        var v: Hubloo_V1_Session?
+        var hadOneofValue = false
+        if let current = self.change {
+          hadOneofValue = true
+          if case .session(let m) = current {v = m}
         }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.change = .session(v)
+        }
+      }()
+      case 11: try {
+        var v: Hubloo_V1_Item?
+        var hadOneofValue = false
+        if let current = self.change {
+          hadOneofValue = true
+          if case .item(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.change = .item(v)
+        }
+      }()
+      case 12: try {
+        var v: Hubloo_V1_ModuleState?
+        var hadOneofValue = false
+        if let current = self.change {
+          hadOneofValue = true
+          if case .module(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.change = .module(v)
+        }
+      }()
+      case 13: try {
+        var v: Hubloo_V1_GitState?
+        var hadOneofValue = false
+        if let current = self.change {
+          hadOneofValue = true
+          if case .git(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.change = .git(v)
+        }
+      }()
+      case 14: try {
+        var v: Hubloo_V1_Project?
+        var hadOneofValue = false
+        if let current = self.change {
+          hadOneofValue = true
+          if case .project(let m) = current {v = m}
+        }
+        try decoder.decodeSingularMessageField(value: &v)
+        if let v = v {
+          if hadOneofValue {try decoder.handleConflictingOneOf()}
+          self.change = .project(v)
+        }
+      }()
+      default: break
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
-    try withExtendedLifetime(_storage) { (_storage: _StorageClass) in
-      // The use of inline closures is to circumvent an issue where the compiler
-      // allocates stack space for every if/case branch local when no optimizations
-      // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
-      // https://github.com/apple/swift-protobuf/issues/1182
-      if _storage._seq != 0 {
-        try visitor.visitSingularInt64Field(value: _storage._seq, fieldNumber: 1)
-      }
-      try { if let v = _storage._time {
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
-      } }()
-      if _storage._itemsReset != false {
-        try visitor.visitSingularBoolField(value: _storage._itemsReset, fieldNumber: 3)
-      }
-      switch _storage._change {
-      case .session?: try {
-        guard case .session(let v)? = _storage._change else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 10)
-      }()
-      case .item?: try {
-        guard case .item(let v)? = _storage._change else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 11)
-      }()
-      case .module?: try {
-        guard case .module(let v)? = _storage._change else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 12)
-      }()
-      case .git?: try {
-        guard case .git(let v)? = _storage._change else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 13)
-      }()
-      case .project?: try {
-        guard case .project(let v)? = _storage._change else { preconditionFailure() }
-        try visitor.visitSingularMessageField(value: v, fieldNumber: 14)
-      }()
-      case nil: break
-      }
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if self.seq != 0 {
+      try visitor.visitSingularInt64Field(value: self.seq, fieldNumber: 1)
+    }
+    try { if let v = self._time {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    } }()
+    if self.itemsReset != false {
+      try visitor.visitSingularBoolField(value: self.itemsReset, fieldNumber: 3)
+    }
+    switch self.change {
+    case .session?: try {
+      guard case .session(let v)? = self.change else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 10)
+    }()
+    case .item?: try {
+      guard case .item(let v)? = self.change else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 11)
+    }()
+    case .module?: try {
+      guard case .module(let v)? = self.change else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 12)
+    }()
+    case .git?: try {
+      guard case .git(let v)? = self.change else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 13)
+    }()
+    case .project?: try {
+      guard case .project(let v)? = self.change else { preconditionFailure() }
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 14)
+    }()
+    case nil: break
     }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Hubloo_V1_Event, rhs: Hubloo_V1_Event) -> Bool {
-    if lhs._storage !== rhs._storage {
-      let storagesAreEqual: Bool = withExtendedLifetime((lhs._storage, rhs._storage)) { (_args: (_StorageClass, _StorageClass)) in
-        let _storage = _args.0
-        let rhs_storage = _args.1
-        if _storage._seq != rhs_storage._seq {return false}
-        if _storage._time != rhs_storage._time {return false}
-        if _storage._change != rhs_storage._change {return false}
-        if _storage._itemsReset != rhs_storage._itemsReset {return false}
-        return true
-      }
-      if !storagesAreEqual {return false}
-    }
+    if lhs.seq != rhs.seq {return false}
+    if lhs._time != rhs._time {return false}
+    if lhs.change != rhs.change {return false}
+    if lhs.itemsReset != rhs.itemsReset {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
