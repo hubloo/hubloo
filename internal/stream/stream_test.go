@@ -43,6 +43,8 @@ func (headerIdentity) UserID(r *http.Request) (string, error) {
 		return "", identity.ErrUnauthenticated
 	case "broken":
 		return "", errors.New("disk")
+	case "large":
+		return "", identity.ErrBodyTooLarge
 	default:
 		return userID, nil
 	}
@@ -824,6 +826,24 @@ func TestAnswersInternalWhenTheUserCannotBeFound(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, protojson.Unmarshal(body, &envelope))
 	assert.Equal(t, "INTERNAL", envelope.GetCode())
+}
+
+func TestRefusesARequestWhoseBodyIsTooLargeToCheck(t *testing.T) {
+	f := serve(t, setup{})
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, f.server.URL, nil)
+	require.NoError(t, err)
+	req.Header.Set("X-User", "large")
+
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	defer resp.Body.Close()
+
+	assert.Equal(t, http.StatusRequestEntityTooLarge, resp.StatusCode)
+	var envelope hubloov1.Error
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	require.NoError(t, protojson.Unmarshal(body, &envelope))
+	assert.Equal(t, "PAYLOAD_TOO_LARGE", envelope.GetCode())
 }
 
 func TestRefusesARequestThatIsNoWebSocket(t *testing.T) {

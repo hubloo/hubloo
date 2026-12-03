@@ -180,6 +180,10 @@ func (s *stream) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "UNAUTHENTICATED", "no user for this connection")
 		return
 	}
+	if errors.Is(err, identity.ErrBodyTooLarge) {
+		writeError(w, http.StatusRequestEntityTooLarge, identity.ErrBodyTooLarge.Error(), "the body is larger than the API accepts")
+		return
+	}
 	if err != nil {
 		s.log.Error().Err(err).Msg("find the user of a stream")
 		writeError(w, http.StatusInternalServerError, "INTERNAL", "the user cannot be found")
