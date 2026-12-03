@@ -303,12 +303,17 @@ It is signed like every route; its errors are in the table above.
   the public EdDSA key are compiled into `hubloo` at build time.
 - `hubloo install [--network mtls|cloudflare] [--address …] [--public-url …]` puts the binaries in
   `~/.local/opt/hubloo`, writes the LaunchAgent of the account (it runs in the graphical session
-  the Mac keeps open) with the configuration of the network, and starts it. Its label is
-  `com.hubloo.service`, the one the app registers for its own service: `hubloo install` refuses to
-  run where the app has registered it. `hubloo uninstall` removes both and keeps the data.
+  the Mac keeps open) with the configuration of the network, starts it and waits until it listens.
+  Its label is `com.hubloo.service`, the one the app registers for its own service: `hubloo install`
+  refuses to run where the app has registered it, unless `--force`, which replaces it until the app
+  registers it again. `hubloo uninstall` removes both, keeps the data, and leaves alone a service
+  the app registered.
 - `hubloo update` reads the feed of the archive, checks its EdDSA signature and the code signature
-  of the binaries, replaces them and restarts the service; the sessions resume as after any
-  restart.
+  of the binaries, replaces them and restarts the service, its job kept loaded; the sessions resume
+  as after any restart. It puts back the binaries it replaced when the new service does not listen,
+  and starts an installed service that does not run.
+- `hubloo doctor` reports the network the LaunchAgent gives the service, whether its port listens,
+  the certificate of `mtls`, and whether `cloudflared` runs in `cloudflare`.
 - Claude Code is a prerequisite of the machine. The keychain of a Mac reached over SSH is locked:
   the API key comes from the settings the app sends with each session.
 
