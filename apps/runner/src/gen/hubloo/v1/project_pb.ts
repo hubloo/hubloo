@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file hubloo/v1/project.proto.
  */
 export const file_hubloo_v1_project: GenFile = /*@__PURE__*/
-  fileDesc("ChdodWJsb28vdjEvcHJvamVjdC5wcm90bxIJaHVibG9vLnYxIqUBCgdQcm9qZWN0EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDgoGcmVtb3RlGAMgASgJEg4KBmZvbGRlchgEIAEoCRIvCgtjcmVhdGVfdGltZRgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLdXBkYXRlX3RpbWUYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIpQDCghHaXRTdGF0ZRISCgpzZXNzaW9uX2lkGAEgASgJEgsKA2N3ZBgCIAEoCRISCgpwcm9qZWN0X2lkGAMgASgJEg8KB2lzX3JlcG8YBCABKAgSDAoEcm9vdBgFIAEoCRIOCgZicmFuY2gYBiABKAkSEAoIZGV0YWNoZWQYByABKAgSDAoEaGVhZBgIIAEoCRIQCgh3b3JrdHJlZRgJIAEoCRIQCgh1cHN0cmVhbRgKIAEoCRINCgVhaGVhZBgLIAEoBRIOCgZiZWhpbmQYDCABKAUSDQoFYWRkZWQYDSABKAUSDwoHcmVtb3ZlZBgOIAEoBRIWCg5kZWZhdWx0X2JyYW5jaBgPIAEoCRIlCgdjb21taXRzGBAgAygLMhQuaHVibG9vLnYxLkdpdENvbW1pdBIUCgxjb21taXRfY291bnQYESABKAUSHgoWY29tbWl0X2NvdW50X3RydW5jYXRlZBgSIAEoCBIsCgxwdWxsX3JlcXVlc3QYEyABKAsyFi5odWJsb28udjEuUHVsbFJlcXVlc3QicQoLUHVsbFJlcXVlc3QSDgoGbnVtYmVyGAEgASgFEioKBXN0YXRlGAIgASgOMhsuaHVibG9vLnYxLlB1bGxSZXF1ZXN0U3RhdGUSJgoGY2hlY2tzGAMgASgOMhYuaHVibG9vLnYxLkNoZWNrc1N0YXRlImYKCUdpdENvbW1pdBILCgNzaGEYASABKAkSEQoJc2hvcnRfc2hhGAIgASgJEg8KB3N1YmplY3QYAyABKAkSKAoEdGltZRgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiFQoTTGlzdFByb2plY3RzUmVxdWVzdCI8ChRMaXN0UHJvamVjdHNSZXNwb25zZRIkCghwcm9qZWN0cxgBIAMoCzISLmh1Ymxvby52MS5Qcm9qZWN0IicKEUdldFByb2plY3RSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkiOQoSR2V0UHJvamVjdFJlc3BvbnNlEiMKB3Byb2plY3QYASABKAsyEi5odWJsb28udjEuUHJvamVjdCqvAQoQUHVsbFJlcXVlc3RTdGF0ZRIiCh5QVUxMX1JFUVVFU1RfU1RBVEVfVU5TUEVDSUZJRUQQABIbChdQVUxMX1JFUVVFU1RfU1RBVEVfT1BFThABEhwKGFBVTExfUkVRVUVTVF9TVEFURV9EUkFGVBACEh0KGVBVTExfUkVRVUVTVF9TVEFURV9NRVJHRUQQAxIdChlQVUxMX1JFUVVFU1RfU1RBVEVfQ0xPU0VEEAQqegoLQ2hlY2tzU3RhdGUSHAoYQ0hFQ0tTX1NUQVRFX1VOU1BFQ0lGSUVEEAASGAoUQ0hFQ0tTX1NUQVRFX1JVTk5JTkcQARIaChZDSEVDS1NfU1RBVEVfU1VDQ0VFREVEEAISFwoTQ0hFQ0tTX1NUQVRFX0ZBSUxFRBADMuUBCg5Qcm9qZWN0U2VydmljZRJlCgxMaXN0UHJvamVjdHMSHi5odWJsb28udjEuTGlzdFByb2plY3RzUmVxdWVzdBofLmh1Ymxvby52MS5MaXN0UHJvamVjdHNSZXNwb25zZSIUgtPkkwIOEgwvdjEvcHJvamVjdHMSbAoKR2V0UHJvamVjdBIcLmh1Ymxvby52MS5HZXRQcm9qZWN0UmVxdWVzdBodLmh1Ymxvby52MS5HZXRQcm9qZWN0UmVzcG9uc2UiIYLT5JMCGxIZL3YxL3Byb2plY3RzL3twcm9qZWN0X2lkfUKcAQoNY29tLmh1Ymxvby52MUIMUHJvamVjdFByb3RvUAFaOGdpdGh1Yi5jb20vaHVibG9vL2h1Ymxvby9pbnRlcm5hbC9nZW4vaHVibG9vL3YxO2h1Ymxvb3YxogIDSFhYqgIJSHVibG9vLlYxygIJSHVibG9vXFYx4gIVSHVibG9vXFYxXEdQQk1ldGFkYXRh6gIKSHVibG9vOjpWMWIGcHJvdG8z", [file_google_api_annotations, file_google_protobuf_timestamp]);
+  fileDesc("ChdodWJsb28vdjEvcHJvamVjdC5wcm90bxIJaHVibG9vLnYxIqUBCgdQcm9qZWN0EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDgoGcmVtb3RlGAMgASgJEg4KBmZvbGRlchgEIAEoCRIvCgtjcmVhdGVfdGltZRgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLdXBkYXRlX3RpbWUYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIpQDCghHaXRTdGF0ZRISCgpzZXNzaW9uX2lkGAEgASgJEgsKA2N3ZBgCIAEoCRISCgpwcm9qZWN0X2lkGAMgASgJEg8KB2lzX3JlcG8YBCABKAgSDAoEcm9vdBgFIAEoCRIOCgZicmFuY2gYBiABKAkSEAoIZGV0YWNoZWQYByABKAgSDAoEaGVhZBgIIAEoCRIQCgh3b3JrdHJlZRgJIAEoCRIQCgh1cHN0cmVhbRgKIAEoCRINCgVhaGVhZBgLIAEoBRIOCgZiZWhpbmQYDCABKAUSDQoFYWRkZWQYDSABKAUSDwoHcmVtb3ZlZBgOIAEoBRIWCg5kZWZhdWx0X2JyYW5jaBgPIAEoCRIlCgdjb21taXRzGBAgAygLMhQuaHVibG9vLnYxLkdpdENvbW1pdBIUCgxjb21taXRfY291bnQYESABKAUSHgoWY29tbWl0X2NvdW50X3RydW5jYXRlZBgSIAEoCBIsCgxwdWxsX3JlcXVlc3QYEyABKAsyFi5odWJsb28udjEuUHVsbFJlcXVlc3QicQoLUHVsbFJlcXVlc3QSDgoGbnVtYmVyGAEgASgFEioKBXN0YXRlGAIgASgOMhsuaHVibG9vLnYxLlB1bGxSZXF1ZXN0U3RhdGUSJgoGY2hlY2tzGAMgASgOMhYuaHVibG9vLnYxLkNoZWNrc1N0YXRlImYKCUdpdENvbW1pdBILCgNzaGEYASABKAkSEQoJc2hvcnRfc2hhGAIgASgJEg8KB3N1YmplY3QYAyABKAkSKAoEdGltZRgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiFQoTTGlzdFByb2plY3RzUmVxdWVzdCI8ChRMaXN0UHJvamVjdHNSZXNwb25zZRIkCghwcm9qZWN0cxgBIAMoCzISLmh1Ymxvby52MS5Qcm9qZWN0IicKEUdldFByb2plY3RSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkiOQoSR2V0UHJvamVjdFJlc3BvbnNlEiMKB3Byb2plY3QYASABKAsyEi5odWJsb28udjEuUHJvamVjdCIkChRJbnNwZWN0Rm9sZGVyUmVxdWVzdBIMCgRwYXRoGAEgASgJIncKFUluc3BlY3RGb2xkZXJSZXNwb25zZRIMCgRwYXRoGAEgASgJEg4KBmV4aXN0cxgCIAEoCBIPCgdpc19yZXBvGAMgASgIEg4KBnJlbW90ZRgEIAEoCRINCgVwbGFjZRgFIAEoCRIQCgh3b3JrdHJlZRgGIAEoCCqvAQoQUHVsbFJlcXVlc3RTdGF0ZRIiCh5QVUxMX1JFUVVFU1RfU1RBVEVfVU5TUEVDSUZJRUQQABIbChdQVUxMX1JFUVVFU1RfU1RBVEVfT1BFThABEhwKGFBVTExfUkVRVUVTVF9TVEFURV9EUkFGVBACEh0KGVBVTExfUkVRVUVTVF9TVEFURV9NRVJHRUQQAxIdChlQVUxMX1JFUVVFU1RfU1RBVEVfQ0xPU0VEEAQqegoLQ2hlY2tzU3RhdGUSHAoYQ0hFQ0tTX1NUQVRFX1VOU1BFQ0lGSUVEEAASGAoUQ0hFQ0tTX1NUQVRFX1JVTk5JTkcQARIaChZDSEVDS1NfU1RBVEVfU1VDQ0VFREVEEAISFwoTQ0hFQ0tTX1NUQVRFX0ZBSUxFRBADMtYCCg5Qcm9qZWN0U2VydmljZRJlCgxMaXN0UHJvamVjdHMSHi5odWJsb28udjEuTGlzdFByb2plY3RzUmVxdWVzdBofLmh1Ymxvby52MS5MaXN0UHJvamVjdHNSZXNwb25zZSIUgtPkkwIOEgwvdjEvcHJvamVjdHMSbAoKR2V0UHJvamVjdBIcLmh1Ymxvby52MS5HZXRQcm9qZWN0UmVxdWVzdBodLmh1Ymxvby52MS5HZXRQcm9qZWN0UmVzcG9uc2UiIYLT5JMCGxIZL3YxL3Byb2plY3RzL3twcm9qZWN0X2lkfRJvCg1JbnNwZWN0Rm9sZGVyEh8uaHVibG9vLnYxLkluc3BlY3RGb2xkZXJSZXF1ZXN0GiAuaHVibG9vLnYxLkluc3BlY3RGb2xkZXJSZXNwb25zZSIbgtPkkwIVEhMvdjEvZm9sZGVycy9pbnNwZWN0QpwBCg1jb20uaHVibG9vLnYxQgxQcm9qZWN0UHJvdG9QAVo4Z2l0aHViLmNvbS9odWJsb28vaHVibG9vL2ludGVybmFsL2dlbi9odWJsb28vdjE7aHVibG9vdjGiAgNIWFiqAglIdWJsb28uVjHKAglIdWJsb29cVjHiAhVIdWJsb29cVjFcR1BCTWV0YWRhdGHqAgpIdWJsb286OlYxYgZwcm90bzM", [file_google_api_annotations, file_google_protobuf_timestamp]);
 
 /**
  * Project groups the sessions that work in one git repository. A repository with a remote is known
@@ -357,6 +357,82 @@ export const GetProjectResponseSchema: GenMessage<GetProjectResponse> = /*@__PUR
   messageDesc(file_hubloo_v1_project, 7);
 
 /**
+ * @generated from message hubloo.v1.InspectFolderRequest
+ */
+export type InspectFolderRequest = Message<"hubloo.v1.InspectFolderRequest"> & {
+  /**
+   * The absolute path of the folder.
+   *
+   * @generated from field: string path = 1;
+   */
+  path: string;
+};
+
+/**
+ * Describes the message hubloo.v1.InspectFolderRequest.
+ * Use `create(InspectFolderRequestSchema)` to create a new message.
+ */
+export const InspectFolderRequestSchema: GenMessage<InspectFolderRequest> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_project, 8);
+
+/**
+ * @generated from message hubloo.v1.InspectFolderResponse
+ */
+export type InspectFolderResponse = Message<"hubloo.v1.InspectFolderResponse"> & {
+  /**
+   * The path through its symbolic links, as a session started in it is given: /tmp is /private/tmp
+   * on macOS.
+   *
+   * @generated from field: string path = 1;
+   */
+  path: string;
+
+  /**
+   * Whether the folder exists; nothing else is set when it does not.
+   *
+   * @generated from field: bool exists = 2;
+   */
+  exists: boolean;
+
+  /**
+   * Whether the folder is inside the working tree of a git repository.
+   *
+   * @generated from field: bool is_repo = 3;
+   */
+  isRepo: boolean;
+
+  /**
+   * The normalized remote of the repository, such as github.com/owner/repo, as Project.remote
+   * writes it; empty outside a repository or without a remote.
+   *
+   * @generated from field: string remote = 4;
+   */
+  remote: string;
+
+  /**
+   * Where the folder lies in its working tree, relative to its top with slashes, such as apps/mac;
+   * empty at the top and outside a repository.
+   *
+   * @generated from field: string place = 5;
+   */
+  place: string;
+
+  /**
+   * Whether the folder lies in a linked worktree rather than the main working tree.
+   *
+   * @generated from field: bool worktree = 6;
+   */
+  worktree: boolean;
+};
+
+/**
+ * Describes the message hubloo.v1.InspectFolderResponse.
+ * Use `create(InspectFolderResponseSchema)` to create a new message.
+ */
+export const InspectFolderResponseSchema: GenMessage<InspectFolderResponse> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_project, 9);
+
+/**
  * PullRequestState is the state of a pull request.
  *
  * @generated from enum hubloo.v1.PullRequestState
@@ -432,8 +508,8 @@ export const ChecksStateSchema: GenEnum<ChecksState> = /*@__PURE__*/
   enumDesc(file_hubloo_v1_project, 1);
 
 /**
- * ProjectService lists the projects of the user on this machine: the git repositories its sessions
- * work in. Every call is scoped to the user who makes it.
+ * ProjectService lists the projects of the user on this machine, the git repositories its sessions
+ * work in, and tells what a folder of the machine is. Every call is scoped to the user who makes it.
  *
  * @generated from service hubloo.v1.ProjectService
  */
@@ -457,6 +533,18 @@ export const ProjectService: GenService<{
     methodKind: "unary";
     input: typeof GetProjectRequestSchema;
     output: typeof GetProjectResponseSchema;
+  },
+  /**
+   * InspectFolder tells what a folder of this machine is: whether it exists, and where it lies in
+   * its git repository. The app keeps the folders of the user across machines, and knows a folder
+   * of one machine for the same folder of another by its repository.
+   *
+   * @generated from rpc hubloo.v1.ProjectService.InspectFolder
+   */
+  inspectFolder: {
+    methodKind: "unary";
+    input: typeof InspectFolderRequestSchema;
+    output: typeof InspectFolderResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_hubloo_v1_project, 0);

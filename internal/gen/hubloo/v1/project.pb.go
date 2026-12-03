@@ -740,6 +740,144 @@ func (x *GetProjectResponse) GetProject() *Project {
 	return nil
 }
 
+type InspectFolderRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The absolute path of the folder.
+	Path          string `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InspectFolderRequest) Reset() {
+	*x = InspectFolderRequest{}
+	mi := &file_hubloo_v1_project_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InspectFolderRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InspectFolderRequest) ProtoMessage() {}
+
+func (x *InspectFolderRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_project_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InspectFolderRequest.ProtoReflect.Descriptor instead.
+func (*InspectFolderRequest) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_project_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *InspectFolderRequest) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+type InspectFolderResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The path through its symbolic links, as a session started in it is given: /tmp is /private/tmp
+	// on macOS.
+	Path string `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	// Whether the folder exists; nothing else is set when it does not.
+	Exists bool `protobuf:"varint,2,opt,name=exists,proto3" json:"exists,omitempty"`
+	// Whether the folder is inside the working tree of a git repository.
+	IsRepo bool `protobuf:"varint,3,opt,name=is_repo,json=isRepo,proto3" json:"is_repo,omitempty"`
+	// The normalized remote of the repository, such as github.com/owner/repo, as Project.remote
+	// writes it; empty outside a repository or without a remote.
+	Remote string `protobuf:"bytes,4,opt,name=remote,proto3" json:"remote,omitempty"`
+	// Where the folder lies in its working tree, relative to its top with slashes, such as apps/mac;
+	// empty at the top and outside a repository.
+	Place string `protobuf:"bytes,5,opt,name=place,proto3" json:"place,omitempty"`
+	// Whether the folder lies in a linked worktree rather than the main working tree.
+	Worktree      bool `protobuf:"varint,6,opt,name=worktree,proto3" json:"worktree,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InspectFolderResponse) Reset() {
+	*x = InspectFolderResponse{}
+	mi := &file_hubloo_v1_project_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InspectFolderResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InspectFolderResponse) ProtoMessage() {}
+
+func (x *InspectFolderResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_project_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InspectFolderResponse.ProtoReflect.Descriptor instead.
+func (*InspectFolderResponse) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_project_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *InspectFolderResponse) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *InspectFolderResponse) GetExists() bool {
+	if x != nil {
+		return x.Exists
+	}
+	return false
+}
+
+func (x *InspectFolderResponse) GetIsRepo() bool {
+	if x != nil {
+		return x.IsRepo
+	}
+	return false
+}
+
+func (x *InspectFolderResponse) GetRemote() string {
+	if x != nil {
+		return x.Remote
+	}
+	return ""
+}
+
+func (x *InspectFolderResponse) GetPlace() string {
+	if x != nil {
+		return x.Place
+	}
+	return ""
+}
+
+func (x *InspectFolderResponse) GetWorktree() bool {
+	if x != nil {
+		return x.Worktree
+	}
+	return false
+}
+
 var File_hubloo_v1_project_proto protoreflect.FileDescriptor
 
 const file_hubloo_v1_project_proto_rawDesc = "" +
@@ -793,7 +931,16 @@ const file_hubloo_v1_project_proto_rawDesc = "" +
 	"\n" +
 	"project_id\x18\x01 \x01(\tR\tprojectId\"B\n" +
 	"\x12GetProjectResponse\x12,\n" +
-	"\aproject\x18\x01 \x01(\v2\x12.hubloo.v1.ProjectR\aproject*\xaf\x01\n" +
+	"\aproject\x18\x01 \x01(\v2\x12.hubloo.v1.ProjectR\aproject\"*\n" +
+	"\x14InspectFolderRequest\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\"\xa6\x01\n" +
+	"\x15InspectFolderResponse\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x12\x16\n" +
+	"\x06exists\x18\x02 \x01(\bR\x06exists\x12\x17\n" +
+	"\ais_repo\x18\x03 \x01(\bR\x06isRepo\x12\x16\n" +
+	"\x06remote\x18\x04 \x01(\tR\x06remote\x12\x14\n" +
+	"\x05place\x18\x05 \x01(\tR\x05place\x12\x1a\n" +
+	"\bworktree\x18\x06 \x01(\bR\bworktree*\xaf\x01\n" +
 	"\x10PullRequestState\x12\"\n" +
 	"\x1ePULL_REQUEST_STATE_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17PULL_REQUEST_STATE_OPEN\x10\x01\x12\x1c\n" +
@@ -804,11 +951,12 @@ const file_hubloo_v1_project_proto_rawDesc = "" +
 	"\x18CHECKS_STATE_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14CHECKS_STATE_RUNNING\x10\x01\x12\x1a\n" +
 	"\x16CHECKS_STATE_SUCCEEDED\x10\x02\x12\x17\n" +
-	"\x13CHECKS_STATE_FAILED\x10\x032\xe5\x01\n" +
+	"\x13CHECKS_STATE_FAILED\x10\x032\xd6\x02\n" +
 	"\x0eProjectService\x12e\n" +
 	"\fListProjects\x12\x1e.hubloo.v1.ListProjectsRequest\x1a\x1f.hubloo.v1.ListProjectsResponse\"\x14\x82\xd3\xe4\x93\x02\x0e\x12\f/v1/projects\x12l\n" +
 	"\n" +
-	"GetProject\x12\x1c.hubloo.v1.GetProjectRequest\x1a\x1d.hubloo.v1.GetProjectResponse\"!\x82\xd3\xe4\x93\x02\x1b\x12\x19/v1/projects/{project_id}B\x9c\x01\n" +
+	"GetProject\x12\x1c.hubloo.v1.GetProjectRequest\x1a\x1d.hubloo.v1.GetProjectResponse\"!\x82\xd3\xe4\x93\x02\x1b\x12\x19/v1/projects/{project_id}\x12o\n" +
+	"\rInspectFolder\x12\x1f.hubloo.v1.InspectFolderRequest\x1a .hubloo.v1.InspectFolderResponse\"\x1b\x82\xd3\xe4\x93\x02\x15\x12\x13/v1/folders/inspectB\x9c\x01\n" +
 	"\rcom.hubloo.v1B\fProjectProtoP\x01Z8github.com/hubloo/hubloo/internal/gen/hubloo/v1;hubloov1\xa2\x02\x03HXX\xaa\x02\tHubloo.V1\xca\x02\tHubloo\\V1\xe2\x02\x15Hubloo\\V1\\GPBMetadata\xea\x02\n" +
 	"Hubloo::V1b\x06proto3"
 
@@ -825,7 +973,7 @@ func file_hubloo_v1_project_proto_rawDescGZIP() []byte {
 }
 
 var file_hubloo_v1_project_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_hubloo_v1_project_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_hubloo_v1_project_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_hubloo_v1_project_proto_goTypes = []any{
 	(PullRequestState)(0),         // 0: hubloo.v1.PullRequestState
 	(ChecksState)(0),              // 1: hubloo.v1.ChecksState
@@ -837,24 +985,28 @@ var file_hubloo_v1_project_proto_goTypes = []any{
 	(*ListProjectsResponse)(nil),  // 7: hubloo.v1.ListProjectsResponse
 	(*GetProjectRequest)(nil),     // 8: hubloo.v1.GetProjectRequest
 	(*GetProjectResponse)(nil),    // 9: hubloo.v1.GetProjectResponse
-	(*timestamppb.Timestamp)(nil), // 10: google.protobuf.Timestamp
+	(*InspectFolderRequest)(nil),  // 10: hubloo.v1.InspectFolderRequest
+	(*InspectFolderResponse)(nil), // 11: hubloo.v1.InspectFolderResponse
+	(*timestamppb.Timestamp)(nil), // 12: google.protobuf.Timestamp
 }
 var file_hubloo_v1_project_proto_depIdxs = []int32{
-	10, // 0: hubloo.v1.Project.create_time:type_name -> google.protobuf.Timestamp
-	10, // 1: hubloo.v1.Project.update_time:type_name -> google.protobuf.Timestamp
+	12, // 0: hubloo.v1.Project.create_time:type_name -> google.protobuf.Timestamp
+	12, // 1: hubloo.v1.Project.update_time:type_name -> google.protobuf.Timestamp
 	5,  // 2: hubloo.v1.GitState.commits:type_name -> hubloo.v1.GitCommit
 	4,  // 3: hubloo.v1.GitState.pull_request:type_name -> hubloo.v1.PullRequest
 	0,  // 4: hubloo.v1.PullRequest.state:type_name -> hubloo.v1.PullRequestState
 	1,  // 5: hubloo.v1.PullRequest.checks:type_name -> hubloo.v1.ChecksState
-	10, // 6: hubloo.v1.GitCommit.time:type_name -> google.protobuf.Timestamp
+	12, // 6: hubloo.v1.GitCommit.time:type_name -> google.protobuf.Timestamp
 	2,  // 7: hubloo.v1.ListProjectsResponse.projects:type_name -> hubloo.v1.Project
 	2,  // 8: hubloo.v1.GetProjectResponse.project:type_name -> hubloo.v1.Project
 	6,  // 9: hubloo.v1.ProjectService.ListProjects:input_type -> hubloo.v1.ListProjectsRequest
 	8,  // 10: hubloo.v1.ProjectService.GetProject:input_type -> hubloo.v1.GetProjectRequest
-	7,  // 11: hubloo.v1.ProjectService.ListProjects:output_type -> hubloo.v1.ListProjectsResponse
-	9,  // 12: hubloo.v1.ProjectService.GetProject:output_type -> hubloo.v1.GetProjectResponse
-	11, // [11:13] is the sub-list for method output_type
-	9,  // [9:11] is the sub-list for method input_type
+	10, // 11: hubloo.v1.ProjectService.InspectFolder:input_type -> hubloo.v1.InspectFolderRequest
+	7,  // 12: hubloo.v1.ProjectService.ListProjects:output_type -> hubloo.v1.ListProjectsResponse
+	9,  // 13: hubloo.v1.ProjectService.GetProject:output_type -> hubloo.v1.GetProjectResponse
+	11, // 14: hubloo.v1.ProjectService.InspectFolder:output_type -> hubloo.v1.InspectFolderResponse
+	12, // [12:15] is the sub-list for method output_type
+	9,  // [9:12] is the sub-list for method input_type
 	9,  // [9:9] is the sub-list for extension type_name
 	9,  // [9:9] is the sub-list for extension extendee
 	0,  // [0:9] is the sub-list for field type_name
@@ -871,7 +1023,7 @@ func file_hubloo_v1_project_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hubloo_v1_project_proto_rawDesc), len(file_hubloo_v1_project_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   8,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

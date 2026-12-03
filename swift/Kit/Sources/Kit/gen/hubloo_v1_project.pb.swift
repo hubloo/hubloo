@@ -400,6 +400,50 @@ public nonisolated struct Hubloo_V1_GetProjectResponse: Sendable {
   fileprivate var _project: Hubloo_V1_Project? = nil
 }
 
+public nonisolated struct Hubloo_V1_InspectFolderRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The absolute path of the folder.
+  public var path: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Hubloo_V1_InspectFolderResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The path through its symbolic links, as a session started in it is given: /tmp is /private/tmp
+  /// on macOS.
+  public var path: String = String()
+
+  /// Whether the folder exists; nothing else is set when it does not.
+  public var exists: Bool = false
+
+  /// Whether the folder is inside the working tree of a git repository.
+  public var isRepo: Bool = false
+
+  /// The normalized remote of the repository, such as github.com/owner/repo, as Project.remote
+  /// writes it; empty outside a repository or without a remote.
+  public var remote: String = String()
+
+  /// Where the folder lies in its working tree, relative to its top with slashes, such as apps/mac;
+  /// empty at the top and outside a repository.
+  public var place: String = String()
+
+  /// Whether the folder lies in a linked worktree rather than the main working tree.
+  public var worktree: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 // MARK: - Code below here is support for the SwiftProtobuf runtime.
 
 fileprivate nonisolated let _protobuf_package = "hubloo.v1"
@@ -864,6 +908,91 @@ nonisolated extension Hubloo_V1_GetProjectResponse: SwiftProtobuf.Message, Swift
 
   public static func ==(lhs: Hubloo_V1_GetProjectResponse, rhs: Hubloo_V1_GetProjectResponse) -> Bool {
     if lhs._project != rhs._project {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_InspectFolderRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".InspectFolderRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}path\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.path) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.path.isEmpty {
+      try visitor.visitSingularStringField(value: self.path, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_InspectFolderRequest, rhs: Hubloo_V1_InspectFolderRequest) -> Bool {
+    if lhs.path != rhs.path {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_InspectFolderResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".InspectFolderResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}path\0\u{1}exists\0\u{3}is_repo\0\u{1}remote\0\u{1}place\0\u{1}worktree\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.path) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.exists) }()
+      case 3: try { try decoder.decodeSingularBoolField(value: &self.isRepo) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.remote) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.place) }()
+      case 6: try { try decoder.decodeSingularBoolField(value: &self.worktree) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.path.isEmpty {
+      try visitor.visitSingularStringField(value: self.path, fieldNumber: 1)
+    }
+    if self.exists != false {
+      try visitor.visitSingularBoolField(value: self.exists, fieldNumber: 2)
+    }
+    if self.isRepo != false {
+      try visitor.visitSingularBoolField(value: self.isRepo, fieldNumber: 3)
+    }
+    if !self.remote.isEmpty {
+      try visitor.visitSingularStringField(value: self.remote, fieldNumber: 4)
+    }
+    if !self.place.isEmpty {
+      try visitor.visitSingularStringField(value: self.place, fieldNumber: 5)
+    }
+    if self.worktree != false {
+      try visitor.visitSingularBoolField(value: self.worktree, fieldNumber: 6)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_InspectFolderResponse, rhs: Hubloo_V1_InspectFolderResponse) -> Bool {
+    if lhs.path != rhs.path {return false}
+    if lhs.exists != rhs.exists {return false}
+    if lhs.isRepo != rhs.isRepo {return false}
+    if lhs.remote != rhs.remote {return false}
+    if lhs.place != rhs.place {return false}
+    if lhs.worktree != rhs.worktree {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
