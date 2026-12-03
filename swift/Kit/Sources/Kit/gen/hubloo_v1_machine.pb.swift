@@ -8,6 +8,11 @@
 // For information on using the generated types, please see the documentation:
 //   https://github.com/apple/swift-protobuf/
 
+#if canImport(FoundationEssentials)
+import FoundationEssentials
+#else
+import Foundation
+#endif
 import SwiftProtobuf
 
 // If the compiler emits an error on this type, it is because this file
@@ -43,6 +48,39 @@ public nonisolated struct Hubloo_V1_Machine: Sendable {
 
   /// The versions of the API the service serves, such as v1.
   public var apiVersions: [String] = []
+
+  /// The public keys of the service (docs/remote.md); unset from a service older than them.
+  public var keys: Hubloo_V1_ServerKeys {
+    get {_keys ?? Hubloo_V1_ServerKeys()}
+    set {_keys = newValue}
+  }
+  /// Returns true if `keys` has been explicitly set.
+  public var hasKeys: Bool {self._keys != nil}
+  /// Clears the value of `keys`. Subsequent reads from it will return its default value.
+  public mutating func clearKeys() {self._keys = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _keys: Hubloo_V1_ServerKeys? = nil
+}
+
+/// ServerKeys are the public keys of a service.
+public nonisolated struct Hubloo_V1_ServerKeys: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The DER of the SubjectPublicKeyInfo of the signing key, which proves the service.
+  public var signingPublicKey: Data = Data()
+
+  /// The DER of the SubjectPublicKeyInfo of the sealing key, which the secrets are sealed for.
+  public var sealingPublicKey: Data = Data()
+
+  /// The signature (r‖s) by the signing key over the SHA-256 of "hubloo-sealing-key-v1" ‖
+  /// sealing_public_key.
+  public var sealingKeySignature: Data = Data()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -105,13 +143,59 @@ public nonisolated struct Hubloo_V1_StreamResponse: Sendable {
   public init() {}
 }
 
+/// ListDirectoriesRequest asks for the directories inside a directory.
+public nonisolated struct Hubloo_V1_ListDirectoriesRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// An absolute path; empty for the home of the account of the service.
+  public var path: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// Directory is a directory of the machine.
+public nonisolated struct Hubloo_V1_Directory: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var name: String = String()
+
+  /// Its absolute path.
+  public var path: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// ListDirectoriesResponse carries the directories inside a directory, by name.
+public nonisolated struct Hubloo_V1_ListDirectoriesResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The absolute path listed.
+  public var path: String = String()
+
+  public var directories: [Hubloo_V1_Directory] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 // MARK: - Code below here is support for the SwiftProtobuf runtime.
 
 fileprivate nonisolated let _protobuf_package = "hubloo.v1"
 
 nonisolated extension Hubloo_V1_Machine: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Machine"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}name\0\u{1}os\0\u{1}arch\0\u{1}version\0\u{3}api_versions\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}name\0\u{1}os\0\u{1}arch\0\u{1}version\0\u{3}api_versions\0\u{1}keys\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -125,12 +209,17 @@ nonisolated extension Hubloo_V1_Machine: SwiftProtobuf.Message, SwiftProtobuf._M
       case 4: try { try decoder.decodeSingularStringField(value: &self.arch) }()
       case 5: try { try decoder.decodeSingularStringField(value: &self.version) }()
       case 6: try { try decoder.decodeRepeatedStringField(value: &self.apiVersions) }()
+      case 7: try { try decoder.decodeSingularMessageField(value: &self._keys) }()
       default: break
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
     if !self.id.isEmpty {
       try visitor.visitSingularStringField(value: self.id, fieldNumber: 1)
     }
@@ -149,6 +238,9 @@ nonisolated extension Hubloo_V1_Machine: SwiftProtobuf.Message, SwiftProtobuf._M
     if !self.apiVersions.isEmpty {
       try visitor.visitRepeatedStringField(value: self.apiVersions, fieldNumber: 6)
     }
+    try { if let v = self._keys {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 7)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -159,6 +251,47 @@ nonisolated extension Hubloo_V1_Machine: SwiftProtobuf.Message, SwiftProtobuf._M
     if lhs.arch != rhs.arch {return false}
     if lhs.version != rhs.version {return false}
     if lhs.apiVersions != rhs.apiVersions {return false}
+    if lhs._keys != rhs._keys {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_ServerKeys: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ServerKeys"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}signing_public_key\0\u{3}sealing_public_key\0\u{3}sealing_key_signature\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBytesField(value: &self.signingPublicKey) }()
+      case 2: try { try decoder.decodeSingularBytesField(value: &self.sealingPublicKey) }()
+      case 3: try { try decoder.decodeSingularBytesField(value: &self.sealingKeySignature) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.signingPublicKey.isEmpty {
+      try visitor.visitSingularBytesField(value: self.signingPublicKey, fieldNumber: 1)
+    }
+    if !self.sealingPublicKey.isEmpty {
+      try visitor.visitSingularBytesField(value: self.sealingPublicKey, fieldNumber: 2)
+    }
+    if !self.sealingKeySignature.isEmpty {
+      try visitor.visitSingularBytesField(value: self.sealingKeySignature, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_ServerKeys, rhs: Hubloo_V1_ServerKeys) -> Bool {
+    if lhs.signingPublicKey != rhs.signingPublicKey {return false}
+    if lhs.sealingPublicKey != rhs.sealingPublicKey {return false}
+    if lhs.sealingKeySignature != rhs.sealingKeySignature {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -250,6 +383,106 @@ nonisolated extension Hubloo_V1_StreamResponse: SwiftProtobuf.Message, SwiftProt
   }
 
   public static func ==(lhs: Hubloo_V1_StreamResponse, rhs: Hubloo_V1_StreamResponse) -> Bool {
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_ListDirectoriesRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ListDirectoriesRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}path\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.path) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.path.isEmpty {
+      try visitor.visitSingularStringField(value: self.path, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_ListDirectoriesRequest, rhs: Hubloo_V1_ListDirectoriesRequest) -> Bool {
+    if lhs.path != rhs.path {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_Directory: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".Directory"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}name\0\u{1}path\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.name) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.path) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.name.isEmpty {
+      try visitor.visitSingularStringField(value: self.name, fieldNumber: 1)
+    }
+    if !self.path.isEmpty {
+      try visitor.visitSingularStringField(value: self.path, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_Directory, rhs: Hubloo_V1_Directory) -> Bool {
+    if lhs.name != rhs.name {return false}
+    if lhs.path != rhs.path {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_ListDirectoriesResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ListDirectoriesResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}path\0\u{1}directories\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.path) }()
+      case 2: try { try decoder.decodeRepeatedMessageField(value: &self.directories) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.path.isEmpty {
+      try visitor.visitSingularStringField(value: self.path, fieldNumber: 1)
+    }
+    if !self.directories.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.directories, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_ListDirectoriesResponse, rhs: Hubloo_V1_ListDirectoriesResponse) -> Bool {
+    if lhs.path != rhs.path {return false}
+    if lhs.directories != rhs.directories {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

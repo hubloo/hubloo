@@ -11,7 +11,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file hubloo/v1/machine.proto.
  */
 export const file_hubloo_v1_machine: GenFile = /*@__PURE__*/
-  fileDesc("ChdodWJsb28vdjEvbWFjaGluZS5wcm90bxIJaHVibG9vLnYxImQKB01hY2hpbmUSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIKCgJvcxgDIAEoCRIMCgRhcmNoGAQgASgJEg8KB3ZlcnNpb24YBSABKAkSFAoMYXBpX3ZlcnNpb25zGAYgAygJIhMKEUdldE1hY2hpbmVSZXF1ZXN0IjkKEkdldE1hY2hpbmVSZXNwb25zZRIjCgdtYWNoaW5lGAEgASgLMhIuaHVibG9vLnYxLk1hY2hpbmUiDwoNU3RyZWFtUmVxdWVzdCIQCg5TdHJlYW1SZXNwb25zZTLDAQoOTWFjaGluZVNlcnZpY2USXgoKR2V0TWFjaGluZRIcLmh1Ymxvby52MS5HZXRNYWNoaW5lUmVxdWVzdBodLmh1Ymxvby52MS5HZXRNYWNoaW5lUmVzcG9uc2UiE4LT5JMCDRILL3YxL21hY2hpbmUSUQoGU3RyZWFtEhguaHVibG9vLnYxLlN0cmVhbVJlcXVlc3QaGS5odWJsb28udjEuU3RyZWFtUmVzcG9uc2UiEoLT5JMCDBIKL3YxL3N0cmVhbUKcAQoNY29tLmh1Ymxvby52MUIMTWFjaGluZVByb3RvUAFaOGdpdGh1Yi5jb20vaHVibG9vL2h1Ymxvby9pbnRlcm5hbC9nZW4vaHVibG9vL3YxO2h1Ymxvb3YxogIDSFhYqgIJSHVibG9vLlYxygIJSHVibG9vXFYx4gIVSHVibG9vXFYxXEdQQk1ldGFkYXRh6gIKSHVibG9vOjpWMWIGcHJvdG8z", [file_google_api_annotations]);
+  fileDesc("ChdodWJsb28vdjEvbWFjaGluZS5wcm90bxIJaHVibG9vLnYxIokBCgdNYWNoaW5lEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSCgoCb3MYAyABKAkSDAoEYXJjaBgEIAEoCRIPCgd2ZXJzaW9uGAUgASgJEhQKDGFwaV92ZXJzaW9ucxgGIAMoCRIjCgRrZXlzGAcgASgLMhUuaHVibG9vLnYxLlNlcnZlcktleXMiYwoKU2VydmVyS2V5cxIaChJzaWduaW5nX3B1YmxpY19rZXkYASABKAwSGgoSc2VhbGluZ19wdWJsaWNfa2V5GAIgASgMEh0KFXNlYWxpbmdfa2V5X3NpZ25hdHVyZRgDIAEoDCITChFHZXRNYWNoaW5lUmVxdWVzdCI5ChJHZXRNYWNoaW5lUmVzcG9uc2USIwoHbWFjaGluZRgBIAEoCzISLmh1Ymxvby52MS5NYWNoaW5lIg8KDVN0cmVhbVJlcXVlc3QiEAoOU3RyZWFtUmVzcG9uc2UiJgoWTGlzdERpcmVjdG9yaWVzUmVxdWVzdBIMCgRwYXRoGAEgASgJIicKCURpcmVjdG9yeRIMCgRuYW1lGAEgASgJEgwKBHBhdGgYAiABKAkiUgoXTGlzdERpcmVjdG9yaWVzUmVzcG9uc2USDAoEcGF0aBgBIAEoCRIpCgtkaXJlY3RvcmllcxgCIAMoCzIULmh1Ymxvby52MS5EaXJlY3RvcnkytgIKDk1hY2hpbmVTZXJ2aWNlEl4KCkdldE1hY2hpbmUSHC5odWJsb28udjEuR2V0TWFjaGluZVJlcXVlc3QaHS5odWJsb28udjEuR2V0TWFjaGluZVJlc3BvbnNlIhOC0+STAg0SCy92MS9tYWNoaW5lElEKBlN0cmVhbRIYLmh1Ymxvby52MS5TdHJlYW1SZXF1ZXN0GhkuaHVibG9vLnYxLlN0cmVhbVJlc3BvbnNlIhKC0+STAgwSCi92MS9zdHJlYW0ScQoPTGlzdERpcmVjdG9yaWVzEiEuaHVibG9vLnYxLkxpc3REaXJlY3Rvcmllc1JlcXVlc3QaIi5odWJsb28udjEuTGlzdERpcmVjdG9yaWVzUmVzcG9uc2UiF4LT5JMCERIPL3YxL2RpcmVjdG9yaWVzQpwBCg1jb20uaHVibG9vLnYxQgxNYWNoaW5lUHJvdG9QAVo4Z2l0aHViLmNvbS9odWJsb28vaHVibG9vL2ludGVybmFsL2dlbi9odWJsb28vdjE7aHVibG9vdjGiAgNIWFiqAglIdWJsb28uVjHKAglIdWJsb29cVjHiAhVIdWJsb29cVjFcR1BCTWV0YWRhdGHqAgpIdWJsb286OlYxYgZwcm90bzM", [file_google_api_annotations]);
 
 /**
  * Machine is the identity of the service of a machine and what it can do.
@@ -60,6 +60,13 @@ export type Machine = Message<"hubloo.v1.Machine"> & {
    * @generated from field: repeated string api_versions = 6;
    */
   apiVersions: string[];
+
+  /**
+   * The public keys of the service (docs/remote.md); unset from a service older than them.
+   *
+   * @generated from field: hubloo.v1.ServerKeys keys = 7;
+   */
+  keys?: ServerKeys | undefined;
 };
 
 /**
@@ -68,6 +75,42 @@ export type Machine = Message<"hubloo.v1.Machine"> & {
  */
 export const MachineSchema: GenMessage<Machine> = /*@__PURE__*/
   messageDesc(file_hubloo_v1_machine, 0);
+
+/**
+ * ServerKeys are the public keys of a service.
+ *
+ * @generated from message hubloo.v1.ServerKeys
+ */
+export type ServerKeys = Message<"hubloo.v1.ServerKeys"> & {
+  /**
+   * The DER of the SubjectPublicKeyInfo of the signing key, which proves the service.
+   *
+   * @generated from field: bytes signing_public_key = 1;
+   */
+  signingPublicKey: Uint8Array;
+
+  /**
+   * The DER of the SubjectPublicKeyInfo of the sealing key, which the secrets are sealed for.
+   *
+   * @generated from field: bytes sealing_public_key = 2;
+   */
+  sealingPublicKey: Uint8Array;
+
+  /**
+   * The signature (r‖s) by the signing key over the SHA-256 of "hubloo-sealing-key-v1" ‖
+   * sealing_public_key.
+   *
+   * @generated from field: bytes sealing_key_signature = 3;
+   */
+  sealingKeySignature: Uint8Array;
+};
+
+/**
+ * Describes the message hubloo.v1.ServerKeys.
+ * Use `create(ServerKeysSchema)` to create a new message.
+ */
+export const ServerKeysSchema: GenMessage<ServerKeys> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_machine, 1);
 
 /**
  * GetMachineRequest asks for the machine.
@@ -82,7 +125,7 @@ export type GetMachineRequest = Message<"hubloo.v1.GetMachineRequest"> & {
  * Use `create(GetMachineRequestSchema)` to create a new message.
  */
 export const GetMachineRequestSchema: GenMessage<GetMachineRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_machine, 1);
+  messageDesc(file_hubloo_v1_machine, 2);
 
 /**
  * GetMachineResponse carries the machine.
@@ -103,7 +146,7 @@ export type GetMachineResponse = Message<"hubloo.v1.GetMachineResponse"> & {
  * Use `create(GetMachineResponseSchema)` to create a new message.
  */
 export const GetMachineResponseSchema: GenMessage<GetMachineResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_machine, 2);
+  messageDesc(file_hubloo_v1_machine, 3);
 
 /**
  * StreamRequest opens the stream; its frames follow on the WebSocket.
@@ -118,7 +161,7 @@ export type StreamRequest = Message<"hubloo.v1.StreamRequest"> & {
  * Use `create(StreamRequestSchema)` to create a new message.
  */
 export const StreamRequestSchema: GenMessage<StreamRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_machine, 3);
+  messageDesc(file_hubloo_v1_machine, 4);
 
 /**
  * StreamResponse is never sent: the stream answers with ServerFrames.
@@ -133,7 +176,80 @@ export type StreamResponse = Message<"hubloo.v1.StreamResponse"> & {
  * Use `create(StreamResponseSchema)` to create a new message.
  */
 export const StreamResponseSchema: GenMessage<StreamResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_machine, 4);
+  messageDesc(file_hubloo_v1_machine, 5);
+
+/**
+ * ListDirectoriesRequest asks for the directories inside a directory.
+ *
+ * @generated from message hubloo.v1.ListDirectoriesRequest
+ */
+export type ListDirectoriesRequest = Message<"hubloo.v1.ListDirectoriesRequest"> & {
+  /**
+   * An absolute path; empty for the home of the account of the service.
+   *
+   * @generated from field: string path = 1;
+   */
+  path: string;
+};
+
+/**
+ * Describes the message hubloo.v1.ListDirectoriesRequest.
+ * Use `create(ListDirectoriesRequestSchema)` to create a new message.
+ */
+export const ListDirectoriesRequestSchema: GenMessage<ListDirectoriesRequest> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_machine, 6);
+
+/**
+ * Directory is a directory of the machine.
+ *
+ * @generated from message hubloo.v1.Directory
+ */
+export type Directory = Message<"hubloo.v1.Directory"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * Its absolute path.
+   *
+   * @generated from field: string path = 2;
+   */
+  path: string;
+};
+
+/**
+ * Describes the message hubloo.v1.Directory.
+ * Use `create(DirectorySchema)` to create a new message.
+ */
+export const DirectorySchema: GenMessage<Directory> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_machine, 7);
+
+/**
+ * ListDirectoriesResponse carries the directories inside a directory, by name.
+ *
+ * @generated from message hubloo.v1.ListDirectoriesResponse
+ */
+export type ListDirectoriesResponse = Message<"hubloo.v1.ListDirectoriesResponse"> & {
+  /**
+   * The absolute path listed.
+   *
+   * @generated from field: string path = 1;
+   */
+  path: string;
+
+  /**
+   * @generated from field: repeated hubloo.v1.Directory directories = 2;
+   */
+  directories: Directory[];
+};
+
+/**
+ * Describes the message hubloo.v1.ListDirectoriesResponse.
+ * Use `create(ListDirectoriesResponseSchema)` to create a new message.
+ */
+export const ListDirectoriesResponseSchema: GenMessage<ListDirectoriesResponse> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_machine, 8);
 
 /**
  * MachineService describes the machine whose service answers.
@@ -161,6 +277,17 @@ export const MachineService: GenService<{
     methodKind: "unary";
     input: typeof StreamRequestSchema;
     output: typeof StreamResponseSchema;
+  },
+  /**
+   * ListDirectories lists the directories inside a directory of the machine, for the app to browse
+   * the disk of a remote machine.
+   *
+   * @generated from rpc hubloo.v1.MachineService.ListDirectories
+   */
+  listDirectories: {
+    methodKind: "unary";
+    input: typeof ListDirectoriesRequestSchema;
+    output: typeof ListDirectoriesResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_hubloo_v1_machine, 0);

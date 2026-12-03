@@ -6,6 +6,115 @@ info:
   title: Hubloo
   version: 0.0.1
 paths:
+  /v1/admin/pairings:
+    post:
+      tags:
+        - AdminService
+      description: CreatePairing makes a pairing code, for a new person or an existing one.
+      operationId: AdminService_CreatePairing
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/hubloo.v1.CreatePairingRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.CreatePairingResponse'
+  /v1/admin/pairings/{code_id}:
+    get:
+      tags:
+        - AdminService
+      description: GetPairing returns the state of a pairing code.
+      operationId: AdminService_GetPairing
+      parameters:
+        - name: code_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.GetPairingResponse'
+    delete:
+      tags:
+        - AdminService
+      description: CancelPairing cancels a pending pairing code.
+      operationId: AdminService_CancelPairing
+      parameters:
+        - name: code_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.CancelPairingResponse'
+  /v1/admin/users:
+    get:
+      tags:
+        - AdminService
+      description: ListUsers returns the people of the service and their keys.
+      operationId: AdminService_ListUsers
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.ListUsersResponse'
+  /v1/admin/users/{user_id}:
+    delete:
+      tags:
+        - AdminService
+      description: RemoveUser revokes the keys of a person, stops their sessions and deletes their data.
+      operationId: AdminService_RemoveUser
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.RemoveUserResponse'
+  /v1/directories:
+    get:
+      tags:
+        - MachineService
+      description: |-
+        ListDirectories lists the directories inside a directory of the machine, for the app to browse
+         the disk of a remote machine.
+      operationId: MachineService_ListDirectories
+      parameters:
+        - name: path
+          in: query
+          description: An absolute path; empty for the home of the account of the service.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.ListDirectoriesResponse'
   /v1/history/progress:
     get:
       tags:
@@ -52,6 +161,56 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/hubloo.v1.UpdateImportSettingsResponse'
+  /v1/keys:
+    get:
+      tags:
+        - AccessService
+      description: ListKeys returns the keys of the person.
+      operationId: AccessService_ListKeys
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.ListKeysResponse'
+    post:
+      tags:
+        - AccessService
+      description: AddKey registers another key of the person, signed with one already registered.
+      operationId: AccessService_AddKey
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/hubloo.v1.AddKeyRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.AddKeyResponse'
+  /v1/keys/{key_id}:
+    delete:
+      tags:
+        - AccessService
+      description: RevokeKey revokes a key of the person, never the last one.
+      operationId: AccessService_RevokeKey
+      parameters:
+        - name: key_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.RevokeKeyResponse'
   /v1/machine:
     get:
       tags:
@@ -65,6 +224,27 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/hubloo.v1.GetMachineResponse'
+  /v1/pair:
+    post:
+      tags:
+        - AccessService
+      description: |-
+        Pair registers the key of a person with a pairing code. Served on the network listener only,
+         without a signature, while a code is pending.
+      operationId: AccessService_Pair
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/hubloo.v1.PairRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.PairResponse'
   /v1/projects:
     get:
       tags:
@@ -813,6 +993,36 @@ components:
       description: |-
         ActionButton runs an action of the module that holds it, through
          POST /v1/sessions/{session_id}/modules/{module_id}/actions/{action_id}.
+    hubloo.v1.AddKeyRequest:
+      type: object
+      properties:
+        public_key:
+          type: string
+          description: The DER of the SubjectPublicKeyInfo of the new key.
+          format: bytes
+        proof:
+          type: string
+          description: |-
+            The signature (r‖s) by the new key over the SHA-256 of "hubloo-add-key-v1" ‖ machine id ‖ the
+             id of the person ‖ its key id.
+          format: bytes
+      description: AddKeyRequest registers another key of the person.
+    hubloo.v1.AddKeyResponse:
+      type: object
+      properties:
+        key:
+          $ref: '#/components/schemas/hubloo.v1.UserKey'
+      description: AddKeyResponse carries the key registered.
+    hubloo.v1.AdminUser:
+      type: object
+      properties:
+        user:
+          $ref: '#/components/schemas/hubloo.v1.User'
+        keys:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.UserKey'
+      description: AdminUser is a person of the service with their keys.
     hubloo.v1.AgentText:
       type: object
       properties:
@@ -864,6 +1074,10 @@ components:
     hubloo.v1.ArchiveSessionResponse:
       type: object
       properties: {}
+    hubloo.v1.CancelPairingResponse:
+      type: object
+      properties: {}
+      description: CancelPairingResponse answers a cancellation.
     hubloo.v1.CollapsibleList:
       type: object
       properties:
@@ -919,6 +1133,25 @@ components:
       properties:
         session:
           $ref: '#/components/schemas/hubloo.v1.Session'
+    hubloo.v1.CreatePairingRequest:
+      type: object
+      properties:
+        new_user_name:
+          type: string
+          description: The name of the new person the code creates.
+        existing_user_name:
+          type: string
+          description: The name of the existing person the code gives a key to.
+      description: CreatePairingRequest asks for a pairing code.
+    hubloo.v1.CreatePairingResponse:
+      type: object
+      properties:
+        code:
+          type: string
+          description: 'The text of the code: "hubloo1:…".'
+        pairing:
+          $ref: '#/components/schemas/hubloo.v1.Pairing'
+      description: CreatePairingResponse carries the code.
     hubloo.v1.CreateSessionRequest:
       type: object
       properties:
@@ -971,6 +1204,15 @@ components:
           type: integer
           format: int32
       description: DiffStats are added and removed lines, in their colors; a zero side is not shown.
+    hubloo.v1.Directory:
+      type: object
+      properties:
+        name:
+          type: string
+        path:
+          type: string
+          description: Its absolute path.
+      description: Directory is a directory of the machine.
     hubloo.v1.DuplicateSessionRequest:
       type: object
       properties:
@@ -1049,6 +1291,12 @@ components:
             - $ref: '#/components/schemas/hubloo.v1.Machine'
           description: The machine.
       description: GetMachineResponse carries the machine.
+    hubloo.v1.GetPairingResponse:
+      type: object
+      properties:
+        pairing:
+          $ref: '#/components/schemas/hubloo.v1.Pairing'
+      description: GetPairingResponse carries the state of a code.
     hubloo.v1.GetProjectResponse:
       type: object
       properties:
@@ -1320,6 +1568,17 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/hubloo.v1.Command'
+    hubloo.v1.ListDirectoriesResponse:
+      type: object
+      properties:
+        path:
+          type: string
+          description: The absolute path listed.
+        directories:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.Directory'
+      description: ListDirectoriesResponse carries the directories inside a directory, by name.
     hubloo.v1.ListItemsResponse:
       type: object
       properties:
@@ -1331,6 +1590,14 @@ components:
         has_more:
           type: boolean
           description: Whether older items remain, among those of the agent the request picked.
+    hubloo.v1.ListKeysResponse:
+      type: object
+      properties:
+        keys:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.UserKey'
+      description: ListKeysResponse carries the keys of the person.
     hubloo.v1.ListModelsResponse:
       type: object
       properties:
@@ -1387,6 +1654,14 @@ components:
         next_page_token:
           type: string
           description: The token of the next page; empty on the last page.
+    hubloo.v1.ListUsersResponse:
+      type: object
+      properties:
+        users:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.AdminUser'
+      description: ListUsersResponse carries the people of the service.
     hubloo.v1.Machine:
       type: object
       properties:
@@ -1410,6 +1685,10 @@ components:
           items:
             type: string
           description: The versions of the API the service serves, such as v1.
+        keys:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.ServerKeys'
+          description: The public keys of the service (docs/remote.md); unset from a service older than them.
       description: Machine is the identity of the service of a machine and what it can do.
     hubloo.v1.MarkReadRequest:
       type: object
@@ -1505,6 +1784,50 @@ components:
             The summary the agent wrote of the conversation it compacted, for NOTICE_KIND_COMPACTED; empty
              while the agent has not given it.
       description: 'Notice is a line of the service in the conversation: the session resumed, the agent restarted.'
+    hubloo.v1.PairRequest:
+      type: object
+      properties:
+        code_id:
+          type: string
+          description: The identifier of the code.
+        public_key:
+          type: string
+          description: The public key of the person, the DER of its SubjectPublicKeyInfo.
+          format: bytes
+        device_name:
+          type: string
+          description: The name of the device, for the logs of the service only.
+        proof:
+          type: string
+          description: |-
+            HMAC-SHA256 by the secret of "hubloo-pair-v1" ‖ code id ‖ key id of the service ‖ key id of
+             the person.
+          format: bytes
+      description: PairRequest registers the key of a person with a pairing code.
+    hubloo.v1.PairResponse:
+      type: object
+      properties:
+        user:
+          $ref: '#/components/schemas/hubloo.v1.User'
+        machine:
+          $ref: '#/components/schemas/hubloo.v1.Machine'
+      description: 'PairResponse answers a pairing: the person the key now belongs to, and the machine.'
+    hubloo.v1.Pairing:
+      type: object
+      properties:
+        code_id:
+          type: string
+        state:
+          type: integer
+          format: enum
+        expire_time:
+          type: string
+          format: date-time
+        user:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.User'
+          description: The person the code creates or gives a key to; their id once the code is used.
+      description: Pairing is a pairing code as the administrator sees it, without its secret.
     hubloo.v1.PermissionRequest:
       type: object
       properties:
@@ -1646,6 +1969,14 @@ components:
           type: string
           description: What choosing it means.
       description: QuestionOption is one of the options of a Question.
+    hubloo.v1.RemoveUserResponse:
+      type: object
+      properties: {}
+      description: RemoveUserResponse answers a removal.
+    hubloo.v1.RevokeKeyResponse:
+      type: object
+      properties: {}
+      description: RevokeKeyResponse answers a revocation.
     hubloo.v1.RewindSessionRequest:
       type: object
       properties:
@@ -1858,6 +2189,24 @@ components:
     hubloo.v1.SendMessageResponse:
       type: object
       properties: {}
+    hubloo.v1.ServerKeys:
+      type: object
+      properties:
+        signing_public_key:
+          type: string
+          description: The DER of the SubjectPublicKeyInfo of the signing key, which proves the service.
+          format: bytes
+        sealing_public_key:
+          type: string
+          description: The DER of the SubjectPublicKeyInfo of the sealing key, which the secrets are sealed for.
+          format: bytes
+        sealing_key_signature:
+          type: string
+          description: |-
+            The signature (r‖s) by the signing key over the SHA-256 of "hubloo-sealing-key-v1" ‖
+             sealing_public_key.
+          format: bytes
+      description: ServerKeys are the public keys of a service.
     hubloo.v1.Session:
       type: object
       properties:
@@ -2015,6 +2364,13 @@ components:
              empty for none. Write-only, since it may hold keys: a session the service answers or emits
              carries it empty. session.Redact empties it and must be called before a session leaves the
              service.
+        sealed_secrets:
+          type: string
+          description: |-
+            env, credentials and claude_settings_json sealed for the sealing key of the service: the HPKE
+             seal of a SessionSecrets (docs/remote.md). Write-only. A request that carries it carries none
+             of the three in clear.
+          format: bytes
       description: |-
         SessionSettings are the settings a session runs with: the app sends them all when it creates
          the session, and the service keeps them, never synced afterwards.
@@ -2193,6 +2549,33 @@ components:
             Whether the new effort, or the model left to the settings of the machine, waits for the next
              start of the agent: the agent works now, and takes it when it starts again. A waiting agent is
              started again with it at once.
+    hubloo.v1.User:
+      type: object
+      properties:
+        id:
+          type: string
+          description: A TypeID with the prefix usr.
+        name:
+          type: string
+      description: User is a person of a service.
+    hubloo.v1.UserKey:
+      type: object
+      properties:
+        key_id:
+          type: string
+          description: The SHA-256 of the DER of its SubjectPublicKeyInfo, base64url without padding.
+        public_key:
+          type: string
+          description: The DER of its SubjectPublicKeyInfo.
+          format: bytes
+        create_time:
+          type: string
+          format: date-time
+        last_used_time:
+          type: string
+          description: The last request signed with it; unset for never.
+          format: date-time
+      description: UserKey is a key a person signs with.
     hubloo.v1.UserMessage:
       type: object
       properties:
@@ -2279,6 +2662,10 @@ components:
             Whether the message left the queue: false when the agent took it first, or it waits in no
              queue.
 tags:
+  - name: AccessService
+    description: AccessService pairs a person with the service and keeps the keys they sign with (docs/remote.md).
+  - name: AdminService
+    description: AdminService administers the service. Served on the Unix socket only, for the command hubloo.
   - name: HistoryService
     description: |-
       HistoryService imports into the service the conversations the executors of this machine kept

@@ -415,6 +415,28 @@ public nonisolated struct Hubloo_V1_SessionSettings: Sendable {
   /// service.
   public var claudeSettingsJson: String = String()
 
+  /// env, credentials and claude_settings_json sealed for the sealing key of the service: the HPKE
+  /// seal of a SessionSecrets (docs/remote.md). Write-only. A request that carries it carries none
+  /// of the three in clear.
+  public var sealedSecrets: Data = Data()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// SessionSecrets are the secrets of the settings of a session, as the app seals them.
+public nonisolated struct Hubloo_V1_SessionSecrets: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var env: Dictionary<String,String> = [:]
+
+  public var credentials: Dictionary<String,String> = [:]
+
+  public var claudeSettingsJson: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1614,7 +1636,7 @@ nonisolated extension Hubloo_V1_SessionFailure: SwiftProtobuf.Message, SwiftProt
 
 nonisolated extension Hubloo_V1_SessionSettings: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".SessionSettings"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}model\0\u{1}effort\0\u{3}permission_mode\0\u{1}env\0\u{3}archive_on_merge\0\u{1}credentials\0\u{3}claude_settings_json\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}model\0\u{1}effort\0\u{3}permission_mode\0\u{1}env\0\u{3}archive_on_merge\0\u{1}credentials\0\u{3}claude_settings_json\0\u{3}sealed_secrets\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1629,6 +1651,7 @@ nonisolated extension Hubloo_V1_SessionSettings: SwiftProtobuf.Message, SwiftPro
       case 5: try { try decoder.decodeSingularBoolField(value: &self.archiveOnMerge) }()
       case 6: try { try decoder.decodeMapField(fieldType: SwiftProtobuf._ProtobufMap<SwiftProtobuf.ProtobufString,SwiftProtobuf.ProtobufString>.self, value: &self.credentials) }()
       case 7: try { try decoder.decodeSingularStringField(value: &self.claudeSettingsJson) }()
+      case 8: try { try decoder.decodeSingularBytesField(value: &self.sealedSecrets) }()
       default: break
       }
     }
@@ -1656,6 +1679,9 @@ nonisolated extension Hubloo_V1_SessionSettings: SwiftProtobuf.Message, SwiftPro
     if !self.claudeSettingsJson.isEmpty {
       try visitor.visitSingularStringField(value: self.claudeSettingsJson, fieldNumber: 7)
     }
+    if !self.sealedSecrets.isEmpty {
+      try visitor.visitSingularBytesField(value: self.sealedSecrets, fieldNumber: 8)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -1665,6 +1691,47 @@ nonisolated extension Hubloo_V1_SessionSettings: SwiftProtobuf.Message, SwiftPro
     if lhs.permissionMode != rhs.permissionMode {return false}
     if lhs.env != rhs.env {return false}
     if lhs.archiveOnMerge != rhs.archiveOnMerge {return false}
+    if lhs.credentials != rhs.credentials {return false}
+    if lhs.claudeSettingsJson != rhs.claudeSettingsJson {return false}
+    if lhs.sealedSecrets != rhs.sealedSecrets {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_SessionSecrets: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SessionSecrets"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}env\0\u{1}credentials\0\u{3}claude_settings_json\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeMapField(fieldType: SwiftProtobuf._ProtobufMap<SwiftProtobuf.ProtobufString,SwiftProtobuf.ProtobufString>.self, value: &self.env) }()
+      case 2: try { try decoder.decodeMapField(fieldType: SwiftProtobuf._ProtobufMap<SwiftProtobuf.ProtobufString,SwiftProtobuf.ProtobufString>.self, value: &self.credentials) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.claudeSettingsJson) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.env.isEmpty {
+      try visitor.visitMapField(fieldType: SwiftProtobuf._ProtobufMap<SwiftProtobuf.ProtobufString,SwiftProtobuf.ProtobufString>.self, value: self.env, fieldNumber: 1)
+    }
+    if !self.credentials.isEmpty {
+      try visitor.visitMapField(fieldType: SwiftProtobuf._ProtobufMap<SwiftProtobuf.ProtobufString,SwiftProtobuf.ProtobufString>.self, value: self.credentials, fieldNumber: 2)
+    }
+    if !self.claudeSettingsJson.isEmpty {
+      try visitor.visitSingularStringField(value: self.claudeSettingsJson, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_SessionSecrets, rhs: Hubloo_V1_SessionSecrets) -> Bool {
+    if lhs.env != rhs.env {return false}
     if lhs.credentials != rhs.credentials {return false}
     if lhs.claudeSettingsJson != rhs.claudeSettingsJson {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
