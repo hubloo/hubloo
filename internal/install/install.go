@@ -104,9 +104,15 @@ func (n Network) Validate() error {
 		return fmt.Errorf("the network is off, mtls or cloudflare, not %q: %w", n.Mode, ErrInvalidNetwork)
 	}
 	if n.Address != "" {
-		if _, err := config.NetworkAddressPort(n.Address); err != nil {
+		port, err := config.NetworkAddressPort(n.Address)
+		if err != nil {
 			return fmt.Errorf("the address is host:port or :port, the port a number up to 65535, not %q: %w",
 				n.Address, ErrInvalidNetwork)
+		}
+		// The service takes the port 0, for its tests, and listens on a port the system picks, where
+		// no app would find it.
+		if port == "0" {
+			return fmt.Errorf("the port of the address is where the apps reach the service, not 0: %w", ErrInvalidNetwork)
 		}
 	}
 	if n.PublicURL != "" {
