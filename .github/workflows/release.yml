@@ -1,7 +1,7 @@
 name: release
 
 # A manual dry run of the release: the runner, the service and the app, signed ad hoc, in a disk
-# image kept as the artifact of the run. Hubloo publishes no release: no tag runs it, it needs no
+# image kept as the artifact of the run with the archive of the service alone. Hubloo publishes no release: no tag runs it, it needs no
 # secret, and nothing is published. docs/release.md explains how to build a signed release locally.
 on:
   workflow_dispatch:
@@ -59,7 +59,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: hubloo-${{ inputs.version }}
-          path: dist/*.dmg
+          path: |
+            dist/*.dmg
+            dist/hubloo-service-*.zip
           retention-days: 14
-          # The disk image is compressed already.
+          # The disk image and the archive are compressed already.
           compression-level: 0
