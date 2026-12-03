@@ -1,4 +1,4 @@
-// Package sqlite stores the users in the SQLite database of the service.
+// Package sqlite stores the users and their keys in the SQLite database of the service.
 package sqlite
 
 import (
@@ -15,8 +15,8 @@ import (
 	"github.com/hubloo/hubloo/pkg/kit/id"
 )
 
-// Module provides the UserRepository of the database.
-var Module = fx.Module("user.sqlite", fx.Provide(New))
+// Module provides the UserRepository and the KeyRepository of the database.
+var Module = fx.Module("user.sqlite", fx.Provide(New, NewKeyRepository))
 
 type repository struct {
 	db *sql.DB
