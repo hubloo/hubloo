@@ -960,6 +960,17 @@
         }
       }
     },
+    "Folders" : {
+      "comment" : "A view of the sidebar.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dossiers"
+          }
+        }
+      }
+    },
     "Fork from here" : {
       "comment" : "An action on a message of the user: fork the conversation from it.",
       "localizations" : {
@@ -1308,17 +1319,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aperçu, envoyé en taille réduite"
-          }
-        }
-      }
-    },
-    "Projects" : {
-      "comment" : "A view of the sidebar.",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Projets"
           }
         }
       }
@@ -1887,17 +1887,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "pull request ouverte"
-          }
-        }
-      }
-    },
-    "project %@" : {
-      "comment" : "VoiceOver: the project of a session.",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "projet %@"
           }
         }
       }

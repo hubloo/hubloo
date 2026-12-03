@@ -4,8 +4,8 @@ import SwiftUI
 public enum SidebarMode: String, CaseIterable, Sendable, Hashable {
     /// The sessions in progress, in their manual order. The default.
     case inProgress
-    /// The projects.
-    case projects
+    /// The folders of the user.
+    case folders
     /// The recent sessions, by time.
     case recents
     /// The search (⌘K).
@@ -20,7 +20,7 @@ public enum SidebarMode: String, CaseIterable, Sendable, Hashable {
     var titleResource: LocalizedStringResource {
         switch self {
         case .inProgress: LocalizedStringResource("In progress", bundle: #bundle)
-        case .projects: LocalizedStringResource("Projects", bundle: #bundle)
+        case .folders: LocalizedStringResource("Folders", bundle: #bundle)
         case .recents: LocalizedStringResource("Recent", bundle: #bundle)
         case .search: LocalizedStringResource("Search (⌘K)", bundle: #bundle)
         }
@@ -30,7 +30,7 @@ public enum SidebarMode: String, CaseIterable, Sendable, Hashable {
     public var symbol: Symbol {
         switch self {
         case .inProgress: .inProgress
-        case .projects: .folder
+        case .folders: .folder
         case .recents: .clock
         case .search: .search
         }

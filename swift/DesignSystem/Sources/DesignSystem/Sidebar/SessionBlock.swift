@@ -5,9 +5,7 @@ import SwiftUI
 public struct SessionSummary: Identifiable, Hashable, Sendable {
     /// The identity of the session.
     public let id: String
-    /// The name of the project, absent for a session outside any project.
-    public var project: String?
-    /// The name of the folder the session works in, shown in place of a project it lacks.
+    /// The name of the folder of the session.
     public var folder: String?
     /// The title of the session.
     public var title: String
@@ -26,12 +24,11 @@ public struct SessionSummary: Identifiable, Hashable, Sendable {
 
     /// The summary of a session.
     public init(
-        id: String, project: String? = nil, folder: String? = nil, title: String, branch: String? = nil,
+        id: String, folder: String? = nil, title: String, branch: String? = nil,
         age: String, status: ActivityStatus? = nil, pullRequest: PullRequestState? = nil, added: Int = 0,
         removed: Int = 0
     ) {
         self.id = id
-        self.project = project
         self.folder = folder
         self.title = title
         self.branch = branch
@@ -44,15 +41,15 @@ public struct SessionSummary: Identifiable, Hashable, Sendable {
 }
 
 extension SessionSummary {
-    /// place is the first line of its block, when shown: its project, or else its folder.
-    public func place(showsProject: Bool = true) -> String? {
-        showsProject ? project ?? folder : nil
+    /// place is the first line of its block, when shown: its folder.
+    public func place(showsFolder: Bool = true) -> String? {
+        showsFolder ? folder : nil
     }
 
     /// lineCount is the number of lines of its block, which sets its height: the longer of its two
-    /// columns, the line of the project or the folder counting only when shown.
-    public func lineCount(showsProject: Bool = true) -> Int {
-        let leading = (place(showsProject: showsProject) != nil ? 1 : 0) + 1 + (branch != nil ? 1 : 0)
+    /// columns, the line of the folder counting only when shown.
+    public func lineCount(showsFolder: Bool = true) -> Int {
+        let leading = (place(showsFolder: showsFolder) != nil ? 1 : 0) + 1 + (branch != nil ? 1 : 0)
         let trailing = 1 + (status != nil ? 1 : 0) + (pullRequest != nil || added > 0 || removed > 0 ? 1 : 0)
         return max(leading, trailing)
     }
@@ -65,7 +62,7 @@ extension SessionSummary {
 public struct SessionBlock: View {
     let session: SessionSummary
     let isSelected: Bool
-    let showsProject: Bool
+    let showsFolder: Bool
     let showsGroup: Bool
     @Environment(\.theme) private var theme
 
@@ -73,11 +70,11 @@ public struct SessionBlock: View {
     /// line is hidden. showsGroup marks, beside the age, a session that belongs to a group of chats
     /// where the list shows it apart from its group.
     public init(
-        _ session: SessionSummary, isSelected: Bool = false, showsProject: Bool = true, showsGroup: Bool = false
+        _ session: SessionSummary, isSelected: Bool = false, showsFolder: Bool = true, showsGroup: Bool = false
     ) {
         self.session = session
         self.isSelected = isSelected
-        self.showsProject = showsProject
+        self.showsFolder = showsFolder
         self.showsGroup = showsGroup
     }
 
@@ -117,12 +114,12 @@ public struct SessionBlock: View {
         }
         .modifier(SidebarSelection(isSelected: isSelected))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(AccessibilityText.session(session, showsProject: showsProject, showsGroup: showsGroup))
+        .accessibilityLabel(AccessibilityText.session(session, showsFolder: showsFolder, showsGroup: showsGroup))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private var place: String? {
-        session.place(showsProject: showsProject)
+        session.place(showsFolder: showsFolder)
     }
 }
 
@@ -130,16 +127,16 @@ public struct SessionBlock: View {
 // swiftlint:disable design_system_text
 private let previewSessions = [
     SessionSummary(
-        id: "1", project: "api", title: "Auth in a middleware", branch: "feat/auth-middleware", age: "2m",
+        id: "1", folder: "api", title: "Auth in a middleware", branch: "feat/auth-middleware", age: "2m",
         status: .unread,
         added: 48, removed: 24),
     SessionSummary(
-        id: "2", project: "api", title: "Users pagination", branch: "feat/users-pagination", age: "14m",
+        id: "2", folder: "api", title: "Users pagination", branch: "feat/users-pagination", age: "14m",
         status: .working, pullRequest: .open, added: 6, removed: 2),
     SessionSummary(
-        id: "3", project: "scraper", title: "Retry with backoff", branch: "fix/retry-backoff", age: "3h", status: .done,
+        id: "3", folder: "scraper", title: "Retry with backoff", branch: "fix/retry-backoff", age: "3h", status: .done,
         pullRequest: .merged),
-    SessionSummary(id: "4", project: "docs", title: "Review the install guide", age: "4h", status: .working),
+    SessionSummary(id: "4", folder: "docs", title: "Review the install guide", age: "4h", status: .working),
     SessionSummary(id: "5", folder: "finder-kit", title: "Map the finder kit", age: "5h", status: .done),
     SessionSummary(id: "6", title: "Check disk and RAM", age: "5h", status: .done),
 ]

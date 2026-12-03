@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// SectionLabel is the small grey title of a group of rows: "Sessions" and "Projects" in the
-/// search, "Projects" in the folder menu.
+/// SectionLabel is the small grey title of a group of rows: "Sessions" and "Folders" in the
+/// search, "Folders" in the folder menu.
 public struct SectionLabel: View {
     let title: String
 
