@@ -154,3 +154,71 @@ func TestShellOfRecordTakesTheLastFieldOfTheEntry(t *testing.T) {
 	assert.Empty(t, config.ShellOfRecord("garbage"))
 	assert.Empty(t, config.ShellOfRecord(""))
 }
+
+func TestLoadLeavesTheNetworkOffByDefault(t *testing.T) {
+	t.Setenv("HUBLOO_DATA_DIR", "/data")
+	t.Setenv("HUBLOO_NETWORK", "")
+	t.Setenv("HUBLOO_NETWORK_ADDRESS", "")
+	t.Setenv("HUBLOO_PUBLIC_URL", "")
+
+	cfg, err := config.Load()
+
+	require.NoError(t, err)
+	assert.Equal(t, config.NetworkOff, cfg.Network)
+	assert.False(t, cfg.NetworkOn())
+	assert.Equal(t, ":7443", cfg.NetworkAddress)
+	assert.Empty(t, cfg.PublicURL)
+}
+
+func TestLoadReadsTheNetwork(t *testing.T) {
+	for _, mode := range []config.Network{config.NetworkMTLS, config.NetworkCloudflare} {
+		t.Setenv("HUBLOO_DATA_DIR", "/data")
+		t.Setenv("HUBLOO_NETWORK", string(mode))
+		t.Setenv("HUBLOO_NETWORK_ADDRESS", "100.96.140.41:8443")
+		t.Setenv("HUBLOO_PUBLIC_URL", "https://100.96.140.41:8443")
+
+		cfg, err := config.Load()
+
+		require.NoError(t, err)
+		assert.Equal(t, mode, cfg.Network)
+		assert.True(t, cfg.NetworkOn())
+		assert.Equal(t, "100.96.140.41:8443", cfg.NetworkAddress)
+		assert.Equal(t, "https://100.96.140.41:8443", cfg.PublicURL)
+		port, err := cfg.NetworkPort()
+		require.NoError(t, err)
+		assert.Equal(t, "8443", port)
+	}
+}
+
+func TestLoadRefusesAnUnknownNetwork(t *testing.T) {
+	t.Setenv("HUBLOO_DATA_DIR", "/data")
+	t.Setenv("HUBLOO_NETWORK", "tailscale")
+
+	_, err := config.Load()
+
+	require.ErrorIs(t, err, config.ErrInvalid)
+	require.ErrorContains(t, err, "HUBLOO_NETWORK")
+}
+
+func TestValidateRefusesABadNetworkAddressOrPublicURL(t *testing.T) {
+	for _, cfg := range []config.Config{
+		{Network: config.NetworkMTLS, NetworkAddress: "7443"},
+		{Network: config.NetworkMTLS, NetworkAddress: ":port"},
+		{Network: config.NetworkCloudflare, NetworkAddress: ":70000"},
+		{Network: config.NetworkMTLS, NetworkAddress: ":7443", PublicURL: "http://100.96.140.41:7443"},
+		{Network: config.NetworkMTLS, NetworkAddress: ":7443", PublicURL: "https://"},
+		{Network: config.NetworkMTLS, NetworkAddress: ":7443", PublicURL: "https://bad host"},
+	} {
+		require.ErrorIs(t, cfg.Validate(), config.ErrInvalid, cfg)
+	}
+}
+
+func TestValidateTakesAnyAddressWhileTheNetworkIsOff(t *testing.T) {
+	for _, cfg := range []config.Config{
+		{},
+		{Network: config.NetworkOff, NetworkAddress: "nonsense", PublicURL: "nonsense"},
+		{Network: config.NetworkMTLS, NetworkAddress: "127.0.0.1:0"},
+	} {
+		require.NoError(t, cfg.Validate(), cfg)
+	}
+}
