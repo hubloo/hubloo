@@ -20,6 +20,11 @@
             // The image covers the part of the band the row reaches, from its top: a row shorter
             // than a band draws no more than itself.
             imageLayer.contentsGravity = .top
+            // The layer of a flipped view shows what it holds the other way up, as the view draws,
+            // from the top down: the image layer turns it back, once. Read from the layers above it
+            // as each image comes, the turn would follow a geometry AppKit settles only as the
+            // window next displays, as for a band that went through no width.
+            imageLayer.isGeometryFlipped = true
             imageLayer.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull()]
             layer?.addSublayer(imageLayer)
         }
@@ -71,8 +76,6 @@
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             imageLayer.frame = bounds
-            // The layers of a flipped view flip what they show: the image layer flips it back.
-            if imageLayer.contentsAreFlipped() { imageLayer.isGeometryFlipped.toggle() }
             imageLayer.contentsScale = scale
             imageLayer.contents = image
             CATransaction.commit()
