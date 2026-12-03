@@ -26,6 +26,7 @@ import (
 	runnerv1 "github.com/hubloo/hubloo/internal/gen/hubloo/runner/v1"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	hubloostream "github.com/hubloo/hubloo/internal/stream"
+	"github.com/hubloo/hubloo/internal/workspace/workspacetest"
 )
 
 // The secrets of the settings of the session: they reach the runner, or stay in the service, and
@@ -543,6 +544,49 @@ func TestTheImagesOfAMessageReachTheAgentAndTheirPreviewsTheConversation(t *test
 	assert.Equal(t, int32(1000), preview.GetWidth())
 	assert.Equal(t, int32(500), preview.GetHeight())
 	assert.Less(t, len(preview.GetData()), shot.Len(), "the conversation keeps a preview, not the image")
+	h.stop()
+	assert.NotContains(t, string(h.logs.Bytes()), `"level":"error"`)
+}
+
+func TestTheGitStateFollowsTheAgentIntoAWorktreeWithinItsTurn(t *testing.T) {
+	h := newHarness(t)
+	// Git runs without the configuration of the machine, and in the folder as resolved, which the
+	// service starts the agent in.
+	repo := workspacetest.NewRepo(t)
+	repo.Git("commit", "--quiet", "--allow-empty", "-m", "init")
+	repo.Git("worktree", "add", "--quiet", movedTo, "-b", "feat/login")
+	cwd := repo.Dir
+	h.start()
+	live, _ := h.dial()
+	live.subscribe(0)
+	create := &hubloov1.CreateSessionRequest{
+		Cwd: cwd, Text: moveText, ClientMessageId: "99999999-9999-4999-8999-999999999999",
+		Settings: &hubloov1.SessionSettings{PermissionMode: "default"},
+	}
+	var created hubloov1.CreateSessionResponse
+	h.call(http.MethodPost, "/v1/sessions", create, &created)
+	sessionID := created.GetSession().GetId()
+
+	// The agent started in the main working tree, then its cd moved it into the worktree within its
+	// turn: the git state the app shows is the one of the worktree.
+	frames := live.until(func(frame *hubloov1.ServerFrame) bool {
+		git := frame.GetEvent().GetGit()
+		return git.GetSessionId() == sessionID && git.GetWorktree() != ""
+	})
+	moved := frames[len(frames)-1].GetEvent().GetGit()
+	assert.Equal(t, filepath.Join(cwd, movedTo), moved.GetCwd())
+	assert.Equal(t, "feat/login", moved.GetBranch())
+	assert.Equal(t, "login", moved.GetWorktree())
+	var before []string
+	for _, frame := range frames[:len(frames)-1] {
+		if git := frame.GetEvent().GetGit(); git.GetSessionId() == sessionID {
+			before = append(before, git.GetBranch())
+		}
+	}
+	// The main working tree may be read more than once before the move, as the files the agent
+	// writes in it change its state.
+	require.NotEmpty(t, before)
+	assert.Equal(t, []string{"main"}, slices.Compact(before), "the main working tree, as the session started")
 	h.stop()
 	assert.NotContains(t, string(h.logs.Bytes()), `"level":"error"`)
 }
