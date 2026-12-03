@@ -68,6 +68,18 @@ func (c Config) KeyPath() string {
 	return filepath.Join(c.DataDir, "key")
 }
 
+// SigningKeyPath is the file holding the signing key of the service, which proves it to the apps,
+// inside the data directory.
+func (c Config) SigningKeyPath() string {
+	return filepath.Join(c.DataDir, "signing-key.pem")
+}
+
+// SealingKeyPath is the file holding the sealing key of the service, which opens the secrets the
+// apps seal for it, inside the data directory.
+func (c Config) SealingKeyPath() string {
+	return filepath.Join(c.DataDir, "sealing-key.pem")
+}
+
 // RunnerStderrPath is the developer file holding the stderr of the runners when DebugRunner is
 // on, inside the data directory.
 func (c Config) RunnerStderrPath() string {
