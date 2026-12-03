@@ -13,10 +13,33 @@ public enum ConnectionState: Sendable, Equatable {
     case offline
 }
 
+/// ConnectionFailure is why the stream of a machine last failed to open, for the UI to tell a machine
+/// to pair again from one out of reach.
+public enum ConnectionFailure: Sendable, Equatable {
+    /// keyRefused is a machine that refuses the key of the person, or a person without a key: pairing
+    /// again gives them one.
+    case keyRefused
+    /// untrusted is a machine that does not prove the key pinned at pairing.
+    case untrusted
+    /// unreachable is anything else: no network, the service down, a timeout.
+    case unreachable
+
+    /// Creates the failure error says.
+    public init(_ error: any Error) {
+        switch error as? RemoteMachineError {
+        case .keyRefused, .noPersonKey, .keyNotKept: self = .keyRefused
+        case .serverKeyMismatch, .serverProofMismatch, .invalidServerKeys: self = .untrusted
+        default: self = .unreachable
+        }
+    }
+}
+
 /// SyncUpdate is what a MachineConnection hands its owner, in the order it must be applied.
 public enum SyncUpdate: Sendable {
     /// The connection state changed.
     case state(ConnectionState)
+    /// The stream failed to open, for the reason given.
+    case failure(ConnectionFailure)
     /// The service opened the stream.
     case hello(Hubloo_V1_Hello)
     /// The sessions were reloaded: they replace those known, and the stream resumes after cursor.

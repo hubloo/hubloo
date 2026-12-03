@@ -86,6 +86,7 @@ final class FakeStreamConnection: StreamConnection {
 final class FakeStreamTransport: StreamTransport {
     private struct State {
         var queued: [FakeStreamConnection?] = []
+        var failures: [any Error] = []
         var opened: [FakeStreamConnection] = []
         var attempts = 0
     }
@@ -114,17 +115,23 @@ final class FakeStreamTransport: StreamTransport {
         return connection
     }
 
-    /// Queues a failed attempt.
-    func queueFailure() {
-        state.withLock { $0.queued.append(nil) }
+    /// Queues a failed attempt, which throws error.
+    func queueFailure(_ error: any Error = URLError(.cannotConnectToHost)) {
+        state.withLock { state in
+            state.queued.append(nil)
+            state.failures.append(error)
+        }
     }
 
     func connect() async throws -> any StreamConnection {
-        let next = state.withLock { state -> FakeStreamConnection?? in
+        let next = state.withLock { state -> Result<FakeStreamConnection, any Error> in
             state.attempts += 1
-            return state.queued.isEmpty ? .some(nil) : state.queued.removeFirst()
+            guard !state.queued.isEmpty, let connection = state.queued.removeFirst() else {
+                return .failure(state.failures.isEmpty ? URLError(.cannotConnectToHost) : state.failures.removeFirst())
+            }
+            return .success(connection)
         }
-        guard let connection = next ?? nil else { throw URLError(.cannotConnectToHost) }
+        let connection = try next.get()
         state.withLock { $0.opened.append(connection) }
         return connection
     }
@@ -208,6 +215,10 @@ actor UpdateRecorder {
 
     var reloads: [Int64] {
         updates.compactMap { if case .reload(_, let cursor) = $0 { cursor } else { nil } }
+    }
+
+    var failures: [ConnectionFailure] {
+        updates.compactMap { if case .failure(let failure) = $0 { failure } else { nil } }
     }
 }
 
