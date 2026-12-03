@@ -339,3 +339,9 @@ func toolCalls(updates []executor.Update) []*hubloov1.ToolCall {
 	}
 	return calls
 }
+
+func TestTheResultOfALaunchNamesItsAgent(t *testing.T) {
+	assert.Equal(t, "a45a20496a42c0c07", agentOf("Async agent launched successfully. (Internal.)\nagentId: a45a20496a42c0c07 (internal ID)"))
+	assert.Equal(t, "agent-1_b", agentOf("agentId: agent-1_b"))
+	assert.Empty(t, agentOf("Done."))
+}
