@@ -626,8 +626,27 @@ type env struct {
 	watcher   *fakeWatcher
 	// keys are the keys of the service, which the secrets are sealed for.
 	keys    serverkey.ServerKey
+	claims  *fakeClaims
 	owner   string
 	created int
+}
+
+// fakeClaims records the conversations the service says it recorded, as user/conversation.
+type fakeClaims struct {
+	mu      sync.Mutex
+	claimed []string
+}
+
+func (c *fakeClaims) Claimed(_ context.Context, userID, conversationID string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.claimed = append(c.claimed, userID+"/"+conversationID)
+}
+
+func (c *fakeClaims) all() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]string(nil), c.claimed...)
 }
 
 func newEnv(t *testing.T) *env {
@@ -655,8 +674,9 @@ func newEnvLogged(t *testing.T, db *sql.DB, m fakeMachine, log zerolog.Logger) *
 	insp := newFakeInspector()
 	completions := sessionservice.NewCompletions()
 	keys := serverkeyfile.New(filepath.Join(t.TempDir(), "signing-key.pem"), filepath.Join(t.TempDir(), "sealing-key.pem"))
+	claims := &fakeClaims{}
 	svc := sessionservice.NewSessionService(s, b, sessionsqlite.New(db), itemsqlite.New(db, zerolog.Nop()), users,
-		executor.NewRegistry([]executor.Executor{exec}), m, keys, watcher, insp, tracker, completions, menusqlite.New(db), log)
+		executor.NewRegistry([]executor.Executor{exec}), m, keys, watcher, insp, tracker, completions, menusqlite.New(db), claims, log)
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), waitFor)
 		defer cancel()
@@ -665,7 +685,7 @@ func newEnvLogged(t *testing.T, db *sql.DB, m fakeMachine, log zerolog.Logger) *
 	return &env{
 		db: db, service: svc, updater: sessionservice.NewSessionUpdater(s, b, completions), exec: exec, inspector: insp, tracker: tracker,
 		bus: b, sub: sub,
-		sessions: sessionsqlite.New(db), users: users, owner: owner.ID, watcher: watcher, keys: keys,
+		sessions: sessionsqlite.New(db), users: users, owner: owner.ID, watcher: watcher, keys: keys, claims: claims,
 	}
 }
 

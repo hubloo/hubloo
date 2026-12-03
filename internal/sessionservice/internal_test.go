@@ -18,6 +18,7 @@ import (
 	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/history"
+	importermocks "github.com/hubloo/hubloo/internal/importer/mocks"
 	inspectormocks "github.com/hubloo/hubloo/internal/inspector/mocks"
 	itemsqlite "github.com/hubloo/hubloo/internal/item/sqlite"
 	"github.com/hubloo/hubloo/internal/menu"
@@ -72,7 +73,8 @@ func newService(t *testing.T) (*service, *sql.DB, string) {
 	insp.EXPECT().Unfollow(mock.Anything).Return().Maybe()
 	insp.EXPECT().Apply(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return().Maybe()
 	svc := NewSessionService(storesqlite.New(db), memory.New(memory.Buffer), sessionsqlite.New(db), itemsqlite.New(db, zerolog.Nop()),
-		users, executor.NewRegistry(nil), oneMachine{}, serverkeymocks.NewOpener(t), quietHistory{}, insp, idleTracker{}, NewCompletions(), menusqlite.New(db), zerolog.Nop())
+		users, executor.NewRegistry(nil), oneMachine{}, serverkeymocks.NewOpener(t), quietHistory{}, insp, idleTracker{}, NewCompletions(),
+		menusqlite.New(db), importermocks.NewClaims(t), zerolog.Nop())
 	s, ok := svc.(*service)
 	require.True(t, ok)
 	t.Cleanup(func() { _ = s.Shutdown(context.Background()) })
