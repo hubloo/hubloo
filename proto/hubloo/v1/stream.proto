@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package hubloo.v1;
 
+import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";
 import "hubloo/v1/item.proto";
 import "hubloo/v1/machine.proto";
@@ -138,6 +139,13 @@ message ApiRetry {
   int32 max_retries = 2;
   // Why the last attempt failed.
   ApiErrorKind kind = 3;
+  // When the agent makes the retry; unset when it did not say.
+  google.protobuf.Timestamp retry_time = 4;
+  // The HTTP status the API answered the last attempt with; zero when no answer came.
+  int32 http_status = 5;
+  // How long the last attempt waited for the API to start answering before it gave up; unset when
+  // it did not give up on a silent API.
+  google.protobuf.Duration no_response_after = 6;
 }
 
 // Resync tells the app its cursor is too old to replay: it reloads the sessions, then subscribes
