@@ -73,15 +73,47 @@ public struct OfflineStreamTransport: StreamTransport {
     }
 }
 
+/// LocalFakeTransport carries the requests of a FakeTransport as the socket of a service of this Mac
+/// does (LocalTransport): the secrets of a session go through it in clear to a service without keys.
+public struct LocalFakeTransport: LocalTransport {
+    public let fake: FakeTransport
+
+    /// LocalFakeTransport carries the requests of fake.
+    public init(_ fake: FakeTransport) {
+        self.fake = fake
+    }
+
+    public func send(_ request: HTTPRequest) async throws -> HTTPResponse {
+        try await fake.send(request)
+    }
+}
+
 extension Store {
-    /// connected follows machine through transport, its stream never opening, holding sessions.
+    /// connected follows machine through transport, its stream never opening, holding sessions; a
+    /// local machine is reached as through the socket of this Mac.
     @MainActor
     public static func connected(
-        machine machineID: String, transport: FakeTransport, sessions: [Hubloo_V1_Session] = []
+        machine machineID: String, transport: FakeTransport, sessions: [Hubloo_V1_Session] = [], local: Bool = false
     ) async -> Store {
         let store = Store(snapshot: StoreSnapshot(machines: [machineID: .init(sessions: sessions)]))
-        await store.connect(
-            machine: machineID, client: ServiceClient(transport: transport), transport: OfflineStreamTransport())
+        let client = ServiceClient(transport: local ? LocalFakeTransport(transport) : transport)
+        await store.connect(machine: machineID, client: client, transport: OfflineStreamTransport())
         return store
+    }
+}
+
+extension Store {
+    /// preparedInClear is snapshot prepared for the machine machineID as Store.prepare makes it for a
+    /// service without keys reached through the socket of this Mac, which takes it in clear: what a
+    /// test hands a command that takes prepared settings.
+    @MainActor
+    public static func preparedInClear(_ snapshot: SessionSnapshot, machineID: String = "mac") async throws
+        -> PreparedSnapshot
+    {
+        let transport = FakeTransport()
+        transport.on("GET", "/v1/machine", answer: Hubloo_V1_GetMachineResponse.with { $0.machine.id = machineID })
+        let store = await Store.connected(machine: machineID, transport: transport, local: true)
+        defer { Task { await store.disconnect(machine: machineID) } }
+        return try await store.prepare(snapshot, for: machineID, pinnedKeyID: nil)
     }
 }

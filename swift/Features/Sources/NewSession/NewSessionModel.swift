@@ -129,12 +129,14 @@ public final class NewSessionModel {
     }
 
     /// send creates the session on the chosen machine and folder with the first message and the
-    /// snapshot of the settings, and its images once those being prepared are ready, then hands
+    /// snapshot of the settings, its secrets as the machine takes them (Store.prepare, for the key
+    /// pins says the machine holds), and its images once those being prepared are ready, then hands
     /// onCreated the machine and the folder of the session created. A refusal puts the message back
     /// in the field, its images too; after a service that did not answer, sending the same message
-    /// again carries the identifier of the first attempt.
+    /// again carries the identifier of the first attempt. A machine whose keys fail their checks gets
+    /// nothing.
     public func send(
-        in store: Store, settings: AppSettings, builder: SessionSettingsBuilder,
+        in store: Store, settings: AppSettings, builder: SessionSettingsBuilder, pins: any PinnedKeys,
         onCreated: (@MainActor (_ machineID: String, _ folder: String) async -> Void)? = nil
     ) async {
         guard canSend else { return }
@@ -151,40 +153,59 @@ public final class NewSessionModel {
         phase = .sending
         let attempt = Attempt(
             machineID: machineID, folder: folder, text: message, images: attached.map(\.id), clientMessageID: "")
-        let clientMessageID = Self.clientMessageID(of: attempt, after: unanswered, makeID: makeID)
+        let sent = Attempt(
+            machineID: machineID, folder: folder, text: message, images: attempt.images,
+            clientMessageID: Self.clientMessageID(of: attempt, after: unanswered, makeID: makeID))
         unanswered = nil
-        let images = attached.map(\.image)
         do {
-            let snapshot = try await builder.build(from: self.settings(over: settings))
-            let timeout = timeout
-            let id = try await withThrowingTaskGroup(of: String.self) { group in
-                group.addTask {
-                    try await store.createSession(
-                        on: machineID, cwd: folder, snapshot: snapshot, text: message, images: images,
-                        clientMessageID: clientMessageID)
-                }
-                group.addTask {
-                    try await Task.sleep(for: timeout)
-                    throw NewSessionError.timedOut
-                }
-                defer { group.cancelAll() }
-                guard let id = try await group.next() else { throw NewSessionError.timedOut }
-                return id
-            }
+            let built = try await builder.build(from: self.settings(over: settings))
+            let id = try await create(
+                sent, images: attached.map(\.image), in: store, snapshot: built,
+                pinnedKeyID: pins.pinnedKeyID(of: machineID))
             phase = .created(id)
             await onCreated?(machineID, folder)
         } catch {
-            if error as? NewSessionError == .timedOut {
-                unanswered = Attempt(
-                    machineID: machineID, folder: folder, text: message, images: attempt.images,
-                    clientMessageID: clientMessageID)
-            }
+            if error as? NewSessionError == .timedOut { unanswered = sent }
             text = message
             attachments.restore(attached)
             sentText = nil
             sentAt = nil
             failure = SendFailure(error)
             phase = .failed
+        }
+    }
+
+    /// create prepares snapshot for the machine of attempt, whose signing key must have the key id
+    /// pinnedKeyID, then creates the session of attempt there with images, within timeout; it returns
+    /// the id of the session.
+    private func create(
+        _ attempt: Attempt, images: [MessageImage], in store: Store, snapshot: SessionSnapshot,
+        pinnedKeyID: String?
+    ) async throws -> String {
+        let timeout = timeout
+        return try await withThrowingTaskGroup(of: String.self) { group in
+            group.addTask {
+                let prepared = try await store.prepare(snapshot, for: attempt.machineID, pinnedKeyID: pinnedKeyID)
+                return try await store.createSession(
+                    on: attempt.machineID, cwd: attempt.folder, snapshot: prepared, text: attempt.text,
+                    images: images, clientMessageID: attempt.clientMessageID)
+            }
+            group.addTask {
+                try await Task.sleep(for: timeout)
+                throw NewSessionError.timedOut
+            }
+            defer { group.cancelAll() }
+            guard let id = try await group.next() else { throw NewSessionError.timedOut }
+            return id
+        }
+    }
+
+    /// failureText says why the session did not start: an image the service refused, keys of the
+    /// machine that failed their checks, or anything else.
+    public var failureText: String {
+        switch failure {
+        case .imageRefused, .keysUnproven: failure?.text ?? ""
+        case .notSent, nil: String(localized: "The session could not start", bundle: #bundle)
         }
     }
 

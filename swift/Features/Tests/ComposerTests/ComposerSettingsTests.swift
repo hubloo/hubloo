@@ -1,5 +1,6 @@
 import Composer
 import FeatureCore
+import FeatureTesting
 import Kit
 import Testing
 
@@ -40,10 +41,10 @@ import Testing
         let (model, _) = model(imported, settings: settings)
         var sent: SessionSnapshot?
         model.relaunch = Relaunch(
-            settings: {
+            settings: { machineID in
                 let snapshot = SessionSettingsBuilder.build(from: settings.settings, secrets: SessionSecrets())
                 sent = snapshot
-                return snapshot
+                return try await Store.preparedInClear(snapshot, machineID: machineID)
             },
             relaunched: { _ in })
         let shown = model.mode
@@ -60,20 +61,6 @@ import Testing
         imported.imported = true
         imported.clearSettings()
         let (model, _) = model(imported, settings: try settings())
-        #expect(model.mode == .default)
-    }
-
-    @Test func anImportedSessionWhoseRelaunchIsRefusedShowsTheDefaultOfTheAgent() throws {
-        // A relaunch refused, as for a session of a machine of the network, sends no settings: the
-        // agent starts in the default of its service.
-        var imported = Sessions.session()
-        imported.imported = true
-        imported.clearSettings()
-        let (model, _) = model(imported, settings: try settings())
-        model.relaunch = Relaunch(
-            allowed: { false },
-            settings: { SessionSettingsBuilder.build(from: AppSettings(), secrets: SessionSecrets()) },
-            relaunched: { _ in })
         #expect(model.mode == .default)
     }
 

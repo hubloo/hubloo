@@ -18,12 +18,13 @@ import Testing
         imported.imported = true
         imported.clearSettings()
         let (model, commands) = model(imported)
-        var built = 0
+        var builtFor: [String] = []
         var relaunched: [String] = []
         model.relaunch = Relaunch(
-            settings: {
-                built += 1
-                return SessionSettingsBuilder.build(from: AppSettings(), secrets: SessionSecrets())
+            settings: { machineID in
+                builtFor.append(machineID)
+                return try await Store.preparedInClear(
+                    SessionSettingsBuilder.build(from: AppSettings(), secrets: SessionSecrets()), machineID: machineID)
             },
             relaunched: { relaunched.append($0) })
 
@@ -32,7 +33,7 @@ import Testing
 
         #expect(commands.commands == [.send("on reprend", now: false)])
         #expect(commands.carriedSettings == [true])
-        #expect(built == 1)
+        #expect(builtFor == [PreviewFixtures.machineID], "the settings are built for the machine of the session")
         #expect(relaunched == [Sessions.id])
     }
 
@@ -40,7 +41,10 @@ import Testing
         let (model, commands) = model(Sessions.session())
         var relaunched: [String] = []
         model.relaunch = Relaunch(
-            settings: { SessionSettingsBuilder.build(from: AppSettings(), secrets: SessionSecrets()) },
+            settings: { _ in
+                try await Store.preparedInClear(
+                    SessionSettingsBuilder.build(from: AppSettings(), secrets: SessionSecrets()))
+            },
             relaunched: { relaunched.append($0) })
 
         model.text = "suite"
@@ -57,7 +61,7 @@ import Testing
         let (model, commands) = model(imported)
         var relaunched: [String] = []
         model.relaunch = Relaunch(
-            settings: { throw SecretStoreError.unreadable }, relaunched: { relaunched.append($0) })
+            settings: { _ in throw SecretStoreError.unreadable }, relaunched: { relaunched.append($0) })
 
         model.text = "on reprend"
         await model.submit()
@@ -68,29 +72,20 @@ import Testing
     }
 
     /// opensBeforeTheSessionComes opens the chat of an imported session the store does not hold yet,
-    /// then brings the session from the machine machineID, the settings reaching turing through the
-    /// network; it sends a message and returns what went, and how many snapshots were built.
-    private func opensBeforeTheSessionComes(from machineID: String) async throws -> (RecordingCommands, Int) {
+    /// then brings the session from the machine machineID; it sends a message and returns what went,
+    /// and the machines the settings were prepared for.
+    private func opensBeforeTheSessionComes(from machineID: String) async throws -> (RecordingCommands, [String]) {
         let store = Store()
-        let settings = PreviewFixtures.settingsModel()
-        try settings.update {
-            $0.machines = [
-                MachineEntry(
-                    id: "turing", name: "Turing",
-                    transport: .network(
-                        NetworkMachine(address: "https://turing:7443", mode: .mtls, serverKeyID: "k", userID: "u")))
-            ]
-        }
-        let connections = MachineConnections(store: store, settings: settings)
         let commands = RecordingCommands()
         let model = ComposerModel(sessionID: Sessions.id, store: store, commands: commands)
-        var built = 0
+        var preparedFor: [String] = []
         model.relaunch = Relaunch(
-            allowed: { connections.canRelaunch(Sessions.id) },
-            settings: {
-                built += 1
-                return SessionSettingsBuilder.build(
-                    from: AppSettings(), secrets: SessionSecrets(anthropicAPIKey: "sk-ant-secret"))
+            settings: { machineID in
+                preparedFor.append(machineID)
+                return try await Store.preparedInClear(
+                    SessionSettingsBuilder.build(
+                        from: AppSettings(), secrets: SessionSecrets(anthropicAPIKey: "sk-ant-secret")),
+                    machineID: machineID)
             },
             relaunched: { _ in })
 
@@ -108,21 +103,35 @@ import Testing
         model.text = "on reprend"
         await model.submit()
         await store.disconnect(machine: machineID)
-        return (commands, built)
+        return (commands, preparedFor)
     }
 
-    @Test func relaunchesWithoutTheSecretsASessionComingFromTheNetworkAfterTheChatOpened() async throws {
-        let (commands, built) = try await opensBeforeTheSessionComes(from: "turing")
+    @Test func preparesTheSettingsForTheMachineASessionCameFromAfterTheChatOpened() async throws {
+        for machineID in ["turing", "mac"] {
+            let (commands, preparedFor) = try await opensBeforeTheSessionComes(from: machineID)
 
-        #expect(commands.commands == [.send("on reprend", now: false)])
-        #expect(commands.carriedSettings == [false], "no settings, and so no secret, leave for it")
-        #expect(built == 0)
+            #expect(commands.commands == [.send("on reprend", now: false)])
+            #expect(commands.carriedSettings == [true])
+            #expect(preparedFor == [machineID], "prepared for the machine of the session as the message goes")
+        }
     }
 
-    @Test func relaunchesWithTheSecretsASessionComingFromThisMacAfterTheChatOpened() async throws {
-        let (commands, built) = try await opensBeforeTheSessionComes(from: "mac")
+    @Test func preparesNoSettingsForASessionTheStoreDoesNotHoldYet() async throws {
+        let store = Store()
+        let commands = RecordingCommands()
+        let model = ComposerModel(sessionID: Sessions.id, store: store, commands: commands)
+        var prepared = 0
+        model.relaunch = Relaunch(
+            settings: { machineID in
+                prepared += 1
+                return try await Store.preparedInClear(
+                    SessionSettingsBuilder.build(from: AppSettings(), secrets: SessionSecrets()), machineID: machineID)
+            },
+            relaunched: { _ in })
 
-        #expect(commands.carriedSettings == [true])
-        #expect(built == 1)
+        model.text = "on reprend"
+        await model.submit()
+
+        #expect(prepared == 0, "a session not held yet takes no settings")
     }
 }

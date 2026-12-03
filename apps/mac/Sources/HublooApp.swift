@@ -20,6 +20,7 @@ struct HublooApp: App {
                 .environment(delegate.services.settings)
                 .environment(delegate.services.navigation)
                 .environment(delegate.services.machines)
+                .environment(\.pinnedKeys, delegate.services.machines)
         }
         .windowStyle(.hiddenTitleBar)
         // The window holds the empty unified toolbar the main window installs: a header row that

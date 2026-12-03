@@ -128,17 +128,30 @@ public enum SendFailure: Sendable, Equatable {
     case notSent
     /// The service refused one of its images.
     case imageRefused
+    /// The keys of the machine failed their checks: the secrets of the settings, and the message
+    /// with them, stayed in the app (docs/remote.md, Sealed secrets).
+    case keysUnproven
 
     /// The failure an error of a send stands for.
     public init(_ error: any Error) {
-        self = (error as? APIError)?.code == MessageImage.refusedCode ? .imageRefused : .notSent
+        if let error = error as? RemoteMachineError, Self.unprovenKeys.contains(error) {
+            self = .keysUnproven
+        } else {
+            self = (error as? APIError)?.code == MessageImage.refusedCode ? .imageRefused : .notSent
+        }
     }
+
+    /// The errors of a machine whose keys are not those the app pinned, or do not vouch for each other.
+    private static let unprovenKeys: Set<RemoteMachineError> = [
+        .serverKeyMismatch, .serverProofMismatch, .invalidServerKeys,
+    ]
 
     /// What the composer says of it.
     public var text: String {
         switch self {
         case .notSent: String(localized: "Message not sent", bundle: #bundle)
         case .imageRefused: String(localized: "An image cannot be sent", bundle: #bundle)
+        case .keysUnproven: String(localized: "The machine’s keys could not be verified", bundle: #bundle)
         }
     }
 }

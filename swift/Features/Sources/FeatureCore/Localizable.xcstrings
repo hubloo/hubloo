@@ -497,6 +497,17 @@
         }
       }
     },
+    "The machine’s keys could not be verified" : {
+      "comment" : "The keys of the machine are not those the app pinned: neither the message nor its secrets left.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les clés de la machine n’ont pas pu être vérifiées"
+          }
+        }
+      }
+    },
     "Up Arrow" : {
       "localizations" : {
         "fr" : {

@@ -10,12 +10,12 @@ public protocol SessionCommands: AnyObject {
     /// Sends a message with the snapshot of the settings of the user, which a session imported from
     /// the history takes when the message relaunches it.
     func sendMessage(
-        _ sessionID: String, text: String, images: [MessageImage], now: Bool, snapshot: SessionSnapshot?
+        _ sessionID: String, text: String, images: [MessageImage], now: Bool, snapshot: PreparedSnapshot?
     ) async throws
     /// Sends a message, with the snapshot of the settings a relaunch takes, under the identifier the
     /// composer gave it: sent again under the same one, as after a failure, the service takes it once.
     func sendMessage(
-        _ sessionID: String, text: String, images: [MessageImage], snapshot: SessionSnapshot?, clientMessageID: String?
+        _ sessionID: String, text: String, images: [MessageImage], snapshot: PreparedSnapshot?, clientMessageID: String?
     ) async throws
     /// Takes a message of the user out of the queue of the agent, before the agent takes it, and
     /// returns whether it did: false when the agent took it first.
@@ -44,14 +44,14 @@ public protocol SessionCommands: AnyObject {
 extension SessionCommands {
     /// Sends the message alone, for commands that have no use for the settings.
     public func sendMessage(
-        _ sessionID: String, text: String, images: [MessageImage], now: Bool, snapshot: SessionSnapshot?
+        _ sessionID: String, text: String, images: [MessageImage], now: Bool, snapshot: PreparedSnapshot?
     ) async throws {
         try await sendMessage(sessionID, text: text, images: images, now: now)
     }
 
     /// Sends the message without its identifier, for commands that give it none of their own.
     public func sendMessage(
-        _ sessionID: String, text: String, images: [MessageImage], snapshot: SessionSnapshot?, clientMessageID: String?
+        _ sessionID: String, text: String, images: [MessageImage], snapshot: PreparedSnapshot?, clientMessageID: String?
     ) async throws {
         try await sendMessage(sessionID, text: text, images: images, now: false, snapshot: snapshot)
     }
@@ -60,7 +60,7 @@ extension SessionCommands {
 extension Store: SessionCommands {
     /// Sends a message under the identifier the composer gave it.
     public func sendMessage(
-        _ sessionID: String, text: String, images: [MessageImage], snapshot: SessionSnapshot?, clientMessageID: String?
+        _ sessionID: String, text: String, images: [MessageImage], snapshot: PreparedSnapshot?, clientMessageID: String?
     ) async throws {
         try await sendMessage(
             sessionID, text: text, images: images, now: false, snapshot: snapshot, clientMessageID: clientMessageID)
@@ -68,26 +68,21 @@ extension Store: SessionCommands {
 }
 
 /// Relaunch is what the app gives the chat for a message that relaunches a session imported from the
-/// history: whether the session may take the settings of the user, asked as the message goes, the
-/// settings it takes, and what records when the app relaunched it, so it comes on top of En cours at
-/// that fixed time.
+/// history: the settings the session takes, and what records when the app relaunched it, so it comes
+/// on top of En cours at that fixed time.
 public struct Relaunch {
-    /// allowed tells, as a message goes, whether it may carry the settings of the user, their secrets
-    /// with them: a message it refuses goes without.
-    public let allowed: @MainActor () -> Bool
-    /// settings builds the snapshot of the settings of the user.
-    public let settings: @MainActor () async throws -> SessionSnapshot
+    /// settings builds the settings of the user prepared for the machine of the given id, their
+    /// secrets as that machine takes them (Store.prepare), the machine the store places the session
+    /// on as the message goes.
+    public let settings: @MainActor (String) async throws -> PreparedSnapshot
     /// relaunched records that the app relaunched the session of the given id.
     public let relaunched: @MainActor (String) -> Void
 
-    /// Relaunch builds the settings with settings, when allowed says so as the message goes, and
-    /// records a relaunch with relaunched.
+    /// Relaunch builds the settings with settings and records a relaunch with relaunched.
     public init(
-        allowed: @escaping @MainActor () -> Bool = { true },
-        settings: @escaping @MainActor () async throws -> SessionSnapshot,
+        settings: @escaping @MainActor (String) async throws -> PreparedSnapshot,
         relaunched: @escaping @MainActor (String) -> Void
     ) {
-        self.allowed = allowed
         self.settings = settings
         self.relaunched = relaunched
     }
