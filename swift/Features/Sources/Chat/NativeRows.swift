@@ -123,7 +123,9 @@ enum NativeRows {
                     ? String(localized: "\(entries.count) sub-agents in parallel", bundle: #bundle)
                     : String(localized: "Sub-agent", bundle: #bundle),
                 agents: entries.map {
-                    SubagentSummary(id: $0.id, name: $0.name, task: $0.task, status: $0.status, prompt: $0.prompt)
+                    SubagentSummary(
+                        id: $0.id, name: $0.name, task: $0.task, status: $0.status, prompt: $0.prompt,
+                        clock: $0.start.map { RunningClock(start: $0) })
                 },
                 prompts: prompts, width: width)
         }

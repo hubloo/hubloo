@@ -2,6 +2,7 @@ import AppKit
 import DesignSystem
 import FeatureTesting
 import Kit
+import SwiftProtobuf
 import XCTest
 
 @testable import Chat
@@ -260,6 +261,8 @@ extension ChatHarness {
             $0.toolUseID = "toolu_\(number)"
             $0.status = .running
             $0.inputJson = #"{"command":"swift test"}"#
+            // Running for a minute: its line writes its clock while the invariants are checked.
+            $0.startTime = Google_Protobuf_Timestamp(date: Date.now.addingTimeInterval(-65))
         }
         let position = push {
             $0.id = callID
