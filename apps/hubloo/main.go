@@ -13,6 +13,7 @@ import (
 
 	"github.com/hubloo/hubloo/internal/app"
 	"github.com/hubloo/hubloo/internal/doctor"
+	"github.com/hubloo/hubloo/internal/install/launchd"
 	"github.com/hubloo/hubloo/internal/tail"
 	tailwebsocket "github.com/hubloo/hubloo/internal/tail/websocket"
 	"github.com/hubloo/hubloo/pkg/kit/cli"
@@ -24,7 +25,7 @@ func main() {
 		Name:  "hubloo",
 		Short: "The hubloo service of this machine",
 		Commands: []*cobra.Command{
-			app.ServeCommand(os.Stderr), doctor.Command(), tail.Command(tailwebsocket.New),
+			app.ServeCommand(os.Stderr), doctor.Command(launchd.New), tail.Command(tailwebsocket.New),
 		},
 		Components: doctor.Components,
 	}
