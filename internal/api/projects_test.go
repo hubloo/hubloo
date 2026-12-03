@@ -26,6 +26,7 @@ import (
 	searchmocks "github.com/hubloo/hubloo/internal/search/mocks"
 	sessionmocks "github.com/hubloo/hubloo/internal/sessionservice/mocks"
 	streammocks "github.com/hubloo/hubloo/internal/stream/mocks"
+	usermocks "github.com/hubloo/hubloo/internal/user/mocks"
 )
 
 var apiProject = &hubloov1.Project{Id: "prj_1", Name: "api", Remote: "github.com/hubloo/api", Folder: "/work/api"}
@@ -45,7 +46,7 @@ func foldersRequest(
 	t.Helper()
 	handler := api.NewHandler(mocks.NewMachineService(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t), users,
 		projects, folders, sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), inspectormocks.NewInspector(t),
-		importermocks.NewService(t), zerolog.Nop())
+		importermocks.NewService(t), usermocks.NewKeyRepository(t), zerolog.Nop())
 	return serve(t, handler, target, accept)
 }
 

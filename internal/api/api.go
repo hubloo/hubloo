@@ -19,6 +19,7 @@ import (
 	"github.com/hubloo/hubloo/internal/search"
 	"github.com/hubloo/hubloo/internal/sessionservice"
 	"github.com/hubloo/hubloo/internal/stream"
+	"github.com/hubloo/hubloo/internal/user"
 	"github.com/hubloo/hubloo/pkg/version"
 )
 
@@ -108,7 +109,7 @@ func NewHandler(
 	machines machine.MachineService, events stream.Stream, index search.SearchIndex, users identity.Identity,
 	projects project.ProjectRepository, folders project.FolderInspector, sessions sessionservice.SessionService,
 	modules module.Runner,
-	insp inspector.Inspector, imports importer.Service, log zerolog.Logger,
+	insp inspector.Inspector, imports importer.Service, keys user.KeyRepository, log zerolog.Logger,
 ) http.Handler {
 	enc := encoder{log: log}
 	mux := http.NewServeMux()
@@ -145,6 +146,9 @@ func NewHandler(
 		served[pattern] = true
 	}
 	for _, pattern := range (historyRoutes{imports: imports, enc: enc}).register(mux, users) {
+		served[pattern] = true
+	}
+	for _, pattern := range (keyRoutes{keys: keys, machines: machines, events: events, enc: enc}).register(mux, users) {
 		served[pattern] = true
 	}
 	for _, route := range routes {
