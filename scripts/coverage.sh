@@ -9,6 +9,7 @@ threshold=90
 # tests. A new suite is added here and in docs/conventions/testing.md.
 suites=(
   keystore/keystoretest
+  serverkey/serverkeytest
   user/usertest
   session/sessiontest
   item/itemtest

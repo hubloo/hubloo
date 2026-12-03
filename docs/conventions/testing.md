@@ -10,7 +10,7 @@
   `internal/<domain>/<domain>test` next to the interface (`internal/session/sessiontest`) whose
   `Run` takes a constructor.
 - Left out of the coverage, since the tests of the implementations run them, and listed one by one
-  in `scripts/coverage.sh`: the contract suites `keystoretest`, `usertest`, `sessiontest`,
+  in `scripts/coverage.sh`: the contract suites `keystoretest`, `serverkeytest`, `usertest`, `sessiontest`,
   `itemtest`, `eventtest`, `storetest`, `projecttest`, `commandtest`, `menutest`, `connectortest`,
   `historytest`, `importertest`, `inspectortest`, `workspacetest`, `searchtest`, `identitytest` and `executortest`
   (under `internal/<domain>/`), and the database of the SQLite tests,
