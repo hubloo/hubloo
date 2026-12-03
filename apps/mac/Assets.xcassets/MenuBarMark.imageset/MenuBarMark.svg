@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <!-- The head of the robot of the icon: its rim and its two eyes, the visor left empty. -->
+  <circle cx="8" cy="8" r="7.05" fill="none" stroke="#000" stroke-width="1.4"/>
+  <ellipse cx="5.68" cy="7.85" rx="1.54" ry="2.2" fill="#000"/>
+  <ellipse cx="10.32" cy="7.85" rx="1.54" ry="2.2" fill="#000"/>
+</svg>

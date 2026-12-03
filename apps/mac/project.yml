@@ -47,6 +47,9 @@ targets:
       # The icon of the app, an Icon Composer document that actool compiles into Assets.car
       # (docs/conventions/swift-style.md).
       - AppIcon.icon
+      # The images of the app, which actool compiles into the same Assets.car: the mark of the menu
+      # bar (docs/conventions/swift-style.md).
+      - Assets.xcassets
       - path: LaunchAgents/com.hubloo.service.plist
         buildPhase:
           copyFiles:
