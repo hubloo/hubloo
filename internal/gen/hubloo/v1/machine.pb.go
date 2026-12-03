@@ -36,7 +36,9 @@ type Machine struct {
 	// The version of the service.
 	Version string `protobuf:"bytes,5,opt,name=version,proto3" json:"version,omitempty"`
 	// The versions of the API the service serves, such as v1.
-	ApiVersions   []string `protobuf:"bytes,6,rep,name=api_versions,json=apiVersions,proto3" json:"api_versions,omitempty"`
+	ApiVersions []string `protobuf:"bytes,6,rep,name=api_versions,json=apiVersions,proto3" json:"api_versions,omitempty"`
+	// The public keys of the service (docs/remote.md); unset from a service older than them.
+	Keys          *ServerKeys `protobuf:"bytes,7,opt,name=keys,proto3" json:"keys,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -113,6 +115,78 @@ func (x *Machine) GetApiVersions() []string {
 	return nil
 }
 
+func (x *Machine) GetKeys() *ServerKeys {
+	if x != nil {
+		return x.Keys
+	}
+	return nil
+}
+
+// ServerKeys are the public keys of a service.
+type ServerKeys struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The DER of the SubjectPublicKeyInfo of the signing key, which proves the service.
+	SigningPublicKey []byte `protobuf:"bytes,1,opt,name=signing_public_key,json=signingPublicKey,proto3" json:"signing_public_key,omitempty"`
+	// The DER of the SubjectPublicKeyInfo of the sealing key, which the secrets are sealed for.
+	SealingPublicKey []byte `protobuf:"bytes,2,opt,name=sealing_public_key,json=sealingPublicKey,proto3" json:"sealing_public_key,omitempty"`
+	// The signature (r‖s) by the signing key over the SHA-256 of "hubloo-sealing-key-v1" ‖
+	// sealing_public_key.
+	SealingKeySignature []byte `protobuf:"bytes,3,opt,name=sealing_key_signature,json=sealingKeySignature,proto3" json:"sealing_key_signature,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
+}
+
+func (x *ServerKeys) Reset() {
+	*x = ServerKeys{}
+	mi := &file_hubloo_v1_machine_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ServerKeys) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ServerKeys) ProtoMessage() {}
+
+func (x *ServerKeys) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_machine_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ServerKeys.ProtoReflect.Descriptor instead.
+func (*ServerKeys) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_machine_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *ServerKeys) GetSigningPublicKey() []byte {
+	if x != nil {
+		return x.SigningPublicKey
+	}
+	return nil
+}
+
+func (x *ServerKeys) GetSealingPublicKey() []byte {
+	if x != nil {
+		return x.SealingPublicKey
+	}
+	return nil
+}
+
+func (x *ServerKeys) GetSealingKeySignature() []byte {
+	if x != nil {
+		return x.SealingKeySignature
+	}
+	return nil
+}
+
 // GetMachineRequest asks for the machine.
 type GetMachineRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -122,7 +196,7 @@ type GetMachineRequest struct {
 
 func (x *GetMachineRequest) Reset() {
 	*x = GetMachineRequest{}
-	mi := &file_hubloo_v1_machine_proto_msgTypes[1]
+	mi := &file_hubloo_v1_machine_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -134,7 +208,7 @@ func (x *GetMachineRequest) String() string {
 func (*GetMachineRequest) ProtoMessage() {}
 
 func (x *GetMachineRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_machine_proto_msgTypes[1]
+	mi := &file_hubloo_v1_machine_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -147,7 +221,7 @@ func (x *GetMachineRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMachineRequest.ProtoReflect.Descriptor instead.
 func (*GetMachineRequest) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_machine_proto_rawDescGZIP(), []int{1}
+	return file_hubloo_v1_machine_proto_rawDescGZIP(), []int{2}
 }
 
 // GetMachineResponse carries the machine.
@@ -161,7 +235,7 @@ type GetMachineResponse struct {
 
 func (x *GetMachineResponse) Reset() {
 	*x = GetMachineResponse{}
-	mi := &file_hubloo_v1_machine_proto_msgTypes[2]
+	mi := &file_hubloo_v1_machine_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -173,7 +247,7 @@ func (x *GetMachineResponse) String() string {
 func (*GetMachineResponse) ProtoMessage() {}
 
 func (x *GetMachineResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_machine_proto_msgTypes[2]
+	mi := &file_hubloo_v1_machine_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -186,7 +260,7 @@ func (x *GetMachineResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetMachineResponse.ProtoReflect.Descriptor instead.
 func (*GetMachineResponse) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_machine_proto_rawDescGZIP(), []int{2}
+	return file_hubloo_v1_machine_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *GetMachineResponse) GetMachine() *Machine {
@@ -205,7 +279,7 @@ type StreamRequest struct {
 
 func (x *StreamRequest) Reset() {
 	*x = StreamRequest{}
-	mi := &file_hubloo_v1_machine_proto_msgTypes[3]
+	mi := &file_hubloo_v1_machine_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -217,7 +291,7 @@ func (x *StreamRequest) String() string {
 func (*StreamRequest) ProtoMessage() {}
 
 func (x *StreamRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_machine_proto_msgTypes[3]
+	mi := &file_hubloo_v1_machine_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -230,7 +304,7 @@ func (x *StreamRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamRequest.ProtoReflect.Descriptor instead.
 func (*StreamRequest) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_machine_proto_rawDescGZIP(), []int{3}
+	return file_hubloo_v1_machine_proto_rawDescGZIP(), []int{4}
 }
 
 // StreamResponse is never sent: the stream answers with ServerFrames.
@@ -242,7 +316,7 @@ type StreamResponse struct {
 
 func (x *StreamResponse) Reset() {
 	*x = StreamResponse{}
-	mi := &file_hubloo_v1_machine_proto_msgTypes[4]
+	mi := &file_hubloo_v1_machine_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -254,7 +328,7 @@ func (x *StreamResponse) String() string {
 func (*StreamResponse) ProtoMessage() {}
 
 func (x *StreamResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_hubloo_v1_machine_proto_msgTypes[4]
+	mi := &file_hubloo_v1_machine_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -267,31 +341,200 @@ func (x *StreamResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamResponse.ProtoReflect.Descriptor instead.
 func (*StreamResponse) Descriptor() ([]byte, []int) {
-	return file_hubloo_v1_machine_proto_rawDescGZIP(), []int{4}
+	return file_hubloo_v1_machine_proto_rawDescGZIP(), []int{5}
+}
+
+// ListDirectoriesRequest asks for the directories inside a directory.
+type ListDirectoriesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// An absolute path; empty for the home of the account of the service.
+	Path          string `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListDirectoriesRequest) Reset() {
+	*x = ListDirectoriesRequest{}
+	mi := &file_hubloo_v1_machine_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListDirectoriesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListDirectoriesRequest) ProtoMessage() {}
+
+func (x *ListDirectoriesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_machine_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListDirectoriesRequest.ProtoReflect.Descriptor instead.
+func (*ListDirectoriesRequest) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_machine_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ListDirectoriesRequest) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+// Directory is a directory of the machine.
+type Directory struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// Its absolute path.
+	Path          string `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Directory) Reset() {
+	*x = Directory{}
+	mi := &file_hubloo_v1_machine_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Directory) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Directory) ProtoMessage() {}
+
+func (x *Directory) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_machine_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Directory.ProtoReflect.Descriptor instead.
+func (*Directory) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_machine_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *Directory) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *Directory) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+// ListDirectoriesResponse carries the directories inside a directory, by name.
+type ListDirectoriesResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The absolute path listed.
+	Path          string       `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	Directories   []*Directory `protobuf:"bytes,2,rep,name=directories,proto3" json:"directories,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListDirectoriesResponse) Reset() {
+	*x = ListDirectoriesResponse{}
+	mi := &file_hubloo_v1_machine_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListDirectoriesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListDirectoriesResponse) ProtoMessage() {}
+
+func (x *ListDirectoriesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_machine_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListDirectoriesResponse.ProtoReflect.Descriptor instead.
+func (*ListDirectoriesResponse) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_machine_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *ListDirectoriesResponse) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *ListDirectoriesResponse) GetDirectories() []*Directory {
+	if x != nil {
+		return x.Directories
+	}
+	return nil
 }
 
 var File_hubloo_v1_machine_proto protoreflect.FileDescriptor
 
 const file_hubloo_v1_machine_proto_rawDesc = "" +
 	"\n" +
-	"\x17hubloo/v1/machine.proto\x12\thubloo.v1\x1a\x1cgoogle/api/annotations.proto\"\x8e\x01\n" +
+	"\x17hubloo/v1/machine.proto\x12\thubloo.v1\x1a\x1cgoogle/api/annotations.proto\"\xb9\x01\n" +
 	"\aMachine\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x0e\n" +
 	"\x02os\x18\x03 \x01(\tR\x02os\x12\x12\n" +
 	"\x04arch\x18\x04 \x01(\tR\x04arch\x12\x18\n" +
 	"\aversion\x18\x05 \x01(\tR\aversion\x12!\n" +
-	"\fapi_versions\x18\x06 \x03(\tR\vapiVersions\"\x13\n" +
+	"\fapi_versions\x18\x06 \x03(\tR\vapiVersions\x12)\n" +
+	"\x04keys\x18\a \x01(\v2\x15.hubloo.v1.ServerKeysR\x04keys\"\x9c\x01\n" +
+	"\n" +
+	"ServerKeys\x12,\n" +
+	"\x12signing_public_key\x18\x01 \x01(\fR\x10signingPublicKey\x12,\n" +
+	"\x12sealing_public_key\x18\x02 \x01(\fR\x10sealingPublicKey\x122\n" +
+	"\x15sealing_key_signature\x18\x03 \x01(\fR\x13sealingKeySignature\"\x13\n" +
 	"\x11GetMachineRequest\"B\n" +
 	"\x12GetMachineResponse\x12,\n" +
 	"\amachine\x18\x01 \x01(\v2\x12.hubloo.v1.MachineR\amachine\"\x0f\n" +
 	"\rStreamRequest\"\x10\n" +
-	"\x0eStreamResponse2\xc3\x01\n" +
+	"\x0eStreamResponse\",\n" +
+	"\x16ListDirectoriesRequest\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\"3\n" +
+	"\tDirectory\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
+	"\x04path\x18\x02 \x01(\tR\x04path\"e\n" +
+	"\x17ListDirectoriesResponse\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x126\n" +
+	"\vdirectories\x18\x02 \x03(\v2\x14.hubloo.v1.DirectoryR\vdirectories2\xb6\x02\n" +
 	"\x0eMachineService\x12^\n" +
 	"\n" +
 	"GetMachine\x12\x1c.hubloo.v1.GetMachineRequest\x1a\x1d.hubloo.v1.GetMachineResponse\"\x13\x82\xd3\xe4\x93\x02\r\x12\v/v1/machine\x12Q\n" +
 	"\x06Stream\x12\x18.hubloo.v1.StreamRequest\x1a\x19.hubloo.v1.StreamResponse\"\x12\x82\xd3\xe4\x93\x02\f\x12\n" +
-	"/v1/streamB\x9c\x01\n" +
+	"/v1/stream\x12q\n" +
+	"\x0fListDirectories\x12!.hubloo.v1.ListDirectoriesRequest\x1a\".hubloo.v1.ListDirectoriesResponse\"\x17\x82\xd3\xe4\x93\x02\x11\x12\x0f/v1/directoriesB\x9c\x01\n" +
 	"\rcom.hubloo.v1B\fMachineProtoP\x01Z8github.com/hubloo/hubloo/internal/gen/hubloo/v1;hubloov1\xa2\x02\x03HXX\xaa\x02\tHubloo.V1\xca\x02\tHubloo\\V1\xe2\x02\x15Hubloo\\V1\\GPBMetadata\xea\x02\n" +
 	"Hubloo::V1b\x06proto3"
 
@@ -307,25 +550,33 @@ func file_hubloo_v1_machine_proto_rawDescGZIP() []byte {
 	return file_hubloo_v1_machine_proto_rawDescData
 }
 
-var file_hubloo_v1_machine_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_hubloo_v1_machine_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_hubloo_v1_machine_proto_goTypes = []any{
-	(*Machine)(nil),            // 0: hubloo.v1.Machine
-	(*GetMachineRequest)(nil),  // 1: hubloo.v1.GetMachineRequest
-	(*GetMachineResponse)(nil), // 2: hubloo.v1.GetMachineResponse
-	(*StreamRequest)(nil),      // 3: hubloo.v1.StreamRequest
-	(*StreamResponse)(nil),     // 4: hubloo.v1.StreamResponse
+	(*Machine)(nil),                 // 0: hubloo.v1.Machine
+	(*ServerKeys)(nil),              // 1: hubloo.v1.ServerKeys
+	(*GetMachineRequest)(nil),       // 2: hubloo.v1.GetMachineRequest
+	(*GetMachineResponse)(nil),      // 3: hubloo.v1.GetMachineResponse
+	(*StreamRequest)(nil),           // 4: hubloo.v1.StreamRequest
+	(*StreamResponse)(nil),          // 5: hubloo.v1.StreamResponse
+	(*ListDirectoriesRequest)(nil),  // 6: hubloo.v1.ListDirectoriesRequest
+	(*Directory)(nil),               // 7: hubloo.v1.Directory
+	(*ListDirectoriesResponse)(nil), // 8: hubloo.v1.ListDirectoriesResponse
 }
 var file_hubloo_v1_machine_proto_depIdxs = []int32{
-	0, // 0: hubloo.v1.GetMachineResponse.machine:type_name -> hubloo.v1.Machine
-	1, // 1: hubloo.v1.MachineService.GetMachine:input_type -> hubloo.v1.GetMachineRequest
-	3, // 2: hubloo.v1.MachineService.Stream:input_type -> hubloo.v1.StreamRequest
-	2, // 3: hubloo.v1.MachineService.GetMachine:output_type -> hubloo.v1.GetMachineResponse
-	4, // 4: hubloo.v1.MachineService.Stream:output_type -> hubloo.v1.StreamResponse
-	3, // [3:5] is the sub-list for method output_type
-	1, // [1:3] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	1, // 0: hubloo.v1.Machine.keys:type_name -> hubloo.v1.ServerKeys
+	0, // 1: hubloo.v1.GetMachineResponse.machine:type_name -> hubloo.v1.Machine
+	7, // 2: hubloo.v1.ListDirectoriesResponse.directories:type_name -> hubloo.v1.Directory
+	2, // 3: hubloo.v1.MachineService.GetMachine:input_type -> hubloo.v1.GetMachineRequest
+	4, // 4: hubloo.v1.MachineService.Stream:input_type -> hubloo.v1.StreamRequest
+	6, // 5: hubloo.v1.MachineService.ListDirectories:input_type -> hubloo.v1.ListDirectoriesRequest
+	3, // 6: hubloo.v1.MachineService.GetMachine:output_type -> hubloo.v1.GetMachineResponse
+	5, // 7: hubloo.v1.MachineService.Stream:output_type -> hubloo.v1.StreamResponse
+	8, // 8: hubloo.v1.MachineService.ListDirectories:output_type -> hubloo.v1.ListDirectoriesResponse
+	6, // [6:9] is the sub-list for method output_type
+	3, // [3:6] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_v1_machine_proto_init() }
@@ -339,7 +590,7 @@ func file_hubloo_v1_machine_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hubloo_v1_machine_proto_rawDesc), len(file_hubloo_v1_machine_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   5,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

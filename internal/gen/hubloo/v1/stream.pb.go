@@ -406,7 +406,11 @@ type Hello struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	Machine *Machine               `protobuf:"bytes,1,opt,name=machine,proto3" json:"machine,omitempty"`
 	// The sequence of the last event of the user now.
-	Cursor        int64 `protobuf:"varint,2,opt,name=cursor,proto3" json:"cursor,omitempty"`
+	Cursor int64 `protobuf:"varint,2,opt,name=cursor,proto3" json:"cursor,omitempty"`
+	// The signature (r‖s) by the signing key of the service over the SHA-256 of "hubloo-hello-v1" ‖
+	// the challenge of the request ‖ the machine id; empty when the request carried no
+	// Hubloo-Challenge (docs/remote.md).
+	ServerProof   []byte `protobuf:"bytes,3,opt,name=server_proof,json=serverProof,proto3" json:"server_proof,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -453,6 +457,13 @@ func (x *Hello) GetCursor() int64 {
 		return x.Cursor
 	}
 	return 0
+}
+
+func (x *Hello) GetServerProof() []byte {
+	if x != nil {
+		return x.ServerProof
+	}
+	return nil
 }
 
 // Event is a durable change, numbered in the order it happened for the user. The app applies the
@@ -1124,10 +1135,11 @@ const file_hubloo_v1_stream_proto_rawDesc = "" +
 	"\x04live\x18\x03 \x01(\v2\x14.hubloo.v1.LiveEventH\x00R\x04live\x12+\n" +
 	"\x06resync\x18\x04 \x01(\v2\x11.hubloo.v1.ResyncH\x00R\x06resync\x12%\n" +
 	"\x04pong\x18\x05 \x01(\v2\x0f.hubloo.v1.PongH\x00R\x04pongB\a\n" +
-	"\x05frame\"M\n" +
+	"\x05frame\"p\n" +
 	"\x05Hello\x12,\n" +
 	"\amachine\x18\x01 \x01(\v2\x12.hubloo.v1.MachineR\amachine\x12\x16\n" +
-	"\x06cursor\x18\x02 \x01(\x03R\x06cursor\"\xd6\x02\n" +
+	"\x06cursor\x18\x02 \x01(\x03R\x06cursor\x12!\n" +
+	"\fserver_proof\x18\x03 \x01(\fR\vserverProof\"\xd6\x02\n" +
 	"\x05Event\x12\x10\n" +
 	"\x03seq\x18\x01 \x01(\x03R\x03seq\x12.\n" +
 	"\x04time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12.\n" +

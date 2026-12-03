@@ -228,6 +228,11 @@ public nonisolated struct Hubloo_V1_Hello: Sendable {
   /// The sequence of the last event of the user now.
   public var cursor: Int64 = 0
 
+  /// The signature (r‖s) by the signing key of the service over the SHA-256 of "hubloo-hello-v1" ‖
+  /// the challenge of the request ‖ the machine id; empty when the request carried no
+  /// Hubloo-Challenge (docs/remote.md).
+  public var serverProof: Data = Data()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -788,7 +793,7 @@ nonisolated extension Hubloo_V1_ServerFrame: SwiftProtobuf.Message, SwiftProtobu
 
 nonisolated extension Hubloo_V1_Hello: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Hello"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}machine\0\u{1}cursor\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}machine\0\u{1}cursor\0\u{3}server_proof\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -798,6 +803,7 @@ nonisolated extension Hubloo_V1_Hello: SwiftProtobuf.Message, SwiftProtobuf._Mes
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularMessageField(value: &self._machine) }()
       case 2: try { try decoder.decodeSingularInt64Field(value: &self.cursor) }()
+      case 3: try { try decoder.decodeSingularBytesField(value: &self.serverProof) }()
       default: break
       }
     }
@@ -814,12 +820,16 @@ nonisolated extension Hubloo_V1_Hello: SwiftProtobuf.Message, SwiftProtobuf._Mes
     if self.cursor != 0 {
       try visitor.visitSingularInt64Field(value: self.cursor, fieldNumber: 2)
     }
+    if !self.serverProof.isEmpty {
+      try visitor.visitSingularBytesField(value: self.serverProof, fieldNumber: 3)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Hubloo_V1_Hello, rhs: Hubloo_V1_Hello) -> Bool {
     if lhs._machine != rhs._machine {return false}
     if lhs.cursor != rhs.cursor {return false}
+    if lhs.serverProof != rhs.serverProof {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
