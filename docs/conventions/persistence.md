@@ -50,6 +50,10 @@ A PostgreSQL implementation brings its own SQL and migrations, and passes the sa
   on SQLite by the write lock every transaction takes when it begins (`_txlock=immediate`). An
   engine whose writers run side by side, such as PostgreSQL, keeps a counter row per user and locks
   it (`SELECT … FOR UPDATE`) in the transaction of the append.
+- A user removed is marked `deleted`, never deleted: their events, their sessions until purged and
+  the conversations they deleted still name them. In the same transaction, the conversations of
+  their sessions, live and deleted, join those the default user deleted, whose import reads the
+  history they stay in. Every query of the users skips them, and their name is free again.
 - A deleted session leaves nothing of the user behind. Its unit of work marks it and its
   sub-agents `deleted`, empties their rows of the title, folder, settings and everything else of
   the user but their items and touched paths, and removes their read cursors and import states;
