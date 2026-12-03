@@ -31,3 +31,8 @@ func TestAContextWithoutAUserIsUnauthenticated(t *testing.T) {
 		require.ErrorIs(t, err, identity.ErrUnauthenticated)
 	}
 }
+
+func TestARequestIsLocalOnlyWhenMarked(t *testing.T) {
+	assert.False(t, identity.IsLocal(t.Context()))
+	assert.True(t, identity.IsLocal(identity.WithLocal(t.Context())))
+}
