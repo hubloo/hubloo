@@ -23,6 +23,8 @@ func TestLoadUsesTheGivenDataDir(t *testing.T) {
 	assert.Equal(t, "Ov23liClient", cfg.GitHubClientID)
 	assert.Equal(t, filepath.Join(dir, "hubloo.sock"), cfg.SocketPath())
 	assert.Equal(t, filepath.Join(dir, "key"), cfg.KeyPath())
+	assert.Equal(t, filepath.Join(dir, "signing-key.pem"), cfg.SigningKeyPath())
+	assert.Equal(t, filepath.Join(dir, "sealing-key.pem"), cfg.SealingKeyPath())
 	assert.Equal(t, filepath.Join(dir, "hubloo.lock"), cfg.LockPath())
 	assert.Equal(t, filepath.Join(dir, "hubloo.db"), cfg.DatabasePath())
 	assert.Equal(t, filepath.Join(dir, "runner-stderr.log"), cfg.RunnerStderrPath())
