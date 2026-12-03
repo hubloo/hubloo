@@ -31,7 +31,14 @@ public struct ChatScreen: View {
             ChatContent(model: model)
         } else {
             Color.clear.onAppear {
-                model = ChatModel(sessionID: sessionID, store: store, relaunch: relaunch, settings: settings)
+                let built = ChatModel(sessionID: sessionID, store: store, relaunch: relaunch, settings: settings)
+                if let settings {
+                    // A fork is a new chat: its folder comes into the list of the user.
+                    built.onFork = { [store, sessionID] _ in
+                        Task { await FolderKeeper.addFolder(of: sessionID, store: store, settings: settings) }
+                    }
+                }
+                model = built
             }
         }
     }

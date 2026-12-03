@@ -19,8 +19,8 @@ import Testing
         let pager = SidebarPager()
         pager.show(.inProgress)
         let switches: [(SidebarMode, SidebarSlide)] = [
-            (.projects, .forward), (.inProgress, .backward), (.projects, .forward), (.recents, .forward),
-            (.search, .forward), (.projects, .backward), (.inProgress, .backward), (.search, .forward),
+            (.folders, .forward), (.inProgress, .backward), (.folders, .forward), (.recents, .forward),
+            (.search, .forward), (.folders, .backward), (.inProgress, .backward), (.search, .forward),
         ]
         for (mode, slide) in switches {
             pager.show(mode)
@@ -32,8 +32,8 @@ import Testing
     @Test func showingTheViewOnScreenKeepsTheLastSlide() {
         let pager = SidebarPager()
         pager.show(.recents)
-        pager.show(.projects)
-        pager.show(.projects)
+        pager.show(.folders)
+        pager.show(.folders)
         #expect(pager.slide == .backward)
     }
 
@@ -53,7 +53,7 @@ import Testing
         // switch goes back.
         let pager = SidebarPager()
         pager.show(.inProgress)
-        pager.show(.projects)
+        pager.show(.folders)
         let drawn = pager.transition
         pager.show(.inProgress)
         #expect(SidebarPageTransition.offset(of: .didDisappear, slide: drawn.pager.slide) == 1)
@@ -77,15 +77,15 @@ struct SidebarPagesTests {
     }
 
     @Test(arguments: [
-        // In progress, then Projects to its right: Projects comes in from the trailing edge.
-        Case(before: [.inProgress], target: .projects, side: .trailing),
+        // In progress, then Folders to its right: Folders comes in from the trailing edge.
+        Case(before: [.inProgress], target: .folders, side: .trailing),
         // Back to In progress, to its left: it comes in from the leading edge, after a forward switch.
-        Case(before: [.inProgress, .projects], target: .inProgress, side: .leading),
+        Case(before: [.inProgress, .folders], target: .inProgress, side: .leading),
         // Forward again after going back.
-        Case(before: [.inProgress, .projects, .inProgress], target: .projects, side: .trailing),
+        Case(before: [.inProgress, .folders, .inProgress], target: .folders, side: .trailing),
         // Forward past it, then back over two places.
-        Case(before: [.inProgress, .projects], target: .recents, side: .trailing),
-        Case(before: [.inProgress, .projects, .recents], target: .inProgress, side: .leading),
+        Case(before: [.inProgress, .folders], target: .recents, side: .trailing),
+        Case(before: [.inProgress, .folders, .recents], target: .inProgress, side: .leading),
         Case(before: [.search], target: .inProgress, side: .leading),
     ])
     func theViewComingInComesFromTheSideOfItsPlaceInTheSwitcher(_ test: Case) throws {
@@ -179,9 +179,9 @@ private struct PagesProbe: View {
 @MainActor @Suite(.enabled("needs a Mac that draws moves off screen") { await OffscreenDrawing.drawsMovesHalfway })
 struct SidebarRealPagesTests {
     @Test(arguments: [
-        (SidebarMode.inProgress, SidebarMode.projects), (.projects, .inProgress), (.projects, .recents),
-        (.recents, .projects), (.inProgress, .recents), (.recents, .inProgress), (.projects, .search),
-        (.search, .projects), (.inProgress, .search), (.search, .inProgress),
+        (SidebarMode.inProgress, SidebarMode.folders), (.folders, .inProgress), (.folders, .recents),
+        (.recents, .folders), (.inProgress, .recents), (.recents, .inProgress), (.folders, .search),
+        (.search, .folders), (.inProgress, .search), (.search, .inProgress),
     ])
     func theTwoViewsSlideTogetherTheWayOfTheSwitch(_ from: SidebarMode, _ target: SidebarMode) throws {
         let leaving = try RealPagesHost(showing: from).profile()

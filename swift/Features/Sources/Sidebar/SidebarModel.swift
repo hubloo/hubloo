@@ -17,13 +17,13 @@ public final class SessionRowBox {
     }
 }
 
-/// ProjectRowBox holds the row of one project, observed on its own.
+/// FolderRowBox holds the row of one folder, observed on its own.
 @MainActor @Observable
-public final class ProjectRowBox {
+public final class FolderRowBox {
     /// row is what the row shows.
-    public internal(set) var row: ProjectRow
+    public internal(set) var row: FolderRow
 
-    init(_ row: ProjectRow) {
+    init(_ row: FolderRow) {
         self.row = row
     }
 }
@@ -40,7 +40,7 @@ public final class GroupRowBox {
 }
 
 /// SidebarModel lays out the views of the sidebar as the sessions change. It follows the store, the
-/// manual order and the groups of chats, builds a SidebarSnapshot off the main thread, the changes of a burst together,
+/// folders, the manual order and the groups of chats, builds a SidebarSnapshot off the main thread, the changes of a burst together,
 /// then hands each list its ids and each row its own box, so a session whose agent works redraws
 /// its row and nothing else. One timer writes the ages again every minute.
 @MainActor @Observable
@@ -49,19 +49,19 @@ public final class SidebarModel {
     public private(set) var inProgress: [TableListItem<String>] = []
     /// recents is the Récents view.
     public private(set) var recents: [TableListItem<String>] = []
-    /// projects is the Projets view.
-    public private(set) var projects: [TableListItem<String>] = []
-    /// projectSessions are the sessions of each project, by project id.
-    public private(set) var projectSessions: [String: [TableListItem<String>]] = [:]
-    /// projectNames are the names of the projects, by id.
-    public private(set) var projectNames: [String: String] = [:]
-    /// projectOfSession is the project of each session, by session id.
-    public private(set) var projectOfSession: [String: String] = [:]
+    /// folders is the Folders view.
+    public private(set) var folders: [TableListItem<String>] = []
+    /// folderSessions are the sessions of each folder, by folder id.
+    public private(set) var folderSessions: [String: [TableListItem<String>]] = [:]
+    /// folderNames are the names of the folders, by id.
+    public private(set) var folderNames: [String: String] = [:]
+    /// folderOfSession is the folder of each session in one, by session id.
+    public private(set) var folderOfSession: [String: String] = [:]
     /// isLaidOut says the views were laid out once since attach: until then, they list nothing.
     public private(set) var isLaidOut = false
 
     @ObservationIgnored private var sessionBoxes: [String: SessionRowBox] = [:]
-    @ObservationIgnored private var projectBoxes: [String: ProjectRowBox] = [:]
+    @ObservationIgnored private var folderBoxes: [String: FolderRowBox] = [:]
     @ObservationIgnored private var groupBoxes: [String: GroupRowBox] = [:]
     @ObservationIgnored private var snapshot = SidebarSnapshot()
     @ObservationIgnored private var store: Store?
@@ -94,9 +94,9 @@ public final class SidebarModel {
         sessionBoxes[id]
     }
 
-    /// projectRow is the box of the row of the project id, nil when no list holds it.
-    public func projectRow(_ id: String) -> ProjectRowBox? {
-        projectBoxes[id]
+    /// folderRow is the box of the row of the folder id, nil when no list holds it.
+    public func folderRow(_ id: String) -> FolderRowBox? {
+        folderBoxes[id]
     }
 
     /// groupRow is the box of the row of the group of chats the row id names, nil when no list holds
@@ -105,8 +105,8 @@ public final class SidebarModel {
         groupBoxes[id]
     }
 
-    /// attach follows store, settings and the groups of chats of navigation: it lays the views out
-    /// at once, then again as they change, until detach.
+    /// attach follows store, settings, whose folders it lists, and the groups of chats of navigation:
+    /// it lays the views out at once, then again as they change, until detach.
     public func attach(store: Store, settings: SettingsModel, navigation: Navigation? = nil) {
         guard self.store !== store || self.settings !== settings || self.navigation !== navigation else { return }
         self.store = store
@@ -147,9 +147,8 @@ public final class SidebarModel {
                 store.session(id).flatMap { $0.archived ? $0 : nil }
             }
             return SidebarInput(
-                sessions: store.sessions(), gitStates: store.gitStates(),
-                projectsByMachine: store.projectsByMachineID(), order: settings.settings.order, now: now(),
-                groups: groups, groupSessions: groupSessions)
+                sessions: store.sessions(), gitStates: store.gitStates(), folders: settings.settings.folders,
+                order: settings.settings.order, now: now(), groups: groups, groupSessions: groupSessions)
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self, self.registration == registration else { return }
@@ -191,7 +190,7 @@ public final class SidebarModel {
     /// apply hands the lists their ids and the rows that changed their boxes.
     private func apply(_ next: SidebarSnapshot, changes: SidebarChanges) {
         Self.update(&sessionBoxes, ids: changes.sessions, rows: next.rows, make: SessionRowBox.init) { $0.row = $1 }
-        Self.update(&projectBoxes, ids: changes.projects, rows: next.projectRows, make: ProjectRowBox.init) {
+        Self.update(&folderBoxes, ids: changes.folders, rows: next.folderRows, make: FolderRowBox.init) {
             $0.row = $1
         }
         Self.update(&groupBoxes, ids: changes.groups, rows: next.groupRows, make: GroupRowBox.init) { $0.row = $1 }
@@ -199,10 +198,10 @@ public final class SidebarModel {
             switch list {
             case .inProgress: inProgress = next.inProgress
             case .recents: recents = next.recents
-            case .projects: projects = next.projects
-            case .projectSessions: projectSessions = next.projectSessions
-            case .projectNames: projectNames = next.projectNames
-            case .projectOfSession: projectOfSession = next.projectOfSession
+            case .folders: folders = next.folders
+            case .folderSessions: folderSessions = next.folderSessions
+            case .folderNames: folderNames = next.folderNames
+            case .folderOfSession: folderOfSession = next.folderOfSession
             }
         }
         snapshot = next

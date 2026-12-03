@@ -43,6 +43,16 @@
         }
       }
     },
+    "Folders" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dossiers"
+          }
+        }
+      }
+    },
     "Machine" : {
       "comment" : "The machine a new session runs on.",
       "localizations" : {
@@ -71,16 +81,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Modèle"
-          }
-        }
-      }
-    },
-    "Projects" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Projets"
           }
         }
       }

@@ -20,15 +20,20 @@ private func session(
         createdMinutesAgo: createdMinutesAgo, now: now)
 }
 
-/// local is the key of the local project of the folder on the machine of the fixtures.
-private func local(_ folder: String) -> String {
-    ProjectIndex.key(machineID: PreviewFixtures.machineID, folder: folder)
+/// folders are the folders of the user for the paths given, on the machine of the fixtures, in their
+/// order, each known by its path.
+private func folders(_ paths: [String]) -> FolderList {
+    FolderList(
+        folders: paths.map {
+            Folder(
+                id: $0, name: FolderPath.name(of: $0) ?? $0, paths: [PreviewFixtures.machineID: $0],
+                created: now.addingTimeInterval(-3600))
+        })
 }
 
-private func order(sessions: [String] = [], projects: [String] = []) -> ManualOrder {
+private func order(sessions: [String] = []) -> ManualOrder {
     var order = ManualOrder()
     order.sessions = sessions
-    order.projects = projects
     return order
 }
 
@@ -55,7 +60,8 @@ private func order(sessions: [String] = [], projects: [String] = []) -> ManualOr
         #expect(SidebarLists.inProgress(all, order: order()).map(\.id).contains("relaunched"))
         #expect(!SidebarLists.inProgress(all, order: order()).map(\.id).contains("imported"))
         #expect(!SidebarLists.recents(all).map(\.id).contains("imported"))
-        #expect(SidebarLists.projects([imported], order: order()).isEmpty)
+        let lookup = FolderLookup(folders: folders(["/dev/api"]))
+        #expect(SidebarLists.folders([imported], lookup: lookup).allSatisfy { $0.sessions.isEmpty })
     }
 
     @Test func putsASessionTheAppRelaunchedOnTopAtTheTimeOfItsRelaunch() {
@@ -85,50 +91,54 @@ private func order(sessions: [String] = [], projects: [String] = []) -> ManualOr
         #expect(SidebarLists.recents(sessions).map(\.id) == ["a", "c", "b"])
     }
 
-    @Test func listsTheProjectsInTheirManualOrder() {
-        let projects = SidebarLists.projects(
-            sessions, order: order(projects: [local("/dev/landing"), local("/dev/api")]))
-        #expect(projects.map(\.name) == ["landing", "api"])
+    @Test func listsTheFoldersInTheOrderOfTheirList() {
+        let listed = SidebarLists.folders(
+            sessions, lookup: FolderLookup(folders: folders(["/dev/landing", "/dev/empty", "/dev/api"])))
+        #expect(listed.map(\.name) == ["landing", "empty", "api"])
+        #expect(listed.map(\.sessions.count) == [1, 0, 2])
     }
 
-    @Test func listsTheSessionsOfAProject() {
+    @Test func listsTheSessionsOfAFolder() {
         let listed = SidebarLists.sessions(
-            ofProject: local("/dev/api"), in: sessions, order: order(sessions: ["a", "c"]))
+            ofFolder: "/dev/api", in: sessions, order: order(sessions: ["a", "c"]),
+            lookup: FolderLookup(folders: folders(["/dev/api"])))
         #expect(listed.map(\.id) == ["a", "c"])
     }
 
-    @Test func forgetsTheOpenProjectOnceItIsGone() {
-        #expect(SidebarLists.openProject(local("/dev/api"), in: sessions) == local("/dev/api"))
-        #expect(SidebarLists.openProject(local("/dev/gone"), in: sessions) == nil)
-        #expect(SidebarLists.openProject(nil, in: sessions) == nil)
-        let archived = [session("x", cwd: "/dev/old", archived: true)]
-        #expect(SidebarLists.openProject(local("/dev/old"), in: archived) == nil)
+    @Test func keepsTheOpenFolderUntilItIsRemoved() {
+        var list = folders(["/dev/api", "/dev/empty"])
+        #expect(SidebarLists.openFolder("/dev/empty", in: list) == "/dev/empty", "a folder without sessions")
+        #expect(SidebarLists.openFolder(nil, in: list) == nil)
+        list.remove("/dev/empty")
+        #expect(SidebarLists.openFolder("/dev/empty", in: list) == nil)
     }
 
     @Test func stepsThroughWhatTheViewLists() {
         let manual = order(sessions: ["a", "b", "c"])
+        let lookup = FolderLookup(folders: folders(["/dev/api"]))
         #expect(
-            SidebarLists.visibleSessionIDs(mode: .recents, openProject: nil, sessions: sessions, order: manual) == [
+            SidebarLists.visibleSessionIDs(mode: .recents, openFolder: nil, sessions: sessions, order: manual) == [
                 "a", "c", "b",
             ])
         #expect(
             SidebarLists.visibleSessionIDs(
-                mode: .projects, openProject: local("/dev/api"), sessions: sessions, order: manual)
+                mode: .folders, openFolder: "/dev/api", sessions: sessions, order: manual, lookup: lookup)
                 == ["a", "c"])
         #expect(
-            SidebarLists.visibleSessionIDs(mode: .search, openProject: nil, sessions: sessions, order: manual) == [
+            SidebarLists.visibleSessionIDs(mode: .search, openFolder: nil, sessions: sessions, order: manual) == [
                 "a", "b", "c",
             ])
         #expect(
-            SidebarLists.visibleSessionIDs(mode: .projects, openProject: nil, sessions: sessions, order: manual) == [
+            SidebarLists.visibleSessionIDs(mode: .folders, openFolder: nil, sessions: sessions, order: manual) == [
                 "a", "b", "c",
             ])
     }
 
-    @Test func selectsTheProjectOfTheOpenChat() {
-        #expect(SidebarLists.selectedProject(of: "b", in: sessions) == local("/dev/landing"))
-        #expect(SidebarLists.selectedProject(of: "gone", in: sessions) == nil)
-        #expect(SidebarLists.selectedProject(of: nil, in: sessions) == nil)
+    @Test func selectsTheFolderOfTheOpenChat() {
+        let lookup = FolderLookup(folders: folders(["/dev/api", "/dev/landing"]))
+        #expect(SidebarLists.selectedFolder(of: "b", in: sessions, lookup: lookup) == "/dev/landing")
+        #expect(SidebarLists.selectedFolder(of: "gone", in: sessions, lookup: lookup) == nil)
+        #expect(SidebarLists.selectedFolder(of: nil, in: sessions, lookup: lookup) == nil)
     }
 }
 
@@ -191,14 +201,14 @@ private func order(sessions: [String] = [], projects: [String] = []) -> ManualOr
 
 @Suite struct SidebarSlideTests {
     @Test func aViewFurtherRightComesInFromTheTrailingEdge() {
-        let slide = SidebarSlide.between(.projects, .recents)
+        let slide = SidebarSlide.between(.folders, .recents)
         #expect(slide == .forward)
         #expect(slide.insertion == .trailing)
         #expect(slide.removal == .leading)
     }
 
     @Test func aViewFurtherLeftComesInFromTheLeadingEdge() {
-        let slide = SidebarSlide.between(.recents, .projects)
+        let slide = SidebarSlide.between(.recents, .folders)
         #expect(slide == .backward)
         #expect(slide.insertion == .leading)
         #expect(slide.removal == .trailing)
@@ -213,7 +223,7 @@ private func order(sessions: [String] = [], projects: [String] = []) -> ManualOr
 
 @Suite struct SidebarHintTests {
     @Test func everyListInvitesToOpenAChatWithItsShortcut() {
-        for mode in [SidebarMode.inProgress, .projects, .recents] {
+        for mode in [SidebarMode.inProgress, .folders, .recents] {
             let hint = SidebarHint.hint(for: mode)
             #expect(hint?.shortcut == "⌘N")
             #expect(hint?.symbol == mode.symbol)

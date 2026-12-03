@@ -18,7 +18,7 @@ public protocol SessionFocus: AnyObject {
 }
 
 /// Navigation is what the window shows: the session open in the centre or the new session, the groups
-/// of chats and the one shown, the view of the sidebar, the project opened in it, whether the
+/// of chats and the one shown, the view of the sidebar, the folder opened in it, whether the
 /// inspector shows. It is the state of the interface alone; the state of the sessions lives in the
 /// Kit store. The app creates one, and it is the SessionFocus of the app.
 @MainActor @Observable
@@ -66,9 +66,9 @@ public final class Navigation: SessionFocus {
     public private(set) var groups: ChatGroups
     /// sidebarMode is the view of the sidebar.
     public var sidebarMode: SidebarMode
-    /// openProject is the key of the project whose sessions the Projets view shows, nil for the list
-    /// of the projects.
-    public var openProject: String?
+    /// openFolder is the id of the folder whose sessions the Folders view shows, nil for the list of
+    /// the folders.
+    public var openFolder: String?
     /// visibleSessionIDs are the sessions the sidebar lists, in their order, for ⌘↑ and ⌘↓, and to
     /// take the place of the session open once it leaves.
     public var visibleSessionIDs: [String] = []

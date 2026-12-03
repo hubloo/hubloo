@@ -44,7 +44,7 @@ struct SidebarPages<Content: View>: View {
     var body: some View {
         ZStack(alignment: .top) {
             // Each view in a stack of its own: a view whose body is a condition with transitions of
-            // its own, as the levels of the Projets view, would otherwise pass them up as the
+            // its own, as the levels of the Folders view, would otherwise pass them up as the
             // transition of the whole view, in place of the slide of the pager.
             ZStack(alignment: .top) {
                 content(pager.shown ?? mode)

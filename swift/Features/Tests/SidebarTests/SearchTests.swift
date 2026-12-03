@@ -15,9 +15,15 @@ private func session(_ id: String, cwd: String = "/dev/api", archived: Bool = fa
     PreviewFixtures.session(id, "Title \(id)", cwd: cwd, state: .done, archived: archived, now: now)
 }
 
-/// local is the key of the local project of the folder on the machine of the fixtures.
-private func local(_ folder: String) -> String {
-    ProjectIndex.key(machineID: PreviewFixtures.machineID, folder: folder)
+/// folders are the folders of the user for the paths given, on the machine of the fixtures, each
+/// known by its path.
+private func folders(_ paths: [String]) -> FolderLookup {
+    FolderLookup(
+        folders: FolderList(
+            folders: paths.map {
+                Folder(
+                    id: $0, name: FolderPath.name(of: $0) ?? $0, paths: [PreviewFixtures.machineID: $0], created: now)
+            }))
 }
 
 private func sessionHit(_ id: String, title: String) -> Hubloo_V1_SearchHit {
@@ -68,7 +74,7 @@ private func itemHit(_ id: String, in sessionID: String) -> Hubloo_V1_SearchHit 
                 HighlightedSpan("“"), HighlightedSpan("…dans un "), HighlightedSpan("middleware", isMatch: true),
                 HighlightedSpan("”"),
             ])
-        #expect(results.projects.isEmpty)
+        #expect(results.folders.isEmpty)
         #expect(results.rows.count == 3)
     }
 
@@ -97,32 +103,43 @@ private func itemHit(_ id: String, in sessionID: String) -> Hubloo_V1_SearchHit 
         #expect(results.conversations.map(\.title) == ["Title a", "Fix des webhooks"])
     }
 
-    @Test func findsNoProjectOfASubAgent() {
-        var agent = session("agent", cwd: "/Users/me/dev/api")
-        agent.parentSessionID = "a"
-        #expect(SearchResults.grouping([], query: "api", sessions: [agent], now: now, home: "/Users/me").isEmpty)
+    @Test func findsOnlyTheFoldersOfTheUser() {
+        let sessions = [session("a", cwd: "/Users/me/dev/api")]
+        #expect(SearchResults.grouping([], query: "api", sessions: sessions, now: now, home: "/Users/me").isEmpty)
     }
 
-    @Test func findsTheProjectsByTheirFolder() {
-        let sessions = [
-            session("a", cwd: "/Users/me/dev/api"), session("b", cwd: "/Users/me/dev/landing"),
-            session("c", cwd: "/Users/me/old", archived: true),
-        ]
-        let results = SearchResults.grouping([], query: "DEV api", sessions: sessions, now: now, home: "/Users/me")
-        #expect(results.projects.map(\.title) == ["api"])
-        #expect(results.projects.map(\.target) == [.project(local("/Users/me/dev/api"))])
-        #expect(results.projects.map(\.detail) == [[HighlightedSpan("~/dev/api")]])
-        #expect(SearchResults.grouping([], query: "old", sessions: sessions, now: now, home: "/Users/me").isEmpty)
+    @Test func findsTheFoldersByTheirPathWithOrWithoutSessions() {
+        let lookup = folders(["/Users/me/dev/api", "/Users/me/dev/landing", "/Users/me/dev/api-old"])
+        let results = SearchResults.grouping(
+            [], query: "DEV api", sessions: [], now: now, lookup: lookup, home: "/Users/me")
+        #expect(results.folders.map(\.title) == ["api", "api-old"])
+        #expect(results.folders.map(\.target) == [.folder("/Users/me/dev/api"), .folder("/Users/me/dev/api-old")])
+        #expect(results.folders.map(\.detail).first == [HighlightedSpan("~/dev/api")])
+        #expect(
+            SearchResults.grouping([], query: "old", sessions: [], now: now, lookup: folders([]), home: "/Users/me")
+                .isEmpty)
     }
 
-    @Test func findsAProjectByItsNameNotByTheHomeFolder() {
-        let sessions = [session("a", cwd: "/Users/me/dev/Café"), session("b", cwd: "/srv/me/box")]
+    @Test func showsAFolderAtItsPathOnTheFirstMachineThatHasOne() {
+        let lookup = FolderLookup(
+            folders: FolderList(folders: [
+                Folder(id: "api", name: "api", paths: ["box": "/aaa/api", "mac": "/Users/me/dev/api"], created: now)
+            ]))
+
+        let results = SearchResults.grouping(
+            [], query: "api", sessions: [], now: now, lookup: lookup, machineIDs: ["mac", "box"], home: "/Users/me")
+
+        #expect(results.folders.map(\.detail) == [[HighlightedSpan("~/dev/api")]])
+    }
+
+    @Test func findsAFolderByItsNameNotByTheHomeFolder() {
+        let lookup = folders(["/Users/me/dev/Café", "/srv/me/box"])
         #expect(
-            SearchResults.grouping([], query: "cafe", sessions: sessions, now: now, home: "/Users/me")
-                .projects.map(\.title) == ["Café"])
+            SearchResults.grouping([], query: "cafe", sessions: [], now: now, lookup: lookup, home: "/Users/me")
+                .folders.map(\.title) == ["Café"])
         #expect(
-            SearchResults.grouping([], query: "me", sessions: sessions, now: now, home: "/Users/me")
-                .projects.map(\.title) == ["box"])
+            SearchResults.grouping([], query: "me", sessions: [], now: now, lookup: lookup, home: "/Users/me")
+                .folders.map(\.title) == ["box"])
         #expect(SearchResults.relativePath("/Users/me/dev/api", home: "/Users/me") == "dev/api")
         #expect(SearchResults.relativePath("/srv/api", home: "/Users/me") == "/srv/api")
     }
@@ -253,14 +270,14 @@ private final class Changes: @unchecked Sendable {
         await store.disconnect(machine: "m")
     }
 
-    @Test func opensAProjectInItsView() {
+    @Test func opensAFolderInItsView() {
         let model = SearchModel(pause: .zero)
         let navigation = Navigation(selection: .session("b"), sidebarMode: .search)
 
-        model.open(SearchHitRow(id: "project/p", target: .project("p"), title: "api", detail: []), in: navigation)
+        model.open(SearchHitRow(id: "folder/p", target: .folder("p"), title: "api", detail: []), in: navigation)
 
-        #expect(navigation.sidebarMode == .projects)
-        #expect(navigation.openProject == "p")
+        #expect(navigation.sidebarMode == .folders)
+        #expect(navigation.openFolder == "p")
         #expect(navigation.selection == .session("b"))
         #expect(navigation.mainChatRequest == nil)
     }

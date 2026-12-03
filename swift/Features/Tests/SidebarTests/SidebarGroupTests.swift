@@ -28,8 +28,13 @@ private func session(_ id: String, cwd: String = "/dev/api", minutesAgo: Double 
     private func snapshot(groupSessions: [Hubloo_V1_Session] = []) -> SidebarSnapshot {
         var order = ManualOrder()
         order.sessions = ["a", "b", "c", "d"]
+        let folders = FolderList(folders: [
+            Folder(id: "landing", name: "landing", paths: [PreviewFixtures.machineID: "/dev/landing"], created: now)
+        ])
         return SidebarSnapshot(
-            SidebarInput(sessions: sessions, order: order, now: now, groups: groups, groupSessions: groupSessions))
+            SidebarInput(
+                sessions: sessions, folders: folders, order: order, now: now, groups: groups,
+                groupSessions: groupSessions))
     }
 
     @Test func aGroupIsOneRowWhereItsFirstSessionStands() throws {
@@ -43,10 +48,8 @@ private func session(_ id: String, cwd: String = "/dev/api", minutesAgo: Double 
         #expect(snapshot.rows["a"]?.groupID == nil)
     }
 
-    @Test func projectsListTheSessionsOfAGroupApart() {
-        let snapshot = snapshot()
-        let landing = ProjectIndex.key(machineID: PreviewFixtures.machineID, folder: "/dev/landing")
-        #expect(snapshot.projectSessions[landing]?.map(\.id) == ["b", "d"])
+    @Test func foldersListTheSessionsOfAGroupApart() {
+        #expect(snapshot().folderSessions["landing"]?.map(\.id) == ["b", "d"])
     }
 
     @Test func aGroupShowsItsSessionTheServiceArchived() {

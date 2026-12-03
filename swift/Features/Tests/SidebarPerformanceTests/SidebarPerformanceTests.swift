@@ -43,7 +43,7 @@ final class SidebarPerformanceTests: XCTestCase {
 
     func testScrollProjects() {
         for count in Self.sessionCounts {
-            print("PERF sidebar scroll projects \(count) \(Self.scroll(count, mode: .projects))")
+            print("PERF sidebar scroll folders \(count) \(Self.scroll(count, mode: .folders))")
         }
     }
 

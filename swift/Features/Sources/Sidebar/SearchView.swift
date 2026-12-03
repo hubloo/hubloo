@@ -4,7 +4,7 @@ import Kit
 import SwiftUI
 
 /// SearchView is the Recherche view: a field, then the sessions, the passages of the conversations
-/// and the projects that match, archived and imported sessions included. ⌘K gives the field the
+/// and the folders that match, archived and imported sessions included. ⌘K gives the field the
 /// focus; the arrow keys move through the hits and the return key opens one.
 struct SearchView: View {
     @State private var model = SearchModel()
@@ -44,7 +44,7 @@ struct SearchView: View {
             }
         }
         .onAppear {
-            model.attach(to: store)
+            model.attach(to: store, settings: settings)
             isFieldFocused = true
         }
         .onDisappear { model.detach() }
@@ -62,8 +62,8 @@ struct SearchView: View {
     }
 
     private func open(_ row: SearchHitRow?) {
-        // The Projets view slides in; a chat opens at once.
-        if case .project = row?.target {
+        // The Folders view slides in; a chat opens at once.
+        if case .folder = row?.target {
             withAnimation(Motion.standard) { model.open(row, in: navigation) }
         } else {
             model.open(row, in: navigation)

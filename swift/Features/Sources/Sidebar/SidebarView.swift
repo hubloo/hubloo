@@ -79,7 +79,7 @@ public struct SidebarView: View {
 }
 
 /// SidebarFollower tells the Navigation what the sidebar lists, as the lists change: the sessions
-/// ⌘↑ and ⌘↓ step through, a group as one row, and the project the Projets view keeps open. It draws
+/// ⌘↑ and ⌘↓ step through, a group as one row, and the folder the Folders view keeps open. It draws
 /// nothing.
 struct SidebarFollower: View {
     @Environment(SidebarModel.self) private var model
@@ -90,16 +90,16 @@ struct SidebarFollower: View {
             .onChange(of: visibleSessionIDs, initial: true) { _, ids in
                 navigation.visibleSessionIDs = ids
             }
-            .onChange(of: keptOpenProject, initial: true) { _, project in
-                if navigation.openProject != project { navigation.openProject = project }
+            .onChange(of: keptOpenFolder, initial: true) { _, folder in
+                if navigation.openFolder != folder { navigation.openFolder = folder }
             }
     }
 
-    /// keptOpenProject is the project the Projets view keeps open: the open one while it still has a
-    /// session, nil once its last one is archived or gone.
-    private var keptOpenProject: String? {
-        guard model.isLaidOut, let project = navigation.openProject else { return navigation.openProject }
-        return model.projectSessions[project] != nil ? project : nil
+    /// keptOpenFolder is the folder the Folders view keeps open: the open one while the list of the
+    /// user holds it, whatever its sessions, nil once it is removed.
+    private var keptOpenFolder: String? {
+        guard model.isLaidOut, let folder = navigation.openFolder else { return navigation.openFolder }
+        return model.folderNames[folder] != nil ? folder : nil
     }
 
     /// visibleSessionIDs are the sessions ⌘↑ and ⌘↓ step through: those listed, or those of En cours
@@ -108,8 +108,8 @@ struct SidebarFollower: View {
         let rows: [TableListItem<String>] =
             switch navigation.sidebarMode {
             case .recents: model.recents
-            case .projects where navigation.openProject != nil:
-                model.projectSessions[navigation.openProject ?? ""] ?? []
+            case .folders where navigation.openFolder != nil:
+                model.folderSessions[navigation.openFolder ?? ""] ?? []
             default: model.inProgress
             }
         return Self.sessionIDs(of: rows.map(\.id), groups: navigation.groups)
@@ -135,8 +135,8 @@ struct SidebarPage: View {
         switch mode {
         case .inProgress:
             SessionListView(items: model.inProgress, onMove: moveSession, hint: hint(for: .inProgress))
-        case .projects:
-            ProjectsView()
+        case .folders:
+            FoldersView()
         case .recents:
             SessionListView(items: model.recents, hint: hint(for: .recents))
         case .search:

@@ -50,6 +50,8 @@ final class SidebarHarness {
         store = Store(snapshot: synthetic.snapshot, flushInterval: .zero)
         navigation = Navigation(sidebarMode: mode, groups: Self.groups(of: synthetic))
         settings = PreviewFixtures.settingsModel()
+        let folders = synthetic.folders
+        try? settings.update { $0.folders = folders }
         for machine in SyntheticSidebar.machines {
             let transport = FakeTransport()
             let sessions = synthetic.sessions(of: machine)
