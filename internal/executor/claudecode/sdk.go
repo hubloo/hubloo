@@ -54,6 +54,10 @@ type sdkMessage struct {
 	// system permission_denied, tool_progress
 	ToolName  string `json:"tool_name"`
 	ToolUseID string `json:"tool_use_id"`
+	// tool_progress: how long the call has run, in whole seconds, and the type of the sub-agent a
+	// retry of a sub-agent names.
+	ElapsedTimeSeconds float64 `json:"elapsed_time_seconds"`
+	SubagentType       string  `json:"subagent_type"`
 
 	// Error is what failed, on an assistant message the agent wrote for a failure of the API and on
 	// system api_retry. Raw, since another message may carry an error of another shape.
