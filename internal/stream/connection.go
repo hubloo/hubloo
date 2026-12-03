@@ -47,7 +47,10 @@ type connection struct {
 	// began is the generation of the stream when the connection began, before its user was
 	// resolved.
 	began uint64
-	log   zerolog.Logger
+	// challenge is the challenge the client sent to have the service prove itself in the Hello;
+	// nil for none.
+	challenge []byte
+	log       zerolog.Logger
 	// sub receives the live frames once the client has subscribed.
 	sub bus.Subscription
 	// lastSent is the sequence of the last durable event the client has.
@@ -87,7 +90,8 @@ func (c *connection) serve(parent context.Context) {
 	c.close(c.run(ctx, incoming))
 }
 
-// run opens the stream with Hello, then answers the client and forwards the frames of the user.
+// run opens the stream with Hello, which proves the service when the client sent a challenge, then
+// answers the client and forwards the frames of the user.
 func (c *connection) run(ctx context.Context, incoming <-chan *hubloov1.ClientFrame) error {
 	cursor, err := c.stream.source.Cursor(ctx, c.userID)
 	if err != nil {
@@ -97,9 +101,13 @@ func (c *connection) run(ctx context.Context, incoming <-chan *hubloov1.ClientFr
 	if err != nil {
 		return c.failed(ctx, err, "read the machine")
 	}
-	if err := c.send(ctx, &hubloov1.ServerFrame{Frame: &hubloov1.ServerFrame_Hello{
-		Hello: &hubloov1.Hello{Machine: self, Cursor: cursor},
-	}}); err != nil {
+	hello := &hubloov1.Hello{Machine: self, Cursor: cursor}
+	if c.challenge != nil {
+		if hello.ServerProof, err = c.stream.machines.Prove(ctx, c.challenge); err != nil {
+			return c.failed(ctx, err, "prove the service")
+		}
+	}
+	if err := c.send(ctx, &hubloov1.ServerFrame{Frame: &hubloov1.ServerFrame_Hello{Hello: hello}}); err != nil {
 		return err
 	}
 	for {
