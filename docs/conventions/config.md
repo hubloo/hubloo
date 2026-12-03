@@ -3,7 +3,7 @@
 - The service needs no environment: every setting has a default (`internal/config`).
 - The environment is read only by `pkg/kit/config`, into structs tagged `env:"…"`, and whole by its
   `Environ`, which the environment of the agents starts from.
-- The settings of a user (model, mode, overrides, keys) live in the app, synced by iCloud, and are
+- The settings of a user (model, mode, overrides, keys, folders) live in the app, synced by iCloud, and are
   never synced to a service: the app sends a full snapshot when it creates a session, and the
   service keeps it with the session.
 
