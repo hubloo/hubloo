@@ -322,7 +322,8 @@ keys; one built without the team refuses to install an update, whose code it can
 `service-appcast.xml`, next to `appcast.xml` in the bucket, is a Sparkle feed of one item, the
 archive, written and signed as the feed of the app (`scripts/release-appcast.sh`). `hubloo update`
 runs as the installed `hubloo`, `~/.local/opt/hubloo/hubloo`, and refuses to run as another, since it
-compares the feed with its own version. It first checks that `hubloo install` installed the service
+compares the feed with its own version; `hubloo update --check`, which changes nothing, runs from
+anywhere. It first checks that `hubloo install` installed the service
 and that the app did not register the label, then reads the feed only once its EdDSA signature
 matches the key compiled in, takes the newest version greater than its own, downloads the archive,
 checks its EdDSA signature and length, refuses one that holds anything but the two binaries, then
@@ -332,11 +333,14 @@ Developer ID Application certificate of the team, under the identifier of the bi
 It then keeps the installed binaries aside as `hubloo.previous` and `hubloo-runner.previous`, links
 to the same files, replaces each binary as a new file, and restarts the service with its job kept
 loaded: `launchctl kill SIGTERM`, which gives the service the time to stop its sessions, and
-`KeepAlive` starts it again, on the new binaries. An interrupted command, or one run from a session
-of that service, which its stop ends, leaves launchd to start it. Once the service logs `listening`
-again, after the line `starting` of its new process, the binaries kept aside are removed. When a
-binary cannot be replaced, or the new service does not listen within a minute, they are put back,
-and the service, if it was restarted, restarts again on them. An installed service that does not
+`KeepAlive` starts it again, on the new binaries. Once the service logs `listening` again, after the
+line `starting` of its new process, the binaries kept aside are removed. When a binary cannot be
+replaced, or the new service does not listen within a minute, they are put back, and the service,
+if it was restarted, restarts again on them. A Ctrl-C while the command waits for the service to
+listen does the same: the command puts back the binaries kept aside and restarts the service on
+them before it ends, so that the service never runs a runner of another version than its own. A
+command killed instead, by a lost SSH connection or as one run from a session of that service,
+which its stop ends, puts nothing back: launchd starts the service again, on the new binaries. An installed service that does not
 run is started, whether there is an update or not. `--check` only says whether there is one, and
 whether the service runs; `--feed` reads another feed, still checked with the key compiled in.
 
