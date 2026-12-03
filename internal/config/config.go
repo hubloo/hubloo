@@ -134,12 +134,19 @@ func (c Config) NetworkOn() bool {
 
 // NetworkPort is the port of NetworkAddress.
 func (c Config) NetworkPort() (string, error) {
-	_, port, err := net.SplitHostPort(c.NetworkAddress)
+	return NetworkAddressPort(c.NetworkAddress)
+}
+
+// NetworkAddressPort is the port of address, a value of HUBLOO_NETWORK_ADDRESS: host:port or :port,
+// the port a decimal number up to 65535. It is the one rule of that address, which hubloo install
+// also applies to the address it writes there, so that it never writes one the service refuses.
+func NetworkAddressPort(address string) (string, error) {
+	_, port, err := net.SplitHostPort(address)
 	if err != nil {
-		return "", fmt.Errorf("%w: HUBLOO_NETWORK_ADDRESS %q is not host:port", ErrInvalid, c.NetworkAddress)
+		return "", fmt.Errorf("%w: HUBLOO_NETWORK_ADDRESS %q is not host:port", ErrInvalid, address)
 	}
 	if n, err := strconv.ParseUint(port, 10, 16); err != nil || (n == 0 && port != "0") {
-		return "", fmt.Errorf("%w: HUBLOO_NETWORK_ADDRESS %q has no valid port", ErrInvalid, c.NetworkAddress)
+		return "", fmt.Errorf("%w: HUBLOO_NETWORK_ADDRESS %q has no valid port", ErrInvalid, address)
 	}
 	return port, nil
 }

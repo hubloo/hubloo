@@ -213,6 +213,23 @@ func TestValidateRefusesABadNetworkAddressOrPublicURL(t *testing.T) {
 	}
 }
 
+func TestNetworkAddressPortTakesADecimalPortUpTo65535(t *testing.T) {
+	for address, want := range map[string]string{
+		":7443": "7443", "100.96.140.41:8443": "8443", "[::1]:7443": "7443", "127.0.0.1:0": "0", ":65535": "65535",
+	} {
+		port, err := config.NetworkAddressPort(address)
+
+		require.NoError(t, err, address)
+		assert.Equal(t, want, port, address)
+	}
+	for _, address := range []string{"7443", "100.96.140.41", ":", ":abc", ":-1", ":+80", ":65536", ":00"} {
+		_, err := config.NetworkAddressPort(address)
+
+		require.ErrorIs(t, err, config.ErrInvalid, address)
+		require.ErrorContains(t, err, "HUBLOO_NETWORK_ADDRESS", address)
+	}
+}
+
 func TestValidateTakesAnyAddressWhileTheNetworkIsOff(t *testing.T) {
 	for _, cfg := range []config.Config{
 		{},
