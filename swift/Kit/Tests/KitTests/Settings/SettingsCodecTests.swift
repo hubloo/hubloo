@@ -113,6 +113,76 @@ func sampleSettings() -> AppSettings {
         #expect(settings.machines.map(\.importOffered) == [false])
     }
 
+    @Test func readsAndWritesAMachineReachedThroughTheNetwork() throws {
+        var settings = AppSettings()
+        settings.machines = [
+            MachineEntry(id: "mch_1", name: "Studio", transport: .localSocket(path: "/tmp/a.sock")),
+            MachineEntry(
+                id: "mch_2", name: "Turing",
+                transport: .network(
+                    NetworkMachine(
+                        address: "https://100.96.140.41:7443", mode: .mtls, serverKeyID: "tNM7yOTm", userID: "usr_01"))),
+        ]
+
+        let data = try SettingsCodec.encode(.machines, of: settings)
+        var read = AppSettings()
+        try SettingsCodec.decode(.machines, from: data, into: &read)
+
+        #expect(read.machines == settings.machines)
+        #expect(read.unreadableMachines.isEmpty)
+        let entries =
+            try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])["value"] as? [[String: Any]]
+        let transports = try #require(entries).map { $0["transport"] as? [String: Any] ?? [:] }
+        #expect(transports[0] as NSDictionary == ["localSocket": ["path": "/tmp/a.sock"]] as NSDictionary)
+        #expect(
+            transports[1] as NSDictionary
+                == [
+                    "network": [
+                        "address": "https://100.96.140.41:7443", "mode": "mtls", "serverKeyID": "tNM7yOTm",
+                        "userID": "usr_01", "gate": "open",
+                    ]
+                ] as NSDictionary)
+    }
+
+    @Test func anOlderAppKeepsAMachineReachedThroughTheNetworkAsItIs() throws {
+        var settings = AppSettings()
+        settings.machines = [
+            MachineEntry(id: "mch_1", name: "Studio", transport: .localSocket(path: "/tmp/a.sock")),
+            MachineEntry(
+                id: "mch_2", name: "Turing",
+                transport: .network(
+                    NetworkMachine(
+                        address: "https://hubloo.example.com", mode: .cloudflare, serverKeyID: "k", userID: "u"))
+            ),
+        ]
+        let data = try SettingsCodec.encode(.machines, of: settings)
+        let entries = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])["value"] as? [Any]
+
+        let older = try #require(entries).map { entry in
+            try? JSONDecoder().decode(
+                OlderMachineEntry.self, from: JSONSerialization.data(withJSONObject: entry, options: .sortedKeys))
+        }
+
+        #expect(older.map { $0?.id } == ["mch_1", nil])
+    }
+
+    @Test func keepsAMachineReachedInAWayThisAppDoesNotKnow() throws {
+        var settings = AppSettings()
+        let json = #"""
+            {"version":1,"value":[
+              {"id":"mch_1","name":"Mini","transport":{"network":{"address":"https://a.example","mode":"tailscale","serverKeyID":"k","userID":"u","gate":"open"}}},
+              {"id":"mch_2","name":"VPS","transport":{"network":{"address":"https://b.example","mode":"cloudflare","serverKeyID":"k","userID":"u","gate":"cloudflareAccess"}}},
+              {"id":"mch_3","name":"Edge","transport":{"network":{"address":"https://c.example","mode":"mtls","serverKeyID":"k","gate":"open"}}}
+            ]}
+            """#
+
+        try SettingsCodec.decode(.machines, from: blob(json), into: &settings)
+
+        #expect(settings.machines.isEmpty)
+        #expect(settings.unreadableMachines.map(\.position) == [0, 1, 2])
+        #expect(try machineIDs(SettingsCodec.encode(.machines, of: settings)) == ["mch_1", "mch_2", "mch_3"])
+    }
+
     @Test func keepsTheMachinesItCannotRead() throws {
         var settings = AppSettings()
         let json = #"""
@@ -243,4 +313,16 @@ func sampleSettings() -> AppSettings {
         #expect(SettingsSection(key: "hubloo.settings.claude") == .claude)
         #expect(SettingsSection(key: "other") == nil)
     }
+}
+
+/// OlderMachineEntry is a machine as an app older than the network machines reads it, its transport
+/// a local socket alone.
+private struct OlderMachineEntry: Decodable {
+    enum Transport: Decodable {
+        case localSocket(path: String)
+    }
+
+    let id: String
+    let name: String
+    let transport: Transport
 }

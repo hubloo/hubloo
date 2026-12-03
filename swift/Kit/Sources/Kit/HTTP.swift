@@ -39,9 +39,10 @@ public enum HTTPError: Error, Equatable {
 
 /// Writes requests and reads answers in HTTP/1.1, for the transports that carry raw bytes.
 enum HTTPCodec {
-    /// The bytes of request, closing the connection after the answer.
-    static func encode(_ request: HTTPRequest) -> Data {
-        var head = "\(request.method) \(request.path) HTTP/1.1\r\nHost: hubloo\r\nConnection: close\r\n"
+    /// The bytes of request to host, closing the connection after the answer. A Unix socket serves
+    /// one host only, which its requests name hubloo.
+    static func encode(_ request: HTTPRequest, host: String = "hubloo") -> Data {
+        var head = "\(request.method) \(request.path) HTTP/1.1\r\nHost: \(host)\r\nConnection: close\r\n"
         for (name, value) in request.headers.sorted(by: { $0.key < $1.key }) {
             head += "\(name): \(value)\r\n"
         }
