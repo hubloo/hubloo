@@ -27,13 +27,15 @@ struct HomeView: View {
             if let secrets = services.secrets {
                 HublooWindow(secrets: secrets.store) { sessionID in
                     ChatScreen(
-                        sessionID: sessionID, store: services.store, relaunch: relaunch(secrets.store),
+                        sessionID: sessionID, store: services.store, relaunch: relaunch(sessionID, secrets.store),
                         settings: services.settings
                     )
                     .id(sessionID)
                 } inspector: { sessionID in
                     InspectorScreen(sessionID: sessionID, store: services.store) { states in
-                        InspectorModulesView(InspectorModule.blocks(states))
+                        InspectorModulesView(
+                            InspectorModule.blocks(states),
+                            machineStatus: services.machines.remoteStatus(ofSession: sessionID))
                     }
                     .environment(\.moduleActions, services.moduleActions)
                     .id(sessionID)
@@ -61,11 +63,15 @@ struct HomeView: View {
     }
 
     /// relaunch builds the snapshot of the settings of the user, with the secrets of secrets, for a
-    /// message relaunching an imported session, and records when the app relaunched it.
-    private func relaunch(_ secrets: any SecretStore) -> Relaunch {
+    /// message relaunching the imported session sessionID, and records when the app relaunched it. The
+    /// secrets leave only for a session of a machine sessions may be created on, which is asked as
+    /// each message goes: a machine of the network, not until they are sealed for it.
+    private func relaunch(_ sessionID: String, _ secrets: any SecretStore) -> Relaunch {
         let builder = SessionSettingsBuilder(secrets: secrets)
         let settings = services.settings
+        let machines = services.machines
         return Relaunch(
+            allowed: { machines.canRelaunch(sessionID) },
             settings: { try await builder.build(from: settings.settings) },
             relaunched: { settings.recordRelaunch(of: $0) })
     }
