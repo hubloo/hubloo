@@ -52,7 +52,9 @@ struct HublooApp: App {
             Label {
                 Text(verbatim: "Hubloo")
             } icon: {
-                Image(Symbol.appMark)
+                // The head of the robot of the icon, a template the menu bar colors to its
+                // appearance.
+                Image(.menuBarMark)
             }
         }
     }
