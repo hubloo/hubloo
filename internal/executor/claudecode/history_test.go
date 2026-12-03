@@ -174,3 +174,126 @@ func TestTranslateNamesTheSubagents(t *testing.T) {
 	assert.Equal(t, "sidechain", items[2].GetAgentId())
 	assert.Equal(t, hubloov1.ToolCallStatus_TOOL_CALL_STATUS_SUCCEEDED, items[2].GetToolCall().GetStatus())
 }
+
+const (
+	agentCall     = `{"type":"assistant","uuid":"a4","message":{"id":"msg_3","content":[{"type":"tool_use","id":"toolu_3","name":"Agent","input":{"description":"Review the routes","prompt":"Review them","run_in_background":true}}]}}`
+	agentLaunched = `{"type":"user","uuid":"u7","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_3","content":[{"type":"text","text":"Async agent launched successfully.\nagentId: a1"}]}]},"toolUseResult":{"isAsync":true,"status":"async_launched","agentId":"a1","description":"Review the routes","prompt":"Review them","outputFile":"/tmp/a1.output"}}`
+)
+
+// agentNotified is the line of the history that tells the model how the sub-agent of toolu_3 ended.
+func agentNotified(status string) string {
+	return `{"type":"user","uuid":"u8","origin":{"kind":"task-notification"},"message":{"role":"user","content":` +
+		`"<task-notification>\n<task-id>a1</task-id>\n<tool-use-id>toolu_3</tool-use-id>\n<output-file>/tmp/a1.output</output-file>\n<status>` +
+		status + `</status>\n<summary>Agent \"Review the routes\" ended</summary>\n</task-notification>"}}`
+}
+
+func TestTranslateEndsABackgroundAgentOfAnEarlierBatchAsItsNotificationSays(t *testing.T) {
+	translator := claudecode.NewHistoryTranslator()
+	open := map[string]*hubloov1.Item{}
+
+	first := translator.Translate("ses_1", []history.Entry{line(0, agentCall), line(1, agentLaunched)}, open)
+	require.Len(t, first, 1)
+	assert.Equal(t, hubloov1.ToolCallStatus_TOOL_CALL_STATUS_RUNNING, first[0].GetToolCall().GetStatus())
+	assert.Contains(t, first[0].GetToolCall().GetOutput(), "agentId: a1")
+	require.Contains(t, open, "toolu_3")
+	first[0].Id = "itm_3"
+
+	second := translator.Translate("ses_1", []history.Entry{line(2, agentNotified("failed"))}, open)
+
+	require.Len(t, second, 1, "the notification is no message of the user")
+	assert.Equal(t, "itm_3", second[0].GetId())
+	assert.Equal(t, hubloov1.ToolCallStatus_TOOL_CALL_STATUS_FAILED, second[0].GetToolCall().GetStatus())
+	assert.Empty(t, open)
+}
+
+func TestTranslateEndsABackgroundAgentThatCompleted(t *testing.T) {
+	translator := claudecode.NewHistoryTranslator()
+	open := map[string]*hubloov1.Item{}
+
+	items := translator.Translate("ses_1", []history.Entry{
+		line(0, agentCall), line(1, agentLaunched), line(2, agentNotified("completed")),
+	}, open)
+
+	require.Len(t, items, 1)
+	assert.Equal(t, hubloov1.ToolCallStatus_TOOL_CALL_STATUS_SUCCEEDED, items[0].GetToolCall().GetStatus())
+	assert.Empty(t, open)
+}
+
+func TestTranslateLeavesWhatANotificationDoesNotEndAsItIs(t *testing.T) {
+	translator := claudecode.NewHistoryTranslator()
+	open := map[string]*hubloov1.Item{}
+	notices := []string{
+		`{"type":"user","uuid":"u9","message":{"role":"user","content":"<task-notification>\n<task-id>a1</task-id>\n<tool-use-id>toolu_3</tool-use-id>\n<status>running</status>\n</task-notification>"}}`,
+		`{"type":"user","uuid":"u10","message":{"role":"user","content":"<task-notification>\n<status>completed</status>\n</task-notification>"}}`,
+		`{"type":"user","uuid":"u11","message":{"role":"user","content":"<task-notification>\n<task-id>b1</task-id>\n<tool-use-id>toolu_1</tool-use-id>\n<status>completed</status>\n</task-notification>"}}`,
+	}
+	entries := []history.Entry{line(0, agentCall), line(1, agentLaunched), line(2, readCall)}
+	for i, notice := range notices {
+		entries = append(entries, line(3+i, notice))
+	}
+
+	items := translator.Translate("ses_1", entries, open)
+
+	require.Len(t, items, 2)
+	assert.Equal(t, hubloov1.ToolCallStatus_TOOL_CALL_STATUS_RUNNING, items[0].GetToolCall().GetStatus())
+	assert.Equal(t, hubloov1.ToolCallStatus_TOOL_CALL_STATUS_RUNNING, items[1].GetToolCall().GetStatus(),
+		"only the call of a sub-agent launched in the background ends on a notification")
+	assert.Len(t, open, 2)
+}
+
+func TestTranslateEndsABackgroundAgentTheNotificationNamesByItsAgent(t *testing.T) {
+	// Once the agent sent the sub-agent a message, Claude Code names it by its agent alone, or by
+	// the call that sent the message. The history tells no resumption: the first end stands,
+	// however the import cuts its batches.
+	byAgent := func(uuid, toolUseID, status string) history.Entry {
+		return line(2, `{"type":"user","uuid":"`+uuid+`","message":{"role":"user","content":"<task-notification>\n<task-id>a1</task-id>\n`+
+			toolUseID+`<status>`+status+`</status>\n</task-notification>"}}`)
+	}
+	ends := []history.Entry{byAgent("u12", "", "completed"), byAgent("u13", `<tool-use-id>toolu_send</tool-use-id>\n`, "failed")}
+	for _, batches := range [][][]history.Entry{{ends}, {ends[:1], ends[1:]}} {
+		translator := claudecode.NewHistoryTranslator()
+		open := map[string]*hubloov1.Item{}
+		first := translator.Translate("ses_1", []history.Entry{line(0, agentCall), line(1, agentLaunched)}, open)
+		require.Len(t, first, 1)
+		first[0].Id = "itm_3"
+
+		calls := map[string]*hubloov1.ToolCall{}
+		for _, batch := range batches {
+			for _, item := range translator.Translate("ses_1", batch, open) {
+				calls[item.GetId()] = item.GetToolCall()
+			}
+		}
+
+		require.Contains(t, calls, "itm_3")
+		assert.Equal(t, hubloov1.ToolCallStatus_TOOL_CALL_STATUS_SUCCEEDED, calls["itm_3"].GetStatus(), "%d batches", len(batches))
+		assert.Empty(t, open)
+	}
+}
+
+func TestTranslateEndsABackgroundAgentTheModelHearsOfInATurn(t *testing.T) {
+	translator := claudecode.NewHistoryTranslator()
+	open := map[string]*hubloov1.Item{}
+	queued := `{"type":"attachment","uuid":"x1","attachment":{"type":"queued_command","prompt":` +
+		`"<task-notification>\n<task-id>a1</task-id>\n<tool-use-id>toolu_3</tool-use-id>\n<status>completed</status>\n</task-notification>"}}`
+	other := `{"type":"attachment","uuid":"x2","attachment":{"type":"edited_text_file","prompt":` +
+		`"<task-notification>\n<tool-use-id>toolu_3</tool-use-id>\n<status>failed</status>\n</task-notification>"}}`
+
+	items := translator.Translate("ses_1", []history.Entry{
+		line(0, agentCall), line(1, agentLaunched), line(2, other), line(3, queued),
+	}, open)
+
+	require.Len(t, items, 1)
+	assert.Equal(t, hubloov1.ToolCallStatus_TOOL_CALL_STATUS_SUCCEEDED, items[0].GetToolCall().GetStatus())
+	assert.Empty(t, open)
+}
+
+func TestTranslateEndsABackgroundAgentTheNotificationNamesByItsCall(t *testing.T) {
+	translator := claudecode.NewHistoryTranslator()
+	notified := `{"type":"user","uuid":"u14","message":{"role":"user","content":"<task-notification>\n<tool-use-id>toolu_3</tool-use-id>\n<status>killed</status>\n</task-notification>"}}`
+
+	items := translator.Translate("ses_1", []history.Entry{line(0, agentCall), line(1, agentLaunched), line(2, notified)},
+		map[string]*hubloov1.Item{})
+
+	require.Len(t, items, 1)
+	assert.Equal(t, hubloov1.ToolCallStatus_TOOL_CALL_STATUS_FAILED, items[0].GetToolCall().GetStatus())
+}

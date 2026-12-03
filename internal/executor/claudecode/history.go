@@ -3,9 +3,12 @@ package claudecode
 import (
 	"encoding/base64"
 	"encoding/json"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/hubloo/hubloo/internal/attachment"
 	"github.com/hubloo/hubloo/internal/executor"
@@ -25,12 +28,20 @@ const sidechain = "sidechain"
 // historyLine is the part of a line of the history of Claude Code the translation reads. Its
 // assistant and user lines carry the same messages of the Messages API as the messages of the SDK.
 type historyLine struct {
-	Type             string          `json:"type"`
-	UUID             string          `json:"uuid"`
-	IsMeta           bool            `json:"isMeta"`
-	IsCompactSummary bool            `json:"isCompactSummary"`
-	Message          json.RawMessage `json:"message"`
-	ToolUseResult    json.RawMessage `json:"toolUseResult"`
+	Type             string            `json:"type"`
+	UUID             string            `json:"uuid"`
+	IsMeta           bool              `json:"isMeta"`
+	IsCompactSummary bool              `json:"isCompactSummary"`
+	Message          json.RawMessage   `json:"message"`
+	ToolUseResult    json.RawMessage   `json:"toolUseResult"`
+	Attachment       historyAttachment `json:"attachment"`
+}
+
+// historyAttachment is what an attachment line adds to the conversation; a queued command is a
+// message the model takes in the middle of its turn.
+type historyAttachment struct {
+	Type   string          `json:"type"`
+	Prompt json.RawMessage `json:"prompt"`
 }
 
 type historyTranslator struct{}
@@ -55,6 +66,13 @@ func (historyTranslator) Translate(sessionID string, entries []history.Entry, op
 	t := newTranslator(sessionID, func() time.Time { return at }, newID, 0, nil)
 	for toolUseID, item := range open {
 		t.tools[toolUseID] = item
+		// A call still running that started a sub-agent in the background names its agent in its
+		// result, as the app reads it.
+		if call := item.GetToolCall(); agentTools[call.GetName()] {
+			if agentID := agentOf(call.GetOutput()); agentID != "" {
+				t.launched[agentID] = toolUseID
+			}
+		}
 	}
 	for _, entry := range entries {
 		at = entry.Timestamp
@@ -82,6 +100,9 @@ func (historyTranslator) Translate(sessionID string, entries []history.Entry, op
 				t.upsert(item)
 			}
 			t.user(&m)
+		}
+		if end, ok := line.taskEnd(); ok {
+			t.agentNotified(end)
 		}
 	}
 	return collect(t, open)
@@ -170,6 +191,87 @@ func (l historyLine) prompt() (string, []*hubloov1.ImagePreview) {
 		return "", nil
 	}
 	return text, images
+}
+
+// taskNotification opens the text of a line by which Claude Code tells the model that a task of the
+// background ended. It writes one only for a task the agent did not wait for: the result of a call
+// that waited says how it ended.
+const taskNotification = "<task-notification>"
+
+// taskEnd is the end of a task of the background as a notification tells it: the task, which for
+// a sub-agent is its agent, the call it names and how the task ended.
+type taskEnd struct {
+	taskID, toolUseID, status string
+}
+
+// taskEnd returns the end of a task the line tells the model of, as the tags <task-id>,
+// <tool-use-id> and <status> of the notification say it. The notification comes as a message of
+// the user when it opens a turn, as a queued command when the model takes it in the middle of one.
+func (l historyLine) taskEnd() (taskEnd, bool) {
+	raw := l.Attachment.Prompt
+	switch {
+	case l.Type == "user":
+		var msg apiMessage
+		if json.Unmarshal(l.Message, &msg) != nil {
+			return taskEnd{}, false
+		}
+		raw = msg.Content
+	case l.Type != "attachment" || l.Attachment.Type != "queued_command":
+		return taskEnd{}, false
+	}
+	var text string
+	if json.Unmarshal(raw, &text) != nil {
+		return taskEnd{}, false
+	}
+	text = strings.TrimSpace(text)
+	if !strings.HasPrefix(text, taskNotification) {
+		return taskEnd{}, false
+	}
+	end := taskEnd{taskID: tagged(text, "task-id"), toolUseID: tagged(text, "tool-use-id"), status: tagged(text, "status")}
+	return end, end.status != "" && (end.taskID != "" || end.toolUseID != "")
+}
+
+// agentNotified ends, as a notification of the history says, the call still running that started
+// a sub-agent in the background: the one of its agent, else the call it names when that one
+// started a sub-agent. Claude Code writes a notification at the end of each run of a sub-agent the
+// agent resumes with a message, and the history tells no resumption: the first end stands, however
+// the import cuts the history into batches.
+func (t *translator) agentNotified(end taskEnd) {
+	item := t.launchedCall(end.taskID)
+	if item == nil && slices.Contains(slices.Collect(maps.Values(t.launched)), end.toolUseID) {
+		item = t.tools[end.toolUseID]
+	}
+	if item.GetToolCall().GetStatus() == hubloov1.ToolCallStatus_TOOL_CALL_STATUS_RUNNING {
+		t.endCall(item, end.status)
+	}
+}
+
+// agentOf returns the agent the result of a call of the Agent tool names, as in
+// "agentId: a45a20496a42c0c07 (…)"; empty when it names none.
+func agentOf(output string) string {
+	_, after, found := strings.Cut(output, "agentId: ")
+	if !found {
+		return ""
+	}
+	if end := strings.IndexFunc(after, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '-' && r != '_'
+	}); end >= 0 {
+		return after[:end]
+	}
+	return after
+}
+
+// tagged returns what the first <tag> of text holds, empty when none.
+func tagged(text, tag string) string {
+	_, after, found := strings.Cut(text, "<"+tag+">")
+	if !found {
+		return ""
+	}
+	value, _, found := strings.Cut(after, "</"+tag+">")
+	if !found {
+		return ""
+	}
+	return strings.TrimSpace(value)
 }
 
 // previewOf returns the preview of the image of an image block, nil when the block does not hold
