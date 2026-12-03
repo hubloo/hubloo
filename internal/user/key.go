@@ -35,7 +35,9 @@ type Key struct {
 type KeyRepository interface {
 	// Add registers publicKey for the user and returns it. A key the user already holds is
 	// returned as it is. ErrKeyExists when another user holds it, or when it was revoked: a key
-	// revoked is never registered again. ErrNotFound for an unknown user, or one removed.
+	// revoked is never registered again. ErrNotFound for an unknown user, or one removed. A key in
+	// another encoding than its one standard DER is refused (p256.ErrNotCanonical), so that it has
+	// one key id only.
 	Add(ctx context.Context, userID string, publicKey []byte) (*Key, error)
 	// Find returns the key keyID, or ErrKeyNotFound when it is not registered or revoked.
 	Find(ctx context.Context, keyID string) (*Key, error)
