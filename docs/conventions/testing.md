@@ -12,8 +12,8 @@
 - Left out of the coverage, since the tests of the implementations run them, and listed one by one
   in `scripts/coverage.sh`: the contract suites `keystoretest`, `serverkeytest`, `usertest`, `sessiontest`,
   `itemtest`, `eventtest`, `storetest`, `projecttest`, `commandtest`, `menutest`, `connectortest`,
-  `historytest`, `importertest`, `inspectortest`, `workspacetest`, `searchtest`, `identitytest`, `executortest`
-  and `directorytest` (under `internal/<domain>/`), and the database of the SQLite tests,
+  `historytest`, `importertest`, `inspectortest`, `workspacetest`, `searchtest`, `identitytest`, `executortest`,
+  `directorytest`, `transporttest` and `pairingtest` (under `internal/<domain>/`), and the database of the SQLite tests,
   `internal/database/sqlite/sqlitetest`. A new suite is added to both lists; any other test helper
   counts.
 - `internal/e2e` runs the whole service end to end, as `make test-go` does with every package: the
