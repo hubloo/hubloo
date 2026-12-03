@@ -50,6 +50,7 @@ func TestAFailureToFindTheUserIsAnswered(t *testing.T) {
 		{err: fmt.Errorf("find: %w: %w", identity.ErrUnauthenticated, context.Canceled), status: 499, code: "CANCELLED"},
 		{err: context.DeadlineExceeded, status: http.StatusGatewayTimeout, code: "DEADLINE_EXCEEDED"},
 		{err: errors.New("disk"), status: http.StatusInternalServerError, code: "INTERNAL", logged: true},
+		{err: fmt.Errorf("read the body: %w", identity.ErrBodyTooLarge), status: http.StatusRequestEntityTooLarge, code: "PAYLOAD_TOO_LARGE"},
 	} {
 		users := identitymocks.NewIdentity(t)
 		users.EXPECT().UserID(mock.Anything).Return("", tc.err)

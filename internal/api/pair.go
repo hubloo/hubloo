@@ -19,6 +19,8 @@ const (
 	pairWindow = time.Minute
 	// maxLimited bounds the clients the limit counts in a window.
 	maxLimited = 4096
+	// maxPairBody bounds the body of a pairing, a few hundred bytes from the app.
+	maxPairBody = 64 << 10
 )
 
 // pairRoute serves POST /v1/pair.
@@ -35,8 +37,17 @@ func (p pairRoute) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.enc.error(w, r, http.StatusTooManyRequests, "RESOURCE_EXHAUSTED", "too many pairings from this address")
 		return
 	}
+	if r.ContentLength > maxPairBody {
+		p.enc.tooLarge(w, r)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxPairBody)
 	req := &hubloov1.PairRequest{}
 	if err := decode(r, req); err != nil {
+		if tooLarge := (*http.MaxBytesError)(nil); errors.As(err, &tooLarge) {
+			p.enc.tooLarge(w, r)
+			return
+		}
 		p.enc.error(w, r, http.StatusBadRequest, "INVALID_ARGUMENT", "the body is not a PairRequest")
 		return
 	}

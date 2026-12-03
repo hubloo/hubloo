@@ -1,6 +1,7 @@
 package app_test
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/tls"
@@ -8,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptrace"
+	"strconv"
 	"testing"
 	"time"
 
@@ -314,4 +316,42 @@ func TestRunRefusesTheSignedRoutesToAConnectionLetInByAPendingCode(t *testing.T)
 	}
 	status, _ = signedGet(t, tlsClient(t, machine, &ownerCert), owner, sessions)
 	assert.Equal(t, http.StatusOK, status, "the key paired, over its own certificate")
+}
+
+// rawPair sends the head of a POST /v1/pair with head, then body, over a new connection to
+// address, and returns the status of the answer, read within a few seconds.
+func rawPair(t *testing.T, address, head string, body []byte) int {
+	t.Helper()
+	conn, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", address)
+	require.NoError(t, err)
+	defer func() { _ = conn.Close() }()
+	require.NoError(t, conn.SetDeadline(time.Now().Add(10*time.Second)))
+	_, err = io.WriteString(conn, "POST /v1/pair HTTP/1.1\r\nHost: hubloo\r\n"+head+"\r\n")
+	require.NoError(t, err)
+	// The service may answer and close before it took the whole body.
+	go func() { _, _ = conn.Write(body) }()
+	resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	require.NoError(t, err)
+	_ = resp.Body.Close()
+	return resp.StatusCode
+}
+
+// The pairing answers a large body at once, without waiting for it, or reading it, whole.
+func TestRunRefusesALargePairingWithoutTakingItsBody(t *testing.T) {
+	port := freePort(t)
+	cfg := config.Config{
+		DataDir: dataDir(t), Network: config.NetworkCloudflare, NetworkAddress: ":" + port,
+		PublicURL: "https://hubloo.example.com",
+	}
+	running(t, cfg)
+	createPairing(t, cfg, &hubloov1.CreatePairingRequest{Target: &hubloov1.CreatePairingRequest_NewUserName{NewUserName: "antoine"}})
+	address := "127.0.0.1:" + port
+
+	declared := rawPair(t, address, "Content-Length: 20971520\r\n", nil)
+	chunk := bytes.Repeat([]byte{'x'}, 1<<20)
+	chunked := rawPair(t, address, "Transfer-Encoding: chunked\r\n",
+		append([]byte(strconv.FormatInt(int64(len(chunk)), 16)+"\r\n"), chunk...))
+
+	assert.Equal(t, http.StatusRequestEntityTooLarge, declared, "a body declared too large, never sent")
+	assert.Equal(t, http.StatusRequestEntityTooLarge, chunked, "a body sent past the cap")
 }

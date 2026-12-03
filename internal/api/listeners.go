@@ -26,12 +26,13 @@ func NewSocketHandler(api http.Handler, pairings pairing.Pairing, people admin.A
 	})
 }
 
-// NewNetworkHandler returns the handler of the network listener. It reads at most the largest body
-// the API accepts, before anything else. Every request but the pairing acts for the person signed
-// resolves, once, before any route: one it refuses is answered UNAUTHENTICATED and reaches
-// nothing, an unknown route and the health included. routes, built with identity.Resolved, act for
-// that person, and never as the local user. The pairing is served without identity while a code is
-// pending, and answered as any request without a signature otherwise.
+// NewNetworkHandler returns the handler of the network listener. The pairing is told apart first:
+// served without identity while a code is pending, reading at most maxPairBody of its body, and
+// answered as any request without a signature otherwise. Every other request is read whole, at
+// most the largest body the API accepts, then acts for the person signed resolves, once, before
+// any route: one it refuses is answered UNAUTHENTICATED and reaches nothing, an unknown route and
+// the health included. routes, built with identity.Resolved, act for that person, and never as the
+// local user.
 func NewNetworkHandler(
 	signed identity.Identity, pairings pairing.Pairing, events stream.Stream, routes http.Handler, log zerolog.Logger,
 ) http.Handler {
@@ -47,20 +48,22 @@ func newNetworkHandler(
 	pair := pairRoute{pairings: pairings, enc: enc, limits: newLimiter(pairLimit, pairWindow, now)}
 	resolved := authenticated(signed, enc, routes)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The pairing reads a few KiB of its body at most, itself: it is told apart before any body
+		// is read.
+		if r.Method == http.MethodPost && r.URL.Path == pairPath {
+			if !pairings.Pending() {
+				enc.unauthenticated(w, r)
+				return
+			}
+			pair.ServeHTTP(w, r)
+			return
+		}
 		if !enc.bounded(w, r) {
 			return
 		}
-		if r.Method != http.MethodPost || r.URL.Path != pairPath {
-			// A stream counts from before its key is looked up: a revocation landing in between
-			// still closes it.
-			resolved.ServeHTTP(w, r.WithContext(stream.WithGeneration(r.Context(), events.Generation())))
-			return
-		}
-		if !pairings.Pending() {
-			enc.unauthenticated(w, r)
-			return
-		}
-		pair.ServeHTTP(w, r)
+		// A stream counts from before its key is looked up: a revocation landing in between still
+		// closes it.
+		resolved.ServeHTTP(w, r.WithContext(stream.WithGeneration(r.Context(), events.Generation())))
 	})
 }
 
@@ -69,7 +72,7 @@ func newNetworkHandler(
 // anything checks its signature.
 func (e encoder) bounded(w http.ResponseWriter, r *http.Request) bool {
 	if r.ContentLength > maxMessageBody {
-		e.error(w, r, http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", "the body is larger than the API accepts")
+		e.tooLarge(w, r)
 		return false
 	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, maxMessageBody+1))
@@ -78,7 +81,7 @@ func (e encoder) bounded(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	if len(body) > maxMessageBody {
-		e.error(w, r, http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", "the body is larger than the API accepts")
+		e.tooLarge(w, r)
 		return false
 	}
 	r.Body = io.NopCloser(bytes.NewReader(body))
