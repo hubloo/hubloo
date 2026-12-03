@@ -27,6 +27,12 @@ public final class NewSessionModel {
     public let attachments = ImageAttachments()
     /// machineID is the machine the session will run on.
     public var machineID: String?
+    /// isMachineConnected says the app follows the machine of machineID live: a session starts only
+    /// on such a machine.
+    public var isMachineConnected = true
+    /// isMachinePicked says the user, or the chat beside of ⌘D, chose the machine: until then the new
+    /// session follows the connections, from a machine offline to one connected.
+    public private(set) var isMachinePicked = false
     /// folder is the folder the session will work in.
     public var folder: String?
     /// model, effort and permissionMode override the defaults of the settings for this session; nil
@@ -90,11 +96,11 @@ public final class NewSessionModel {
         return nil
     }
 
-    /// canSend says there is a message, a text or images, a machine and a folder, and nothing is on
-    /// its way.
+    /// canSend says there is a message, a text or images, a connected machine and a folder, and
+    /// nothing is on its way.
     public var canSend: Bool {
         (!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || attachments.holdsAny) && machineID != nil
-            && folder != nil && !isSent
+            && isMachineConnected && folder != nil && !isSent
     }
 
     /// selection is what the model picker shows: the model and the effort the session will name,
@@ -218,6 +224,28 @@ public final class NewSessionModel {
             unanswered.text == attempt.text, unanswered.images == attempt.images
         else { return makeID() }
         return unanswered.clientMessageID
+    }
+
+    /// follow keeps the machine of the session as machines change: the machine beside, of the chat the
+    /// session opens beside, picked as it opens; else the one NewSessionChoices.machine gives, which
+    /// moves a session not picked from a machine offline to one connected; and whether it is
+    /// connected.
+    public func follow(_ machines: [MachineChoice], sessions: [Hubloo_V1_Session], beside: String?) {
+        if machineID == nil, let beside, machines.contains(where: { $0.id == beside }) {
+            pick(machine: beside)
+        } else {
+            let next = NewSessionChoices.machine(
+                current: machineID, picked: isMachinePicked, machines: machines, sessions: sessions)
+            if next != machineID { machineID = next }
+        }
+        isMachineConnected = machines.first { $0.id == machineID }?.isConnected ?? false
+    }
+
+    /// pick stands the session on the machine machineID, which the user or the chat beside chose: it
+    /// stays there whatever its connection.
+    public func pick(machine machineID: String) {
+        isMachinePicked = true
+        if self.machineID != machineID { self.machineID = machineID }
     }
 
     /// reset empties the model for the next new session, keeping the machine and the folder.

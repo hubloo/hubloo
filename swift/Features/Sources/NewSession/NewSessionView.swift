@@ -33,8 +33,7 @@ public struct NewSessionView: View {
     @Environment(Store.self) private var store
     @Environment(SettingsModel.self) private var settings
     @Environment(Navigation.self) private var navigation
-    /// connections tells the machines a session may be created on; none in a view shown without the
-    /// app.
+    /// connections tells which machine is this Mac; none in a view shown without the app.
     @Environment(MachineConnections.self) private var connections: MachineConnections?
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -46,6 +45,8 @@ public struct NewSessionView: View {
     @State private var defaults: ModelDefaults?
     /// Whether defaults are those the machine told last.
     @State private var defaultsAreCurrent = true
+    /// The browser of the disk of the machine chosen when it is not this Mac.
+    @State private var browsers = BrowserKeeper()
 
     /// NewSessionView sends the secrets of secrets with the settings of a new session; draft makes it
     /// the chat beside of ⌘D.
@@ -57,8 +58,7 @@ public struct NewSessionView: View {
     public var body: some View {
         let sessions = store.sessions()
         let machines = NewSessionChoices.machines(
-            info: store.machineInfo, entries: settings.settings.machines,
-            canCreate: { connections?.canCreateSessions(on: $0) ?? true })
+            in: store, entries: settings.settings.machines, localMachineID: connections?.knownLocalMachineID)
         VStack(spacing: 0) {
             if stage.showsWelcome {
                 Spacer(minLength: 0)
@@ -93,21 +93,24 @@ public struct NewSessionView: View {
             if let draft, request?.sessionID == draft.focusKey { isFocused = true }
         }
         .onChange(of: machines, initial: true) { _, machines in
-            if model.machineID == nil || !machines.contains(where: { $0.id == model.machineID }) {
-                let beside = draft?.machineID.flatMap { id in machines.contains { $0.id == id } ? id : nil }
-                model.machineID = beside ?? NewSessionChoices.defaultMachine(machines, sessions: sessions)
-            }
+            model.follow(machines, sessions: sessions, beside: draft?.machineID)
         }
         .task(id: model.machineID) { await loadDefaults(on: model.machineID) }
+        .task(id: BrowsingKey(machineID: model.machineID, isConnected: model.isMachineConnected)) {
+            // The home of another machine, which "~" stands for and its folders are shown from.
+            if case .service(let browser) = browsing(among: machines) { await browser.start() }
+        }
         .onChange(of: model.machineID, initial: true) { old, new in
             servedModels = []
+            model.isMachineConnected = machines.first { $0.id == new }?.isConnected ?? false
             if let draft, draft.machineID == new, let folder = draft.folder {
                 model.folder = folder
                 return
             }
             let folders = settings.settings.folders
-            // Another machine takes the same folder of the list there, or none: the user browses.
-            if let old, let new, old != new, let folder = model.folder {
+            // A machine the user picks takes the same folder of the list there, or none: the user
+            // browses. One the new session moves to as the machines connect takes its default.
+            if model.isMachinePicked, let old, let new, old != new, let folder = model.folder {
                 model.folder = NewSessionChoices.carried(folder, from: old, to: new, folders: folders)
                 return
             }
@@ -151,11 +154,17 @@ public struct NewSessionView: View {
 
     private func welcome(machines: [MachineChoice], sessions: [Hubloo_V1_Session]) -> some View {
         let folders = settings.settings.folders
+        let browsing = browsing(among: machines)
+        let home = browsing.home
+        // The paths of another machine are shortened with its own home, none until it named it.
+        let shortened = home ?? ""
         return VStack(spacing: Spacing.sm) {
             LocationLine(
                 model: model, machines: machines,
-                folders: NewSessionChoices.folders(on: model.machineID, folders: folders),
-                recents: NewSessionChoices.recents(on: model.machineID, sessions: sessions, folders: folders))
+                folders: NewSessionChoices.folders(on: model.machineID, folders: folders, home: shortened),
+                recents: NewSessionChoices.recents(
+                    on: model.machineID, sessions: sessions, folders: folders, home: shortened),
+                browsing: browsing, home: home)
             Text("What are we working on?", bundle: #bundle)
                 .textStyle(.title)
         }
@@ -289,35 +298,6 @@ public struct NewSessionView: View {
         return true
     }
 
-    /// send takes the first stage of the movement in the same update as the press, then sends. Images
-    /// still being prepared are waited for first: the movement starts only for a message that leaves.
-    private func send() {
-        guard model.canSend, stage.showsWelcome else { return }
-        if model.attachments.preparing > 0 {
-            Task {
-                await model.attachments.prepared()
-                send()
-            }
-            return
-        }
-        let text = model.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        // A message of images alone has no text to carry: the chat shows its images once it opens.
-        shownMessage = text.isEmpty ? nil : text
-        if let first = SendChoreography.steps(isSent: true, animated: animated).first {
-            withAnimation(SendChoreography.animation(into: first.stage, animated: animated)) {
-                stage = first.stage
-            }
-        }
-        let pins = pinnedKeys
-        // A new chat brings its folder into the list of the user.
-        let keepFolder: @MainActor (String, String) async -> Void = { machineID, folder in
-            await FolderKeeper.add(folder, on: machineID, store: store, settings: settings)
-        }
-        Task {
-            await model.send(
-                in: store, settings: settings.settings, builder: builder, pins: pins, onCreated: keepFolder)
-        }
-    }
 }
 
 #Preview("Light", traits: .fixedLayout(width: Size.settingsWidth, height: Size.settingsHeight)) {
@@ -355,6 +335,41 @@ extension NewSessionView {
             defaults = MachineModels.defaults(on: machineID, from: store) ?? defaults
             defaultsAreCurrent = MachineModels.defaultsAreCurrent(on: machineID, from: store)
         }
+    }
+
+    /// send takes the first stage of the movement in the same update as the press, then sends. Images
+    /// still being prepared are waited for first: the movement starts only for a message that leaves.
+    fileprivate func send() {
+        guard model.canSend, stage.showsWelcome else { return }
+        if model.attachments.preparing > 0 {
+            Task {
+                await model.attachments.prepared()
+                send()
+            }
+            return
+        }
+        let text = model.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        // A message of images alone has no text to carry: the chat shows its images once it opens.
+        shownMessage = text.isEmpty ? nil : text
+        if let first = SendChoreography.steps(isSent: true, animated: animated).first {
+            withAnimation(SendChoreography.animation(into: first.stage, animated: animated)) {
+                stage = first.stage
+            }
+        }
+        let pins = pinnedKeys
+        // A new chat brings its folder into the list of the user.
+        let keepFolder: @MainActor (String, String) async -> Void = { machineID, folder in
+            await FolderKeeper.add(folder, on: machineID, store: store, settings: settings)
+        }
+        Task {
+            await model.send(
+                in: store, settings: settings.settings, builder: builder, pins: pins, onCreated: keepFolder)
+        }
+    }
+
+    /// browsing is how the menu of the folder browses the disk of the machine chosen among machines.
+    private func browsing(among machines: [MachineChoice]) -> FolderBrowsing {
+        FolderBrowsing.of(model.machineID, among: machines, in: store, keeper: browsers)
     }
 
     /// placeholder invites the first message while the welcome shows.

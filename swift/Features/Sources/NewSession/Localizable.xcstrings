@@ -32,6 +32,28 @@
         }
       }
     },
+    "Choose “%@”" : {
+      "comment" : "Picks the folder shown, by its name, in the directories of a machine.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisir « %@ »"
+          }
+        }
+      }
+    },
+    "Enclosing Folder" : {
+      "comment" : "Goes up to the folder that holds the one shown, in the directories of a machine.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dossier parent"
+          }
+        }
+      }
+    },
     "Folder" : {
       "comment" : "The folder a new session works in.",
       "localizations" : {
@@ -85,6 +107,17 @@
         }
       }
     },
+    "Offline" : {
+      "comment" : "A machine the app does not reach now: no session starts on it.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hors ligne"
+          }
+        }
+      }
+    },
     "Recent" : {
       "localizations" : {
         "fr" : {
@@ -105,12 +138,44 @@
         }
       }
     },
+    "The machine didn’t answer" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La machine n’a pas répondu"
+          }
+        }
+      }
+    },
     "The session could not start" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "La session n’a pas pu démarrer"
+          }
+        }
+      }
+    },
+    "This machine doesn’t prove the key it was paired with" : {
+      "comment" : "A machine shows another signing key than the one pinned at pairing.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette machine ne prouve pas la clé avec laquelle elle a été appairée"
+          }
+        }
+      }
+    },
+    "This machine refuses your key: pair it again" : {
+      "comment" : "A machine refuses the key of the person, revoked or the person removed: pairing again fixes it.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette machine refuse ta clé : appaire-la à nouveau"
           }
         }
       }
@@ -131,6 +196,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Écris à Claude…"
+          }
+        }
+      }
+    },
+    "“%@” can’t be read" : {
+      "comment" : "The service of the machine is not allowed to read the folder named.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« %@ » ne peut pas être lu"
+          }
+        }
+      }
+    },
+    "“%@” doesn’t exist" : {
+      "comment" : "Nothing stands at the path of the folder named on the machine.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« %@ » n’existe pas"
+          }
+        }
+      }
+    },
+    "“%@” isn’t a folder" : {
+      "comment" : "The machine answered that the path of the folder named is not a folder.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« %@ » n’est pas un dossier"
           }
         }
       }
