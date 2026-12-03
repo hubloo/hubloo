@@ -13,6 +13,10 @@ import (
 	"github.com/hubloo/hubloo/pkg/kit/p256"
 )
 
+// held is the condition of the keys of the users not removed: a key of a user removed is never
+// found, listed nor used, even before it is deleted with them.
+const held = `user_id IN (SELECT id FROM users WHERE deleted = 0)`
+
 type keyRepository struct {
 	db *sql.DB
 }
@@ -22,9 +26,10 @@ func NewKeyRepository(db *sql.DB) user.KeyRepository {
 	return &keyRepository{db: db}
 }
 
-// Add relies on the primary key for a key registered already, revoked or not, and on the foreign
-// key for an unknown user: one statement, so two callers adding the same key cannot both register
-// it.
+// Add relies on the primary key for a key registered already, revoked or not, and inserts only for
+// a user who exists and is not removed: one statement, so two callers adding the same key cannot
+// both register it, and a key added while its user is removed is either refused or deleted with
+// the user (users.Remove).
 func (r *keyRepository) Add(ctx context.Context, userID string, publicKey []byte) (*user.Key, error) {
 	if err := store.Outside(ctx); err != nil {
 		return nil, err //nolint:wrapcheck // the sentinel of the store
@@ -36,15 +41,21 @@ func (r *keyRepository) Add(ctx context.Context, userID string, publicKey []byte
 	added := &user.Key{
 		ID: keyID, UserID: userID, PublicKey: append([]byte(nil), publicKey...), CreateTime: time.Now().UTC(),
 	}
-	_, err = r.db.ExecContext(ctx, `INSERT INTO user_keys (id, user_id, public_key, created_at, last_used_at, revoked_at)
-		VALUES (?, ?, ?, ?, 0, 0)`, added.ID, added.UserID, added.PublicKey, added.CreateTime.UnixNano())
+	result, err := r.db.ExecContext(ctx, `INSERT INTO user_keys (id, user_id, public_key, created_at, last_used_at, revoked_at)
+		SELECT ?, ?, ?, ?, 0, 0 WHERE EXISTS (SELECT 1 FROM users WHERE id = ? AND deleted = 0)`,
+		added.ID, added.UserID, added.PublicKey, added.CreateTime.UnixNano(), userID)
 	switch {
 	case database.IsUniqueViolation(err):
 		return r.held(ctx, userID, keyID)
-	case database.IsForeignKeyViolation(err):
-		return nil, fmt.Errorf("user %s: %w", userID, user.ErrNotFound)
 	case err != nil:
 		return nil, fmt.Errorf("register a key: %w", err)
+	}
+	inserted, err := result.RowsAffected()
+	if err != nil {
+		return nil, fmt.Errorf("register a key: %w", err)
+	}
+	if inserted == 0 {
+		return nil, fmt.Errorf("user %s: %w", userID, user.ErrNotFound)
 	}
 	return added, nil
 }
@@ -65,7 +76,7 @@ func (r *keyRepository) Find(ctx context.Context, keyID string) (*user.Key, erro
 		return nil, err //nolint:wrapcheck // the sentinel of the store
 	}
 	return scanKey(r.db.QueryRowContext(ctx, `SELECT id, user_id, public_key, created_at, last_used_at
-		FROM user_keys WHERE id = ? AND revoked_at = 0`, keyID).Scan)
+		FROM user_keys WHERE id = ? AND revoked_at = 0 AND `+held, keyID).Scan)
 }
 
 func (r *keyRepository) List(ctx context.Context, userID string) ([]*user.Key, error) {
@@ -73,7 +84,7 @@ func (r *keyRepository) List(ctx context.Context, userID string) ([]*user.Key, e
 		return nil, err //nolint:wrapcheck // the sentinel of the store
 	}
 	rows, err := r.db.QueryContext(ctx, `SELECT id, user_id, public_key, created_at, last_used_at
-		FROM user_keys WHERE user_id = ? AND revoked_at = 0 ORDER BY created_at, rowid`, userID)
+		FROM user_keys WHERE user_id = ? AND revoked_at = 0 AND `+held+` ORDER BY created_at, rowid`, userID)
 	if err != nil {
 		return nil, fmt.Errorf("list the keys: %w", err)
 	}
@@ -153,7 +164,7 @@ func (r *keyRepository) Touch(ctx context.Context, keyID string, at time.Time) e
 		return err //nolint:wrapcheck // the sentinel of the store
 	}
 	result, err := r.db.ExecContext(ctx, `UPDATE user_keys SET last_used_at = MAX(last_used_at, ?)
-		WHERE id = ? AND revoked_at = 0`, at.UnixNano(), keyID)
+		WHERE id = ? AND revoked_at = 0 AND `+held, at.UnixNano(), keyID)
 	if err != nil {
 		return fmt.Errorf("touch a key: %w", err)
 	}

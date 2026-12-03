@@ -14,6 +14,7 @@ import (
 	"go.uber.org/fx/fxtest"
 
 	"github.com/hubloo/hubloo/internal/database/sqlite/sqlitetest"
+	sessionsqlite "github.com/hubloo/hubloo/internal/session/sqlite"
 	"github.com/hubloo/hubloo/internal/store"
 	"github.com/hubloo/hubloo/internal/user"
 	"github.com/hubloo/hubloo/internal/user/sqlite"
@@ -24,6 +25,13 @@ func TestKeysContract(t *testing.T) {
 	usertest.RunKeys(t, func(t *testing.T) usertest.KeyRepositories {
 		db := sqlitetest.Open(t)
 		return usertest.KeyRepositories{Users: sqlite.New(db), Keys: sqlite.NewKeyRepository(db)}
+	})
+}
+
+func TestRemovalContract(t *testing.T) {
+	usertest.RunRemoval(t, func(t *testing.T) usertest.Repositories {
+		db := sqlitetest.Open(t)
+		return usertest.Repositories{Users: sqlite.New(db), Sessions: sessionsqlite.New(db)}
 	})
 }
 

@@ -30,11 +30,12 @@ type Key struct {
 }
 
 // KeyRepository stores the keys of the users. Find and Touch take a key whatever its user, since a
-// signed request finds its user through its key; every other method is scoped to a user.
+// signed request finds its user through its key; every other method is scoped to a user. The keys
+// of a user removed are never found, listed nor used.
 type KeyRepository interface {
 	// Add registers publicKey for the user and returns it. A key the user already holds is
 	// returned as it is. ErrKeyExists when another user holds it, or when it was revoked: a key
-	// revoked is never registered again. ErrNotFound for an unknown user.
+	// revoked is never registered again. ErrNotFound for an unknown user, or one removed.
 	Add(ctx context.Context, userID string, publicKey []byte) (*Key, error)
 	// Find returns the key keyID, or ErrKeyNotFound when it is not registered or revoked.
 	Find(ctx context.Context, keyID string) (*Key, error)

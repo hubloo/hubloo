@@ -231,6 +231,7 @@ func TestMigrateAppliesEachMigrationOnce(t *testing.T) {
 		"0021_add_machine_user_settings_followed_at", "0022_create_user_limits", "0023_create_menus",
 		"0024_index_sessions_by_update", "0025_purge_sessions_in_background", "0026_add_items_agent_id",
 		"0027_add_items_agent_pending_read", "0028_add_sessions_archived_automatically", "0029_create_user_keys",
+		"0030_add_users_deleted",
 	}, first)
 	assert.Empty(t, second)
 	var count int

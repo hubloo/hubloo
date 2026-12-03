@@ -3,6 +3,7 @@ package sqlite_test
 import (
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/fx"
 	"go.uber.org/fx/fxtest"
@@ -28,14 +29,39 @@ func TestFailuresOfTheDatabaseAreReturned(t *testing.T) {
 	require.Error(t, err)
 	_, err = repo.Get(t.Context(), "usr_1")
 	require.Error(t, err)
+	_, err = repo.FindByName(t.Context(), "a")
+	require.Error(t, err)
 	_, err = repo.List(t.Context())
 	require.Error(t, err)
+	require.Error(t, repo.Remove(t.Context(), "usr_1"))
+}
+
+func TestRemoveFailsWhenTheUsersCannotBeRead(t *testing.T) {
+	db := sqlitetest.Open(t)
+	_, err := db.ExecContext(t.Context(), "DROP TABLE users")
+	require.NoError(t, err)
+
+	require.ErrorContains(t, sqlite.New(db).Remove(t.Context(), "usr_1"), "find the default user")
+}
+
+func TestRemoveFailsWhenTheUserCannotBeMarked(t *testing.T) {
+	db := sqlitetest.Open(t)
+	repo := sqlite.New(db)
+	_, err := repo.EnsureDefault(t.Context())
+	require.NoError(t, err)
+	other, err := repo.Create(t.Context(), "other")
+	require.NoError(t, err)
+	_, err = db.ExecContext(t.Context(), "CREATE TRIGGER keep BEFORE UPDATE ON users BEGIN SELECT RAISE(ABORT, 'kept'); END")
+	require.NoError(t, err)
+
+	require.ErrorContains(t, repo.Remove(t.Context(), other.ID), "remove a user")
 }
 
 func TestListFailsOnACorruptUser(t *testing.T) {
 	db := sqlitetest.Open(t)
 	_, err := db.ExecContext(t.Context(), "CREATE TABLE broken (id TEXT); DROP TABLE users; "+
-		"CREATE TABLE users (id TEXT, name TEXT, created_at TEXT); INSERT INTO users VALUES ('usr_1', 'a', 'soon')")
+		"CREATE TABLE users (id TEXT, name TEXT, created_at TEXT, deleted INTEGER DEFAULT 0); "+
+		"INSERT INTO users (id, name, created_at) VALUES ('usr_1', 'a', 'soon')")
 	require.NoError(t, err)
 
 	_, err = sqlite.New(db).List(t.Context())
@@ -61,4 +87,33 @@ func TestModuleProvidesTheRepository(t *testing.T) {
 	_, err := repo.EnsureDefault(t.Context())
 
 	require.NoError(t, err)
+}
+
+func TestRemoveFailsWhenTheConversationsCannotMove(t *testing.T) {
+	db := sqlitetest.Open(t)
+	repo := sqlite.New(db)
+	_, err := repo.EnsureDefault(t.Context())
+	require.NoError(t, err)
+	person, err := repo.Create(t.Context(), "antoine")
+	require.NoError(t, err)
+	_, err = db.ExecContext(t.Context(), "DROP TABLE deleted_conversations")
+	require.NoError(t, err)
+
+	require.ErrorContains(t, repo.Remove(t.Context(), person.ID), "give the conversations")
+	got, err := repo.Get(t.Context(), person.ID)
+	require.NoError(t, err)
+	assert.Equal(t, person, got, "still there")
+}
+
+func TestRemoveFailsWhenTheKeysCannotBeDeleted(t *testing.T) {
+	db := sqlitetest.Open(t)
+	repo := sqlite.New(db)
+	_, err := repo.EnsureDefault(t.Context())
+	require.NoError(t, err)
+	person, err := repo.Create(t.Context(), "antoine")
+	require.NoError(t, err)
+	_, err = db.ExecContext(t.Context(), "DROP TABLE user_keys")
+	require.NoError(t, err)
+
+	require.ErrorContains(t, repo.Remove(t.Context(), person.ID), "delete the keys of the user")
 }

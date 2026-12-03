@@ -20,6 +20,9 @@ func TestTheRepositoryRefusesTheContextOfAUnitOfWork(t *testing.T) {
 	require.ErrorIs(t, err, store.ErrNested)
 	_, err = repo.Get(ctx, "usr_1")
 	require.ErrorIs(t, err, store.ErrNested)
+	_, err = repo.FindByName(ctx, "a")
+	require.ErrorIs(t, err, store.ErrNested)
 	_, err = repo.List(ctx)
 	require.ErrorIs(t, err, store.ErrNested)
+	require.ErrorIs(t, repo.Remove(ctx, "usr_1"), store.ErrNested)
 }
