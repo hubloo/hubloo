@@ -177,7 +177,7 @@ private func session(
 
     @Test func summarizesASession() {
         let summary = SessionPresentation.summary(of: session("s", minutesAgo: 14), now: now)
-        #expect(summary.project == "api")
+        #expect(summary.folder == "api")
         #expect(summary.title == "Title s")
         #expect(summary.age == "14m")
         #expect(summary.status == .done)
@@ -192,8 +192,8 @@ private func session(
         git.added = 48
         git.removed = 24
         let summary = SessionPresentation.summary(
-            of: session("s"), now: now, lookup: ProjectLookup(gitStates: ["s": git]))
-        #expect(summary.project == "api")
+            of: session("s"), now: now, lookup: FolderLookup(gitStates: ["s": git]))
+        #expect(summary.folder == "api")
         #expect(summary.branch == "feat/auth")
         #expect(summary.added == 48)
         #expect(summary.removed == 24)
@@ -215,7 +215,7 @@ private func session(
                 $0.checks = .failed
             }
             let summary = SessionPresentation.summary(
-                of: session("s"), now: now, lookup: ProjectLookup(gitStates: ["s": git]))
+                of: session("s"), now: now, lookup: FolderLookup(gitStates: ["s": git]))
             #expect(summary.pullRequest == want)
         }
         git.clearPullRequest()
@@ -229,9 +229,8 @@ private func session(
         #expect(summary.added == 0 && summary.removed == 0)
     }
 
-    @Test func aSessionWithoutFolderHasNoProject() {
+    @Test func aSessionWithoutFolderHasNoFirstLine() {
         let summary = SessionPresentation.summary(of: session("s", cwd: ""), now: now)
-        #expect(summary.project == nil)
         #expect(summary.folder == nil, "no line rather than a placeholder")
         #expect(summary.place() == nil)
     }

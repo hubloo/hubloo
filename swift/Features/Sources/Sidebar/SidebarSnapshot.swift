@@ -46,23 +46,23 @@ public enum SidebarRowID {
     }
 }
 
-/// ProjectRow is what a row of the list of projects shows.
-public struct ProjectRow: Identifiable, Equatable, Sendable {
+/// FolderRow is what a row of the list of folders shows.
+public struct FolderRow: Identifiable, Equatable, Sendable {
     public let id: String
-    /// summary is the block of the project.
-    public var summary: ProjectSummary
+    /// summary is the block of the folder.
+    public var summary: FolderSummary
 }
 
 /// SidebarInput is what the views of the sidebar are laid out from: the sessions the store lists,
-/// the git states and projects that place them, the manual order and the time. The app reads it on
+/// their git states, the folders of the user, the manual order and the time. The app reads it on
 /// the main thread at once, without walking the sessions, and lays it out off the main thread.
 public struct SidebarInput: Sendable {
     /// sessions are the sessions not archived, the most recently changed first.
     public var sessions: [Hubloo_V1_Session]
     /// gitStates are the git states of the sessions, by session id.
     public var gitStates: [String: Hubloo_V1_GitState]
-    /// projectsByMachine are the projects of the machines, by machine id then project id.
-    public var projectsByMachine: [String: [String: Hubloo_V1_Project]]
+    /// folders are the folders of the user, in their order.
+    public var folders: FolderList
     /// order is the order the user dragged.
     public var order: ManualOrder
     /// now is the time the ages are written at.
@@ -73,25 +73,25 @@ public struct SidebarInput: Sendable {
     /// service on their own: their groups still show them.
     public var groupSessions: [Hubloo_V1_Session]
 
-    /// SidebarInput lays out sessions, placed by gitStates and projectsByMachine, in order, their ages
-    /// written at now, the sessions of groups as their rows, with groupSessions.
+    /// SidebarInput lays out sessions, with gitStates, in folders and in order, their ages written at
+    /// now, the sessions of groups as their rows, with groupSessions.
     public init(
         sessions: [Hubloo_V1_Session], gitStates: [String: Hubloo_V1_GitState] = [:],
-        projectsByMachine: [String: [String: Hubloo_V1_Project]] = [:], order: ManualOrder, now: Date,
-        groups: ChatGroups = ChatGroups(), groupSessions: [Hubloo_V1_Session] = []
+        folders: FolderList = FolderList(), order: ManualOrder, now: Date, groups: ChatGroups = ChatGroups(),
+        groupSessions: [Hubloo_V1_Session] = []
     ) {
         self.sessions = sessions
         self.gitStates = gitStates
-        self.projectsByMachine = projectsByMachine
+        self.folders = folders
         self.order = order
         self.now = now
         self.groups = groups
         self.groupSessions = groupSessions
     }
 
-    /// lookup places the sessions in their projects.
-    public var lookup: ProjectLookup {
-        ProjectLookup(sessions: sessions, gitStates: gitStates, projectsByMachine: projectsByMachine)
+    /// lookup places the sessions in their folders.
+    public var lookup: FolderLookup {
+        FolderLookup(folders: folders, sessions: sessions, gitStates: gitStates)
     }
 }
 
@@ -100,8 +100,8 @@ public struct SidebarInput: Sendable {
 public struct SidebarChanges: Sendable {
     /// sessions are the ids of the rows of sessions changed or new.
     public var sessions: [String] = []
-    /// projects are the ids of the rows of projects changed or new.
-    public var projects: [String] = []
+    /// folders are the ids of the rows of folders changed or new.
+    public var folders: [String] = []
     /// groups are the ids of the rows of groups changed or new.
     public var groups: [String] = []
     /// lists are the lists that changed.
@@ -110,7 +110,7 @@ public struct SidebarChanges: Sendable {
 
 /// SidebarList names a list of a SidebarSnapshot.
 public enum SidebarList: Sendable, Hashable, CaseIterable {
-    case inProgress, recents, projects, projectSessions, projectNames, projectOfSession
+    case inProgress, recents, folders, folderSessions, folderNames, folderOfSession
 }
 
 /// SidebarSnapshot is every view of the sidebar laid out at once from a SidebarInput: the ids of
@@ -125,28 +125,26 @@ public struct SidebarSnapshot: Equatable, Sendable {
     public var inProgress: [TableListItem<String>] = []
     /// recents is the Récents view, a group one row where its latest session would stand.
     public var recents: [TableListItem<String>] = []
-    /// projects is the Projets view.
-    public var projects: [TableListItem<String>] = []
-    /// projectRows are the rows of the projects, by id.
-    public var projectRows: [String: ProjectRow] = [:]
-    /// projectSessions are the sessions of each project, in the order of En cours, by project id;
-    /// a project without a session listed has none.
-    public var projectSessions: [String: [TableListItem<String>]] = [:]
-    /// projectNames are the names of the projects of every session, sub-agents included, by id.
-    public var projectNames: [String: String] = [:]
-    /// projectOfSession is the project of every session, sub-agents included, by session id.
-    public var projectOfSession: [String: String] = [:]
+    /// folders is the Folders view, in the order of the list of the user.
+    public var folders: [TableListItem<String>] = []
+    /// folderRows are the rows of the folders, by id.
+    public var folderRows: [String: FolderRow] = [:]
+    /// folderSessions are the sessions of each folder, in the order of En cours, by folder id; a
+    /// folder without a session listed has an empty list.
+    public var folderSessions: [String: [TableListItem<String>]] = [:]
+    /// folderNames are the names of the folders of the list, by id.
+    public var folderNames: [String: String] = [:]
+    /// folderOfSession is the folder of every session in one, sub-agents included, by session id.
+    public var folderOfSession: [String: String] = [:]
 
     public init() {}
 
     /// SidebarSnapshot lays out input.
     public init(_ input: SidebarInput) {
         let lookup = input.lookup
-        var places: [String: ProjectPlace] = [:]
         for session in input.sessions {
-            if let place = lookup.place(of: session) { places[session.id] = place }
+            if let folderID = lookup.folderID(of: session) { folderOfSession[session.id] = folderID }
         }
-        projectOfSession = places.mapValues(\.key)
         let inProgressSessions = SidebarLists.inProgress(input.sessions, order: input.order)
         let grouped = input.groupSessions.filter { input.groups.group(of: $0.id) != nil }
         for session in inProgressSessions + grouped {
@@ -163,22 +161,21 @@ public struct SidebarSnapshot: Equatable, Sendable {
         }
         inProgress = rowItems(inProgressSessions.map(\.id), groups: input.groups)
         recents = rowItems(SidebarLists.recents(input.sessions).map(\.id), groups: input.groups)
-        for session in inProgressSessions {
-            guard let project = places[session.id]?.key else { continue }
-            projectSessions[project, default: []].append(item(for: session.id, showsProject: false))
-        }
-        let groups = SidebarLists.projects(input.sessions, order: input.order, lookup: lookup)
+        let groups = SidebarLists.folders(input.sessions, lookup: lookup)
         for group in groups {
-            projectRows[group.id] = ProjectRow(id: group.id, summary: group.summary(now: input.now))
+            folderRows[group.id] = FolderRow(id: group.id, summary: group.summary(now: input.now))
+            folderNames[group.id] = group.name
+            folderSessions[group.id] = []
         }
-        projects = groups.map { TableListItem(id: $0.id, shape: projectRows[$0.id]?.summary.lineCount ?? 0) }
-        for group in ProjectIndex.projects(from: input.sessions, lookup: lookup) {
-            projectNames[group.id] = group.name
+        for session in inProgressSessions {
+            guard let folderID = folderOfSession[session.id] else { continue }
+            folderSessions[folderID, default: []].append(item(for: session.id, showsFolder: false))
         }
+        folders = groups.map { TableListItem(id: $0.id, shape: folderRows[$0.id]?.summary.lineCount ?? 0) }
     }
 
-    private func item(for id: String, showsProject: Bool) -> TableListItem<String> {
-        TableListItem(id: id, shape: rows[id]?.summary.lineCount(showsProject: showsProject) ?? 0)
+    private func item(for id: String, showsFolder: Bool) -> TableListItem<String> {
+        TableListItem(id: id, shape: rows[id]?.summary.lineCount(showsFolder: showsFolder) ?? 0)
     }
 
     /// rowItems are the rows of a list of the sessions ids, in their order, the sessions of a group
@@ -186,7 +183,7 @@ public struct SidebarSnapshot: Equatable, Sendable {
     private func rowItems(_ ids: [String], groups: ChatGroups) -> [TableListItem<String>] {
         var placed: Set<String> = []
         return ids.compactMap { id in
-            guard let group = groups.group(of: id) else { return item(for: id, showsProject: true) }
+            guard let group = groups.group(of: id) else { return item(for: id, showsFolder: true) }
             let rowID = SidebarRowID.group(group.id)
             guard placed.insert(rowID).inserted, let row = groupRows[rowID] else { return nil }
             return TableListItem(id: rowID, shape: Self.shape(of: row.sessionIDs.map { rows[$0]?.summary }))
@@ -197,7 +194,7 @@ public struct SidebarSnapshot: Equatable, Sendable {
     /// heights the blocks of the sessions add up to, and never equals the shape of a session alone.
     static func shape(of summaries: [SessionSummary?]) -> Int {
         summaries.reduce(1_000_000) { shape, summary in
-            switch summary?.lineCount(showsProject: true) ?? 0 {
+            switch summary?.lineCount(showsFolder: true) ?? 0 {
             case 1: shape + 10_000
             case 2: shape + 100
             default: shape + 1
@@ -209,13 +206,13 @@ public struct SidebarSnapshot: Equatable, Sendable {
     public func changes(since previous: SidebarSnapshot) -> SidebarChanges {
         var changes = SidebarChanges()
         changes.sessions = rows.compactMap { id, row in previous.rows[id] == row ? nil : id }
-        changes.projects = projectRows.compactMap { id, row in previous.projectRows[id] == row ? nil : id }
+        changes.folders = folderRows.compactMap { id, row in previous.folderRows[id] == row ? nil : id }
         changes.groups = groupRows.compactMap { id, row in previous.groupRows[id] == row ? nil : id }
         let differs: [SidebarList: Bool] = [
             .inProgress: inProgress != previous.inProgress, .recents: recents != previous.recents,
-            .projects: projects != previous.projects, .projectSessions: projectSessions != previous.projectSessions,
-            .projectNames: projectNames != previous.projectNames,
-            .projectOfSession: projectOfSession != previous.projectOfSession,
+            .folders: folders != previous.folders, .folderSessions: folderSessions != previous.folderSessions,
+            .folderNames: folderNames != previous.folderNames,
+            .folderOfSession: folderOfSession != previous.folderOfSession,
         ]
         changes.lists = Set(differs.filter(\.value).keys)
         return changes

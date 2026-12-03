@@ -29,6 +29,8 @@ public struct SyntheticSidebar: Sendable {
     public let gitStates: [String: Hubloo_V1_GitState]
     /// The projects of each machine.
     public let projects: [String: [Hubloo_V1_Project]]
+    /// The folders of the user: the folder of each project on its machine.
+    public let folders: FolderList
     /// When the sessions were last changed from: the latest changed then.
     public let now: Date
 
@@ -86,7 +88,20 @@ public struct SyntheticSidebar: Sendable {
         self.sessions = sessions
         self.gitStates = gitStates
         self.projects = projects
+        folders = Self.makeFolders(of: projects, created: now)
         self.now = now
+    }
+
+    /// makeFolders makes the folders of the user: the folder of each project on its machine.
+    private static func makeFolders(of projects: [String: [Hubloo_V1_Project]], created: Date) -> FolderList {
+        FolderList(
+            folders: machines.flatMap { machine in
+                (projects[machine] ?? []).map { project in
+                    Folder(
+                        id: project.id, name: project.name, remote: project.remote,
+                        paths: [machine: project.folder], created: created)
+                }
+            })
     }
 
     /// makeProjects makes count projects, spread over the machines.

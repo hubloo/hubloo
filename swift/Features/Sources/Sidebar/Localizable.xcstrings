@@ -41,6 +41,16 @@
         }
       }
     },
+    "Folders" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dossiers"
+          }
+        }
+      }
+    },
     "In conversations" : {
       "localizations" : {
         "fr" : {
@@ -82,12 +92,12 @@
         }
       }
     },
-    "No project — start a session in a folder" : {
+    "No folder — start a session in one" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aucun projet — démarre une session dans un dossier"
+            "value" : "Aucun dossier — démarre une session dans un dossier"
           }
         }
       }
@@ -122,12 +132,22 @@
         }
       }
     },
-    "Projects" : {
+    "No session in this folder — start a new one" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Projets"
+            "value" : "Aucune session dans ce dossier — démarres-en une"
+          }
+        }
+      }
+    },
+    "Remove Folder" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirer le dossier"
           }
         }
       }

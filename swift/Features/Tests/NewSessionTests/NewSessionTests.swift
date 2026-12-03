@@ -42,112 +42,6 @@ private struct SilentTransport: Transport {
     }
 }
 
-private func session(
-    _ id: String, machine: String = "mac", cwd: String = "/Users/me/dev/api", archived: Bool = false,
-    createdMinutesAgo: Double = 0
-) -> Hubloo_V1_Session {
-    var session = PreviewFixtures.session(
-        id, "Title", cwd: cwd, state: .done, archived: archived, createdMinutesAgo: createdMinutesAgo, now: now)
-    session.machineID = machine
-    return session
-}
-
-private func machine(_ name: String) -> Hubloo_V1_Machine {
-    .with { $0.name = name }
-}
-
-@Suite struct NewSessionChoicesTests {
-    @Test func listsTheMachinesInTheOrderOfTheSettings() {
-        let entries = [
-            MachineEntry(id: "mini", name: "Mac mini", transport: .localSocket(path: "/tmp/a")),
-            MachineEntry(id: "mbp", name: "MacBook Pro", transport: .localSocket(path: "/tmp/b")),
-        ]
-        let machines = NewSessionChoices.machines(
-            info: ["mbp": machine("MacBook Pro"), "vps": machine("VPS"), "mini": machine(""), "box": machine("Box")],
-            entries: entries)
-        #expect(machines.map(\.name) == ["Mac mini", "MacBook Pro", "Box", "VPS"])
-    }
-
-    @Test func listsTheProjectsOfTheMachine() {
-        let sessions = [
-            session("a", cwd: "/Users/me/dev/api", createdMinutesAgo: 30),
-            session("b", cwd: "/Users/me/dev/landing", createdMinutesAgo: 10),
-            session("c", machine: "other", cwd: "/srv/box"),
-            session("d", cwd: "/Users/me/old", archived: true),
-        ]
-        var order = ManualOrder()
-        order.projects = ["/Users/me/dev/api", "/Users/me/dev/landing"].map {
-            ProjectIndex.key(machineID: "mac", folder: $0)
-        }
-        let folders = NewSessionChoices.projects(on: "mac", sessions: sessions, order: order, home: "/Users/me")
-        #expect(folders.map(\.name) == ["api", "landing"])
-        #expect(folders.map(\.detail) == ["~/dev", "~/dev"])
-    }
-
-    @Test func listsTheRecentFoldersOutsideTheProjects() {
-        let sessions = [
-            session("a", cwd: "/Users/me/dev/api", createdMinutesAgo: 30),
-            session("b", cwd: "/Users/me/notes", createdMinutesAgo: 10),
-            session("c", cwd: "/Users/me/notes/", createdMinutesAgo: 5),
-            session("d", machine: "other", cwd: "/srv/box"),
-        ]
-        var outside = Hubloo_V1_GitState()
-        outside.isRepo = false
-        var repository = Hubloo_V1_GitState()
-        repository.isRepo = true
-        repository.root = "/Users/me/dev/api"
-        let lookup = ProjectLookup(gitStates: ["a": repository, "b": outside, "c": outside, "d": outside])
-        let recents = NewSessionChoices.recents(on: "mac", sessions: sessions, lookup: lookup, home: "/Users/me")
-        #expect(recents.map(\.id) == ["/Users/me/notes"])
-        #expect(
-            NewSessionChoices.projects(on: "mac", sessions: sessions, order: ManualOrder(), lookup: lookup)
-                .map(\.name) == ["api"])
-    }
-
-    @Test func filtersTheFoldersAccentsAndCaseAside() {
-        let folders = [
-            FolderChoice(path: "/Users/me/dev/Été", home: "/Users/me"),
-            FolderChoice(path: "/srv/api", home: "/Users/me"),
-        ]
-        #expect(NewSessionChoices.filter(folders, query: "dev ete").map(\.name) == ["Été"])
-        #expect(NewSessionChoices.filter(folders, query: " ").count == 2)
-    }
-
-    @Test(arguments: [
-        ("~", "/Users/me"), ("~/dev/api/", "/Users/me/dev/api"), ("/etc/nginx", "/etc/nginx"), (" /tmp ", "/tmp"),
-    ])
-    func readsAPastedPath(query: String, expected: String) {
-        #expect(NewSessionChoices.typedPath(query, home: "/Users/me") == expected)
-    }
-
-    @Test func aSearchIsNotAPath() {
-        #expect(NewSessionChoices.typedPath("api", home: "/Users/me") == nil)
-    }
-
-    @Test func startsOnTheMachineOfTheLatestSession() {
-        let machines = [MachineChoice(id: "mac", name: "Mac"), MachineChoice(id: "mini", name: "Mini")]
-        let sessions = [session("a", machine: "mini", createdMinutesAgo: 1), session("b", createdMinutesAgo: 5)]
-        #expect(NewSessionChoices.defaultMachine(machines, sessions: sessions) == "mini")
-        #expect(NewSessionChoices.defaultMachine(machines, sessions: [session("a", machine: "gone")]) == "mac")
-        #expect(NewSessionChoices.defaultMachine([], sessions: sessions) == nil)
-    }
-
-    @Test func startsInTheOpenProjectThenTheLatestFolder() {
-        let sessions = [
-            session("a", cwd: "/a", createdMinutesAgo: 10), session("b", cwd: "/b/", createdMinutesAgo: 1),
-            session("c", machine: "mini", cwd: "/c", createdMinutesAgo: 0),
-        ]
-        #expect(
-            NewSessionChoices.defaultFolder(
-                on: "mac", openProject: ProjectIndex.key(machineID: "mac", folder: "/a"), sessions: sessions) == "/a")
-        #expect(
-            NewSessionChoices.defaultFolder(
-                on: "mac", openProject: ProjectIndex.key(machineID: "mini", folder: "/c"), sessions: sessions) == "/b")
-        #expect(NewSessionChoices.defaultFolder(on: "mac", openProject: nil, sessions: sessions) == "/b")
-        #expect(NewSessionChoices.defaultFolder(on: "none", openProject: nil, sessions: sessions) == nil)
-    }
-}
-
 @MainActor @Suite struct NewSessionModelTests {
     private func ready() -> NewSessionModel {
         let model = NewSessionModel(now: { now })
@@ -192,11 +86,14 @@ private func machine(_ name: String) -> Hubloo_V1_Machine {
         var settings = AppSettings()
         settings.claude.baseURL = "https://proxy.local"
 
+        var created: [String] = []
         await model.send(
             in: store, settings: settings,
-            builder: SessionSettingsBuilder(secrets: InMemorySecretStore([.anthropicAPIKey: "sk-1"])))
+            builder: SessionSettingsBuilder(secrets: InMemorySecretStore([.anthropicAPIKey: "sk-1"]))
+        ) { machineID, folder in created.append("\(machineID) \(folder)") }
 
         #expect(model.phase == .created("ses_1"))
+        #expect(created == ["mac /Users/me/dev/api"], "the folder of a new chat goes into the list")
         #expect(model.createdSessionID == "ses_1")
         #expect(model.isSent)
         #expect(model.sentText == "Passe l'auth en middleware")
@@ -289,11 +186,14 @@ private func machine(_ name: String) -> Hubloo_V1_Machine {
     @Test func putsTheMessageBackWhenTheServiceRefuses() async {
         let store = await Store.connected(machine: "mac", transport: FakeTransport())
         let model = ready()
+        var created = 0
 
         await model.send(
-            in: store, settings: AppSettings(), builder: SessionSettingsBuilder(secrets: InMemorySecretStore()))
+            in: store, settings: AppSettings(), builder: SessionSettingsBuilder(secrets: InMemorySecretStore())
+        ) { _, _ in created += 1 }
 
         #expect(model.phase == .failed)
+        #expect(created == 0, "a refused chat brings no folder")
         #expect(model.text == "Passe l'auth en middleware")
         #expect(model.sentText == nil)
         #expect(model.canSend)

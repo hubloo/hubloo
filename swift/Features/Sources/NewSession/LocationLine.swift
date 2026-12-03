@@ -8,12 +8,12 @@ import SwiftUI
 #endif
 
 /// LocationLine is the "Machine ⌄ / Dossier ⌄" line above the welcome of a new session. Each part
-/// opens its menu: the machines, or the folders with a field to search or paste a path, the projects,
-/// the recent folders outside them, and a way to browse the disk.
+/// opens its menu: the machines, or the folders with a field to search or paste a path, the folders
+/// of the user, the recent folders outside them, and a way to browse the disk.
 struct LocationLine: View {
     @Bindable var model: NewSessionModel
     let machines: [MachineChoice]
-    let projects: [FolderChoice]
+    let folders: [FolderChoice]
     let recents: [FolderChoice]
     @State private var isMachineMenuShown = false
     @State private var isFolderMenuShown = false
@@ -42,7 +42,7 @@ struct LocationLine: View {
                 isFolderMenuShown.toggle()
             }
             .popover(isPresented: $isFolderMenuShown, arrowEdge: .bottom) {
-                FolderMenu(selection: model.folder, projects: projects, recents: recents) { folder in
+                FolderMenu(selection: model.folder, folders: folders, recents: recents) { folder in
                     model.folder = folder
                     isFolderMenuShown = false
                 }
@@ -55,15 +55,17 @@ struct LocationLine: View {
     }
 
     private var folderName: String {
-        model.folder.flatMap { ProjectIndex.name(ofFolder: $0) } ?? String(localized: "Folder", bundle: #bundle)
+        guard let folder = model.folder else { return String(localized: "Folder", bundle: #bundle) }
+        return folders.first { $0.id == FolderIndex.key(ofFolder: folder) }?.name
+            ?? FolderIndex.name(ofFolder: folder) ?? folder
     }
 }
 
-/// FolderMenu is the menu of the folder of a new session: the projects, then the recent folders
-/// outside any project.
+/// FolderMenu is the menu of the folder of a new session: the folders of the user, then the recent
+/// folders outside them.
 private struct FolderMenu: View {
     let selection: String?
-    let projects: [FolderChoice]
+    let folders: [FolderChoice]
     let recents: [FolderChoice]
     let onPick: (String) -> Void
     @State private var query = ""
@@ -79,7 +81,7 @@ private struct FolderMenu: View {
             if let path = NewSessionChoices.typedPath(query) {
                 MenuItem(path, symbol: .path) { onPick(path) }
             }
-            section(String(localized: "Projects", bundle: #bundle), NewSessionChoices.filter(projects, query: query))
+            section(String(localized: "Folders", bundle: #bundle), NewSessionChoices.filter(folders, query: query))
             section(String(localized: "Recent", bundle: #bundle), NewSessionChoices.filter(recents, query: query))
             #if os(macOS)
                 MenuItem(String(localized: "Browse…", bundle: #bundle), symbol: .browse) { browse() }
@@ -111,7 +113,7 @@ private struct FolderMenu: View {
     }
 
     private func pickTypedPathOrFirst() {
-        let matches = NewSessionChoices.filter(projects + recents, query: query)
+        let matches = NewSessionChoices.filter(folders + recents, query: query)
         if let path = NewSessionChoices.typedPath(query) {
             onPick(path)
         } else if let first = matches.first {

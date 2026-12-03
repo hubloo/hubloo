@@ -15,7 +15,7 @@ import SwiftUI
 /// session that changes redraws its block alone.
 struct SessionListView: View {
     let items: [TableListItem<String>]
-    var showsProject = true
+    var showsFolder = true
     /// showsGroup marks the blocks of the sessions of a group, which the list shows apart from it.
     var showsGroup = false
     var onMove: ((IndexSet, Int) -> Void)?
@@ -49,7 +49,7 @@ struct SessionListView: View {
                         .animationsFollowing(settings)
                 }
             } else if let box = model.sessionRow(id) {
-                SessionRowView(box: box, showsProject: showsProject, showsGroup: showsGroup, perform: perform)
+                SessionRowView(box: box, showsFolder: showsFolder, showsGroup: showsGroup, perform: perform)
                     .environment(navigation)
                     .animationsFollowing(settings)
             }
@@ -104,7 +104,11 @@ struct SessionListView: View {
     private func run(_ action: SessionAction, on sessionID: String) {
         // The store shows the change once the service reflects it; a refused command leaves the
         // session as it is, which is what the list keeps showing.
-        Task { try? await action.perform(on: sessionID, in: store) }
+        Task {
+            guard (try? await action.perform(on: sessionID, in: store)) != nil else { return }
+            // A duplicate is a new chat: its folder comes into the list of the user.
+            if action == .duplicate { await FolderKeeper.addFolder(of: sessionID, store: store, settings: settings) }
+        }
     }
 }
 
@@ -119,7 +123,7 @@ private struct AskedAction {
 /// that takes it out of its group.
 private struct SessionRowView: View {
     let box: SessionRowBox
-    let showsProject: Bool
+    let showsFolder: Bool
     var showsGroup = false
     let perform: (SessionAction, String) -> Void
     @Environment(Navigation.self) private var navigation
@@ -127,7 +131,7 @@ private struct SessionRowView: View {
     var body: some View {
         let row = box.row
         SessionBlock(
-            row.summary, isSelected: navigation.selectedSessionID == row.id, showsProject: showsProject,
+            row.summary, isSelected: navigation.selectedSessionID == row.id, showsFolder: showsFolder,
             showsGroup: showsGroup && row.groupID != nil
         )
         .onTapGesture { open(row.id) }
@@ -194,7 +198,7 @@ private struct GroupRowView: View {
         GroupBlock(count: row.count, isShown: navigation.shownGroup?.id == row.groupID) {
             ForEach(row.sessionIDs, id: \.self) { sessionID in
                 if let session = model.sessionRow(sessionID) {
-                    SessionRowView(box: session, showsProject: true, perform: perform)
+                    SessionRowView(box: session, showsFolder: true, perform: perform)
                 }
             }
         } open: {

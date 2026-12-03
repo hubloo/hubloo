@@ -92,15 +92,20 @@ public struct NewSessionView: View {
             }
         }
         .task(id: model.machineID) { await loadDefaults(on: model.machineID) }
-        .onChange(of: model.machineID, initial: true) {
+        .onChange(of: model.machineID, initial: true) { old, new in
             servedModels = []
-            if let draft, draft.machineID == model.machineID, let folder = draft.folder {
+            if let draft, draft.machineID == new, let folder = draft.folder {
                 model.folder = folder
                 return
             }
+            let folders = settings.settings.folders
+            // Another machine takes the same folder of the list there, or none: the user browses.
+            if let old, let new, old != new, let folder = model.folder {
+                model.folder = NewSessionChoices.carried(folder, from: old, to: new, folders: folders)
+                return
+            }
             model.folder = NewSessionChoices.defaultFolder(
-                on: model.machineID, openProject: navigation.openProject, sessions: sessions,
-                lookup: ProjectLookup(store: store, sessions: sessions))
+                on: new, openFolder: navigation.openFolder, sessions: sessions, folders: folders)
         }
         .task(id: model.isSent) { await play(isSent: model.isSent) }
         .onChange(of: SendChoreography.sessionToOpen(at: stage, appeared: appearedSessionID)) { _, id in
@@ -138,13 +143,12 @@ public struct NewSessionView: View {
     }
 
     private func welcome(machines: [MachineChoice], sessions: [Hubloo_V1_Session]) -> some View {
-        let lookup = ProjectLookup(store: store, sessions: sessions)
+        let folders = settings.settings.folders
         return VStack(spacing: Spacing.sm) {
             LocationLine(
                 model: model, machines: machines,
-                projects: NewSessionChoices.projects(
-                    on: model.machineID, sessions: sessions, order: settings.settings.order, lookup: lookup),
-                recents: NewSessionChoices.recents(on: model.machineID, sessions: sessions, lookup: lookup))
+                folders: NewSessionChoices.folders(on: model.machineID, folders: folders),
+                recents: NewSessionChoices.recents(on: model.machineID, sessions: sessions, folders: folders))
             Text("What are we working on?", bundle: #bundle)
                 .textStyle(.title)
         }
@@ -303,7 +307,12 @@ public struct NewSessionView: View {
                 stage = first.stage
             }
         }
-        Task { await model.send(in: store, settings: settings.settings, builder: builder) }
+        Task {
+            await model.send(in: store, settings: settings.settings, builder: builder) { machineID, folder in
+                // A new chat brings its folder into the list of the user.
+                await FolderKeeper.add(folder, on: machineID, store: store, settings: settings)
+            }
+        }
     }
 }
 

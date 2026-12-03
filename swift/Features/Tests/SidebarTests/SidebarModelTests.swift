@@ -22,9 +22,16 @@ private func session(
     return session
 }
 
-private func local(_ folder: String) -> String {
-    ProjectIndex.key(machineID: PreviewFixtures.machineID, folder: folder)
+/// folders are the folders of the user for the paths given, on the machine of the fixtures, each
+/// known by its path.
+private func folders(_ paths: [String]) -> FolderList {
+    FolderList(
+        folders: paths.map {
+            Folder(id: $0, name: FolderPath.name(of: $0) ?? $0, paths: [PreviewFixtures.machineID: $0], created: now)
+        })
 }
+
+private let listed = folders(["/dev/api", "/dev/landing", "/dev/sub", "/dev/empty"])
 
 @Suite struct SidebarSnapshotTests {
     private let sessions = [
@@ -35,7 +42,7 @@ private func local(_ folder: String) -> String {
     ]
 
     private func input(order: ManualOrder = ManualOrder()) -> SidebarInput {
-        SidebarInput(sessions: sessions, order: order, now: now)
+        SidebarInput(sessions: sessions, folders: listed, order: order, now: now)
     }
 
     @Test func laysOutEveryViewAsTheListsDo() {
@@ -45,35 +52,38 @@ private func local(_ folder: String) -> String {
 
         #expect(snapshot.inProgress.map(\.id) == SidebarLists.inProgress(sessions, order: order).map(\.id))
         #expect(snapshot.recents.map(\.id) == SidebarLists.recents(sessions).map(\.id))
-        #expect(snapshot.projects.map(\.id) == SidebarLists.projects(sessions, order: order).map(\.id))
+        let lookup = FolderLookup(folders: listed)
+        #expect(snapshot.folders.map(\.id) == SidebarLists.folders(sessions, lookup: lookup).map(\.id))
         #expect(
-            snapshot.projectSessions[local("/dev/api")]?.map(\.id)
-                == SidebarLists.sessions(ofProject: local("/dev/api"), in: sessions, order: order).map(\.id))
-        #expect(snapshot.rows["a"]?.summary == SessionPresentation.summary(of: sessions[0], now: now))
+            snapshot.folderSessions["/dev/api"]?.map(\.id)
+                == SidebarLists.sessions(ofFolder: "/dev/api", in: sessions, order: order, lookup: lookup).map(\.id))
+        #expect(snapshot.folderSessions["/dev/empty"] == [], "a folder without sessions is listed")
+        #expect(
+            snapshot.rows["a"]?.summary == SessionPresentation.summary(of: sessions[0], now: now, lookup: lookup))
         #expect(snapshot.rows["a"]?.actions == SessionAction.available(for: sessions[0]))
         #expect(snapshot.rows["sub"] == nil, "a sub-agent lives in the chat of its session")
-        #expect(snapshot.projectOfSession["sub"] == local("/dev/sub"), "the open chat of a sub-agent has a project")
-        #expect(snapshot.projectNames[local("/dev/landing")] == "landing")
+        #expect(snapshot.folderOfSession["sub"] == "/dev/sub", "the open chat of a sub-agent has a folder")
+        #expect(snapshot.folderNames["/dev/landing"] == "landing")
     }
 
     @Test func shapesARowByItsLines() throws {
         let snapshot = SidebarSnapshot(input())
         let row = try #require(snapshot.rows["a"])
-        #expect(snapshot.inProgress.first { $0.id == "a" }?.shape == row.summary.lineCount(showsProject: true))
+        #expect(snapshot.inProgress.first { $0.id == "a" }?.shape == row.summary.lineCount(showsFolder: true))
         #expect(
-            snapshot.projectSessions[local("/dev/api")]?.first { $0.id == "a" }?.shape
-                == row.summary.lineCount(showsProject: false))
+            snapshot.folderSessions["/dev/api"]?.first { $0.id == "a" }?.shape
+                == row.summary.lineCount(showsFolder: false))
     }
 
     @Test func tellsTheRowsThatChanged() {
         let before = SidebarSnapshot(input())
         var changed = sessions
         changed[1].unread = true
-        let after = SidebarSnapshot(SidebarInput(sessions: changed, order: ManualOrder(), now: now))
+        let after = SidebarSnapshot(SidebarInput(sessions: changed, folders: listed, order: ManualOrder(), now: now))
 
         let changes = after.changes(since: before)
         #expect(changes.sessions == ["b"])
-        #expect(changes.projects == [local("/dev/landing")])
+        #expect(changes.folders == ["/dev/landing"])
         #expect(changes.lists.isEmpty, "a row that changes leaves the lists as they are")
         #expect(after.changes(since: after).sessions.isEmpty)
         #expect(Set(after.changes(since: SidebarSnapshot()).sessions) == ["a", "b", "c"])
@@ -192,13 +202,13 @@ extension SidebarModelTests {
     @Test func listsEachGroupUnderItsTitle() {
         var results = SearchResults()
         results.sessions = [SearchHitRow(id: "session/a", target: .session("a"), title: "A", detail: [])]
-        results.projects = [
-            SearchHitRow(id: "project/p", target: .project("p"), title: "P", detail: [HighlightedSpan("~/p")])
+        results.folders = [
+            SearchHitRow(id: "folder/p", target: .folder("p"), title: "P", detail: [HighlightedSpan("~/p")])
         ]
 
-        #expect(results.items.map(\.id) == ["header/sessions", "session/a", "header/projects", "project/p"])
+        #expect(results.items.map(\.id) == ["header/sessions", "session/a", "header/folders", "folder/p"])
         #expect(results.items.map(\.shape) == [0, 2, 0, 1])
-        #expect(SearchResults.title(ofItem: "header/projects") == "Projects")
+        #expect(SearchResults.title(ofItem: "header/folders") == "Folders")
         #expect(SearchResults.title(ofItem: "session/a") == nil)
         #expect(SearchResults.title(ofItem: "header/unknown") == nil)
     }

@@ -56,6 +56,8 @@ final class WindowHarness {
         store = Store(snapshot: synthetic.snapshot)
         navigation = Navigation(selection: .session(openSessionID))
         settings = PreviewFixtures.settingsModel()
+        let folders = synthetic.folders
+        try? settings.update { $0.folders = folders }
         let conversation = SyntheticSession(id: openSessionID, itemCount: 200)
         for machine in SyntheticSidebar.machines {
             let transport = FakeTransport()

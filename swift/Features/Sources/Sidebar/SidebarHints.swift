@@ -18,9 +18,9 @@ public struct SidebarHint: Equatable, Sendable {
                 message: String(localized: "No session in progress — start a new one", bundle: #bundle),
                 symbol: .inProgress,
                 shortcut: AppShortcut.newSession.label)
-        case .projects:
+        case .folders:
             SidebarHint(
-                message: String(localized: "No project — start a session in a folder", bundle: #bundle),
+                message: String(localized: "No folder — start a session in one", bundle: #bundle),
                 symbol: .folder,
                 shortcut: AppShortcut.newSession.label)
         case .recents:
@@ -30,6 +30,13 @@ public struct SidebarHint: Equatable, Sendable {
         case .search:
             searchHint(query: query, failed: failed)
         }
+    }
+
+    /// emptyFolder is the line of a folder of the list without a session in progress.
+    public static var emptyFolder: SidebarHint {
+        SidebarHint(
+            message: String(localized: "No session in this folder — start a new one", bundle: #bundle),
+            symbol: .folder, shortcut: AppShortcut.newSession.label)
     }
 
     private static func searchHint(query: String, failed: Bool) -> SidebarHint? {
@@ -72,9 +79,9 @@ public enum SidebarSlide: Equatable, Sendable {
         self == .forward ? .leading : .trailing
     }
 
-    /// pushed moves a level of a view that drills in, the Projets view and its sessions: the level
+    /// pushed moves a level of a view that drills in, the Folders view and its sessions: the level
     /// this slide goes to comes in from its insertion edge, and leaves by the same edge when the
-    /// slide is undone. Going into a project slides forward, back to the list slides backward.
+    /// slide is undone. Going into a folder slides forward, back to the list slides backward.
     var pushed: AnyTransition {
         .move(edge: insertion).combined(with: .opacity)
     }

@@ -10,8 +10,8 @@ public struct SearchHitRow: Identifiable, Hashable, Sendable {
     public enum Target: Hashable, Sendable {
         /// A session, by id.
         case session(String)
-        /// A project, by key.
-        case project(String)
+        /// A folder of the user, by id.
+        case folder(String)
     }
 
     public let id: String
@@ -29,13 +29,13 @@ public struct SearchResults: Equatable, Sendable {
     public var sessions: [SearchHitRow] = []
     /// conversations are the passages of the conversations that match.
     public var conversations: [SearchHitRow] = []
-    /// projects are the projects whose name or folder matches.
-    public var projects: [SearchHitRow] = []
+    /// folders are the folders of the user whose name or path matches.
+    public var folders: [SearchHitRow] = []
 
     public init() {}
 
     /// rows are every row, in the order of the view, for the arrow keys.
-    public var rows: [SearchHitRow] { sessions + conversations + projects }
+    public var rows: [SearchHitRow] { sessions + conversations + folders }
 
     /// isEmpty says no group has a row.
     public var isEmpty: Bool { rows.isEmpty }
@@ -46,7 +46,7 @@ public struct SearchResults: Equatable, Sendable {
     /// items are the rows of the list of the hits: each group with a row under its title. The shape
     /// of a title is 0, of a hit with a detail line 1, of a hit without 2.
     public var items: [TableListItem<String>] {
-        [(Group.sessions, sessions), (Group.conversations, conversations), (Group.projects, projects)]
+        [(Group.sessions, sessions), (Group.conversations, conversations), (Group.folders, folders)]
             .filter { !$0.1.isEmpty }
             .flatMap { group, rows in
                 [TableListItem(id: Self.headerPrefix + group.rawValue, shape: 0)]
@@ -63,26 +63,26 @@ public struct SearchResults: Equatable, Sendable {
     /// Group is a group of the hits. Its raw value names it in the ids of the items, so an id does
     /// not change with the language.
     enum Group: String {
-        case sessions, conversations, projects
+        case sessions, conversations, folders
 
         /// title is the title the list shows above the group.
         var title: String {
             switch self {
             case .sessions: String(localized: "Sessions", bundle: #bundle)
             case .conversations: String(localized: "In conversations", bundle: #bundle)
-            case .projects: String(localized: "Projects", bundle: #bundle)
+            case .folders: String(localized: "Folders", bundle: #bundle)
             }
         }
     }
 
     /// grouping sorts the hits of the services into their groups, the best first, and adds the
-    /// projects lookup places the sessions in whose name, or folder relative to home, holds every
-    /// word of query. A hit leads to the conversation of a session, never to a sub-agent: the hit
-    /// of a sub-agent session leads to the session it belongs to, and is left out when the store
-    /// does not hold that one. A session found twice shows once.
+    /// folders of the list of lookup whose name, or a path relative to home, holds every word of
+    /// query, each shown at its path on the first of machineIDs that has one. A hit leads to the conversation of a session, never to a sub-agent: the hit of a
+    /// sub-agent session leads to the session it belongs to, and is left out when the store does
+    /// not hold that one. A session found twice shows once.
     public static func grouping(
         _ hits: [SearchResult], query: String, sessions: [Hubloo_V1_Session], now: Date,
-        lookup: ProjectLookup = ProjectLookup(), home: String = NSHomeDirectory()
+        lookup: FolderLookup = FolderLookup(), machineIDs: [String] = [], home: String = NSHomeDirectory()
     ) -> SearchResults {
         let known = Dictionary(sessions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var results = SearchResults()
@@ -117,16 +117,18 @@ public struct SearchResults: Equatable, Sendable {
             }
         }
         let words = normalized(query).split(separator: " ").map(String.init)
-        let listed = sessions.filter { !$0.archived && $0.parentSessionID.isEmpty }
-        results.projects = ProjectIndex.projects(from: listed, lookup: lookup)
-            .filter { project in
-                let haystack = normalized(project.name + " " + relativePath(project.folder, home: home))
+        results.folders = lookup.folders.folders
+            .filter { folder in
+                let paths = folder.paths.values.map { relativePath($0, home: home) }
+                let haystack = normalized(([folder.name] + paths).joined(separator: " "))
                 return !words.isEmpty && words.allSatisfy { haystack.contains($0) }
             }
-            .map { project in
-                SearchHitRow(
-                    id: "project/\(project.id)", target: .project(project.id), title: project.name,
-                    detail: [HighlightedSpan(PathDisplay.abbreviated(project.folder, home: home))])
+            .map { folder in
+                let path =
+                    machineIDs.lazy.compactMap { folder.paths[$0] }.first ?? folder.paths.values.sorted().first ?? ""
+                return SearchHitRow(
+                    id: "folder/\(folder.id)", target: .folder(folder.id), title: folder.name,
+                    detail: [HighlightedSpan(PathDisplay.abbreviated(path, home: home))])
             }
         return results
     }
@@ -206,6 +208,8 @@ public final class SearchModel {
     @ObservationIgnored private let now: @Sendable () -> Date
     /// The store a change of the query searches, while the view shows.
     @ObservationIgnored private weak var store: Store?
+    /// The settings whose folders the search finds.
+    @ObservationIgnored private weak var settings: SettingsModel?
     /// The search of the latest query, which a newer one cancels.
     @ObservationIgnored private var search: Task<Void, Never>?
 
@@ -215,9 +219,10 @@ public final class SearchModel {
         self.now = now
     }
 
-    /// attach searches the query in store as it changes, from now on.
-    public func attach(to store: Store) {
+    /// attach searches the query in store, and the folders of settings, as it changes, from now on.
+    public func attach(to store: Store, settings: SettingsModel? = nil) {
         self.store = store
+        self.settings = settings
         schedule()
     }
 
@@ -226,6 +231,7 @@ public final class SearchModel {
         search?.cancel()
         search = nil
         store = nil
+        settings = nil
     }
 
     /// schedule cancels the search under way and starts one of the current query.
@@ -253,11 +259,14 @@ public final class SearchModel {
             let hits = try await store.search(query)
             try Task.checkCancellation()
             let sessions = store.sessions()
-            let lookup = ProjectLookup(store: store, sessions: sessions)
+            let folders = settings?.settings.folders ?? FolderList()
+            let machineIDs = settings?.settings.machines.map(\.id) ?? []
+            let lookup = FolderLookup(store: store, folders: folders, sessions: sessions)
             let now = now()
-            // The hits are grouped off the main thread: the projects walk every session.
+            // The hits are grouped off the main thread: the places of the sessions walk them all.
             let grouped = await Task.detached(priority: .userInitiated) {
-                SearchResults.grouping(hits, query: query, sessions: sessions, now: now, lookup: lookup)
+                SearchResults.grouping(
+                    hits, query: query, sessions: sessions, now: now, lookup: lookup, machineIDs: machineIDs)
             }.value
             try Task.checkCancellation()
             land(grouped, for: query, failed: false)
@@ -303,16 +312,16 @@ public final class SearchModel {
     }
 
     /// open selects row and opens it in navigation: a session on the conversation of its own agent,
-    /// even when the chat of one of its sub-agents is open, or a project in the Projets view.
+    /// even when the chat of one of its sub-agents is open, or a folder in the Folders view.
     public func open(_ row: SearchHitRow?, in navigation: Navigation) {
         guard let row else { return }
         selectedRowID = row.id
         switch row.target {
         case .session(let sessionID):
             navigation.openMainChat(sessionID)
-        case .project(let projectID):
-            navigation.openProject = projectID
-            navigation.sidebarMode = .projects
+        case .folder(let folderID):
+            navigation.openFolder = folderID
+            navigation.sidebarMode = .folders
         }
     }
 

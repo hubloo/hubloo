@@ -3,9 +3,9 @@ import FeatureCore
 import Foundation
 import Kit
 
-/// SidebarLists lays out the sessions and the projects of the views of the sidebar. The archived
+/// SidebarLists lays out the sessions and the folders of the views of the sidebar. The archived
 /// sessions, imported ones included, never show here: only the search finds them. A lookup places
-/// the sessions in their projects; without one, a session's folder is its project.
+/// the sessions in the folders of the user.
 public enum SidebarLists {
     /// inProgress is the En cours view: the sessions in the order the user dragged them, a new one on
     /// top, and an imported one the app relaunched as if created when it was relaunched.
@@ -22,57 +22,50 @@ public enum SidebarLists {
         }
     }
 
-    /// projects is the Projets view: the projects in the order the user dragged them, a new one on top.
-    public static func projects(
-        _ sessions: [Hubloo_V1_Session], order: ManualOrder, lookup: ProjectLookup = ProjectLookup()
-    ) -> [ProjectGroup] {
-        ManualOrdering.ordered(
-            ProjectIndex.projects(from: active(sessions), lookup: lookup), order: order.projects, id: \.id,
-            created: \.creation)
+    /// folders is the Folders view: the folders of the user in the order of their list, each with
+    /// its sessions, a folder without any as well.
+    public static func folders(_ sessions: [Hubloo_V1_Session], lookup: FolderLookup) -> [FolderGroup] {
+        FolderIndex.folders(from: active(sessions), lookup: lookup)
     }
 
-    /// sessions is the second level of the Projets view: the sessions of the project projectID, in the
+    /// sessions is the second level of the Folders view: the sessions of the folder folderID, in the
     /// order of En cours.
     public static func sessions(
-        ofProject projectID: String, in sessions: [Hubloo_V1_Session], order: ManualOrder,
-        lookup: ProjectLookup = ProjectLookup()
+        ofFolder folderID: String, in sessions: [Hubloo_V1_Session], order: ManualOrder, lookup: FolderLookup
     ) -> [Hubloo_V1_Session] {
-        inProgress(sessions, order: order).filter { lookup.place(of: $0)?.key == projectID }
+        inProgress(sessions, order: order).filter { lookup.folderID(of: $0) == folderID }
     }
 
     /// visibleSessionIDs are the sessions ⌘↑ and ⌘↓ step through in mode: those listed, or those of
     /// En cours when the view lists none.
     public static func visibleSessionIDs(
-        mode: SidebarMode, openProject: String?, sessions: [Hubloo_V1_Session], order: ManualOrder,
-        lookup: ProjectLookup = ProjectLookup()
+        mode: SidebarMode, openFolder: String?, sessions: [Hubloo_V1_Session], order: ManualOrder,
+        lookup: FolderLookup = FolderLookup()
     ) -> [String] {
         switch mode {
         case .recents:
             return recents(sessions).map(\.id)
-        case .projects where openProject != nil:
-            return Self.sessions(ofProject: openProject ?? "", in: sessions, order: order, lookup: lookup).map(\.id)
+        case .folders where openFolder != nil:
+            return Self.sessions(ofFolder: openFolder ?? "", in: sessions, order: order, lookup: lookup).map(\.id)
         default:
             return inProgress(sessions, order: order).map(\.id)
         }
     }
 
-    /// openProject is the project the Projets view keeps open: openProject while it still has a
-    /// session, nil once its last one is archived or gone.
-    public static func openProject(
-        _ openProject: String?, in sessions: [Hubloo_V1_Session], lookup: ProjectLookup = ProjectLookup()
-    ) -> String? {
-        guard let openProject else { return nil }
-        let exists = active(sessions).contains { lookup.place(of: $0)?.key == openProject }
-        return exists ? openProject : nil
+    /// openFolder is the folder the Folders view keeps open: openFolder while the list of the user
+    /// holds it, whatever its sessions, nil once the user removed it.
+    public static func openFolder(_ openFolder: String?, in folders: FolderList) -> String? {
+        guard let openFolder, folders.folder(openFolder) != nil else { return nil }
+        return openFolder
     }
 
-    /// selectedProject is the project of the session sessionID, the open chat, which the Projets view
+    /// selectedFolder is the folder of the session sessionID, the open chat, which the Folders view
     /// marks as selected.
-    public static func selectedProject(
-        of sessionID: String?, in sessions: [Hubloo_V1_Session], lookup: ProjectLookup = ProjectLookup()
+    public static func selectedFolder(
+        of sessionID: String?, in sessions: [Hubloo_V1_Session], lookup: FolderLookup
     ) -> String? {
         guard let sessionID, let session = sessions.first(where: { $0.id == sessionID }) else { return nil }
-        return lookup.place(of: session)?.key
+        return lookup.folderID(of: session)
     }
 
     /// orderKeepingGroup is the manual order once the session sessionID joined its group in groups,

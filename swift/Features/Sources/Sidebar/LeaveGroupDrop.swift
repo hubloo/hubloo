@@ -5,7 +5,7 @@ import SwiftUI
 /// LeaveGroupDrop lets the title of a chat of a group, dragged onto the lists of the sidebar, take
 /// the session out of its group: the lists say so while it hovers them, and a drop leaves the
 /// session alone in the sidebar, its agent going on. A row of the sidebar dragged over them, a
-/// session of a group in Projets included, changes nothing: the list reorders its own rows.
+/// session of a group in the Folders view included, changes nothing: the list reorders its own rows.
 struct LeaveGroupDrop: ViewModifier {
     @Environment(Navigation.self) private var navigation
     @State private var isTargeted = false

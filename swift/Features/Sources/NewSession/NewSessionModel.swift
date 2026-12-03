@@ -129,10 +129,14 @@ public final class NewSessionModel {
     }
 
     /// send creates the session on the chosen machine and folder with the first message and the
-    /// snapshot of the settings, and its images once those being prepared are ready. A refusal puts
-    /// the message back in the field, its images too; after a service that did not answer, sending the
-    /// same message again carries the identifier of the first attempt.
-    public func send(in store: Store, settings: AppSettings, builder: SessionSettingsBuilder) async {
+    /// snapshot of the settings, and its images once those being prepared are ready, then hands
+    /// onCreated the machine and the folder of the session created. A refusal puts the message back
+    /// in the field, its images too; after a service that did not answer, sending the same message
+    /// again carries the identifier of the first attempt.
+    public func send(
+        in store: Store, settings: AppSettings, builder: SessionSettingsBuilder,
+        onCreated: (@MainActor (_ machineID: String, _ folder: String) async -> Void)? = nil
+    ) async {
         guard canSend else { return }
         await attachments.prepared()
         guard let machineID, let folder, !isSent else { return }
@@ -168,6 +172,7 @@ public final class NewSessionModel {
                 return id
             }
             phase = .created(id)
+            await onCreated?(machineID, folder)
         } catch {
             if error as? NewSessionError == .timedOut {
                 unanswered = Attempt(

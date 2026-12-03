@@ -18,10 +18,10 @@ public struct FolderChoice: Identifiable, Hashable, Sendable {
     /// detail is the folder that holds it, abbreviated.
     public let detail: String
 
-    /// FolderChoice describes the folder at path.
-    public init(path: String, home: String = NSHomeDirectory()) {
-        id = ProjectIndex.key(ofFolder: path)
-        name = ProjectIndex.name(ofFolder: path) ?? path
+    /// FolderChoice describes the folder at path, named name, else after its path.
+    public init(path: String, name: String? = nil, home: String = NSHomeDirectory()) {
+        id = FolderIndex.key(ofFolder: path)
+        self.name = name ?? FolderIndex.name(ofFolder: path) ?? path
         detail = PathDisplay.parent(of: path, home: home)
     }
 }
@@ -47,28 +47,29 @@ public enum NewSessionChoices {
         }
     }
 
-    /// projects are the folders of the projects of machineID, in the manual order of the projects, a new
-    /// one on top.
-    public static func projects(
-        on machineID: String?, sessions: [Hubloo_V1_Session], order: ManualOrder,
-        lookup: ProjectLookup = ProjectLookup(), home: String = NSHomeDirectory()
+    /// folders are the folders of the user with a path on machineID, at that path, in the order of
+    /// their list.
+    public static func folders(
+        on machineID: String?, folders: FolderList, home: String = NSHomeDirectory()
     ) -> [FolderChoice] {
-        let groups = ProjectIndex.projects(
-            from: sessions.filter { !$0.archived && $0.machineID == machineID }, lookup: lookup)
-        return ManualOrdering.ordered(groups, order: order.projects, id: \.id, created: \.creation)
-            .map { FolderChoice(path: $0.folder, home: home) }
+        guard let machineID else { return [] }
+        return folders.folders.compactMap { folder in
+            folder.paths[machineID].map { FolderChoice(path: $0, name: folder.name, home: home) }
+        }
     }
 
-    /// recents are the folders outside any project the sessions of machineID worked in, the latest
-    /// first.
+    /// recents are the folders the sessions of machineID worked in that the list of the user does
+    /// not hold for it, the latest first: those of imported sessions, or of folders removed.
     public static func recents(
-        on machineID: String?, sessions: [Hubloo_V1_Session], lookup: ProjectLookup,
+        on machineID: String?, sessions: [Hubloo_V1_Session], folders: FolderList,
         home: String = NSHomeDirectory()
     ) -> [FolderChoice] {
+        guard let machineID else { return [] }
+        let held = folders.paths(on: machineID)
         var seen: Set<String> = []
         return
             sessions
-            .filter { $0.machineID == machineID && !$0.cwd.isEmpty && lookup.place(of: $0) == nil }
+            .filter { $0.machineID == machineID && !$0.cwd.isEmpty && !held.contains(FolderPath.key($0.cwd)) }
             .sorted { $0.lastChange > $1.lastChange }
             .map { FolderChoice(path: $0.cwd, home: home) }
             .filter { seen.insert($0.id).inserted }
@@ -89,8 +90,8 @@ public enum NewSessionChoices {
     public static func typedPath(_ query: String, home: String = NSHomeDirectory()) -> String? {
         let path = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if path == "~" { return home }
-        if path.hasPrefix("~/") { return ProjectIndex.key(ofFolder: home + path.dropFirst(1)) }
-        return path.hasPrefix("/") ? ProjectIndex.key(ofFolder: path) : nil
+        if path.hasPrefix("~/") { return FolderIndex.key(ofFolder: home + path.dropFirst(1)) }
+        return path.hasPrefix("/") ? FolderIndex.key(ofFolder: path) : nil
     }
 
     /// defaultMachine is the machine a new session starts on: the one of the latest session if it is
@@ -101,21 +102,22 @@ public enum NewSessionChoices {
         return machines.first?.id
     }
 
-    /// defaultFolder is the folder a new session starts in: the folder of the project open in the
-    /// sidebar when machineID has it, else the folder of the project of the latest session on
-    /// machineID, or its own folder outside any project.
+    /// defaultFolder is the folder a new session starts in: the path on machineID of the folder open
+    /// in the sidebar when it has one there, else the folder of the latest session on machineID.
     public static func defaultFolder(
-        on machineID: String?, openProject: String?, sessions: [Hubloo_V1_Session],
-        lookup: ProjectLookup = ProjectLookup()
+        on machineID: String?, openFolder: String?, sessions: [Hubloo_V1_Session], folders: FolderList
     ) -> String? {
+        guard let machineID else { return nil }
+        if let path = openFolder.flatMap(folders.folder)?.paths[machineID] { return path }
         let onMachine = sessions.filter { $0.machineID == machineID && !$0.cwd.isEmpty }
-        if let openProject,
-            let project = onMachine.lazy.compactMap({ lookup.place(of: $0) }).first(where: { $0.key == openProject })
-        {
-            return project.folder
-        }
-        guard let latest = onMachine.max(by: { $0.creation < $1.creation }) else { return nil }
-        return lookup.place(of: latest)?.folder ?? ProjectIndex.key(ofFolder: latest.cwd)
+        return onMachine.max(by: { $0.creation < $1.creation }).map { FolderIndex.key(ofFolder: $0.cwd) }
+    }
+
+    /// carried is the folder a new session takes when its machine changes from old to new, with
+    /// path chosen on old: the path on new of the same folder of the list, nil when it has none there
+    /// or path is in none, so the user browses to it.
+    public static func carried(_ path: String, from old: String, to new: String, folders: FolderList) -> String? {
+        folders.folder(at: path, on: old)?.paths[new]
     }
 
     private static func normalized(_ text: String) -> String {
