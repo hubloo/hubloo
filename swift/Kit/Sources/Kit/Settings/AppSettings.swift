@@ -185,10 +185,88 @@ struct UnreadableMachine: Codable, Sendable, Equatable {
     var json: String
 }
 
-/// MachineTransport is how the app reaches a machine.
+/// MachineTransport is how the app reaches a machine. It is written as an object of one key, the name of
+/// the case: an app that does not know the key reads the machine as unreadable and keeps it as it is.
 public enum MachineTransport: Codable, Sendable, Equatable {
     /// localSocket is the Unix socket of a service on this device.
     case localSocket(path: String)
+    /// network is the network listener of a service on another machine (docs/remote.md).
+    case network(NetworkMachine)
+
+    private enum CodingKeys: String, CodingKey {
+        case localSocket, network
+    }
+
+    private enum LocalSocketKeys: String, CodingKey {
+        case path
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        guard container.allKeys.count == 1, let key = container.allKeys.first else {
+            throw DecodingError.dataCorrupted(
+                .init(codingPath: container.codingPath, debugDescription: "not one transport this app knows"))
+        }
+        switch key {
+        case .localSocket:
+            let socket = try container.nestedContainer(keyedBy: LocalSocketKeys.self, forKey: .localSocket)
+            self = .localSocket(path: try socket.decode(String.self, forKey: .path))
+        case .network:
+            self = .network(try container.decode(NetworkMachine.self, forKey: .network))
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        switch self {
+        case .localSocket(let path):
+            var socket = container.nestedContainer(keyedBy: LocalSocketKeys.self, forKey: .localSocket)
+            try socket.encode(path, forKey: .path)
+        case .network(let machine):
+            try container.encode(machine, forKey: .network)
+        }
+    }
+}
+
+/// NetworkMachine is how the app reaches the network listener of a machine, as its pairing gave it. Its
+/// mode and its gate read strictly: a machine a newer app reaches in a way this one does not know is
+/// unreadable, and kept as it is, rather than reached the wrong way.
+public struct NetworkMachine: Codable, Sendable, Equatable {
+    /// address is the URL of the listener: https://100.96.140.41:7443, https://hubloo.example.com.
+    public var address: String
+    /// mode is how the listener is reached: directly in mutual TLS, or through Cloudflare.
+    public var mode: NetworkMode
+    /// serverKeyID is the key id of the signing key of the service, pinned at pairing.
+    public var serverKeyID: String
+    /// userID is the person the key of the user is paired with on the machine, which a new key proves
+    /// it belongs to.
+    public var userID: String
+    /// gate is what stands in front of the machine; its secrets, if any, live in the keychain.
+    public var gate: MachineGate
+
+    public init(address: String, mode: NetworkMode, serverKeyID: String, userID: String, gate: MachineGate = .open) {
+        self.address = address
+        self.mode = mode
+        self.serverKeyID = serverKeyID
+        self.userID = userID
+        self.gate = gate
+    }
+}
+
+/// NetworkMode is how the network listener of a machine is reached.
+public enum NetworkMode: String, Codable, Sendable, CaseIterable {
+    /// mtls is mutual TLS, directly to the service: the app pins the key of the service and presents
+    /// a certificate of the key of the person.
+    case mtls
+    /// cloudflare is through Cloudflare, which terminates TLS in front of the service: the TLS of the
+    /// system.
+    case cloudflare
+}
+
+/// MachineGate is what stands in front of a machine on the network, which every request passes (Gate).
+public enum MachineGate: String, Codable, Sendable, CaseIterable {
+    /// open is nothing: the requests go as they are.
+    case open
 }
 
 /// ManualOrder is the order the user gave to the sessions and the projects by dragging them.

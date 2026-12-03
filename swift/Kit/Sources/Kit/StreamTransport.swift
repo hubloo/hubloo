@@ -93,6 +93,11 @@ actor WebSocketConnection: StreamConnection {
     /// Upgrades the connection to a WebSocket on path.
     func upgrade(path: String, key: String = WebSocketCodec.makeKey()) async throws {
         try await bytes.write(WebSocketCodec.upgradeRequest(path: path, key: key))
+        try await readUpgrade(key: key)
+    }
+
+    /// Reads the answer to an upgrade proven by key, which the caller wrote.
+    func readUpgrade(key: String) async throws {
         var head = Data()
         while true {
             guard let chunk = try await bytes.read() else { throw WebSocketError.closed(code: nil) }

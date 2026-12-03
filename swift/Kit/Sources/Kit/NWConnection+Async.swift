@@ -36,6 +36,23 @@ extension NWConnection {
         }
     }
 
+    /// Writes data, the one write of a request on the connection, and returns once the connection has
+    /// taken it, or throws as soon as the connection fails: a connection that fails holds the sends it
+    /// has, as when a service breaks off a TLS handshake the client already took for done.
+    func writeRequest(_ data: Data) async throws {
+        try await withCancellableCallback { (once: OnceContinuation<Void>) in
+            stateUpdateHandler = { state in
+                if case .failed(let error) = state { once.resume(with: .failure(error)) }
+            }
+            if case .failed(let error) = state { return once.resume(with: .failure(error)) }
+            send(
+                content: data,
+                completion: .contentProcessed { error in
+                    once.resume(with: error.map { .failure($0) } ?? .success(()))
+                })
+        }
+    }
+
     /// Reads what arrived, waiting for at least a byte, and whether the peer has closed after it.
     func readChunk() async throws -> (data: Data, isComplete: Bool) {
         try await withCancellableCallback { (once: OnceContinuation<(data: Data, isComplete: Bool)>) in

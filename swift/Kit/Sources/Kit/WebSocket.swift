@@ -41,11 +41,18 @@ enum WebSocketCodec {
     /// The largest message the client accepts; the frames of the stream are far smaller.
     static let maximumMessageSize = 64 << 20
 
-    /// The request that upgrades a connection to a WebSocket on path, proven by key.
-    static func upgradeRequest(path: String, key: String) -> Data {
-        Data(
-            ("GET \(path) HTTP/1.1\r\nHost: hubloo\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
-                + "Sec-WebSocket-Key: \(key)\r\nSec-WebSocket-Version: 13\r\n\r\n").utf8)
+    /// The request that upgrades a connection to host to a WebSocket on path, proven by key, with
+    /// headers besides those of the upgrade, in the order of their names.
+    static func upgradeRequest(path: String, key: String, host: String = "hubloo", headers: [String: String] = [:])
+        -> Data
+    {
+        var head =
+            "GET \(path) HTTP/1.1\r\nHost: \(host)\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+            + "Sec-WebSocket-Key: \(key)\r\nSec-WebSocket-Version: 13\r\n"
+        for (name, value) in headers.sorted(by: { $0.key < $1.key }) {
+            head += "\(name): \(value)\r\n"
+        }
+        return Data((head + "\r\n").utf8)
     }
 
     /// A fresh key for an upgrade: 16 random bytes in base64.
