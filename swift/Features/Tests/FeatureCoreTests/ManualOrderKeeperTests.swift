@@ -143,6 +143,26 @@ private let now = Date(timeIntervalSince1970: 1_000_000)
         #expect(settings.settings.order.sessions == ["gone", "b"], "a session no machine has stays")
     }
 
+    @Test func waitsUntilItMayAskWithAMachineLive() async throws {
+        let store = Store()
+        let transport = await connect(store)
+        await eventually("the machine to be live") { store.connectionState(of: "m") == .live }
+        let archived = PreviewFixtures.session("far", "Far", cwd: "/far", state: .done, archived: true, now: now)
+        transport.on("GET", "/v1/sessions/far", answer: Hubloo_V1_GetSessionResponse.with { $0.session = archived })
+        let settings = PreviewFixtures.settingsModel()
+        try settings.update { $0.order.sessions = ["far"] }
+        let gate = AskGate()
+
+        let keeper = Task { await ManualOrderKeeper.run(store: store, settings: settings, canAsk: { gate.isOpen }) }
+        await letRun(turns: 50)
+        #expect(!transport.requests.contains { $0.path == "/v1/sessions/far" })
+
+        gate.isOpen = true
+        await eventually("the archived session to leave the order") { settings.settings.order.sessions.isEmpty }
+        keeper.cancel()
+        await store.disconnect(machine: "m")
+    }
+
     /// connect follows the machine m through a stream that goes live, its service listing listing
     /// and answering for each of archived by id; returns the transport of its requests.
     @discardableResult
