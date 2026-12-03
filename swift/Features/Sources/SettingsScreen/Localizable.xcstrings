@@ -1,6 +1,17 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "A new key goes to every machine, then the old one is revoked once they all have it. Your other devices get the new key through iCloud." : {
+      "comment" : "Asked before the key of the person changes on every machine.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une nouvelle clé part sur chaque machine, puis l’ancienne est révoquée une fois qu’elles l’ont toutes. Tes autres appareils reçoivent la nouvelle clé par iCloud."
+          }
+        }
+      }
+    },
     "API key" : {
       "localizations" : {
         "fr" : {
@@ -11,12 +22,34 @@
         }
       }
     },
+    "Add" : {
+      "comment" : "The action of the sheet that adds a machine.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter"
+          }
+        }
+      }
+    },
     "Add This Mac" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ajouter ce Mac"
+          }
+        }
+      }
+    },
+    "Add a Machine" : {
+      "comment" : "The button, and the title of the sheet, that add a machine with a pairing code.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter une machine"
           }
         }
       }
@@ -120,6 +153,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Annuler"
+          }
+        }
+      }
+    },
+    "Can’t reach %@. Check that the machine is on and its port open." : {
+      "comment" : "Adding a machine: nothing answered at the address of the code, given.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de joindre %@. Vérifie que la machine est allumée et son port ouvert."
+          }
+        }
+      }
+    },
+    "Change Key" : {
+      "comment" : "The action that changes the key of the person on every machine.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changer de clé"
+          }
+        }
+      }
+    },
+    "Change Key…" : {
+      "comment" : "The button that changes the key of the person on the machines.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changer de clé…"
+          }
+        }
+      }
+    },
+    "Change your key?" : {
+      "comment" : "Asked before the key of the person changes on every machine.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changer de clé ?"
           }
         }
       }
@@ -267,17 +344,6 @@
         }
       }
     },
-    "Incompatible" : {
-      "comment" : "A service that does not speak the version of the app.",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Incompatible"
-          }
-        }
-      }
-    },
     "Integrations" : {
       "comment" : "A section of the settings.",
       "localizations" : {
@@ -295,6 +361,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "JSON invalide"
+          }
+        }
+      }
+    },
+    "Its sessions leave the app on all your devices; the machine keeps them. Adding it again takes a new code from hubloo pair." : {
+      "comment" : "Asked before a machine leaves the list.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ses sessions quittent l’app sur tous tes appareils ; la machine les garde. Pour l’ajouter de nouveau, il faudra un nouveau code de hubloo pair."
           }
         }
       }
@@ -412,12 +489,34 @@
         }
       }
     },
+    "On this machine, your key belongs to someone else or was revoked." : {
+      "comment" : "Adding a machine: another person holds the key there, or it was revoked.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur cette machine, ta clé appartient à quelqu’un d’autre ou a été révoquée."
+          }
+        }
+      }
+    },
     "Other settings (settings.json)" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Autres réglages (settings.json)"
+          }
+        }
+      }
+    },
+    "Paste the code that `hubloo pair` shows on the machine." : {
+      "comment" : "The sheet that adds a machine. `hubloo pair` is a command, kept as it is between its backquotes.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colle le code que `hubloo pair` affiche sur la machine."
           }
         }
       }
@@ -439,6 +538,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Supprimer"
+          }
+        }
+      }
+    },
+    "Remove %@" : {
+      "comment" : "The button that takes a machine, named, out of the list, as VoiceOver and the pointer tell it.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirer %@"
+          }
+        }
+      }
+    },
+    "Remove %@?" : {
+      "comment" : "Asked before a machine, named, leaves the list.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirer %@ ?"
+          }
+        }
+      }
+    },
+    "Remove Machine" : {
+      "comment" : "The action that takes a machine out of the list, which leaves its service as it is.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirer la machine"
+          }
+        }
+      }
+    },
+    "Run `hubloo update` on this machine to use it with this app." : {
+      "comment" : "A machine whose service is too old. The command between backquotes is written as it is.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lance `hubloo update` sur cette machine pour l’utiliser avec cette app."
           }
         }
       }
@@ -546,6 +689,50 @@
         }
       }
     },
+    "The machine couldn’t be added." : {
+      "comment" : "Adding a machine: any other failure.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La machine n’a pas pu être ajoutée."
+          }
+        }
+      }
+    },
+    "The machine didn’t prove it’s the one of this code. Nothing was added." : {
+      "comment" : "Adding a machine: the machine did not prove the key the code names.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La machine n’a pas prouvé qu’elle est celle de ce code. Rien n’a été ajouté."
+          }
+        }
+      }
+    },
+    "The machine refused this code: it was used, it expired, or it was mistyped. Run `hubloo pair` again for a new one." : {
+      "comment" : "Adding a machine: the machine refused the pairing code. The command between backquotes is written as it is.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La machine a refusé ce code : il a déjà servi, il a expiré, ou il est mal recopié. Relance `hubloo pair` pour en avoir un nouveau."
+          }
+        }
+      }
+    },
+    "The machine refused your key." : {
+      "comment" : "Adding a machine: the machine refused the key of the person.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La machine a refusé ta clé."
+          }
+        }
+      }
+    },
     "The machines your sessions can run on" : {
       "localizations" : {
         "fr" : {
@@ -596,6 +783,39 @@
         }
       }
     },
+    "This isn’t a pairing code. Copy the whole code `hubloo pair` shows, from `hubloo1:`" : {
+      "comment" : "Adding a machine: the text pasted is not a pairing code. The commands between backquotes are written as they are.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce n’est pas un code d’appairage. Copie tout le code affiché par `hubloo pair`, depuis `hubloo1:`"
+          }
+        }
+      }
+    },
+    "This machine doesn’t prove the key it was paired with: the app doesn’t trust it." : {
+      "comment" : "A machine that does not prove the key pinned at its pairing.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette machine ne prouve pas la clé de son appairage : l’app ne lui fait pas confiance."
+          }
+        }
+      }
+    },
+    "This machine refuses your key. Run `hubloo pair --user` with your name on it, then add it again." : {
+      "comment" : "A machine that refuses the key of the person. The command between backquotes is written as it is.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette machine refuse ta clé. Lance `hubloo pair --user` avec ton nom dessus, puis ajoute-la de nouveau."
+          }
+        }
+      }
+    },
     "This service doesn’t match this version of the app. Update it." : {
       "localizations" : {
         "fr" : {
@@ -606,12 +826,56 @@
         }
       }
     },
+    "Too many attempts. Wait a minute, then try again." : {
+      "comment" : "Adding a machine: the machine limits the attempts.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trop de tentatives. Attends une minute, puis réessaie."
+          }
+        }
+      }
+    },
     "What every new session starts with" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Valeurs de départ de chaque nouvelle session"
+          }
+        }
+      }
+    },
+    "Your key can’t be kept: no keychain of this Mac takes it. The code wasn’t used." : {
+      "comment" : "Adding a machine: no keychain keeps the key of the person, which would be lost.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ta clé ne peut pas être gardée : aucun trousseau de ce Mac ne l’accepte. Le code n’a pas servi."
+          }
+        }
+      }
+    },
+    "Your key couldn’t be read or saved in the keychain." : {
+      "comment" : "Adding a machine: the keychain failed.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ta clé n’a pas pu être lue ni enregistrée dans le trousseau."
+          }
+        }
+      }
+    },
+    "Your key on these machines" : {
+      "comment" : "The row that changes the key of the person on the machines reached through the network.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ta clé sur ces machines"
           }
         }
       }

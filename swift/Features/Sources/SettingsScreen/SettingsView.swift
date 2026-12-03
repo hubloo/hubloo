@@ -58,14 +58,16 @@ public enum SettingsSectionID: String, CaseIterable, Sendable, Identifiable {
 public struct SettingsView: View {
     let secrets: any SecretStore
     let gitHubLogin: GitHubLogin?
+    let machineAccess: MachineAccess?
     @State private var section = SettingsSectionID.profile
     @Environment(\.theme) private var theme
 
-    /// SettingsView keeps the API key in secrets, and connects GitHub through gitHubLogin when the app
-    /// can.
-    public init(secrets: any SecretStore, gitHubLogin: GitHubLogin?) {
+    /// SettingsView keeps the API key in secrets, connects GitHub through gitHubLogin when the app
+    /// can, and adds machines and changes the key on them through machineAccess when given.
+    public init(secrets: any SecretStore, gitHubLogin: GitHubLogin?, machineAccess: MachineAccess? = nil) {
         self.secrets = secrets
         self.gitHubLogin = gitHubLogin
+        self.machineAccess = machineAccess
     }
 
     public var body: some View {
@@ -100,7 +102,7 @@ public struct SettingsView: View {
         case .claude: ClaudeSection(secrets: secrets)
         case .sessions: SessionsSection()
         case .integrations: IntegrationsSection(connector: gitHubLogin.map(GitHubLoginConnector.init))
-        case .machines: MachinesSection()
+        case .machines: MachinesSection(access: machineAccess)
         case .appearance: AppearanceSection()
         case .shortcuts: ShortcutsSection()
         }
