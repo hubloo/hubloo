@@ -8,13 +8,19 @@ import (
 	"net/http"
 )
 
-// ErrUnauthenticated is returned when a request acts for no known user.
-var ErrUnauthenticated = errors.New("UNAUTHENTICATED")
+var (
+	// ErrUnauthenticated is returned when a request acts for no known user.
+	ErrUnauthenticated = errors.New("UNAUTHENTICATED")
+	// ErrBodyTooLarge is returned when the body of a request is larger than the identity reads to
+	// check it: the request is refused before it is known to act for anyone.
+	ErrBodyTooLarge = errors.New("PAYLOAD_TOO_LARGE")
+)
 
 // Identity resolves the user a request acts for.
 type Identity interface {
 	// UserID returns the identifier of the user of r: ErrUnauthenticated when r acts for no user,
-	// another error when the user cannot be found.
+	// ErrBodyTooLarge when its body is too large to check, another error when the user cannot be
+	// found.
 	UserID(r *http.Request) (string, error)
 }
 

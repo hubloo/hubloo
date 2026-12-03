@@ -91,10 +91,6 @@ func NewWithClock(
 	return s
 }
 
-// ErrBodyTooLarge is returned, rather than a refusal, for a body larger than MaxBody: the network
-// listener answers it 413 PAYLOAD_TOO_LARGE, before any signature is checked.
-var ErrBodyTooLarge = errors.New("PAYLOAD_TOO_LARGE")
-
 // errNoMachineID is returned when the machine has no identifier to check Hubloo-Machine against.
 var errNoMachineID = errors.New("the machine has no identifier")
 
@@ -115,7 +111,7 @@ func (s *signed) UserID(r *http.Request) (string, error) {
 		event.Msg("refuse a signed request")
 		return "", fmt.Errorf("%w: %w", identity.ErrUnauthenticated, why)
 	}
-	if errors.Is(err, ErrBodyTooLarge) {
+	if errors.Is(err, identity.ErrBodyTooLarge) {
 		s.log.Warn().Str("method", r.Method).Str("path", r.URL.Path).Msg("refuse a body too large")
 	}
 	return userID, err
@@ -200,18 +196,18 @@ func (s *signed) machineID(ctx context.Context) (string, error) {
 }
 
 // bodyDigest reads the body of r, at most MaxBody bytes, puts it back for the handler and returns
-// its Content-Digest; ErrBodyTooLarge for a larger body, also when the listener capped it with
-// http.MaxBytesReader.
+// its Content-Digest; identity.ErrBodyTooLarge, rather than a refusal, for a larger body, also when
+// the listener capped it with http.MaxBytesReader.
 func bodyDigest(r *http.Request) (string, error) {
 	var body []byte
 	if r.ContentLength > MaxBody {
-		return "", ErrBodyTooLarge
+		return "", identity.ErrBodyTooLarge
 	}
 	if r.Body != nil && r.Body != http.NoBody {
 		read, err := io.ReadAll(io.LimitReader(r.Body, MaxBody+1))
 		var capped *http.MaxBytesError
 		if errors.As(err, &capped) || len(read) > MaxBody {
-			return "", ErrBodyTooLarge
+			return "", identity.ErrBodyTooLarge
 		}
 		if err != nil {
 			return "", refusedError("the body cannot be read")
