@@ -36,7 +36,9 @@ app never checks for updates and shows no menu item for it. The settings are rea
 `Hubloo.xcconfig` only: `project.yml` sets none of them, since a setting of the project would win
 over the file. `make` passes `HUBLOO_GITHUB_CLIENT_ID`, `SPARKLE_PUBLIC_ED_KEY`, `SPARKLE_FEED_URL`,
 `SIGN_IDENTITY` and `NOTARY_PROFILE` given on its command line over the file; `NOTARY_PROFILE=-`
-notarizes nothing. `make publish` reads the three keys of the bucket, the Sparkle keys and the
+notarizes nothing. `make release-app` also compiles `DEVELOPMENT_TEAM`, `SPARKLE_PUBLIC_ED_KEY` and
+the feed next to `SPARKLE_FEED_URL` into the service it embeds, for `hubloo update` (The service
+alone). `make publish` reads the three keys of the bucket, the Sparkle keys and the
 notarization profile from the environment first, then from the file.
 
 ## Build it yourself
@@ -120,7 +122,8 @@ Keychain) for the items to reach the other Macs.
   so an archive nobody signed is never opened.
 - The service is updated with the app: the new app embeds the new `hubloo` and `hubloo-runner`, and
   at its next launch registers the service again, since the build it embeds changed
-  (`ServiceSetup`).
+  (`ServiceSetup`). On a Mac without the app, `hubloo update` updates it from the feed of the
+  archives of the service (The service alone).
 
 To serve your own updates: create the keys with `generate_keys` of Sparkle 2.10.1 (the release
 pinned in `scripts/release-tools.sh` and the app), put the public key in `SPARKLE_PUBLIC_ED_KEY`,
@@ -213,24 +216,34 @@ make publish VERSION=1.4.0
    `HUBLOO_UPDATES_URL/appcast.xml`, when the bucket refuses the credentials, when the version is not
    greater than the one of the live feed, read at its public URL, when its disk image is in the bucket
    already, or when the private Sparkle key does not sign what `SPARKLE_PUBLIC_ED_KEY` verifies.
-2. **Builds** `make dmg`, signed with the Developer ID, notarized and stapled, without the secrets
-   in the environment of the build.
+2. **Builds** `make dmg`, signed with the Developer ID, notarized and stapled, and the archive of
+   the service, notarized (The service alone), without the secrets in the environment of the
+   build.
 3. **Refuses** a disk image whose app is not that version, does not read its updates from
    `SPARKLE_FEED_URL`, holds another `SUPublicEDKey`, or whose app or disk image is not signed with a
    Developer ID, not stapled (`stapler validate`) or rejected by Gatekeeper (`spctl --assess`). It
-   checks the app of the mounted disk image, as a colleague installs it.
-4. **Writes** `dist/CHANGELOG.md`, the commits since the last tag `vX.Y.Z` (git-cliff), and the feed
-   `dist/appcast.xml` (`scripts/release-appcast.sh`, `SPARKLE_DOWNLOAD_URL` the public URL), and
-   checks that the public key of the app verifies the signatures of both the feed and the disk image.
-5. **Uploads**, in this order, so that the feed never names a file the bucket lacks:
+   checks the app of the mounted disk image, as a colleague installs it. It refuses an archive of the
+   service that holds anything but `hubloo` and `hubloo-runner`, binaries other than those the app
+   embeds, binaries not signed with a Developer ID, a service that does not require the team that
+   signs it of the code of an update (searched for in its code, its signature removed), or that does
+   not read `HUBLOO_UPDATES_URL/service-appcast.xml` with `SPARKLE_PUBLIC_ED_KEY`.
+4. **Writes** `dist/CHANGELOG.md`, the commits since the last tag `vX.Y.Z` (git-cliff), and the feeds
+   `dist/appcast.xml` of the disk image and `dist/service-appcast.xml` of the archive
+   (`scripts/release-appcast.sh`, `SPARKLE_DOWNLOAD_URL` the public URL), and checks that the public
+   key of the app verifies the signatures of the feeds, the disk image and the archive.
+5. **Uploads**, in this order, so that a feed never names a file the bucket lacks, and the feed of
+   the app, whose version the next publication compares with, comes last:
 
-   | Object              | `Cache-Control`                       |
-   | ------------------- | ------------------------------------- |
-   | `Hubloo-X.Y.Z.dmg`  | `public, max-age=31536000, immutable` |
-   | `Hubloo-latest.dmg` | `no-cache`                            |
-   | `appcast.xml`       | `no-cache`                            |
+   | Object                      | `Cache-Control`                       |
+   | --------------------------- | ------------------------------------- |
+   | `Hubloo-X.Y.Z.dmg`          | `public, max-age=31536000, immutable` |
+   | `hubloo-service-X.Y.Z.zip`  | `public, max-age=31536000, immutable` |
+   | `Hubloo-latest.dmg`         | `no-cache`                            |
+   | `hubloo-service-latest.zip` | `no-cache`                            |
+   | `service-appcast.xml`       | `no-cache`                            |
+   | `appcast.xml`               | `no-cache`                            |
 
-   The disk images of the earlier versions stay. It then reads the live feed back.
+   The disk images and archives of the earlier versions stay. It then reads the live feeds back.
 
 6. **Tags** the commit `vX.Y.Z`, in your clone only: the notes of the next release start there. The
    notes of the first release hold every commit, which no app shows, since none updates to it.
@@ -241,9 +254,10 @@ The check of the keys runs before the build, so the question comes before the lo
 `make publish VERSION=1.4.0 DRY_RUN=1` (or `DRY_RUN=true`; `0` or nothing publishes, any other value
 stops) does everything but the uploads and the tag, and prints the uploads and their URLs, never a
 secret; without credentials, it skips the check of the bucket. Then
-`make publish VERSION=1.4.0 PUBLISH_FLAGS=--no-build` publishes the very disk image the dry run built
-and checked, checked again. `--no-build` also finishes a publication cut off halfway: it uploads the
-versioned disk image again only if the bucket lacks it, and refuses one that differs.
+`make publish VERSION=1.4.0 PUBLISH_FLAGS=--no-build` publishes the very disk image and archive the
+dry run built and checked, checked again. `--no-build` also finishes a publication cut off halfway:
+it uploads the versioned disk image and archive again only if the bucket lacks them, and refuses
+one that differs.
 
 The uploads go through the S3 API of R2 with the first curl on the `PATH`, the one of macOS unless
 another comes before it, which signs the requests itself (`--aws-sigv4`, curl 7.75 or later):
@@ -264,6 +278,87 @@ Sparkle offers only a version greater than the one installed: a release is never
 replaced. Publish a higher version that fixes or reverts the faulty commits, or one built from the
 commit of the last good release, `git switch --detach v1.3.2` then `make publish VERSION=1.4.1`.
 Never delete or replace a disk image the feed names: it is cached as immutable.
+
+## The service alone
+
+A Mac without a screen, where nobody runs the app, runs the service alone (docs/remote.md): the
+release makes, beside the disk image, the archive `dist/hubloo-service-X.Y.Z.zip`, and
+`make publish` serves it with its own feed.
+
+### The archive
+
+`make dmg` ends with `make release-service`: `scripts/release-service.sh` puts the `hubloo` and the
+`hubloo-runner` of `dist/Hubloo.app`, the very binaries the app embeds, signed with the Developer ID
+and the hardened runtime by `scripts/release-sign.sh`, into a zip archive that holds nothing else,
+and refuses binaries whose signature is broken, that are not `com.hubloo.service` and
+`com.hubloo.runner`, not built for arm64, or a runner without `allow-jit`. The archive is then
+notarized as the app is (`scripts/release-notarize-local.sh`): a zip archive takes no ticket, and
+Gatekeeper asks Apple for the one of its binaries.
+
+`make release-app` compiles into the service the settings of `hubloo update`
+(`scripts/release-service-settings.sh`), each from the environment or the command line of make,
+else from `apps/mac/Local.xcconfig`:
+
+| Linked into `internal/update` | From                                                                      |
+| ----------------------------- | ------------------------------------------------------------------------- |
+| `FeedURL`                     | `SERVICE_FEED_URL`, else `service-appcast.xml` next to `SPARKLE_FEED_URL` |
+| `PublicKey`                   | `SPARKLE_PUBLIC_ED_KEY`: the archives are signed with the key of the app  |
+| `TeamID`                      | `DEVELOPMENT_TEAM`: the team whose Developer ID signs the binaries        |
+
+A service built without the feed or the key never updates itself, as an app without the Sparkle
+keys; one built without the team refuses to install an update, whose code it cannot check.
+
+### The feed
+
+`service-appcast.xml`, next to `appcast.xml` in the bucket, is a Sparkle feed of one item, the
+archive, written and signed as the feed of the app (`scripts/release-appcast.sh`). `hubloo update`
+runs as the installed `hubloo`, `~/.local/opt/hubloo/hubloo`, and refuses to run as another, since it
+compares the feed with its own version. It first checks that `hubloo install` installed the service
+and that the app did not register the label, then reads the feed only once its EdDSA signature
+matches the key compiled in, takes the newest version greater than its own, downloads the archive,
+checks its EdDSA signature and length, refuses one that holds anything but the two binaries, then
+checks the code signature of each binary (`codesign --verify --strict` against the requirement of a
+Developer ID Application certificate of the team, under the identifier of the binary).
+
+It then keeps the installed binaries aside as `hubloo.previous` and `hubloo-runner.previous`, links
+to the same files, replaces each binary as a new file, and restarts the service with its job kept
+loaded: `launchctl kill SIGTERM`, which gives the service the time to stop its sessions, and
+`KeepAlive` starts it again, on the new binaries. An interrupted command, or one run from a session
+of that service, which its stop ends, leaves launchd to start it. Once the service logs `listening`
+again, after the line `starting` of its new process, the binaries kept aside are removed. When a
+binary cannot be replaced, or the new service does not listen within a minute, they are put back,
+and the service, if it was restarted, restarts again on them. An installed service that does not
+run is started, whether there is an update or not. `--check` only says whether there is one, and
+whether the service runs; `--feed` reads another feed, still checked with the key compiled in.
+
+### Installing a Mac without a screen
+
+Claude Code is a prerequisite of the machine. Over SSH, on the account the service runs as, logged
+in to the graphical session the Mac keeps open:
+
+```
+curl -fLO https://pub-<id>.r2.dev/hubloo-service-latest.zip
+mkdir hubloo-service && ditto -x -k hubloo-service-latest.zip hubloo-service
+hubloo-service/hubloo install --network mtls --public-url https://100.96.140.41:7443
+~/.local/opt/hubloo/hubloo doctor
+```
+
+`hubloo install` copies the `hubloo` it runs and the `hubloo-runner` next to it into
+`~/.local/opt/hubloo`, each as a new file, writes the LaunchAgent
+`~/Library/LaunchAgents/com.hubloo.service.plist` (`RunAtLoad`, `KeepAlive`, the network in
+`HUBLOO_NETWORK`, `HUBLOO_NETWORK_ADDRESS` and `HUBLOO_PUBLIC_URL`, the logs appended to
+`~/Library/Logs/Hubloo/hubloo.log`, absolute paths since launchd expands no `~`), loads it into
+`gui/<uid>` and waits for the line `listening` the service then logs, on its socket and on the
+network port. It refuses to run where the app registered `com.hubloo.service`, the label of its own
+service: launchd holds one job per label. `--force` replaces the service of the app, until the app
+registers it again. Run `hubloo install` again to change the network.
+
+`hubloo uninstall` boots the job out, removes the LaunchAgent and the binaries, those an update cut
+off left aside too, keeps the data directory and the logs, and leaves alone a service the app
+registered. `hubloo update` updates the
+binaries in place; the sessions resume as after any restart. `hubloo doctor` also reports the
+network of the job, whether its port listens, the certificate of `mtls` and whether `cloudflared`
+runs behind Cloudflare.
 
 ## The service of a development build
 
@@ -350,6 +445,10 @@ SPARKLE_ED_PRIVATE_KEY="$(cat "$tmp/sparkle.key")" SIGN_UPDATE="$tmp/.local/bin/
   scripts/release-publish.sh --dry-run --ad-hoc --no-build 1.2.3
 rm -rf "$tmp"
 ```
+
+`make dmg` also packages `dist/hubloo-service-1.2.3.zip`, whose service reads
+`https://example.com/service-appcast.xml` with the throwaway key; the publication writes and checks
+`dist/service-appcast.xml` as it does `dist/appcast.xml`.
 
 The seed CryptoKit prints is the format `generate_keys -x` exports. The last command runs the whole
 publication on that disk image but the uploads: example.com answers 404 as an empty bucket does,
