@@ -670,7 +670,11 @@ type ToolCall struct {
 	LinesAdded   int32 `protobuf:"varint,7,opt,name=lines_added,json=linesAdded,proto3" json:"lines_added,omitempty"`
 	LinesRemoved int32 `protobuf:"varint,8,opt,name=lines_removed,json=linesRemoved,proto3" json:"lines_removed,omitempty"`
 	// The unified diff of an edit or a write.
-	Diff          string `protobuf:"bytes,9,opt,name=diff,proto3" json:"diff,omitempty"`
+	Diff string `protobuf:"bytes,9,opt,name=diff,proto3" json:"diff,omitempty"`
+	// When the tool started to run: when the agent called it, when the user allowed it for a call
+	// that asked, then as the agent tells how long it has run, which a call waiting for its turn
+	// corrects. Unset while the call waits for the user, and from a service that does not know it.
+	StartTime     *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -766,6 +770,13 @@ func (x *ToolCall) GetDiff() string {
 		return x.Diff
 	}
 	return ""
+}
+
+func (x *ToolCall) GetStartTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.StartTime
+	}
+	return nil
 }
 
 // Plan is a plan the agent proposes before it works.
@@ -1040,7 +1051,7 @@ const file_hubloo_v1_item_proto_rawDesc = "" +
 	"\x05width\x18\x03 \x01(\x05R\x05width\x12\x16\n" +
 	"\x06height\x18\x04 \x01(\x05R\x06height\"\x1f\n" +
 	"\tAgentText\x12\x12\n" +
-	"\x04text\x18\x01 \x01(\tR\x04text\"\x9f\x02\n" +
+	"\x04text\x18\x01 \x01(\tR\x04text\"\xda\x02\n" +
 	"\bToolCall\x12\x1e\n" +
 	"\vtool_use_id\x18\x01 \x01(\tR\ttoolUseId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1d\n" +
@@ -1052,7 +1063,10 @@ const file_hubloo_v1_item_proto_rawDesc = "" +
 	"\vlines_added\x18\a \x01(\x05R\n" +
 	"linesAdded\x12#\n" +
 	"\rlines_removed\x18\b \x01(\x05R\flinesRemoved\x12\x12\n" +
-	"\x04diff\x18\t \x01(\tR\x04diff\"\x1a\n" +
+	"\x04diff\x18\t \x01(\tR\x04diff\x129\n" +
+	"\n" +
+	"start_time\x18\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\tstartTime\"\x1a\n" +
 	"\x04Plan\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\"\xb2\x02\n" +
 	"\tTurnEnded\x12!\n" +
@@ -1144,13 +1158,14 @@ var file_hubloo_v1_item_proto_depIdxs = []int32{
 	10, // 6: hubloo.v1.Item.notice:type_name -> hubloo.v1.Notice
 	5,  // 7: hubloo.v1.UserMessage.images:type_name -> hubloo.v1.ImagePreview
 	0,  // 8: hubloo.v1.ToolCall.status:type_name -> hubloo.v1.ToolCallStatus
-	1,  // 9: hubloo.v1.Notice.kind:type_name -> hubloo.v1.NoticeKind
-	2,  // 10: hubloo.v1.Notice.api_error:type_name -> hubloo.v1.ApiErrorKind
-	11, // [11:11] is the sub-list for method output_type
-	11, // [11:11] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	11, // 9: hubloo.v1.ToolCall.start_time:type_name -> google.protobuf.Timestamp
+	1,  // 10: hubloo.v1.Notice.kind:type_name -> hubloo.v1.NoticeKind
+	2,  // 11: hubloo.v1.Notice.api_error:type_name -> hubloo.v1.ApiErrorKind
+	12, // [12:12] is the sub-list for method output_type
+	12, // [12:12] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_v1_item_proto_init() }
