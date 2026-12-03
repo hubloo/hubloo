@@ -79,6 +79,32 @@ public struct ToolRowContent: Hashable, Sendable {
     }
 }
 
+/// ToolFold is the line that ends a long block of tool lines: how many it folds away, with the
+/// action among them still running or failed, or, once unfolded, the line that folds them back.
+public struct ToolFold: Sendable, Hashable {
+    /// What the line says: "5 more actions", or "Show less" once unfolded.
+    public var label: String
+    /// Whether every line of the block shows.
+    public var isUnfolded: Bool
+    /// The subject of the action folded away the line names: the one running.
+    public var subject: String?
+    /// Whether the subject is code, set in the monospaced style.
+    public var mono: Bool
+    /// The outcome of the actions folded away, when one runs or failed.
+    public var result: ToolResult?
+
+    /// A fold line saying label, naming an action folded away and its outcome when given.
+    public init(
+        label: String, isUnfolded: Bool, subject: String? = nil, mono: Bool = false, result: ToolResult? = nil
+    ) {
+        self.label = label
+        self.isUnfolded = isUnfolded
+        self.subject = subject
+        self.mono = mono
+        self.result = result
+    }
+}
+
 /// A small action of the agent on a line of its own, its detail under it while it is open. A click
 /// toggles the detail at once, with no animation; an open line, like a hovered one, takes the light
 /// fill. The line is grey: only the status after the label has a color.

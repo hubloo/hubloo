@@ -21,12 +21,16 @@
         /// The command that opens or closes the detail of a line.
         public static func toggleCommand(_ id: String) -> String { "tool/toggle/\(id)" }
 
+        /// The command that folds or unfolds a long block of tool lines.
+        public static let toggleToolFoldCommand = "tool/fold"
+
         /// The key of the slot of the open detail of a line.
         public static func detailSlot(_ id: String) -> String { "tool/detail/\(id)" }
 
-        /// Consecutive small actions, one line each, the detail of an open one under it. The room
-        /// above and below sets the block apart from the text of the agent around it.
-        public static func tools(_ lines: [ToolLine], width: CGFloat) -> RowLayout {
+        /// Consecutive small actions, one line each, the detail of an open one under it, ending on
+        /// the line that folds or unfolds a long block when given. The room above and below sets the
+        /// block apart from the text of the agent around it.
+        public static func tools(_ lines: [ToolLine], fold: ToolFold? = nil, width: CGFloat) -> RowLayout {
             var result = RowLayout(width: width, height: 0)
             var top = Spacing.xs
             for (index, line) in lines.enumerated() {
@@ -49,6 +53,17 @@
                         ))
                     top += line.detailHeight
                 }
+            }
+            if let fold {
+                if !lines.isEmpty { top += Spacing.xxxs }
+                let laid = foldLine(fold, width: width)
+                let frame = CGRect(x: 0, y: top, width: width, height: laid.height)
+                result.append(laid.offset(down: top))
+                result.hits.append(
+                    RowHit(
+                        frame, action: .command(toggleToolFoldCommand), label: AccessibilityText.toolFold(fold),
+                        hoverFill: .fill, isExpanded: fold.isUnfolded))
+                top = frame.maxY
             }
             result.height = top + Spacing.xs
             return result
@@ -115,5 +130,45 @@
             return result
         }
 
+        /// The line that ends a long block: its label in the column of the subjects above, the action
+        /// folded away it names with its outcome, then a chevron that says which way a click goes.
+        private static func foldLine(_ fold: ToolFold, width: CGFloat) -> RowLayout {
+            var result = RowLayout(width: width, height: 0)
+            let height = toolLineHeight
+            var left = toolLabelLeft
+            let label = TextBlock(greyLabel(fold.label), width: width, selectable: false)
+            var blocks = [label]
+            if let subject = fold.subject {
+                // The dot leads the subject in one text, as it leads the count of a line, so
+                // VoiceOver reads the two as one.
+                let named = NSMutableAttributedString(attributedString: greyLabel("· "))
+                named.append(greyLabel(subject, style: fold.mono ? .mono : .heading))
+                let icons =
+                    (fold.result == nil ? 0 : IconSize.medium.points + Spacing.xs) + IconSize.small.points + Spacing.xs
+                let room = width - left - Spacing.sm - icons - label.size.width - Spacing.xxs
+                blocks.append(
+                    TextBlock(
+                        named, width: max(room, 1), maximumLines: 1, lineBreak: .byTruncatingMiddle, selectable: false))
+            }
+            for block in blocks {
+                result.items.append(
+                    .text(block, origin: CGPoint(x: left, y: (height - block.size.height) / 2), clip: nil))
+                left += block.size.width + Spacing.xxs
+            }
+            if let outcome = fold.result {
+                let rect = CGRect(
+                    x: left - Spacing.xxs + Spacing.xs, y: 0, width: IconSize.medium.points, height: height)
+                result.items.append(outcomeItem(outcome, in: rect))
+                left = rect.maxX + Spacing.xxs
+            }
+            let chevron = CGRect(
+                x: left - Spacing.xxs + Spacing.xs, y: 0, width: IconSize.small.points, height: height)
+            result.items.append(
+                .symbol(
+                    fold.isUnfolded ? .chevronUp : .chevronDown, frame: chevron, size: .small, color: .textSecondary,
+                    rotation: 0))
+            result.height = height
+            return result
+        }
     }
 #endif

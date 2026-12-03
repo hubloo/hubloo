@@ -102,6 +102,13 @@ import Testing
         #expect(AccessibilityText.tool(skill, locale: english) == "Skill, Skill review, Working")
     }
 
+    @Test func aFoldLineSaysWhatItHides() {
+        let fold = ToolFold(
+            label: "5 more actions", isUnfolded: false, subject: "npm test", mono: true, result: .running)
+        #expect(AccessibilityText.toolFold(fold, locale: english) == "5 more actions, npm test, Working")
+        #expect(AccessibilityText.toolFold(ToolFold(label: "Show less", isUnfolded: true)) == "Show less")
+    }
+
     @Test func everyKindOfToolHasAName() {
         for locale in [english, french] {
             let titles = ToolKind.allCases.map { $0.title(in: locale) }

@@ -97,6 +97,12 @@ public enum AccessibilityText {
         ])
     }
 
+    /// toolFold says the line that folds a long block of tools: what it hides, the action folded
+    /// away it names and its outcome: "5 more actions, npm test, Working".
+    public static func toolFold(_ fold: ToolFold, locale: Locale = .current) -> String {
+        sentence([fold.label, fold.subject, fold.result.map { result($0, locale: locale) }])
+    }
+
     /// result names the outcome of a small action.
     public static func result(_ result: ToolResult, locale: Locale = .current) -> String {
         switch result {
