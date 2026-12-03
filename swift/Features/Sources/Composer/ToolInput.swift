@@ -27,6 +27,12 @@ public struct ToolInput: Sendable {
         return nil
     }
 
+    /// The number of key, nil when absent or not a number.
+    public func number(_ key: String) -> Double? {
+        if case .number(let value) = values[key] { return value }
+        return nil
+    }
+
     /// The first text among keys, in their order.
     public func string(anyOf keys: [String]) -> String? {
         keys.lazy.compactMap { string($0) }.first

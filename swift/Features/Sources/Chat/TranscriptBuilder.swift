@@ -311,7 +311,7 @@ extension AgentEntry {
             id: call.toolUseID, name: name, task: task, status: ActivityStatus(call.status),
             prompt: input.string("prompt") ?? "",
             handles: [Self.agentID(in: call.output), nickname].compactMap { $0 },
-            label: nickname ?? (input.string("description") ?? name))
+            label: nickname ?? (input.string("description") ?? name), start: call.runningStart)
     }
 
     /// The id of the agent the result of its call gives, which messages to it name it by:

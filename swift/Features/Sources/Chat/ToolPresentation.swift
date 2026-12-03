@@ -40,8 +40,21 @@ public enum ToolPresentation {
         call.name == "Read" && !isImage(call) && previous.allSatisfy { $0.name == "Read" && !isImage($0) }
     }
 
-    /// The content of the row of an entry.
+    /// The time a command may run before the agent stops it, unless the call asks for another.
+    static let commandTimeout: TimeInterval = 120
+    /// The longest time a command may ask for: a longer one is cut to it.
+    static let longestCommandTimeout: TimeInterval = 600
+
+    /// The content of the row of an entry, with the clock of a call that runs.
     public static func row(for entry: ToolEntry) -> ToolRowContent {
+        var content = plainRow(for: entry)
+        if content.result == .running, let running = entry.runningSince {
+            content.clock = RunningClock(start: running.start, limit: limit(of: running.call))
+        }
+        return content
+    }
+
+    private static func plainRow(for entry: ToolEntry) -> ToolRowContent {
         guard let call = entry.calls.first else { return ToolRowContent(kind: .other, subject: "") }
         if entry.calls.count > 1 {
             let count = entry.calls.count
@@ -53,6 +66,17 @@ public enum ToolPresentation {
                 result: result(entry.calls))
         }
         return row(for: call)
+    }
+
+    /// How long a call may run before the agent stops it: the timeout of a command, the one it
+    /// asks for in milliseconds or two minutes. Nil for a command left in the background, which
+    /// returns at once, and for the tools nothing stops.
+    static func limit(of call: Hubloo_V1_ToolCall) -> TimeInterval? {
+        guard call.name == "Bash" else { return nil }
+        let input = ToolInput(call.inputJson)
+        guard input.bool("run_in_background") != true else { return nil }
+        guard let asked = input.number("timeout"), asked > 0 else { return commandTimeout }
+        return min(asked / 1000, longestCommandTimeout)
     }
 
     private static func row(for call: Hubloo_V1_ToolCall) -> ToolRowContent {

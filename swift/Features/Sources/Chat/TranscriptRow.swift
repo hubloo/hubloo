@@ -158,9 +158,15 @@ public struct TranscriptImage: Equatable, Sendable {
 public struct ToolEntry: Identifiable, Equatable, Sendable {
     public let id: String
     public let calls: [Hubloo_V1_ToolCall]
-
     /// Whether a call of the entry still runs.
     public var isRunning: Bool { calls.contains { $0.status == .running } }
+
+    /// The call of the entry that runs since the earliest start, with that start, which the clock of
+    /// the entry counts from: reads merged in one line count from the one still running. Nil while
+    /// none runs, or none started yet, as a call that waits for the user.
+    var runningSince: (call: Hubloo_V1_ToolCall, start: Date)? {
+        calls.compactMap { call in call.runningStart.map { (call, $0) } }.min { $0.1 < $1.1 }
+    }
 }
 
 /// AgentEntry is a sub-agent the agent started.
@@ -179,6 +185,17 @@ public struct AgentEntry: Identifiable, Equatable, Sendable {
     public let handles: [String]
     /// What a message to it calls it: the name the call gave it, else what it was asked.
     public let label: String
+    /// When it started, which its clock counts from while it works; nil when it does not work, or
+    /// the service does not say.
+    public var start: Date?
+}
+
+extension Hubloo_V1_ToolCall {
+    /// When the call started, while it runs: nil once it is done, while it waits for the user, and
+    /// from a service that does not tell it.
+    var runningStart: Date? {
+        status == .running && hasStartTime ? startTime.date : nil
+    }
 }
 
 /// ToolKinds sorts the tools by how the chat shows them.
