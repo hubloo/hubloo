@@ -25,6 +25,10 @@
                 defer: false)
             isReleasedWhenClosed = false
             ignoresMouseEvents = true
+            // AppKit animates a window it orders in or out on a thread of the user-interactive pool,
+            // which for a window off every screen never ends: each harness left a thread parked, until
+            // the work of that pool, as the drawings of the bands of the conversation, found none.
+            animationBehavior = .none
         }
 
         public required init?(coder: NSCoder) { nil }
