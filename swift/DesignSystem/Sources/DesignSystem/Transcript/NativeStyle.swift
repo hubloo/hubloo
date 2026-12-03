@@ -129,6 +129,12 @@
             return .systemFont(ofSize: style.size, weight: resolved)
         }
 
+        /// The font of a text style whose digits all take the same width, as a clock that counts
+        /// on writes them: its text does not shake as the digits turn.
+        public static func digits(_ style: TextStyle, weight: Font.Weight? = nil) -> NSFont {
+            .monospacedDigitSystemFont(ofSize: style.size, weight: nsWeight(weight ?? style.weight))
+        }
+
         /// The font of a reading role at a reading size, in its weight or another.
         public static func reading(_ role: ReadingRole, at size: ReadingSize, weight: Font.Weight? = nil) -> NSFont {
             let points = role.size(at: size)

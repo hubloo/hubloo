@@ -129,7 +129,7 @@
                         respectFlipped: true, hints: nil)
                     context.restoreGState()
                 }
-            case .spinner:
+            case .spinner, .clock:
                 return
             case .image(let image, let rect, let radius):
                 guard rect.intersects(dirty) else { return }

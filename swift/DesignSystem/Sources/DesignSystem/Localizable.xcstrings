@@ -1,6 +1,17 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ (%@)" : {
+      "comment" : "How long something has run, then the time it is allowed: 12 s (2 min).",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ (%2$@)"
+          }
+        }
+      }
+    },
     "%@ tokens" : {
       "comment" : "A shortened number of tokens: 4.2k tokens.",
       "localizations" : {

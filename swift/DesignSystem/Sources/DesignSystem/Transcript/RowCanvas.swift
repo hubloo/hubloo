@@ -11,6 +11,7 @@
         public var rowLayout = RowLayout.empty(width: 0) {
             didSet {
                 hovered = nil
+                overlays.take(rowLayout)
                 invalidate(from: oldValue)
                 needsLayout = true
                 updateToolTips()
@@ -242,7 +243,8 @@
             }
         }
         var pressed: Int?
-        private var spinners: [CAShapeLayer] = []
+        /// The spinners and the clocks the row shows over its bands.
+        private(set) lazy var overlays = RowOverlays(host: self)
 
         public override init(frame: CGRect) {
             super.init(frame: frame)
@@ -265,18 +267,25 @@
         public override func viewDidChangeBackingProperties() {
             super.viewDidChangeBackingProperties()
             redraw(nil, now: true)
+            overlays.redrawClocks()
         }
 
         public override func viewDidChangeEffectiveAppearance() {
             super.viewDidChangeEffectiveAppearance()
             redraw(nil, now: true)
+            overlays.redrawClocks()
             needsLayout = true
+        }
+
+        public override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            overlays.tick()
         }
 
         public override func layout() {
             super.layout()
             layoutBands()
-            layoutSpinners()
+            overlays.layout(origin: contentOrigin)
         }
 
         public override func resizeSubviews(withOldSize oldSize: NSSize) {
@@ -285,7 +294,7 @@
             // The bands draw the layout whatever the height of the row: a row that grows to its
             // layout shows what they drew; one that only moves them shows it at its new place.
             if oldSize.width != bounds.width { updateToolTips() }
-            layoutSpinners()
+            overlays.layout(origin: contentOrigin)
         }
 
         /// Whether the row shows its drawing over a rectangle of it, in bands of its own, each
@@ -301,42 +310,6 @@
 
         /// The number of bands the row holds.
         public var bandCount: Int { bands.count }
-
-        /// Places a turning ring on each spinner of the layout: a layer the render server animates,
-        /// so a running tool costs the main thread nothing while it turns.
-        private func layoutSpinners() {
-            let frames = rowLayout.items.compactMap { item -> (CGRect, NativeColor)? in
-                if case .spinner(let rect, let color) = item { (rect, color) } else { nil }
-            }
-            while spinners.count > frames.count { spinners.removeLast().removeFromSuperlayer() }
-            while spinners.count < frames.count {
-                let ring = CAShapeLayer()
-                ring.fillColor = nil
-                ring.lineCap = .round
-                ring.strokeEnd = 0.72
-                let turn = CABasicAnimation(keyPath: "transform.rotation.z")
-                turn.fromValue = 0
-                turn.toValue = -2 * CGFloat.pi
-                turn.duration = Motion.rotationPeriod
-                turn.repeatCount = .infinity
-                ring.add(turn, forKey: "turn")
-                ring.zPosition = 1
-                layer?.addSublayer(ring)
-                spinners.append(ring)
-            }
-            let origin = contentOrigin
-            for (ring, (rect, color)) in zip(spinners, frames) {
-                let side = min(rect.width, rect.height)
-                let line = side / 7
-                ring.frame = CGRect(
-                    x: origin.x + rect.midX - side / 2, y: origin.y + rect.midY - side / 2, width: side, height: side)
-                ring.lineWidth = line
-                ring.path = CGPath(
-                    ellipseIn: CGRect(x: 0, y: 0, width: side, height: side).insetBy(dx: line, dy: line), transform: nil
-                )
-                effectiveAppearance.performAsCurrentDrawingAppearance { ring.strokeColor = color.nsColor.cgColor }
-            }
-        }
 
         /// Runs an action of the row: a copy writes its text to the pasteboard first.
         public func perform(_ action: RowAction) {

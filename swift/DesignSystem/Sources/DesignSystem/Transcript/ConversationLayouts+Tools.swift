@@ -92,6 +92,37 @@
             NativeText.label(string, style: style, color: .textSecondary, weight: .regular)
         }
 
+        /// What follows the label of a tool: the icon of its outcome, then its clock while it runs.
+        private struct Outcome {
+            let result: ToolResult?
+            let clock: RunningClock?
+            let clockWidth: CGFloat
+
+            /// The outcome of content, the label keeping room of its own.
+            init(_ content: ToolRowContent, room: CGFloat) {
+                result = content.result
+                let iconWidth = result == nil ? 0 : IconSize.medium.points + Spacing.xs
+                let fitting = ConversationLayouts.fittingClock(
+                    content.result == .running ? content.clock : nil, room: room - iconWidth, gap: Spacing.xs)
+                clock = fitting?.clock
+                clockWidth = fitting?.width ?? 0
+            }
+
+            /// The room it keeps after the label.
+            var width: CGFloat {
+                (result == nil ? 0 : IconSize.medium.points + Spacing.xs) + (clock == nil ? 0 : clockWidth + Spacing.xs)
+            }
+
+            /// What it draws, from left, in a line of height.
+            func items(left: CGFloat, height: CGFloat) -> [DrawItem] {
+                guard let result else { return [] }
+                let icon = CGRect(x: left, y: 0, width: IconSize.medium.points, height: height)
+                guard let clock else { return [outcomeItem(result, in: icon)] }
+                let room = CGRect(x: icon.maxX + Spacing.xs, y: 0, width: clockWidth, height: height)
+                return [outcomeItem(result, in: icon), .clock(clock, frame: room, color: .textSecondary)]
+            }
+        }
+
         private static func toolLine(_ content: ToolRowContent, width: CGFloat) -> RowLayout {
             var result = RowLayout(width: width, height: 0)
             let padding = Spacing.sm
@@ -108,11 +139,11 @@
             if let count = content.count {
                 trailing.append(TextBlock(greyLabel("· \(count)"), width: width, selectable: false))
             }
-            let resultWidth: CGFloat = content.result == nil ? 0 : IconSize.medium.points + Spacing.xs
             let fixed =
                 leading.reduce(0) { $0 + $1.size.width + Spacing.xxs }
                 + trailing.reduce(0) { $0 + $1.size.width + Spacing.xxs }
-            let subjectWidth = max(width - left - padding - fixed - resultWidth, 1)
+            let outcome = Outcome(content, room: width - left - padding - fixed)
+            let subjectWidth = max(width - left - padding - fixed - outcome.width, 1)
             let subject = TextBlock(
                 greyLabel(content.subject, style: content.mono ? .mono : .heading), width: subjectWidth,
                 maximumLines: 1, lineBreak: .byTruncatingMiddle, selectable: false)
@@ -121,11 +152,7 @@
                     .text(block, origin: CGPoint(x: left, y: (height - block.size.height) / 2), clip: nil))
                 left += block.size.width + Spacing.xxs
             }
-            if let outcome = content.result {
-                let rect = CGRect(
-                    x: left - Spacing.xxs + Spacing.xs, y: 0, width: IconSize.medium.points, height: height)
-                result.items.append(outcomeItem(outcome, in: rect))
-            }
+            result.items += outcome.items(left: left - Spacing.xxs + Spacing.xs, height: height)
             result.height = height
             return result
         }

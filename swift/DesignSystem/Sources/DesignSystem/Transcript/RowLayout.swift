@@ -86,6 +86,10 @@
         case fade(CGRect, color: NativeColor)
         /// A spinner turning in a rectangle: the render server turns it, the row draws nothing.
         case spinner(CGRect, color: NativeColor)
+        /// How long something has run, written in a rectangle, at its left and centred in its
+        /// height, once it runs past the delay of the clock: the row writes it on a layer of its
+        /// own every second, and its bands draw nothing of it.
+        case clock(RunningClock, frame: CGRect, color: NativeColor)
         /// An image filling a rounded rectangle, cropped to it.
         case image(RowImage, frame: CGRect, radius: CGFloat)
 
@@ -96,6 +100,7 @@
             case .symbol(_, let rect, _, _, _): rect
             case .text(let block, let point, let clip): clip ?? CGRect(origin: point, size: block.size)
             case .image(_, let rect, _): rect
+            case .clock(_, let rect, _): rect
             }
         }
 
@@ -121,6 +126,8 @@
                 left == right && leftColor == rightColor
             case (.image(let left, let leftFrame, let leftRadius), .image(let right, let rightFrame, let rightRadius)):
                 left === right && leftFrame == rightFrame && leftRadius == rightRadius
+            case (.clock(let left, let leftFrame, let leftColor), .clock(let right, let rightFrame, let rightColor)):
+                left == right && leftFrame == rightFrame && leftColor == rightColor
             default: false
             }
         }
@@ -140,6 +147,8 @@
             case .spinner(let rect, let color): .spinner(rect.offsetBy(dx: right, dy: down), color: color)
             case .image(let image, let rect, let radius):
                 .image(image, frame: rect.offsetBy(dx: right, dy: down), radius: radius)
+            case .clock(let clock, let rect, let color):
+                .clock(clock, frame: rect.offsetBy(dx: right, dy: down), color: color)
             }
         }
     }

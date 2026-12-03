@@ -12,14 +12,20 @@ public struct SubagentSummary: Identifiable, Hashable, Sendable {
     public var status: ActivityStatus
     /// The whole prompt the agent sent it, empty when unknown.
     public var prompt: String
+    /// How long it has worked, which the conversation writes after its task while it works.
+    public var clock: RunningClock?
 
     /// The summary of a sub-agent.
-    public init(id: String, name: String, task: String, status: ActivityStatus, prompt: String = "") {
+    public init(
+        id: String, name: String, task: String, status: ActivityStatus, prompt: String = "",
+        clock: RunningClock? = nil
+    ) {
         self.id = id
         self.name = name
         self.task = task
         self.status = status
         self.prompt = prompt
+        self.clock = clock
     }
 }
 

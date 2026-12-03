@@ -64,11 +64,13 @@ public struct ToolRowContent: Hashable, Sendable {
     public var mono: Bool
     /// The outcome, when the action reports one.
     public var result: ToolResult?
+    /// How long the action has run, which the conversation writes after its spinner while it runs.
+    public var clock: RunningClock?
 
     /// The content of a tool row.
     public init(
         kind: ToolKind, verb: String? = nil, subject: String, count: String? = nil, mono: Bool = false,
-        result: ToolResult? = nil
+        result: ToolResult? = nil, clock: RunningClock? = nil
     ) {
         self.kind = kind
         self.verb = verb
@@ -76,6 +78,7 @@ public struct ToolRowContent: Hashable, Sendable {
         self.count = count
         self.mono = mono
         self.result = result
+        self.clock = clock
     }
 }
 
