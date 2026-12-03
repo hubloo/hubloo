@@ -192,7 +192,8 @@ in the share of it the last sixty seconds still cover. A client is the remote ad
 the `CF-Connecting-IP` header that `cloudflared` sets in `cloudflare` (any process of the machine
 could set it on the loopback listener too, but such a process administers the service anyway), and
 all the addresses of an IPv6 /64 are one client. At most 4096 clients are counted in a minute: once
-they are, a client not counted yet gets `429` until the minute ends.
+they are, a client not counted yet gets `429` until the minute ends. Its refusals, `401`, `413` and
+`429`, close the connection: a client that declared a body gets them at once, without sending it.
 
 1. The app connects to the address of the code and checks the key of the service: on `mtls`, the
    key of the TLS certificate must have the key id of the code, and the app presents a
