@@ -19,6 +19,7 @@ import (
 	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/history"
+	"github.com/hubloo/hubloo/internal/importer"
 	"github.com/hubloo/hubloo/internal/inspector"
 	"github.com/hubloo/hubloo/internal/item"
 	"github.com/hubloo/hubloo/internal/machine"
@@ -107,16 +108,16 @@ type service struct {
 // seals for the service open with opener. watcher tells
 // whether another process still writes the conversation of an imported session. A session whose
 // settings ask for it is archived when insp sees its pull request merge. The menus the agents give
-// are kept in menus.
+// are kept in menus. claims is told of the conversations the sessions record, once kept.
 func NewSessionService(
 	s store.Store, b bus.Bus, sessions session.SessionRepository, items item.ItemRepository,
 	users user.UserRepository, executors executor.Registry, machines machine.MachineService, opener serverkey.Opener,
 	watcher history.Watcher, insp inspector.Inspector, tracker project.Tracker, completions *Completions,
-	menus menu.MenuRepository, log zerolog.Logger,
+	menus menu.MenuRepository, claims importer.Claims, log zerolog.Logger,
 ) SessionService {
 	backgroundCtx, stopBackground := context.WithCancel(context.Background())
 	svc := &service{
-		journal: journal{store: s, bus: b}, sessions: sessions, items: items, users: users, completions: completions,
+		journal: journal{store: s, bus: b, claims: claims}, sessions: sessions, items: items, users: users, completions: completions,
 		executors: executors, machines: machines, opener: opener, watcher: watcher, inspector: insp, tracker: tracker, log: log,
 		runs: map[string]*liveRun{}, resumes: map[string]int{}, stopped: map[string]bool{}, exiting: map[string]bool{}, now: time.Now, every: every,
 		recoveries: map[string]*recovery{}, backgroundCtx: backgroundCtx, stopBackground: stopBackground,
@@ -323,8 +324,8 @@ func (s *service) Create(ctx context.Context, userID string, req *hubloov1.Creat
 		if err := checkFolder(cwd); err != nil {
 			return err
 		}
-		if err := w.tx.Sessions().ClaimExecutorSessionID(w.ctx, userID, created.GetId(), agentSessionID); err != nil {
-			return err //nolint:wrapcheck // the error of the repository
+		if err := w.claim(created.GetId(), agentSessionID, false); err != nil {
+			return err
 		}
 		_, err := w.session(created)
 		return err
@@ -1020,8 +1021,8 @@ func (s *service) Duplicate(ctx context.Context, userID string, req *hubloov1.Du
 		if err := checkFolder(duplicate.GetCwd()); err != nil {
 			return err
 		}
-		if err := w.tx.Sessions().ClaimExecutorSessionID(w.ctx, userID, duplicate.GetId(), agentSessionID); err != nil {
-			return err //nolint:wrapcheck // the error of the repository
+		if err := w.claim(duplicate.GetId(), agentSessionID, false); err != nil {
+			return err
 		}
 		_, err := w.session(duplicate)
 		return err

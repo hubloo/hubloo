@@ -9,16 +9,19 @@ import (
 
 	"github.com/hubloo/hubloo/internal/bus"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/importer"
 	"github.com/hubloo/hubloo/internal/item"
 	"github.com/hubloo/hubloo/internal/session"
 	"github.com/hubloo/hubloo/internal/store"
 )
 
 // journal runs the units of work that change the sessions, and publishes the events they journal
-// once they are kept, so that a subscriber replaying the journal never misses one.
+// once they are kept, so that a subscriber replaying the journal never misses one. It tells claims
+// of the conversations they record, once kept.
 type journal struct {
-	store store.Store
-	bus   bus.Bus
+	store  store.Store
+	bus    bus.Bus
+	claims importer.Claims
 }
 
 // work is a unit of work of a user: the repositories of its transaction and the events it
@@ -28,17 +31,22 @@ type work struct {
 	tx     store.Tx
 	userID string
 	events []*hubloov1.Event
+	// claimed are the conversations the unit of work recorded for sessions of the user.
+	claimed []string
 }
 
 // run runs fn in a unit of work of userID, then publishes the events fn journaled.
 func (j journal) run(ctx context.Context, userID string, fn func(w *work) error) error {
-	var events []*hubloov1.Event
+	var (
+		events  []*hubloov1.Event
+		claimed []string
+	)
 	err := j.store.WithTx(ctx, func(ctx context.Context, tx store.Tx) error {
 		w := &work{ctx: ctx, tx: tx, userID: userID}
 		if err := fn(w); err != nil {
 			return err
 		}
-		events = w.events
+		events, claimed = w.events, w.claimed
 		return nil
 	})
 	if err != nil {
@@ -47,6 +55,24 @@ func (j journal) run(ctx context.Context, userID string, fn func(w *work) error)
 	for _, e := range events {
 		j.bus.Publish(userID, &hubloov1.ServerFrame{Frame: &hubloov1.ServerFrame_Event{Event: e}})
 	}
+	for _, id := range claimed {
+		j.claims.Claimed(ctx, userID, id)
+	}
+	return nil
+}
+
+// claim records the identifier the executor knows the agent of a session by: the one its agent
+// started, or the one claimed for it before it starts. The import of the history of another user
+// leaves the conversation alone from then on.
+func (w *work) claim(sessionID, executorSessionID string, started bool) error {
+	record := w.tx.Sessions().ClaimExecutorSessionID
+	if started {
+		record = w.tx.Sessions().SetExecutorSessionID
+	}
+	if err := record(w.ctx, w.userID, sessionID, executorSessionID); err != nil {
+		return err //nolint:wrapcheck // the error of the repository
+	}
+	w.claimed = append(w.claimed, executorSessionID)
 	return nil
 }
 

@@ -623,12 +623,8 @@ func (s *service) Fork(ctx context.Context, userID string, req *hubloov1.ForkSes
 		if err := w.once(req.GetSessionId(), req.GetCommandId(), fork.GetId()); err != nil {
 			return err
 		}
-		record := w.tx.Sessions().ClaimExecutorSessionID
-		if started {
-			record = w.tx.Sessions().SetExecutorSessionID
-		}
-		if err := record(w.ctx, userID, fork.GetId(), agentSessionID); err != nil {
-			return err //nolint:wrapcheck // the error of the repository
+		if err := w.claim(fork.GetId(), agentSessionID, started); err != nil {
+			return err
 		}
 		if _, err := w.session(fork); err != nil {
 			return err

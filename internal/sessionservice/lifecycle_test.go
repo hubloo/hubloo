@@ -484,3 +484,41 @@ func TestAPendingEffortWaitsForAMessageGivenButNotYetTaken(t *testing.T) {
 	assert.Equal(t, 2, e.exec.count(), "one restart, once the agent took the message")
 	assert.Contains(t, run.messages(), sent{id: "msg_next", text: "next"})
 }
+
+// The import of the history of another user releases what it made of a conversation once the
+// service records it for a session: when a session is created, duplicated or forked, and when its
+// agent says which conversation it started.
+func TestEveryConversationRecordedIsToldToTheImportOnceKept(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	claimed, _, err := e.sessions.ExecutorSessionID(t.Context(), e.owner, s.GetId())
+	require.NoError(t, err)
+	run.emit(executor.ExecutorSessionKnown{ExecutorSessionID: "claude-1"}, executor.StateChanged{State: waiting})
+	e.session(t, s.GetId(), inState(waiting))
+	require.NoError(t, e.service.Stop(t.Context(), e.owner, &hubloov1.StopSessionRequest{SessionId: s.GetId()}))
+	duplicate, err := e.service.Duplicate(t.Context(), e.owner, &hubloov1.DuplicateSessionRequest{SessionId: s.GetId()})
+	require.NoError(t, err)
+	duplicated, _, err := e.sessions.ExecutorSessionID(t.Context(), e.owner, duplicate.GetId())
+	require.NoError(t, err)
+	e.exec.forkID = "claude-fork"
+
+	_, err = e.service.Fork(t.Context(), e.owner, &hubloov1.ForkSessionRequest{SessionId: s.GetId(), ClientMessageId: "msg_1"})
+	require.NoError(t, err)
+
+	assert.Equal(t, []string{
+		e.owner + "/" + claimed, e.owner + "/claude-1", e.owner + "/" + duplicated, e.owner + "/claude-fork",
+	}, e.claims.all())
+}
+
+func TestAUnitOfWorkUndoneTellsTheImportNothing(t *testing.T) {
+	e := newEnv(t)
+	s, _ := e.create(t)
+	before := e.claims.all()
+	_, err := e.db.ExecContext(t.Context(), "CREATE TRIGGER refuse BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT, 'refused'); END")
+	require.NoError(t, err)
+
+	_, err = e.service.Duplicate(t.Context(), e.owner, &hubloov1.DuplicateSessionRequest{SessionId: s.GetId()})
+
+	require.Error(t, err)
+	assert.Equal(t, before, e.claims.all())
+}

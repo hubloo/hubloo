@@ -341,8 +341,11 @@ func (s *service) apply(ctx context.Context, lr *liveRun, update executor.Update
 	s.inspector.Apply(ctx, lr.userID, lr.sessionID, update)
 	switch u := update.(type) {
 	case executor.ExecutorSessionKnown:
-		//nolint:wrapcheck // the error of the repository
-		return s.sessions.SetExecutorSessionID(ctx, lr.userID, lr.sessionID, u.ExecutorSessionID)
+		if err := s.sessions.SetExecutorSessionID(ctx, lr.userID, lr.sessionID, u.ExecutorSessionID); err != nil {
+			return err //nolint:wrapcheck // the error of the repository
+		}
+		s.journal.claims.Claimed(ctx, lr.userID, u.ExecutorSessionID)
+		return nil
 	case executor.ItemUpserted:
 		return s.upsert(ctx, lr, u.Item)
 	case executor.Taken:
