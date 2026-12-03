@@ -510,6 +510,51 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		require.ErrorIs(t, taken, session.ErrNotFound)
 	})
 
+	t.Run("tells whether another user holds or held a conversation, and nothing else", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+		other, err := repos.Users.Create(t.Context(), "other")
+		require.NoError(t, err)
+		third, err := repos.Users.Create(t.Context(), "third")
+		require.NoError(t, err)
+		claimed, started, given, deleted := Full(), Full(), Full(), Full()
+		for _, s := range []*hubloov1.Session{claimed, started, given, deleted} {
+			require.NoError(t, repos.Sessions.Create(t.Context(), other.ID, s))
+		}
+		require.NoError(t, repos.Sessions.ClaimExecutorSessionID(t.Context(), other.ID, claimed.GetId(), "claude-claimed"))
+		require.NoError(t, repos.Sessions.SetExecutorSessionID(t.Context(), other.ID, started.GetId(), "claude-started"))
+		require.NoError(t, repos.Sessions.SetExecutorSessionID(t.Context(), other.ID, given.GetId(), "claude-given"))
+		require.NoError(t, repos.Sessions.SetExecutorSessionID(t.Context(), other.ID, given.GetId(), "claude-now"))
+		require.NoError(t, repos.Sessions.SetExecutorSessionID(t.Context(), other.ID, deleted.GetId(), "claude-deleted"))
+		_, err = repos.Sessions.Delete(t.Context(), other.ID, deleted.GetId())
+		require.NoError(t, err)
+		mine := Full()
+		require.NoError(t, repos.Sessions.Create(t.Context(), owner, mine))
+		require.NoError(t, repos.Sessions.SetExecutorSessionID(t.Context(), owner, mine.GetId(), "claude-mine"))
+		gone := Full()
+		require.NoError(t, repos.Sessions.Create(t.Context(), owner, gone))
+		require.NoError(t, repos.Sessions.SetExecutorSessionID(t.Context(), owner, gone.GetId(), "claude-mine-deleted"))
+		_, err = repos.Sessions.Delete(t.Context(), owner, gone.GetId())
+		require.NoError(t, err)
+
+		for id, want := range map[string]bool{
+			"claude-claimed": true, "claude-started": true, "claude-given": true, "claude-now": true,
+			"claude-deleted": true, "claude-mine": false, "claude-mine-deleted": false, "claude-never": false,
+		} {
+			got, err := repos.Sessions.ConversationHeldByOthers(t.Context(), owner, id)
+			require.NoError(t, err)
+			assert.Equal(t, want, got, id)
+		}
+		// The conversations of the owner are the others' for anyone else.
+		for _, id := range []string{"claude-mine", "claude-mine-deleted", "claude-started"} {
+			got, err := repos.Sessions.ConversationHeldByOthers(t.Context(), third.ID, id)
+			require.NoError(t, err)
+			assert.True(t, got, id)
+		}
+		theirs, err := repos.Sessions.ConversationHeldByOthers(t.Context(), other.ID, "claude-started")
+		require.NoError(t, err)
+		assert.False(t, theirs, "the user's own conversations are not the others'")
+	})
+
 	t.Run("forgets the executor session", func(t *testing.T) {
 		repos, owner := setUp(t, open)
 		s := Full()
