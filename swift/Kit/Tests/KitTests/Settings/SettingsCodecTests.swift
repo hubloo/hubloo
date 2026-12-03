@@ -31,6 +31,12 @@ func sampleSettings() -> AppSettings {
     settings.order.sessions = ["ses_2", "ses_1"]
     settings.order.projects = ["prj_1"]
     settings.integrations.gitHubLogin = "octocat"
+    settings.folders = FolderList(
+        folders: [
+            Folder(
+                id: "fld_1", name: "hubloo", remote: "github.com/hubloo/hubloo", place: "apps/mac",
+                paths: ["mch_01": "/Users/alex/hubloo/apps/mac"], created: Date(timeIntervalSinceReferenceDate: 1000))
+        ], removed: [RemovedFolder(machineID: "mch_01", path: "/tmp/old")])
     return settings
 }
 

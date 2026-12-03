@@ -4,14 +4,14 @@ import OSLog
 /// SettingsSection is a part of AppSettings stored under its own key: one JSON blob per section keeps
 /// each value small, and lets two devices change two sections at once without overwriting each other.
 public enum SettingsSection: String, Sendable, CaseIterable {
-    case profile, claude, sessions, appearance, machines, order, integrations
+    case profile, claude, sessions, appearance, machines, order, integrations, folders
 
     /// key is the key of the section in the key-value store.
     public var key: String { "hubloo.settings.\(rawValue)" }
 
     /// maximumSize is the largest blob a section may take, in bytes. iCloud keeps 1 MB per app, and
     /// every section at its largest still fits in it.
-    public static let maximumSize = 128 * 1024
+    public static let maximumSize = 120 * 1024
 
     init?(key: String) {
         guard let section = Self.allCases.first(where: { $0.key == key }) else { return nil }
@@ -42,6 +42,7 @@ enum SettingsCodec {
         case .machines: try encodeMachines(of: settings)
         case .order: try encode(settings.order)
         case .integrations: try encode(settings.integrations)
+        case .folders: try encode(settings.folders)
         }
     }
 
@@ -56,6 +57,7 @@ enum SettingsCodec {
         case .machines: try decodeMachines(data, into: &settings)
         case .order: settings.order = try decode(data, section: section, defaults: ManualOrder())
         case .integrations: settings.integrations = try decode(data, section: section, defaults: Integrations())
+        case .folders: settings.folders = try decode(data, section: section, defaults: FolderList())
         }
     }
 
@@ -72,6 +74,7 @@ enum SettingsCodec {
             settings.unreadableMachines = defaults.unreadableMachines
         case .order: settings.order = defaults.order
         case .integrations: settings.integrations = defaults.integrations
+        case .folders: settings.folders = defaults.folders
         }
     }
 
