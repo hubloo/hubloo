@@ -119,10 +119,11 @@ public final class ComposerModel {
     /// Whether the settings of the app show the activity line.
     public var showsActivityLine: Bool { settings?.settings.appearance.showActivityLine ?? true }
 
-    /// What the activity line shows, while the agent works and the settings show it.
+    /// What the activity line shows, while the agent works and the settings show it, but for the
+    /// line of a lost connection: it would count on from what the machine said last.
     public var activity: ActivityReading? {
-        guard showsActivityLine, isBusy, let activity = store.activity(for: sessionID) else { return nil }
-        return ActivityReading(activity)
+        guard showsActivityLine, isBusy, connection == nil else { return nil }
+        return store.activity(for: sessionID).flatMap(ActivityReading.init)
     }
 
     /// Whether the text, a paste or an image holds something to send.
