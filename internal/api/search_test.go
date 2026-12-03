@@ -49,7 +49,7 @@ func searchRequestLogged(t *testing.T, index *searchmocks.SearchIndex, users ide
 	}
 	rec := httptest.NewRecorder()
 	api.NewHandler(mocks.NewMachineService(t), streammocks.NewStream(t), index, users,
-		projectmocks.NewProjectRepository(t),
+		projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t),
 		sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), inspectormocks.NewInspector(t), importermocks.NewService(t), log).ServeHTTP(rec, req)
 	return rec
 }

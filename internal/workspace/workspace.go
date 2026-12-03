@@ -82,6 +82,11 @@ type GitRepository interface {
 	// State returns the git state of dir. A folder outside any repository is no error: its
 	// state says IsRepo false.
 	State(ctx context.Context, dir string) (State, error)
+	// Locate returns where dir lies in git: of its State, only IsRepo, Root, GitDir, CommonDir,
+	// Worktree, Remote and RemoteName, without reading its changes, so that it answers quickly in
+	// a large repository, and even while its State backs off after a timeout. A folder outside
+	// any repository is no error: its state says IsRepo false.
+	Locate(ctx context.Context, dir string) (State, error)
 	// Commits returns the commits of HEAD in dir that are not in base, newest first, at most
 	// limit of them (all when limit is zero or less). An empty base returns the history of
 	// HEAD.

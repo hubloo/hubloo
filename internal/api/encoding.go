@@ -55,7 +55,8 @@ func (e encoder) message(w http.ResponseWriter, r *http.Request, status int, msg
 	}
 	w.Header().Set("Content-Type", contentType)
 	w.WriteHeader(status)
-	if _, err := w.Write(body); err != nil {
+	// The body is protobuf or JSON under the Content-Type that says so, never a page to render.
+	if _, err := w.Write(body); err != nil { //nolint:gosec // see above
 		e.log.Warn().Err(err).Msg("write the response")
 	}
 }

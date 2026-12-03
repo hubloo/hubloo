@@ -7,8 +7,8 @@ import (
 	"github.com/hubloo/hubloo/internal/workspace"
 )
 
-// Module provides the Tracker, closed when the process stops.
-var Module = fx.Module("project", fx.Provide(func(
+// Module provides the Tracker, closed when the process stops, and the FolderInspector.
+var Module = fx.Module("project", fx.Provide(NewFolderInspector), fx.Provide(func(
 	lc fx.Lifecycle, repo workspace.GitRepository, watcher workspace.Watcher, projects ProjectRepository, log zerolog.Logger,
 ) Tracker {
 	t := NewTracker(repo, watcher, projects, log)

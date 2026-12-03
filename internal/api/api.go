@@ -81,6 +81,7 @@ var routes = []Route{
 	{Method: http.MethodGet, Path: "/v1/search"},
 	{Method: http.MethodGet, Path: "/v1/projects"},
 	{Method: http.MethodGet, Path: "/v1/projects/{project_id}"},
+	{Method: http.MethodGet, Path: "/v1/folders/inspect"},
 	{Method: http.MethodGet, Path: "/v1/history/settings"},
 	{Method: http.MethodPatch, Path: "/v1/history/settings"},
 	{Method: http.MethodGet, Path: "/v1/history/progress"},
@@ -105,7 +106,8 @@ func Routes() []Route {
 // one users resolves.
 func NewHandler(
 	machines machine.MachineService, events stream.Stream, index search.SearchIndex, users identity.Identity,
-	projects project.ProjectRepository, sessions sessionservice.SessionService, modules module.Runner,
+	projects project.ProjectRepository, folders project.FolderInspector, sessions sessionservice.SessionService,
+	modules module.Runner,
 	insp inspector.Inspector, imports importer.Service, log zerolog.Logger,
 ) http.Handler {
 	enc := encoder{log: log}
@@ -131,9 +133,10 @@ func NewHandler(
 	mux.Handle("GET /v1/search", authenticated(users, enc, handleSearch(index, enc)))
 	mux.Handle("GET /v1/projects", authenticated(users, enc, handleListProjects(projects, enc)))
 	mux.Handle("GET /v1/projects/{project_id}", authenticated(users, enc, handleGetProject(projects, enc)))
+	mux.Handle("GET /v1/folders/inspect", authenticated(users, enc, handleInspectFolder(folders, enc)))
 	served := map[string]bool{
 		"GET /v1/machine": true, "GET /v1/stream": true, "GET /v1/search": true,
-		"GET /v1/projects": true, "GET /v1/projects/{project_id}": true,
+		"GET /v1/projects": true, "GET /v1/projects/{project_id}": true, "GET /v1/folders/inspect": true,
 	}
 	for pattern, handler := range (sessionRoutes{
 		enc: enc, identity: users, sessions: sessions, modules: modules, inspector: insp, imports: imports,

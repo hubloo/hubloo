@@ -95,6 +95,13 @@ func (r *fakeRepo) State(ctx context.Context, dir string) (workspace.State, erro
 	return r.states[dir], nil
 }
 
+// Locate answers the state set for dir: the tracker never asks for it.
+func (r *fakeRepo) Locate(_ context.Context, dir string) (workspace.State, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.states[dir], nil
+}
+
 func (r *fakeRepo) Commits(_ context.Context, _, base string, limit int) ([]workspace.Commit, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
