@@ -10,10 +10,10 @@ import (
 
 var (
 	// ErrNotImported is returned by a sink for a conversation whose session the import does not
-	// own: a session the service runs itself, an imported one relaunched since, or one the user
-	// deleted. Relaunching an
-	// imported session deletes its import state in the unit of work that relaunches it, so that
-	// no import writes into a session the service runs.
+	// own: a session the service runs itself, for this user or another, an imported one
+	// relaunched since, or one the user or another deleted. Relaunching an imported session
+	// deletes its import state in the unit of work that relaunches it, so that no import writes
+	// into a session the service runs.
 	ErrNotImported = errors.New("CONVERSATION_NOT_IMPORTED")
 	// ErrConversationDeleted is returned by a sink, with ErrNotImported, for a conversation whose
 	// session the user deleted.

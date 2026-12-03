@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/fx"
 	"go.uber.org/fx/fxtest"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/hubloo/hubloo/internal/database/sqlite/sqlitetest"
 	"github.com/hubloo/hubloo/internal/event"
@@ -29,6 +30,8 @@ import (
 	historymocks "github.com/hubloo/hubloo/internal/history/mocks"
 	historysqlite "github.com/hubloo/hubloo/internal/history/sqlite"
 	"github.com/hubloo/hubloo/internal/history/storesink"
+	"github.com/hubloo/hubloo/internal/inspector"
+	inspectormocks "github.com/hubloo/hubloo/internal/inspector/mocks"
 	"github.com/hubloo/hubloo/internal/item"
 	itemsqlite "github.com/hubloo/hubloo/internal/item/sqlite"
 	"github.com/hubloo/hubloo/internal/machine"
@@ -80,6 +83,38 @@ type fixture struct {
 	published *published
 	live      map[string]bool
 	lives     *history.LiveSet
+	inspector *unfollowed
+}
+
+// unfollowed is an inspector that records the sessions it stops following, and runs then what a
+// test asks it to.
+type unfollowed struct {
+	*inspectormocks.Inspector
+
+	mu       sync.Mutex
+	sessions []string
+	then     func(sessionID string)
+}
+
+func newUnfollowed(t *testing.T) *unfollowed {
+	t.Helper()
+	u := &unfollowed{Inspector: inspectormocks.NewInspector(t)}
+	u.EXPECT().Unfollow(mock.Anything).Run(func(sessionID string) {
+		u.mu.Lock()
+		u.sessions = append(u.sessions, sessionID)
+		then := u.then
+		u.mu.Unlock()
+		if then != nil {
+			then(sessionID)
+		}
+	}).Return().Maybe()
+	return u
+}
+
+func (u *unfollowed) all() []string {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return append([]string(nil), u.sessions...)
 }
 
 // open returns a database with the users usr_1 and usr_2, which the contract uses.
@@ -106,7 +141,7 @@ func setUp(t *testing.T) *fixture {
 	f := &fixture{
 		db: db, sessions: sessionsqlite.New(db), items: itemsqlite.New(db, zerolog.Nop()), events: eventsqlite.New(db),
 		imports: historysqlite.New(db), published: &published{}, live: map[string]bool{},
-		lives: history.NewLiveSet(),
+		lives: history.NewLiveSet(), inspector: newUnfollowed(t),
 	}
 	watcher := historymocks.NewWatcher(t)
 	watcher.EXPECT().IsLive(mock.Anything, mock.Anything).RunAndReturn(func(_ context.Context, conv history.Conversation) (bool, error) {
@@ -116,7 +151,7 @@ func setUp(t *testing.T) *fixture {
 		return f.live[conv.ID], nil
 	}).Maybe()
 	f.sink = storesink.New(storesqlite.New(db), claudecode.NewHistoryTranslator(), watcher,
-		machines(t), f.published.publish, f.lives, zerolog.Nop())
+		machines(t), f.published.publish, f.lives, f.inspector, zerolog.Nop())
 	return f
 }
 
@@ -658,6 +693,203 @@ func TestADeletedConversationIsNeverImportedAgain(t *testing.T) {
 	assert.Len(t, f.published.all(), before)
 }
 
+// theirs gives the conversation to a session of usr_2, which runs it.
+func (f *fixture) theirs(t *testing.T, id string) *hubloov1.Session {
+	t.Helper()
+	run := &hubloov1.Session{Kind: claudecode.Kind, Title: "Run by another user"}
+	require.NoError(t, f.sessions.Create(t.Context(), "usr_2", run))
+	require.NoError(t, f.sessions.SetExecutorSessionID(t.Context(), "usr_2", run.GetId(), id))
+	return run
+}
+
+func TestAConversationAnotherUserHoldsIsNeverImported(t *testing.T) {
+	f := setUp(t)
+	run := f.theirs(t, conv.ID)
+
+	_, found, err := f.sink.Imported(t.Context(), owner, conv.ID)
+	require.NoError(t, err)
+	assert.False(t, found)
+	for _, w := range []history.Write{replaced(conv), appended(conv, []history.Entry{entry(1, prompt)}, history.Cursor{"": 1})} {
+		err := f.sink.Write(t.Context(), owner, w)
+		require.ErrorIs(t, err, history.ErrNotImported)
+		require.NotErrorIs(t, err, history.ErrConversationDeleted, "a conversation of another user is skipped")
+	}
+
+	_, err = f.sessions.GetByExecutorSessionID(t.Context(), owner, conv.ID)
+	require.ErrorIs(t, err, session.ErrNotFound)
+	listed, err := f.sessions.List(t.Context(), owner, true)
+	require.NoError(t, err)
+	assert.Empty(t, listed)
+	assert.Empty(t, f.published.all())
+	got, err := f.sessions.GetByExecutorSessionID(t.Context(), "usr_2", conv.ID)
+	require.NoError(t, err)
+	assert.Equal(t, run.GetTitle(), got.GetTitle())
+	items, _, err := f.items.ListPage(t.Context(), "usr_2", run.GetId(), 0, 0)
+	require.NoError(t, err)
+	assert.Empty(t, items, "the session of the other user is left as it is")
+}
+
+func TestAConversationAnotherUserDeletedIsNeverImported(t *testing.T) {
+	f := setUp(t)
+	run := f.theirs(t, conv.ID)
+	_, err := f.sessions.Delete(t.Context(), "usr_2", run.GetId())
+	require.NoError(t, err)
+
+	_, found, err := f.sink.Imported(t.Context(), owner, conv.ID)
+	require.NoError(t, err)
+	assert.False(t, found)
+	require.ErrorIs(t, f.sink.Write(t.Context(), owner, replaced(conv)), history.ErrNotImported)
+
+	listed, err := f.sessions.List(t.Context(), owner, true)
+	require.NoError(t, err)
+	assert.Empty(t, listed)
+	assert.Empty(t, f.published.all())
+}
+
+// The agent of a fork writes its conversation before the fork records it: an import that came
+// between made a session of a conversation another user holds, which goes once it is theirs.
+func TestTheSessionImportedOfAConversationAnotherUserClaimedSinceIsDeleted(t *testing.T) {
+	f := setUp(t)
+	f.live[conv.ID] = true
+	require.NoError(t, f.sink.Write(t.Context(), owner, replaced(conv)))
+	require.NoError(t, f.sink.Write(t.Context(), owner, appended(conv, []history.Entry{entry(1, prompt)}, history.Cursor{"": 1})))
+	copied := f.session(t, conv.ID)
+	require.NotEmpty(t, f.lives.Sessions(owner))
+	f.theirs(t, conv.ID)
+
+	_, found, err := f.sink.Imported(t.Context(), owner, conv.ID)
+	require.NoError(t, err)
+	assert.False(t, found, "the import reads the conversation again from the start, to replace it")
+	before := len(f.published.all())
+	err = f.sink.Write(t.Context(), owner, replaced(conv))
+
+	require.ErrorIs(t, err, history.ErrNotImported)
+	_, err = f.sessions.Get(t.Context(), owner, copied.GetId())
+	require.ErrorIs(t, err, session.ErrNotFound)
+	deleted, err := f.sessions.ConversationDeleted(t.Context(), owner, conv.ID)
+	require.NoError(t, err)
+	assert.True(t, deleted, "no import of the user brings it back")
+	sent := f.published.all()[before:]
+	require.Len(t, sent, 1)
+	assert.True(t, proto.Equal(event.Deleted(copied.GetId()).GetSession(), sent[0].GetSession()), "%v", sent[0])
+	assert.NotZero(t, sent[0].GetSeq(), "journaled before it is published")
+	journal, err := f.events.After(t.Context(), owner, 0, 0)
+	require.NoError(t, err)
+	for _, e := range journal {
+		assert.True(t, e.GetSession().GetDeleted(), "the journal keeps nothing of the session: %v", e)
+	}
+	assert.Empty(t, f.lives.Sessions(owner))
+	assert.Equal(t, []string{copied.GetId()}, f.inspector.all(), "no state of it is journaled any more")
+
+	require.ErrorIs(t, f.sink.Write(t.Context(), owner, appended(conv, nil, history.Cursor{"": 2})), history.ErrNotImported)
+	assert.Len(t, f.published.all(), before+1, "a session released is released once")
+}
+
+// Nothing writes the conversation again once the other user claims it: the service releases the
+// copy itself.
+func TestReleaseDeletesTheCopyOfAConversationAnotherUserClaimed(t *testing.T) {
+	f := setUp(t)
+	f.live[conv.ID] = true
+	require.NoError(t, f.sink.Write(t.Context(), owner, replaced(conv)))
+	require.NoError(t, f.sink.Write(t.Context(), owner, appended(conv, []history.Entry{entry(1, prompt)}, history.Cursor{"": 1})))
+	copied := f.session(t, conv.ID)
+	require.NoError(t, f.sink.Release(t.Context(), owner, conv.ID), "a conversation nobody else holds is left alone")
+	f.session(t, conv.ID)
+	before := len(f.published.all())
+	f.theirs(t, conv.ID)
+
+	require.NoError(t, f.sink.Release(t.Context(), owner, conv.ID))
+
+	_, err := f.sessions.Get(t.Context(), owner, copied.GetId())
+	require.ErrorIs(t, err, session.ErrNotFound)
+	sent := f.published.all()[before:]
+	require.Len(t, sent, 1)
+	assert.True(t, sent[0].GetSession().GetDeleted())
+	assert.Equal(t, []string{copied.GetId()}, f.inspector.all())
+	assert.Empty(t, f.lives.Sessions(owner))
+	require.NoError(t, f.sink.Release(t.Context(), owner, conv.ID), "released once")
+	assert.Len(t, f.published.all(), before+1)
+	assert.Len(t, f.inspector.all(), 1)
+}
+
+func TestReleaseLeavesASessionTheUserTookBack(t *testing.T) {
+	f := setUp(t)
+	require.NoError(t, f.sink.Write(t.Context(), owner, replaced(conv)))
+	mine := f.session(t, conv.ID)
+	require.NoError(t, f.imports.Delete(t.Context(), owner, mine.GetId()))
+	f.theirs(t, conv.ID)
+
+	require.NoError(t, f.sink.Release(t.Context(), owner, conv.ID))
+
+	f.session(t, conv.ID)
+	assert.Empty(t, f.inspector.all())
+}
+
+func TestASessionGoneWhileItIsReleasedLeavesNothingToRelease(t *testing.T) {
+	f := setUp(t)
+	require.NoError(t, f.sink.Write(t.Context(), owner, replaced(conv)))
+	f.theirs(t, conv.ID)
+	f.inspector.then = func(sessionID string) {
+		_, err := f.sessions.Delete(context.Background(), owner, sessionID)
+		assert.NoError(t, err)
+	}
+	before := len(f.published.all())
+
+	require.NoError(t, f.sink.Release(t.Context(), owner, conv.ID))
+
+	assert.Len(t, f.published.all(), before)
+}
+
+// Removing a person moves the identifiers of their conversations into the deleted conversations of
+// the default user: the import refuses them as conversations the user deleted.
+func TestAConversationMovedIntoTheDeletedOnesOfTheUserIsNeverImported(t *testing.T) {
+	f := setUp(t)
+	_, err := f.db.ExecContext(t.Context(),
+		"INSERT INTO deleted_conversations (user_id, executor_session_id, deleted_at) VALUES (?, ?, 0)", owner, conv.ID)
+	require.NoError(t, err)
+
+	_, _, err = f.sink.Imported(t.Context(), owner, conv.ID)
+	require.ErrorIs(t, err, history.ErrNotImported)
+	for _, w := range []history.Write{replaced(conv), appended(conv, nil, history.Cursor{"": 1})} {
+		require.ErrorIs(t, f.sink.Write(t.Context(), owner, w), history.ErrConversationDeleted)
+	}
+	listed, err := f.sessions.List(t.Context(), owner, true)
+	require.NoError(t, err)
+	assert.Empty(t, listed)
+}
+
+func TestTheFailuresOfReleasingASessionAreReturned(t *testing.T) {
+	cases := map[string]string{
+		"look up the conversations of the other users": "ALTER TABLE deleted_conversations RENAME TO gone",
+		"find the import":                 "UPDATE history_imports SET cursor = 'nope'",
+		"delete the session":              "CREATE TRIGGER refuse BEFORE UPDATE OF deleted ON sessions BEGIN SELECT RAISE(ABORT, 'refused'); END",
+		"erase the events of the session": "CREATE TRIGGER refuse BEFORE UPDATE ON events BEGIN SELECT RAISE(ABORT, 'refused'); END",
+		"journal the deletion":            "CREATE TRIGGER refuse BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT, 'refused'); END",
+	}
+	for want, statement := range cases {
+		t.Run(want, func(t *testing.T) {
+			f := setUp(t)
+			require.NoError(t, f.sink.Write(t.Context(), owner, replaced(conv)))
+			copied := f.session(t, conv.ID)
+			f.theirs(t, conv.ID)
+			before := len(f.published.all())
+			_, err := f.db.ExecContext(t.Context(), statement)
+			require.NoError(t, err)
+
+			require.ErrorContains(t, f.sink.Write(t.Context(), owner, replaced(conv)), want)
+			require.ErrorContains(t, f.sink.Release(t.Context(), owner, conv.ID), want)
+			assert.Len(t, f.published.all(), before)
+			if want == "look up the conversations of the other users" {
+				_, _, err := f.sink.Imported(t.Context(), owner, conv.ID)
+				require.ErrorContains(t, err, want)
+				return
+			}
+			_, err = f.sessions.Get(t.Context(), owner, copied.GetId())
+			require.NoError(t, err, "a failed deletion keeps the session")
+		})
+	}
+}
+
 func TestAConversationTheWatcherDoesNotKnowIsNotLive(t *testing.T) {
 	f := setUp(t)
 	unknown := conv
@@ -767,7 +999,7 @@ func TestTheMachineIsReadOnce(t *testing.T) {
 	watcher := historymocks.NewWatcher(t)
 	watcher.EXPECT().IsLive(mock.Anything, mock.Anything).Return(false, nil).Maybe()
 	sink := storesink.New(storesqlite.New(db), claudecode.NewHistoryTranslator(), watcher, m,
-		func(string, []*hubloov1.Event) {}, history.NewLiveSet(), zerolog.Nop())
+		func(string, []*hubloov1.Event) {}, history.NewLiveSet(), inspectormocks.NewInspector(t), zerolog.Nop())
 
 	require.ErrorContains(t, sink.Write(t.Context(), owner, replaced(conv)), "read the machine")
 	require.NoError(t, sink.Write(t.Context(), owner, replaced(conv)))
@@ -788,6 +1020,7 @@ func TestModuleProvidesTheSink(t *testing.T) {
 			func() machine.MachineService { return machines(t) },
 			func() history.Publisher { return func(string, []*hubloov1.Event) {} },
 			history.NewLiveSet,
+			func() inspector.Inspector { return inspectormocks.NewInspector(t) },
 		),
 		storesink.Module, fx.Populate(&sink))
 	app.RequireStart().RequireStop()
@@ -875,4 +1108,33 @@ func TestAConversationTheServiceGaveUpIsNeverClaimed(t *testing.T) {
 	require.Len(t, listed, 1, "no session is made of the conversation given up")
 	assert.Equal(t, run.GetId(), listed[0].GetId())
 	assert.Empty(t, f.itemsOf(t, run.GetId()))
+}
+
+// Another user runs a session from the service, whose agent writes its conversation in the history
+// of the machine: no path of the import of the default user makes a session of it, the following
+// of the history, its catch-up or the import of the existing conversations.
+func TestAConversationAnotherUserRunsIsLeftAloneByEveryImport(t *testing.T) {
+	f := setUp(t)
+	dir := t.TempDir()
+	opts := historyclaudecode.Options{Dir: dir, Interval: 10 * time.Millisecond, IdleInterval: 10 * time.Millisecond}
+	watcher := historyclaudecode.NewWatcherWithOptions(opts, zerolog.Nop())
+	imports := history.NewMemoryImporter(historyclaudecode.NewSourceWithOptions(opts, zerolog.Nop()), f.sink, zerolog.Nop())
+	t.Cleanup(func() { _ = imports.Close(context.Background()) })
+	changes, err := watcher.Watch(t.Context())
+	require.NoError(t, err)
+	f.theirs(t, "run-1")
+
+	writeConversation(t, dir, "run-1")
+	created(t, changes, "run-1")
+
+	require.ErrorIs(t, imports.Import(t.Context(), owner, "run-1"), history.ErrNotImported)
+	require.NoError(t, imports.CatchUp(t.Context(), owner, time.Time{}))
+	job := imports.Start(t.Context(), owner)
+	<-job.Done()
+	require.NoError(t, job.Err())
+	assert.Equal(t, history.Progress{Total: 1, Done: 1, Skipped: 1}, job.Progress())
+	listed, err := f.sessions.List(t.Context(), owner, true)
+	require.NoError(t, err)
+	assert.Empty(t, listed)
+	assert.Empty(t, f.published.all())
 }

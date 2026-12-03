@@ -27,6 +27,7 @@ import (
 	"github.com/hubloo/hubloo/internal/identity"
 	"github.com/hubloo/hubloo/internal/importer"
 	importersqlite "github.com/hubloo/hubloo/internal/importer/sqlite"
+	inspectormocks "github.com/hubloo/hubloo/internal/inspector/mocks"
 	machinemocks "github.com/hubloo/hubloo/internal/machine/mocks"
 	"github.com/hubloo/hubloo/internal/session"
 	sessionsqlite "github.com/hubloo/hubloo/internal/session/sqlite"
@@ -857,7 +858,8 @@ func TestASessionACatchUpShowedLiveIsShownNoLongerLiveOnceItsConversationStops(t
 	f := setUp(t, func(d *importer.Deps) {
 		machines := machinemocks.NewMachineService(t)
 		machines.EXPECT().Get(mock.Anything).Return(&hubloov1.Machine{Id: "mch_1"}, nil).Maybe()
-		sink := storesink.New(d.Store, claudecode.NewHistoryTranslator(), d.Watcher, machines, d.Publish, d.Live, zerolog.Nop())
+		sink := storesink.New(d.Store, claudecode.NewHistoryTranslator(), d.Watcher, machines, d.Publish, d.Live,
+			inspectormocks.NewInspector(t), zerolog.Nop())
 		imports := history.NewMemoryImporter(source, sink, zerolog.Nop())
 		t.Cleanup(func() { _ = imports.Close(context.Background()) })
 		d.Importer = imports
