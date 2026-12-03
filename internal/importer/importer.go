@@ -1,16 +1,22 @@
-// Package importer imports the history of this machine for its users, as the settings of each
-// say: the conversations already there as a job in the background, the new ones as they are
-// written. It shows the imported sessions whose conversation another process still writes as
-// live, read-only in the app meanwhile.
+// Package importer imports the history of this machine for its default user, the user of the Unix
+// socket, whose account keeps it, as their settings say: the conversations already there as a job
+// in the background, the new ones as they are written. It shows the imported sessions whose
+// conversation another process still writes as live, read-only in the app meanwhile.
 package importer
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/history"
 )
+
+// ErrNotOwner is returned for a user the history of the machine does not belong to: it is imported
+// for the default user alone, never for a person the service serves through the network, whatever
+// their settings say.
+var ErrNotOwner = errors.New("HISTORY_NOT_OWNED")
 
 // Settings say how the history of this machine is imported for a user.
 type Settings struct {
@@ -56,14 +62,27 @@ type JobStatus struct {
 	Err error
 }
 
-// Service imports the history for the users of the machine.
+// Claims is told of the conversations the service records for the sessions of its users.
+type Claims interface {
+	// Claimed tells that a unit of work, once kept, recorded the conversation for a session of the
+	// user. When the user is not the one the history belongs to, the session the import made of
+	// the conversation before, between the moment its agent wrote it and the moment the service
+	// recorded it, is released (history.Sink.Release): no write of the conversation may come to
+	// release it otherwise. A failure is logged.
+	Claimed(ctx context.Context, userID, conversationID string)
+}
+
+// Service imports the history for the default user of the machine.
 type Service interface {
-	// Settings returns the settings of the user.
+	Claims
+	// Settings returns the settings of the user; ErrNotOwner for another user than the default
+	// one.
 	Settings(ctx context.Context, userID string) (Settings, error)
 	// UpdateSettings changes the settings of the user and returns them. Asking for the existing
 	// conversations starts their import in the background; no longer asking for them cancels it.
 	// Following the new conversations again catches up in the background on those written while
-	// it was off.
+	// it was off. It refuses another user than the default one with ErrNotOwner, changing
+	// nothing.
 	UpdateSettings(ctx context.Context, userID string, change SettingsChange) (Settings, error)
 	// Progress returns the state of the running import of the user, else of the last one since
 	// the service started, and whether there is one.
