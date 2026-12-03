@@ -9,6 +9,7 @@ import type {
   EffortLevel,
   forkSession,
   getSessionMessages,
+  HookCallback,
   ModelInfo,
   Options,
   PermissionMode,
@@ -884,6 +885,7 @@ export class AgentSession {
     delete options.mcpServers;
     delete options.allowedTools;
     delete options.canUseTool;
+    delete options.hooks;
     options.persistSession = false;
     options.enableFileCheckpointing = false;
     options.settings = { ...(options.settings as Settings | undefined), disableAllHooks: true };
@@ -1132,6 +1134,10 @@ export class AgentSession {
       // leave bypass or enter it at any time: the callback and the right to bypass are always given.
       canUseTool: this.canUseTool,
       allowDangerouslySkipPermissions: true,
+      hooks: {
+        PostToolUse: [{ hooks: [this.toolDone] }],
+        PostToolUseFailure: [{ hooks: [this.toolDone] }],
+      },
       // The checkpoints of the files are what a rewind brings them back from.
       enableFileCheckpointing: true,
     };
@@ -1173,6 +1179,21 @@ export class AgentSession {
     }
     return options;
   }
+
+  /**
+   * Tells the service the folder the agent works in once each of its tool calls ends, failed or
+   * not: a cd of its shell moves it, as into a worktree it made, even in a command that then fails,
+   * and the message that opens a turn tells it only as the turn starts. A sub-agent may work in a
+   * worktree of its own, which is not the folder of the session: its calls tell nothing.
+   */
+  private readonly toolDone: HookCallback = (input) => {
+    if (input.agent_id === undefined && input.cwd !== '') {
+      this.emit(
+        create(EventSchema, { event: { case: 'workingFolder', value: { cwd: input.cwd } } }),
+      );
+    }
+    return Promise.resolve({});
+  };
 
   private readonly canUseTool: CanUseTool = async (
     toolName,

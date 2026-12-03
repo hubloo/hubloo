@@ -372,6 +372,7 @@ describe.concurrent('the requests of AgentSession', () => {
     expect(aside).not.toHaveProperty('resume');
     expect(aside).not.toHaveProperty('mcpServers');
     expect(aside).not.toHaveProperty('canUseTool');
+    expect(aside).not.toHaveProperty('hooks');
     expect(idle.agent.closes).toBe(1);
     expect(idle.agent.received.map((message) => message.message.content)).toEqual([
       '/cost',
@@ -593,6 +594,7 @@ describe.concurrent('the requests of AgentSession', () => {
       model: 'claude-haiku-5-5',
       enableFileCheckpointing: true,
     });
+    expect(agent.starts[1]?.hooks?.PostToolUse).toHaveLength(1);
     expect(reply(events, 'req-1')).toMatchObject({
       error: '',
       result: { case: 'rewound', value: { filesChanged: [] } },

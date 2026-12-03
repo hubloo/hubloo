@@ -126,6 +126,51 @@ describe.concurrent('AgentSession', () => {
     }
   });
 
+  it('tells the folder the agent works in once each of its tool calls ends, failed or not, not those of its sub-agents', async ({
+    expect,
+  }) => {
+    const { session, agent, events } = setup();
+    session.stop();
+    await session.run(create(StartSchema, { cwd: '/work' }));
+    const done = agent.options?.hooks?.PostToolUse?.[0]?.hooks[0];
+    const failed = agent.options?.hooks?.PostToolUseFailure?.[0]?.hooks[0];
+    const call = {
+      session_id: 'sess-1',
+      transcript_path: '/work/sess-1.jsonl',
+      tool_name: 'Bash',
+      tool_input: { command: 'cd .worktrees/login && make test' },
+      tool_use_id: 'tool-1',
+    };
+    const succeeded = { ...call, hook_event_name: 'PostToolUse', tool_response: '' } as const;
+    const options = { signal: new AbortController().signal };
+
+    const answer = await done?.({ ...succeeded, cwd: '/work/.worktrees/login' }, 'tool-1', options);
+    await done?.(
+      { ...succeeded, cwd: '/work/.claude/worktrees/agent-1', agent_id: 'agent-1' },
+      'tool-1',
+      options,
+    );
+    await done?.({ ...succeeded, cwd: '' }, 'tool-1', options);
+    const failure = await failed?.(
+      {
+        ...call,
+        hook_event_name: 'PostToolUseFailure',
+        error: 'exit 2',
+        cwd: '/work/.worktrees/api',
+      },
+      'tool-1',
+      options,
+    );
+
+    expect(answer).toEqual({});
+    expect(failure).toEqual({});
+    expect(
+      events.flatMap((event) =>
+        event.event.case === 'workingFolder' ? [event.event.value.cwd] : [],
+      ),
+    ).toEqual(['/work/.worktrees/login', '/work/.worktrees/api']);
+  });
+
   it('leaves out the settings Start does not give', async ({ expect }) => {
     const { session, agent } = setup();
     session.stop();
