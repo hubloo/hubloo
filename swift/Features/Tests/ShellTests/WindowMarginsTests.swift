@@ -4,10 +4,10 @@ import Composer
 import DesignSystem
 import FeatureCore
 import FeatureTesting
-import Kit
 import SwiftUI
 import Testing
 
+@testable import Kit
 @testable import Shell
 
 /// WindowMarginsTests lay the main window out as the app shows it, its title bar hidden over the
@@ -74,9 +74,84 @@ import Testing
         #expect(card.maxY - composer.maxY == Spacing.l, "composer \(composer)")
     }
 
-    /// A store whose session s1 holds a short conversation: a message and a long answer.
-    static func conversation() -> Store {
-        let answer = String(repeating: "The middleware checks the token before every route. ", count: 40)
+    @Test(arguments: widths)
+    func theLinesAboveTheComposerStandOnTheSurfaceAcrossTheChat(width: CGFloat) throws {
+        let store = Self.conversation()
+        Self.think(in: store)
+        let window = try MeasuredWindow(width: width, store: store, awaiting: [.composerBand])
+        let band = try #require(window.marks[.composerBand])
+        let composer = try #require(window.marks[.chatComposer])
+        let card = window.card
+        // From the top of the activity line, the first of the composer, to the bottom of the card,
+        // from one side of it to the other.
+        #expect(abs(band.minY - composer.minY) <= 0.5, "band \(band), composer \(composer)")
+        #expect(abs(band.maxY - card.maxY) <= 0.5, "band \(band) in card \(card)")
+        #expect(abs(band.minX - card.minX) <= 0.5, "band \(band) in card \(card)")
+        #expect(abs(band.maxX - card.maxX) <= 0.5, "band \(band) in card \(card)")
+    }
+
+    @Test func theSurfaceUnderTheLinesKeepsTheBottomCornersOfTheCardRound() throws {
+        let store = Self.conversation()
+        Self.think(in: store)
+        let window = try MeasuredWindow(store: store, awaiting: [.composerBand])
+        let painted = try #require(window.painted())
+        let card = window.card
+        let bottom = card.maxY - painted.step
+        // Out of the arc of a corner, the window shows; past it, the surface runs along the bottom.
+        #expect(!painted.isSurface(CGPoint(x: card.minX + painted.step, y: bottom)), "card \(card)")
+        #expect(!painted.isSurface(CGPoint(x: card.maxX - painted.step * 2, y: bottom)), "card \(card)")
+        #expect(painted.isSurface(CGPoint(x: card.minX + Radius.card, y: bottom)), "card \(card)")
+        #expect(painted.isSurface(CGPoint(x: card.maxX - Radius.card, y: bottom)), "card \(card)")
+    }
+
+    @Test func theSurfaceUnderTheLinesHidesTheConversationAndLetsItsWheelThrough() throws {
+        let store = Self.conversation(sentences: 400)
+        Self.think(in: store)
+        let window = try MeasuredWindow(width: 2_560, store: store, awaiting: [.composerBand])
+        let band = try #require(window.marks[.composerBand])
+        let composer = try #require(window.marks[.chatComposer])
+        let scrollView = try #require(window.scrollConversationToTop())
+        // Beside the composer, the text of the conversation runs above the surface and under it.
+        let left = band.minX + Spacing.chatSide
+        let above = CGRect(x: left, y: band.minY - Spacing.xl, width: composer.minX - left, height: Spacing.xl)
+        let under = CGRect(x: left, y: band.minY, width: composer.minX - left, height: Spacing.s)
+        var painted = window.painted()
+        let shows = runMainLoop(slice: 0.01) {
+            painted = window.painted()
+            return painted.map { painted in window.points(in: above).contains { !painted.isSurface($0) } } ?? false
+        }
+        #expect(shows, "no text drawn above the surface")
+        let clip = scrollView.contentView.bounds
+        let document = try #require(scrollView.documentView)
+        #expect(clip.minY <= -scrollView.contentInsets.top + 1, "the conversation left its top: \(clip)")
+        #expect(clip.maxY < document.frame.height, "the conversation ends above the surface")
+        let surface = try #require(painted)
+        #expect(window.points(in: under).allSatisfy(surface.isSurface), "text shows through the surface")
+        // A press or the wheel over the surface reaches the conversation, not the surface.
+        let hit = window.hitView(at: CGPoint(x: under.midX, y: under.midY))
+        #expect(hit?.isDescendant(of: scrollView) == true, "hit \(String(describing: hit))")
+    }
+
+    @Test func noSurfaceCoversTheConversationWhileTheComposerShowsNoLine() throws {
+        let window = try MeasuredWindow(store: Self.conversation())
+        #expect(window.marks[.composerBand] == nil)
+    }
+
+    /// Tells the store that the agent of s1 thinks, as the stream of its machine does.
+    static func think(in store: Store) {
+        store.apply(
+            .live(
+                .with {
+                    $0.sessionID = "s1"; $0.activity = .with { $0.phase = .thinking }
+                }),
+            from: PreviewFixtures.machineID)
+        store.flushLive()
+    }
+
+    /// A store whose session s1 holds a conversation: a message and an answer of the given number of
+    /// sentences.
+    static func conversation(sentences: Int = 40) -> Store {
+        let answer = String(repeating: "The middleware checks the token before every route. ", count: sentences)
         let items = ["Move the auth into a middleware", answer].enumerated().map { index, text in
             Hubloo_V1_Item.with {
                 $0.id = "itm_\(index)"
@@ -109,8 +184,11 @@ import Testing
     var inspector: CGRect { probe.inspector }
     var marks: [LayoutMark: CGRect] { probe.marks }
 
+    /// The window of the given width, on the session s1 of store, once it laid out the title, the
+    /// composer and the marks of awaiting.
     init(
-        width: CGFloat = 1200, inspectorShown: Bool = true, store: Store = PreviewFixtures.store()
+        width: CGFloat = 1200, inspectorShown: Bool = true, store: Store = PreviewFixtures.store(),
+        awaiting: [LayoutMark] = []
     ) throws {
         size = CGSize(width: width, height: 800)
         window = NSWindow(
@@ -153,7 +231,7 @@ import Testing
         runMainLoop(slice: 0.01) {
             host.layoutSubtreeIfNeeded()
             return probe.marks[.chatTitle] != nil && probe.marks[.chatComposer] != nil
-                && (!inspectorShown || probe.inspector != .zero)
+                && awaiting.allSatisfy { probe.marks[$0] != nil } && (!inspectorShown || probe.inspector != .zero)
         }
         host.layoutSubtreeIfNeeded()
         try #require(probe.card != .zero)
@@ -177,6 +255,31 @@ import Testing
         return rows
     }
 
+    /// scrollConversationToTop moves the clip of the conversation to its first row and gives its
+    /// scroll view.
+    func scrollConversationToTop() -> NSScrollView? {
+        let scrollView = Self.views(in: host).compactMap { $0 as? NSScrollView }
+            .first { $0.documentView?.subviews.contains { $0 is RowCanvas } == true }
+        guard let scrollView else { return nil }
+        scrollView.contentView.scroll(to: CGPoint(x: 0, y: -scrollView.contentInsets.top))
+        scrollView.reflectScrolledClipView(scrollView.contentView)
+        host.layoutSubtreeIfNeeded()
+        return scrollView
+    }
+
+    /// hitView is the view a press or the wheel at point, in the window, reaches.
+    func hitView(at point: CGPoint) -> NSView? {
+        guard let superview = host.superview else { return nil }
+        return host.hitTest(host.convert(point, to: superview))
+    }
+
+    /// points are the points of rect, one per point of the window.
+    func points(in rect: CGRect) -> [CGPoint] {
+        stride(from: rect.minX, to: rect.maxX, by: 1).flatMap { column in
+            stride(from: rect.minY, to: rect.maxY, by: 1).map { CGPoint(x: column, y: $0) }
+        }
+    }
+
     private static func views(in root: NSView) -> [NSView] {
         [root] + root.subviews.flatMap { views(in: $0) }
     }
@@ -184,6 +287,25 @@ import Testing
     /// paintedCard is the rectangle the surface of the card covers once drawn, found by walking
     /// from inside the card out to where the colour of its surface stops.
     func paintedCard() -> CGRect? {
+        guard let painted = painted() else { return nil }
+        let column = card.minX + Radius.card
+        let step = painted.step
+        var top = card.midY
+        while top - step >= 0, painted.isSurface(CGPoint(x: column, y: top - step)) { top -= step }
+        var bottom = card.midY
+        while bottom + step < size.height, painted.isSurface(CGPoint(x: column, y: bottom + step)) {
+            bottom += step
+        }
+        var trailing = column
+        while trailing + step < size.width, painted.isSurface(CGPoint(x: trailing + step, y: card.midY)) {
+            trailing += step
+        }
+        return CGRect(x: card.minX, y: top, width: trailing + step - card.minX, height: bottom + step - top)
+    }
+
+    /// painted draws the window and tells, of a point, whether the surface of the card covers it,
+    /// and the size of a pixel, in points.
+    func painted() -> (isSurface: (CGPoint) -> Bool, step: CGFloat)? {
         guard let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return nil }
         host.cacheDisplay(in: host.bounds, to: bitmap)
         let scale = CGFloat(bitmap.pixelsWide) / host.bounds.width
@@ -191,22 +313,14 @@ import Testing
             bitmap.colorAt(x: Int(point.x * scale), y: Int(point.y * scale))?.usingColorSpace(.sRGB)
         }
         // The left edge, past the round corner, holds no text: only the surface is drawn there.
-        let column = card.minX + Radius.card
-        guard let surface = color(CGPoint(x: column, y: card.midY)) else { return nil }
+        guard let surface = color(CGPoint(x: card.minX + Radius.card, y: card.midY)) else { return nil }
         func isSurface(_ point: CGPoint) -> Bool {
             guard let other = color(point) else { return false }
             return abs(other.redComponent - surface.redComponent) < 0.01
                 && abs(other.greenComponent - surface.greenComponent) < 0.01
                 && abs(other.blueComponent - surface.blueComponent) < 0.01
         }
-        let step = 1 / scale
-        var top = card.midY
-        while top - step >= 0, isSurface(CGPoint(x: column, y: top - step)) { top -= step }
-        var bottom = card.midY
-        while bottom + step < size.height, isSurface(CGPoint(x: column, y: bottom + step)) { bottom += step }
-        var trailing = column
-        while trailing + step < size.width, isSurface(CGPoint(x: trailing + step, y: card.midY)) { trailing += step }
-        return CGRect(x: card.minX, y: top, width: trailing + step - card.minX, height: bottom + step - top)
+        return (isSurface, 1 / scale)
     }
 }
 
