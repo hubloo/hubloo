@@ -18,6 +18,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/hubloo/hubloo/internal/api"
+	directorymocks "github.com/hubloo/hubloo/internal/directory/mocks"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/history"
 	"github.com/hubloo/hubloo/internal/identity"
@@ -47,7 +48,7 @@ func historyHandler(t *testing.T, imports *importermocks.Service, users identity
 	t.Helper()
 	return api.NewHandler(mocks.NewMachineService(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t), users,
 		projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t), sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), inspectormocks.NewInspector(t), imports,
-		usermocks.NewKeyRepository(t), zerolog.Nop())
+		directorymocks.NewDisk(t), usermocks.NewKeyRepository(t), zerolog.Nop())
 }
 
 func request(t *testing.T, method, path, contentType string, body []byte) *http.Request {
