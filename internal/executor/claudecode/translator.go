@@ -389,10 +389,21 @@ func (t *translator) event(ev *runnerv1.Event) []executor.Update {
 		t.out = append(t.out, executor.ModeChanged{Mode: e.PermissionModeChanged.GetMode()})
 	case *runnerv1.Event_MessageDropped:
 		t.dropped(e.MessageDropped.GetMessageId(), e.MessageDropped.GetWithdrawn())
+	case *runnerv1.Event_WorkingFolder:
+		t.workIn(e.WorkingFolder.GetCwd())
 	case *runnerv1.Event_Exited:
 		return t.exited(runnerExit(e.Exited))
 	}
 	return t.flush()
+}
+
+// workIn records the folder the agent says it works in, as a turn starts or once one of its tool
+// calls ends, and says so when it moved.
+func (t *translator) workIn(cwd string) {
+	if cwd != "" && cwd != t.cwd {
+		t.cwd = cwd
+		t.out = append(t.out, executor.CwdChanged{Cwd: cwd})
+	}
 }
 
 // unknownExit stands for what the runner said of an exit whose reason the service does not know.
@@ -552,10 +563,7 @@ func (t *translator) system(m *sdkMessage, raw []byte) {
 			t.executorSessionID, t.model = m.SessionID, m.Model
 			t.out = append(t.out, executor.ExecutorSessionKnown{ExecutorSessionID: m.SessionID, Model: m.Model})
 		}
-		if m.Cwd != "" && m.Cwd != t.cwd {
-			t.cwd = m.Cwd
-			t.out = append(t.out, executor.CwdChanged{Cwd: m.Cwd})
-		}
+		t.workIn(m.Cwd)
 	case "session_state_changed":
 		switch m.State {
 		case "running":
