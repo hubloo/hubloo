@@ -114,16 +114,20 @@ func runSecretStoreContract(_ store: some SecretStore) async throws {
 
     @Test func anItemOfAnotherBuildThatStaysFailsTheChange() {
         typealias Store = KeychainSecretStore
-        #expect(Store.reclaimError(delete: errSecSuccess) == nil)
-        #expect(Store.reclaimError(delete: errSecItemNotFound) == nil)
-        #expect(Store.reclaimError(delete: errSecInvalidOwnerEdit) == .ownedByAnotherBuild)
-        #expect(Store.reclaimError(delete: errSecAuthFailed) == .ownedByAnotherBuild)
-        #expect(Store.reclaimError(delete: errSecNotAvailable) == .keychain(errSecNotAvailable))
+        #expect(Store.reclaimError(delete: errSecSuccess, service: "svc") == nil)
+        #expect(Store.reclaimError(delete: errSecItemNotFound, service: "svc") == nil)
+        #expect(
+            Store.reclaimError(delete: errSecInvalidOwnerEdit, service: "svc") == .ownedByAnotherBuild(service: "svc"))
+        #expect(Store.reclaimError(delete: errSecAuthFailed, service: "svc") == .ownedByAnotherBuild(service: "svc"))
+        #expect(Store.reclaimError(delete: errSecNotAvailable, service: "svc") == .keychain(errSecNotAvailable))
     }
 
     @Test func theItemOfAnotherBuildSaysWhereToRemoveIt() {
-        #expect(SecretStoreError.ownedByAnotherBuild.description.contains("Keychain Access"))
-        #expect(SecretStoreError.ownedByAnotherBuild.description.contains("com.hubloo.secrets"))
+        let secrets = SecretStoreError.ownedByAnotherBuild(service: "com.hubloo.secrets").description
+        #expect(secrets.contains("Keychain Access"))
+        #expect(secrets.contains("remove the com.hubloo.secrets items"))
+        #expect(
+            SecretStoreError.ownedByAnotherBuild(service: "com.hubloo.keys").description.contains("com.hubloo.keys"))
     }
 
     @Test func onlyTheLoginKeychainWithholdsWithoutAsking() {

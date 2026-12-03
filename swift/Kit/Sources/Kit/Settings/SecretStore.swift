@@ -65,9 +65,9 @@ public enum SecretStoreError: Error, Equatable, CustomStringConvertible {
     case keychain(OSStatus)
     /// unreadable says the stored secret is not text, or not in the expected shape.
     case unreadable
-    /// ownedByAnotherBuild says the login keychain holds the item of another build of the app,
-    /// signed differently, which this one can neither read nor remove.
-    case ownedByAnotherBuild
+    /// ownedByAnotherBuild says the login keychain holds an item of service of another build of the
+    /// app, signed differently, which this one can neither read nor remove.
+    case ownedByAnotherBuild(service: String)
 
     public var description: String {
         switch self {
@@ -76,9 +76,9 @@ public enum SecretStoreError: Error, Equatable, CustomStringConvertible {
             return "keychain error \(status): \(message)"
         case .unreadable:
             return "the stored secret is unreadable"
-        case .ownedByAnotherBuild:
+        case .ownedByAnotherBuild(let service):
             return "the login keychain holds the secret of another build of Hubloo: "
-                + "remove the com.hubloo.secrets items in Keychain Access"
+                + "remove the \(service) items in Keychain Access"
         }
     }
 }
@@ -119,7 +119,16 @@ public struct KeychainSecretStore: SecretStore {
     }
 
     public func secret(_ key: SecretKey) async throws -> String? {
-        var query = query(account: key.rawValue)
+        try value(account: key.rawValue)
+    }
+
+    public func setSecret(_ value: String?, for key: SecretKey) async throws {
+        try setValue(value, account: key.rawValue)
+    }
+
+    /// value returns the text of the item of account, nil when there is none.
+    func value(account: String) throws -> String? {
+        var query = query(account: account)
         query[kSecReturnData] = true
         query[kSecMatchLimit] = kSecMatchLimitOne
         var result: CFTypeRef?
@@ -134,15 +143,16 @@ public struct KeychainSecretStore: SecretStore {
             return nil
         case _ where scope == .thisDevice && Self.isWithheld(status):
             Self.logger.warning(
-                "the login keychain withholds \(key.rawValue, privacy: .public) without asking: unavailable")
+                "the login keychain withholds \(account, privacy: .public) without asking: unavailable")
             return nil
         default:
             throw SecretStoreError.keychain(status)
         }
     }
 
-    public func setSecret(_ value: String?, for key: SecretKey) async throws {
-        let query = query(account: key.rawValue)
+    /// setValue stores value as the item of account; nil or an empty value removes the item.
+    func setValue(_ value: String?, account: String) throws {
+        let query = query(account: account)
         let value = value?.isEmpty == false ? value : nil
         if scope == .thisDevice {
             return try setInLoginKeychain(value, query: query)
@@ -177,7 +187,9 @@ public struct KeychainSecretStore: SecretStore {
         case .fail(let error):
             throw error
         case .reclaim:
-            if let error = Self.reclaimError(delete: SecItemDelete(query as CFDictionary)) { throw error }
+            if let error = Self.reclaimError(delete: SecItemDelete(query as CFDictionary), service: service) {
+                throw error
+            }
             if value == nil { return }
             try add(value, query: query)
         case .add:
@@ -187,13 +199,13 @@ public struct KeychainSecretStore: SecretStore {
             guard status == errSecSuccess else { throw SecretStoreError.keychain(status) }
         case .delete:
             let status = SecItemDelete(query as CFDictionary)
-            if let error = Self.reclaimError(delete: status) { throw error }
+            if let error = Self.reclaimError(delete: status, service: service) { throw error }
         }
     }
 
     private func add(_ value: String?, query: [CFString: Any]) throws {
         let status = SecItemAdd(query.merging(attributes(Data((value ?? "").utf8))) { $1 } as CFDictionary, nil)
-        if status == errSecDuplicateItem { throw SecretStoreError.ownedByAnotherBuild }
+        if status == errSecDuplicateItem { throw SecretStoreError.ownedByAnotherBuild(service: service) }
         guard status == errSecSuccess else { throw SecretStoreError.keychain(status) }
     }
 
@@ -243,13 +255,14 @@ public struct KeychainSecretStore: SecretStore {
         #endif
     }
 
-    /// reclaimError is the error of a delete in the login keychain that answered status, nil when the
-    /// item is gone. The item of another build refuses to be deleted (errSecInvalidOwnerEdit) or
-    /// asks the user, which the queries never let it: the user removes it in Keychain Access.
-    static func reclaimError(delete status: OSStatus) -> SecretStoreError? {
+    /// reclaimError is the error of a delete of an item of service in the login keychain that answered
+    /// status, nil when the item is gone. The item of another build refuses to be deleted
+    /// (errSecInvalidOwnerEdit) or asks the user, which the queries never let it: the user removes it
+    /// in Keychain Access.
+    static func reclaimError(delete status: OSStatus, service: String) -> SecretStoreError? {
         switch status {
         case errSecSuccess, errSecItemNotFound: nil
-        case _ where status == errSecInvalidOwnerEdit || isWithheld(status): .ownedByAnotherBuild
+        case _ where status == errSecInvalidOwnerEdit || isWithheld(status): .ownedByAnotherBuild(service: service)
         default: .keychain(status)
         }
     }
@@ -273,16 +286,35 @@ public struct KeychainSecretStore: SecretStore {
         query(account: key.rawValue)
     }
 
-    /// query finds the item of account in the keychain of scope. A query on synchronizable items only
-    /// matches synchronizable items, so the token of the iCloud Keychain is the one read, replaced
-    /// and deleted. In the login keychain, an item another signature of the app wrote fails rather
-    /// than asks the user, as an ad hoc build after a rebuild would.
-    private func query(account: String) -> [CFString: Any] {
+    /// accounts returns the accounts of the items of the service in the keychain of scope.
+    func accounts() throws -> [String] {
+        var query = query(account: nil)
+        query[kSecReturnAttributes] = true
+        query[kSecMatchLimit] = kSecMatchLimitAll
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        switch status {
+        case errSecSuccess:
+            let items = result as? [[CFString: Any]] ?? []
+            return items.compactMap { $0[kSecAttrAccount] as? String }.sorted()
+        case errSecItemNotFound:
+            return []
+        default:
+            throw SecretStoreError.keychain(status)
+        }
+    }
+
+    /// query finds the item of account, or every item of the service without one, in the keychain of
+    /// scope. A query on synchronizable items only matches synchronizable items, so the token of the
+    /// iCloud Keychain is the one read, replaced and deleted. In the login keychain, an item another
+    /// signature of the app wrote fails rather than asks the user, as an ad hoc build after a rebuild
+    /// would.
+    func query(account: String?) -> [CFString: Any] {
         var query: [CFString: Any] = [
             kSecClass: kSecClassGenericPassword,
             kSecAttrService: service,
-            kSecAttrAccount: account,
         ]
+        if let account { query[kSecAttrAccount] = account }
         switch scope {
         case .iCloud:
             query[kSecAttrSynchronizable] = true
