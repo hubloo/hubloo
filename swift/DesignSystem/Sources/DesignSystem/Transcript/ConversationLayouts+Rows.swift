@@ -68,27 +68,27 @@
             var result = RowLayout(width: right, height: 0)
             let name = TextBlock(NativeText.label(agent.name, style: .heading), width: right - left, selectable: false)
             let chevronWidth = agent.prompt.isEmpty ? 0 : Size.smallControl + Spacing.s
-            let taskWidth = max(
-                right - left - IconSize.medium.points - Spacing.s * 2 - name.size.width - chevronWidth, 1)
+            let room = right - left - IconSize.medium.points - Spacing.s * 2 - name.size.width - chevronWidth
+            let clock = fittingClock(agent.status == .working ? agent.clock : nil, room: room, gap: Spacing.s)
+            let taskWidth = max(room - (clock.map { $0.width + Spacing.s } ?? 0), 1)
             let task = TextBlock(
                 NativeText.label(agent.task, style: .heading, color: .textSecondary, weight: .regular),
                 width: taskWidth,
                 maximumLines: 1, lineBreak: .byTruncatingTail, selectable: false)
             let height = max(name.size.height, IconSize.medium.points)
             let status = CGRect(x: left, y: top, width: IconSize.medium.points, height: height)
-            if agent.status == .working {
-                let ring = status.insetBy(dx: 0, dy: (height - IconSize.medium.points) / 2)
-                result.items.append(.spinner(ring, color: .accent))
-            } else if let symbol = agent.status.symbol {
-                result.items.append(
-                    .symbol(symbol, frame: status, size: .medium, color: NativeColor(agent.status), rotation: 0))
-            }
+            if let item = statusItem(agent.status, in: status) { result.items.append(item) }
             let nameLeft = status.maxX + Spacing.s
             result.items.append(
                 .text(name, origin: CGPoint(x: nameLeft, y: top + (height - name.size.height) / 2), clip: nil))
             let taskLeft = nameLeft + name.size.width + Spacing.s
             result.items.append(
                 .text(task, origin: CGPoint(x: taskLeft, y: top + (height - task.size.height) / 2), clip: nil))
+            if let clock {
+                let clockLeft = task.size.width > 0 ? taskLeft + task.size.width + Spacing.s : taskLeft
+                let frame = CGRect(x: clockLeft, y: top, width: clock.width, height: height)
+                result.items.append(.clock(clock.clock, frame: frame, color: .textSecondary))
+            }
             // The whole line takes the click, from under the icon of the title.
             let frame = CGRect(x: Spacing.m, y: top, width: right - Spacing.m, height: height)
             result.hits.append(

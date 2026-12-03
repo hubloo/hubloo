@@ -47,6 +47,15 @@ public enum Format {
         }
     }
 
+    /// How long something has run, then the time it is allowed when it has a limit, as the clock
+    /// beside a spinner writes it: "48 s", "1 min 05 s (2 min)".
+    public static func running(_ elapsed: TimeInterval, limit: TimeInterval?, locale: Locale = .current) -> String {
+        let time = duration(elapsed, locale: locale)
+        guard let limit else { return time }
+        let allowed = duration(limit, locale: locale)
+        return localized(LocalizedStringResource("\(time) (\(allowed))", locale: locale, bundle: #bundle))
+    }
+
     /// A long running time to the minute, as the inspector writes how long a session has run:
     /// "< 1 min", "12 min", "2 h 05", "3 d 4 h". It never shows seconds, so a view that redraws it
     /// once a minute never shows a stale value.
