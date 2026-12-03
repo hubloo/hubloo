@@ -30,6 +30,7 @@ import (
 	searchmocks "github.com/hubloo/hubloo/internal/search/mocks"
 	sessionmocks "github.com/hubloo/hubloo/internal/sessionservice/mocks"
 	streammocks "github.com/hubloo/hubloo/internal/stream/mocks"
+	usermocks "github.com/hubloo/hubloo/internal/user/mocks"
 )
 
 const owner = "usr_01"
@@ -50,7 +51,7 @@ func searchRequestLogged(t *testing.T, index *searchmocks.SearchIndex, users ide
 	rec := httptest.NewRecorder()
 	api.NewHandler(mocks.NewMachineService(t), streammocks.NewStream(t), index, users,
 		projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t),
-		sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), inspectormocks.NewInspector(t), importermocks.NewService(t), log).ServeHTTP(rec, req)
+		sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), inspectormocks.NewInspector(t), importermocks.NewService(t), usermocks.NewKeyRepository(t), log).ServeHTTP(rec, req)
 	return rec
 }
 

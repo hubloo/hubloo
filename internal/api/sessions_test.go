@@ -37,6 +37,7 @@ import (
 	sessionmocks "github.com/hubloo/hubloo/internal/sessionservice/mocks"
 	streammocks "github.com/hubloo/hubloo/internal/stream/mocks"
 	"github.com/hubloo/hubloo/internal/user"
+	usermocks "github.com/hubloo/hubloo/internal/user/mocks"
 )
 
 var demo = &hubloov1.Session{Id: "ses_1", Title: "Fix"}
@@ -63,7 +64,7 @@ func newSessionAPI(t *testing.T) *sessionAPI {
 	a.identity.EXPECT().UserID(mock.Anything).Return(owner, nil).Maybe()
 	a.imports.EXPECT().MarkLive(mock.Anything, owner, mock.Anything).Return(nil).Maybe()
 	a.handler = api.NewHandler(mocks.NewMachineService(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t),
-		a.identity, projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t), a.sessions, a.modules, a.inspector, a.imports, zerolog.Nop())
+		a.identity, projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t), a.sessions, a.modules, a.inspector, a.imports, usermocks.NewKeyRepository(t), zerolog.Nop())
 	return a
 }
 
@@ -192,7 +193,7 @@ func TestTheSessionsAnsweredSayWhetherTheirConversationIsLive(t *testing.T) {
 	a := newSessionAPI(t)
 	a.imports = importermocks.NewService(t)
 	a.handler = api.NewHandler(mocks.NewMachineService(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t),
-		a.identity, projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t), a.sessions, a.modules, a.inspector, a.imports, zerolog.Nop())
+		a.identity, projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t), a.sessions, a.modules, a.inspector, a.imports, usermocks.NewKeyRepository(t), zerolog.Nop())
 	listed := &hubloov1.Session{Id: "ses_1", Imported: true}
 	single := &hubloov1.Session{Id: "ses_2", Imported: true}
 	a.sessions.EXPECT().List(mock.Anything, owner, mock.Anything).
@@ -219,7 +220,7 @@ func TestASessionWhoseLivenessCannotBeReadAnswersInternal(t *testing.T) {
 	a := newSessionAPI(t)
 	a.imports = importermocks.NewService(t)
 	a.handler = api.NewHandler(mocks.NewMachineService(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t),
-		a.identity, projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t), a.sessions, a.modules, a.inspector, a.imports, zerolog.Nop())
+		a.identity, projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t), a.sessions, a.modules, a.inspector, a.imports, usermocks.NewKeyRepository(t), zerolog.Nop())
 	a.sessions.EXPECT().List(mock.Anything, owner, mock.Anything).Return(&hubloov1.ListSessionsResponse{}, nil)
 	a.sessions.EXPECT().Get(mock.Anything, owner, "ses_1").Return(demo, nil)
 	a.sessions.EXPECT().Get(mock.Anything, owner, "gone").Return(nil, session.ErrNotFound)
@@ -492,7 +493,7 @@ func TestARequestOfNoUserIsRefused(t *testing.T) {
 	ids.EXPECT().UserID(mock.Anything).Return("", identity.ErrUnauthenticated)
 	handler := api.NewHandler(mocks.NewMachineService(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t), ids,
 		projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t), sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), inspectormocks.NewInspector(t),
-		importermocks.NewService(t), zerolog.Nop())
+		importermocks.NewService(t), usermocks.NewKeyRepository(t), zerolog.Nop())
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/sessions", nil)
 	rec := httptest.NewRecorder()
 
@@ -507,7 +508,7 @@ func TestARefusalOfTheAgentSaysWhyAndIsLogged(t *testing.T) {
 	a := newSessionAPI(t)
 	a.handler = api.NewHandler(mocks.NewMachineService(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t),
 		a.identity, projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t), a.sessions, a.modules, a.inspector, a.imports,
-		zerolog.New(&logs))
+		usermocks.NewKeyRepository(t), zerolog.New(&logs))
 	refused := fmt.Errorf("fork the session: %w", &executor.RefusalError{Reason: "no message m9 of the user in the session"})
 	long := &executor.RefusalError{Reason: strings.Repeat("é", 400)}
 	a.sessions.EXPECT().Fork(mock.Anything, owner, mock.Anything).Return(nil, refused).Once()
