@@ -29,16 +29,113 @@ private func machine(_ name: String) -> Hubloo_V1_Machine {
         ]
         let machines = NewSessionChoices.machines(
             info: ["mbp": machine("MacBook Pro"), "vps": machine("VPS"), "mini": machine(""), "box": machine("Box")],
-            entries: entries)
+            entries: entries, isLive: { _ in true }, isLocal: { _ in false })
         #expect(machines.map(\.name) == ["Mac mini", "MacBook Pro", "Box", "VPS"])
     }
 
-    @Test func leavesOutTheMachinesNoSessionMayBeCreatedOn() {
-        // A machine of the network waits for the secrets of a session to be sealed for it.
+    @Test func offersEveryMachineOfTheSettingsThisMacFirst() {
+        func network(_ id: String, _ name: String) -> MachineEntry {
+            MachineEntry(
+                id: id, name: name,
+                transport: .network(
+                    NetworkMachine(address: "https://\(id):7443", mode: .mtls, serverKeyID: "k", userID: "u")))
+        }
+        let entries = [
+            network("turing", "Turing"),
+            MachineEntry(id: "mbp", name: "MacBook Pro", transport: .localSocket(path: "/b")),
+            network("tesla", "Tesla"), network("vps", "VPS"),
+        ]
+        let failures: [String: ConnectionFailure] = ["tesla": .unreachable, "vps": .keyRefused, "turing": .untrusted]
         let machines = NewSessionChoices.machines(
-            info: ["mbp": machine("MacBook Pro"), "turing": machine("Turing")], entries: [],
-            canCreate: { $0 != "turing" })
-        #expect(machines.map(\.id) == ["mbp"])
+            info: ["mbp": machine("MacBook Pro"), "turing": machine("Turing (mini)")], entries: entries,
+            isLive: { $0 == "mbp" || $0 == "turing" }, isLocal: { $0 == "mbp" }, failure: { failures[$0] })
+
+        #expect(
+            machines.map(\.id) == ["mbp", "turing", "tesla", "vps"], "this Mac first, then the settings in their order")
+        #expect(
+            machines.map(\.name) == ["MacBook Pro", "Turing (mini)", "Tesla", "VPS"], "the name a machine gives itself")
+        #expect(
+            machines.map(\.isConnected) == [true, true, false, false], "a machine not followed live is offered as such")
+        #expect(machines.map(\.isLocal) == [true, false, false, false])
+        #expect(machines.map(\.failure) == [nil, nil, .unreachable, .keyRefused], "why one not connected is offline")
+        #expect(LocationLine.badge(of: machines[0]) == nil)
+        #expect(LocationLine.badge(of: machines[2])?.symbol == .offline)
+        #expect(LocationLine.badge(of: machines[3])?.symbol == .keyRefused, "the symbols of the settings")
+        #expect(
+            LocationLine.badge(of: MachineChoice(id: "x", name: "X", isConnected: false, failure: .untrusted))?.symbol
+                == .untrusted)
+        #expect(LocationLine.badge(of: machines[2])?.label != LocationLine.badge(of: machines[3])?.label)
+    }
+
+    @Test func followsTheMachinesAsTheyConnectUntilOneIsPicked() {
+        let sessions = [session("a", machine: "turing", createdMinutesAgo: 1), session("b", createdMinutesAgo: 5)]
+        func choices(mac: Bool, turing: Bool) -> [MachineChoice] {
+            [
+                MachineChoice(id: "mac", name: "Mac", isConnected: mac, isLocal: true),
+                MachineChoice(id: "turing", name: "Turing", isConnected: turing),
+            ]
+        }
+        // Nothing connected yet: the machine of the latest session.
+        var current = NewSessionChoices.machine(
+            current: nil, picked: false, machines: choices(mac: false, turing: false), sessions: sessions)
+        #expect(current == "turing")
+        // This Mac connects first, the machine chosen still offline: the new session moves to it.
+        current = NewSessionChoices.machine(
+            current: current, picked: false, machines: choices(mac: true, turing: false), sessions: sessions)
+        #expect(current == "mac")
+        // A machine connected stays chosen as another connects.
+        current = NewSessionChoices.machine(
+            current: current, picked: false, machines: choices(mac: true, turing: true), sessions: sessions)
+        #expect(current == "mac")
+        // A machine the user picked stays, offline or not.
+        #expect(
+            NewSessionChoices.machine(
+                current: "turing", picked: true, machines: choices(mac: true, turing: false), sessions: sessions)
+                == "turing")
+        // A machine no longer offered is left, picked or not.
+        #expect(
+            NewSessionChoices.machine(
+                current: "gone", picked: true, machines: choices(mac: true, turing: false), sessions: sessions)
+                == "mac")
+    }
+
+    @Test func drawsEachMachineAsTheSettingsDo() {
+        func network(_ id: String) -> MachineEntry {
+            MachineEntry(
+                id: id, name: id,
+                transport: .network(
+                    NetworkMachine(address: "https://\(id):7443", mode: .mtls, serverKeyID: "k", userID: "u")))
+        }
+        let entries = [
+            MachineEntry(id: "mbp", name: "MacBook Pro", transport: .localSocket(path: "/a.sock")),
+            MachineEntry(id: "air", name: "MacBook Air", transport: .localSocket(path: "/a.sock")),
+            network("turing"), network("vps"), network("new"),
+        ]
+        let info: [String: Hubloo_V1_Machine] = [
+            "turing": .with { $0.os = "darwin" }, "vps": .with { $0.os = "linux" },
+        ]
+        let machines = NewSessionChoices.machines(
+            info: info, entries: entries, isLive: { _ in true }, isLocal: { $0 == "mbp" })
+
+        #expect(
+            Dictionary(uniqueKeysWithValues: machines.map { ($0.id, $0.symbol) }) == [
+                "mbp": .laptop, "air": .laptop, "turing": .macMini, "vps": .server, "new": .remoteMachine,
+            ])
+    }
+
+    @MainActor @Test func takesForThisMacTheIdThisDeviceKnowsNotAnySocketOfTheSettings() {
+        // iCloud brings the entry of every Mac of the user, each reached through its own socket.
+        let entries = [
+            MachineEntry(id: "air", name: "MacBook Air", transport: .localSocket(path: "/a.sock")),
+            MachineEntry(id: "mbp", name: "MacBook Pro", transport: .localSocket(path: "/a.sock")),
+        ]
+
+        let known = NewSessionChoices.machines(in: Store(), entries: entries, localMachineID: "mbp")
+        #expect(known.map(\.id) == ["mbp", "air"], "this Mac first")
+        #expect(known.map(\.isLocal) == [true, false], "another Mac is not browsed with this file panel")
+
+        let unknown = NewSessionChoices.machines(in: Store(), entries: entries, localMachineID: nil)
+        #expect(unknown.allSatisfy { !$0.isLocal }, "no Mac taken for this one before it is known")
     }
 
     @Test func listsTheFoldersOfTheUserWithAPathOnTheMachine() {
@@ -87,6 +184,23 @@ private func machine(_ name: String) -> Hubloo_V1_Machine {
 
     @Test func aSearchIsNotAPath() {
         #expect(NewSessionChoices.typedPath("api", home: "/Users/me") == nil)
+    }
+
+    @Test func aPathFromTheHomeWaitsForTheHomeOfItsMachine() {
+        #expect(NewSessionChoices.typedPath("~/dev/api", home: nil) == nil)
+        #expect(NewSessionChoices.typedPath("~", home: nil) == nil)
+        #expect(NewSessionChoices.typedPath("/srv/api", home: nil) == "/srv/api")
+        #expect(NewSessionChoices.typedPath("~/dev/api", home: "/Users/alanturing") == "/Users/alanturing/dev/api")
+    }
+
+    @Test func startsOnAConnectedMachineRatherThanOneThatIsNot() {
+        let sessions = [session("a", machine: "mini", createdMinutesAgo: 1), session("b", createdMinutesAgo: 5)]
+        let miniDown = [
+            MachineChoice(id: "mac", name: "Mac"), MachineChoice(id: "mini", name: "Mini", isConnected: false),
+        ]
+        #expect(NewSessionChoices.defaultMachine(miniDown, sessions: sessions) == "mac")
+        let allDown = miniDown.map { MachineChoice(id: $0.id, name: $0.name, isConnected: false) }
+        #expect(NewSessionChoices.defaultMachine(allDown, sessions: sessions) == "mini", "nothing connected yet")
     }
 
     @Test func startsOnTheMachineOfTheLatestSession() {

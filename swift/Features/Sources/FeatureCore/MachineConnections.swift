@@ -62,6 +62,14 @@ public final class MachineConnections {
     /// localMachineID is the identifier the service of this Mac gave, nil until it answered.
     public private(set) var localMachineID: String?
 
+    /// knownLocalMachineID is this Mac as this device knows it: the identifier its service gave, else,
+    /// before it answers, the one it last gave, which the defaults of this device keep. Every Mac of
+    /// the user has an entry reached through its own socket in the settings iCloud syncs: none of
+    /// them says which is this one.
+    public var knownLocalMachineID: String? {
+        localMachineID ?? defaults?.string(forKey: Self.localMachineKey)
+    }
+
     @ObservationIgnored private let store: Store
     @ObservationIgnored private let settings: SettingsModel
     @ObservationIgnored private let sleep: MachineConnection.Sleep
@@ -127,29 +135,6 @@ public final class MachineConnections {
     /// another than this Mac.
     public func isRemote(_ machineID: String) -> Bool {
         machineID != localMachineID && Self.networkMachines(in: settings.settings.machines)[machineID] != nil
-    }
-
-    /// canCreateSessions tells whether the app may create a session on machineID: not on a machine of
-    /// the network, until the secrets of the session are sealed for it as it is created.
-    public func canCreateSessions(on machineID: String) -> Bool {
-        !isRemote(machineID)
-    }
-
-    /// canRelaunch tells whether a message may relaunch the imported session sessionID, which sends the
-    /// settings of the user with their secrets: on a machine sessions may be created on, never on one
-    /// the store does not place yet. A chat asks it as each message goes, the session it shows coming
-    /// from a machine after the chat opened.
-    public func canRelaunch(_ sessionID: String) -> Bool {
-        store.machine(of: sessionID).map(canCreateSessions(on:)) ?? false
-    }
-
-    /// draftPlace is where a new chat beside a session of machineID, in folder, starts: there, or on
-    /// this Mac, without a folder, beside a machine no session may be created on, as connections says.
-    public static func draftPlace(machineID: String?, folder: String?, connections: MachineConnections?) -> (
-        machineID: String?, folder: String?
-    ) {
-        guard let machineID, connections?.canCreateSessions(on: machineID) == false else { return (machineID, folder) }
-        return (nil, nil)
     }
 
     /// liveRemoteMachineIDs are the machines of the network whose stream is live.

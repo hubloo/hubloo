@@ -1,3 +1,4 @@
+import DesignSystem
 import FeatureCore
 import Foundation
 import Kit
@@ -7,6 +8,28 @@ public struct MachineChoice: Identifiable, Hashable, Sendable {
     public let id: String
     /// name is the name the machine gives itself.
     public let name: String
+    /// symbol is the symbol of the machine, as the settings of the machines draw it.
+    public let symbol: Symbol
+    /// isConnected says the app follows the machine live: a session starts only on such a machine.
+    public let isConnected: Bool
+    /// isLocal says the app reaches the machine through a socket of this Mac, whose disk the file
+    /// panel of the Mac shows; another machine is browsed through its service.
+    public let isLocal: Bool
+    /// failure is why the stream of a machine not connected last failed to open, nil while unknown.
+    public let failure: ConnectionFailure?
+
+    /// MachineChoice describes the machine id, named name, drawn with symbol.
+    public init(
+        id: String, name: String, symbol: Symbol = .laptop, isConnected: Bool = true, isLocal: Bool = false,
+        failure: ConnectionFailure? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.symbol = symbol
+        self.isConnected = isConnected
+        self.isLocal = isLocal
+        self.failure = failure
+    }
 }
 
 /// FolderChoice is a folder a new session may work in.
@@ -29,24 +52,39 @@ public struct FolderChoice: Identifiable, Hashable, Sendable {
 /// NewSessionChoices lists the machines and the folders of the "Machine ⌄ / Dossier ⌄" line, and the
 /// ones it starts on.
 public enum NewSessionChoices {
-    /// machines are the machines connected to the app a session may be created on, as canCreate says,
-    /// in the order of the settings, then the others by name.
+    /// machines are the machines of the settings and those the app is connected to: this Mac, reached
+    /// through its socket, first, then the machines of the settings in their order, then the others
+    /// by name. isLive tells a machine the app follows live, isLocal one it reaches through a socket
+    /// of this Mac, failure why the stream of a machine last failed to open.
     public static func machines(
-        info: [String: Hubloo_V1_Machine], entries: [MachineEntry], canCreate: (String) -> Bool = { _ in true }
+        info: [String: Hubloo_V1_Machine], entries: [MachineEntry], isLive: (String) -> Bool,
+        isLocal: (String) -> Bool, failure: (String) -> ConnectionFailure? = { _ in nil }
     ) -> [MachineChoice] {
-        let rank = Dictionary(entries.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
-        return info.filter { canCreate($0.key) }.map { id, machine in
-            MachineChoice(
-                id: id, name: machine.name.isEmpty ? (entries.first { $0.id == id }?.name ?? id) : machine.name)
+        var listed: Set<String> = []
+        var ids: [String] = []
+        for id in entries.map(\.id) + info.keys.sorted(by: { byName($0, $1, info: info) })
+        where listed.insert(id).inserted {
+            ids.append(id)
         }
-        .sorted { lhs, rhs in
-            switch (rank[lhs.id], rank[rhs.id]) {
-            case (let left?, let right?): left < right
-            case (.some, nil): true
-            case (nil, .some): false
-            case (nil, nil): lhs.name != rhs.name ? lhs.name < rhs.name : lhs.id < rhs.id
-            }
+        let choices = ids.map { id in
+            let told = info[id]?.name ?? ""
+            let entry = entries.first { $0.id == id }
+            let isConnected = isLive(id)
+            let local = isLocal(id)
+            var throughNetwork = false
+            if !local, case .network = entry?.transport { throughNetwork = true }
+            return MachineChoice(
+                id: id, name: told.isEmpty ? (entry?.name ?? id) : told,
+                symbol: .machine(throughNetwork: throughNetwork, info[id]), isConnected: isConnected,
+                isLocal: local, failure: isConnected ? nil : failure(id))
         }
+        return choices.filter(\.isLocal) + choices.filter { !$0.isLocal }
+    }
+
+    private static func byName(_ lhs: String, _ rhs: String, info: [String: Hubloo_V1_Machine]) -> Bool {
+        let left = info[lhs]?.name ?? ""
+        let right = info[rhs]?.name ?? ""
+        return left != right ? left < right : lhs < rhs
     }
 
     /// folders are the folders of the user with a path on machineID, at that path, in the order of
@@ -87,19 +125,24 @@ public enum NewSessionChoices {
         }
     }
 
-    /// typedPath is the folder query names when the user pasted or typed a path, "~" expanded; nil for
-    /// a search.
-    public static func typedPath(_ query: String, home: String = NSHomeDirectory()) -> String? {
+    /// typedPath is the folder query names when the user pasted or typed a path, "~" expanded to
+    /// home, the home of the machine the folder is on; nil for a search, and for a path from "~" on
+    /// a machine whose home is unknown.
+    public static func typedPath(_ query: String, home: String? = NSHomeDirectory()) -> String? {
         let path = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if path == "~" { return home }
-        if path.hasPrefix("~/") { return FolderIndex.key(ofFolder: home + path.dropFirst(1)) }
+        if path.hasPrefix("~/") { return home.map { FolderIndex.key(ofFolder: $0 + path.dropFirst(1)) } }
         return path.hasPrefix("/") ? FolderIndex.key(ofFolder: path) : nil
     }
 
-    /// defaultMachine is the machine a new session starts on: the one of the latest session if it is
-    /// still connected, else the first one.
+    /// defaultMachine is the machine a new session starts on: the one of the latest session while it
+    /// is connected, else the first one connected, else the one of the latest session, else the
+    /// first one.
     public static func defaultMachine(_ machines: [MachineChoice], sessions: [Hubloo_V1_Session]) -> String? {
         let latest = sessions.max { $0.creation < $1.creation }?.machineID
+        let connected = machines.filter(\.isConnected)
+        if let latest, connected.contains(where: { $0.id == latest }) { return latest }
+        if let first = connected.first { return first.id }
         if let latest, machines.contains(where: { $0.id == latest }) { return latest }
         return machines.first?.id
     }
@@ -115,6 +158,18 @@ public enum NewSessionChoices {
         return onMachine.max(by: { $0.creation < $1.creation }).map { FolderIndex.key(ofFolder: $0.cwd) }
     }
 
+    /// machine is the machine a new session stands on as the machines change: current, picked by the
+    /// user or the chat beside, whatever its state while it is offered; current while it is
+    /// connected; else the default machine again (defaultMachine), so a session chosen before any
+    /// machine connected moves to one that did.
+    public static func machine(
+        current: String?, picked: Bool, machines: [MachineChoice], sessions: [Hubloo_V1_Session]
+    ) -> String? {
+        let shown = machines.first { $0.id == current }
+        if let shown, picked || shown.isConnected { return shown.id }
+        return defaultMachine(machines, sessions: sessions) ?? current
+    }
+
     /// carried is the folder a new session takes when its machine changes from old to new, with
     /// path chosen on old: the path on new of the same folder of the list, nil when it has none there
     /// or path is in none, so the user browses to it.
@@ -124,5 +179,20 @@ public enum NewSessionChoices {
 
     private static func normalized(_ text: String) -> String {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+    }
+}
+
+extension NewSessionChoices {
+    /// machines are the machines a new session may run on as store follows them, among entries: live
+    /// as its connections say, local when reached through a socket of this Mac or when this Mac as
+    /// this device knows it, localMachineID, offline for the reason its stream last failed.
+    @MainActor
+    public static func machines(in store: Store, entries: [MachineEntry], localMachineID: String?) -> [MachineChoice] {
+        machines(
+            info: store.machineInfo, entries: entries, isLive: { store.connectionState(of: $0) == .live },
+            isLocal: { id in
+                store.reachesLocally(id) || id == localMachineID
+            },
+            failure: store.connectionFailure)
     }
 }

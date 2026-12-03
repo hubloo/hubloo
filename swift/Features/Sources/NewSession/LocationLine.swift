@@ -8,41 +8,46 @@ import SwiftUI
 #endif
 
 /// LocationLine is the "Machine ⌄ / Dossier ⌄" line above the welcome of a new session. Each part
-/// opens its menu: the machines, or the folders with a field to search or paste a path, the folders
-/// of the user, the recent folders outside them, and a way to browse the disk.
+/// opens its menu: the machines, those not connected faded behind their state, or the folders with a
+/// field to search or paste a path, the folders of the user, the recent folders outside them, and a
+/// way to browse the disk: the file panel of the Mac for this Mac, the directories its service lists
+/// for another machine.
 struct LocationLine: View {
     @Bindable var model: NewSessionModel
     let machines: [MachineChoice]
     let folders: [FolderChoice]
     let recents: [FolderChoice]
+    /// browsing is how the menu of the folder browses the disk of the machine chosen.
+    let browsing: FolderBrowsing
+    /// home is the home of the machine chosen, which "~" stands for in a typed path: the one of this
+    /// Mac, or the one the service of another machine named; nil until it did.
+    let home: String?
     @State private var isMachineMenuShown = false
     @State private var isFolderMenuShown = false
 
     var body: some View {
         HStack(spacing: Spacing.xxs) {
-            LocationButton(machineName, symbol: .laptop, help: String(localized: "Machine", bundle: #bundle)) {
+            LocationButton(
+                machineName, symbol: machine?.symbol ?? .laptop, help: String(localized: "Machine", bundle: #bundle),
+                badge: machine.flatMap { Self.badge(of: $0) }
+            ) {
                 isMachineMenuShown.toggle()
             }
             .popover(isPresented: $isMachineMenuShown, arrowEdge: .bottom) {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(machines) { machine in
-                        MenuItem(
-                            machine.name, symbol: .laptop, isChecked: machine.id == model.machineID
-                        ) {
-                            model.machineID = machine.id
-                            isMachineMenuShown = false
-                        }
-                    }
+                MachineMenu(machines: machines, selection: model.machineID) { machineID in
+                    model.pick(machine: machineID)
+                    isMachineMenuShown = false
                 }
-                .padding(Spacing.xxs)
-                .frame(minWidth: Size.machineMenu)
             }
             LocationSeparator()
             LocationButton(folderName, symbol: .folder, help: String(localized: "Folder", bundle: #bundle)) {
                 isFolderMenuShown.toggle()
             }
             .popover(isPresented: $isFolderMenuShown, arrowEdge: .bottom) {
-                FolderMenu(selection: model.folder, folders: folders, recents: recents) { folder in
+                FolderMenu(
+                    selection: model.folder, folders: folders, recents: recents, browsing: browsing,
+                    home: home
+                ) { folder in
                     model.folder = folder
                     isFolderMenuShown = false
                 }
@@ -50,8 +55,30 @@ struct LocationLine: View {
         }
     }
 
+    /// badge is the state of a machine the app does not follow live, which says why its stream last
+    /// failed to open when the app knows; nil for a machine connected.
+    nonisolated static func badge(of machine: MachineChoice) -> StateBadge? {
+        guard !machine.isConnected else { return nil }
+        // The symbols of the states the settings of the machines show.
+        return switch machine.failure {
+        case .keyRefused:
+            StateBadge(
+                .keyRefused, label: String(localized: "This machine refuses your key: pair it again", bundle: #bundle))
+        case .untrusted:
+            StateBadge(
+                .untrusted,
+                label: String(localized: "This machine doesn’t prove the key it was paired with", bundle: #bundle))
+        case .unreachable, nil:
+            StateBadge(.offline, label: String(localized: "Offline", bundle: #bundle))
+        }
+    }
+
+    private var machine: MachineChoice? {
+        machines.first { $0.id == model.machineID }
+    }
+
     private var machineName: String {
-        machines.first { $0.id == model.machineID }?.name ?? String(localized: "Machine", bundle: #bundle)
+        machine?.name ?? String(localized: "Machine", bundle: #bundle)
     }
 
     private var folderName: String {
@@ -61,36 +88,111 @@ struct LocationLine: View {
     }
 }
 
+/// MachineMenu is the menu of the machine of a new session: every machine, the one chosen checked,
+/// those the app does not follow live faded behind their state, which a session cannot start on.
+struct MachineMenu: View {
+    let machines: [MachineChoice]
+    let selection: String?
+    let onPick: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(machines) { machine in
+                MenuItem(
+                    machine.name, symbol: machine.symbol, isChecked: machine.id == selection,
+                    badge: LocationLine.badge(of: machine)
+                ) { onPick(machine.id) }
+                .disabled(!machine.isConnected)
+            }
+        }
+        .padding(Spacing.xxs)
+        .frame(minWidth: Size.machineMenu)
+    }
+}
+
+/// FolderBrowsing is how the menu of the folder browses the disk of a machine: the file panel of the
+/// Mac for this Mac, the directories its service lists for another machine.
+enum FolderBrowsing {
+    case panel
+    case service(DirectoryBrowserModel)
+
+    /// of is how the disk of the machine machineID among machines is browsed: the file panel of the
+    /// Mac for this Mac, the directories its service lists, through store, for another, its browser
+    /// kept by keeper.
+    @MainActor
+    static func of(_ machineID: String?, among machines: [MachineChoice], in store: Store, keeper: BrowserKeeper)
+        -> FolderBrowsing
+    {
+        guard let machineID, machines.first(where: { $0.id == machineID })?.isLocal == false else { return .panel }
+        return .service(keeper.model(for: machineID) { path in try await store.directories(on: machineID, in: path) })
+    }
+
+    /// home is what "~" stands for on the machine browsed: the home of this Mac, or the one the
+    /// service of another machine named, nil until it did.
+    @MainActor var home: String? {
+        guard case .service(let browser) = self else { return NSHomeDirectory() }
+        return browser.home
+    }
+}
+
 /// FolderMenu is the menu of the folder of a new session: the folders of the user, then the recent
-/// folders outside them.
-private struct FolderMenu: View {
+/// folders outside them, then the way to browse the disk, which for a machine other than this Mac
+/// shows its directories in place of the menu.
+struct FolderMenu: View {
     let selection: String?
     let folders: [FolderChoice]
     let recents: [FolderChoice]
+    let browsing: FolderBrowsing
+    /// home is what "~" stands for in a typed path, nil while unknown.
+    let home: String?
     let onPick: (String) -> Void
     @State private var query = ""
     @State private var isFieldFocused = false
+    @State private var isBrowsing = false
 
     var body: some View {
+        Group {
+            if isBrowsing, case .service(let browser) = browsing {
+                DirectoryBrowser(model: browser, onChoose: onPick)
+            } else {
+                menu
+            }
+        }
+        .padding(Spacing.xxs)
+        .frame(width: Size.folderMenu)
+        .task {
+            // The home of another machine, which "~" stands for, is known once its service named it.
+            if case .service(let browser) = browsing { await browser.start() }
+        }
+    }
+
+    private var menu: some View {
         VStack(alignment: .leading, spacing: 0) {
             SearchField(
                 String(localized: "Search or paste a path…", bundle: #bundle), isFocused: $isFieldFocused,
                 onKey: submit
             ) { query = $0 }
             .padding(.bottom, Spacing.xxs)
-            if let path = NewSessionChoices.typedPath(query) {
+            if let path = NewSessionChoices.typedPath(query, home: home) {
                 MenuItem(path, symbol: .path) { onPick(path) }
             }
             section(String(localized: "Folders", bundle: #bundle), NewSessionChoices.filter(folders, query: query))
             section(String(localized: "Recent", bundle: #bundle), NewSessionChoices.filter(recents, query: query))
+            browseItem
+                .padding(.top, Spacing.xxs)
+        }
+        .onAppear { isFieldFocused = true }
+    }
+
+    @ViewBuilder private var browseItem: some View {
+        switch browsing {
+        case .panel:
             #if os(macOS)
                 MenuItem(String(localized: "Browse…", bundle: #bundle), symbol: .browse) { browse() }
-                    .padding(.top, Spacing.xxs)
             #endif
+        case .service:
+            MenuItem(String(localized: "Browse…", bundle: #bundle), symbol: .browse) { isBrowsing = true }
         }
-        .padding(Spacing.xxs)
-        .frame(width: Size.folderMenu)
-        .onAppear { isFieldFocused = true }
     }
 
     @ViewBuilder private func section(_ title: String, _ folders: [FolderChoice]) -> some View {
@@ -114,7 +216,7 @@ private struct FolderMenu: View {
 
     private func pickTypedPathOrFirst() {
         let matches = NewSessionChoices.filter(folders + recents, query: query)
-        if let path = NewSessionChoices.typedPath(query) {
+        if let path = NewSessionChoices.typedPath(query, home: home) {
             onPick(path)
         } else if let first = matches.first {
             onPick(first.id)
@@ -133,4 +235,29 @@ private struct FolderMenu: View {
             }
         }
     #endif
+}
+
+/// BrowsingKey is what the home of the machine chosen is read again for: another machine, or one that
+/// connects.
+struct BrowsingKey: Hashable {
+    let machineID: String?
+    let isConnected: Bool
+}
+
+/// BrowserKeeper keeps the browser of the disk of the machine chosen, made the first time it is
+/// needed, so the menu of the folder opens again where it was left while the machine stays chosen.
+/// It is no observable state: making the browser draws nothing, the browser itself does.
+@MainActor
+final class BrowserKeeper {
+    private var machineID: String?
+    private var browser: DirectoryBrowserModel?
+
+    /// model is the browser of machineID, which list feeds.
+    func model(for machineID: String, list: @escaping DirectoryBrowserModel.Lister) -> DirectoryBrowserModel {
+        if let browser, self.machineID == machineID { return browser }
+        let made = DirectoryBrowserModel(list: list)
+        self.machineID = machineID
+        browser = made
+        return made
+    }
 }

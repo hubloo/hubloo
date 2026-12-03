@@ -218,11 +218,8 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
         guard let anchor = navigation.selectedSessionID else { return nil }
         let navigation = navigation
         let store = store
-        let connections = connections
         return {
-            let place = MachineConnections.draftPlace(
-                machineID: store.machine(of: anchor), folder: store.session(anchor)?.cwd, connections: connections)
-            if !navigation.openDraft(machineID: place.machineID, folder: place.folder) {
+            if !navigation.openDraft(machineID: store.machine(of: anchor), folder: store.session(anchor)?.cwd) {
                 Self.refuse()
             }
         }

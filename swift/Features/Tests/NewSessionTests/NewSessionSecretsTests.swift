@@ -136,6 +136,13 @@ private struct Pins: PinnedKeys {
         await store.disconnect(machine: "mac")
     }
 
+    @Test func startsNothingOnAMachineNotConnected() {
+        let model = ready()
+        #expect(model.canSend)
+        model.isMachineConnected = false
+        #expect(!model.canSend)
+    }
+
     @Test func saysWhenTheKeysOfTheMachineFailTheirChecks() {
         #expect(SendFailure(RemoteMachineError.serverKeyMismatch) == .keysUnproven)
         #expect(SendFailure(RemoteMachineError.invalidServerKeys) == .keysUnproven)
