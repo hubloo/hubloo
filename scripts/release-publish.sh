@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 # Publishes a release to your bucket of updates, a Cloudflare R2 bucket served at a public URL,
-# from which the installed apps update themselves: builds the disk image signed with your Developer
-# ID, notarized and stapled (make dmg), writes its changelog and its signed Sparkle feed, checks
-# them, then uploads the disk image, its copy under a name that never changes for first installs,
-# and the feed last, so that the feed never names a file the bucket lacks. docs/release.md
-# (Internal distribution) sets it up.
+# from which the installed apps update themselves, and hubloo update the services of the Macs
+# without a screen: builds the disk image signed with your Developer ID, notarized and stapled, and
+# the archive of the service alone, notarized (make dmg), writes the changelog and the two signed
+# Sparkle feeds, checks them, then uploads the disk image and the archive, their copies under names
+# that never change for first installs, and the feeds last, so that a feed never names a file the
+# bucket lacks. docs/release.md (Internal distribution) sets it up.
 #
 #   scripts/release-publish.sh [--dry-run] [--no-build] [--ad-hoc] X.Y.Z
 #
 # --dry-run does everything but the uploads, and prints them. --no-build publishes the disk image
-# an earlier run built, dist/Hubloo-X.Y.Z.dmg, checked again. --ad-hoc, with --dry-run only, builds
+# and the archive an earlier run built, dist/Hubloo-X.Y.Z.dmg and dist/hubloo-service-X.Y.Z.zip,
+# checked again. --ad-hoc, with --dry-run only, builds
 # the app signed ad hoc and not notarized, skips the checks of its signature, and reads no
 # credentials of the bucket.
 #
@@ -68,6 +70,7 @@ unset SPARKLE_ED_PRIVATE_KEY R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 dmg="dist/Hubloo-$version.dmg"
+archive="dist/hubloo-service-$version.zip"
 tag="v$version"
 work="$(mktemp -d)"
 mounted=""
@@ -138,6 +141,8 @@ bucket="$HUBLOO_R2_BUCKET"
 endpoint="${HUBLOO_R2_ENDPOINT%/}"
 updates_url="${HUBLOO_UPDATES_URL%/}"
 feed_url="$updates_url/appcast.xml"
+# The feed hubloo update reads, next to the one of the app (scripts/release-service-settings.sh).
+service_feed_url="$updates_url/service-appcast.xml"
 bucket_pattern='^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$'
 endpoint_pattern='^https://[A-Za-z0-9.-]+$'
 updates_pattern='^https://[A-Za-z0-9.-]+(/[A-Za-z0-9._~-]+)*$'
@@ -248,22 +253,26 @@ case "$status" in
   *) fail "cannot read the live feed $feed_url: HTTP $status (is the public access of the bucket on?)" ;;
 esac
 
-# A versioned disk image is cached as immutable: once uploaded, it never changes. An earlier run
-# that stopped after uploading it is finished with --no-build, which uploads it again only if it
-# differs, and then refuses.
-status="$(public "$updates_url/Hubloo-$version.dmg" "$work/published" --head)" ||
-  fail "cannot read $updates_url/Hubloo-$version.dmg"
-published=""
-case "$status" in
-  404) ;;
-  200)
-    published="$(sed -n 's/^[Ee][Tt][Aa][Gg]: *//p' "$work/published" | tr -d '"\r' | sed 's:^W/::')"
-    if $build; then
-      fail "Hubloo-$version.dmg is in the bucket already: publish a higher version, or finish an earlier run with --no-build"
-    fi
-    ;;
-  *) fail "cannot read $updates_url/Hubloo-$version.dmg: HTTP $status" ;;
-esac
+# etag_of name: the ETag of the object name the public URL serves, nothing when the bucket lacks
+# it. A versioned disk image or archive is cached as immutable: once uploaded, it never changes. An
+# earlier run that stopped after uploading it is finished with --no-build, which uploads it again
+# only if it differs, and then refuses.
+etag_of() {
+  local status
+  status="$(public "$updates_url/$1" "$work/published" --head)" || fail "cannot read $updates_url/$1"
+  case "$status" in
+    404) ;;
+    200)
+      if $build; then
+        fail "$1 is in the bucket already: publish a higher version, or finish an earlier run with --no-build"
+      fi
+      sed -n 's/^[Ee][Tt][Aa][Gg]: *//p' "$work/published" | tr -d '"\r' | sed 's:^W/::'
+      ;;
+    *) fail "cannot read $updates_url/$1: HTTP $status" ;;
+  esac
+}
+published="$(etag_of "Hubloo-$version.dmg")"
+archive_published="$(etag_of "hubloo-service-$version.zip")"
 
 # sparkle_sign option… file: signs the file with the private Sparkle key, as release-appcast.sh does.
 sparkle_account="${SPARKLE_KEY_ACCOUNT:-ed25519}"
@@ -315,8 +324,12 @@ if $build; then
   without_make_flags "${MAKE:-make}" --no-print-directory dmg "${flags[@]}"
 fi
 [[ -f "$dmg" ]] || fail "no disk image $dmg: make dmg VERSION=$version builds it"
+[[ -f "$archive" ]] || fail "no archive of the service $archive: make dmg VERSION=$version builds it"
 if [[ -n "$published" && "$published" != "$(md5 -q "$dmg")" ]]; then
   fail "Hubloo-$version.dmg in the bucket differs from $dmg: publish a higher version"
+fi
+if [[ -n "$archive_published" && "$archive_published" != "$(md5 -q "$archive")" ]]; then
+  fail "hubloo-service-$version.zip in the bucket differs from $archive: publish a higher version"
 fi
 
 # The app the disk image holds, as a colleague would install it.
@@ -356,43 +369,83 @@ else
     fail "Gatekeeper rejects $dmg (spctl --assess)"
   echo "signed with a Developer ID, notarized, stapled, accepted by Gatekeeper"
 fi
+
+# The archive of the service holds the very binaries the app embeds, which read the feed of the
+# archives with the public key of the app.
+mkdir "$work/service"
+ditto -x -k "$archive" "$work/service"
+[[ "$(cd "$work/service" && find . -mindepth 1 | sort | paste -s -d ' ' -)" == "./hubloo ./hubloo-runner" ]] ||
+  fail "$archive holds something else than hubloo and hubloo-runner"
+for name in hubloo hubloo-runner; do
+  cmp -s "$work/service/$name" "$app/Contents/Helpers/$name" || fail "the $name of $archive is not the one the app embeds"
+  if ! $ad_hoc; then
+    codesign --verify --strict "$work/service/$name" || fail "the signature of the $name of $archive is broken"
+    developer_id "$work/service/$name" || fail "the $name of $archive is not signed with a Developer ID Application certificate"
+  fi
+done
+grep -qF "$service_feed_url" "$work/service/hubloo" ||
+  fail "the service does not read its updates from $service_feed_url: hubloo update would never see the next release"
+grep -qF "$SPARKLE_PUBLIC_ED_KEY" "$work/service/hubloo" ||
+  fail "the service does not hold SPARKLE_PUBLIC_ED_KEY: hubloo update would refuse the next release"
+if ! $ad_hoc; then
+  # The team the service requires of the code of an update is the one that signs it; the
+  # signature names the team too, so it is searched for in the code alone.
+  team="$(codesign -dv "$work/service/hubloo" 2>&1 | sed -n 's/^TeamIdentifier=//p')"
+  [[ "$team" =~ ^[A-Z0-9]{10}$ ]] || fail "the service of $archive is signed by no team"
+  cp "$work/service/hubloo" "$work/unsigned"
+  codesign --remove-signature "$work/unsigned" || fail "codesign cannot read the code of the service"
+  grep -qF "$team" "$work/unsigned" ||
+    fail "the service does not require the team $team that signs it of the code of an update: hubloo update would refuse the next release"
+fi
+echo "the archive of the service holds the binaries of the app, reading $service_feed_url"
 hdiutil detach -quiet "$mounted"
 mounted=""
 
 # The notes start after the last tag of a release, which each publication leaves on its commit.
 "$GIT_CLIFF" --unreleased --tag "$tag" --strip all --output dist/CHANGELOG.md
-if [[ -n "$sparkle_private_key" ]]; then
-  SPARKLE_ED_PRIVATE_KEY="$sparkle_private_key" SPARKLE_DOWNLOAD_URL="$updates_url" \
-    scripts/release-appcast.sh "$dmg" "$version" dist/CHANGELOG.md dist/appcast.xml
-else
-  SPARKLE_KEY_ACCOUNT="$sparkle_account" SPARKLE_DOWNLOAD_URL="$updates_url" \
-    scripts/release-appcast.sh "$dmg" "$version" dist/CHANGELOG.md dist/appcast.xml
-fi
 
-# The feed and the disk image, as Sparkle checks them with the public key of the app.
-feed_signature="$(sed -n 's/^edSignature: //p' dist/appcast.xml)"
-feed_length="$(sed -n 's/^length: //p' dist/appcast.xml)"
-[[ -n "$feed_signature" && -n "$feed_length" ]] || fail "dist/appcast.xml is not signed"
-ed_verify "$app_key" "$feed_signature" dist/appcast.xml "$feed_length" ||
-  fail "the signature of dist/appcast.xml does not match the public key of the app"
-attribute() {
-  { grep -o "$1=\"[^\"]*\"" dist/appcast.xml || true; } | head -n 1 | cut -d '"' -f 2
+# appcast file feed: writes the signed feed of the file, as release-appcast.sh does, then checks the
+# feed and the file as Sparkle and hubloo update do, with the public key of the app.
+appcast() {
+  local file="$1" feed="$2"
+  if [[ -n "$sparkle_private_key" ]]; then
+    SPARKLE_ED_PRIVATE_KEY="$sparkle_private_key" SPARKLE_DOWNLOAD_URL="$updates_url" \
+      scripts/release-appcast.sh "$file" "$version" dist/CHANGELOG.md "$feed"
+  else
+    SPARKLE_KEY_ACCOUNT="$sparkle_account" SPARKLE_DOWNLOAD_URL="$updates_url" \
+      scripts/release-appcast.sh "$file" "$version" dist/CHANGELOG.md "$feed"
+  fi
+  local signature length
+  signature="$(sed -n 's/^edSignature: //p' "$feed")"
+  length="$(sed -n 's/^length: //p' "$feed")"
+  [[ -n "$signature" && -n "$length" ]] || fail "$feed is not signed"
+  ed_verify "$app_key" "$signature" "$feed" "$length" || fail "the signature of $feed does not match the public key of the app"
+  attribute() {
+    { grep -o "$1=\"[^\"]*\"" "$feed" || true; } | head -n 1 | cut -d '"' -f 2
+  }
+  [[ "$(attribute url)" == "$updates_url/$(basename "$file")" ]] ||
+    fail "$feed names $(attribute url), not $updates_url/$(basename "$file")"
+  [[ "$(attribute length)" == "$(stat -f %z "$file")" ]] || fail "$feed gives another length than $file's"
+  ed_verify "$app_key" "$(attribute sparkle:edSignature)" "$file" ||
+    fail "the signature of $file in $feed does not match the public key of the app"
 }
-[[ "$(attribute url)" == "$updates_url/Hubloo-$version.dmg" ]] ||
-  fail "dist/appcast.xml names $(attribute url), not $updates_url/Hubloo-$version.dmg"
-[[ "$(attribute length)" == "$(stat -f %z "$dmg")" ]] || fail "dist/appcast.xml gives another length than $dmg's"
-ed_verify "$app_key" "$(attribute sparkle:edSignature)" "$dmg" ||
-  fail "the signature of $dmg in dist/appcast.xml does not match the public key of the app"
-echo "feed and disk image signed with the key of the app"
+appcast "$dmg" dist/appcast.xml
+appcast "$archive" dist/service-appcast.xml
+echo "feeds, disk image and archive signed with the key of the app"
 
-# The order of the uploads: a feed names only a disk image already in the bucket.
-files=("$dmg" "$dmg" dist/appcast.xml)
-keys=("${prefix}Hubloo-$version.dmg" "${prefix}Hubloo-latest.dmg" "${prefix}appcast.xml")
-caches=("public, max-age=31536000, immutable" no-cache no-cache)
-types=(application/x-apple-diskimage application/x-apple-diskimage application/xml)
+# The order of the uploads: a feed names only a file already in the bucket, and the feed of the app,
+# whose version the next publication compares with, goes last.
+files=("$dmg" "$archive" "$dmg" "$archive" dist/service-appcast.xml dist/appcast.xml)
+keys=("${prefix}Hubloo-$version.dmg" "${prefix}hubloo-service-$version.zip" "${prefix}Hubloo-latest.dmg"
+  "${prefix}hubloo-service-latest.zip" "${prefix}service-appcast.xml" "${prefix}appcast.xml")
+immutable="public, max-age=31536000, immutable"
+caches=("$immutable" "$immutable" no-cache no-cache no-cache no-cache)
+types=(application/x-apple-diskimage application/zip application/x-apple-diskimage application/zip application/xml
+  application/xml)
+already=("$published" "$archive_published" "" "" "" "")
 echo "uploads to the bucket $bucket at $endpoint, in this order:"
-for i in 0 1 2; do
-  if ((i == 0)) && [[ -n "$published" ]]; then
+for i in "${!files[@]}"; do
+  if [[ -n "${already[i]}" ]]; then
     echo "  ${keys[i]}: in the bucket already, the same"
     continue
   fi
@@ -403,8 +456,8 @@ if $dry_run; then
   exit 0
 fi
 
-for i in 0 1 2; do
-  if ((i == 0)) && [[ -n "$published" ]]; then
+for i in "${!files[@]}"; do
+  if [[ -n "${already[i]}" ]]; then
     continue
   fi
   digest="$(shasum -a 256 "${files[i]}" | cut -d ' ' -f 1)"
@@ -415,11 +468,13 @@ for i in 0 1 2; do
   echo "uploaded ${keys[i]}"
 done
 
-status="$(public "$feed_url" "$work/published.xml")" || status=000
-if [[ "$status" == 200 ]] && grep -q "<sparkle:version>$version</sparkle:version>" "$work/published.xml"; then
-  echo "the live feed offers $version"
-else
-  echo "warning: the live feed $feed_url does not offer $version yet (HTTP $status): a cache may still hold the last one" >&2
-fi
+for url in "$service_feed_url" "$feed_url"; do
+  status="$(public "$url" "$work/published.xml")" || status=000
+  if [[ "$status" == 200 ]] && grep -q "<sparkle:version>$version</sparkle:version>" "$work/published.xml"; then
+    echo "the live feed $url offers $version"
+  else
+    echo "warning: the live feed $url does not offer $version yet (HTTP $status): a cache may still hold the last one" >&2
+  fi
+done
 git tag "$tag" 2>/dev/null || true
-echo "published $version, tagged $tag here; first installs: $updates_url/Hubloo-latest.dmg"
+echo "published $version, tagged $tag here; first installs: $updates_url/Hubloo-latest.dmg, and on a Mac without a screen $updates_url/hubloo-service-latest.zip"

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tests scripts/release-publish.sh, and scripts/release-appcast.sh it drives, against fakes of the
-# tools that build, sign, notarize, mount and upload, which stand first on the PATH. Each test runs
+# tools that build, sign, notarize, mount and upload, which stand first on the PATH; and
+# scripts/release-service-settings.sh and scripts/release-service.sh, which make dmg runs. Each test runs
 # in a repository of its own, a temporary copy of the two scripts, and its bucket is a folder: the
 # fake curl serves the public URL from it and writes the uploads into it. The tests never reach the
 # network nor a keychain, and never touch the dist/ of this repository.
@@ -37,7 +38,11 @@ SECRET=5ec7e75ec7e75ec7e75ec7e75ec7e75ec7e75ec7e75ec7e75ec7e75ec7e75ec7
 cat >"$fakes/make" <<'EOF'
 #!/usr/bin/env bash
 # make mac-project creates the project; make dmg packages a fake app as dist/Hubloo-<version>.dmg,
-# a tar archive the fake hdiutil mounts.
+# a tar archive the fake hdiutil mounts, and its service as dist/hubloo-service-<version>.zip. The
+# service reads the feed next to the one of the app, or FAKE_SERVICE_FEED_URL, and requires the team
+# EXAMPLE000 of the code of an update, or FAKE_COMPILED_TEAM; FAKE_NO_ARCHIVE
+# makes no archive, FAKE_ARCHIVE_DIFFERS one whose service is not the app's, FAKE_ARCHIVE_EXTRA
+# one that holds more.
 set -euo pipefail
 echo "make $*" >>"$FAKE_LOG"
 target=""
@@ -67,8 +72,22 @@ case "$target" in
 PLIST
     # Every build differs, as its signature does.
     head -c 4096 /dev/urandom >"$stage/Hubloo.app/Contents/payload"
+    helpers="$stage/Hubloo.app/Contents/Helpers"
+    mkdir -p "$helpers"
+    feed="${FAKE_SERVICE_FEED_URL:-${SPARKLE_FEED_URL%/*}/service-appcast.xml}"
+    { printf 'hubloo %s reads %s with %s for %s\n' "$VERSION" "$feed" "$SPARKLE_PUBLIC_ED_KEY" \
+      "${FAKE_COMPILED_TEAM:-EXAMPLE000}" && head -c 1024 /dev/urandom; } >"$helpers/hubloo"
+    { printf 'hubloo-runner %s\n' "$VERSION" && head -c 1024 /dev/urandom; } >"$helpers/hubloo-runner"
     mkdir -p dist
     tar -cf "dist/Hubloo-$VERSION.dmg" -C "$stage" Hubloo.app
+    if [[ -z "${FAKE_NO_ARCHIVE:-}" ]]; then
+      mkdir "$stage/service"
+      cp "$helpers/hubloo" "$helpers/hubloo-runner" "$stage/service/"
+      [[ -z "${FAKE_ARCHIVE_DIFFERS:-}" ]] || echo other >>"$stage/service/hubloo"
+      [[ -z "${FAKE_ARCHIVE_EXTRA:-}" ]] || echo more >"$stage/service/README"
+      rm -f "dist/hubloo-service-$VERSION.zip"
+      ditto -c -k --norsrc --noextattr "$stage/service" "dist/hubloo-service-$VERSION.zip"
+    fi
     rm -rf "$stage"
     ;;
   *)
@@ -116,7 +135,9 @@ EOF
 cat >"$fakes/codesign" <<'EOF'
 #!/usr/bin/env bash
 # Signed with a Developer ID, or as FAKE_SIGNATURE says (adhoc, broken); a disk image as
-# FAKE_DMG_SIGNATURE says.
+# FAKE_DMG_SIGNATURE says. A binary is signed as the service or the runner its name says, or as
+# FAKE_IDENTIFIER, by the team of the Developer ID; the runner holds allow-jit unless FAKE_NO_JIT.
+# --remove-signature leaves a binary as it is: none holds a signature.
 echo "codesign $*" >>"$FAKE_LOG"
 path="${*: -1}"
 signature="${FAKE_SIGNATURE:-developer-id}"
@@ -133,8 +154,28 @@ case "$1" in
       echo "Authority=Developer ID Certification Authority" >&2
     fi
     ;;
+  -dv)
+    case "$(basename "$path")" in
+      hubloo) echo "Identifier=${FAKE_IDENTIFIER:-com.hubloo.service}" >&2 ;;
+      hubloo-runner) echo "Identifier=com.hubloo.runner" >&2 ;;
+    esac
+    if [[ "$signature" == adhoc ]]; then
+      echo "TeamIdentifier=not set" >&2
+    else
+      echo "TeamIdentifier=EXAMPLE000" >&2
+    fi
+    ;;
+  --remove-signature) ;;
+  -d)
+    [[ -n "${FAKE_NO_JIT:-}" ]] || echo '<plist><dict><key>com.apple.security.cs.allow-jit</key><true/></dict></plist>'
+    ;;
   *) exit 2 ;;
 esac
+EOF
+
+cat >"$fakes/lipo" <<'EOF'
+#!/usr/bin/env bash
+echo "${FAKE_ARCHS:-arm64}"
 EOF
 
 cat >"$fakes/spctl" <<'EOF'
@@ -374,7 +415,8 @@ setup() {
   local test="$root/$1"
   repo="$test/repo"
   mkdir -p "$repo/scripts" "$repo/apps/mac/Hubloo.xcodeproj"
-  cp "$scripts/release-publish.sh" "$scripts/release-appcast.sh" "$repo/scripts/"
+  cp "$scripts/release-publish.sh" "$scripts/release-appcast.sh" "$scripts/release-service.sh" \
+    "$scripts/release-service-settings.sh" "$repo/scripts/"
   printf 'dist/\n' >"$repo/.gitignore"
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   git -C "$repo" init -q
@@ -441,20 +483,32 @@ test_publishes_the_disk_image_then_the_latest_copy_then_the_feed() {
   printf 'old' >"$FAKE_BUCKET/Hubloo-1.2.2.dmg"
   publish 1.2.3
   expect_status 0
-  expect_uploads Hubloo-1.2.3.dmg Hubloo-latest.dmg appcast.xml
+  expect_uploads Hubloo-1.2.3.dmg hubloo-service-1.2.3.zip Hubloo-latest.dmg hubloo-service-latest.zip service-appcast.xml appcast.xml
   grep -qx 'Hubloo-1.2.3.dmg|public, max-age=31536000, immutable|application/x-apple-diskimage' "$FAKE_UPLOADS" ||
     die "the versioned disk image is not cached as immutable"
   grep -qx 'Hubloo-latest.dmg|no-cache|application/x-apple-diskimage' "$FAKE_UPLOADS" ||
     die "the latest copy is cached"
   grep -qx 'appcast.xml|no-cache|application/xml' "$FAKE_UPLOADS" || die "the feed is cached"
+  grep -qx 'hubloo-service-1.2.3.zip|public, max-age=31536000, immutable|application/zip' "$FAKE_UPLOADS" ||
+    die "the versioned archive is not cached as immutable"
+  grep -qx 'hubloo-service-latest.zip|no-cache|application/zip' "$FAKE_UPLOADS" || die "the latest archive is cached"
+  grep -qx 'service-appcast.xml|no-cache|application/xml' "$FAKE_UPLOADS" || die "the feed of the service is cached"
   cmp -s "$FAKE_BUCKET/Hubloo-1.2.3.dmg" "$FAKE_BUCKET/Hubloo-latest.dmg" || die "the latest copy differs"
+  cmp -s "$FAKE_BUCKET/hubloo-service-1.2.3.zip" "$FAKE_BUCKET/hubloo-service-latest.zip" ||
+    die "the latest archive differs"
+  grep -q '<sparkle:version>1.2.3</sparkle:version>' "$FAKE_BUCKET/service-appcast.xml" ||
+    die "the feed of the service does not offer 1.2.3"
+  grep -q 'url="https://updates.example.test/hubloo-service-1.2.3.zip"' "$FAKE_BUCKET/service-appcast.xml" ||
+    die "the feed of the service names another archive"
+  grep -q '^edSignature: ' "$FAKE_BUCKET/service-appcast.xml" || die "the feed of the service is not signed"
   [[ "$(cat "$FAKE_BUCKET/Hubloo-1.2.2.dmg")" == old ]] || die "the disk image of 1.2.2 is gone"
   grep -q '<sparkle:version>1.2.3</sparkle:version>' "$FAKE_BUCKET/appcast.xml" || die "the feed does not offer 1.2.3"
   grep -q 'url="https://updates.example.test/Hubloo-1.2.3.dmg"' "$FAKE_BUCKET/appcast.xml" ||
     die "the feed names another disk image"
   ! grep -q fullReleaseNotesLink "$FAKE_BUCKET/appcast.xml" || die "the feed links to GitHub release notes"
-  expect_output "the live feed offers 1.2.3"
-  expect_output "first installs: https://updates.example.test/Hubloo-latest.dmg"
+  expect_output "the live feed https://updates.example.test/appcast.xml offers 1.2.3"
+  expect_output "the live feed https://updates.example.test/service-appcast.xml offers 1.2.3"
+  expect_output "first installs: https://updates.example.test/Hubloo-latest.dmg, and on a Mac without a screen https://updates.example.test/hubloo-service-latest.zip"
   [[ "$(git -C "$repo" rev-parse v1.2.3)" == "$(git -C "$repo" rev-parse HEAD)" ]] || die "v1.2.3 is not tagged"
   grep -q '^make --no-print-directory dmg VERSION=1.2.3 .*SPARKLE_FEED_URL=https://updates.example.test/appcast.xml NOTARY_PROFILE=test-notary$' \
     "$FAKE_LOG" || die "make dmg ran otherwise: $(grep '^make' "$FAKE_LOG")"
@@ -468,18 +522,24 @@ test_dry_run_prints_the_uploads_and_uploads_nothing() {
   expect_status 0
   [[ ! -s "$FAKE_UPLOADS" ]] || die "uploaded: $(cat "$FAKE_UPLOADS")"
   ! grep -q '^s3 PUT' "$FAKE_LOG" || die "sent a PUT"
-  [[ "$(grep -c ' -> ' <<<"$output")" == 3 ]] || die "the plan has not three uploads"
+  [[ "$(grep -c ' -> ' <<<"$output")" == 6 ]] || die "the plan has not six uploads"
   [[ "$(grep ' -> ' <<<"$output" | head -n 1)" == "  dist/Hubloo-1.2.3.dmg -> Hubloo-1.2.3.dmg, Cache-Control: public, max-age=31536000, immutable, served at https://updates.example.test/Hubloo-1.2.3.dmg" ]] ||
     die "the first upload is not the versioned disk image"
-  [[ "$(grep ' -> ' <<<"$output" | sed -n 2p)" == "  dist/Hubloo-1.2.3.dmg -> Hubloo-latest.dmg, Cache-Control: no-cache, served at https://updates.example.test/Hubloo-latest.dmg" ]] ||
-    die "the second upload is not the latest copy"
-  [[ "$(grep ' -> ' <<<"$output" | sed -n 3p)" == "  dist/appcast.xml -> appcast.xml, Cache-Control: no-cache, served at https://updates.example.test/appcast.xml" ]] ||
-    die "the last upload is not the feed"
+  [[ "$(grep ' -> ' <<<"$output" | sed -n 2p)" == "  dist/hubloo-service-1.2.3.zip -> hubloo-service-1.2.3.zip, Cache-Control: public, max-age=31536000, immutable, served at https://updates.example.test/hubloo-service-1.2.3.zip" ]] ||
+    die "the second upload is not the versioned archive"
+  [[ "$(grep ' -> ' <<<"$output" | sed -n 3p)" == "  dist/Hubloo-1.2.3.dmg -> Hubloo-latest.dmg, Cache-Control: no-cache, served at https://updates.example.test/Hubloo-latest.dmg" ]] ||
+    die "the third upload is not the latest copy"
+  [[ "$(grep ' -> ' <<<"$output" | sed -n 4p)" == "  dist/hubloo-service-1.2.3.zip -> hubloo-service-latest.zip, Cache-Control: no-cache, served at https://updates.example.test/hubloo-service-latest.zip" ]] ||
+    die "the fourth upload is not the latest archive"
+  [[ "$(grep ' -> ' <<<"$output" | sed -n 5p)" == "  dist/service-appcast.xml -> service-appcast.xml, Cache-Control: no-cache, served at https://updates.example.test/service-appcast.xml" ]] ||
+    die "the fifth upload is not the feed of the service"
+  [[ "$(grep ' -> ' <<<"$output" | sed -n 6p)" == "  dist/appcast.xml -> appcast.xml, Cache-Control: no-cache, served at https://updates.example.test/appcast.xml" ]] ||
+    die "the last upload is not the feed of the app"
   expect_output "uploads to the bucket hubloo-test at https://account.r2.example.test, in this order:"
   expect_output "dry run: nothing uploaded"
   grep -q '<sparkle:version>1.2.2</sparkle:version>' "$FAKE_BUCKET/appcast.xml" || die "the live feed changed"
   ! git -C "$repo" rev-parse -q --verify refs/tags/v1.2.3 >/dev/null || die "a dry run tagged v1.2.3"
-  [[ -f "$repo/dist/appcast.xml" ]] || die "no feed in dist/"
+  [[ -f "$repo/dist/appcast.xml" && -f "$repo/dist/service-appcast.xml" ]] || die "no feeds in dist/"
   expect_no_secret
 }
 
@@ -498,7 +558,7 @@ test_reads_the_credentials_from_the_keychain() {
   printf '%s' "$SECRET" >"$FAKE_KEYCHAIN/hubloo-r2/secret-access-key"
   publish 1.2.3
   expect_status 0
-  expect_uploads Hubloo-1.2.3.dmg Hubloo-latest.dmg appcast.xml
+  expect_uploads Hubloo-1.2.3.dmg hubloo-service-1.2.3.zip Hubloo-latest.dmg hubloo-service-latest.zip service-appcast.xml appcast.xml
   grep -q '^security find-generic-password -s hubloo-r2 -a secret-access-key$' "$FAKE_LOG" ||
     die "did not read the keychain"
   expect_no_secret
@@ -628,9 +688,9 @@ test_signs_with_the_key_of_the_keychain() {
   printf '%s' "$PRIVATE" >"$FAKE_KEYCHAIN/sparkle/ed25519"
   publish 1.2.3
   expect_status 0
-  expect_uploads Hubloo-1.2.3.dmg Hubloo-latest.dmg appcast.xml
-  [[ "$(grep -c '^sign_update --account ed25519$' "$FAKE_LOG")" == 3 ]] ||
-    die "did not sign the probe, the disk image and the feed with the keychain"
+  expect_uploads Hubloo-1.2.3.dmg hubloo-service-1.2.3.zip Hubloo-latest.dmg hubloo-service-latest.zip service-appcast.xml appcast.xml
+  [[ "$(grep -c '^sign_update --account ed25519$' "$FAKE_LOG")" == 5 ]] ||
+    die "did not sign the probe, the disk image, the archive and the feeds with the keychain"
   expect_no_secret
 }
 
@@ -646,14 +706,15 @@ test_finishes_an_interrupted_publication_without_building() {
   publish 1.2.3
   expect_status 1
   expect_output "the upload of appcast.xml failed with HTTP 403: AccessDenied Access Denied"
-  expect_uploads Hubloo-1.2.3.dmg Hubloo-latest.dmg
+  expect_uploads Hubloo-1.2.3.dmg hubloo-service-1.2.3.zip Hubloo-latest.dmg hubloo-service-latest.zip service-appcast.xml
   ! git -C "$repo" rev-parse -q --verify refs/tags/v1.2.3 >/dev/null || die "tagged a failed publication"
   unset FAKE_FAIL_PUT
   : >"$FAKE_UPLOADS"
   publish --no-build 1.2.3
   expect_status 0
   expect_output "Hubloo-1.2.3.dmg: in the bucket already, the same"
-  expect_uploads Hubloo-latest.dmg appcast.xml
+  expect_output "hubloo-service-1.2.3.zip: in the bucket already, the same"
+  expect_uploads Hubloo-latest.dmg hubloo-service-latest.zip service-appcast.xml appcast.xml
   [[ "$(grep -c '^make .*dmg' "$FAKE_LOG")" == 1 ]] || die "built again"
   grep -q '<sparkle:version>1.2.3</sparkle:version>' "$FAKE_BUCKET/appcast.xml" || die "the feed does not offer 1.2.3"
 }
@@ -704,9 +765,12 @@ test_writes_the_objects_under_the_path_of_the_public_url() {
     SPARKLE_FEED_URL=https://updates.example.test/hubloo/appcast.xml
   publish 1.2.3
   expect_status 0
-  expect_uploads hubloo/Hubloo-1.2.3.dmg hubloo/Hubloo-latest.dmg hubloo/appcast.xml
+  expect_uploads hubloo/Hubloo-1.2.3.dmg hubloo/hubloo-service-1.2.3.zip hubloo/Hubloo-latest.dmg \
+    hubloo/hubloo-service-latest.zip hubloo/service-appcast.xml hubloo/appcast.xml
   grep -q 'url="https://updates.example.test/hubloo/Hubloo-1.2.3.dmg"' "$FAKE_BUCKET/hubloo/appcast.xml" ||
     die "the feed names another disk image"
+  grep -q 'url="https://updates.example.test/hubloo/hubloo-service-1.2.3.zip"' "$FAKE_BUCKET/hubloo/service-appcast.xml" ||
+    die "the feed of the service names another archive"
 }
 
 test_reads_the_settings_from_the_build_settings() {
@@ -723,7 +787,7 @@ Build settings for action build and target Hubloo:
 EOF
   publish 1.2.3
   expect_status 0
-  expect_uploads Hubloo-1.2.3.dmg Hubloo-latest.dmg appcast.xml
+  expect_uploads Hubloo-1.2.3.dmg hubloo-service-1.2.3.zip Hubloo-latest.dmg hubloo-service-latest.zip service-appcast.xml appcast.xml
   [[ "$(grep -c '^xcodebuild .*-showBuildSettings' "$FAKE_LOG")" == 1 ]] || die "did not read the settings once"
 }
 
@@ -777,6 +841,129 @@ test_make_takes_dry_run_as_a_switch() {
     esac
   done
   [[ ! -s "$FAKE_LOG" ]] || die "make -n ran the publication: $(cat "$FAKE_LOG")"
+}
+
+test_refuses_an_archive_that_is_not_the_service_of_the_app() {
+  export FAKE_ARCHIVE_DIFFERS=1
+  publish 1.2.3
+  expect_refused "the hubloo of dist/hubloo-service-1.2.3.zip is not the one the app embeds"
+}
+
+test_refuses_an_archive_holding_more_than_the_service() {
+  export FAKE_ARCHIVE_EXTRA=1
+  publish 1.2.3
+  expect_refused "dist/hubloo-service-1.2.3.zip holds something else than hubloo and hubloo-runner"
+}
+
+test_refuses_a_service_reading_another_feed() {
+  export FAKE_SERVICE_FEED_URL=https://elsewhere.example.test/service-appcast.xml
+  publish 1.2.3
+  expect_refused "the service does not read its updates from https://updates.example.test/service-appcast.xml"
+}
+
+test_refuses_a_service_requiring_another_team() {
+  export FAKE_COMPILED_TEAM=OTHER00000
+  publish 1.2.3
+  expect_refused "the service does not require the team EXAMPLE000 that signs it of the code of an update"
+}
+
+test_refuses_a_build_without_an_archive() {
+  export FAKE_NO_ARCHIVE=1
+  publish --dry-run 1.2.3
+  expect_refused "no archive of the service dist/hubloo-service-1.2.3.zip: make dmg VERSION=1.2.3 builds it"
+}
+
+test_refuses_an_archive_already_in_the_bucket() {
+  printf 'earlier' >"$FAKE_BUCKET/hubloo-service-1.2.3.zip"
+  publish 1.2.3
+  expect_refused "hubloo-service-1.2.3.zip is in the bucket already"
+  expect_not_built
+}
+
+test_refuses_to_replace_an_archive_with_other_bytes() {
+  publish --dry-run 1.2.3
+  expect_status 0
+  printf 'other bytes' >"$FAKE_BUCKET/hubloo-service-1.2.3.zip"
+  publish --no-build 1.2.3
+  expect_refused "hubloo-service-1.2.3.zip in the bucket differs from dist/hubloo-service-1.2.3.zip"
+}
+
+# settings name=value…: what scripts/release-service-settings.sh prints with these variables.
+settings() {
+  (cd "$repo" && env "$@" PATH="$fakes:$PATH" scripts/release-service-settings.sh 2>&1)
+}
+
+test_service_settings_come_from_the_environment_then_the_build_settings() {
+  unset SPARKLE_FEED_URL SPARKLE_PUBLIC_ED_KEY DEVELOPMENT_TEAM SERVICE_FEED_URL
+  export FAKE_SETTINGS="$root/settings-$RANDOM"
+  cat >"$FAKE_SETTINGS" <<EOF
+Build settings for action build and target Hubloo:
+    DEVELOPMENT_TEAM = ABCDE12345
+    SPARKLE_FEED_URL = https://updates.example.test/hubloo/appcast.xml
+    SPARKLE_PUBLIC_ED_KEY = $PUBLIC
+EOF
+  output="$(settings)"
+  [[ "$output" == "SERVICE_FEED_URL=https://updates.example.test/hubloo/service-appcast.xml SPARKLE_PUBLIC_ED_KEY=$PUBLIC DEVELOPMENT_TEAM=ABCDE12345" ]] ||
+    die "read from the build settings: $output"
+  output="$(settings SPARKLE_FEED_URL=https://other.example.test/appcast.xml DEVELOPMENT_TEAM=ZYXWV98765)"
+  [[ "$output" == "SERVICE_FEED_URL=https://other.example.test/service-appcast.xml SPARKLE_PUBLIC_ED_KEY=$PUBLIC DEVELOPMENT_TEAM=ZYXWV98765" ]] ||
+    die "the environment does not win: $output"
+  output="$(settings SERVICE_FEED_URL=https://feeds.example.test/hubloo.xml)"
+  [[ "$output" == "SERVICE_FEED_URL=https://feeds.example.test/hubloo.xml "* ]] || die "SERVICE_FEED_URL does not win: $output"
+  export FAKE_SETTINGS=/dev/null
+  output="$(settings)"
+  [[ -z "$output" ]] || die "a build without settings got some: $output"
+  local bad
+  for bad in "DEVELOPMENT_TEAM=abcde 1234" "SPARKLE_PUBLIC_ED_KEY=not-a-key" "SERVICE_FEED_URL=http://updates.example.test/x.xml" \
+    "SPARKLE_FEED_URL=https://updates.example.test/a b/appcast.xml"; do
+    if output="$(settings "$bad")"; then
+      die "took $bad: $output"
+    fi
+  done
+}
+
+# service_app: a release app whose helpers are a service and a runner.
+service_app() {
+  app="$(mktemp -d "$root/app-XXXXXX")/Hubloo.app"
+  mkdir -p "$app/Contents/Helpers"
+  printf 'the service' >"$app/Contents/Helpers/hubloo"
+  printf 'the runner' >"$app/Contents/Helpers/hubloo-runner"
+}
+
+# package name=value…: runs scripts/release-service.sh on the app with these variables.
+package() {
+  output="$(cd "$repo" && env "$@" PATH="$fakes:$PATH" scripts/release-service.sh "$app" "$app/../dist/hubloo-service-1.2.3.zip" 2>&1)" &&
+    status=0 || status=$?
+}
+
+test_service_archive_holds_the_binaries_of_the_app_alone() {
+  service_app
+  package
+  expect_status 0
+  local archive="$app/../dist/hubloo-service-1.2.3.zip"
+  [[ "$(zipinfo -1 "$archive" | sort | paste -s -d ' ' -)" == "hubloo hubloo-runner" ]] ||
+    die "the archive holds $(zipinfo -1 "$archive")"
+  mkdir "$app/../unpacked"
+  ditto -x -k "$archive" "$app/../unpacked"
+  cmp -s "$app/../unpacked/hubloo" "$app/Contents/Helpers/hubloo" || die "the service differs"
+  cmp -s "$app/../unpacked/hubloo-runner" "$app/Contents/Helpers/hubloo-runner" || die "the runner differs"
+}
+
+test_service_archive_refuses_binaries_the_release_would_not_ship() {
+  service_app
+  local refusal
+  for refusal in "FAKE_SIGNATURE=broken|the signature of hubloo is broken" \
+    "FAKE_IDENTIFIER=com.example.other|hubloo is signed as 'com.example.other', not com.hubloo.service" \
+    "FAKE_ARCHS=x86_64|hubloo is not built for arm64" \
+    "FAKE_NO_JIT=1|the runner lacks the allow-jit entitlement"; do
+    package "${refusal%%|*}"
+    expect_status 1
+    expect_output "${refusal#*|}"
+  done
+  rm "$app/Contents/Helpers/hubloo-runner"
+  package
+  expect_status 1
+  expect_output "hubloo-runner is missing"
 }
 
 tests=("$@")
