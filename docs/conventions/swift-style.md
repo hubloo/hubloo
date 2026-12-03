@@ -155,6 +155,22 @@
   each update with its own rules (the window of the items, the liveness, the resync): twenty
   agents at work send hundreds of events a second, which would otherwise be as many jobs of the
   main thread. A lone event after a quiet frame is applied at once.
+- The app follows every machine of the user (`MachineConnections`, `FeatureCore`): the service of
+  its own Mac through its socket, and each machine of the settings reached through the network
+  (docs/remote.md), as the list changes, here or on another device through iCloud. A machine
+  removed is disconnected and forgotten, what the cache held of it too; the service of this Mac is
+  never touched by the list, and a remote machine connects whether this Mac runs its service or
+  not; at launch, a machine the list no longer names leaves even while this Mac does not answer.
+  Which machine is this Mac is known once its service answers: only it offers the import of the
+  history, and its signing key is pinned, per device, as first read. A session is created on this
+  Mac alone, the new session and ⌘D leaving the machines of the network out, until the secrets of
+  a session are sealed for them as it is created; a message relaunching an imported session
+  carries the settings of the user only for a session of this Mac, asked as the message goes. A
+  session the store does not hold is asked for once every machine loaded or is out of reach. The
+  state of a remote machine shows as an icon (`ConnectionIcon`), in Settings › Machines always, in
+  the block of its machine in the inspector only when it is not live; a machine that refuses the
+  key says to pair again. A change of key not finished goes on by itself once a machine it did not
+  reach comes back (`KeyChangeModel`).
 - The logic of the Mac shell that deserves tests lives in packages next to it, in `apps/mac/`:
   `ServiceSetup` registers the service with launchd, `Notifications` shows the notifications. They
   stay off `Kit`, whose build would double the time of the Swift tests. `apps/mac/Sources` keeps
