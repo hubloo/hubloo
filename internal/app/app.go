@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -118,6 +119,7 @@ func Modules(cfg config.Config, log zerolog.Logger) fx.Option {
 		directoryosfs.Module,
 		api.Module,
 		unixsocket.Module,
+		fx.Provide(fx.Annotate(SocketListener, fx.ResultTags(`group:"listeners"`))),
 		transport.Module,
 		gitcli.Module,
 		fsnotify.Module,
@@ -126,6 +128,11 @@ func Modules(cfg config.Config, log zerolog.Logger) fx.Option {
 		inspector.Module,
 		profiling.Module,
 	)
+}
+
+// SocketListener is the listener of the Unix socket: the API acting for the default user.
+func SocketListener(t transport.Transport, handler http.Handler) transport.Listener {
+	return transport.Listener{Name: "socket", Transport: t, Handler: handler}
 }
 
 // DefaultUser is the user a local machine serves: the default user of its users, created on the

@@ -168,6 +168,7 @@ type brokenTransport struct{}
 
 func (brokenTransport) Listen(context.Context) (net.Listener, error) { return brokenListener{}, nil }
 func (brokenTransport) Address() string                              { return "unix:broken" }
+func (brokenTransport) Peer(*http.Request) transport.Peer            { return transport.Peer{} }
 
 type brokenListener struct{}
 
