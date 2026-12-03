@@ -15,7 +15,7 @@ extension Store {
     /// id; the session appears once its event arrives. A retry after a lost answer passes the
     /// clientMessageID of the first attempt, so the service starts the session once; nil gives the
     /// message a new one.
-    public func createSession(
+    func createSession(
         on machineID: String, cwd: String, kind: String = "", settings: Hubloo_V1_SessionSettings, text: String,
         images: [MessageImage] = [], clientMessageID: String? = nil
     ) async throws -> String {
@@ -39,30 +39,6 @@ extension Store {
         return try await createSession(
             on: machineID, cwd: cwd, kind: kind, settings: snapshot.message, text: text, images: images,
             clientMessageID: clientMessageID)
-    }
-
-    /// Starts a session on the machine machineID with the snapshot of the settings as built, not
-    /// prepared for the machine; clientMessageID is as above.
-    @_disfavoredOverload
-    public func createSession(
-        on machineID: String, cwd: String, kind: String = "", snapshot: SessionSnapshot, text: String,
-        images: [MessageImage] = [], clientMessageID: String? = nil
-    ) async throws -> String {
-        try await createSession(
-            on: machineID, cwd: cwd, kind: kind, settings: snapshot.message, text: text, images: images,
-            clientMessageID: clientMessageID)
-    }
-
-    /// Sends a message with the snapshot of the settings as built, not prepared for the machine of
-    /// the session, under clientMessageID when given.
-    @_disfavoredOverload
-    public func sendMessage(
-        _ sessionID: String, text: String, images: [MessageImage] = [], now: Bool, snapshot: SessionSnapshot?,
-        clientMessageID: String? = nil
-    ) async throws {
-        let prepared = snapshot.map { PreparedSnapshot(machineID: machineOfSession[sessionID] ?? "", snapshot: $0) }
-        try await sendMessage(
-            sessionID, text: text, images: images, now: now, snapshot: prepared, clientMessageID: clientMessageID)
     }
 
     /// Changes what is given of the title, the model, the effort and the permission mode of a session.
