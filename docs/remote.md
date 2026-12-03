@@ -158,7 +158,9 @@ drops a stream whose proof does not verify with the key it pinned.
   ones included (`user.KeyRepository.DeleteAll`): any of them may pair again. Their conversations
   stay on the disk of the machine: before the person goes, the identifiers of all their
   conversations, of live and deleted sessions alike, join the conversations the default user has
-  deleted, so that the import of the terminal never brings them in.
+  deleted, so that the import of the terminal never brings them in. Their row stays, marked
+  removed, for the records that still name them (their events, their sessions until purged); no
+  query finds them from then on, their name serves again, and a code made for them answers `401`.
 - While its person exists, a key revoked with `DELETE /v1/keys/{key_id}` is never registered again,
   for anyone.
 
@@ -182,11 +184,15 @@ readable by `GET /v1/admin/pairings/{code_id}` for 10 minutes. The code is a sec
 ### `POST /v1/pair`
 
 Served on the network listener only, without a signature, and only while a code is pending; with
-no code pending it answers `401`, as any request without a signature. It is limited to 10 requests
-a minute per client address, beyond which it answers `429 RESOURCE_EXHAUSTED`: the remote address in
-`mtls`, the `CF-Connecting-IP` header that `cloudflared` sets in `cloudflare` (any process of the
-machine could set it on the loopback listener too, but such a process administers the service
-anyway).
+no code pending it answers `401`, as any request without a signature, without reading its body. It
+reads at most 64 KiB of its body and answers `413 PAYLOAD_TOO_LARGE` beyond, without waiting for
+the rest. It is limited to 10 requests a minute per client, beyond which it answers
+`429 RESOURCE_EXHAUSTED`: the requests of the current minute count, and those of the minute before
+in the share of it the last sixty seconds still cover. A client is the remote address in `mtls`,
+the `CF-Connecting-IP` header that `cloudflared` sets in `cloudflare` (any process of the machine
+could set it on the loopback listener too, but such a process administers the service anyway), and
+all the addresses of an IPv6 /64 are one client. At most 4096 clients are counted in a minute: once
+they are, a client not counted yet gets `429` until the minute ends.
 
 1. The app connects to the address of the code and checks the key of the service: on `mtls`, the
    key of the TLS certificate must have the key id of the code, and the app presents a
@@ -200,7 +206,9 @@ anyway).
    holds the key being paired: until both hold, every answer is `401`, so that nothing is learnt
    about the keys of the service without the secret. A valid proof consumes the code, whatever
    follows. The service then creates the person (or finds them for `--user`), registers the key,
-   and answers `PairResponse`: the person and the machine.
+   and answers `PairResponse`: the person and the machine. A code consumed by a key the service
+   then refuses reads `used` and names nobody (`GET /v1/admin/pairings/{code_id}`, a person without
+   an id), which `hubloo pair` reports as a refusal.
 
 ## Errors of the routes
 
@@ -211,7 +219,9 @@ reads the status.
 | Route                                   | Case                                                                               | Answer                    |
 | --------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------- |
 | `POST /v1/pair`                         | unknown, used, expired, cancelled or burnt code; wrong proof; certificate mismatch | `401 UNAUTHENTICATED`     |
-| `POST /v1/pair`                         | more than 10 requests in the last minute from the client address                   | `429 RESOURCE_EXHAUSTED`  |
+| `POST /v1/pair`                         | more than 10 requests in the last minute from the client (an IPv6 /64 is one)      | `429 RESOURCE_EXHAUSTED`  |
+| `POST /v1/pair`                         | a client not counted yet, once 4096 clients are counted in the current minute      | `429 RESOURCE_EXHAUSTED`  |
+| `POST /v1/pair`                         | a body larger than 64 KiB                                                          | `413 PAYLOAD_TOO_LARGE`   |
 | `POST /v1/pair`                         | public key not a P-256 SubjectPublicKeyInfo, after a valid proof                   | `400 INVALID_ARGUMENT`    |
 | `POST /v1/pair`                         | key held by another person, or revoked, after a valid proof                        | `409 ALREADY_EXISTS`      |
 | `POST /v1/pair`                         | key already held by this person (`--user`)                                         | `200`, nothing changes    |
@@ -226,6 +236,7 @@ reads the status.
 | `POST /v1/admin/pairings`               | existing name unknown                                                              | `404 NOT_FOUND`           |
 | `POST /v1/admin/pairings`               | 10 codes already pending                                                           | `429 RESOURCE_EXHAUSTED`  |
 | `GET`, `DELETE /v1/admin/pairings/{id}` | unknown, or finished more than 10 minutes ago                                      | `404 NOT_FOUND`           |
+| `DELETE /v1/admin/pairings/{id}`        | no longer pending                                                                  | `409 FAILED_PRECONDITION` |
 | `DELETE /v1/admin/users/{user_id}`      | unknown                                                                            | `404 NOT_FOUND`           |
 | `DELETE /v1/admin/users/{user_id}`      | the default user                                                                   | `409 FAILED_PRECONDITION` |
 | `GET /v1/directories`                   | `path` not absolute or not clean; not a directory                                  | `400 INVALID_ARGUMENT`    |
