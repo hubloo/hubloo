@@ -4,6 +4,7 @@ package stream
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/http"
@@ -19,6 +20,7 @@ import (
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/identity"
 	"github.com/hubloo/hubloo/internal/machine"
+	"github.com/hubloo/hubloo/internal/serverkey"
 )
 
 // MaxReplay is how many events a client may be behind and still be replayed; further behind, it
@@ -30,6 +32,17 @@ const PageSize = 500
 
 // PingInterval is how often the service checks a connection is alive, as the app does.
 const PingInterval = 15 * time.Second
+
+// ChallengeHeader carries the challenge of a client that asks the service to prove itself in the
+// Hello: ChallengeSize random bytes in base64url without padding (docs/remote.md).
+const ChallengeHeader = "Hubloo-Challenge"
+
+// ChallengeSize is the size of a challenge, in bytes.
+const ChallengeSize = serverkey.HelloChallengeSize
+
+// errMalformedChallenge refuses a challenge that is not ChallengeSize bytes in base64url without
+// padding.
+var errMalformedChallenge = errors.New("MALFORMED_CHALLENGE")
 
 // The reasons of a Resync, stable codes.
 const (
@@ -150,6 +163,13 @@ func (s *stream) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "INTERNAL", "the user cannot be found")
 		return
 	}
+	challenge, err := readChallenge(r)
+	if err != nil {
+		s.log.Debug().Err(err).Msg("refuse a stream")
+		writeError(w, http.StatusBadRequest, "INVALID_ARGUMENT",
+			fmt.Sprintf("%s is not one value of %d bytes in base64url without padding", ChallengeHeader, ChallengeSize))
+		return
+	}
 	if !s.register() {
 		writeError(w, http.StatusServiceUnavailable, "SHUTTING_DOWN", "the service is stopping")
 		return
@@ -162,10 +182,27 @@ func (s *stream) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := &connection{
-		stream: s, ws: ws, userID: userID, began: began, log: s.log.With().Str("user_id", userID).Logger(),
+		stream: s, ws: ws, userID: userID, began: began, challenge: challenge,
+		log:          s.log.With().Str("user_id", userID).Logger(),
 		fingerprints: make(chan fingerprinted, 1),
 	}
 	c.serve(r.Context())
+}
+
+// readChallenge returns the challenge of the request, nil when it carries none.
+func readChallenge(r *http.Request) ([]byte, error) {
+	values := r.Header.Values(ChallengeHeader)
+	if len(values) == 0 {
+		return nil, nil
+	}
+	if len(values) > 1 {
+		return nil, fmt.Errorf("%d challenges: %w", len(values), errMalformedChallenge)
+	}
+	challenge, err := base64.RawURLEncoding.Strict().DecodeString(values[0])
+	if err != nil || len(challenge) != ChallengeSize {
+		return nil, errMalformedChallenge
+	}
+	return challenge, nil
 }
 
 // register counts a new connection, unless the stream is shutting down.
