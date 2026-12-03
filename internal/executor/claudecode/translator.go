@@ -115,6 +115,9 @@ type translator struct {
 	// background holds, by task_id, the tasks the agent runs or ran in the background, and those
 	// it may send there, of the process of the agent that runs now.
 	background map[string]*backgroundTask
+	// launched holds, by the id of its agent, the tool_use_id of each call that started a sub-agent
+	// in the background: such a call runs until its agent ends, long after its result came.
+	launched map[string]string
 	// streamed holds, by message of the API, the text items streamed but not yet completed.
 	streamed    map[string][]*hubloov1.Item
 	permissions map[string]permission
@@ -190,6 +193,7 @@ func newTranslator(
 		byMessage:   map[string][]*hubloov1.Item{},
 		taskCalls:   map[string]taskCall{},
 		background:  map[string]*backgroundTask{},
+		launched:    map[string]string{},
 		permissions: map[string]permission{},
 		limits:      map[string]executor.Limit{},
 	}
@@ -807,6 +811,23 @@ func staged(structured json.RawMessage) bool {
 	return json.Unmarshal(structured, &result) == nil && result.Staged
 }
 
+// agentTools are the tools through which the agent starts a sub-agent.
+var agentTools = map[string]bool{"Agent": true, "Task": true}
+
+// launchedAgent returns the agent a call of tool started in the background, as its result says;
+// empty when the call started none there. A workflow launched answers alike, but the block of the
+// background follows it.
+func launchedAgent(tool string, structured json.RawMessage) string {
+	var result struct {
+		Status  string `json:"status"`
+		AgentID string `json:"agentId"`
+	}
+	if !agentTools[tool] || json.Unmarshal(structured, &result) != nil || result.Status != "async_launched" {
+		return ""
+	}
+	return result.AgentID
+}
+
 // detached tells whether the result of a call says the call goes on in the background.
 func detached(structured json.RawMessage) bool {
 	var result struct {
@@ -952,12 +973,17 @@ func (t *translator) toolResult(agent string, block contentBlock, structured jso
 		output := toolOutput(block.Content)
 		call.Output = cut(output, maxOutput)
 		failed := block.IsError && !alreadyRead(call.GetName(), output)
+		launched := launchedAgent(call.GetName(), structured)
 		switch {
 		// A denial the agent reports is advisory: a call that answers without an error ran.
 		case failed && t.refused[block.ToolUseID]:
 			call.Status = hubloov1.ToolCallStatus_TOOL_CALL_STATUS_REFUSED
 		case failed:
 			call.Status = hubloov1.ToolCallStatus_TOOL_CALL_STATUS_FAILED
+		case launched != "":
+			// The result only says the sub-agent started: the call runs until a message about the
+			// task of its agent says it ended.
+			t.launched[launched] = block.ToolUseID
 		default:
 			call.Status = hubloov1.ToolCallStatus_TOOL_CALL_STATUS_SUCCEEDED
 			switch {

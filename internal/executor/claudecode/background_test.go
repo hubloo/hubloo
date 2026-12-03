@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/hubloo/hubloo/internal/executor"
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 )
 
 const devServer = "npm run dev -- --port 3000\n# until stopped"
@@ -191,4 +192,150 @@ func started(id, toolUseID, kind, more string) string {
 // listed is the background_tasks_changed that lists tasks.
 func listed(tasks ...string) string {
 	return `{"type":"system","subtype":"background_tasks_changed","tasks":[` + strings.Join(tasks, ",") + "]}"
+}
+
+// launchResult is the result of a call of the Agent tool whose sub-agent goes on in the background.
+const launchResult = `{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_agent",` +
+	`"content":"Async agent launched successfully.\nagentId: agent_1"}]},"tool_use_result":{"status":"async_launched",` +
+	`"isAsync":true,"agentId":"agent_1","description":"Review the routes","prompt":"Review them","outputFile":"/tmp/agent_1.output"}}`
+
+// launchAgent has the agent start a sub-agent in the background.
+func launchAgent(t *testing.T, tr *translator) {
+	t.Helper()
+	tr.event(agentEvent(taskUse("toolu_agent", "Agent", `{"description":"Review the routes","prompt":"Review them","run_in_background":true}`)))
+	tr.event(agentEvent(started("agent_1", "toolu_agent", "local_agent", `"is_backgrounded":true`)))
+	require.Len(t, upserts(tr.event(agentEvent(launchResult))), 1)
+}
+
+func TestABackgroundAgentRunsUntilItEnds(t *testing.T) {
+	tr, _ := busy(t)
+	tr.event(agentEvent(taskUse("toolu_agent", "Agent", `{"description":"Review the routes","prompt":"Review them","run_in_background":true}`)))
+	tr.event(agentEvent(started("agent_1", "toolu_agent", "local_agent", `"is_backgrounded":true`)))
+
+	launched := tr.event(agentEvent(launchResult))
+
+	items := upserts(launched)
+	require.Len(t, items, 1)
+	assert.Equal(t, running, items[0].GetToolCall().GetStatus())
+	assert.Contains(t, items[0].GetToolCall().GetOutput(), "agentId: agent_1", "the app names the agent from it")
+	assert.Equal(t, []hubloov1.ActivityPhase{sending}, phases(launched), "the agent no longer waits for the call")
+	turn := tr.event(agentEvent(`{"type":"result","subtype":"success","is_error":false}`))
+	assert.Empty(t, toolCalls(turn), "the sub-agent outlives the turn")
+
+	ended := upserts(tr.event(agentEvent(
+		`{"type":"system","subtype":"task_notification","task_id":"agent_1","tool_use_id":"toolu_agent","status":"completed","summary":"Agent finished"}`,
+	)))
+
+	require.Len(t, ended, 1)
+	assert.Equal(t, items[0].GetId(), ended[0].GetId())
+	assert.Equal(t, succeeded, ended[0].GetToolCall().GetStatus())
+	assert.Contains(t, ended[0].GetToolCall().GetOutput(), "agentId: agent_1")
+}
+
+func TestABackgroundAgentEndsAsClaudeCodeSays(t *testing.T) {
+	ends := map[string]hubloov1.ToolCallStatus{
+		`"subtype":"task_notification","status":"completed"`:      succeeded,
+		`"subtype":"task_notification","status":"failed"`:         failed,
+		`"subtype":"task_notification","status":"stopped"`:        failed,
+		`"subtype":"task_updated","patch":{"status":"completed"}`: succeeded,
+		`"subtype":"task_updated","patch":{"status":"killed"}`:    failed,
+	}
+	for end, want := range ends {
+		t.Run(end, func(t *testing.T) {
+			tr, _ := busy(t)
+			launchAgent(t, tr)
+
+			items := upserts(tr.event(agentEvent(`{"type":"system",` + end + `,"task_id":"agent_1"}`)))
+
+			require.Len(t, items, 1)
+			assert.Equal(t, want, items[0].GetToolCall().GetStatus())
+		})
+	}
+}
+
+func TestTheFirstWordOfHowABackgroundAgentEndedStands(t *testing.T) {
+	tr, _ := busy(t)
+	launchAgent(t, tr)
+	tr.event(agentEvent(`{"type":"system","subtype":"task_updated","task_id":"agent_1","patch":{"status":"failed"}}`))
+
+	late := tr.event(agentEvent(`{"type":"system","subtype":"task_notification","task_id":"agent_1","tool_use_id":"toolu_agent","status":"completed"}`))
+
+	assert.Empty(t, upserts(late))
+}
+
+func TestABackgroundAgentTheAgentResumesRunsAgain(t *testing.T) {
+	tr, _ := busy(t)
+	launchAgent(t, tr)
+	tr.event(agentEvent(`{"type":"system","subtype":"task_notification","task_id":"agent_1","tool_use_id":"toolu_agent","status":"completed"}`))
+
+	// The agent resumes the sub-agent with a message: the task keeps the id of the agent, and names
+	// the call that sent the message, or none.
+	resumed := upserts(tr.event(agentEvent(started("agent_1", "toolu_send", "local_agent", `"is_backgrounded":true`))))
+	ended := upserts(tr.event(agentEvent(`{"type":"system","subtype":"task_notification","task_id":"agent_1","tool_use_id":"toolu_send","status":"failed"}`)))
+
+	require.Len(t, resumed, 1)
+	assert.Equal(t, running, resumed[0].GetToolCall().GetStatus())
+	require.Len(t, ended, 1)
+	assert.Equal(t, failed, ended[0].GetToolCall().GetStatus())
+}
+
+func TestTheEndOfATaskLeavesTheCallsOfTheForegroundToTheirResult(t *testing.T) {
+	tr, _ := busy(t)
+	tr.event(agentEvent(taskUse("toolu_fg", "Agent", `{"description":"Review the routes","prompt":"Review them"}`)))
+	tr.event(agentEvent(started("agent_1", "toolu_fg", "local_agent", `"is_backgrounded":false`)))
+	tr.event(agentEvent(taskUse("toolu_sh", "Bash", `{"command":"go test ./..."}`)))
+	tr.event(agentEvent(started("bash_1", "toolu_sh", "local_bash", `"is_backgrounded":false`)))
+
+	updates := tr.event(agentEvent(`{"type":"system","subtype":"task_notification","task_id":"agent_1","tool_use_id":"toolu_fg","status":"completed"}`))
+	updates = append(updates, tr.event(agentEvent(`{"type":"system","subtype":"task_notification","task_id":"bash_1","tool_use_id":"toolu_sh","status":"completed"}`))...)
+
+	assert.Empty(t, upserts(updates), "their results say how they ended")
+}
+
+func TestABackgroundAgentStopsWithTheAgent(t *testing.T) {
+	tr, _ := busy(t)
+	launchAgent(t, tr)
+
+	items := upserts(tr.lost("the runner went away"))
+
+	require.Len(t, items, 1)
+	assert.Equal(t, failed, items[0].GetToolCall().GetStatus())
+}
+
+func TestOnlyASubAgentLaunchedRunsUntilItsTaskEnds(t *testing.T) {
+	tr, _ := busy(t)
+	tr.event(agentEvent(taskUse("toolu_flow", "Workflow", `{"name":"spec"}`)))
+
+	items := upserts(tr.event(agentEvent(`{"type":"user","message":{"role":"user","content":[{"type":"tool_result",` +
+		`"tool_use_id":"toolu_flow","content":"Workflow launched."}]},"tool_use_result":{"status":"async_launched","agentId":"flow_1"}}`)))
+
+	require.Len(t, items, 1)
+	assert.Equal(t, succeeded, items[0].GetToolCall().GetStatus(), "the block of the background follows a workflow")
+}
+
+func TestASubAgentLaunchedByASubAgentRunsUntilItEnds(t *testing.T) {
+	tr, _ := busy(t)
+	tr.event(agentEvent(`{"type":"assistant","parent_tool_use_id":"toolu_parent","message":{"id":"m","content":[{"type":"tool_use",` +
+		`"id":"toolu_child","name":"Agent","input":{"description":"Read the docs","prompt":"Read them","run_in_background":true}}]}}`))
+	launched := upserts(tr.event(agentEvent(`{"type":"user","parent_tool_use_id":"toolu_parent","message":{"role":"user","content":[` +
+		`{"type":"tool_result","tool_use_id":"toolu_child","content":"Async agent launched successfully.\nagentId: agent_2"}]},` +
+		`"tool_use_result":{"status":"async_launched","agentId":"agent_2"}}`)))
+	require.Len(t, launched, 1)
+	assert.Equal(t, running, launched[0].GetToolCall().GetStatus())
+
+	ended := upserts(tr.event(agentEvent(`{"type":"system","subtype":"task_notification","task_id":"agent_2","status":"completed"}`)))
+
+	require.Len(t, ended, 1)
+	assert.Equal(t, succeeded, ended[0].GetToolCall().GetStatus())
+}
+
+// toolCalls returns the tool calls among the items upserted.
+func toolCalls(updates []executor.Update) []*hubloov1.ToolCall {
+	var calls []*hubloov1.ToolCall
+	for _, item := range upserts(updates) {
+		if call := item.GetToolCall(); call != nil {
+			calls = append(calls, call)
+		}
+	}
+	return calls
 }

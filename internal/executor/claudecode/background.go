@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/hubloo/hubloo/internal/executor"
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 )
 
 // backgroundKinds are the kinds of the tasks Claude Code runs in the background that the inspector
@@ -109,6 +110,7 @@ func (t *translator) taskStarted(m *sdkTaskMessage) {
 	b.backgrounded = b.backgrounded || m.IsBackgrounded == nil || *m.IsBackgrounded
 	b.status = executor.BackgroundRunning
 	t.reportBackground(b)
+	t.agentResumed(m.TaskID)
 }
 
 // taskUpdated follows a task that goes to the background, or ends.
@@ -122,6 +124,7 @@ func (t *translator) taskUpdated(m *sdkTaskMessage) {
 	}
 	t.taskEnded(b, m.Patch.Status)
 	t.reportBackground(b)
+	t.agentEnded(m.TaskID, m.Patch.Status)
 }
 
 // taskNotified follows a task that ended.
@@ -130,6 +133,7 @@ func (t *translator) taskNotified(m *sdkTaskMessage) {
 		t.taskEnded(b, m.Status)
 		t.reportBackground(b)
 	}
+	t.agentEnded(m.TaskID, m.Status)
 }
 
 // taskEnded records how a task ended, when status says it ended: the first word of how it ended
@@ -167,6 +171,53 @@ func (t *translator) backgroundChanged(live []sdkTask) {
 			b.status = executor.BackgroundUnknown
 			t.reportBackground(b)
 		}
+	}
+}
+
+// callEnds are the statuses of a call once its task ends, as task_updated and task_notification say
+// it: a task stopped did not do what it was asked.
+var callEnds = map[string]hubloov1.ToolCallStatus{
+	"completed": hubloov1.ToolCallStatus_TOOL_CALL_STATUS_SUCCEEDED,
+	"failed":    hubloov1.ToolCallStatus_TOOL_CALL_STATUS_FAILED,
+	"killed":    hubloov1.ToolCallStatus_TOOL_CALL_STATUS_FAILED,
+	"stopped":   hubloov1.ToolCallStatus_TOOL_CALL_STATUS_FAILED,
+}
+
+// agentEnded ends the call that started in the background the sub-agent of the task taskID, as
+// status, the end of the task, says; the first word of how a run ended stands. Claude Code names
+// the task of a sub-agent by its agent, which the result of the call gave: the call that resumes
+// it with a message is another. Every other task ends with the result of its call.
+func (t *translator) agentEnded(taskID, status string) {
+	if item := t.launchedCall(taskID); item.GetToolCall().GetStatus() == hubloov1.ToolCallStatus_TOOL_CALL_STATUS_RUNNING {
+		t.endCall(item, status)
+	}
+}
+
+// agentResumed runs again the call that started in the background the sub-agent of the task
+// taskID once the task starts again, as when the agent sends the sub-agent a message.
+func (t *translator) agentResumed(taskID string) {
+	item := t.launchedCall(taskID)
+	if call := item.GetToolCall(); call != nil && call.GetStatus() != hubloov1.ToolCallStatus_TOOL_CALL_STATUS_RUNNING {
+		call.Status = hubloov1.ToolCallStatus_TOOL_CALL_STATUS_RUNNING
+		t.upsert(item)
+	}
+}
+
+// launchedCall returns the item of the call that started in the background the sub-agent agentID,
+// nil when no call did.
+func (t *translator) launchedCall(agentID string) *hubloov1.Item {
+	toolUseID, ok := t.launched[agentID]
+	if !ok {
+		return nil
+	}
+	return t.tools[toolUseID]
+}
+
+// endCall gives a call the status of the end of its task, when status says one.
+func (t *translator) endCall(item *hubloov1.Item, status string) {
+	if end, ok := callEnds[status]; ok && item.GetToolCall().GetStatus() != end {
+		item.GetToolCall().Status = end
+		t.upsert(item)
 	}
 }
 
