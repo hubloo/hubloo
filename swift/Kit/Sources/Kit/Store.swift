@@ -148,14 +148,6 @@ public final class Store {
         await disconnect(machine: machineID, keepingState: false)
     }
 
-    /// Reconnects every machine right away: the app calls it when the network comes back, on wake
-    /// and in the foreground.
-    public func reconnectNow() async {
-        for machine in machines.values {
-            await machine.connection.reconnectNow()
-        }
-    }
-
     /// The state of the connection of the machine machineID.
     public func connectionState(of machineID: String) -> ConnectionState {
         connectionStates[machineID] ?? .offline
