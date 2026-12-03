@@ -9,6 +9,7 @@ package hubloov1
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	durationpb "google.golang.org/protobuf/types/known/durationpb"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
@@ -887,9 +888,16 @@ type ApiRetry struct {
 	// How many times the agent retries at most before it gives up.
 	MaxRetries int32 `protobuf:"varint,2,opt,name=max_retries,json=maxRetries,proto3" json:"max_retries,omitempty"`
 	// Why the last attempt failed.
-	Kind          ApiErrorKind `protobuf:"varint,3,opt,name=kind,proto3,enum=hubloo.v1.ApiErrorKind" json:"kind,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Kind ApiErrorKind `protobuf:"varint,3,opt,name=kind,proto3,enum=hubloo.v1.ApiErrorKind" json:"kind,omitempty"`
+	// When the agent makes the retry; unset when it did not say.
+	RetryTime *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=retry_time,json=retryTime,proto3" json:"retry_time,omitempty"`
+	// The HTTP status the API answered the last attempt with; zero when no answer came.
+	HttpStatus int32 `protobuf:"varint,5,opt,name=http_status,json=httpStatus,proto3" json:"http_status,omitempty"`
+	// How long the last attempt waited for the API to start answering before it gave up; unset when
+	// it did not give up on a silent API.
+	NoResponseAfter *durationpb.Duration `protobuf:"bytes,6,opt,name=no_response_after,json=noResponseAfter,proto3" json:"no_response_after,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *ApiRetry) Reset() {
@@ -941,6 +949,27 @@ func (x *ApiRetry) GetKind() ApiErrorKind {
 		return x.Kind
 	}
 	return ApiErrorKind_API_ERROR_KIND_UNSPECIFIED
+}
+
+func (x *ApiRetry) GetRetryTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.RetryTime
+	}
+	return nil
+}
+
+func (x *ApiRetry) GetHttpStatus() int32 {
+	if x != nil {
+		return x.HttpStatus
+	}
+	return 0
+}
+
+func (x *ApiRetry) GetNoResponseAfter() *durationpb.Duration {
+	if x != nil {
+		return x.NoResponseAfter
+	}
+	return nil
 }
 
 // Resync tells the app its cursor is too old to replay: it reloads the sessions, then subscribes
@@ -1119,7 +1148,7 @@ var File_hubloo_v1_stream_proto protoreflect.FileDescriptor
 
 const file_hubloo_v1_stream_proto_rawDesc = "" +
 	"\n" +
-	"\x16hubloo/v1/stream.proto\x12\thubloo.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x14hubloo/v1/item.proto\x1a\x17hubloo/v1/machine.proto\x1a\x16hubloo/v1/module.proto\x1a\x17hubloo/v1/project.proto\x1a\x17hubloo/v1/session.proto\"s\n" +
+	"\x16hubloo/v1/stream.proto\x12\thubloo.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x14hubloo/v1/item.proto\x1a\x17hubloo/v1/machine.proto\x1a\x16hubloo/v1/module.proto\x1a\x17hubloo/v1/project.proto\x1a\x17hubloo/v1/session.proto\"s\n" +
 	"\vClientFrame\x124\n" +
 	"\tsubscribe\x18\x01 \x01(\v2\x14.hubloo.v1.SubscribeH\x00R\tsubscribe\x12%\n" +
 	"\x04ping\x18\x02 \x01(\v2\x0f.hubloo.v1.PingH\x00R\x04pingB\a\n" +
@@ -1170,12 +1199,17 @@ const file_hubloo_v1_stream_proto_rawDesc = "" +
 	"\finput_tokens\x18\x03 \x01(\x03R\vinputTokens\x12#\n" +
 	"\routput_tokens\x18\x04 \x01(\x03R\foutputTokens\x12\x12\n" +
 	"\x04tool\x18\x05 \x01(\tR\x04tool\x12)\n" +
-	"\x05retry\x18\x06 \x01(\v2\x13.hubloo.v1.ApiRetryR\x05retry\"r\n" +
+	"\x05retry\x18\x06 \x01(\v2\x13.hubloo.v1.ApiRetryR\x05retry\"\x95\x02\n" +
 	"\bApiRetry\x12\x18\n" +
 	"\aattempt\x18\x01 \x01(\x05R\aattempt\x12\x1f\n" +
 	"\vmax_retries\x18\x02 \x01(\x05R\n" +
 	"maxRetries\x12+\n" +
-	"\x04kind\x18\x03 \x01(\x0e2\x17.hubloo.v1.ApiErrorKindR\x04kind\" \n" +
+	"\x04kind\x18\x03 \x01(\x0e2\x17.hubloo.v1.ApiErrorKindR\x04kind\x129\n" +
+	"\n" +
+	"retry_time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tretryTime\x12\x1f\n" +
+	"\vhttp_status\x18\x05 \x01(\x05R\n" +
+	"httpStatus\x12E\n" +
+	"\x11no_response_after\x18\x06 \x01(\v2\x19.google.protobuf.DurationR\x0fnoResponseAfter\" \n" +
 	"\x06Resync\x12\x16\n" +
 	"\x06reason\x18\x01 \x01(\tR\x06reason\"[\n" +
 	"\x04Pong\x12\x14\n" +
@@ -1233,6 +1267,7 @@ var file_hubloo_v1_stream_proto_goTypes = []any{
 	(*GitState)(nil),              // 19: hubloo.v1.GitState
 	(*Project)(nil),               // 20: hubloo.v1.Project
 	(ApiErrorKind)(0),             // 21: hubloo.v1.ApiErrorKind
+	(*durationpb.Duration)(nil),   // 22: google.protobuf.Duration
 }
 var file_hubloo_v1_stream_proto_depIdxs = []int32{
 	2,  // 0: hubloo.v1.ClientFrame.subscribe:type_name -> hubloo.v1.Subscribe
@@ -1255,12 +1290,14 @@ var file_hubloo_v1_stream_proto_depIdxs = []int32{
 	15, // 17: hubloo.v1.Activity.since:type_name -> google.protobuf.Timestamp
 	10, // 18: hubloo.v1.Activity.retry:type_name -> hubloo.v1.ApiRetry
 	21, // 19: hubloo.v1.ApiRetry.kind:type_name -> hubloo.v1.ApiErrorKind
-	13, // 20: hubloo.v1.Pong.fingerprint:type_name -> hubloo.v1.StateFingerprint
-	21, // [21:21] is the sub-list for method output_type
-	21, // [21:21] is the sub-list for method input_type
-	21, // [21:21] is the sub-list for extension type_name
-	21, // [21:21] is the sub-list for extension extendee
-	0,  // [0:21] is the sub-list for field type_name
+	15, // 20: hubloo.v1.ApiRetry.retry_time:type_name -> google.protobuf.Timestamp
+	22, // 21: hubloo.v1.ApiRetry.no_response_after:type_name -> google.protobuf.Duration
+	13, // 22: hubloo.v1.Pong.fingerprint:type_name -> hubloo.v1.StateFingerprint
+	23, // [23:23] is the sub-list for method output_type
+	23, // [23:23] is the sub-list for method input_type
+	23, // [23:23] is the sub-list for extension type_name
+	23, // [23:23] is the sub-list for extension extendee
+	0,  // [0:23] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_v1_stream_proto_init() }

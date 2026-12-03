@@ -452,9 +452,36 @@ public nonisolated struct Hubloo_V1_ApiRetry: Sendable {
   /// Why the last attempt failed.
   public var kind: Hubloo_V1_ApiErrorKind = .unspecified
 
+  /// When the agent makes the retry; unset when it did not say.
+  public var retryTime: SwiftProtobuf.Google_Protobuf_Timestamp {
+    get {_retryTime ?? SwiftProtobuf.Google_Protobuf_Timestamp()}
+    set {_retryTime = newValue}
+  }
+  /// Returns true if `retryTime` has been explicitly set.
+  public var hasRetryTime: Bool {self._retryTime != nil}
+  /// Clears the value of `retryTime`. Subsequent reads from it will return its default value.
+  public mutating func clearRetryTime() {self._retryTime = nil}
+
+  /// The HTTP status the API answered the last attempt with; zero when no answer came.
+  public var httpStatus: Int32 = 0
+
+  /// How long the last attempt waited for the API to start answering before it gave up; unset when
+  /// it did not give up on a silent API.
+  public var noResponseAfter: SwiftProtobuf.Google_Protobuf_Duration {
+    get {_noResponseAfter ?? SwiftProtobuf.Google_Protobuf_Duration()}
+    set {_noResponseAfter = newValue}
+  }
+  /// Returns true if `noResponseAfter` has been explicitly set.
+  public var hasNoResponseAfter: Bool {self._noResponseAfter != nil}
+  /// Clears the value of `noResponseAfter`. Subsequent reads from it will return its default value.
+  public mutating func clearNoResponseAfter() {self._noResponseAfter = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
+
+  fileprivate var _retryTime: SwiftProtobuf.Google_Protobuf_Timestamp? = nil
+  fileprivate var _noResponseAfter: SwiftProtobuf.Google_Protobuf_Duration? = nil
 }
 
 /// Resync tells the app its cursor is too old to replay: it reloads the sessions, then subscribes
@@ -1132,7 +1159,7 @@ nonisolated extension Hubloo_V1_Activity: SwiftProtobuf.Message, SwiftProtobuf._
 
 nonisolated extension Hubloo_V1_ApiRetry: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ApiRetry"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}attempt\0\u{3}max_retries\0\u{1}kind\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}attempt\0\u{3}max_retries\0\u{1}kind\0\u{3}retry_time\0\u{3}http_status\0\u{3}no_response_after\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1143,12 +1170,19 @@ nonisolated extension Hubloo_V1_ApiRetry: SwiftProtobuf.Message, SwiftProtobuf._
       case 1: try { try decoder.decodeSingularInt32Field(value: &self.attempt) }()
       case 2: try { try decoder.decodeSingularInt32Field(value: &self.maxRetries) }()
       case 3: try { try decoder.decodeSingularEnumField(value: &self.kind) }()
+      case 4: try { try decoder.decodeSingularMessageField(value: &self._retryTime) }()
+      case 5: try { try decoder.decodeSingularInt32Field(value: &self.httpStatus) }()
+      case 6: try { try decoder.decodeSingularMessageField(value: &self._noResponseAfter) }()
       default: break
       }
     }
   }
 
   public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
     if self.attempt != 0 {
       try visitor.visitSingularInt32Field(value: self.attempt, fieldNumber: 1)
     }
@@ -1158,6 +1192,15 @@ nonisolated extension Hubloo_V1_ApiRetry: SwiftProtobuf.Message, SwiftProtobuf._
     if self.kind != .unspecified {
       try visitor.visitSingularEnumField(value: self.kind, fieldNumber: 3)
     }
+    try { if let v = self._retryTime {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 4)
+    } }()
+    if self.httpStatus != 0 {
+      try visitor.visitSingularInt32Field(value: self.httpStatus, fieldNumber: 5)
+    }
+    try { if let v = self._noResponseAfter {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 6)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -1165,6 +1208,9 @@ nonisolated extension Hubloo_V1_ApiRetry: SwiftProtobuf.Message, SwiftProtobuf._
     if lhs.attempt != rhs.attempt {return false}
     if lhs.maxRetries != rhs.maxRetries {return false}
     if lhs.kind != rhs.kind {return false}
+    if lhs._retryTime != rhs._retryTime {return false}
+    if lhs.httpStatus != rhs.httpStatus {return false}
+    if lhs._noResponseAfter != rhs._noResponseAfter {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
