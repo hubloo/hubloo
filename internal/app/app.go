@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,6 +16,7 @@ import (
 	"go.uber.org/fx/fxevent"
 	"golang.org/x/sys/unix"
 
+	"github.com/hubloo/hubloo/internal/admin"
 	"github.com/hubloo/hubloo/internal/agenttools"
 	agenttoolsbuiltin "github.com/hubloo/hubloo/internal/agenttools/builtin"
 	"github.com/hubloo/hubloo/internal/api"
@@ -38,6 +38,7 @@ import (
 	"github.com/hubloo/hubloo/internal/history/storesink"
 	"github.com/hubloo/hubloo/internal/identity"
 	"github.com/hubloo/hubloo/internal/identity/local"
+	"github.com/hubloo/hubloo/internal/identity/signed"
 	"github.com/hubloo/hubloo/internal/importer"
 	importersqlite "github.com/hubloo/hubloo/internal/importer/sqlite"
 	"github.com/hubloo/hubloo/internal/inspector"
@@ -48,6 +49,7 @@ import (
 	menusqlite "github.com/hubloo/hubloo/internal/menu/sqlite"
 	"github.com/hubloo/hubloo/internal/module"
 	modulebuiltin "github.com/hubloo/hubloo/internal/module/builtin"
+	pairingmemory "github.com/hubloo/hubloo/internal/pairing/memory"
 	"github.com/hubloo/hubloo/internal/profiling"
 	"github.com/hubloo/hubloo/internal/project"
 	projectsqlite "github.com/hubloo/hubloo/internal/project/sqlite"
@@ -109,7 +111,7 @@ func Modules(cfg config.Config, log zerolog.Logger) fx.Option {
 		memory.Module,
 		fx.Provide(func(events event.EventLog) stream.EventSource { return events }),
 		fx.Provide(stream.NewStoreStateSource),
-		stream.Module,
+		streams,
 		historyclaudecode.Module,
 		historysqlite.Module,
 		storesink.Module,
@@ -118,8 +120,11 @@ func Modules(cfg config.Config, log zerolog.Logger) fx.Option {
 		importer.Module,
 		directoryosfs.Module,
 		api.Module,
+		admin.Module,
+		pairingmemory.Module,
+		signed.Module,
 		unixsocket.Module,
-		fx.Provide(fx.Annotate(SocketListener, fx.ResultTags(`group:"listeners"`))),
+		listeners(cfg),
 		transport.Module,
 		gitcli.Module,
 		fsnotify.Module,
@@ -128,11 +133,6 @@ func Modules(cfg config.Config, log zerolog.Logger) fx.Option {
 		inspector.Module,
 		profiling.Module,
 	)
-}
-
-// SocketListener is the listener of the Unix socket: the API acting for the default user.
-func SocketListener(t transport.Transport, handler http.Handler) transport.Listener {
-	return transport.Listener{Name: "socket", Transport: t, Handler: handler}
 }
 
 // DefaultUser is the user a local machine serves: the default user of its users, created on the
