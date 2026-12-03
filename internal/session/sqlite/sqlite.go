@@ -331,6 +331,28 @@ func (r *repository) ConversationDeleted(ctx context.Context, userID, executorSe
 	return true, nil
 }
 
+// heldByOthers is the query of ConversationHeldByOthers, given the user and the identifier twice.
+// It walks the users rather than the sessions, each CROSS JOIN keeping them in its outer loop: the
+// identifier of the executor leads no index, and every index of the sessions and of the deleted
+// conversations starts with their user.
+const heldByOthers = `SELECT
+	EXISTS (SELECT 1 FROM users u CROSS JOIN sessions s ON s.user_id = u.id
+		WHERE u.id <> ? AND s.executor_session_id = ? AND s.deleted = 0)
+	OR EXISTS (SELECT 1 FROM users u CROSS JOIN deleted_conversations d ON d.user_id = u.id
+		WHERE u.id <> ? AND d.executor_session_id = ?)`
+
+func (r *repository) ConversationHeldByOthers(ctx context.Context, userID, executorSessionID string) (bool, error) {
+	if err := r.outside(ctx); err != nil {
+		return false, err
+	}
+	var held bool
+	err := r.conn.QueryRowContext(ctx, heldByOthers, userID, executorSessionID, userID, executorSessionID).Scan(&held)
+	if err != nil {
+		return false, fmt.Errorf("look up the conversations of the other users: %w", err)
+	}
+	return held, nil
+}
+
 func (r *repository) SetExecutorSessionID(ctx context.Context, userID, sessionID, executorSessionID string) error {
 	return r.recordExecutorSession(ctx, userID, sessionID, executorSessionID, true)
 }

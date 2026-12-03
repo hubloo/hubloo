@@ -133,6 +133,8 @@ func TestFailuresOfTheDatabaseAreReturned(t *testing.T) {
 	require.Error(t, err)
 	_, _, err = repo.ListPage(t.Context(), owner, session.Page{})
 	require.Error(t, err)
+	_, err = repo.ConversationHeldByOthers(t.Context(), owner, "x")
+	require.ErrorContains(t, err, "look up the conversations of the other users")
 	require.ErrorContains(t, sqlite.NewReadCursors(db).Read(t.Context(), owner, s.GetId(), 1), "move the read cursor")
 }
 
@@ -187,6 +189,30 @@ func TestThePagesOfTheListReadAnIndexInOrder(t *testing.T) {
 			assert.Contains(t, joined, "(updated_at,id)<(?,?)", "%+v", c.page)
 		}
 	}
+}
+
+// The question of the import, asked for every conversation of the history, looks each user up in
+// the indexes that start with them, never reads every session.
+func TestTheConversationsOfTheOtherUsersAreLookedUpInTheirIndexes(t *testing.T) {
+	db, _, owner := setUp(t)
+
+	rows, err := db.QueryContext(t.Context(), "EXPLAIN QUERY PLAN "+sqlite.HeldByOthers, owner, "claude-1", owner, "claude-1")
+	require.NoError(t, err)
+	var plan []string
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		require.NoError(t, rows.Scan(&id, &parent, &unused, &detail))
+		plan = append(plan, detail)
+	}
+	require.NoError(t, rows.Err())
+	require.NoError(t, rows.Close())
+
+	joined := strings.Join(plan, "\n")
+	assert.Contains(t, joined, "SEARCH s USING INDEX sessions_by_executor (user_id=? AND executor_session_id=?)", joined)
+	assert.Contains(t, joined, "SEARCH d USING PRIMARY KEY (user_id=? AND executor_session_id=?)", joined)
+	assert.NotContains(t, joined, "SCAN s", joined)
+	assert.NotContains(t, joined, "SCAN d", joined)
 }
 
 func TestModuleProvidesTheRepository(t *testing.T) {

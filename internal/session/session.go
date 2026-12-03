@@ -102,6 +102,13 @@ type SessionRepository interface {
 	// GetByExecutorSessionID returns the session the executor knows by an identifier, or
 	// ErrNotFound.
 	GetByExecutorSessionID(ctx context.Context, userID, executorSessionID string) (*hubloov1.Session, error)
+	// ConversationHeldByOthers tells whether a session of a user other than userID holds the
+	// conversation the executor knows by executorSessionID, claimed or started, or held it until
+	// it was deleted or gave it up. It is the one call made for a user that reads across users: the
+	// executor keeps one history for every user of the machine, and the import of one user must
+	// leave alone the conversation of another, which would otherwise show up in their sessions and
+	// their search. It answers whether, never whose.
+	ConversationHeldByOthers(ctx context.Context, userID, executorSessionID string) (bool, error)
 }
 
 // ReadCursorRepository keeps, for each user and session, where the user read the session up to and

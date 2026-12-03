@@ -29,6 +29,8 @@ func TestTheRepositoryOutsideAUnitOfWorkRefusesItsContext(t *testing.T) {
 	require.ErrorIs(t, err, store.ErrNested)
 	_, _, err = repo.ListPage(ctx, owner, session.Page{})
 	require.ErrorIs(t, err, store.ErrNested)
+	_, err = repo.ConversationHeldByOthers(ctx, owner, "x")
+	require.ErrorIs(t, err, store.ErrNested)
 }
 
 func TestTheReadCursorsOutsideAUnitOfWorkRefuseTheirContext(t *testing.T) {
