@@ -192,7 +192,13 @@ import Testing
         let row = ToolPresentation.row(for: entry("mcp__github__create_pull_request", input: "{}"))
         #expect(row.subject == "github")
         #expect(row.count == "create_pull_request")
-        #expect(row.result == .succeeded)
+        #expect(row.result == nil)
+    }
+
+    @Test func aSucceededCommandShowsNothingAfterItsLabel() {
+        #expect(ToolPresentation.row(for: entry("Bash", input: #"{"command":"make"}"#)).result == nil)
+        #expect(ToolPresentation.row(for: entry("Bash", input: "{}", status: .running)).result == .running)
+        #expect(ToolPresentation.row(for: entry("Bash", input: "{}", status: .refused)).result == .failed)
     }
 
     @Test func anEntryRunsWhileOneOfItsCallsRuns() {
