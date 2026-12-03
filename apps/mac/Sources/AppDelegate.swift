@@ -58,6 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var observingSettings: Task<Void, Never>?
     private var keepingOrder: Task<Void, Never>?
     private var keepingGroups: Task<Void, Never>?
+    private var keepingFolders: Task<Void, Never>?
     private var notifying: Task<Void, Never>?
     private var terminationAllowed = false
 
@@ -92,6 +93,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         keepingGroups = Task { [services] in
             await ChatGroupKeeper.run(store: services.store, navigation: services.navigation)
+        }
+        keepingFolders = Task { [services] in
+            await FolderKeeper.run(store: services.store, settings: services.settings)
         }
         if scratch == nil {
             notifying = Task { [services] in await services.notifications.run() }
@@ -134,6 +138,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         observingSettings?.cancel()
         keepingOrder?.cancel()
         keepingGroups?.cancel()
+        keepingFolders?.cancel()
         notifying?.cancel()
     }
 }
