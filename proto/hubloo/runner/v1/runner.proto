@@ -210,7 +210,17 @@ message Event {
     PermissionModeChanged permission_mode_changed = 7;
     Reply reply = 8;
     MessageDropped message_dropped = 9;
+    WorkingFolder working_folder = 10;
   }
+}
+
+// WorkingFolder gives the folder the agent works in once one of its tool calls ends, failed or not,
+// a call of a sub-agent aside: a cd of its shell moves it, as into a worktree it made, and the
+// message that opens a turn says where it works only as the turn starts. It comes after every call,
+// moved or not.
+message WorkingFolder {
+  // The folder, absolute.
+  string cwd = 1;
 }
 
 // Ready says the runner runs, and which versions it holds.
