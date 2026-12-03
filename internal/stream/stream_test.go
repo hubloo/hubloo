@@ -1021,3 +1021,43 @@ func TestDisconnectCutsAStreamWhoseUserItRacedWith(t *testing.T) {
 
 	requireClose(t, c.closed(), websocket.StatusPolicyViolation, "DISCONNECTED")
 }
+
+// handOver resolves the user as a handler of a listener does before the stream: it takes the
+// generation first, then a Disconnect lands, then it resolves the user.
+type handOver struct{ stream stream.Stream }
+
+func (h handOver) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	gen := h.stream.Generation()
+	h.stream.Disconnect(r.Header.Get("X-User"))
+	ctx := identity.WithUser(stream.WithGeneration(r.Context(), gen), r.Header.Get("X-User"))
+	h.stream.ServeHTTP(w, r.WithContext(ctx))
+}
+
+func TestAStreamCountsFromTheGenerationItsListenerTook(t *testing.T) {
+	machines := mocks.NewMachineService(t)
+	machines.EXPECT().Get(mock.Anything).Return(studio, nil).Maybe()
+	source := streamtest.NewSource()
+	s := stream.NewStreamWithOptions(identity.Resolved(), memory.New(16), source, source, machines, zerolog.Nop(), stream.DefaultOptions())
+	server := httptest.NewServer(handOver{stream: s})
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		assert.NoError(t, s.Shutdown(ctx))
+		server.Close()
+	})
+	f := &fixture{t: t, stream: s, server: server, source: source}
+	before := s.Generation()
+
+	c := f.dial("usr_a")
+
+	requireClose(t, c.closed(), websocket.StatusPolicyViolation, "DISCONNECTED")
+	assert.Equal(t, before+1, s.Generation())
+}
+
+func TestAGenerationTravelsInTheContext(t *testing.T) {
+	_, ok := stream.GenerationFrom(t.Context())
+	assert.False(t, ok)
+	got, ok := stream.GenerationFrom(stream.WithGeneration(t.Context(), 7))
+	assert.True(t, ok)
+	assert.Equal(t, uint64(7), got)
+}
