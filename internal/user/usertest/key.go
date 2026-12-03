@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/hubloo/hubloo/internal/user"
+	"github.com/hubloo/hubloo/pkg/kit/id"
 	"github.com/hubloo/hubloo/pkg/kit/p256"
 )
 
@@ -30,6 +31,38 @@ const unknownUser = "usr_01jzzzzzzzzzzzzzzzzzzzzzzz"
 // empty.
 func RunKeys(t *testing.T, open func(t *testing.T) KeyRepositories) {
 	t.Helper()
+
+	t.Run("refuses a key for a user removed", func(t *testing.T) {
+		repos := open(t)
+		person := removable(t, repos.Users)
+		require.NoError(t, repos.Users.Remove(t.Context(), person))
+
+		_, err := repos.Keys.Add(t.Context(), person, newPublicKey(t))
+
+		require.ErrorIs(t, err, user.ErrNotFound)
+	})
+
+	t.Run("forgets the keys of a user removed, which may pair again", func(t *testing.T) {
+		repos := open(t)
+		person := removable(t, repos.Users)
+		key := addKey(t, repos, person)
+		revoked := addKey(t, repos, person)
+		require.NoError(t, repos.Keys.Revoke(t.Context(), person, revoked.ID))
+
+		require.NoError(t, repos.Users.Remove(t.Context(), person))
+
+		_, err := repos.Keys.Find(t.Context(), key.ID)
+		require.ErrorIs(t, err, user.ErrKeyNotFound)
+		listed, err := repos.Keys.List(t.Context(), person)
+		require.NoError(t, err)
+		assert.Empty(t, listed)
+		require.ErrorIs(t, repos.Keys.Touch(t.Context(), key.ID, time.Now()), user.ErrKeyNotFound)
+		other := newUser(t, repos)
+		_, err = repos.Keys.Add(t.Context(), other, key.PublicKey)
+		require.NoError(t, err, "a key of a user removed pairs again")
+		_, err = repos.Keys.Add(t.Context(), other, revoked.PublicKey)
+		require.NoError(t, err, "a key revoked by a user removed pairs again")
+	})
 
 	t.Run("registers a key and finds it", func(t *testing.T) {
 		repos, owner := setUpKeys(t, open)
@@ -340,6 +373,16 @@ func RunKeys(t *testing.T, open func(t *testing.T) KeyRepositories) {
 	})
 }
 
+// removable creates the default user, then a user who may be removed, and returns the latter.
+func removable(t *testing.T, users user.UserRepository) string {
+	t.Helper()
+	_, err := users.EnsureDefault(t.Context())
+	require.NoError(t, err)
+	created, err := users.Create(t.Context(), "removable")
+	require.NoError(t, err)
+	return created.ID
+}
+
 // setUpKeys opens the repositories and creates a user owning the keys of the test.
 func setUpKeys(t *testing.T, open func(t *testing.T) KeyRepositories) (KeyRepositories, string) {
 	t.Helper()
@@ -347,9 +390,12 @@ func setUpKeys(t *testing.T, open func(t *testing.T) KeyRepositories) (KeyReposi
 	return repos, newUser(t, repos)
 }
 
+// newUser creates a user of a name of its own: no two users go by the same name.
 func newUser(t *testing.T, repos KeyRepositories) string {
 	t.Helper()
-	created, err := repos.Users.Create(t.Context(), "someone")
+	name, err := id.New("someone")
+	require.NoError(t, err)
+	created, err := repos.Users.Create(t.Context(), name)
 	require.NoError(t, err)
 	return created.ID
 }
