@@ -24,6 +24,7 @@ import (
 	"github.com/hubloo/hubloo/internal/machine"
 	"github.com/hubloo/hubloo/internal/menu"
 	"github.com/hubloo/hubloo/internal/project"
+	"github.com/hubloo/hubloo/internal/serverkey"
 	"github.com/hubloo/hubloo/internal/session"
 	"github.com/hubloo/hubloo/internal/store"
 	"github.com/hubloo/hubloo/internal/user"
@@ -45,6 +46,8 @@ type service struct {
 	users     user.UserRepository
 	executors executor.Registry
 	machines  machine.MachineService
+	// opener opens the secrets the app seals for the service.
+	opener serverkey.Opener
 	// completions are those the tools of the agents gave in the turn under way.
 	completions *Completions
 	// watcher tells whether another process still writes the conversation of an imported session.
@@ -100,20 +103,21 @@ type service struct {
 }
 
 // NewSessionService returns the SessionService that keeps the sessions in s, publishes their events
-// on b, runs their agents on the executors and has insp follow their inspector. watcher tells
+// on b, runs their agents on the executors and has insp follow their inspector. The secrets the app
+// seals for the service open with opener. watcher tells
 // whether another process still writes the conversation of an imported session. A session whose
 // settings ask for it is archived when insp sees its pull request merge. The menus the agents give
 // are kept in menus.
 func NewSessionService(
 	s store.Store, b bus.Bus, sessions session.SessionRepository, items item.ItemRepository,
-	users user.UserRepository, executors executor.Registry, machines machine.MachineService,
+	users user.UserRepository, executors executor.Registry, machines machine.MachineService, opener serverkey.Opener,
 	watcher history.Watcher, insp inspector.Inspector, tracker project.Tracker, completions *Completions,
 	menus menu.MenuRepository, log zerolog.Logger,
 ) SessionService {
 	backgroundCtx, stopBackground := context.WithCancel(context.Background())
 	svc := &service{
 		journal: journal{store: s, bus: b}, sessions: sessions, items: items, users: users, completions: completions,
-		executors: executors, machines: machines, watcher: watcher, inspector: insp, tracker: tracker, log: log,
+		executors: executors, machines: machines, opener: opener, watcher: watcher, inspector: insp, tracker: tracker, log: log,
 		runs: map[string]*liveRun{}, resumes: map[string]int{}, stopped: map[string]bool{}, exiting: map[string]bool{}, now: time.Now, every: every,
 		recoveries: map[string]*recovery{}, backgroundCtx: backgroundCtx, stopBackground: stopBackground,
 		followTimeout: FollowTimeout, recoverTimeout: RecoverTimeout, menus: newMenuCache(menus, log),
@@ -271,7 +275,11 @@ func (s *service) Create(ctx context.Context, userID string, req *hubloov1.Creat
 		return nil, err
 	}
 	cwd := session.ResolveFolder(req.GetCwd())
-	if err := validate(req.GetSettings()); err != nil {
+	settings, err := s.openSecrets(ctx, req.GetSettings())
+	if err != nil {
+		return nil, err
+	}
+	if err := validate(settings); err != nil {
 		return nil, err
 	}
 	if err := checkText(req.GetText()); err != nil {
@@ -302,7 +310,7 @@ func (s *service) Create(ctx context.Context, userID string, req *hubloov1.Creat
 	created := &hubloov1.Session{
 		MachineId: m.GetId(), Kind: kind, Cwd: cwd,
 		State:    hubloov1.SessionState_SESSION_STATE_STARTING,
-		Settings: req.GetSettings(),
+		Settings: settings,
 	}
 	err = s.journal.run(ctx, userID, func(w *work) error {
 		if err := w.tx.Sessions().Create(w.ctx, userID, created); err != nil {
@@ -618,8 +626,12 @@ func (s *service) Send(ctx context.Context, userID string, req *hubloov1.SendMes
 	}
 	// The settings are refused before anything is done, as when a session is created: a relaunch
 	// would store them.
-	if req.GetSettings() != nil {
-		if err := validate(req.GetSettings()); err != nil {
+	settings := req.GetSettings()
+	if settings != nil {
+		if settings, err = s.openSecrets(ctx, settings); err != nil {
+			return err
+		}
+		if err := validate(settings); err != nil {
 			return err
 		}
 	}
@@ -628,7 +640,7 @@ func (s *service) Send(ctx context.Context, userID string, req *hubloov1.SendMes
 		if err != nil {
 			return err
 		}
-		if err := s.relaunch(ctx, userID, req); err != nil {
+		if err := s.relaunch(ctx, userID, req.GetSessionId(), settings); err != nil {
 			return err
 		}
 		s.forgetResumes(req.GetSessionId())
@@ -725,18 +737,19 @@ func (s *service) writeFolderNotice(ctx context.Context, lr *liveRun, clientMess
 }
 
 // relaunch takes back the session a message is written in: out of the archive, and out of the
-// import of the history, which owns an imported session until the service runs it. An imported
-// session whose conversation another process still writes is refused, changing nothing. All of it
-// lands in one unit of work, so that no import writes into the session once its agent may run.
-func (s *service) relaunch(ctx context.Context, userID string, req *hubloov1.SendMessageRequest) error {
+// import of the history, which owns an imported session until the service runs it, with settings
+// when it has none. An imported session whose conversation another process still writes is
+// refused, changing nothing. All of it lands in one unit of work, so that no import writes into the
+// session once its agent may run.
+func (s *service) relaunch(ctx context.Context, userID, sessionID string, settings *hubloov1.SessionSettings) error {
 	return s.journal.run(ctx, userID, func(w *work) error {
-		sess, err := w.get(req.GetSessionId())
+		sess, err := w.get(sessionID)
 		if err != nil {
 			return err
 		}
 		changed := false
 		if sess.GetImported() {
-			if changed, err = s.release(w, sess, req.GetSettings()); err != nil {
+			if changed, err = s.release(w, sess, settings); err != nil {
 				return err
 			}
 		}

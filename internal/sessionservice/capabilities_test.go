@@ -20,6 +20,7 @@ import (
 	"github.com/hubloo/hubloo/internal/database/sqlite/sqlitetest"
 	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/identity"
 	"github.com/hubloo/hubloo/internal/project"
 	"github.com/hubloo/hubloo/internal/session"
 	"github.com/hubloo/hubloo/internal/sessionservice"
@@ -900,7 +901,7 @@ func TestAFailedRefreshIsLoggedAndKeepsTheMenu(t *testing.T) {
 // apart from those of the others.
 func stoppedIn(t *testing.T, e *env, marker string) *hubloov1.Session {
 	t.Helper()
-	s, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{
+	s, err := e.service.Create(identity.WithLocal(t.Context()), e.owner, &hubloov1.CreateSessionRequest{
 		Cwd: work, Text: "hello", ClientMessageId: "msg_" + marker,
 		Settings: &hubloov1.SessionSettings{Env: map[string]string{"MARKER": marker}},
 	})

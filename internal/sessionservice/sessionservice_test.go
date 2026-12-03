@@ -27,11 +27,14 @@ import (
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/history"
 	historysqlite "github.com/hubloo/hubloo/internal/history/sqlite"
+	"github.com/hubloo/hubloo/internal/identity"
 	"github.com/hubloo/hubloo/internal/inspector"
 	itemsqlite "github.com/hubloo/hubloo/internal/item/sqlite"
 	"github.com/hubloo/hubloo/internal/machine"
 	menusqlite "github.com/hubloo/hubloo/internal/menu/sqlite"
 	"github.com/hubloo/hubloo/internal/project"
+	"github.com/hubloo/hubloo/internal/serverkey"
+	serverkeymocks "github.com/hubloo/hubloo/internal/serverkey/mocks"
 	"github.com/hubloo/hubloo/internal/session"
 	sessionsqlite "github.com/hubloo/hubloo/internal/session/sqlite"
 	"github.com/hubloo/hubloo/internal/sessionservice"
@@ -79,7 +82,7 @@ func TestCreateKeepsTheSecretsInsideTheService(t *testing.T) {
 		ClaudeSettingsJson: `{"env":{"X":"y"}}`,
 	}
 
-	s, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{Cwd: work, Settings: settings})
+	s, err := e.service.Create(identity.WithLocal(t.Context()), e.owner, &hubloov1.CreateSessionRequest{Cwd: work, Settings: settings})
 	require.NoError(t, err)
 	e.exec.next(t)
 	listed, err := e.service.List(t.Context(), e.owner, &hubloov1.ListSessionsRequest{})
@@ -1447,6 +1450,7 @@ func TestModuleProvidesTheServiceAndTheUpdater(t *testing.T) {
 			itemsqlite.New, usersqlite.New, menusqlite.New,
 			func() executor.Registry { return executor.NewRegistry(nil) },
 			func() machine.MachineService { return fakeMachine{} },
+			func() serverkey.Opener { return serverkeymocks.NewOpener(t) },
 			func() history.Watcher { return &fakeWatcher{live: map[string]bool{}} },
 			func() inspector.Inspector { return newFakeInspector() },
 			func() project.Tracker { return newFakeTracker() },

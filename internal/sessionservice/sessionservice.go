@@ -62,7 +62,10 @@ var (
 // and answers as the first time.
 type SessionService interface {
 	// Create creates a session, starts its agent and gives it the first message, its images as Send
-	// gives them.
+	// gives them. The secrets the app sealed for the service in its settings are opened and kept as
+	// those sent in clear are. Settings that carry secrets both sealed and in clear, sealed secrets
+	// that do not open, and secrets in clear on a request ctx does not mark local
+	// (identity.IsLocal) are refused with ErrInvalidArgument.
 	Create(ctx context.Context, userID string, req *hubloov1.CreateSessionRequest) (*hubloov1.Session, error)
 	// List returns a page of the sessions of the user and the cursor of the stream.
 	List(ctx context.Context, userID string, req *hubloov1.ListSessionsRequest) (*hubloov1.ListSessionsResponse, error)
@@ -76,13 +79,15 @@ type SessionService interface {
 	// in the queue while the agent works. Its images go to the agent and their previews to its
 	// item; images beyond the limits the model takes (attachment.Check), or a text longer than
 	// MaxText, refuse the message with ErrInvalidArgument. It brings an archived session back and
-	// reopens a done one. It takes an imported session back from the import, with the settings of the request
-	// when it has none, and refuses it with ErrSessionLive while another process writes its
-	// conversation. A session whose folder is gone is refused with ErrFolderMissing when its agent
-	// would start. An agent that cannot start fails the session, the message kept in its
-	// conversation with the notice of the failure: the message is sent, and a repeat of it changes
-	// nothing. A failure that cannot be recorded, or a running agent that cannot take the message,
-	// refuses it with ErrUnavailable, the message kept nowhere.
+	// reopens a done one. It takes an imported session back from the import, with the settings of
+	// the request when it has none, and refuses it with ErrSessionLive while another process writes
+	// its conversation. Settings in the request are refused as Create refuses them, secrets in
+	// clear on a request not marked local included, whether or not the session takes them; their
+	// sealed secrets are opened as Create opens them. A session whose folder is gone is refused
+	// with ErrFolderMissing when its agent would start. An agent that cannot start fails the
+	// session, the message kept in its conversation with the notice of the failure: the message is
+	// sent, and a repeat of it changes nothing. A failure that cannot be recorded, or a running
+	// agent that cannot take the message, refuses it with ErrUnavailable, the message kept nowhere.
 	Send(ctx context.Context, userID string, req *hubloov1.SendMessageRequest) error
 	// Withdraw takes a message of the user out of the queue before the agent takes it, its item
 	// withdrawn, and tells whether it did: false when the agent took it first, or no agent runs.
