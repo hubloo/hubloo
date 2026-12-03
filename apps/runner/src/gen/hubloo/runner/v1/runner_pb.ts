@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file hubloo/runner/v1/runner.proto.
  */
 export const file_hubloo_runner_v1_runner: GenFile = /*@__PURE__*/
-  fileDesc("Ch1odWJsb28vcnVubmVyL3YxL3J1bm5lci5wcm90bxIQaHVibG9vLnJ1bm5lci52MSKhBQoHQ29tbWFuZBIoCgVzdGFydBgBIAEoCzIXLmh1Ymxvby5ydW5uZXIudjEuU3RhcnRIABImCgRzZW5kGAIgASgLMhYuaHVibG9vLnJ1bm5lci52MS5TZW5kSAASMAoJaW50ZXJydXB0GAMgASgLMhsuaHVibG9vLnJ1bm5lci52MS5JbnRlcnJ1cHRIABJDChNwZXJtaXNzaW9uX2RlY2lzaW9uGAQgASgLMiQuaHVibG9vLnJ1bm5lci52MS5QZXJtaXNzaW9uRGVjaXNpb25IABJCChNzZXRfcGVybWlzc2lvbl9tb2RlGAUgASgLMiMuaHVibG9vLnJ1bm5lci52MS5TZXRQZXJtaXNzaW9uTW9kZUgAEi8KCXNldF9tb2RlbBgGIAEoCzIaLmh1Ymxvby5ydW5uZXIudjEuU2V0TW9kZWxIABImCgRzdG9wGAcgASgLMhYuaHVibG9vLnJ1bm5lci52MS5TdG9wSAASMwoLdG9vbF9yZXN1bHQYCCABKAsyHC5odWJsb28ucnVubmVyLnYxLlRvb2xSZXN1bHRIABIzCgtsaXN0X21vZGVscxgJIAEoCzIcLmh1Ymxvby5ydW5uZXIudjEuTGlzdE1vZGVsc0gAEjcKDWxpc3RfY29tbWFuZHMYCiABKAsyHi5odWJsb28ucnVubmVyLnYxLkxpc3RDb21tYW5kc0gAEioKBnJld2luZBgLIAEoCzIYLmh1Ymxvby5ydW5uZXIudjEuUmV3aW5kSAASJgoEZm9yaxgMIAEoCzIWLmh1Ymxvby5ydW5uZXIudjEuRm9ya0gAEi4KCHdpdGhkcmF3GA0gASgLMhouaHVibG9vLnJ1bm5lci52MS5XaXRoZHJhd0gAQgkKB2NvbW1hbmQizQIKBVN0YXJ0EgsKA2N3ZBgBIAEoCRIOCgZyZXN1bWUYAiABKAkSDQoFbW9kZWwYAyABKAkSDgoGZWZmb3J0GAQgASgJEhcKD3Blcm1pc3Npb25fbW9kZRgFIAEoCRItCgNlbnYYBiADKAsyIC5odWJsb28ucnVubmVyLnYxLlN0YXJ0LkVudkVudHJ5EhMKC2NsYXVkZV9wYXRoGAcgASgJEhwKFHN5c3RlbV9wcm9tcHRfYXBwZW5kGAggASgJEi8KBXRvb2xzGAkgAygLMiAuaHVibG9vLnJ1bm5lci52MS5Ub29sRGVmaW5pdGlvbhIcChRjbGF1ZGVfc2V0dGluZ3NfanNvbhgKIAEoCRISCgpzZXNzaW9uX2lkGAsgASgJGioKCEVudkVudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiTgoOVG9vbERlZmluaXRpb24SDAoEbmFtZRgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCRIZChFpbnB1dF9zY2hlbWFfanNvbhgDIAEoCSJWCgRTZW5kEgoKAmlkGAEgASgJEgwKBHRleHQYAiABKAkSCwoDbm93GAMgASgIEicKBmltYWdlcxgEIAMoCzIXLmh1Ymxvby5ydW5uZXIudjEuSW1hZ2UiKQoFSW1hZ2USEgoKbWVkaWFfdHlwZRgBIAEoCRIMCgRkYXRhGAIgASgMIgsKCUludGVycnVwdCIyCghXaXRoZHJhdxISCgpyZXF1ZXN0X2lkGAEgASgJEhIKCm1lc3NhZ2VfaWQYAiABKAkilgEKElBlcm1pc3Npb25EZWNpc2lvbhISCgpyZXF1ZXN0X2lkGAEgASgJEg0KBWFsbG93GAIgASgIEg4KBmFsd2F5cxgDIAEoCBIPCgdtZXNzYWdlGAQgASgJEhoKEnVwZGF0ZWRfaW5wdXRfanNvbhgFIAEoCRIgChh1cGRhdGVkX3Blcm1pc3Npb25zX2pzb24YBiABKAkiIQoRU2V0UGVybWlzc2lvbk1vZGUSDAoEbW9kZRgBIAEoCSIZCghTZXRNb2RlbBINCgVtb2RlbBgBIAEoCSIGCgRTdG9wIkoKClRvb2xSZXN1bHQSFQoNaW52b2NhdGlvbl9pZBgBIAEoCRITCgtvdXRwdXRfdGV4dBgCIAEoCRIQCghpc19lcnJvchgDIAEoCCIgCgpMaXN0TW9kZWxzEhIKCnJlcXVlc3RfaWQYASABKAkiIgoMTGlzdENvbW1hbmRzEhIKCnJlcXVlc3RfaWQYASABKAkidgoGUmV3aW5kEhIKCnJlcXVlc3RfaWQYASABKAkSEgoKbWVzc2FnZV9pZBgCIAEoCRIqCgRtb2RlGAMgASgOMhwuaHVibG9vLnJ1bm5lci52MS5SZXdpbmRNb2RlEhgKEGFnYWluX21lc3NhZ2VfaWQYBCABKAkiSAoERm9yaxISCgpyZXF1ZXN0X2lkGAEgASgJEhIKCm1lc3NhZ2VfaWQYAiABKAkSGAoQYWdhaW5fbWVzc2FnZV9pZBgDIAEoCSKZBAoFRXZlbnQSKAoFcmVhZHkYASABKAsyFy5odWJsb28ucnVubmVyLnYxLlJlYWR5SAASNwoNYWdlbnRfbWVzc2FnZRgCIAEoCzIeLmh1Ymxvby5ydW5uZXIudjEuQWdlbnRNZXNzYWdlSAASQQoScGVybWlzc2lvbl9yZXF1ZXN0GAMgASgLMiMuaHVibG9vLnJ1bm5lci52MS5QZXJtaXNzaW9uUmVxdWVzdEgAEioKBmV4aXRlZBgEIAEoCzIYLmh1Ymxvby5ydW5uZXIudjEuRXhpdGVkSAASOwoPdG9vbF9pbnZvY2F0aW9uGAUgASgLMiAuaHVibG9vLnJ1bm5lci52MS5Ub29sSW52b2NhdGlvbkgAEkUKFHBlcm1pc3Npb25fY2FuY2VsbGVkGAYgASgLMiUuaHVibG9vLnJ1bm5lci52MS5QZXJtaXNzaW9uQ2FuY2VsbGVkSAASSgoXcGVybWlzc2lvbl9tb2RlX2NoYW5nZWQYByABKAsyJy5odWJsb28ucnVubmVyLnYxLlBlcm1pc3Npb25Nb2RlQ2hhbmdlZEgAEigKBXJlcGx5GAggASgLMhcuaHVibG9vLnJ1bm5lci52MS5SZXBseUgAEjsKD21lc3NhZ2VfZHJvcHBlZBgJIAEoCzIgLmh1Ymxvby5ydW5uZXIudjEuTWVzc2FnZURyb3BwZWRIAEIHCgVldmVudCI8CgVSZWFkeRIWCg5ydW5uZXJfdmVyc2lvbhgBIAEoCRIbChNjbGF1ZGVfY29kZV92ZXJzaW9uGAIgASgJIhwKDEFnZW50TWVzc2FnZRIMCgRqc29uGAEgASgJIpMBChFQZXJtaXNzaW9uUmVxdWVzdBISCgpyZXF1ZXN0X2lkGAEgASgJEhEKCXRvb2xfbmFtZRgCIAEoCRISCgppbnB1dF9qc29uGAMgASgJEhMKC3Rvb2xfdXNlX2lkGAQgASgJEhQKDGJsb2NrZWRfcGF0aBgFIAEoCRIYChBzdWdnZXN0aW9uc19qc29uGAYgASgJIikKE1Blcm1pc3Npb25DYW5jZWxsZWQSEgoKcmVxdWVzdF9pZBgBIAEoCSI3Cg5NZXNzYWdlRHJvcHBlZBISCgptZXNzYWdlX2lkGAEgASgJEhEKCXdpdGhkcmF3bhgCIAEoCCIlChVQZXJtaXNzaW9uTW9kZUNoYW5nZWQSDAoEbW9kZRgBIAEoCSJJCg5Ub29sSW52b2NhdGlvbhIVCg1pbnZvY2F0aW9uX2lkGAEgASgJEgwKBG5hbWUYAiABKAkSEgoKaW5wdXRfanNvbhgDIAEoCSI9CgZFeGl0ZWQSDgoGcmVhc29uGAEgASgJEg0KBWVycm9yGAIgASgJEhQKDGFnZW50X2tpbGxlZBgDIAEoCCKiAgoFUmVwbHkSEgoKcmVxdWVzdF9pZBgBIAEoCRINCgVlcnJvchgCIAEoCRItCgZtb2RlbHMYAyABKAsyGy5odWJsb28ucnVubmVyLnYxLk1vZGVsTGlzdEgAEjEKCGNvbW1hbmRzGAQgASgLMh0uaHVibG9vLnJ1bm5lci52MS5Db21tYW5kTGlzdEgAEiwKB3Jld291bmQYBSABKAsyGS5odWJsb28ucnVubmVyLnYxLlJld291bmRIABIqCgZmb3JrZWQYBiABKAsyGC5odWJsb28ucnVubmVyLnYxLkZvcmtlZEgAEjAKCXdpdGhkcmF3bhgHIAEoCzIbLmh1Ymxvby5ydW5uZXIudjEuV2l0aGRyYXduSABCCAoGcmVzdWx0Ih4KCVdpdGhkcmF3bhIRCgl3aXRoZHJhd24YASABKAgigQEKCU1vZGVsTGlzdBIrCgZtb2RlbHMYASADKAsyGy5odWJsb28ucnVubmVyLnYxLk1vZGVsSW5mbxIVCg1hcHBsaWVkX21vZGVsGAIgASgJEhYKDmFwcGxpZWRfZWZmb3J0GAMgASgJEhgKEGNvbmZpZ3VyZWRfbW9kZWwYBCABKAkirAEKCU1vZGVsSW5mbxINCgV2YWx1ZRgBIAEoCRIWCg5yZXNvbHZlZF9tb2RlbBgCIAEoCRIUCgxkaXNwbGF5X25hbWUYAyABKAkSEwoLZGVzY3JpcHRpb24YBCABKAkSFQoNZWZmb3J0X2xldmVscxgFIAMoCRIaChJzdXBwb3J0c19mYXN0X21vZGUYBiABKAgSGgoSc3VwcG9ydHNfYXV0b19tb2RlGAcgASgIIj8KC0NvbW1hbmRMaXN0EjAKCGNvbW1hbmRzGAEgAygLMh4uaHVibG9vLnJ1bm5lci52MS5TbGFzaENvbW1hbmQikAEKDFNsYXNoQ29tbWFuZBIMCgRuYW1lGAEgASgJEhMKC2Rlc2NyaXB0aW9uGAIgASgJEhUKDWFyZ3VtZW50X2hpbnQYAyABKAkSDwoHYWxpYXNlcxgEIAMoCRIPCgdidWlsdGluGAUgASgIEg0KBXNraWxsGAYgASgIEhUKDXRlcm1pbmFsX29ubHkYByABKAgiewoHUmV3b3VuZBIVCg1maWxlc19jaGFuZ2VkGAEgAygJEhIKCmluc2VydGlvbnMYAiABKAUSEQoJZGVsZXRpb25zGAMgASgFEhUKDXNraXBwZWRfbGlua3MYBCABKAUSGwoTZHJvcHBlZF9tZXNzYWdlX2lkcxgFIAMoCSIcCgZGb3JrZWQSEgoKc2Vzc2lvbl9pZBgBIAEoCSqEAQoKUmV3aW5kTW9kZRIbChdSRVdJTkRfTU9ERV9VTlNQRUNJRklFRBAAEiUKIVJFV0lORF9NT0RFX0NPTlZFUlNBVElPTl9BTkRfQ09ERRABEhwKGFJFV0lORF9NT0RFX0NPTlZFUlNBVElPThACEhQKEFJFV0lORF9NT0RFX0NPREUQA0LGAQoUY29tLmh1Ymxvby5ydW5uZXIudjFCC1J1bm5lclByb3RvUAFaP2dpdGh1Yi5jb20vaHVibG9vL2h1Ymxvby9pbnRlcm5hbC9nZW4vaHVibG9vL3J1bm5lci92MTtydW5uZXJ2MaICA0hSWKoCEEh1Ymxvby5SdW5uZXIuVjHKAhBIdWJsb29cUnVubmVyXFYx4gIcSHVibG9vXFJ1bm5lclxWMVxHUEJNZXRhZGF0YeoCEkh1Ymxvbzo6UnVubmVyOjpWMWIGcHJvdG8z");
+  fileDesc("Ch1odWJsb28vcnVubmVyL3YxL3J1bm5lci5wcm90bxIQaHVibG9vLnJ1bm5lci52MSKhBQoHQ29tbWFuZBIoCgVzdGFydBgBIAEoCzIXLmh1Ymxvby5ydW5uZXIudjEuU3RhcnRIABImCgRzZW5kGAIgASgLMhYuaHVibG9vLnJ1bm5lci52MS5TZW5kSAASMAoJaW50ZXJydXB0GAMgASgLMhsuaHVibG9vLnJ1bm5lci52MS5JbnRlcnJ1cHRIABJDChNwZXJtaXNzaW9uX2RlY2lzaW9uGAQgASgLMiQuaHVibG9vLnJ1bm5lci52MS5QZXJtaXNzaW9uRGVjaXNpb25IABJCChNzZXRfcGVybWlzc2lvbl9tb2RlGAUgASgLMiMuaHVibG9vLnJ1bm5lci52MS5TZXRQZXJtaXNzaW9uTW9kZUgAEi8KCXNldF9tb2RlbBgGIAEoCzIaLmh1Ymxvby5ydW5uZXIudjEuU2V0TW9kZWxIABImCgRzdG9wGAcgASgLMhYuaHVibG9vLnJ1bm5lci52MS5TdG9wSAASMwoLdG9vbF9yZXN1bHQYCCABKAsyHC5odWJsb28ucnVubmVyLnYxLlRvb2xSZXN1bHRIABIzCgtsaXN0X21vZGVscxgJIAEoCzIcLmh1Ymxvby5ydW5uZXIudjEuTGlzdE1vZGVsc0gAEjcKDWxpc3RfY29tbWFuZHMYCiABKAsyHi5odWJsb28ucnVubmVyLnYxLkxpc3RDb21tYW5kc0gAEioKBnJld2luZBgLIAEoCzIYLmh1Ymxvby5ydW5uZXIudjEuUmV3aW5kSAASJgoEZm9yaxgMIAEoCzIWLmh1Ymxvby5ydW5uZXIudjEuRm9ya0gAEi4KCHdpdGhkcmF3GA0gASgLMhouaHVibG9vLnJ1bm5lci52MS5XaXRoZHJhd0gAQgkKB2NvbW1hbmQizQIKBVN0YXJ0EgsKA2N3ZBgBIAEoCRIOCgZyZXN1bWUYAiABKAkSDQoFbW9kZWwYAyABKAkSDgoGZWZmb3J0GAQgASgJEhcKD3Blcm1pc3Npb25fbW9kZRgFIAEoCRItCgNlbnYYBiADKAsyIC5odWJsb28ucnVubmVyLnYxLlN0YXJ0LkVudkVudHJ5EhMKC2NsYXVkZV9wYXRoGAcgASgJEhwKFHN5c3RlbV9wcm9tcHRfYXBwZW5kGAggASgJEi8KBXRvb2xzGAkgAygLMiAuaHVibG9vLnJ1bm5lci52MS5Ub29sRGVmaW5pdGlvbhIcChRjbGF1ZGVfc2V0dGluZ3NfanNvbhgKIAEoCRISCgpzZXNzaW9uX2lkGAsgASgJGioKCEVudkVudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiTgoOVG9vbERlZmluaXRpb24SDAoEbmFtZRgBIAEoCRITCgtkZXNjcmlwdGlvbhgCIAEoCRIZChFpbnB1dF9zY2hlbWFfanNvbhgDIAEoCSJWCgRTZW5kEgoKAmlkGAEgASgJEgwKBHRleHQYAiABKAkSCwoDbm93GAMgASgIEicKBmltYWdlcxgEIAMoCzIXLmh1Ymxvby5ydW5uZXIudjEuSW1hZ2UiKQoFSW1hZ2USEgoKbWVkaWFfdHlwZRgBIAEoCRIMCgRkYXRhGAIgASgMIgsKCUludGVycnVwdCIyCghXaXRoZHJhdxISCgpyZXF1ZXN0X2lkGAEgASgJEhIKCm1lc3NhZ2VfaWQYAiABKAkilgEKElBlcm1pc3Npb25EZWNpc2lvbhISCgpyZXF1ZXN0X2lkGAEgASgJEg0KBWFsbG93GAIgASgIEg4KBmFsd2F5cxgDIAEoCBIPCgdtZXNzYWdlGAQgASgJEhoKEnVwZGF0ZWRfaW5wdXRfanNvbhgFIAEoCRIgChh1cGRhdGVkX3Blcm1pc3Npb25zX2pzb24YBiABKAkiIQoRU2V0UGVybWlzc2lvbk1vZGUSDAoEbW9kZRgBIAEoCSIZCghTZXRNb2RlbBINCgVtb2RlbBgBIAEoCSIGCgRTdG9wIkoKClRvb2xSZXN1bHQSFQoNaW52b2NhdGlvbl9pZBgBIAEoCRITCgtvdXRwdXRfdGV4dBgCIAEoCRIQCghpc19lcnJvchgDIAEoCCIgCgpMaXN0TW9kZWxzEhIKCnJlcXVlc3RfaWQYASABKAkiIgoMTGlzdENvbW1hbmRzEhIKCnJlcXVlc3RfaWQYASABKAkidgoGUmV3aW5kEhIKCnJlcXVlc3RfaWQYASABKAkSEgoKbWVzc2FnZV9pZBgCIAEoCRIqCgRtb2RlGAMgASgOMhwuaHVibG9vLnJ1bm5lci52MS5SZXdpbmRNb2RlEhgKEGFnYWluX21lc3NhZ2VfaWQYBCABKAkiSAoERm9yaxISCgpyZXF1ZXN0X2lkGAEgASgJEhIKCm1lc3NhZ2VfaWQYAiABKAkSGAoQYWdhaW5fbWVzc2FnZV9pZBgDIAEoCSLUBAoFRXZlbnQSKAoFcmVhZHkYASABKAsyFy5odWJsb28ucnVubmVyLnYxLlJlYWR5SAASNwoNYWdlbnRfbWVzc2FnZRgCIAEoCzIeLmh1Ymxvby5ydW5uZXIudjEuQWdlbnRNZXNzYWdlSAASQQoScGVybWlzc2lvbl9yZXF1ZXN0GAMgASgLMiMuaHVibG9vLnJ1bm5lci52MS5QZXJtaXNzaW9uUmVxdWVzdEgAEioKBmV4aXRlZBgEIAEoCzIYLmh1Ymxvby5ydW5uZXIudjEuRXhpdGVkSAASOwoPdG9vbF9pbnZvY2F0aW9uGAUgASgLMiAuaHVibG9vLnJ1bm5lci52MS5Ub29sSW52b2NhdGlvbkgAEkUKFHBlcm1pc3Npb25fY2FuY2VsbGVkGAYgASgLMiUuaHVibG9vLnJ1bm5lci52MS5QZXJtaXNzaW9uQ2FuY2VsbGVkSAASSgoXcGVybWlzc2lvbl9tb2RlX2NoYW5nZWQYByABKAsyJy5odWJsb28ucnVubmVyLnYxLlBlcm1pc3Npb25Nb2RlQ2hhbmdlZEgAEigKBXJlcGx5GAggASgLMhcuaHVibG9vLnJ1bm5lci52MS5SZXBseUgAEjsKD21lc3NhZ2VfZHJvcHBlZBgJIAEoCzIgLmh1Ymxvby5ydW5uZXIudjEuTWVzc2FnZURyb3BwZWRIABI5Cg53b3JraW5nX2ZvbGRlchgKIAEoCzIfLmh1Ymxvby5ydW5uZXIudjEuV29ya2luZ0ZvbGRlckgAQgcKBWV2ZW50IhwKDVdvcmtpbmdGb2xkZXISCwoDY3dkGAEgASgJIjwKBVJlYWR5EhYKDnJ1bm5lcl92ZXJzaW9uGAEgASgJEhsKE2NsYXVkZV9jb2RlX3ZlcnNpb24YAiABKAkiHAoMQWdlbnRNZXNzYWdlEgwKBGpzb24YASABKAkikwEKEVBlcm1pc3Npb25SZXF1ZXN0EhIKCnJlcXVlc3RfaWQYASABKAkSEQoJdG9vbF9uYW1lGAIgASgJEhIKCmlucHV0X2pzb24YAyABKAkSEwoLdG9vbF91c2VfaWQYBCABKAkSFAoMYmxvY2tlZF9wYXRoGAUgASgJEhgKEHN1Z2dlc3Rpb25zX2pzb24YBiABKAkiKQoTUGVybWlzc2lvbkNhbmNlbGxlZBISCgpyZXF1ZXN0X2lkGAEgASgJIjcKDk1lc3NhZ2VEcm9wcGVkEhIKCm1lc3NhZ2VfaWQYASABKAkSEQoJd2l0aGRyYXduGAIgASgIIiUKFVBlcm1pc3Npb25Nb2RlQ2hhbmdlZBIMCgRtb2RlGAEgASgJIkkKDlRvb2xJbnZvY2F0aW9uEhUKDWludm9jYXRpb25faWQYASABKAkSDAoEbmFtZRgCIAEoCRISCgppbnB1dF9qc29uGAMgASgJIj0KBkV4aXRlZBIOCgZyZWFzb24YASABKAkSDQoFZXJyb3IYAiABKAkSFAoMYWdlbnRfa2lsbGVkGAMgASgIIqICCgVSZXBseRISCgpyZXF1ZXN0X2lkGAEgASgJEg0KBWVycm9yGAIgASgJEi0KBm1vZGVscxgDIAEoCzIbLmh1Ymxvby5ydW5uZXIudjEuTW9kZWxMaXN0SAASMQoIY29tbWFuZHMYBCABKAsyHS5odWJsb28ucnVubmVyLnYxLkNvbW1hbmRMaXN0SAASLAoHcmV3b3VuZBgFIAEoCzIZLmh1Ymxvby5ydW5uZXIudjEuUmV3b3VuZEgAEioKBmZvcmtlZBgGIAEoCzIYLmh1Ymxvby5ydW5uZXIudjEuRm9ya2VkSAASMAoJd2l0aGRyYXduGAcgASgLMhsuaHVibG9vLnJ1bm5lci52MS5XaXRoZHJhd25IAEIICgZyZXN1bHQiHgoJV2l0aGRyYXduEhEKCXdpdGhkcmF3bhgBIAEoCCKBAQoJTW9kZWxMaXN0EisKBm1vZGVscxgBIAMoCzIbLmh1Ymxvby5ydW5uZXIudjEuTW9kZWxJbmZvEhUKDWFwcGxpZWRfbW9kZWwYAiABKAkSFgoOYXBwbGllZF9lZmZvcnQYAyABKAkSGAoQY29uZmlndXJlZF9tb2RlbBgEIAEoCSKsAQoJTW9kZWxJbmZvEg0KBXZhbHVlGAEgASgJEhYKDnJlc29sdmVkX21vZGVsGAIgASgJEhQKDGRpc3BsYXlfbmFtZRgDIAEoCRITCgtkZXNjcmlwdGlvbhgEIAEoCRIVCg1lZmZvcnRfbGV2ZWxzGAUgAygJEhoKEnN1cHBvcnRzX2Zhc3RfbW9kZRgGIAEoCBIaChJzdXBwb3J0c19hdXRvX21vZGUYByABKAgiPwoLQ29tbWFuZExpc3QSMAoIY29tbWFuZHMYASADKAsyHi5odWJsb28ucnVubmVyLnYxLlNsYXNoQ29tbWFuZCKQAQoMU2xhc2hDb21tYW5kEgwKBG5hbWUYASABKAkSEwoLZGVzY3JpcHRpb24YAiABKAkSFQoNYXJndW1lbnRfaGludBgDIAEoCRIPCgdhbGlhc2VzGAQgAygJEg8KB2J1aWx0aW4YBSABKAgSDQoFc2tpbGwYBiABKAgSFQoNdGVybWluYWxfb25seRgHIAEoCCJ7CgdSZXdvdW5kEhUKDWZpbGVzX2NoYW5nZWQYASADKAkSEgoKaW5zZXJ0aW9ucxgCIAEoBRIRCglkZWxldGlvbnMYAyABKAUSFQoNc2tpcHBlZF9saW5rcxgEIAEoBRIbChNkcm9wcGVkX21lc3NhZ2VfaWRzGAUgAygJIhwKBkZvcmtlZBISCgpzZXNzaW9uX2lkGAEgASgJKoQBCgpSZXdpbmRNb2RlEhsKF1JFV0lORF9NT0RFX1VOU1BFQ0lGSUVEEAASJQohUkVXSU5EX01PREVfQ09OVkVSU0FUSU9OX0FORF9DT0RFEAESHAoYUkVXSU5EX01PREVfQ09OVkVSU0FUSU9OEAISFAoQUkVXSU5EX01PREVfQ09ERRADQsYBChRjb20uaHVibG9vLnJ1bm5lci52MUILUnVubmVyUHJvdG9QAVo/Z2l0aHViLmNvbS9odWJsb28vaHVibG9vL2ludGVybmFsL2dlbi9odWJsb28vcnVubmVyL3YxO3J1bm5lcnYxogIDSFJYqgIQSHVibG9vLlJ1bm5lci5WMcoCEEh1Ymxvb1xSdW5uZXJcVjHiAhxIdWJsb29cUnVubmVyXFYxXEdQQk1ldGFkYXRh6gISSHVibG9vOjpSdW5uZXI6OlYxYgZwcm90bzM");
 
 /**
  * Command is a frame the service writes to the runner.
@@ -696,6 +696,12 @@ export type Event = Message<"hubloo.runner.v1.Event"> & {
      */
     value: MessageDropped;
     case: "messageDropped";
+  } | {
+    /**
+     * @generated from field: hubloo.runner.v1.WorkingFolder working_folder = 10;
+     */
+    value: WorkingFolder;
+    case: "workingFolder";
   } | { case: undefined; value?: undefined };
 };
 
@@ -705,6 +711,30 @@ export type Event = Message<"hubloo.runner.v1.Event"> & {
  */
 export const EventSchema: GenMessage<Event> = /*@__PURE__*/
   messageDesc(file_hubloo_runner_v1_runner, 16);
+
+/**
+ * WorkingFolder gives the folder the agent works in once one of its tool calls ends, failed or not,
+ * a call of a sub-agent aside: a cd of its shell moves it, as into a worktree it made, and the
+ * message that opens a turn says where it works only as the turn starts. It comes after every call,
+ * moved or not.
+ *
+ * @generated from message hubloo.runner.v1.WorkingFolder
+ */
+export type WorkingFolder = Message<"hubloo.runner.v1.WorkingFolder"> & {
+  /**
+   * The folder, absolute.
+   *
+   * @generated from field: string cwd = 1;
+   */
+  cwd: string;
+};
+
+/**
+ * Describes the message hubloo.runner.v1.WorkingFolder.
+ * Use `create(WorkingFolderSchema)` to create a new message.
+ */
+export const WorkingFolderSchema: GenMessage<WorkingFolder> = /*@__PURE__*/
+  messageDesc(file_hubloo_runner_v1_runner, 17);
 
 /**
  * Ready says the runner runs, and which versions it holds.
@@ -732,7 +762,7 @@ export type Ready = Message<"hubloo.runner.v1.Ready"> & {
  * Use `create(ReadySchema)` to create a new message.
  */
 export const ReadySchema: GenMessage<Ready> = /*@__PURE__*/
-  messageDesc(file_hubloo_runner_v1_runner, 17);
+  messageDesc(file_hubloo_runner_v1_runner, 18);
 
 /**
  * AgentMessage is one message of the agent, as the SDK emitted it.
@@ -753,7 +783,7 @@ export type AgentMessage = Message<"hubloo.runner.v1.AgentMessage"> & {
  * Use `create(AgentMessageSchema)` to create a new message.
  */
 export const AgentMessageSchema: GenMessage<AgentMessage> = /*@__PURE__*/
-  messageDesc(file_hubloo_runner_v1_runner, 18);
+  messageDesc(file_hubloo_runner_v1_runner, 19);
 
 /**
  * PermissionRequest asks whether a tool may run; a PermissionDecision answers it.
@@ -811,7 +841,7 @@ export type PermissionRequest = Message<"hubloo.runner.v1.PermissionRequest"> & 
  * Use `create(PermissionRequestSchema)` to create a new message.
  */
 export const PermissionRequestSchema: GenMessage<PermissionRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_runner_v1_runner, 19);
+  messageDesc(file_hubloo_runner_v1_runner, 20);
 
 /**
  * PermissionCancelled says the agent no longer waits for the decision of a PermissionRequest.
@@ -832,7 +862,7 @@ export type PermissionCancelled = Message<"hubloo.runner.v1.PermissionCancelled"
  * Use `create(PermissionCancelledSchema)` to create a new message.
  */
 export const PermissionCancelledSchema: GenMessage<PermissionCancelled> = /*@__PURE__*/
-  messageDesc(file_hubloo_runner_v1_runner, 20);
+  messageDesc(file_hubloo_runner_v1_runner, 21);
 
 /**
  * MessageDropped says a message of the user left the queue of the agent before the agent took it,
@@ -863,7 +893,7 @@ export type MessageDropped = Message<"hubloo.runner.v1.MessageDropped"> & {
  * Use `create(MessageDroppedSchema)` to create a new message.
  */
 export const MessageDroppedSchema: GenMessage<MessageDropped> = /*@__PURE__*/
-  messageDesc(file_hubloo_runner_v1_runner, 21);
+  messageDesc(file_hubloo_runner_v1_runner, 22);
 
 /**
  * PermissionModeChanged answers a SetPermissionMode with the mode now in effect, which is not
@@ -883,7 +913,7 @@ export type PermissionModeChanged = Message<"hubloo.runner.v1.PermissionModeChan
  * Use `create(PermissionModeChangedSchema)` to create a new message.
  */
 export const PermissionModeChangedSchema: GenMessage<PermissionModeChanged> = /*@__PURE__*/
-  messageDesc(file_hubloo_runner_v1_runner, 22);
+  messageDesc(file_hubloo_runner_v1_runner, 23);
 
 /**
  * ToolInvocation asks the service to run one of the tools of Start; a ToolResult answers it.
@@ -918,7 +948,7 @@ export type ToolInvocation = Message<"hubloo.runner.v1.ToolInvocation"> & {
  * Use `create(ToolInvocationSchema)` to create a new message.
  */
 export const ToolInvocationSchema: GenMessage<ToolInvocation> = /*@__PURE__*/
-  messageDesc(file_hubloo_runner_v1_runner, 23);
+  messageDesc(file_hubloo_runner_v1_runner, 24);
 
 /**
  * Exited says the session ended and the runner is about to exit; the last event of the runner. It
@@ -956,7 +986,7 @@ export type Exited = Message<"hubloo.runner.v1.Exited"> & {
  * Use `create(ExitedSchema)` to create a new message.
  */
 export const ExitedSchema: GenMessage<Exited> = /*@__PURE__*/
-  messageDesc(file_hubloo_runner_v1_runner, 24);
+  messageDesc(file_hubloo_runner_v1_runner, 25);
 
 /**
  * Reply answers a command that carries a request id, with its result or what failed.
@@ -1022,7 +1052,7 @@ export type Reply = Message<"hubloo.runner.v1.Reply"> & {
  * Use `create(ReplySchema)` to create a new message.
  */
 export const ReplySchema: GenMessage<Reply> = /*@__PURE__*/
-  messageDesc(file_hubloo_runner_v1_runner, 25);
+  messageDesc(file_hubloo_runner_v1_runner, 26);
 
 /**
  * Withdrawn answers Withdraw.
@@ -1043,7 +1073,7 @@ export type Withdrawn = Message<"hubloo.runner.v1.Withdrawn"> & {
  * Use `create(WithdrawnSchema)` to create a new message.
  */
 export const WithdrawnSchema: GenMessage<Withdrawn> = /*@__PURE__*/
-  messageDesc(file_hubloo_runner_v1_runner, 26);
+  messageDesc(file_hubloo_runner_v1_runner, 27);
 
 /**
  * ModelList answers ListModels, in the order the agent gives them.
@@ -1087,7 +1117,7 @@ export type ModelList = Message<"hubloo.runner.v1.ModelList"> & {
  * Use `create(ModelListSchema)` to create a new message.
  */
 export const ModelListSchema: GenMessage<ModelList> = /*@__PURE__*/
-  messageDesc(file_hubloo_runner_v1_runner, 27);
+  messageDesc(file_hubloo_runner_v1_runner, 28);
 
 /**
  * ModelInfo is a model the agent can run, as the SDK describes it.
@@ -1150,7 +1180,7 @@ export type ModelInfo = Message<"hubloo.runner.v1.ModelInfo"> & {
  * Use `create(ModelInfoSchema)` to create a new message.
  */
 export const ModelInfoSchema: GenMessage<ModelInfo> = /*@__PURE__*/
-  messageDesc(file_hubloo_runner_v1_runner, 28);
+  messageDesc(file_hubloo_runner_v1_runner, 29);
 
 /**
  * CommandList answers ListCommands, in the order the agent gives them.
@@ -1169,7 +1199,7 @@ export type CommandList = Message<"hubloo.runner.v1.CommandList"> & {
  * Use `create(CommandListSchema)` to create a new message.
  */
 export const CommandListSchema: GenMessage<CommandList> = /*@__PURE__*/
-  messageDesc(file_hubloo_runner_v1_runner, 29);
+  messageDesc(file_hubloo_runner_v1_runner, 30);
 
 /**
  * SlashCommand is a command the user can type after a slash: a command or a skill.
@@ -1233,7 +1263,7 @@ export type SlashCommand = Message<"hubloo.runner.v1.SlashCommand"> & {
  * Use `create(SlashCommandSchema)` to create a new message.
  */
 export const SlashCommandSchema: GenMessage<SlashCommand> = /*@__PURE__*/
-  messageDesc(file_hubloo_runner_v1_runner, 30);
+  messageDesc(file_hubloo_runner_v1_runner, 31);
 
 /**
  * Rewound answers Rewind with what changed in the files; empty when the files were not asked for.
@@ -1284,7 +1314,7 @@ export type Rewound = Message<"hubloo.runner.v1.Rewound"> & {
  * Use `create(RewoundSchema)` to create a new message.
  */
 export const RewoundSchema: GenMessage<Rewound> = /*@__PURE__*/
-  messageDesc(file_hubloo_runner_v1_runner, 31);
+  messageDesc(file_hubloo_runner_v1_runner, 32);
 
 /**
  * Forked answers Fork.
@@ -1306,7 +1336,7 @@ export type Forked = Message<"hubloo.runner.v1.Forked"> & {
  * Use `create(ForkedSchema)` to create a new message.
  */
 export const ForkedSchema: GenMessage<Forked> = /*@__PURE__*/
-  messageDesc(file_hubloo_runner_v1_runner, 32);
+  messageDesc(file_hubloo_runner_v1_runner, 33);
 
 /**
  * RewindMode says what a Rewind takes back.
