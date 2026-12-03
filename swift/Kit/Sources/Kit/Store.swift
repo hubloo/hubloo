@@ -14,8 +14,10 @@ public final class Store {
         let token: Int
     }
 
-    /// The state of the connection of each machine, by machine id.
-    public private(set) var connectionStates: [String: ConnectionState] = [:]
+    /// The state of the connection of each machine, by machine id, observed as a whole: a view of
+    /// one machine reads connectionState(of:), which a change of another machine leaves alone.
+    public var connectionStates: [String: ConnectionState] { connectionEntries.observedAll() }
+    @ObservationIgnored let connectionEntries = ObservedEntries<String, ConnectionState>()
     /// What each machine said of itself when it opened its stream, by machine id.
     public private(set) var machineInfo: [String: Hubloo_V1_Machine] = [:]
 
@@ -150,7 +152,7 @@ public final class Store {
 
     /// The state of the connection of the machine machineID.
     public func connectionState(of machineID: String) -> ConnectionState {
-        connectionStates[machineID] ?? .offline
+        connectionEntries.observed(machineID) ?? .offline
     }
 
     private func disconnect(machine machineID: String, keepingState: Bool) async {
@@ -159,10 +161,10 @@ public final class Store {
         }
         stopFollowingImport(of: machineID)
         guard !keepingState else {
-            if connectionStates[machineID] != nil { connectionStates[machineID] = .offline }
+            if connectionEntries[machineID] != nil { connectionEntries[machineID] = .offline }
             return
         }
-        connectionStates[machineID] = nil
+        connectionEntries[machineID] = nil
         machineInfo[machineID] = nil
         cursors[machineID] = nil
         identities[machineID] = nil
@@ -180,7 +182,7 @@ public final class Store {
     func apply(_ update: SyncUpdate, from machineID: String) {
         switch update {
         case .state(let state):
-            connectionStates[machineID] = state
+            connectionEntries[machineID] = state
         case .hello(let hello):
             liveAfter[machineID] = hello.cursor
             guard hello.hasMachine else { return }

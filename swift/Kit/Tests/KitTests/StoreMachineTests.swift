@@ -31,9 +31,7 @@ extension StoreTests {
 
         await store.connect(machine: "m1", client: ServiceClient(transport: http), transport: second)
 
-        await eventually("the new connection retrying") {
-            store.connectionState(of: "m1") == .reconnecting(attempt: 1)
-        }
+        await eventually("the new connection retrying") { isWaiting(store.connectionState(of: "m1"), attempt: 1) }
         await store.disconnect(machine: "m1")
     }
 

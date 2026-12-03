@@ -79,7 +79,7 @@ extension StoreTests {
         let store = makeStore()
         await store.connect(machine: "m1", client: ServiceClient(transport: http), transport: stream)
         await eventually("the delay before a retry") { !sleeper.pending.isEmpty }
-        await eventually("reconnecting") { store.connectionState(of: "m1") == .reconnecting(attempt: 1) }
+        await eventually("reconnecting") { isWaiting(store.connectionState(of: "m1"), attempt: 1) }
 
         await store.reconnectNow()
 
@@ -88,4 +88,31 @@ extension StoreTests {
         #expect(stream.attempts == 2)
         await store.disconnect(machine: "m1")
     }
+
+    @Test func aMachineRetriedAloneLeavesTheOthersWaiting() async {
+        let first = FakeStreamTransport()
+        first.queueFailure()
+        first.queue(cursor: 1000)
+        let second = FakeStreamTransport()
+        second.queueFailure()
+        second.queue(cursor: 1000)
+        http.on("GET", "/v1/sessions", answer: Hubloo_V1_ListSessionsResponse.with { $0.cursor = 1000 })
+        let store = makeStore()
+        await store.connect(machine: "m1", client: ServiceClient(transport: http), transport: first)
+        await store.connect(machine: "m2", client: ServiceClient(transport: http), transport: second)
+        await eventually("both waiting") { sleeper.pending.filter { $0 < SyncPolicy().handshakeTimeout }.count == 2 }
+
+        await store.reconnectNow(machine: "m1")
+
+        await eventually("live") { store.connectionState(of: "m1") == .live }
+        #expect(isWaiting(store.connectionState(of: "m2"), attempt: 1))
+        #expect(second.attempts == 1)
+        await store.disconnect(machine: "m1")
+        await store.disconnect(machine: "m2")
+    }
+}
+
+/// Whether state waits for the next try after attempt failures in a row.
+func isWaiting(_ state: ConnectionState, attempt: Int) -> Bool {
+    if case .reconnecting(attempt, .some) = state { true } else { false }
 }

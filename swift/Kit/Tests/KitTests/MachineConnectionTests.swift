@@ -8,12 +8,14 @@ import Testing
     let stream = FakeStreamTransport()
     let sleeper = ManualSleeper()
     let recorder = UpdateRecorder()
+    /// The time of the clock of the connections: the next try is due a delay after it.
+    static let now = Date(timeIntervalSinceReferenceDate: 800_000_000)
 
     func connection(lastSeq: Int64 = 7, identity: String = "") -> MachineConnection {
         let recorder = recorder
         return MachineConnection(
             client: ServiceClient(transport: http), transport: stream, lastSeq: lastSeq, identity: identity,
-            sleep: sleeper.sleep,
+            sleep: sleeper.sleep, now: { Self.now },
             random: { 1 }, onUpdate: { await recorder.record($0) })
     }
 
@@ -194,7 +196,11 @@ import Testing
         #expect(stream.attempts == 4)
         #expect(
             await recorder.states == [
-                .connecting, .reconnecting(attempt: 1), .reconnecting(attempt: 2), .reconnecting(attempt: 3), .live,
+                .connecting,
+                .reconnecting(attempt: 1, next: Self.now + 0.5), .reconnecting(attempt: 1, next: nil),
+                .reconnecting(attempt: 2, next: Self.now + 1), .reconnecting(attempt: 2, next: nil),
+                .reconnecting(attempt: 3, next: Self.now + 2), .reconnecting(attempt: 3, next: nil),
+                .live,
             ])
         await machine.stop()
     }
@@ -285,7 +291,7 @@ import Testing
         await sleeper.fire(.seconds(10))
 
         await eventually("the drop") { silent.closed }
-        await eventually("the retry") { await machine.state == .reconnecting(attempt: 1) }
+        await eventually("the retry") { await machine.state == .reconnecting(attempt: 1, next: Self.now + 0.5) }
         await machine.stop()
     }
 

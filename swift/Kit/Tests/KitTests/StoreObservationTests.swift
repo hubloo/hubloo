@@ -272,6 +272,24 @@ private func observed(_ read: () -> Void) -> Fired {
         store.apply(sessionEvent(1, session("ses_3", updated: -1)), from: "m1")
         #expect(!window.value)
     }
+
+    @Test func theConnectionOfAMachineIsReadApartFromTheOthers() {
+        let store = makeStore()
+        let chat = observed { _ = store.connectionState(of: "m1") }
+        let all = observed { _ = store.connectionStates }
+        store.apply(.state(.connecting), from: "m2")
+        #expect(!chat.value, "a chat of m1 is not told of m2")
+        #expect(all.value, "a reader of every machine is")
+
+        let again = observed { _ = store.connectionState(of: "m1") }
+        store.apply(.state(.reconnecting(attempt: 2, next: nil)), from: "m1")
+        #expect(again.value)
+        #expect(store.connectionState(of: "m1") == .reconnecting(attempt: 2, next: nil))
+
+        let unknown = observed { _ = store.connectionState(of: "m3") }
+        store.apply(.state(.live), from: "m3")
+        #expect(unknown.value, "a machine read before it is known tells its reader as it comes")
+    }
 }
 
 /// with returns value changed by change.
