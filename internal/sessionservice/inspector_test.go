@@ -8,12 +8,13 @@ import (
 
 	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/identity"
 )
 
 func TestTheInspectorFollowsASessionWithItsCredentials(t *testing.T) {
 	e := newEnv(t)
 
-	s, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{
+	s, err := e.service.Create(identity.WithLocal(t.Context()), e.owner, &hubloov1.CreateSessionRequest{
 		Cwd: work, Settings: &hubloov1.SessionSettings{Credentials: map[string]string{"github": "gho_secret"}},
 	})
 	require.NoError(t, err)
@@ -113,7 +114,7 @@ func TestAFolderTheInspectorCannotFollowStillStartsTheAgent(t *testing.T) {
 
 func TestTheInspectorFollowsADuplicateAndAForkBeforeTheirAgentStarts(t *testing.T) {
 	e := newEnv(t)
-	s, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{
+	s, err := e.service.Create(identity.WithLocal(t.Context()), e.owner, &hubloov1.CreateSessionRequest{
 		Cwd: work, Settings: &hubloov1.SessionSettings{Credentials: map[string]string{"github": "gho_secret"}},
 	})
 	require.NoError(t, err)

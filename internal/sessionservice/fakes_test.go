@@ -19,8 +19,11 @@ import (
 	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/history"
+	"github.com/hubloo/hubloo/internal/identity"
 	itemsqlite "github.com/hubloo/hubloo/internal/item/sqlite"
 	menusqlite "github.com/hubloo/hubloo/internal/menu/sqlite"
+	"github.com/hubloo/hubloo/internal/serverkey"
+	serverkeyfile "github.com/hubloo/hubloo/internal/serverkey/file"
 	"github.com/hubloo/hubloo/internal/session"
 	sessionsqlite "github.com/hubloo/hubloo/internal/session/sqlite"
 	"github.com/hubloo/hubloo/internal/sessionservice"
@@ -621,8 +624,10 @@ type env struct {
 	sessions  session.SessionRepository
 	users     user.UserRepository
 	watcher   *fakeWatcher
-	owner     string
-	created   int
+	// keys are the keys of the service, which the secrets are sealed for.
+	keys    serverkey.ServerKey
+	owner   string
+	created int
 }
 
 func newEnv(t *testing.T) *env {
@@ -649,8 +654,9 @@ func newEnvLogged(t *testing.T, db *sql.DB, m fakeMachine, log zerolog.Logger) *
 	s := storesqlite.New(db)
 	insp := newFakeInspector()
 	completions := sessionservice.NewCompletions()
+	keys := serverkeyfile.New(filepath.Join(t.TempDir(), "signing-key.pem"), filepath.Join(t.TempDir(), "sealing-key.pem"))
 	svc := sessionservice.NewSessionService(s, b, sessionsqlite.New(db), itemsqlite.New(db, zerolog.Nop()), users,
-		executor.NewRegistry([]executor.Executor{exec}), m, watcher, insp, tracker, completions, menusqlite.New(db), log)
+		executor.NewRegistry([]executor.Executor{exec}), m, keys, watcher, insp, tracker, completions, menusqlite.New(db), log)
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), waitFor)
 		defer cancel()
@@ -659,7 +665,7 @@ func newEnvLogged(t *testing.T, db *sql.DB, m fakeMachine, log zerolog.Logger) *
 	return &env{
 		db: db, service: svc, updater: sessionservice.NewSessionUpdater(s, b, completions), exec: exec, inspector: insp, tracker: tracker,
 		bus: b, sub: sub,
-		sessions: sessionsqlite.New(db), users: users, owner: owner.ID, watcher: watcher,
+		sessions: sessionsqlite.New(db), users: users, owner: owner.ID, watcher: watcher, keys: keys,
 	}
 }
 
@@ -671,7 +677,8 @@ func (e *env) create(t *testing.T) (*hubloov1.Session, *fakeRun) {
 	if e.created > 1 {
 		clientMessageID = fmt.Sprintf("msg_first_%d", e.created)
 	}
-	s, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{
+	// The socket, the one way in that takes secrets in clear.
+	s, err := e.service.Create(identity.WithLocal(t.Context()), e.owner, &hubloov1.CreateSessionRequest{
 		Cwd: work, Text: "hello", ClientMessageId: clientMessageID,
 		Settings: &hubloov1.SessionSettings{Model: "opus", Env: map[string]string{"ANTHROPIC_API_KEY": "sk-secret"}},
 	})
