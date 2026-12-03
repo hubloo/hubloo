@@ -82,6 +82,23 @@ func TestTheInitSaysTheFolderOfTheAgentOnceItChanges(t *testing.T) {
 	assert.Equal(t, []executor.CwdChanged{{Cwd: "/Users/me/code/api"}}, moved)
 }
 
+func TestAToolCallSaysTheFolderTheAgentMovedToWithinItsTurn(t *testing.T) {
+	tr, _ := newTestTranslator()
+	feed(t, tr, "init.jsonl")
+	folder := func(cwd string) []executor.CwdChanged {
+		return ofType[executor.CwdChanged](tr.event(&runnerv1.Event{Event: &runnerv1.Event_WorkingFolder{
+			WorkingFolder: &runnerv1.WorkingFolder{Cwd: cwd},
+		}}))
+	}
+
+	assert.Empty(t, folder("/Users/me/code/api"), "the init already said it")
+	assert.Equal(t, []executor.CwdChanged{{Cwd: "/Users/me/code/api/.worktrees/login"}},
+		folder("/Users/me/code/api/.worktrees/login"))
+	assert.Empty(t, folder("/Users/me/code/api/.worktrees/login"))
+	assert.Empty(t, folder(""))
+	assert.Equal(t, []executor.CwdChanged{{Cwd: "/Users/me/code/api"}}, folder("/Users/me/code/api"))
+}
+
 func TestAMessageSentWhileIdleStartsATurn(t *testing.T) {
 	tr, _ := newTestTranslator()
 	tr.started()
