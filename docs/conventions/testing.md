@@ -160,11 +160,14 @@
 - `TranscriptInvariantTests` open conversations of every shape, an empty one, a short one, one
   compacted, a long one paged in, and live them as the app does: a message sent, pending then
   taken, the agent answering with a command running then done and a long text, the older pages,
-  a resize, a zoom, a message waiting in the queue then taken. After each step, once the
+  a resize, a zoom, a message waiting in the queue then taken, a jump to rows far from the view,
+  as to an anchor. After each step, once the
   conversation rests, `ChatHarness.invariantProblems` must find nothing: every row of the model in
   the document, in order, laid out at the size of the conversation and placed at the height of its
   layout right under the row above, the document as tall as its rows, each canvas drawing the
-  layout of its own row within its frame, each view of its own as high as SwiftUI lays it out, no
+  layout of its own row within its frame, each band of a row in view showing an image of that
+  layout and, as Core Animation renders the window, nothing below the row, each view of its own
+  as high as SwiftUI lays it out, no
   canvas showing for no row, every message of the user
   once, pending, waiting or taken, a conversation shorter than its view at its top, and no failed
   load. `TranscriptUnfoldTests` hold to the same what the reader opens and closes in the rows: the
