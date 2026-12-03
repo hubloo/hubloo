@@ -5,7 +5,18 @@ SHA ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo dev)
 # The version of the binaries: X.Y.Z for a release (make release-app VERSION=1.2.0), the short
 # commit otherwise.
 VERSION ?= $(SHA)
-LDFLAGS = -s -w -X github.com/hubloo/hubloo/pkg/version.Version=$(VERSION) -X github.com/hubloo/hubloo/pkg/version.Commit=$(SHA)
+LDFLAGS = -s -w -X github.com/hubloo/hubloo/pkg/version.Version=$(VERSION) -X github.com/hubloo/hubloo/pkg/version.Commit=$(SHA) \
+	$(UPDATE_LDFLAGS)
+# The settings of hubloo update compiled into the service: the feed of the archives of the service,
+# the public EdDSA key that signs it (SPARKLE_PUBLIC_ED_KEY, below), and the team whose Developer ID
+# signs their binaries. make release-app reads them from apps/mac/Local.xcconfig
+# (scripts/release-service-settings.sh); a build without the feed or the key never updates itself.
+SERVICE_FEED_URL ?=
+DEVELOPMENT_TEAM ?=
+UPDATE := github.com/hubloo/hubloo/internal/update
+UPDATE_LDFLAGS = $(if $(SERVICE_FEED_URL),-X $(UPDATE).FeedURL=$(SERVICE_FEED_URL)) \
+	$(if $(SPARKLE_PUBLIC_ED_KEY),-X $(UPDATE).PublicKey=$(SPARKLE_PUBLIC_ED_KEY)) \
+	$(if $(DEVELOPMENT_TEAM),-X $(UPDATE).TeamID=$(DEVELOPMENT_TEAM))
 RUNNER := apps/runner
 # The version of Claude Code the SDK of the runner was built and tested with.
 CLAUDE_CODE_VERSION = $(shell node -p "require('./$(RUNNER)/node_modules/@anthropic-ai/claude-agent-sdk/package.json').claudeCodeVersion" 2>/dev/null || echo unknown)
@@ -207,7 +218,9 @@ mac-service:
 .PHONY: release-app
 release-app: mac-project ## Build the release app into dist/, signed and notarized as apps/mac/Local.xcconfig says (ad hoc without it)
 	@for tool in go bun node; do command -v $$tool >/dev/null || { echo "$$tool is missing: the app embeds the service and the runner built with it" >&2; exit 1; }; done
-	GOOS=darwin GOARCH=arm64 $(MAKE) --no-print-directory build
+	@# The service the app embeds is the one of the archive of the service: it reads the feed of
+	@# hubloo update.
+	settings="$$(scripts/release-service-settings.sh)" && GOOS=darwin GOARCH=arm64 $(MAKE) --no-print-directory build $$settings
 	@# The Swift packages ignore the ARCHS of the project: without it on the command line, a build
 	@# for any Mac compiles them for x86_64 too.
 	xcodebuild -project apps/mac/Hubloo.xcodeproj -scheme Hubloo -configuration Release \
@@ -221,9 +234,17 @@ release-app: mac-project ## Build the release app into dist/, signed and notariz
 	NOTARY_PROFILE='$(NOTARY_PROFILE)' scripts/release-notarize-local.sh dist/Hubloo.app
 
 .PHONY: dmg
-dmg: release-app ## Build the release app, then its disk image dist/Hubloo-<version>.dmg
+dmg: release-app ## Build the release app, then its disk image dist/Hubloo-<version>.dmg and the archive of its service
 	scripts/release-dmg.sh dist/Hubloo.app dist/Hubloo-$(APP_VERSION).dmg '$(SIGN_IDENTITY)'
 	NOTARY_PROFILE='$(NOTARY_PROFILE)' scripts/release-notarize-local.sh dist/Hubloo-$(APP_VERSION).dmg
+	@$(MAKE) --no-print-directory release-service
+
+# The archive of the service alone, for a Mac without a screen (docs/release.md): the binaries the
+# release app embeds, signed and notarized as they are there.
+.PHONY: release-service
+release-service: ## Package the service of dist/Hubloo.app into dist/hubloo-service-<version>.zip, notarized as the app is
+	scripts/release-service.sh dist/Hubloo.app dist/hubloo-service-$(APP_VERSION).zip
+	NOTARY_PROFILE='$(NOTARY_PROFILE)' scripts/release-notarize-local.sh dist/hubloo-service-$(APP_VERSION).zip
 
 # Publishes a release to your bucket of updates (docs/release.md, Internal distribution): builds and
 # checks it, then uploads it. DRY_RUN=1 or true does everything but the uploads, and prints them;

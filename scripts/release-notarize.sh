@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Notarizes the app or the disk image, waits for Apple's verdict, then staples the ticket so
-# Gatekeeper accepts it offline. It authenticates with the keychain profile of notarytool
+# Notarizes the app, the disk image or the zip archive of the service, waits for Apple's verdict,
+# then staples the ticket to the app or the disk image so Gatekeeper accepts it offline; a zip
+# archive takes no ticket, and Gatekeeper asks Apple for the one of its binaries. It authenticates with the keychain profile of notarytool
 # NOTARY_PROFILE (xcrun notarytool store-credentials), or else with the App Store Connect API key of
 # the environment.
 #
-#   NOTARY_PROFILE=hubloo-notary scripts/release-notarize.sh dist/Hubloo.app|dist/Hubloo-1.2.0.dmg
+#   NOTARY_PROFILE=hubloo-notary scripts/release-notarize.sh dist/Hubloo.app|dist/Hubloo-1.2.0.dmg|dist/hubloo-service-1.2.0.zip
 #   APP_STORE_CONNECT_KEY_ID=… APP_STORE_CONNECT_ISSUER_ID=… APP_STORE_CONNECT_KEY_P8=… \
 #     scripts/release-notarize.sh dist/Hubloo.app|dist/Hubloo-1.2.0.dmg
 #
@@ -48,5 +49,9 @@ if [[ "$status" != Accepted ]]; then
   exit 1
 fi
 
+if [[ "$path" == *.zip ]]; then
+  echo "notarized $path: a zip archive takes no ticket"
+  exit 0
+fi
 xcrun stapler staple "$path"
 xcrun stapler validate "$path"
