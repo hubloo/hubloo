@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"net"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -18,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hubloo/hubloo/internal/config"
 	"github.com/hubloo/hubloo/pkg/kit/system"
 	"github.com/hubloo/hubloo/pkg/version"
 )
@@ -104,8 +104,9 @@ func (n Network) Validate() error {
 		return fmt.Errorf("the network is off, mtls or cloudflare, not %q: %w", n.Mode, ErrInvalidNetwork)
 	}
 	if n.Address != "" {
-		if _, port, err := net.SplitHostPort(n.Address); err != nil || port == "" {
-			return fmt.Errorf("the address is host:port or :port, not %q: %w", n.Address, ErrInvalidNetwork)
+		if _, err := config.NetworkAddressPort(n.Address); err != nil {
+			return fmt.Errorf("the address is host:port or :port, the port a number up to 65535, not %q: %w",
+				n.Address, ErrInvalidNetwork)
 		}
 	}
 	if n.PublicURL != "" {

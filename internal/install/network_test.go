@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/hubloo/hubloo/internal/config"
 	"github.com/hubloo/hubloo/internal/install"
 )
 
@@ -24,6 +25,8 @@ func TestNetworkValidate(t *testing.T) {
 		"public URL while off": {network: install.Network{PublicURL: "https://example.com"}},
 		"no port":              {network: install.Network{Mode: install.ModeMTLS, Address: "100.96.140.41"}},
 		"empty port":           {network: install.Network{Mode: install.ModeMTLS, Address: "100.96.140.41:"}},
+		"port not a number":    {network: install.Network{Mode: install.ModeMTLS, Address: ":abc"}},
+		"port out of range":    {network: install.Network{Mode: install.ModeCloudflare, Address: ":70000"}},
 		"plain http":           {network: install.Network{Mode: install.ModeMTLS, PublicURL: "http://100.96.140.41:7443"}},
 		"no host":              {network: install.Network{Mode: install.ModeCloudflare, PublicURL: "https://"}},
 		"not a URL":            {network: install.Network{Mode: install.ModeCloudflare, PublicURL: "https://%zz"}},
@@ -37,6 +40,21 @@ func TestNetworkValidate(t *testing.T) {
 				require.ErrorIs(t, err, install.ErrInvalidNetwork)
 			}
 		})
+	}
+}
+
+func TestNetworkValidateTakesTheAddressesTheServiceTakes(t *testing.T) {
+	for _, address := range []string{
+		":7443", "100.96.140.41:7443", "[::1]:7443", "127.0.0.1:0", ":65535",
+		"7443", "100.96.140.41", "100.96.140.41:", ":abc", ":-1", ":+80", ":65536", ":00",
+	} {
+		for _, mode := range []install.Mode{install.ModeMTLS, install.ModeCloudflare} {
+			service := config.Config{Network: config.Network(mode), NetworkAddress: address}.Validate()
+
+			installed := install.Network{Mode: mode, Address: address}.Validate()
+
+			assert.Equal(t, service == nil, installed == nil, "%s %q: the service says %v, install %v", mode, address, service, installed)
+		}
 	}
 }
 
