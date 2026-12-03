@@ -12,8 +12,7 @@ enum GallerySample {
         GalleryCall(id: 1, content: ToolRowContent(kind: .read, subject: "4 files read")),
         GalleryCall(id: 2, content: ToolRowContent(kind: .search, subject: "authenticate", count: "14", mono: true)),
         GalleryCall(id: 3, content: ToolRowContent(kind: .command, subject: "npm test", mono: true, result: .failed)),
-        GalleryCall(
-            id: 4, content: ToolRowContent(kind: .command, subject: "npm run build", mono: true, result: .succeeded)),
+        GalleryCall(id: 4, content: ToolRowContent(kind: .command, subject: "npm run build", mono: true)),
     ]
 
     static let text = InlineMarkdown.parse(

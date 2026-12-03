@@ -101,7 +101,6 @@ public enum AccessibilityText {
     public static func result(_ result: ToolResult, locale: Locale = .current) -> String {
         switch result {
         case .running: ActivityStatus.working.label(in: locale)
-        case .succeeded: ActivityStatus.done.label(in: locale)
         case .failed: ActivityStatus.failed.label(in: locale)
         }
     }
