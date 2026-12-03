@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"time"
@@ -38,6 +39,12 @@ func New(path string) transport.Transport {
 
 func (s *socket) Address() string {
 	return "unix:" + s.path
+}
+
+// Peer answers the same for every request: whoever connects is a process of the owner of the
+// service, which the listener checked.
+func (s *socket) Peer(*http.Request) transport.Peer {
+	return transport.Peer{Address: "local"}
 }
 
 // Listen creates the directory of the socket for its owner only, replaces a socket left by a

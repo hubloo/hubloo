@@ -1,10 +1,13 @@
 package unixsocket_test
 
 import (
+	"context"
 	"errors"
 	"io"
 	"io/fs"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,8 +17,32 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/hubloo/hubloo/internal/datadir"
+	"github.com/hubloo/hubloo/internal/transport"
+	"github.com/hubloo/hubloo/internal/transport/transporttest"
 	"github.com/hubloo/hubloo/internal/transport/unixsocket"
 )
+
+func TestContract(t *testing.T) {
+	transporttest.Run(t, func(t *testing.T) transporttest.Subject {
+		path := filepath.Join(shortDir(t), "h.sock")
+		return transporttest.Subject{
+			Transport: unixsocket.New(path),
+			Client: func(*testing.T, net.Listener) (*http.Client, string) {
+				return &http.Client{Transport: &http.Transport{
+					DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+						return (&net.Dialer{}).DialContext(ctx, "unix", path)
+					},
+				}}, "http://hubloo"
+			},
+		}
+	})
+}
+
+func TestPeerIsTheOwnerOfTheService(t *testing.T) {
+	peer := unixsocket.New("/tmp/h.sock").Peer(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil))
+
+	assert.Equal(t, transport.Peer{Address: "local"}, peer)
+}
 
 // shortDir returns a directory whose paths stay under the length limit of a Unix socket.
 func shortDir(t *testing.T) string {
