@@ -976,3 +976,48 @@ func TestModuleProvidesTheStreamAndClosesItOnStop(t *testing.T) {
 	got.ServeHTTP(rec, req)
 	assert.Equal(t, http.StatusServiceUnavailable, rec.Code)
 }
+
+func TestDisconnectClosesTheStreamsOfTheUserOnly(t *testing.T) {
+	f := serve(t, setup{})
+	first, _ := f.connect("usr_a")
+	second, _ := f.connect("usr_a")
+	other, _ := f.connect("usr_b")
+
+	f.stream.Disconnect("usr_a")
+
+	requireClose(t, first.closed(), websocket.StatusPolicyViolation, "DISCONNECTED")
+	requireClose(t, second.closed(), websocket.StatusPolicyViolation, "DISCONNECTED")
+	other.ping(1)
+	assert.NotNil(t, other.next().GetPong(), "the stream of another user stays open")
+	f.stream.Disconnect("usr_nobody")
+}
+
+// disconnectingIdentity disconnects the user while it resolves them, as a revocation landing between
+// the resolution of a stream and its start would.
+type disconnectingIdentity struct{ stream *stream.Stream }
+
+func (d disconnectingIdentity) UserID(r *http.Request) (string, error) {
+	userID := r.Header.Get("X-User")
+	(*d.stream).Disconnect(userID)
+	return userID, nil
+}
+
+func TestDisconnectCutsAStreamWhoseUserItRacedWith(t *testing.T) {
+	var s stream.Stream
+	machines := mocks.NewMachineService(t)
+	machines.EXPECT().Get(mock.Anything).Return(studio, nil).Maybe()
+	source := streamtest.NewSource()
+	s = stream.NewStreamWithOptions(disconnectingIdentity{stream: &s}, memory.New(16), source, source, machines, zerolog.Nop(), stream.DefaultOptions())
+	server := httptest.NewServer(s)
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		assert.NoError(t, s.Shutdown(ctx))
+		server.Close()
+	})
+	f := &fixture{t: t, stream: s, server: server, source: source}
+
+	c := f.dial("usr_a")
+
+	requireClose(t, c.closed(), websocket.StatusPolicyViolation, "DISCONNECTED")
+}

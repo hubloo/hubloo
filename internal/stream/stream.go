@@ -66,6 +66,9 @@ type Stream interface {
 	http.Handler
 	// Shutdown refuses new connections, closes the open ones and waits for them until ctx is done.
 	Shutdown(ctx context.Context) error
+	// Disconnect closes the open connections of the user, who opens them again if still allowed:
+	// a key of the user was revoked, or the user removed.
+	Disconnect(userID string)
 }
 
 // Options tune a Stream; DefaultOptions are those of the service.
@@ -110,6 +113,13 @@ type stream struct {
 	mu      sync.Mutex
 	closing bool
 	conns   sync.WaitGroup
+	// open holds the cancel of every open connection, by user, for Disconnect; guarded by mu.
+	open map[string]map[*connection]context.CancelCauseFunc
+	// gen counts the Disconnects, and lastCut holds, by user, the count at their last one; both are
+	// guarded by mu. A connection that began before the last Disconnect of its user, its identity
+	// maybe resolved with a key revoked since, is cut as soon as it is tracked.
+	gen     uint64
+	lastCut map[string]uint64
 }
 
 // NewStream returns the stream of the service with DefaultOptions.
@@ -122,11 +132,13 @@ func NewStreamWithOptions(id identity.Identity, b bus.Bus, source EventSource, s
 	stopped, stop := context.WithCancel(context.Background())
 	return &stream{
 		identity: id, bus: b, source: source, state: state, machines: machines, log: log, opts: opts,
-		stopped: stopped, stop: stop,
+		stopped: stopped, stop: stop, open: map[string]map[*connection]context.CancelCauseFunc{},
+		lastCut: map[string]uint64{},
 	}
 }
 
 func (s *stream) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	began := s.generation()
 	userID, err := s.identity.UserID(r)
 	if errors.Is(err, identity.ErrUnauthenticated) {
 		s.log.Warn().Err(err).Msg("refuse a stream")
@@ -150,7 +162,7 @@ func (s *stream) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := &connection{
-		stream: s, ws: ws, userID: userID, log: s.log.With().Str("user_id", userID).Logger(),
+		stream: s, ws: ws, userID: userID, began: began, log: s.log.With().Str("user_id", userID).Logger(),
 		fingerprints: make(chan fingerprinted, 1),
 	}
 	c.serve(r.Context())
@@ -165,6 +177,46 @@ func (s *stream) register() bool {
 	}
 	s.conns.Add(1)
 	return true
+}
+
+// generation returns how many Disconnects happened so far.
+func (s *stream) generation() uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.gen
+}
+
+// track records the cancel of c until untrack, for Disconnect.
+func (s *stream) track(c *connection, cancel context.CancelCauseFunc) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.open[c.userID] == nil {
+		s.open[c.userID] = map[*connection]context.CancelCauseFunc{}
+	}
+	s.open[c.userID][c] = cancel
+	if s.lastCut[c.userID] > c.began {
+		cancel(errDisconnected)
+	}
+}
+
+// untrack forgets c once it ends.
+func (s *stream) untrack(c *connection) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.open[c.userID], c)
+	if len(s.open[c.userID]) == 0 {
+		delete(s.open, c.userID)
+	}
+}
+
+func (s *stream) Disconnect(userID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.gen++
+	s.lastCut[userID] = s.gen
+	for _, cancel := range s.open[userID] {
+		cancel(errDisconnected)
+	}
 }
 
 func (s *stream) Shutdown(ctx context.Context) error {
@@ -217,7 +269,9 @@ func (emptySource) Cursor(context.Context, string) (int64, error) {
 
 // errStopped, errDead and errClientGone tell why a connection ended.
 var (
-	errStopped    = errors.New("SHUTTING_DOWN")
-	errDead       = errors.New("PING_TIMEOUT")
-	errClientGone = errors.New("CLIENT_GONE")
+	errStopped = errors.New("SHUTTING_DOWN")
+	// errDisconnected ends the connections of a user whose access changed.
+	errDisconnected = errors.New("DISCONNECTED")
+	errDead         = errors.New("PING_TIMEOUT")
+	errClientGone   = errors.New("CLIENT_GONE")
 )
