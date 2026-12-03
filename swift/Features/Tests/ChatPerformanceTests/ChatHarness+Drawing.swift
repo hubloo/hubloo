@@ -1,5 +1,6 @@
 import AppKit
 import DesignSystem
+import FeatureTesting
 import QuartzCore
 
 @testable import Chat
@@ -13,6 +14,14 @@ extension ChatHarness {
     /// drawing below their frame.
     func drawingProblems(of document: TranscriptDocument) -> [String] {
         guard let root = document.layer, let scrollView else { return [] }
+        // The images the bands asked land first: a band shows the image it has, of the layout
+        // before or at the width before, until its own comes from away from the main thread.
+        var landed = false
+        Task { @MainActor in
+            await RowCanvas.drawingsLanded()
+            landed = true
+        }
+        guard runMainLoop(until: { landed }) else { return ["the images of the bands did not land"] }
         let layers = document.subviews.compactMap { ($0 as? RowCanvas)?.layer }
         var problems: [String] = []
         var seen = false
