@@ -1,3 +1,4 @@
+import CryptoKit
 import DesignSystem
 import FeatureTesting
 import Foundation
@@ -39,8 +40,9 @@ final class FakeMachines {
         self.sessions[machineID] = sessions
     }
 
-    /// link is the link of the machine machineID, its stream live once it said Hello.
-    func link(_ machineID: String, name: String = "") -> MachineLink {
+    /// link is the link of the machine machineID, its stream live once it said Hello; its service
+    /// signs with the key of signingKey, the DER of its public key, when given.
+    func link(_ machineID: String, name: String = "", signingKey: Data? = nil) -> MachineLink {
         let transport = FakeTransport()
         transport.on(
             "GET", "/v1/machine",
@@ -49,6 +51,7 @@ final class FakeMachines {
                     $0.id = machineID
                     $0.name = name.isEmpty ? machineID : name
                     $0.apiVersions = ["v1"]
+                    if let signingKey { $0.keys = .with { $0.signingPublicKey = signingKey } }
                 }
             })
         transport.on(
@@ -240,6 +243,34 @@ final class FakeMachines {
         #expect(connections.remoteStatus(ofSession: "t1") == nil)
         #expect(connections.liveRemoteMachineIDs == ["turing"])
         await stop(following)
+    }
+
+    @Test func pinsTheKeyOfThisMacAsFirstReadOnThisDevice() async throws {
+        let suite = "MachineConnectionsTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let first = P256.Signing.PrivateKey().publicKey.derRepresentation
+        let other = P256.Signing.PrivateKey().publicKey.derRepresentation
+        let connections = MachineConnections(store: store, settings: settings, defaults: defaults)
+        #expect(connections.pinnedKeyID(of: "mac") == nil)
+
+        await connections.connectLocal(through: machines.link("mac", signingKey: first))
+        let pinned = try KeyID.of(publicKeyDER: first)
+        #expect(connections.pinnedKeyID(of: "mac") == pinned)
+
+        // A service that shows another key later does not hold the one read first.
+        await connections.connectLocal(through: machines.link("mac", signingKey: other))
+        #expect(connections.pinnedKeyID(of: "mac") == pinned)
+        #expect(
+            MachineConnections(store: Store(), settings: settings, defaults: defaults).pinnedKeyID(of: "mac") == pinned)
+        await stop()
+    }
+
+    @Test func aMachineOfTheNetworkIsPinnedAtItsPairing() throws {
+        try settings.update { $0.machines = [network("turing", "Turing")] }
+        let connections = MachineConnections(store: store, settings: settings)
+        #expect(connections.pinnedKeyID(of: "turing") == "key-turing")
+        #expect(connections.pinnedKeyID(of: "unknown") == nil)
     }
 
     @Test func hasLoadedOnceEveryMachineIsLiveOrOutOfReach() async throws {
