@@ -353,6 +353,17 @@
         }
       }
     },
+    "no answer from the API after %@" : {
+      "comment" : "The last call to the API gave up after waiting that long for an answer.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "pas de réponse de l’API après %@"
+          }
+        }
+      }
+    },
     "not enough credit" : {
       "localizations" : {
         "fr" : {
@@ -374,6 +385,17 @@
         }
       }
     },
+    "retry %lld in %@" : {
+      "comment" : "The agent calls the API again: the try, and the time left before it.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nouvelle tentative %1$lld dans %2$@"
+          }
+        }
+      }
+    },
     "retry %lld/%lld" : {
       "comment" : "The agent calls the API again: the try and the most it makes.",
       "localizations" : {
@@ -381,6 +403,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "nouvelle tentative %1$lld/%2$lld"
+          }
+        }
+      }
+    },
+    "retry %lld/%lld in %@" : {
+      "comment" : "The agent calls the API again: the try, the most it makes, and the time left before it.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nouvelle tentative %1$lld/%2$lld dans %3$@"
           }
         }
       }
