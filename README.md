@@ -92,9 +92,15 @@ in the search. You can change this later in Réglages → Machines.
 
 ## Features
 
-- **Sessions**: start one with ⌘N, in a folder of your choice; they are grouped by project in the
-  sidebar. Mark as read, complete, duplicate, archive or delete a session from its menu or a swipe.
-  A session can archive itself when its pull request is merged.
+- **Sessions**: start one with ⌘N, in a folder of your choice. Mark as read, complete, duplicate,
+  archive or delete a session from its menu or a swipe. A session can archive itself when its pull
+  request is merged.
+- **Folders**: the folder of every new chat joins your folders, which iCloud keeps the same on all
+  your devices, each with its path on every machine you use it on: the same repository on two
+  machines is one folder. A folder stays when its chats are gone, until you remove it from its
+  menu, which touches neither the disk nor the chats in it. A new chat on another machine takes
+  the path of the folder there, or lets you browse to it. The conversations imported from the
+  terminal add no folder.
 - **Chat**: the conversation of the agent, with its tools, as it works. `/` completes the commands
   and skills, `@` the files; the paperclip attaches files. Paste or drop screenshots and photos
   into the composer: the agent sees them, and the chat shows their thumbnails.
@@ -126,7 +132,7 @@ in the search. You can change this later in Réglages → Machines.
   can see. GitHub asks you to grant the `repo` scope, the only one that reads private repositories;
   it also allows writing, but Hubloo only reads. The button at the top right, or ⌥⌘I, hides the
   inspector and shows it again; the app remembers your choice.
-- **Search** (⌘K): the sessions, the passages of the conversations and the projects. A passage
+- **Search** (⌘K): the sessions, the passages of the conversations and your folders. A passage
   opens its conversation; what the sub-agents wrote stays out of the results.
 - **Zoom**: ⌘+ and ⌘- make the whole interface larger or smaller, the conversation included, from
   85 % to 150 %; ⌘0 puts it back to its actual size. The app remembers the zoom of each Mac. The
