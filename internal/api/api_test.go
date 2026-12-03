@@ -18,6 +18,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
 
+	adminmocks "github.com/hubloo/hubloo/internal/admin/mocks"
 	"github.com/hubloo/hubloo/internal/api"
 	directorymocks "github.com/hubloo/hubloo/internal/directory/mocks"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
@@ -26,6 +27,7 @@ import (
 	inspectormocks "github.com/hubloo/hubloo/internal/inspector/mocks"
 	"github.com/hubloo/hubloo/internal/machine/mocks"
 	modulemocks "github.com/hubloo/hubloo/internal/module/mocks"
+	pairingmocks "github.com/hubloo/hubloo/internal/pairing/mocks"
 	projectmocks "github.com/hubloo/hubloo/internal/project/mocks"
 	searchmocks "github.com/hubloo/hubloo/internal/search/mocks"
 	sessionmocks "github.com/hubloo/hubloo/internal/sessionservice/mocks"
@@ -184,7 +186,7 @@ func TestTheSocketHandlerMarksItsRequestsLocal(t *testing.T) {
 	var local bool
 	inner := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { local = identity.IsLocal(r.Context()) })
 
-	api.NewSocketHandler(inner).ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/machine", nil))
+	api.NewSocketHandler(inner, pairingmocks.NewPairing(t), adminmocks.NewAdmin(t), zerolog.Nop()).ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/machine", nil))
 
 	assert.True(t, local)
 }

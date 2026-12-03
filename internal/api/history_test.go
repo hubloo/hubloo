@@ -17,6 +17,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
+	adminmocks "github.com/hubloo/hubloo/internal/admin/mocks"
 	"github.com/hubloo/hubloo/internal/api"
 	directorymocks "github.com/hubloo/hubloo/internal/directory/mocks"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
@@ -28,6 +29,7 @@ import (
 	inspectormocks "github.com/hubloo/hubloo/internal/inspector/mocks"
 	"github.com/hubloo/hubloo/internal/machine/mocks"
 	modulemocks "github.com/hubloo/hubloo/internal/module/mocks"
+	pairingmocks "github.com/hubloo/hubloo/internal/pairing/mocks"
 	projectmocks "github.com/hubloo/hubloo/internal/project/mocks"
 	searchmocks "github.com/hubloo/hubloo/internal/search/mocks"
 	sessionmocks "github.com/hubloo/hubloo/internal/sessionservice/mocks"
@@ -39,7 +41,7 @@ import (
 func serveHistory(t *testing.T, imports *importermocks.Service, users identity.Identity, req *http.Request) *httptest.ResponseRecorder {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	api.NewSocketHandler(historyHandler(t, imports, users)).ServeHTTP(rec, req)
+	api.NewSocketHandler(historyHandler(t, imports, users), pairingmocks.NewPairing(t), adminmocks.NewAdmin(t), zerolog.Nop()).ServeHTTP(rec, req)
 	return rec
 }
 

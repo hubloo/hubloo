@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
+	adminmocks "github.com/hubloo/hubloo/internal/admin/mocks"
 	"github.com/hubloo/hubloo/internal/api"
 	"github.com/hubloo/hubloo/internal/directory"
 	directorymocks "github.com/hubloo/hubloo/internal/directory/mocks"
@@ -25,6 +26,7 @@ import (
 	inspectormocks "github.com/hubloo/hubloo/internal/inspector/mocks"
 	"github.com/hubloo/hubloo/internal/machine/mocks"
 	modulemocks "github.com/hubloo/hubloo/internal/module/mocks"
+	pairingmocks "github.com/hubloo/hubloo/internal/pairing/mocks"
 	projectmocks "github.com/hubloo/hubloo/internal/project/mocks"
 	searchmocks "github.com/hubloo/hubloo/internal/search/mocks"
 	sessionmocks "github.com/hubloo/hubloo/internal/sessionservice/mocks"
@@ -112,7 +114,7 @@ func TestListDirectoriesServesTheUserOfTheSocket(t *testing.T) {
 	disk.EXPECT().List(mock.Anything, "/Users/ada/Projects").Return(projects, nil)
 	rec := httptest.NewRecorder()
 
-	api.NewSocketHandler(directoriesHandler(t, disk, theUser(t))).ServeHTTP(rec, listDirectories(t, "/Users/ada/Projects"))
+	api.NewSocketHandler(directoriesHandler(t, disk, theUser(t)), pairingmocks.NewPairing(t), adminmocks.NewAdmin(t), zerolog.Nop()).ServeHTTP(rec, listDirectories(t, "/Users/ada/Projects"))
 
 	assert.Equal(t, http.StatusOK, rec.Code)
 }
