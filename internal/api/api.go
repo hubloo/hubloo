@@ -23,7 +23,18 @@ import (
 )
 
 // Module provides the HTTP handler of the API.
-var Module = fx.Module("api", fx.Provide(NewHandler))
+var Module = fx.Module("api", fx.Provide(
+	fx.Annotate(NewHandler, fx.ResultTags(`name:"api"`)),
+	fx.Annotate(NewSocketHandler, fx.ParamTags(`name:"api"`)),
+))
+
+// NewSocketHandler returns the handler of the Unix socket: api, every request marked as one of the
+// local user. Only the socket is served by it.
+func NewSocketHandler(api http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		api.ServeHTTP(w, r.WithContext(identity.WithLocal(r.Context())))
+	})
+}
 
 // Health is the answer of GET /v1/health.
 type Health struct {
