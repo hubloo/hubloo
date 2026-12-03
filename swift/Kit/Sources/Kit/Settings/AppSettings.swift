@@ -18,6 +18,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
     var unreadableMachines: [UnreadableMachine] = []
     public var order = ManualOrder()
     public var integrations = Integrations()
+    public var folders = FolderList()
 
     public init() {}
 }
