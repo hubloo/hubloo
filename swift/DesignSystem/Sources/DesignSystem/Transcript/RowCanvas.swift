@@ -76,7 +76,7 @@
         static let bandHeight: CGFloat = 512
 
         /// The bands in use, by their order from the top of the row.
-        private var bands: [Int: RowBand] = [:]
+        private(set) var bands: [Int: RowBand] = [:]
 
         /// The part of the row the conversation keeps drawn, in the coordinates of the row: the view
         /// and a screen around it. A tall row draws its bands there alone.

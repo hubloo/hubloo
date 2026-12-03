@@ -60,8 +60,14 @@
             return CGFloat(image.height) / imageLayer.contentsScale
         }
 
-        /// Shows an image drawn at a scale, its first row of pixels at the top of the band.
-        func show(_ image: CGImage, scale: CGFloat) {
+        /// The layout the image the band shows was drawn from, nil without an image: what a test
+        /// compares with the layout of the row.
+        private(set) var shownLayout: RowLayout?
+
+        /// Shows an image drawn at a scale from a layout, its first row of pixels at the top of the
+        /// band.
+        func show(_ image: CGImage, scale: CGFloat, from layout: RowLayout) {
+            shownLayout = layout
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             imageLayer.frame = bounds
@@ -76,6 +82,7 @@
         func clear() {
             ticket.advance()
             imageLayer.contents = nil
+            shownLayout = nil
         }
 
         /// The image the band shows, for the tests.
@@ -155,7 +162,7 @@
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
                         guard ticket.takes(version) else { return }
-                        band?.show(image, scale: paint.scale)
+                        band?.show(image, scale: paint.scale, from: paint.layout)
                     }
                 }
             }
@@ -168,7 +175,7 @@
         static func renderNow(_ paint: RowPaint, in frame: CGRect, for band: RowBand) {
             let version = band.ticket.advance()
             guard let image = RowPainter.image(of: paint, in: frame), band.ticket.takes(version) else { return }
-            band.show(image, scale: paint.scale)
+            band.show(image, scale: paint.scale, from: paint.layout)
         }
 
         /// Waits until the drawings asked so far have ended and the bands that still want them show
