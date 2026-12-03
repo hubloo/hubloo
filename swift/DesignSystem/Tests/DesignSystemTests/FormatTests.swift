@@ -67,6 +67,18 @@ import Testing
         #expect(Format.duration(seconds, locale: french) == expected)
     }
 
+    @Test func aDurationOrAnAgeOutOfRangeReadsWithoutTrapping() {
+        for interval in [TimeInterval.greatestFiniteMagnitude, -.greatestFiniteMagnitude, .infinity, .nan, 1e19] {
+            _ = Format.duration(interval, locale: english)
+            _ = Format.minutes(interval, locale: english)
+        }
+        #expect(Format.duration(.nan, locale: english) == "0 s")
+        #expect(Format.minutes(-.infinity, locale: english) == "< 1 min")
+        let now = Date(timeIntervalSinceReferenceDate: 1_000_000)
+        #expect(Format.age(of: Date(timeIntervalSinceReferenceDate: 1e300), now: now, locale: english) == "1m")
+        _ = Format.age(of: Date(timeIntervalSinceReferenceDate: -1e300), now: now, locale: english)
+    }
+
     static let ages: [(TimeInterval, Written)] = [
         (10, Written("1m", "1m")), (120, Written("2m", "2m")), (3599, Written("59m", "59m")),
         (3600, Written("1h", "1h")), (4 * 3600, Written("4h", "4h")),

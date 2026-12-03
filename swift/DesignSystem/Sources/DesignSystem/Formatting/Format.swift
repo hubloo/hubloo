@@ -29,10 +29,20 @@ public enum Format {
         localized(LocalizedStringResource("\(count) lines", locale: locale, bundle: #bundle))
     }
 
+    /// The longest time the durations and ages count, some thirty thousand years: a date or a
+    /// duration a service sends wrong reads as that, rather than trap as it turns into an Int.
+    static let longestInterval: TimeInterval = 1e12
+
+    /// The whole seconds of interval, from zero to longestInterval; zero when it is not a number.
+    static func wholeSeconds(_ interval: TimeInterval) -> Int {
+        guard interval.isFinite else { return 0 }
+        return Int(min(max(interval, 0), longestInterval).rounded(.down))
+    }
+
     /// A duration as the activity line writes it: "48 s", "1 min 43 s", "12 min", "2 h 05".
     /// Seconds are dropped past ten minutes, where they no longer tell anything.
     public static func duration(_ interval: TimeInterval, locale: Locale = .current) -> String {
-        let seconds = interval.isFinite ? max(0, Int(interval.rounded(.down))) : 0
+        let seconds = wholeSeconds(interval)
         switch seconds {
         case ..<60:
             return localized(LocalizedStringResource("\(seconds) s", locale: locale, bundle: #bundle))
@@ -60,7 +70,7 @@ public enum Format {
     /// "< 1 min", "12 min", "2 h 05", "3 d 4 h". It never shows seconds, so a view that redraws it
     /// once a minute never shows a stale value.
     public static func minutes(_ interval: TimeInterval, locale: Locale = .current) -> String {
-        let minutes = interval.isFinite ? max(0, Int(interval.rounded(.down))) / 60 : 0
+        let minutes = wholeSeconds(interval) / 60
         switch minutes {
         case 0:
             return localized(LocalizedStringResource("< 1 min", locale: locale, bundle: #bundle))
@@ -79,7 +89,7 @@ public enum Format {
 
     /// The age of an activity in the compact form of the sidebar: "2m", "4h", "3d", "2w".
     public static func age(of date: Date, now: Date = .now, locale: Locale = .current) -> String {
-        let minutes = max(1, Int(now.timeIntervalSince(date) / 60))
+        let minutes = max(1, wholeSeconds(now.timeIntervalSince(date)) / 60)
         switch minutes {
         case ..<60:
             return localized(LocalizedStringResource("\(minutes)m", locale: locale, bundle: #bundle))
