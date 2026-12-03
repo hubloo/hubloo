@@ -334,6 +334,46 @@ func (_m *Stream) EXPECT() *Stream_Expecter {
 	return &Stream_Expecter{mock: &_m.Mock}
 }
 
+// Disconnect provides a mock function for the type Stream
+func (_mock *Stream) Disconnect(userID string) {
+	_mock.Called(userID)
+	return
+}
+
+// Stream_Disconnect_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Disconnect'
+type Stream_Disconnect_Call struct {
+	*mock.Call
+}
+
+// Disconnect is a helper method to define mock.On call
+//   - userID string
+func (_e *Stream_Expecter) Disconnect(userID any) *Stream_Disconnect_Call {
+	return &Stream_Disconnect_Call{Call: _e.mock.On("Disconnect", userID)}
+}
+
+func (_c *Stream_Disconnect_Call) Run(run func(userID string)) *Stream_Disconnect_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 string
+		if args[0] != nil {
+			arg0 = args[0].(string)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *Stream_Disconnect_Call) Return() *Stream_Disconnect_Call {
+	_c.Call.Return()
+	return _c
+}
+
+func (_c *Stream_Disconnect_Call) RunAndReturn(run func(userID string)) *Stream_Disconnect_Call {
+	_c.Run(run)
+	return _c
+}
+
 // ServeHTTP provides a mock function for the type Stream
 func (_mock *Stream) ServeHTTP(responseWriter http.ResponseWriter, request *http.Request) {
 	_mock.Called(responseWriter, request)
