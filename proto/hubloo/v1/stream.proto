@@ -52,6 +52,10 @@ message Hello {
   Machine machine = 1;
   // The sequence of the last event of the user now.
   int64 cursor = 2;
+  // The signature (r‖s) by the signing key of the service over the SHA-256 of "hubloo-hello-v1" ‖
+  // the challenge of the request ‖ the machine id; empty when the request carried no
+  // Hubloo-Challenge (docs/remote.md).
+  bytes server_proof = 3;
 }
 
 // Event is a durable change, numbered in the order it happened for the user. The app applies the

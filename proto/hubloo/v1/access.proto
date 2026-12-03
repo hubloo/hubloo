@@ -1,0 +1,228 @@
+syntax = "proto3";
+
+package hubloo.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+import "hubloo/v1/machine.proto";
+
+// AccessService pairs a person with the service and keeps the keys they sign with (docs/remote.md).
+service AccessService {
+  // Pair registers the key of a person with a pairing code. Served on the network listener only,
+  // without a signature, while a code is pending.
+  rpc Pair(PairRequest) returns (PairResponse) {
+    option (google.api.http) = {
+      post: "/v1/pair"
+      body: "*"
+    };
+  }
+  // ListKeys returns the keys of the person.
+  rpc ListKeys(ListKeysRequest) returns (ListKeysResponse) {
+    option (google.api.http) = {get: "/v1/keys"};
+  }
+  // AddKey registers another key of the person, signed with one already registered.
+  rpc AddKey(AddKeyRequest) returns (AddKeyResponse) {
+    option (google.api.http) = {
+      post: "/v1/keys"
+      body: "*"
+    };
+  }
+  // RevokeKey revokes a key of the person, never the last one.
+  rpc RevokeKey(RevokeKeyRequest) returns (RevokeKeyResponse) {
+    option (google.api.http) = {delete: "/v1/keys/{key_id}"};
+  }
+}
+
+// AdminService administers the service. Served on the Unix socket only, for the command hubloo.
+service AdminService {
+  // CreatePairing makes a pairing code, for a new person or an existing one.
+  rpc CreatePairing(CreatePairingRequest) returns (CreatePairingResponse) {
+    option (google.api.http) = {
+      post: "/v1/admin/pairings"
+      body: "*"
+    };
+  }
+  // GetPairing returns the state of a pairing code.
+  rpc GetPairing(GetPairingRequest) returns (GetPairingResponse) {
+    option (google.api.http) = {get: "/v1/admin/pairings/{code_id}"};
+  }
+  // CancelPairing cancels a pending pairing code.
+  rpc CancelPairing(CancelPairingRequest) returns (CancelPairingResponse) {
+    option (google.api.http) = {delete: "/v1/admin/pairings/{code_id}"};
+  }
+  // ListUsers returns the people of the service and their keys.
+  rpc ListUsers(ListUsersRequest) returns (ListUsersResponse) {
+    option (google.api.http) = {get: "/v1/admin/users"};
+  }
+  // RemoveUser revokes the keys of a person, stops their sessions and deletes their data.
+  rpc RemoveUser(RemoveUserRequest) returns (RemoveUserResponse) {
+    option (google.api.http) = {delete: "/v1/admin/users/{user_id}"};
+  }
+}
+
+// NetworkMode is how the network listener of a service is reached.
+enum NetworkMode {
+  NETWORK_MODE_UNSPECIFIED = 0;
+  // Directly, in mutual TLS.
+  NETWORK_MODE_MTLS = 1;
+  // Through Cloudflare, which terminates TLS in front of the service.
+  NETWORK_MODE_CLOUDFLARE = 2;
+}
+
+// PairingCode is what the text of a pairing code carries: "hubloo1:" then the base64url, without
+// padding, of this message.
+message PairingCode {
+  // The address the app reaches the service at, such as https://100.96.140.41:7443.
+  string address = 1;
+  NetworkMode mode = 2;
+  // The key id of the signing key of the service, which the app pins.
+  string server_key_id = 3;
+  // The identifier of the code.
+  string code_id = 4;
+  // The secret of the code, 32 random bytes. It never travels back: the app proves it knows it.
+  bytes secret = 5;
+}
+
+// PairRequest registers the key of a person with a pairing code.
+message PairRequest {
+  // The identifier of the code.
+  string code_id = 1;
+  // The public key of the person, the DER of its SubjectPublicKeyInfo.
+  bytes public_key = 2;
+  // The name of the device, for the logs of the service only.
+  string device_name = 3;
+  // HMAC-SHA256 by the secret of "hubloo-pair-v1" ‖ code id ‖ key id of the service ‖ key id of
+  // the person.
+  bytes proof = 4;
+}
+
+// PairResponse answers a pairing: the person the key now belongs to, and the machine.
+message PairResponse {
+  User user = 1;
+  Machine machine = 2;
+}
+
+// User is a person of a service.
+message User {
+  // A TypeID with the prefix usr.
+  string id = 1;
+  string name = 2;
+}
+
+// UserKey is a key a person signs with.
+message UserKey {
+  // The SHA-256 of the DER of its SubjectPublicKeyInfo, base64url without padding.
+  string key_id = 1;
+  // The DER of its SubjectPublicKeyInfo.
+  bytes public_key = 2;
+  google.protobuf.Timestamp create_time = 3;
+  // The last request signed with it; unset for never.
+  google.protobuf.Timestamp last_used_time = 4;
+}
+
+// ListKeysRequest asks for the keys of the person.
+message ListKeysRequest {}
+
+// ListKeysResponse carries the keys of the person.
+message ListKeysResponse {
+  repeated UserKey keys = 1;
+}
+
+// AddKeyRequest registers another key of the person.
+message AddKeyRequest {
+  // The DER of the SubjectPublicKeyInfo of the new key.
+  bytes public_key = 1;
+  // The signature (r‖s) by the new key over the SHA-256 of "hubloo-add-key-v1" ‖ machine id ‖ the
+  // id of the person ‖ its key id.
+  bytes proof = 2;
+}
+
+// AddKeyResponse carries the key registered.
+message AddKeyResponse {
+  UserKey key = 1;
+}
+
+// RevokeKeyRequest revokes a key of the person.
+message RevokeKeyRequest {
+  string key_id = 1;
+}
+
+// RevokeKeyResponse answers a revocation.
+message RevokeKeyResponse {}
+
+// CreatePairingRequest asks for a pairing code.
+message CreatePairingRequest {
+  oneof target {
+    // The name of the new person the code creates.
+    string new_user_name = 1;
+    // The name of the existing person the code gives a key to.
+    string existing_user_name = 2;
+  }
+}
+
+// CreatePairingResponse carries the code.
+message CreatePairingResponse {
+  // The text of the code: "hubloo1:…".
+  string code = 1;
+  Pairing pairing = 2;
+}
+
+// PairingState is where a pairing code stands.
+enum PairingState {
+  PAIRING_STATE_UNSPECIFIED = 0;
+  PAIRING_STATE_PENDING = 1;
+  PAIRING_STATE_USED = 2;
+  PAIRING_STATE_EXPIRED = 3;
+  PAIRING_STATE_CANCELLED = 4;
+  // Burnt after too many wrong proofs.
+  PAIRING_STATE_BURNT = 5;
+}
+
+// Pairing is a pairing code as the administrator sees it, without its secret.
+message Pairing {
+  string code_id = 1;
+  PairingState state = 2;
+  google.protobuf.Timestamp expire_time = 3;
+  // The person the code creates or gives a key to; their id once the code is used.
+  User user = 4;
+}
+
+// GetPairingRequest asks for the state of a code.
+message GetPairingRequest {
+  string code_id = 1;
+}
+
+// GetPairingResponse carries the state of a code.
+message GetPairingResponse {
+  Pairing pairing = 1;
+}
+
+// CancelPairingRequest cancels a pending code.
+message CancelPairingRequest {
+  string code_id = 1;
+}
+
+// CancelPairingResponse answers a cancellation.
+message CancelPairingResponse {}
+
+// AdminUser is a person of the service with their keys.
+message AdminUser {
+  User user = 1;
+  repeated UserKey keys = 2;
+}
+
+// ListUsersRequest asks for the people of the service.
+message ListUsersRequest {}
+
+// ListUsersResponse carries the people of the service.
+message ListUsersResponse {
+  repeated AdminUser users = 1;
+}
+
+// RemoveUserRequest removes a person.
+message RemoveUserRequest {
+  string user_id = 1;
+}
+
+// RemoveUserResponse answers a removal.
+message RemoveUserResponse {}
