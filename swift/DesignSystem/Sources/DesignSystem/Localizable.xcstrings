@@ -797,6 +797,28 @@
         }
       }
     },
+    "Connected" : {
+      "comment" : "The state of a machine: the app is connected to it.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connectée"
+          }
+        }
+      }
+    },
+    "Connecting" : {
+      "comment" : "The state of a machine: the app is connecting to it.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connexion en cours"
+          }
+        }
+      }
+    },
     "Context used %@" : {
       "comment" : "VoiceOver: the share of the context window used.",
       "localizations" : {
@@ -1073,6 +1095,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Image"
+          }
+        }
+      }
+    },
+    "Key not proven" : {
+      "comment" : "The state of a machine: it does not prove the key it was paired with.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clé non prouvée"
+          }
+        }
+      }
+    },
+    "Key refused" : {
+      "comment" : "The state of a machine: it refuses the key of the person, who pairs with it again.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clé refusée"
+          }
+        }
+      }
+    },
+    "Offline" : {
+      "comment" : "The state of a machine: out of reach for a while.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hors ligne"
+          }
+        }
+      }
+    },
+    "Service out of date" : {
+      "comment" : "The state of a machine: its service is too old for this app.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Service pas à jour"
           }
         }
       }

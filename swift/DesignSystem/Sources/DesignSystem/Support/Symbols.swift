@@ -52,6 +52,12 @@ public enum Symbol: String, CaseIterable, Sendable {
     case hide = "eye.slash"
     case cloud = "icloud"
     case laptop = "laptopcomputer"
+    case macMini = "macmini"
+    case remoteMachine = "rectangle.connected.to.line.below"
+    case server = "server.rack"
+    case offline = "network.slash"
+    case keyRefused = "key.slash"
+    case untrusted = "exclamationmark.shield"
     case inspector = "sidebar.right"
     case person
     case archive = "archivebox"
