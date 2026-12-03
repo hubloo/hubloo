@@ -341,6 +341,10 @@ func (t *translator) resolve(requestID string, allow, refused bool) {
 		t.refused[p.toolUseID] = true
 	}
 	t.out = append(t.out, executor.PermissionResolved{Request: p.request, Allowed: allow})
+	if allow && !t.awaitsUser(p.toolUseID) {
+		now := t.now()
+		t.startAt(p.toolUseID, &now)
+	}
 	if t.working && len(t.permissions) == 0 {
 		t.lastFrame = t.now()
 		t.setState(hubloov1.SessionState_SESSION_STATE_WORKING)
@@ -467,6 +471,7 @@ func (t *translator) permissionRequested(p *runnerv1.PermissionRequest) {
 	t.permissions[p.GetRequestId()] = permission{
 		request: request, toolUseID: p.GetToolUseId(), suggestionsJSON: p.GetSuggestionsJson(),
 	}
+	t.startAt(p.GetToolUseId(), nil)
 	t.out = append(t.out, executor.PermissionPending{Request: proto.CloneOf(request)})
 	t.setState(hubloov1.SessionState_SESSION_STATE_WAITING)
 }
@@ -487,6 +492,9 @@ func (t *translator) message(raw []byte) {
 			return
 		}
 	case "tool_progress":
+		if json.Unmarshal(raw, &m) == nil {
+			t.progressed(&m)
+		}
 		t.frame()
 		return
 	case "command_lifecycle":
@@ -739,6 +747,8 @@ func (t *translator) toolUse(agent string, block contentBlock) *hubloov1.Item {
 		}
 		if t.refused[block.ID] {
 			call.Status = hubloov1.ToolCallStatus_TOOL_CALL_STATUS_REFUSED
+		} else if !t.awaitsUser(block.ID) {
+			call.StartTime = timestamppb.New(t.now())
 		}
 		if change, ok := changeFromInput(block.Name, block.Input); ok {
 			setChange(call, change)

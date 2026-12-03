@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/hubloo/hubloo/internal/executor"
 	runnerv1 "github.com/hubloo/hubloo/internal/gen/hubloo/runner/v1"
@@ -782,7 +783,7 @@ func TestMalformedAndUnknownMessagesChangeNothing(t *testing.T) {
 	items := final(updates)
 	require.Len(t, items, 1)
 	assert.Equal(t, &hubloov1.ToolCall{
-		ToolUseId: "toolu_NoInput", Name: "Edit", InputJson: "{}", Status: succeeded,
+		ToolUseId: "toolu_NoInput", Name: "Edit", InputJson: "{}", Status: succeeded, StartTime: timestamppb.New(epoch),
 	}, items[0].GetToolCall())
 	assert.Empty(t, ofType[executor.ExecutorSessionKnown](updates))
 	assert.Empty(t, tr.event(&runnerv1.Event{}))
