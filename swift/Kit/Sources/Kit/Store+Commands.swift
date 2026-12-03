@@ -11,9 +11,10 @@ extension Store {
     /// The wait before the second attempt, doubled before each next one.
     static let commandRetryDelay: Duration = .milliseconds(250)
 
-    /// Starts a session on the machine machineID and returns its id; the session appears once its
-    /// event arrives. A retry after a lost answer passes the clientMessageID of the first attempt, so
-    /// the service starts the session once; nil gives the message a new one.
+    /// Starts a session on the machine machineID with settings as they go on the wire and returns its
+    /// id; the session appears once its event arrives. A retry after a lost answer passes the
+    /// clientMessageID of the first attempt, so the service starts the session once; nil gives the
+    /// message a new one.
     public func createSession(
         on machineID: String, cwd: String, kind: String = "", settings: Hubloo_V1_SessionSettings, text: String,
         images: [MessageImage] = [], clientMessageID: String? = nil
@@ -26,8 +27,23 @@ extension Store {
         return session.id
     }
 
-    /// Starts a session on the machine machineID with the snapshot of the settings of the user, the
-    /// one form of the settings the interface holds, and returns its id; clientMessageID is as above.
+    /// Starts a session on the machine machineID with the settings of the user prepared for it
+    /// (prepare), the one form of the settings the interface sends, and returns its id;
+    /// clientMessageID is as above. A snapshot prepared for another machine throws
+    /// StoreError.preparedForAnotherMachine, and nothing goes.
+    public func createSession(
+        on machineID: String, cwd: String, kind: String = "", snapshot: PreparedSnapshot, text: String,
+        images: [MessageImage] = [], clientMessageID: String? = nil
+    ) async throws -> String {
+        guard snapshot.machineID == machineID else { throw StoreError.preparedForAnotherMachine(machineID) }
+        return try await createSession(
+            on: machineID, cwd: cwd, kind: kind, settings: snapshot.message, text: text, images: images,
+            clientMessageID: clientMessageID)
+    }
+
+    /// Starts a session on the machine machineID with the snapshot of the settings as built, not
+    /// prepared for the machine; clientMessageID is as above.
+    @_disfavoredOverload
     public func createSession(
         on machineID: String, cwd: String, kind: String = "", snapshot: SessionSnapshot, text: String,
         images: [MessageImage] = [], clientMessageID: String? = nil
@@ -35,6 +51,18 @@ extension Store {
         try await createSession(
             on: machineID, cwd: cwd, kind: kind, settings: snapshot.message, text: text, images: images,
             clientMessageID: clientMessageID)
+    }
+
+    /// Sends a message with the snapshot of the settings as built, not prepared for the machine of
+    /// the session, under clientMessageID when given.
+    @_disfavoredOverload
+    public func sendMessage(
+        _ sessionID: String, text: String, images: [MessageImage] = [], now: Bool, snapshot: SessionSnapshot?,
+        clientMessageID: String? = nil
+    ) async throws {
+        let prepared = snapshot.map { PreparedSnapshot(machineID: machineOfSession[sessionID] ?? "", snapshot: $0) }
+        try await sendMessage(
+            sessionID, text: text, images: images, now: now, snapshot: prepared, clientMessageID: clientMessageID)
     }
 
     /// Changes what is given of the title, the model, the effort and the permission mode of a session.
@@ -56,11 +84,12 @@ extension Store {
         try await sendMessage(sessionID, text: text, images: images, now: now, snapshot: nil)
     }
 
-    /// Sends a message to the agent of a session with the snapshot of the settings of the user, which
-    /// a session imported from the history, which has none, takes when the message relaunches it. A
-    /// refusal because another process still writes the session marks it live.
+    /// Sends a message to the agent of a session with the settings of the user prepared for its
+    /// machine (prepare), which a session imported from the history, which has none, takes when the
+    /// message relaunches it. A refusal because another process still writes the session marks it
+    /// live.
     public func sendMessage(
-        _ sessionID: String, text: String, images: [MessageImage] = [], now: Bool, snapshot: SessionSnapshot?
+        _ sessionID: String, text: String, images: [MessageImage] = [], now: Bool, snapshot: PreparedSnapshot?
     ) async throws {
         try await sendMessage(sessionID, text: text, images: images, now: now, snapshot: snapshot, clientMessageID: nil)
     }
@@ -70,12 +99,16 @@ extension Store {
     /// A message the conversation holds already is sent: sent again after its send failed, it goes
     /// nowhere, and a failure answered once it came is no failure. A service that answers an error
     /// after it kept the message, before its item comes, has it given back; sent again, it goes
-    /// nowhere.
+    /// nowhere. A snapshot prepared for another machine than the one of the session throws
+    /// StoreError.preparedForAnotherMachine, and nothing goes.
     public func sendMessage(
-        _ sessionID: String, text: String, images: [MessageImage] = [], now: Bool, snapshot: SessionSnapshot?,
+        _ sessionID: String, text: String, images: [MessageImage] = [], now: Bool, snapshot: PreparedSnapshot?,
         clientMessageID: String?
     ) async throws {
         let client = try client(for: sessionID)
+        if let snapshot, let machineID = machineOfSession[sessionID], snapshot.machineID != machineID {
+            throw StoreError.preparedForAnotherMachine(machineID)
+        }
         let message = PendingMessage(
             clientMessageID: clientMessageID ?? makeID(), sessionID: sessionID, text: text, images: images)
         let id = message.clientMessageID

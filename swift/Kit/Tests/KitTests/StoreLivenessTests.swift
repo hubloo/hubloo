@@ -72,9 +72,16 @@ extension StoreTests {
         http.on("POST", "/v1/sessions/ses_1/messages", answer: Hubloo_V1_SendMessageResponse())
         var settings = AppSettings()
         settings.sessions.model = "claude-opus-5-5"
-        let snapshot = SessionSettingsBuilder.build(from: settings, secrets: SessionSecrets(anthropicAPIKey: "sk-test"))
+        let snapshot = PreparedSnapshot(
+            machineID: "m1",
+            snapshot: SessionSettingsBuilder.build(from: settings, secrets: SessionSecrets(anthropicAPIKey: "sk-test")))
 
         try await store.sendMessage("ses_1", text: "again", now: false, snapshot: snapshot)
+        await #expect(throws: StoreError.preparedForAnotherMachine("m1")) {
+            try await store.sendMessage(
+                "ses_1", text: "elsewhere", now: false,
+                snapshot: PreparedSnapshot(machineID: "m2", snapshot: snapshot.snapshot))
+        }
         try await store.sendMessage("ses_1", text: "plain")
 
         let sent = try http.requests.map { try Hubloo_V1_SendMessageRequest(serializedBytes: $0.body) }
