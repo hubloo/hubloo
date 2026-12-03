@@ -374,6 +374,50 @@ func (_c *Stream_Disconnect_Call) RunAndReturn(run func(userID string)) *Stream_
 	return _c
 }
 
+// Generation provides a mock function for the type Stream
+func (_mock *Stream) Generation() uint64 {
+	ret := _mock.Called()
+
+	if len(ret) == 0 {
+		panic("no return value specified for Generation")
+	}
+
+	var r0 uint64
+	if returnFunc, ok := ret.Get(0).(func() uint64); ok {
+		r0 = returnFunc()
+	} else {
+		r0 = ret.Get(0).(uint64)
+	}
+	return r0
+}
+
+// Stream_Generation_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Generation'
+type Stream_Generation_Call struct {
+	*mock.Call
+}
+
+// Generation is a helper method to define mock.On call
+func (_e *Stream_Expecter) Generation() *Stream_Generation_Call {
+	return &Stream_Generation_Call{Call: _e.mock.On("Generation")}
+}
+
+func (_c *Stream_Generation_Call) Run(run func()) *Stream_Generation_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run()
+	})
+	return _c
+}
+
+func (_c *Stream_Generation_Call) Return(v uint64) *Stream_Generation_Call {
+	_c.Call.Return(v)
+	return _c
+}
+
+func (_c *Stream_Generation_Call) RunAndReturn(run func() uint64) *Stream_Generation_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ServeHTTP provides a mock function for the type Stream
 func (_mock *Stream) ServeHTTP(responseWriter http.ResponseWriter, request *http.Request) {
 	_mock.Called(responseWriter, request)
