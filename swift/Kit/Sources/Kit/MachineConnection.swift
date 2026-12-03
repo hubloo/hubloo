@@ -2,32 +2,6 @@ import Foundation
 import OSLog
 import SwiftProtobuf
 
-/// ConnectionState is how the app stands with the stream of a machine, for the UI.
-public enum ConnectionState: Sendable, Equatable {
-    /// Opening the stream, nothing failed yet.
-    case connecting
-    /// Subscribed: the events arrive as they happen.
-    case live
-    /// The stream broke or could not open; attempt counts the failures in a row.
-    case reconnecting(attempt: Int)
-    /// Not trying: stopped, or never started.
-    case offline
-}
-
-/// SyncUpdate is what a MachineConnection hands its owner, in the order it must be applied.
-public enum SyncUpdate: Sendable {
-    /// The connection state changed.
-    case state(ConnectionState)
-    /// The service opened the stream.
-    case hello(Hubloo_V1_Hello)
-    /// The sessions were reloaded: they replace those known, and the stream resumes after cursor.
-    case reload(sessions: [Hubloo_V1_Session], cursor: Int64)
-    /// A durable event, in sequence.
-    case event(Hubloo_V1_Event)
-    /// A passing event.
-    case live(Hubloo_V1_LiveEvent)
-}
-
 /// A MachineConnection keeps the app in sync with the stream of one machine. It opens the stream,
 /// reads Hello, subscribes after the last event it applied, then hands every frame over in order.
 /// It never changes state on its own: the owner applies what it hands over.
@@ -215,49 +189,6 @@ public actor MachineConnection {
         }
     }
 
-    /// Connects and reads Hello within the handshake timeout.
-    private func open() async throws -> Opened {
-        let transport = transport
-        let sleep = sleep
-        let timeout = policy.handshakeTimeout
-        return try await withThrowingTaskGroup(of: Opened?.self) { group in
-            group.addTask {
-                let connection = try await transport.connect()
-                do {
-                    return Opened(connection: connection, hello: try await Self.readHello(connection))
-                } catch {
-                    connection.close()
-                    throw error
-                }
-            }
-            group.addTask {
-                try await sleep(timeout)
-                return nil
-            }
-            defer { group.cancelAll() }
-            if let opened = try await group.next() ?? nil { return opened }
-            group.cancelAll()
-            while let late = try? await group.next() { late?.connection.close() }
-            throw Drop.handshakeTimeout
-        }
-    }
-
-    private static func readHello(_ connection: any StreamConnection) async throws -> Hubloo_V1_Hello {
-        let data = try await withTaskCancellationHandler {
-            try await connection.receive()
-        } onCancel: {
-            connection.close()
-        }
-        guard case .hello(let hello) = try Hubloo_V1_ServerFrame(serializedBytes: data).frame else {
-            throw WebSocketError.protocolViolation
-        }
-        return hello
-    }
-
-    private func isAnotherService(_ hello: Hubloo_V1_Hello) -> Bool {
-        hello.hasMachine && !identity.isEmpty && hello.machine.id != identity
-    }
-
     /// Reloads the sessions; the stream then resumes after their cursor.
     private func reload(_ generation: Int) async throws {
         let response = try await client.listAllSessions(includeArchived: false)
@@ -343,6 +274,52 @@ public actor MachineConnection {
         guard isCurrent(generation), state != self.state else { return }
         self.state = state
         await onUpdate(.state(state))
+    }
+}
+
+/// The opening of the stream of a MachineConnection.
+extension MachineConnection {
+    /// Connects and reads Hello within the handshake timeout.
+    private func open() async throws -> Opened {
+        let transport = transport
+        let sleep = sleep
+        let timeout = policy.handshakeTimeout
+        return try await withThrowingTaskGroup(of: Opened?.self) { group in
+            group.addTask {
+                let connection = try await transport.connect()
+                do {
+                    return Opened(connection: connection, hello: try await Self.readHello(connection))
+                } catch {
+                    connection.close()
+                    throw error
+                }
+            }
+            group.addTask {
+                try await sleep(timeout)
+                return nil
+            }
+            defer { group.cancelAll() }
+            if let opened = try await group.next() ?? nil { return opened }
+            group.cancelAll()
+            while let late = try? await group.next() { late?.connection.close() }
+            throw Drop.handshakeTimeout
+        }
+    }
+
+    private static func readHello(_ connection: any StreamConnection) async throws -> Hubloo_V1_Hello {
+        let data = try await withTaskCancellationHandler {
+            try await connection.receive()
+        } onCancel: {
+            connection.close()
+        }
+        guard case .hello(let hello) = try Hubloo_V1_ServerFrame(serializedBytes: data).frame else {
+            throw WebSocketError.protocolViolation
+        }
+        return hello
+    }
+
+    private func isAnotherService(_ hello: Hubloo_V1_Hello) -> Bool {
+        hello.hasMachine && !identity.isEmpty && hello.machine.id != identity
     }
 }
 
