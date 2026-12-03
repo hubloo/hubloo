@@ -22,4 +22,7 @@ public enum RemoteMachineError: Error, Equatable {
     /// keyNotKept says no keychain takes the key of the person: a key made now would be gone at the
     /// next launch, and with it the machines paired with it.
     case keyNotKept
+    /// keyRefused says the machine refuses every key the person holds: revoked, or the person removed
+    /// from the machine. Pairing again gives them a key.
+    case keyRefused
 }

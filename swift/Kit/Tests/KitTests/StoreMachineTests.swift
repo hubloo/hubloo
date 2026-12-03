@@ -35,6 +35,22 @@ extension StoreTests {
         await store.disconnect(machine: "m1")
     }
 
+    @Test func tellsWhyTheStreamOfAMachineFailedUntilItIsLive() async {
+        let store = makeStore()
+
+        store.apply(.failure(.keyRefused), from: "m1")
+        store.apply(.state(.reconnecting(attempt: 1, next: nil)), from: "m1")
+        #expect(store.connectionFailure(of: "m1") == .keyRefused)
+        #expect(store.connectionFailure(of: "m2") == nil)
+
+        store.apply(.state(.live), from: "m1")
+        #expect(store.connectionFailure(of: "m1") == nil)
+
+        store.apply(.failure(.untrusted), from: "m1")
+        await store.disconnect(machine: "m1")
+        #expect(store.connectionFailure(of: "m1") == nil)
+    }
+
     @Test func keepsTheArchivedSessionsOfAReload() async {
         let store = await storeWithSession()
 

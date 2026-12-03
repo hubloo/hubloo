@@ -46,10 +46,30 @@ public struct NetworkStreamTransport: StreamTransport {
 
     /// connect opens the stream on channel for machineID with the first of keys the machine takes, and
     /// checks the proof of its Hello against the key pinned for the channel. Each attempt, from
-    /// connecting to the Hello, is bounded by the timeout of the channel.
+    /// connecting to the Hello, is bounded by the timeout of the channel. A machine that refuses every
+    /// key throws RemoteMachineError.keyRefused.
     static func connect(
         on channel: RemoteChannel, machineID: String, keys: SigningKeys, streamPath: String,
         challenge: Data = RequestSigner.randomBytes(32)
+    ) async throws -> any StreamConnection {
+        do {
+            return try await attempt(
+                on: channel, machineID: machineID, keys: keys, streamPath: streamPath, challenge: challenge)
+        } catch  where isKeyRefusal(error, mode: channel.mode) {
+            throw RemoteMachineError.keyRefused
+        }
+    }
+
+    /// isKeyRefusal tells whether error, the last attempt of a stream, says the machine refused its
+    /// key: a 401 to the upgrade in every mode, and in mtls a handshake broken off, which TLS 1.3 shows
+    /// once the client took it for done.
+    static func isKeyRefusal(_ error: any Error, mode: NetworkMode) -> Bool {
+        if let error = error as? WebSocketError, error == .upgradeRefused(status: 401) { return true }
+        return mode == .mtls && SigningKeys.isRefusal(error)
+    }
+
+    private static func attempt(
+        on channel: RemoteChannel, machineID: String, keys: SigningKeys, streamPath: String, challenge: Data
     ) async throws -> any StreamConnection {
         try await keys.first(
             { key in

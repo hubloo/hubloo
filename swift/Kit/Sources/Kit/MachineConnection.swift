@@ -174,7 +174,7 @@ public actor MachineConnection {
     private func connectOnce(_ generation: Int) async -> Drop? {
         drop = nil
         do {
-            let opened = try await open()
+            let opened = try await openTelling(generation)
             guard isCurrent(generation) else {
                 opened.connection.close()
                 return nil
@@ -319,6 +319,16 @@ extension MachineConnection {
             group.cancelAll()
             while let late = try? await group.next() { late?.connection.close() }
             throw Drop.handshakeTimeout
+        }
+    }
+
+    /// openTelling opens the stream, and hands over why it failed when it does.
+    private func openTelling(_ generation: Int) async throws -> Opened {
+        do {
+            return try await open()
+        } catch {
+            try await deliver(.failure(ConnectionFailure(error)), generation)
+            throw error
         }
     }
 

@@ -18,6 +18,8 @@ public final class Store {
     /// one machine reads connectionState(of:), which a change of another machine leaves alone.
     public var connectionStates: [String: ConnectionState] { connectionEntries.observedAll() }
     @ObservationIgnored let connectionEntries = ObservedEntries<String, ConnectionState>()
+    /// Why the stream of each machine that is not live last failed to open, by machine id.
+    @ObservationIgnored let failureEntries = ObservedEntries<String, ConnectionFailure>()
     /// What each machine said of itself when it opened its stream, by machine id.
     public private(set) var machineInfo: [String: Hubloo_V1_Machine] = [:]
 
@@ -165,6 +167,7 @@ public final class Store {
             return
         }
         connectionEntries[machineID] = nil
+        failureEntries[machineID] = nil
         machineInfo[machineID] = nil
         cursors[machineID] = nil
         identities[machineID] = nil
@@ -183,6 +186,9 @@ public final class Store {
         switch update {
         case .state(let state):
             connectionEntries[machineID] = state
+            if state == .live { failureEntries[machineID] = nil }
+        case .failure(let failure):
+            failureEntries[machineID] = failure
         case .hello(let hello):
             liveAfter[machineID] = hello.cursor
             guard hello.hasMachine else { return }

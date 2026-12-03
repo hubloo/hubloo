@@ -121,6 +121,40 @@ import Testing
         }
     }
 
+    @Test func aMachineThatRefusesEveryKeyIsToPairAgain() async throws {
+        let refusing = try await LocalTLSServer(signingKey: serverKey) { side in
+            _ = try await side.readRequest()
+            try await side.respond(status: 401)
+        }
+        defer { refusing.stop() }
+        let failing = try await LocalTLSServer(signingKey: serverKey) { side in
+            _ = try await side.readRequest()
+            try await side.respond(status: 503)
+        }
+        defer { failing.stop() }
+        let closing = try await LocalTLSServer(
+            signingKey: serverKey, acceptsClient: { _ in false },
+            handler: { side in
+                _ = try await side.readRequest()
+                try await side.respond(status: 200)
+            })
+        defer { closing.stop() }
+        let keys = SigningKeys.person(InMemoryUserKey(current: PersonKey.generate(), previous: person))
+
+        for server in [refusing, closing] {
+            await #expect(throws: RemoteMachineError.keyRefused) {
+                try await NetworkStreamTransport.connect(
+                    on: server.channel(serverKeyID: vectors.server.signingKeyID), machineID: vectors.machineID,
+                    keys: keys, streamPath: "/v1/stream")
+            }
+        }
+        await #expect(throws: WebSocketError.upgradeRefused(status: 503)) {
+            try await NetworkStreamTransport.connect(
+                on: failing.channel(serverKeyID: vectors.server.signingKeyID), machineID: vectors.machineID,
+                keys: keys, streamPath: "/v1/stream")
+        }
+    }
+
     /// streamServer answers the upgrade of target signed by the person with a Hello carrying keys,
     /// those of the vectors by default, whose proof is proof of its challenge, then a Pong.
     private func streamServer(
