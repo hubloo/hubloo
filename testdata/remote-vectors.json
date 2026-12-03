@@ -1,0 +1,94 @@
+{
+  "add_key": {
+    "digest": "Reuo3nvLaYsSE5ywW79xsivA6cq0Mi8bnUXVL7RBcTA=",
+    "key_id": "BrzzWqWQhL1oBCYiQ5bXl5-xF0pNCdHuXv__Huo1AGU",
+    "proof": "DjQK7U46ApMZa7Srhk++eYHsbfotKn3qRtKASj5thDR/zjDzKbmJSdp14qoaiYDVtjBxMoo/VtAa7D7avUjKmw==",
+    "user_id": "usr_01kbmz3t7ffqxbzvsd0e8h6p2e"
+  },
+  "comment": "Test vectors of docs/remote.md. Binary values are standard base64. Signatures are ECDSA, randomized: check that they verify, not that they are equal.",
+  "hello": {
+    "challenge": "h3hdHsMnK8L9DghrPkW1uSQUJYz0ccleKIwbv3JiAvo",
+    "digest": "soK95hBBtlLUZsesA2BlnZsPxCNNyyVxARkmLyjc/yE=",
+    "server_proof": "9xjHbxDFGKuOeI3Y3Mx3eTq5qn6q3FF/089tpPRCYtR4wBeSkzGe2grg4hMpJXOzewJ7mMLSnMQRv1dnsbEXdg=="
+  },
+  "machine_id": "mch_01kbmz3t7ffqxbzvsd0e8h6p2c",
+  "new_person_key": {
+    "key_id": "BrzzWqWQhL1oBCYiQ5bXl5-xF0pNCdHuXv__Huo1AGU",
+    "private_key_pkcs8": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQguzwzbW0nPBEWY9I86MjB7yLW0m9XmsIFaxiQ3GkBCh6hRANCAARu/CPvVJr52Xoo3JIIm3zPARKGGlea3pg7YzCvpl27VMl2r6ZJ4CaP2UwBQjkhCfZFXsUBifgV1nE7Cfpg0Lnj",
+    "public_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEbvwj71Sa+dl6KNySCJt8zwEShhpXmt6YO2Mwr6Zdu1TJdq+mSeAmj9lMAUI5IQn2RV7FAYn4FdZxOwn6YNC54w=="
+  },
+  "pairing": {
+    "address": "https://100.96.140.41:7443",
+    "code": "hubloo1:ChpodHRwczovLzEwMC45Ni4xNDAuNDE6NzQ0MxABGit0Tk03eU9UbUY1X2R5bDRNbUQ0eXNzS0R3M1dQT1FNMHl1WGJQbzByVW13Ih5wY2RfMDFrYm16M3Q3ZmZxeGJ6dnNkMGU4aDZwMmQqIGz5TwoM3x89ylhwzd6WHni1JuTIXhuhyMEn76VECIH1",
+    "code_id": "pcd_01kbmz3t7ffqxbzvsd0e8h6p2d",
+    "mode": "NETWORK_MODE_MTLS",
+    "person_key_id": "J1bnLX68Z1GC8bRf8XBciVBThqeBzZn_IzPwnV9bRBE",
+    "proof": "/zRozpLSixl8mrMkm2KhYFyVwfmql2trpDQpXzIb/z0=",
+    "secret": "bPlPCgzfHz3KWHDN3pYeeLUm5MheG6HIwSfvpUQIgfU=",
+    "server_key_id": "tNM7yOTmF5_dyl4MmD4yssKDw3WPOQM0yuXbPo0rUmw"
+  },
+  "person": {
+    "key_id": "J1bnLX68Z1GC8bRf8XBciVBThqeBzZn_IzPwnV9bRBE",
+    "private_key_pkcs8": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgRI+pncUVznlFlNeGF8YZVieejvtyKKiyxBRoLJnrw8OhRANCAATL8DX5YBoPs9IoJUst5QvEs89DCha5hVe/VHpFHwjpfj07+6JgnTYMBKvmISp9sQmcxMubQTJIXy7xx4RUmOKq",
+    "public_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEy/A1+WAaD7PSKCVLLeULxLPPQwoWuYVXv1R6RR8I6X49O/uiYJ02DASr5iEqfbEJnMTLm0EySF8u8ceEVJjiqg=="
+  },
+  "sealed_secrets": {
+    "claude_settings_json": "{\"model\":\"opus\"}",
+    "credentials": {
+      "github": "gho_test"
+    },
+    "env": {
+      "ANTHROPIC_API_KEY": "sk-ant-test"
+    },
+    "info": "hubloo-session-secrets-v1",
+    "plaintext": "CiAKEUFOVEhST1BJQ19BUElfS0VZEgtzay1hbnQtdGVzdBISCgZnaXRodWISCGdob190ZXN0GhB7Im1vZGVsIjoib3B1cyJ9",
+    "sealed": "BLx2oRAN+DBDWruaXvXBx7XktVs6BTb0RPiJO0g3+Bd+8OyLmyWEvBWPoppP1xeXMl84gvOai51/r0CkbVCLgwBFearrunTbHfqZKjlkuJ7b1usPEBTgs87+oIgjHqlS9Add7+HtlLfajvWFSfh6yl3EtUeNN/+oq3FzxayWLYGrdCGpIb610swZi5RauNPD2SCqCiwNe3/C"
+  },
+  "server": {
+    "sealing_key_signature": "LWmMxIbHOz5n5ao06ZpXthJpnAuf8Tq/FZWqssOoqYCpvID5WugOEuF3W2sR//N6K5SxCyAspT2lncp29G6npA==",
+    "sealing_private_key_pkcs8": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgjoU3Wbdu8PaHNgrwSxrPCbvSgWJ3vr5GETk5UJXBTHahRANCAAQmlZxYqwu4S27xNbVsZcpx/E+jb+eKf3WR0266JB33J5VG012EuVhWplUHtFR6CtAhQE85oErftilieIXxdUlB",
+    "sealing_public_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEJpWcWKsLuEtu8TW1bGXKcfxPo2/nin91kdNuuiQd9yeVRtNdhLlYVqZVB7RUegrQIUBPOaBK37YpYniF8XVJQQ==",
+    "signing_key_id": "tNM7yOTmF5_dyl4MmD4yssKDw3WPOQM0yuXbPo0rUmw",
+    "signing_private_key_pkcs8": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgBhWc5lbGvs06iXCrZci18yZJ0D3A857ol+tZ7MUF+U+hRANCAASmjRiviqzZJUezn3ouurwG8B9ReYQRXIK4aSurFW+vfGQPKYPHfPc2sh5mK/ArBT4TBbSkUEZRZsicmVm8xbh3",
+    "signing_public_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEpo0Yr4qs2SVHs596Lrq8BvAfUXmEEVyCuGkrqxVvr3xkDymDx3z3NrIeZivwKwU+EwW0pFBGUWbInJlZvMW4dw=="
+  },
+  "signed_requests": [
+    {
+      "body": "eyJ0aXRsZSI6ImhlbGxvIn0=",
+      "content_digest": "sha-256=:z2xjziURawTjt3ailXYG4Y2Kx5jd4h4+wwiCrC374Ms=:",
+      "created": 1764769200,
+      "method": "POST",
+      "nonce": "q3xuvaf1Wx9CG2v4dYqOpA",
+      "path": "/v1/sessions",
+      "query": "",
+      "signature": "hubloo=:jTLeTaK6IfOasPoqF8EQXIEifXruALzmYHMnrBx6TrClQS8dAEzB8mMpCGIBK2ESC/FWTajhdM48n4tqFwN5gg==:",
+      "signature_base": "\"@method\": POST\n\"@path\": /v1/sessions\n\"@query\": ?\n\"hubloo-machine\": mch_01kbmz3t7ffqxbzvsd0e8h6p2c\n\"content-digest\": sha-256=:z2xjziURawTjt3ailXYG4Y2Kx5jd4h4+wwiCrC374Ms=:\n\"@signature-params\": (\"@method\" \"@path\" \"@query\" \"hubloo-machine\" \"content-digest\");created=1764769200;nonce=\"q3xuvaf1Wx9CG2v4dYqOpA\";keyid=\"J1bnLX68Z1GC8bRf8XBciVBThqeBzZn_IzPwnV9bRBE\";alg=\"ecdsa-p256-sha256\"",
+      "signature_input": "hubloo=(\"@method\" \"@path\" \"@query\" \"hubloo-machine\" \"content-digest\");created=1764769200;nonce=\"q3xuvaf1Wx9CG2v4dYqOpA\";keyid=\"J1bnLX68Z1GC8bRf8XBciVBThqeBzZn_IzPwnV9bRBE\";alg=\"ecdsa-p256-sha256\""
+    },
+    {
+      "body": "",
+      "content_digest": "sha-256=:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=:",
+      "created": 1764769260,
+      "method": "GET",
+      "nonce": "Zm9vYmFyYmF6cXV4MTIzNA",
+      "path": "/v1/sessions",
+      "query": "archived=true&limit=20",
+      "signature": "hubloo=:Eer+3fstJYAYPbjXJn148NXiFietcIfdgIu/gczF+ei23MNfAJf46GZUjU5j+eOE6yYRqP/9KOkDoBrQXw7mNg==:",
+      "signature_base": "\"@method\": GET\n\"@path\": /v1/sessions\n\"@query\": ?archived=true&limit=20\n\"hubloo-machine\": mch_01kbmz3t7ffqxbzvsd0e8h6p2c\n\"content-digest\": sha-256=:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=:\n\"@signature-params\": (\"@method\" \"@path\" \"@query\" \"hubloo-machine\" \"content-digest\");created=1764769260;nonce=\"Zm9vYmFyYmF6cXV4MTIzNA\";keyid=\"J1bnLX68Z1GC8bRf8XBciVBThqeBzZn_IzPwnV9bRBE\";alg=\"ecdsa-p256-sha256\"",
+      "signature_input": "hubloo=(\"@method\" \"@path\" \"@query\" \"hubloo-machine\" \"content-digest\");created=1764769260;nonce=\"Zm9vYmFyYmF6cXV4MTIzNA\";keyid=\"J1bnLX68Z1GC8bRf8XBciVBThqeBzZn_IzPwnV9bRBE\";alg=\"ecdsa-p256-sha256\""
+    },
+    {
+      "body": "",
+      "content_digest": "sha-256=:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=:",
+      "created": 1764769320,
+      "method": "GET",
+      "nonce": "cGVyY2VudC1lbmNvZGVkLXE",
+      "path": "/v1/directories",
+      "query": "path=%2FUsers%2Falan%20turing%2Fdev",
+      "signature": "hubloo=:a1UGcM3265XEu/I9JD4FV168pJKTJebj8N+N+5RzgnWHlGK+zyAr0RRhSQPdXBhWa/XE1T56oxLqxXVfmBflPg==:",
+      "signature_base": "\"@method\": GET\n\"@path\": /v1/directories\n\"@query\": ?path=%2FUsers%2Falan%20turing%2Fdev\n\"hubloo-machine\": mch_01kbmz3t7ffqxbzvsd0e8h6p2c\n\"content-digest\": sha-256=:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=:\n\"@signature-params\": (\"@method\" \"@path\" \"@query\" \"hubloo-machine\" \"content-digest\");created=1764769320;nonce=\"cGVyY2VudC1lbmNvZGVkLXE\";keyid=\"J1bnLX68Z1GC8bRf8XBciVBThqeBzZn_IzPwnV9bRBE\";alg=\"ecdsa-p256-sha256\"",
+      "signature_input": "hubloo=(\"@method\" \"@path\" \"@query\" \"hubloo-machine\" \"content-digest\");created=1764769320;nonce=\"cGVyY2VudC1lbmNvZGVkLXE\";keyid=\"J1bnLX68Z1GC8bRf8XBciVBThqeBzZn_IzPwnV9bRBE\";alg=\"ecdsa-p256-sha256\""
+    }
+  ],
+  "user_id": "usr_01kbmz3t7ffqxbzvsd0e8h6p2e"
+}
