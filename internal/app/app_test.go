@@ -265,6 +265,14 @@ func TestModulesProvideTheWorkspaces(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestModulesProvideTheKeysOfThePeople(t *testing.T) {
+	var keys user.KeyRepository
+
+	err := fx.ValidateApp(app.Modules(config.Config{DataDir: dataDir(t)}, zerolog.Nop()), fx.Populate(&keys))
+
+	require.NoError(t, err)
+}
+
 func TestModulesProvideTheHistory(t *testing.T) {
 	var (
 		source   history.Source
