@@ -76,7 +76,7 @@ func TestRunServesTheHealthUntilCancelled(t *testing.T) {
 	assert.Equal(t, http.StatusOK, get(t, cfg.SocketPath(), "/v1/search?query=login"))
 	cancel()
 	require.NoError(t, <-done)
-	for _, path := range []string{cfg.KeyPath(), cfg.DatabasePath()} {
+	for _, path := range []string{cfg.KeyPath(), cfg.SigningKeyPath(), cfg.SealingKeyPath(), cfg.DatabasePath()} {
 		info, err := os.Stat(path)
 		require.NoError(t, err)
 		assert.Equal(t, os.FileMode(0o600), info.Mode().Perm(), path)
