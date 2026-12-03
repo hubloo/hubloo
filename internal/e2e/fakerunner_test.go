@@ -9,10 +9,11 @@ package e2e_test
 // environment to environ-<n>, NUL-separated, for the test to check what reached the runner. It names a new session with the identifier the service claimed for
 // it. The first turn of a new session streams a text, names the session with set_title, then runs
 // Bash once the user allows it; every other turn answers with a text that tells whether the agent
-// was resumed, but for three: "Complete" completes the session with complete_session before its
-// last words, "Ask" asks a question it waits an answer for until it stops, and "Stream" streams a
-// long answer word by word, at the pace of a model, its last word once the test saw the first. Stop, or the end of
-// stdin, ends the session as the runner does once the agent has stopped.
+// was resumed, but for four: "Complete" completes the session with complete_session before its
+// last words, "Ask" asks a question it waits an answer for until it stops, "Stream" streams a
+// long answer word by word, at the pace of a model, its last word once the test saw the first, and
+// "Move" runs a cd into the worktree movedTo of its folder, as the runner tells once the call ends.
+// Stop, or the end of stdin, ends the session as the runner does once the agent has stopped.
 
 import (
 	"encoding/json"
@@ -43,8 +44,12 @@ const (
 	completeText = "Complete"
 	askText      = "Ask"
 	streamText   = "Stream"
+	moveText     = "Move"
 	summary      = "Completed by the fake agent."
 )
+
+// movedTo is the folder, in the folder of the session, the agent moves into to "Move".
+const movedTo = ".worktrees/login"
 
 // longAnswer is what the agent streams to "Stream", a word every wordPace, and longAnswerTokens the
 // output the API counts for it. The agent writes its last word only once the test opened the gate,
@@ -125,6 +130,8 @@ func (a *fakeAgent) turn(send *runnerv1.Send) {
 		a.askTurn()
 	case send.GetText() == streamText:
 		a.streamTurn(send)
+	case send.GetText() == moveText:
+		a.moveTurn(send)
 	case len(send.GetImages()) > 0:
 		a.assistant(send.GetId(), map[string]any{"type": "text", "text": sawImages(send.GetImages())})
 	case a.turns == 1 && a.start.GetResume() == "":
@@ -195,6 +202,19 @@ func (a *fakeAgent) completeTurn(send *runnerv1.Send) {
 	result := a.await(func(cmd *runnerv1.Command) bool { return cmd.GetToolResult().GetInvocationId() == "inv_complete" })
 	a.toolResult("toolu_complete", result.GetToolResult().GetOutputText(), result.GetToolResult().GetIsError())
 	a.assistant("", map[string]any{"type": "text", "text": "Done."})
+}
+
+// moveTurn runs a cd into movedTo, telling the folder the agent works in as the call ends: the
+// hook of the runner runs before the agent gives the result of the call.
+func (a *fakeAgent) moveTurn(send *runnerv1.Send) {
+	command := "cd " + movedTo
+	a.assistant(send.GetId(), map[string]any{
+		"type": "tool_use", "id": "toolu_move", "name": "Bash", "input": map[string]any{"command": command},
+	})
+	fakeEmit(&runnerv1.Event{Event: &runnerv1.Event_WorkingFolder{WorkingFolder: &runnerv1.WorkingFolder{
+		Cwd: filepath.Join(a.start.GetCwd(), movedTo),
+	}}})
+	a.toolResult("toolu_move", "", false)
 }
 
 // streamTurn streams longAnswer word by word, then the message that holds it whole.
