@@ -34,13 +34,20 @@ import (
 	usermocks "github.com/hubloo/hubloo/internal/user/mocks"
 )
 
+// serveHistory serves req on the socket, as the user of the machine.
 func serveHistory(t *testing.T, imports *importermocks.Service, users identity.Identity, req *http.Request) *httptest.ResponseRecorder {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	api.NewHandler(mocks.NewMachineService(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t), users,
-		projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t), sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), inspectormocks.NewInspector(t), imports,
-		usermocks.NewKeyRepository(t), zerolog.Nop()).ServeHTTP(rec, req)
+	api.NewSocketHandler(historyHandler(t, imports, users)).ServeHTTP(rec, req)
 	return rec
+}
+
+// historyHandler is the handler of the API, which marks no request local by itself.
+func historyHandler(t *testing.T, imports *importermocks.Service, users identity.Identity) http.Handler {
+	t.Helper()
+	return api.NewHandler(mocks.NewMachineService(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t), users,
+		projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t), sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), inspectormocks.NewInspector(t), imports,
+		usermocks.NewKeyRepository(t), zerolog.Nop())
 }
 
 func request(t *testing.T, method, path, contentType string, body []byte) *http.Request {
@@ -222,5 +229,39 @@ func TestTheHistoryRoutesNeedAUser(t *testing.T) {
 				assert.Equal(t, c.code, decodeJSON(t, rec, &hubloov1.Error{}).GetCode())
 			}
 		})
+	}
+}
+
+// A request the handler of the socket did not mark local, as one of the network listener, never
+// reaches the history of the terminal, which is the user's of the socket: the service is not even
+// asked.
+func TestTheHistoryRoutesRefuseARequestNotMarkedLocal(t *testing.T) {
+	for _, req := range []*http.Request{
+		request(t, http.MethodGet, "/v1/history/settings", "", nil),
+		request(t, http.MethodPatch, "/v1/history/settings", "application/json", []byte(`{"import_existing":true}`)),
+		request(t, http.MethodGet, "/v1/history/progress", "", nil),
+	} {
+		rec := httptest.NewRecorder()
+
+		historyHandler(t, importermocks.NewService(t), theUser(t)).ServeHTTP(rec, req)
+
+		assert.Equal(t, http.StatusForbidden, rec.Code, req.Method+" "+req.URL.Path)
+		assert.Equal(t, "PERMISSION_DENIED", decodeJSON(t, rec, &hubloov1.Error{}).GetCode())
+	}
+}
+
+func TestTheHistorySettingsRefuseAUserTheHistoryIsNotImportedFor(t *testing.T) {
+	imports := importermocks.NewService(t)
+	imports.EXPECT().Settings(mock.Anything, "usr_1").Return(importer.Settings{}, fmt.Errorf("read: %w", importer.ErrNotOwner))
+	imports.EXPECT().UpdateSettings(mock.Anything, "usr_1", mock.Anything).Return(importer.Settings{}, importer.ErrNotOwner)
+
+	for _, req := range []*http.Request{
+		request(t, http.MethodGet, "/v1/history/settings", "", nil),
+		request(t, http.MethodPatch, "/v1/history/settings", "application/json", []byte(`{}`)),
+	} {
+		rec := serveHistory(t, imports, theUser(t), req)
+
+		assert.Equal(t, http.StatusForbidden, rec.Code)
+		assert.Equal(t, "HISTORY_NOT_OWNED", decodeJSON(t, rec, &hubloov1.Error{}).GetCode())
 	}
 }
