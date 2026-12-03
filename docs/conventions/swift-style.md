@@ -422,7 +422,11 @@ component, and each has previews in light and dark.
   `Spacing.chatSide` on each side: its text, its code, its diffs and its cards take all of it. A
   message of the user stays on the right, its bubble never wider than `Size.bubble(in:)` of that
   width (three quarters of it, the indent left at least). The composer keeps its own width
-  (`Size.composer`), centred under the conversation.
+  (`Size.composer`), centred under the conversation, which runs under it. The lines it pins above
+  its bubble, the activity of the agent and the failure of a send, stand on the surface of the
+  card, from their top to the bottom of the chat and across its whole width (`ComposerLines`), so
+  the text scrolling under them never shows through theirs. That surface takes no press: the wheel
+  over it still scrolls the conversation.
 - The main window has one header row, as high as the unified toolbar of AppKit (`Size.titleBar`),
   which centres the traffic lights: the window gives itself an empty toolbar (`WindowToolbar`)
   rather than move the buttons of AppKit, and lays its content under it. Everything in the row
