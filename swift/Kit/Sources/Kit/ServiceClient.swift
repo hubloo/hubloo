@@ -13,6 +13,14 @@ public struct APIError: Error, Equatable {
     public var status: Int
     public var code: String
     public var message: String
+
+    /// Creates an error as the API answers it, for a transport that does not read it from bytes: a
+    /// fake in the tests of the screens.
+    public init(status: Int, code: String, message: String) {
+        self.status = status
+        self.code = code
+        self.message = message
+    }
 }
 
 /// The client of the API of one machine. It asks for binary protobuf, the fastest encoding.
