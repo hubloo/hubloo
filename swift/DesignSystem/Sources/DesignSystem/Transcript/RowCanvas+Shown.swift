@@ -22,5 +22,12 @@
         public var drawnBandFrames: [CGRect] {
             bands.values.filter(\.hasImage).map(\.frame)
         }
+
+        /// Waits until the images the bands asked so far are drawn and shown, for the tests: a band
+        /// shows the image it has until the one it asked, drawn away from the main thread, lands.
+        @MainActor
+        public static func drawingsLanded() async {
+            await BandRenderer.drawingsLanded()
+        }
     }
 #endif
