@@ -34,10 +34,12 @@ func (p pairRoute) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	peer := transport.PeerFrom(r.Context())
 	if !p.limits.allow(peer.Address) {
 		p.enc.log.Warn().Str("address", peer.Address).Msg("refuse a pairing: too many from the address")
+		closeAfterAnswer(w)
 		p.enc.error(w, r, http.StatusTooManyRequests, "RESOURCE_EXHAUSTED", "too many pairings from this address")
 		return
 	}
 	if r.ContentLength > maxPairBody {
+		closeAfterAnswer(w)
 		p.enc.tooLarge(w, r)
 		return
 	}
@@ -45,6 +47,7 @@ func (p pairRoute) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	req := &hubloov1.PairRequest{}
 	if err := decode(r, req); err != nil {
 		if tooLarge := (*http.MaxBytesError)(nil); errors.As(err, &tooLarge) {
+			closeAfterAnswer(w)
 			p.enc.tooLarge(w, r)
 			return
 		}
@@ -56,6 +59,7 @@ func (p pairRoute) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case err == nil:
 		p.enc.message(w, r, http.StatusOK, paired)
 	case errors.Is(err, pairing.ErrRefused):
+		closeAfterAnswer(w)
 		p.enc.unauthenticated(w, r)
 	case errors.Is(err, pairing.ErrInvalidArgument):
 		p.enc.error(w, r, http.StatusBadRequest, pairing.ErrInvalidArgument.Error(), reason(err, pairing.ErrInvalidArgument.Error()))
@@ -66,6 +70,14 @@ func (p pairRoute) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		p.enc.failure(w, r, err, "pair a key")
 	}
+}
+
+// closeAfterAnswer has the answer to a pairing refused close the connection. Most refusals come
+// before the body is read whole, and Go's server, to keep a connection open, reads up to 256 KiB of
+// a body left unread before it answers: a client that declared a body and stalls would wait for
+// nothing. A client refused starts over on a new connection.
+func closeAfterAnswer(w http.ResponseWriter) {
+	w.Header().Set("Connection", "close")
 }
 
 // limiter allows each client at most about limit requests in any window: the requests of the

@@ -111,7 +111,7 @@ func routeRequest(t *testing.T, route api.Route, signature string) *http.Request
 }
 
 // requireUnauthenticated fails unless rec is the envelope of UNAUTHENTICATED alone: no version, no
-// name of machine, no header but its type.
+// name of machine, no header but its type and, for a pairing refused, the close of the connection.
 func requireUnauthenticated(t *testing.T, rec *httptest.ResponseRecorder, what string) {
 	t.Helper()
 	require.Equal(t, http.StatusUnauthorized, rec.Code, what)
@@ -119,7 +119,11 @@ func requireUnauthenticated(t *testing.T, rec *httptest.ResponseRecorder, what s
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body), what)
 	assert.Equal(t, "UNAUTHENTICATED", body["code"], what)
 	assert.ElementsMatch(t, []string{"code", "message"}, keys(body), what)
-	for name := range rec.Header() {
+	for name, values := range rec.Header() {
+		if name == "Connection" {
+			assert.Equal(t, []string{"close"}, values, what)
+			continue
+		}
 		assert.Equal(t, "Content-Type", name, what)
 	}
 	assert.NotContains(t, rec.Body.String(), "dev", what)
@@ -155,6 +159,7 @@ func TestThePairingAnswersAsAnyUnsignedRequestWhileNoCodeIsPending(t *testing.T)
 			routeRequest(t, api.Route{Method: http.MethodPost, Path: "/v1/pair"}, signature))
 
 		requireUnauthenticated(t, rec, signature)
+		assert.Equal(t, "close", rec.Header().Get("Connection"), signature)
 	}
 }
 

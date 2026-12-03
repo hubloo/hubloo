@@ -28,11 +28,11 @@ func NewSocketHandler(api http.Handler, pairings pairing.Pairing, people admin.A
 
 // NewNetworkHandler returns the handler of the network listener. The pairing is told apart first:
 // served without identity while a code is pending, reading at most maxPairBody of its body, and
-// answered as any request without a signature otherwise. Every other request is read whole, at
-// most the largest body the API accepts, then acts for the person signed resolves, once, before
-// any route: one it refuses is answered UNAUTHENTICATED and reaches nothing, an unknown route and
-// the health included. routes, built with identity.Resolved, act for that person, and never as the
-// local user.
+// answered as any request without a signature otherwise, without reading its body; every refusal
+// of it closes the connection. Every other request is read whole, at most the largest body the API
+// accepts, then acts for the person signed resolves, once, before any route: one it refuses is
+// answered UNAUTHENTICATED and reaches nothing, an unknown route and the health included. routes,
+// built with identity.Resolved, act for that person, and never as the local user.
 func NewNetworkHandler(
 	signed identity.Identity, pairings pairing.Pairing, events stream.Stream, routes http.Handler, log zerolog.Logger,
 ) http.Handler {
@@ -52,6 +52,7 @@ func newNetworkHandler(
 		// is read.
 		if r.Method == http.MethodPost && r.URL.Path == pairPath {
 			if !pairings.Pending() {
+				closeAfterAnswer(w)
 				enc.unauthenticated(w, r)
 				return
 			}

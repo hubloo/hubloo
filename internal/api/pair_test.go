@@ -1,10 +1,12 @@
 package api_test
 
 import (
+	"bufio"
 	"bytes"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -88,8 +90,10 @@ func TestThePairingAnswersItsFailures(t *testing.T) {
 		err    error
 		status int
 		code   string
+		// closes tells whether the answer closes the connection, as a refusal does.
+		closes bool
 	}{
-		{err: fmt.Errorf("wrong proof: %w", pairing.ErrRefused), status: http.StatusUnauthorized, code: "UNAUTHENTICATED"},
+		{err: fmt.Errorf("wrong proof: %w", pairing.ErrRefused), status: http.StatusUnauthorized, code: "UNAUTHENTICATED", closes: true},
 		{err: fmt.Errorf("%w: not P-256", pairing.ErrInvalidArgument), status: http.StatusBadRequest, code: "INVALID_ARGUMENT"},
 		{err: fmt.Errorf("register: %w", user.ErrKeyExists), status: http.StatusConflict, code: "KEY_EXISTS"},
 		{err: user.ErrNameTaken, status: http.StatusConflict, code: "USER_NAME_TAKEN"},
@@ -104,6 +108,7 @@ func TestThePairingAnswersItsFailures(t *testing.T) {
 		var got hubloov1.Error
 		require.NoError(t, proto.Unmarshal(rec.Body.Bytes(), &got))
 		assert.Equal(t, tc.code, got.GetCode(), tc.err)
+		assert.Equal(t, tc.closes, rec.Header().Get("Connection") == "close", tc.err)
 	}
 }
 
@@ -243,6 +248,57 @@ func TestThePairingRefusesABodyDeclaredTooLargeWithoutReadingIt(t *testing.T) {
 	}
 }
 
+// stallAfterHeaders sends server the headers of a pairing that declares a body of size bytes, sends
+// none of it, and returns the answer.
+func stallAfterHeaders(t *testing.T, server *httptest.Server, size int) *http.Response {
+	t.Helper()
+	conn, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", server.Listener.Addr().String())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.Close() })
+	_, err = fmt.Fprintf(conn, "POST /v1/pair HTTP/1.1\r\nHost: hubloo\r\nContent-Length: %d\r\n\r\n", size)
+	require.NoError(t, err)
+	// Only guards against a hang: an answer that waits for the body never comes.
+	require.NoError(t, conn.SetReadDeadline(time.Now().Add(10*time.Second)))
+	res, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	require.NoError(t, err, "no answer without the body")
+	t.Cleanup(func() { _ = res.Body.Close() })
+	return res
+}
+
+func TestThePairingAnswersARefusalWithoutWaitingForTheBody(t *testing.T) {
+	for name, tc := range map[string]struct {
+		pending bool
+		// refused is how many pairings the client had refused before.
+		refused int
+		status  int
+	}{
+		"too large":       {pending: true, status: http.StatusRequestEntityTooLarge},
+		"no code pending": {pending: false, status: http.StatusUnauthorized},
+		"too many":        {pending: true, refused: 10, status: http.StatusTooManyRequests},
+	} {
+		t.Run(name, func(t *testing.T) {
+			pairings := pairingmocks.NewPairing(t)
+			pairings.EXPECT().Pending().Return(tc.pending)
+			if tc.refused > 0 {
+				pairings.EXPECT().Pair(mock.Anything, mock.Anything, mock.Anything).Return(nil, pairing.ErrRefused).Times(tc.refused)
+			}
+			handler := api.NewNetworkHandlerAt(signedIdentity{}, pairings, generations(t), &recorder{}, zerolog.Nop(), (&clock{}).Now)
+			for range tc.refused {
+				require.Equal(t, http.StatusUnauthorized, pair(t, handler, pairRequest, transport.Peer{}).Code)
+			}
+			server := httptest.NewServer(handler)
+			t.Cleanup(server.Close)
+
+			// Larger than the pairing takes, smaller than what Go's server reads of a body left
+			// unread before it answers.
+			res := stallAfterHeaders(t, server, 128<<10)
+
+			assert.Equal(t, tc.status, res.StatusCode)
+			assert.True(t, res.Close, "the connection closes")
+		})
+	}
+}
+
 func TestThePairingRefusesALargeBody(t *testing.T) {
 	handler := pairingHandler(t, pairingmocks.NewPairing(t), &clock{})
 	large := bytes.Repeat([]byte{'x'}, 64<<10+1)
@@ -260,5 +316,6 @@ func TestThePairingRefusesALargeBody(t *testing.T) {
 		handler.ServeHTTP(rec, r)
 
 		assert.Equal(t, http.StatusRequestEntityTooLarge, rec.Code, name)
+		assert.Equal(t, "close", rec.Header().Get("Connection"), name)
 	}
 }
