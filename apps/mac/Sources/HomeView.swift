@@ -1,6 +1,7 @@
 import Chat
 import Composer
 import DesignSystem
+import FeatureCore
 import Inspector
 import Kit
 import ModuleViews
@@ -20,6 +21,8 @@ struct HomeView: View {
     @State private var approvalDismissed = false
 
     @Environment(\.theme) private var theme
+    /// The keys the machines must hold, for the secrets of a session relaunched.
+    @Environment(\.pinnedKeys) private var pinnedKeys
 
     var body: some View {
         Group {
@@ -27,7 +30,7 @@ struct HomeView: View {
             if let secrets = services.secrets {
                 HublooWindow(secrets: secrets.store) { sessionID in
                     ChatScreen(
-                        sessionID: sessionID, store: services.store, relaunch: relaunch(sessionID, secrets.store),
+                        sessionID: sessionID, store: services.store, relaunch: relaunch(secrets.store),
                         settings: services.settings
                     )
                     .id(sessionID)
@@ -62,17 +65,20 @@ struct HomeView: View {
         }
     }
 
-    /// relaunch builds the snapshot of the settings of the user, with the secrets of secrets, for a
-    /// message relaunching the imported session sessionID, and records when the app relaunched it. The
-    /// secrets leave only for a session of a machine sessions may be created on, which is asked as
-    /// each message goes: a machine of the network, not until they are sealed for it.
-    private func relaunch(_ sessionID: String, _ secrets: any SecretStore) -> Relaunch {
+    /// relaunch builds the snapshot of the settings of the user, with the secrets of secrets as the
+    /// machine of the session takes them, for a message relaunching an imported session, and records
+    /// when the app relaunched it.
+    private func relaunch(_ secrets: any SecretStore) -> Relaunch {
         let builder = SessionSettingsBuilder(secrets: secrets)
         let settings = services.settings
-        let machines = services.machines
+        let store = services.store
+        let pins = pinnedKeys
         return Relaunch(
-            allowed: { machines.canRelaunch(sessionID) },
-            settings: { try await builder.build(from: settings.settings) },
+            settings: { machineID in
+                try await store.prepare(
+                    builder.build(from: settings.settings), for: machineID,
+                    pinnedKeyID: pins.pinnedKeyID(of: machineID))
+            },
             relaunched: { settings.recordRelaunch(of: $0) })
     }
 

@@ -38,6 +38,8 @@ public struct NewSessionView: View {
     @Environment(MachineConnections.self) private var connections: MachineConnections?
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The keys the machines must hold, for the secrets of the session.
+    @Environment(\.pinnedKeys) private var pinnedKeys
     /// The models the machine of the session serves, once it answered; the list of the app until then.
     @State private var servedModels: [ModelChoice] = []
     /// The model and the effort the machine of the session runs a session that names none with.
@@ -240,8 +242,8 @@ public struct NewSessionView: View {
                     Image(.alert)
                         .iconSize(.medium)
                         .foregroundStyle(theme.danger)
-                        .help(failureText)
-                        .accessibilityLabel(failureText)
+                        .help(model.failureText)
+                        .accessibilityLabel(model.failureText)
                 }
                 SendButton(isRunning: false, isEnabled: model.canSend, action: send)
             }
@@ -265,12 +267,6 @@ public struct NewSessionView: View {
         #else
             ComposerInput(placeholder, text: $model.text, isFocused: $isFocused, onKey: key)
         #endif
-    }
-
-    /// failureText says why the session did not start: an image the service refused, or anything else.
-    private var failureText: String {
-        model.failure == .imageRefused
-            ? SendFailure.imageRefused.text : String(localized: "The session could not start", bundle: #bundle)
     }
 
     /// attach attaches the images the paperclip picked, and mentions the other files in the text.
@@ -312,11 +308,14 @@ public struct NewSessionView: View {
                 stage = first.stage
             }
         }
+        let pins = pinnedKeys
+        // A new chat brings its folder into the list of the user.
+        let keepFolder: @MainActor (String, String) async -> Void = { machineID, folder in
+            await FolderKeeper.add(folder, on: machineID, store: store, settings: settings)
+        }
         Task {
-            await model.send(in: store, settings: settings.settings, builder: builder) { machineID, folder in
-                // A new chat brings its folder into the list of the user.
-                await FolderKeeper.add(folder, on: machineID, store: store, settings: settings)
-            }
+            await model.send(
+                in: store, settings: settings.settings, builder: builder, pins: pins, onCreated: keepFolder)
         }
     }
 }

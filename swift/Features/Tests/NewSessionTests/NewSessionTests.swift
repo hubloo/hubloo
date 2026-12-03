@@ -10,9 +10,10 @@ import Testing
 
 private let now = Date(timeIntervalSince1970: 1_000_000)
 
-/// SlowFirstTransport lets its first requests hang, as a service that took them but never answered,
-/// then creates the session; it records the identifier of every message.
-private final class SlowFirstTransport: Transport {
+/// SlowFirstTransport lets its first creations of a session hang, as a service that took them but
+/// never answered, then creates the session; it records the identifier of every message. It is the
+/// socket of a service without keys.
+private final class SlowFirstTransport: LocalTransport {
     private let state = Mutex<(hanging: Int, ids: [String])>((0, []))
 
     init(hanging: Int) {
@@ -22,6 +23,9 @@ private final class SlowFirstTransport: Transport {
     var clientMessageIDs: [String] { state.withLock { $0.ids } }
 
     func send(_ request: HTTPRequest) async throws -> HTTPResponse {
+        if request.path == "/v1/machine" {
+            return HTTPResponse(status: 200, body: try Hubloo_V1_GetMachineResponse().serializedData())
+        }
         let body = try Hubloo_V1_CreateSessionRequest(serializedBytes: request.body)
         let hangs = state.withLock { state in
             state.ids.append(body.clientMessageID)
@@ -80,7 +84,8 @@ private struct SilentTransport: Transport {
     @Test func createsTheSessionWithTheSnapshotOfTheSettings() async throws {
         let transport = FakeTransport()
         transport.on("POST", "/v1/sessions", answer: Hubloo_V1_CreateSessionResponse.with { $0.session.id = "ses_1" })
-        let store = await Store.connected(machine: "mac", transport: transport)
+        answersMachine(transport)
+        let store = await Store.connected(machine: "mac", transport: transport, local: true)
         let model = ready()
         model.effort = "max"
         var settings = AppSettings()
@@ -89,7 +94,8 @@ private struct SilentTransport: Transport {
         var created: [String] = []
         await model.send(
             in: store, settings: settings,
-            builder: SessionSettingsBuilder(secrets: InMemorySecretStore([.anthropicAPIKey: "sk-1"]))
+            builder: SessionSettingsBuilder(secrets: InMemorySecretStore([.anthropicAPIKey: "sk-1"])),
+            pins: NoPinnedKeys()
         ) { machineID, folder in created.append("\(machineID) \(folder)") }
 
         #expect(model.phase == .created("ses_1"))
@@ -104,14 +110,16 @@ private struct SilentTransport: Transport {
         #expect(request.text == "Passe l'auth en middleware")
         #expect(request.settings.effort == "max")
         #expect(request.settings.env["ANTHROPIC_BASE_URL"] == "https://proxy.local")
-        #expect(request.settings.env["ANTHROPIC_API_KEY"] == "sk-1")
+        #expect(request.settings.env["ANTHROPIC_API_KEY"] == "sk-1", "in clear to a service without keys on the socket")
+        #expect(request.settings.sealedSecrets.isEmpty)
         await store.disconnect(machine: "mac")
     }
 
     @Test func aSessionNamingTheModelOfTheConfigStartsWithItsWindow() async throws {
         let transport = FakeTransport()
         transport.on("POST", "/v1/sessions", answer: Hubloo_V1_CreateSessionResponse.with { $0.session.id = "ses_1" })
-        let store = await Store.connected(machine: "mac", transport: transport)
+        answersMachine(transport)
+        let store = await Store.connected(machine: "mac", transport: transport, local: true)
         let model = ready()
         let served = ["opus", "sonnet"].enumerated().map { index, id in
             ModelNaming.choice(
@@ -134,7 +142,8 @@ private struct SilentTransport: Transport {
         #expect(model.model == "opus[1m]", "the model the config runs, with the window its config asks for")
         #expect(model.effort == "", "the effort still follows the config of Claude Code")
         await model.send(
-            in: store, settings: AppSettings(), builder: SessionSettingsBuilder(secrets: InMemorySecretStore()))
+            in: store, settings: AppSettings(), builder: SessionSettingsBuilder(secrets: InMemorySecretStore()),
+            pins: NoPinnedKeys())
 
         let request = try Hubloo_V1_CreateSessionRequest(serializedBytes: try #require(transport.requests.last).body)
         #expect(request.settings.model == "opus[1m]")
@@ -145,7 +154,8 @@ private struct SilentTransport: Transport {
     @Test func sendsTheImagesOfTheFirstMessage() async throws {
         let transport = FakeTransport()
         transport.on("POST", "/v1/sessions", answer: Hubloo_V1_CreateSessionResponse.with { $0.session.id = "ses_1" })
-        let store = await Store.connected(machine: "mac", transport: transport)
+        answersMachine(transport)
+        let store = await Store.connected(machine: "mac", transport: transport, local: true)
         let model = ready()
         model.text = ""
         #expect(!model.canSend)
@@ -153,7 +163,8 @@ private struct SilentTransport: Transport {
         #expect(model.canSend, "an image being prepared can be sent")
 
         await model.send(
-            in: store, settings: AppSettings(), builder: SessionSettingsBuilder(secrets: InMemorySecretStore()))
+            in: store, settings: AppSettings(), builder: SessionSettingsBuilder(secrets: InMemorySecretStore()),
+            pins: NoPinnedKeys())
 
         #expect(model.phase == .created("ses_1"))
         #expect(model.attachments.images.isEmpty)
@@ -166,12 +177,14 @@ private struct SilentTransport: Transport {
     @Test func givesTheImagesBackAndSaysWhenOneWasRefused() async {
         let transport = FakeTransport()
         transport.on("POST", "/v1/sessions", failWith: MessageImage.refusedCode, status: 400)
-        let store = await Store.connected(machine: "mac", transport: transport)
+        answersMachine(transport)
+        let store = await Store.connected(machine: "mac", transport: transport, local: true)
         let model = ready()
         model.attachments.attach([.data(SyntheticImages.jpeg(width: 64, height: 48))])
 
         await model.send(
-            in: store, settings: AppSettings(), builder: SessionSettingsBuilder(secrets: InMemorySecretStore()))
+            in: store, settings: AppSettings(), builder: SessionSettingsBuilder(secrets: InMemorySecretStore()),
+            pins: NoPinnedKeys())
 
         #expect(model.phase == .failed)
         #expect(model.failure == .imageRefused)
@@ -184,12 +197,15 @@ private struct SilentTransport: Transport {
     }
 
     @Test func putsTheMessageBackWhenTheServiceRefuses() async {
-        let store = await Store.connected(machine: "mac", transport: FakeTransport())
+        let transport = FakeTransport()
+        answersMachine(transport)
+        let store = await Store.connected(machine: "mac", transport: transport, local: true)
         let model = ready()
         var created = 0
 
         await model.send(
-            in: store, settings: AppSettings(), builder: SessionSettingsBuilder(secrets: InMemorySecretStore())
+            in: store, settings: AppSettings(), builder: SessionSettingsBuilder(secrets: InMemorySecretStore()),
+            pins: NoPinnedKeys()
         ) { _, _ in created += 1 }
 
         #expect(model.phase == .failed)
@@ -210,7 +226,8 @@ private struct SilentTransport: Transport {
         model.text = "Bonjour"
 
         await model.send(
-            in: store, settings: AppSettings(), builder: SessionSettingsBuilder(secrets: InMemorySecretStore()))
+            in: store, settings: AppSettings(), builder: SessionSettingsBuilder(secrets: InMemorySecretStore()),
+            pins: NoPinnedKeys())
 
         #expect(model.phase == .failed)
         #expect(model.text == "Bonjour")
@@ -237,12 +254,12 @@ private struct SilentTransport: Transport {
         model.text = "Bonjour"
         let builder = SessionSettingsBuilder(secrets: InMemorySecretStore())
 
-        await model.send(in: store, settings: AppSettings(), builder: builder)
+        await model.send(in: store, settings: AppSettings(), builder: builder, pins: NoPinnedKeys())
         #expect(model.phase == .failed)
         // The second attempt is answered: a main actor kept busy by other suites never makes it
         // time out.
         model.timeout = .seconds(30)
-        await model.send(in: store, settings: AppSettings(), builder: builder)
+        await model.send(in: store, settings: AppSettings(), builder: builder, pins: NoPinnedKeys())
 
         #expect(model.phase == .created("ses_1"))
         #expect(transport.clientMessageIDs == ["msg_1", "msg_1"])
@@ -268,9 +285,9 @@ private struct SilentTransport: Transport {
         model.text = "Bonjour"
         let builder = SessionSettingsBuilder(secrets: InMemorySecretStore())
 
-        await model.send(in: store, settings: AppSettings(), builder: builder)
+        await model.send(in: store, settings: AppSettings(), builder: builder, pins: NoPinnedKeys())
         model.text = "Bonsoir"
-        await model.send(in: store, settings: AppSettings(), builder: builder)
+        await model.send(in: store, settings: AppSettings(), builder: builder, pins: NoPinnedKeys())
 
         #expect(transport.clientMessageIDs == ["msg_1", "msg_2"])
         await store.disconnect(machine: "mac")

@@ -162,10 +162,10 @@ public final class ComposerModel {
         SessionSettingsMenus.mode(session?.settings.permissionMode ?? "", default: modeWithoutSetting)
     }
 
-    /// The mode a session that names none runs in. A relaunch allowed gives an imported session the
-    /// mode of the settings of the app; any other message starts the agent in its own default.
+    /// The mode a session that names none runs in. A message relaunching an imported session gives
+    /// it the mode of the settings of the app; any other starts the agent in its own default.
     private var modeWithoutSetting: Kit.PermissionMode {
-        guard let session, relaunch?.allowed() == true, SessionPresentation.needsRelaunchSettings(session) else {
+        guard let session, relaunch != nil, SessionPresentation.needsRelaunchSettings(session) else {
             return .default
         }
         return settings?.settings.sessions.permissionMode ?? AppSettings().sessions.permissionMode
@@ -304,12 +304,11 @@ public final class ComposerModel {
         await submit()
     }
 
-    /// relaunchSnapshot is the snapshot of the settings a message to an imported session carries, as
-    /// the relaunch allows it now; nil for any other session.
-    private func relaunchSnapshot() async throws -> SessionSnapshot? {
-        guard let session, SessionPresentation.needsRelaunchSettings(session), let relaunch, relaunch.allowed()
-        else { return nil }
-        return try await relaunch.settings()
+    /// relaunchSnapshot is the snapshot of the settings a message to an imported session carries,
+    /// for its machine, nil for any other session.
+    private func relaunchSnapshot() async throws -> PreparedSnapshot? {
+        guard let session, SessionPresentation.needsRelaunchSettings(session), let relaunch else { return nil }
+        return try await relaunch.settings(store.machine(of: sessionID) ?? session.machineID)
     }
 
     /// The round button: stops the agent, or sends.

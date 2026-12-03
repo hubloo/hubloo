@@ -54,14 +54,14 @@ final class RecordingCommands: SessionCommands {
     }
 
     func sendMessage(
-        _ sessionID: String, text: String, images: [MessageImage], now: Bool, snapshot: SessionSnapshot?
+        _ sessionID: String, text: String, images: [MessageImage], now: Bool, snapshot: PreparedSnapshot?
     ) async throws {
         try await sendMessage(sessionID, text: text, images: images, now: now)
         carriedSettings.append(snapshot != nil)
     }
 
     func sendMessage(
-        _ sessionID: String, text: String, images: [MessageImage], snapshot: SessionSnapshot?, clientMessageID: String?
+        _ sessionID: String, text: String, images: [MessageImage], snapshot: PreparedSnapshot?, clientMessageID: String?
     ) async throws {
         clientMessageIDs.append(clientMessageID)
         try await sendMessage(sessionID, text: text, images: images, now: false, snapshot: snapshot)
