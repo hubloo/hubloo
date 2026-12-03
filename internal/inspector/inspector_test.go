@@ -3,6 +3,7 @@ package inspector_test
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -156,6 +157,36 @@ func TestSubAgentsShowWhileOneRuns(t *testing.T) {
 	shown = e.shown(t, ses, "agents")
 	assert.Contains(t, shown, `text:"Agent"`)
 	assert.NotContains(t, shown, "Explore the code", "a new batch starts empty")
+}
+
+func TestASubAgentResumedCountsItsTimeFromThen(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	e.follow(t, ses, nil)
+	since := func(d time.Duration) string {
+		return fmt.Sprintf("seconds:%d", epoch.Add(d).Unix())
+	}
+
+	// Resumed while another still runs, the sub-agent stays in its batch.
+	e.inspector.Apply(t.Context(), e.owner, ses, toolCall("t1", "Agent", `{"description":"Review the routes"}`, running))
+	e.inspector.Apply(t.Context(), e.owner, ses, toolCall("t2", "Agent", `{"description":"Read the docs"}`, running))
+	e.advance(time.Minute)
+	e.inspector.Apply(t.Context(), e.owner, ses, toolCall("t1", "Agent", `{"description":"Review the routes"}`, succeeded))
+	e.advance(10 * time.Minute)
+	e.inspector.Apply(t.Context(), e.owner, ses, toolCall("t1", "Agent", `{"description":"Review the routes"}`, running))
+	assert.Equal(t, 2, strings.Count(e.shown(t, ses, "agents"), "STATUS_KIND_RUNNING"))
+	assert.Contains(t, e.shown(t, ses, "agents"), since(11*time.Minute))
+
+	// Resumed in a later batch, it joins it.
+	e.inspector.Apply(t.Context(), e.owner, ses, toolCall("t1", "Agent", `{"description":"Review the routes"}`, succeeded))
+	e.inspector.Apply(t.Context(), e.owner, ses, toolCall("t2", "Agent", `{"description":"Read the docs"}`, succeeded))
+	e.inspector.Apply(t.Context(), e.owner, ses, toolCall("t3", "Agent", `{"description":"Fix the tests"}`, running))
+	e.advance(time.Hour)
+	e.inspector.Apply(t.Context(), e.owner, ses, toolCall("t1", "Agent", `{"description":"Review the routes"}`, running))
+	shown := e.shown(t, ses, "agents")
+	assert.NotContains(t, shown, "Read the docs")
+	assert.Contains(t, shown, "Fix the tests")
+	assert.Contains(t, shown, since(71*time.Minute))
 }
 
 func TestBackgroundTasksShowWhileOneRuns(t *testing.T) {

@@ -28,6 +28,8 @@ type reported struct {
 	usageKnown, tasksKnown, restoring bool
 	// subAgents are the sub-agents of the current batch, in the order they started.
 	subAgents []*subAgent
+	// agentsEnded holds, by tool_use_id, the sub-agents seen ending, which the agent may resume.
+	agentsEnded map[string]bool
 	// background are the tasks the agent runs in the background of the current batch, in the
 	// order they started. None is known after a restart, and none runs: the agents stop with the
 	// service, and their tasks with them.
@@ -58,7 +60,7 @@ type backgroundTask struct {
 }
 
 func newReported() reported {
-	return reported{finished: map[string]bool{}}
+	return reported{finished: map[string]bool{}, agentsEnded: map[string]bool{}}
 }
 
 // unknown are the capabilities of the reports the modules cannot read yet; limitsKnown tells
@@ -224,6 +226,7 @@ func (f *followed) item(it *hubloov1.Item, now time.Time) (bool, effects) {
 // subAgent records where a sub-agent stands. The sub-agents of a batch stay together until the
 // last one finishes: the first one started after that begins a new batch.
 func (f *followed) subAgent(call *hubloov1.ToolCall, started, now time.Time) bool {
+	status := agentStatus(call.GetStatus())
 	var a *subAgent
 	for _, known := range f.subAgents {
 		if known.toolUseID == call.GetToolUseId() {
@@ -234,19 +237,24 @@ func (f *followed) subAgent(call *hubloov1.ToolCall, started, now time.Time) boo
 		if !f.agentRunning() {
 			f.subAgents = nil
 		}
-		if started.Unix() <= 0 {
+		// The call started the sub-agent the agent now resumes with a message long before.
+		if started.Unix() <= 0 || status == module.AgentRunning && f.agentsEnded[call.GetToolUseId()] {
 			started = now
 		}
 		a = &subAgent{toolUseID: call.GetToolUseId(), name: agentName(call.GetInputJson()), started: started}
 		f.subAgents = append(f.subAgents, a)
 	}
-	status := agentStatus(call.GetStatus())
 	if a.status == status {
 		return false
+	}
+	if status == module.AgentRunning && !a.ended.IsZero() {
+		// A sub-agent the agent resumes with a message counts its time from now.
+		a.started, a.ended = now, time.Time{}
 	}
 	a.status = status
 	if status != module.AgentRunning && a.ended.IsZero() {
 		a.ended = now
+		f.agentsEnded[call.GetToolUseId()] = true
 	}
 	return true
 }
