@@ -330,6 +330,20 @@ final class FakeMachines {
             machine: "far", client: ServiceClient(transport: FakeTransport()), transport: OfflineStreamTransport())
         await eventually("the other machine to connect") { store.connectionStates["far"] == .connecting }
         #expect(!connections.hasLoaded, "a machine connecting for the first time is waited for")
+        #expect(!connections.canAskForSessions)
+        await stop()
+    }
+
+    @Test func waitsForTheMachinesOfTheSettingsNotFollowedYet() async throws {
+        // A session of a machine not followed yet would be taken for gone by the keepers.
+        machines.serve("mac")
+        try settings.update { $0.machines = [network("turing", "Turing")] }
+        let connections = MachineConnections(store: store, settings: settings)
+        await connections.connectLocal(through: machines.link("mac"))
+        await eventually("this Mac to be live") { store.connectionState(of: "mac") == .live }
+
+        #expect(!connections.hasLoaded)
+        #expect(!connections.canAskForSessions)
         await stop()
     }
 }

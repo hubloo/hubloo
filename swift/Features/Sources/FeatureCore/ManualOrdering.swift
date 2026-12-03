@@ -67,18 +67,19 @@ public enum ManualOrderKeeper {
     /// run keeps the manual order of settings free of the archived sessions, until the task that
     /// runs it is cancelled: whether the store learns it from an event or a reload, or the order
     /// gains it from another device. The store loads the archived sessions only on demand: once a
-    /// machine is live, the sessions of the order it does not hold are asked for, once each, and
-    /// those archived are dropped as they come. It looks up the sessions of the order alone, never
+    /// machine is live, or once canAsk says so, the sessions of the order it does not hold are asked
+    /// for, once each, and those archived are dropped as they come. It looks up the sessions of the order alone, never
     /// the thousands the store may hold. The reads are its child tasks, cancelled with it.
     public static func run(
-        store: Store, settings: SettingsModel, retryDelays: [Duration] = [.seconds(1), .seconds(5), .seconds(30)]
+        store: Store, settings: SettingsModel, canAsk: (@MainActor () -> Bool)? = nil,
+        retryDelays: [Duration] = [.seconds(1), .seconds(5), .seconds(30)]
     ) async {
         let lookups = Observations {
             let order = settings.settings.order.sessions
             return Lookup(
                 archived: archivedInOrder(order, session: store.session),
                 unknown: order.filter { store.session($0) == nil },
-                canAsk: store.connectionStates.values.contains(.live))
+                canAsk: canAsk?() ?? store.connectionStates.values.contains(.live))
         }
         await withTaskGroup(of: Void.self) { reads in
             var asked: Set<String> = []

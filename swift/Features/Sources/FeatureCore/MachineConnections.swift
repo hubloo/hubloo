@@ -167,17 +167,26 @@ public final class MachineConnections {
         localMachineID.map { store.connectionState(of: $0) == .live } ?? false
     }
 
-    /// hasLoaded tells whether the store follows a machine, and every machine it follows loaded its
-    /// sessions or is out of reach: a machine offline never holds back what waits for the others.
+    /// hasLoaded tells whether the store follows a machine, and every machine it follows, and every
+    /// machine of the settings reached through the network, loaded its sessions or is out of reach: a
+    /// machine offline never holds back what waits for the others, and one not followed yet is
+    /// waited for.
     public var hasLoaded: Bool {
-        let states = store.connectionStates
-        return !states.isEmpty
-            && states.values.allSatisfy { state in
-                switch ConnectionStatus.of(state, machine: nil) {
+        let machineIDs = Set(store.connectionStates.keys).union(remoteMachineIDs)
+        return !machineIDs.isEmpty
+            && machineIDs.allSatisfy { machineID in
+                switch status(of: machineID) {
                 case .live, .offline, .outdated, .keyRefused, .untrusted: true
                 case .connecting: false
                 }
             }
+    }
+
+    /// canAskForSessions tells whether a session the store does not hold may be asked for, and taken
+    /// for gone when no machine has it: once every machine loaded, or is out of reach, and one is
+    /// live.
+    public var canAskForSessions: Bool {
+        hasLoaded && store.connectionStates.values.contains(.live)
     }
 
     /// remoteStatus is how the app stands with the machine the session sessionID runs on, when it

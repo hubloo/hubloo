@@ -19,19 +19,21 @@ public enum ChatGroupKeeper {
 
     /// run keeps the groups of navigation free of the sessions the user is done with, until the
     /// task that runs it is cancelled. The store holds neither the archived sessions nor those of a
-    /// launch before it loads: once a machine is live, each session of a group it does not hold is
+    /// launch before it loads: once a machine is live, or once canAsk says so, as when every machine
+    /// of the app loaded or is out of reach, each session of a group it does not hold is
     /// asked for, again each time the store loses it, and dropped when no machine has it or it
     /// comes archived by the user. It looks up the sessions of the groups alone. The reads are its
     /// child tasks, cancelled with it.
     public static func run(
-        store: Store, navigation: Navigation, retryDelays: [Duration] = [.seconds(1), .seconds(5), .seconds(30)]
+        store: Store, navigation: Navigation, canAsk: (@MainActor () -> Bool)? = nil,
+        retryDelays: [Duration] = [.seconds(1), .seconds(5), .seconds(30)]
     ) async {
         let lookups = Observations {
             let sessionIDs = navigation.groups.sessionIDs
             return Lookup(
                 archivedByUser: sessionIDs.filter { store.session($0).map(isArchivedByUser) == true },
                 unknown: sessionIDs.filter { store.session($0) == nil },
-                canAsk: store.connectionStates.values.contains(.live))
+                canAsk: canAsk?() ?? store.connectionStates.values.contains(.live))
         }
         await withTaskGroup(of: Void.self) { reads in
             var asked: Set<String> = []
