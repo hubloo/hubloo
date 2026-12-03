@@ -9,30 +9,35 @@ public struct MenuItem: View {
     let detail: String?
     let isChecked: Bool
     let isSelected: Bool
+    let badge: StateBadge?
     let action: () -> Void
     @State private var isHovered = false
     @Environment(\.theme) private var theme
+    @Environment(\.isEnabled) private var isEnabled
 
     /// MenuItem runs action. The symbol leads the row; a checked entry shows a checkmark instead;
-    /// a selected entry is highlighted as if under the pointer, for the arrow keys.
+    /// a selected entry is highlighted as if under the pointer, for the arrow keys; badge ends the
+    /// row with the state of what it names. A disabled entry fades but for its badge, which says why,
+    /// and takes no highlight.
     public init(
         _ title: String, symbol: Symbol? = nil, detail: String? = nil, isChecked: Bool = false,
-        isSelected: Bool = false, action: @escaping () -> Void
+        isSelected: Bool = false, badge: StateBadge? = nil, action: @escaping () -> Void
     ) {
         self.symbol = symbol
         self.title = title
         self.detail = detail
         self.isChecked = isChecked
         self.isSelected = isSelected
+        self.badge = badge
         self.action = action
     }
 
     public var body: some View {
-        let isHighlighted = isHovered || isSelected
+        let isHighlighted = isEnabled && (isHovered || isSelected)
         Button(action: action) {
             MenuRow(
                 title: title, detail: detail, mono: false, isHighlighted: isHighlighted,
-                leading: leading(isHighlighted: isHighlighted))
+                leading: leading(isHighlighted: isHighlighted), badge: badge, isFaded: !isEnabled)
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
@@ -84,6 +89,8 @@ private struct MenuItemPreview: View {
             SectionLabel("Folders")
             MenuItem("api", symbol: .folder, detail: "~/dev/api", isChecked: true) {}
             MenuItem("landing", symbol: .folder, detail: "~/dev/landing", isSelected: true) {}
+            MenuItem("Mac mini", symbol: .laptop, badge: StateBadge(.offline, label: "Offline")) {}
+                .disabled(true)
             SectionLabel("Recent")
             MenuItem("Downloads", symbol: .folder, detail: "~") {}
         }

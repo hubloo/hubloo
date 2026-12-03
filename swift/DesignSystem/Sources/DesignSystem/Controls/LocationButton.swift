@@ -1,20 +1,26 @@
 import SwiftUI
 
 /// LocationButton is a part of the "Machine ⌄ / Dossier ⌄" line of a new session: a grey symbol, a
-/// name and a chevron, without a background until the pointer is over it.
+/// name, the badge of its state when it has one, and a chevron, without a background until the
+/// pointer is over it.
 public struct LocationButton: View {
     let symbol: Symbol
     let title: String
     let help: String
+    let badge: StateBadge?
     let action: () -> Void
     @State private var isHovered = false
     @Environment(\.theme) private var theme
 
-    /// LocationButton shows title after a symbol, and runs action; help is its tooltip.
-    public init(_ title: String, symbol: Symbol, help: String, action: @escaping () -> Void) {
+    /// LocationButton shows title after a symbol, and runs action; help is its tooltip, badge the
+    /// state of what it names.
+    public init(
+        _ title: String, symbol: Symbol, help: String, badge: StateBadge? = nil, action: @escaping () -> Void
+    ) {
         self.symbol = symbol
         self.title = title
         self.help = help
+        self.badge = badge
         self.action = action
     }
 
@@ -27,6 +33,9 @@ public struct LocationButton: View {
                 Text(title)
                     .textStyle(.heading, tone: .primary, weight: .regular)
                     .lineLimit(1)
+                if let badge {
+                    badge.image(tint: theme.textSecondary, size: .small)
+                }
                 Image(.chevronDown)
                     .iconSize(.small)
                     .foregroundStyle(theme.textSecondary)
@@ -60,10 +69,20 @@ public struct LocationSeparator: View {
 // swiftlint:disable design_system_text
 private struct LocationPreview: View {
     var body: some View {
-        HStack(spacing: Spacing.xxs) {
-            LocationButton("MacBook Pro", symbol: .laptop, help: "Machine") {}
-            LocationSeparator()
-            LocationButton("api", symbol: .folder, help: "Folder") {}
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            HStack(spacing: Spacing.xxs) {
+                LocationButton("MacBook Pro", symbol: .laptop, help: "Machine") {}
+                LocationSeparator()
+                LocationButton("api", symbol: .folder, help: "Folder") {}
+            }
+            HStack(spacing: Spacing.xxs) {
+                LocationButton(
+                    "Mac mini", symbol: .laptop, help: "Machine",
+                    badge: StateBadge(.offline, label: "Offline")
+                ) {}
+                LocationSeparator()
+                LocationButton("Folder", symbol: .folder, help: "Folder") {}
+            }
         }
     }
 }
