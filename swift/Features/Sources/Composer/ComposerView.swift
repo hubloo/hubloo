@@ -79,12 +79,12 @@ public struct ComposerView: View {
             if activity != nil || failure != nil {
                 VStack(alignment: .leading, spacing: Spacing.s) {
                     if let activity {
-                        // The line counts the seconds from the start of the turn: it redraws as each
-                        // one ends.
-                        TimelineView(.periodic(from: activity.since, by: 1)) { context in
+                        // The line counts the seconds from the start of the turn, and those left
+                        // before a retry of the API: it redraws as each one ends.
+                        TimelineView(.periodic(from: activity.tick, by: 1)) { context in
                             ActivityLine(
                                 phase: activity.phase, elapsed: max(context.date.timeIntervalSince(activity.since), 0),
-                                detail: activity.detail, isStalled: activity.isStalled)
+                                detail: activity.detail(at: context.date), isStalled: activity.isStalled)
                         }
                     }
                     if let failure {

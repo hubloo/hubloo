@@ -11,6 +11,8 @@ public struct ActivityReading: Sendable, Equatable {
     public let detail: ActivityDetail?
     /// Whether nothing moves any more: the line turns red.
     public let isStalled: Bool
+    /// The call to the API the agent tries again, nil when none.
+    public let retry: Hubloo_V1_ApiRetry?
 
     /// The reading of an activity of the service; nil when the agent is idle, and the line hides.
     public init?(_ activity: Hubloo_V1_Activity) {
@@ -41,22 +43,89 @@ public struct ActivityReading: Sendable, Equatable {
             self.phase = .waiting
             self.detail = .text(Self.retryDetail(activity.retry))
             isStalled = true
+            retry = activity.retry
             return
         }
         self.phase = phase
         self.detail = detail
         isStalled = activity.phase == .stalled
+        retry = nil
+    }
+
+    /// The detail at the date now: while a retry of the API waits, it counts down the seconds left
+    /// before it, as "API unreachable · retry 3/10 in 8 s".
+    public func detail(at now: Date) -> ActivityDetail? {
+        guard let retry, let seconds = Self.secondsLeft(before: retry, at: now) else { return detail }
+        return .text(Self.retryDetail(retry, in: seconds))
+    }
+
+    /// The date the line redraws from, each second after it: a whole number of seconds before the
+    /// retry of the API that waits, so its countdown turns as each second ends; the start of the
+    /// turn otherwise, for the time spent. During the wait, the time spent turns up to a second
+    /// late, which the countdown is worth.
+    public var tick: Date {
+        guard let retry, retry.hasRetryTime else { return since }
+        let retryTime = retry.retryTime.date
+        let wait = retryTime.timeIntervalSince(since)
+        guard wait.isFinite else { return since }
+        // Within the second before the start of the turn, on the fraction of a second of the retry:
+        // counted from since, the date stays exact however far off the retry is.
+        return since.addingTimeInterval(wait.truncatingRemainder(dividingBy: 1) - 1)
+    }
+
+    /// The longest wait the line counts down or names: a time further off is a time the service got
+    /// wrong, which the line leaves out.
+    static let longestWait: TimeInterval = 86_400
+
+    /// The whole seconds left before retry, rounded up; nil once it is due or when the agent did not
+    /// say when it comes.
+    static func secondsLeft(before retry: Hubloo_V1_ApiRetry, at now: Date) -> Int? {
+        guard retry.hasRetryTime else { return nil }
+        // A tick lands on the whole second it was scheduled for, which rounding a sum of dates may
+        // put a hair before it: the tolerance keeps that second from counting twice.
+        let left = retry.retryTime.date.timeIntervalSince(now) - 0.05
+        guard left > 0, left <= longestWait else { return nil }
+        return Int(left.rounded(.up))
     }
 
     /// The detail of a call to the API the agent tries again: why the last one failed, and which
-    /// try comes, as "API unreachable · retry 3/10".
-    static func retryDetail(_ retry: Hubloo_V1_ApiRetry) -> String {
-        let attempt =
-            retry.maxRetries > 0
-            ? String(localized: "retry \(Int(retry.attempt))/\(Int(retry.maxRetries))", bundle: #bundle)
-            : String(localized: "retry \(Int(retry.attempt))", bundle: #bundle)
-        guard let cause = cause(of: retry.kind) else { return attempt }
-        return "\(cause) · \(attempt)"
+    /// try comes, as "API overloaded · HTTP 529 · retry 3/10", with the time left before it when
+    /// given, as "retry 3/10 in 8 s".
+    static func retryDetail(_ retry: Hubloo_V1_ApiRetry, in seconds: Int? = nil) -> String {
+        (causes(of: retry) + [attempt(of: retry, in: seconds)]).joined(separator: " · ")
+    }
+
+    /// Which try comes, and in how long when given.
+    private static func attempt(of retry: Hubloo_V1_ApiRetry, in seconds: Int?) -> String {
+        let attempt = Int(retry.attempt)
+        let maxRetries = Int(retry.maxRetries)
+        guard let seconds else {
+            return maxRetries > 0
+                ? String(localized: "retry \(attempt)/\(maxRetries)", bundle: #bundle)
+                : String(localized: "retry \(attempt)", bundle: #bundle)
+        }
+        let wait = Format.duration(TimeInterval(seconds))
+        return maxRetries > 0
+            ? String(localized: "retry \(attempt)/\(maxRetries) in \(wait)", bundle: #bundle)
+            : String(localized: "retry \(attempt) in \(wait)", bundle: #bundle)
+    }
+
+    /// Why the last try failed: the API silent for too long, or the kind of the failure, then the
+    /// HTTP status the API answered.
+    private static func causes(of retry: Hubloo_V1_ApiRetry) -> [String] {
+        var causes: [String] = []
+        let waited = retry.hasNoResponseAfter ? retry.noResponseAfter.timeInterval : 0
+        if waited > 0, waited <= longestWait {
+            let waited = Format.duration(waited)
+            causes.append(String(localized: "no answer from the API after \(waited)", bundle: #bundle))
+        } else if let cause = cause(of: retry.kind) {
+            causes.append(cause)
+        }
+        if retry.httpStatus > 0 {
+            // The status reads the same in every language.
+            causes.append("HTTP \(retry.httpStatus)")
+        }
+        return causes
     }
 
     private static func cause(of kind: Hubloo_V1_ApiErrorKind) -> String? {
