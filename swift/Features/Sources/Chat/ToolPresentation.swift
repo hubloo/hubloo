@@ -66,7 +66,7 @@ public enum ToolPresentation {
         case "Bash":
             let command = input.string("command") ?? ""
             return ToolRowContent(
-                kind: .command, subject: firstLine(command), mono: true, result: commandResult(call))
+                kind: .command, subject: firstLine(command), mono: true, result: result([call]))
         case "WebSearch":
             return ToolRowContent(
                 kind: .webSearch, subject: input.string("query") ?? "", result: result([call]))
@@ -82,7 +82,7 @@ public enum ToolPresentation {
             let name = ToolName(call.name)
             return ToolRowContent(
                 kind: name.server == nil ? .other : .mcp, subject: name.server ?? name.tool,
-                count: name.server == nil ? nil : name.tool, result: commandResult(call))
+                count: name.server == nil ? nil : name.tool, result: result([call]))
         }
     }
 
@@ -113,18 +113,8 @@ public enum ToolPresentation {
         .lines(Array(entries.prefix(detailLimit)), more: max(entries.count - detailLimit, 0))
     }
 
-    /// A command shows a check once it succeeds, a cross when it fails.
-    private static func commandResult(_ call: Hubloo_V1_ToolCall) -> ToolResult? {
-        switch call.status {
-        case .running: .running
-        case .succeeded: .succeeded
-        case .failed, .refused: .failed
-        case .unspecified, .UNRECOGNIZED: nil
-        }
-    }
-
-    /// Reads and searches show nothing once they succeed: a spinner while one runs, a cross when one
-    /// fails.
+    /// An action shows nothing once it succeeds, so a block of tools stays grey: a spinner while one
+    /// of its calls runs, a cross when one fails.
     private static func result(_ calls: [Hubloo_V1_ToolCall]) -> ToolResult? {
         if calls.contains(where: { $0.status == .failed || $0.status == .refused }) { return .failed }
         return calls.contains { $0.status == .running } ? .running : nil
