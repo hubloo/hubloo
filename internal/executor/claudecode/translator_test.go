@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/hubloo/hubloo/internal/executor"
@@ -1085,10 +1086,11 @@ func TestTheRetriesOfAnUnreachableAPIShowInTheActivityThenEndInANotice(t *testin
 	for _, a := range activities(updates) {
 		retries = append(retries, a.GetRetry())
 	}
+	at := func(delay time.Duration) *timestamppb.Timestamp { return timestamppb.New(epoch.Add(delay)) }
 	assert.Equal(t, []*hubloov1.ApiRetry{
-		{Attempt: 1, MaxRetries: 10, Kind: network},
-		{Attempt: 2, MaxRetries: 10, Kind: network},
-		{Attempt: 3, MaxRetries: 10, Kind: network},
+		{Attempt: 1, MaxRetries: 10, Kind: network, RetryTime: at(500 * time.Millisecond)},
+		{Attempt: 2, MaxRetries: 10, Kind: network, RetryTime: at(time.Second)},
+		{Attempt: 3, MaxRetries: 10, Kind: network, RetryTime: at(2 * time.Second)},
 		nil,
 	}, retries)
 	assert.Equal(t, idle, activities(updates)[3].GetPhase())
@@ -1125,6 +1127,55 @@ func TestARetryBeforeAnythingElseStartsTheTurn(t *testing.T) {
 	acts := activities(updates)
 	require.Len(t, acts, 1)
 	assert.Equal(t, &hubloov1.ApiRetry{Attempt: 1, MaxRetries: 10, Kind: hubloov1.ApiErrorKind_API_ERROR_KIND_NETWORK}, acts[0].GetRetry())
+}
+
+func TestARetryTellsWhenItComesAndWhatTheAPIAnswered(t *testing.T) {
+	tr, c := busy(t)
+	c.advance(time.Minute)
+
+	updates := tr.event(agentEvent(`{"type":"system","subtype":"api_retry","attempt":4,"max_retries":10,"retry_delay_ms":8200,"error_status":529,"error":"overloaded"}`))
+
+	acts := activities(updates)
+	require.Len(t, acts, 1)
+	assert.Equal(t, &hubloov1.ApiRetry{
+		Attempt: 4, MaxRetries: 10, Kind: hubloov1.ApiErrorKind_API_ERROR_KIND_OVERLOADED,
+		RetryTime: timestamppb.New(epoch.Add(time.Minute + 8200*time.Millisecond)), HttpStatus: 529,
+	}, acts[0].GetRetry())
+}
+
+func TestARetryOfASilentAPITellsHowLongTheCallWaited(t *testing.T) {
+	tr, _ := busy(t)
+
+	updates := tr.event(agentEvent(`{"type":"system","subtype":"api_retry","attempt":1,"max_retries":1,"retry_delay_ms":0,"error_status":null,"error":"unknown","no_response":{"waited_ms":30000,"retry_wait_ms":60000}}`))
+
+	acts := activities(updates)
+	require.Len(t, acts, 1)
+	assert.Equal(t, &hubloov1.ApiRetry{
+		Attempt: 1, MaxRetries: 1, Kind: hubloov1.ApiErrorKind_API_ERROR_KIND_NETWORK,
+		RetryTime: timestamppb.New(epoch), NoResponseAfter: durationpb.New(30 * time.Second),
+	}, acts[0].GetRetry())
+}
+
+func TestARetryWithAStatusOutOfRangeLeavesItOut(t *testing.T) {
+	tr, _ := busy(t)
+
+	updates := tr.event(agentEvent(`{"type":"system","subtype":"api_retry","attempt":1,"max_retries":10,"retry_delay_ms":-5,"error_status":4294967296,"error":"server_error"}`))
+
+	acts := activities(updates)
+	require.Len(t, acts, 1)
+	assert.Zero(t, acts[0].GetRetry().GetHttpStatus())
+	assert.Nil(t, acts[0].GetRetry().GetRetryTime(), "a negative delay says nothing of when")
+}
+
+func TestARetryWithWaitsOutOfRangeLeavesThemOut(t *testing.T) {
+	tr, _ := busy(t)
+
+	updates := tr.event(agentEvent(`{"type":"system","subtype":"api_retry","attempt":1,"max_retries":10,"retry_delay_ms":9223372036854775807,"error_status":null,"error":"unknown","no_response":{"waited_ms":9223372036854775807}}`))
+
+	acts := activities(updates)
+	require.Len(t, acts, 1)
+	assert.Nil(t, acts[0].GetRetry().GetRetryTime())
+	assert.Nil(t, acts[0].GetRetry().GetNoResponseAfter())
 }
 
 func TestARetryWithoutAttemptChangesNothing(t *testing.T) {
