@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"os"
 	"sync"
 	"time"
 
@@ -49,6 +50,10 @@ func (p pairRoute) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if tooLarge := (*http.MaxBytesError)(nil); errors.As(err, &tooLarge) {
 			closeAfterAnswer(w)
 			p.enc.tooLarge(w, r)
+			return
+		}
+		if errors.Is(err, os.ErrDeadlineExceeded) {
+			p.enc.timedOut(w, r, err)
 			return
 		}
 		p.enc.error(w, r, http.StatusBadRequest, "INVALID_ARGUMENT", "the body is not a PairRequest")
