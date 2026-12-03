@@ -14,6 +14,7 @@ final class RecordingCommands: SessionCommands {
         case answerQuestions(requestID: String, answers: [Hubloo_V1_QuestionAnswer])
         case planBack(requestID: String, feedback: String)
         case update(title: String?, model: String?, effort: String?, mode: String?)
+        case reconnect(machine: String)
     }
 
     struct Failure: Error {}
@@ -100,6 +101,10 @@ final class RecordingCommands: SessionCommands {
         _ sessionID: String, title: String?, model: String?, effort: String?, permissionMode: String?
     ) async throws {
         commands.append(.update(title: title, model: model, effort: effort, mode: permissionMode))
+    }
+
+    func reconnectNow(machine machineID: String) async {
+        commands.append(.reconnect(machine: machineID))
     }
 }
 

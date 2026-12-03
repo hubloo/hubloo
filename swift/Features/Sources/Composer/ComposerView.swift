@@ -46,9 +46,10 @@ public struct ComposerScreen: View {
     }
 }
 
-/// The composer of a session: the "/" and "@" lists and the activity line above a glass bubble that
-/// holds the text, the paperclip, the model picker, the Mode chip and the round button. A question
-/// of the agent, or the dock of another screen, replaces the bubble until it is answered.
+/// The composer of a session: the "/" and "@" lists, the line of a lost connection and the activity
+/// line above a glass bubble that holds the text, the paperclip, the model picker, the Mode chip and
+/// the round button. A question of the agent, or the dock of another screen, replaces the bubble
+/// until it is answered.
 public struct ComposerView: View {
     @Bindable private var model: ComposerModel
     private let dock: DockContent?
@@ -74,10 +75,16 @@ public struct ComposerView: View {
                 onSelect: { model.accept($0) }
             )
             .frame(maxWidth: Size.chat, alignment: .leading)
+            let connection = model.connection
             let activity = model.activity
             let failure = shownFailure
-            if activity != nil || failure != nil {
+            if connection != nil || activity != nil || failure != nil {
                 VStack(alignment: .leading, spacing: Spacing.s) {
+                    // A lost connection takes the place of the activity line, which the model then
+                    // leaves out.
+                    if let connection {
+                        ConnectionLine(reading: connection) { Task { await model.retryConnection() } }
+                    }
                     if let activity {
                         // The line counts the seconds from the start of the turn, and those left
                         // before a retry of the API: it redraws as each one ends.
@@ -303,9 +310,10 @@ public struct ComposerView: View {
     }
 }
 
-/// ComposerLines carries the bounds of the lines the composer pins above its bubble, the activity
-/// of the agent and the failure of a send. The conversation runs under the composer: the chat lays
-/// the surface of its card under those lines, which its text would show through.
+/// ComposerLines carries the bounds of the lines the composer pins above its bubble, the lost
+/// connection of its machine, the activity of the agent and the failure of a send. The conversation
+/// runs under the composer: the chat lays the surface of its card under those lines, which its text
+/// would show through.
 public struct ComposerLines: PreferenceKey {
     /// defaultValue is no line shown.
     public static let defaultValue: Anchor<CGRect>? = nil

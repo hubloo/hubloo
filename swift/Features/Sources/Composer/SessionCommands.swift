@@ -37,6 +37,8 @@ public protocol SessionCommands: AnyObject {
     func updateSession(
         _ sessionID: String, title: String?, model: String?, effort: String?, permissionMode: String?
     ) async throws
+    /// Tries the connection of the machine machineID again now, rather than once its delay ends.
+    func reconnectNow(machine machineID: String) async
 }
 
 extension SessionCommands {

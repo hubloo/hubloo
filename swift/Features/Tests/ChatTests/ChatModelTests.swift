@@ -54,6 +54,7 @@ final class NoCommands: SessionCommands {
     ) async throws {
         if let title { titles.append(title) }
     }
+    func reconnectNow(machine machineID: String) async {}
 }
 
 @MainActor

@@ -1,6 +1,28 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ unreachable · reconnecting…" : {
+      "comment" : "The line of a lost connection while the machine is tried again: its name.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ injoignable · reconnexion…"
+          }
+        }
+      }
+    },
+    "%@ unreachable · retry %lld in %@" : {
+      "comment" : "The line of a lost connection: the name of the machine, the try that comes, and in how long.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ injoignable · nouvelle tentative %2$lld dans %3$@"
+          }
+        }
+      }
+    },
     "%lld steps" : {
       "localizations" : {
         "en" : {
@@ -238,6 +260,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Coller"
+          }
+        }
+      }
+    },
+    "Reconnect" : {
+      "comment" : "The button of the line of a lost connection: it tries the machine again now.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reconnecter"
           }
         }
       }

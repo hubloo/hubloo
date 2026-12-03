@@ -90,6 +90,16 @@ import Testing
         #expect(abs(band.maxX - card.maxX) <= 0.5, "band \(band) in card \(card)")
     }
 
+    @Test func theLineOfALostConnectionStandsOnTheSurfaceToo() throws {
+        let store = Self.conversation()
+        store.apply(.state(.reconnecting(attempt: 3, next: .now + 20)), from: PreviewFixtures.machineID)
+        let window = try MeasuredWindow(store: store, awaiting: [.composerBand])
+        let band = try #require(window.marks[.composerBand])
+        let composer = try #require(window.marks[.chatComposer])
+        #expect(abs(band.minY - composer.minY) <= 0.5, "band \(band), composer \(composer)")
+        #expect(abs(band.maxY - window.card.maxY) <= 0.5, "band \(band) in card \(window.card)")
+    }
+
     @Test func theSurfaceUnderTheLinesKeepsTheBottomCornersOfTheCardRound() throws {
         let store = Self.conversation()
         Self.think(in: store)
