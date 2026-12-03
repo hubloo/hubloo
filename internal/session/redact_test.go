@@ -29,6 +29,7 @@ func full() *hubloov1.Session {
 			Env:                map[string]string{"ANTHROPIC_API_KEY": "sk-secret"},
 			Credentials:        map[string]string{"github": "ghu-token"},
 			ClaudeSettingsJson: `{"apiKeyHelper":"x"}`,
+			SealedSecrets:      []byte("sealed"),
 		},
 	}
 }
@@ -67,7 +68,7 @@ func TestRedactCopiesEverySessionFieldButTheSecretsOfItsSettings(t *testing.T) {
 func TestRedactSettingsSaysWhatBecomesOfEveryField(t *testing.T) {
 	copied := []string{"archive_on_merge", "effort", "model", "permission_mode"}
 	namesOnly := []string{"credentials", "env"}
-	dropped := []string{"claude_settings_json"}
+	dropped := []string{"claude_settings_json", "sealed_secrets"}
 	all := slices.Concat(copied, namesOnly, dropped)
 	slices.Sort(all)
 
