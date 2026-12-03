@@ -29,7 +29,6 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
     @Environment(Store.self) private var store
     @Environment(SettingsModel.self) private var settings
     @Environment(Navigation.self) private var navigation
-    /// connections tells which machine is this Mac; none in a window shown without the app.
     @Environment(MachineConnections.self) private var connections: MachineConnections?
     @Environment(\.openSettings) private var openSettings
     @Environment(\.appearsActive) private var appearsActive
@@ -219,8 +218,11 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
         guard let anchor = navigation.selectedSessionID else { return nil }
         let navigation = navigation
         let store = store
+        let connections = connections
         return {
-            if !navigation.openDraft(machineID: store.machine(of: anchor), folder: store.session(anchor)?.cwd) {
+            let place = MachineConnections.draftPlace(
+                machineID: store.machine(of: anchor), folder: store.session(anchor)?.cwd, connections: connections)
+            if !navigation.openDraft(machineID: place.machineID, folder: place.folder) {
                 Self.refuse()
             }
         }

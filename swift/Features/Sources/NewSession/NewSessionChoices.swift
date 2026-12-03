@@ -29,11 +29,13 @@ public struct FolderChoice: Identifiable, Hashable, Sendable {
 /// NewSessionChoices lists the machines and the folders of the "Machine ⌄ / Dossier ⌄" line, and the
 /// ones it starts on.
 public enum NewSessionChoices {
-    /// machines are the machines connected to the app, in the order of the settings, then the others by
-    /// name.
-    public static func machines(info: [String: Hubloo_V1_Machine], entries: [MachineEntry]) -> [MachineChoice] {
+    /// machines are the machines connected to the app a session may be created on, as canCreate says,
+    /// in the order of the settings, then the others by name.
+    public static func machines(
+        info: [String: Hubloo_V1_Machine], entries: [MachineEntry], canCreate: (String) -> Bool = { _ in true }
+    ) -> [MachineChoice] {
         let rank = Dictionary(entries.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
-        return info.map { id, machine in
+        return info.filter { canCreate($0.key) }.map { id, machine in
             MachineChoice(
                 id: id, name: machine.name.isEmpty ? (entries.first { $0.id == id }?.name ?? id) : machine.name)
         }

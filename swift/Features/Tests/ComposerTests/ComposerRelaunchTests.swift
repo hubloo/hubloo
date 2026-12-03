@@ -1,4 +1,6 @@
 import Composer
+import FeatureCore
+import FeatureTesting
 import Kit
 import Testing
 
@@ -63,5 +65,64 @@ import Testing
         #expect(commands.commands.isEmpty)
         #expect(model.text == "on reprend")
         #expect(relaunched.isEmpty)
+    }
+
+    /// opensBeforeTheSessionComes opens the chat of an imported session the store does not hold yet,
+    /// then brings the session from the machine machineID, the settings reaching turing through the
+    /// network; it sends a message and returns what went, and how many snapshots were built.
+    private func opensBeforeTheSessionComes(from machineID: String) async throws -> (RecordingCommands, Int) {
+        let store = Store()
+        let settings = PreviewFixtures.settingsModel()
+        try settings.update {
+            $0.machines = [
+                MachineEntry(
+                    id: "turing", name: "Turing",
+                    transport: .network(
+                        NetworkMachine(address: "https://turing:7443", mode: .mtls, serverKeyID: "k", userID: "u")))
+            ]
+        }
+        let connections = MachineConnections(store: store, settings: settings)
+        let commands = RecordingCommands()
+        let model = ComposerModel(sessionID: Sessions.id, store: store, commands: commands)
+        var built = 0
+        model.relaunch = Relaunch(
+            allowed: { connections.canRelaunch(Sessions.id) },
+            settings: {
+                built += 1
+                return SessionSettingsBuilder.build(
+                    from: AppSettings(), secrets: SessionSecrets(anthropicAPIKey: "sk-ant-secret"))
+            },
+            relaunched: { _ in })
+
+        // The session arrives after the chat opened, as one read from a hit of the search.
+        var imported = Sessions.session()
+        imported.imported = true
+        imported.clearSettings()
+        imported.machineID = machineID
+        let transport = FakeTransport()
+        transport.on("GET", "/v1/sessions", answer: Hubloo_V1_ListSessionsResponse.with { $0.sessions = [imported] })
+        await store.connect(
+            machine: machineID, client: ServiceClient(transport: transport), transport: ScriptedStreamTransport())
+        await eventually("the session to come") { store.machine(of: Sessions.id) == machineID }
+
+        model.text = "on reprend"
+        await model.submit()
+        await store.disconnect(machine: machineID)
+        return (commands, built)
+    }
+
+    @Test func relaunchesWithoutTheSecretsASessionComingFromTheNetworkAfterTheChatOpened() async throws {
+        let (commands, built) = try await opensBeforeTheSessionComes(from: "turing")
+
+        #expect(commands.commands == [.send("on reprend", now: false)])
+        #expect(commands.carriedSettings == [false], "no settings, and so no secret, leave for it")
+        #expect(built == 0)
+    }
+
+    @Test func relaunchesWithTheSecretsASessionComingFromThisMacAfterTheChatOpened() async throws {
+        let (commands, built) = try await opensBeforeTheSessionComes(from: "mac")
+
+        #expect(commands.carriedSettings == [true])
+        #expect(built == 1)
     }
 }

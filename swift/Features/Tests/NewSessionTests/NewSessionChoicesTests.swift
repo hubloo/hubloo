@@ -33,6 +33,14 @@ private func machine(_ name: String) -> Hubloo_V1_Machine {
         #expect(machines.map(\.name) == ["Mac mini", "MacBook Pro", "Box", "VPS"])
     }
 
+    @Test func leavesOutTheMachinesNoSessionMayBeCreatedOn() {
+        // A machine of the network waits for the secrets of a session to be sealed for it.
+        let machines = NewSessionChoices.machines(
+            info: ["mbp": machine("MacBook Pro"), "turing": machine("Turing")], entries: [],
+            canCreate: { $0 != "turing" })
+        #expect(machines.map(\.id) == ["mbp"])
+    }
+
     @Test func listsTheFoldersOfTheUserWithAPathOnTheMachine() {
         let folders = FolderList(folders: [
             Folder(id: "landing", name: "landing", paths: ["mac": "/Users/me/dev/landing"], created: now),

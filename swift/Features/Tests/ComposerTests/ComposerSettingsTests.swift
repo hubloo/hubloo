@@ -63,6 +63,20 @@ import Testing
         #expect(model.mode == .default)
     }
 
+    @Test func anImportedSessionWhoseRelaunchIsRefusedShowsTheDefaultOfTheAgent() throws {
+        // A relaunch refused, as for a session of a machine of the network, sends no settings: the
+        // agent starts in the default of its service.
+        var imported = Sessions.session()
+        imported.imported = true
+        imported.clearSettings()
+        let (model, _) = model(imported, settings: try settings())
+        model.relaunch = Relaunch(
+            allowed: { false },
+            settings: { SessionSettingsBuilder.build(from: AppSettings(), secrets: SessionSecrets()) },
+            relaunched: { _ in })
+        #expect(model.mode == .default)
+    }
+
     @Test func aSessionWithAModeKeepsItWhateverTheSettingsSay() throws {
         let (model, _) = model(Sessions.session(mode: "acceptEdits"), settings: try settings())
         #expect(model.mode == .acceptEdits)

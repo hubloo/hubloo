@@ -33,6 +33,9 @@ public struct NewSessionView: View {
     @Environment(Store.self) private var store
     @Environment(SettingsModel.self) private var settings
     @Environment(Navigation.self) private var navigation
+    /// connections tells the machines a session may be created on; none in a view shown without the
+    /// app.
+    @Environment(MachineConnections.self) private var connections: MachineConnections?
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The models the machine of the session serves, once it answered; the list of the app until then.
@@ -51,7 +54,9 @@ public struct NewSessionView: View {
 
     public var body: some View {
         let sessions = store.sessions()
-        let machines = NewSessionChoices.machines(info: store.machineInfo, entries: settings.settings.machines)
+        let machines = NewSessionChoices.machines(
+            info: store.machineInfo, entries: settings.settings.machines,
+            canCreate: { connections?.canCreateSessions(on: $0) ?? true })
         VStack(spacing: 0) {
             if stage.showsWelcome {
                 Spacer(minLength: 0)
