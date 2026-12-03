@@ -26,6 +26,7 @@ import (
 	"github.com/hubloo/hubloo/internal/connector/github"
 	"github.com/hubloo/hubloo/internal/database/sqlite"
 	"github.com/hubloo/hubloo/internal/datadir"
+	directoryosfs "github.com/hubloo/hubloo/internal/directory/osfs"
 	"github.com/hubloo/hubloo/internal/event"
 	eventsqlite "github.com/hubloo/hubloo/internal/event/sqlite"
 	"github.com/hubloo/hubloo/internal/executor"
@@ -113,6 +114,7 @@ func Modules(cfg config.Config, log zerolog.Logger) fx.Option {
 		history.Module,
 		importersqlite.Module,
 		importer.Module,
+		directoryosfs.Module,
 		api.Module,
 		unixsocket.Module,
 		transport.Module,

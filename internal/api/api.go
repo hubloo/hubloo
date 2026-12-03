@@ -9,6 +9,7 @@ import (
 	"github.com/rs/zerolog"
 	"go.uber.org/fx"
 
+	"github.com/hubloo/hubloo/internal/directory"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/identity"
 	"github.com/hubloo/hubloo/internal/importer"
@@ -109,7 +110,7 @@ func NewHandler(
 	machines machine.MachineService, events stream.Stream, index search.SearchIndex, users identity.Identity,
 	projects project.ProjectRepository, folders project.FolderInspector, sessions sessionservice.SessionService,
 	modules module.Runner,
-	insp inspector.Inspector, imports importer.Service, keys user.KeyRepository, log zerolog.Logger,
+	insp inspector.Inspector, imports importer.Service, disk directory.Disk, keys user.KeyRepository, log zerolog.Logger,
 ) http.Handler {
 	enc := encoder{log: log}
 	mux := http.NewServeMux()
@@ -135,9 +136,11 @@ func NewHandler(
 	mux.Handle("GET /v1/projects", authenticated(users, enc, handleListProjects(projects, enc)))
 	mux.Handle("GET /v1/projects/{project_id}", authenticated(users, enc, handleGetProject(projects, enc)))
 	mux.Handle("GET /v1/folders/inspect", authenticated(users, enc, handleInspectFolder(folders, enc)))
+	mux.Handle("GET /v1/directories", authenticated(users, enc, handleListDirectories(disk, enc)))
 	served := map[string]bool{
 		"GET /v1/machine": true, "GET /v1/stream": true, "GET /v1/search": true,
 		"GET /v1/projects": true, "GET /v1/projects/{project_id}": true, "GET /v1/folders/inspect": true,
+		"GET /v1/directories": true,
 	}
 	for pattern, handler := range (sessionRoutes{
 		enc: enc, identity: users, sessions: sessions, modules: modules, inspector: insp, imports: imports,
