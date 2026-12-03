@@ -1,7 +1,8 @@
 // Command hubloo is the service of a machine and its command line: `hubloo serve` runs the
 // service the app talks to, `hubloo doctor` checks that the machine can run sessions,
 // `hubloo install`, `hubloo uninstall` and `hubloo update` install, remove and update the service
-// on a Mac without the app, and `hubloo events` prints the events of the service.
+// on a Mac without the app, `hubloo pair` and `hubloo users` pair people with it and remove them,
+// and `hubloo events` prints the events of the service.
 package main
 
 import (
@@ -12,6 +13,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/hubloo/hubloo/internal/adminctl"
 	"github.com/hubloo/hubloo/internal/app"
 	"github.com/hubloo/hubloo/internal/doctor"
 	"github.com/hubloo/hubloo/internal/install"
@@ -37,6 +39,7 @@ func main() {
 				ServiceManager: launchd.New, Downloader: nethttp.New, Feed: appcast.New, Signatures: eddsa.New,
 				Code: codesign.New,
 			}),
+			adminctl.PairCommand(adminctl.NewSocketClient), adminctl.UsersCommand(adminctl.NewSocketClient),
 		}, install.Commands(launchd.New)...),
 		Components: doctor.Components,
 	}
