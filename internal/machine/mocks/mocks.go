@@ -108,3 +108,71 @@ func (_c *MachineService_Get_Call) RunAndReturn(run func(ctx context.Context) (*
 	_c.Call.Return(run)
 	return _c
 }
+
+// Prove provides a mock function for the type MachineService
+func (_mock *MachineService) Prove(ctx context.Context, challenge []byte) ([]byte, error) {
+	ret := _mock.Called(ctx, challenge)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Prove")
+	}
+
+	var r0 []byte
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []byte) ([]byte, error)); ok {
+		return returnFunc(ctx, challenge)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []byte) []byte); ok {
+		r0 = returnFunc(ctx, challenge)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]byte)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, []byte) error); ok {
+		r1 = returnFunc(ctx, challenge)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MachineService_Prove_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Prove'
+type MachineService_Prove_Call struct {
+	*mock.Call
+}
+
+// Prove is a helper method to define mock.On call
+//   - ctx context.Context
+//   - challenge []byte
+func (_e *MachineService_Expecter) Prove(ctx any, challenge any) *MachineService_Prove_Call {
+	return &MachineService_Prove_Call{Call: _e.mock.On("Prove", ctx, challenge)}
+}
+
+func (_c *MachineService_Prove_Call) Run(run func(ctx context.Context, challenge []byte)) *MachineService_Prove_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 []byte
+		if args[1] != nil {
+			arg1 = args[1].([]byte)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MachineService_Prove_Call) Return(bytes []byte, err error) *MachineService_Prove_Call {
+	_c.Call.Return(bytes, err)
+	return _c
+}
+
+func (_c *MachineService_Prove_Call) RunAndReturn(run func(ctx context.Context, challenge []byte) ([]byte, error)) *MachineService_Prove_Call {
+	_c.Call.Return(run)
+	return _c
+}
