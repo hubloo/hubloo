@@ -30,7 +30,11 @@ A PostgreSQL implementation brings its own SQL and migrations, and passes the sa
 
 ## Rules
 
-- Every query is scoped to a user (`WHERE … user_id = ?`), proven by the contract suites.
+- Every query is scoped to a user (`WHERE … user_id = ?`), proven by the contract suites. The one
+  query made for a user that reads across users is `SessionRepository.ConversationHeldByOthers`:
+  the executor keeps one history for every user of the machine, and its import, the default
+  user's alone, leaves out a conversation a session of another user holds or held
+  (docs/remote.md). It answers whether, never whose.
 - The repository gives the identifiers: a record that comes with one is refused or not found, so a
   caller can never probe the identifiers of other users.
 - Times are stored as Unix nanoseconds in UTC.
@@ -55,8 +59,8 @@ A PostgreSQL implementation brings its own SQL and migrations, and passes the sa
   marked `deleted`, keeping its sequence and time, and one more such event is appended. A client
   replaying them forgets the session and reads nothing of it. The executor keeps the conversation
   in its own history: `deleted_conversations` keeps only the identifier the executor knows it by,
-  and the import of the history refuses it from then on. `secure_delete`, on the connection and
-  on the search indexes, overwrites what the deletion frees.
+  and the import of the history refuses it from then on, whoever deleted it. `secure_delete`, on
+  the connection and on the search indexes, overwrites what the deletion frees.
 - Removing a row from a search index that overwrites what it removes costs from a fraction of a
   millisecond to a few, with the words of the row: too long for the thousands of items of a
   session to go in one transaction, which would hold the write lock for minutes and the memory of

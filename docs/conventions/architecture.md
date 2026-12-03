@@ -44,4 +44,5 @@ implementations behind it.
 | Module      | a block of information about a session            | built in                  | installable       |
 | AgentTools  | the tools the agent may call                      | complete, set title       | views in the chat |
 
-Every query is scoped to a user, even while there is only one.
+Every query is scoped to a user, even while there is only one (persistence.md names the one query
+made for a user that reads across users).
