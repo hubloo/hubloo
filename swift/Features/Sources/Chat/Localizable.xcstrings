@@ -41,6 +41,47 @@
         }
       }
     },
+    "%lld more actions" : {
+      "comment" : "The line that unfolds a long block of tool lines: the number of lines folded away.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld more action"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld more actions"
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld autre action"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld autres actions"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld sub-agents in parallel" : {
       "comment" : "The title of the sub-agents the agent started at once.",
       "localizations" : {
@@ -387,6 +428,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Envoyé par l’agent principal"
+          }
+        }
+      }
+    },
+    "Show less" : {
+      "comment" : "The line that folds a long block of tool lines back.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réduire"
           }
         }
       }

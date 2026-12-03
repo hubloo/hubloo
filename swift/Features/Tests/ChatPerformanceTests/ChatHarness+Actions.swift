@@ -36,14 +36,16 @@ extension ChatHarness {
         return durations
     }
 
-    /// Opens then closes the detail of each tool line of the last rows of tools, count times in
+    /// Opens then closes the detail of each tool line shown of the last rows of tools, count times in
     /// all, as the reader clicks them; returns the work of the frame of each click and of the
     /// frames after it, the list holding the row under the pointer.
     func toggleDetails(_ count: Int, framesAfter: Int = 3) -> [Duration] {
-        let entries =
-            model.rows.reversed().lazy.compactMap { row -> [ToolEntry]? in
-                if case .tools(_, let entries) = row { entries } else { nil }
-            }.first ?? []
+        let block =
+            model.rows.reversed().lazy.compactMap { row -> (id: String, entries: [ToolEntry])? in
+                if case .tools(let id, let entries) = row { (id, entries) } else { nil }
+            }.first
+        let unfolded = block.flatMap { controller?.unfoldedTools[$0.id] } ?? false
+        let entries = Array(ToolPresentation.shown(block?.entries ?? [], unfolded: unfolded))
         guard !entries.isEmpty else { return [] }
         var durations: [Duration] = []
         for index in 0..<count {

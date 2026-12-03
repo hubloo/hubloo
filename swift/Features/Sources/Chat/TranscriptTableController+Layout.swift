@@ -85,10 +85,8 @@ extension TranscriptTableController {
             state.pastedExpanded = expandedPasted.contains(user.id)
         case .agentText(let id, _, let followsLive), .plan(let id, _, let followsLive):
             state = textState(id: id, followsLive: followsLive, snapshot: snapshot)
-        case .tools(_, let entries):
-            for entry in entries where snapshot.openTools.contains(entry.id) {
-                state.openTools[entry.id] = detailHeight(entry)
-            }
+        case .tools(let id, let entries):
+            state = toolsState(id: id, entries: entries, snapshot: snapshot)
         case .file(let id, _):
             state.fileExpanded = expandedFiles[id]
             state.fileAllLines = fileAllLines.contains(id)
@@ -106,6 +104,23 @@ extension TranscriptTableController {
             break
         }
         addCodeStates(of: row, to: &state)
+        return state
+    }
+
+    /// The state of a block of tool lines: whether it shows every line, and the details open among
+    /// the lines it shows. Unfolded on its own, a block stays so until the reader folds it, even
+    /// once its open line closes; a detail folded away with its line is neither measured nor laid
+    /// out.
+    private func toolsState(id: String, entries: [ToolEntry], snapshot: Snapshot) -> RowState {
+        var state = RowState()
+        if unfoldedTools[id] == nil, ToolPresentation.unfoldsByDefault(entries, open: snapshot.openTools) {
+            unfoldedTools[id] = true
+        }
+        state.toolsUnfolded = unfoldedTools[id] ?? false
+        for entry in ToolPresentation.shown(entries, unfolded: state.toolsUnfolded)
+        where snapshot.openTools.contains(entry.id) {
+            state.openTools[entry.id] = detailHeight(entry)
+        }
         return state
     }
 

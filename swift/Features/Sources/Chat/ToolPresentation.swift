@@ -28,6 +28,11 @@ public struct DetailEntry: Equatable, Sendable {
 public enum ToolPresentation {
     /// The lines a detail lists before "+ N autres".
     static let detailLimit = 3
+    /// The lines a long block of tools shows while folded.
+    static let linesShownFolded = 3
+    /// The fewest lines a block folds: four show whole, since folding one line behind the line that
+    /// unfolds it gains nothing.
+    static let fewestLinesToFold = 5
     private static let images: Set<String> = ["png", "jpg", "jpeg", "gif", "webp", "heic", "tiff", "bmp", "svg"]
 
     /// Whether a read joins the reads before it in one row.
@@ -84,6 +89,35 @@ public enum ToolPresentation {
                 kind: name.server == nil ? .other : .mcp, subject: name.server ?? name.tool,
                 count: name.server == nil ? nil : name.tool, result: result([call]))
         }
+    }
+
+    /// The entries of a block whose lines show: all of them, unless the block is long enough to fold
+    /// and folded, when its first ones alone show.
+    static func shown(_ entries: [ToolEntry], unfolded: Bool) -> ArraySlice<ToolEntry> {
+        entries.count < fewestLinesToFold || unfolded ? entries[...] : entries.prefix(linesShownFolded)
+    }
+
+    /// Whether a block shows every line before the reader chooses: when a line it would fold away is
+    /// open, so a block growing past four lines, or a conversation opened again, never hides a detail
+    /// the reader opened.
+    static func unfoldsByDefault(_ entries: [ToolEntry], open: Set<String>) -> Bool {
+        entries.count >= fewestLinesToFold && entries.dropFirst(linesShownFolded).contains { open.contains($0.id) }
+    }
+
+    /// The line that ends a block long enough to fold, nil for a shorter one. Folded, it says how
+    /// many actions it hides and names the one of them still running, else shows a failure among
+    /// them: a failure is what the reader must not miss, and the lines shown carry their own.
+    static func fold(for entries: [ToolEntry], unfolded: Bool) -> ToolFold? {
+        guard entries.count >= fewestLinesToFold else { return nil }
+        if unfolded { return ToolFold(label: String(localized: "Show less", bundle: #bundle), isUnfolded: true) }
+        let hidden = entries.dropFirst(linesShownFolded)
+        let running = hidden.first(where: \.isRunning).map { row(for: $0) }
+        let failed = hidden.contains { $0.calls.contains { $0.status == .failed || $0.status == .refused } }
+        return ToolFold(
+            label: String(localized: "\(hidden.count) more actions", bundle: #bundle), isUnfolded: false,
+            subject: running.map { [$0.verb, $0.subject].compactMap { $0 }.joined(separator: " ") },
+            mono: running?.mono ?? false,
+            result: running != nil ? .running : failed ? .failed : nil)
     }
 
     /// What the row of an entry opens.

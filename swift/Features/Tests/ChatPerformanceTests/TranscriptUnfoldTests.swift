@@ -9,8 +9,9 @@ import XCTest
 
 /// What the reader opens and closes in the rows of a conversation: the detail of a command and
 /// all of its output, a block of code, a file and all its lines, a pasted text, a compaction, the
-/// prompt of a sub-agent. Each row stays laid out at the height of what it shows, its views of
-/// their own as high as SwiftUI lays them out (ChatHarness.invariantProblems).
+/// prompt of a sub-agent, a long block of tool lines, as it is and as it grows. Each row stays
+/// laid out at the height of what it shows, its views of their own as high as SwiftUI lays them
+/// out (ChatHarness.invariantProblems).
 @MainActor
 final class TranscriptUnfoldTests: XCTestCase {
     override func tearDown() async throws {
@@ -20,20 +21,19 @@ final class TranscriptUnfoldTests: XCTestCase {
     /// The command at the end of the conversation, whose output is longer than its detail shows.
     static let commandID = "itm_unfold_command"
 
-    /// A long session whose last items add a compaction, a pasted text, a sub-agent and a command
-    /// of long output to the rows it already shows.
+    /// A long session whose last items add a block of searches long enough to fold, a compaction, a
+    /// pasted text, a sub-agent and a command of long output to the rows it already shows.
     private func open() -> ChatHarness {
         let synthetic = SyntheticSession(id: "ses_unfold", itemCount: 400, endsWithLongAnswer: true)
         var items = synthetic.items
-        var position = (items.last?.position ?? 0) + 1
         func add(_ fill: (inout Hubloo_V1_Item) -> Void) {
             var item = Hubloo_V1_Item()
             item.sessionID = synthetic.session.id
-            item.position = position
+            item.position = (items.last?.position ?? 0) + 1
             fill(&item)
             items.append(item)
-            position += 1
         }
+        for index in 0..<8 { add { Self.search(index, into: &$0) } }
         add {
             $0.id = "itm_unfold_compaction"
             $0.notice = .with {
@@ -75,6 +75,18 @@ final class TranscriptUnfoldTests: XCTestCase {
         return harness
     }
 
+    /// A search of the block long enough to fold.
+    private static func search(_ index: Int, into item: inout Hubloo_V1_Item) {
+        item.id = "itm_unfold_search_\(index)"
+        item.toolCall = .with {
+            $0.name = "Grep"
+            $0.toolUseID = "toolu_unfold_search_\(index)"
+            $0.status = .succeeded
+            $0.inputJson = #"{"pattern":"step\#(index)"}"#
+            $0.output = "/src/step\(index).swift:12"
+        }
+    }
+
     func testShowingAllTheOutputOfADetailThenLessFoldsItsRowBack() throws {
         let harness = open()
         let controller = try XCTUnwrap(harness.controller)
@@ -113,6 +125,68 @@ final class TranscriptUnfoldTests: XCTestCase {
         again.stop()
     }
 
+    /// Runs a command of a block growing live, as the agent runs them one at a time, and waits for
+    /// the conversation to rest.
+    private func run(_ id: String, in harness: ChatHarness) {
+        _ = harness.push {
+            $0.id = id
+            $0.toolCall = .with {
+                $0.name = "Bash"
+                $0.toolUseID = "toolu_\(id)"
+                $0.status = .running
+                $0.inputJson = #"{"command":"\#(id)"}"#
+            }
+        }
+        harness.waitForItem(id)
+        harness.assertInvariants("\(id) runs")
+    }
+
+    /// Makes the agent write a line, which closes the block of tools before it.
+    private func say(_ id: String, in harness: ChatHarness) {
+        _ = harness.push {
+            $0.id = id
+            $0.agentText = .with { $0.text = "Je continue avec la suite." }
+        }
+        harness.waitForItem(id)
+    }
+
+    /// Whether the block of tools named by its first line shows every line, from the line that
+    /// folds it; nil while it has none.
+    private func isUnfolded(_ row: String, in controller: TranscriptTableController) -> Bool? {
+        controller.layout(of: row)?.hits.last { $0.action == .command(ConversationLayouts.toggleToolFoldCommand) }?
+            .isExpanded
+    }
+
+    func testABlockGrowingLiveFoldsPastFourLinesButNeverHidesAnOpenDetail() throws {
+        let harness = open()
+        let controller = try XCTUnwrap(harness.controller)
+        say("itm_live_text_a", in: harness)
+        let first = (0..<6).map { "itm_live_a\($0)" }
+        for id in first.prefix(4) { run(id, in: harness) }
+        XCTAssertNotNil(controller.layout(of: first[0]), "the block is laid out")
+        XCTAssertNil(isUnfolded(first[0], in: controller), "four lines show whole")
+        for id in first.dropFirst(4) { run(id, in: harness) }
+        XCTAssertEqual(isUnfolded(first[0], in: controller), false, "the block folds past four lines")
+        let texts = try XCTUnwrap(controller.layout(of: first[0])).texts.map(\.block.text.string)
+        XCTAssertTrue(texts.contains("· itm_live_a3"), "the fold line names the first command running it hides")
+
+        say("itm_live_text_b", in: harness)
+        let second = (0..<7).map { "itm_live_b\($0)" }
+        for id in second.prefix(4) { run(id, in: harness) }
+        harness.model.toggleDetail(second[3])
+        harness.assertInvariants("the fourth detail opened")
+        for id in second.dropFirst(4) { run(id, in: harness) }
+        let slots = try XCTUnwrap(controller.layout(of: second[0])).slots.map(\.key)
+        XCTAssertTrue(slots.contains(ConversationLayouts.detailSlot(second[3])), "the open detail stays")
+        XCTAssertEqual(isUnfolded(second[0], in: controller), true, "the block shows every line")
+        harness.model.toggleDetail(second[3])
+        harness.assertInvariants("the fourth detail closed")
+        XCTAssertEqual(isUnfolded(second[0], in: controller), true, "the block stays unfolded once it closes")
+        controller.perform(.command(ConversationLayouts.toggleToolFoldCommand), on: second[0])
+        harness.assertInvariants("the block folded back")
+        XCTAssertEqual(isUnfolded(second[0], in: controller), false, "the reader folds it back")
+    }
+
     private static func holdsCommand(_ row: TranscriptRow) -> Bool {
         if case .tools(_, let entries) = row { entries.contains { $0.id == commandID } } else { false }
     }
@@ -139,7 +213,7 @@ final class TranscriptUnfoldTests: XCTestCase {
     static let kinds = [
         "tool/toggle/", "/code-fold/", ConversationLayouts.toggleFileCommand,
         ConversationLayouts.toggleAllLinesCommand, ConversationLayouts.expandPastedCommand,
-        ConversationLayouts.toggleCompactionCommand, "agent/prompt/",
+        ConversationLayouts.toggleCompactionCommand, "agent/prompt/", ConversationLayouts.toggleToolFoldCommand,
     ]
 
     /// What opens or closes in the rows drawn, by the id of the row and the command a click runs.
