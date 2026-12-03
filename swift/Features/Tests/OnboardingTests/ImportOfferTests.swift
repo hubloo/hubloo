@@ -24,32 +24,47 @@ private func onboarded(_ machines: [MachineEntry] = []) -> AppSettings {
 @Suite struct OfferedMachineTests {
     private let info = ["b": machine("b", "Mac mini"), "a": machine("a", "MacBook")]
 
-    @Test func offersTheConnectedMachinesNeverOfferedByName() {
-        #expect(OfferedMachine.next(settings: onboarded(), info: info) { _ in true }?.id == "b")
-        let entries = [
-            MachineEntry(id: "b", name: "Mac mini", transport: .localSocket(path: "/s"), importOffered: true)
-        ]
+    @Test func offersThisMacOnceConnected() {
         #expect(
-            OfferedMachine.next(settings: onboarded(entries), info: info) { _ in true }
+            OfferedMachine.next(settings: onboarded(), info: info, localMachineID: "a") { _ in true }
                 == OfferedMachine(id: "a", name: "MacBook"))
+        let entries = [
+            MachineEntry(id: "a", name: "MacBook", transport: .localSocket(path: "/s"), importOffered: true)
+        ]
+        #expect(OfferedMachine.next(settings: onboarded(entries), info: info, localMachineID: "a") { _ in true } == nil)
+    }
+
+    @Test func neverOffersAMachineReachedThroughTheNetwork() {
+        // The history of the terminal is imported on the Mac of the app alone.
+        let remote = MachineEntry(
+            id: "b", name: "Mac mini",
+            transport: .network(NetworkMachine(address: "https://b:7443", mode: .mtls, serverKeyID: "k", userID: "u")))
+        let entries = [
+            remote, MachineEntry(id: "a", name: "MacBook", transport: .localSocket(path: "/s"), importOffered: true),
+        ]
+        #expect(OfferedMachine.next(settings: onboarded(entries), info: info, localMachineID: "a") { _ in true } == nil)
+        let alone = onboarded([remote])
+        #expect(OfferedMachine.next(settings: alone, info: info, localMachineID: nil) { _ in true } == nil)
     }
 
     @Test func offersAMachineAddedWithoutTheOffer() {
         let entries = [MachineEntry(id: "a", name: "MacBook", transport: .localSocket(path: "/s"))]
         #expect(
-            OfferedMachine.next(settings: onboarded(entries), info: ["a": machine("a", "MacBook")]) { _ in true }?.id
-                == "a")
+            OfferedMachine.next(
+                settings: onboarded(entries), info: ["a": machine("a", "MacBook")], localMachineID: "a"
+            ) { _ in true }?.id == "a")
     }
 
     @Test func skipsAServiceThatDoesNotSpeakTheAPI() {
         let info = ["a": machine("a", "MacBook", versions: ["v0"])]
-        #expect(OfferedMachine.next(settings: onboarded(), info: info) { _ in true } == nil)
+        #expect(OfferedMachine.next(settings: onboarded(), info: info, localMachineID: "a") { _ in true } == nil)
     }
 
     @Test func waitsForTheOnboardingAndTheConnection() {
-        #expect(OfferedMachine.next(settings: AppSettings(), info: info) { _ in true } == nil)
-        #expect(OfferedMachine.next(settings: onboarded(), info: info) { $0 == "a" }?.id == "a")
-        #expect(OfferedMachine.next(settings: onboarded(), info: info) { _ in false } == nil)
+        #expect(OfferedMachine.next(settings: AppSettings(), info: info, localMachineID: "a") { _ in true } == nil)
+        #expect(OfferedMachine.next(settings: onboarded(), info: info, localMachineID: "a") { $0 == "a" }?.id == "a")
+        #expect(OfferedMachine.next(settings: onboarded(), info: info, localMachineID: "a") { _ in false } == nil)
+        #expect(OfferedMachine.next(settings: onboarded(), info: [:], localMachineID: "a") { _ in true } == nil)
     }
 }
 
@@ -134,7 +149,8 @@ private func onboarded(_ machines: [MachineEntry] = []) -> AppSettings {
         #expect(settings.settings.machines.map(\.id) == ["mac"])
         #expect(transport.requests.isEmpty)
         #expect(
-            OfferedMachine.next(settings: settings.settings, info: ["mac": machine("mac", "MacBook")]) { _ in true }
-                == nil)
+            OfferedMachine.next(
+                settings: settings.settings, info: ["mac": machine("mac", "MacBook")], localMachineID: "mac"
+            ) { _ in true } == nil)
     }
 }

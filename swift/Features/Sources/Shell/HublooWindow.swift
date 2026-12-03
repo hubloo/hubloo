@@ -29,6 +29,8 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
     @Environment(Store.self) private var store
     @Environment(SettingsModel.self) private var settings
     @Environment(Navigation.self) private var navigation
+    /// connections tells which machine is this Mac; none in a window shown without the app.
+    @Environment(MachineConnections.self) private var connections: MachineConnections?
     @Environment(\.openSettings) private var openSettings
     @Environment(\.appearsActive) private var appearsActive
     @Environment(\.theme) private var theme
@@ -167,9 +169,11 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
         }
     }
 
-    /// offeredMachine is the connected machine whose import options were never offered.
+    /// offeredMachine is this Mac, connected, when its import options were never offered.
     private var offeredMachine: OfferedMachine? {
-        OfferedMachine.next(settings: settings.settings, info: store.machineInfo) {
+        OfferedMachine.next(
+            settings: settings.settings, info: store.machineInfo, localMachineID: connections?.localMachineID
+        ) {
             store.connectionState(of: $0) == .live
         }
     }
