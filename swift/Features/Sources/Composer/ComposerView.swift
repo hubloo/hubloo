@@ -74,21 +74,31 @@ public struct ComposerView: View {
                 onSelect: { model.accept($0) }
             )
             .frame(maxWidth: Size.chat, alignment: .leading)
-            if let activity = model.activity {
-                // The line counts the seconds from the start of the turn: it redraws as each one ends.
-                TimelineView(.periodic(from: activity.since, by: 1)) { context in
-                    ActivityLine(
-                        phase: activity.phase, elapsed: max(context.date.timeIntervalSince(activity.since), 0),
-                        detail: activity.detail, isStalled: activity.isStalled)
+            let activity = model.activity
+            let failure = shownFailure
+            if activity != nil || failure != nil {
+                VStack(alignment: .leading, spacing: Spacing.s) {
+                    if let activity {
+                        // The line counts the seconds from the start of the turn: it redraws as each
+                        // one ends.
+                        TimelineView(.periodic(from: activity.since, by: 1)) { context in
+                            ActivityLine(
+                                phase: activity.phase, elapsed: max(context.date.timeIntervalSince(activity.since), 0),
+                                detail: activity.detail, isStalled: activity.isStalled)
+                        }
+                    }
+                    if let failure {
+                        // A refused image stays refused: the user takes it out, then sends.
+                        FailureLine(
+                            failure.text, retry: failure == .imageRefused ? nil : { Task { await model.retrySend() } }
+                        )
+                    }
                 }
                 .padding(.leading, Spacing.l)
-            }
-            if let failure = model.sendFailure, dock == nil, model.prompt == nil {
-                // A refused image stays refused: the user takes it out, then sends.
-                FailureLine(
-                    failure.text, retry: failure == .imageRefused ? nil : { Task { await model.retrySend() } }
-                )
-                .padding(.leading, Spacing.l)
+                // The room the text of the conversation, cut where the surface of the lines starts,
+                // keeps from theirs.
+                .padding(.top, Spacing.xs)
+                .anchorPreference(key: ComposerLines.self, value: .bounds) { $0 }
             }
             if let dock {
                 PermissionDock(dock.question, subject: dock.subject, isCode: false, actions: dock.actions)
@@ -119,6 +129,13 @@ public struct ComposerView: View {
         // the session names none.
         .task(id: model.sessionID) { await model.loadDefaultsIfNeeded() }
         .focusedSceneValue(\.chatDockCommands, isActiveChat ? dockCommands : nil)
+    }
+
+    /// The failure of the last send, shown above the bubble while neither a dock nor a question of
+    /// the agent takes its place.
+    private var shownFailure: SendFailure? {
+        guard dock == nil, model.prompt == nil else { return nil }
+        return model.sendFailure
     }
 
     /// The commands the menu bar runs while the text has the focus, the same its keys run here.
@@ -283,6 +300,19 @@ public struct ComposerView: View {
                     action: answer(.refuse)),
             ]
         }
+    }
+}
+
+/// ComposerLines carries the bounds of the lines the composer pins above its bubble, the activity
+/// of the agent and the failure of a send. The conversation runs under the composer: the chat lays
+/// the surface of its card under those lines, which its text would show through.
+public struct ComposerLines: PreferenceKey {
+    /// defaultValue is no line shown.
+    public static let defaultValue: Anchor<CGRect>? = nil
+
+    /// reduce keeps the first lines given: each chat reads those of its own composer.
+    public static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = value ?? nextValue()
     }
 }
 

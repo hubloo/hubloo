@@ -90,6 +90,10 @@ struct ChatContent: View {
                                 .frame(maxWidth: Size.composer)
                                 .padding(.horizontal, Spacing.xl)
                                 .padding(.bottom, Spacing.l)
+                                .frame(maxWidth: .infinity)
+                                .backgroundPreferenceValue(ComposerLines.self) { lines in
+                                    if let lines { band(under: lines) }
+                                }
                         }
                     }
                 }
@@ -124,6 +128,23 @@ struct ChatContent: View {
         } else {
             EditableTitle(model.title) { title in Task { await model.rename(title) } }
         }
+    }
+
+    /// The surface of the card under the lines above the composer, from their top to the bottom of
+    /// the chat and across its whole width: the conversation runs under the composer, and its text
+    /// would show through theirs as the reader scrolls. It ends at the bottom of the card, whose
+    /// corners it rounds as the card does. It takes no press, so the wheel over it still scrolls the
+    /// conversation.
+    private func band(under lines: Anchor<CGRect>) -> some View {
+        GeometryReader { proxy in
+            let top = min(max(proxy[lines].minY, 0), proxy.size.height)
+            theme.surface
+                .clipShape(.rect(bottomLeadingRadius: Radius.card, bottomTrailingRadius: Radius.card))
+                .frame(height: proxy.size.height - top)
+                .layoutMark(.composerBand)
+                .frame(maxHeight: .infinity, alignment: .bottom)
+        }
+        .allowsHitTesting(false)
     }
 
     /// The dock of the rewind, once a message is chosen: what to restore.
