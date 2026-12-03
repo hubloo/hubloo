@@ -112,7 +112,9 @@ Signature: hubloo=:<base64 of r‖s>:
   9530). The service reads the body, recomputes its SHA-256 and refuses a mismatch, then hands the
   body to the route unchanged. It reads at most 24 MiB of a body, the largest the API accepts (a
   message with its images), and refuses a larger one with `413 PAYLOAD_TOO_LARGE` before checking
-  the signature.
+  the signature. The bytes of a body must keep coming: on every route of the network listener,
+  `POST /v1/pair` included, a body that stops for 30 s, or takes more than 10 minutes in all, is
+  refused with `408 DEADLINE_EXCEEDED` and its connection closed.
 - Byte sequences (`Content-Digest`, `Signature`) are standard base64 with padding; the nonce and
   the key id are base64url without padding.
 - The signature is ECDSA P-256 over the SHA-256 of the signature base, the raw `r‖s` of 64 bytes
@@ -249,6 +251,7 @@ reads the status.
 | `POST /v1/sessions`                     | secrets in clear on a request not marked local                                     | `400 INVALID_ARGUMENT`    |
 | `POST /v1/sessions/{id}/messages`       | as `POST /v1/sessions`, for the settings it carries                                | `400 INVALID_ARGUMENT`    |
 | any route of the network listener       | a body larger than 24 MiB                                                          | `413 PAYLOAD_TOO_LARGE`   |
+| any route of the network listener       | a body that stops coming for 30 s, or takes more than 10 minutes in all            | `408 DEADLINE_EXCEEDED`   |
 
 ## The routes of the socket only
 
