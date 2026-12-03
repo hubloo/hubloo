@@ -15,6 +15,11 @@ service MachineService {
   rpc Stream(StreamRequest) returns (StreamResponse) {
     option (google.api.http) = {get: "/v1/stream"};
   }
+  // ListDirectories lists the directories inside a directory of the machine, for the app to browse
+  // the disk of a remote machine.
+  rpc ListDirectories(ListDirectoriesRequest) returns (ListDirectoriesResponse) {
+    option (google.api.http) = {get: "/v1/directories"};
+  }
 }
 
 // Machine is the identity of the service of a machine and what it can do.
@@ -31,6 +36,19 @@ message Machine {
   string version = 5;
   // The versions of the API the service serves, such as v1.
   repeated string api_versions = 6;
+  // The public keys of the service (docs/remote.md); unset from a service older than them.
+  ServerKeys keys = 7;
+}
+
+// ServerKeys are the public keys of a service.
+message ServerKeys {
+  // The DER of the SubjectPublicKeyInfo of the signing key, which proves the service.
+  bytes signing_public_key = 1;
+  // The DER of the SubjectPublicKeyInfo of the sealing key, which the secrets are sealed for.
+  bytes sealing_public_key = 2;
+  // The signature (r‖s) by the signing key over the SHA-256 of "hubloo-sealing-key-v1" ‖
+  // sealing_public_key.
+  bytes sealing_key_signature = 3;
 }
 
 // GetMachineRequest asks for the machine.
@@ -47,3 +65,23 @@ message StreamRequest {}
 
 // StreamResponse is never sent: the stream answers with ServerFrames.
 message StreamResponse {}
+
+// ListDirectoriesRequest asks for the directories inside a directory.
+message ListDirectoriesRequest {
+  // An absolute path; empty for the home of the account of the service.
+  string path = 1;
+}
+
+// Directory is a directory of the machine.
+message Directory {
+  string name = 1;
+  // Its absolute path.
+  string path = 2;
+}
+
+// ListDirectoriesResponse carries the directories inside a directory, by name.
+message ListDirectoriesResponse {
+  // The absolute path listed.
+  string path = 1;
+  repeated Directory directories = 2;
+}

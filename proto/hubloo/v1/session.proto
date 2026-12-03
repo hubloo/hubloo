@@ -273,6 +273,17 @@ message SessionSettings {
   // carries it empty. session.Redact empties it and must be called before a session leaves the
   // service.
   string claude_settings_json = 7;
+  // env, credentials and claude_settings_json sealed for the sealing key of the service: the HPKE
+  // seal of a SessionSecrets (docs/remote.md). Write-only. A request that carries it carries none
+  // of the three in clear.
+  bytes sealed_secrets = 8;
+}
+
+// SessionSecrets are the secrets of the settings of a session, as the app seals them.
+message SessionSecrets {
+  map<string, string> env = 1;
+  map<string, string> credentials = 2;
+  string claude_settings_json = 3;
 }
 
 // PermissionRequest is a question of the agent: a tool it wants to run, or a plan to approve.
