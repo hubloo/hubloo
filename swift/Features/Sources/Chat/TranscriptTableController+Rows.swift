@@ -75,8 +75,13 @@ extension TranscriptTableController {
         case .user(let user): return user.text
         case .agentText(let id, let text, _), .plan(let id, let text, _):
             return text + (infos[id]?.state.live ?? "")
-        case .tools(_, let entries):
-            return entries.map { AccessibilityText.tool(ToolPresentation.row(for: $0)) }.joined(separator: "\n")
+        case .tools(let id, let entries):
+            let unfolded = unfoldedTools[id] ?? false
+            let lines = ToolPresentation.shown(entries, unfolded: unfolded).map {
+                AccessibilityText.tool(ToolPresentation.row(for: $0))
+            }
+            let fold = ToolPresentation.fold(for: entries, unfolded: unfolded).map { AccessibilityText.toolFold($0) }
+            return (lines + [fold].compactMap { $0 }).joined(separator: "\n")
         case .file(_, let call): return ToolPresentation.path(of: call)
         case .agents(_, let entries): return entries.map { "\($0.name), \($0.task)" }.joined(separator: "\n")
         case .agentPrompt, .peerMessage: return PeerMessageText.content(of: row).map(PeerMessageText.accessibility)
@@ -179,6 +184,9 @@ extension TranscriptTableController {
             model.toggleDetail(rowID)
         case ConversationLayouts.expandPastedCommand:
             expandedPasted.insert(rowID)
+            relayout(rowID)
+        case ConversationLayouts.toggleToolFoldCommand:
+            unfoldedTools[rowID] = !(infos[rowID]?.state.toolsUnfolded ?? false)
             relayout(rowID)
         default:
             performOnRow(command, rowID: rowID)

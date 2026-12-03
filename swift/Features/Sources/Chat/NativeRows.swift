@@ -11,6 +11,8 @@ struct RowState: Hashable, Sendable {
     var isStreaming = false
     /// The tool lines open, by the id of their entry, and the height of each open detail.
     var openTools: [String: CGFloat] = [:]
+    /// Whether a long block of tool lines shows every line.
+    var toolsUnfolded = false
     /// Whether the diff of a file card shows, nil for its default: open for a short diff.
     var fileExpanded: Bool?
     /// Whether the diff of a file card shows all its lines.
@@ -156,12 +158,13 @@ enum NativeRows {
     }
 
     private static func tools(_ entries: [ToolEntry], state: RowState, width: CGFloat) -> RowLayout {
-        let lines = entries.map { entry in
+        let lines = ToolPresentation.shown(entries, unfolded: state.toolsUnfolded).map { entry in
             ConversationLayouts.ToolLine(
                 id: entry.id, content: ToolPresentation.row(for: entry), isOpen: state.openTools[entry.id] != nil,
                 detailHeight: state.openTools[entry.id] ?? 0)
         }
-        return ConversationLayouts.tools(lines, width: width)
+        return ConversationLayouts.tools(
+            lines, fold: ToolPresentation.fold(for: entries, unfolded: state.toolsUnfolded), width: width)
     }
 
     private static func file(_ call: Hubloo_V1_ToolCall, state: RowState, width: CGFloat) -> RowLayout {

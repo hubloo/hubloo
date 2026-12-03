@@ -8,7 +8,8 @@ import XCTest
 
 /// What the reader folds back in a row whose end stands in the middle of the view, the top of the
 /// view within the row: the output of a command shown whole, the lines of a long diff, a long
-/// block of code. The footer clicked, at the end of what folds, stays under the pointer.
+/// block of code, a long block of tool lines. The footer clicked, at the end of what folds, stays
+/// under the pointer.
 @MainActor
 final class TranscriptFoldBackTests: XCTestCase {
     override func tearDown() async throws {
@@ -103,5 +104,53 @@ final class TranscriptFoldBackTests: XCTestCase {
         try assertEndStays(
             of: "itm_detail_code", foldingBack: { controller.perform(.command(fold), on: "itm_detail_code") },
             in: harness)
+    }
+
+    /// A session ending on a block of sixty searches after a message of the user, the row of the
+    /// block named by its first search.
+    private func longBlockHarness() -> (harness: ChatHarness, row: String) {
+        let synthetic = SyntheticSession(id: "ses_foldback_tools", itemCount: 300)
+        var items = synthetic.items
+        let start: Int64 = 1_000_000
+        items.append(
+            .with {
+                $0.id = "itm_foldback_ask"
+                $0.sessionID = synthetic.session.id
+                $0.position = start
+                $0.userMessage = .with { $0.text = "Cherche partout." }
+            })
+        for index in 0..<60 {
+            items.append(
+                .with {
+                    $0.id = "itm_foldback_search_\(index)"
+                    $0.sessionID = synthetic.session.id
+                    $0.position = start + 1 + Int64(index)
+                    $0.toolCall = .with {
+                        $0.name = "Grep"
+                        $0.toolUseID = "toolu_foldback_search_\(index)"
+                        $0.status = .succeeded
+                        $0.inputJson = #"{"pattern":"step\#(index)"}"#
+                    }
+                })
+        }
+        let harness = ChatHarness(session: synthetic.session, items: items, pageSize: 400)
+        harness.open()
+        harness.settleUntilInStep()
+        return (harness, "itm_foldback_search_0")
+    }
+
+    func testALongBlockOfToolsFoldedBackInTheMiddleOfTheViewKeepsItsFooterInPlace() throws {
+        let (harness, row) = longBlockHarness()
+        let controller = try XCTUnwrap(harness.controller)
+        let folded = try XCTUnwrap(controller.infos[row]).height
+        controller.perform(.command(ConversationLayouts.toggleToolFoldCommand), on: row)
+        harness.settleUntilInStep()
+        harness.assertInvariants("the block unfolded")
+        XCTAssertGreaterThan(try XCTUnwrap(controller.infos[row]).height, folded * 10, "every line shows")
+        try assertEndStays(
+            of: row,
+            foldingBack: { controller.perform(.command(ConversationLayouts.toggleToolFoldCommand), on: row) },
+            in: harness)
+        XCTAssertEqual(try XCTUnwrap(controller.infos[row]).height, folded, "the block is as it was folded")
     }
 }
