@@ -9,11 +9,12 @@ package e2e_test
 // environment to environ-<n>, NUL-separated, for the test to check what reached the runner. It names a new session with the identifier the service claimed for
 // it. The first turn of a new session streams a text, names the session with set_title, then runs
 // Bash once the user allows it; every other turn answers with a text that tells whether the agent
-// was resumed, but for four: "Complete" completes the session with complete_session before its
+// was resumed, but for five: "Complete" completes the session with complete_session before its
 // last words, "Ask" asks a question it waits an answer for until it stops, "Stream" streams a
 // long answer word by word, at the pace of a model, its last word once the test saw the first, and
-// "Move" runs a cd into the worktree movedTo of its folder, as the runner tells once the call ends.
-// Stop, or the end of stdin, ends the session as the runner does once the agent has stopped.
+// "Move" runs a cd into the worktree movedTo of its folder, as the runner tells once the call ends,
+// and "Delegate" starts a sub-agent in the background, which ends as the next turn starts. Stop, or
+// the end of stdin, ends the session as the runner does once the agent has stopped.
 
 import (
 	"encoding/json"
@@ -45,6 +46,7 @@ const (
 	askText      = "Ask"
 	streamText   = "Stream"
 	moveText     = "Move"
+	delegateText = "Delegate"
 	summary      = "Completed by the fake agent."
 )
 
@@ -63,6 +65,15 @@ const (
 	gateWait         = 10 * time.Second
 )
 
+// The sub-agent "Delegate" starts in the background, and the call that starts it.
+const (
+	agentTask    = "Review the routes"
+	agentCall    = "toolu_agent"
+	agentTaskID  = "agent_1"
+	agentLaunch  = "Async agent launched successfully.\nagentId: " + agentTaskID
+	agentSummary = "Agent \"" + agentTask + "\" finished"
+)
+
 // deltas are the pieces of the text the first turn streams.
 var deltas = []string{"Hello", " from", " the fake agent."}
 
@@ -72,6 +83,8 @@ type fakeAgent struct {
 	session  string
 	turns    int
 	messages int
+	// delegated tells that a sub-agent runs in the background.
+	delegated bool
 }
 
 // fakeRunnerMain is the main function of the fake runner.
@@ -122,8 +135,17 @@ func (a *fakeAgent) turn(send *runnerv1.Send) {
 			"type": "system", "subtype": "init", "session_id": a.session, "model": "claude-opus-e2e",
 		})
 	}
+	if a.delegated {
+		a.delegated = false
+		a.message(map[string]any{
+			"type": "system", "subtype": "task_notification", "task_id": agentTaskID, "tool_use_id": agentCall,
+			"status": "completed", "output_file": "/tmp/" + agentTaskID + ".output", "summary": agentSummary,
+		})
+	}
 	a.message(map[string]any{"type": "system", "subtype": "session_state_changed", "state": "running"})
 	switch {
+	case send.GetText() == delegateText:
+		a.delegateTurn(send)
 	case send.GetText() == completeText:
 		a.completeTurn(send)
 	case send.GetText() == askText:
@@ -215,6 +237,30 @@ func (a *fakeAgent) moveTurn(send *runnerv1.Send) {
 		Cwd: filepath.Join(a.start.GetCwd(), movedTo),
 	}}})
 	a.toolResult("toolu_move", "", false)
+}
+
+// delegateTurn starts a sub-agent in the background, which goes on once the turn ends.
+func (a *fakeAgent) delegateTurn(send *runnerv1.Send) {
+	a.assistant(send.GetId(), map[string]any{
+		"type": "tool_use", "id": agentCall, "name": "Agent",
+		"input": map[string]any{"description": agentTask, "prompt": "Review them.", "run_in_background": true},
+	})
+	a.message(map[string]any{
+		"type": "system", "subtype": "task_started", "task_id": agentTaskID, "tool_use_id": agentCall,
+		"description": agentTask, "subagent_type": "general-purpose", "task_type": "local_agent", "is_backgrounded": true,
+	})
+	a.message(map[string]any{
+		"type": "user", "parent_tool_use_id": nil,
+		"message": map[string]any{"role": "user", "content": []any{map[string]any{
+			"type": "tool_result", "tool_use_id": agentCall, "content": agentLaunch,
+		}}},
+		"tool_use_result": map[string]any{
+			"status": "async_launched", "isAsync": true, "agentId": agentTaskID, "description": agentTask,
+			"prompt": "Review them.", "outputFile": "/tmp/" + agentTaskID + ".output",
+		},
+	})
+	a.assistant("", map[string]any{"type": "text", "text": "The review runs in the background."})
+	a.delegated = true
 }
 
 // streamTurn streams longAnswer word by word, then the message that holds it whole.

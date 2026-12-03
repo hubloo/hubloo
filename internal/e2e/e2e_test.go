@@ -590,3 +590,69 @@ func TestTheGitStateFollowsTheAgentIntoAWorktreeWithinItsTurn(t *testing.T) {
 	h.stop()
 	assert.NotContains(t, string(h.logs.Bytes()), `"level":"error"`)
 }
+
+func TestTheInspectorListsASubAgentOfTheBackgroundUntilItEnds(t *testing.T) {
+	h := newHarness(t)
+	cwd := t.TempDir()
+	h.start()
+	live, _ := h.dial()
+	live.subscribe(0)
+	create := &hubloov1.CreateSessionRequest{
+		Cwd: cwd, Text: delegateText, ClientMessageId: "88888888-8888-4888-8888-888888888888",
+		Settings: &hubloov1.SessionSettings{PermissionMode: "default"},
+	}
+	var created hubloov1.CreateSessionResponse
+	h.call(http.MethodPost, "/v1/sessions", create, &created)
+	sessionID := created.GetSession().GetId()
+	untilTurnEnds(live)
+
+	// The turn is over, the sub-agent still at work: the inspector lists it, and the chat shows its
+	// call running.
+	require.Eventually(t, func() bool {
+		rows := agentRows(h, sessionID)
+		return len(rows) == 1 && rows[0].GetText() == agentTask && rows[0].GetStatus() == hubloov1.StatusKind_STATUS_KIND_RUNNING
+	}, 10*time.Second, 10*time.Millisecond)
+	call := agentCallOf(t, h, sessionID)
+	assert.Equal(t, hubloov1.ToolCallStatus_TOOL_CALL_STATUS_RUNNING, call.GetStatus())
+	assert.Contains(t, call.GetOutput(), "agentId: "+agentTaskID)
+
+	// It ends as the agent starts its next turn: the inspector no longer lists the agents.
+	h.call(http.MethodPost, "/v1/sessions/"+sessionID+"/messages",
+		&hubloov1.SendMessageRequest{ClientMessageId: "99999999-9999-4999-8999-999999999999", Text: "Thanks"}, nil)
+	untilTurnEnds(live)
+	require.Eventually(t, func() bool { return agentRows(h, sessionID) == nil }, 10*time.Second, 10*time.Millisecond)
+	assert.Equal(t, hubloov1.ToolCallStatus_TOOL_CALL_STATUS_SUCCEEDED, agentCallOf(t, h, sessionID).GetStatus())
+	h.stop()
+}
+
+// agentRows returns the rows of the block of the agents of the inspector of a session, nil while
+// it shows none.
+func agentRows(h *harness, sessionID string) []*hubloov1.Row {
+	var listed hubloov1.ListModulesResponse
+	h.call(http.MethodGet, "/v1/sessions/"+sessionID+"/modules", nil, &listed)
+	for _, m := range listed.GetModules() {
+		if m.GetModuleId() != "agents" || m.GetView().GetSection() == nil {
+			continue
+		}
+		var rows []*hubloov1.Row
+		for _, child := range m.GetView().GetSection().GetChildren() {
+			rows = append(rows, child.GetRow())
+		}
+		return rows
+	}
+	return nil
+}
+
+// agentCallOf returns the call that started the sub-agent of the session.
+func agentCallOf(t *testing.T, h *harness, sessionID string) *hubloov1.ToolCall {
+	t.Helper()
+	var items hubloov1.ListItemsResponse
+	h.call(http.MethodGet, "/v1/sessions/"+sessionID+"/items", nil, &items)
+	for _, it := range items.GetItems() {
+		if it.GetToolCall().GetToolUseId() == agentCall {
+			return it.GetToolCall()
+		}
+	}
+	require.Fail(t, "no call of the Agent tool")
+	return nil
+}
