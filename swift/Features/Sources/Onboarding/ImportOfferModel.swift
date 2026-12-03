@@ -16,19 +16,18 @@ public struct OfferedMachine: Identifiable, Equatable, Sendable {
         self.name = name
     }
 
-    /// next is the machine to offer the import options for, once per machine: the first connected
-    /// one, by name, that the settings lack or hold without having offered them. None is offered
-    /// before the user is onboarded, nor for a service that does not speak the API of the app.
+    /// next is the machine to offer the import options for, once: this Mac, localMachineID, once
+    /// connected, when the settings lack it or hold it without having offered them. The history of the
+    /// terminal is imported on the Mac of the app alone, never on a machine reached through the
+    /// network (docs/remote.md). Nothing is offered before the user is onboarded, nor for a service
+    /// that does not speak the API of the app.
     public static func next(
-        settings: AppSettings, info: [String: Hubloo_V1_Machine], isLive: (String) -> Bool
+        settings: AppSettings, info: [String: Hubloo_V1_Machine], localMachineID: String?, isLive: (String) -> Bool
     ) -> OfferedMachine? {
-        guard settings.profile.onboarded else { return nil }
-        let offered = Set(settings.machines.filter(\.importOffered).map(\.id))
-        return info.values
-            .filter { !offered.contains($0.id) && isLive($0.id) && MachineCompatibility.isCompatible($0) }
-            .sorted { $0.name != $1.name ? $0.name < $1.name : $0.id < $1.id }
-            .first
-            .map { OfferedMachine(id: $0.id, name: $0.name) }
+        guard settings.profile.onboarded, let localMachineID, let machine = info[localMachineID] else { return nil }
+        let offered = settings.machines.contains { $0.id == localMachineID && $0.importOffered }
+        guard !offered, isLive(localMachineID), MachineCompatibility.isCompatible(machine) else { return nil }
+        return OfferedMachine(id: machine.id, name: machine.name)
     }
 }
 
