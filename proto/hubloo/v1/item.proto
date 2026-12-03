@@ -90,6 +90,10 @@ message ToolCall {
   int32 lines_removed = 8;
   // The unified diff of an edit or a write.
   string diff = 9;
+  // When the tool started to run: when the agent called it, when the user allowed it for a call
+  // that asked, then as the agent tells how long it has run, which a call waiting for its turn
+  // corrects. Unset while the call waits for the user, and from a service that does not know it.
+  google.protobuf.Timestamp start_time = 10;
 }
 
 // Plan is a plan the agent proposes before it works.
