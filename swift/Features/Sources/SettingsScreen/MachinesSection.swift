@@ -45,7 +45,7 @@ public enum MachineList {
             return MachineRow(
                 id: id, name: name, entry: entry, place: place,
                 status: status(at: place, state: states[id], machine: info[id], failure: failure(id)),
-                symbol: symbol(at: place, machine: info[id]))
+                symbol: .machine(throughNetwork: place == .network, info[id]))
         }
         let added = entries.map { row($0.id, name: info[$0.id]?.name ?? $0.name, entry: $0) }
         // Of the machines connected, the settings may lack this Mac alone: a machine just removed
@@ -54,18 +54,6 @@ public enum MachineList {
             !entries.contains(where: { $0.id == localMachineID })
         else { return added }
         return added + [row(localMachineID, name: local.name, entry: nil)]
-    }
-
-    /// symbol is the symbol of a machine at place: for a machine of the network, a server when it runs
-    /// Linux, a Mac mini when it runs macOS, a neutral machine until it said; the laptop for the Macs
-    /// of the user.
-    static func symbol(at place: MachinePlace, machine: Hubloo_V1_Machine?) -> Symbol {
-        guard place == .network else { return .laptop }
-        switch machine?.os {
-        case "linux": return .server
-        case "darwin": return .macMini
-        default: return .remoteMachine
-        }
     }
 
     /// missingEntries is the entry of this Mac, localMachineID, reached through socketPath, while it
