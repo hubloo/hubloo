@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -393,6 +394,32 @@ func TestInstallPutsBackTheBinariesWhenTheServiceDoesNotRestart(t *testing.T) {
 	err := r.updater(t).Install(ctx, r.release, &r.out)
 
 	require.ErrorIs(t, err, install.ErrNotStarted)
+	assert.Contains(t, err.Error(), "put back the binaries it replaced, whose service runs again")
+	assert.Equal(t, 2, restarts)
+	r.assertUntouched(t)
+}
+
+func TestInstallPutsBackTheBinariesAndRestartsWhenInterrupted(t *testing.T) {
+	r := newRig(t)
+	r.installer.EXPECT().State(mock.Anything).Return(install.State{}, nil)
+	ctx, cancel := context.WithCancel(t.Context())
+	t.Cleanup(cancel)
+	restarts := 0
+	r.installer.EXPECT().Restart(mock.Anything, mock.Anything).RunAndReturn(func(restartCtx context.Context, _ io.Writer) error {
+		restarts++
+		if restarts == 1 {
+			// Ctrl-C while the command waits for the new service to listen.
+			cancel()
+			return fmt.Errorf("the service did not say it listens (%w): %w", restartCtx.Err(), install.ErrNotStarted)
+		}
+		assert.Equal(t, "service 1.4.0", read(t, filepath.Join(r.dir, "hubloo")), "the old service restarts")
+		assert.NoError(t, restartCtx.Err(), "the restart on the binaries put back outlives the interruption")
+		return nil
+	})
+
+	err := r.updater(t).Install(ctx, r.release, &r.out)
+
+	require.ErrorIs(t, err, context.Canceled)
 	assert.Contains(t, err.Error(), "put back the binaries it replaced, whose service runs again")
 	assert.Equal(t, 2, restarts)
 	r.assertUntouched(t)
