@@ -5,6 +5,7 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 
 	"github.com/rs/zerolog"
 	"go.uber.org/fx"
@@ -24,19 +25,22 @@ import (
 	"github.com/hubloo/hubloo/pkg/version"
 )
 
-// Module provides the HTTP handler of the API.
-var Module = fx.Module("api", fx.Provide(
-	fx.Annotate(NewHandler, fx.ResultTags(`name:"api"`)),
-	fx.Annotate(NewSocketHandler, fx.ParamTags(`name:"api"`)),
-))
-
-// NewSocketHandler returns the handler of the Unix socket: api, every request marked as one of the
-// local user. Only the socket is served by it.
-func NewSocketHandler(api http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		api.ServeHTTP(w, r.WithContext(identity.WithLocal(r.Context())))
-	})
-}
+// Module provides the handler of each listener: the handler of the socket, named socket, and the
+// handler of the network, named network, which needs the Identity named network. The routes of the
+// socket, named api, act for the identity the socket resolves; those of the network, named
+// api.network, act for the person the handler of the network resolved (identity.Resolved).
+var Module = fx.Module("api",
+	fx.Provide(
+		fx.Annotate(NewHandler, fx.ResultTags(`name:"api"`)),
+		fx.Annotate(NewSocketHandler, fx.ParamTags(`name:"api"`), fx.ResultTags(`name:"socket"`)),
+		fx.Annotate(NewNetworkHandler,
+			fx.ParamTags(`name:"network"`, ``, ``, `name:"api.network"`), fx.ResultTags(`name:"network"`)),
+	),
+	fx.Module("api.network",
+		fx.Decorate(func(identity.Identity) identity.Identity { return identity.Resolved() }),
+		fx.Provide(fx.Annotate(NewHandler, fx.ResultTags(`name:"api.network"`))),
+	),
+)
 
 // Health is the answer of GET /v1/health.
 type Health struct {
@@ -104,8 +108,25 @@ func Routes() []Route {
 	return append([]Route(nil), routes...)
 }
 
-// NewHandler returns the handler serving every route of the API. The routes of a user act for the
-// one users resolves.
+// pairPath is the path of the pairing, served on the network listener alone.
+const pairPath = "/v1/pair"
+
+// adminPrefix starts the paths of the administration, served on the socket alone.
+const adminPrefix = "/v1/admin/"
+
+// SocketOnly tells whether route is served on the socket alone.
+func SocketOnly(route Route) bool {
+	return strings.HasPrefix(route.Path, adminPrefix)
+}
+
+// NetworkOnly tells whether route is served on the network listener alone.
+func NetworkOnly(route Route) bool {
+	return route.Method == http.MethodPost && route.Path == pairPath
+}
+
+// NewHandler returns the handler of the routes of the API every listener serves, acting for the
+// user users resolves; a route of one listener alone answers NOT_FOUND, as an unknown one. It
+// marks nothing: the handler of each listener does (NewSocketHandler, NewNetworkHandler).
 func NewHandler(
 	machines machine.MachineService, events stream.Stream, index search.SearchIndex, users identity.Identity,
 	projects project.ProjectRepository, folders project.FolderInspector, sessions sessionservice.SessionService,
@@ -131,7 +152,7 @@ func NewHandler(
 		}
 		enc.message(w, r, http.StatusOK, &hubloov1.GetMachineResponse{Machine: got})
 	})
-	mux.Handle("GET /v1/stream", events)
+	mux.Handle("GET /v1/stream", authenticated(users, enc, events))
 	mux.Handle("GET /v1/search", authenticated(users, enc, handleSearch(index, enc)))
 	mux.Handle("GET /v1/projects", authenticated(users, enc, handleListProjects(projects, enc)))
 	mux.Handle("GET /v1/projects/{project_id}", authenticated(users, enc, handleGetProject(projects, enc)))
@@ -156,15 +177,18 @@ func NewHandler(
 	}
 	for _, route := range routes {
 		pattern := route.Method + " " + route.Path
-		if served[pattern] {
+		if served[pattern] || SocketOnly(route) || NetworkOnly(route) {
 			continue
 		}
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			enc.error(w, r, http.StatusNotImplemented, "NOT_IMPLEMENTED", pattern+" is not served yet")
 		})
 	}
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		enc.error(w, r, http.StatusNotFound, "NOT_FOUND", "no route "+r.Method+" "+r.URL.Path)
-	})
+	mux.HandleFunc("/", enc.notFound)
 	return mux
+}
+
+// notFound answers a route the handler does not serve.
+func (e encoder) notFound(w http.ResponseWriter, r *http.Request) {
+	e.error(w, r, http.StatusNotFound, "NOT_FOUND", "no route "+r.Method+" "+r.URL.Path)
 }

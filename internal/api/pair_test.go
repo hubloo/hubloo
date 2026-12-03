@@ -1,0 +1,173 @@
+package api_test
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/rs/zerolog"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
+
+	"github.com/hubloo/hubloo/internal/api"
+	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/pairing"
+	pairingmocks "github.com/hubloo/hubloo/internal/pairing/mocks"
+	"github.com/hubloo/hubloo/internal/transport"
+	"github.com/hubloo/hubloo/internal/user"
+)
+
+// clock is a clock the test moves.
+type clock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func (c *clock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *clock) advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = c.now.Add(d)
+}
+
+// pairing returns the network handler with a code pending in pairings, on the clock.
+func pairingHandler(t *testing.T, pairings *pairingmocks.Pairing, now *clock) http.Handler {
+	t.Helper()
+	pairings.EXPECT().Pending().Return(true).Maybe()
+	return api.NewNetworkHandlerAt(signedIdentity{}, pairings, generations(t), &recorder{}, zerolog.Nop(), now.Now)
+}
+
+// pair sends req to POST /v1/pair from the peer, in protobuf.
+func pair(t *testing.T, handler http.Handler, req *hubloov1.PairRequest, peer transport.Peer) *httptest.ResponseRecorder {
+	t.Helper()
+	body, err := proto.Marshal(req)
+	require.NoError(t, err)
+	r := httptest.NewRequestWithContext(transport.WithPeer(t.Context(), peer), http.MethodPost, "/v1/pair", bytes.NewReader(body))
+	r.Header.Set("Content-Type", api.ContentTypeProtobuf)
+	r.Header.Set("Accept", api.ContentTypeProtobuf)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, r)
+	return rec
+}
+
+var pairRequest = &hubloov1.PairRequest{CodeId: "pcd_01", PublicKey: []byte{1}, Proof: []byte{2}}
+
+func TestThePairingIsServedWithoutSignatureWhileACodeIsPending(t *testing.T) {
+	pairings := pairingmocks.NewPairing(t)
+	peer := transport.Peer{Address: "203.0.113.7", Certified: true, Key: []byte{1}}
+	answer := &hubloov1.PairResponse{User: &hubloov1.User{Id: "usr_01", Name: "antoine"}, Machine: studio}
+	pairings.EXPECT().Pair(mock.Anything, mock.MatchedBy(func(r *hubloov1.PairRequest) bool {
+		return proto.Equal(r, pairRequest)
+	}), peer).Return(answer, nil)
+
+	rec := pair(t, pairingHandler(t, pairings, &clock{}), pairRequest, peer)
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	var got hubloov1.PairResponse
+	require.NoError(t, proto.Unmarshal(rec.Body.Bytes(), &got))
+	assert.True(t, proto.Equal(answer, &got))
+}
+
+func TestThePairingAnswersItsFailures(t *testing.T) {
+	for _, tc := range []struct {
+		err    error
+		status int
+		code   string
+	}{
+		{err: fmt.Errorf("wrong proof: %w", pairing.ErrRefused), status: http.StatusUnauthorized, code: "UNAUTHENTICATED"},
+		{err: fmt.Errorf("%w: not P-256", pairing.ErrInvalidArgument), status: http.StatusBadRequest, code: "INVALID_ARGUMENT"},
+		{err: fmt.Errorf("register: %w", user.ErrKeyExists), status: http.StatusConflict, code: "KEY_EXISTS"},
+		{err: user.ErrNameTaken, status: http.StatusConflict, code: "USER_NAME_TAKEN"},
+		{err: errors.New("disk"), status: http.StatusInternalServerError, code: "INTERNAL"},
+	} {
+		pairings := pairingmocks.NewPairing(t)
+		pairings.EXPECT().Pair(mock.Anything, mock.Anything, mock.Anything).Return(nil, tc.err)
+
+		rec := pair(t, pairingHandler(t, pairings, &clock{}), pairRequest, transport.Peer{Address: "203.0.113.7"})
+
+		assert.Equal(t, tc.status, rec.Code, tc.err)
+		var got hubloov1.Error
+		require.NoError(t, proto.Unmarshal(rec.Body.Bytes(), &got))
+		assert.Equal(t, tc.code, got.GetCode(), tc.err)
+	}
+}
+
+func TestThePairingRefusesABodyThatIsNotAPairRequest(t *testing.T) {
+	handler := pairingHandler(t, pairingmocks.NewPairing(t), &clock{})
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v1/pair", bytes.NewReader([]byte("{nope")))
+	rec := httptest.NewRecorder()
+
+	handler.ServeHTTP(rec, r)
+
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.Equal(t, "INVALID_ARGUMENT", errorCode(t, rec))
+}
+
+func TestThePairingIsLimitedPerClient(t *testing.T) {
+	pairings := pairingmocks.NewPairing(t)
+	pairings.EXPECT().Pair(mock.Anything, mock.Anything, mock.Anything).Return(nil, pairing.ErrRefused)
+	now := &clock{now: time.Unix(1_764_769_200, 0)}
+	handler := pairingHandler(t, pairings, now)
+	from := func(address string) int {
+		return pair(t, handler, pairRequest, transport.Peer{Address: address}).Code
+	}
+
+	for i := range 10 {
+		require.Equal(t, http.StatusUnauthorized, from("203.0.113.7"), "request %d", i)
+	}
+	assert.Equal(t, http.StatusTooManyRequests, from("203.0.113.7"))
+	assert.Equal(t, http.StatusUnauthorized, from("198.51.100.1"), "each address its own limit")
+	now.advance(30 * time.Second)
+	assert.Equal(t, http.StatusTooManyRequests, from("203.0.113.7"), "the requests of the minute still count")
+	now.advance(time.Minute)
+	assert.Equal(t, http.StatusUnauthorized, from("203.0.113.7"), "half of the previous minute counts")
+	now.advance(2 * time.Minute)
+	for i := range 10 {
+		require.Equal(t, http.StatusUnauthorized, from("203.0.113.7"), "forgotten after two minutes, request %d", i)
+	}
+}
+
+func TestThePairingCountsAnIPv6NetworkAsOneClient(t *testing.T) {
+	pairings := pairingmocks.NewPairing(t)
+	pairings.EXPECT().Pair(mock.Anything, mock.Anything, mock.Anything).Return(nil, pairing.ErrRefused)
+	handler := pairingHandler(t, pairings, &clock{now: time.Unix(1_764_769_200, 0)})
+
+	for i := range 10 {
+		address := "2001:db8:0:7::" + strconv.Itoa(i+1)
+		require.Equal(t, http.StatusUnauthorized, pair(t, handler, pairRequest, transport.Peer{Address: address}).Code)
+	}
+
+	assert.Equal(t, http.StatusTooManyRequests, pair(t, handler, pairRequest, transport.Peer{Address: "2001:db8:0:7:ffff::1"}).Code)
+	assert.Equal(t, http.StatusUnauthorized, pair(t, handler, pairRequest, transport.Peer{Address: "2001:db8:0:8::1"}).Code,
+		"another /64")
+}
+
+func TestTheLimitOfThePairingCountsAFewClientsAtMost(t *testing.T) {
+	pairings := pairingmocks.NewPairing(t)
+	pairings.EXPECT().Pair(mock.Anything, mock.Anything, mock.Anything).Return(nil, pairing.ErrRefused)
+	now := &clock{now: time.Unix(1_764_769_200, 0)}
+	handler := pairingHandler(t, pairings, now)
+	for i := range api.MaxLimited {
+		pair(t, handler, pairRequest, transport.Peer{Address: "10." + strconv.Itoa(i/65536) + "." + strconv.Itoa(i/256%256) + "." + strconv.Itoa(i%256)})
+	}
+
+	assert.Equal(t, http.StatusTooManyRequests, pair(t, handler, pairRequest, transport.Peer{Address: "198.51.100.1"}).Code,
+		"a client past the count is refused")
+	assert.Equal(t, http.StatusUnauthorized, pair(t, handler, pairRequest, transport.Peer{Address: "10.0.0.0"}).Code,
+		"a client counted goes on")
+	now.advance(2 * time.Minute)
+	assert.Equal(t, http.StatusUnauthorized, pair(t, handler, pairRequest, transport.Peer{Address: "198.51.100.1"}).Code)
+}
