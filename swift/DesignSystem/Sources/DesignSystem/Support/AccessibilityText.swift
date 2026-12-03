@@ -47,15 +47,17 @@ public enum AccessibilityText {
     }
 
     /// session says a block of the sidebar: the title, that it is in a group when that shows, the
-    /// project or the folder when shown, the branch, the state, the pull request, the uncommitted
-    /// changes and the age.
+    /// folder when shown, the branch, the state, the pull request, the uncommitted changes and the
+    /// age.
     public static func session(
-        _ session: SessionSummary, showsProject: Bool = true, showsGroup: Bool = false, locale: Locale = .current
+        _ session: SessionSummary, showsFolder: Bool = true, showsGroup: Bool = false, locale: Locale = .current
     ) -> String {
         sentence([
             session.title,
             showsGroup ? LocalizedStringResource("in a group", bundle: #bundle).string(in: locale) : nil,
-            showsProject ? place(of: session, locale: locale) : nil,
+            showsFolder
+                ? session.folder.map { LocalizedStringResource("folder \($0)", bundle: #bundle).string(in: locale) }
+                : nil,
             session.branch.map { LocalizedStringResource("branch \($0)", bundle: #bundle).string(in: locale) },
             session.status?.label(in: locale),
             session.pullRequest.map { pullRequest($0, locale: locale) },
@@ -64,27 +66,20 @@ public enum AccessibilityText {
         ])
     }
 
-    private static func place(of session: SessionSummary, locale: Locale) -> String? {
-        if let project = session.project {
-            return LocalizedStringResource("project \(project)", bundle: #bundle).string(in: locale)
-        }
-        return session.folder.map { LocalizedStringResource("folder \($0)", bundle: #bundle).string(in: locale) }
-    }
-
-    /// project says a block of a project: its name, branch, remote, state, counts and age.
-    public static func project(_ project: ProjectSummary, locale: Locale = .current) -> String {
-        let sessions = project.sessionCount
-        let pullRequests = project.pullRequestCount
+    /// folder says a block of a folder: its name, branch, repository, state, counts and age.
+    public static func folder(_ folder: FolderSummary, locale: Locale = .current) -> String {
+        let sessions = folder.sessionCount
+        let pullRequests = folder.pullRequestCount
         return sentence([
-            project.name,
-            project.branch.map { LocalizedStringResource("branch \($0)", bundle: #bundle).string(in: locale) },
-            project.remote ?? LocalizedStringResource("local", bundle: #bundle).string(in: locale),
-            project.status?.label(in: locale),
+            folder.name,
+            folder.branch.map { LocalizedStringResource("branch \($0)", bundle: #bundle).string(in: locale) },
+            folder.repository(in: locale),
+            folder.status?.label(in: locale),
             sessions > 0 ? LocalizedStringResource("\(sessions) sessions", bundle: #bundle).string(in: locale) : nil,
             pullRequests > 0
                 ? LocalizedStringResource("\(pullRequests) open pull requests", bundle: #bundle).string(in: locale)
                 : nil,
-            age(project.age, locale: locale),
+            age(folder.age, locale: locale),
         ])
     }
 

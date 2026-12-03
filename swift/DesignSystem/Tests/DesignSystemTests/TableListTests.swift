@@ -84,13 +84,11 @@ private func items(_ ids: [String], shapes: [String: Int] = [:]) -> [TableListIt
 }
 
 @Suite struct SessionLineCountTests {
-    @Test func theFolderOfASessionOutsideAProjectTakesTheFirstLine() {
+    @Test func theFolderOfASessionTakesTheFirstLine() {
         let inFolder = SessionSummary(id: "1", folder: "finder-kit", title: "Map the kit", age: "2m")
         #expect(inFolder.place() == "finder-kit")
         #expect(inFolder.lineCount() == 2)
-        #expect(inFolder.lineCount(showsProject: false) == 1)
-        let inProject = SessionSummary(id: "2", project: "api", folder: "api", title: "Auth", age: "2m")
-        #expect(inProject.place() == "api")
+        #expect(inFolder.lineCount(showsFolder: false) == 1)
         #expect(SessionSummary(id: "3", title: "Check the disk", age: "5h").lineCount() == 1)
     }
 }
@@ -141,10 +139,10 @@ private func items(_ ids: [String], shapes: [String: Int] = [:]) -> [TableListIt
         @Test func sessionsOfOneLineCountAreAsTall() {
             let sessions = [
                 SessionSummary(id: "1", title: "Court", age: "2m"),
-                SessionSummary(id: "2", project: "api", title: "Titre", age: "2m"),
-                SessionSummary(id: "3", project: "api", title: "Titre", branch: "feat/x", age: "1h", status: .done),
+                SessionSummary(id: "2", folder: "api", title: "Titre", age: "2m"),
+                SessionSummary(id: "3", folder: "api", title: "Titre", branch: "feat/x", age: "1h", status: .done),
                 SessionSummary(
-                    id: "4", project: "api", title: "Titre", branch: "feat/x", age: "1h", status: .unread,
+                    id: "4", folder: "api", title: "Titre", branch: "feat/x", age: "1h", status: .unread,
                     pullRequest: .open, added: 3),
                 SessionSummary(id: "5", title: "Titre", age: "3j", status: .failed, added: 1, removed: 2),
                 SessionSummary(id: "6", folder: "finder-kit", title: "Titre", age: "2m"),
@@ -152,24 +150,25 @@ private func items(_ ids: [String], shapes: [String: Int] = [:]) -> [TableListIt
             ]
             var heights: [Int: Set<CGFloat>] = [:]
             for session in sessions {
-                for showsProject in [true, false] {
-                    let lines = session.lineCount(showsProject: showsProject)
-                    heights[lines, default: []].insert(height(SessionBlock(session, showsProject: showsProject)))
+                for showsFolder in [true, false] {
+                    let lines = session.lineCount(showsFolder: showsFolder)
+                    heights[lines, default: []].insert(height(SessionBlock(session, showsFolder: showsFolder)))
                 }
             }
             #expect(heights.values.allSatisfy { $0.count == 1 })
             #expect(Set(heights.values.compactMap(\.first)).count == heights.count, "each count its own height")
         }
 
-        @Test func projectsOfOneLineCountAreAsTall() {
-            let projects = [
-                ProjectSummary(id: "1", name: "api", age: "2m"),
-                ProjectSummary(id: "2", name: "api", branch: "main", age: "2m", sessionCount: 2),
-                ProjectSummary(id: "3", name: "api", branch: "main", age: "2m", status: .done, sessionCount: 2),
+        @Test func foldersOfOneLineCountAreAsTall() {
+            let folders = [
+                FolderSummary(id: "0", name: "notes", age: "2m"),
+                FolderSummary(id: "1", name: "api", isRepo: true, age: "2m"),
+                FolderSummary(id: "2", name: "api", branch: "main", isRepo: true, age: "2m", sessionCount: 2),
+                FolderSummary(id: "3", name: "api", branch: "main", remote: "a/api", age: "2m", status: .done),
             ]
             var heights: [Int: Set<CGFloat>] = [:]
-            for project in projects {
-                heights[project.lineCount, default: []].insert(height(ProjectBlock(project)))
+            for folder in folders {
+                heights[folder.lineCount, default: []].insert(height(FolderBlock(folder)))
             }
             #expect(heights.values.allSatisfy { $0.count == 1 })
         }

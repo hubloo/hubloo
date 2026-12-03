@@ -61,28 +61,28 @@ struct GallerySidebar: View {
     @State private var mode = SidebarMode.inProgress
 
     var body: some View {
-        GalleryItem("ViewSwitcher, SessionBlock, ProjectBlock, ProfileBar", on: .background) {
+        GalleryItem("ViewSwitcher, SessionBlock, FolderBlock, ProfileBar", on: .background) {
             VStack(spacing: Spacing.s) {
                 ViewSwitcher(selection: $mode)
                 VStack(spacing: Spacing.hairline) {
                     SessionBlock(
                         SessionSummary(
-                            id: "1", project: "api", title: "Auth in a middleware", branch: "feat/auth-middleware",
+                            id: "1", folder: "api", title: "Auth in a middleware", branch: "feat/auth-middleware",
                             age: "2m",
                             status: .unread, added: 48, removed: 24), isSelected: true)
                     SessionBlock(
                         SessionSummary(
-                            id: "2", project: "api", title: "Paginate the users", branch: "feat/users-pagination",
+                            id: "2", folder: "api", title: "Paginate the users", branch: "feat/users-pagination",
                             age: "14m", status: .working, pullRequest: .open, added: 6, removed: 2))
                     SessionBlock(
                         SessionSummary(
                             id: "3", folder: "finder-kit", title: "Map the finder kit", age: "1h", status: .done))
                     SessionBlock(SessionSummary(id: "4", title: "Check disk and RAM", age: "5h", status: .done))
-                    ProjectBlock(
-                        ProjectSummary(
+                    FolderBlock(
+                        FolderSummary(
                             id: "api", name: "api", branch: "main", remote: "hubloo/api", age: "2m", status: .unread,
                             sessionCount: 3, pullRequestCount: 2))
-                    ProjectBlock(ProjectSummary(id: "docs", name: "docs", age: "4h", sessionCount: 1))
+                    FolderBlock(FolderSummary(id: "docs", name: "docs", age: "4h", sessionCount: 1))
                 }
                 ProfileBar(name: "Maxime", avatar: .standard) {}
             }

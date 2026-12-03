@@ -34,28 +34,33 @@ import Testing
 
     @Test func aSessionSaysWhatItsIconsShow() {
         let session = SessionSummary(
-            id: "1", project: "api", title: "Auth in a middleware", branch: "feat/auth", age: "2m", status: .unread,
+            id: "1", folder: "api", title: "Auth in a middleware", branch: "feat/auth", age: "2m", status: .unread,
             pullRequest: .open, added: 48, removed: 24)
         #expect(
             AccessibilityText.session(session, locale: english)
-                == "Auth in a middleware, project api, branch feat/auth, Unread, open pull request, "
+                == "Auth in a middleware, folder api, branch feat/auth, Unread, open pull request, "
                 + "48 lines added, 24 lines removed, 2 minutes ago")
         #expect(
-            AccessibilityText.session(session, showsProject: false, locale: english)
+            AccessibilityText.session(session, showsFolder: false, locale: english)
                 == "Auth in a middleware, branch feat/auth, Unread, open pull request, "
                 + "48 lines added, 24 lines removed, 2 minutes ago")
         #expect(
             AccessibilityText.session(session, locale: french)
-                == "Auth in a middleware, projet api, branche feat/auth, Non lu, pull request ouverte, "
+                == "Auth in a middleware, dossier api, branche feat/auth, Non lu, pull request ouverte, "
                 + "48 lignes ajoutées, 24 lignes supprimées, il y a 2 minutes")
     }
 
-    @Test func aSessionOutsideAProjectSaysItsFolder() {
+    @Test func aSessionWithoutAFolderSaysNone() {
+        let session = SessionSummary(id: "1", title: "Map the kit", age: "5h")
+        #expect(AccessibilityText.session(session, locale: english) == "Map the kit, 5 hours ago")
+    }
+
+    @Test func aSessionSaysItsFolder() {
         let session = SessionSummary(id: "1", folder: "finder-kit", title: "Map the kit", age: "5h")
         #expect(AccessibilityText.session(session, locale: english) == "Map the kit, folder finder-kit, 5 hours ago")
         #expect(
             AccessibilityText.session(session, locale: french) == "Map the kit, dossier finder-kit, il y a 5 heures")
-        #expect(AccessibilityText.session(session, showsProject: false, locale: english) == "Map the kit, 5 hours ago")
+        #expect(AccessibilityText.session(session, showsFolder: false, locale: english) == "Map the kit, 5 hours ago")
     }
 
     @Test func aSessionOfAGroupSaysSoWhereItShowsApart() {
@@ -81,15 +86,23 @@ import Testing
         }
     }
 
-    @Test func aProjectSaysItsCountsAndLocalWithoutRemote() {
-        let project = ProjectSummary(
-            id: "1", name: "api", branch: "main", age: "1h", status: .working, sessionCount: 1, pullRequestCount: 2)
+    @Test func aFolderSaysItsCountsAndLocalForARepositoryWithoutRemote() {
+        let folder = FolderSummary(
+            id: "1", name: "api", branch: "main", isRepo: true, age: "1h", status: .working, sessionCount: 1,
+            pullRequestCount: 2)
         #expect(
-            AccessibilityText.project(project, locale: english)
+            AccessibilityText.folder(folder, locale: english)
                 == "api, branch main, local, Working, 1 session, 2 open pull requests, 1 hour ago")
         #expect(
-            AccessibilityText.project(project, locale: french)
+            AccessibilityText.folder(folder, locale: french)
                 == "api, branche main, local, En cours, 1 session, 2 pull requests ouvertes, il y a 1 heure")
+    }
+
+    @Test func aFolderSaysItsRemoteAndNothingOutsideGit() {
+        let repository = FolderSummary(id: "1", name: "api", remote: "hubloo/api", age: "1h")
+        #expect(AccessibilityText.folder(repository, locale: english) == "api, hubloo/api, 1 hour ago")
+        let plain = FolderSummary(id: "2", name: "notes", age: "1h")
+        #expect(AccessibilityText.folder(plain, locale: english) == "notes, 1 hour ago")
     }
 
     @Test func aToolRowSaysItsKindSubjectAndOutcome() {

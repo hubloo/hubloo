@@ -59,6 +59,7 @@ public enum Symbol: String, CaseIterable, Sendable {
     case duplicate = "plus.square.on.square"
     case trash
     case browse = "folder.badge.plus"
+    case folderRemove = "folder.badge.minus"
     case path = "arrow.turn.down.right"
     case alert = "exclamationmark.circle"
     case warning = "exclamationmark.triangle"
