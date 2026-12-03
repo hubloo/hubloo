@@ -7,10 +7,11 @@ import (
 )
 
 // Redact returns a copy of s fit to leave the service, through an answer or an event: its settings
-// keep the names of the environment variables and of the connectors with empty values, and no
-// settings of Claude Code, which may hold keys too. The app writes those secrets and never reads
-// them back. The fields are copied one by one, so that a field added to the messages stays inside
-// the service until it is added here. s is left untouched, and a nil s stays nil.
+// keep the names of the environment variables and of the connectors with empty values, and neither
+// the settings of Claude Code, which may hold keys too, nor sealed secrets. The app writes those
+// secrets and never reads them back. The fields are copied one by one, so that a field added to
+// the messages stays inside the service until it is added here. s is left untouched, and a nil s
+// stays nil.
 func Redact(s *hubloov1.Session) *hubloov1.Session {
 	if s == nil {
 		return nil
