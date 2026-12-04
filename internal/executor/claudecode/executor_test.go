@@ -27,6 +27,8 @@ import (
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/runner"
 	runnermocks "github.com/hubloo/hubloo/internal/runner/mocks"
+	"github.com/hubloo/hubloo/internal/worksite"
+	"github.com/hubloo/hubloo/internal/worksite/colony"
 	"github.com/hubloo/hubloo/pkg/kit/id"
 )
 
@@ -324,6 +326,50 @@ func TestStartGivesTheRunnerTheSpec(t *testing.T) {
 	assert.True(t, strings.HasSuffix(l.start.GetSystemPromptAppend(), "\nAnswer in French.\n"))
 	assert.JSONEq(t, `{"permissions":{"allow":["Bash(npm test)"]}}`, l.start.GetClaudeSettingsJson())
 	require.NoError(t, run.Stop(t.Context()))
+}
+
+func TestStartGivesTheRunnerTheEnvironmentOfColony(t *testing.T) {
+	settings := &hubloov1.SessionSettings{Env: map[string]string{
+		"ANTHROPIC_BASE_URL": "https://gateway", claudecode.ColonyEnvironmentVariable: "chosen-by-the-user",
+	}}
+	for name, tc := range map[string]struct {
+		site     worksite.Site
+		settings *hubloov1.SessionSettings
+		want     map[string]string
+	}{
+		"an environment of Colony": {
+			site:     worksite.Site{Provider: colony.Name, Name: "ses-one", Dir: "/colony/envs/ses-one"},
+			settings: settings,
+			want: map[string]string{
+				"ANTHROPIC_BASE_URL": "https://gateway", claudecode.ColonyEnvironmentVariable: "ses-one",
+			},
+		},
+		"an environment of Colony, the settings giving no variable": {
+			site: worksite.Site{Provider: colony.Name, Name: "ses-one"},
+			want: map[string]string{claudecode.ColonyEnvironmentVariable: "ses-one"},
+		},
+		"the folder of the session": {
+			settings: &hubloov1.SessionSettings{Env: map[string]string{"ANTHROPIC_BASE_URL": "https://gateway"}},
+			want:     map[string]string{"ANTHROPIC_BASE_URL": "https://gateway"},
+		},
+		"a site of another provider": {
+			site:     worksite.Site{Provider: "other", Name: "x"},
+			settings: &hubloov1.SessionSettings{},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l := &launcher{process: newProcess()}
+			exec := claudecode.NewExecutorWithOptions(l, newTools(t), claudecode.Options{ClaudePath: "/usr/local/bin/claude"})
+
+			run, err := exec.Start(t.Context(), executor.Spec{Cwd: tc.site.Dir, Worksite: tc.site, Settings: tc.settings})
+
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, l.start.GetEnv())
+			require.NoError(t, run.Stop(t.Context()))
+		})
+	}
+	assert.Equal(t, "chosen-by-the-user", settings.GetEnv()[claudecode.ColonyEnvironmentVariable],
+		"the settings of the session are left as they are")
 }
 
 func TestStartNeverGivesTheRunnerTheCredentials(t *testing.T) {
