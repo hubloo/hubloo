@@ -89,6 +89,36 @@ extension StoreTests {
         }
     }
 
+    @Test func sendsAMessageWaitingInTheQueueNow() async throws {
+        let store = await storeWithSession()
+        http.on(
+            "POST", "/v1/sessions/ses_1/messages/msg_a/send-now",
+            answer: Hubloo_V1_SendMessageNowResponse.with { $0.sent = true })
+        http.on("POST", "/v1/sessions/ses_1/messages/msg_b/send-now", answer: Hubloo_V1_SendMessageNowResponse())
+
+        let sent = try await store.sendNow("ses_1", clientMessageID: "msg_a")
+        let taken = try await store.sendNow("ses_1", clientMessageID: "msg_b")
+
+        #expect(sent)
+        #expect(!taken, "the agent took it first")
+        let request = try Hubloo_V1_SendMessageNowRequest(serializedBytes: try #require(http.requests.first).body)
+        #expect(request.clientMessageID == "msg_a")
+        await #expect(throws: StoreError.unknownSession("ses_9")) {
+            try await store.sendNow("ses_9", clientMessageID: "msg_a")
+        }
+    }
+
+    @Test func aStopNamesTheMessagesWaitingInTheQueue() async throws {
+        let store = await storeWithSession()
+        http.on("POST", "/v1/sessions/ses_1/interrupt", answer: Hubloo_V1_InterruptSessionResponse())
+
+        try await store.interrupt("ses_1", queued: ["msg_a", "msg_b"])
+
+        let request = try Hubloo_V1_InterruptSessionRequest(serializedBytes: try #require(http.requests.first).body)
+        #expect(request.queuedClientMessageIds == ["msg_a", "msg_b"])
+        #expect(!request.commandID.isEmpty)
+    }
+
     @Test func tellsTheMachineOfASessionWhetherTheAppShowsIt() async throws {
         let other = FakeHTTPTransport()
         let store = await storeWithSession()

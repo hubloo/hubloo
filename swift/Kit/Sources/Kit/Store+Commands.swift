@@ -152,9 +152,22 @@ extension Store {
         }
     }
 
-    /// Stops what the agent of a session does.
-    public func interrupt(_ sessionID: String) async throws {
-        try await command(sessionID) { client, id in try await client.interrupt(sessionID, commandID: id) }
+    /// Has the agent of a session take a message of the user waiting in its queue at once: the turn
+    /// under way makes way for it, the messages waiting going with it in the order they were sent.
+    /// Returns whether it still waited, false when the agent took it first.
+    public func sendNow(_ sessionID: String, clientMessageID: String) async throws -> Bool {
+        try await command(sessionID) { client, _ in
+            try await client.sendMessageNow(sessionID, clientMessageID: clientMessageID)
+        }
+    }
+
+    /// Stops what the agent of a session does; the messages waiting in its queue come next. queued
+    /// are those the app shows waiting: a turn one of them opened since goes on, the user having
+    /// stopped the turn before it.
+    public func interrupt(_ sessionID: String, queued: [String] = []) async throws {
+        try await command(sessionID) { client, id in
+            try await client.interrupt(sessionID, queued: queued, commandID: id)
+        }
     }
 
     /// Answers the question requestID of the agent of a session: allow runs the tool or approves the
