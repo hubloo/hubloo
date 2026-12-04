@@ -1,6 +1,6 @@
 // Package builtin holds the blocks of the inspector compiled into the service: the context, the
-// limits, the machine, the agents, what the agent runs in the background, the tasks, git, the CI and
-// the commits. Each is a pure function of what its sources answer, and shows nothing when there is
+// limits, the machine, the agents, what the agent runs in the background, the tasks, git, the
+// worksite, the CI and the commits. Each is a pure function of what its sources answer, and shows nothing when there is
 // nothing to show.
 package builtin
 
@@ -19,6 +19,7 @@ var Module = fx.Module("builtin", fx.Provide(
 	module.AsBlock(NewBackground),
 	module.AsBlock(NewTasks),
 	module.AsBlock(NewGit),
+	module.AsBlock(NewWorksite),
 	module.AsBlock(NewCI),
 	module.AsBlock(NewCommits),
 ))
@@ -35,10 +36,12 @@ const (
 )
 
 // orderMachine sets the machine with the context and the limits, the blocks of what the session
-// runs on, and orderBackground what the agent runs in the background beside its sub-agents.
+// runs on, orderBackground what the agent runs in the background beside its sub-agents, and
+// orderWorksite the worksite under the repository it is a worktree of.
 const (
 	orderMachine    = orderLimits + 5
 	orderBackground = orderAgents + 5
+	orderWorksite   = orderGit + 5
 )
 
 // moreLabel is the line that unfolds a list cut short.
