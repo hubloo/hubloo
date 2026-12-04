@@ -29,6 +29,7 @@ suites=(
   importer/importertest
   inspector/inspectortest
   workspace/workspacetest
+  worksite/worksitetest
   search/searchtest
   identity/identitytest
   executor/executortest
