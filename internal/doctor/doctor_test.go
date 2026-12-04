@@ -24,6 +24,7 @@ import (
 	"github.com/hubloo/hubloo/internal/install/launchd"
 	"github.com/hubloo/hubloo/internal/runner"
 	runnermocks "github.com/hubloo/hubloo/internal/runner/mocks"
+	"github.com/hubloo/hubloo/internal/worksite"
 	"github.com/hubloo/hubloo/pkg/kit/system"
 )
 
@@ -33,6 +34,16 @@ type notInstalled struct{}
 func (notInstalled) Installed(context.Context) (install.Network, error) {
 	return install.Network{}, install.ErrNotInstalled
 }
+
+// noWorksites is a machine with no provider of worksites but the folder.
+type noWorksites struct{}
+
+func (noWorksites) Statuses(context.Context) []worksite.Status { return nil }
+
+// worksites are providers of worksites that say statuses.
+type worksites []worksite.Status
+
+func (w worksites) Statuses(context.Context) []worksite.Status { return w }
 
 // probe is a service that answers err, or its health when err is nil.
 type probe struct{ err error }
@@ -95,7 +106,7 @@ var (
 func TestRunPassesOnAHealthyMachine(t *testing.T) {
 	dir := privateDir(t)
 	d := doctor.NewDoctor(config.Config{DataDir: dir}, probe{},
-		checkerSaying(t, healthyClaude, nil), runnerSaying(t, healthyRunner, nil), loggedIn, notInstalled{})
+		checkerSaying(t, healthyClaude, nil), runnerSaying(t, healthyRunner, nil), loggedIn, notInstalled{}, noWorksites{})
 	var out bytes.Buffer
 
 	require.NoError(t, d.Run(t.Context(), &out))
@@ -116,7 +127,7 @@ func TestRunPassesOnAHealthyMachine(t *testing.T) {
 func TestRunWarnsWithoutFailingOnANewerClaude(t *testing.T) {
 	newer := compat.Report{ClaudePath: "/opt/claude", ClaudeVersion: "2.2.0", TestedVersion: "2.1.332", Status: compat.StatusNewer}
 	d := doctor.NewDoctor(config.Config{DataDir: privateDir(t)}, probe{},
-		checkerSaying(t, newer, nil), runnerSaying(t, healthyRunner, nil), loggedIn, notInstalled{})
+		checkerSaying(t, newer, nil), runnerSaying(t, healthyRunner, nil), loggedIn, notInstalled{}, noWorksites{})
 	var out bytes.Buffer
 
 	require.NoError(t, d.Run(t.Context(), &out))
@@ -174,7 +185,7 @@ func TestRunFailsOnEveryBlockingProblem(t *testing.T) {
 				tc.dataDir = privateDir(t)
 			}
 			d := doctor.NewDoctor(config.Config{DataDir: tc.dataDir}, probe{err: tc.service},
-				checkerSaying(t, tc.claude, tc.check), runnerSaying(t, healthyRunner, tc.runner), loggedIn, notInstalled{})
+				checkerSaying(t, tc.claude, tc.check), runnerSaying(t, healthyRunner, tc.runner), loggedIn, notInstalled{}, noWorksites{})
 			var out bytes.Buffer
 
 			err := d.Run(t.Context(), &out)
@@ -223,7 +234,7 @@ func TestRunChecksThatClaudeCanAuthenticate(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := doctor.NewDoctor(config.Config{DataDir: privateDir(t)}, probe{},
-				checkerSaying(t, healthyClaude, nil), runnerSaying(t, healthyRunner, nil), tc.auth, notInstalled{})
+				checkerSaying(t, healthyClaude, nil), runnerSaying(t, healthyRunner, nil), tc.auth, notInstalled{}, noWorksites{})
 			var out bytes.Buffer
 
 			err := d.Run(t.Context(), &out)
@@ -246,7 +257,7 @@ func TestRunFailsOnADataDirThatCannotBeRead(t *testing.T) {
 	require.NoError(t, os.Chmod(parent, 0o000))
 	t.Cleanup(func() { _ = os.Chmod(parent, 0o700) })
 	d := doctor.NewDoctor(config.Config{DataDir: filepath.Join(parent, "data")}, probe{},
-		checkerSaying(t, healthyClaude, nil), runnerSaying(t, healthyRunner, nil), loggedIn, notInstalled{})
+		checkerSaying(t, healthyClaude, nil), runnerSaying(t, healthyRunner, nil), loggedIn, notInstalled{}, noWorksites{})
 	var out bytes.Buffer
 
 	require.ErrorIs(t, d.Run(t.Context(), &out), doctor.ErrChecksFailed)
@@ -259,7 +270,7 @@ func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("closed")
 
 func TestRunReportsAWriterThatFails(t *testing.T) {
 	checker := compatmocks.NewChecker(t)
-	d := doctor.NewDoctor(config.Config{DataDir: privateDir(t)}, probe{}, checker, runnermocks.NewLocator(t), loggedIn, notInstalled{})
+	d := doctor.NewDoctor(config.Config{DataDir: privateDir(t)}, probe{}, checker, runnermocks.NewLocator(t), loggedIn, notInstalled{}, noWorksites{})
 
 	require.ErrorContains(t, d.Run(t.Context(), failingWriter{}), "write the report")
 }
@@ -323,6 +334,8 @@ func TestCommandFailsOnAMachineWithoutService(t *testing.T) {
 	t.Setenv("HUBLOO_RUNNER_PATH", filepath.Join(t.TempDir(), "missing"))
 	t.Setenv("PATH", t.TempDir())
 	t.Setenv("HOME", t.TempDir())
+	t.Setenv("GOBIN", "")
+	t.Setenv("GOPATH", t.TempDir())
 	cmd := doctor.Command(launchd.New)
 	var out bytes.Buffer
 	cmd.SetOut(&out)
@@ -333,6 +346,7 @@ func TestCommandFailsOnAMachineWithoutService(t *testing.T) {
 	require.ErrorIs(t, err, doctor.ErrChecksFailed)
 	assert.Contains(t, out.String(), "✗ service")
 	assert.Contains(t, out.String(), "✗ runner")
+	assert.Contains(t, out.String(), "- colony   not used: colony is neither in the PATH", "looked for from this shell")
 }
 
 func TestCommandRefusesABadConfiguration(t *testing.T) {
@@ -341,4 +355,21 @@ func TestCommandRefusesABadConfiguration(t *testing.T) {
 	cmd.SetContext(t.Context())
 
 	require.Error(t, cmd.RunE(cmd, nil))
+}
+
+func TestRunSaysWhetherEachProviderOfWorksitesIsUsed(t *testing.T) {
+	d := doctor.NewDoctor(config.Config{DataDir: privateDir(t)}, probe{},
+		checkerSaying(t, healthyClaude, nil), runnerSaying(t, healthyRunner, nil), loggedIn, notInstalled{},
+		worksites{
+			{Provider: "colony", Available: true, Version: "v0.1.0", Path: "/opt/colony"},
+			{Provider: "other", Code: "OTHER_NOT_FOUND", Reason: "other is not in the PATH"},
+			{Provider: "third", Path: "/opt/third", Code: "THIRD_INCOMPATIBLE", Reason: "third v9 speaks v2"},
+		})
+	var out bytes.Buffer
+
+	require.NoError(t, d.Run(t.Context(), &out), "a provider not used fails nothing: the sessions work in their folders")
+
+	assert.Contains(t, out.String(), "✓ colony   v0.1.0 at /opt/colony, used for the sessions it serves\n")
+	assert.Contains(t, out.String(), "- other    not used: other is not in the PATH\n")
+	assert.Contains(t, out.String(), "- third    at /opt/third, not used: third v9 speaks v2\n")
 }
