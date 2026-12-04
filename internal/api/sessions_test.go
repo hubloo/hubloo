@@ -176,6 +176,21 @@ func TestWithdrawingAMessageSaysWhetherItLeftTheQueue(t *testing.T) {
 	assert.True(t, got.GetWithdrawn())
 }
 
+func TestSendingAMessageNowSaysWhetherItStillWaited(t *testing.T) {
+	a := newSessionAPI(t)
+	a.sessions.EXPECT().SendNow(mock.Anything, owner, mock.MatchedBy(func(r *hubloov1.SendMessageNowRequest) bool {
+		return r.GetSessionId() == "ses_1" && r.GetClientMessageId() == "msg_1"
+	})).Return(true, nil)
+
+	rec := a.do(t, http.MethodPost, "/v1/sessions/ses_1/messages/msg_1/send-now", `{"client_message_id":"other"}`)
+
+	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var got hubloov1.SendMessageNowResponse
+	decode(t, rec, &got)
+	assert.True(t, got.GetSent())
+	assert.Equal(t, http.StatusBadRequest, a.do(t, http.MethodPost, "/v1/sessions/ses_1/messages/msg_1/send-now", "{").Code)
+}
+
 func TestAStopCarriesTheMessagesTheAppShowedWaiting(t *testing.T) {
 	a := newSessionAPI(t)
 	a.sessions.EXPECT().Interrupt(mock.Anything, owner, mock.MatchedBy(func(r *hubloov1.InterruptSessionRequest) bool {
