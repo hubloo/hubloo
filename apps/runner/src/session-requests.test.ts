@@ -391,6 +391,37 @@ describe.concurrent('the requests of AgentSession', () => {
     expect(turned.agent.starts).toHaveLength(1);
   });
 
+  it('keeps the guard of Colony on an agent that takes over, not on the agent aside, which runs no tool', async ({
+    expect,
+  }) => {
+    const { session, agent, events } = setup(
+      {
+        announces: { skills: ['pdf'] },
+        commands: [{ name: 'pdf', description: 'Reads a PDF', argumentHint: '' }],
+      },
+      undefined,
+      { HUBLOO_COLONY_ENVIRONMENT: 'fix-login' },
+    );
+    const running = session.run(create(StartSchema, { cwd: '/work' }));
+
+    await session.listCommands('req-1');
+    session.send(send('m1', 'one'));
+    session.send(send('m2', 'two'));
+    await waitFor(() => answers(events).length === 2);
+    await session.rewind(rewind('req-2', 'm2', RewindMode.CONVERSATION));
+    session.stop();
+    await running;
+
+    const guarded = (index: number) =>
+      agent.starts[index]?.hooks?.PreToolUse?.map((matcher) => matcher.matcher);
+    expect(reply(events, 'req-2')?.error).toBe('');
+    expect(agent.starts).toHaveLength(3);
+    expect(guarded(0)).toEqual(['Bash']);
+    expect(agent.starts[1]).not.toHaveProperty('hooks');
+    expect(agent.starts[2]).toMatchObject({ resume: 'fake-1' });
+    expect(guarded(2)).toEqual(['Bash']);
+  });
+
   it('asks one agent aside for the requests that wait meanwhile, without the hooks', async ({
     expect,
   }) => {

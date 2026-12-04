@@ -10,6 +10,8 @@ import type {
   forkSession,
   getSessionMessages,
   HookCallback,
+  HookCallbackMatcher,
+  HookEvent,
   ModelInfo,
   Options,
   PermissionMode,
@@ -42,6 +44,7 @@ import {
   type ToolResult,
   type Withdraw,
 } from './gen/hubloo/runner/v1/runner_pb.js';
+import { colonyGuard } from './guard.js';
 import { Inbox } from './inbox.js';
 import { AgentTools, defaultToolTimeout, qualifiedToolName } from './tools.js';
 import type { ForkLink, ForkLinkReader } from './transcripts.js';
@@ -1155,10 +1158,12 @@ export class AgentSession {
 
   /**
    * Reads what an agent announces as a turn starts from an agent aside, of the same folder and
-   * settings, given a command Claude Code answers by itself: it calls no model and keeps nothing on
-   * disk, and the hooks of the user are turned off for it, those of the administrator of the
-   * machine aside. An agent aside that fails, or announces nothing in time, has neither skill nor
-   * command of the terminal to tell; the agent of the session tells them once it does.
+   * settings, given a command Claude Code answers by itself: it calls no model, runs no tool and
+   * keeps nothing on disk, so it goes without the hooks of the runner, the guard of Colony among
+   * them, which would have nothing to judge, and the hooks of the user are turned off for it, those
+   * of the administrator of the machine aside. An agent aside that fails, or announces nothing in
+   * time, has neither skill nor command of the terminal to tell; the agent of the session tells
+   * them once it does.
    */
   private async announce(): Promise<Announced> {
     const options = this.agentOptions();
@@ -1403,21 +1408,33 @@ export class AgentSession {
   }
 
   private options(start: Start): Options {
+    // The tools of the tasks are what the service follows the tasks of the agent by.
+    const agentEnvironment = {
+      ...this.environment,
+      CLAUDE_CODE_ENABLE_TODO_TOOLS: '1',
+      ...start.env,
+    };
+    const hooks: Partial<Record<HookEvent, HookCallbackMatcher[]>> = {
+      PostToolUse: [{ hooks: [this.toolDone] }],
+      PostToolUseFailure: [{ hooks: [this.toolDone] }],
+    };
+    // The hooks of the agent apply to its sub-agents, and an agent taking over for a rewind is given
+    // these options too: no shell command of the session escapes the guard.
+    const guard = colonyGuard(agentEnvironment, start.cwd);
+    if (guard !== undefined) {
+      hooks.PreToolUse = [guard];
+    }
     const options: Options = {
       cwd: start.cwd,
       includePartialMessages: true,
       pathToClaudeCodeExecutable: start.claudePath,
-      // The tools of the tasks are what the service follows the tasks of the agent by.
-      env: { ...this.environment, CLAUDE_CODE_ENABLE_TODO_TOOLS: '1', ...start.env },
+      env: agentEnvironment,
       systemPrompt: { type: 'preset', preset: 'claude_code', append: start.systemPromptAppend },
       // Questions and the tools that always ask still reach the user in bypass, and the session can
       // leave bypass or enter it at any time: the callback and the right to bypass are always given.
       canUseTool: this.canUseTool,
       allowDangerouslySkipPermissions: true,
-      hooks: {
-        PostToolUse: [{ hooks: [this.toolDone] }],
-        PostToolUseFailure: [{ hooks: [this.toolDone] }],
-      },
+      hooks,
       // The checkpoints of the files are what a rewind brings them back from.
       enableFileCheckpointing: true,
     };

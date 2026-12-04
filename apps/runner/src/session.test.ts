@@ -9,6 +9,7 @@ import {
   ToolResultSchema,
 } from './gen/hubloo/runner/v1/runner_pb.js';
 import { AgentSession, type SessionTiming } from './session.js';
+import { fakeColony } from './testing/fake-colony.js';
 import { type FakeBehaviour, fakeQuery } from './testing/fake-query.js';
 
 function setup(timing?: SessionTiming, behaviour?: FakeBehaviour) {
@@ -169,6 +170,53 @@ describe.concurrent('AgentSession', () => {
         event.event.case === 'workingFolder' ? [event.event.value.cwd] : [],
       ),
     ).toEqual(['/work/.worktrees/login', '/work/.worktrees/api']);
+  });
+
+  it('judges each shell command of an agent in a Colony environment with colony guard, in its folder and its environment', async ({
+    expect,
+    onTestFinished,
+  }) => {
+    const folder = await fakeColony(
+      `printf '{"allowed":false,"rule":"heavy-tool","message":"%s %s %s"}\\n' "$(pwd -P)" "$KEEP" "$4"\nexit 2`,
+      onTestFinished,
+    );
+    const { sdk, agent } = fakeQuery();
+    const session = new AgentSession(sdk, () => {}, { PATH: folder, KEEP: 'runner' });
+    session.stop();
+    await session.run(
+      create(StartSchema, {
+        cwd: folder,
+        env: { HUBLOO_COLONY_ENVIRONMENT: 'fix-login', KEEP: 'session' },
+      }),
+    );
+    const guard = agent.options?.hooks?.PreToolUse?.[0];
+    const command = {
+      hook_event_name: 'PreToolUse',
+      session_id: 'sess-1',
+      transcript_path: '/work/sess-1.jsonl',
+      cwd: '',
+      tool_name: 'Bash',
+      tool_input: { command: 'make test' },
+      tool_use_id: 'tool-1',
+    } as const;
+
+    const answer = await guard?.hooks[0]?.(command, 'tool-1', {
+      signal: new AbortController().signal,
+    });
+
+    expect(agent.options?.hooks?.PreToolUse).toHaveLength(1);
+    expect(guard?.matcher).toBe('Bash');
+    expect(answer).toEqual({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason: `${folder} session make test`,
+      },
+    });
+    const outside = setup();
+    outside.session.stop();
+    await outside.session.run(create(StartSchema, { cwd: '/work' }));
+    expect(outside.agent.options?.hooks).not.toHaveProperty('PreToolUse');
   });
 
   it('leaves out the settings Start does not give', async ({ expect }) => {
