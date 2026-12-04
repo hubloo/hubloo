@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -132,42 +133,45 @@ func TestAPathWhoseCallEndedWithItsContextIsTriedAgainOnceTheCallReturns(t *test
 }
 
 func TestCallsOnAPathJoinTheCallRunning(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "x")
-	t.Cleanup(func() { forget(path) })
-	release := make(chan struct{})
-	var made atomic.Int32
-	call := func() int {
-		made.Add(1)
-		<-release
-		return 7
-	}
-	var all sync.WaitGroup
-	results := make(chan int, 3)
-	for range 3 {
-		all.Go(func() {
-			if v, ok := bounded(t.Context(), "test", path, call); ok {
-				results <- v
-			}
-		})
-	}
-	time.Sleep(5 * time.Millisecond)
-	close(release)
-	all.Wait()
-	close(results)
-
-	n := 0
-	for v := range results {
-		n++
-		if v != 7 {
-			t.Errorf("answered %d, want the answer of the call running", v)
+	synctest.Test(t, func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "x")
+		t.Cleanup(func() { forget(path) })
+		release := make(chan struct{})
+		var made atomic.Int32
+		call := func() int {
+			made.Add(1)
+			<-release
+			return 7
 		}
-	}
-	if n != 3 || made.Load() != 1 {
-		t.Errorf("%d answers of %d calls, want 3 answers of one call", n, made.Load())
-	}
-	if stuckOn("test", path) != nil {
-		t.Error("a call that answered in time is still remembered")
-	}
+		var all sync.WaitGroup
+		results := make(chan int, 3)
+		for range 3 {
+			all.Go(func() {
+				if v, ok := bounded(t.Context(), "test", path, call); ok {
+					results <- v
+				}
+			})
+		}
+		// Every caller waits: one in the call, the others for its answer.
+		synctest.Wait()
+		close(release)
+		all.Wait()
+		close(results)
+
+		n := 0
+		for v := range results {
+			n++
+			if v != 7 {
+				t.Errorf("answered %d, want the answer of the call running", v)
+			}
+		}
+		if n != 3 || made.Load() != 1 {
+			t.Errorf("%d answers of %d calls, want 3 answers of one call", n, made.Load())
+		}
+		if stuckOn("test", path) != nil {
+			t.Error("a call that answered in time is still remembered")
+		}
+	})
 }
 
 func TestAPathStuckOnOneCallIsStillOpenToAnother(t *testing.T) {
