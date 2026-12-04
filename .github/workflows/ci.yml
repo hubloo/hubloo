@@ -368,6 +368,10 @@ jobs:
         with:
           path: ${{ steps.xcrun.outputs.db }}
           key: ${{ steps.xcrun.outputs.key }}
+      # Xcode writes the description of each build apart, under a name of its own: only the last one
+      # goes in the cache, which would otherwise grow with every run of main.
+      - if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
+        run: ls -dt .build/mac/Build/Intermediates.noindex/XCBuildData/*.xcbuilddata | tail -n +2 | xargs rm -rf
       - if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
@@ -471,6 +475,13 @@ jobs:
         with:
           path: ${{ steps.xcrun.outputs.db }}
           key: ${{ steps.xcrun.outputs.key }}
+      # Swift Build writes the description of each build apart, under a name of its own: only the
+      # last one goes in the cache.
+      - if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
+        run: |
+          for data in */*/.build/out/Intermediates.noindex/XCBuildData; do
+            ls -dt "$data"/*.xcbuilddata | tail -n +2 | xargs rm -rf
+          done
       - if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
