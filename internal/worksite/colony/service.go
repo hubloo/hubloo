@@ -3,6 +3,7 @@ package colony
 import (
 	"context"
 	"errors"
+	"time"
 )
 
 // The errors of the service of Colony, which a Service maps the stable codes of Colony to.
@@ -24,6 +25,9 @@ var (
 	// ErrUncommittedWork is returned by RemoveEnvironment for an environment holding changes not
 	// committed, or whose state cannot be read: it is kept.
 	ErrUncommittedWork = errors.New("UNCOMMITTED_WORK")
+	// ErrDropped ends the events of a subscriber that did not read them as fast as they came: it
+	// missed those after the last it read, and subscribes again.
+	ErrDropped = errors.New("COLONY_EVENTS_DROPPED")
 )
 
 // Connect returns the Service of the colony executable at program, which starts the service of
@@ -95,4 +99,56 @@ type Service interface {
 	// Close lets go of the connections kept open between two requests, once the provider no longer
 	// uses this Service; a call under way still ends.
 	Close()
+	// Events subscribes to what the service tells of the runs of its environments, starting the
+	// service when nothing answers, and returns once the service listens: every event from then on
+	// reaches the stream, never one before. The stream lasts until ctx ends or it is closed.
+	Events(ctx context.Context) (EventStream, error)
+}
+
+// EventStream is a subscription to the events of the service of Colony.
+type EventStream interface {
+	// Started is when the service started: a service started again has lost the runs of the one
+	// before.
+	Started() time.Time
+	// Next returns the next event, waiting for it. Once the stream ended, it returns an error:
+	// ErrDropped when the subscriber fell behind, ErrUnreachable when the service went away, or the
+	// error of the context.
+	Next() (Event, error)
+	// Close ends the subscription.
+	Close() error
+}
+
+// EventKind is what an event of Colony tells.
+type EventKind int
+
+// The kinds of the events of Colony the activity reads; the others are not given.
+const (
+	// EventRunStarted tells that Run started.
+	EventRunStarted EventKind = iota + 1
+	// EventRunEnded tells that Run ended.
+	EventRunEnded
+	// EventQueue tells the whole queue of the machine after it changed: Running and Waiting.
+	EventQueue
+)
+
+// Event is something the service of Colony tells of the runs of its environments.
+type Event struct {
+	// Time is when it happened.
+	Time time.Time
+	Kind EventKind
+	// Run is the run that started or ended.
+	Run Run
+	// Running are the runs that run, in the order they started, and Waiting those that wait, in
+	// the order they will start: the whole queue, for EventQueue.
+	Running, Waiting []Run
+}
+
+// Run is a command an environment runs through the queue of the machine.
+type Run struct {
+	// ID identifies the run for the life of the service.
+	ID string
+	// Environment is the name of the environment the run belongs to.
+	Environment string
+	// Command is the command, as the colony.yaml of the repository names it, such as test.
+	Command string
 }

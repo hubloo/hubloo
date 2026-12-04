@@ -18,6 +18,7 @@ import (
 	"github.com/hubloo/hubloo/internal/config"
 	"github.com/hubloo/hubloo/internal/worksite"
 	"github.com/hubloo/hubloo/internal/worksite/colony"
+	"github.com/hubloo/hubloo/internal/worksite/worksitetest"
 	"github.com/hubloo/hubloo/internal/workspace"
 	"github.com/hubloo/hubloo/internal/workspace/gitcli"
 	"github.com/hubloo/hubloo/internal/workspace/workspacetest"
@@ -55,6 +56,11 @@ type fakeColony struct {
 	// failNext fails the next call of the method it names with its error.
 	failNext map[string]error
 	created  []colony.NewEnvironment
+	// started is when the service started, as the hello of its events tells.
+	started time.Time
+	// streams are the subscriptions to the events open now; subscriptions counts them all.
+	streams       []*fakeStream
+	subscriptions int
 }
 
 func newFakeColony(t *testing.T) *fakeColony {
@@ -63,7 +69,7 @@ func newFakeColony(t *testing.T) *fakeColony {
 		root: workspacetest.Dir(t), version: colony.Version{Version: "v0.1.0", APIs: []string{"v1"}, Environments: true},
 		repositories: map[string]string{}, noFile: map[string]bool{}, envs: map[string]colony.Environment{},
 		branches: map[string]bool{}, unpushed: map[string]bool{}, uncommitted: map[string]bool{},
-		failNext: map[string]error{},
+		failNext: map[string]error{}, started: time.Date(2026, 12, 4, 8, 0, 0, 0, time.UTC),
 	}
 }
 
@@ -179,6 +185,96 @@ func (f *fakeColony) RemoveEnvironment(_ context.Context, name string, discard b
 	return nil
 }
 
+func (f *fakeColony) Events(ctx context.Context) (colony.EventStream, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.fail("Events"); err != nil {
+		return nil, err
+	}
+	f.subscriptions++
+	stream := &fakeStream{fake: f, ctx: ctx, started: f.started, items: make(chan streamItem, 64)}
+	f.streams = append(f.streams, stream)
+	return stream, nil
+}
+
+// streamItem is an event, or the error that ends a stream.
+type streamItem struct {
+	event colony.Event
+	err   error
+}
+
+// fakeStream is a subscription to the events of the fake colony.
+type fakeStream struct {
+	fake    *fakeColony
+	ctx     context.Context //nolint:containedctx // the context of the subscription, as the client keeps it
+	started time.Time
+	items   chan streamItem
+}
+
+func (s *fakeStream) Started() time.Time { return s.started }
+
+func (s *fakeStream) Next() (colony.Event, error) {
+	select {
+	case item := <-s.items:
+		return item.event, item.err
+	case <-s.ctx.Done():
+		return colony.Event{}, fmt.Errorf("the stream of the events: %w", s.ctx.Err())
+	}
+}
+
+func (s *fakeStream) Close() error {
+	s.fake.mu.Lock()
+	defer s.fake.mu.Unlock()
+	s.fake.streams = slices.DeleteFunc(s.fake.streams, func(open *fakeStream) bool { return open == s })
+	return nil
+}
+
+// publish gives the events to every subscription open.
+func (f *fakeColony) publish(events ...colony.Event) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, stream := range f.streams {
+		for _, e := range events {
+			stream.items <- streamItem{event: e}
+		}
+	}
+}
+
+// end ends every subscription open with err, after the events published before.
+func (f *fakeColony) end(err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, stream := range f.streams {
+		stream.items <- streamItem{err: err}
+	}
+	f.streams = nil
+}
+
+// listening waits until n subscriptions are open, and returns how many were made so far.
+func (f *fakeColony) listening(t *testing.T, n int) int {
+	t.Helper()
+	var made int
+	require.Eventually(t, func() bool {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		made = f.subscriptions
+		return len(f.streams) == n
+	}, timeout, time.Millisecond, "%d subscriptions to the events", n)
+	return made
+}
+
+// queue is the event of the whole queue, the runs named site/command.
+func queue(running, waiting []worksitetest.QueuedRun) colony.Event {
+	runs := func(queued []worksitetest.QueuedRun) []colony.Run {
+		out := make([]colony.Run, 0, len(queued))
+		for _, q := range queued {
+			out = append(out, colony.Run{ID: q.Site + "/" + q.Command, Environment: q.Site, Command: q.Command})
+		}
+		return out
+	}
+	return colony.Event{Kind: colony.EventQueue, Running: runs(running), Waiting: runs(waiting)}
+}
+
 // set changes the fake under its lock.
 func (f *fakeColony) set(change func(f *fakeColony)) {
 	f.mu.Lock()
@@ -251,9 +347,10 @@ func (c *clock) advance(d time.Duration) {
 	c.now = c.now.Add(d)
 }
 
-// setup is a provider on a fake colony found in the PATH of the agents.
+// setup is a provider on a fake colony found in the PATH of the agents, and its activity.
 type setup struct {
 	provider worksite.Provider
+	colony   colony.Colony
 	fake     *fakeColony
 	bin      string
 	clock    *clock
@@ -261,14 +358,22 @@ type setup struct {
 
 func newSetup(t *testing.T) setup {
 	t.Helper()
+	return newSetupLogged(t, zerolog.Nop())
+}
+
+// newSetupLogged is newSetup logging to log.
+func newSetupLogged(t *testing.T, log zerolog.Logger) setup {
+	t.Helper()
 	fake := newFakeColony(t)
 	bin := fakeBin(t)
 	c := &clock{now: time.Date(2026, 12, 4, 9, 0, 0, 0, time.UTC)}
-	provider := colony.NewProviderWithOptions(
+	col := colony.NewWithOptions(
 		agentsOnly{system.New()}, environ{"PATH=" + bin}, gitcli.New(zerolog.Nop()), fake.connect,
-		config.Config{HomeDir: workspacetest.Dir(t)}, zerolog.Nop(), colony.Options{Now: c.Now},
+		config.Config{HomeDir: workspacetest.Dir(t)}, log,
+		colony.Options{Now: c.Now, EventsRetry: time.Millisecond, EventsMaxRetry: 4 * time.Millisecond},
 	)
-	return setup{provider: provider, fake: fake, bin: bin, clock: c}
+	t.Cleanup(col.Close)
+	return setup{provider: col, colony: col, fake: fake, bin: bin, clock: c}
 }
 
 // repository makes a repository with a colony.yaml and an origin on a hosting server.
