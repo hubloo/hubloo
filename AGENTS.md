@@ -27,6 +27,7 @@ change.
 | Releases: signing, notarization, updates        | [docs/release.md](docs/release.md)                                     |
 | Connectors: GitHub, the poller, the rate limit  | [docs/connectors.md](docs/connectors.md)                               |
 | Remote machines: network port, keys, pairing    | [docs/remote.md](docs/remote.md)                                       |
+| Colony: worksites, environments of sessions     | [docs/colony.md](docs/colony.md)                                       |
 
 ## Layout
 
