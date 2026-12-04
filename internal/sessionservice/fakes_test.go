@@ -190,6 +190,8 @@ type sent struct {
 	now      bool
 	// again tells that the message was given again, under an identifier of its own.
 	again bool
+	// continued tells that it is no message, but the request to go on with a cut turn.
+	continued bool
 }
 
 // fakeRun records the commands it gets; the test produces its updates.
@@ -208,8 +210,10 @@ type fakeRun struct {
 	stopHangs  bool
 	// stopExit, when set, is how the run ends when it is stopped, instead of stopped.
 	stopExit *executor.Exited
-	stops    int
-	gate     chan struct{}
+	// stopUpdates are what the run produces as it is stopped, before it ends.
+	stopUpdates []executor.Update
+	stops       int
+	gate        chan struct{}
 	// capabilityErr is what the capabilities of the run answer; forkID is the session a fork gives.
 	capabilityErr error
 	forkID        string
@@ -265,6 +269,19 @@ func (r *fakeRun) SendAgain(_ context.Context, id, text string, images []executo
 	return nil
 }
 
+func (r *fakeRun) Continue(context.Context) error {
+	if r.gate != nil {
+		<-r.gate
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.sendErr != nil {
+		return r.sendErr
+	}
+	r.sends = append(r.sends, sent{continued: true})
+	return nil
+}
+
 func (r *fakeRun) Interrupt(context.Context) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -310,11 +327,12 @@ func (r *fakeRun) SetPermissionMode(_ context.Context, mode string) error {
 func (r *fakeRun) Stop(context.Context) error {
 	r.mu.Lock()
 	r.stops++
-	err, hangs, exit := r.stopErr, r.stopHangs, r.stopExit
+	err, hangs, exit, updates := r.stopErr, r.stopHangs, r.stopExit, r.stopUpdates
 	r.mu.Unlock()
 	if err != nil || hangs {
 		return err
 	}
+	r.emit(updates...)
 	if exit != nil {
 		r.exitWith(*exit)
 		return nil

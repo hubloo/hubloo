@@ -164,9 +164,10 @@ func TestShutdownCancelsTheBackgroundWorkOfResume(t *testing.T) {
 	sessionservice.WaitResumed(again.service)
 
 	run := again.exec.next(t)
-	require.Eventually(t, func() bool { return len(run.messages()) == 1 }, waitFor, time.Millisecond)
-	assert.Equal(t, []sent{{id: "msg_q", text: "later", again: true}}, run.messages(), "the next start gives the message")
-	assert.Equal(t, []hubloov1.NoticeKind{hubloov1.NoticeKind_NOTICE_KIND_RESUMED_AFTER_RESTART}, notices(t, again, s.GetId()))
+	require.Eventually(t, func() bool { return len(run.messages()) == 2 }, waitFor, time.Millisecond)
+	assert.Equal(t, []sent{{continued: true}, {id: "msg_q", text: "later", again: true}}, run.messages(),
+		"the next start goes on with the cut turn and gives the message")
+	assert.Equal(t, []hubloov1.NoticeKind{hubloov1.NoticeKind_NOTICE_KIND_CONTINUED_AFTER_RESTART}, notices(t, again, s.GetId()))
 }
 
 func TestAMessageSentWhileTheSessionRecoversComesAfterTheRecovery(t *testing.T) {
@@ -194,7 +195,7 @@ func TestAMessageSentWhileTheSessionRecoversComesAfterTheRecovery(t *testing.T) 
 	run := after.exec.next(t)
 	assert.Equal(t, 1, after.exec.count(), "one agent, started again")
 	assert.Equal(t, "claude-1", after.exec.spec(0).Resume)
-	assert.Equal(t, []sent{{id: "msg_q", text: "later", again: true}, {id: "msg_now", text: "now"}}, run.messages())
+	assert.Equal(t, []sent{{continued: true}, {id: "msg_q", text: "later", again: true}, {id: "msg_now", text: "now"}}, run.messages())
 	items, err := after.service.ListItems(t.Context(), after.owner, &hubloov1.ListItemsRequest{SessionId: s.GetId()})
 	require.NoError(t, err)
 	var notices []hubloov1.NoticeKind
@@ -203,7 +204,7 @@ func TestAMessageSentWhileTheSessionRecoversComesAfterTheRecovery(t *testing.T) 
 			notices = append(notices, n.GetKind())
 		}
 	}
-	assert.Equal(t, []hubloov1.NoticeKind{hubloov1.NoticeKind_NOTICE_KIND_RESUMED_AFTER_RESTART}, notices)
+	assert.Equal(t, []hubloov1.NoticeKind{hubloov1.NoticeKind_NOTICE_KIND_CONTINUED_AFTER_RESTART}, notices)
 }
 
 func TestAStopWhileTheSessionWaitsToRecoverLeavesItStopped(t *testing.T) {
@@ -363,7 +364,7 @@ func TestAMessageTheAgentNeverTookIsGivenAgainAfterARestartBeforeTheQueue(t *tes
 	run := after.exec.next(t)
 	require.Eventually(t, func() bool { return len(run.messages()) == 2 }, waitFor, time.Millisecond)
 	assert.Equal(t, []sent{{id: "msg_given", text: "in flight", again: true}, {id: "msg_q", text: "later", again: true}}, run.messages(),
-		"the message the agent never took first, then the queue, the one it took never")
+		"the message the agent never took first, then the queue, the one it took never: given again, the message the agent never took opens the turn anew")
 	assert.Equal(t, []queuedText{{text: "hello"}}, userMessages(t, after, s.GetId()),
 		"the items of the messages given again make way for those of the new agent")
 	assert.Equal(t, []hubloov1.NoticeKind{hubloov1.NoticeKind_NOTICE_KIND_RESUMED_AFTER_RESTART}, notices(t, after, s.GetId()))
@@ -380,8 +381,9 @@ func TestAMessageTheAgentNeverTookIsGivenAgainAfterARestartBeforeTheQueue(t *tes
 	sessionservice.WaitResumed(again.service)
 
 	next := again.exec.next(t)
-	require.Eventually(t, func() bool { return len(next.messages()) == 1 }, waitFor, time.Millisecond)
-	assert.Equal(t, []sent{{id: "msg_q", text: "later", again: true}}, next.messages(), "a message taken is given once")
+	require.Eventually(t, func() bool { return len(next.messages()) == 2 }, waitFor, time.Millisecond)
+	assert.Equal(t, []sent{{continued: true}, {id: "msg_q", text: "later", again: true}}, next.messages(),
+		"a message taken is given once: the agent goes on with the turn it opened")
 	assert.Equal(t, []queuedText{{text: "hello"}, {text: "in flight"}}, userMessages(t, again, s.GetId()))
 }
 
@@ -444,6 +446,9 @@ func TestAnAgentStartedOutsideARecoverySettlesTheMessagesOfThePreviousOne(t *tes
 	first.exit(executor.ExitLost)
 	again := after.exec.next(t)
 	after.session(t, s.GetId(), inState(hubloov1.SessionState_SESSION_STATE_INTERRUPTED))
-	assert.Never(t, func() bool { return len(again.messages()) > 0 }, 100*time.Millisecond, time.Millisecond,
-		"a recovery never gives a message of an agent before the one it replaces")
+	require.Eventually(t, func() bool { return len(again.messages()) == 1 }, waitFor, time.Millisecond)
+	assert.Never(t, func() bool {
+		return slices.ContainsFunc(again.messages(), func(m sent) bool { return !m.continued })
+	}, 100*time.Millisecond, time.Millisecond, "a recovery never gives a message of an agent before the one it replaces")
+	assert.True(t, again.messages()[0].continued, "the agent goes on with the turn it was in")
 }

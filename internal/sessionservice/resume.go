@@ -42,9 +42,9 @@ type recovery struct {
 // Resume puts the sessions found when the service starts back on their feet. It only marks those
 // whose agent was at work as interrupted and prunes the old commands and menus; the rest runs in the
 // background once it returns: the following of every session not archived, and the recovery of
-// those that need one. The agents that were at work start again, and the questions of the others,
-// whose agent no longer waits for them, are dropped: such an agent is started again only for the
-// messages queued behind its question.
+// those that need one. The agents that were at work start again and go on with the turn the stop
+// cut short, and the questions of the others, whose agent no longer waits for them, are dropped:
+// such an agent is started again only for the messages queued behind its question.
 func (s *service) Resume(ctx context.Context) error {
 	users, err := s.users.List(ctx)
 	if err != nil {
@@ -135,6 +135,9 @@ func (s *service) interrupt(ctx context.Context, userID string, sess *hubloov1.S
 	r := &recovery{userID: userID, sess: sess, done: make(chan struct{})}
 	switch {
 	case active(sess.GetState()) && !sess.GetArchived():
+		// An agent that works, or that a stop of the service or a crash left interrupted, stopped in
+		// the middle of a turn; one that was starting had not begun any.
+		cut := sess.GetState() != hubloov1.SessionState_SESSION_STATE_STARTING
 		if _, err := s.change(ctx, userID, sess.GetId(), "", func(sess *hubloov1.Session) bool {
 			sess.State = hubloov1.SessionState_SESSION_STATE_INTERRUPTED
 			sess.PendingPermissions = nil
@@ -144,7 +147,7 @@ func (s *service) interrupt(ctx context.Context, userID string, sess *hubloov1.S
 			return nil
 		}
 		r.fn = func(ctx context.Context) {
-			s.resume(ctx, userID, sess.GetId(), hubloov1.NoticeKind_NOTICE_KIND_RESUMED_AFTER_RESTART)
+			s.resume(ctx, userID, sess.GetId(), hubloov1.NoticeKind_NOTICE_KIND_RESUMED_AFTER_RESTART, cut)
 		}
 	case len(sess.GetPendingPermissions()) > 0 || active(sess.GetState()):
 		if !s.dropQuestion(ctx, userID, sess) {
@@ -255,5 +258,5 @@ func (s *service) giveQueuedAgain(ctx context.Context, userID, sessionID string)
 		}
 		return
 	}
-	s.startWithQueue(ctx, userID, sessionID, nil)
+	s.startWithQueue(ctx, userID, sessionID, nil, false)
 }
