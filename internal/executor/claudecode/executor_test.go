@@ -471,7 +471,7 @@ func TestSendFailsWhenTheRunnerDoesNotListen(t *testing.T) {
 func TestCommandsReachTheRunner(t *testing.T) {
 	h := startRun(t)
 
-	require.NoError(t, h.run.Interrupt(t.Context()))
+	require.NoError(t, h.run.Interrupt(t.Context(), nil))
 	require.NoError(t, h.run.SetModel(t.Context(), "sonnet[1m]"))
 	require.NoError(t, h.run.SetPermissionMode(t.Context(), "acceptEdits"))
 
@@ -480,6 +480,20 @@ func TestCommandsReachTheRunner(t *testing.T) {
 	assert.NotNil(t, commands[0].GetInterrupt())
 	assert.Equal(t, "sonnet[1m]", commands[1].GetSetModel().GetModel())
 	assert.Equal(t, "acceptEdits", commands[2].GetSetPermissionMode().GetMode())
+}
+
+func TestAStopNamesTheMessagesWaitingAsTheAgentKnowsThem(t *testing.T) {
+	h := startRun(t)
+	require.NoError(t, h.run.Send(t.Context(), "c1", "first", nil, false))
+	require.NoError(t, h.run.SendAgain(t.Context(), "c2", "given again", nil))
+	require.NoError(t, h.run.Send(t.Context(), "c3", "waiting", nil, false))
+
+	require.NoError(t, h.run.Interrupt(t.Context(), []string{"c2", "c3"}))
+
+	commands := h.process.sent()
+	again := commands[1].GetSend().GetId()
+	assert.NotEqual(t, "c2", again, "a message given again goes under an identifier of its own")
+	assert.Equal(t, []string{again, "c3"}, commands[3].GetInterrupt().GetQueuedIds())
 }
 
 func TestTheEffortCannotChangeWhileTheAgentRuns(t *testing.T) {
@@ -680,7 +694,7 @@ func TestTheRunEndsWithExited(t *testing.T) {
 	assert.Equal(t, executor.Exited{Reason: executor.ExitDone}, h.next(t))
 	h.closed(t)
 	require.ErrorIs(t, h.run.Send(t.Context(), "c1", "hello", nil, false), executor.ErrStopped)
-	require.ErrorIs(t, h.run.Interrupt(t.Context()), executor.ErrStopped)
+	require.ErrorIs(t, h.run.Interrupt(t.Context(), nil), executor.ErrStopped)
 	require.ErrorIs(t, h.run.Answer(t.Context(), executor.Answer{RequestID: "per_1", Allow: true}), executor.ErrStopped)
 	h.process.close()
 }

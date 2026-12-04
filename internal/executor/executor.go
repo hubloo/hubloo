@@ -102,8 +102,13 @@ type Run interface {
 	// answering it, and an agent drops a message its conversation already holds, so it goes under
 	// an identifier of its own. Otherwise as Send, never now.
 	SendAgain(ctx context.Context, clientMessageID, text string, images []Image) error
-	// Interrupt stops what the agent does; the messages in the queue are given to it afterwards.
-	Interrupt(ctx context.Context) error
+	// Interrupt stops what the agent does, once it has every message given before; the messages in
+	// the queue come next, all together, in the order they were given. queued are the messages of
+	// the user that waited in the queue as the user stopped the agent, by the identifier the app
+	// gave them: a turn one of them opened since goes on, the user having stopped the turn before
+	// it; a turn that only took one of them in stops, the agent putting the message back in its
+	// queue when the model had not begun to answer it.
+	Interrupt(ctx context.Context, queued []string) error
 	// Answer answers a pending permission request: a tool, questions or a plan.
 	Answer(ctx context.Context, answer Answer) error
 	// SetModel changes the model; empty for the default of the machine. ErrUnsupported when the

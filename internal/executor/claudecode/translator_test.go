@@ -1388,6 +1388,28 @@ func TestAMessageTheAgentTakesDuringItsTurnLeavesTheQueueAtOnce(t *testing.T) {
 		"the turn kept both")
 }
 
+func TestAMessageTheAgentPutsBackWaitsAgainUntilItsOwnTurn(t *testing.T) {
+	tr, _ := busy(t)
+	tr.event(agentEvent(`{"type":"command_lifecycle","command_uuid":"c1","state":"started"}`))
+	tr.userSent("c2", "c2", "and this")
+	tr.event(agentEvent(`{"type":"command_lifecycle","command_uuid":"c2","state":"queued"}`))
+	tr.event(agentEvent(`{"type":"command_lifecycle","command_uuid":"c2","state":"started"}`))
+
+	// A stop crossed the agent taking c2 into the turn: it puts c2 back at the head of its queue.
+	items := upserts(tr.event(agentEvent(`{"type":"command_lifecycle","command_uuid":"c2","state":"queued"}`)))
+
+	require.Len(t, items, 1)
+	assert.True(t, items[0].GetUserMessage().GetQueued(), "it waits again")
+	assert.Empty(t, upserts(tr.event(agentEvent(`{"type":"command_lifecycle","command_uuid":"c1","state":"queued"}`))),
+		"a message that opened its turn is never put back")
+	tr.event(agentEvent(`{"type":"result","subtype":"error_during_execution","is_error":true,"user_message_uuids":["c1"]}`))
+	items = upserts(tr.event(agentEvent(`{"type":"command_lifecycle","command_uuid":"c2","state":"started"}`)))
+	require.Len(t, items, 1)
+	assert.False(t, items[0].GetUserMessage().GetQueued(), "its own turn takes it")
+	assert.Equal(t, []string{"itm_2"},
+		taken(tr.event(agentEvent(`{"type":"result","subtype":"success","is_error":false,"user_message_uuids":["c2"]}`))))
+}
+
 func TestAMessageTheAgentLetGoIsWithdrawnOrGivenAgain(t *testing.T) {
 	tr, _ := busy(t)
 	tr.event(agentEvent(`{"type":"command_lifecycle","command_uuid":"c1","state":"started"}`))

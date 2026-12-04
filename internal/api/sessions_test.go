@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -173,6 +174,18 @@ func TestWithdrawingAMessageSaysWhetherItLeftTheQueue(t *testing.T) {
 	var got hubloov1.WithdrawMessageResponse
 	decode(t, rec, &got)
 	assert.True(t, got.GetWithdrawn())
+}
+
+func TestAStopCarriesTheMessagesTheAppShowedWaiting(t *testing.T) {
+	a := newSessionAPI(t)
+	a.sessions.EXPECT().Interrupt(mock.Anything, owner, mock.MatchedBy(func(r *hubloov1.InterruptSessionRequest) bool {
+		return r.GetSessionId() == "ses_1" && slices.Equal(r.GetQueuedClientMessageIds(), []string{"msg_2", "msg_3"})
+	})).Return(nil)
+
+	rec := a.do(t, http.MethodPost, "/v1/sessions/ses_1/interrupt",
+		`{"command_id":"cmd_1","queued_client_message_ids":["msg_2","msg_3"]}`)
+
+	assert.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 }
 
 func TestListSessionsReadsTheQuery(t *testing.T) {

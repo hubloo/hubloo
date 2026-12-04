@@ -833,7 +833,8 @@ func (s *service) Interrupt(ctx context.Context, userID string, req *hubloov1.In
 		if lr == nil {
 			return nil
 		}
-		if err := lr.run.Interrupt(ctx); err != nil && !errors.Is(err, executor.ErrStopped) {
+		err := lr.run.Interrupt(ctx, req.GetQueuedClientMessageIds())
+		if err != nil && !errors.Is(err, executor.ErrStopped) {
 			return fmt.Errorf("%w: %w", ErrUnavailable, err)
 		}
 		return nil

@@ -93,7 +93,9 @@ type SessionService interface {
 	// Withdraw takes a message of the user out of the queue before the agent takes it, its item
 	// withdrawn, and tells whether it did: false when the agent took it first, or no agent runs.
 	Withdraw(ctx context.Context, userID string, req *hubloov1.WithdrawMessageRequest) (bool, error)
-	// Interrupt stops what the agent does; the messages in the queue go to it afterwards.
+	// Interrupt stops what the agent does; the messages in the queue go to it afterwards. A turn
+	// that one of the messages the request names as queued opened since goes on: the user stopped
+	// the turn before it.
 	Interrupt(ctx context.Context, userID string, req *hubloov1.InterruptSessionRequest) error
 	// Answer answers a question of the agent: a tool to allow, questions, a plan. An answer that
 	// does not fit the question is refused with ErrInvalidArgument, one the agent no longer waits

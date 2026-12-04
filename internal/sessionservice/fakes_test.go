@@ -204,14 +204,16 @@ type fakeRun struct {
 	sends      []sent
 	answers    []executor.Answer
 	interrupts int
-	models     []string
-	efforts    []string
-	modes      []string
-	sendErr    error
-	answerErr  error
-	commandErr error
-	stopErr    error
-	stopHangs  bool
+	// queuedAtStops are the messages each interrupt named as queued.
+	queuedAtStops [][]string
+	models        []string
+	efforts       []string
+	modes         []string
+	sendErr       error
+	answerErr     error
+	commandErr    error
+	stopErr       error
+	stopHangs     bool
 	// stopExit, when set, is how the run ends when it is stopped, instead of stopped.
 	stopExit *executor.Exited
 	// stopUpdates are what the run produces as it is stopped, before it ends.
@@ -286,10 +288,11 @@ func (r *fakeRun) Continue(context.Context) error {
 	return nil
 }
 
-func (r *fakeRun) Interrupt(context.Context) error {
+func (r *fakeRun) Interrupt(_ context.Context, queued []string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.interrupts++
+	r.queuedAtStops = append(r.queuedAtStops, queued)
 	return r.commandErr
 }
 

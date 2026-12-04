@@ -290,8 +290,14 @@ func (r *run) Continue(ctx context.Context) error {
 	return nil
 }
 
-func (r *run) Interrupt(ctx context.Context) error {
-	return r.command(ctx, &runnerv1.Command{Command: &runnerv1.Command_Interrupt{Interrupt: &runnerv1.Interrupt{}}})
+func (r *run) Interrupt(ctx context.Context, queued []string) error {
+	keys := make([]string, 0, len(queued))
+	for _, clientMessageID := range queued {
+		keys = append(keys, r.messageKey(clientMessageID))
+	}
+	return r.command(ctx, &runnerv1.Command{Command: &runnerv1.Command_Interrupt{
+		Interrupt: &runnerv1.Interrupt{QueuedIds: keys},
+	}})
 }
 
 func (r *run) Answer(ctx context.Context, answer executor.Answer) error {
