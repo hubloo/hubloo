@@ -21,7 +21,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file hubloo/v1/session.proto.
  */
 export const file_hubloo_v1_session: GenFile = /*@__PURE__*/
-  fileDesc("ChdodWJsb28vdjEvc2Vzc2lvbi5wcm90bxIJaHVibG9vLnYxIogFCgdTZXNzaW9uEgoKAmlkGAEgASgJEhIKCm1hY2hpbmVfaWQYAiABKAkSDAoEa2luZBgDIAEoCRINCgV0aXRsZRgEIAEoCRImCgVzdGF0ZRgFIAEoDjIXLmh1Ymxvby52MS5TZXNzaW9uU3RhdGUSCwoDY3dkGAYgASgJEiwKCHNldHRpbmdzGAcgASgLMhouaHVibG9vLnYxLlNlc3Npb25TZXR0aW5ncxIOCgZ1bnJlYWQYCCABKAgSEAoIYXJjaGl2ZWQYCSABKAgSHgoWYXJjaGl2ZWRfYXV0b21hdGljYWxseRgYIAEoCBIZChFwYXJlbnRfc2Vzc2lvbl9pZBgKIAEoCRIeChZmb3JrZWRfZnJvbV9zZXNzaW9uX2lkGBcgASgJEi8KC2NyZWF0ZV90aW1lGAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgt1cGRhdGVfdGltZRgMIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASOQoTcGVuZGluZ19wZXJtaXNzaW9ucxgOIAMoCzIcLmh1Ymxvby52MS5QZXJtaXNzaW9uUmVxdWVzdBIPCgdzdW1tYXJ5GA8gASgJEioKB2ZhaWx1cmUYECABKAsyGS5odWJsb28udjEuU2Vzc2lvbkZhaWx1cmUSFgoOZWZmb3J0X3BlbmRpbmcYESABKAgSEAoIaW1wb3J0ZWQYFCABKAgSDwoHaXNfbGl2ZRgVIAEoCBIgCgNnaXQYEiABKAsyEy5odWJsb28udjEuR2l0U3RhdGUSDwoHZGVsZXRlZBgWIAEoCEoECA0QDlIScGVuZGluZ19wZXJtaXNzaW9uIkMKDlNlc3Npb25GYWlsdXJlEiMKBGtpbmQYASABKA4yFS5odWJsb28udjEuTm90aWNlS2luZBIMCgRjb2RlGAIgASgJIu0CCg9TZXNzaW9uU2V0dGluZ3MSDQoFbW9kZWwYASABKAkSDgoGZWZmb3J0GAIgASgJEhcKD3Blcm1pc3Npb25fbW9kZRgDIAEoCRIwCgNlbnYYBCADKAsyIy5odWJsb28udjEuU2Vzc2lvblNldHRpbmdzLkVudkVudHJ5EhgKEGFyY2hpdmVfb25fbWVyZ2UYBSABKAgSQAoLY3JlZGVudGlhbHMYBiADKAsyKy5odWJsb28udjEuU2Vzc2lvblNldHRpbmdzLkNyZWRlbnRpYWxzRW50cnkSHAoUY2xhdWRlX3NldHRpbmdzX2pzb24YByABKAkSFgoOc2VhbGVkX3NlY3JldHMYCCABKAwaKgoIRW52RW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ARoyChBDcmVkZW50aWFsc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEigAIKDlNlc3Npb25TZWNyZXRzEi8KA2VudhgBIAMoCzIiLmh1Ymxvby52MS5TZXNzaW9uU2VjcmV0cy5FbnZFbnRyeRI/CgtjcmVkZW50aWFscxgCIAMoCzIqLmh1Ymxvby52MS5TZXNzaW9uU2VjcmV0cy5DcmVkZW50aWFsc0VudHJ5EhwKFGNsYXVkZV9zZXR0aW5nc19qc29uGAMgASgJGioKCEVudkVudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEaMgoQQ3JlZGVudGlhbHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIq0BChFQZXJtaXNzaW9uUmVxdWVzdBISCgpyZXF1ZXN0X2lkGAEgASgJEhEKCXRvb2xfbmFtZRgCIAEoCRISCgppbnB1dF9qc29uGAMgASgJEicKBGtpbmQYBCABKA4yGS5odWJsb28udjEuUGVybWlzc2lvbktpbmQSJgoJcXVlc3Rpb25zGAUgAygLMhMuaHVibG9vLnYxLlF1ZXN0aW9uEgwKBHBsYW4YBiABKAkibgoIUXVlc3Rpb24SEAoIcXVlc3Rpb24YASABKAkSDgoGaGVhZGVyGAIgASgJEioKB29wdGlvbnMYAyADKAsyGS5odWJsb28udjEuUXVlc3Rpb25PcHRpb24SFAoMbXVsdGlfc2VsZWN0GAQgASgIIjQKDlF1ZXN0aW9uT3B0aW9uEg0KBWxhYmVsGAEgASgJEhMKC2Rlc2NyaXB0aW9uGAIgASgJIkAKDlF1ZXN0aW9uQW5zd2VyEhAKCHF1ZXN0aW9uGAEgASgJEg4KBmxhYmVscxgCIAMoCRIMCgR0ZXh0GAMgASgJIrQBChRDcmVhdGVTZXNzaW9uUmVxdWVzdBILCgNjd2QYASABKAkSDAoEa2luZBgCIAEoCRIsCghzZXR0aW5ncxgDIAEoCzIaLmh1Ymxvby52MS5TZXNzaW9uU2V0dGluZ3MSDAoEdGV4dBgEIAEoCRIZChFjbGllbnRfbWVzc2FnZV9pZBgFIAEoCRIqCgZpbWFnZXMYBiADKAsyGi5odWJsb28udjEuSW1hZ2VBdHRhY2htZW50IjMKD0ltYWdlQXR0YWNobWVudBISCgptZWRpYV90eXBlGAEgASgJEgwKBGRhdGEYAiABKAwiPAoVQ3JlYXRlU2Vzc2lvblJlc3BvbnNlEiMKB3Nlc3Npb24YASABKAsyEi5odWJsb28udjEuU2Vzc2lvbiJWChNMaXN0U2Vzc2lvbnNSZXF1ZXN0EhgKEGluY2x1ZGVfYXJjaGl2ZWQYASABKAgSEQoJcGFnZV9zaXplGAIgASgFEhIKCnBhZ2VfdG9rZW4YAyABKAkiZQoUTGlzdFNlc3Npb25zUmVzcG9uc2USJAoIc2Vzc2lvbnMYASADKAsyEi5odWJsb28udjEuU2Vzc2lvbhIOCgZjdXJzb3IYAiABKAMSFwoPbmV4dF9wYWdlX3Rva2VuGAMgASgJIicKEUdldFNlc3Npb25SZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkiOQoSR2V0U2Vzc2lvblJlc3BvbnNlEiMKB3Nlc3Npb24YASABKAsyEi5odWJsb28udjEuU2Vzc2lvbiLMAQoUVXBkYXRlU2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRISCgV0aXRsZRgCIAEoCUgAiAEBEhIKBW1vZGVsGAMgASgJSAGIAQESEwoGZWZmb3J0GAQgASgJSAKIAQESHAoPcGVybWlzc2lvbl9tb2RlGAUgASgJSAOIAQESEgoKY29tbWFuZF9pZBgGIAEoCUIICgZfdGl0bGVCCAoGX21vZGVsQgkKB19lZmZvcnRCEgoQX3Blcm1pc3Npb25fbW9kZSJUChVVcGRhdGVTZXNzaW9uUmVzcG9uc2USIwoHc2Vzc2lvbhgBIAEoCzISLmh1Ymxvby52MS5TZXNzaW9uEhYKDmVmZm9ydF9wZW5kaW5nGAIgASgIIrgBChJTZW5kTWVzc2FnZVJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIZChFjbGllbnRfbWVzc2FnZV9pZBgCIAEoCRIMCgR0ZXh0GAMgASgJEgsKA25vdxgEIAEoCBIsCghzZXR0aW5ncxgFIAEoCzIaLmh1Ymxvby52MS5TZXNzaW9uU2V0dGluZ3MSKgoGaW1hZ2VzGAYgAygLMhouaHVibG9vLnYxLkltYWdlQXR0YWNobWVudCIVChNTZW5kTWVzc2FnZVJlc3BvbnNlIkcKFldpdGhkcmF3TWVzc2FnZVJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIZChFjbGllbnRfbWVzc2FnZV9pZBgCIAEoCSIsChdXaXRoZHJhd01lc3NhZ2VSZXNwb25zZRIRCgl3aXRoZHJhd24YASABKAgiQQoXSW50ZXJydXB0U2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRISCgpjb21tYW5kX2lkGAIgASgJIhoKGEludGVycnVwdFNlc3Npb25SZXNwb25zZSLDAQoXQW5zd2VyUGVybWlzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRISCgpyZXF1ZXN0X2lkGAIgASgJEg0KBWFsbG93GAMgASgIEg4KBmFsd2F5cxgEIAEoCBIPCgdtZXNzYWdlGAUgASgJEhIKCmNvbW1hbmRfaWQYBiABKAkSKgoHYW5zd2VycxgHIAMoCzIZLmh1Ymxvby52MS5RdWVzdGlvbkFuc3dlchIQCghmZWVkYmFjaxgIIAEoCSIaChhBbnN3ZXJQZXJtaXNzaW9uUmVzcG9uc2UiOQoPTWFya1JlYWRSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSEgoKY29tbWFuZF9pZBgCIAEoCSISChBNYXJrUmVhZFJlc3BvbnNlIj8KFUFyY2hpdmVTZXNzaW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEhIKCmNvbW1hbmRfaWQYAiABKAkiGAoWQXJjaGl2ZVNlc3Npb25SZXNwb25zZSI8ChJTdG9wU2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRISCgpjb21tYW5kX2lkGAIgASgJIhUKE1N0b3BTZXNzaW9uUmVzcG9uc2UiQAoWQ29tcGxldGVTZXNzaW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEhIKCmNvbW1hbmRfaWQYAiABKAkiPgoXQ29tcGxldGVTZXNzaW9uUmVzcG9uc2USIwoHc2Vzc2lvbhgBIAEoCzISLmh1Ymxvby52MS5TZXNzaW9uIkEKF0R1cGxpY2F0ZVNlc3Npb25SZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSEgoKY29tbWFuZF9pZBgCIAEoCSI/ChhEdXBsaWNhdGVTZXNzaW9uUmVzcG9uc2USIwoHc2Vzc2lvbhgBIAEoCzISLmh1Ymxvby52MS5TZXNzaW9uIj4KFERlbGV0ZVNlc3Npb25SZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSEgoKY29tbWFuZF9pZBgCIAEoCSIXChVEZWxldGVTZXNzaW9uUmVzcG9uc2UiQQoXVW5hcmNoaXZlU2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRISCgpjb21tYW5kX2lkGAIgASgJIhoKGFVuYXJjaGl2ZVNlc3Npb25SZXNwb25zZSKDAQoQTGlzdEl0ZW1zUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEg4KBmJlZm9yZRgCIAEoAxINCgVsaW1pdBgDIAEoBRIqCgthZ2VudF9zY29wZRgEIAEoDjIVLmh1Ymxvby52MS5BZ2VudFNjb3BlEhAKCGFnZW50X2lkGAUgASgJIkUKEUxpc3RJdGVtc1Jlc3BvbnNlEh4KBWl0ZW1zGAEgAygLMg8uaHVibG9vLnYxLkl0ZW0SEAoIaGFzX21vcmUYAiABKAgiKAoSTGlzdE1vZHVsZXNSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkiPgoTTGlzdE1vZHVsZXNSZXNwb25zZRInCgdtb2R1bGVzGAEgAygLMhYuaHVibG9vLnYxLk1vZHVsZVN0YXRlIicKEUxpc3RNb2RlbHNSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkifQoSTGlzdE1vZGVsc1Jlc3BvbnNlEiAKBm1vZGVscxgBIAMoCzIQLmh1Ymxvby52MS5Nb2RlbBIVCg1kZWZhdWx0X21vZGVsGAIgASgJEhYKDmRlZmF1bHRfZWZmb3J0GAMgASgJEhYKDnJ1bm5pbmdfZWZmb3J0GAQgASgJIikKE0xpc3RDb21tYW5kc1JlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCSI8ChRMaXN0Q29tbWFuZHNSZXNwb25zZRIkCghjb21tYW5kcxgBIAMoCzISLmh1Ymxvby52MS5Db21tYW5kIkcKE1N1Z2dlc3RGaWxlc1JlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRINCgVxdWVyeRgCIAEoCRINCgVsaW1pdBgDIAEoBSJAChRTdWdnZXN0RmlsZXNSZXNwb25zZRIoCgVmaWxlcxgBIAMoCzIZLmh1Ymxvby52MS5GaWxlU3VnZ2VzdGlvbiJ+ChRSZXdpbmRTZXNzaW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEhkKEWNsaWVudF9tZXNzYWdlX2lkGAIgASgJEiMKBG1vZGUYAyABKA4yFS5odWJsb28udjEuUmV3aW5kTW9kZRISCgpjb21tYW5kX2lkGAQgASgJIqYBChVSZXdpbmRTZXNzaW9uUmVzcG9uc2USFQoNZmlsZXNfY2hhbmdlZBgBIAMoCRISCgppbnNlcnRpb25zGAIgASgFEhEKCWRlbGV0aW9ucxgDIAEoBRIVCg1za2lwcGVkX2xpbmtzGAQgASgFEg8KB3JlZnVzZWQYBSABKAgSJwoHZHJvcHBlZBgGIAMoCzIWLmh1Ymxvby52MS5Vc2VyTWVzc2FnZSJXChJGb3JrU2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIZChFjbGllbnRfbWVzc2FnZV9pZBgCIAEoCRISCgpjb21tYW5kX2lkGAMgASgJIjoKE0ZvcmtTZXNzaW9uUmVzcG9uc2USIwoHc2Vzc2lvbhgBIAEoCzISLmh1Ymxvby52MS5TZXNzaW9uKtABCgxTZXNzaW9uU3RhdGUSHQoZU0VTU0lPTl9TVEFURV9VTlNQRUNJRklFRBAAEhoKFlNFU1NJT05fU1RBVEVfU1RBUlRJTkcQARIZChVTRVNTSU9OX1NUQVRFX1dPUktJTkcQAhIZChVTRVNTSU9OX1NUQVRFX1dBSVRJTkcQAxIdChlTRVNTSU9OX1NUQVRFX0lOVEVSUlVQVEVEEAQSFgoSU0VTU0lPTl9TVEFURV9ET05FEAUSGAoUU0VTU0lPTl9TVEFURV9GQUlMRUQQBiqDAQoOUGVybWlzc2lvbktpbmQSHwobUEVSTUlTU0lPTl9LSU5EX1VOU1BFQ0lGSUVEEAASGAoUUEVSTUlTU0lPTl9LSU5EX1RPT0wQARIcChhQRVJNSVNTSU9OX0tJTkRfUVVFU1RJT04QAhIYChRQRVJNSVNTSU9OX0tJTkRfUExBThADKlYKCkFnZW50U2NvcGUSGwoXQUdFTlRfU0NPUEVfVU5TUEVDSUZJRUQQABIUChBBR0VOVF9TQ09QRV9NQUlOEAESFQoRQUdFTlRfU0NPUEVfQUdFTlQQAjKBFgoOU2Vzc2lvblNlcnZpY2USawoNQ3JlYXRlU2Vzc2lvbhIfLmh1Ymxvby52MS5DcmVhdGVTZXNzaW9uUmVxdWVzdBogLmh1Ymxvby52MS5DcmVhdGVTZXNzaW9uUmVzcG9uc2UiF4LT5JMCEToBKiIML3YxL3Nlc3Npb25zEmUKDExpc3RTZXNzaW9ucxIeLmh1Ymxvby52MS5MaXN0U2Vzc2lvbnNSZXF1ZXN0Gh8uaHVibG9vLnYxLkxpc3RTZXNzaW9uc1Jlc3BvbnNlIhSC0+STAg4SDC92MS9zZXNzaW9ucxJsCgpHZXRTZXNzaW9uEhwuaHVibG9vLnYxLkdldFNlc3Npb25SZXF1ZXN0Gh0uaHVibG9vLnYxLkdldFNlc3Npb25SZXNwb25zZSIhgtPkkwIbEhkvdjEvc2Vzc2lvbnMve3Nlc3Npb25faWR9EngKDVVwZGF0ZVNlc3Npb24SHy5odWJsb28udjEuVXBkYXRlU2Vzc2lvblJlcXVlc3QaIC5odWJsb28udjEuVXBkYXRlU2Vzc2lvblJlc3BvbnNlIiSC0+STAh46ASoyGS92MS9zZXNzaW9ucy97c2Vzc2lvbl9pZH0SewoLU2VuZE1lc3NhZ2USHS5odWJsb28udjEuU2VuZE1lc3NhZ2VSZXF1ZXN0Gh4uaHVibG9vLnYxLlNlbmRNZXNzYWdlUmVzcG9uc2UiLYLT5JMCJzoBKiIiL3YxL3Nlc3Npb25zL3tzZXNzaW9uX2lkfS9tZXNzYWdlcxKkAQoPV2l0aGRyYXdNZXNzYWdlEiEuaHVibG9vLnYxLldpdGhkcmF3TWVzc2FnZVJlcXVlc3QaIi5odWJsb28udjEuV2l0aGRyYXdNZXNzYWdlUmVzcG9uc2UiSoLT5JMCRDoBKiI/L3YxL3Nlc3Npb25zL3tzZXNzaW9uX2lkfS9tZXNzYWdlcy97Y2xpZW50X21lc3NhZ2VfaWR9L3dpdGhkcmF3EosBChBJbnRlcnJ1cHRTZXNzaW9uEiIuaHVibG9vLnYxLkludGVycnVwdFNlc3Npb25SZXF1ZXN0GiMuaHVibG9vLnYxLkludGVycnVwdFNlc3Npb25SZXNwb25zZSIugtPkkwIoOgEqIiMvdjEvc2Vzc2lvbnMve3Nlc3Npb25faWR9L2ludGVycnVwdBKaAQoQQW5zd2VyUGVybWlzc2lvbhIiLmh1Ymxvby52MS5BbnN3ZXJQZXJtaXNzaW9uUmVxdWVzdBojLmh1Ymxvby52MS5BbnN3ZXJQZXJtaXNzaW9uUmVzcG9uc2UiPYLT5JMCNzoBKiIyL3YxL3Nlc3Npb25zL3tzZXNzaW9uX2lkfS9wZXJtaXNzaW9ucy97cmVxdWVzdF9pZH0SbgoITWFya1JlYWQSGi5odWJsb28udjEuTWFya1JlYWRSZXF1ZXN0GhsuaHVibG9vLnYxLk1hcmtSZWFkUmVzcG9uc2UiKYLT5JMCIzoBKiIeL3YxL3Nlc3Npb25zL3tzZXNzaW9uX2lkfS9yZWFkEoMBCg5BcmNoaXZlU2Vzc2lvbhIgLmh1Ymxvby52MS5BcmNoaXZlU2Vzc2lvblJlcXVlc3QaIS5odWJsb28udjEuQXJjaGl2ZVNlc3Npb25SZXNwb25zZSIsgtPkkwImOgEqIiEvdjEvc2Vzc2lvbnMve3Nlc3Npb25faWR9L2FyY2hpdmUSdwoLU3RvcFNlc3Npb24SHS5odWJsb28udjEuU3RvcFNlc3Npb25SZXF1ZXN0Gh4uaHVibG9vLnYxLlN0b3BTZXNzaW9uUmVzcG9uc2UiKYLT5JMCIzoBKiIeL3YxL3Nlc3Npb25zL3tzZXNzaW9uX2lkfS9zdG9wEocBCg9Db21wbGV0ZVNlc3Npb24SIS5odWJsb28udjEuQ29tcGxldGVTZXNzaW9uUmVxdWVzdBoiLmh1Ymxvby52MS5Db21wbGV0ZVNlc3Npb25SZXNwb25zZSItgtPkkwInOgEqIiIvdjEvc2Vzc2lvbnMve3Nlc3Npb25faWR9L2NvbXBsZXRlEosBChBEdXBsaWNhdGVTZXNzaW9uEiIuaHVibG9vLnYxLkR1cGxpY2F0ZVNlc3Npb25SZXF1ZXN0GiMuaHVibG9vLnYxLkR1cGxpY2F0ZVNlc3Npb25SZXNwb25zZSIugtPkkwIoOgEqIiMvdjEvc2Vzc2lvbnMve3Nlc3Npb25faWR9L2R1cGxpY2F0ZRJ/Cg1EZWxldGVTZXNzaW9uEh8uaHVibG9vLnYxLkRlbGV0ZVNlc3Npb25SZXF1ZXN0GiAuaHVibG9vLnYxLkRlbGV0ZVNlc3Npb25SZXNwb25zZSIrgtPkkwIlOgEqIiAvdjEvc2Vzc2lvbnMve3Nlc3Npb25faWR9L2RlbGV0ZRKLAQoQVW5hcmNoaXZlU2Vzc2lvbhIiLmh1Ymxvby52MS5VbmFyY2hpdmVTZXNzaW9uUmVxdWVzdBojLmh1Ymxvby52MS5VbmFyY2hpdmVTZXNzaW9uUmVzcG9uc2UiLoLT5JMCKDoBKiIjL3YxL3Nlc3Npb25zL3tzZXNzaW9uX2lkfS91bmFyY2hpdmUSdwoLTGlzdE1vZHVsZXMSHS5odWJsb28udjEuTGlzdE1vZHVsZXNSZXF1ZXN0Gh4uaHVibG9vLnYxLkxpc3RNb2R1bGVzUmVzcG9uc2UiKYLT5JMCIxIhL3YxL3Nlc3Npb25zL3tzZXNzaW9uX2lkfS9tb2R1bGVzEnMKCkxpc3RNb2RlbHMSHC5odWJsb28udjEuTGlzdE1vZGVsc1JlcXVlc3QaHS5odWJsb28udjEuTGlzdE1vZGVsc1Jlc3BvbnNlIiiC0+STAiISIC92MS9zZXNzaW9ucy97c2Vzc2lvbl9pZH0vbW9kZWxzEnsKDExpc3RDb21tYW5kcxIeLmh1Ymxvby52MS5MaXN0Q29tbWFuZHNSZXF1ZXN0Gh8uaHVibG9vLnYxLkxpc3RDb21tYW5kc1Jlc3BvbnNlIiqC0+STAiQSIi92MS9zZXNzaW9ucy97c2Vzc2lvbl9pZH0vY29tbWFuZHMSeAoMU3VnZ2VzdEZpbGVzEh4uaHVibG9vLnYxLlN1Z2dlc3RGaWxlc1JlcXVlc3QaHy5odWJsb28udjEuU3VnZ2VzdEZpbGVzUmVzcG9uc2UiJ4LT5JMCIRIfL3YxL3Nlc3Npb25zL3tzZXNzaW9uX2lkfS9maWxlcxJ/Cg1SZXdpbmRTZXNzaW9uEh8uaHVibG9vLnYxLlJld2luZFNlc3Npb25SZXF1ZXN0GiAuaHVibG9vLnYxLlJld2luZFNlc3Npb25SZXNwb25zZSIrgtPkkwIlOgEqIiAvdjEvc2Vzc2lvbnMve3Nlc3Npb25faWR9L3Jld2luZBJ3CgtGb3JrU2Vzc2lvbhIdLmh1Ymxvby52MS5Gb3JrU2Vzc2lvblJlcXVlc3QaHi5odWJsb28udjEuRm9ya1Nlc3Npb25SZXNwb25zZSIpgtPkkwIjOgEqIh4vdjEvc2Vzc2lvbnMve3Nlc3Npb25faWR9L2ZvcmsSbwoJTGlzdEl0ZW1zEhsuaHVibG9vLnYxLkxpc3RJdGVtc1JlcXVlc3QaHC5odWJsb28udjEuTGlzdEl0ZW1zUmVzcG9uc2UiJ4LT5JMCIRIfL3YxL3Nlc3Npb25zL3tzZXNzaW9uX2lkfS9pdGVtc0KcAQoNY29tLmh1Ymxvby52MUIMU2Vzc2lvblByb3RvUAFaOGdpdGh1Yi5jb20vaHVibG9vL2h1Ymxvby9pbnRlcm5hbC9nZW4vaHVibG9vL3YxO2h1Ymxvb3YxogIDSFhYqgIJSHVibG9vLlYxygIJSHVibG9vXFYx4gIVSHVibG9vXFYxXEdQQk1ldGFkYXRh6gIKSHVibG9vOjpWMWIGcHJvdG8z", [file_google_api_annotations, file_google_protobuf_timestamp, file_hubloo_v1_composer, file_hubloo_v1_item, file_hubloo_v1_module, file_hubloo_v1_project]);
+  fileDesc("ChdodWJsb28vdjEvc2Vzc2lvbi5wcm90bxIJaHVibG9vLnYxIogFCgdTZXNzaW9uEgoKAmlkGAEgASgJEhIKCm1hY2hpbmVfaWQYAiABKAkSDAoEa2luZBgDIAEoCRINCgV0aXRsZRgEIAEoCRImCgVzdGF0ZRgFIAEoDjIXLmh1Ymxvby52MS5TZXNzaW9uU3RhdGUSCwoDY3dkGAYgASgJEiwKCHNldHRpbmdzGAcgASgLMhouaHVibG9vLnYxLlNlc3Npb25TZXR0aW5ncxIOCgZ1bnJlYWQYCCABKAgSEAoIYXJjaGl2ZWQYCSABKAgSHgoWYXJjaGl2ZWRfYXV0b21hdGljYWxseRgYIAEoCBIZChFwYXJlbnRfc2Vzc2lvbl9pZBgKIAEoCRIeChZmb3JrZWRfZnJvbV9zZXNzaW9uX2lkGBcgASgJEi8KC2NyZWF0ZV90aW1lGAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgt1cGRhdGVfdGltZRgMIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASOQoTcGVuZGluZ19wZXJtaXNzaW9ucxgOIAMoCzIcLmh1Ymxvby52MS5QZXJtaXNzaW9uUmVxdWVzdBIPCgdzdW1tYXJ5GA8gASgJEioKB2ZhaWx1cmUYECABKAsyGS5odWJsb28udjEuU2Vzc2lvbkZhaWx1cmUSFgoOZWZmb3J0X3BlbmRpbmcYESABKAgSEAoIaW1wb3J0ZWQYFCABKAgSDwoHaXNfbGl2ZRgVIAEoCBIgCgNnaXQYEiABKAsyEy5odWJsb28udjEuR2l0U3RhdGUSDwoHZGVsZXRlZBgWIAEoCEoECA0QDlIScGVuZGluZ19wZXJtaXNzaW9uIkMKDlNlc3Npb25GYWlsdXJlEiMKBGtpbmQYASABKA4yFS5odWJsb28udjEuTm90aWNlS2luZBIMCgRjb2RlGAIgASgJIu0CCg9TZXNzaW9uU2V0dGluZ3MSDQoFbW9kZWwYASABKAkSDgoGZWZmb3J0GAIgASgJEhcKD3Blcm1pc3Npb25fbW9kZRgDIAEoCRIwCgNlbnYYBCADKAsyIy5odWJsb28udjEuU2Vzc2lvblNldHRpbmdzLkVudkVudHJ5EhgKEGFyY2hpdmVfb25fbWVyZ2UYBSABKAgSQAoLY3JlZGVudGlhbHMYBiADKAsyKy5odWJsb28udjEuU2Vzc2lvblNldHRpbmdzLkNyZWRlbnRpYWxzRW50cnkSHAoUY2xhdWRlX3NldHRpbmdzX2pzb24YByABKAkSFgoOc2VhbGVkX3NlY3JldHMYCCABKAwaKgoIRW52RW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ARoyChBDcmVkZW50aWFsc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEigAIKDlNlc3Npb25TZWNyZXRzEi8KA2VudhgBIAMoCzIiLmh1Ymxvby52MS5TZXNzaW9uU2VjcmV0cy5FbnZFbnRyeRI/CgtjcmVkZW50aWFscxgCIAMoCzIqLmh1Ymxvby52MS5TZXNzaW9uU2VjcmV0cy5DcmVkZW50aWFsc0VudHJ5EhwKFGNsYXVkZV9zZXR0aW5nc19qc29uGAMgASgJGioKCEVudkVudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEaMgoQQ3JlZGVudGlhbHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIq0BChFQZXJtaXNzaW9uUmVxdWVzdBISCgpyZXF1ZXN0X2lkGAEgASgJEhEKCXRvb2xfbmFtZRgCIAEoCRISCgppbnB1dF9qc29uGAMgASgJEicKBGtpbmQYBCABKA4yGS5odWJsb28udjEuUGVybWlzc2lvbktpbmQSJgoJcXVlc3Rpb25zGAUgAygLMhMuaHVibG9vLnYxLlF1ZXN0aW9uEgwKBHBsYW4YBiABKAkibgoIUXVlc3Rpb24SEAoIcXVlc3Rpb24YASABKAkSDgoGaGVhZGVyGAIgASgJEioKB29wdGlvbnMYAyADKAsyGS5odWJsb28udjEuUXVlc3Rpb25PcHRpb24SFAoMbXVsdGlfc2VsZWN0GAQgASgIIjQKDlF1ZXN0aW9uT3B0aW9uEg0KBWxhYmVsGAEgASgJEhMKC2Rlc2NyaXB0aW9uGAIgASgJIkAKDlF1ZXN0aW9uQW5zd2VyEhAKCHF1ZXN0aW9uGAEgASgJEg4KBmxhYmVscxgCIAMoCRIMCgR0ZXh0GAMgASgJIrQBChRDcmVhdGVTZXNzaW9uUmVxdWVzdBILCgNjd2QYASABKAkSDAoEa2luZBgCIAEoCRIsCghzZXR0aW5ncxgDIAEoCzIaLmh1Ymxvby52MS5TZXNzaW9uU2V0dGluZ3MSDAoEdGV4dBgEIAEoCRIZChFjbGllbnRfbWVzc2FnZV9pZBgFIAEoCRIqCgZpbWFnZXMYBiADKAsyGi5odWJsb28udjEuSW1hZ2VBdHRhY2htZW50IjMKD0ltYWdlQXR0YWNobWVudBISCgptZWRpYV90eXBlGAEgASgJEgwKBGRhdGEYAiABKAwiPAoVQ3JlYXRlU2Vzc2lvblJlc3BvbnNlEiMKB3Nlc3Npb24YASABKAsyEi5odWJsb28udjEuU2Vzc2lvbiJWChNMaXN0U2Vzc2lvbnNSZXF1ZXN0EhgKEGluY2x1ZGVfYXJjaGl2ZWQYASABKAgSEQoJcGFnZV9zaXplGAIgASgFEhIKCnBhZ2VfdG9rZW4YAyABKAkiZQoUTGlzdFNlc3Npb25zUmVzcG9uc2USJAoIc2Vzc2lvbnMYASADKAsyEi5odWJsb28udjEuU2Vzc2lvbhIOCgZjdXJzb3IYAiABKAMSFwoPbmV4dF9wYWdlX3Rva2VuGAMgASgJIicKEUdldFNlc3Npb25SZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkiOQoSR2V0U2Vzc2lvblJlc3BvbnNlEiMKB3Nlc3Npb24YASABKAsyEi5odWJsb28udjEuU2Vzc2lvbiLMAQoUVXBkYXRlU2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRISCgV0aXRsZRgCIAEoCUgAiAEBEhIKBW1vZGVsGAMgASgJSAGIAQESEwoGZWZmb3J0GAQgASgJSAKIAQESHAoPcGVybWlzc2lvbl9tb2RlGAUgASgJSAOIAQESEgoKY29tbWFuZF9pZBgGIAEoCUIICgZfdGl0bGVCCAoGX21vZGVsQgkKB19lZmZvcnRCEgoQX3Blcm1pc3Npb25fbW9kZSJUChVVcGRhdGVTZXNzaW9uUmVzcG9uc2USIwoHc2Vzc2lvbhgBIAEoCzISLmh1Ymxvby52MS5TZXNzaW9uEhYKDmVmZm9ydF9wZW5kaW5nGAIgASgIIrgBChJTZW5kTWVzc2FnZVJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIZChFjbGllbnRfbWVzc2FnZV9pZBgCIAEoCRIMCgR0ZXh0GAMgASgJEgsKA25vdxgEIAEoCBIsCghzZXR0aW5ncxgFIAEoCzIaLmh1Ymxvby52MS5TZXNzaW9uU2V0dGluZ3MSKgoGaW1hZ2VzGAYgAygLMhouaHVibG9vLnYxLkltYWdlQXR0YWNobWVudCIVChNTZW5kTWVzc2FnZVJlc3BvbnNlIkcKFldpdGhkcmF3TWVzc2FnZVJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIZChFjbGllbnRfbWVzc2FnZV9pZBgCIAEoCSIsChdXaXRoZHJhd01lc3NhZ2VSZXNwb25zZRIRCgl3aXRoZHJhd24YASABKAgiRgoVU2VuZE1lc3NhZ2VOb3dSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSGQoRY2xpZW50X21lc3NhZ2VfaWQYAiABKAkiJgoWU2VuZE1lc3NhZ2VOb3dSZXNwb25zZRIMCgRzZW50GAEgASgIImQKF0ludGVycnVwdFNlc3Npb25SZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSEgoKY29tbWFuZF9pZBgCIAEoCRIhChlxdWV1ZWRfY2xpZW50X21lc3NhZ2VfaWRzGAMgAygJIhoKGEludGVycnVwdFNlc3Npb25SZXNwb25zZSLDAQoXQW5zd2VyUGVybWlzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRISCgpyZXF1ZXN0X2lkGAIgASgJEg0KBWFsbG93GAMgASgIEg4KBmFsd2F5cxgEIAEoCBIPCgdtZXNzYWdlGAUgASgJEhIKCmNvbW1hbmRfaWQYBiABKAkSKgoHYW5zd2VycxgHIAMoCzIZLmh1Ymxvby52MS5RdWVzdGlvbkFuc3dlchIQCghmZWVkYmFjaxgIIAEoCSIaChhBbnN3ZXJQZXJtaXNzaW9uUmVzcG9uc2UiOQoPTWFya1JlYWRSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSEgoKY29tbWFuZF9pZBgCIAEoCSISChBNYXJrUmVhZFJlc3BvbnNlIj8KFUFyY2hpdmVTZXNzaW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEhIKCmNvbW1hbmRfaWQYAiABKAkiGAoWQXJjaGl2ZVNlc3Npb25SZXNwb25zZSI8ChJTdG9wU2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRISCgpjb21tYW5kX2lkGAIgASgJIhUKE1N0b3BTZXNzaW9uUmVzcG9uc2UiQAoWQ29tcGxldGVTZXNzaW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEhIKCmNvbW1hbmRfaWQYAiABKAkiPgoXQ29tcGxldGVTZXNzaW9uUmVzcG9uc2USIwoHc2Vzc2lvbhgBIAEoCzISLmh1Ymxvby52MS5TZXNzaW9uIkEKF0R1cGxpY2F0ZVNlc3Npb25SZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSEgoKY29tbWFuZF9pZBgCIAEoCSI/ChhEdXBsaWNhdGVTZXNzaW9uUmVzcG9uc2USIwoHc2Vzc2lvbhgBIAEoCzISLmh1Ymxvby52MS5TZXNzaW9uIj4KFERlbGV0ZVNlc3Npb25SZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkSEgoKY29tbWFuZF9pZBgCIAEoCSIXChVEZWxldGVTZXNzaW9uUmVzcG9uc2UiQQoXVW5hcmNoaXZlU2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRISCgpjb21tYW5kX2lkGAIgASgJIhoKGFVuYXJjaGl2ZVNlc3Npb25SZXNwb25zZSKDAQoQTGlzdEl0ZW1zUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEg4KBmJlZm9yZRgCIAEoAxINCgVsaW1pdBgDIAEoBRIqCgthZ2VudF9zY29wZRgEIAEoDjIVLmh1Ymxvby52MS5BZ2VudFNjb3BlEhAKCGFnZW50X2lkGAUgASgJIkUKEUxpc3RJdGVtc1Jlc3BvbnNlEh4KBWl0ZW1zGAEgAygLMg8uaHVibG9vLnYxLkl0ZW0SEAoIaGFzX21vcmUYAiABKAgiKAoSTGlzdE1vZHVsZXNSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkiPgoTTGlzdE1vZHVsZXNSZXNwb25zZRInCgdtb2R1bGVzGAEgAygLMhYuaHVibG9vLnYxLk1vZHVsZVN0YXRlIicKEUxpc3RNb2RlbHNSZXF1ZXN0EhIKCnNlc3Npb25faWQYASABKAkifQoSTGlzdE1vZGVsc1Jlc3BvbnNlEiAKBm1vZGVscxgBIAMoCzIQLmh1Ymxvby52MS5Nb2RlbBIVCg1kZWZhdWx0X21vZGVsGAIgASgJEhYKDmRlZmF1bHRfZWZmb3J0GAMgASgJEhYKDnJ1bm5pbmdfZWZmb3J0GAQgASgJIikKE0xpc3RDb21tYW5kc1JlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCSI8ChRMaXN0Q29tbWFuZHNSZXNwb25zZRIkCghjb21tYW5kcxgBIAMoCzISLmh1Ymxvby52MS5Db21tYW5kIkcKE1N1Z2dlc3RGaWxlc1JlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRINCgVxdWVyeRgCIAEoCRINCgVsaW1pdBgDIAEoBSJAChRTdWdnZXN0RmlsZXNSZXNwb25zZRIoCgVmaWxlcxgBIAMoCzIZLmh1Ymxvby52MS5GaWxlU3VnZ2VzdGlvbiJ+ChRSZXdpbmRTZXNzaW9uUmVxdWVzdBISCgpzZXNzaW9uX2lkGAEgASgJEhkKEWNsaWVudF9tZXNzYWdlX2lkGAIgASgJEiMKBG1vZGUYAyABKA4yFS5odWJsb28udjEuUmV3aW5kTW9kZRISCgpjb21tYW5kX2lkGAQgASgJIqYBChVSZXdpbmRTZXNzaW9uUmVzcG9uc2USFQoNZmlsZXNfY2hhbmdlZBgBIAMoCRISCgppbnNlcnRpb25zGAIgASgFEhEKCWRlbGV0aW9ucxgDIAEoBRIVCg1za2lwcGVkX2xpbmtzGAQgASgFEg8KB3JlZnVzZWQYBSABKAgSJwoHZHJvcHBlZBgGIAMoCzIWLmh1Ymxvby52MS5Vc2VyTWVzc2FnZSJXChJGb3JrU2Vzc2lvblJlcXVlc3QSEgoKc2Vzc2lvbl9pZBgBIAEoCRIZChFjbGllbnRfbWVzc2FnZV9pZBgCIAEoCRISCgpjb21tYW5kX2lkGAMgASgJIjoKE0ZvcmtTZXNzaW9uUmVzcG9uc2USIwoHc2Vzc2lvbhgBIAEoCzISLmh1Ymxvby52MS5TZXNzaW9uKtABCgxTZXNzaW9uU3RhdGUSHQoZU0VTU0lPTl9TVEFURV9VTlNQRUNJRklFRBAAEhoKFlNFU1NJT05fU1RBVEVfU1RBUlRJTkcQARIZChVTRVNTSU9OX1NUQVRFX1dPUktJTkcQAhIZChVTRVNTSU9OX1NUQVRFX1dBSVRJTkcQAxIdChlTRVNTSU9OX1NUQVRFX0lOVEVSUlVQVEVEEAQSFgoSU0VTU0lPTl9TVEFURV9ET05FEAUSGAoUU0VTU0lPTl9TVEFURV9GQUlMRUQQBiqDAQoOUGVybWlzc2lvbktpbmQSHwobUEVSTUlTU0lPTl9LSU5EX1VOU1BFQ0lGSUVEEAASGAoUUEVSTUlTU0lPTl9LSU5EX1RPT0wQARIcChhQRVJNSVNTSU9OX0tJTkRfUVVFU1RJT04QAhIYChRQRVJNSVNTSU9OX0tJTkRfUExBThADKlYKCkFnZW50U2NvcGUSGwoXQUdFTlRfU0NPUEVfVU5TUEVDSUZJRUQQABIUChBBR0VOVF9TQ09QRV9NQUlOEAESFQoRQUdFTlRfU0NPUEVfQUdFTlQQAjKlFwoOU2Vzc2lvblNlcnZpY2USawoNQ3JlYXRlU2Vzc2lvbhIfLmh1Ymxvby52MS5DcmVhdGVTZXNzaW9uUmVxdWVzdBogLmh1Ymxvby52MS5DcmVhdGVTZXNzaW9uUmVzcG9uc2UiF4LT5JMCEToBKiIML3YxL3Nlc3Npb25zEmUKDExpc3RTZXNzaW9ucxIeLmh1Ymxvby52MS5MaXN0U2Vzc2lvbnNSZXF1ZXN0Gh8uaHVibG9vLnYxLkxpc3RTZXNzaW9uc1Jlc3BvbnNlIhSC0+STAg4SDC92MS9zZXNzaW9ucxJsCgpHZXRTZXNzaW9uEhwuaHVibG9vLnYxLkdldFNlc3Npb25SZXF1ZXN0Gh0uaHVibG9vLnYxLkdldFNlc3Npb25SZXNwb25zZSIhgtPkkwIbEhkvdjEvc2Vzc2lvbnMve3Nlc3Npb25faWR9EngKDVVwZGF0ZVNlc3Npb24SHy5odWJsb28udjEuVXBkYXRlU2Vzc2lvblJlcXVlc3QaIC5odWJsb28udjEuVXBkYXRlU2Vzc2lvblJlc3BvbnNlIiSC0+STAh46ASoyGS92MS9zZXNzaW9ucy97c2Vzc2lvbl9pZH0SewoLU2VuZE1lc3NhZ2USHS5odWJsb28udjEuU2VuZE1lc3NhZ2VSZXF1ZXN0Gh4uaHVibG9vLnYxLlNlbmRNZXNzYWdlUmVzcG9uc2UiLYLT5JMCJzoBKiIiL3YxL3Nlc3Npb25zL3tzZXNzaW9uX2lkfS9tZXNzYWdlcxKkAQoPV2l0aGRyYXdNZXNzYWdlEiEuaHVibG9vLnYxLldpdGhkcmF3TWVzc2FnZVJlcXVlc3QaIi5odWJsb28udjEuV2l0aGRyYXdNZXNzYWdlUmVzcG9uc2UiSoLT5JMCRDoBKiI/L3YxL3Nlc3Npb25zL3tzZXNzaW9uX2lkfS9tZXNzYWdlcy97Y2xpZW50X21lc3NhZ2VfaWR9L3dpdGhkcmF3EqEBCg5TZW5kTWVzc2FnZU5vdxIgLmh1Ymxvby52MS5TZW5kTWVzc2FnZU5vd1JlcXVlc3QaIS5odWJsb28udjEuU2VuZE1lc3NhZ2VOb3dSZXNwb25zZSJKgtPkkwJEOgEqIj8vdjEvc2Vzc2lvbnMve3Nlc3Npb25faWR9L21lc3NhZ2VzL3tjbGllbnRfbWVzc2FnZV9pZH0vc2VuZC1ub3cSiwEKEEludGVycnVwdFNlc3Npb24SIi5odWJsb28udjEuSW50ZXJydXB0U2Vzc2lvblJlcXVlc3QaIy5odWJsb28udjEuSW50ZXJydXB0U2Vzc2lvblJlc3BvbnNlIi6C0+STAig6ASoiIy92MS9zZXNzaW9ucy97c2Vzc2lvbl9pZH0vaW50ZXJydXB0EpoBChBBbnN3ZXJQZXJtaXNzaW9uEiIuaHVibG9vLnYxLkFuc3dlclBlcm1pc3Npb25SZXF1ZXN0GiMuaHVibG9vLnYxLkFuc3dlclBlcm1pc3Npb25SZXNwb25zZSI9gtPkkwI3OgEqIjIvdjEvc2Vzc2lvbnMve3Nlc3Npb25faWR9L3Blcm1pc3Npb25zL3tyZXF1ZXN0X2lkfRJuCghNYXJrUmVhZBIaLmh1Ymxvby52MS5NYXJrUmVhZFJlcXVlc3QaGy5odWJsb28udjEuTWFya1JlYWRSZXNwb25zZSIpgtPkkwIjOgEqIh4vdjEvc2Vzc2lvbnMve3Nlc3Npb25faWR9L3JlYWQSgwEKDkFyY2hpdmVTZXNzaW9uEiAuaHVibG9vLnYxLkFyY2hpdmVTZXNzaW9uUmVxdWVzdBohLmh1Ymxvby52MS5BcmNoaXZlU2Vzc2lvblJlc3BvbnNlIiyC0+STAiY6ASoiIS92MS9zZXNzaW9ucy97c2Vzc2lvbl9pZH0vYXJjaGl2ZRJ3CgtTdG9wU2Vzc2lvbhIdLmh1Ymxvby52MS5TdG9wU2Vzc2lvblJlcXVlc3QaHi5odWJsb28udjEuU3RvcFNlc3Npb25SZXNwb25zZSIpgtPkkwIjOgEqIh4vdjEvc2Vzc2lvbnMve3Nlc3Npb25faWR9L3N0b3AShwEKD0NvbXBsZXRlU2Vzc2lvbhIhLmh1Ymxvby52MS5Db21wbGV0ZVNlc3Npb25SZXF1ZXN0GiIuaHVibG9vLnYxLkNvbXBsZXRlU2Vzc2lvblJlc3BvbnNlIi2C0+STAic6ASoiIi92MS9zZXNzaW9ucy97c2Vzc2lvbl9pZH0vY29tcGxldGUSiwEKEER1cGxpY2F0ZVNlc3Npb24SIi5odWJsb28udjEuRHVwbGljYXRlU2Vzc2lvblJlcXVlc3QaIy5odWJsb28udjEuRHVwbGljYXRlU2Vzc2lvblJlc3BvbnNlIi6C0+STAig6ASoiIy92MS9zZXNzaW9ucy97c2Vzc2lvbl9pZH0vZHVwbGljYXRlEn8KDURlbGV0ZVNlc3Npb24SHy5odWJsb28udjEuRGVsZXRlU2Vzc2lvblJlcXVlc3QaIC5odWJsb28udjEuRGVsZXRlU2Vzc2lvblJlc3BvbnNlIiuC0+STAiU6ASoiIC92MS9zZXNzaW9ucy97c2Vzc2lvbl9pZH0vZGVsZXRlEosBChBVbmFyY2hpdmVTZXNzaW9uEiIuaHVibG9vLnYxLlVuYXJjaGl2ZVNlc3Npb25SZXF1ZXN0GiMuaHVibG9vLnYxLlVuYXJjaGl2ZVNlc3Npb25SZXNwb25zZSIugtPkkwIoOgEqIiMvdjEvc2Vzc2lvbnMve3Nlc3Npb25faWR9L3VuYXJjaGl2ZRJ3CgtMaXN0TW9kdWxlcxIdLmh1Ymxvby52MS5MaXN0TW9kdWxlc1JlcXVlc3QaHi5odWJsb28udjEuTGlzdE1vZHVsZXNSZXNwb25zZSIpgtPkkwIjEiEvdjEvc2Vzc2lvbnMve3Nlc3Npb25faWR9L21vZHVsZXMScwoKTGlzdE1vZGVscxIcLmh1Ymxvby52MS5MaXN0TW9kZWxzUmVxdWVzdBodLmh1Ymxvby52MS5MaXN0TW9kZWxzUmVzcG9uc2UiKILT5JMCIhIgL3YxL3Nlc3Npb25zL3tzZXNzaW9uX2lkfS9tb2RlbHMSewoMTGlzdENvbW1hbmRzEh4uaHVibG9vLnYxLkxpc3RDb21tYW5kc1JlcXVlc3QaHy5odWJsb28udjEuTGlzdENvbW1hbmRzUmVzcG9uc2UiKoLT5JMCJBIiL3YxL3Nlc3Npb25zL3tzZXNzaW9uX2lkfS9jb21tYW5kcxJ4CgxTdWdnZXN0RmlsZXMSHi5odWJsb28udjEuU3VnZ2VzdEZpbGVzUmVxdWVzdBofLmh1Ymxvby52MS5TdWdnZXN0RmlsZXNSZXNwb25zZSIngtPkkwIhEh8vdjEvc2Vzc2lvbnMve3Nlc3Npb25faWR9L2ZpbGVzEn8KDVJld2luZFNlc3Npb24SHy5odWJsb28udjEuUmV3aW5kU2Vzc2lvblJlcXVlc3QaIC5odWJsb28udjEuUmV3aW5kU2Vzc2lvblJlc3BvbnNlIiuC0+STAiU6ASoiIC92MS9zZXNzaW9ucy97c2Vzc2lvbl9pZH0vcmV3aW5kEncKC0ZvcmtTZXNzaW9uEh0uaHVibG9vLnYxLkZvcmtTZXNzaW9uUmVxdWVzdBoeLmh1Ymxvby52MS5Gb3JrU2Vzc2lvblJlc3BvbnNlIimC0+STAiM6ASoiHi92MS9zZXNzaW9ucy97c2Vzc2lvbl9pZH0vZm9yaxJvCglMaXN0SXRlbXMSGy5odWJsb28udjEuTGlzdEl0ZW1zUmVxdWVzdBocLmh1Ymxvby52MS5MaXN0SXRlbXNSZXNwb25zZSIngtPkkwIhEh8vdjEvc2Vzc2lvbnMve3Nlc3Npb25faWR9L2l0ZW1zQpwBCg1jb20uaHVibG9vLnYxQgxTZXNzaW9uUHJvdG9QAVo4Z2l0aHViLmNvbS9odWJsb28vaHVibG9vL2ludGVybmFsL2dlbi9odWJsb28vdjE7aHVibG9vdjGiAgNIWFiqAglIdWJsb28uVjHKAglIdWJsb29cVjHiAhVIdWJsb29cVjFcR1BCTWV0YWRhdGHqAgpIdWJsb286OlYxYgZwcm90bzM", [file_google_api_annotations, file_google_protobuf_timestamp, file_hubloo_v1_composer, file_hubloo_v1_item, file_hubloo_v1_module, file_hubloo_v1_project]);
 
 /**
  * Session is an agent session of the user on this machine.
@@ -892,6 +892,50 @@ export const WithdrawMessageResponseSchema: GenMessage<WithdrawMessageResponse> 
   messageDesc(file_hubloo_v1_session, 20);
 
 /**
+ * @generated from message hubloo.v1.SendMessageNowRequest
+ */
+export type SendMessageNowRequest = Message<"hubloo.v1.SendMessageNowRequest"> & {
+  /**
+   * @generated from field: string session_id = 1;
+   */
+  sessionId: string;
+
+  /**
+   * The identifier the app gave the message.
+   *
+   * @generated from field: string client_message_id = 2;
+   */
+  clientMessageId: string;
+};
+
+/**
+ * Describes the message hubloo.v1.SendMessageNowRequest.
+ * Use `create(SendMessageNowRequestSchema)` to create a new message.
+ */
+export const SendMessageNowRequestSchema: GenMessage<SendMessageNowRequest> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_session, 21);
+
+/**
+ * @generated from message hubloo.v1.SendMessageNowResponse
+ */
+export type SendMessageNowResponse = Message<"hubloo.v1.SendMessageNowResponse"> & {
+  /**
+   * Whether the message still waited in the queue, which the agent now takes: false when the agent
+   * took it first, or it waits in no queue.
+   *
+   * @generated from field: bool sent = 1;
+   */
+  sent: boolean;
+};
+
+/**
+ * Describes the message hubloo.v1.SendMessageNowResponse.
+ * Use `create(SendMessageNowResponseSchema)` to create a new message.
+ */
+export const SendMessageNowResponseSchema: GenMessage<SendMessageNowResponse> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_session, 22);
+
+/**
  * @generated from message hubloo.v1.InterruptSessionRequest
  */
 export type InterruptSessionRequest = Message<"hubloo.v1.InterruptSessionRequest"> & {
@@ -906,6 +950,17 @@ export type InterruptSessionRequest = Message<"hubloo.v1.InterruptSessionRequest
    * @generated from field: string command_id = 2;
    */
   commandId: string;
+
+  /**
+   * The messages of the user the app showed waiting in the queue as the user stopped the agent, by
+   * the identifier the app gave them: they come next. A turn one of them opened since goes on: the
+   * user stopped the turn before it. A turn that only took one of them in is the one the user
+   * stopped, and stops; the agent puts the message back in its queue when the model had not begun
+   * to answer it.
+   *
+   * @generated from field: repeated string queued_client_message_ids = 3;
+   */
+  queuedClientMessageIds: string[];
 };
 
 /**
@@ -913,7 +968,7 @@ export type InterruptSessionRequest = Message<"hubloo.v1.InterruptSessionRequest
  * Use `create(InterruptSessionRequestSchema)` to create a new message.
  */
 export const InterruptSessionRequestSchema: GenMessage<InterruptSessionRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_session, 21);
+  messageDesc(file_hubloo_v1_session, 23);
 
 /**
  * @generated from message hubloo.v1.InterruptSessionResponse
@@ -926,7 +981,7 @@ export type InterruptSessionResponse = Message<"hubloo.v1.InterruptSessionRespon
  * Use `create(InterruptSessionResponseSchema)` to create a new message.
  */
 export const InterruptSessionResponseSchema: GenMessage<InterruptSessionResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_session, 22);
+  messageDesc(file_hubloo_v1_session, 24);
 
 /**
  * @generated from message hubloo.v1.AnswerPermissionRequest
@@ -992,7 +1047,7 @@ export type AnswerPermissionRequest = Message<"hubloo.v1.AnswerPermissionRequest
  * Use `create(AnswerPermissionRequestSchema)` to create a new message.
  */
 export const AnswerPermissionRequestSchema: GenMessage<AnswerPermissionRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_session, 23);
+  messageDesc(file_hubloo_v1_session, 25);
 
 /**
  * @generated from message hubloo.v1.AnswerPermissionResponse
@@ -1005,7 +1060,7 @@ export type AnswerPermissionResponse = Message<"hubloo.v1.AnswerPermissionRespon
  * Use `create(AnswerPermissionResponseSchema)` to create a new message.
  */
 export const AnswerPermissionResponseSchema: GenMessage<AnswerPermissionResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_session, 24);
+  messageDesc(file_hubloo_v1_session, 26);
 
 /**
  * @generated from message hubloo.v1.MarkReadRequest
@@ -1029,7 +1084,7 @@ export type MarkReadRequest = Message<"hubloo.v1.MarkReadRequest"> & {
  * Use `create(MarkReadRequestSchema)` to create a new message.
  */
 export const MarkReadRequestSchema: GenMessage<MarkReadRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_session, 25);
+  messageDesc(file_hubloo_v1_session, 27);
 
 /**
  * @generated from message hubloo.v1.MarkReadResponse
@@ -1042,7 +1097,7 @@ export type MarkReadResponse = Message<"hubloo.v1.MarkReadResponse"> & {
  * Use `create(MarkReadResponseSchema)` to create a new message.
  */
 export const MarkReadResponseSchema: GenMessage<MarkReadResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_session, 26);
+  messageDesc(file_hubloo_v1_session, 28);
 
 /**
  * @generated from message hubloo.v1.ArchiveSessionRequest
@@ -1066,7 +1121,7 @@ export type ArchiveSessionRequest = Message<"hubloo.v1.ArchiveSessionRequest"> &
  * Use `create(ArchiveSessionRequestSchema)` to create a new message.
  */
 export const ArchiveSessionRequestSchema: GenMessage<ArchiveSessionRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_session, 27);
+  messageDesc(file_hubloo_v1_session, 29);
 
 /**
  * @generated from message hubloo.v1.ArchiveSessionResponse
@@ -1079,7 +1134,7 @@ export type ArchiveSessionResponse = Message<"hubloo.v1.ArchiveSessionResponse">
  * Use `create(ArchiveSessionResponseSchema)` to create a new message.
  */
 export const ArchiveSessionResponseSchema: GenMessage<ArchiveSessionResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_session, 28);
+  messageDesc(file_hubloo_v1_session, 30);
 
 /**
  * @generated from message hubloo.v1.StopSessionRequest
@@ -1103,7 +1158,7 @@ export type StopSessionRequest = Message<"hubloo.v1.StopSessionRequest"> & {
  * Use `create(StopSessionRequestSchema)` to create a new message.
  */
 export const StopSessionRequestSchema: GenMessage<StopSessionRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_session, 29);
+  messageDesc(file_hubloo_v1_session, 31);
 
 /**
  * @generated from message hubloo.v1.StopSessionResponse
@@ -1116,7 +1171,7 @@ export type StopSessionResponse = Message<"hubloo.v1.StopSessionResponse"> & {
  * Use `create(StopSessionResponseSchema)` to create a new message.
  */
 export const StopSessionResponseSchema: GenMessage<StopSessionResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_session, 30);
+  messageDesc(file_hubloo_v1_session, 32);
 
 /**
  * @generated from message hubloo.v1.CompleteSessionRequest
@@ -1140,7 +1195,7 @@ export type CompleteSessionRequest = Message<"hubloo.v1.CompleteSessionRequest">
  * Use `create(CompleteSessionRequestSchema)` to create a new message.
  */
 export const CompleteSessionRequestSchema: GenMessage<CompleteSessionRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_session, 31);
+  messageDesc(file_hubloo_v1_session, 33);
 
 /**
  * @generated from message hubloo.v1.CompleteSessionResponse
@@ -1157,7 +1212,7 @@ export type CompleteSessionResponse = Message<"hubloo.v1.CompleteSessionResponse
  * Use `create(CompleteSessionResponseSchema)` to create a new message.
  */
 export const CompleteSessionResponseSchema: GenMessage<CompleteSessionResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_session, 32);
+  messageDesc(file_hubloo_v1_session, 34);
 
 /**
  * @generated from message hubloo.v1.DuplicateSessionRequest
@@ -1182,7 +1237,7 @@ export type DuplicateSessionRequest = Message<"hubloo.v1.DuplicateSessionRequest
  * Use `create(DuplicateSessionRequestSchema)` to create a new message.
  */
 export const DuplicateSessionRequestSchema: GenMessage<DuplicateSessionRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_session, 33);
+  messageDesc(file_hubloo_v1_session, 35);
 
 /**
  * @generated from message hubloo.v1.DuplicateSessionResponse
@@ -1201,7 +1256,7 @@ export type DuplicateSessionResponse = Message<"hubloo.v1.DuplicateSessionRespon
  * Use `create(DuplicateSessionResponseSchema)` to create a new message.
  */
 export const DuplicateSessionResponseSchema: GenMessage<DuplicateSessionResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_session, 34);
+  messageDesc(file_hubloo_v1_session, 36);
 
 /**
  * @generated from message hubloo.v1.DeleteSessionRequest
@@ -1225,7 +1280,7 @@ export type DeleteSessionRequest = Message<"hubloo.v1.DeleteSessionRequest"> & {
  * Use `create(DeleteSessionRequestSchema)` to create a new message.
  */
 export const DeleteSessionRequestSchema: GenMessage<DeleteSessionRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_session, 35);
+  messageDesc(file_hubloo_v1_session, 37);
 
 /**
  * @generated from message hubloo.v1.DeleteSessionResponse
@@ -1238,7 +1293,7 @@ export type DeleteSessionResponse = Message<"hubloo.v1.DeleteSessionResponse"> &
  * Use `create(DeleteSessionResponseSchema)` to create a new message.
  */
 export const DeleteSessionResponseSchema: GenMessage<DeleteSessionResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_session, 36);
+  messageDesc(file_hubloo_v1_session, 38);
 
 /**
  * @generated from message hubloo.v1.UnarchiveSessionRequest
@@ -1262,7 +1317,7 @@ export type UnarchiveSessionRequest = Message<"hubloo.v1.UnarchiveSessionRequest
  * Use `create(UnarchiveSessionRequestSchema)` to create a new message.
  */
 export const UnarchiveSessionRequestSchema: GenMessage<UnarchiveSessionRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_session, 37);
+  messageDesc(file_hubloo_v1_session, 39);
 
 /**
  * @generated from message hubloo.v1.UnarchiveSessionResponse
@@ -1275,7 +1330,7 @@ export type UnarchiveSessionResponse = Message<"hubloo.v1.UnarchiveSessionRespon
  * Use `create(UnarchiveSessionResponseSchema)` to create a new message.
  */
 export const UnarchiveSessionResponseSchema: GenMessage<UnarchiveSessionResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_session, 38);
+  messageDesc(file_hubloo_v1_session, 40);
 
 /**
  * @generated from message hubloo.v1.ListItemsRequest
@@ -1321,7 +1376,7 @@ export type ListItemsRequest = Message<"hubloo.v1.ListItemsRequest"> & {
  * Use `create(ListItemsRequestSchema)` to create a new message.
  */
 export const ListItemsRequestSchema: GenMessage<ListItemsRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_session, 39);
+  messageDesc(file_hubloo_v1_session, 41);
 
 /**
  * @generated from message hubloo.v1.ListItemsResponse
@@ -1347,7 +1402,7 @@ export type ListItemsResponse = Message<"hubloo.v1.ListItemsResponse"> & {
  * Use `create(ListItemsResponseSchema)` to create a new message.
  */
 export const ListItemsResponseSchema: GenMessage<ListItemsResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_session, 40);
+  messageDesc(file_hubloo_v1_session, 42);
 
 /**
  * @generated from message hubloo.v1.ListModulesRequest
@@ -1364,7 +1419,7 @@ export type ListModulesRequest = Message<"hubloo.v1.ListModulesRequest"> & {
  * Use `create(ListModulesRequestSchema)` to create a new message.
  */
 export const ListModulesRequestSchema: GenMessage<ListModulesRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_session, 41);
+  messageDesc(file_hubloo_v1_session, 43);
 
 /**
  * @generated from message hubloo.v1.ListModulesResponse
@@ -1383,7 +1438,7 @@ export type ListModulesResponse = Message<"hubloo.v1.ListModulesResponse"> & {
  * Use `create(ListModulesResponseSchema)` to create a new message.
  */
 export const ListModulesResponseSchema: GenMessage<ListModulesResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_session, 42);
+  messageDesc(file_hubloo_v1_session, 44);
 
 /**
  * @generated from message hubloo.v1.ListModelsRequest
@@ -1400,7 +1455,7 @@ export type ListModelsRequest = Message<"hubloo.v1.ListModelsRequest"> & {
  * Use `create(ListModelsRequestSchema)` to create a new message.
  */
 export const ListModelsRequestSchema: GenMessage<ListModelsRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_session, 43);
+  messageDesc(file_hubloo_v1_session, 45);
 
 /**
  * @generated from message hubloo.v1.ListModelsResponse
@@ -1445,7 +1500,7 @@ export type ListModelsResponse = Message<"hubloo.v1.ListModelsResponse"> & {
  * Use `create(ListModelsResponseSchema)` to create a new message.
  */
 export const ListModelsResponseSchema: GenMessage<ListModelsResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_session, 44);
+  messageDesc(file_hubloo_v1_session, 46);
 
 /**
  * @generated from message hubloo.v1.ListCommandsRequest
@@ -1462,7 +1517,7 @@ export type ListCommandsRequest = Message<"hubloo.v1.ListCommandsRequest"> & {
  * Use `create(ListCommandsRequestSchema)` to create a new message.
  */
 export const ListCommandsRequestSchema: GenMessage<ListCommandsRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_session, 45);
+  messageDesc(file_hubloo_v1_session, 47);
 
 /**
  * @generated from message hubloo.v1.ListCommandsResponse
@@ -1479,7 +1534,7 @@ export type ListCommandsResponse = Message<"hubloo.v1.ListCommandsResponse"> & {
  * Use `create(ListCommandsResponseSchema)` to create a new message.
  */
 export const ListCommandsResponseSchema: GenMessage<ListCommandsResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_session, 46);
+  messageDesc(file_hubloo_v1_session, 48);
 
 /**
  * @generated from message hubloo.v1.SuggestFilesRequest
@@ -1510,7 +1565,7 @@ export type SuggestFilesRequest = Message<"hubloo.v1.SuggestFilesRequest"> & {
  * Use `create(SuggestFilesRequestSchema)` to create a new message.
  */
 export const SuggestFilesRequestSchema: GenMessage<SuggestFilesRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_session, 47);
+  messageDesc(file_hubloo_v1_session, 49);
 
 /**
  * @generated from message hubloo.v1.SuggestFilesResponse
@@ -1529,7 +1584,7 @@ export type SuggestFilesResponse = Message<"hubloo.v1.SuggestFilesResponse"> & {
  * Use `create(SuggestFilesResponseSchema)` to create a new message.
  */
 export const SuggestFilesResponseSchema: GenMessage<SuggestFilesResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_session, 48);
+  messageDesc(file_hubloo_v1_session, 50);
 
 /**
  * @generated from message hubloo.v1.RewindSessionRequest
@@ -1567,7 +1622,7 @@ export type RewindSessionRequest = Message<"hubloo.v1.RewindSessionRequest"> & {
  * Use `create(RewindSessionRequestSchema)` to create a new message.
  */
 export const RewindSessionRequestSchema: GenMessage<RewindSessionRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_session, 49);
+  messageDesc(file_hubloo_v1_session, 51);
 
 /**
  * @generated from message hubloo.v1.RewindSessionResponse
@@ -1624,7 +1679,7 @@ export type RewindSessionResponse = Message<"hubloo.v1.RewindSessionResponse"> &
  * Use `create(RewindSessionResponseSchema)` to create a new message.
  */
 export const RewindSessionResponseSchema: GenMessage<RewindSessionResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_session, 50);
+  messageDesc(file_hubloo_v1_session, 52);
 
 /**
  * @generated from message hubloo.v1.ForkSessionRequest
@@ -1656,7 +1711,7 @@ export type ForkSessionRequest = Message<"hubloo.v1.ForkSessionRequest"> & {
  * Use `create(ForkSessionRequestSchema)` to create a new message.
  */
 export const ForkSessionRequestSchema: GenMessage<ForkSessionRequest> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_session, 51);
+  messageDesc(file_hubloo_v1_session, 53);
 
 /**
  * @generated from message hubloo.v1.ForkSessionResponse
@@ -1675,7 +1730,7 @@ export type ForkSessionResponse = Message<"hubloo.v1.ForkSessionResponse"> & {
  * Use `create(ForkSessionResponseSchema)` to create a new message.
  */
 export const ForkSessionResponseSchema: GenMessage<ForkSessionResponse> = /*@__PURE__*/
-  messageDesc(file_hubloo_v1_session, 52);
+  messageDesc(file_hubloo_v1_session, 54);
 
 /**
  * SessionState is what a session is doing.
@@ -1880,6 +1935,18 @@ export const SessionService: GenService<{
     methodKind: "unary";
     input: typeof WithdrawMessageRequestSchema;
     output: typeof WithdrawMessageResponseSchema;
+  },
+  /**
+   * SendMessageNow has the agent take a message of the user waiting in the queue at once, as the
+   * send-now key of Claude Code does: the turn under way makes way for it, and the messages waiting
+   * go with it, in the order they were sent. A message the agent took already changes nothing.
+   *
+   * @generated from rpc hubloo.v1.SessionService.SendMessageNow
+   */
+  sendMessageNow: {
+    methodKind: "unary";
+    input: typeof SendMessageNowRequestSchema;
+    output: typeof SendMessageNowResponseSchema;
   },
   /**
    * InterruptSession stops what the agent does and sends the messages waiting in the queue.

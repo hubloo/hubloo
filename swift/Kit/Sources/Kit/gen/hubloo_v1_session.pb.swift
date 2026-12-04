@@ -845,6 +845,35 @@ public nonisolated struct Hubloo_V1_WithdrawMessageResponse: Sendable {
   public init() {}
 }
 
+public nonisolated struct Hubloo_V1_SendMessageNowRequest: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var sessionID: String = String()
+
+  /// The identifier the app gave the message.
+  public var clientMessageID: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Hubloo_V1_SendMessageNowResponse: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Whether the message still waited in the queue, which the agent now takes: false when the agent
+  /// took it first, or it waits in no queue.
+  public var sent: Bool = false
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 public nonisolated struct Hubloo_V1_InterruptSessionRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -854,6 +883,13 @@ public nonisolated struct Hubloo_V1_InterruptSessionRequest: Sendable {
 
   /// The identifier the app gave the command: giving it again for the session changes nothing.
   public var commandID: String = String()
+
+  /// The messages of the user the app showed waiting in the queue as the user stopped the agent, by
+  /// the identifier the app gave them: they come next. A turn one of them opened since goes on: the
+  /// user stopped the turn before it. A turn that only took one of them in is the one the user
+  /// stopped, and stops; the agent puts the message back in its queue when the model had not begun
+  /// to answer it.
+  public var queuedClientMessageIds: [String] = []
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -2427,9 +2463,74 @@ nonisolated extension Hubloo_V1_WithdrawMessageResponse: SwiftProtobuf.Message, 
   }
 }
 
+nonisolated extension Hubloo_V1_SendMessageNowRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SendMessageNowRequest"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{3}client_message_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.sessionID) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.clientMessageID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.sessionID.isEmpty {
+      try visitor.visitSingularStringField(value: self.sessionID, fieldNumber: 1)
+    }
+    if !self.clientMessageID.isEmpty {
+      try visitor.visitSingularStringField(value: self.clientMessageID, fieldNumber: 2)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_SendMessageNowRequest, rhs: Hubloo_V1_SendMessageNowRequest) -> Bool {
+    if lhs.sessionID != rhs.sessionID {return false}
+    if lhs.clientMessageID != rhs.clientMessageID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_SendMessageNowResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SendMessageNowResponse"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}sent\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularBoolField(value: &self.sent) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.sent != false {
+      try visitor.visitSingularBoolField(value: self.sent, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_SendMessageNowResponse, rhs: Hubloo_V1_SendMessageNowResponse) -> Bool {
+    if lhs.sent != rhs.sent {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
 nonisolated extension Hubloo_V1_InterruptSessionRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".InterruptSessionRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{3}command_id\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}session_id\0\u{3}command_id\0\u{3}queued_client_message_ids\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -2439,6 +2540,7 @@ nonisolated extension Hubloo_V1_InterruptSessionRequest: SwiftProtobuf.Message, 
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularStringField(value: &self.sessionID) }()
       case 2: try { try decoder.decodeSingularStringField(value: &self.commandID) }()
+      case 3: try { try decoder.decodeRepeatedStringField(value: &self.queuedClientMessageIds) }()
       default: break
       }
     }
@@ -2451,12 +2553,16 @@ nonisolated extension Hubloo_V1_InterruptSessionRequest: SwiftProtobuf.Message, 
     if !self.commandID.isEmpty {
       try visitor.visitSingularStringField(value: self.commandID, fieldNumber: 2)
     }
+    if !self.queuedClientMessageIds.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.queuedClientMessageIds, fieldNumber: 3)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Hubloo_V1_InterruptSessionRequest, rhs: Hubloo_V1_InterruptSessionRequest) -> Bool {
     if lhs.sessionID != rhs.sessionID {return false}
     if lhs.commandID != rhs.commandID {return false}
+    if lhs.queuedClientMessageIds != rhs.queuedClientMessageIds {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
