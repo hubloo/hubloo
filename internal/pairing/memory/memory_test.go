@@ -271,3 +271,27 @@ func TestPairLogsWhatHappenedButNeverTheSecrets(t *testing.T) {
 		assert.NotContains(t, text, secret)
 	}
 }
+
+func TestPairWithoutANameFailsWhenItsPiecesFail(t *testing.T) {
+	disk := errors.New("disk")
+	env := pairingtest.NewEnv(t)
+	person := pairingtest.NewPerson(t)
+	users := usermocks.NewUserRepository(t)
+	users.EXPECT().EnsureDefault(mock.Anything).Return(&user.User{ID: "usr_01"}, nil)
+	users.EXPECT().List(mock.Anything).Return(nil, disk).Once()
+	users.EXPECT().Get(mock.Anything, "usr_02").Return(nil, disk).Once()
+	p := memory.New(memory.Options{PublicURL: env.PublicURL, Mode: env.Mode}, users, env.Keys, env.Server, env.Machines, zerolog.Nop())
+	created, err := p.Create(t.Context(), &hubloov1.CreatePairingRequest{})
+	require.NoError(t, err)
+
+	_, err = p.Pair(t.Context(), pairRequest(t, created, person), transport.Peer{})
+	require.ErrorIs(t, err, disk, "the people to name the person apart from")
+	assert.False(t, p.Pending())
+
+	_, err = env.Keys.Add(t.Context(), "usr_02", person.PublicKey)
+	require.NoError(t, err)
+	created, err = p.Create(t.Context(), &hubloov1.CreatePairingRequest{})
+	require.NoError(t, err)
+	_, err = p.Pair(t.Context(), pairRequest(t, created, person), transport.Peer{})
+	require.ErrorIs(t, err, disk, "the person who holds the key")
+}

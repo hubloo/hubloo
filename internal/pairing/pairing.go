@@ -9,13 +9,19 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
+	"golang.org/x/text/runes"
+	"golang.org/x/text/transform"
+	"golang.org/x/text/unicode/norm"
 	"google.golang.org/protobuf/proto"
 
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/transport"
+	"github.com/hubloo/hubloo/internal/user"
 )
 
 const (
@@ -35,6 +41,8 @@ const (
 	Readable = 10 * time.Minute
 	// MaxNameLength bounds the name of a person, in characters.
 	MaxNameLength = 32
+	// FallbackName names a new person whose display name leaves nothing a name may hold.
+	FallbackName = "person"
 	// proofContext starts what the proof of a pairing signs.
 	proofContext = "hubloo-pair-v1"
 )
@@ -65,9 +73,10 @@ var (
 // forgotten.
 type Pairing interface {
 	// Create makes a pending code for a new person, whose name no user goes by and no pending code
-	// takes (user.ErrNameTaken), or for an existing one (user.ErrNotFound). ErrInvalidArgument for a
-	// name ValidName refuses, ErrTooMany while MaxPending codes are pending, ErrNoPublicURL without
-	// the public address, ErrNetworkOff while the network listener is off.
+	// takes (user.ErrNameTaken), for an existing one (user.ErrNotFound), or, without a target, for a
+	// new person Pair names. ErrInvalidArgument for a name ValidName refuses, ErrTooMany while
+	// MaxPending codes are pending, ErrNoPublicURL without the public address, ErrNetworkOff while
+	// the network listener is off.
 	Create(ctx context.Context, req *hubloov1.CreatePairingRequest) (*hubloov1.CreatePairingResponse, error)
 	// Get returns where a code stands, or ErrNotFound for one unknown or forgotten.
 	Get(ctx context.Context, codeID string) (*hubloov1.Pairing, error)
@@ -83,7 +92,9 @@ type Pairing interface {
 	// until both hold, it answers ErrRefused and the code stays as it was, but for the wrong proofs
 	// it counts. A valid proof consumes the code, whatever follows: Pair then reads the key,
 	// creates the person or finds them, registers the key and answers the person and the machine.
-	// A key the person holds already changes nothing. After a valid proof: ErrInvalidArgument for a
+	// A key the person holds already changes nothing. A code without a name gives a key a person
+	// holds already back to that person, creating nobody, and otherwise creates a person named
+	// by NameOf after the display name of req. After a valid proof: ErrInvalidArgument for a
 	// public key that is not a P-256 one, user.ErrKeyExists for a key another person holds or one
 	// revoked, ErrRefused for a person removed since the code was made.
 	Pair(ctx context.Context, req *hubloov1.PairRequest, peer transport.Peer) (*hubloov1.PairResponse, error)
@@ -126,15 +137,71 @@ func DecodeCode(text string) (*hubloov1.PairingCode, error) {
 }
 
 // ValidName tells whether name may name a person: 1 to MaxNameLength characters among lowercase
-// letters, digits, '-', '_' and '.'.
+// letters, digits, '-', '_' and '.', the first neither '-' nor '.', so that the commands that take
+// a name never read it as a flag or a path.
 func ValidName(name string) bool {
-	if name == "" || len(name) > MaxNameLength {
+	if name == "" || len(name) > MaxNameLength || name[0] == '-' || name[0] == '.' {
 		return false
 	}
 	for _, r := range name {
-		if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' && r != '_' && r != '.' {
+		if !nameRune(r) {
 			return false
 		}
 	}
 	return true
+}
+
+// nameRune tells whether a name may hold r.
+func nameRune(r rune) bool {
+	return (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' || r == '_' || r == '.'
+}
+
+// nameMarks are the characters a name derived from a display name neither starts nor ends with.
+const nameMarks = "-_."
+
+// NameOf returns the name of a new person whose app goes by displayName: the display name in its
+// compatibility form without its accents (Ｍａｘ, ﬁ and Hélène give max, fi and helene),
+// lowercased, each run of spaces inside it a '-', without anything else ValidName refuses, nor
+// '-', '_' or '.' at either end, cut to MaxNameLength; or FallbackName when nothing is left, or
+// when that is the name of the default user. Among the names taken, it takes the first free of
+// that name, then that name followed by -2, -3…, cut to leave room for the suffix.
+func NameOf(displayName string, taken map[string]bool) string {
+	base := baseName(displayName)
+	name := base
+	for n := 2; taken[name]; n++ {
+		suffix := "-" + strconv.Itoa(n)
+		name = strings.TrimRight(base[:min(len(base), MaxNameLength-len(suffix))], nameMarks) + suffix
+	}
+	return name
+}
+
+// baseName is displayName reduced to a name, before it is made unique.
+func baseName(displayName string) string {
+	// The compatibility form spells out the letters of other widths, ligatures and numerals, and
+	// takes the accents apart from their letters, which keep their place in the name.
+	folded, _, err := transform.String(transform.Chain(norm.NFKD, runes.Remove(runes.In(unicode.Mn))), displayName)
+	if err != nil {
+		folded = displayName
+	}
+	var b strings.Builder
+	space := false
+	for _, r := range strings.ToLower(strings.TrimSpace(folded)) {
+		switch {
+		case unicode.IsSpace(r):
+			space = true
+		case nameRune(r):
+			if space && b.Len() > 0 {
+				b.WriteByte('-')
+			}
+			space = false
+			b.WriteRune(r)
+		}
+	}
+	name := strings.Trim(b.String(), nameMarks)
+	name = strings.Trim(name[:min(len(name), MaxNameLength)], nameMarks)
+	// The default user goes by its name on every machine: nobody else is named after it.
+	if name == "" || name == user.DefaultName {
+		return FallbackName
+	}
+	return name
 }
