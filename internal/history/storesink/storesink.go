@@ -324,8 +324,8 @@ func heldByOthers(ctx context.Context, tx store.Tx, userID, id string) (bool, er
 
 // Release deletes the session as the service deletes one: the inspector stops following it first,
 // so that no state of it is journaled after its deletion, then one unit of work deletes it, which
-// remembers its conversation as deleted, so that no import of the user brings it back, and
-// replaces its events with the one that tells the clients to forget it.
+// remembers its conversation as deleted, so that no import of the user brings it back, hides its
+// events behind the one that tells the clients to forget it, and journals that one.
 func (s *sink) Release(ctx context.Context, userID, id string) error {
 	copied, err := s.copied(ctx, userID, id)
 	if err != nil || copied == "" {
@@ -345,9 +345,6 @@ func (s *sink) Release(ctx context.Context, userID, id string) error {
 			return fmt.Errorf("delete the session: %w", err)
 		}
 		for _, deleted := range ids {
-			if err := tx.Events().Erase(ctx, userID, deleted); err != nil {
-				return fmt.Errorf("erase the events of the session: %w", err)
-			}
 			e := event.Deleted(deleted)
 			if _, err := tx.Events().Append(ctx, userID, e); err != nil {
 				return fmt.Errorf("journal the deletion: %w", err)
