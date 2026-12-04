@@ -169,16 +169,20 @@ func TestTheCommandsReachTheSocketOfTheConfiguration(t *testing.T) {
 	assert.Contains(t, listed, "antoine")
 	assert.Contains(t, removed, "Removed antoine")
 	assert.Equal(t, []string{filepath.Join(dir, "hubloo.sock"), filepath.Join(dir, "hubloo.sock")}, sockets)
-	for _, args := range [][]string{{"pair"}, {"pair", "antoine", "--user", "default"}, {"pair", "a", "b"}} {
+	for _, args := range [][]string{{"pair", "antoine", "--user", "default"}, {"pair", "a", "b"}} {
 		_, err := run(args...)
 		require.ErrorContains(t, err, "name a new person", args)
+	}
+	for _, args := range [][]string{{"pair", "--user", ""}, {"pair", "--user="}} {
+		_, err := run(args...)
+		require.ErrorContains(t, err, "--user needs the name", args)
 	}
 }
 
 func TestThePairCommandMakesTheCodeAskedFor(t *testing.T) {
 	t.Setenv("HUBLOO_DATA_DIR", socketDir(t))
 	client := &fakeClient{states: []hubloov1.PairingState{hubloov1.PairingState_PAIRING_STATE_USED}}
-	for _, args := range [][]string{{"antoine"}, {"--user", "default"}} {
+	for _, args := range [][]string{{"antoine"}, {"--user", "default"}, {}} {
 		cmd := adminctl.PairCommand(func(string) adminctl.Client { return client })
 		var out bytes.Buffer
 		cmd.SetOut(&out)
@@ -188,6 +192,11 @@ func TestThePairCommandMakesTheCodeAskedFor(t *testing.T) {
 
 		assert.Contains(t, out.String(), "Paired: antoine", args)
 	}
+
+	require.Len(t, client.created, 3)
+	assert.Equal(t, "antoine", client.created[0].GetNewUserName())
+	assert.Equal(t, "default", client.created[1].GetExistingUserName())
+	assert.Nil(t, client.created[2].GetTarget(), "a person the app names")
 }
 
 func TestTheCommandsRefuseABadConfiguration(t *testing.T) {
