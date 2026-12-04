@@ -1818,7 +1818,9 @@ components:
       properties:
         text:
           type: string
-          description: A text of the service, for a notice without a kind.
+          description: |-
+            A text of the service: the line of a notice without a kind, and the line an app that does not
+             know the kind of the notice shows in its place.
         kind:
           type: integer
           description: What happened; the app writes the line in the language of the user.

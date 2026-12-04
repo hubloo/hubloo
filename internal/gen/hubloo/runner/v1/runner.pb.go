@@ -553,7 +553,10 @@ type Send struct {
 	Now bool `protobuf:"varint,3,opt,name=now,proto3" json:"now,omitempty"`
 	// The images given with the text, in the order the user attached them, which the agent reads
 	// before the text.
-	Images        []*Image `protobuf:"bytes,4,rep,name=images,proto3" json:"images,omitempty"`
+	Images []*Image `protobuf:"bytes,4,rep,name=images,proto3" json:"images,omitempty"`
+	// Whether the service wrote the message rather than the user, as when it asks the agent to go on
+	// with a turn a restart cut short: the agent reads it, but keeps it as a message nobody typed.
+	Synthetic     bool `protobuf:"varint,5,opt,name=synthetic,proto3" json:"synthetic,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -614,6 +617,13 @@ func (x *Send) GetImages() []*Image {
 		return x.Images
 	}
 	return nil
+}
+
+func (x *Send) GetSynthetic() bool {
+	if x != nil {
+		return x.Synthetic
+	}
+	return false
 }
 
 // Image is an image of a message of the user, which the service checked: PNG, JPEG, GIF or WebP,
@@ -2719,12 +2729,13 @@ const file_hubloo_runner_v1_runner_proto_rawDesc = "" +
 	"\x0eToolDefinition\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
 	"\vdescription\x18\x02 \x01(\tR\vdescription\x12*\n" +
-	"\x11input_schema_json\x18\x03 \x01(\tR\x0finputSchemaJson\"m\n" +
+	"\x11input_schema_json\x18\x03 \x01(\tR\x0finputSchemaJson\"\x8b\x01\n" +
 	"\x04Send\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12\x10\n" +
 	"\x03now\x18\x03 \x01(\bR\x03now\x12/\n" +
-	"\x06images\x18\x04 \x03(\v2\x17.hubloo.runner.v1.ImageR\x06images\":\n" +
+	"\x06images\x18\x04 \x03(\v2\x17.hubloo.runner.v1.ImageR\x06images\x12\x1c\n" +
+	"\tsynthetic\x18\x05 \x01(\bR\tsynthetic\":\n" +
 	"\x05Image\x12\x1d\n" +
 	"\n" +
 	"media_type\x18\x01 \x01(\tR\tmediaType\x12\x12\n" +
