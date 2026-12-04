@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/hubloo/hubloo/internal/compat"
 	"github.com/hubloo/hubloo/internal/executor"
 	runnerv1 "github.com/hubloo/hubloo/internal/gen/hubloo/runner/v1"
+	"github.com/hubloo/hubloo/internal/worksite/colony"
 	"github.com/hubloo/hubloo/pkg/kit/id"
 )
 
@@ -212,9 +214,29 @@ func (c *claudeCode) start(ctx context.Context, spec executor.Spec) (*runnerv1.S
 		Model:              settings.GetModel(),
 		Effort:             settings.GetEffort(),
 		PermissionMode:     settings.GetPermissionMode(),
-		Env:                settings.GetEnv(),
+		Env:                agentEnv(spec),
 		SystemPromptAppend: prompt,
 		ClaudeSettingsJson: settings.GetClaudeSettingsJson(),
 		Tools:              tools,
 	}, nil
+}
+
+// ColonyEnvironmentVariable names, in the environment of the agent, the environment of Colony it
+// works in: the runner judges each shell command of the agent with the guard of Colony when it is
+// set (docs/colony.md).
+const ColonyEnvironmentVariable = "HUBLOO_COLONY_ENVIRONMENT"
+
+// agentEnv is the environment the session gives its agent, with the environment of Colony it works
+// in, over the variables of the settings: the service decides the variables of hubloo.
+func agentEnv(spec executor.Spec) map[string]string {
+	env := spec.Settings.GetEnv()
+	if spec.Worksite.Provider != colony.Name || spec.Worksite.Name == "" {
+		return env
+	}
+	env = maps.Clone(env)
+	if env == nil {
+		env = map[string]string{}
+	}
+	env[ColonyEnvironmentVariable] = spec.Worksite.Name
+	return env
 }

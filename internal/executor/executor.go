@@ -8,6 +8,7 @@ import (
 	"errors"
 
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
+	"github.com/hubloo/hubloo/internal/worksite"
 )
 
 var (
@@ -45,6 +46,10 @@ type Spec struct {
 	// SystemPromptAppend is text added to the instructions of the agent, after those of the
 	// executor itself.
 	SystemPromptAppend string
+	// Worksite is the site the agent works in, Cwd being its folder: the executor plugs into its
+	// agent what the provider of the site asks of agents, such as the guard of Colony. The zero
+	// value is the folder of the session, which asks nothing.
+	Worksite worksite.Site
 }
 
 // Answer is the answer of the user to a permission request of the agent.
