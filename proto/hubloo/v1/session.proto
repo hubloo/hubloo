@@ -246,6 +246,31 @@ message Session {
   // Whether it was deleted: the session event that says so carries only its identifier, and a
   // client forgets the session. The events journaled of the session before are replaced with it.
   bool deleted = 22;
+  // Where its agent works when a provider of the machine prepared a folder for it from cwd, such as
+  // an environment of Colony; absent when its agent works in cwd. cwd stays the folder the user
+  // chose, which the session is listed under.
+  Worksite worksite = 25;
+}
+
+// Worksite is a folder a provider of the machine prepared for the agent of a session from the folder
+// its user chose: an environment of Colony (docs/colony.md).
+message Worksite {
+  // The provider that prepared it, such as colony.
+  string provider = 1;
+  // Its name with the provider, such as the name of the environment.
+  string name = 2;
+  // The repository it is a worktree of, as the provider names it, such as owner/name.
+  string repository = 3;
+  // The folder the agent works in.
+  string dir = 4;
+  // The branch it works on, as it was when it was last prepared or let go.
+  string branch = 5;
+  // Whether the session let it go, once archived: the folder is gone, and the next start of the
+  // agent prepares it again on its branch.
+  bool released = 6;
+  // Why the provider kept it when the session let it go: UNPUSHED_WORK for commits not pushed,
+  // UNCOMMITTED_WORK for changes not committed; empty otherwise.
+  string kept = 7;
 }
 
 // SessionFailure says why a session failed, for the app to explain it in the language of the user.
