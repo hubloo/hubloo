@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -30,6 +31,7 @@ import (
 	storesqlite "github.com/hubloo/hubloo/internal/store/sqlite"
 	"github.com/hubloo/hubloo/internal/user"
 	usersqlite "github.com/hubloo/hubloo/internal/user/sqlite"
+	"github.com/hubloo/hubloo/internal/worksite"
 )
 
 // waitFor bounds every wait of the tests: a test that waits that long has failed.
@@ -705,6 +707,17 @@ func newEnvWith(t *testing.T, db *sql.DB, m fakeMachine) *env {
 
 func newEnvLogged(t *testing.T, db *sql.DB, m fakeMachine, log zerolog.Logger) *env {
 	t.Helper()
+	return newEnvOn(t, db, m, log, newFakeSites())
+}
+
+// newEnvWithSites is newEnv whose sessions get their sites from sites.
+func newEnvWithSites(t *testing.T, sites *fakeSites) *env {
+	t.Helper()
+	return newEnvOn(t, sqlitetest.Open(t), fakeMachine{}, zerolog.Nop(), sites)
+}
+
+func newEnvOn(t *testing.T, db *sql.DB, m fakeMachine, log zerolog.Logger, sites *fakeSites) *env {
+	t.Helper()
 	users := usersqlite.New(db)
 	owner, err := users.EnsureDefault(t.Context())
 	require.NoError(t, err)
@@ -720,7 +733,8 @@ func newEnvLogged(t *testing.T, db *sql.DB, m fakeMachine, log zerolog.Logger) *
 	keys := serverkeyfile.New(filepath.Join(t.TempDir(), "signing-key.pem"), filepath.Join(t.TempDir(), "sealing-key.pem"))
 	claims := &fakeClaims{}
 	svc := sessionservice.NewSessionService(s, b, sessionsqlite.New(db), itemsqlite.New(db, zerolog.Nop()), users,
-		executor.NewRegistry([]executor.Executor{exec}), m, keys, watcher, insp, tracker, completions, menusqlite.New(db), claims, log)
+		executor.NewRegistry([]executor.Executor{exec}), m, keys, watcher, insp, tracker, completions, menusqlite.New(db), claims,
+		sites, log)
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), waitFor)
 		defer cancel()
@@ -795,4 +809,92 @@ func (e *fakeExecutor) describedTimes(t *testing.T, n int) {
 			t.Fatal("the agent was not described")
 		}
 	}
+}
+
+// fakeSites gives the sessions the sites a test sets, as the providers of a machine do, and records
+// what it is asked: the folder of each session unless a test says otherwise.
+type fakeSites struct {
+	mu sync.Mutex
+	// open, reopen and branch answer the calls of the same name; the folder of the request when
+	// nil.
+	open   func(req worksite.Request) (worksite.Placed, error)
+	reopen func(site worksite.Site, req worksite.Request) (worksite.Placed, error)
+	branch func(source worksite.Site, req worksite.Request) (worksite.Placed, error)
+	// openGate, when set, holds every Open until it is closed or the context of the Open is done;
+	// opening gets a value as each Open reaches it.
+	openGate, opening chan struct{}
+	// releaseErr fails Release, which otherwise lets the site go on its branch released.
+	releaseErr error
+	// released holds the sites let go, and opened the requests of Open, reopened the sites given
+	// again.
+	released, reopened []worksite.Site
+	opened             []worksite.Request
+	discarded          []bool
+}
+
+func newFakeSites() *fakeSites { return &fakeSites{} }
+
+func (f *fakeSites) Open(ctx context.Context, req worksite.Request) (worksite.Placed, error) {
+	f.mu.Lock()
+	gate, opening := f.openGate, f.opening
+	f.mu.Unlock()
+	if gate != nil {
+		opening <- struct{}{}
+		select {
+		case <-gate:
+		case <-ctx.Done():
+			return worksite.Placed{}, ctx.Err()
+		}
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.opened = append(f.opened, req)
+	if f.open != nil {
+		return f.open(req)
+	}
+	return worksite.Placed{Site: worksite.Site{Dir: req.Folder}}, nil
+}
+
+func (f *fakeSites) Reopen(_ context.Context, site worksite.Site, req worksite.Request) (worksite.Placed, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.reopened = append(f.reopened, site)
+	if f.reopen != nil {
+		return f.reopen(site, req)
+	}
+	return worksite.Placed{Site: site}, nil
+}
+
+func (f *fakeSites) Branch(_ context.Context, source worksite.Site, req worksite.Request) (worksite.Placed, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.branch != nil {
+		return f.branch(source, req)
+	}
+	return worksite.Placed{Site: worksite.Site{Dir: req.Folder}}, nil
+}
+
+func (f *fakeSites) Release(_ context.Context, site worksite.Site, discard bool) (worksite.Site, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.released = append(f.released, site)
+	f.discarded = append(f.discarded, discard)
+	site.Branch = "feat/" + site.Name
+	return site, f.releaseErr
+}
+
+func (f *fakeSites) Statuses(context.Context) []worksite.Status { return nil }
+
+// set changes the fake under its lock.
+func (f *fakeSites) set(change func(f *fakeSites)) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	change(f)
+}
+
+// calls returns what the fake was asked so far.
+func (f *fakeSites) calls() (opened []worksite.Request, reopened, released []worksite.Site) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.opened), slices.Clone(f.reopened), slices.Clone(f.released)
 }

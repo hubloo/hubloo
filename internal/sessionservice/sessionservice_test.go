@@ -43,6 +43,7 @@ import (
 	storesqlite "github.com/hubloo/hubloo/internal/store/sqlite"
 	"github.com/hubloo/hubloo/internal/user"
 	usersqlite "github.com/hubloo/hubloo/internal/user/sqlite"
+	"github.com/hubloo/hubloo/internal/worksite"
 )
 
 const (
@@ -1560,6 +1561,7 @@ func TestModuleProvidesTheServiceAndTheUpdater(t *testing.T) {
 			func() inspector.Inspector { return newFakeInspector() },
 			func() project.Tracker { return newFakeTracker() },
 			func() importer.Claims { return &fakeClaims{} },
+			func() worksite.Sites { return newFakeSites() },
 		),
 		memory.Module,
 		sessionservice.Module,

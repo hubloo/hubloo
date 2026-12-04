@@ -30,6 +30,8 @@ import (
 	"github.com/hubloo/hubloo/internal/store"
 	storesqlite "github.com/hubloo/hubloo/internal/store/sqlite"
 	usersqlite "github.com/hubloo/hubloo/internal/user/sqlite"
+	"github.com/hubloo/hubloo/internal/worksite"
+	worksitefolder "github.com/hubloo/hubloo/internal/worksite/folder"
 	kittext "github.com/hubloo/hubloo/pkg/kit/text"
 )
 
@@ -74,7 +76,7 @@ func newService(t *testing.T) (*service, *sql.DB, string) {
 	insp.EXPECT().Apply(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return().Maybe()
 	svc := NewSessionService(storesqlite.New(db, zerolog.Nop()), memory.New(memory.Buffer), sessionsqlite.New(db), itemsqlite.New(db, zerolog.Nop()),
 		users, executor.NewRegistry(nil), oneMachine{}, serverkeymocks.NewOpener(t), quietHistory{}, insp, idleTracker{}, NewCompletions(),
-		menusqlite.New(db), importermocks.NewClaims(t), zerolog.Nop())
+		menusqlite.New(db), importermocks.NewClaims(t), worksite.NewSites(worksitefolder.New(), nil), zerolog.Nop())
 	s, ok := svc.(*service)
 	require.True(t, ok)
 	t.Cleanup(func() { _ = s.Shutdown(context.Background()) })

@@ -47,6 +47,9 @@ type Site struct {
 	// Renewed tells that the site the session had and its branch were both gone, so the site was
 	// made anew from the default branch of its repository. It is told once, never stored.
 	Renewed bool
+	// FromSource tells that a site branched for a copy starts from the last commit of the site of
+	// its source, the commits the source did not push included. It is told once, never stored.
+	FromSource bool
 }
 
 // Request asks for the site of a new session.

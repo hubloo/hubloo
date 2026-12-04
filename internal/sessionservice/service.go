@@ -29,6 +29,7 @@ import (
 	"github.com/hubloo/hubloo/internal/session"
 	"github.com/hubloo/hubloo/internal/store"
 	"github.com/hubloo/hubloo/internal/user"
+	"github.com/hubloo/hubloo/internal/worksite"
 	"github.com/hubloo/hubloo/pkg/kit/text"
 )
 
@@ -56,7 +57,9 @@ type service struct {
 	inspector inspector.Inspector
 	// tracker gives the last git state of each session, which the service only reads.
 	tracker project.Tracker
-	log     zerolog.Logger
+	// sites give each session the folder its agent works in.
+	sites worksite.Sites
+	log   zerolog.Logger
 
 	// mu guards runs, resumes and closing; a run is added and removed under it.
 	mu      sync.Mutex
@@ -97,6 +100,11 @@ type service struct {
 	// recoveries holds, by session, the recovery Resume left to the background that has not
 	// ended yet; guarded by mu.
 	recoveries map[string]*recovery
+	// placed marks the sessions the sites were asked to place since the service started, so that a
+	// provider that declined is not asked again for them; guarded by mu.
+	placed map[string]bool
+	// preparing holds the preparations of the worksites of new sessions under way; guarded by mu.
+	preparing map[string]*preparation
 	// background counts the goroutines of the work Resume leaves for after the start, which
 	// stopBackground cancels.
 	background     sync.WaitGroup
@@ -111,17 +119,19 @@ type service struct {
 // seals for the service open with opener. watcher tells
 // whether another process still writes the conversation of an imported session. A session whose
 // settings ask for it is archived when insp sees its pull request merge. The menus the agents give
-// are kept in menus. claims is told of the conversations the sessions record, once kept.
+// are kept in menus. claims is told of the conversations the sessions record, once kept. sites give
+// each session the folder its agent works in: its own, or a worksite a provider prepares from it.
 func NewSessionService(
 	s store.Store, b bus.Bus, sessions session.SessionRepository, items item.ItemRepository,
 	users user.UserRepository, executors executor.Registry, machines machine.MachineService, opener serverkey.Opener,
 	watcher history.Watcher, insp inspector.Inspector, tracker project.Tracker, completions *Completions,
-	menus menu.MenuRepository, claims importer.Claims, log zerolog.Logger,
+	menus menu.MenuRepository, claims importer.Claims, sites worksite.Sites, log zerolog.Logger,
 ) SessionService {
 	backgroundCtx, stopBackground := context.WithCancel(context.Background())
 	svc := &service{
 		journal: journal{store: s, bus: b, claims: claims}, sessions: sessions, items: items, users: users, completions: completions,
-		executors: executors, machines: machines, opener: opener, watcher: watcher, inspector: insp, tracker: tracker, log: log,
+		executors: executors, machines: machines, opener: opener, watcher: watcher, inspector: insp, tracker: tracker,
+		sites: sites, placed: map[string]bool{}, preparing: map[string]*preparation{}, log: log,
 		runs: map[string]*liveRun{}, resumes: map[string]int{}, stopped: map[string]bool{}, exiting: map[string]bool{}, now: time.Now, every: every,
 		recoveries: map[string]*recovery{}, backgroundCtx: backgroundCtx, stopBackground: stopBackground,
 		followTimeout: FollowTimeout, recoverTimeout: RecoverTimeout, menus: newMenuCache(menus, log),
@@ -621,6 +631,9 @@ func (s *service) Send(ctx context.Context, userID string, req *hubloov1.SendMes
 	if err != nil {
 		return err
 	}
+	if err := s.waitPrepared(ctx, req.GetSessionId()); err != nil {
+		return err
+	}
 	// The settings are refused before anything is done, as when a session is created: a relaunch
 	// would store them.
 	settings := req.GetSettings()
@@ -677,7 +690,8 @@ func (s *service) folderGone(ctx context.Context, userID, sessionID string) (boo
 	if err != nil {
 		return false, err //nolint:wrapcheck // the error of the repository
 	}
-	if sess.GetCwd() == "" {
+	if sess.GetCwd() == "" || sess.GetWorksite() != nil {
+		// A worksite is prepared again where it went, whatever became of the folder of the user.
 		return false, nil
 	}
 	// A folder that takes too long to check, as on a sleeping mount, is not judged gone.
@@ -894,6 +908,7 @@ func (s *service) Answer(ctx context.Context, userID string, req *hubloov1.Answe
 }
 
 func (s *service) Stop(ctx context.Context, userID string, req *hubloov1.StopSessionRequest) error {
+	s.cutPreparation(req.GetSessionId())
 	return s.acted(ctx, userID, req.GetSessionId(), req.GetCommandId(), func() error {
 		if err := s.stopRun(ctx, req.GetSessionId()); err != nil {
 			return err
@@ -971,6 +986,7 @@ func (s *service) Archive(ctx context.Context, userID string, req *hubloov1.Arch
 // archive archives the session of req; automatically tells an archive the service makes on its
 // own from one of the user. A session already archived keeps the archive it has.
 func (s *service) archive(ctx context.Context, userID string, req *hubloov1.ArchiveSessionRequest, automatically bool) error {
+	s.cutPreparation(req.GetSessionId())
 	return s.acted(ctx, userID, req.GetSessionId(), req.GetCommandId(), func() error {
 		// An archived session runs no agent; its next message starts one again.
 		if err := s.stopRun(ctx, req.GetSessionId()); err != nil {
@@ -987,6 +1003,8 @@ func (s *service) archive(ctx context.Context, userID string, req *hubloov1.Arch
 			return err
 		}
 		s.inspector.Unfollow(req.GetSessionId())
+		s.forgetPlacing(req.GetSessionId())
+		s.releaseBehind(userID, req.GetSessionId())
 		return nil
 	})
 }
@@ -1055,6 +1073,7 @@ func (s *service) Duplicate(ctx context.Context, userID string, req *hubloov1.Du
 	if err != nil {
 		return nil, fmt.Errorf("duplicate the session: %w", err)
 	}
+	duplicate = s.branchSite(ctx, userID, source, duplicate)
 	// The duplicate shows the state of its folder and its pull request before its agent starts.
 	s.follow(ctx, userID, duplicate)
 	return s.Get(ctx, userID, duplicate.GetId())
@@ -1074,6 +1093,7 @@ func (s *service) Delete(ctx context.Context, userID string, req *hubloov1.Delet
 	if err != nil {
 		return err //nolint:wrapcheck // the error of the repository
 	}
+	s.cutPreparation(sessionID)
 	if sess.GetParentSessionId() != "" {
 		return fmt.Errorf("%w: a sub-agent goes with the session it belongs to", ErrInvalidArgument)
 	}
@@ -1109,9 +1129,11 @@ func (s *service) Delete(ctx context.Context, userID string, req *hubloov1.Delet
 		s.undrop(context.WithoutCancel(ctx), lr)
 	}
 	unlock()
-	if lr != nil {
-		s.stopBehind(lr)
+	released := worksite.Site{}
+	if err == nil {
+		released = siteOf(sess)
 	}
+	s.stopBehind(lr, sessionID, released)
 	if replayed(err) {
 		return nil
 	}
@@ -1122,6 +1144,7 @@ func (s *service) Delete(ctx context.Context, userID string, req *hubloov1.Delet
 	for _, id := range deleted {
 		delete(s.stopped, id)
 		delete(s.resumes, id)
+		delete(s.placed, id)
 	}
 	s.mu.Unlock()
 	return nil
