@@ -1094,10 +1094,9 @@ func (s *service) Delete(ctx context.Context, userID string, req *hubloov1.Delet
 		if err != nil {
 			return err //nolint:wrapcheck // the error of the repository
 		}
+		// Their events read as deleted from now on, and are rewritten in the background: rewriting
+		// those of a long session here would hold the write lock for seconds.
 		for _, id := range ids {
-			if err := w.tx.Events().Erase(w.ctx, userID, id); err != nil {
-				return err //nolint:wrapcheck // the error of the event log
-			}
 			if _, err := w.append(event.Deleted(id)); err != nil {
 				return err
 			}
