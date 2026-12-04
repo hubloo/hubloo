@@ -88,6 +88,10 @@ type liveRun struct {
 	// inTurn tells whether the agent is in a turn, from the first time it works to the end of the
 	// turn, waits for answers included.
 	inTurn bool
+	// cut tells that the agent was asked to go on with a turn an agent before it stopped in the
+	// middle of, until a turn ends: a run lost before it begins that turn leaves it still to go on
+	// with.
+	cut atomic.Bool
 	// sends counts the messages given to the agent, all through give; applied counts the items of
 	// the user its loop applied. The agent is idle only when both agree: a message given but not
 	// yet applied is about to start a turn, and a restart then would drop it.
@@ -180,13 +184,13 @@ func (s *service) ensureRunLocked(ctx context.Context, userID, sessionID string,
 	return s.start(ctx, userID, sessionID, first, nil)
 }
 
-// start starts the agent of a session; the caller holds the lock of the session. onStart, when
-// not nil, runs once the agent started, before any of its updates is applied. Without one, the
-// messages an agent that is gone never said it took are settled first: only a recovery, through
-// startWithQueue, gives them again, and a later one must not give them to an agent that never
-// lost them.
+// start starts the agent of a session; the caller holds the lock of the session. onStart, when not
+// nil, runs with the run once the agent started, before any of its updates is applied. Without one,
+// the messages an agent that is gone never said it took are settled first: only a recovery, through
+// startWithQueue, gives them again, and a later one must not give them to an agent that never lost
+// them.
 func (s *service) start(
-	ctx context.Context, userID, sessionID string, first *hubloov1.UserMessage, onStart func(),
+	ctx context.Context, userID, sessionID string, first *hubloov1.UserMessage, onStart func(*liveRun),
 ) (*liveRun, error) {
 	sess, err := s.sessions.Get(ctx, userID, sessionID)
 	if err != nil {
@@ -230,7 +234,7 @@ func (s *service) start(
 			s.loops.Add(1)
 			s.mu.Unlock()
 			if onStart != nil {
-				onStart()
+				onStart(lr)
 			} else if err := s.settleGiven(context.WithoutCancel(ctx), userID, sessionID); err != nil {
 				log.Error().Err(err).Msg("settle the messages a previous agent never took")
 			}
@@ -371,6 +375,7 @@ func (s *service) apply(ctx context.Context, lr *liveRun, update executor.Update
 		s.mu.Lock()
 		delete(s.resumes, lr.sessionID)
 		s.mu.Unlock()
+		lr.cut.Store(false)
 		return s.turnEnded(ctx, lr, u)
 	default:
 		// The tasks, the usage and the limits are for the inspector only.
@@ -651,6 +656,16 @@ func (s *service) state(ctx context.Context, lr *liveRun, state hubloov1.Session
 	if state == hubloov1.SessionState_SESSION_STATE_WAITING && len(lr.queued) > 0 && len(lr.pending) == 0 {
 		return nil
 	}
+	s.mu.Lock()
+	shutdown := lr.stop == stopShutdown
+	s.mu.Unlock()
+	if shutdown && (state != hubloov1.SessionState_SESSION_STATE_WORKING || lr.inTurn) {
+		// While the service stops, only a turn that begins is recorded: the turn the stop interrupts
+		// is not over. The session stays as it was for Resume: at work, for the agent to go on with
+		// its turn, or waiting with the questions the stop drops, for the user to be told they are
+		// lost.
+		return nil
+	}
 	starts := state == hubloov1.SessionState_SESSION_STATE_WORKING && !lr.inTurn
 	if starts {
 		lr.inTurn = true
@@ -862,7 +877,7 @@ func (s *service) exited(ctx context.Context, lr *liveRun, exited executor.Exite
 		s.resumes[lr.sessionID] = attempts + 1
 		s.mu.Unlock()
 		s.setState(ctx, lr, hubloov1.SessionState_SESSION_STATE_INTERRUPTED)
-		s.resume(ctx, lr.userID, lr.sessionID, hubloov1.NoticeKind_NOTICE_KIND_RESUMED_AFTER_CRASH)
+		s.resume(ctx, lr.userID, lr.sessionID, hubloov1.NoticeKind_NOTICE_KIND_RESUMED_AFTER_CRASH, lr.inTurn || lr.cut.Load())
 	default:
 		log.Info().Msg("agent ended")
 		if _, err := s.change(ctx, lr.userID, lr.sessionID, "", settle); err != nil {
@@ -984,10 +999,11 @@ func truncate(text string, n int) string {
 
 // resume starts again the agent of an interrupted session where its session stood, says so in its
 // conversation with a notice of kind, and gives it again the messages the agent that died never
-// took: those it was given but never said it took, then those that waited in its queue. The turn
-// the agent was in is not continued: the user asks again. A session whose agent the user stopped
-// meanwhile is left waiting.
-func (s *service) resume(ctx context.Context, userID, sessionID string, kind hubloov1.NoticeKind) {
+// took: those it was given but never said it took, then those that waited in its queue. When cut,
+// the agent stopped in the middle of a turn, which the agent started again goes on with, as the
+// notice then says, unless it is given again a message the agent before it never took. A session
+// whose agent the user stopped meanwhile is left waiting.
+func (s *service) resume(ctx context.Context, userID, sessionID string, kind hubloov1.NoticeKind, cut bool) {
 	log := s.log.With().Str("session_id", sessionID).Logger()
 	unlock := s.starting.lock(sessionID)
 	defer unlock()
@@ -1004,40 +1020,57 @@ func (s *service) resume(ctx context.Context, userID, sessionID string, kind hub
 		}
 		return
 	}
-	s.startWithQueue(ctx, userID, sessionID, &hubloov1.Notice{Kind: kind})
+	s.startWithQueue(ctx, userID, sessionID, &hubloov1.Notice{Kind: kind}, cut)
 }
 
 // startWithQueue starts the agent of a session and gives it the messages an agent that is gone
 // never took: those it was given but never said it took, then those queued; an agent that already
-// runs is given only those queued, the others being its own. Once it started, the conversation
-// says so with notice, when not nil, before anything the agent says. A start the stop of the
+// runs is given only those queued, the others being its own. Once it started, the conversation says
+// so with notice, when not nil, before anything the agent says. When cut, the agent that is gone
+// stopped in the middle of a turn: the agent started is asked to go on with it before the messages
+// queued, and the notice says so, unless it is given again a message the agent before it never
+// took, which opens a turn of its own, or it cannot go on with a turn. A start the stop of the
 // service cuts short leaves the messages queued, for the next start to give them. An agent that
 // cannot start fails the session, and its messages are kept in the conversation for the user. The
 // caller holds the lock of the session.
-func (s *service) startWithQueue(ctx context.Context, userID, sessionID string, notice *hubloov1.Notice) {
+func (s *service) startWithQueue(ctx context.Context, userID, sessionID string, notice *hubloov1.Notice, cut bool) {
 	log := s.log.With().Str("session_id", sessionID).Logger()
 	// What is written once the agent started or failed is written whatever the context of the
 	// start: the messages taken out of the queue would be lost otherwise.
 	written := context.WithoutCancel(ctx)
 	var queued []*hubloov1.UserMessage
+	// continuer goes on with the cut turn, nil when the agent started does not.
+	var continuer executor.Continuer
 	take := func(notice *hubloov1.Notice, given bool) {
 		ids, err := s.untakenItems(written, userID, sessionID)
 		if err != nil {
 			log.Error().Err(err).Msg("read the queued messages for the agent started again")
 			return
 		}
+		regiven := false
 		if err := s.journal.run(written, userID, func(w *work) error {
-			var err error
-			if queued, err = w.withdrawUntaken(ids, given); err != nil {
+			untaken, waiting, err := w.withdrawUntaken(ids, given)
+			if err != nil {
 				return err
 			}
-			if notice == nil {
+			queued = slices.Concat(untaken, waiting)
+			regiven = len(untaken) > 0
+			switch {
+			case notice == nil:
 				return nil
+			case continuer != nil && !regiven:
+				return w.notice(sessionID, continuedNotice(notice))
+			default:
+				return w.notice(sessionID, notice)
 			}
-			return w.notice(sessionID, notice)
 		}); err != nil {
 			queued = nil
 			log.Error().Err(err).Msg("take the queued messages for the agent started again")
+		}
+		// A message the agent before never took, given again, opens a turn of its own, in which the
+		// agent reads the turn that was cut.
+		if regiven {
+			continuer = nil
 		}
 	}
 	lr := s.run(sessionID)
@@ -1045,7 +1078,13 @@ func (s *service) startWithQueue(ctx context.Context, userID, sessionID string, 
 	if lr != nil {
 		take(nil, false)
 	} else {
-		lr, err = s.start(ctx, userID, sessionID, nil, func() { take(notice, true) })
+		lr, err = s.start(ctx, userID, sessionID, nil, func(started *liveRun) {
+			if cut {
+				continuer, _ = started.run.(executor.Continuer)
+			}
+			take(notice, true)
+			started.cut.Store(continuer != nil)
+		})
 	}
 	s.mu.Lock()
 	closing := s.closing
@@ -1055,8 +1094,37 @@ func (s *service) startWithQueue(ctx context.Context, userID, sessionID string, 
 	}
 	if err != nil {
 		take(nil, false)
+	} else if continuer != nil {
+		// The agent goes on with its turn before it takes the messages that waited behind it. One
+		// that cannot is lost to the run, whose end starts an agent again to go on with it.
+		if err := continuer.Continue(written); err != nil {
+			log.Warn().Err(err).Msg("ask the agent started again to go on with its turn")
+		}
 	}
 	s.giveQueued(written, userID, sessionID, lr, err, queued)
+}
+
+// continuedNotices are the notices of an agent started again that goes on with the turn it was
+// in, by the kind of the notice of one that does not. Their text is the line of an app that does
+// not know their kind.
+var continuedNotices = map[hubloov1.NoticeKind]*hubloov1.Notice{
+	hubloov1.NoticeKind_NOTICE_KIND_RESUMED_AFTER_CRASH: {
+		Kind: hubloov1.NoticeKind_NOTICE_KIND_CONTINUED_AFTER_CRASH,
+		Text: "The agent stopped unexpectedly and was restarted: it picks up its turn where it left off.",
+	},
+	hubloov1.NoticeKind_NOTICE_KIND_RESUMED_AFTER_RESTART: {
+		Kind: hubloov1.NoticeKind_NOTICE_KIND_CONTINUED_AFTER_RESTART,
+		Text: "The service restarted while the agent was working: the agent was restarted and picks up its turn where it left off.",
+	},
+}
+
+// continuedNotice returns the notice of an agent started again that goes on with its turn, where
+// notice is the one of an agent that does not.
+func continuedNotice(notice *hubloov1.Notice) *hubloov1.Notice {
+	if continued, ok := continuedNotices[notice.GetKind()]; ok {
+		return proto.CloneOf(continued)
+	}
+	return notice
 }
 
 // giveQueued gives lr the messages that waited in the queue of an agent that is gone; err is the

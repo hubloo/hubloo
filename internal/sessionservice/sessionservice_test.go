@@ -1153,7 +1153,7 @@ func TestALostAgentIsStartedAgainThenFailsWhenItKeepsGettingLost(t *testing.T) {
 		run.exit(executor.ExitLost)
 		run = e.exec.next(t)
 		notice := e.frame(t, isNotice).GetEvent().GetItem().GetNotice()
-		assert.Equal(t, hubloov1.NoticeKind_NOTICE_KIND_RESUMED_AFTER_CRASH, notice.GetKind())
+		assert.Equal(t, hubloov1.NoticeKind_NOTICE_KIND_CONTINUED_AFTER_CRASH, notice.GetKind())
 	}
 	run.emit(executor.StateChanged{State: working})
 	e.session(t, s.GetId(), inState(working))

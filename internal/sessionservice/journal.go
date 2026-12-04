@@ -185,15 +185,14 @@ func (w *work) current(ids []string) ([]*hubloov1.Item, error) {
 }
 
 // withdrawUntaken withdraws the messages of the user among the items under ids, which
-// untakenItems read, that an agent that is gone never took, and returns them: first those it was
-// given but never said it took, when given, then those still in its queue, each the oldest first.
-// They are given again to the next agent, whose items replace them.
-func (w *work) withdrawUntaken(ids []string, given bool) ([]*hubloov1.UserMessage, error) {
+// untakenItems read, that an agent that is gone never took, and returns them: those it was given
+// but never said it took, when given, and those still in its queue, each the oldest first. They are
+// given again to the next agent, in that order, whose items replace them.
+func (w *work) withdrawUntaken(ids []string, given bool) (untaken, queued []*hubloov1.UserMessage, err error) {
 	items, err := w.current(ids)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var untaken, queued []*hubloov1.UserMessage
 	for _, it := range items {
 		m := it.GetUserMessage()
 		switch {
@@ -205,10 +204,10 @@ func (w *work) withdrawUntaken(ids []string, given bool) ([]*hubloov1.UserMessag
 			continue
 		}
 		if err := w.withdraw(it); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
-	return append(untaken, queued...), nil
+	return untaken, queued, nil
 }
 
 // settleGiven records that the agent of a session that ended has done with the messages it was

@@ -91,7 +91,7 @@ func TestAStopWhileARunEndsKeepsItFromStartingAgain(t *testing.T) {
 	require.NoError(t, s.stopRun(t.Context(), "ses_idle"))
 	assert.True(t, s.stopped[sess.GetId()], "the stop of a run that is ending is remembered")
 	assert.False(t, s.stopped["ses_idle"], "the stop of a session without a run is not")
-	s.resume(t.Context(), owner, sess.GetId(), hubloov1.NoticeKind_NOTICE_KIND_RESUMED_AFTER_CRASH)
+	s.resume(t.Context(), owner, sess.GetId(), hubloov1.NoticeKind_NOTICE_KIND_RESUMED_AFTER_CRASH, true)
 
 	got, err := s.Get(t.Context(), owner, sess.GetId())
 	require.NoError(t, err)

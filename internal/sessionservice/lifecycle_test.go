@@ -190,8 +190,9 @@ func TestTheQueuedMessagesGoToTheAgentStartedAgain(t *testing.T) {
 	run.exit(executor.ExitLost)
 
 	again := e.exec.next(t)
-	require.Eventually(t, func() bool { return len(again.messages()) == 1 }, waitFor, time.Millisecond)
-	assert.Equal(t, []sent{{id: "msg_q", text: "later", again: true}}, again.messages())
+	require.Eventually(t, func() bool { return len(again.messages()) == 2 }, waitFor, time.Millisecond)
+	assert.Equal(t, []sent{{continued: true}, {id: "msg_q", text: "later", again: true}}, again.messages(),
+		"the agent goes on with its turn, then takes the message queued behind it")
 	items, err := e.service.ListItems(t.Context(), e.owner, &hubloov1.ListItemsRequest{SessionId: s.GetId()})
 	require.NoError(t, err)
 	assert.Equal(t, stored.GetId(), items.GetItems()[0].GetId())
@@ -214,8 +215,9 @@ func TestTheQueuedMessagesGoToTheAgentStartedAgainHoweverManyItemsCameSince(t *t
 	run.exit(executor.ExitLost)
 
 	again := e.exec.next(t)
-	require.Eventually(t, func() bool { return len(again.messages()) == 1 }, waitFor, time.Millisecond)
-	assert.Equal(t, []sent{{id: "msg_q", text: "later", again: true}}, again.messages())
+	require.Eventually(t, func() bool { return len(again.messages()) == 2 }, waitFor, time.Millisecond)
+	assert.Equal(t, []sent{{continued: true}, {id: "msg_q", text: "later", again: true}}, again.messages(),
+		"the agent goes on with its turn, then takes the message queued behind it")
 }
 
 func TestStoppingStartsTheResumesOver(t *testing.T) {

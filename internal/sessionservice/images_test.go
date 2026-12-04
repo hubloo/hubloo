@@ -175,8 +175,9 @@ func TestAQueuedMessageGivenAgainCarriesThePreviewsOfItsImages(t *testing.T) {
 	sessionservice.WaitResumed(after.service)
 
 	again := after.exec.next(t)
-	require.Eventually(t, func() bool { return len(again.messages()) == 1 }, waitFor, time.Millisecond)
-	images := again.messages()[0].images
+	require.Eventually(t, func() bool { return len(again.messages()) == 2 }, waitFor, time.Millisecond)
+	assert.True(t, again.messages()[0].continued, "the agent goes on with its turn first")
+	images := again.messages()[1].images
 	require.Len(t, images, 1)
 	assert.Equal(t, "image/jpeg", images[0].MediaType)
 	assert.Equal(t, []byte("small"), images[0].Data)
