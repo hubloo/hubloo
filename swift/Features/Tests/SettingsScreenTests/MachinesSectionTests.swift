@@ -136,6 +136,7 @@ import Testing
         #expect(await model.add(with: pairings.access { paired($0) }, to: settings))
 
         #expect(pairings.codes.map(\.codeID) == ["code-1"])
+        #expect(pairings.displayNames == ["Maxime"], "the first name of the profile names the person")
         let entry = try #require(settings.settings.machines.first)
         #expect(entry.id == "mch_turing")
         #expect(entry.name == "Turing")
@@ -147,6 +148,16 @@ import Testing
         #expect(machine.serverKeyID == "server-key")
         #expect(model.failure == nil)
         #expect(!model.isPairing)
+    }
+
+    @Test func sendsNoDisplayNameWithoutAFirstName() async {
+        let settings = PreviewFixtures.settingsModel(firstName: "")
+        let model = AddMachineModel()
+        model.code = pairingCode().text
+
+        #expect(await model.add(with: pairings.access { paired($0) }, to: settings))
+
+        #expect(pairings.displayNames == [""])
     }
 
     @Test func refusesATextThatIsNoCodeBeforeReachingAnything() async {

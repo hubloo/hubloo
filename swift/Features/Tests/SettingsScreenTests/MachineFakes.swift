@@ -6,15 +6,18 @@ import Testing
 
 @testable import SettingsScreen
 
-/// Pairings records the codes a fake MachineAccess pairs with and the lists it changes the key on.
+/// Pairings records the codes a fake MachineAccess pairs with, the display names it sends, and the
+/// lists it changes the key on.
 final class Pairings: Sendable {
     struct State {
         var codes: [Hubloo_V1_PairingCode] = []
+        var displayNames: [String] = []
         var changes: [AppSettings] = []
     }
 
     let state = Mutex(State())
     var codes: [Hubloo_V1_PairingCode] { state.withLock { $0.codes } }
+    var displayNames: [String] { state.withLock { $0.displayNames } }
     var changes: [AppSettings] { state.withLock { $0.changes } }
 
     /// access pairs with what pair returns or throws, and changes the key as changeKey does.
@@ -23,8 +26,11 @@ final class Pairings: Sendable {
         changeKey: @escaping @Sendable () throws -> KeyChange = { .done }, isChangingKey: Bool = false
     ) -> MachineAccess {
         MachineAccess(
-            pair: { [self] code in
-                state.withLock { $0.codes.append(code) }
+            pair: { [self] code, displayName in
+                state.withLock {
+                    $0.codes.append(code)
+                    $0.displayNames.append(displayName)
+                }
                 return try pair(code)
             },
             changeKey: { [self] settings in

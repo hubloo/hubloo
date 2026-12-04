@@ -6,8 +6,10 @@ import Kit
 public struct MachineAccess: Sendable {
     /// Pair pairs the key of the person with the machine of a code, which serves once, and returns
     /// the person, the machine, and the machine as the settings keep it, with the id of the person on
-    /// it.
-    public typealias Pair = @Sendable (Hubloo_V1_PairingCode) async throws -> PairedMachine
+    /// it. A code that names nobody names a new person after the display name, the first name of the
+    /// profile.
+    public typealias Pair =
+        @Sendable (_ code: Hubloo_V1_PairingCode, _ displayName: String) async throws -> PairedMachine
     /// ChangeKey changes the key of the person on the machines of the settings reached through the
     /// network, or goes on with the change under way.
     public typealias ChangeKey = @Sendable (AppSettings) async throws -> KeyChange
@@ -32,7 +34,9 @@ public struct MachineAccess: Sendable {
     /// machine is added; deviceName names this device in the logs of the services.
     public init(keys: any UserKey, deviceName: @escaping @Sendable () -> String) {
         self.init(
-            pair: { code in try await PairingClient(keys: keys, deviceName: deviceName()).pair(code) },
+            pair: { code, displayName in
+                try await PairingClient(keys: keys, deviceName: deviceName()).pair(code, displayName: displayName)
+            },
             changeKey: { settings in try await KeyChangeClient(keys: keys).run(on: settings) },
             isChangingKey: { (try? await keys.previousKey()) != nil })
     }
