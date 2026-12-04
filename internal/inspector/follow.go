@@ -154,7 +154,16 @@ func (i *inspector) Follow(ctx context.Context, userID string, s *hubloov1.Sessi
 	if viewed {
 		i.show(f)
 	}
-	return i.move(ctx, f, s.GetCwd())
+	return i.move(ctx, f, folderOf(s))
+}
+
+// folderOf is the folder the agent of a session works in as it starts: its worksite while the
+// session holds it, else its folder.
+func folderOf(s *hubloov1.Session) string {
+	if w := s.GetWorksite(); w.GetDir() != "" && !w.GetReleased() {
+		return w.GetDir()
+	}
+	return s.GetCwd()
 }
 
 // move follows the git state of a session in cwd, the folder its agent works in now.

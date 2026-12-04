@@ -876,6 +876,21 @@ func TestFollowingWatchesTheFolderOfTheSessionOnce(t *testing.T) {
 		"following again keeps the folder the agent moved to")
 }
 
+func TestASessionInAWorksiteIsFollowedThere(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+
+	require.NoError(t, e.inspector.Follow(t.Context(), e.owner, &hubloov1.Session{
+		Id: ses, Cwd: "/work", Worksite: &hubloov1.Worksite{Provider: "colony", Name: "ses-one", Dir: "/colony/envs/ses-one"},
+	}))
+	require.NoError(t, e.inspector.Follow(t.Context(), e.owner, &hubloov1.Session{
+		Id: "ses_2", Cwd: "/work", Worksite: &hubloov1.Worksite{Provider: "colony", Dir: "/colony/envs/gone", Released: true},
+	}))
+
+	assert.Equal(t, map[string]string{ses: "/colony/envs/ses-one", "ses_2": "/work"}, e.tracker.tracked,
+		"a worksite let go is no longer there to follow")
+}
+
 func TestTheFolderFollowsTheAgent(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)

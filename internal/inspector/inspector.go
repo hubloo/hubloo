@@ -41,10 +41,10 @@ var ErrClosed = errors.New("INSPECTOR_CLOSED")
 // Inspector follows the sessions whose inspector the app may show, and keeps their modules up to
 // date. Every call names its session, which the caller has checked belongs to the user.
 type Inspector interface {
-	// Follow starts following a session: the git state of its folder, then the pull request and
-	// the checks of its branch once its repository has a connector and its settings a credential
-	// for it. Following it again changes nothing: the folder moves only with the CwdChanged of its
-	// agent. The folder is not kept, so after a restart an idle session that had moved into a
+	// Follow starts following a session: the git state of its folder, or of its worksite while it
+	// holds one, then the pull request and the checks of its branch once its repository has a
+	// connector and its settings a credential for it. Following it again changes nothing: the
+	// folder moves only with the CwdChanged of its agent. The folder is not kept, so after a restart an idle session that had moved into a
 	// worktree is followed in the folder it started in until its agent starts again and says
 	// where it works. It fails when the folder cannot be watched; what the agent reports is
 	// followed all the same.
