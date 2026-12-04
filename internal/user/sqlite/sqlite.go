@@ -28,19 +28,27 @@ func New(db *sql.DB) user.UserRepository {
 	return &repository{db: db}
 }
 
-// EnsureDefault looks for the first user and creates it in the same transaction, so two callers
-// starting together end up with the same user. The first user is never removed (Remove).
+// firstUser selects the first user, the default one.
+const firstUser = "SELECT id, name, created_at FROM users ORDER BY created_at, id LIMIT 1"
+
+// EnsureDefault reads the first user without a transaction: every request looks it up, and a
+// transaction would wait for the write lock behind the longest write. Only when there is none yet
+// does it create it, in a transaction that looks for it again, so two callers starting together end
+// up with the same user. The first user is never removed (Remove).
 func (r *repository) EnsureDefault(ctx context.Context) (*user.User, error) {
 	if err := r.outside(ctx); err != nil {
 		return nil, err
+	}
+	found, err := scan(r.db.QueryRowContext(ctx, firstUser).Scan)
+	if !errors.Is(err, user.ErrNotFound) {
+		return found, err
 	}
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	found, err := scan(tx.QueryRowContext(ctx,
-		"SELECT id, name, created_at FROM users ORDER BY created_at, id LIMIT 1").Scan)
+	found, err = scan(tx.QueryRowContext(ctx, firstUser).Scan)
 	if err == nil {
 		return found, nil
 	}
