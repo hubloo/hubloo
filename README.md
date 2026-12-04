@@ -196,3 +196,7 @@ a topic before you touch it:
 - [Configuration](docs/conventions/config.md), [Generated code](docs/conventions/generated.md),
   [API evolution](docs/conventions/api-evolution.md)
 - [Releases](docs/release.md), [Connectors](docs/connectors.md)
+
+## License
+
+Hubloo is licensed under the [Apache License, Version 2.0](LICENSE).

@@ -1,6 +1,7 @@
 {
   "name": "@hubloo/runner",
   "private": true,
+  "license": "Apache-2.0",
   "type": "module",
   "scripts": {
     "build": "bun build src/main.ts --compile --minify --bytecode --format=esm --outfile build/hubloo-runner",

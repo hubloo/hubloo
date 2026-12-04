@@ -1,6 +1,7 @@
 {
   "name": "hubloo",
   "private": true,
+  "license": "Apache-2.0",
   "scripts": {
     "commitlint": "commitlint",
     "format": "oxfmt",
