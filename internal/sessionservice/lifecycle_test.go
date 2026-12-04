@@ -161,10 +161,12 @@ func TestCreateKeepsTheFirstMessageTheAgentCannotTake(t *testing.T) {
 
 	failedStart, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{Cwd: work, Text: "hi", ClientMessageId: "msg_a"})
 	require.NoError(t, err)
+	sessionservice.WaitBehind(e.service)
 	e.exec.failStarts(nil)
 	e.exec.sendErr = errBoom
 	failedSend, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{Cwd: work, Text: "hello", ClientMessageId: "msg_b"})
 	require.NoError(t, err)
+	sessionservice.WaitBehind(e.service)
 
 	items, err := e.service.ListItems(t.Context(), e.owner, &hubloov1.ListItemsRequest{SessionId: failedStart.GetId()})
 	require.NoError(t, err)

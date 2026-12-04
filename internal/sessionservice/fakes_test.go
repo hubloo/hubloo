@@ -77,8 +77,9 @@ type fakeExecutor struct {
 	// request for a menu does before it looks for one.
 	described chan struct{}
 	// startGate, when set, holds every start until it is closed or the context of the start is
-	// done.
+	// done; entered, when set, gets a value each time a start reaches it.
 	startGate chan struct{}
+	entered   chan struct{}
 }
 
 func (e *fakeExecutor) Describe(context.Context) (string, error) {
@@ -114,8 +115,11 @@ func (e *fakeExecutor) NewSessionID() (string, error) {
 
 func (e *fakeExecutor) Start(ctx context.Context, spec executor.Spec) (executor.Run, error) {
 	e.mu.Lock()
-	gate := e.startGate
+	gate, entered := e.startGate, e.entered
 	e.mu.Unlock()
+	if entered != nil {
+		entered <- struct{}{}
+	}
 	if gate != nil {
 		select {
 		case <-gate:
@@ -721,6 +725,7 @@ func (e *env) create(t *testing.T) (*hubloov1.Session, *fakeRun) {
 		Settings: &hubloov1.SessionSettings{Model: "opus", Env: map[string]string{"ANTHROPIC_API_KEY": "sk-secret"}},
 	})
 	require.NoError(t, err)
+	sessionservice.WaitBehind(e.service)
 	return s, e.exec.next(t)
 }
 

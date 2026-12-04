@@ -91,6 +91,9 @@ type service struct {
 	stopPruning context.CancelFunc
 	// loops counts the goroutines reading the updates of the runs.
 	loops sync.WaitGroup
+	// behind counts the work left behind the answer of a request: the start of the agent of a new
+	// session.
+	behind sync.WaitGroup
 	// recoveries holds, by session, the recovery Resume left to the background that has not
 	// ended yet; guarded by mu.
 	recoveries map[string]*recovery
@@ -337,25 +340,14 @@ func (s *service) Create(ctx context.Context, userID string, req *hubloov1.Creat
 	if err != nil {
 		return nil, fmt.Errorf("create the session: %w", err)
 	}
-	log := s.log.With().Str("session_id", created.GetId()).Logger()
 	var first *hubloov1.UserMessage
 	if req.GetText() != "" || len(images) > 0 {
 		first = &hubloov1.UserMessage{
 			ClientMessageId: req.GetClientMessageId(), Text: req.GetText(), Images: previews(images),
 		}
 	}
-	lr, err := s.ensureRun(ctx, userID, created.GetId(), first)
-	if err != nil {
-		log.Warn().Err(err).Msg("start the agent of a new session")
-		return s.Get(ctx, userID, created.GetId())
-	}
-	if first != nil {
-		if err := lr.give(ctx, first.GetClientMessageId(), first.GetText(), images, false); err != nil {
-			// The user sees the message the agent never got, and sends it again.
-			log.Warn().Err(err).Msg("give the first message to the agent")
-			s.keep(context.WithoutCancel(ctx), userID, created.GetId(), first)
-		}
-	}
+	// The session answers starting: its agent starts behind the answer.
+	s.startBehind(userID, created.GetId(), first, images)
 	return s.Get(ctx, userID, created.GetId())
 }
 
@@ -479,6 +471,10 @@ func (s *service) Update(ctx context.Context, userID string, req *hubloov1.Updat
 	if !changed {
 		return resp, nil
 	}
+	// An agent starting behind the creation of its session may have read the settings before the
+	// change: it is given the change once it has started.
+	unlock := s.starting.lock(req.GetSessionId())
+	unlock()
 	if !s.applySettings(ctx, userID, req, updated) {
 		return resp, nil
 	}

@@ -32,6 +32,11 @@ const (
 // holds a prompt, but may be long.
 const maxLoggedError = 500
 
+// startTimeout bounds the start of the agent of a new session behind the answer, as the app bounds
+// a request: a start that hangs, on a claude that never answers its version, would hold the lock of
+// the session for good.
+const startTimeout = 30 * time.Second
+
 // Why a run is stopped by the service rather than ending by itself.
 const (
 	stopNone = iota
@@ -258,9 +263,9 @@ func (s *service) start(
 	s.mu.Lock()
 	closing := s.closing
 	s.mu.Unlock()
-	if closing && first == nil {
+	if closing && (first == nil || ctx.Err() != nil) {
 		// The start was cut short by the stop of the service: the session stays as it is, for
-		// Resume to find.
+		// Resume to find, and its caller keeps the message.
 		log.Info().Err(err).Msg("agent not started, the service stops")
 		return nil, ErrShuttingDown
 	}
@@ -318,6 +323,56 @@ func (s *service) halt(ctx context.Context, lr *liveRun) error {
 		return nil
 	case <-ctx.Done():
 		return fmt.Errorf("wait for the agent to stop: %w", ctx.Err())
+	}
+}
+
+// startBehind starts the agent of a new session behind the answer that created it, and gives it
+// first, the message it starts with, nil when none: the start reads the folder with git and
+// launches the runner, which takes seconds the app would wait for before it shows the session.
+// The lock of the session is taken before the answer and held until the agent has first, so that
+// a message sent meanwhile comes after it.
+func (s *service) startBehind(userID, sessionID string, first *hubloov1.UserMessage, images []executor.Image) {
+	unlock := s.starting.lock(sessionID)
+	start := func() {
+		defer unlock()
+		ctx, cancel := context.WithTimeout(s.backgroundCtx, startTimeout)
+		defer cancel()
+		s.startFirst(ctx, userID, sessionID, first, images)
+	}
+	s.mu.Lock()
+	closing := s.closing
+	if !closing {
+		s.behind.Go(start)
+	}
+	s.mu.Unlock()
+	if closing {
+		// No agent starts once the service stops, which start finds at once.
+		start()
+	}
+}
+
+// startFirst starts the agent of a new session and gives it first, nil when none; the caller holds
+// the lock of the session. A message the agent cannot be given stays in the conversation, for the
+// user to send again.
+func (s *service) startFirst(
+	ctx context.Context, userID, sessionID string, first *hubloov1.UserMessage, images []executor.Image,
+) {
+	log := s.log.With().Str("session_id", sessionID).Logger()
+	lr, err := s.ensureRunLocked(ctx, userID, sessionID, first)
+	if err != nil {
+		log.Warn().Err(err).Msg("start the agent of a new session")
+		if first != nil && !errors.Is(err, errMessageKept) {
+			// A start cut short, as by the stop of the service, failed no session with the message.
+			s.keep(context.WithoutCancel(ctx), userID, sessionID, first)
+		}
+		return
+	}
+	if first == nil {
+		return
+	}
+	if err := lr.give(ctx, first.GetClientMessageId(), first.GetText(), images, false); err != nil {
+		log.Warn().Err(err).Msg("give the first message to the agent")
+		s.keep(context.WithoutCancel(ctx), userID, sessionID, first)
 	}
 }
 
@@ -1221,8 +1276,8 @@ func active(state hubloov1.SessionState) bool {
 		state == hubloov1.SessionState_SESSION_STATE_INTERRUPTED
 }
 
-// Shutdown stops every agent with the service and waits for their last updates, and for the
-// background work of Resume, which it cancels.
+// Shutdown stops every agent with the service and waits for their last updates, for the background
+// work of Resume and for the work left behind the answers, which it cancels.
 func (s *service) Shutdown(ctx context.Context) error {
 	s.mu.Lock()
 	s.closing = true
@@ -1251,6 +1306,7 @@ func (s *service) Shutdown(ctx context.Context) error {
 	done := make(chan struct{})
 	go func() {
 		s.background.Wait()
+		s.behind.Wait()
 		s.refreshes.Wait()
 		s.loops.Wait()
 		close(done)

@@ -61,11 +61,12 @@ var (
 // identifier the app gave it applies once per user and session: given again, it changes nothing
 // and answers as the first time.
 type SessionService interface {
-	// Create creates a session, starts its agent and gives it the first message, its images as Send
-	// gives them. The secrets the app sealed for the service in its settings are opened and kept as
-	// those sent in clear are. Settings that carry secrets both sealed and in clear, sealed secrets
-	// that do not open, and secrets in clear on a request ctx does not mark local
-	// (identity.IsLocal) are refused with ErrInvalidArgument.
+	// Create creates a session and answers it starting; its agent starts behind the answer and is
+	// given the first message, its images as Send gives them, and an agent that cannot start fails
+	// the session, which its events tell. The secrets the app sealed for the service in its
+	// settings are opened and kept as those sent in clear are. Settings that carry secrets both
+	// sealed and in clear, sealed secrets that do not open, and secrets in clear on a request ctx
+	// does not mark local (identity.IsLocal) are refused with ErrInvalidArgument.
 	Create(ctx context.Context, userID string, req *hubloov1.CreateSessionRequest) (*hubloov1.Session, error)
 	// List returns a page of the sessions of the user and the cursor of the stream.
 	List(ctx context.Context, userID string, req *hubloov1.ListSessionsRequest) (*hubloov1.ListSessionsResponse, error)
@@ -138,6 +139,7 @@ type SessionService interface {
 	// agents run in the background, a command on a session waiting for the recovery of its own.
 	Resume(ctx context.Context) error
 	// Shutdown stops every agent, leaving their sessions as they are so that Resume finds them, and
-	// cancels the background work of Resume; it waits for both until ctx is done.
+	// cancels the background work of Resume and the work left behind the answers; it waits for all
+	// of it until ctx is done.
 	Shutdown(ctx context.Context) error
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/identity"
+	"github.com/hubloo/hubloo/internal/sessionservice"
 )
 
 func TestTheInspectorFollowsASessionWithItsCredentials(t *testing.T) {
@@ -18,6 +19,7 @@ func TestTheInspectorFollowsASessionWithItsCredentials(t *testing.T) {
 		Cwd: work, Settings: &hubloov1.SessionSettings{Credentials: map[string]string{"github": "gho_secret"}},
 	})
 	require.NoError(t, err)
+	sessionservice.WaitBehind(e.service)
 	e.exec.next(t)
 
 	followed := e.inspector.session(s.GetId())
@@ -118,6 +120,7 @@ func TestTheInspectorFollowsADuplicateAndAForkBeforeTheirAgentStarts(t *testing.
 		Cwd: work, Settings: &hubloov1.SessionSettings{Credentials: map[string]string{"github": "gho_secret"}},
 	})
 	require.NoError(t, err)
+	sessionservice.WaitBehind(e.service)
 	e.exec.next(t)
 	require.NoError(t, e.service.Stop(t.Context(), e.owner, &hubloov1.StopSessionRequest{SessionId: s.GetId()}))
 
