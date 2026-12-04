@@ -11,6 +11,8 @@ import (
 	"go.uber.org/fx"
 
 	database "github.com/hubloo/hubloo/internal/database/sqlite"
+	"github.com/hubloo/hubloo/internal/event"
+	eventsqlite "github.com/hubloo/hubloo/internal/event/sqlite"
 )
 
 const (
@@ -40,10 +42,12 @@ const pending = `SELECT EXISTS (SELECT 1 FROM sessions WHERE purge = 1) OR EXIST
 type purgeStep func(ctx context.Context, tx database.Conn, spent func() bool) (int64, bool, error)
 
 // purgeSteps are the steps of a batch of the purge, in order. The items and the touched paths of
-// the sessions go first; a session deleted goes once it holds none and has no sub-agent left, and
-// a session cleared is no longer marked once it hides none. The items of a session cleared are
-// looked up below its items_from alone, never through the items it shows, as the step looks them
-// up again every purgePick rows.
+// the sessions go first, and the events of the sessions deleted are erased; a session deleted goes
+// once it holds none, no event names it and it has no sub-agent left, and a session cleared is no
+// longer marked once it hides none. The log reads the events of a session as deleted only while
+// its row says so: the row outlives them. The items of a session cleared are looked up below its
+// items_from alone, never through the items it shows, as the step looks them up again every
+// purgePick rows.
 var purgeSteps = []purgeStep{
 	byRid(`SELECT i.rid FROM sessions s CROSS JOIN items i ON i.session_id = s.id
 		WHERE s.purge = 1 AND s.deleted = 1
@@ -58,9 +62,11 @@ var purgeSteps = []purgeStep{
 		WHERE s.purge = 1 AND s.deleted = 1
 		LIMIT ?`,
 		`DELETE FROM session_paths WHERE rid = ?`, "a touched path"),
+	eraseEvents,
 	once("delete the sessions deleted", `DELETE FROM sessions WHERE purge = 1 AND deleted = 1
 		AND NOT EXISTS (SELECT 1 FROM items i WHERE i.session_id = sessions.id)
 		AND NOT EXISTS (SELECT 1 FROM session_paths p WHERE p.session_id = sessions.id)
+		AND NOT EXISTS (SELECT 1 FROM events e WHERE e.user_id = sessions.user_id AND e.session_id = sessions.id)
 		AND NOT EXISTS (SELECT 1 FROM sessions c WHERE c.parent_session_id = sessions.id)`),
 	once("unmark the sessions cleared", `UPDATE sessions SET purge = 0 WHERE purge = 1 AND deleted = 0
 		AND NOT EXISTS (SELECT 1 FROM items i WHERE i.session_id = sessions.id AND i.position < sessions.items_from)`),
@@ -74,6 +80,48 @@ func byRid(pick, remove, row string) purgeStep {
 			func() ([]int64, error) { return rids(ctx, tx, pick, row) },
 			func(rid int64) (int64, error) { return exec(ctx, tx, "delete "+row, remove, rid) })
 	}
+}
+
+// journaled names an event of a session deleted.
+type journaled struct {
+	userID    string
+	seq       int64
+	sessionID string
+}
+
+// eraseEvents replaces each event of the sessions deleted with Deleted(sessionID), keeping its
+// sequence and time, as the log reads it meanwhile, and lets go of its session.
+func eraseEvents(ctx context.Context, tx database.Conn, spent func() bool) (int64, bool, error) {
+	return oneByOne(spent,
+		func() ([]journaled, error) {
+			rows, err := tx.QueryContext(ctx, `SELECT e.user_id, e.seq, e.session_id
+				FROM sessions s CROSS JOIN events e ON e.user_id = s.user_id AND e.session_id = s.id
+				WHERE s.purge = 1 AND s.deleted = 1 LIMIT ?`, purgePick)
+			if err != nil {
+				return nil, fmt.Errorf("find the events of the sessions: %w", err)
+			}
+			defer func() { _ = rows.Close() }()
+			var picked []journaled
+			for rows.Next() {
+				var e journaled
+				if err := rows.Scan(&e.userID, &e.seq, &e.sessionID); err != nil {
+					return nil, fmt.Errorf("find the events of the sessions: %w", err)
+				}
+				picked = append(picked, e)
+			}
+			if err := rows.Err(); err != nil {
+				return nil, fmt.Errorf("find the events of the sessions: %w", err)
+			}
+			return picked, nil
+		},
+		func(e journaled) (int64, error) {
+			payload, err := eventsqlite.Payload(event.Deleted(e.sessionID))
+			if err != nil {
+				return 0, err //nolint:wrapcheck // already says what failed
+			}
+			return exec(ctx, tx, "rewrite an event",
+				`UPDATE events SET payload = ?, session_id = NULL WHERE user_id = ? AND seq = ?`, payload, e.userID, e.seq)
+		})
 }
 
 // once returns the step that runs query once, which doing says in its errors.
@@ -233,9 +281,10 @@ func (p *purger) run(ctx context.Context) (int64, error) {
 }
 
 // PurgeBatch removes, in one transaction, rows the sessions hide: the items and the touched paths
-// of the sessions deleted, and those an import cleared; then the sessions deleted, once empty. It
-// removes them one at a time and stops once its removals have held the write lock for budget. It
-// returns how many rows it changed, 0 once nothing is left.
+// of the sessions deleted, and those an import cleared; then it erases the events of the sessions
+// deleted, and removes those sessions once empty. It removes them one at a time and stops once its
+// removals have held the write lock for budget. It returns how many rows it changed, 0 once
+// nothing is left.
 func PurgeBatch(ctx context.Context, db *sql.DB, budget time.Duration) (int64, error) {
 	changed, _, err := (&purger{db: db, budget: budget, now: time.Now}).batch(ctx)
 	return changed, err

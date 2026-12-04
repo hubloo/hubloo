@@ -78,8 +78,9 @@ type SessionRepository interface {
 	// Delete deletes a session and its sub-agents, with their items, touched paths, read cursors
 	// and import states, remembers the identifiers their executor knows them by
 	// (ConversationDeleted), and returns the identifiers of the sessions deleted; it fails with
-	// ErrNotFound when the session is not the user's. Every call sees them deleted at once; the
-	// storage may remove their items and touched paths in the background.
+	// ErrNotFound when the session is not the user's. Every call sees them deleted at once, the
+	// events of the user that name them included (event.EventLog.After); the storage may remove
+	// their items and touched paths, and rewrite those events, in the background.
 	Delete(ctx context.Context, userID, sessionID string) ([]string, error)
 	// ConversationDeleted tells whether the user deleted the session the executor knows by
 	// executorSessionID, or a session gave that conversation up for another: the import of the

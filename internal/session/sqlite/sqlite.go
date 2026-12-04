@@ -261,9 +261,10 @@ const tree = `WITH RECURSIVE tree (id) AS (
 			AND s.deleted = 0
 	)`
 
-// Delete marks the session and its sub-agents deleted, which hides them, empties their rows of
-// everything of the user but their items and touched paths, and leaves those to the purge:
-// removing thousands of rows from the search indexes takes seconds, too long to hold the write lock.
+// Delete marks the session and its sub-agents deleted, which hides them and their events, empties
+// their rows of everything of the user but their items, touched paths and events, and leaves those
+// to the purge: removing thousands of rows from the search indexes, or rewriting thousands of
+// events, takes seconds, too long to hold the write lock.
 func (r *repository) Delete(ctx context.Context, userID, sessionID string) ([]string, error) {
 	if err := r.outside(ctx); err != nil {
 		return nil, err

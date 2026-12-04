@@ -25,8 +25,9 @@ import (
 )
 
 const (
-	largeItems = 3_000
-	largePaths = 1_000
+	largeItems  = 3_000
+	largePaths  = 1_000
+	largeEvents = 3_000
 	// largeDeleteBudget is the longest the deletion of the large session may take: it only marks
 	// the session. Removing its rows from the search indexes in one transaction takes seconds.
 	largeDeleteBudget = 500 * time.Millisecond
@@ -42,7 +43,7 @@ const (
 	largeHeapLimit = 64 << 20
 )
 
-// fillLarge adds to a session the items and the touched paths of a large one.
+// fillLarge adds to a session the items, the touched paths and the events of a large one.
 func fillLarge(t *testing.T, db *sql.DB, owner, sessionID string) {
 	t.Helper()
 	_, err := db.ExecContext(t.Context(), `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
@@ -56,6 +57,11 @@ func fillLarge(t *testing.T, db *sql.DB, owner, sessionID string) {
 	_, err = db.ExecContext(t.Context(), `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
 		INSERT INTO session_paths (session_id, user_id, path)
 		SELECT ?, ?, 'internal/pkg' || (i % 300) || '/file' || i || '.go' FROM n`, largePaths, sessionID, owner)
+	require.NoError(t, err)
+	_, err = db.ExecContext(t.Context(), `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+		INSERT INTO events (user_id, seq, session_id, time, payload)
+		SELECT ?, (SELECT COALESCE(MAX(seq), 0) FROM events WHERE user_id = ?) + i, ?, i, randomblob(2000) FROM n`,
+		largeEvents, owner, owner, sessionID)
 	require.NoError(t, err)
 }
 
@@ -73,7 +79,7 @@ func oneTransaction(t *testing.T) time.Duration {
 	removed, err := sqlite.PurgeBatch(t.Context(), db, time.Hour)
 	took := time.Since(start)
 	require.NoError(t, err)
-	require.Equal(t, int64(largeItems+largePaths+1), removed)
+	require.Equal(t, int64(largeItems+largePaths+largeEvents+1), removed)
 	return took
 }
 
@@ -136,6 +142,7 @@ func deleteLarge(t *testing.T) []time.Duration {
 	}
 	t.Logf("purged in %s", time.Since(start))
 	assert.Zero(t, count(t, db, "SELECT count(*) FROM items WHERE session_id = ?", large.GetId()))
+	assert.Zero(t, count(t, db, "SELECT count(*) FROM events WHERE session_id = ?", large.GetId()))
 	assert.Zero(t, count(t, db, "SELECT count(*) FROM sessions WHERE id = ?", large.GetId()))
 	return waits
 }
