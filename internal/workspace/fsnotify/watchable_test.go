@@ -7,6 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -35,7 +36,9 @@ func TestOnlyFoldersAndRegularFilesAreWatched(t *testing.T) {
 }
 
 // hangOpens has the probes open paths through an open that hangs until the function it returns is
-// called, within a short timeout, and counts the opens.
+// called, within a short timeout, and counts the opens. A test that calls it runs in a synctest
+// bubble: the timeout then passes only once every call of the test waits, so it gives up on the
+// open that hangs alone, never on a stat or an open a busy machine is slow to run.
 func hangOpens(t *testing.T) (*atomic.Int32, func()) {
 	t.Helper()
 	timeout, retry, open := probeTimeout, probeRetry, opens
@@ -76,46 +79,50 @@ func stuckOn(op, path string) *fsCall {
 }
 
 func TestAPathThatDoesNotOpenInTimeIsRemembered(t *testing.T) {
-	dir := t.TempDir()
-	t.Cleanup(func() { forget(dir) })
-	opened, _ := hangOpens(t)
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		t.Cleanup(func() { forget(dir) })
+		opened, _ := hangOpens(t)
 
-	if watchable(t.Context(), dir) {
-		t.Fatal("a path whose open hangs is watched")
-	}
-	if stuckOn("open", dir) == nil {
-		t.Fatal("the path whose open hangs is not remembered")
-	}
-	probeRetry = 0
-	if watchable(t.Context(), dir) {
-		t.Error("a path whose open still hangs is watched")
-	}
-	if got := opened.Load(); got != 1 {
-		t.Errorf("opened %d times, want once while the first open hangs", got)
-	}
+		if watchable(t.Context(), dir) {
+			t.Fatal("a path whose open hangs is watched")
+		}
+		if stuckOn("open", dir) == nil {
+			t.Fatal("the path whose open hangs is not remembered")
+		}
+		probeRetry = 0
+		if watchable(t.Context(), dir) {
+			t.Error("a path whose open still hangs is watched")
+		}
+		if got := opened.Load(); got != 1 {
+			t.Errorf("opened %d times, want once while the first open hangs", got)
+		}
+	})
 }
 
 func TestAPathThatStuckIsProbedAgainOnceItsOpenEndedAndTimePassed(t *testing.T) {
-	dir := t.TempDir()
-	t.Cleanup(func() { forget(dir) })
-	opened, unblock := hangOpens(t)
-	if watchable(t.Context(), dir) {
-		t.Fatal("a path whose open hangs is watched")
-	}
-	unblock()
-	<-stuckOn("open", dir).done
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		t.Cleanup(func() { forget(dir) })
+		opened, unblock := hangOpens(t)
+		if watchable(t.Context(), dir) {
+			t.Fatal("a path whose open hangs is watched")
+		}
+		unblock()
+		<-stuckOn("open", dir).done
 
-	if watchable(t.Context(), dir) {
-		t.Error("a path that stuck is probed again before its retry")
-	}
-	probeRetry = 0
-	if !watchable(t.Context(), dir) {
-		t.Error("a path that stuck is not probed again after its retry")
-	}
-	if got := opened.Load(); got != 2 {
-		t.Errorf("opened %d times, want twice", got)
-	}
-	if stuckOn("open", dir) != nil {
-		t.Error("a path that opened is still remembered as stuck")
-	}
+		if watchable(t.Context(), dir) {
+			t.Error("a path that stuck is probed again before its retry")
+		}
+		probeRetry = 0
+		if !watchable(t.Context(), dir) {
+			t.Error("a path that stuck is not probed again after its retry")
+		}
+		if got := opened.Load(); got != 2 {
+			t.Errorf("opened %d times, want twice", got)
+		}
+		if stuckOn("open", dir) != nil {
+			t.Error("a path that opened is still remembered as stuck")
+		}
+	})
 }

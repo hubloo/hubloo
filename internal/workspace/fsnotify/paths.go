@@ -198,7 +198,8 @@ type callKey struct {
 
 // fsCall is a file-system call running, or that did not return in time.
 type fsCall struct {
-	// done is closed once the call returned, if ever, result set.
+	// done is closed once the call returned, if ever, result set and the call forgotten unless a
+	// wait gave up on it.
 	done   chan struct{}
 	result any
 	// gaveUp is when a wait for the call gave up for its timeout, in Unix nanoseconds; zero
@@ -226,10 +227,11 @@ func bounded[T any](ctx context.Context, op, path string, call func() T) (T, boo
 		if !running {
 			go func() {
 				c.result = call()
-				close(c.done)
+				// Forgotten first: whoever saw the call return must find it gone.
 				if c.gaveUp.Load() == 0 {
 					calls.CompareAndDelete(key, c)
 				}
+				close(c.done)
 			}()
 			break
 		}
