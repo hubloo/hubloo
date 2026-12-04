@@ -8,9 +8,12 @@
 # catalogs as Xcode does: the native build of SwiftPM copies a catalog as it is, so its tests would
 # only ever read the English of the code.
 #
-# SWIFT_TEST_GROUPS=n builds each package once, then runs its XCTest classes in n processes, dealt
-# in turn, side by side with its Swift Testing tests: swift test runs XCTest, then Swift Testing,
-# one class after the other, while the window suites of XCTest each keep one core busy.
+# SWIFT_TEST_GROUPS=n builds each package once, then runs its XCTest tests in n processes side by
+# side with its Swift Testing tests: swift test runs XCTest, then Swift Testing, one test after the
+# other, while the tests of the windows wait on the main thread for most of their time. The tests
+# are dealt longest first, each to the process with the least to run so far, by the time each took
+# in the last run, which .build/xctest-times keeps for the caches of CI to carry; a test never timed
+# counts a second.
 #
 #   SWIFT_BUILD_PACKAGES="swift/DesignSystem" scripts/swift-test.sh [flags of swift test …] -- swift/DesignSystem swift/Kit …
 set -euo pipefail
@@ -50,36 +53,55 @@ test() {
   # (debug.yaml, description.json, output-file-map.json), with the same content, which --ignore-lock
   # lets them do side by side, rather than each waiting for the others to release the lock SwiftPM
   # holds on .build.
-  local run=(swift test --skip-build --ignore-lock) runs pids=() status=0 listed classes=() class group pattern i
+  local run=(swift test --skip-build --ignore-lock) runs pids=() status=0 listed tests=() test group pattern i
+  local dealt times=.build/xctest-times
   runs="$(mktemp -d)"
   timed "$runs/swift-testing" "${run[@]}" --disable-xctest ${options[@]+"${options[@]}"} &
   pids+=("$!")
-  # The XCTest classes, Module.Class, from the tests listed as Module.Class/test. A package whose
-  # list fails, or holds no XCTest class, fails rather than run none of its XCTest tests.
+  # The XCTest tests, listed as Module.Class/test. A package whose list fails, or holds no XCTest
+  # test, fails rather than run none of its XCTest tests.
   if listed="$(swift test list --skip-build --ignore-lock --disable-swift-testing ${options[@]+"${options[@]}"})"; then
-    while IFS= read -r class; do
-      [[ -z "$class" ]] || classes+=("$class")
-    done <<<"$(sed -n 's|/.*||p' <<<"$listed" | sort -u)"
+    while IFS= read -r test; do
+      [[ "$test" != */* ]] || tests+=("$test")
+    done <<<"$listed"
   else
-    echo "=== the XCTest classes of $1 could not be listed" >&2
+    echo "=== the XCTest tests of $1 could not be listed" >&2
   fi
-  if ((${#classes[@]} == 0)); then
-    echo "=== no XCTest class listed in $1: SWIFT_TEST_GROUPS runs XCTest classes" >&2
+  if ((${#tests[@]} == 0)); then
+    echo "=== no XCTest test listed in $1: SWIFT_TEST_GROUPS runs XCTest tests" >&2
+    status=1
+  fi
+  # Module.Class/test → group, longest first to the group with the least time so far. A line of
+  # the times whose time is not a number counts for nothing; a test dealt to no group fails the
+  # package rather than go unrun.
+  dealt="$(printf '%s\n' ${tests[@]+"${tests[@]}"} | awk -v times="$times" '
+    BEGIN {
+      while ((getline line < times) > 0) {
+        if (split(line, field, " ") == 2 && field[2] ~ /^[0-9]+([.][0-9]+)?$/) took[field[1]] = field[2]
+      }
+    }
+    { print (($0 in took) ? took[$0] : 1), $0 }' | sort -k1,1gr | awk -v groups="$groups" '
+    { best = 0; for (g = 1; g < groups; g++) if (load[g] < load[best]) best = g; load[best] += $1; print best, $2 }')"
+  if (($(grep -c -E '^[0-9]+ [^ ]+$' <<<"$dealt") != ${#tests[@]})); then
+    echo "=== the XCTest tests of $1 were not all dealt to a group" >&2
     status=1
   fi
   for ((group = 0; group < groups; group++)); do
     pattern=""
-    for ((i = group; i < ${#classes[@]}; i += groups)); do
-      pattern+="${pattern:+|}${classes[i]//./\\.}"
-    done
+    while read -r _ test; do
+      pattern+="${pattern:+|}${test//./\\.}"
+    done < <(grep "^$group " <<<"$dealt")
     [[ -n "$pattern" ]] || continue
-    timed "$runs/xctest-$group" "${run[@]}" --disable-swift-testing --filter "^($pattern)/" \
+    timed "$runs/xctest-$group" "${run[@]}" --disable-swift-testing --filter "^($pattern)\$" \
       ${options[@]+"${options[@]}"} &
     pids+=("$!")
   done
   for i in "${pids[@]}"; do
     wait "$i" || status=1
   done
+  # Test Case '-[Module.Class test]' passed (1.234 seconds). → Module.Class/test 1.234
+  sed -n -E "s/^Test Case '-\[([^ ]+) ([^]]+)\]' [a-z]+ \(([0-9.]+) seconds\)\.$/\1\/\2 \3/p" "$runs"/xctest-* \
+    >"$times" 2>/dev/null || true
   cat "$runs"/*
   rm -rf "$runs"
   return "$status"
