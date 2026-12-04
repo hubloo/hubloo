@@ -102,6 +102,11 @@ func (r *fakeRepo) Locate(_ context.Context, dir string) (workspace.State, error
 	return r.states[dir], nil
 }
 
+// Origin is never asked by the tracker.
+func (r *fakeRepo) Origin(context.Context, string) (string, error) {
+	return "", nil
+}
+
 func (r *fakeRepo) Commits(_ context.Context, _, base string, limit int) ([]workspace.Commit, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
