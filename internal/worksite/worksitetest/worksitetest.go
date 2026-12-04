@@ -1,4 +1,5 @@
-// Package worksitetest is the contract every worksite.Provider passes.
+// Package worksitetest is the contract every worksite.Provider passes, and the one every
+// worksite.Activity passes.
 package worksitetest
 
 import (
