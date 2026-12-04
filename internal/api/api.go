@@ -66,6 +66,7 @@ var routes = []Route{
 	{Method: http.MethodPatch, Path: "/v1/sessions/{session_id}"},
 	{Method: http.MethodPost, Path: "/v1/sessions/{session_id}/messages"},
 	{Method: http.MethodPost, Path: "/v1/sessions/{session_id}/messages/{client_message_id}/withdraw"},
+	{Method: http.MethodPost, Path: "/v1/sessions/{session_id}/messages/{client_message_id}/send-now"},
 	{Method: http.MethodPost, Path: "/v1/sessions/{session_id}/interrupt"},
 	{Method: http.MethodPost, Path: "/v1/sessions/{session_id}/permissions/{request_id}"},
 	{Method: http.MethodPost, Path: "/v1/sessions/{session_id}/read"},
