@@ -59,7 +59,7 @@ func fillLarge(t *testing.T, db *sql.DB, owner, sessionID string) {
 	require.NoError(t, err)
 }
 
-// oneTransaction returns how long removing the items of a large session deleted takes in one
+// oneTransaction returns how long removing the rows of a large session deleted takes in one
 // transaction, the time a write would wait without the batches.
 func oneTransaction(t *testing.T) time.Duration {
 	t.Helper()
@@ -70,10 +70,10 @@ func oneTransaction(t *testing.T) time.Duration {
 	_, err := repo.Delete(t.Context(), owner, large.GetId())
 	require.NoError(t, err)
 	start := time.Now()
-	removed, err := sqlite.PurgeBatch(t.Context(), db, largeItems)
+	removed, err := sqlite.PurgeBatch(t.Context(), db, time.Hour)
 	took := time.Since(start)
 	require.NoError(t, err)
-	require.Equal(t, int64(largeItems), removed)
+	require.Equal(t, int64(largeItems+largePaths+1), removed)
 	return took
 }
 
@@ -118,7 +118,7 @@ func deleteLarge(t *testing.T) []time.Duration {
 	purged := make(chan error, 1)
 	start = time.Now()
 	go func() {
-		_, err := sqlite.Purge(ctx, db)
+		_, err := sqlite.Purge(ctx, db, zerolog.Nop())
 		purged <- err
 	}()
 	items := itemsqlite.New(db, zerolog.Nop())

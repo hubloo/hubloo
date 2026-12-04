@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -17,6 +20,7 @@ import (
 	"github.com/hubloo/hubloo/internal/item"
 	"github.com/hubloo/hubloo/internal/item/itemtest"
 	itemsqlite "github.com/hubloo/hubloo/internal/item/sqlite"
+	"github.com/hubloo/hubloo/internal/session"
 	"github.com/hubloo/hubloo/internal/session/sessiontest"
 	"github.com/hubloo/hubloo/internal/session/sqlite"
 )
@@ -81,7 +85,7 @@ func TestADeletedSessionIsHiddenAtOnceAndPurgedInTheBackground(t *testing.T) {
 		parent.GetId()), "a session deleted keeps nothing of the user but its items and paths")
 	assert.Equal(t, 7, count(t, db, "SELECT count(*) FROM items"), "the purge removes the items")
 
-	changed, err := sqlite.Purge(t.Context(), db)
+	changed, err := sqlite.Purge(t.Context(), db, zerolog.Nop())
 
 	require.NoError(t, err)
 	assert.Positive(t, changed)
@@ -95,7 +99,7 @@ func TestADeletedSessionIsHiddenAtOnceAndPurgedInTheBackground(t *testing.T) {
 		_, err := db.ExecContext(t.Context(), "INSERT INTO "+index+" ("+index+", rank) VALUES ('integrity-check', 1)")
 		require.NoError(t, err, index)
 	}
-	changed, err = sqlite.Purge(t.Context(), db)
+	changed, err = sqlite.Purge(t.Context(), db, zerolog.Nop())
 	require.NoError(t, err)
 	assert.Zero(t, changed)
 }
@@ -114,7 +118,7 @@ func TestTheItemsAClearHidesArePurgedAndTheNextOnesKept(t *testing.T) {
 	require.NoError(t, store.Clear(t.Context(), owner, s.GetId()))
 	next := items(s.GetId(), "four")
 	require.NoError(t, store.Upsert(t.Context(), owner, next))
-	changed, err := sqlite.Purge(t.Context(), db)
+	changed, err := sqlite.Purge(t.Context(), db, zerolog.Nop())
 
 	require.NoError(t, err)
 	assert.Positive(t, changed)
@@ -129,29 +133,114 @@ func TestTheItemsAClearHidesArePurgedAndTheNextOnesKept(t *testing.T) {
 	assert.Equal(t, next.GetId(), page[0].GetId())
 }
 
-func TestAPurgeBatchRemovesAtMostItsLimit(t *testing.T) {
-	db, repo, owner := setUp(t)
+// deleteWithItems creates a session of n items and deletes it.
+func deleteWithItems(t *testing.T, db *sql.DB, repo session.SessionRepository, owner string, n int) {
+	t.Helper()
 	store := itemsqlite.New(db, zerolog.Nop())
 	s := sessiontest.Full()
 	require.NoError(t, repo.Create(t.Context(), owner, s))
-	for range 5 {
+	for range n {
 		require.NoError(t, store.Upsert(t.Context(), owner, itemtest.Text(s.GetId(), "x")))
 	}
 	_, err := repo.Delete(t.Context(), owner, s.GetId())
 	require.NoError(t, err)
+}
 
-	var batches []int64
+// batches runs batches of the purge until one changes nothing and returns how many rows each
+// changed.
+func batches(t *testing.T, batch func() (int64, error)) []int64 {
+	t.Helper()
+	var changed []int64
 	for {
-		changed, err := sqlite.PurgeBatch(t.Context(), db, 2)
+		n, err := batch()
 		require.NoError(t, err)
-		if changed == 0 {
-			break
+		if n == 0 {
+			return changed
 		}
-		batches = append(batches, changed)
+		changed = append(changed, n)
 	}
+}
 
-	assert.Equal(t, []int64{2, 2, 1, 1}, batches, "the items two by two, then the session")
+func TestAPurgeBatchRemovesItsRowsUntilItSpentItsBudget(t *testing.T) {
+	db, repo, owner := setUp(t)
+	deleteWithItems(t, db, repo, owner, 5)
+
+	changed := batches(t, func() (int64, error) { return sqlite.PurgeBatch(t.Context(), db, 0) })
+
+	assert.Equal(t, []int64{1, 1, 1, 1, 1, 1}, changed, "the items one by one, then the session")
 	assert.Zero(t, count(t, db, "SELECT count(*) FROM sessions"))
+}
+
+func TestAPurgeBatchWithinItsBudgetRemovesEverything(t *testing.T) {
+	db, repo, owner := setUp(t)
+	deleteWithItems(t, db, repo, owner, 100)
+
+	changed := batches(t, func() (int64, error) { return sqlite.PurgeBatch(t.Context(), db, time.Hour) })
+
+	assert.Equal(t, []int64{101}, changed, "the items, then the session, in one batch")
+	assert.Zero(t, count(t, db, "SELECT count(*) FROM sessions"))
+}
+
+// steps returns a clock that moves on by step at every reading: the batch reads it as it takes the
+// write lock, after each row it removes, and as it lets go of the lock, so every row removed takes
+// a step.
+func steps(step time.Duration) func() time.Time {
+	var mu sync.Mutex
+	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	return func() time.Time {
+		mu.Lock()
+		defer mu.Unlock()
+		now = now.Add(step)
+		return now
+	}
+}
+
+func TestTheBatchesOfThePurgeStopAtTheirBudgetOnHeavyRows(t *testing.T) {
+	db, repo, owner := setUp(t)
+	deleteWithItems(t, db, repo, owner, 5)
+	batch := sqlite.PurgeBatches(db, 200*time.Millisecond, steps(150*time.Millisecond))
+	var held []time.Duration
+
+	changed := batches(t, func() (int64, error) {
+		n, took, err := batch(t.Context())
+		if n > 0 {
+			held = append(held, took)
+		}
+		return n, err
+	})
+
+	// The first batch holds the lock 250 ms past its budget, to the end of its last row and through
+	// its commit, which the next ones leave out of theirs: they stop at their floor, a quarter of
+	// the budget, after a row each.
+	assert.Equal(t, []int64{2, 1, 1, 1, 1}, changed, "the items, then the session")
+	assert.Equal(t, []time.Duration{
+		450 * time.Millisecond, 300 * time.Millisecond, 300 * time.Millisecond, 300 * time.Millisecond, 300 * time.Millisecond,
+	}, held)
+	assert.Zero(t, count(t, db, "SELECT count(*) FROM sessions"))
+}
+
+func TestThePurgeWarnsOfABatchThatHeldTheLockLong(t *testing.T) {
+	db, repo, owner := setUp(t)
+	deleteWithItems(t, db, repo, owner, 1)
+	var logs bytes.Buffer
+
+	changed, err := sqlite.PurgeWith(t.Context(), db, zerolog.New(&logs), 200*time.Millisecond, 0, steps(600*time.Millisecond))
+
+	require.NoError(t, err)
+	assert.Equal(t, int64(2), changed)
+	lines := strings.Split(strings.TrimSpace(logs.String()), "\n")
+	require.Len(t, lines, 2, "one warning per batch: %s", logs.String())
+	for _, line := range lines {
+		var entry struct {
+			Level string  `json:"level"`
+			Held  float64 `json:"held"`
+			Rows  int64   `json:"rows"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(line), &entry))
+		assert.Equal(t, "warn", entry.Level)
+		assert.InDelta(t, 1200, entry.Held, 0.001, "in milliseconds")
+		assert.Equal(t, int64(1), entry.Rows)
+	}
 }
 
 func TestThePurgeStopsAtTheFirstFailure(t *testing.T) {
@@ -164,17 +253,17 @@ func TestThePurgeStopsAtTheFirstFailure(t *testing.T) {
 	_, err = db.ExecContext(t.Context(), "CREATE TRIGGER refuse BEFORE DELETE ON items BEGIN SELECT RAISE(ABORT, 'refused'); END")
 	require.NoError(t, err)
 
-	_, err = sqlite.Purge(t.Context(), db)
+	_, err = sqlite.Purge(t.Context(), db, zerolog.Nop())
 	require.ErrorContains(t, err, "purge the sessions")
 
 	_, err = db.ExecContext(t.Context(), "DROP TRIGGER refuse")
 	require.NoError(t, err)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	_, err = sqlite.Purge(ctx, db)
+	_, err = sqlite.Purge(ctx, db, zerolog.Nop())
 	require.ErrorIs(t, err, context.Canceled)
 	require.NoError(t, db.Close())
-	_, err = sqlite.Purge(t.Context(), db)
+	_, err = sqlite.Purge(t.Context(), db, zerolog.Nop())
 	require.ErrorContains(t, err, "look for sessions to purge")
 }
 

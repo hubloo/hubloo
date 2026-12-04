@@ -92,7 +92,7 @@ func TestClearForgetsTheTouchedPaths(t *testing.T) {
 	require.NoError(t, repo.Clear(t.Context(), owner, sessionID))
 
 	assert.Zero(t, pending(t, db))
-	_, err := sessionsqlite.Purge(t.Context(), db)
+	_, err := sessionsqlite.Purge(t.Context(), db, zerolog.Nop())
 	require.NoError(t, err)
 	assert.Empty(t, paths(t, db, sessionID))
 }
@@ -104,7 +104,7 @@ func TestAPathTouchedAgainAfterAClearIsKept(t *testing.T) {
 
 	require.NoError(t, repo.Clear(t.Context(), owner, sessionID))
 	require.NoError(t, repo.Upsert(t.Context(), owner, toolCall(sessionID, "Read", `{"file_path":"/app/a.go"}`)))
-	_, err := sessionsqlite.Purge(t.Context(), db)
+	_, err := sessionsqlite.Purge(t.Context(), db, zerolog.Nop())
 	require.NoError(t, err)
 
 	assert.Equal(t, []string{"/app/a.go"}, paths(t, db, sessionID))
