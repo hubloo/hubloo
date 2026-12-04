@@ -78,7 +78,9 @@
   display, `--lang fr`, `--app` for another build), which sets `HVH_RUN` to the id of the run, then
   `open-session <id>`, `scroll top|middle|bottom`, `wheel <lines>`, `toggle-detail [n]`,
   `send <text>`, `zoom in|out|reset`, `resize <w> <h>`, `key <combo>`, `click <x> <y>`,
-  `screenshot <file.png>`, and `stop`. `dump` prints the accessibility elements of the window, and
+  `drag <x> <y> <file>…` and `drop <x> <y> <file>…`, which drag files from another app over a point
+  of the window (the drag goes to the view AppKit would give it, and stays there, for a capture,
+  until another drag or a drop), `screenshot <file.png>`, and `stop`. `dump` prints the accessibility elements of the window, and
   `dump --hits` where a click acts in the rows of the conversation in view, with the views a row
   holds, as the detail of a tool, whose controls accessibility does not reach: `click` at the centre
   it gives presses one. A click on a view of SwiftUI needs Accessibility for the terminal, as `dump`

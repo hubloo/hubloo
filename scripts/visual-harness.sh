@@ -65,6 +65,9 @@ eval "$(scripts/visual-harness.sh start)" sets.
   key <combo>            press a key in the window, such as cmd+f or escape; cmd+, opens the
                          settings, which the commands act on from then on
   click <x> <y>          click at a point of the window, in points from its top left corner
+  drag <x> <y> <file>…   drag files from another app over a point of the window, where the drag
+                         stays until another drag or a drop
+  drop <x> <y> <file>…   drag files from another app over a point of the window and drop them
   press <query>          press the element an accessibility identifier or text names
                          (role:AXButton Later, Send#2)
   set-value <query> <text>
@@ -726,6 +729,10 @@ main() {
     click)
       [[ $# -eq 2 ]] || usage
       app 10 click "$1" "$2"
+      ;;
+    drag | drop)
+      [[ $# -ge 3 ]] || usage
+      app 10 "$command" "$@"
       ;;
     dump)
       if [[ "${1:-}" == --hits ]]; then
