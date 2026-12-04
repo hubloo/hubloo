@@ -1304,3 +1304,134 @@ describe.concurrent('the requests of AgentSession', () => {
     expect(agent.starts).toHaveLength(1);
   });
 });
+
+/** The turns the agent ended, each as the messages it took and whether it was interrupted. */
+const turns = (events: Event[]): { took: string[]; interrupted: boolean }[] =>
+  events.flatMap((event) => {
+    if (event.event.case !== 'agentMessage') {
+      return [];
+    }
+    const message = JSON.parse(event.event.value.json) as {
+      type: string;
+      subtype?: string;
+      user_message_uuids?: string[];
+    };
+    return message.type === 'result'
+      ? [
+          {
+            took: message.user_message_uuids ?? [],
+            interrupted: message.subtype === 'error_during_execution',
+          },
+        ]
+      : [];
+  });
+
+describe.concurrent('a stop with messages waiting in the queue', () => {
+  it('stops the turn under way, and the messages waiting come next in their order', async ({
+    expect,
+  }) => {
+    const { session, agent, events, running } = await conversation([], { worksOn: 'long' });
+    session.send(send('m1', 'long'));
+    await waitFor(() => agent.received.length === 1);
+    session.send(send('m2', 'two'));
+    session.send(send('m3', 'three'));
+    await waitFor(() => agent.queued().length === 2);
+
+    await session.interrupt(['m2', 'm3']);
+    await waitFor(() => answers(events).includes('echo three'));
+    session.stop();
+    await running;
+
+    expect(agent.received.map((message) => message.uuid)).toEqual(['m1', 'm2', 'm3']);
+    expect(turns(events)).toEqual([
+      { took: ['m1'], interrupted: true },
+      { took: ['m2'], interrupted: false },
+      { took: ['m3'], interrupted: false },
+    ]);
+  });
+
+  it('stops the turn of a message the agent had not read yet as the stop came', async ({
+    expect,
+  }) => {
+    const { session, agent, events } = setup({ worksOn: 'long', readsLate: true });
+    const running = session.run(create(StartSchema, { cwd: '/work' }));
+    session.send(send('m1', 'long'));
+    session.send(send('m2', 'two'));
+
+    await session.interrupt(['m2']);
+    await waitFor(() => answers(events).includes('echo two'));
+    session.stop();
+    await running;
+
+    expect(agent.received.map((message) => message.uuid)).toEqual(['m1', 'm2']);
+    expect(turns(events)).toEqual([
+      { took: ['m1'], interrupted: true },
+      { took: ['m2'], interrupted: false },
+    ]);
+  });
+
+  it('stops the turn of a message held while the agent took the model of the settings', async ({
+    expect,
+  }) => {
+    const { session, agent, events } = setup(
+      { worksOn: 'long', settings: { applied: {}, effective: { model: 'opus' } } },
+      { followTimeout: 50 },
+    );
+    const running = session.run(create(StartSchema, { cwd: '/work', resume: 'fake-0' }));
+    session.send(send('m1', 'long'));
+    session.send(send('m2', 'two'));
+
+    await session.interrupt(['m2']);
+    await waitFor(() => answers(events).includes('echo two'));
+    session.stop();
+    await running;
+
+    expect(agent.models, 'the messages waited for the model of the settings').toEqual(['opus']);
+    expect(turns(events)).toEqual([
+      { took: ['m1'], interrupted: true },
+      { took: ['m2'], interrupted: false },
+    ]);
+  });
+
+  it('lets the turn go on once the agent took in a message that waited as the user stopped', async ({
+    expect,
+  }) => {
+    const { session, agent, events, running } = await conversation([]);
+    session.send(send('m1', 'steps:2'));
+    await waitFor(() => agent.received.length === 1);
+    session.send(send('m2', 'folded'));
+    await waitFor(() => agent.queued().includes('m2'));
+    agent.step();
+    await waitFor(() => agent.folded.includes('m2'));
+
+    await session.interrupt(['m2']);
+    agent.step();
+    await waitFor(() => answers(events).includes('echo steps:2'));
+    session.stop();
+    await running;
+
+    expect(agent.interrupts).toBe(0);
+    expect(turns(events)).toEqual([{ took: ['m1', 'm2'], interrupted: false }]);
+  });
+
+  it('lets the turn of a message that waited as the user stopped go on', async ({ expect }) => {
+    const { session, agent, events, running } = await conversation([], { worksOn: 'two' });
+    session.send(send('m1', 'one'));
+    session.send(send('m2', 'two'));
+    await waitFor(() => agent.received.length === 2);
+
+    // The stop was meant for the turn of m1, over by the time it came.
+    await session.interrupt(['m2']);
+    expect(agent.interrupts).toBe(0);
+    await session.interrupt([]);
+    await waitFor(() => turns(events).length === 2);
+    session.stop();
+    await running;
+
+    expect(agent.interrupts).toBe(1);
+    expect(turns(events)).toEqual([
+      { took: ['m1'], interrupted: false },
+      { took: ['m2'], interrupted: true },
+    ]);
+  });
+});

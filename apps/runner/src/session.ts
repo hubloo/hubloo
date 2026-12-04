@@ -112,6 +112,8 @@ export interface SessionTiming {
    * queue, which the agent may still cancel before it takes it.
    */
   withdrawTimeout?: number;
+  /** How long a stop waits for the agent to have the messages given before it, before it goes on. */
+  deliveryTimeout?: number;
 }
 
 const defaultCloseGrace = 5000;
@@ -119,6 +121,8 @@ const defaultAnnounceTimeout = 30_000;
 const defaultSettingsTimeout = 2000;
 const defaultFollowTimeout = 10_000;
 const defaultWithdrawTimeout = 5000;
+// Above the two waits of an agent that takes the model of the settings as it resumes.
+const defaultDeliveryTimeout = 2 * defaultFollowTimeout + 5000;
 
 /** The model the agent takes for the default of the account, as a new agent given none runs. */
 const accountDefaultModel = 'default';
@@ -332,6 +336,7 @@ export class AgentSession {
   private readonly settingsTimeout: number;
   private readonly followTimeout: number;
   private readonly withdrawTimeout: number;
+  private readonly deliveryTimeout: number;
   /** What the running agent reads; each agent reads its own, which it may wait on once over. */
   private inbox = new Inbox<SDKUserMessage>();
   /** The messages of the user held while the agent cannot take them: a rewind, a model being set. */
@@ -353,6 +358,8 @@ export class AgentSession {
   private readonly asked = new Set<string>();
   /** What a withdrawal waits on: the state a message of the queue leaves it in, by identifier. */
   private readonly leaving = new Map<string, (state: string) => void>();
+  /** The messages the agent took into a turn, its own or the one under way, by identifier. */
+  private readonly took = new Set<string>();
   /** Whether the runner itself takes every message out of the queue, as a rewind or an end does. */
   private emptyingQueue = false;
   /** The work of the agent on the messages given, until it has taken them all and ended its turn. */
@@ -406,6 +413,7 @@ export class AgentSession {
     this.settingsTimeout = timing.settingsTimeout ?? defaultSettingsTimeout;
     this.followTimeout = timing.followTimeout ?? defaultFollowTimeout;
     this.withdrawTimeout = timing.withdrawTimeout ?? defaultWithdrawTimeout;
+    this.deliveryTimeout = timing.deliveryTimeout ?? defaultDeliveryTimeout;
   }
 
   /** Starts the agent once and relays its messages until it stops. */
@@ -726,9 +734,39 @@ export class AgentSession {
     this.release();
   }
 
-  /** Stops what the agent is doing; the messages waiting in its queue come next. */
-  async interrupt(): Promise<void> {
-    await this.agent?.interrupt();
+  /**
+   * Stops what the agent is doing once it has every message given before: the turn of one it had
+   * not read yet starts stopped. The messages waiting in its queue come next, all together, in the
+   * order they were given. The stop is meant for the turn the user saw, with the messages queued
+   * waiting: once the agent took one of them in, that turn is over, and the turn under way goes on.
+   */
+  async interrupt(queued: readonly string[] = []): Promise<void> {
+    const agent = await this.delivered();
+    if (agent === undefined || queued.some((id) => this.took.has(id))) {
+      return;
+    }
+    await agent.interrupt();
+  }
+
+  /**
+   * Waits, within deliveryTimeout, until the agent has every message given so far, and returns it:
+   * those held while it takes the model of the settings, given once it has, and those the SDK has
+   * yet to write to it. The SDK writes the messages of the inbox once the initialization of the
+   * agent is written, and a control asked by then, as the models the service asks of an agent that
+   * starts, can go ahead of them: a stop would reach an agent with nothing to stop yet.
+   */
+  private async delivered(): Promise<Query | undefined> {
+    await within(
+      (async () => {
+        await this.following;
+        await this.inbox.read();
+        // The SDK writes a message as it reads it from the inbox: a turn of the event loop later,
+        // it has.
+        await new Promise((resolve) => setImmediate(resolve));
+      })(),
+      this.deliveryTimeout,
+    );
+    return this.agent;
   }
 
   /**
@@ -1361,6 +1399,7 @@ export class AgentSession {
       if (taking.state === 'started') {
         this.working = true;
         this.opener = undefined;
+        this.took.add(taking.id);
       }
       if (leavesQueue.has(taking.state)) {
         this.left(taking);
@@ -1378,9 +1417,11 @@ export class AgentSession {
       const named = stamps(message);
       const ownTurn = message.origin !== undefined && message.origin.kind !== 'human';
       const oldest = ownTurn ? undefined : this.waiting[0]?.uuid;
-      this.leaveQueue(
-        named.length > 0 || this.tellsTaking || oldest === undefined ? named : [oldest],
-      );
+      const taken = named.length > 0 || this.tellsTaking || oldest === undefined ? named : [oldest];
+      for (const id of taken) {
+        this.took.add(id);
+      }
+      this.leaveQueue(taken);
       this.release();
     }
     this.emit(
