@@ -51,10 +51,10 @@ output() {
 output go '\.go$|^(proto/|docs/api/|go\.mod$|go\.sum$|buf\.|\.golangci\.yml$|\.mockery\.yml$|scripts/coverage\.sh$)'
 output runner '^(apps/runner/|proto/|buf\.|oxlint\.base\.mts$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.nvmrc$|\.bun-version$)'
 # The app builds every Swift package.
-output swift '^(apps/mac/|swift/|proto/|buf\.|\.swift-format$|\.swiftlint\.yml$|scripts/mac-embed-service\.sh$|scripts/check-strings\.sh$|scripts/check-string-keys\.sh$)'
+output swift '^(apps/mac/|swift/|proto/|buf\.|\.swift-format$|\.swiftlint\.yml$|scripts/mac-embed-service\.sh$|scripts/check-strings\.sh$|scripts/check-string-keys\.sh$|scripts/ci-env\.sh$)'
 output swift-generated '^(proto/|buf\.gen\.swift\.yaml$|scripts/ci-swift-tools\.sh$)'
 # Features builds DesignSystem and Kit; the other packages build themselves only.
-output features '^(swift/|proto/|buf\.|scripts/swift-test\.sh$)'
-output packages '^(swift/(DesignSystem|Kit)/|apps/mac/(ServiceSetup|Notifications)/|proto/|buf\.|scripts/swift-test\.sh$)'
-output kit '^(swift/Kit/|proto/|buf\.)'
+output features '^(swift/|proto/|buf\.|scripts/swift-test\.sh$|scripts/ci-env\.sh$)'
+output packages '^(swift/(DesignSystem|Kit)/|apps/mac/(ServiceSetup|Notifications)/|proto/|buf\.|scripts/swift-test\.sh$|scripts/ci-env\.sh$)'
+output kit '^(swift/Kit/|proto/|buf\.|scripts/ci-env\.sh$)'
 output scripts '^scripts/release-'
