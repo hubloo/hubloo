@@ -18,6 +18,7 @@ require (
 	github.com/caarlos0/env/v11 v11.4.2
 	github.com/coder/websocket v1.8.15
 	github.com/fsnotify/fsnotify v1.10.1
+	github.com/hubloo/colony v0.0.0-20261204072642-8481f16779cf
 	github.com/ncruces/go-sqlite3 v0.38.1
 	github.com/rivo/uniseg v0.4.7
 	github.com/rs/zerolog v1.35.1
