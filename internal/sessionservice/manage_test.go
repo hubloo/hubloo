@@ -139,24 +139,45 @@ func TestDeleteEndsTheAgentAndErasesTheSession(t *testing.T) {
 		session.ErrNotFound)
 }
 
-func TestADeleteWhoseAgentCannotStopCanBeGivenAgain(t *testing.T) {
+func TestADeleteAnswersBeforeItsAgentStops(t *testing.T) {
 	e := newEnv(t)
 	s, run := e.create(t)
 	run.mu.Lock()
-	run.stopErr = assert.AnError
+	run.stopHangs = true
 	run.mu.Unlock()
-	req := &hubloov1.DeleteSessionRequest{SessionId: s.GetId(), CommandId: "cmd_x"}
+	var before int
+	require.NoError(t, e.db.QueryRowContext(t.Context(),
+		"SELECT COUNT(*) FROM items WHERE session_id = ?", s.GetId()).Scan(&before))
 
-	require.ErrorIs(t, e.service.Delete(t.Context(), e.owner, req), assert.AnError)
+	require.NoError(t, e.service.Delete(t.Context(), e.owner, &hubloov1.DeleteSessionRequest{SessionId: s.GetId()}))
+	inspected := e.inspector.applied()
+
 	_, err := e.service.Get(t.Context(), e.owner, s.GetId())
-	require.NoError(t, err, "the session stays until its agent stops")
-
-	run.mu.Lock()
-	run.stopErr = nil
-	run.mu.Unlock()
-	require.NoError(t, e.service.Delete(t.Context(), e.owner, req))
-	_, err = e.service.Get(t.Context(), e.owner, s.GetId())
-	require.ErrorIs(t, err, session.ErrNotFound)
+	require.ErrorIs(t, err, session.ErrNotFound, "the session leaves while its agent stops")
+	e.frame(t, func(f *hubloov1.ServerFrame) bool { return f.GetEvent().GetSession().GetDeleted() })
+	// What the agent says until it ends is dropped: nothing of it is written nor published.
+	run.emit(executor.StateChanged{State: working}, executor.ItemUpserted{Item: &hubloov1.Item{
+		Id: "exec_late", Content: &hubloov1.Item_AgentText{AgentText: &hubloov1.AgentText{Text: "late"}},
+	}}, executor.Live{Event: &hubloov1.LiveEvent{Change: &hubloov1.LiveEvent_Activity{Activity: &hubloov1.Activity{}}}})
+	run.exit(executor.ExitStopped)
+	sessionservice.WaitBehind(e.service)
+	var after int
+	require.NoError(t, e.db.QueryRowContext(t.Context(),
+		"SELECT COUNT(*) FROM items WHERE session_id = ?", s.GetId()).Scan(&after))
+	assert.Equal(t, before, after)
+	assert.Equal(t, inspected, e.inspector.applied(), "the inspector is given nothing more")
+	for {
+		select {
+		case f := <-e.sub.Frames():
+			assert.Nil(t, f.GetLive(), "no live event of the deleted session")
+			assert.NotEqual(t, s.GetId(), f.GetEvent().GetItem().GetSessionId(), "no item of the deleted session")
+			assert.True(t, f.GetEvent().GetSession() == nil || f.GetEvent().GetSession().GetDeleted(),
+				"no change of the deleted session")
+			continue
+		default:
+		}
+		break
+	}
 }
 
 func TestTheImportLeavesTheConversationOfADeletedSessionAlone(t *testing.T) {

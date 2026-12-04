@@ -92,7 +92,7 @@ type service struct {
 	// loops counts the goroutines reading the updates of the runs.
 	loops sync.WaitGroup
 	// behind counts the work left behind the answer of a request: the start of the agent of a new
-	// session.
+	// session, the stop of the agent of a deleted one.
 	behind sync.WaitGroup
 	// recoveries holds, by session, the recovery Resume left to the background that has not
 	// ended yet; guarded by mu.
@@ -1055,9 +1055,10 @@ func (s *service) Delete(ctx context.Context, userID string, req *hubloov1.Delet
 	if err := s.recovered(ctx, userID, sessionID); err != nil {
 		return err
 	}
-	if err := s.stopRun(ctx, sessionID); err != nil {
-		return err
-	}
+	// The session leaves at once and its agent stops behind the answer, what it still says dropped.
+	// The lock of the session holds until the session is gone, so that no agent starts for it.
+	unlock := s.starting.lock(sessionID)
+	lr := s.drop(sessionID)
 	s.inspector.Unfollow(sessionID)
 	var deleted []string
 	err = s.journal.run(ctx, userID, func(w *work) error {
@@ -1079,16 +1080,19 @@ func (s *service) Delete(ctx context.Context, userID string, req *hubloov1.Delet
 		deleted = ids
 		return nil
 	})
+	if err != nil && !replayed(err) && lr != nil {
+		// The session stays, its agent stopped as the user stops one.
+		s.undrop(context.WithoutCancel(ctx), lr)
+	}
+	unlock()
+	if lr != nil {
+		s.stopBehind(lr)
+	}
 	if replayed(err) {
 		return nil
 	}
 	if err != nil {
 		return fmt.Errorf("delete the session: %w", err)
-	}
-	// An agent started by a message sent while the session was being deleted has nothing left to
-	// write to.
-	if err := s.stopRun(ctx, sessionID); err != nil {
-		s.log.Warn().Err(err).Str("session_id", sessionID).Msg("stop the agent of a deleted session")
 	}
 	s.mu.Lock()
 	for _, id := range deleted {
