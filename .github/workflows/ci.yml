@@ -412,9 +412,10 @@ jobs:
           restore-keys: |
             swiftpm-features-${{ hashFiles('swift/Features/Package.resolved') }}-
             swiftpm-features-
-      # Built once, its XCTest classes run in two processes beside its Swift Testing tests.
+      # Built once, its XCTest tests run in three processes beside its Swift Testing tests, dealt by
+      # the time each took in the last run, which the cache keeps (scripts/swift-test.sh).
       - run: |
-          scripts/ci-env.sh SWIFT_TEST_GROUPS=2 \
+          scripts/ci-env.sh SWIFT_TEST_GROUPS=3 \
             make test-swift SWIFT_PACKAGES=swift/Features SWIFT_TEST_FLAGS="$SWIFT_TEST_FLAGS"
       - if: ${{ github.ref == 'refs/heads/main' && steps.xcrun-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
