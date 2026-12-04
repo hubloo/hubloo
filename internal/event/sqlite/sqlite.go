@@ -46,14 +46,9 @@ func (l *log) Append(ctx context.Context, userID string, e *hubloov1.Event) (int
 	if e.GetTime() == nil {
 		e.Time = timestamppb.New(time.Now())
 	}
-	payload := proto.CloneOf(e)
-	payload.Seq, payload.Time = 0, nil
-	encoded, err := proto.Marshal(payload)
+	encoded, err := Payload(e)
 	if err != nil {
-		return 0, fmt.Errorf("encode the event: %w", err)
-	}
-	if encoded == nil {
-		encoded = []byte{}
+		return 0, err
 	}
 	var seq int64
 	err = l.conn.QueryRowContext(ctx, `INSERT INTO events (user_id, seq, session_id, time, payload)
@@ -70,6 +65,9 @@ func (l *log) Append(ctx context.Context, userID string, e *hubloov1.Event) (int
 	return seq, nil
 }
 
+// After reads an event of a session marked deleted as Deleted(sessionID), never what it holds: the
+// deletion of a session only marks it, and the purge of the session (internal/session/sqlite)
+// rewrites its events in the background, then lets go of the session once none names it.
 func (l *log) After(ctx context.Context, userID string, after int64, limit int) ([]*hubloov1.Event, error) {
 	if err := l.outside(ctx); err != nil {
 		return nil, err
@@ -77,8 +75,10 @@ func (l *log) After(ctx context.Context, userID string, after int64, limit int) 
 	if limit <= 0 {
 		limit = event.DefaultLimit
 	}
-	rows, err := l.conn.QueryContext(ctx,
-		"SELECT seq, time, payload FROM events WHERE user_id = ? AND seq > ? ORDER BY seq LIMIT ?",
+	rows, err := l.conn.QueryContext(ctx, `SELECT e.seq, e.time, e.session_id, s.deleted IS 1,
+			CASE WHEN s.deleted IS 1 THEN NULL ELSE e.payload END
+		FROM events e LEFT JOIN sessions s ON s.id = e.session_id AND s.user_id = e.user_id
+		WHERE e.user_id = ? AND e.seq > ? ORDER BY e.seq LIMIT ?`,
 		userID, after, limit)
 	if err != nil {
 		return nil, fmt.Errorf("read the events: %w", err)
@@ -87,14 +87,18 @@ func (l *log) After(ctx context.Context, userID string, after int64, limit int) 
 	var events []*hubloov1.Event
 	for rows.Next() {
 		var (
-			seq, at int64
-			payload []byte
+			seq, at   int64
+			sessionID sql.NullString
+			deleted   bool
+			payload   []byte
 		)
-		if err := rows.Scan(&seq, &at, &payload); err != nil {
+		if err := rows.Scan(&seq, &at, &sessionID, &deleted, &payload); err != nil {
 			return nil, fmt.Errorf("read an event: %w", err)
 		}
 		e := &hubloov1.Event{}
-		if err := proto.Unmarshal(payload, e); err != nil {
+		if deleted {
+			e = event.Deleted(sessionID.String)
+		} else if err := proto.Unmarshal(payload, e); err != nil {
 			return nil, fmt.Errorf("decode the event %d: %w", seq, err)
 		}
 		e.Seq = seq
@@ -132,6 +136,21 @@ func (l *log) Cursor(ctx context.Context, userID string) (int64, error) {
 		return 0, fmt.Errorf("read the cursor: %w", err)
 	}
 	return seq, nil
+}
+
+// Payload returns what the log stores of an event: the event without its sequence and time, which
+// the columns hold.
+func Payload(e *hubloov1.Event) ([]byte, error) {
+	payload := proto.CloneOf(e)
+	payload.Seq, payload.Time = 0, nil
+	encoded, err := proto.Marshal(payload)
+	if err != nil {
+		return nil, fmt.Errorf("encode the event: %w", err)
+	}
+	if encoded == nil {
+		encoded = []byte{}
+	}
+	return encoded, nil
 }
 
 func nullable(s string) sql.NullString {

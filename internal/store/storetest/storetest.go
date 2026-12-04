@@ -4,6 +4,7 @@ package storetest
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/hubloo/hubloo/internal/event"
+	"github.com/hubloo/hubloo/internal/event/eventtest"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/history"
 	"github.com/hubloo/hubloo/internal/item"
@@ -230,6 +232,61 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		}
 	})
 
+	t.Run("reads the events of the sessions it deletes as their deletion, keeping their sequences", func(t *testing.T) {
+		repos, owner, sessionID := setUp(t, open)
+		child, kept := sessiontest.Full(), sessiontest.Full()
+		child.ParentSessionId = sessionID
+		require.NoError(t, repos.Sessions.Create(t.Context(), owner, child))
+		require.NoError(t, repos.Sessions.Create(t.Context(), owner, kept))
+		other, err := repos.Users.Create(t.Context(), "other")
+		require.NoError(t, err)
+		// The deletion of a session of the user hides nothing of another user, whatever it names.
+		theirs := eventtest.SessionChanged(sessionID)
+		_, err = repos.Events.Append(t.Context(), other.ID, theirs)
+		require.NoError(t, err)
+		appended := []*hubloov1.Event{
+			eventtest.SessionChanged(sessionID), eventtest.ItemChanged(child.GetId(), "itm_1"),
+			eventtest.ItemChanged(kept.GetId(), "itm_2"), eventtest.ItemChanged(sessionID, "itm_3"),
+		}
+		for _, e := range appended {
+			_, err := repos.Events.Append(t.Context(), owner, e)
+			require.NoError(t, err)
+		}
+		hidden := []*hubloov1.Event{
+			at(event.Deleted(sessionID), appended[0]), at(event.Deleted(child.GetId()), appended[1]),
+			appended[2], at(event.Deleted(sessionID), appended[3]),
+		}
+
+		var journaled []*hubloov1.Event
+		err = repos.Store.WithTx(t.Context(), func(ctx context.Context, tx store.Tx) error {
+			ids, err := tx.Sessions().Delete(ctx, owner, sessionID)
+			if err != nil {
+				return err //nolint:wrapcheck // the contract checks the errors of the repositories
+			}
+			for _, id := range ids {
+				e := event.Deleted(id)
+				if _, err := tx.Events().Append(ctx, owner, e); err != nil {
+					return err //nolint:wrapcheck // the contract checks the errors of the repositories
+				}
+				journaled = append(journaled, e)
+			}
+			inside, err := tx.Events().After(ctx, owner, 0, 0)
+			require.NoError(t, err)
+			assertEvents(t, append(slices.Clone(hidden), journaled...), inside)
+			return nil
+		})
+
+		require.NoError(t, err)
+		require.Len(t, journaled, 2)
+		events, err := repos.Events.After(t.Context(), owner, 0, 0)
+		require.NoError(t, err)
+		assertEvents(t, append(hidden, journaled...), events)
+		seen, err := repos.Events.After(t.Context(), other.ID, 0, 0)
+		require.NoError(t, err)
+		require.Len(t, seen, 1)
+		eventtest.Equal(t, theirs, seen[0])
+	})
+
 	t.Run("sees its own writes before they are kept", func(t *testing.T) {
 		repos, owner, sessionID := setUp(t, open)
 
@@ -344,6 +401,21 @@ func writeItemAndEvent(ctx context.Context, tx store.Tx, owner string, it *hublo
 	e.Change = &hubloov1.Event_Item{Item: it}
 	_, err := tx.Events().Append(ctx, owner, e)
 	return err //nolint:wrapcheck // the contract checks the errors of the repositories
+}
+
+// at returns e with the sequence and time of another event.
+func at(e, of *hubloov1.Event) *hubloov1.Event {
+	e.Seq, e.Time = of.GetSeq(), of.GetTime()
+	return e
+}
+
+// assertEvents fails the test unless the events read are those wanted, in order.
+func assertEvents(t *testing.T, want, got []*hubloov1.Event) {
+	t.Helper()
+	require.Len(t, got, len(want))
+	for i := range want {
+		eventtest.Equal(t, want[i], got[i])
+	}
 }
 
 func assertNothingWritten(t *testing.T, repos Repositories, owner, sessionID string) {

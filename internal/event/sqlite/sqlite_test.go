@@ -12,6 +12,8 @@ import (
 	"github.com/hubloo/hubloo/internal/event"
 	"github.com/hubloo/hubloo/internal/event/eventtest"
 	"github.com/hubloo/hubloo/internal/event/sqlite"
+	"github.com/hubloo/hubloo/internal/session/sessiontest"
+	sessionsqlite "github.com/hubloo/hubloo/internal/session/sqlite"
 	usersqlite "github.com/hubloo/hubloo/internal/user/sqlite"
 )
 
@@ -34,6 +36,31 @@ func TestTheSessionOfTheEventIsKept(t *testing.T) {
 	require.NoError(t, db.QueryRowContext(t.Context(), "SELECT session_id FROM events").Scan(&sessionID))
 
 	assert.Equal(t, "ses_1", sessionID)
+}
+
+func TestTheEventsOfASessionMarkedDeletedReadAsItsDeletionWhateverTheyHold(t *testing.T) {
+	db := sqlitetest.Open(t)
+	owner, err := usersqlite.New(db).EnsureDefault(t.Context())
+	require.NoError(t, err)
+	sessions := sessionsqlite.New(db)
+	s := sessiontest.Full()
+	require.NoError(t, sessions.Create(t.Context(), owner.ID, s))
+	log := sqlite.New(db)
+	appended := eventtest.ItemChanged(s.GetId(), "itm_1")
+	_, err = log.Append(t.Context(), owner.ID, appended)
+	require.NoError(t, err)
+	_, err = sessions.Delete(t.Context(), owner.ID, s.GetId())
+	require.NoError(t, err)
+	_, err = db.ExecContext(t.Context(), "UPDATE events SET payload = x'ff'")
+	require.NoError(t, err)
+
+	events, err := log.After(t.Context(), owner.ID, 0, 10)
+
+	require.NoError(t, err)
+	require.Len(t, events, 1)
+	want := event.Deleted(s.GetId())
+	want.Seq, want.Time = appended.GetSeq(), appended.GetTime()
+	eventtest.Equal(t, want, events[0])
 }
 
 func TestACorruptEventIsAnError(t *testing.T) {
