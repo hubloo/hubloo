@@ -37,6 +37,7 @@ import (
 	"github.com/hubloo/hubloo/internal/transport"
 	"github.com/hubloo/hubloo/internal/user"
 	usermocks "github.com/hubloo/hubloo/internal/user/mocks"
+	"github.com/hubloo/hubloo/internal/worksite"
 	"github.com/hubloo/hubloo/internal/workspace"
 )
 
@@ -262,6 +263,14 @@ func TestModulesProvideTheWorkspaces(t *testing.T) {
 
 	err := fx.ValidateApp(app.Modules(config.Config{DataDir: dataDir(t)}, zerolog.Nop()),
 		fx.Populate(&repo, &watcher))
+
+	require.NoError(t, err)
+}
+
+func TestModulesProvideTheWorksites(t *testing.T) {
+	var sites worksite.Sites
+
+	err := fx.ValidateApp(app.Modules(config.Config{DataDir: dataDir(t)}, zerolog.Nop()), fx.Populate(&sites))
 
 	require.NoError(t, err)
 }
