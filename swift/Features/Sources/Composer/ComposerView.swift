@@ -202,10 +202,10 @@ public struct ComposerView: View {
         }
         .fileImporter(
             isPresented: $isImporting, allowedContentTypes: [.item], allowsMultipleSelection: true,
-            onCompletion: attach
+            onCompletion: { if case .success(let urls) = $0 { model.take(DroppedFiles(urls)) } }
         )
         .onDrop(of: DroppedFiles.types, isTargeted: nil) { providers in
-            DroppedFiles.load(providers) { model.attach($0.images) }
+            DroppedFiles.load(providers) { model.take($0) }
         }
     }
 
@@ -255,14 +255,6 @@ public struct ComposerView: View {
         case .backtab: Task { await model.cycleMode() }
         }
         return true
-    }
-
-    /// Attaches the images the paperclip picked, and mentions the other files in the text.
-    private func attach(_ result: Result<[URL], any Error>) {
-        guard case .success(let urls) = result else { return }
-        let split = Attachments.split(urls)
-        model.attach(split.images.map(PastedImage.file))
-        model.text = Attachments.appending(split.others.map(\.path), to: model.text)
     }
 
     /// A binding that shows the value of the session and sends a command when the menu picks
