@@ -35,11 +35,16 @@ type fakeClient struct {
 	onRead func()
 	// nobody makes the code name nobody, as one whose key the service refused.
 	nobody bool
+	// created are the codes asked for.
+	created []*hubloov1.CreatePairingRequest
 }
 
 const codeText = "hubloo1:ChpodHRwczovLzEwMC45Ni4xNDAuNDE6NzQ0MxAB"
 
 func (f *fakeClient) CreatePairing(_ context.Context, req *hubloov1.CreatePairingRequest) (*hubloov1.CreatePairingResponse, error) {
+	f.mu.Lock()
+	f.created = append(f.created, req)
+	f.mu.Unlock()
 	if f.createErr != nil {
 		return nil, f.createErr
 	}
@@ -124,6 +129,20 @@ func TestPairForAnExistingPersonSaysSo(t *testing.T) {
 	require.NoError(t, adminctl.Pair(t.Context(), client, req, &out, time.Millisecond))
 
 	assert.Contains(t, out.String(), "a new key for default")
+}
+
+func TestPairForAPersonTheAppNamesSaysSoThenTheNameTheyGot(t *testing.T) {
+	client := &fakeClient{states: []hubloov1.PairingState{
+		hubloov1.PairingState_PAIRING_STATE_PENDING, hubloov1.PairingState_PAIRING_STATE_USED,
+	}}
+	var out bytes.Buffer
+
+	require.NoError(t, adminctl.Pair(t.Context(), client, &hubloov1.CreatePairingRequest{}, &out, time.Millisecond))
+
+	text := out.String()
+	assert.Contains(t, text, "trust each other")
+	assert.Contains(t, text, "Pairing code for a new person, named by their app, valid once until")
+	assert.Contains(t, text, "Paired: antoine (usr_02).")
 }
 
 func TestPairFailsWhenTheCodeEndsUnused(t *testing.T) {

@@ -31,20 +31,27 @@ var ErrNotPaired = errors.New("NOT_PAIRED")
 const trust = `Everyone paired with this machine runs agents under its account: those agents can read its
 files, the data of the other people and reach this command. Pair only people who trust each other.`
 
-// PairCommand is `hubloo pair <name>` and `hubloo pair --user <name>`: it makes a code for a new
-// person or for an existing one, shows it, and waits until it is used, expires, is cancelled or
-// burnt, reaching the service through the Client newClient returns for its socket. Interrupted, it
-// cancels the code.
+// PairCommand is `hubloo pair`, `hubloo pair <name>` and `hubloo pair --user <name>`: it makes a
+// code for a new person, named by their app or by <name>, or for an existing one, shows it, and
+// waits until it is used, expires, is cancelled or burnt, reaching the service through the Client
+// newClient returns for its socket. Interrupted, it cancels the code.
 func PairCommand(newClient func(socket string) Client) *cobra.Command {
 	var existing string
 	cmd := &cobra.Command{
 		Use:   "pair [<name> | --user <name>]",
 		Short: "Make a code that pairs a person with this machine",
-		Long: "Make a code that pairs a new person named <name> with this machine, or gives a key to the " +
-			"existing person --user names (`--user default` pairs another device of the owner of this Mac).",
-		Args: func(_ *cobra.Command, args []string) error {
-			if (len(args) == 1) == (existing != "") || len(args) > 1 {
-				return errors.New("name a new person, or an existing one with --user")
+		Long: "Make a code that pairs a new person with this machine. Without a name, the person is named " +
+			"after the first name of their app (maxime, maxime-2…), and a key the machine knows already " +
+			"pairs its person again; <name> names them instead. --user gives a key to an existing person " +
+			"(`--user default` pairs another device of the owner of this Mac).",
+		Args: func(cmd *cobra.Command, args []string) error {
+			byUser := cmd.Flags().Changed("user")
+			if len(args) > 1 || (len(args) == 1 && byUser) {
+				return errors.New("name a new person, or an existing one with --user, not both")
+			}
+			// An empty --user would otherwise ask for a code without a name.
+			if byUser && existing == "" {
+				return errors.New("--user needs the name of an existing person")
 			}
 			return nil
 		},
@@ -53,15 +60,24 @@ func PairCommand(newClient func(socket string) Client) *cobra.Command {
 			if err != nil {
 				return err //nolint:wrapcheck // already says what failed
 			}
-			req := &hubloov1.CreatePairingRequest{Target: &hubloov1.CreatePairingRequest_ExistingUserName{ExistingUserName: existing}}
-			if existing == "" {
-				req.Target = &hubloov1.CreatePairingRequest_NewUserName{NewUserName: args[0]}
-			}
-			return Pair(cmd.Context(), newClient(cfg.SocketPath()), req, cmd.OutOrStdout(), PollInterval)
+			return Pair(cmd.Context(), newClient(cfg.SocketPath()), pairingRequest(args, existing), cmd.OutOrStdout(), PollInterval)
 		},
 	}
 	cmd.Flags().StringVar(&existing, "user", "", "give a key to this existing person")
 	return cmd
+}
+
+// pairingRequest is the code `hubloo pair` asks for: for the existing person existing names, for a
+// new person named by the one argument, or, with neither, for a new person named by their app.
+func pairingRequest(args []string, existing string) *hubloov1.CreatePairingRequest {
+	switch {
+	case existing != "":
+		return &hubloov1.CreatePairingRequest{Target: &hubloov1.CreatePairingRequest_ExistingUserName{ExistingUserName: existing}}
+	case len(args) == 1:
+		return &hubloov1.CreatePairingRequest{Target: &hubloov1.CreatePairingRequest_NewUserName{NewUserName: args[0]}}
+	default:
+		return &hubloov1.CreatePairingRequest{}
+	}
 }
 
 // Pair makes the code req asks for, writes it to w as text and as a QR code, then reads where it
@@ -103,9 +119,14 @@ func showCode(w io.Writer, req *hubloov1.CreatePairingRequest, created *hubloov1
 	if err != nil {
 		return fmt.Errorf("draw the code: %w", err)
 	}
-	who := "a new person named " + req.GetNewUserName()
-	if req.GetExistingUserName() != "" {
+	var who string
+	switch {
+	case req.GetExistingUserName() != "":
 		who = "a new key for " + req.GetExistingUserName()
+	case req.GetNewUserName() != "":
+		who = "a new person named " + req.GetNewUserName()
+	default:
+		who = "a new person, named by their app"
 	}
 	expiry := created.GetPairing().GetExpireTime().AsTime().Local().Format("15:04")
 	_, err = fmt.Fprintf(w, "%s\n\nPairing code for %s, valid once until %s:\n\n%s\n\n%s\nIn the app: Settings, Machines, Add a machine. Waiting; Ctrl-C cancels the code.\n",
