@@ -374,6 +374,21 @@ describe.concurrent('AgentSession', () => {
       uuid: 'msg-7',
       message: { role: 'user', content: 'hi' },
     });
+    expect(agent.received[0]).not.toHaveProperty('isSynthetic');
+  });
+
+  it('gives the agent a message of the service as one nobody typed', async ({ expect }) => {
+    const { session, agent } = setup();
+    session.send(create(SendSchema, { id: 'msg-8', text: 'Go on.', synthetic: true }));
+    session.stop();
+
+    await session.run(create(StartSchema));
+
+    expect(agent.received[0]).toMatchObject({
+      uuid: 'msg-8',
+      message: { role: 'user', content: 'Go on.' },
+      isSynthetic: true,
+    });
   });
 
   it('gives the agent the images of a message before its text', async ({ expect }) => {
