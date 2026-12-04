@@ -137,6 +137,12 @@ public final class ChatModel {
         openedAgent == nil && rewind == nil && !isReadOnly && composer.stopsOnEscape
     }
 
+    /// Whether the chat takes the files dropped on it: its composer shows its text, which a question
+    /// of the agent or the rewind replaces, and the chat of a sub-agent or a read-only session lacks.
+    public var takesFiles: Bool {
+        openedAgent == nil && rewind == nil && !isReadOnly && composer.prompt == nil
+    }
+
     /// Takes an Escape pressed in the conversation, out of the composer: a single press stops the
     /// agent as the composer would, a double press starts the rewind, even once the stop has landed.
     /// It returns whether it took the key, which is left to the views above otherwise.

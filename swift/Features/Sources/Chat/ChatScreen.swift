@@ -7,6 +7,7 @@ import SwiftUI
 /// The chat of a session: its title, editable with a click, the conversation in a lazy list that
 /// loads older pages as it reaches them, and the composer floating over its bottom. The chat of a
 /// sub-agent opens in place, under a breadcrumb back to the session, without title or composer.
+/// Files dropped anywhere on it go into its composer (ChatFileDrop).
 ///
 /// It builds its model once, when it first appears: give it an `.id` of its session where the
 /// session changes.
@@ -108,6 +109,7 @@ struct ChatContent: View {
         // The title bar overlaps the top of the card: a surface spread over it would paint the card
         // up to the top of the window.
         .background(theme.surface, ignoresSafeAreaEdges: [])
+        .modifier(ChatFileDrop(model: model))
         .focusable(model.rewind != nil)
         .focused($isRewindFocused)
         .focusEffectDisabled()
