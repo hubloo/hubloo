@@ -126,6 +126,12 @@ private func items(_ ids: [String], shapes: [String: Int] = [:]) -> [TableListIt
             #expect(row.strip == nil)
             #expect(cell.frame.minX == 0)
         }
+
+        @Test func theCellTakesTheSizeOfItsRowAtOnceAndSlidesWithASwipe() {
+            let cell = TableListCell(rootView: Color.clear)
+            #expect(cell.animation(forKey: "frameSize") == nil, "a row growing never animates its cell")
+            #expect(cell.animation(forKey: "frameOrigin") != nil, "a swipe slides the cell")
+        }
     }
 #endif
 
