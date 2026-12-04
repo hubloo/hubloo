@@ -705,6 +705,40 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/hubloo.v1.SendMessageResponse'
+  /v1/sessions/{session_id}/messages/{client_message_id}/send-now:
+    post:
+      tags:
+        - SessionService
+      description: |-
+        SendMessageNow has the agent take a message of the user waiting in the queue at once, as the
+         send-now key of Claude Code does: the turn under way makes way for it, and the messages waiting
+         go with it, in the order they were sent. A message the agent took already changes nothing.
+      operationId: SessionService_SendMessageNow
+      parameters:
+        - name: session_id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: client_message_id
+          in: path
+          description: The identifier the app gave the message.
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/hubloo.v1.SendMessageNowRequest'
+        required: true
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.SendMessageNowResponse'
   /v1/sessions/{session_id}/messages/{client_message_id}/withdraw:
     post:
       tags:
@@ -1554,6 +1588,16 @@ components:
         command_id:
           type: string
           description: 'The identifier the app gave the command: giving it again for the session changes nothing.'
+        queued_client_message_ids:
+          type: array
+          items:
+            type: string
+          description: |-
+            The messages of the user the app showed waiting in the queue as the user stopped the agent, by
+             the identifier the app gave them: they come next. A turn one of them opened since goes on: the
+             user stopped the turn before it. A turn that only took one of them in is the one the user
+             stopped, and stops; the agent puts the message back in its queue when the model had not begun
+             to answer it.
     hubloo.v1.InterruptSessionResponse:
       type: object
       properties: {}
@@ -2218,6 +2262,22 @@ components:
             The http or https URL of a page about the whole block, such as the checks of a commit, opened
              by a ↗ right of the title. Any other URL is not shown.
       description: Section is a titled block of the inspector.
+    hubloo.v1.SendMessageNowRequest:
+      type: object
+      properties:
+        session_id:
+          type: string
+        client_message_id:
+          type: string
+          description: The identifier the app gave the message.
+    hubloo.v1.SendMessageNowResponse:
+      type: object
+      properties:
+        sent:
+          type: boolean
+          description: |-
+            Whether the message still waited in the queue, which the agent now takes: false when the agent
+             took it first, or it waits in no queue.
     hubloo.v1.SendMessageRequest:
       type: object
       properties:
