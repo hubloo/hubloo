@@ -1216,6 +1216,78 @@ func (_c *SessionService_Send_Call) RunAndReturn(run func(ctx context.Context, u
 	return _c
 }
 
+// SendNow provides a mock function for the type SessionService
+func (_mock *SessionService) SendNow(ctx context.Context, userID string, req *hubloov1.SendMessageNowRequest) (bool, error) {
+	ret := _mock.Called(ctx, userID, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SendNow")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, *hubloov1.SendMessageNowRequest) (bool, error)); ok {
+		return returnFunc(ctx, userID, req)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, *hubloov1.SendMessageNowRequest) bool); ok {
+		r0 = returnFunc(ctx, userID, req)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, *hubloov1.SendMessageNowRequest) error); ok {
+		r1 = returnFunc(ctx, userID, req)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// SessionService_SendNow_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SendNow'
+type SessionService_SendNow_Call struct {
+	*mock.Call
+}
+
+// SendNow is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - req *hubloov1.SendMessageNowRequest
+func (_e *SessionService_Expecter) SendNow(ctx any, userID any, req any) *SessionService_SendNow_Call {
+	return &SessionService_SendNow_Call{Call: _e.mock.On("SendNow", ctx, userID, req)}
+}
+
+func (_c *SessionService_SendNow_Call) Run(run func(ctx context.Context, userID string, req *hubloov1.SendMessageNowRequest)) *SessionService_SendNow_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 *hubloov1.SendMessageNowRequest
+		if args[2] != nil {
+			arg2 = args[2].(*hubloov1.SendMessageNowRequest)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *SessionService_SendNow_Call) Return(b bool, err error) *SessionService_SendNow_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *SessionService_SendNow_Call) RunAndReturn(run func(ctx context.Context, userID string, req *hubloov1.SendMessageNowRequest) (bool, error)) *SessionService_SendNow_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Shutdown provides a mock function for the type SessionService
 func (_mock *SessionService) Shutdown(ctx context.Context) error {
 	ret := _mock.Called(ctx)
