@@ -1,7 +1,9 @@
 package sqlite_test
 
 import (
+	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -116,4 +118,57 @@ func TestRemoveFailsWhenTheKeysCannotBeDeleted(t *testing.T) {
 	require.NoError(t, err)
 
 	require.ErrorContains(t, repo.Remove(t.Context(), person.ID), "delete the keys of the user")
+}
+
+func TestEnsureDefaultFindsTheUserWhileAWriteHoldsTheDatabase(t *testing.T) {
+	db := sqlitetest.Open(t)
+	repo := sqlite.New(db)
+	created, err := repo.EnsureDefault(t.Context())
+	require.NoError(t, err)
+	holder, err := db.BeginTx(t.Context(), nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = holder.Rollback() })
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	found, err := repo.EnsureDefault(ctx)
+
+	require.NoError(t, err)
+	assert.Equal(t, created.ID, found.ID)
+}
+
+func TestEnsureDefaultFailsWhenTheUsersCannotBeRead(t *testing.T) {
+	db := sqlitetest.Open(t)
+	_, err := db.ExecContext(t.Context(), "DROP TABLE users")
+	require.NoError(t, err)
+
+	_, err = sqlite.New(db).EnsureDefault(t.Context())
+
+	require.ErrorContains(t, err, "read a user")
+}
+
+func TestTwoFirstCallersOfEnsureDefaultEndUpWithTheSameUser(t *testing.T) {
+	db := sqlitetest.Open(t)
+	holder, err := db.BeginTx(t.Context(), nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = holder.Rollback() })
+	_, err = holder.ExecContext(t.Context(),
+		"INSERT INTO users (id, name, created_at) VALUES ('usr_first', 'first', 1)")
+	require.NoError(t, err)
+	type result struct {
+		found *user.User
+		err   error
+	}
+	done := make(chan result, 1)
+	go func() {
+		found, err := sqlite.New(db).EnsureDefault(t.Context())
+		done <- result{found, err}
+	}()
+	// The insert stays unseen until it commits: EnsureDefault reads no user, then waits for the lock.
+	time.Sleep(100 * time.Millisecond)
+	require.NoError(t, holder.Commit())
+
+	got := <-done
+	require.NoError(t, got.err)
+	assert.Equal(t, "usr_first", got.found.ID)
 }
