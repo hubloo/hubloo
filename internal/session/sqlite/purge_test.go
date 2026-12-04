@@ -16,6 +16,9 @@ import (
 	"go.uber.org/fx"
 	"go.uber.org/fx/fxtest"
 
+	"github.com/hubloo/hubloo/internal/event"
+	"github.com/hubloo/hubloo/internal/event/eventtest"
+	eventsqlite "github.com/hubloo/hubloo/internal/event/sqlite"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/item"
 	"github.com/hubloo/hubloo/internal/item/itemtest"
@@ -243,6 +246,74 @@ func TestThePurgeWarnsOfABatchThatHeldTheLockLong(t *testing.T) {
 	}
 }
 
+func TestTheEventsOfADeletedSessionReadDeletedUntilThePurgeErasesThem(t *testing.T) {
+	db, repo, owner := setUp(t)
+	events := eventsqlite.New(db)
+	parent, child, kept := sessiontest.Full(), sessiontest.Full(), sessiontest.Full()
+	require.NoError(t, repo.Create(t.Context(), owner, parent))
+	child.ParentSessionId = parent.GetId()
+	require.NoError(t, repo.Create(t.Context(), owner, child))
+	require.NoError(t, repo.Create(t.Context(), owner, kept))
+	require.NoError(t, itemsqlite.New(db, zerolog.Nop()).Upsert(t.Context(), owner, itemtest.Text(parent.GetId(), "x")))
+	gone := map[string]bool{parent.GetId(): true, child.GetId(): true}
+	for _, e := range []*hubloov1.Event{
+		eventtest.SessionChanged(parent.GetId()), eventtest.ItemChanged(child.GetId(), "itm_1"),
+		eventtest.ItemChanged(kept.GetId(), "itm_2"), eventtest.ItemChanged(parent.GetId(), "itm_3"),
+		eventtest.SessionChanged(child.GetId()),
+	} {
+		_, err := events.Append(t.Context(), owner, e)
+		require.NoError(t, err)
+	}
+	before, err := events.After(t.Context(), owner, 0, 0)
+	require.NoError(t, err)
+
+	_, err = repo.Delete(t.Context(), owner, parent.GetId())
+	require.NoError(t, err)
+
+	assert.Equal(t, 4, count(t, db, "SELECT count(*) FROM events WHERE session_id IN (?, ?)", parent.GetId(), child.GetId()),
+		"the deletion leaves the events to the purge")
+	for {
+		replayed, err := events.After(t.Context(), owner, 0, 0)
+		require.NoError(t, err)
+		require.Len(t, replayed, len(before))
+		for i, e := range replayed {
+			assert.Equal(t, before[i].GetSeq(), e.GetSeq())
+			assert.True(t, before[i].GetTime().AsTime().Equal(e.GetTime().AsTime()))
+			if id := event.SessionID(before[i]); gone[id] {
+				eventtest.Equal(t, withSeqAndTime(event.Deleted(id), e), e)
+			} else {
+				eventtest.Equal(t, before[i], e)
+			}
+		}
+		for id := range gone {
+			if count(t, db, "SELECT count(*) FROM events WHERE session_id = ?", id) > 0 {
+				assert.Equal(t, 1, count(t, db, "SELECT count(*) FROM sessions WHERE id = ?", id),
+					"a session outlives the events that name it")
+			}
+		}
+		changed, err := sqlite.PurgeBatch(t.Context(), db, 0)
+		require.NoError(t, err)
+		if changed == 0 {
+			break
+		}
+	}
+
+	assert.Equal(t, 1, count(t, db, "SELECT count(*) FROM sessions"))
+	assert.Equal(t, 1, count(t, db, "SELECT count(*) FROM events WHERE session_id IS NOT NULL"))
+	for id := range gone {
+		payload, err := eventsqlite.Payload(event.Deleted(id))
+		require.NoError(t, err)
+		assert.Equal(t, 2, count(t, db, "SELECT count(*) FROM events WHERE session_id IS NULL AND payload = ?", payload),
+			"the events of %s are rewritten", id)
+	}
+}
+
+// withSeqAndTime returns e with the sequence and time of another event.
+func withSeqAndTime(e, of *hubloov1.Event) *hubloov1.Event {
+	e.Seq, e.Time = of.GetSeq(), of.GetTime()
+	return e
+}
+
 func TestThePurgeStopsAtTheFirstFailure(t *testing.T) {
 	db, repo, owner := setUp(t)
 	s := sessiontest.Full()
@@ -265,6 +336,38 @@ func TestThePurgeStopsAtTheFirstFailure(t *testing.T) {
 	require.NoError(t, db.Close())
 	_, err = sqlite.Purge(t.Context(), db, zerolog.Nop())
 	require.ErrorContains(t, err, "look for sessions to purge")
+}
+
+func TestAFailedStepUndoesItsBatch(t *testing.T) {
+	for refused, step := range map[string]string{
+		"BEFORE DELETE ON items":         "delete an item",
+		"BEFORE DELETE ON session_paths": "delete a touched path",
+		"BEFORE UPDATE ON events":        "rewrite an event",
+		"BEFORE DELETE ON sessions":      "delete the sessions deleted",
+	} {
+		t.Run(refused, func(t *testing.T) {
+			db, repo, owner := setUp(t)
+			s := sessiontest.Full()
+			require.NoError(t, repo.Create(t.Context(), owner, s))
+			require.NoError(t, itemsqlite.New(db, zerolog.Nop()).Upsert(t.Context(), owner, toolCall(s.GetId(), "/work/a.go")))
+			_, err := eventsqlite.New(db).Append(t.Context(), owner, eventtest.SessionChanged(s.GetId()))
+			require.NoError(t, err)
+			_, err = repo.Delete(t.Context(), owner, s.GetId())
+			require.NoError(t, err)
+			_, err = db.ExecContext(t.Context(), "CREATE TRIGGER refuse "+refused+" BEGIN SELECT RAISE(ABORT, 'refused'); END")
+			require.NoError(t, err)
+
+			// A budget no batch reaches runs every step in the one batch the failure undoes.
+			_, err = sqlite.PurgeBatch(t.Context(), db, time.Hour)
+
+			require.ErrorContains(t, err, "purge the sessions: "+step)
+			require.ErrorContains(t, err, "refused")
+			for _, table := range []string{"sessions", "items", "session_paths"} {
+				assert.Equal(t, 1, count(t, db, "SELECT count(*) FROM "+table), table)
+			}
+			assert.Equal(t, 1, count(t, db, "SELECT count(*) FROM events WHERE session_id = ?", s.GetId()))
+		})
+	}
 }
 
 func TestTheModulePurgesInTheBackground(t *testing.T) {
