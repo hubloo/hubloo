@@ -805,6 +805,17 @@ func TestReleaseDeletesTheCopyOfAConversationAnotherUserClaimed(t *testing.T) {
 	sent := f.published.all()[before:]
 	require.Len(t, sent, 1)
 	assert.True(t, sent[0].GetSession().GetDeleted())
+	journal, err := f.events.After(t.Context(), owner, 0, 0)
+	require.NoError(t, err)
+	for _, e := range journal {
+		assert.True(t, e.GetSession().GetDeleted(), "the journal keeps nothing of the session: %v", e)
+	}
+	erased, err := eventsqlite.Payload(event.Deleted(copied.GetId()))
+	require.NoError(t, err)
+	var named int
+	require.NoError(t, f.db.QueryRowContext(t.Context(),
+		"SELECT count(*) FROM events WHERE session_id = ? AND payload <> ?", copied.GetId(), erased).Scan(&named))
+	assert.Positive(t, named, "the release leaves the events of the session as they were, to the purge")
 	assert.Equal(t, []string{copied.GetId()}, f.inspector.all())
 	assert.Empty(t, f.lives.Sessions(owner))
 	require.NoError(t, f.sink.Release(t.Context(), owner, conv.ID), "released once")
@@ -861,10 +872,9 @@ func TestAConversationMovedIntoTheDeletedOnesOfTheUserIsNeverImported(t *testing
 func TestTheFailuresOfReleasingASessionAreReturned(t *testing.T) {
 	cases := map[string]string{
 		"look up the conversations of the other users": "ALTER TABLE deleted_conversations RENAME TO gone",
-		"find the import":                 "UPDATE history_imports SET cursor = 'nope'",
-		"delete the session":              "CREATE TRIGGER refuse BEFORE UPDATE OF deleted ON sessions BEGIN SELECT RAISE(ABORT, 'refused'); END",
-		"erase the events of the session": "CREATE TRIGGER refuse BEFORE UPDATE ON events BEGIN SELECT RAISE(ABORT, 'refused'); END",
-		"journal the deletion":            "CREATE TRIGGER refuse BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT, 'refused'); END",
+		"find the import":      "UPDATE history_imports SET cursor = 'nope'",
+		"delete the session":   "CREATE TRIGGER refuse BEFORE UPDATE OF deleted ON sessions BEGIN SELECT RAISE(ABORT, 'refused'); END",
+		"journal the deletion": "CREATE TRIGGER refuse BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT, 'refused'); END",
 	}
 	for want, statement := range cases {
 		t.Run(want, func(t *testing.T) {
