@@ -174,7 +174,7 @@ func setUp(t *testing.T, options ...option) *fixture {
 		db: db, lc: fxtest.NewLifecycle(t), source: historytest.NewMemorySource(), sink: historytest.NewRecordingSink(),
 		watcher: newWatcher(), settings: importersqlite.New(db), sessions: sessionsqlite.New(db),
 		imports: historysqlite.New(db),
-		store:   storesqlite.New(db), published: &published{}, ticks: make(chan time.Time), owner: owner.ID,
+		store:   storesqlite.New(db, zerolog.Nop()), published: &published{}, ticks: make(chan time.Time), owner: owner.ID,
 		clock: &clock{at: now}, live: history.NewLiveSet(),
 	}
 	imports := history.NewMemoryImporter(f.source, liveSink{RecordingSink: f.sink, watcher: f.watcher, live: f.live}, zerolog.Nop())

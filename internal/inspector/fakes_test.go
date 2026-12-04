@@ -503,7 +503,7 @@ func newEnv(t *testing.T) *env {
 	e := &env{
 		tracker: newFakeTracker(), poller: newFakePoller(),
 		projects: &fakeProjects{projects: map[string]*hubloov1.Project{}},
-		store:    &failingStore{Store: storesqlite.New(db)}, events: eventsqlite.New(db), sub: sub,
+		store:    &failingStore{Store: storesqlite.New(db, zerolog.Nop())}, events: eventsqlite.New(db), sub: sub,
 		actor: a, github: &fakeGitHub{}, limits: &failingLimits{LimitRepository: inspectorsqlite.New(db)},
 		conversations: &fakeConversations{convs: map[string]history.Conversation{}, failing: map[string]bool{}},
 		owner:         owner.ID, now: epoch,

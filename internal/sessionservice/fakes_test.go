@@ -699,7 +699,7 @@ func newEnvLogged(t *testing.T, db *sql.DB, m fakeMachine, log zerolog.Logger) *
 	exec := newFakeExecutor()
 	watcher := &fakeWatcher{live: map[string]bool{}}
 	tracker := newFakeTracker()
-	s := storesqlite.New(db)
+	s := storesqlite.New(db, zerolog.Nop())
 	insp := newFakeInspector()
 	completions := sessionservice.NewCompletions()
 	keys := serverkeyfile.New(filepath.Join(t.TempDir(), "signing-key.pem"), filepath.Join(t.TempDir(), "sealing-key.pem"))

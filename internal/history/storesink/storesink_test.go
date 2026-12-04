@@ -150,7 +150,7 @@ func setUp(t *testing.T) *fixture {
 		}
 		return f.live[conv.ID], nil
 	}).Maybe()
-	f.sink = storesink.New(storesqlite.New(db), claudecode.NewHistoryTranslator(), watcher,
+	f.sink = storesink.New(storesqlite.New(db, zerolog.Nop()), claudecode.NewHistoryTranslator(), watcher,
 		machines(t), f.published.publish, f.lives, f.inspector, zerolog.Nop())
 	return f
 }
@@ -998,7 +998,7 @@ func TestTheMachineIsReadOnce(t *testing.T) {
 	m.EXPECT().Get(mock.Anything).Return(&hubloov1.Machine{Id: "mch_1"}, nil).Once()
 	watcher := historymocks.NewWatcher(t)
 	watcher.EXPECT().IsLive(mock.Anything, mock.Anything).Return(false, nil).Maybe()
-	sink := storesink.New(storesqlite.New(db), claudecode.NewHistoryTranslator(), watcher, m,
+	sink := storesink.New(storesqlite.New(db, zerolog.Nop()), claudecode.NewHistoryTranslator(), watcher, m,
 		func(string, []*hubloov1.Event) {}, history.NewLiveSet(), inspectormocks.NewInspector(t), zerolog.Nop())
 
 	require.ErrorContains(t, sink.Write(t.Context(), owner, replaced(conv)), "read the machine")
@@ -1014,7 +1014,7 @@ func TestModuleProvidesTheSink(t *testing.T) {
 	app := fxtest.New(t,
 		fx.Supply(zerolog.Nop()),
 		fx.Provide(
-			func() store.Store { return storesqlite.New(open(t)) },
+			func() store.Store { return storesqlite.New(open(t), zerolog.Nop()) },
 			claudecode.NewHistoryTranslator,
 			func() history.Watcher { return watcher },
 			func() machine.MachineService { return machines(t) },

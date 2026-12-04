@@ -186,7 +186,7 @@ func TestTheImportLeavesTheConversationOfADeletedSessionAlone(t *testing.T) {
 	agentSession, _, err := e.sessions.ExecutorSessionID(t.Context(), e.owner, s.GetId())
 	require.NoError(t, err)
 	require.NotEmpty(t, agentSession)
-	sink := storesink.New(storesqlite.New(e.db), claudecode.NewHistoryTranslator(), e.watcher, fakeMachine{},
+	sink := storesink.New(storesqlite.New(e.db, zerolog.Nop()), claudecode.NewHistoryTranslator(), e.watcher, fakeMachine{},
 		func(string, []*hubloov1.Event) {}, history.NewLiveSet(), e.inspector, zerolog.Nop())
 
 	require.NoError(t, e.service.Delete(t.Context(), e.owner, &hubloov1.DeleteSessionRequest{SessionId: s.GetId()}))
@@ -255,7 +255,7 @@ func TestTheFolderResolverMovesTheOlderSessionsOnce(t *testing.T) {
 	require.NoError(t, err)
 	dir := t.TempDir()
 	resolver := func(timeout time.Duration) *sessionservice.FolderResolver {
-		return sessionservice.NewFolderResolver(storesqlite.New(e.db), e.bus, e.sessions, e.users, dir, timeout, zerolog.Nop())
+		return sessionservice.NewFolderResolver(storesqlite.New(e.db, zerolog.Nop()), e.bus, e.sessions, e.users, dir, timeout, zerolog.Nop())
 	}
 
 	// A folder that cannot answer in time leaves the work to the next start.
