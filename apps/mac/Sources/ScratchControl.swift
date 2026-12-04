@@ -118,6 +118,7 @@ final class ScratchControl: NSObject {
             try ScratchPointer.click(at: CGPoint(x: left, y: top), in: control.frontWindow())
             return ""
         },
+        "later": { control, _ in try await ScratchImportOffer.later(of: control.services, in: control.instance) },
         "hits": { control, _ in
             try ScratchPointer.hits(in: control.mainWindow(), conversation: control.conversation())
         },
