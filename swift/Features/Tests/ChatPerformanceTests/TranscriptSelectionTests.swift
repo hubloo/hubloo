@@ -1,6 +1,7 @@
 import AppKit
 import DesignSystem
 import FeatureTesting
+import Kit
 import XCTest
 
 @testable import Chat
@@ -90,6 +91,57 @@ final class TranscriptSelectionTests: XCTestCase {
         controller.beginSelection(at: try harness.start(of: first), clickCount: 1, extending: false)
         controller.endSelection(at: try harness.start(of: first), clickCount: 1, moved: false)
         XCTAssertFalse(controller.hasSelection)
+    }
+
+    func testTheComposerTakesTheFocusBackAsTheWindowComesForwardUnlessASelectionKeepsIt() throws {
+        let harness = ChatHarness(itemCount: 60)
+        harness.open()
+        harness.settleUntilLaidOut()
+        let window = try XCTUnwrap(harness.window)
+        let document = try XCTUnwrap(harness.document)
+        let editor = try XCTUnwrap(harness.composerEditor)
+        let controller = try XCTUnwrap(harness.controller)
+        func comeForward() {
+            NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
+        }
+        controller.selectAllText()
+        window.makeFirstResponder(document)
+        comeForward()
+        XCTAssertTrue(window.firstResponder === document, "the selection keeps the focus, which ⌘C copies")
+        XCTAssertTrue(controller.clearSelection())
+        comeForward()
+        XCTAssertTrue(window.firstResponder === editor, "the composer takes the focus back")
+    }
+
+    func testTheComposerLeavesTheFocusWhileTheRewindChoosesAMessage() throws {
+        let synthetic = SyntheticSession(id: "ses_rewind", itemCount: 40)
+        // The messages of the user the app sent, which the rewind goes back to.
+        let items = synthetic.items.filter { $0.agentID.isEmpty }.map { item in
+            var item = item
+            if case .userMessage = item.content { item.userMessage.clientMessageID = "cm_\(item.id)" }
+            return item
+        }
+        let harness = ChatHarness(session: synthetic.session, items: items)
+        harness.open()
+        runMainLoop { harness.model.rows.contains { $0.isItem } }
+        harness.settleUntilLaidOut()
+        let window = try XCTUnwrap(harness.window)
+        func comeForward() {
+            NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
+        }
+        harness.model.startRewind()
+        XCTAssertNotNil(harness.model.rewind, "the conversation holds messages to rewind to")
+        harness.settle(frames: 5)
+        window.makeFirstResponder(window.contentView)
+        comeForward()
+        XCTAssertFalse(window.firstResponder is InputTextView, "the rewind holds the keys")
+
+        harness.model.cancelRewind()
+        harness.settle(frames: 5)
+        window.makeFirstResponder(window.contentView)
+        comeForward()
+        let editor = try XCTUnwrap(harness.composerEditor)
+        XCTAssertTrue(window.firstResponder === editor, "the composer takes the focus back")
     }
 
     func testEscapeLetsGoOfTheSelectionBeforeStoppingTheAgent() throws {

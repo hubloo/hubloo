@@ -12,8 +12,8 @@ import Testing
 @testable import Shell
 
 /// The field of the new session takes the focus whichever way the screen comes, and the composer
-/// of a chat as a session opens, so the user types at once; among chats side by side, the composer
-/// of the active one.
+/// of a chat as a session opens or the window comes forward again, so the user types at once; among
+/// chats side by side, the composer of the active one.
 @MainActor @Suite struct FocusTests {
     @Test func theAppOpensOnTheNewSessionReadyToType() async throws {
         let app = FocusWindow(on: .newSession)
@@ -142,6 +142,59 @@ import Testing
         try await app.settle { $0.fields.last?.string == "Half a thought" }
     }
 
+    @Test func theComposerTakesTheFocusBackAsTheWindowComesForwardAgain() async throws {
+        let app = FocusWindow(on: .session("s1"))
+        let composer = try await app.focused()
+        try await app.settle { !$0.conversations.isEmpty }
+        let conversation = try #require(app.conversations.first)
+        app.window.makeFirstResponder(conversation)
+        #expect(app.window.firstResponder === conversation)
+        app.takeKeys()
+        try await app.settle { $0.focusedField === composer }
+    }
+
+    @Test func theFieldOfTheNewSessionTakesTheFocusBackAsTheWindowComesForwardAgain() async throws {
+        let app = FocusWindow(on: .newSession)
+        let field = try await app.focused()
+        app.window.makeFirstResponder(nil)
+        app.takeKeys()
+        try await app.settle { $0.focusedField === field }
+    }
+
+    @Test func theComposerOfTheActiveChatAloneTakesTheFocusBack() async throws {
+        let app = FocusWindow(on: .session("s3"), groups: [ChatGroup(id: "g", sessionIDs: ["s1", "s3"])])
+        try await app.settle { $0.fields.count == 2 && $0.focusedField != nil }
+        let right = try #require(app.fields.last)
+        app.window.makeFirstResponder(nil)
+        app.takeKeys()
+        try await app.settle { $0.focusedField === right }
+
+        // A click on the left chat activates it, the focus left where it lands.
+        app.navigation.activate("s1")
+        try await app.holds { $0.navigation.selectedSessionID == "s1" }
+        let left = try #require(app.fields.first)
+        app.window.makeFirstResponder(nil)
+        app.takeKeys()
+        try await app.settle { $0.focusedField === left }
+    }
+
+    @Test func theFieldOfAChatBesideTakesTheFocusBackWhileItIsTheActiveChat() async throws {
+        let app = FocusWindow(on: .session("s1"))
+        let composer = try await app.focused()
+        app.navigation.openDraft(machineID: nil, folder: nil)
+        try await app.settle { $0.fields.count == 2 && $0.focusedField.map { $0 !== composer } ?? false }
+        let field = try #require(app.focusedField)
+        app.window.makeFirstResponder(nil)
+        app.takeKeys()
+        try await app.settle { $0.focusedField === field }
+
+        app.navigation.activate("s1")
+        try await app.holds { $0.navigation.activeColumn == .session("s1") }
+        app.window.makeFirstResponder(nil)
+        app.takeKeys()
+        try await app.settle { $0.focusedField === composer }
+    }
+
     @Test func aChatLeavingItsGroupGivesTheFocusToItsNeighbour() async throws {
         let app = FocusWindow(
             on: .session("s2"), groups: [ChatGroup(id: "g", sessionIDs: ["s1", "s2", "s3"])])
@@ -182,6 +235,15 @@ import Testing
             _ = try await app.focused()
             app.navigation.focusSearch()
             try await app.settle { $0.searchHasFocus }
+            try await app.holds { $0.searchHasFocus }
+        }
+
+        @Test func theSearchKeepsTheFocusAsTheWindowComesForwardAgain() async throws {
+            let app = FocusWindow(on: .session("s1"))
+            _ = try await app.focused()
+            app.navigation.focusSearch()
+            try await app.settle { $0.searchHasFocus }
+            app.takeKeys()
             try await app.holds { $0.searchHasFocus }
         }
 
@@ -233,6 +295,12 @@ import Testing
         host = NSHostingView(rootView: root)
         window.contentView = host
         if isKey { NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window) }
+    }
+
+    /// Tells the window takes the keys again, as AppKit does as the user comes back to it from
+    /// another window or app.
+    func takeKeys() {
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
     }
 
     /// The text of every composer in the window, from left to right.

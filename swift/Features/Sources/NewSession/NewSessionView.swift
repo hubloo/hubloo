@@ -39,6 +39,9 @@ public struct NewSessionView: View {
     @Environment(MachineConnections.self) private var connections: MachineConnections?
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// isActiveChat says the chat beside is the active chat of the window; the new session of ⌘N
+    /// always is.
+    @Environment(\.isActiveChat) private var isActiveChat
     /// The keys the machines must hold, for the secrets of the session.
     @Environment(\.pinnedKeys) private var pinnedKeys
     /// The models the machine of the session serves, once it answered; the list of the app until then.
@@ -267,11 +270,12 @@ public struct NewSessionView: View {
     }
 
     /// The text of the composer of the chat, which takes the images of a paste or a drop: Return
-    /// sends, ⇧Return or ⌥Return breaks the line.
+    /// sends, ⇧Return or ⌥Return breaks the line. The text of the active chat takes the focus back
+    /// as the window comes forward again.
     private var input: ComposerInput {
         #if canImport(AppKit)
             ComposerInput(
-                placeholder, text: $model.text, isFocused: $isFocused, onKey: key,
+                placeholder, text: $model.text, isFocused: $isFocused, regainsFocus: isActiveChat, onKey: key,
                 images: .attaching(to: model.attachments))
         #else
             ComposerInput(placeholder, text: $model.text, isFocused: $isFocused, onKey: key)

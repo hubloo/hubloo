@@ -93,7 +93,8 @@ struct ChatContent: View {
                                 .frame(maxWidth: .infinity)
                                 .padding(.bottom, Spacing.l)
                         } else {
-                            ComposerView(model: model.composer, dock: rewindDock)
+                            // The rewind holds the keys while it chooses a message.
+                            ComposerView(model: model.composer, dock: rewindDock, regainsFocus: model.rewind == nil)
                                 .layoutMark(.chatComposer)
                                 .frame(maxWidth: Size.composer)
                                 .padding(.horizontal, Spacing.xl)

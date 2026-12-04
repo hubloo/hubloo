@@ -324,8 +324,9 @@
   its window takes the keys, as the user comes back from another window or another app
   (`regainsFocus`), so they type at once wherever they had clicked before leaving: unless the focus
   was left in another text being edited, the search, a title being renamed or a field of a
-  question, or on a selection of the conversation, which ⌘C still copies (`FocusKeeping`). A chat
-  that stops being the active one drops its request for the focus still waiting for the window.
+  question, or on a selection, of the conversation or of a text that takes no edits, which ⌘C still
+  copies (`FocusKeeping`), and while the rewind chooses a message, as it holds the keys. A chat that
+  stops being the active one drops its request for the focus still waiting for the window.
 - A control or a state drawn as an icon alone carries an accessibility label; a decorative
   symbol beside a text is hidden from VoiceOver. A block that packs several signs (a block of the
   sidebar, a tool row, a diff, the context) is one element whose sentence `AccessibilityText`

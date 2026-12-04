@@ -1,8 +1,12 @@
 import AppKit
 import DesignSystem
 
-extension TranscriptDocument {
+extension TranscriptDocument: FocusKeeping {
     override var acceptsFirstResponder: Bool { true }
+
+    /// The conversation keeps the focus as its window takes the keys again while it holds a
+    /// selection, which ⌘C copies; the composer takes it back otherwise.
+    var keepsFocus: Bool { selector?.hasSelection ?? false }
 
     /// A press out of the actions of a row selects text: a drag selects to where the pointer is,
     /// scrolling the conversation when it nears an edge, a double click a word, a triple click a
