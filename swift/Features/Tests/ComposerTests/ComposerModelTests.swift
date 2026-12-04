@@ -63,7 +63,7 @@ import Testing
         #expect(!model.showsStop)
         model.text = ""
         await model.pressRoundButton()
-        #expect(commands.commands == [.interrupt])
+        #expect(commands.commands == [.interrupt(queued: [])])
     }
 
     @Test func escapeStopsTheAgentAndNothingElse() async {
@@ -72,7 +72,7 @@ import Testing
         await model.submit()
         #expect(await model.escape())
         #expect(
-            commands.commands == [.send("plus tard", now: false), .interrupt],
+            commands.commands == [.send("plus tard", now: false), .interrupt(queued: [])],
             "the message waits in the queue of the agent, which takes it once stopped")
     }
 

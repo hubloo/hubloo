@@ -43,7 +43,8 @@ final class NoCommands: SessionCommands {
     func sendMessage(_ sessionID: String, text: String, images: [MessageImage], now: Bool) async throws {}
     func withdrawMessage(_ sessionID: String, clientMessageID: String) async throws -> Bool { true }
     func takeImagesSent(_ sessionID: String, clientMessageID: String) -> [MessageImage] { [] }
-    func interrupt(_ sessionID: String) async throws { interrupts += 1 }
+    func sendNow(_ sessionID: String, clientMessageID: String) async throws -> Bool { true }
+    func interrupt(_ sessionID: String, queued: [String]) async throws { interrupts += 1 }
     func answerPermission(_ sessionID: String, requestID: String, allow: Bool, always: Bool, message: String)
         async throws
     {}
