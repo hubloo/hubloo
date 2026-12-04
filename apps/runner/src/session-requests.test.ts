@@ -416,10 +416,10 @@ describe.concurrent('the requests of AgentSession', () => {
       agent.starts[index]?.hooks?.PreToolUse?.map((matcher) => matcher.matcher);
     expect(reply(events, 'req-2')?.error).toBe('');
     expect(agent.starts).toHaveLength(3);
-    expect(guarded(0)).toEqual(['Bash']);
+    expect(guarded(0)).toEqual(['Bash|Monitor']);
     expect(agent.starts[1]).not.toHaveProperty('hooks');
     expect(agent.starts[2]).toMatchObject({ resume: 'fake-1' });
-    expect(guarded(2)).toEqual(['Bash']);
+    expect(guarded(2)).toEqual(['Bash|Monitor']);
   });
 
   it('asks one agent aside for the requests that wait meanwhile, without the hooks', async ({

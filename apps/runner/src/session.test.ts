@@ -205,7 +205,7 @@ describe.concurrent('AgentSession', () => {
     });
 
     expect(agent.options?.hooks?.PreToolUse).toHaveLength(1);
-    expect(guard?.matcher).toBe('Bash');
+    expect(guard?.matcher).toBe('Bash|Monitor');
     expect(answer).toEqual({
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
