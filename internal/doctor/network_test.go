@@ -60,7 +60,7 @@ func (t tunnel) Output(ctx context.Context, path string, args ...string) ([]byte
 func run(t *testing.T, installation doctor.Installation, sys tunnel) (string, error) {
 	t.Helper()
 	d := doctor.NewDoctor(config.Config{DataDir: privateDir(t)}, probe{},
-		checkerSaying(t, healthyClaude, nil), runnerSaying(t, healthyRunner, nil), sys, installation)
+		checkerSaying(t, healthyClaude, nil), runnerSaying(t, healthyRunner, nil), sys, installation, noWorksites{})
 	var out bytes.Buffer
 	err := d.Run(t.Context(), &out)
 	return out.String(), err

@@ -1,8 +1,9 @@
 // Package doctor checks that the service of this machine can run sessions: the service answers,
 // claude is found, compatible and logged in, the runner is found, and the data directory is
-// private; and how people reach it: its network, whether its port listens, the certificate of
-// mtls and the cloudflared of cloudflare. It also reads the versions of the runner and of claude
-// that `hubloo version` prints.
+// private; whether the providers of the sites of the sessions, such as Colony, are used, and why
+// not; and how people reach it: its network, whether its port listens, the certificate of mtls and
+// the cloudflared of cloudflare. It also reads the versions of the runner and of claude that
+// `hubloo version` prints.
 package doctor
 
 import (
@@ -18,6 +19,7 @@ import (
 	"regexp"
 	"time"
 
+	"github.com/rs/zerolog"
 	"github.com/spf13/cobra"
 
 	"github.com/hubloo/hubloo/internal/api"
@@ -25,6 +27,11 @@ import (
 	"github.com/hubloo/hubloo/internal/config"
 	"github.com/hubloo/hubloo/internal/install"
 	"github.com/hubloo/hubloo/internal/runner"
+	"github.com/hubloo/hubloo/internal/worksite"
+	worksitecolony "github.com/hubloo/hubloo/internal/worksite/colony"
+	worksitefolder "github.com/hubloo/hubloo/internal/worksite/folder"
+	"github.com/hubloo/hubloo/internal/workspace/gitcli"
+	kitconfig "github.com/hubloo/hubloo/pkg/kit/config"
 	"github.com/hubloo/hubloo/pkg/kit/system"
 )
 
@@ -51,6 +58,13 @@ type Installation interface {
 	Installed(ctx context.Context) (install.Network, error)
 }
 
+// Worksites tells whether the providers of the sites of the sessions, but the folder, give sites
+// now: worksite.Sites.
+type Worksites interface {
+	// Statuses tells whether each provider gives sites now, and why not.
+	Statuses(ctx context.Context) []worksite.Status
+}
+
 // Doctor runs the checks of the machine.
 type Doctor interface {
 	// Run writes one line per check to w and returns ErrChecksFailed when a blocking check fails.
@@ -64,18 +78,19 @@ type doctor struct {
 	runners      runner.Locator
 	sys          system.System
 	installation Installation
+	worksites    Worksites
 }
 
 // NewDoctor returns the Doctor checking the service, claude and its login, the runner, the data
-// directory of the configuration, and the network of the installation; sys runs claude to ask for
-// its login, and looks for cloudflared.
+// directory of the configuration, the providers of worksites, and the network of the installation;
+// sys runs claude to ask for its login, and looks for cloudflared.
 func NewDoctor(
 	cfg config.Config, service ServiceProbe, checker compat.Checker, runners runner.Locator, sys system.System,
-	installation Installation,
+	installation Installation, worksites Worksites,
 ) Doctor {
 	return &doctor{
 		dataDir: cfg.DataDir, service: service, checker: checker, runners: runners, sys: sys,
-		installation: installation,
+		installation: installation, worksites: worksites,
 	}
 }
 
@@ -117,6 +132,7 @@ func (d *doctor) Run(ctx context.Context, w io.Writer) error {
 		{"data", d.checkDataDir},
 		// The database and the key of the service get their checks with the bricks that bring them.
 	}
+	checks = append(checks, d.worksiteChecks(ctx)...)
 	checks = append(checks, d.networkChecks(ctx)...)
 	failures := 0
 	for _, check := range checks {
@@ -271,6 +287,44 @@ func (d *doctor) checkDataDir(context.Context) result {
 	return passed("%s, private to its owner", d.dataDir)
 }
 
+// worksiteChecks returns a check per provider of worksites, named after it, which says whether it
+// is used and why not. None fails: without them, the sessions work in their folders.
+func (d *doctor) worksiteChecks(ctx context.Context) []check {
+	readCtx, cancel := context.WithTimeout(ctx, checkTimeout)
+	statuses := d.worksites.Statuses(readCtx)
+	cancel()
+	checks := make([]check, 0, len(statuses))
+	for _, status := range statuses {
+		checks = append(checks, check{status.Provider, func(context.Context) result { return worksiteResult(status) }})
+	}
+	return checks
+}
+
+func worksiteResult(status worksite.Status) result {
+	if status.Available {
+		return passed("%s at %s, used for the sessions it serves", status.Version, status.Path)
+	}
+	where := ""
+	if status.Path != "" {
+		where = "at " + status.Path + ", "
+	}
+	return result{skipped: true, detail: fmt.Sprintf("%snot used: %s", where, status.Reason)}
+}
+
+// shellEnvironment is the environment of the shell the doctor runs in, where it looks for the tools
+// the service finds in the environment of the login shell of the user.
+type shellEnvironment struct{}
+
+func (shellEnvironment) Environ(context.Context) []string { return kitconfig.Environ() }
+
+// localWorksites returns the providers of worksites as the service has them, looking for their
+// tools from the shell of the doctor.
+func localWorksites(cfg config.Config, sys system.System) Worksites {
+	log := zerolog.Nop()
+	colony := worksitecolony.NewProvider(sys, shellEnvironment{}, gitcli.New(log), worksitecolony.ConnectClient, cfg, log)
+	return worksite.NewSites(worksitefolder.New(), []worksite.Provider{colony})
+}
+
 type socketProbe struct {
 	socket string
 	client *http.Client
@@ -331,7 +385,7 @@ func Command(newManager install.NewServiceManager) *cobra.Command {
 			sys := system.New()
 			runners := runner.NewLocator(cfg, sys)
 			d := NewDoctor(cfg, NewSocketProbe(cfg.SocketPath()), compat.NewChecker(sys, runners), runners, sys,
-				installation)
+				installation, localWorksites(cfg, sys))
 			return d.Run(cmd.Context(), cmd.OutOrStdout())
 		},
 	}
