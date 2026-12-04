@@ -176,6 +176,19 @@ enum NoticeKind {
   // The service restarted while the agent worked, and started it again where its session stood to
   // go on with the turn it was in.
   NOTICE_KIND_CONTINUED_AFTER_RESTART = 14;
+  // The provider meant to prepare a worksite for the session failed, or could not give it again:
+  // the agent works in the folder of the session, or in the worksite as it was left. The code of
+  // the notice says why.
+  NOTICE_KIND_WORKSITE_DECLINED = 15;
+  // The worksite of the session and its branch were gone: the agent works in a new one, from the
+  // default branch of its repository.
+  NOTICE_KIND_WORKSITE_RENEWED = 16;
+  // The worksite of a duplicate or a fork starts from the branch of its source as the origin has
+  // it: what the source did not push is not in it.
+  NOTICE_KIND_WORKSITE_FROM_ORIGIN = 17;
+  // The worksite of the session could not be given again, and its folder is gone: the agent cannot
+  // start.
+  NOTICE_KIND_WORKSITE_UNAVAILABLE = 18;
 }
 
 // ApiErrorKind is what failed when the agent called the API of the model.
