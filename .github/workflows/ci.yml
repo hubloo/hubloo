@@ -19,11 +19,11 @@ permissions:
 # the toolchains and caches restored (each Go job its modules and build cache, setup-node the pnpm
 # store), and the Swift tools come from their release archives rather than Homebrew.
 #
-# The Go jobs keep a cache each rather than the one of setup-go: that one is keyed on go.sum alone,
-# shared by every Go job and saved by the first to finish, so it would never hold the race builds of
-# go (test), and a change of go.sum would start every job from nothing. A pull request or a manual
-# run restores the closest cache of main; only main saves its own when it changed, so that the
-# branches never fill the quota and evict the caches of main.
+# The Go jobs keep a cache each, each shard of go (test) its own, rather than the one of setup-go:
+# that one is keyed on go.sum alone, shared by every Go job and saved by the first to finish, so it
+# would never hold the race builds of go (test), and a change of go.sum would start every job from
+# nothing. A pull request or a manual run restores the closest cache of main; only main saves its
+# own when it changed, so that the branches never fill the quota and evict the caches of main.
 
 env:
   # The flags of swift test (Makefile): no index, which only an editor reads, and the compiled
@@ -68,8 +68,97 @@ jobs:
           scripts/ci-changes.sh
           cat "$GITHUB_OUTPUT"
 
+  # The race tests of the Go packages in five shards side by side, each package in the shard its
+  # import path hashes to (scripts/coverage.sh race N/M), then the threshold of coverage over their
+  # profiles (go-coverage) and the measures of speed apart (go-speed). Without a cache, the race
+  # build of the standard library and of SQLite takes most of a minute in every shard, and the tests
+  # of every package take two more when run in one job.
+  #
+  # Each shard keeps its builds and the results of its tests whose files did not change. The go
+  # command dates an entry of its cache when it reads one older than an hour: every entry restored
+  # is made two hours old before the tests, and main saves only those the run dated again or wrote,
+  # rather than every build of the last days.
   go-test:
-    name: go (test)
+    name: go (test ${{ matrix.shard }}/${{ strategy.job-total }})
+    needs: changes
+    if: ${{ needs.changes.outputs.go == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
+    # A job of a matrix has one set of outputs, which every shard fills: each sets its own.
+    outputs:
+      cache-1: ${{ matrix.shard == 1 && steps.cache.outputs.cache-primary-key || '' }}
+      cache-2: ${{ matrix.shard == 2 && steps.cache.outputs.cache-primary-key || '' }}
+      cache-3: ${{ matrix.shard == 3 && steps.cache.outputs.cache-primary-key || '' }}
+      cache-4: ${{ matrix.shard == 4 && steps.cache.outputs.cache-primary-key || '' }}
+      cache-5: ${{ matrix.shard == 5 && steps.cache.outputs.cache-primary-key || '' }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: scripts/ci-mtimes.sh
+      - id: go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-test-${{ matrix.shard }}-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ hashFiles('**/*.go', '**/testdata/**') }}
+          restore-keys: |
+            go-test-${{ matrix.shard }}-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-
+            go-test-${{ matrix.shard }}-${{ runner.os }}-${{ steps.go.outputs.go-version }}-
+      - run: |
+          if [[ -d ~/.cache/go-build ]]; then
+            find ~/.cache/go-build -mindepth 2 -type f -exec touch -m -d '2 hours ago' {} +
+          fi
+      - env:
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+        run: scripts/coverage.sh race "$SHARD"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coverage-${{ matrix.shard }}
+          path: coverage.out.raw
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+      - if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
+        run: find ~/.cache/go-build -mindepth 2 -type f -mmin +60 -delete
+      - if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  go-coverage:
+    name: go (coverage)
+    needs: go-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      # Each profile in a folder named after its artifact.
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: coverage-*
+          path: profiles
+      - run: scripts/coverage.sh check profiles/*/coverage.out.raw
+
+  # The measures of speed, built without the race detector, and their cache, trimmed as go (test)
+  # trims its own.
+  go-speed:
+    name: go (speed)
     needs: changes
     if: ${{ needs.changes.outputs.go == 'true' }}
     runs-on: ubuntu-latest
@@ -84,18 +173,23 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      # The builds with the race detector and the results of the tests whose files did not change.
       - id: cache
         uses: actions/cache/restore@v4
         with:
           path: |
             ~/go/pkg/mod
             ~/.cache/go-build
-          key: go-test-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ hashFiles('**/*.go', '**/testdata/**') }}
+          key: go-speed-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ hashFiles('**/*.go', '**/testdata/**') }}
           restore-keys: |
-            go-test-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-
-            go-test-${{ runner.os }}-${{ steps.go.outputs.go-version }}-
-      - run: scripts/coverage.sh
+            go-speed-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-
+            go-speed-${{ runner.os }}-${{ steps.go.outputs.go-version }}-
+      - run: |
+          if [[ -d ~/.cache/go-build ]]; then
+            find ~/.cache/go-build -mindepth 2 -type f -exec touch -m -d '2 hours ago' {} +
+          fi
+      - run: scripts/coverage.sh speed
+      - if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
+        run: find ~/.cache/go-build -mindepth 2 -type f -mmin +60 -delete
       - if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
@@ -551,7 +645,7 @@ jobs:
   # its cache as it is.
   cache-prune:
     name: cache (prune)
-    needs: [go-test, go-lint, generated, mac, swift-features, swift-packages, kit-release]
+    needs: [go-test, go-speed, go-lint, generated, mac, swift-features, swift-packages, kit-release]
     if: ${{ github.event_name == 'push' && !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -559,7 +653,12 @@ jobs:
       actions: write
     env:
       GH_TOKEN: ${{ github.token }}
-      GO_TEST: ${{ needs.go-test.outputs.cache }}
+      GO_TEST_1: ${{ needs.go-test.outputs.cache-1 }}
+      GO_TEST_2: ${{ needs.go-test.outputs.cache-2 }}
+      GO_TEST_3: ${{ needs.go-test.outputs.cache-3 }}
+      GO_TEST_4: ${{ needs.go-test.outputs.cache-4 }}
+      GO_TEST_5: ${{ needs.go-test.outputs.cache-5 }}
+      GO_SPEED: ${{ needs.go-speed.outputs.cache }}
       GO_LINT: ${{ needs.go-lint.outputs.cache }}
       GENERATED: ${{ needs.generated.outputs.cache }}
       MAC: ${{ needs.mac.outputs.cache }}
@@ -584,7 +683,12 @@ jobs:
                 gh cache delete --repo "$GITHUB_REPOSITORY" "$id"
               done
           }
-          prune go-test- "$GO_TEST"
+          prune go-test-1- "$GO_TEST_1"
+          prune go-test-2- "$GO_TEST_2"
+          prune go-test-3- "$GO_TEST_3"
+          prune go-test-4- "$GO_TEST_4"
+          prune go-test-5- "$GO_TEST_5"
+          prune go-speed- "$GO_SPEED"
           prune go-lint- "$GO_LINT"
           prune go-generated- "$GENERATED"
           prune xcode-app- "$MAC"
