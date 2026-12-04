@@ -23,8 +23,14 @@ public protocol SessionCommands: AnyObject {
     /// Takes the images of a message sent while the agent worked, as they were sent; none once the
     /// agent took it, or when it carried none.
     func takeImagesSent(_ sessionID: String, clientMessageID: String) -> [MessageImage]
-    /// Stops what the agent does; the messages waiting in its queue come next.
-    func interrupt(_ sessionID: String) async throws
+    /// Has the agent take a message of the user waiting in its queue at once: the turn under way
+    /// makes way for it, the messages waiting going with it in the order they were sent. Returns
+    /// whether it still waited: false when the agent took it first.
+    func sendNow(_ sessionID: String, clientMessageID: String) async throws -> Bool
+    /// Stops what the agent does; the messages waiting in its queue come next. queued are those the
+    /// composer shows waiting: a turn one of them opened since goes on, the user having stopped the
+    /// turn before it.
+    func interrupt(_ sessionID: String, queued: [String]) async throws
     /// Answers a tool the agent asks to run: allow runs it, always allows it from now on, message
     /// says why it is refused.
     func answerPermission(_ sessionID: String, requestID: String, allow: Bool, always: Bool, message: String)

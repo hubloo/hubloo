@@ -316,9 +316,10 @@ public final class ComposerModel {
         if showsStop { await stop() } else { await submit() }
     }
 
-    /// Stops the agent; the messages waiting in its queue come next.
+    /// Stops the agent; the messages waiting in its queue come next, all together, in the order they
+    /// were sent. The stop names those shown: a turn one of them opened since goes on.
     public func stop() async {
-        await update { try await $0.interrupt(self.sessionID) }
+        await update { try await $0.interrupt(self.sessionID, queued: self.queuedMessages.map(\.clientMessageID)) }
     }
 
     /// Puts a text and the previews of its images back in the composer, to edit and send again: the

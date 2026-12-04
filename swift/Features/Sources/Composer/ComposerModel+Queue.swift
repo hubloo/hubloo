@@ -21,10 +21,18 @@ extension ComposerModel {
         ) { old in store.itemsChange(for: sessionID, scope: scope, since: old) }
     }
 
-    /// Has the agent read a waiting message now: it stops its turn, and takes the messages waiting
-    /// in its queue, this one among them, in the order they were sent.
+    /// Has the agent take a waiting message at once, as the send-now key of Claude Code does: the
+    /// turn under way makes way for it, and the messages waiting go with it, in the order they were
+    /// sent. One the agent took meanwhile is answered where it stands. A service that predates the
+    /// command stops the turn instead, the agent then taking the messages waiting.
     public func sendNow(_ message: QueuedMessage) async {
-        await stop()
+        do {
+            _ = try await commands.sendNow(sessionID, clientMessageID: message.clientMessageID)
+        } catch let error as APIError where error.status == 404 && error.code == "NOT_FOUND" {
+            await stop()
+        } catch {
+            Self.queueLogger.error("send a message now: \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     /// Takes a waiting message out of the queue; one the agent took meanwhile stays.

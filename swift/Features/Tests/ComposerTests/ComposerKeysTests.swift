@@ -35,7 +35,7 @@ import Testing
         if let prompt = model.prompt { await model.answer(prompt, with: .revise) }
         #expect(!model.stopsOnEscape)
         #expect(await model.escape())
-        #expect(!commands.commands.contains(.interrupt))
+        #expect(!commands.commands.contains(.interrupt(queued: [])))
         #expect(model.stopsOnEscape)
     }
 

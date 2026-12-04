@@ -9,7 +9,8 @@ final class RecordingCommands: SessionCommands {
     enum Command: Equatable {
         case send(String, now: Bool)
         case withdraw(String)
-        case interrupt
+        case sendNow(String)
+        case interrupt(queued: [String])
         case answer(requestID: String, allow: Bool, always: Bool)
         case answerQuestions(requestID: String, answers: [Hubloo_V1_QuestionAnswer])
         case planBack(requestID: String, feedback: String)
@@ -35,6 +36,10 @@ final class RecordingCommands: SessionCommands {
     var failsAnswering = false
     /// Whether the service cannot be reached to take a message back.
     var failsWithdrawing = false
+    /// Whether the service predates the command that sends a waiting message now.
+    var lacksSendNow = false
+    /// Whether the service cannot be reached to send a waiting message now.
+    var failsSendingNow = false
     /// The messages, by their identifier, the agent took before they could be taken back.
     var taken: Set<String> = []
     /// The images of the messages sent while the agent worked, by their identifier, as the Store
@@ -77,8 +82,15 @@ final class RecordingCommands: SessionCommands {
         imagesSent.removeValue(forKey: clientMessageID) ?? []
     }
 
-    func interrupt(_ sessionID: String) async throws {
-        commands.append(.interrupt)
+    func sendNow(_ sessionID: String, clientMessageID: String) async throws -> Bool {
+        if failsSendingNow { throw Failure() }
+        if lacksSendNow { throw APIError(status: 404, code: "NOT_FOUND", message: "no route") }
+        commands.append(.sendNow(clientMessageID))
+        return !taken.contains(clientMessageID)
+    }
+
+    func interrupt(_ sessionID: String, queued: [String]) async throws {
+        commands.append(.interrupt(queued: queued))
     }
 
     func answerPermission(_ sessionID: String, requestID: String, allow: Bool, always: Bool, message: String)

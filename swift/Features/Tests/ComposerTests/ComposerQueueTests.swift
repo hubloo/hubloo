@@ -60,12 +60,31 @@ import Testing
         #expect(model.queuedMessages.map(\.id) == ["itm_2", "itm_4", "itm_5"])
     }
 
-    @Test func aMessageWaitingIsSentNowByStoppingTheTurn() async {
+    @Test func aMessageWaitingIsSentNowWithoutStoppingTheTurn() async {
         let (model, commands) = working
 
         await model.sendNow(model.queuedMessages[1])
 
-        #expect(commands.commands == [.interrupt], "the agent takes the messages waiting once stopped")
+        #expect(commands.commands == [.sendNow("msg_4")], "the turn makes way for it, as Ctrl+Enter in Claude Code")
+    }
+
+    @Test func aServiceThatCannotSendNowStopsTheTurnForTheMessagesWaiting() async {
+        let (model, commands) = working
+        commands.lacksSendNow = true
+
+        await model.sendNow(model.queuedMessages[1])
+        commands.failsSendingNow = true
+        await model.sendNow(model.queuedMessages[1])
+
+        #expect(commands.commands == [.interrupt(queued: ["msg_2", "msg_4", "msg_5"])])
+    }
+
+    @Test func aStopNamesTheMessagesWaitingWhichComeNext() async {
+        let (model, commands) = working
+
+        await model.stop()
+
+        #expect(commands.commands == [.interrupt(queued: ["msg_2", "msg_4", "msg_5"])])
     }
 
     @Test func aMessageWaitingIsRemovedFromTheQueue() async {
