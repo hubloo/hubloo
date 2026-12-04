@@ -95,8 +95,8 @@ type Provider interface {
 	// repository. ErrNotServed when the provider cannot serve now.
 	Reopen(ctx context.Context, site Site, req Request) (Site, error)
 	// Branch gives a new session, a duplicate or a fork of the session of source, a site of its own
-	// on a new branch from the last commit of the branch of source: what source did not commit
-	// stays there. ErrNotServed when the provider cannot serve now.
+	// on a new branch from the branch of source, as far as the provider can reach it: what source
+	// did not commit stays there. ErrNotServed when the provider cannot serve now.
 	Branch(ctx context.Context, source Site, req Request) (Site, error)
 	// Release lets the site of a session go, once the session is archived or deleted, and returns
 	// it as it was then, its branch the last it worked on. ErrUnpushedWork or ErrUncommittedWork
