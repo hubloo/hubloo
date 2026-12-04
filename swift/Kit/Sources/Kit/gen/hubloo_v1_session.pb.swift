@@ -354,11 +354,58 @@ public nonisolated struct Hubloo_V1_Session: @unchecked Sendable {
     set {_uniqueStorage()._deleted = newValue}
   }
 
+  /// Where its agent works when a provider of the machine prepared a folder for it from cwd, such as
+  /// an environment of Colony; absent when its agent works in cwd. cwd stays the folder the user
+  /// chose, which the session is listed under.
+  public var worksite: Hubloo_V1_Worksite {
+    get {_storage._worksite ?? Hubloo_V1_Worksite()}
+    set {_uniqueStorage()._worksite = newValue}
+  }
+  /// Returns true if `worksite` has been explicitly set.
+  public var hasWorksite: Bool {_storage._worksite != nil}
+  /// Clears the value of `worksite`. Subsequent reads from it will return its default value.
+  public mutating func clearWorksite() {_uniqueStorage()._worksite = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
   fileprivate var _storage = _StorageClass.defaultInstance
+}
+
+/// Worksite is a folder a provider of the machine prepared for the agent of a session from the folder
+/// its user chose: an environment of Colony (docs/colony.md).
+public nonisolated struct Hubloo_V1_Worksite: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The provider that prepared it, such as colony.
+  public var provider: String = String()
+
+  /// Its name with the provider, such as the name of the environment.
+  public var name: String = String()
+
+  /// The repository it is a worktree of, as the provider names it, such as owner/name.
+  public var repository: String = String()
+
+  /// The folder the agent works in.
+  public var dir: String = String()
+
+  /// The branch it works on, as it was when it was last prepared or let go.
+  public var branch: String = String()
+
+  /// Whether the session let it go, once archived: the folder is gone, and the next start of the
+  /// agent prepares it again on its branch.
+  public var released: Bool = false
+
+  /// Why the provider kept it when the session let it go: UNPUSHED_WORK for commits not pushed,
+  /// UNCOMMITTED_WORK for changes not committed; empty otherwise.
+  public var kept: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
 }
 
 /// SessionFailure says why a session failed, for the app to explain it in the language of the user.
@@ -1420,7 +1467,7 @@ nonisolated extension Hubloo_V1_AgentScope: SwiftProtobuf._ProtoNameProviding {
 
 nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Session"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}machine_id\0\u{1}kind\0\u{1}title\0\u{1}state\0\u{1}cwd\0\u{1}settings\0\u{1}unread\0\u{1}archived\0\u{3}parent_session_id\0\u{3}create_time\0\u{3}update_time\0\u{4}\u{2}pending_permissions\0\u{1}summary\0\u{1}failure\0\u{3}effort_pending\0\u{1}git\0\u{2}\u{2}imported\0\u{3}is_live\0\u{1}deleted\0\u{3}forked_from_session_id\0\u{3}archived_automatically\0\u{b}pending_permission\0\u{c}\u{d}\u{1}")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{3}machine_id\0\u{1}kind\0\u{1}title\0\u{1}state\0\u{1}cwd\0\u{1}settings\0\u{1}unread\0\u{1}archived\0\u{3}parent_session_id\0\u{3}create_time\0\u{3}update_time\0\u{4}\u{2}pending_permissions\0\u{1}summary\0\u{1}failure\0\u{3}effort_pending\0\u{1}git\0\u{2}\u{2}imported\0\u{3}is_live\0\u{1}deleted\0\u{3}forked_from_session_id\0\u{3}archived_automatically\0\u{1}worksite\0\u{b}pending_permission\0\u{c}\u{d}\u{1}")
 
   fileprivate class _StorageClass {
     var _id: String = String()
@@ -1445,6 +1492,7 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
     var _isLive: Bool = false
     var _git: Hubloo_V1_GitState? = nil
     var _deleted: Bool = false
+    var _worksite: Hubloo_V1_Worksite? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -1477,6 +1525,7 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
       _isLive = source._isLive
       _git = source._git
       _deleted = source._deleted
+      _worksite = source._worksite
     }
   }
 
@@ -1517,6 +1566,7 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
         case 22: try { try decoder.decodeSingularBoolField(value: &_storage._deleted) }()
         case 23: try { try decoder.decodeSingularStringField(value: &_storage._forkedFromSessionID) }()
         case 24: try { try decoder.decodeSingularBoolField(value: &_storage._archivedAutomatically) }()
+        case 25: try { try decoder.decodeSingularMessageField(value: &_storage._worksite) }()
         default: break
         }
       }
@@ -1595,6 +1645,9 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
       if _storage._archivedAutomatically != false {
         try visitor.visitSingularBoolField(value: _storage._archivedAutomatically, fieldNumber: 24)
       }
+      try { if let v = _storage._worksite {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 25)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -1626,10 +1679,71 @@ nonisolated extension Hubloo_V1_Session: SwiftProtobuf.Message, SwiftProtobuf._M
         if _storage._isLive != rhs_storage._isLive {return false}
         if _storage._git != rhs_storage._git {return false}
         if _storage._deleted != rhs_storage._deleted {return false}
+        if _storage._worksite != rhs_storage._worksite {return false}
         return true
       }
       if !storagesAreEqual {return false}
     }
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_Worksite: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".Worksite"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}provider\0\u{1}name\0\u{1}repository\0\u{1}dir\0\u{1}branch\0\u{1}released\0\u{1}kept\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.provider) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.name) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.repository) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.dir) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.branch) }()
+      case 6: try { try decoder.decodeSingularBoolField(value: &self.released) }()
+      case 7: try { try decoder.decodeSingularStringField(value: &self.kept) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.provider.isEmpty {
+      try visitor.visitSingularStringField(value: self.provider, fieldNumber: 1)
+    }
+    if !self.name.isEmpty {
+      try visitor.visitSingularStringField(value: self.name, fieldNumber: 2)
+    }
+    if !self.repository.isEmpty {
+      try visitor.visitSingularStringField(value: self.repository, fieldNumber: 3)
+    }
+    if !self.dir.isEmpty {
+      try visitor.visitSingularStringField(value: self.dir, fieldNumber: 4)
+    }
+    if !self.branch.isEmpty {
+      try visitor.visitSingularStringField(value: self.branch, fieldNumber: 5)
+    }
+    if self.released != false {
+      try visitor.visitSingularBoolField(value: self.released, fieldNumber: 6)
+    }
+    if !self.kept.isEmpty {
+      try visitor.visitSingularStringField(value: self.kept, fieldNumber: 7)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_Worksite, rhs: Hubloo_V1_Worksite) -> Bool {
+    if lhs.provider != rhs.provider {return false}
+    if lhs.name != rhs.name {return false}
+    if lhs.repository != rhs.repository {return false}
+    if lhs.dir != rhs.dir {return false}
+    if lhs.branch != rhs.branch {return false}
+    if lhs.released != rhs.released {return false}
+    if lhs.kept != rhs.kept {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
