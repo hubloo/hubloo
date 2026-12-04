@@ -88,3 +88,66 @@ and the conversation says why.
   the agent left it on kept for a later start. Colony refuses while the environment holds commits
   not pushed (`UNPUSHED_WORK`) or changes not committed (`UNCOMMITTED_WORK`): the environment is
   kept, unless the user discards it.
+
+## Sessions in a worksite
+
+The session service (`internal/sessionservice`) asks the `Sites` for the folder of each agent it
+starts, and keeps on the session where it works (`Session.worksite`, proto/hubloo/v1/session.proto):
+the provider, the name, the repository, the folder and the branch. `cwd` stays the folder the user
+chose, which the session is listed under; the app is told both.
+
+- **A new session** is given its worksite behind the answer that created it, before its agent
+  starts: it stays starting meanwhile, for as long as a first clone takes (at most 30 minutes). A
+  message sent meanwhile waits for the worksite as long as its request lets it, then fails
+  (`EXECUTOR_UNAVAILABLE`), the app sending it again; a deletion, an archive or a stop cuts the
+  preparation short: the agent does not start, and the first message stays in the conversation.
+  When the provider meant to serve its folder fails, the agent works in the folder and the
+  conversation says so with a notice (`NOTICE_KIND_WORKSITE_DECLINED`) carrying the stable code of
+  the failure, never its text, which may name a folder or an origin with its credentials; the
+  provider is not asked again for that session until the service restarts. A session whose agent
+  started before, as an imported one, keeps its folder.
+- **Each start of its agent** gives the worksite again. A worksite made anew says so
+  (`NOTICE_KIND_WORKSITE_RENEWED`). One that cannot be given again is used as it was left while its
+  folder is there, which the conversation says (`NOTICE_KIND_WORKSITE_DECLINED`); otherwise the
+  start fails (`NOTICE_KIND_WORKSITE_UNAVAILABLE`): the agent of a session never moves into the
+  checkout of the user, which is not the one it worked in.
+- **The agent** works in the folder of the worksite (`Spec.Cwd`), is told what Colony tells agents
+  after its own instructions (`Spec.SystemPromptAppend`), and its executor is given the worksite
+  (`Spec.Worksite`), to plug into its agent what the provider asks of agents: the executor of
+  Claude Code gives the runner the name of the environment in `HUBLOO_COLONY_ENVIRONMENT`, over the
+  variables of the settings of the session, for the guard of Colony.
+- **The inspector** follows the git state of the folder of the worksite, then of wherever the agent
+  moves.
+- **An archive** lets the worksite go behind its answer, the lock of the session held so that no
+  agent starts in it meanwhile. One let go is marked `released`, its branch the one the agent left
+  it on, and the next start makes it again on that branch. One holding work not pushed or not
+  committed is kept, its reason in `kept` (`UNPUSHED_WORK`, `UNCOMMITTED_WORK`).
+- **A deletion** lets the worksite go too, once the agent of the session has stopped: never under an
+  agent still working in it. One holding work stays with Colony, which keeps it until it is removed
+  there (`colony env rm --discard`): the session that would say so is gone.
+- **A duplicate or a fork** of a session in a worksite gets a worksite of its own at once, from the
+  branch of its source as far as the provider can reach it; when that is not the last commit of the
+  source, the conversation of the copy says so (`NOTICE_KIND_WORKSITE_FROM_ORIGIN`): what the source
+  did not push is not in it. The conversation of a fork goes on in the folder of its worksite: the
+  executor finds it where the source recorded it and links it there, as for any fork whose folder
+  changes. A copy of a session in its folder is given its site as its agent first starts, as a new
+  session.
+- **A rewind** keeps the worksite.
+
+Every session of a machine, whoever its user, uses the Colony of the machine: they all run under the
+same account of the Mac.
+
+## The guard
+
+Plugging the guard of Colony into an agent is the business of each executor, with the means of its
+agent. For Claude Code, the runner (`apps/runner/src/guard.ts`) reads `HUBLOO_COLONY_ENVIRONMENT`
+in the environment of its agent and, when it is set, adds a `PreToolUse` hook on `Bash` and `Monitor`
+that passes each command, as one argument, to `colony guard --json --`, run in the folder the command
+runs in, with the environment of the agent, for 10 seconds at most, as `colony hooks install` gives
+it:
+
+- a command the guard refuses is denied with its message, which says what to run through Colony
+  instead; an allowed command, a `Monitor` that watches a WebSocket and runs no command, or another
+  tool, gets no decision: the permissions of Claude Code apply as without the hook;
+- a guard that does not answer, in time or at all, or answers no verdict, denies the command: the
+  guard fails closed.
