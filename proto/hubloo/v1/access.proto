@@ -94,6 +94,9 @@ message PairRequest {
   // HMAC-SHA256 by the secret of "hubloo-pair-v1" ‖ code id ‖ key id of the service ‖ key id of
   // the person.
   bytes proof = 4;
+  // The first name of the profile of the app, which names the new person a code without a name
+  // pairs; empty for none.
+  string display_name = 5;
 }
 
 // PairResponse answers a pairing: the person the key now belongs to, and the machine.
@@ -150,7 +153,9 @@ message RevokeKeyRequest {
 // RevokeKeyResponse answers a revocation.
 message RevokeKeyResponse {}
 
-// CreatePairingRequest asks for a pairing code.
+// CreatePairingRequest asks for a pairing code. Without a target, the code pairs a new person the
+// service names as they pair, after the display name of their app, or gives the key back to the
+// person who holds it already.
 message CreatePairingRequest {
   oneof target {
     // The name of the new person the code creates.
@@ -183,7 +188,8 @@ message Pairing {
   string code_id = 1;
   PairingState state = 2;
   google.protobuf.Timestamp expire_time = 3;
-  // The person the code creates or gives a key to; their id once the code is used.
+  // The person the code creates or gives a key to; their id once the code is used. A code without
+  // a name names nobody until it is used.
   User user = 4;
 }
 
