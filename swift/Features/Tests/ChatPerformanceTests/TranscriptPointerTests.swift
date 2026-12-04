@@ -9,7 +9,8 @@ import XCTest
 /// The pointer standing still over the conversation while the rows under it move: the row under it
 /// says what it would click once a gesture ends, the ease after it stops or the rows rest, never on
 /// every frame nor twice for one move, only while the app is active, and never from under the
-/// composer or the list it opens over the rows, which the pointer crossing into leaves the arrow.
+/// composer or the list it opens over the rows, which the pointer crossing into leaves the arrow, or
+/// the I-beam over the text of the composer and the margin of its bubble.
 @MainActor
 final class TranscriptPointerTests: XCTestCase {
     override func tearDown() async throws {
@@ -137,30 +138,7 @@ final class TranscriptPointerTests: XCTestCase {
         XCTAssertNil(document.pointer.hovered)
     }
 
-    /// Points of the window over the composer, as the window finds them: one over its background,
-    /// out of its text, at the top of its room, and one over its text.
-    private func composerPoints(in harness: ChatHarness) throws -> (background: CGPoint, text: CGPoint) {
-        let window = try XCTUnwrap(harness.window)
-        let scrollView = try XCTUnwrap(harness.scrollView)
-        let editor = try XCTUnwrap(harness.composerEditor)
-        let clip = scrollView.contentView
-        let background = clip.convert(
-            CGPoint(x: clip.bounds.midX, y: clip.bounds.maxY - scrollView.contentInsets.bottom + 2), to: nil)
-        let text = editor.convert(CGPoint(x: editor.bounds.midX, y: editor.visibleRect.midY), to: nil)
-        let hitTest = TranscriptPointer().hitTest
-        XCTAssertFalse(hitTest(window, background) is NSTextView, "the background is out of the text")
-        XCTAssertTrue(hitTest(window, text) is NSTextView, "the window finds the text there")
-        return (background, text)
-    }
-
-    /// Counts the arrows the conversation sets.
-    private func countArrows(of document: TranscriptDocument) -> () -> Int {
-        var arrows = 0
-        document.pointer.setCursor = { cursor in if cursor == .arrow { arrows += 1 } }
-        return { arrows }
-    }
-
-    func testCrossingIntoTheComposerLeavesTheArrowOnceUnlessOntoItsText() throws {
+    func testCrossingIntoTheComposerLeavesTheArrowOnceOrTheIBeamOverItsTextAndMargin() throws {
         let harness = ChatHarness(itemCount: 600)
         harness.open()
         harness.settleUntilLaidOut()
@@ -169,7 +147,9 @@ final class TranscriptPointerTests: XCTestCase {
         let clip = try XCTUnwrap(harness.scrollView?.contentView)
         let composer = try composerPoints(in: harness)
         let row = clip.convert(CGPoint(x: clip.bounds.midX, y: clip.bounds.midY), to: nil)
-        let arrows = countArrows(of: document)
+        let cursors = recordCursors(of: document)
+        func arrows() -> Int { cursors().filter { $0 == .arrow }.count }
+        func iBeams() -> Int { cursors().filter { $0 == .iBeam }.count }
         func move(to point: CGPoint) throws {
             let event = try XCTUnwrap(
                 NSEvent.mouseEvent(
@@ -177,20 +157,24 @@ final class TranscriptPointerTests: XCTestCase {
                     windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
             document.mouseMoved(with: event)
         }
-        // Over a row, whose own cursor it sets, then onto the background of the composer, a move at
+        // Over a row, whose own cursor it sets, then onto a control of the composer, a move at
         // once, and on over it.
         try move(to: row)
         XCTAssertEqual(arrows(), 0)
-        try move(to: composer.background)
+        try move(to: composer.control)
         XCTAssertEqual(arrows(), 1, "the arrow, once, as the pointer crossed in")
-        try move(to: CGPoint(x: composer.background.x + 20, y: composer.background.y))
+        try move(to: CGPoint(x: composer.control.x - 2, y: composer.control.y))
         XCTAssertEqual(arrows(), 1)
-        // From a row straight onto the text of the composer, which keeps its I-beam.
+        // From a row straight onto the text of the composer, or the margin of its bubble, which show
+        // the I-beam.
         try move(to: row)
         try move(to: composer.text)
-        XCTAssertEqual(arrows(), 1, "the arrow over the I-beam of the text")
         try move(to: row)
-        try move(to: composer.background)
+        try move(to: composer.margin)
+        XCTAssertEqual(arrows(), 1, "no arrow over the I-beam of the text and its margin")
+        XCTAssertEqual(iBeams(), 2)
+        try move(to: row)
+        try move(to: composer.control)
         XCTAssertEqual(arrows(), 2, "and once again as it crossed in again")
     }
 
@@ -271,13 +255,13 @@ final class TranscriptPointerTests: XCTestCase {
         document.mouseMoved(with: event)
     }
 
-    func testTheComposerGrowingUnderAStillPointerLeavesTheArrowUnlessItsTextCoversThePointer() throws {
+    func testTheComposerGrowingUnderAStillPointerShowsTheIBeamOverItsTextAndMargin() throws {
         let harness = ChatHarness(itemCount: 600)
         harness.open()
         harness.settleUntilLaidOut()
         let document = try XCTUnwrap(harness.document)
         document.pointer.isAppActive = { true }
-        let arrows = countArrows(of: document)
+        let cursors = recordCursors(of: document)
         // Where the composer stands once a draft of several lines grows it, then shrinks back.
         let draft = (1...8).map { "Line \($0) of the draft" }.joined(separator: "\n")
         harness.fill(draft)
@@ -287,19 +271,62 @@ final class TranscriptPointerTests: XCTestCase {
         // conversation, which stays where it is.
         for place in ["bottom", "up"] {
             if place == "up" { _ = harness.scroll(by: -400, frames: 1) }
-            for (name, point, expected) in [("text", grown.text, 0), ("background", grown.background, 1)] {
+            for (name, point) in [("text", grown.text), ("margin", grown.margin)] {
                 document.pointer.location = { _ in point }
                 document.pointer.isInside = true
                 document.refreshPointer()
                 XCTAssertNotNil(document.pointer.hovered, "\(place), \(name): the pointer stands over a row")
-                let before = arrows()
+                let before = cursors().count
                 // The draft grows the composer under the still pointer.
                 harness.fill(draft)
                 runMainLoop { document.pointer.restsAt == nil && document.pointer.timer == nil }
                 XCTAssertNil(document.pointer.hovered, "\(place), \(name): the composer covers the pointer")
-                XCTAssertEqual(arrows() - before, expected, "\(place), \(name)")
+                XCTAssertEqual(cursors().dropFirst(before), [.iBeam], "\(place), \(name)")
                 harness.fill("")
             }
         }
+    }
+}
+
+/// The helpers of the pointer over the composer.
+extension TranscriptPointerTests {
+    /// ComposerPoints are points of the window over the composer.
+    struct ComposerPoints {
+        let control: CGPoint
+        let margin: CGPoint
+        let text: CGPoint
+    }
+
+    /// Points of the window over the composer, as the window finds them: one over a control of the
+    /// bar under its text, one over the margin of its bubble, above its text, and one over its text.
+    func composerPoints(in harness: ChatHarness) throws -> ComposerPoints {
+        let window = try XCTUnwrap(harness.window)
+        let editor = try XCTUnwrap(harness.composerEditor)
+        let lines = editor.convert(editor.visibleRect, to: nil)
+        let hitTest = TranscriptPointer().hitTest
+        let text = CGPoint(x: lines.midX, y: lines.midY)
+        let margin = CGPoint(x: lines.midX, y: lines.maxY + Spacing.m / 2)
+        // The round button ends the bar under the text, on the right.
+        let control = try XCTUnwrap(
+            stride(from: Spacing.s + 2, to: Spacing.s + Size.control * 2, by: 2).lazy
+                .map { CGPoint(x: lines.maxX - Size.control / 2, y: lines.minY - $0) }
+                .first { hitTest(window, $0).map { !$0.showsTextCursor } ?? false },
+            "no control in the bar")
+        XCTAssertTrue(hitTest(window, margin)?.showsTextCursor ?? false, "the window finds the margin there")
+        XCTAssertTrue(hitTest(window, text) is NSTextView, "the window finds the text there")
+        return ComposerPoints(control: control, margin: margin, text: text)
+    }
+
+    /// Counts the arrows the conversation sets.
+    func countArrows(of document: TranscriptDocument) -> () -> Int {
+        let cursors = recordCursors(of: document)
+        return { cursors().filter { $0 == .arrow }.count }
+    }
+
+    /// Records the cursors the conversation sets.
+    func recordCursors(of document: TranscriptDocument) -> () -> [NSCursor] {
+        var cursors: [NSCursor] = []
+        document.pointer.setCursor = { cursors.append($0) }
+        return { cursors }
     }
 }
