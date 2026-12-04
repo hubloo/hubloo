@@ -66,7 +66,7 @@ struct AddMachineSheet: View {
 #Preview("Light") {
     AddMachineSheet(
         access: MachineAccess(
-            pair: { _ in throw CancellationError() }, changeKey: { _ in .done }, isChangingKey: { false })
+            pair: { _, _ in throw CancellationError() }, changeKey: { _ in .done }, isChangingKey: { false })
     )
     .previewEnvironment(.light)
 }
@@ -74,7 +74,7 @@ struct AddMachineSheet: View {
 #Preview("Dark") {
     AddMachineSheet(
         access: MachineAccess(
-            pair: { _ in throw CancellationError() }, changeKey: { _ in .done }, isChangingKey: { false })
+            pair: { _, _ in throw CancellationError() }, changeKey: { _ in .done }, isChangingKey: { false })
     )
     .previewEnvironment(.dark)
 }

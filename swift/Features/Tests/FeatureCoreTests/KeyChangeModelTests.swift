@@ -14,7 +14,7 @@ final class KeyChanges: Sendable {
         changeKey: @escaping @Sendable () throws -> KeyChange = { .done }, isChangingKey: Bool = false
     ) -> MachineAccess {
         MachineAccess(
-            pair: { _ in throw CancellationError() },
+            pair: { _, _ in throw CancellationError() },
             changeKey: { [self] settings in
                 changes.withLock { $0.append(settings) }
                 return try changeKey()

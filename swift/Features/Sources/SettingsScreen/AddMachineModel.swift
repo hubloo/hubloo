@@ -116,8 +116,9 @@ public final class AddMachineModel {
     }
 
     /// add pairs with the machine of the code through access, then adds it to settings; it returns
-    /// whether the machine was added. A code that does not read as one is refused before anything
-    /// reaches the network.
+    /// whether the machine was added. The first name of the profile names the person on a machine
+    /// whose code names nobody. A code that does not read as one is refused before anything reaches
+    /// the network.
     @discardableResult
     public func add(with access: MachineAccess, to settings: SettingsModel) async -> Bool {
         guard canAdd else { return false }
@@ -132,7 +133,7 @@ public final class AddMachineModel {
         failure = nil
         defer { isPairing = false }
         do {
-            let paired = try await access.pair(pairing)
+            let paired = try await access.pair(pairing, settings.settings.profile.firstName)
             try settings.update { Self.add(paired.entry, to: &$0.machines) }
             return true
         } catch {

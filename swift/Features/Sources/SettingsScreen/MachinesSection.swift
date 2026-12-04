@@ -327,7 +327,7 @@ struct MachinesSection: View {
 extension MachineAccess {
     /// preview reaches no machine, for the previews.
     fileprivate static let preview = MachineAccess(
-        pair: { _ in throw CancellationError() }, changeKey: { _ in .done }, isChangingKey: { true })
+        pair: { _, _ in throw CancellationError() }, changeKey: { _ in .done }, isChangingKey: { true })
 }
 
 #Preview("Light") {
