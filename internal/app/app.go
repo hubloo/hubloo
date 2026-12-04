@@ -65,6 +65,9 @@ import (
 	"github.com/hubloo/hubloo/internal/user"
 	usersqlite "github.com/hubloo/hubloo/internal/user/sqlite"
 	"github.com/hubloo/hubloo/internal/userenv"
+	"github.com/hubloo/hubloo/internal/worksite"
+	worksitecolony "github.com/hubloo/hubloo/internal/worksite/colony"
+	worksitefolder "github.com/hubloo/hubloo/internal/worksite/folder"
 	"github.com/hubloo/hubloo/internal/workspace/fsnotify"
 	"github.com/hubloo/hubloo/internal/workspace/gitcli"
 	"github.com/hubloo/hubloo/pkg/kit/logger"
@@ -128,6 +131,9 @@ func Modules(cfg config.Config, log zerolog.Logger) fx.Option {
 		transport.Module,
 		gitcli.Module,
 		fsnotify.Module,
+		worksite.Module,
+		worksitefolder.Module,
+		worksitecolony.Module,
 		project.Module,
 		inspectorsqlite.Module,
 		inspector.Module,
