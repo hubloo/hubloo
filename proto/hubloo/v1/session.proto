@@ -52,6 +52,15 @@ service SessionService {
       body: "*"
     };
   }
+  // SendMessageNow has the agent take a message of the user waiting in the queue at once, as the
+  // send-now key of Claude Code does: the turn under way makes way for it, and the messages waiting
+  // go with it, in the order they were sent. A message the agent took already changes nothing.
+  rpc SendMessageNow(SendMessageNowRequest) returns (SendMessageNowResponse) {
+    option (google.api.http) = {
+      post: "/v1/sessions/{session_id}/messages/{client_message_id}/send-now"
+      body: "*"
+    };
+  }
   // InterruptSession stops what the agent does and sends the messages waiting in the queue.
   rpc InterruptSession(InterruptSessionRequest) returns (InterruptSessionResponse) {
     option (google.api.http) = {
@@ -453,10 +462,28 @@ message WithdrawMessageResponse {
   bool withdrawn = 1;
 }
 
+message SendMessageNowRequest {
+  string session_id = 1;
+  // The identifier the app gave the message.
+  string client_message_id = 2;
+}
+
+message SendMessageNowResponse {
+  // Whether the message still waited in the queue, which the agent now takes: false when the agent
+  // took it first, or it waits in no queue.
+  bool sent = 1;
+}
+
 message InterruptSessionRequest {
   string session_id = 1;
   // The identifier the app gave the command: giving it again for the session changes nothing.
   string command_id = 2;
+  // The messages of the user the app showed waiting in the queue as the user stopped the agent, by
+  // the identifier the app gave them: they come next. A turn one of them opened since goes on: the
+  // user stopped the turn before it. A turn that only took one of them in is the one the user
+  // stopped, and stops; the agent puts the message back in its queue when the model had not begun
+  // to answer it.
+  repeated string queued_client_message_ids = 3;
 }
 
 message InterruptSessionResponse {}
