@@ -316,9 +316,16 @@
   chat as a session opens. It takes the focus of its own window and never brings the window
   forward, so another window keeps the keys; while a sheet is open on the window, a confirmation
   say, it waits for the sheet to close, and a window that takes the keys after the text showed
-  gives it the focus then, unless another view took it meanwhile. A view that takes the focus from
-  the text keeps it, as the field of the search does on ⌘K from a chat, a group or the new session:
-  the text reads whether it holds the focus as it is now, never from the last body of its view.
+  gives it the focus then, unless another view took it meanwhile and keeps it, as the next point
+  says. A view that takes the focus from the text keeps it, as the field of the search does on ⌘K
+  from a chat, a group or the new session: the text reads whether it holds the focus as it is now,
+  never from the last body of its view.
+- The text of the composer of the active chat, or of the new session, takes the focus back each time
+  its window takes the keys, as the user comes back from another window or another app
+  (`regainsFocus`), so they type at once wherever they had clicked before leaving: unless the focus
+  was left in another text being edited, the search, a title being renamed or a field of a
+  question, or on a selection of the conversation, which ⌘C still copies (`FocusKeeping`). A chat
+  that stops being the active one drops its request for the focus still waiting for the window.
 - A control or a state drawn as an icon alone carries an accessibility label; a decorative
   symbol beside a text is hidden from VoiceOver. A block that packs several signs (a block of the
   sidebar, a tool row, a diff, the context) is one element whose sentence `AccessibilityText`

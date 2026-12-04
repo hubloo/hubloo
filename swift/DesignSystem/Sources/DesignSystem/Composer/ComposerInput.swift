@@ -89,6 +89,7 @@ public enum ComposerInputMetrics {
         @Binding var text: String
         @Binding var isFocused: Bool
         let placeholder: String
+        let regainsFocus: Bool
         let onKey: @MainActor (ComposerKey) -> Bool
         let onPaste: @MainActor (String) -> Bool
         let images: ComposerImages?
@@ -96,9 +97,11 @@ public enum ComposerInputMetrics {
         @Environment(\.isEnabled) private var isEnabled
         @Environment(\.zoom) private var zoom
 
-        /// The text field of the composer, bound to text, holding the focus while isFocused.
+        /// The text field of the composer, bound to text, holding the focus while isFocused. With
+        /// regainsFocus, it takes the focus back each time its window takes the keys again, unless
+        /// the user left the focus in another text or on a selection (InputScrollView.regainsFocus).
         public init(
-            _ placeholder: String, text: Binding<String>, isFocused: Binding<Bool>,
+            _ placeholder: String, text: Binding<String>, isFocused: Binding<Bool>, regainsFocus: Bool = false,
             onKey: @escaping @MainActor (ComposerKey) -> Bool = { _ in false },
             onPaste: @escaping @MainActor (String) -> Bool = { _ in false },
             images: ComposerImages? = nil
@@ -106,6 +109,7 @@ public enum ComposerInputMetrics {
             self.placeholder = placeholder
             _text = text
             _isFocused = isFocused
+            self.regainsFocus = regainsFocus
             self.onKey = onKey
             self.onPaste = onPaste
             self.images = images
@@ -148,6 +152,7 @@ public enum ComposerInputMetrics {
             if textView.isEditable != isEnabled {
                 textView.isEditable = isEnabled
             }
+            view.regainsFocus = regainsFocus
             if isFocused, !textView.isFirstResponder {
                 view.requestFocus()
             }
@@ -245,20 +250,20 @@ public enum ComposerInputMetrics {
         }
     }
 
-    /// InputStyle is what the text of the composer draws its text and placeholder with.
-    struct InputStyle: Equatable {
-        let placeholder: String
-        let text: Color
-        let hint: Color
-        /// The zoom the font of the text follows.
-        var zoom = Zoom.actualSize
-    }
-
     /// InputScrollView scrolls the text of the composer once it outgrows its most lines.
     public final class InputScrollView: NSScrollView {
         let textView = InputTextView()
         /// Whether a request for the focus waits for the window to take the keys.
         private(set) var isFocusPending = false
+        /// Whether the text takes the focus back each time its window takes the keys again, as the
+        /// user comes back from another window or app: unless the focus was left in another text
+        /// being edited, or on a view that keeps it (FocusKeeping), which keep it. A text that stops
+        /// regaining it, as its chat stops being the active one, drops a request still waiting.
+        var regainsFocus = false {
+            didSet {
+                if oldValue, !regainsFocus { isFocusPending = false }
+            }
+        }
         /// The width and the height measured last, kept until the text or the width changes.
         private var measured: (width: CGFloat, height: CGFloat)?
 
@@ -302,14 +307,22 @@ public enum ComposerInputMetrics {
             if isFocusPending { requestFocus() }
         }
 
-        /// Ends a request for the focus as the window takes the keys, its sheet closed.
+        /// Ends a request for the focus as the window takes the keys, its sheet closed, or takes the
+        /// focus back when the text regains it. A text that regains the focus takes it from any view
+        /// but those that keep it; any other gives it up, once requested, to the view that took it
+        /// meanwhile.
         @objc private func windowDidBecomeKey(_ notification: Notification) {
-            guard isFocusPending, let window, window.attachedSheet == nil else { return }
+            guard let window, window.attachedSheet == nil else { return }
+            let wasPending = isFocusPending
             isFocusPending = false
             let holder = window.firstResponder
-            if holder == nil || holder === window || holder === textView {
+            let takes =
+                regainsFocus
+                ? textView.isEditable && !Self.keepsFocus(holder, from: textView)
+                : wasPending && (holder == nil || holder === window || holder === textView)
+            if takes {
                 window.makeFirstResponder(textView)
-            } else {
+            } else if wasPending, holder !== textView {
                 // The view that took the focus keeps it; the owner learns the text does not hold it.
                 textView.input?.focusChanged(false)
             }

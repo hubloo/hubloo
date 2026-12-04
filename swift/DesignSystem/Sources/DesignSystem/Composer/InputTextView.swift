@@ -1,5 +1,15 @@
 #if canImport(AppKit)
     import AppKit
+    import SwiftUI
+
+    /// InputStyle is what the text of the composer draws its text and placeholder with.
+    struct InputStyle: Equatable {
+        let placeholder: String
+        let text: Color
+        let hint: Color
+        /// The zoom the font of the text follows.
+        var zoom = Zoom.actualSize
+    }
 
     /// InputTextView is the text view of the composer: plain text, its pastes offered to the
     /// composer first, the images of a paste or a drop too.
