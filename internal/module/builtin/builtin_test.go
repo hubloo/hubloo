@@ -39,7 +39,11 @@ type source struct {
 	git        module.GitState
 	pr         *module.PullRequest
 	checks     module.Checks
+	worksite   module.Worksite
 	err        error
+	// discards counts the worksites discarded; discardErr fails them.
+	discards   int
+	discardErr error
 }
 
 func (s *source) Usage(context.Context, string) (module.Usage, error)    { return s.usage, s.err }
@@ -56,15 +60,24 @@ func (s *source) BackgroundTasks(context.Context, string) ([]module.BackgroundTa
 	return s.background, s.err
 }
 
+func (s *source) Worksite(context.Context, string) (module.Worksite, error) { return s.worksite, s.err }
+
+func (s *source) Discard(context.Context, string) error {
+	s.discards++
+	return s.discardErr
+}
+
 var everything = []module.Capability{
 	module.CapabilityContext, module.CapabilityLimits, module.CapabilityAgents, module.CapabilityTasks,
 	module.CapabilityBackgroundTasks, module.CapabilityGit, module.CapabilityPullRequests, module.CapabilityChecks,
+	module.CapabilityWorksite,
 }
 
 func input(s *source) module.Input {
 	return module.Input{
 		SessionID: "ses_1", Now: now, Capabilities: everything,
 		Usage: s, Limits: s, Agents: s, Tasks: s, BackgroundTasks: s, Git: s, PullRequests: s, Checks: s,
+		Worksite: s,
 	}
 }
 
@@ -456,5 +469,7 @@ func TestTheBlocksAreDistinctAndRequireCapabilities(t *testing.T) {
 			assert.NotEmpty(t, b.Requires(), b.ID())
 		}
 	}
-	assert.Equal(t, []string{"context", "limits", "machine", "agents", "background", "tasks", "git", "ci", "commits"}, ids)
+	assert.Equal(t, []string{
+		"context", "limits", "machine", "agents", "background", "tasks", "git", "worksite", "ci", "commits",
+	}, ids)
 }
