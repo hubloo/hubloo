@@ -33,10 +33,6 @@ const File = "colony.yaml"
 // from the origin, never from the folder of the user.
 var ErrNoOrigin = errors.New("NO_ORIGIN")
 
-// branchPrefix starts the name of the branch of the environment of a session, so that the branches
-// Hubloo makes are told apart from those of the user.
-const branchPrefix = "hubloo/"
-
 // maxName bounds the name of an environment: Colony makes folders and branches of it.
 const maxName = 63
 
@@ -138,9 +134,7 @@ func (p *provider) Open(ctx context.Context, req worksite.Request) (worksite.Sit
 		return worksite.Site{}, p.failed(fmt.Errorf("add the repository to colony: %w", err))
 	}
 	name := environmentName(req.Name)
-	env, err := d.service.CreateEnvironment(ctx, NewEnvironment{
-		Name: name, Repository: repository, Branch: branchPrefix + name,
-	})
+	env, err := d.service.CreateEnvironment(ctx, NewEnvironment{Name: name, Repository: repository})
 	if err != nil {
 		return worksite.Site{}, p.failed(fmt.Errorf("create the environment %s: %w", name, err))
 	}
@@ -162,17 +156,13 @@ func (p *provider) Reopen(ctx context.Context, previous worksite.Site, req works
 	if !errors.Is(err, ErrEnvironmentNotFound) {
 		return worksite.Site{}, p.failed(fmt.Errorf("find the environment %s: %w", previous.Name, err))
 	}
-	branch := previous.Branch
-	if branch == "" {
-		branch = branchPrefix + previous.Name
-	}
-	wanted := NewEnvironment{Name: previous.Name, Repository: previous.Repository, Branch: branch, Existing: true}
+	wanted := NewEnvironment{Name: previous.Name, Repository: previous.Repository, Branch: previous.Branch}
 	env, err = d.service.CreateEnvironment(ctx, wanted)
-	renewed := errors.Is(err, ErrBranchNotFound)
+	renewed := previous.Branch != "" && errors.Is(err, ErrBranchNotFound)
 	if renewed {
 		// The branch went with the environment, as when it was merged and deleted: the session goes
 		// on from the default branch, where its work landed if it was ever pushed.
-		wanted.Existing = false
+		wanted.Branch = ""
 		env, err = d.service.CreateEnvironment(ctx, wanted)
 	}
 	if err != nil {
@@ -181,25 +171,21 @@ func (p *provider) Reopen(ctx context.Context, previous worksite.Site, req works
 	return site(env, sub, d.instructions, renewed), nil
 }
 
-// Branch gives a duplicate or a fork an environment of its own from the last commit of the
-// environment of source, else from its branch, else from the default branch.
+// Branch gives a duplicate or a fork an environment of its own from the branch of source as the
+// origin has it, else from the default branch: Colony starts a new branch from a branch of the
+// origin only.
 func (p *provider) Branch(ctx context.Context, source worksite.Site, req worksite.Request) (worksite.Site, error) {
 	d := p.detect(ctx)
 	if !d.status.Available {
 		return worksite.Site{}, fmt.Errorf("%w: %s", worksite.ErrNotServed, d.status.Reason)
 	}
 	name := environmentName(req.Name)
-	wanted := NewEnvironment{
-		Name: name, Repository: source.Repository, Branch: branchPrefix + name, FromEnvironment: source.Name,
-	}
+	wanted := NewEnvironment{Name: name, Repository: source.Repository, Base: source.Branch}
 	env, err := d.service.CreateEnvironment(ctx, wanted)
-	if errors.Is(err, ErrEnvironmentNotFound) && source.Branch != "" {
-		// The source let its environment go, which Colony allows only once its branch is pushed.
-		wanted.FromEnvironment, wanted.FromBranch = "", source.Branch
-		env, err = d.service.CreateEnvironment(ctx, wanted)
-	}
-	if errors.Is(err, ErrEnvironmentNotFound) || errors.Is(err, ErrBranchNotFound) {
-		wanted.FromEnvironment, wanted.FromBranch = "", ""
+	if source.Branch != "" && errors.Is(err, ErrBranchNotFound) {
+		// The origin lacks the branch of the source, never pushed: the copy starts from the default
+		// branch.
+		wanted.Base = ""
 		env, err = d.service.CreateEnvironment(ctx, wanted)
 	}
 	if err != nil {

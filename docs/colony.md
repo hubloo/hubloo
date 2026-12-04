@@ -67,8 +67,8 @@ session works in its folder exactly as without Colony. For a folder it serves:
    first clone takes as long as it takes. The URL may carry credentials: it is never logged, stored
    nor shown.
 2. It asks for an environment named after the session (`ses-…`, lowercase letters, digits and
-   dashes, at most 63 characters), on a new branch `hubloo/<environment>` from the default branch of
-   the origin. The agent sees neither the branch the folder of the user is on nor its commits not
+   dashes, at most 63 characters), on a new branch Colony names after it (`colony/<environment>`)
+   from the default branch of the origin. The agent sees neither the branch the folder of the user is on nor its commits not
    pushed.
 3. The agent works in the worktree of the environment, in the same folder of the repository as the
    one the user chose when the worktree has it, else at its root.
@@ -79,11 +79,11 @@ origin (`NO_ORIGIN`), the provider, Colony being usable, declines: the session w
 and the conversation says why.
 
 - **Given again**, as the agent of a session starts once more: the environment while it is there;
-  else made again on its branch; else, the branch gone too (merged and deleted), made anew from the
-  default branch, which the session is told (`Site.Renewed`).
-- **Branched**, for a duplicate or a fork: a new environment on a branch of its own from the last
-  commit of the environment of the source (the work it did not commit stays there); from the branch
-  of the source when its environment is gone; from the default branch when both are.
+  else made again on its branch as the origin has it; else, the branch gone too (merged and
+  deleted), made anew from the default branch, which the session is told (`Site.Renewed`).
+- **Branched**, for a duplicate or a fork: a new environment on a branch of its own from the branch
+  of the source as the origin has it, else from the default branch: what the source did not push
+  stays with it, since Colony starts a branch from a branch of the origin only.
 - **Let go**, once the session is archived or deleted: the environment is removed, and the branch
   the agent left it on kept for a later start. Colony refuses while the environment holds commits
   not pushed (`UNPUSHED_WORK`) or changes not committed (`UNCOMMITTED_WORK`): the environment is

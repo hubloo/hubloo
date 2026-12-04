@@ -233,11 +233,11 @@ func TestOpen(t *testing.T) {
 	assert.Equal(t, colony.Name, site.Provider)
 	assert.Equal(t, "ses-01abc", site.Name, "a name Colony takes in a folder and a branch")
 	assert.Equal(t, "acme/shop", site.Repository)
-	assert.Equal(t, "hubloo/ses-01abc", site.Branch, "a new branch of its own")
+	assert.Equal(t, "colony/ses-01abc", site.Branch, "a new branch of its own, named by Colony")
 	assert.Equal(t, instructions, site.Instructions)
 	_, created := s.fake.calls()
 	require.Len(t, created, 1)
-	assert.Equal(t, colony.NewEnvironment{Name: "ses-01abc", Repository: "acme/shop", Branch: "hubloo/ses-01abc"},
+	assert.Equal(t, colony.NewEnvironment{Name: "ses-01abc", Repository: "acme/shop"},
 		created[0], "from the default branch of the origin")
 	s.fake.set(func(f *fakeColony) {
 		assert.Equal(t, map[string]string{"git@github.com:acme/shop.git": "acme/shop"}, f.repositories,
@@ -386,6 +386,7 @@ func TestReopenAnEnvironmentGoneOnItsBranch(t *testing.T) {
 	require.NoError(t, err)
 	s.fake.set(func(f *fakeColony) {
 		delete(f.envs, site.Name)
+		f.branches["acme/shop/"+site.Branch] = true
 		f.created = nil
 	})
 
@@ -395,9 +396,8 @@ func TestReopenAnEnvironmentGoneOnItsBranch(t *testing.T) {
 	assert.False(t, again.Renewed)
 	assert.Equal(t, site.Branch, again.Branch)
 	_, created := s.fake.calls()
-	assert.Equal(t, []colony.NewEnvironment{{
-		Name: site.Name, Repository: "acme/shop", Branch: site.Branch, Existing: true,
-	}}, created, "made again on the branch it had")
+	assert.Equal(t, []colony.NewEnvironment{{Name: site.Name, Repository: "acme/shop", Branch: site.Branch}}, created,
+		"made again on the branch it had, as the origin has it")
 }
 
 func TestReopenAnEnvironmentGoneWithItsBranch(t *testing.T) {
@@ -430,7 +430,8 @@ func TestReopenASiteWithoutBranch(t *testing.T) {
 	again, err := s.provider.Reopen(t.Context(), site, req)
 
 	require.NoError(t, err)
-	assert.Equal(t, "hubloo/ses-one", again.Branch, "the branch the environment was made on")
+	assert.Equal(t, "colony/ses-one", again.Branch, "a new branch, from the default branch")
+	assert.False(t, again.Renewed, "it had no branch to lose")
 }
 
 func TestReopenFailures(t *testing.T) {
@@ -469,36 +470,33 @@ func TestBranch(t *testing.T) {
 	source, err := s.provider.Open(t.Context(), worksite.Request{Name: "ses-one", Folder: r.Dir})
 	require.NoError(t, err)
 
+	s.fake.set(func(f *fakeColony) { f.branches["acme/shop/"+source.Branch] = true })
+
 	duplicate, err := s.provider.Branch(t.Context(), source, worksite.Request{Name: "ses-two", Folder: r.Dir})
 
 	require.NoError(t, err)
-	assert.Equal(t, "hubloo/ses-two", duplicate.Branch)
+	assert.Equal(t, "colony/ses-two", duplicate.Branch)
 	_, created := s.fake.calls()
-	assert.Equal(t, colony.NewEnvironment{
-		Name: "ses-two", Repository: "acme/shop", Branch: "hubloo/ses-two", FromEnvironment: "ses-one",
-	}, created[len(created)-1], "from the last commit of the environment of the source")
+	assert.Equal(t, colony.NewEnvironment{Name: "ses-two", Repository: "acme/shop", Base: source.Branch},
+		created[len(created)-1], "from the branch of the source, as the origin has it")
 }
 
-func TestBranchOfASourceWithoutEnvironmentNorBranch(t *testing.T) {
+func TestBranchOfASourceNeverPushed(t *testing.T) {
 	t.Parallel()
 	s := newSetup(t)
 	r := repository(t)
 	source, err := s.provider.Open(t.Context(), worksite.Request{Name: "ses-one", Folder: r.Dir})
 	require.NoError(t, err)
-	s.fake.set(func(f *fakeColony) {
-		delete(f.envs, source.Name)
-		delete(f.branches, "acme/shop/"+source.Branch)
-		f.created = nil
-	})
+	s.fake.set(func(f *fakeColony) { f.created = nil })
 
 	_, err = s.provider.Branch(t.Context(), source, worksite.Request{Name: "ses-two", Folder: r.Dir})
 
 	require.NoError(t, err)
 	_, created := s.fake.calls()
-	require.Len(t, created, 3)
-	assert.Equal(t, source.Branch, created[1].FromBranch, "then from its branch")
-	assert.Equal(t, colony.NewEnvironment{Name: "ses-two", Repository: "acme/shop", Branch: "hubloo/ses-two"},
-		created[2], "then from the default branch")
+	assert.Equal(t, []colony.NewEnvironment{
+		{Name: "ses-two", Repository: "acme/shop", Base: source.Branch},
+		{Name: "ses-two", Repository: "acme/shop"},
+	}, created, "from the default branch when the origin lacks the branch of the source")
 }
 
 func TestBranchFailures(t *testing.T) {

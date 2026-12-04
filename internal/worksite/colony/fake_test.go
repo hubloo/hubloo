@@ -45,7 +45,8 @@ type fakeColony struct {
 	// noFile holds the repositories whose origin has no colony.yaml.
 	noFile map[string]bool
 	envs   map[string]colony.Environment
-	// branches holds the branches the clone or the origin knows, as repository/branch.
+	// branches holds the branches of the origin, as repository/branch: an environment removed had
+	// its branch pushed.
 	branches map[string]bool
 	// unpushed and uncommitted hold the environments holding work of either kind.
 	unpushed, uncommitted map[string]bool
@@ -131,12 +132,14 @@ func (f *fakeColony) CreateEnvironment(_ context.Context, env colony.NewEnvironm
 		return colony.Environment{}, fmt.Errorf("%s: %w", env.Repository, colony.ErrNoColonyFile)
 	case f.envs[env.Name].Name != "":
 		return colony.Environment{}, fmt.Errorf("the environment %s exists", env.Name)
-	case env.Existing && !f.branches[env.Repository+"/"+env.Branch]:
+	case env.Branch != "" && !f.branches[env.Repository+"/"+env.Branch]:
 		return colony.Environment{}, fmt.Errorf("%s: %w", env.Branch, colony.ErrBranchNotFound)
-	case env.FromEnvironment != "" && f.envs[env.FromEnvironment].Name == "":
-		return colony.Environment{}, fmt.Errorf("%s: %w", env.FromEnvironment, colony.ErrEnvironmentNotFound)
-	case env.FromBranch != "" && !f.branches[env.Repository+"/"+env.FromBranch]:
-		return colony.Environment{}, fmt.Errorf("%s: %w", env.FromBranch, colony.ErrBranchNotFound)
+	case env.Base != "" && !f.branches[env.Repository+"/"+env.Base]:
+		return colony.Environment{}, fmt.Errorf("%s: %w", env.Base, colony.ErrBranchNotFound)
+	}
+	branch := env.Branch
+	if branch == "" {
+		branch = "colony/" + env.Name
 	}
 	path := filepath.Join(f.root, env.Repository, "envs", env.Name)
 	for _, dir := range append([]string{"."}, f.layout...) {
@@ -144,8 +147,7 @@ func (f *fakeColony) CreateEnvironment(_ context.Context, env colony.NewEnvironm
 			return colony.Environment{}, fmt.Errorf("make the worktree: %w", err)
 		}
 	}
-	f.branches[env.Repository+"/"+env.Branch] = true
-	made := colony.Environment{Name: env.Name, Repository: env.Repository, Branch: env.Branch, Path: path}
+	made := colony.Environment{Name: env.Name, Repository: env.Repository, Branch: branch, Path: path}
 	f.envs[env.Name] = made
 	return made, nil
 }
@@ -179,6 +181,7 @@ func (f *fakeColony) RemoveEnvironment(_ context.Context, name string, discard b
 		return fmt.Errorf("%s: %w", name, colony.ErrUnpushedWork)
 	}
 	delete(f.envs, name)
+	f.branches[env.Repository+"/"+env.Branch] = true
 	if err := os.RemoveAll(env.Path); err != nil {
 		return fmt.Errorf("remove the worktree: %w", err)
 	}

@@ -57,24 +57,18 @@ type Environment struct {
 	Path string
 }
 
-// NewEnvironment asks for an environment.
+// NewEnvironment asks for an environment, as colony env new does.
 type NewEnvironment struct {
 	// Name is its name.
 	Name string
 	// Repository is its repository, as owner/name.
 	Repository string
-	// Branch is the branch its worktree works on.
+	// Branch is a branch of the origin the worktree takes up where it is, ErrBranchNotFound when
+	// the origin lacks it; empty for a new branch Colony names after the environment.
 	Branch string
-	// Existing tells that Branch exists already, on the origin or in the clone of Colony: the
-	// worktree takes it as it is, ErrBranchNotFound when it is gone. Otherwise Branch is made.
-	Existing bool
-	// FromEnvironment is the environment whose last commit a new branch starts from,
-	// ErrEnvironmentNotFound when it is gone.
-	FromEnvironment string
-	// FromBranch is the branch a new branch starts from when FromEnvironment is empty,
-	// ErrBranchNotFound when it is gone. With neither, a new branch starts from the default branch
-	// of the origin.
-	FromBranch string
+	// Base is the branch of the origin a new branch starts from, ErrBranchNotFound when the origin
+	// lacks it; empty for the default branch of the origin.
+	Base string
 }
 
 // Service is what the provider asks of the service of Colony, in the vocabulary of Hubloo: the
