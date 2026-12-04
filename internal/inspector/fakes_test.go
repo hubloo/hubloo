@@ -3,6 +3,7 @@ package inspector_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -31,6 +32,7 @@ import (
 	"github.com/hubloo/hubloo/internal/store"
 	storesqlite "github.com/hubloo/hubloo/internal/store/sqlite"
 	usersqlite "github.com/hubloo/hubloo/internal/user/sqlite"
+	"github.com/hubloo/hubloo/internal/worksite"
 )
 
 var (
@@ -239,6 +241,76 @@ func (p *fakePoller) focused(target connector.Target) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.focus[target]
+}
+
+// fakeActivity is the activity of the worksites of colony: the test says what runs in each, and
+// the subscriber hears of it at once, as on the goroutine of the activity.
+type fakeActivity struct {
+	mu      sync.Mutex
+	watched map[string]int
+	runs    map[string][]worksite.Run
+	fn      func(string)
+}
+
+func newFakeActivity() *fakeActivity {
+	return &fakeActivity{watched: map[string]int{}, runs: map[string][]worksite.Run{}}
+}
+
+func (*fakeActivity) Name() string { return "colony" }
+
+func (a *fakeActivity) Watch(name string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.watched[name]++
+}
+
+func (a *fakeActivity) Unwatch(name string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.watched[name]--; a.watched[name] <= 0 {
+		delete(a.watched, name)
+	}
+}
+
+func (a *fakeActivity) Of(name string) worksite.SiteActivity {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.watched[name] == 0 {
+		return worksite.SiteActivity{}
+	}
+	return worksite.SiteActivity{Runs: slices.Clone(a.runs[name])}
+}
+
+func (a *fakeActivity) Subscribe(fn func(string)) func() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.fn = fn
+	return func() {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		a.fn = nil
+	}
+}
+
+// run makes the worksite name run runs, and tells the subscriber when it is watched.
+func (a *fakeActivity) run(name string, runs ...worksite.Run) {
+	a.mu.Lock()
+	a.runs[name] = runs
+	fn := a.fn
+	if a.watched[name] == 0 {
+		fn = nil
+	}
+	a.mu.Unlock()
+	if fn != nil {
+		fn(name)
+	}
+}
+
+// watching returns how many times each worksite is watched.
+func (a *fakeActivity) watching() map[string]int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return maps.Clone(a.watched)
 }
 
 // fakeGitHub is a connector of github.com reading pull requests and checks. The poller of the
@@ -469,6 +541,7 @@ type env struct {
 	inspector inspector.Inspector
 	tracker   *fakeTracker
 	poller    *fakePoller
+	activity  *fakeActivity
 	projects  *fakeProjects
 	store     *failingStore
 	events    event.EventLog
@@ -497,11 +570,11 @@ func newEnv(t *testing.T) *env {
 	a := &actor{}
 	registry, err := module.NewRegistry(module.RegistryParams{Blocks: []module.Block{
 		builtin.NewContext(), builtin.NewLimits(), builtin.NewAgents(), builtin.NewBackground(),
-		builtin.NewTasks(), builtin.NewGit(), builtin.NewCI(), builtin.NewCommits(), a,
+		builtin.NewTasks(), builtin.NewGit(), builtin.NewWorksite(), builtin.NewCI(), builtin.NewCommits(), a,
 	}})
 	require.NoError(t, err)
 	e := &env{
-		tracker: newFakeTracker(), poller: newFakePoller(),
+		tracker: newFakeTracker(), poller: newFakePoller(), activity: newFakeActivity(),
 		projects: &fakeProjects{projects: map[string]*hubloov1.Project{}},
 		store:    &failingStore{Store: storesqlite.New(db, zerolog.Nop())}, events: eventsqlite.New(db), sub: sub,
 		actor: a, github: &fakeGitHub{}, limits: &failingLimits{LimitRepository: inspectorsqlite.New(db)},
@@ -509,7 +582,7 @@ func newEnv(t *testing.T) *env {
 		owner:         owner.ID, now: epoch,
 	}
 	e.restart = func() inspector.Inspector {
-		i := inspector.NewInspectorWithClock(module.NewRunner(registry), e.tracker, e.poller,
+		i := inspector.NewInspectorWithClock(module.NewRunner(registry), e.tracker, e.poller, e.activity,
 			connector.NewRegistry(e.github, fakeGitLab{}), e.projects, e.limits, inspector.NewAccounts("/Users/me", ""), e.conversations, e.store, b,
 			zerolog.Nop(), e.clock)
 		t.Cleanup(i.Close)
