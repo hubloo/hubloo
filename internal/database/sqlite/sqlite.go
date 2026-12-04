@@ -39,8 +39,10 @@ var Module = fx.Module("database",
 	fx.Invoke(func(*sql.DB) {}),
 )
 
-// busyTimeout is how long a connection waits for another one to release the database.
-const busyTimeout = 5 * time.Second
+// busyTimeout is how long a connection waits for another one to release the database: long enough
+// to outlast a burst of writes, since a write that fails is lost
+// (docs/conventions/persistence.md).
+const busyTimeout = time.Minute
 
 // NewDatabase returns the database of the data directory, encrypted with the key of keys. The
 // connection opens when the service starts, which also applies the migrations; the Lock keeps a
