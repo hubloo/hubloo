@@ -1,0 +1,622 @@
+package colony_test
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/rs/zerolog"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/hubloo/hubloo/internal/config"
+	"github.com/hubloo/hubloo/internal/worksite"
+	"github.com/hubloo/hubloo/internal/worksite/colony"
+	"github.com/hubloo/hubloo/internal/worksite/worksitetest"
+	"github.com/hubloo/hubloo/internal/workspace/gitcli"
+	"github.com/hubloo/hubloo/internal/workspace/workspacetest"
+	"github.com/hubloo/hubloo/pkg/kit/system"
+)
+
+func TestContract(t *testing.T) {
+	t.Parallel()
+	worksitetest.Run(t, func(t *testing.T) worksitetest.Harness {
+		s := newSetup(t)
+		return worksitetest.Harness{
+			Provider: s.provider,
+			Folder:   func(t *testing.T) string { return repository(t).Dir },
+		}
+	})
+}
+
+func TestName(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, colony.Name, newSetup(t).provider.Name())
+}
+
+func TestStatusOfAColonyFound(t *testing.T) {
+	t.Parallel()
+	bin := fakeBin(t)
+	r := repository(t)
+	provider := colony.NewProvider(
+		system.New(), environ{"PATH=" + bin}, gitcli.New(zerolog.Nop()), newFakeColony(t).connect,
+		config.Config{HomeDir: workspacetest.Dir(t)}, zerolog.Nop(),
+	)
+
+	status := provider.Status(t.Context())
+
+	assert.Equal(t, worksite.Status{
+		Provider: colony.Name, Available: true, Version: "v0.1.0", Path: filepath.Join(bin, "colony"),
+	}, status)
+	site, err := provider.Open(t.Context(), worksite.Request{Name: "ses-one", Folder: r.Dir})
+	require.NoError(t, err)
+	assert.Equal(t, instructions, site.Instructions, "what colony agents prints")
+}
+
+func TestStatusWhenColonyTellsTheAgentsNothing(t *testing.T) {
+	t.Parallel()
+	bin := workspacetest.Dir(t)
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "colony"), []byte("#!/bin/sh\nexit 3\n"), 0o700)) //nolint:gosec // an executable of the test
+	provider := colony.NewProvider(
+		system.New(), environ{"PATH=" + bin}, gitcli.New(zerolog.Nop()), newFakeColony(t).connect,
+		config.Config{HomeDir: workspacetest.Dir(t)}, zerolog.Nop(),
+	)
+
+	site, err := provider.Open(t.Context(), worksite.Request{Name: "ses-one", Folder: repository(t).Dir})
+
+	require.NoError(t, err, "the guard still tells the agent what to run instead")
+	assert.Empty(t, site.Instructions)
+}
+
+func TestStatusWithoutColony(t *testing.T) {
+	t.Parallel()
+	provider := colony.NewProvider(
+		system.New(), environ{"PATH=" + workspacetest.Dir(t)}, gitcli.New(zerolog.Nop()), newFakeColony(t).connect,
+		config.Config{HomeDir: workspacetest.Dir(t)}, zerolog.Nop(),
+	)
+
+	status := provider.Status(t.Context())
+
+	assert.False(t, status.Available)
+	assert.Equal(t, colony.CodeNotFound, status.Code)
+	assert.Contains(t, status.Reason, "go install")
+}
+
+func TestStatusFindsColonyWhereGoInstallPutsIt(t *testing.T) {
+	t.Parallel()
+	for name, place := range map[string]func(t *testing.T) (environ, string, string){
+		"GOBIN": func(t *testing.T) (environ, string, string) {
+			bin := fakeBin(t)
+			return environ{"GOBIN=" + bin}, workspacetest.Dir(t), bin
+		},
+		"GOPATH": func(t *testing.T) (environ, string, string) {
+			gopath := workspacetest.Dir(t)
+			require.NoError(t, os.Mkdir(filepath.Join(gopath, "bin"), 0o750))
+			writeColony(t, filepath.Join(gopath, "bin"), "")
+			return environ{"GOPATH=" + gopath}, workspacetest.Dir(t), filepath.Join(gopath, "bin")
+		},
+		"the home folder": func(t *testing.T) (environ, string, string) {
+			home := workspacetest.Dir(t)
+			require.NoError(t, os.MkdirAll(filepath.Join(home, "go", "bin"), 0o750))
+			writeColony(t, filepath.Join(home, "go", "bin"), "")
+			return environ{"PATH=relative/bin"}, home, filepath.Join(home, "go", "bin")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			env, home, bin := place(t)
+			provider := colony.NewProvider(system.New(), env, gitcli.New(zerolog.Nop()), newFakeColony(t).connect,
+				config.Config{HomeDir: home}, zerolog.Nop())
+
+			status := provider.Status(t.Context())
+
+			assert.True(t, status.Available, status.Reason)
+			assert.Equal(t, filepath.Join(bin, "colony"), status.Path)
+		})
+	}
+}
+
+func TestStatusOfAnIncompatibleColony(t *testing.T) {
+	t.Parallel()
+	for name, change := range map[string]func(f *fakeColony){
+		"refused by the client": func(f *fakeColony) {
+			f.version = colony.Version{Version: "v9.0.0", APIs: []string{"v2"}}
+			f.versionErr = colony.ErrIncompatibleAPI
+		},
+		"an API not spoken": func(f *fakeColony) { f.version = colony.Version{Version: "v9.0.0", APIs: []string{"v2"}} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newSetup(t)
+			s.fake.set(change)
+
+			status := s.provider.Status(t.Context())
+
+			assert.False(t, status.Available)
+			assert.Equal(t, colony.CodeIncompatible, status.Code)
+			assert.Equal(t, "v9.0.0", status.Version)
+			assert.Equal(t, "colony v9.0.0 serves the API v2, and hubloo speaks v1: update the older of the two", status.Reason)
+		})
+	}
+}
+
+func TestStatusOfAColonyWithoutEnvironments(t *testing.T) {
+	t.Parallel()
+	s := newSetup(t)
+	s.fake.set(func(f *fakeColony) { f.version.Environments = false })
+
+	status := s.provider.Status(t.Context())
+
+	assert.False(t, status.Available)
+	assert.Equal(t, colony.CodeNoEnvironments, status.Code)
+	assert.Equal(t, "colony v0.1.0 gives no environments yet: update it", status.Reason)
+}
+
+func TestStatusOfAnUnreachableColony(t *testing.T) {
+	t.Parallel()
+	s := newSetup(t)
+	s.fake.set(func(f *fakeColony) { f.versionErr = colony.ErrUnreachable })
+
+	status := s.provider.Status(t.Context())
+
+	assert.False(t, status.Available)
+	assert.Equal(t, colony.CodeUnreachable, status.Code)
+	assert.Contains(t, status.Reason, "does not answer")
+}
+
+func TestStatusOfAColonyThatCannotBeReached(t *testing.T) {
+	t.Parallel()
+	provider := colony.NewProvider(
+		system.New(), environ{"PATH=" + fakeBin(t)}, gitcli.New(zerolog.Nop()),
+		func(string, []string) (colony.Service, error) { return nil, errSomething },
+		config.Config{HomeDir: workspacetest.Dir(t)}, zerolog.Nop(),
+	)
+
+	status := provider.Status(t.Context())
+
+	assert.Equal(t, colony.CodeUnreachable, status.Code)
+	assert.Contains(t, status.Reason, "SOMETHING_FAILED")
+}
+
+func TestStatusIsKeptWhileTheExecutableIsTheSame(t *testing.T) {
+	t.Parallel()
+	s := newSetup(t)
+
+	s.provider.Status(t.Context())
+	s.provider.Status(t.Context())
+	versions, _ := s.fake.calls()
+	assert.Equal(t, 1, versions, "a colony found usable is asked once")
+
+	writeColony(t, s.bin, "a newer colony, one byte longer")
+	s.provider.Status(t.Context())
+	versions, _ = s.fake.calls()
+	assert.Equal(t, 2, versions, "a colony that changed is asked again")
+}
+
+func TestStatusOfAnUnusableColonyIsLookedAtAgainLater(t *testing.T) {
+	t.Parallel()
+	s := newSetup(t)
+	s.fake.set(func(f *fakeColony) { f.versionErr = colony.ErrUnreachable })
+	s.provider.Status(t.Context())
+
+	s.fake.set(func(f *fakeColony) { f.versionErr = nil })
+	assert.False(t, s.provider.Status(t.Context()).Available, "within the wait, the last look holds")
+	s.clock.advance(colony.DefaultRetryAfter)
+
+	assert.True(t, s.provider.Status(t.Context()).Available)
+}
+
+func TestAFailureThatSaysColonyWentAwayLooksAgain(t *testing.T) {
+	t.Parallel()
+	s := newSetup(t)
+	r := repository(t)
+	site, err := s.provider.Open(t.Context(), worksite.Request{Name: "ses-one", Folder: r.Dir})
+	require.NoError(t, err)
+
+	s.fake.set(func(f *fakeColony) { f.failNext["Environment"] = colony.ErrUnreachable })
+	_, err = s.provider.Reopen(t.Context(), site, worksite.Request{Name: "ses-one", Folder: r.Dir})
+	require.ErrorIs(t, err, colony.ErrUnreachable)
+	s.provider.Status(t.Context())
+
+	versions, _ := s.fake.calls()
+	assert.Equal(t, 2, versions)
+}
+
+func TestOpen(t *testing.T) {
+	t.Parallel()
+	s := newSetup(t)
+	r := repository(t)
+
+	site, err := s.provider.Open(t.Context(), worksite.Request{Name: "ses_01ABC", Folder: r.Dir})
+
+	require.NoError(t, err)
+	assert.Equal(t, colony.Name, site.Provider)
+	assert.Equal(t, "ses-01abc", site.Name, "a name Colony takes in a folder and a branch")
+	assert.Equal(t, "acme/shop", site.Repository)
+	assert.Equal(t, "hubloo/ses-01abc", site.Branch, "a new branch of its own")
+	assert.Equal(t, instructions, site.Instructions)
+	_, created := s.fake.calls()
+	require.Len(t, created, 1)
+	assert.Equal(t, colony.NewEnvironment{Name: "ses-01abc", Repository: "acme/shop", Branch: "hubloo/ses-01abc"},
+		created[0], "from the default branch of the origin")
+	s.fake.set(func(f *fakeColony) {
+		assert.Equal(t, map[string]string{"git@github.com:acme/shop.git": "acme/shop"}, f.repositories,
+			"Colony clones from the origin as the folder names it")
+	})
+}
+
+func TestOpenInASubfolder(t *testing.T) {
+	t.Parallel()
+	s := newSetup(t)
+	r := repository(t)
+	r.Commit("apps/web/index.ts", "1\n", "web")
+	s.fake.set(func(f *fakeColony) { f.layout = []string{"apps/web"} })
+
+	site, err := s.provider.Open(t.Context(), worksite.Request{Name: "ses-one", Folder: filepath.Join(r.Dir, "apps", "web")})
+
+	require.NoError(t, err)
+	assert.Equal(t, "web", filepath.Base(site.Dir), "the same folder of the repository")
+	assert.Equal(t, "apps", filepath.Base(filepath.Dir(site.Dir)))
+
+	s.fake.set(func(f *fakeColony) { f.layout = nil })
+	other, err := s.provider.Open(t.Context(), worksite.Request{Name: "ses-two", Folder: filepath.Join(r.Dir, "apps", "web")})
+	require.NoError(t, err)
+	assert.Equal(t, "ses-two", filepath.Base(other.Dir), "the root of a worktree that lacks the folder")
+}
+
+func TestOpenAFolderNotServed(t *testing.T) {
+	t.Parallel()
+	without := workspacetest.NewRepo(t)
+	without.Commit("README.md", "hi\n", "start")
+	without.Git("remote", "add", "origin", "git@github.com:acme/shop.git")
+	for name, folder := range map[string]func(t *testing.T) string{
+		"a folder outside git":           workspacetest.Dir,
+		"a repository without the file":  func(*testing.T) string { return without.Dir },
+		"a folder that does not exist":   func(t *testing.T) string { return filepath.Join(workspacetest.Dir(t), "gone") },
+		"a colony.yaml that is a folder": folderNamedLikeTheFile,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newSetup(t)
+
+			_, err := s.provider.Open(t.Context(), worksite.Request{Name: "ses-one", Folder: folder(t)})
+
+			require.ErrorIs(t, err, worksite.ErrNotServed)
+			versions, _ := s.fake.calls()
+			assert.Zero(t, versions, "Colony is not even looked for")
+		})
+	}
+}
+
+func folderNamedLikeTheFile(t *testing.T) string {
+	t.Helper()
+	r := workspacetest.NewRepo(t)
+	r.Commit(colony.File+"/x", "1\n", "start")
+	return r.Dir
+}
+
+func TestOpenWhileColonyIsNotUsable(t *testing.T) {
+	t.Parallel()
+	s := newSetup(t)
+	s.fake.set(func(f *fakeColony) { f.versionErr = colony.ErrIncompatibleAPI })
+
+	_, err := s.provider.Open(t.Context(), worksite.Request{Name: "ses-one", Folder: repository(t).Dir})
+
+	require.ErrorIs(t, err, worksite.ErrNotServed, "the session works in its folder, as without Colony")
+	assert.Contains(t, err.Error(), "update the older of the two")
+}
+
+func TestOpenARepositoryWithoutOrigin(t *testing.T) {
+	t.Parallel()
+	s := newSetup(t)
+	r := workspacetest.NewRepo(t)
+	r.Commit(colony.File, "version: 1\n", "start")
+
+	_, err := s.provider.Open(t.Context(), worksite.Request{Name: "ses-one", Folder: r.Dir})
+
+	require.ErrorIs(t, err, colony.ErrNoOrigin)
+	assert.NotErrorIs(t, err, worksite.ErrNotServed, "the folder was meant for Colony: the session is told")
+}
+
+func TestOpenARepositoryWithoutOriginOnAMacWithoutColony(t *testing.T) {
+	t.Parallel()
+	provider := colony.NewProvider(
+		system.New(), environ{"PATH=" + workspacetest.Dir(t)}, gitcli.New(zerolog.Nop()), newFakeColony(t).connect,
+		config.Config{HomeDir: workspacetest.Dir(t)}, zerolog.Nop(),
+	)
+	r := workspacetest.NewRepo(t)
+	r.Commit(colony.File, "version: 1\n", "start")
+
+	_, err := provider.Open(t.Context(), worksite.Request{Name: "ses-one", Folder: r.Dir})
+
+	require.ErrorIs(t, err, worksite.ErrNotServed, "without Colony, the session works in its folder as it always did")
+	assert.NotErrorIs(t, err, colony.ErrNoOrigin)
+}
+
+func TestTheClientOfAColonyNoLongerUsedIsLetGo(t *testing.T) {
+	t.Parallel()
+	s := newSetup(t)
+	s.fake.set(func(f *fakeColony) { f.versionErr = colony.ErrUnreachable })
+	s.provider.Status(t.Context())
+	assert.Equal(t, 1, s.fake.closed(), "a colony found unusable")
+
+	s.fake.set(func(f *fakeColony) { f.versionErr = nil })
+	writeColony(t, s.bin, "changed, so that it is looked at again")
+	require.True(t, s.provider.Status(t.Context()).Available)
+	assert.Equal(t, 1, s.fake.closed(), "the unusable look it replaces let go of its client already")
+
+	writeColony(t, s.bin, "changed once more, so that it is looked at again")
+	require.True(t, s.provider.Status(t.Context()).Available)
+	assert.Equal(t, 2, s.fake.closed(), "the usable look it replaces")
+
+	site, err := s.provider.Open(t.Context(), worksite.Request{Name: "ses-one", Folder: repository(t).Dir})
+	require.NoError(t, err)
+	s.fake.set(func(f *fakeColony) { f.failNext["Environment"] = colony.ErrUnreachable })
+	_, err = s.provider.Release(t.Context(), site, false)
+	require.ErrorIs(t, err, colony.ErrUnreachable)
+	assert.Equal(t, 3, s.fake.closed(), "the look a failure forgets")
+}
+
+func TestOpenARepositoryWhoseOriginHasNoColonyFile(t *testing.T) {
+	t.Parallel()
+	s := newSetup(t)
+	s.fake.set(func(f *fakeColony) { f.noFile["acme/shop"] = true })
+
+	_, err := s.provider.Open(t.Context(), worksite.Request{Name: "ses-one", Folder: repository(t).Dir})
+
+	require.ErrorIs(t, err, colony.ErrNoColonyFile)
+	assert.NotErrorIs(t, err, worksite.ErrNotServed)
+}
+
+func TestOpenWhenTheCloneFails(t *testing.T) {
+	t.Parallel()
+	s := newSetup(t)
+	s.fake.set(func(f *fakeColony) { f.failNext["AddRepository"] = errSomething })
+
+	_, err := s.provider.Open(t.Context(), worksite.Request{Name: "ses-one", Folder: repository(t).Dir})
+
+	require.ErrorIs(t, err, errSomething)
+}
+
+func TestReopenAnEnvironmentGoneOnItsBranch(t *testing.T) {
+	t.Parallel()
+	s := newSetup(t)
+	req := worksite.Request{Name: "ses-one", Folder: repository(t).Dir}
+	site, err := s.provider.Open(t.Context(), req)
+	require.NoError(t, err)
+	s.fake.set(func(f *fakeColony) {
+		delete(f.envs, site.Name)
+		f.created = nil
+	})
+
+	again, err := s.provider.Reopen(t.Context(), site, req)
+
+	require.NoError(t, err)
+	assert.False(t, again.Renewed)
+	assert.Equal(t, site.Branch, again.Branch)
+	_, created := s.fake.calls()
+	assert.Equal(t, []colony.NewEnvironment{{
+		Name: site.Name, Repository: "acme/shop", Branch: site.Branch, Existing: true,
+	}}, created, "made again on the branch it had")
+}
+
+func TestReopenAnEnvironmentGoneWithItsBranch(t *testing.T) {
+	t.Parallel()
+	s := newSetup(t)
+	req := worksite.Request{Name: "ses-one", Folder: repository(t).Dir}
+	site, err := s.provider.Open(t.Context(), req)
+	require.NoError(t, err)
+	s.fake.set(func(f *fakeColony) {
+		delete(f.envs, site.Name)
+		delete(f.branches, "acme/shop/"+site.Branch)
+	})
+
+	again, err := s.provider.Reopen(t.Context(), site, req)
+
+	require.NoError(t, err)
+	assert.True(t, again.Renewed, "the session is told it starts anew")
+	assert.Equal(t, site.Branch, again.Branch, "a new branch of the same name, from the default branch")
+}
+
+func TestReopenASiteWithoutBranch(t *testing.T) {
+	t.Parallel()
+	s := newSetup(t)
+	req := worksite.Request{Name: "ses-one", Folder: repository(t).Dir}
+	site, err := s.provider.Open(t.Context(), req)
+	require.NoError(t, err)
+	s.fake.set(func(f *fakeColony) { delete(f.envs, site.Name) })
+	site.Branch = ""
+
+	again, err := s.provider.Reopen(t.Context(), site, req)
+
+	require.NoError(t, err)
+	assert.Equal(t, "hubloo/ses-one", again.Branch, "the branch the environment was made on")
+}
+
+func TestReopenFailures(t *testing.T) {
+	t.Parallel()
+	for name, fail := range map[string]func(f *fakeColony, site worksite.Site){
+		"Colony cannot be used": func(f *fakeColony, _ worksite.Site) { f.versionErr = colony.ErrIncompatibleAPI },
+		"Colony fails to find it": func(f *fakeColony, _ worksite.Site) {
+			f.failNext["Environment"] = errSomething
+		},
+		"Colony fails to make it again": func(f *fakeColony, site worksite.Site) {
+			delete(f.envs, site.Name)
+			f.failNext["CreateEnvironment"] = errSomething
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newSetup(t)
+			req := worksite.Request{Name: "ses-one", Folder: repository(t).Dir}
+			site, err := s.provider.Open(t.Context(), req)
+			require.NoError(t, err)
+			s.fake.set(func(f *fakeColony) { fail(f, site) })
+			s.clock.advance(colony.DefaultRetryAfter)
+			writeColony(t, s.bin, "changed, so that it is looked at again")
+
+			_, err = s.provider.Reopen(t.Context(), site, req)
+
+			assert.Error(t, err)
+		})
+	}
+}
+
+func TestBranch(t *testing.T) {
+	t.Parallel()
+	s := newSetup(t)
+	r := repository(t)
+	source, err := s.provider.Open(t.Context(), worksite.Request{Name: "ses-one", Folder: r.Dir})
+	require.NoError(t, err)
+
+	duplicate, err := s.provider.Branch(t.Context(), source, worksite.Request{Name: "ses-two", Folder: r.Dir})
+
+	require.NoError(t, err)
+	assert.Equal(t, "hubloo/ses-two", duplicate.Branch)
+	_, created := s.fake.calls()
+	assert.Equal(t, colony.NewEnvironment{
+		Name: "ses-two", Repository: "acme/shop", Branch: "hubloo/ses-two", FromEnvironment: "ses-one",
+	}, created[len(created)-1], "from the last commit of the environment of the source")
+}
+
+func TestBranchOfASourceWithoutEnvironmentNorBranch(t *testing.T) {
+	t.Parallel()
+	s := newSetup(t)
+	r := repository(t)
+	source, err := s.provider.Open(t.Context(), worksite.Request{Name: "ses-one", Folder: r.Dir})
+	require.NoError(t, err)
+	s.fake.set(func(f *fakeColony) {
+		delete(f.envs, source.Name)
+		delete(f.branches, "acme/shop/"+source.Branch)
+		f.created = nil
+	})
+
+	_, err = s.provider.Branch(t.Context(), source, worksite.Request{Name: "ses-two", Folder: r.Dir})
+
+	require.NoError(t, err)
+	_, created := s.fake.calls()
+	require.Len(t, created, 3)
+	assert.Equal(t, source.Branch, created[1].FromBranch, "then from its branch")
+	assert.Equal(t, colony.NewEnvironment{Name: "ses-two", Repository: "acme/shop", Branch: "hubloo/ses-two"},
+		created[2], "then from the default branch")
+}
+
+func TestBranchFailures(t *testing.T) {
+	t.Parallel()
+	for name, fail := range map[string]func(f *fakeColony){
+		"Colony cannot be used": func(f *fakeColony) { f.versionErr = colony.ErrIncompatibleAPI },
+		"Colony fails":          func(f *fakeColony) { f.failNext["CreateEnvironment"] = errSomething },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newSetup(t)
+			r := repository(t)
+			source, err := s.provider.Open(t.Context(), worksite.Request{Name: "ses-one", Folder: r.Dir})
+			require.NoError(t, err)
+			s.fake.set(fail)
+			writeColony(t, s.bin, "changed, so that it is looked at again")
+
+			_, err = s.provider.Branch(t.Context(), source, worksite.Request{Name: "ses-two", Folder: r.Dir})
+
+			assert.Error(t, err)
+		})
+	}
+}
+
+func TestReleaseKeepsWorkNotSaved(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		mark func(f *fakeColony, name string)
+		err  error
+	}{
+		"not pushed":    {func(f *fakeColony, name string) { f.unpushed[name] = true }, worksite.ErrUnpushedWork},
+		"not committed": {func(f *fakeColony, name string) { f.uncommitted[name] = true }, worksite.ErrUncommittedWork},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newSetup(t)
+			site, err := s.provider.Open(t.Context(), worksite.Request{Name: "ses-one", Folder: repository(t).Dir})
+			require.NoError(t, err)
+			s.fake.set(func(f *fakeColony) { tc.mark(f, site.Name) })
+
+			_, err = s.provider.Release(t.Context(), site, false)
+			require.ErrorIs(t, err, tc.err)
+			assert.DirExists(t, site.Dir, "the environment is kept")
+
+			_, err = s.provider.Release(t.Context(), site, true)
+			require.NoError(t, err)
+			assert.NoDirExists(t, site.Dir, "discarded on demand")
+		})
+	}
+}
+
+func TestReleaseKeepsTheBranchTheAgentLeft(t *testing.T) {
+	t.Parallel()
+	s := newSetup(t)
+	site, err := s.provider.Open(t.Context(), worksite.Request{Name: "ses-one", Folder: repository(t).Dir})
+	require.NoError(t, err)
+	s.fake.set(func(f *fakeColony) {
+		env := f.envs[site.Name]
+		env.Branch = "feat/login"
+		f.envs[site.Name] = env
+	})
+
+	released, err := s.provider.Release(t.Context(), site, false)
+
+	require.NoError(t, err)
+	assert.Equal(t, "feat/login", released.Branch)
+}
+
+func TestReleaseFailures(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		fail func(f *fakeColony)
+		err  error
+	}{
+		"Colony cannot be used":         {func(f *fakeColony) { f.versionErr = colony.ErrIncompatibleAPI }, worksite.ErrNotServed},
+		"Colony fails to find it":       {func(f *fakeColony) { f.failNext["Environment"] = errSomething }, errSomething},
+		"Colony fails to remove it":     {func(f *fakeColony) { f.failNext["RemoveEnvironment"] = errSomething }, errSomething},
+		"gone while it is being let go": {func(f *fakeColony) { f.failNext["RemoveEnvironment"] = colony.ErrEnvironmentNotFound }, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newSetup(t)
+			site, err := s.provider.Open(t.Context(), worksite.Request{Name: "ses-one", Folder: repository(t).Dir})
+			require.NoError(t, err)
+			s.fake.set(tc.fail)
+			writeColony(t, s.bin, "changed, so that it is looked at again")
+
+			_, err = s.provider.Release(t.Context(), site, false)
+
+			if tc.err == nil {
+				assert.NoError(t, err)
+				return
+			}
+			assert.ErrorIs(t, err, tc.err)
+		})
+	}
+}
+
+func TestEnvironmentNames(t *testing.T) {
+	t.Parallel()
+	s := newSetup(t)
+	r := repository(t)
+	for name, want := range map[string]string{
+		"Ses_01KBZ":                   "ses-01kbz",
+		"--odd  name!!":               "odd-name",
+		"ses_" + long('a', 70):        "ses-" + long('a', 59),
+		"ses_" + long('b', 58) + "_x": "ses-" + long('b', 58),
+	} {
+		site, err := s.provider.Open(t.Context(), worksite.Request{Name: name, Folder: r.Dir})
+		require.NoError(t, err, name)
+		assert.Equal(t, want, site.Name, name)
+	}
+}
+
+func long(r rune, n int) string {
+	out := make([]rune, n)
+	for i := range out {
+		out[i] = r
+	}
+	return string(out)
+}
