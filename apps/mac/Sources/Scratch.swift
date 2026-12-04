@@ -203,6 +203,9 @@ enum ScratchKey {
             "escape": (0x35, "\u{1B}"), "left": (0x7B, "\u{F702}"), "right": (0x7C, "\u{F703}"),
             "down": (0x7D, "\u{F701}"), "up": (0x7E, "\u{F700}"), "pageup": (0x74, "\u{F72C}"),
             "pagedown": (0x79, "\u{F72D}"), "home": (0x73, "\u{F729}"), "end": (0x77, "\u{F72B}"),
+            // The sign that opens the "@" list of the composer: Shift and 2 on a US keyboard, the event
+            // carrying the sign itself.
+            "@": (0x13, "@"),
         ]
         let letters: [(String, UInt16)] = [
             ("a", 0x00), ("s", 0x01), ("d", 0x02), ("f", 0x03), ("h", 0x04), ("g", 0x05), ("z", 0x06), ("x", 0x07),
@@ -210,6 +213,7 @@ enum ScratchKey {
             ("t", 0x11), ("1", 0x12), ("2", 0x13), ("3", 0x14), ("4", 0x15), ("6", 0x16), ("5", 0x17), ("=", 0x18),
             ("9", 0x19), ("7", 0x1A), ("-", 0x1B), ("8", 0x1C), ("0", 0x1D), ("o", 0x1F), ("u", 0x20), ("i", 0x22),
             ("p", 0x23), ("l", 0x25), ("j", 0x26), ("k", 0x28), ("n", 0x2D), ("m", 0x2E), (",", 0x2B), (".", 0x2F),
+            ("/", 0x2C),
         ]
         for (name, code) in letters { keys[name] = (code, name) }
         return keys
