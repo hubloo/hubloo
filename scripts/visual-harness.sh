@@ -353,7 +353,8 @@ supervise() {
   "$helper" wake "$pid" 2>/dev/null || true
   # The window of a user who answered Later to the import of the machine: the sessions show.
   sleep 1
-  "$helper" run "$run/data/hubloo.sock" 10 press "role:AXButton Later" >/dev/null 2>&1 || true
+  "$helper" run "$run/data/hubloo.sock" 10 later >/dev/null 2>&1 ||
+    "$helper" run "$run/data/hubloo.sock" 10 press "role:AXButton Later" >/dev/null 2>&1 || true
   touch "$run/ready"
 
   local started=$SECONDS
