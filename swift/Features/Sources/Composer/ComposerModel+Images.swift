@@ -16,6 +16,13 @@ extension ComposerModel {
         attachments.attach(pasted)
     }
 
+    /// take attaches the images a drop or the paperclip brings, and mentions the other files in the
+    /// text, as the agent reads them.
+    public func take(_ files: DroppedFiles) {
+        attach(files.images)
+        text = Attachments.appending(files.others.map(\.path), to: text)
+    }
+
     /// Takes an image out of the message; the image the service refused may be that one.
     public func removeImage(_ id: AttachedImage.ID) {
         attachments.remove(id)
