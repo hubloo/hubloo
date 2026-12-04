@@ -84,6 +84,21 @@ extension TranscriptTableController {
         }
     }
 
+    /// Follows the "/" and "@" list of the composer, which opens over the rows and takes none of
+    /// the room of the composer: as it opens, closes or changes, a pointer standing still says what
+    /// lies under it once the list rests, as it does when the composer grows.
+    func observeComposerList() {
+        withObservationTracking {
+            _ = model.composer.suggestions
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self, !self.isStopped else { return }
+                self.document.rowsMovedUnderPointer()
+                self.observeComposerList()
+            }
+        }
+    }
+
     /// Snapshot is what the conversation reads of the model.
     struct Snapshot {
         var rows: RowList

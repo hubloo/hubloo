@@ -1,5 +1,6 @@
 import AppKit
 import DesignSystem
+import FeatureCore
 import FeatureTesting
 import XCTest
 
@@ -8,7 +9,7 @@ import XCTest
 /// The pointer standing still over the conversation while the rows under it move: the row under it
 /// says what it would click once a gesture ends, the ease after it stops or the rows rest, never on
 /// every frame nor twice for one move, only while the app is active, and never from under the
-/// composer, which the pointer crossing into leaves the arrow.
+/// composer or the list it opens over the rows, which the pointer crossing into leaves the arrow.
 @MainActor
 final class TranscriptPointerTests: XCTestCase {
     override func tearDown() async throws {
@@ -191,6 +192,83 @@ final class TranscriptPointerTests: XCTestCase {
         try move(to: row)
         try move(to: composer.background)
         XCTAssertEqual(arrows(), 2, "and once again as it crossed in again")
+    }
+
+    func testTheListOfTheComposerTakesThePointerFromTheRowsUnderIt() throws {
+        let harness = ChatHarness(itemCount: 600)
+        harness.open(readsMarks: true)
+        harness.settleUntilLaidOut()
+        let document = try XCTUnwrap(harness.document)
+        let window = try XCTUnwrap(harness.window)
+        document.pointer.isAppActive = { true }
+        let arrows = countArrows(of: document)
+        // Where the list stands once open: the middle of it, over the rows.
+        let point = try openList(in: harness)
+        closeList(in: harness)
+        rest(document)
+
+        // The pointer stands still over a row there; the list opens over it, then closes.
+        document.pointer.location = { _ in point }
+        document.pointer.isInside = true
+        document.refreshPointer()
+        XCTAssertNotNil(document.pointer.hovered, "the pointer stands over a row")
+        _ = try openList(in: harness)
+        rest(document)
+        XCTAssertNil(document.pointer.hovered, "the list covers the pointer")
+        XCTAssertEqual(arrows(), 1, "the arrow, once, as the list came over the pointer")
+        closeList(in: harness)
+        rest(document)
+        XCTAssertNotNil(document.pointer.hovered, "the row is under the pointer again")
+
+        // The list open, the pointer moves from a row above it onto it.
+        _ = try openList(in: harness)
+        rest(document)
+        let clip = try XCTUnwrap(harness.scrollView?.contentView)
+        let row = clip.convert(CGPoint(x: clip.bounds.midX, y: clip.bounds.minY + clip.bounds.height / 4), to: nil)
+        try move(document, in: window, to: row)
+        XCTAssertNotNil(document.pointer.hovered, "the pointer moved over a row")
+        let before = arrows()
+        try move(document, in: window, to: point)
+        XCTAssertNil(document.pointer.hovered, "the pointer moved over the list")
+        XCTAssertEqual(arrows() - before, 1, "the arrow as the pointer crossed into the list")
+    }
+
+    /// Opens the "@" list of the composer, which the files the agent read fill; returns the middle
+    /// of the list, in the window.
+    private func openList(in harness: ChatHarness) throws -> CGPoint {
+        harness.fill("@")
+        let shown = runMainLoop {
+            harness.drawFrame()
+            return (harness.marks[.composerSuggestions]?.height ?? 0) > 0
+        }
+        XCTAssertTrue(shown, "no list opened")
+        // A turn more runs what the conversation queued as the list came: the wait of a still
+        // pointer for the rows under it to rest.
+        harness.settle(frames: 1)
+        let list = try XCTUnwrap(harness.marks[.composerSuggestions])
+        let host = try XCTUnwrap(harness.window?.contentView)
+        return host.convert(CGPoint(x: list.midX, y: list.midY), to: nil)
+    }
+
+    /// Closes the "/" or "@" list of the composer, its text emptied.
+    private func closeList(in harness: ChatHarness) {
+        harness.fill("")
+        XCTAssertTrue(runMainLoop { harness.model.composer.suggestions.isEmpty }, "the list stayed open")
+        harness.settle(frames: 1)
+    }
+
+    /// Waits for the rows under a still pointer to rest, and the pointer to say what lies under it.
+    private func rest(_ document: TranscriptDocument) {
+        runMainLoop { document.pointer.restsAt == nil && document.pointer.timer == nil }
+    }
+
+    /// Moves the pointer over the conversation to a point of the window, as AppKit tells it.
+    private func move(_ document: TranscriptDocument, in window: NSWindow, to point: CGPoint) throws {
+        let event = try XCTUnwrap(
+            NSEvent.mouseEvent(
+                with: .mouseMoved, location: point, modifierFlags: [], timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
+        document.mouseMoved(with: event)
     }
 
     func testTheComposerGrowingUnderAStillPointerLeavesTheArrowUnlessItsTextCoversThePointer() throws {

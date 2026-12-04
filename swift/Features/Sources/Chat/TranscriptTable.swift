@@ -167,6 +167,7 @@ final class TranscriptTableController: NSObject {
         document.selector = self
         document.onEscape = { [weak model] in model?.escapeInConversation() ?? false }
         document.onReaderScroll = { [weak self] step in self?.readerDidScroll(by: step) }
+        document.pointer.isListOpen = { [weak model] in model?.composer.suggestions.isEmpty == false }
         document.accessibilityText = { [weak self] index in self?.accessibilityText(of: index) }
         model.didToggleDetail = { [weak self] entryID in self?.detailToggled(entryID) }
         model.renderCache.didRender = { [weak self] id in self?.rendered(id) }
@@ -189,6 +190,7 @@ final class TranscriptTableController: NSObject {
         observeScrolling()
         updateInsets()
         observe()
+        observeComposerList()
     }
 
     /// Stops the work in the background, the conversation leaving the window.

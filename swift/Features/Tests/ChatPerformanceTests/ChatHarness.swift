@@ -48,6 +48,9 @@ final class ChatHarness {
     let model: ChatModel
     let stream: ScriptedStreamTransport
     private(set) var window: NSWindow?
+    /// The bounds of the marked views of the chat, in the window, as it last laid them out, once
+    /// opened to read them.
+    private(set) var marks: [LayoutMark: CGRect] = [:]
     /// The items appended so far, which number the events of the stream.
     var appended = 0
 
@@ -149,9 +152,11 @@ final class ChatHarness {
 
     /// Opens the chat in a window and draws frames until its conversation shows; returns the work
     /// of the main thread until then. The window is borderless and placed far off every screen: it
-    /// draws as a shown window does, never seen and never taking the focus.
+    /// draws as a shown window does, never seen and never taking the focus. readsMarks has the
+    /// harness follow the marks of the chat, for the tests that read them: the measures go without,
+    /// as the app does.
     @discardableResult
-    func open(size: CGSize = CGSize(width: 900, height: 900)) -> Duration {
+    func open(size: CGSize = CGSize(width: 900, height: 900), readsMarks: Bool = false) -> Duration {
         let window = HarnessWindow(size: size)
         self.window = window
         Self.openWindows.append(window)
@@ -160,7 +165,7 @@ final class ChatHarness {
             // zoom of the app.
             window.contentView = NSHostingView(
                 rootView: WindowFrame(minWidth: Size.chatMinimum, minHeight: Size.windowMinimumHeight) {
-                    HarnessChat(model: model)
+                    HarnessChat(model: model, onMarks: readsMarks ? { [weak self] in self?.marks = $0 } : nil)
                 }
                 .followingZoom())
             window.orderFrontRegardless()
@@ -251,6 +256,12 @@ final class ChatHarness {
         }
     }
 
+    /// The view a press at point, in the window as its marks are, reaches.
+    func hitView(at point: CGPoint) -> NSView? {
+        guard let host = window?.contentView, let superview = host.superview else { return nil }
+        return host.hitTest(host.convert(point, to: superview))
+    }
+
     static func views(in root: NSView?) -> [NSView] {
         guard let root else { return [] }
         return [root] + root.subviews.flatMap { views(in: $0) }
@@ -323,13 +334,25 @@ final class ChatHarness {
     }
 }
 
-/// HarnessChat shows the chat of a model as ChatScreen does: its content once it appears.
+/// HarnessChat shows the chat of a model as ChatScreen does: its content once it appears. It tells
+/// onMarks, when given, the bounds of its marked views, in the window, as they change.
 private struct HarnessChat: View {
     let model: ChatModel
+    let onMarks: (([LayoutMark: CGRect]) -> Void)?
     @State private var isShown = false
 
     var body: some View {
-        if isShown {
+        if isShown, let onMarks {
+            ChatContent(model: model)
+                .overlayPreferenceValue(LayoutMarks.self) { anchors in
+                    Color.clear.onGeometryChange(for: [LayoutMark: CGRect].self) { proxy in
+                        let origin = proxy.frame(in: .global).origin
+                        return anchors.mapValues { proxy[$0].offsetBy(dx: origin.x, dy: origin.y) }
+                    } action: {
+                        onMarks($0)
+                    }
+                }
+        } else if isShown {
             ChatContent(model: model)
         } else {
             Color.clear.onAppear { isShown = true }
