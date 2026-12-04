@@ -80,6 +80,17 @@ public final class Navigation: SessionFocus {
     /// newSessionFocusRequest goes up each time the new session is asked for, ⌘N or the "+", so
     /// its field takes the focus back even where the new session already shows.
     public private(set) var newSessionFocusRequest = 0
+    /// newSessionDrop is the last drop of files anywhere on the window while it shows the new session
+    /// of ⌘N, until the new session takes it (takeNewSessionDrop).
+    public private(set) var newSessionDrop: FilesDrop?
+    /// newSessionTakesFiles says the new session of ⌘N takes the files dropped on the window: its
+    /// message has not left. The new session keeps it up to date.
+    public var newSessionTakesFiles = true
+    /// isDraggingFilesOverNewSession says files dragged over the window hover it while it shows the
+    /// new session of ⌘N, which shows where they will land.
+    public var isDraggingFilesOverNewSession = false
+    /// lastDropSerial is the serial of the last drop on the window.
+    @ObservationIgnored private var lastDropSerial = 0
     /// mainChatRequest is the last request for the conversation of a session, which the chat of
     /// that session follows.
     public private(set) var mainChatRequest: MainChatRequest?
@@ -182,6 +193,19 @@ public final class Navigation: SessionFocus {
     public func startNewSession() {
         selection = .newSession
         newSessionFocusRequest += 1
+    }
+
+    /// dropOnNewSession hands the new session of ⌘N the files dropped on the window.
+    public func dropOnNewSession(_ files: DroppedFiles) {
+        lastDropSerial += 1
+        newSessionDrop = FilesDrop(files: files, serial: lastDropSerial)
+    }
+
+    /// takeNewSessionDrop gives the new session of ⌘N the files of the last drop on the window, once:
+    /// the window keeps no image of it.
+    public func takeNewSessionDrop() -> DroppedFiles? {
+        defer { newSessionDrop = nil }
+        return newSessionDrop?.files
     }
 
     /// open shows the session sessionID.

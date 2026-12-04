@@ -248,6 +248,14 @@ public final class NewSessionModel {
         if self.machineID != machineID { self.machineID = machineID }
     }
 
+    /// take attaches the images a drop or the paperclip brings to the first message, and mentions
+    /// the other files in its text; a message on its way takes none.
+    public func take(_ files: DroppedFiles) {
+        guard !isSent else { return }
+        attachments.attach(files.images)
+        text = Attachments.appending(files.others.map(\.path), to: text)
+    }
+
     /// reset empties the model for the next new session, keeping the machine and the folder.
     public func reset() {
         text = ""
