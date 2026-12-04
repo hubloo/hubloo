@@ -1486,3 +1486,62 @@ func TestAConversationClaudeCodeCannotFindFailsTheRunForThatReason(t *testing.T)
 		Reason: "failed", Error: "No conversation found with session ID: 9d3c",
 	}}}))[0].Cause, "a run the service stopped ends as stopped")
 }
+
+func TestARequestToGoOnOpensATurnTheConversationShowsNoMessageFor(t *testing.T) {
+	tr, _ := newTestTranslator()
+	tr.started()
+
+	opened := tr.continued("k1")
+	queued := upserts(tr.event(agentEvent(`{"type":"stream_event","event":{"type":"message_start","message":{"id":"m"}}}`)))
+	sent, _ := tr.userSent("c2", "c2", "And logout too")
+	stamped := tr.event(agentEvent(`{"type":"assistant","message":{"id":"m","content":[]},"user_message_uuid":"k1"}`))
+	ended := tr.event(agentEvent(`{"type":"result","subtype":"success","is_error":false,"user_message_uuids":["k1"]}`))
+
+	assert.Equal(t, []hubloov1.SessionState{working}, states(opened))
+	assert.Empty(t, upserts(opened))
+	assert.Empty(t, queued)
+	items := upserts(sent)
+	require.Len(t, items, 1)
+	assert.True(t, items[0].GetUserMessage().GetQueued(), "a message given behind it waits for the turn it opened")
+	assert.Empty(t, taken(stamped))
+	assert.Empty(t, upserts(stamped))
+	assert.Empty(t, taken(ended), "the message queued is not taken by the turn the request opened")
+	assert.Len(t, ofType[executor.TurnEnded](ended), 1)
+	assert.Equal(t, []hubloov1.SessionState{waiting}, states(ended))
+}
+
+func TestARequestToGoOnGivenWhileTheAgentWorksWaitsInItsQueue(t *testing.T) {
+	tr, _ := busy(t)
+
+	updates := tr.continued("k2")
+
+	assert.Empty(t, states(updates))
+	assert.Empty(t, upserts(updates))
+}
+
+func TestATurnARequestToGoOnOpenedEndsWhenTheAgentLetsItGo(t *testing.T) {
+	tr, _ := newTestTranslator()
+	tr.started()
+	tr.continued("k1")
+
+	updates := tr.event(&runnerv1.Event{Event: &runnerv1.Event_MessageDropped{
+		MessageDropped: &runnerv1.MessageDropped{MessageId: "k1"},
+	}})
+
+	assert.Empty(t, upserts(updates))
+	assert.Empty(t, ofType[executor.Untaken](updates))
+	assert.Equal(t, []hubloov1.SessionState{waiting}, states(updates), "no result ends the turn it opened")
+}
+
+func TestARequestToGoOnTheAgentLetsGoOnceItAnsweredChangesNothing(t *testing.T) {
+	tr, _ := newTestTranslator()
+	tr.started()
+	tr.continued("k1")
+	tr.event(agentEvent(`{"type":"stream_event","event":{"type":"message_start","message":{"id":"m"}}}`))
+
+	updates := tr.event(&runnerv1.Event{Event: &runnerv1.Event_MessageDropped{
+		MessageDropped: &runnerv1.MessageDropped{MessageId: "k1"},
+	}})
+
+	assert.Empty(t, updates)
+}

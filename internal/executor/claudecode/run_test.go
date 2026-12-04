@@ -138,3 +138,50 @@ func TestAMessageWithoutIdentifierLeavesTheQueueWhenTaken(t *testing.T) {
 	assert.Empty(t, up.Item.GetUserMessage().GetClientMessageId())
 	assert.False(t, up.Item.GetUserMessage().GetQueued())
 }
+
+func TestContinueGivesTheAgentARequestOfTheServiceToGoOn(t *testing.T) {
+	h := startRun(t)
+	continuer, ok := h.run.(executor.Continuer)
+	require.True(t, ok)
+
+	require.NoError(t, continuer.Continue(t.Context()))
+
+	commands := h.process.sent()
+	require.Len(t, commands, 1)
+	send := commands[0].GetSend()
+	assert.True(t, send.GetSynthetic())
+	assert.Contains(t, send.GetText(), "continue from where you left off")
+	assert.Regexp(t, `^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`, send.GetId())
+	updates := h.settle(t, "continued")
+	assert.Equal(t, []executor.Update{executor.StateChanged{State: hubloov1.SessionState_SESSION_STATE_WORKING}},
+		filterStates(updates))
+	for _, u := range updates {
+		_, upserted := u.(executor.ItemUpserted)
+		assert.False(t, upserted, "the conversation shows no message of the user for it")
+	}
+}
+
+func TestContinueFailsOnceTheAgentExited(t *testing.T) {
+	h := startRun(t)
+	h.process.close()
+	for {
+		if _, ok := h.next(t).(executor.Exited); ok {
+			break
+		}
+	}
+	continuer, ok := h.run.(executor.Continuer)
+	require.True(t, ok)
+
+	require.ErrorIs(t, continuer.Continue(t.Context()), executor.ErrStopped)
+}
+
+// filterStates returns the changes of state among updates.
+func filterStates(updates []executor.Update) []executor.Update {
+	var out []executor.Update
+	for _, u := range updates {
+		if _, ok := u.(executor.StateChanged); ok {
+			out = append(out, u)
+		}
+	}
+	return out
+}
