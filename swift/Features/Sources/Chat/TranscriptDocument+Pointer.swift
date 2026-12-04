@@ -112,11 +112,12 @@ extension TranscriptDocument {
         if pointer.hovered !== canvas { pointer.hovered?.pointerLeft() }
         pointer.hovered = canvas
         if isUnderComposer {
-            // The composer floats over the bottom of the conversation, and its text alone sets a
-            // cursor of its own: crossing into the composer leaves the arrow, once, rather than the
-            // cursor of a row, unless the pointer lands on that text, which keeps its I-beam
-            // whichever of the two AppKit tells last.
-            if !pointer.isUnderComposer, !(hitView(at: point) is NSTextView) { pointer.setCursor(.arrow) }
+            // The composer floats over the bottom of the conversation: crossing into it leaves the
+            // arrow, once, rather than the cursor of a row, or the I-beam where the pointer lands on
+            // its text or the margin of its bubble, which set the same whichever AppKit tells last.
+            if !pointer.isUnderComposer {
+                pointer.setCursor(hitView(at: point)?.showsTextCursor == true ? .iBeam : .arrow)
+            }
         } else if let canvas {
             canvas.pointerMoved(to: canvas.convert(point, from: self))
         } else {

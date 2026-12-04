@@ -101,8 +101,8 @@
   VoiceOver reads the text selected in a row, not its range. The pointer shows an I-beam over the
   text a reader selects, as far as it shows, a hand over what a click runs or opens, and the arrow
   over the labels of a row; a view of its own in a row sets its own, the composer too, and the "/"
-  or "@" list it opens over the rows, crossing into which leaves the arrow unless the pointer lands
-  on its text, which keeps its I-beam. The row under the pointer says so as the pointer moves, as a
+  or "@" list it opens over the rows, crossing into which leaves the arrow, or the I-beam where the
+  pointer lands on its text or the margin of its bubble. The row under the pointer says so as the pointer moves, as a
   gesture or the ease after it ends, or a tenth of a second after the rows under a still pointer
   last moved, as a wheel, the keys or the text being written move them, or the composer grows or
   its list opens, changes or closes: never on every frame, and only while the app is active.
