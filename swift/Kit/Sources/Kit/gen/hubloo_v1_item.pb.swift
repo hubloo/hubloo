@@ -119,6 +119,14 @@ public nonisolated enum Hubloo_V1_NoticeKind: SwiftProtobuf.Enum, Swift.CaseIter
   /// The agent compacted its conversation into a summary to free its context: the messages before
   /// the notice stay shown, but the agent now reads the summary in their place.
   case compacted // = 12
+
+  /// The agent stopped unexpectedly while it worked, and was started again where its session stood
+  /// to go on with the turn it was in.
+  case continuedAfterCrash // = 13
+
+  /// The service restarted while the agent worked, and started it again where its session stood to
+  /// go on with the turn it was in.
+  case continuedAfterRestart // = 14
   case UNRECOGNIZED(Int)
 
   public init() {
@@ -140,6 +148,8 @@ public nonisolated enum Hubloo_V1_NoticeKind: SwiftProtobuf.Enum, Swift.CaseIter
     case 10: self = .conversationNotFound
     case 11: self = .folderMissing
     case 12: self = .compacted
+    case 13: self = .continuedAfterCrash
+    case 14: self = .continuedAfterRestart
     default: self = .UNRECOGNIZED(rawValue)
     }
   }
@@ -159,6 +169,8 @@ public nonisolated enum Hubloo_V1_NoticeKind: SwiftProtobuf.Enum, Swift.CaseIter
     case .conversationNotFound: return 10
     case .folderMissing: return 11
     case .compacted: return 12
+    case .continuedAfterCrash: return 13
+    case .continuedAfterRestart: return 14
     case .UNRECOGNIZED(let i): return i
     }
   }
@@ -178,6 +190,8 @@ public nonisolated enum Hubloo_V1_NoticeKind: SwiftProtobuf.Enum, Swift.CaseIter
     .conversationNotFound,
     .folderMissing,
     .compacted,
+    .continuedAfterCrash,
+    .continuedAfterRestart,
   ]
 
 }
@@ -544,7 +558,8 @@ public nonisolated struct Hubloo_V1_Notice: Sendable {
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  /// A text of the service, for a notice without a kind.
+  /// A text of the service: the line of a notice without a kind, and the line an app that does not
+  /// know the kind of the notice shows in its place.
   public var text: String = String()
 
   /// What happened; the app writes the line in the language of the user.
@@ -574,7 +589,7 @@ nonisolated extension Hubloo_V1_ToolCallStatus: SwiftProtobuf._ProtoNameProvidin
 }
 
 nonisolated extension Hubloo_V1_NoticeKind: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0NOTICE_KIND_UNSPECIFIED\0\u{1}NOTICE_KIND_RESUMED_AFTER_CRASH\0\u{1}NOTICE_KIND_RESUMED_AFTER_RESTART\0\u{1}NOTICE_KIND_CLAUDE_NOT_FOUND\0\u{1}NOTICE_KIND_CLAUDE_TOO_OLD\0\u{1}NOTICE_KIND_START_FAILED\0\u{1}NOTICE_KIND_FAILED\0\u{1}NOTICE_KIND_LOST\0\u{1}NOTICE_KIND_QUESTION_LOST\0\u{1}NOTICE_KIND_API_ERROR\0\u{1}NOTICE_KIND_CONVERSATION_NOT_FOUND\0\u{1}NOTICE_KIND_FOLDER_MISSING\0\u{1}NOTICE_KIND_COMPACTED\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0NOTICE_KIND_UNSPECIFIED\0\u{1}NOTICE_KIND_RESUMED_AFTER_CRASH\0\u{1}NOTICE_KIND_RESUMED_AFTER_RESTART\0\u{1}NOTICE_KIND_CLAUDE_NOT_FOUND\0\u{1}NOTICE_KIND_CLAUDE_TOO_OLD\0\u{1}NOTICE_KIND_START_FAILED\0\u{1}NOTICE_KIND_FAILED\0\u{1}NOTICE_KIND_LOST\0\u{1}NOTICE_KIND_QUESTION_LOST\0\u{1}NOTICE_KIND_API_ERROR\0\u{1}NOTICE_KIND_CONVERSATION_NOT_FOUND\0\u{1}NOTICE_KIND_FOLDER_MISSING\0\u{1}NOTICE_KIND_COMPACTED\0\u{1}NOTICE_KIND_CONTINUED_AFTER_CRASH\0\u{1}NOTICE_KIND_CONTINUED_AFTER_RESTART\0")
 }
 
 nonisolated extension Hubloo_V1_ApiErrorKind: SwiftProtobuf._ProtoNameProviding {
