@@ -21,7 +21,8 @@ public struct TableListDrag: Equatable, Sendable {
 
 #if os(macOS)
     /// TableListCell hosts the row of a cell. It sizes nothing itself, the table giving it its
-    /// frame, and starts a drag once the pointer pressed on it moves far enough.
+    /// frame, and starts a drag once the pointer pressed on it moves far enough. Its size follows its
+    /// row at once, while its origin may slide, as a swipe moves it.
     final class TableListCell<Content: View>: NSHostingView<Content> {
         /// The distance the pointer moves before a press becomes a drag.
         static var dragThreshold: CGFloat { 4 }
@@ -38,6 +39,14 @@ public struct TableListDrag: Equatable, Sendable {
         @available(*, unavailable)
         required init?(coder: NSCoder) {
             fatalError("TableListCell is made in code")
+        }
+
+        override func animation(forKey key: NSAnimatablePropertyKey) -> Any? {
+            // A row whose height animates resizes its cell within the animation: AppKit would then
+            // animate the size of a hosting view step by step on the main thread, and steps that stop
+            // coming leave the cell at its old height in the taller row, the block of the row centred
+            // in it, off its row.
+            key == "frameSize" ? nil : super.animation(forKey: key)
         }
 
         override func mouseDown(with event: NSEvent) {
