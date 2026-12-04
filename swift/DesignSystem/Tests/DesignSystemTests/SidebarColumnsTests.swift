@@ -7,44 +7,45 @@ import Testing
 /// its right.
 @Suite struct SidebarColumnsTests {
     @Test func centresTheShorterColumn() {
-        let offsets = SidebarColumns.offsets(leadingCount: 3, trailingCount: 2, alignsTop: false)
+        let offsets = SidebarColumns.offsets(leadingCount: 3, trailingCount: 2)
         #expect(offsets.leading == 0)
         #expect(offsets.trailing == 0.5)
     }
 
-    @Test func startsBothColumnsAtTheTopWhenTold() {
-        let offsets = SidebarColumns.offsets(leadingCount: 2, trailingCount: 3, alignsTop: true)
-        #expect(offsets.leading == 0)
+    @Test func centresTheLeadingColumnWhenItIsTheShorter() {
+        // A session inside its folder, whose line is hidden: title and branch beside age, status and counts.
+        let offsets = SidebarColumns.offsets(leadingCount: 2, trailingCount: 3)
+        #expect(offsets.leading == 0.5)
         #expect(offsets.trailing == 0)
     }
 
     @Test func aLineGivesWayOnlyToTheTrailingLineBesideIt() {
-        // Project, title, branch beside age, status, the pull request and its counts.
-        let reserved = SidebarColumns.reservedWidths(leadingCount: 3, trailingWidths: [20, 12, 70], alignsTop: false)
+        // Folder, title, branch beside age, status, the pull request and its counts.
+        let reserved = SidebarColumns.reservedWidths(leadingCount: 3, trailingWidths: [20, 12, 70])
         #expect(reserved == [20, 12, 70])
     }
 
     @Test func aLineGivesWayToBothTrailingLinesItStraddles() {
-        // A project without branch: its name and remote straddle the age, the state and the counts.
-        let reserved = SidebarColumns.reservedWidths(leadingCount: 2, trailingWidths: [20, 12, 40], alignsTop: false)
+        // A folder without branch: its name and remote straddle the age, the state and the counts.
+        let reserved = SidebarColumns.reservedWidths(leadingCount: 2, trailingWidths: [20, 12, 40])
         #expect(reserved == [20, 40])
     }
 
-    @Test func aLineBelowTheTrailingColumnTakesTheWholeWidth() {
-        let reserved = SidebarColumns.reservedWidths(leadingCount: 3, trailingWidths: [20], alignsTop: true)
-        #expect(reserved == [20, 0, 0])
+    @Test func aLineAboveOrBelowTheTrailingColumnTakesTheWholeWidth() {
+        let reserved = SidebarColumns.reservedWidths(leadingCount: 3, trailingWidths: [20])
+        #expect(reserved == [0, 20, 0])
     }
 
     @Test func offersALeadingLineWhatItsLineLeaves() {
         let widths = SidebarColumns.leadingWidths(
-            blockWidth: 200, leadingCount: 3, trailingWidths: [20, 12, 70], alignsTop: false, spacing: 8)
+            blockWidth: 200, leadingCount: 3, trailingWidths: [20, 12, 70], spacing: 8)
         #expect(widths == [172, 180, 122])
     }
 
     @Test func offersNothingInABlockNarrowerThanItsRightColumn() {
         let widths = SidebarColumns.leadingWidths(
-            blockWidth: 50, leadingCount: 2, trailingWidths: [60], alignsTop: true, spacing: 8)
-        #expect(widths == [0, 50])
+            blockWidth: 50, leadingCount: 3, trailingWidths: [60], spacing: 8)
+        #expect(widths == [50, 0, 50])
     }
 
     @Test func isAsTallAsItsLongerColumn() {

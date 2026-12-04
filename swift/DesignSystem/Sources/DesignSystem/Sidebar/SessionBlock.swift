@@ -55,10 +55,9 @@ extension SessionSummary {
     }
 }
 
-/// The block of a session in the sidebar, in two vertically centered columns. On the left the
-/// project, or the folder of a session outside any project, the title and the branch; on the right
-/// the age, the state, and the pull request with the uncommitted changes. Without either, the title
-/// moves up to the first line, beside the age.
+/// The block of a session in the sidebar, in two columns centred on each other, as every block of
+/// the sidebar lays them out. On the left the folder, the title and the branch; on the right the
+/// age, the state, and the pull request with the uncommitted changes.
 public struct SessionBlock: View {
     let session: SessionSummary
     let isSelected: Bool
@@ -66,7 +65,7 @@ public struct SessionBlock: View {
     let showsGroup: Bool
     @Environment(\.theme) private var theme
 
-    /// The block of the given session. Inside a project, whose name is already above, the project
+    /// The block of the given session. Inside a folder, whose name is already above, the folder
     /// line is hidden. showsGroup marks, beside the age, a session that belongs to a group of chats
     /// where the list shows it apart from its group.
     public init(
@@ -79,7 +78,7 @@ public struct SessionBlock: View {
     }
 
     public var body: some View {
-        SidebarColumns(alignsTop: place == nil) {
+        SidebarColumns {
             if let place {
                 SidebarMetaLine(symbol: .folder, text: place)
             }
