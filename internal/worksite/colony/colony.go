@@ -40,45 +40,78 @@ const branchPrefix = "hubloo/"
 // maxName bounds the name of an environment: Colony makes folders and branches of it.
 const maxName = 63
 
-// Options tune the provider; a zero field takes its default.
+// Options tune the provider and its activity; a zero field takes its default.
 type Options struct {
 	// Now is the clock; time.Now by default.
 	Now func() time.Time
 	// RetryAfter is how long a colony found unusable is not looked at again, unless its
 	// executable changes; DefaultRetryAfter by default.
 	RetryAfter time.Duration
+	// EventsRetry is how long the activity waits before it subscribes again to the events of a
+	// colony that ended them, doubled after each subscription that failed up to EventsMaxRetry;
+	// DefaultEventsRetry and DefaultEventsMaxRetry by default.
+	EventsRetry, EventsMaxRetry time.Duration
+}
+
+// Colony is the colony of the machine: the provider of its environments, and their activity, what
+// the queue of the machine runs and holds for each of them. Fx gives the one value as both, so that
+// they share one detection of Colony.
+type Colony interface {
+	worksite.Provider
+	worksite.Activity
+	// Close stops following the events of the service of Colony, and waits for the goroutine that
+	// follows them.
+	Close()
 }
 
 type provider struct {
 	*detector
-	git workspace.GitRepository
-	log zerolog.Logger
+	git      workspace.GitRepository
+	log      zerolog.Logger
+	activity *activity
 }
 
 // NewProvider returns the provider of the environments of the colony found in the PATH of env, or
-// where go install puts it, reached through connect; git reads the folders the users choose.
+// where go install puts it, reached through connect; git reads the folders the users choose. Its
+// activity is never followed, as for hubloo doctor.
 func NewProvider(
 	sys system.System, env userenv.Environment, git workspace.GitRepository, connect Connect, cfg config.Config,
 	log zerolog.Logger,
 ) worksite.Provider {
-	return NewProviderWithOptions(sys, env, git, connect, cfg, log, Options{})
+	return New(sys, env, git, connect, cfg, log)
 }
 
-// NewProviderWithOptions is NewProvider tuned by opts.
-func NewProviderWithOptions(
+// New returns the provider of the environments of the colony found in the PATH of env, or where go
+// install puts it, reached through connect, and their activity: git reads the folders the users
+// choose. The activity follows the events of the service of Colony while a site is watched, until
+// Close.
+func New(
+	sys system.System, env userenv.Environment, git workspace.GitRepository, connect Connect, cfg config.Config,
+	log zerolog.Logger,
+) Colony {
+	return NewWithOptions(sys, env, git, connect, cfg, log, Options{})
+}
+
+// NewWithOptions is New tuned by opts.
+func NewWithOptions(
 	sys system.System, env userenv.Environment, git workspace.GitRepository, connect Connect, cfg config.Config,
 	log zerolog.Logger, opts Options,
-) worksite.Provider {
+) Colony {
 	log = log.With().Str("component", "colony").Logger()
-	return &provider{detector: newDetector(sys, env, connect, cfg.HomeDir, log, opts), git: git, log: log}
+	d := newDetector(sys, env, connect, cfg.HomeDir, log, opts)
+	return &provider{detector: d, git: git, log: log, activity: newActivity(d, log, opts)}
 }
 
+// Name names the provider on the sites it gives, and the activity of those sites.
 func (p *provider) Name() string { return Name }
 
+// Status tells whether the colony of the machine gives environments now, and why not.
 func (p *provider) Status(ctx context.Context) worksite.Status {
 	return p.detect(ctx).status
 }
 
+// Open gives a new session an environment of its own, from the default branch of the origin of the
+// repository of its folder.
 func (p *provider) Open(ctx context.Context, req worksite.Request) (worksite.Site, error) {
 	st, err := p.git.Locate(ctx, req.Folder)
 	if err != nil {
@@ -114,6 +147,8 @@ func (p *provider) Open(ctx context.Context, req worksite.Request) (worksite.Sit
 	return site(env, relative(st.Root, req.Folder), d.instructions, false), nil
 }
 
+// Reopen gives a session its environment again: the same while it is there, else made again on its
+// branch, else made anew from the default branch.
 func (p *provider) Reopen(ctx context.Context, previous worksite.Site, req worksite.Request) (worksite.Site, error) {
 	d := p.detect(ctx)
 	if !d.status.Available {
@@ -146,6 +181,8 @@ func (p *provider) Reopen(ctx context.Context, previous worksite.Site, req works
 	return site(env, sub, d.instructions, renewed), nil
 }
 
+// Branch gives a duplicate or a fork an environment of its own from the last commit of the
+// environment of source, else from its branch, else from the default branch.
 func (p *provider) Branch(ctx context.Context, source worksite.Site, req worksite.Request) (worksite.Site, error) {
 	d := p.detect(ctx)
 	if !d.status.Available {
@@ -171,6 +208,8 @@ func (p *provider) Branch(ctx context.Context, source worksite.Site, req worksit
 	return site(env, p.subfolder(ctx, req.Folder), d.instructions, false), nil
 }
 
+// Release removes the environment of a session, unless it holds work not pushed or not committed
+// and discard is false.
 func (p *provider) Release(ctx context.Context, held worksite.Site, discard bool) (worksite.Site, error) {
 	d := p.detect(ctx)
 	if !d.status.Available {
