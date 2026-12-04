@@ -40,6 +40,10 @@ const (
 // folder is gone: it never starts in the folder of the user instead.
 var ErrWorksiteUnavailable = errors.New("WORKSITE_UNAVAILABLE")
 
+// ErrWorksiteNotReleased is a worksite its provider failed to let go, as the user discards what it
+// kept: it says the code of why, never the text of the provider.
+var ErrWorksiteNotReleased = errors.New("WORKSITE_NOT_RELEASED")
+
 // stableCode matches the text of a domain error: a stable code in SCREAMING_SNAKE_CASE.
 var stableCode = regexp.MustCompile(`^[A-Z][A-Z0-9]*(_[A-Z0-9]+)+$`)
 
@@ -92,6 +96,13 @@ func worksiteOf(site worksite.Site) *hubloov1.Worksite {
 // the folder its user chose.
 func requestOf(sess *hubloov1.Session) worksite.Request {
 	return worksite.Request{Name: sess.GetId(), Folder: session.ResolveFolder(sess.GetCwd())}
+}
+
+// keptSite tells whether a session let its worksite go and its provider kept it, for the work it
+// holds: its inspector shows why, and offers to discard it, even once the session is archived.
+func keptSite(sess *hubloov1.Session) bool {
+	w := sess.GetWorksite()
+	return w.GetKept() != "" && !w.GetReleased()
 }
 
 // workingFolder is the folder the agent of a session works in when it starts: its worksite while
@@ -205,7 +216,7 @@ func noticeOf(placed worksite.Placed) *hubloov1.Notice {
 }
 
 // keepSite records kept as the worksite of a session, and has its conversation say notice when
-// not nil; sess gets the worksite kept.
+// not nil; sess gets the worksite kept, which the inspector is told.
 func (s *service) keepSite(
 	ctx context.Context, userID string, sess *hubloov1.Session, kept *hubloov1.Worksite, notice *hubloov1.Notice,
 ) error {
@@ -233,6 +244,9 @@ func (s *service) keepSite(
 		return fmt.Errorf("record the worksite: %w", err)
 	}
 	sess.Worksite = proto.CloneOf(kept)
+	if changed {
+		s.follow(ctx, userID, sess)
+	}
 	return nil
 }
 
@@ -341,7 +355,8 @@ func (s *service) branchSite(ctx context.Context, userID string, source, copied 
 
 // releaseBehind lets the worksite of an archived session go behind the answer of the archive,
 // unless the session left the archive meanwhile. What the provider kept, work not pushed or not
-// committed, the session keeps saying.
+// committed, the session keeps saying, and the inspector follows the archived session to show it
+// and offer to discard it.
 func (s *service) releaseBehind(userID, sessionID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -358,11 +373,52 @@ func (s *service) releaseBehind(userID, sessionID string) {
 		if err != nil || !sess.GetArchived() || sess.GetWorksite() == nil || sess.GetWorksite().GetReleased() {
 			return
 		}
-		if err := s.releaseSite(ctx, userID, sess, false); err != nil {
+		err = s.releaseSite(ctx, userID, sess, false)
+		switch {
+		case errors.Is(err, worksite.ErrUnpushedWork), errors.Is(err, worksite.ErrUncommittedWork):
+			s.log.Info().Str("session_id", sessionID).Str("code", codeOf(err, "")).
+				Msg("the worksite of an archived session keeps work its provider would lose")
+			// The archived session shows what its worksite kept, and offers to discard it.
+			if kept, getErr := s.sessions.Get(ctx, userID, sessionID); getErr == nil {
+				s.follow(ctx, userID, kept)
+			}
+		case err != nil:
 			s.log.Warn().Str("session_id", sessionID).Str("code", codeOf(err, "RELEASE_FAILED")).
 				Msg("let the worksite of an archived session go")
 		}
 	})
+}
+
+// discardWorksite lets the worksite a session kept go with the work it holds, as its user asked
+// from the inspector, the lock of the session held so that no agent starts in it meanwhile. The
+// inspector is told, and stops following an archived session, which it followed only for it.
+func (s *service) discardWorksite(ctx context.Context, userID, sessionID string) error {
+	unlock := s.starting.lock(sessionID)
+	defer unlock()
+	sess, err := s.sessions.Get(ctx, userID, sessionID)
+	if err != nil {
+		return err //nolint:wrapcheck // the error of the repository
+	}
+	if w := sess.GetWorksite(); w == nil || w.GetReleased() {
+		// Let go already: there is nothing left to discard.
+		return nil
+	}
+	if !keptSite(sess) {
+		return fmt.Errorf("%w: the worksite of the session keeps no work: it is in use", ErrInvalidArgument)
+	}
+	if err := s.releaseSite(ctx, userID, sess, true); err != nil {
+		// The text of the provider may name a folder, or an origin with its credentials.
+		return fmt.Errorf("%w: %s", ErrWorksiteNotReleased, codeOf(err, "RELEASE_FAILED"))
+	}
+	released, err := s.sessions.Get(ctx, userID, sessionID)
+	if err != nil {
+		return err //nolint:wrapcheck // the error of the repository
+	}
+	s.follow(ctx, userID, released)
+	if released.GetArchived() {
+		s.inspector.Unfollow(sessionID)
+	}
+	return nil
 }
 
 // releaseSite lets the worksite of a session go, discarding what it holds when discard, and
