@@ -116,6 +116,15 @@ test_pull_request_compares_with_the_base_it_merges_into() {
     'go=false runner=false swift=false swift-generated=false features=false packages=false kit=false scripts=true'
 }
 
+test_pull_request_checks_the_swift_jobs_when_their_environment_changed() {
+  git checkout --quiet -b feature "$START"
+  commit scripts/ci-env.sh >/dev/null
+  git checkout --quiet main
+  git merge --quiet --no-ff -m merge feature
+  FAKE_GH_FAIL=1 expect pull_request \
+    'go=false runner=false swift=true swift-generated=false features=true packages=true kit=true scripts=false'
+}
+
 test_a_manual_run_runs_every_job() {
   expect workflow_dispatch "$every"
 }
