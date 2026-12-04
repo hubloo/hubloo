@@ -236,7 +236,8 @@ jobs:
   # (changes), and keeps its own cache of the builds it makes: a pull request or a manual run
   # restores the closest of main, main saves its own when it changed (cache-prune drops the older
   # ones). When the pinned packages changed, the last build of main still holds every build that did
-  # not.
+  # not. Each job also keeps the lookups of xcrun: on a new machine, xcrun starts xcodebuild for
+  # each tool and SDK it is first asked for, a dozen at the start of a build.
 
   # The app, built as a developer builds it (make mac-debug), the lint of the Swift sources beside it,
   # then the keys its strings typed, against the catalogs. The build checks the embedding and the
@@ -319,6 +320,15 @@ jobs:
             ~/.local/bin/swiftlint
             ~/.local/opt/xcodegen
           key: ${{ steps.tools.outputs.cache-primary-key }}
+      - id: xcrun
+        run: |
+          echo "db=$(getconf DARWIN_USER_TEMP_DIR)xcrun_db" >> "$GITHUB_OUTPUT"
+          echo "key=xcrun-$GITHUB_JOB-$ImageOS-$ImageVersion-$(xcode-select -p | shasum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+      - id: xcrun-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ steps.xcrun.outputs.db }}
+          key: ${{ steps.xcrun.outputs.key }}
       # The derived data of the app, keyed on the packages it pins, then on every Swift source, and
       # the manifests of the packages as xcodebuild loaded them, which it keeps in the home.
       - id: cache
@@ -353,6 +363,11 @@ jobs:
           echo "=== make lint-swift: $result"
           cat "$lint"
           exit "$status"
+      - if: ${{ github.ref == 'refs/heads/main' && steps.xcrun-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ steps.xcrun.outputs.db }}
+          key: ${{ steps.xcrun.outputs.key }}
       - if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
@@ -376,6 +391,15 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: scripts/ci-mtimes.sh
+      - id: xcrun
+        run: |
+          echo "db=$(getconf DARWIN_USER_TEMP_DIR)xcrun_db" >> "$GITHUB_OUTPUT"
+          echo "key=xcrun-$GITHUB_JOB-$ImageOS-$ImageVersion-$(xcode-select -p | shasum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+      - id: xcrun-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ steps.xcrun.outputs.db }}
+          key: ${{ steps.xcrun.outputs.key }}
       - id: cache
         uses: actions/cache/restore@v4
         with:
@@ -388,6 +412,11 @@ jobs:
       - run: |
           scripts/ci-env.sh SWIFT_TEST_GROUPS=2 \
             make test-swift SWIFT_PACKAGES=swift/Features SWIFT_TEST_FLAGS="$SWIFT_TEST_FLAGS"
+      - if: ${{ github.ref == 'refs/heads/main' && steps.xcrun-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ steps.xcrun.outputs.db }}
+          key: ${{ steps.xcrun.outputs.key }}
       - if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
@@ -405,6 +434,15 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: scripts/ci-mtimes.sh
+      - id: xcrun
+        run: |
+          echo "db=$(getconf DARWIN_USER_TEMP_DIR)xcrun_db" >> "$GITHUB_OUTPUT"
+          echo "key=xcrun-$GITHUB_JOB-$ImageOS-$ImageVersion-$(xcode-select -p | shasum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+      - id: xcrun-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ steps.xcrun.outputs.db }}
+          key: ${{ steps.xcrun.outputs.key }}
       - id: packages
         run: |
           packages=()
@@ -428,6 +466,11 @@ jobs:
       - env:
           PACKAGES: ${{ steps.packages.outputs.packages }}
         run: scripts/ci-env.sh make test-swift SWIFT_PACKAGES="$PACKAGES" SWIFT_TEST_FLAGS="$SWIFT_TEST_FLAGS"
+      - if: ${{ github.ref == 'refs/heads/main' && steps.xcrun-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ steps.xcrun.outputs.db }}
+          key: ${{ steps.xcrun.outputs.key }}
       - if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
@@ -447,6 +490,15 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: scripts/ci-mtimes.sh
+      - id: xcrun
+        run: |
+          echo "db=$(getconf DARWIN_USER_TEMP_DIR)xcrun_db" >> "$GITHUB_OUTPUT"
+          echo "key=xcrun-$GITHUB_JOB-$ImageOS-$ImageVersion-$(xcode-select -p | shasum | cut -c1-12)" >> "$GITHUB_OUTPUT"
+      - id: xcrun-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ steps.xcrun.outputs.db }}
+          key: ${{ steps.xcrun.outputs.key }}
       - id: cache
         uses: actions/cache/restore@v4
         with:
@@ -456,6 +508,11 @@ jobs:
             kit-release-${{ hashFiles('swift/Kit/Package.resolved') }}-
             kit-release-
       - run: scripts/ci-env.sh make test-kit-release SWIFT_TEST_FLAGS="$SWIFT_TEST_FLAGS"
+      - if: ${{ github.ref == 'refs/heads/main' && steps.xcrun-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ steps.xcrun.outputs.db }}
+          key: ${{ steps.xcrun.outputs.key }}
       - if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
