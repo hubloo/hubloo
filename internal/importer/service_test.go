@@ -493,6 +493,8 @@ func TestASessionAnnouncedKeepsItsSecretsInTheService(t *testing.T) {
 	f.watcher.setLive("a", true)
 	f.start(t)
 	f.watcher.write(t, "a")
+	// The service takes a tick once it imported the conversation, while it was live.
+	f.tick(t)
 	// The user takes the session back while the service still watches its conversation: it gets
 	// the settings of the app, keys included.
 	imported.Settings = &hubloov1.SessionSettings{
