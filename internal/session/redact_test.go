@@ -21,6 +21,7 @@ func full() *hubloov1.Session {
 		Unread: true, Archived: true, ArchivedAutomatically: true, ParentSessionId: "ses_0", ForkedFromSessionId: "ses_f", Summary: "Done",
 		EffortPending: true, Imported: true, IsLive: true, Deleted: true,
 		Git:        &hubloov1.GitState{SessionId: "ses_1", Branch: "fix"},
+		Worksite:   &hubloov1.Worksite{Provider: "colony", Name: "ses-1", Dir: "/colony/envs/ses-1"},
 		CreateTime: timestamppb.Now(), UpdateTime: timestamppb.Now(),
 		PendingPermissions: []*hubloov1.PermissionRequest{{RequestId: "per_1", ToolName: "Bash"}},
 		Failure:            &hubloov1.SessionFailure{Kind: hubloov1.NoticeKind_NOTICE_KIND_FAILED, Code: "AGENT_FAILED"},
