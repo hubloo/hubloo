@@ -62,26 +62,33 @@ A PostgreSQL implementation brings its own SQL and migrations, and passes the sa
   history they stay in. Every query of the users skips them, and their name is free again.
 - A deleted session leaves nothing of the user behind. Its unit of work marks it and its
   sub-agents `deleted`, empties their rows of the title, folder, settings and everything else of
-  the user but their items and touched paths, and removes their read cursors and import states;
-  every query skips a session marked so. The purge (`internal/session/sqlite`) then removes their
-  items and touched paths, and the search indexes follow by their triggers, then their rows. Its
-  events cannot go, or the numbering would have a gap: each is replaced with the session event
-  marked `deleted`, keeping its sequence and time, and one more such event is appended. A client
-  replaying them forgets the session and reads nothing of it. The executor keeps the conversation
-  in its own history: `deleted_conversations` keeps only the identifier the executor knows it by,
+  the user but their items, touched paths and events, removes their read cursors and import
+  states, and appends for each the session event marked `deleted`; every query skips a session
+  marked so. Its events cannot go, or the numbering would have a gap: from the commit of the
+  deletion on, the event log reads every event of a session marked `deleted` as that session
+  event, with its sequence and time, never what it holds, so a client replaying them forgets the
+  session and reads nothing of it. The purge (`internal/session/sqlite`) then removes their items
+  and touched paths, and the search indexes follow by their triggers, rewrites each of their
+  events into that session event and clears its `session_id`, and removes their rows once no
+  event names them: the events never read whole again. The executor keeps the conversation in
+  its own history: `deleted_conversations` keeps only the identifier the executor knows it by,
   and the import of the history refuses it from then on, whoever deleted it. `secure_delete`, on
   the connection and on the search indexes, overwrites what the deletion frees.
 - Removing a row from a search index that overwrites what it removes costs from a fraction of a
-  millisecond to a few, with the words of the row: too long for the thousands of items of a
-  session to go in one transaction, which would hold the write lock for minutes and the memory of
-  all of it. So a deletion, and the clear of the items an import replaces, only mark the rows in
-  their unit of work: the items a clear hides are those below the `items_from` of their session,
-  its touched paths are listed in `cleared_paths`. Every query skips what is marked, and the
-  purge, which answers no user and so works on the marks of all of them, removes it in the
-  background, in transactions sized to hold the lock about 200 ms, then the rows of the sessions
-  deleted; it resumes after a restart from the marks. The search indexes keep overwriting what
-  they remove: the text of a session deleted leaves the file within minutes, never readable
-  through the service meanwhile.
+  millisecond to half a second, with the words of the row, and rewriting the events of a long
+  session takes seconds: too long for the thousands of items and events of a session to go in one
+  transaction, which would hold the write lock for minutes, past the time a write waits for it,
+  and the memory of all of it. So a deletion, and the clear of the items an import replaces, only
+  mark the rows in their unit of work: the items a clear hides are those below the `items_from` of
+  their session, its touched paths are listed in `cleared_paths`. Every query skips what is
+  marked, and the purge, which answers no user and so works on the marks of all of them, removes
+  it in the background, then the rows of the sessions deleted; it resumes after a restart from
+  the marks. Its transactions remove one row per statement and stop once they have held the write
+  lock 200 ms, less what the commit and the end of the last row added to the transaction before:
+  a transaction holds the lock about 200 ms, its commit included, and past that the removal of one
+  row at most. A pause of 100 ms between two lets the writes waiting through; a transaction held
+  past a second is logged. The search indexes keep overwriting what they remove: the text of a
+  session deleted leaves the file within minutes, never readable through the service meanwhile.
 
 ## The cache of the app
 
