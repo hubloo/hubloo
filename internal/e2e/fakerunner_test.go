@@ -13,8 +13,12 @@ package e2e_test
 // last words, "Ask" asks a question it waits an answer for until it stops, "Stream" streams a
 // long answer word by word, at the pace of a model, its last word once the test saw the first,
 // "Move" runs a cd into the worktree movedTo of its folder, as the runner tells once the call ends,
-// "Delegate" starts a sub-agent in the background, which ends as the next turn starts, and "Hold"
-// starts working and goes on until it stops, its turn then ending as an interrupted one. A message of the service, which asks the agent to go
+// "Delegate" starts a sub-agent in the background, which ends as the next turn starts, "Hold"
+// starts working and goes on until it stops, its turn then ending as an interrupted one, and "Busy"
+// works until an Interrupt, or a SendNow for a message waiting, ends its turn as an interrupted
+// one, the messages sent meanwhile coming next in a turn of their own, together, as Claude Code
+// takes its queue. It writes each Interrupt and SendNow to controls in the folder of the session.
+// A message of the service, which asks the agent to go
 // on with a turn a restart cut short, is answered with wentOn. Stop, or the end of stdin, ends the
 // session as the runner does once the agent has stopped.
 
@@ -25,6 +29,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -50,6 +55,7 @@ const (
 	moveText     = "Move"
 	delegateText = "Delegate"
 	holdText     = "Hold"
+	busyText     = "Busy"
 	summary      = "Completed by the fake agent."
 )
 
@@ -58,6 +64,10 @@ const (
 	holding = "Working on it."
 	wentOn  = "Went on with the turn."
 )
+
+// controls is the file, in the folder of the session, the fake runner writes each Interrupt and
+// SendNow to, a line each: "interrupt" or "send-now", then the identifiers it names.
+const controls = "controls"
 
 // movedTo is the folder, in the folder of the session, the agent moves into to "Move".
 const movedTo = ".worktrees/login"
@@ -158,6 +168,9 @@ func (a *fakeAgent) turn(send *runnerv1.Send) {
 	case send.GetText() == holdText:
 		a.assistant(send.GetId(), map[string]any{"type": "text", "text": holding})
 		a.holdUntilStopped()
+	case send.GetText() == busyText:
+		a.busyTurn(send)
+		return
 	case send.GetText() == delegateText:
 		a.delegateTurn(send)
 	case send.GetText() == completeText:
@@ -321,6 +334,74 @@ func (a *fakeAgent) askTurn() {
 			PermissionCancelled: &runnerv1.PermissionCancelled{RequestId: "per_ask"},
 		}})
 		a.interrupted()
+	}
+}
+
+// busyTurn works until an Interrupt, or a SendNow for a message waiting in its queue, ends its turn
+// as an interrupted one; the messages sent meanwhile then come together in the next turn.
+func (a *fakeAgent) busyTurn(send *runnerv1.Send) {
+	a.assistant(send.GetId(), map[string]any{"type": "text", "text": holding})
+	var queued []*runnerv1.Send
+	waits := func(id string) bool {
+		return slices.ContainsFunc(queued, func(q *runnerv1.Send) bool { return q.GetId() == id })
+	}
+	for stopped := false; !stopped; {
+		cmd := a.next()
+		switch {
+		case cmd.GetSend() != nil:
+			queued = append(queued, cmd.GetSend())
+			a.lifecycle(cmd.GetSend().GetId(), "queued")
+		case cmd.GetInterrupt() != nil:
+			fakeControl(a.start, "interrupt", cmd.GetInterrupt().GetQueuedIds()...)
+			stopped = true
+		case cmd.GetSendNow() != nil:
+			fakeControl(a.start, "send-now", cmd.GetSendNow().GetMessageId())
+			stopped = waits(cmd.GetSendNow().GetMessageId())
+		}
+	}
+	a.result(true, send.GetId())
+	if len(queued) > 0 {
+		ids := make([]string, 0, len(queued))
+		texts := make([]string, 0, len(queued))
+		for _, q := range queued {
+			a.lifecycle(q.GetId(), "started")
+			ids, texts = append(ids, q.GetId()), append(texts, q.GetText())
+		}
+		a.assistant(ids[0], map[string]any{"type": "text", "text": "Took " + strings.Join(texts, ", ") + "."})
+		a.result(false, ids...)
+	}
+	a.message(map[string]any{"type": "system", "subtype": "session_state_changed", "state": "idle"})
+}
+
+// lifecycle says where the message of the user id stands in the queue, as Claude Code does.
+func (a *fakeAgent) lifecycle(id, state string) {
+	a.message(map[string]any{"type": "command_lifecycle", "command_uuid": id, "state": state})
+}
+
+// result ends a turn that took the messages of the user ids, as an interrupted one when stopped.
+func (a *fakeAgent) result(stopped bool, ids ...string) {
+	subtype := "success"
+	if stopped {
+		subtype = "error_during_execution"
+	}
+	a.message(map[string]any{
+		"type": "result", "subtype": subtype, "is_error": stopped, "duration_ms": 1200,
+		"usage": map[string]any{"input_tokens": 10, "output_tokens": 5}, "user_message_uuids": ids,
+	})
+}
+
+// fakeControl appends a line to the controls of the folder of the session.
+func fakeControl(start *runnerv1.Start, name string, ids ...string) {
+	file, err := os.OpenFile(filepath.Join(start.GetCwd(), controls), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		fakeFail(err.Error())
+	}
+	_, err = file.WriteString(strings.Join(append([]string{name}, ids...), " ") + "\n")
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		fakeFail(err.Error())
 	}
 }
 
