@@ -272,6 +272,24 @@ func (r *run) give(
 	return nil
 }
 
+// Continue gives the agent the request to go on with the turn a restart cut short, as a message
+// of the service the agent keeps as one nobody typed: the conversation shows no message of the
+// user for it.
+func (r *run) Continue(ctx context.Context) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.exited {
+		return executor.ErrStopped
+	}
+	key := newMessageID()
+	send := &runnerv1.Send{Id: key, Text: continuePrompt, Synthetic: true}
+	if err := r.send(ctx, &runnerv1.Command{Command: &runnerv1.Command_Send{Send: send}}); err != nil {
+		return err
+	}
+	r.post(r.t.continued(key))
+	return nil
+}
+
 func (r *run) Interrupt(ctx context.Context) error {
 	return r.command(ctx, &runnerv1.Command{Command: &runnerv1.Command_Interrupt{Interrupt: &runnerv1.Interrupt{}}})
 }

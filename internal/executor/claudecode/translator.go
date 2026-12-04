@@ -231,6 +231,18 @@ func (t *translator) userSent(
 	return t.flush(), true
 }
 
+// continued records the request to go on with a cut turn, given to the agent under key: it opens
+// a turn as a message of the user does, or waits in the queue of the agent while it works, but
+// the conversation shows no item for it. Nothing follows it in the queue: the agent stamps it as
+// it takes it, and a message given after it waits for the turn it opens.
+func (t *translator) continued(key string) []executor.Update {
+	if !t.working {
+		t.opener = key
+		t.beginTurn()
+	}
+	return t.flush()
+}
+
 // next puts the message of the user under key, sent now, before the messages queued but after
 // those sent now before it, where the runner puts it; one no longer waiting stays out of it.
 func (t *translator) next(key string) {
@@ -296,6 +308,14 @@ func (t *translator) endLeftTurn() {
 // dropped takes out of the queue the message of the user under key the agent let go before it
 // took it: withdrawn as the user asked, or to be given again.
 func (t *translator) dropped(key string, withdrawn bool) {
+	if _, ok := t.users[key]; !ok {
+		// A request to go on with a cut turn has no item: only the turn it opened ends with it.
+		if key != "" && key == t.opener {
+			t.opener, t.openerLeft = "", true
+			t.endLeftTurn()
+		}
+		return
+	}
 	if withdrawn {
 		t.out = append(t.out, t.takeBack(key)...)
 		return

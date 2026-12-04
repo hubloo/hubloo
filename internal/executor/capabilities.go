@@ -94,6 +94,14 @@ type Withdrawer interface {
 	Withdraw(ctx context.Context, clientMessageID string) (bool, error)
 }
 
+// Continuer is a Run that can go on with the turn a restart or a crash cut short.
+type Continuer interface {
+	// Continue asks the agent, started again where its session stood, to go on with the turn it
+	// was in when it stopped. The request opens a turn as a message of the user does, or waits in
+	// the queue while the agent works, but the conversation shows no message of the user for it.
+	Continue(ctx context.Context) error
+}
+
 // Forker is a Run that can copy its conversation into a new session.
 type Forker interface {
 	// Fork copies the conversation before the message of the user clientMessageID into a new
