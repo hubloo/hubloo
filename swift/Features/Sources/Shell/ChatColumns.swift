@@ -75,6 +75,7 @@ struct ChatColumns<Chat: View, Draft: View>: View {
         return draft(beside)
             .environment(\.titleBarTopInset, ShellLayout.cardHeaderInset)
             .environment(\.titleBarTrailingInset, trailingInset(of: .draft(beside)))
+            .environment(\.isActiveChat, isActive)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .surface(.card)
             .activeOutline(isActive)

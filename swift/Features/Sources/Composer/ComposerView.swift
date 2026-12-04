@@ -53,6 +53,9 @@ public struct ComposerScreen: View {
 public struct ComposerView: View {
     @Bindable private var model: ComposerModel
     private let dock: DockContent?
+    /// regainsFocus says the text takes the focus back as the window comes forward again, while its
+    /// chat is the active one: not while the chat rewinds, which holds the keys.
+    private let regainsFocus: Bool
     @State private var isImporting = false
     @State private var textFocus = TextFocus()
     @Environment(\.undoManager) private var undoManager
@@ -60,10 +63,12 @@ public struct ComposerView: View {
     /// The navigation of the window, absent from a preview.
     @Environment(Navigation.self) private var navigation: Navigation?
 
-    /// The composer of the given model; a dock, when given, replaces its bubble.
-    public init(model: ComposerModel, dock: DockContent? = nil) {
+    /// The composer of the given model; a dock, when given, replaces its bubble. regainsFocus false
+    /// leaves the focus where it is as the window comes forward again.
+    public init(model: ComposerModel, dock: DockContent? = nil, regainsFocus: Bool = true) {
         self.model = model
         self.dock = dock
+        self.regainsFocus = regainsFocus
     }
 
     public var body: some View {
@@ -216,12 +221,13 @@ public struct ComposerView: View {
         }
     }
 
-    /// The text of the composer, which hands the images of a paste or a drop to the model.
+    /// The text of the composer, which hands the images of a paste or a drop to the model. The text
+    /// of the active chat takes the focus back as the window comes forward again.
     private var input: ComposerInput {
         #if canImport(AppKit)
             ComposerInput(
                 String(localized: "Write to Claude…", bundle: #bundle), text: $model.text, isFocused: focus,
-                onKey: key,
+                regainsFocus: isActiveChat && regainsFocus, onKey: key,
                 onPaste: { model.paste($0, undoManager: undoManager) },
                 images: .attaching(to: model.attachments)
             )
