@@ -120,6 +120,19 @@ const (
 	// The service restarted while the agent worked, and started it again where its session stood to
 	// go on with the turn it was in.
 	NoticeKind_NOTICE_KIND_CONTINUED_AFTER_RESTART NoticeKind = 14
+	// The provider meant to prepare a worksite for the session failed, or could not give it again:
+	// the agent works in the folder of the session, or in the worksite as it was left. The code of
+	// the notice says why.
+	NoticeKind_NOTICE_KIND_WORKSITE_DECLINED NoticeKind = 15
+	// The worksite of the session and its branch were gone: the agent works in a new one, from the
+	// default branch of its repository.
+	NoticeKind_NOTICE_KIND_WORKSITE_RENEWED NoticeKind = 16
+	// The worksite of a duplicate or a fork starts from the branch of its source as the origin has
+	// it: what the source did not push is not in it.
+	NoticeKind_NOTICE_KIND_WORKSITE_FROM_ORIGIN NoticeKind = 17
+	// The worksite of the session could not be given again, and its folder is gone: the agent cannot
+	// start.
+	NoticeKind_NOTICE_KIND_WORKSITE_UNAVAILABLE NoticeKind = 18
 )
 
 // Enum value maps for NoticeKind.
@@ -140,6 +153,10 @@ var (
 		12: "NOTICE_KIND_COMPACTED",
 		13: "NOTICE_KIND_CONTINUED_AFTER_CRASH",
 		14: "NOTICE_KIND_CONTINUED_AFTER_RESTART",
+		15: "NOTICE_KIND_WORKSITE_DECLINED",
+		16: "NOTICE_KIND_WORKSITE_RENEWED",
+		17: "NOTICE_KIND_WORKSITE_FROM_ORIGIN",
+		18: "NOTICE_KIND_WORKSITE_UNAVAILABLE",
 	}
 	NoticeKind_value = map[string]int32{
 		"NOTICE_KIND_UNSPECIFIED":             0,
@@ -157,6 +174,10 @@ var (
 		"NOTICE_KIND_COMPACTED":               12,
 		"NOTICE_KIND_CONTINUED_AFTER_CRASH":   13,
 		"NOTICE_KIND_CONTINUED_AFTER_RESTART": 14,
+		"NOTICE_KIND_WORKSITE_DECLINED":       15,
+		"NOTICE_KIND_WORKSITE_RENEWED":        16,
+		"NOTICE_KIND_WORKSITE_FROM_ORIGIN":    17,
+		"NOTICE_KIND_WORKSITE_UNAVAILABLE":    18,
 	}
 )
 
@@ -1101,7 +1122,7 @@ const file_hubloo_v1_item_proto_rawDesc = "" +
 	"\x18TOOL_CALL_STATUS_RUNNING\x10\x01\x12\x1e\n" +
 	"\x1aTOOL_CALL_STATUS_SUCCEEDED\x10\x02\x12\x1b\n" +
 	"\x17TOOL_CALL_STATUS_FAILED\x10\x03\x12\x1c\n" +
-	"\x18TOOL_CALL_STATUS_REFUSED\x10\x04*\xf0\x03\n" +
+	"\x18TOOL_CALL_STATUS_REFUSED\x10\x04*\x81\x05\n" +
 	"\n" +
 	"NoticeKind\x12\x1b\n" +
 	"\x17NOTICE_KIND_UNSPECIFIED\x10\x00\x12#\n" +
@@ -1119,7 +1140,11 @@ const file_hubloo_v1_item_proto_rawDesc = "" +
 	"\x1aNOTICE_KIND_FOLDER_MISSING\x10\v\x12\x19\n" +
 	"\x15NOTICE_KIND_COMPACTED\x10\f\x12%\n" +
 	"!NOTICE_KIND_CONTINUED_AFTER_CRASH\x10\r\x12'\n" +
-	"#NOTICE_KIND_CONTINUED_AFTER_RESTART\x10\x0e*\xaa\x02\n" +
+	"#NOTICE_KIND_CONTINUED_AFTER_RESTART\x10\x0e\x12!\n" +
+	"\x1dNOTICE_KIND_WORKSITE_DECLINED\x10\x0f\x12 \n" +
+	"\x1cNOTICE_KIND_WORKSITE_RENEWED\x10\x10\x12$\n" +
+	" NOTICE_KIND_WORKSITE_FROM_ORIGIN\x10\x11\x12$\n" +
+	" NOTICE_KIND_WORKSITE_UNAVAILABLE\x10\x12*\xaa\x02\n" +
 	"\fApiErrorKind\x12\x1e\n" +
 	"\x1aAPI_ERROR_KIND_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16API_ERROR_KIND_NETWORK\x10\x01\x12!\n" +

@@ -127,6 +127,23 @@ public nonisolated enum Hubloo_V1_NoticeKind: SwiftProtobuf.Enum, Swift.CaseIter
   /// The service restarted while the agent worked, and started it again where its session stood to
   /// go on with the turn it was in.
   case continuedAfterRestart // = 14
+
+  /// The provider meant to prepare a worksite for the session failed, or could not give it again:
+  /// the agent works in the folder of the session, or in the worksite as it was left. The code of
+  /// the notice says why.
+  case worksiteDeclined // = 15
+
+  /// The worksite of the session and its branch were gone: the agent works in a new one, from the
+  /// default branch of its repository.
+  case worksiteRenewed // = 16
+
+  /// The worksite of a duplicate or a fork starts from the branch of its source as the origin has
+  /// it: what the source did not push is not in it.
+  case worksiteFromOrigin // = 17
+
+  /// The worksite of the session could not be given again, and its folder is gone: the agent cannot
+  /// start.
+  case worksiteUnavailable // = 18
   case UNRECOGNIZED(Int)
 
   public init() {
@@ -150,6 +167,10 @@ public nonisolated enum Hubloo_V1_NoticeKind: SwiftProtobuf.Enum, Swift.CaseIter
     case 12: self = .compacted
     case 13: self = .continuedAfterCrash
     case 14: self = .continuedAfterRestart
+    case 15: self = .worksiteDeclined
+    case 16: self = .worksiteRenewed
+    case 17: self = .worksiteFromOrigin
+    case 18: self = .worksiteUnavailable
     default: self = .UNRECOGNIZED(rawValue)
     }
   }
@@ -171,6 +192,10 @@ public nonisolated enum Hubloo_V1_NoticeKind: SwiftProtobuf.Enum, Swift.CaseIter
     case .compacted: return 12
     case .continuedAfterCrash: return 13
     case .continuedAfterRestart: return 14
+    case .worksiteDeclined: return 15
+    case .worksiteRenewed: return 16
+    case .worksiteFromOrigin: return 17
+    case .worksiteUnavailable: return 18
     case .UNRECOGNIZED(let i): return i
     }
   }
@@ -192,6 +217,10 @@ public nonisolated enum Hubloo_V1_NoticeKind: SwiftProtobuf.Enum, Swift.CaseIter
     .compacted,
     .continuedAfterCrash,
     .continuedAfterRestart,
+    .worksiteDeclined,
+    .worksiteRenewed,
+    .worksiteFromOrigin,
+    .worksiteUnavailable,
   ]
 
 }
@@ -589,7 +618,7 @@ nonisolated extension Hubloo_V1_ToolCallStatus: SwiftProtobuf._ProtoNameProvidin
 }
 
 nonisolated extension Hubloo_V1_NoticeKind: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0NOTICE_KIND_UNSPECIFIED\0\u{1}NOTICE_KIND_RESUMED_AFTER_CRASH\0\u{1}NOTICE_KIND_RESUMED_AFTER_RESTART\0\u{1}NOTICE_KIND_CLAUDE_NOT_FOUND\0\u{1}NOTICE_KIND_CLAUDE_TOO_OLD\0\u{1}NOTICE_KIND_START_FAILED\0\u{1}NOTICE_KIND_FAILED\0\u{1}NOTICE_KIND_LOST\0\u{1}NOTICE_KIND_QUESTION_LOST\0\u{1}NOTICE_KIND_API_ERROR\0\u{1}NOTICE_KIND_CONVERSATION_NOT_FOUND\0\u{1}NOTICE_KIND_FOLDER_MISSING\0\u{1}NOTICE_KIND_COMPACTED\0\u{1}NOTICE_KIND_CONTINUED_AFTER_CRASH\0\u{1}NOTICE_KIND_CONTINUED_AFTER_RESTART\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0NOTICE_KIND_UNSPECIFIED\0\u{1}NOTICE_KIND_RESUMED_AFTER_CRASH\0\u{1}NOTICE_KIND_RESUMED_AFTER_RESTART\0\u{1}NOTICE_KIND_CLAUDE_NOT_FOUND\0\u{1}NOTICE_KIND_CLAUDE_TOO_OLD\0\u{1}NOTICE_KIND_START_FAILED\0\u{1}NOTICE_KIND_FAILED\0\u{1}NOTICE_KIND_LOST\0\u{1}NOTICE_KIND_QUESTION_LOST\0\u{1}NOTICE_KIND_API_ERROR\0\u{1}NOTICE_KIND_CONVERSATION_NOT_FOUND\0\u{1}NOTICE_KIND_FOLDER_MISSING\0\u{1}NOTICE_KIND_COMPACTED\0\u{1}NOTICE_KIND_CONTINUED_AFTER_CRASH\0\u{1}NOTICE_KIND_CONTINUED_AFTER_RESTART\0\u{1}NOTICE_KIND_WORKSITE_DECLINED\0\u{1}NOTICE_KIND_WORKSITE_RENEWED\0\u{1}NOTICE_KIND_WORKSITE_FROM_ORIGIN\0\u{1}NOTICE_KIND_WORKSITE_UNAVAILABLE\0")
 }
 
 nonisolated extension Hubloo_V1_ApiErrorKind: SwiftProtobuf._ProtoNameProviding {

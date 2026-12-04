@@ -2423,6 +2423,13 @@ components:
           description: |-
             Whether it was deleted: the session event that says so carries only its identifier, and a
              client forgets the session. The events journaled of the session before are replaced with it.
+        worksite:
+          allOf:
+            - $ref: '#/components/schemas/hubloo.v1.Worksite'
+          description: |-
+            Where its agent works when a provider of the machine prepared a folder for it from cwd, such as
+             an environment of Colony; absent when its agent works in cwd. cwd stays the folder the user
+             chose, which the session is listed under.
       description: Session is an agent session of the user on this machine.
     hubloo.v1.SessionFailure:
       type: object
@@ -2789,6 +2796,37 @@ components:
           description: |-
             Whether the message left the queue: false when the agent took it first, or it waits in no
              queue.
+    hubloo.v1.Worksite:
+      type: object
+      properties:
+        provider:
+          type: string
+          description: The provider that prepared it, such as colony.
+        name:
+          type: string
+          description: Its name with the provider, such as the name of the environment.
+        repository:
+          type: string
+          description: The repository it is a worktree of, as the provider names it, such as owner/name.
+        dir:
+          type: string
+          description: The folder the agent works in.
+        branch:
+          type: string
+          description: The branch it works on, as it was when it was last prepared or let go.
+        released:
+          type: boolean
+          description: |-
+            Whether the session let it go, once archived: the folder is gone, and the next start of the
+             agent prepares it again on its branch.
+        kept:
+          type: string
+          description: |-
+            Why the provider kept it when the session let it go: UNPUSHED_WORK for commits not pushed,
+             UNCOMMITTED_WORK for changes not committed; empty otherwise.
+      description: |-
+        Worksite is a folder a provider of the machine prepared for the agent of a session from the folder
+         its user chose: an environment of Colony (docs/colony.md).
 tags:
   - name: AccessService
     description: AccessService pairs a person with the service and keeps the keys they sign with (docs/remote.md).
