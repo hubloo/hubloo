@@ -475,12 +475,12 @@ func (s *service) SuggestFiles(ctx context.Context, userID string, req *hubloov1
 }
 
 // folder is the folder the agent of a session works in now: the one its git state follows, as
-// when it moved into a worktree, else the folder of the session.
+// when it moved into a worktree, else its worksite, else the folder of the session.
 func (s *service) folder(userID string, sess *hubloov1.Session) string {
 	if git, ok := s.tracker.State(userID, sess.GetId()); ok && git.GetCwd() != "" {
 		return git.GetCwd()
 	}
-	return sess.GetCwd()
+	return workingFolder(sess)
 }
 
 func (s *service) Rewind(ctx context.Context, userID string, req *hubloov1.RewindSessionRequest) (*hubloov1.RewindSessionResponse, error) {
@@ -634,6 +634,7 @@ func (s *service) Fork(ctx context.Context, userID string, req *hubloov1.ForkSes
 	if err != nil {
 		return nil, fmt.Errorf("fork the session: %w", err)
 	}
+	fork = s.branchSite(ctx, userID, source, fork)
 	// The fork shows the state of its folder and its pull request before its agent starts.
 	s.follow(ctx, userID, fork)
 	got, err := s.Get(ctx, userID, fork.GetId())

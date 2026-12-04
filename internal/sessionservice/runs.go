@@ -16,6 +16,7 @@ import (
 	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/store"
+	"github.com/hubloo/hubloo/internal/worksite"
 )
 
 // The codes of the failures a session records, beside those of the errors of claude.
@@ -222,11 +223,15 @@ func (s *service) start(
 	}
 	log := s.log.With().Str("session_id", sessionID).Logger()
 	exec, err := s.executors.Get(sess.GetKind())
+	var site worksite.Site
+	if err == nil {
+		site, err = s.place(ctx, userID, sess, started)
+	}
 	if err == nil {
 		var run executor.Run
 		run, err = exec.Start(ctx, executor.Spec{
-			UserID: userID, SessionID: sessionID, Cwd: sess.GetCwd(), Resume: resume, AgentSessionID: agentSessionID,
-			Settings: ExecutorSettings(sess.GetSettings()),
+			UserID: userID, SessionID: sessionID, Cwd: site.Dir, Resume: resume, AgentSessionID: agentSessionID,
+			Settings: ExecutorSettings(sess.GetSettings()), SystemPromptAppend: site.Instructions, Worksite: site,
 		})
 		if err == nil {
 			lr := &liveRun{
@@ -342,8 +347,17 @@ func (s *service) halt(ctx context.Context, lr *liveRun) error {
 // a message sent meanwhile comes after it.
 func (s *service) startBehind(userID, sessionID string, first *hubloov1.UserMessage, images []executor.Image) {
 	unlock := s.starting.lock(sessionID)
+	prep := s.beginPreparing(sessionID)
 	start := func() {
 		defer unlock()
+		if s.prepare(prep, userID, sessionID) {
+			// A deletion, an archive or a stop took the session over: its agent does not start, and
+			// the message stays in the conversation for the user to send again.
+			if _, err := s.sessions.Get(s.backgroundCtx, userID, sessionID); err == nil && first != nil {
+				s.keep(context.WithoutCancel(s.backgroundCtx), userID, sessionID, first)
+			}
+			return
+		}
 		ctx, cancel := context.WithTimeout(s.backgroundCtx, startTimeout)
 		defer cancel()
 		s.startFirst(ctx, userID, sessionID, first, images)
@@ -431,15 +445,31 @@ func (s *service) undrop(ctx context.Context, lr *liveRun) {
 // stopBehind stops the agent of a deleted session behind the answer of the deletion: it may take
 // seconds to end what it was doing, which the app need not wait for. A service stopping stops it
 // with the others.
-func (s *service) stopBehind(lr *liveRun) {
+func (s *service) stopBehind(lr *liveRun, sessionID string, site worksite.Site) {
+	if lr == nil && site.Provider == "" {
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closing {
 		return
 	}
 	s.behind.Go(func() {
-		if err := s.halt(s.backgroundCtx, lr); err != nil {
-			lr.log.Warn().Err(err).Msg("stop the agent of a deleted session")
+		if lr != nil {
+			if err := s.halt(s.backgroundCtx, lr); err != nil {
+				// The worksite stays with its provider rather than go under an agent still in it.
+				lr.log.Warn().Err(err).Msg("stop the agent of a deleted session")
+				return
+			}
+		}
+		if site.Provider == "" {
+			return
+		}
+		ctx, cancel := context.WithTimeout(s.backgroundCtx, releaseTimeout)
+		defer cancel()
+		if _, err := s.sites.Release(ctx, site, false); err != nil {
+			s.log.Warn().Str("session_id", sessionID).Str("worksite", site.Name).Str("code", codeOf(err, "RELEASE_FAILED")).
+				Msg("let the worksite of a deleted session go: it stays with its provider")
 		}
 	})
 }
@@ -1068,6 +1098,10 @@ func startFailure(err error) *hubloov1.SessionFailure {
 		return &hubloov1.SessionFailure{Kind: hubloov1.NoticeKind_NOTICE_KIND_CLAUDE_NOT_FOUND, Code: compat.ErrClaudeNotFound.Error()}
 	case errors.Is(err, compat.ErrClaudeTooOld):
 		return &hubloov1.SessionFailure{Kind: hubloov1.NoticeKind_NOTICE_KIND_CLAUDE_TOO_OLD, Code: compat.ErrClaudeTooOld.Error()}
+	case errors.Is(err, ErrWorksiteUnavailable):
+		return &hubloov1.SessionFailure{
+			Kind: hubloov1.NoticeKind_NOTICE_KIND_WORKSITE_UNAVAILABLE, Code: ErrWorksiteUnavailable.Error(),
+		}
 	default:
 		return &hubloov1.SessionFailure{Kind: hubloov1.NoticeKind_NOTICE_KIND_START_FAILED, Code: CodeStartFailed}
 	}
