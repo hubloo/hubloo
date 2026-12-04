@@ -49,6 +49,9 @@ const (
 	CapabilityPullRequests Capability = "pull_requests"
 	// CapabilityChecks is a connector knowing the checks of the branch.
 	CapabilityChecks Capability = "checks"
+	// CapabilityWorksite is the session working in a worksite of a provider, such as an
+	// environment of Colony.
+	CapabilityWorksite Capability = "worksite"
 )
 
 // Block is a block of information about a session: what the glossary calls a module. It is not
@@ -90,6 +93,7 @@ type Input struct {
 	Git             GitReader
 	PullRequests    PullRequestReader
 	Checks          CheckReader
+	Worksite        WorksiteSource
 }
 
 // Has tells whether the session offers every one of the capabilities.

@@ -233,3 +233,66 @@ type Check struct {
 	Duration time.Duration
 	URL      string
 }
+
+// WorksiteSource reads the worksite a session works in, and discards what it keeps.
+type WorksiteSource interface {
+	// Worksite returns the worksite of the session.
+	Worksite(ctx context.Context, sessionID string) (Worksite, error)
+	// Discard lets the worksite of the session go with the work it kept, which is lost.
+	Discard(ctx context.Context, sessionID string) error
+}
+
+// WorksiteKept is why a worksite was kept when its session let it go.
+type WorksiteKept int
+
+// The reasons a worksite is kept. The zero value is a worksite not kept.
+const (
+	WorksiteNotKept WorksiteKept = iota
+	// WorksiteUnpushedWork: its branch holds commits not pushed.
+	WorksiteUnpushedWork
+	// WorksiteUncommittedWork: it holds changes not committed.
+	WorksiteUncommittedWork
+)
+
+// Worksite is the worksite of a session as the inspector shows it: where its agent works, and what
+// runs there.
+type Worksite struct {
+	// Provider names the provider that gave it, such as colony.
+	Provider string
+	// Name is its name with its provider, such as the name of an environment of Colony.
+	Name   string
+	Branch string
+	// Kept is why the session let it go without it going; WorksiteNotKept otherwise.
+	Kept WorksiteKept
+	// Released tells that the session let it go.
+	Released bool
+	// Runs are the commands it runs, then those it waits to run, through what its provider shares
+	// between the worksites of the machine.
+	Runs []WorksiteRun
+	// Processes are the processes it keeps running, such as servers.
+	Processes []WorksiteProcess
+	// Devices are the devices it holds, such as a simulator.
+	Devices []WorksiteDevice
+}
+
+// WorksiteRun is a command a worksite runs, or waits to run.
+type WorksiteRun struct {
+	Command string
+	// Waiting tells that it waits for its turn, Place being its place among every command that
+	// waits on the machine, from 1.
+	Waiting bool
+	Place   int
+	// Since is when it started running; zero while it waits, or when unknown.
+	Since time.Time
+}
+
+// WorksiteProcess is a process a worksite keeps, such as a server.
+type WorksiteProcess struct {
+	Name    string
+	Running bool
+}
+
+// WorksiteDevice is a device a worksite holds, such as a simulator.
+type WorksiteDevice struct {
+	Name string
+}
