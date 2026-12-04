@@ -122,8 +122,10 @@ in the search. You can change this later in Réglages → Machines.
 - **Queue**: a message you write while the agent works reaches it at once, and the agent reads it
   at its next step, between two of its actions, or once its turn ends when none is left. Until
   then it waits at the end of the chat behind a clock, each in full with its images and in the order
-  you wrote them: send one right away (the agent stops to read it), edit it, its images back in the
-  composer, or remove it.
+  you wrote them: send one right away, as Ctrl+Enter does in Claude Code (the agent makes way for it
+  at once, the others waiting going with it in the order you wrote them), edit it, its images back
+  in the composer, or remove it. Stopping the agent sends the messages waiting next, all together,
+  in that order.
 - **Model, effort and mode**: switch the model, the effort and the permission mode of a session
   from the composer; the settings hold the defaults of new sessions.
 - **Inspector**: the context window, the limits of your subscription, the machine the session runs
