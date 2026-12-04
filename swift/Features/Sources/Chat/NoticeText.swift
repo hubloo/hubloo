@@ -2,9 +2,9 @@ import Foundation
 import Kit
 
 /// NoticeText writes the line of a notice of the service in the language of the user: the service
-/// says what happened by a kind, and only a notice without one carries its own text. A restart never
-/// continues the turn it cut, but gives the agent the messages still queued, so its line asks the
-/// user nothing.
+/// says what happened by a kind, and the text it gives is the line of a notice without one, or of a
+/// kind newer than the app. An agent started again goes on with the turn a restart cut, or, when
+/// it cannot, is given the messages still queued: either way its line asks the user nothing.
 enum NoticeText {
     static func line(of notice: Hubloo_V1_Notice) -> String {
         switch notice.kind {
@@ -12,7 +12,8 @@ enum NoticeText {
             apiErrorLine(of: notice.apiError)
         case .claudeNotFound, .claudeTooOld, .startFailed, .conversationNotFound:
             startLine(of: notice.kind)
-        case .resumedAfterCrash, .resumedAfterRestart, .questionLost, .failed, .lost, .folderMissing:
+        case .resumedAfterCrash, .resumedAfterRestart, .continuedAfterCrash, .continuedAfterRestart, .questionLost,
+            .failed, .lost, .folderMissing:
             runLine(of: notice.kind)
         case .compacted:
             compactedLine
@@ -39,8 +40,8 @@ enum NoticeText {
         case .startFailed:
             String(localized: "The agent couldn’t start.", bundle: #bundle)
         // line(of:) writes the others elsewhere.
-        case .resumedAfterCrash, .resumedAfterRestart, .questionLost, .failed, .lost, .folderMissing, .apiError,
-            .compacted, .unspecified, .UNRECOGNIZED:
+        case .resumedAfterCrash, .resumedAfterRestart, .continuedAfterCrash, .continuedAfterRestart, .questionLost,
+            .failed, .lost, .folderMissing, .apiError, .compacted, .unspecified, .UNRECOGNIZED:
             ""
         }
     }
@@ -57,6 +58,15 @@ enum NoticeText {
             String(
                 localized:
                     "The service restarted while the agent was working: the agent was restarted, but its turn was cut short and won’t resume.",
+                bundle: #bundle)
+        case .continuedAfterCrash:
+            String(
+                localized: "The agent stopped unexpectedly and was restarted: it picks up its turn where it left off.",
+                bundle: #bundle)
+        case .continuedAfterRestart:
+            String(
+                localized:
+                    "The service restarted while the agent was working: the agent was restarted and picks up its turn where it left off.",
                 bundle: #bundle)
         case .questionLost:
             String(

@@ -587,6 +587,16 @@
         }
       }
     },
+    "The agent stopped unexpectedly and was restarted: it picks up its turn where it left off." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’agent s’est arrêté de façon inattendue et a été relancé : il reprend son tour là où il s’était arrêté."
+          }
+        }
+      }
+    },
     "The conversation is too long: run /compact, then send your message again." : {
       "localizations" : {
         "fr" : {
@@ -603,6 +613,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le service a redémarré pendant que l’agent attendait ta réponse : sa question est perdue, renvoie ton message pour continuer."
+          }
+        }
+      }
+    },
+    "The service restarted while the agent was working: the agent was restarted and picks up its turn where it left off." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le service a redémarré pendant que l’agent travaillait : l’agent a été relancé et reprend son tour là où il s’était arrêté."
           }
         }
       }

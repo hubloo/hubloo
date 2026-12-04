@@ -24,6 +24,12 @@ import Testing
         #expect(NoticeText.line(of: notice(.questionLost)).contains("question is lost"))
     }
 
+    @Test func aTurnGoneOnWith() {
+        #expect(NoticeText.line(of: notice(.continuedAfterRestart)).contains("picks up its turn"))
+        #expect(NoticeText.line(of: notice(.continuedAfterCrash)).contains("picks up its turn"))
+        #expect(NoticeText.line(of: notice(.continuedAfterRestart, text: "Newer")) != "Newer")
+    }
+
     @Test func aMissingConversationOrFolderSaysSo() {
         #expect(NoticeText.line(of: notice(.conversationNotFound)).hasPrefix("Conversation not found"))
         #expect(NoticeText.line(of: notice(.folderMissing)).contains("no longer exists"))
