@@ -134,9 +134,21 @@ func TestDeleteEndsTheAgentAndErasesTheSession(t *testing.T) {
 		}
 	}
 	assert.True(t, events[len(events)-1].GetSession().GetDeleted())
+	var named int
+	require.NoError(t, e.db.QueryRowContext(t.Context(),
+		"SELECT count(*) FROM events WHERE session_id = ? AND payload <> ?", s.GetId(), erased(t, s.GetId())).Scan(&named))
+	assert.Positive(t, named, "the deletion leaves the events of the session as they were, to the purge")
 
 	require.ErrorIs(t, e.service.Delete(t.Context(), e.owner, &hubloov1.DeleteSessionRequest{SessionId: s.GetId()}),
 		session.ErrNotFound)
+}
+
+// erased returns what the journal holds of an event once the purge has rewritten it.
+func erased(t *testing.T, sessionID string) []byte {
+	t.Helper()
+	payload, err := eventsqlite.Payload(event.Deleted(sessionID))
+	require.NoError(t, err)
+	return payload
 }
 
 func TestADeleteAnswersBeforeItsAgentStops(t *testing.T) {
