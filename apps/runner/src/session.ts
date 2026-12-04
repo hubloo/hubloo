@@ -712,6 +712,10 @@ export class AgentSession {
     // The agent tells by its identifier when it takes a message out of its queue: one the service
     // gave none of still needs one.
     message.uuid = (send.id === '' ? randomUUID() : send.id) as NonNullable<SDKUserMessage['uuid']>;
+    // The agent keeps a message of the service as one nobody typed, never shown as the user's.
+    if (send.synthetic) {
+      message.isSynthetic = true;
+    }
     if (send.now) {
       message.priority = 'now';
       this.held.splice(this.heldNow, 0, message);
