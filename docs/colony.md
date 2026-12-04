@@ -117,11 +117,13 @@ chose, which the session is listed under; the app is told both.
   Claude Code gives the runner the name of the environment in `HUBLOO_COLONY_ENVIRONMENT`, over the
   variables of the settings of the session, for the guard of Colony.
 - **The inspector** follows the git state of the folder of the worksite, then of wherever the agent
-  moves.
+  moves, and shows the worksite in a block of its own (below). The session service tells it the
+  worksite each time the session keeps another one: given again, made anew or let go.
 - **An archive** lets the worksite go behind its answer, the lock of the session held so that no
   agent starts in it meanwhile. One let go is marked `released`, its branch the one the agent left
   it on, and the next start makes it again on that branch. One holding work not pushed or not
-  committed is kept, its reason in `kept` (`UNPUSHED_WORK`, `UNCOMMITTED_WORK`).
+  committed is kept, its reason in `kept` (`UNPUSHED_WORK`, `UNCOMMITTED_WORK`), and the inspector
+  follows the archived session again to say so, and to offer to discard it (below).
 - **A deletion** lets the worksite go too, once the agent of the session has stopped: never under an
   agent still working in it. One holding work stays with Colony, which keeps it until it is removed
   there (`colony env rm --discard`): the session that would say so is gone.
@@ -136,6 +138,59 @@ chose, which the session is listed under; the app is told both.
 
 Every session of a machine, whoever its user, uses the Colony of the machine: they all run under the
 same account of the Mac.
+
+## The block of the worksite
+
+The inspector shows, right under Git, a block titled after the provider of the worksite of the
+session (`Colony`), computed by `internal/module/builtin/worksite.go`:
+
+- the environment and its branch;
+- each command the queue of the machine runs for the environment, the time since it started once
+  Hubloo saw it start, then each one that waits, with its place among every command that waits on
+  the machine (`#2`), folded past five rows;
+- the processes and the devices of the environment, which Colony does not report yet;
+- for a worksite the session let go and Colony kept, why (`Gardé : commits non poussés`,
+  `Gardé : modifications non commitées`), and a button, `Supprimer quand même`, which asks before it
+  removes the environment and the work it keeps.
+
+A worksite let go, and not kept, shows nothing.
+
+## The activity of the environments
+
+What runs in the environments is the activity of the provider (`worksite.Activity`), in the
+vocabulary of Hubloo. Colony is given to Fx once, as a provider of the `Sites` and as the activity,
+so that both share one detection of Colony.
+
+- The inspector watches the environment of each session it follows while the session holds it, or
+  kept it; it lets it go as it stops following the session, or once the worksite is let go. Only
+  the environments watched are followed: while none is, nothing reaches Colony, and nothing starts
+  its service.
+- While one is, and Colony is found usable as the provider finds it, the activity subscribes to the
+  events of its service (`GET /v1/events`, through the client): each `queue_snapshot` gives the whole
+  queue of the machine, the runs of each environment and the places of those that wait; each
+  `run_started`, when a run started. The service tells only what happens after the subscription:
+  the runs under way as the activity subscribes show from the next change of the queue, without
+  their time.
+- A subscription that ends subscribes again, a second later when it had started, after a wait that
+  doubles up to a minute while they fail. A subscriber dropped for falling behind keeps the queue;
+  a service that went away loses it, and Colony is looked at again, which may start its service; a
+  hello whose `started` changed tells that the service started again, and the queue is forgotten.
+  Once nothing is watched, the events are left, and the queue forgotten.
+- The inspector runs again the modules of the sessions of an environment whose runs changed, and
+  of those only: each session belongs to one user, who hears only of their own sessions.
+- The activity logs only codes, names of environments and counts: the errors of the client name
+  the folders of the user.
+
+## Discarding a worksite kept
+
+`Supprimer quand même` runs the action `discard` of the block, which the inspector hands to the
+session service (`Inspector.OnDiscard`). Holding the lock of the session, so that no agent starts
+in it meanwhile, the service lets the worksite go with discard, which Colony removes with the work
+it holds, marks it released, tells the inspector, which drops the block, and stops following an
+archived session. A provider that fails leaves the worksite kept, and the action fails with
+`WORKSITE_NOT_RELEASED` and the code of the provider, never its text. The action is offered only
+while the worksite is kept: a worksite in use is never discarded. As the service starts, it follows
+again every archived session whose worksite is kept, for the same block.
 
 ## The guard
 
