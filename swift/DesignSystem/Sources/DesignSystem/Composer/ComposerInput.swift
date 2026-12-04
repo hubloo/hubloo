@@ -84,7 +84,8 @@ public enum ComposerInputMetrics {
     /// the same cost whatever the length of the text, which grows the field up to maxLines lines
     /// then scrolls, following the caret. The owner takes the keys it wants (onKey returns whether
     /// it did), a paste before the text does (onPaste returns whether it kept the text), and the
-    /// images of a paste or a drop (images).
+    /// images of a paste or a drop (images). In a bubble of the composer, the presses beside, above
+    /// or below the text land in it (CaretZone).
     public struct ComposerInput: NSViewRepresentable {
         @Binding var text: String
         @Binding var isFocused: Bool
@@ -96,6 +97,7 @@ public enum ComposerInputMetrics {
         @Environment(\.theme) private var theme
         @Environment(\.isEnabled) private var isEnabled
         @Environment(\.zoom) private var zoom
+        @Environment(\.composerTextLink) private var link
 
         /// The text field of the composer, bound to text, holding the focus while isFocused. With
         /// regainsFocus, it takes the focus back each time its window takes the keys again, unless
@@ -153,6 +155,7 @@ public enum ComposerInputMetrics {
                 textView.isEditable = isEnabled
             }
             view.regainsFocus = regainsFocus
+            link?.view = view
             if isFocused, !textView.isFirstResponder {
                 view.requestFocus()
             }

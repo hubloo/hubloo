@@ -1,10 +1,13 @@
 import SwiftUI
 
 /// The floating bubble of the composer, in Liquid Glass. It holds whatever the composer shows: the
-/// text field and its bar of settings, or a permission dock that replaces them.
+/// text field and its bar of settings, or a permission dock that replaces them. A press anywhere in
+/// the bubble out of its controls goes to its text, as a press in the text does (CaretZone).
 public struct GlassComposer<Content: View>: View {
     let content: Content
     @Environment(\.theme) private var theme
+    /// The text the bubble holds, which its margin reaches.
+    @State private var link = ComposerTextLink()
 
     /// A bubble of the given content.
     public init(@ViewBuilder content: () -> Content) {
@@ -15,11 +18,15 @@ public struct GlassComposer<Content: View>: View {
         VStack(alignment: .leading, spacing: Spacing.s) {
             content
         }
+        .environment(\.composerTextLink, link)
         .padding(.top, Spacing.m)
         .padding(.bottom, Spacing.sm)
         .padding(.leading, Spacing.l)
         .padding(.trailing, Spacing.m)
         .frame(maxWidth: .infinity, alignment: .leading)
+        #if canImport(AppKit)
+            .background { CaretZone(link: link) }
+        #endif
         .glassEffect(.regular.tint(theme.glass), in: .rect(cornerRadius: Radius.pill))
     }
 }
