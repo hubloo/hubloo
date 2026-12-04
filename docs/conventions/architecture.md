@@ -34,7 +34,8 @@ implementations behind it.
 | Session     | a generic conversation with a `kind`              | `claude_code`             | `codex`, …        |
 | Executor    | runs an agent                                     | Claude Code (the runner)  | others            |
 | Environment | the variables an agent runs with                  | the login shell           | —                 |
-| Workspace   | where a session works                             | a local folder            | —                 |
+| Workspace   | the git state of the folder a session works in    | a local folder            | —                 |
+| Worksite    | the folder the agent of a session works in        | its folder, or Colony     | —                 |
 | Project     | groups workspaces, by git remote                  | per machine               | —                 |
 | Folder      | a folder of the user, its path on each machine    | the settings iCloud syncs | —                 |
 | Transport   | how a client reaches a service                    | Unix socket               | network with TLS  |
