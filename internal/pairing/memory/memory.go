@@ -84,7 +84,8 @@ type code struct {
 	// refused is a code consumed by a valid proof whose key the service then refused.
 	refused bool
 	// userID is the existing person the code gives a key to, or the new person once paired.
-	userID   string
+	userID string
+	// userName is the name of the person; empty for a code without a name until it is used.
 	userName string
 }
 
@@ -136,8 +137,9 @@ func (m *memory) Create(ctx context.Context, req *hubloov1.CreatePairingRequest)
 	c := &code{state: hubloov1.PairingState_PAIRING_STATE_PENDING}
 	switch target := req.GetTarget().(type) {
 	case *hubloov1.CreatePairingRequest_NewUserName:
-		if err := m.newName(ctx, target.NewUserName); err != nil {
-			return nil, err
+		if !pairing.ValidName(target.NewUserName) {
+			return nil, fmt.Errorf("%w: a name has 1 to %d characters among a-z, 0-9, '-', '_' and '.', "+
+				"the first neither '-' nor '.'", pairing.ErrInvalidArgument, pairing.MaxNameLength)
 		}
 		c.userName = target.NewUserName
 	case *hubloov1.CreatePairingRequest_ExistingUserName:
@@ -147,7 +149,7 @@ func (m *memory) Create(ctx context.Context, req *hubloov1.CreatePairingRequest)
 		}
 		c.userID, c.userName = existing.ID, existing.Name
 	default:
-		return nil, fmt.Errorf("%w: name a new person or an existing one", pairing.ErrInvalidArgument)
+		// Without a target, the code names nobody: Pair names the person.
 	}
 	serverKeyID, err := m.server.KeyID(ctx)
 	if err != nil {
@@ -167,6 +169,8 @@ func (m *memory) Create(ctx context.Context, req *hubloov1.CreatePairingRequest)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // already says what failed
 	}
+	// The names are checked under the lock a pairing holds as it names a person, so that a code
+	// never takes a name a person got meanwhile.
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	now := m.opts.Now()
@@ -177,8 +181,13 @@ func (m *memory) Create(ctx context.Context, req *hubloov1.CreatePairingRequest)
 			continue
 		}
 		pending++
-		if c.userID == "" && other.userID == "" && other.userName == c.userName {
+		if c.named() && other.named() && other.userName == c.userName {
 			return nil, user.ErrNameTaken
+		}
+	}
+	if c.named() {
+		if err := m.checkFree(ctx, c.userName); err != nil {
+			return nil, err
 		}
 	}
 	if pending >= pairing.MaxPending {
@@ -190,12 +199,8 @@ func (m *memory) Create(ctx context.Context, req *hubloov1.CreatePairingRequest)
 	return &hubloov1.CreatePairingResponse{Code: text, Pairing: c.view()}, nil
 }
 
-// newName refuses a name a new person cannot take.
-func (m *memory) newName(ctx context.Context, name string) error {
-	if !pairing.ValidName(name) {
-		return fmt.Errorf("%w: a name has 1 to %d characters among a-z, 0-9, '-', '_' and '.'",
-			pairing.ErrInvalidArgument, pairing.MaxNameLength)
-	}
+// checkFree refuses a name a person goes by.
+func (m *memory) checkFree(ctx context.Context, name string) error {
 	_, err := m.users.FindByName(ctx, name)
 	if err == nil {
 		return user.ErrNameTaken
@@ -307,7 +312,7 @@ func (m *memory) Pair(ctx context.Context, req *hubloov1.PairRequest, peer trans
 	// names nobody.
 	c.end(hubloov1.PairingState_PAIRING_STATE_USED, now)
 	c.refused = true
-	paired, machineOf, err := m.pair(ctx, c, req.GetPublicKey())
+	paired, machineOf, err := m.pair(ctx, c, req.GetPublicKey(), req.GetDisplayName(), now)
 	if err != nil {
 		log.Warn().Err(err).Msg("refuse a pairing after its proof")
 		return nil, err
@@ -318,9 +323,12 @@ func (m *memory) Pair(ctx context.Context, req *hubloov1.PairRequest, peer trans
 }
 
 // pair reads the key and the machine, then registers the key for the person of c, creating them
-// for a code of a new person. A key the person holds already is theirs again; a key held by anyone
-// else, or revoked, is refused, as is a person removed since the code was made.
-func (m *memory) pair(ctx context.Context, c *code, publicKey []byte) (*user.User, *hubloov1.Machine, error) {
+// for a code of a new person, named after displayName for a code without a name. A key the person
+// holds already is theirs again, as is a key anyone holds for a code without a name; a key held by
+// anyone else, or revoked, is refused, as is a person removed since the code was made.
+func (m *memory) pair(
+	ctx context.Context, c *code, publicKey []byte, displayName string, now time.Time,
+) (*user.User, *hubloov1.Machine, error) {
 	keyID, err := p256.KeyID(publicKey)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: the public key is not the DER of a P-256 key", pairing.ErrInvalidArgument)
@@ -330,7 +338,7 @@ func (m *memory) pair(ctx context.Context, c *code, publicKey []byte) (*user.Use
 	if err != nil {
 		return nil, nil, fmt.Errorf("read the machine: %w", err)
 	}
-	person, err := m.register(ctx, c, publicKey, keyID)
+	person, err := m.register(ctx, c, publicKey, keyID, displayName, now)
 	if errors.Is(err, user.ErrNotFound) {
 		return nil, nil, fmt.Errorf("the person was removed: %w", pairing.ErrRefused)
 	}
@@ -341,7 +349,9 @@ func (m *memory) pair(ctx context.Context, c *code, publicKey []byte) (*user.Use
 }
 
 // register registers the key for the person of c, creating them for a code of a new person.
-func (m *memory) register(ctx context.Context, c *code, publicKey []byte, keyID string) (*user.User, error) {
+func (m *memory) register(
+	ctx context.Context, c *code, publicKey []byte, keyID, displayName string, now time.Time,
+) (*user.User, error) {
 	if c.userID != "" {
 		person, err := m.users.Get(ctx, c.userID)
 		if err != nil {
@@ -352,14 +362,28 @@ func (m *memory) register(ctx context.Context, c *code, publicKey []byte, keyID 
 		}
 		return person, nil
 	}
-	// A key someone holds is refused before the person is created; one revoked only by Add.
-	switch _, err := m.keys.Find(ctx, keyID); {
+	// A key someone holds is refused before the person is created, or, for a code without a name,
+	// pairs its holder again; one revoked is refused only by Add.
+	switch held, err := m.keys.Find(ctx, keyID); {
+	case err == nil && c.userName == "":
+		holder, err := m.users.Get(ctx, held.UserID)
+		if err != nil {
+			return nil, fmt.Errorf("find the person who holds the key: %w", err)
+		}
+		return holder, nil
 	case err == nil:
 		return nil, user.ErrKeyExists
 	case !errors.Is(err, user.ErrKeyNotFound):
 		return nil, fmt.Errorf("find the key to pair: %w", err)
 	}
-	person, err := m.users.Create(ctx, c.userName)
+	name := c.userName
+	if name == "" {
+		var err error
+		if name, err = m.nameOf(ctx, displayName, now); err != nil {
+			return nil, err
+		}
+	}
+	person, err := m.users.Create(ctx, name)
 	if err != nil {
 		return nil, fmt.Errorf("create the person: %w", err)
 	}
@@ -371,6 +395,30 @@ func (m *memory) register(ctx context.Context, c *code, publicKey []byte, keyID 
 		return nil, fmt.Errorf("register the key: %w", err)
 	}
 	return person, nil
+}
+
+// nameOf returns the name of the new person displayName names, unique among the people and the
+// codes of a new person pending at now; m.mu is held.
+func (m *memory) nameOf(ctx context.Context, displayName string, now time.Time) (string, error) {
+	people, err := m.users.List(ctx)
+	if err != nil {
+		return "", fmt.Errorf("list the people: %w", err)
+	}
+	taken := make(map[string]bool, len(people)+len(m.codes))
+	for _, person := range people {
+		taken[person.Name] = true
+	}
+	for _, other := range m.codes {
+		if other.named() && other.pending(now) {
+			taken[other.userName] = true
+		}
+	}
+	return pairing.NameOf(displayName, taken), nil
+}
+
+// named tells whether c makes a new person it names.
+func (c *code) named() bool {
+	return c.userID == "" && c.userName != ""
 }
 
 // pending tells whether c is pending at now, marking it expired once its time passed.

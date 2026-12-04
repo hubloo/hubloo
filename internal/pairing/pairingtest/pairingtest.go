@@ -119,16 +119,159 @@ func Run(t *testing.T, open func(t *testing.T, env *Env) pairing.Pairing) {
 		assert.NotEqual(t, first.GetPairing().GetCodeId(), second.GetPairing().GetCodeId())
 	})
 
-	t.Run("refuses a name that is not valid, or no person", func(t *testing.T) {
+	t.Run("refuses a name that is not valid", func(t *testing.T) {
 		p := open(t, NewEnv(t))
-		for _, name := range []string{"", "Antoine", "a b", "léo", strings.Repeat("a", pairing.MaxNameLength+1)} {
+		for _, name := range []string{"", "Antoine", "a b", "léo", "-h", "..", strings.Repeat("a", pairing.MaxNameLength+1)} {
 			_, err := p.Create(t.Context(), newUser(name))
 
 			require.ErrorIs(t, err, pairing.ErrInvalidArgument, "%q", name)
 		}
-		_, err := p.Create(t.Context(), &hubloov1.CreatePairingRequest{})
-		require.ErrorIs(t, err, pairing.ErrInvalidArgument)
 		assert.False(t, p.Pending())
+	})
+
+	t.Run("makes codes that name nobody", func(t *testing.T) {
+		env := NewEnv(t)
+		p := open(t, env)
+
+		first := createUnnamed(t, p)
+		second := createUnnamed(t, p)
+
+		assert.Equal(t, hubloov1.PairingState_PAIRING_STATE_PENDING, first.GetPairing().GetState())
+		assert.Empty(t, first.GetPairing().GetUser().GetName(), "named as they pair")
+		assert.Empty(t, first.GetPairing().GetUser().GetId())
+		assert.NotEqual(t, first.GetPairing().GetCodeId(), second.GetPairing().GetCodeId())
+		assert.True(t, p.Pending())
+		def, err := env.Users.EnsureDefault(t.Context())
+		require.NoError(t, err)
+		assert.Equal(t, user.DefaultName, def.Name, "the default user first")
+	})
+
+	t.Run("names a new person after the display name of their app", func(t *testing.T) {
+		env := NewEnv(t)
+		p := open(t, env)
+		person := NewPerson(t)
+		created := createUnnamed(t, p)
+		req := request(t, created, person)
+		req.DisplayName = "Hélène"
+
+		paired, err := p.Pair(t.Context(), req, transport.Peer{})
+		require.NoError(t, err)
+
+		assert.Equal(t, "helene", paired.GetUser().GetName())
+		found, err := env.Users.FindByName(t.Context(), "helene")
+		require.NoError(t, err)
+		assert.Equal(t, found.ID, paired.GetUser().GetId())
+		key, err := env.Keys.Find(t.Context(), person.KeyID)
+		require.NoError(t, err)
+		assert.Equal(t, found.ID, key.UserID)
+		got, err := p.Get(t.Context(), created.GetPairing().GetCodeId())
+		require.NoError(t, err)
+		assert.Equal(t, hubloov1.PairingState_PAIRING_STATE_USED, got.GetState())
+		assert.Equal(t, found.ID, got.GetUser().GetId())
+		assert.Equal(t, "helene", got.GetUser().GetName())
+	})
+
+	t.Run("names a new person apart from the people and the names pending codes take", func(t *testing.T) {
+		env := NewEnv(t)
+		p := open(t, env)
+		_, err := env.Users.EnsureDefault(t.Context())
+		require.NoError(t, err)
+		_, err = env.Users.Create(t.Context(), "maxime")
+		require.NoError(t, err)
+		create(t, p, "maxime-2")
+		removed, err := env.Users.Create(t.Context(), "maxime-3")
+		require.NoError(t, err)
+		require.NoError(t, env.Users.Remove(t.Context(), removed.ID))
+
+		names := make([]string, 0, 3)
+		for _, displayName := range []string{"Maxime", "maxime", "  MAXIME "} {
+			req := request(t, createUnnamed(t, p), NewPerson(t))
+			req.DisplayName = displayName
+			paired, err := p.Pair(t.Context(), req, transport.Peer{})
+			require.NoError(t, err)
+			names = append(names, paired.GetUser().GetName())
+		}
+
+		assert.Equal(t, []string{"maxime-3", "maxime-4", "maxime-5"}, names, "the name of a person removed serves again")
+	})
+
+	t.Run("names a new person whose app sends no display name", func(t *testing.T) {
+		env := NewEnv(t)
+		p := open(t, env)
+
+		first := pair(t, p, createUnnamed(t, p), NewPerson(t), transport.Peer{})
+		second := pair(t, p, createUnnamed(t, p), NewPerson(t), transport.Peer{})
+
+		assert.Equal(t, pairing.FallbackName, first.GetUser().GetName())
+		assert.Equal(t, pairing.FallbackName+"-2", second.GetUser().GetName())
+	})
+
+	t.Run("refuses a name a person got from their app", func(t *testing.T) {
+		env := NewEnv(t)
+		p := open(t, env)
+		req := request(t, createUnnamed(t, p), NewPerson(t))
+		req.DisplayName = "Antoine"
+		_, err := p.Pair(t.Context(), req, transport.Peer{})
+		require.NoError(t, err)
+
+		_, err = p.Create(t.Context(), newUser("antoine"))
+
+		require.ErrorIs(t, err, user.ErrNameTaken)
+	})
+
+	t.Run("gives a key a person holds back to them with a code without a name", func(t *testing.T) {
+		env := NewEnv(t)
+		p := open(t, env)
+		person, owner := NewPerson(t), NewPerson(t)
+		antoine := pair(t, p, create(t, p, "antoine"), person, transport.Peer{})
+		def, err := env.Users.EnsureDefault(t.Context())
+		require.NoError(t, err)
+		_, err = env.Keys.Add(t.Context(), def.ID, owner.PublicKey)
+		require.NoError(t, err)
+		created := createUnnamed(t, p)
+		req := request(t, created, person)
+		req.DisplayName = "Someone Else"
+
+		again, err := p.Pair(t.Context(), req, transport.Peer{})
+		require.NoError(t, err)
+		mine := pair(t, p, createUnnamed(t, p), owner, transport.Peer{})
+
+		assert.Equal(t, antoine.GetUser().GetId(), again.GetUser().GetId())
+		assert.Equal(t, "antoine", again.GetUser().GetName())
+		assert.True(t, proto.Equal(Machine, again.GetMachine()))
+		assert.Equal(t, def.ID, mine.GetUser().GetId())
+		assert.Equal(t, user.DefaultName, mine.GetUser().GetName())
+		users, err := env.Users.List(t.Context())
+		require.NoError(t, err)
+		assert.Len(t, users, 2, "nobody new")
+		got, err := p.Get(t.Context(), created.GetPairing().GetCodeId())
+		require.NoError(t, err)
+		assert.Equal(t, antoine.GetUser().GetId(), got.GetUser().GetId())
+		assert.Equal(t, "antoine", got.GetUser().GetName())
+	})
+
+	t.Run("refuses a key revoked with a code without a name, creating nobody", func(t *testing.T) {
+		env := NewEnv(t)
+		p := open(t, env)
+		person, other := NewPerson(t), NewPerson(t)
+		first := pair(t, p, create(t, p, "antoine"), person, transport.Peer{})
+		_, err := env.Keys.Add(t.Context(), first.GetUser().GetId(), other.PublicKey)
+		require.NoError(t, err)
+		require.NoError(t, env.Keys.Revoke(t.Context(), first.GetUser().GetId(), person.KeyID))
+		created := createUnnamed(t, p)
+		req := request(t, created, person)
+		req.DisplayName = "Leo"
+
+		_, err = p.Pair(t.Context(), req, transport.Peer{})
+
+		require.ErrorIs(t, err, user.ErrKeyExists)
+		_, err = env.Users.FindByName(t.Context(), "leo")
+		require.ErrorIs(t, err, user.ErrNotFound, "nobody left behind")
+		got, err := p.Get(t.Context(), created.GetPairing().GetCodeId())
+		require.NoError(t, err)
+		assert.Equal(t, hubloov1.PairingState_PAIRING_STATE_USED, got.GetState())
+		assert.Empty(t, got.GetUser().GetId(), "names nobody")
+		assert.Empty(t, got.GetUser().GetName())
 	})
 
 	t.Run("refuses a code for an unknown person", func(t *testing.T) {
@@ -479,6 +622,14 @@ func newUser(name string) *hubloov1.CreatePairingRequest {
 
 func existingUser(name string) *hubloov1.CreatePairingRequest {
 	return &hubloov1.CreatePairingRequest{Target: &hubloov1.CreatePairingRequest_ExistingUserName{ExistingUserName: name}}
+}
+
+// createUnnamed makes a code for a new person the pairing names.
+func createUnnamed(t *testing.T, p pairing.Pairing) *hubloov1.CreatePairingResponse {
+	t.Helper()
+	created, err := p.Create(t.Context(), &hubloov1.CreatePairingRequest{})
+	require.NoError(t, err)
+	return created
 }
 
 func create(t *testing.T, p pairing.Pairing, name string) *hubloov1.CreatePairingResponse {
