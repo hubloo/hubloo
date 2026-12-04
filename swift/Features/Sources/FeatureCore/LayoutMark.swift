@@ -9,6 +9,8 @@ public enum LayoutMark: Hashable, Sendable {
     case chatComposer
     /// composerBand is the surface the lines above the composer stand on while it shows them.
     case composerBand
+    /// composerSuggestions is the "/" or "@" list the composer opens above itself.
+    case composerSuggestions
     /// appName is the name of the app, at the top of the sidebar.
     case appName
     /// viewSwitcher is the switcher of the views of the sidebar.
@@ -36,8 +38,8 @@ public struct LayoutMarks: PreferenceKey {
 }
 
 extension View {
-    /// layoutMark marks the bounds of the view with mark.
+    /// layoutMark marks the bounds of the view with mark, beside the marks of the views it holds.
     public func layoutMark(_ mark: LayoutMark) -> some View {
-        anchorPreference(key: LayoutMarks.self, value: .bounds) { [mark: $0] }
+        transformAnchorPreference(key: LayoutMarks.self, value: .bounds) { $0[mark] = $1 }
     }
 }

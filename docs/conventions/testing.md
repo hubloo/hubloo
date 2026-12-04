@@ -171,12 +171,13 @@
   again once it ends),
   `TranscriptListTests` check what the conversation holds and where it scrolls: no row
   in view left undrawn, no jump as rows come above the reader, the bottom followed while the agent
-  writes, the reader kept on their row through a zoom, and `ComposerInputTests` how the text of the composer grows, scrolls and takes its keys
-  and pastes (those run in debug too). `ChatRowsParityTests` runs there with all its seeds: a debug
-  build runs a few, its slow rows holding the main actor from the other tests. A measure prints its
-  median, 95th and 99th percentiles, worst frame and share of hitches. A budget a busy Mac
-  exceeds, as a scroll or a fling through a large session, takes the best of three runs: a busy
-  machine slows one, a regression all three.
+  writes, the reader kept on their row through a zoom, and `ComposerInputTests` how the text of the
+  composer grows, scrolls and takes its keys and pastes, and that its "@" list opens over the
+  conversation without moving it (those run in debug too). `ChatRowsParityTests` runs there with all
+  its seeds: a debug build runs a few, its slow rows holding the main actor from the other tests. A
+  measure prints its median, 95th and 99th percentiles, worst frame and share of hitches. A budget
+  a busy Mac exceeds, as a scroll or a fling through a large session, takes the best of three runs:
+  a busy machine slows one, a regression all three.
 - `TranscriptInvariantTests` open conversations of every shape, an empty one, a short one, one
   compacted, a long one paged in, and live them as the app does: a message sent, pending then
   taken, the agent answering with a command running then done and a long text, the older pages,

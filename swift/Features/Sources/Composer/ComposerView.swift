@@ -46,10 +46,10 @@ public struct ComposerScreen: View {
     }
 }
 
-/// The composer of a session: the "/" and "@" lists, the line of a lost connection and the activity
-/// line above a glass bubble that holds the text, the paperclip, the model picker, the Mode chip and
-/// the round button. A question of the agent, or the dock of another screen, replaces the bubble
-/// until it is answered.
+/// The composer of a session: the line of a lost connection and the activity line above a glass
+/// bubble that holds the text, the paperclip, the model picker, the Mode chip and the round button,
+/// and the "/" and "@" lists, which open above it, over the conversation. A question of the agent,
+/// or the dock of another screen, replaces the bubble until it is answered.
 public struct ComposerView: View {
     @Bindable private var model: ComposerModel
     private let dock: DockContent?
@@ -70,11 +70,6 @@ public struct ComposerView: View {
         // swiftlint:disable:next redundant_discardable_let
         let _ = BodyCount.record(.composer)
         VStack(alignment: .leading, spacing: Spacing.s) {
-            SuggestionList(
-                model.suggestions, selectedID: model.selectedSuggestionID, onHighlight: { model.highlight($0) },
-                onSelect: { model.accept($0) }
-            )
-            .frame(maxWidth: Size.chat, alignment: .leading)
             let connection = model.connection
             let activity = model.activity
             let failure = shownFailure
@@ -121,6 +116,18 @@ public struct ComposerView: View {
             } else {
                 bubble
             }
+        }
+        // The list stands above the composer, over the conversation, and takes none of its room:
+        // the conversation, whose bottom inset is that room, stays where it is as the list opens.
+        .overlay(alignment: .topLeading) {
+            SuggestionList(
+                model.suggestions, selectedID: model.selectedSuggestionID, onHighlight: { model.highlight($0) },
+                onSelect: { model.accept($0) }
+            )
+            .frame(maxWidth: Size.chat, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .layoutMark(.composerSuggestions)
+            .alignmentGuide(.top) { $0[.bottom] + Spacing.s }
         }
         .animation(Motion.standard, value: model.prompt)
         // Among chats side by side, the active one alone takes the focus as they appear.

@@ -100,12 +100,12 @@
   a unified diff writes them. Select All selects the pages loaded, never bringing the older ones.
   VoiceOver reads the text selected in a row, not its range. The pointer shows an I-beam over the
   text a reader selects, as far as it shows, a hand over what a click runs or opens, and the arrow
-  over the labels of a row; a view of its own in a row sets its own, the composer too, crossing
-  into which leaves the arrow unless the pointer lands on its text, which keeps its I-beam. The row
-  under the pointer says so as the pointer moves, as a gesture or the ease after it ends, or a tenth
-  of a second after the rows under a still pointer last moved, as a wheel, the keys or the text
-  being written move them, or the composer grows: never on every frame, and only while the app is
-  active.
+  over the labels of a row; a view of its own in a row sets its own, the composer too, and the "/"
+  or "@" list it opens over the rows, crossing into which leaves the arrow unless the pointer lands
+  on its text, which keeps its I-beam. The row under the pointer says so as the pointer moves, as a
+  gesture or the ease after it ends, or a tenth of a second after the rows under a still pointer
+  last moved, as a wheel, the keys or the text being written move them, or the composer grows or
+  its list opens, changes or closes: never on every frame, and only while the app is active.
 - A list of the sidebar, which may hold thousands of rows, is a `TableList` of the design system:
   a table of AppKit that sizes its rows by their shape and reuses their cells, where a `List`
   makes each row it brings in. Its ids and shapes are laid out off the main thread
@@ -483,7 +483,9 @@ component, and each has previews in light and dark.
   its bubble, the lost connection of its machine, the activity of the agent and the failure of a
   send, stand on the surface of the card, from their top to the bottom of the chat and across its
   whole width (`ComposerLines`), so the text scrolling under them never shows through theirs. That
-  surface takes no press: the wheel over it still scrolls the conversation.
+  surface takes no press: the wheel over it still scrolls the conversation. The "/" and "@" lists
+  open above the composer, over the conversation, and take none of its room: the conversation,
+  whose bottom inset is that room, stays where it is as they open and close.
 - A chat whose machine the app lost the stream of says so above its composer once a second try
   failed, a single failure being mended within half a second most often: the name of the machine,
   the try that comes and the seconds left before it, counted down as each second ends, with a

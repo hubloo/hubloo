@@ -1,5 +1,6 @@
 import AppKit
 import DesignSystem
+import FeatureCore
 import FeatureTesting
 import XCTest
 
@@ -11,9 +12,9 @@ final class ComposerInputTests: XCTestCase {
         await MainActor.run { ChatHarness.closeAll() }
     }
 
-    private func openHarness() throws -> (ChatHarness, InputTextView) {
+    private func openHarness(readsMarks: Bool = false) throws -> (ChatHarness, InputTextView) {
         let harness = ChatHarness(itemCount: 30)
-        harness.open()
+        harness.open(readsMarks: readsMarks)
         harness.settle()
         let editor = try XCTUnwrap(harness.composerEditor as? InputTextView)
         return (harness, editor)
@@ -93,6 +94,41 @@ final class ComposerInputTests: XCTestCase {
         harness.settle(frames: 3)
         XCTAssertEqual(harness.model.composer.text, "court", "the long paste stays out of the text")
         XCTAssertEqual(harness.model.composer.pastes.map(\.lineCount), [40])
+    }
+
+    func testTheListOpensOverTheConversationWithoutMovingIt() throws {
+        let (harness, editor) = try openHarness(readsMarks: true)
+        // The rows rest first: a render landing later would move the bottom the view follows.
+        harness.settleUntilInStep()
+        let scrollView = try XCTUnwrap(harness.scrollView)
+        let composer = try XCTUnwrap(harness.marks[.chatComposer])
+        let inset = scrollView.contentInsets.bottom
+        let clip = scrollView.contentView.bounds
+
+        // The files the agent read fill the "@" list, the machine searching none.
+        _ = harness.type("@")
+        let shown = runMainLoop {
+            harness.drawFrame()
+            return (harness.marks[.composerSuggestions]?.height ?? 0) > 0
+        }
+        XCTAssertTrue(shown, "no list opened")
+        harness.settle(frames: 5)
+        let list = try XCTUnwrap(harness.marks[.composerSuggestions])
+
+        // The composer keeps its room: the conversation under the list stays where it was.
+        XCTAssertEqual(harness.marks[.chatComposer], composer)
+        XCTAssertEqual(scrollView.contentInsets.bottom, inset)
+        XCTAssertEqual(scrollView.contentView.bounds, clip)
+        // Right above the composer, in front of the conversation: a press on it reaches the list,
+        // one on the text the text.
+        XCTAssertEqual(list.maxY, composer.minY - Spacing.s, accuracy: 0.5, "list \(list), composer \(composer)")
+        let hit = harness.hitView(at: CGPoint(x: list.midX, y: list.midY))
+        XCTAssertEqual(hit?.isDescendant(of: scrollView), false, "hit \(String(describing: hit))")
+        let text = editor.convert(editor.bounds, to: nil)
+        let host = try XCTUnwrap(harness.window?.contentView)
+        let frame = try XCTUnwrap(host.superview)
+        let textHit = host.hitTest(frame.convert(CGPoint(x: text.midX, y: text.midY), from: nil))
+        XCTAssertEqual(textHit?.isDescendant(of: editor), true, "hit \(String(describing: textHit))")
     }
 
     private func caretRect(of editor: NSTextView) -> CGRect {

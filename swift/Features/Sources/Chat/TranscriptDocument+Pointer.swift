@@ -10,6 +10,8 @@ final class TranscriptPointer {
     var isInside = false
     /// Whether the pointer was last over the composer floating over the conversation.
     var isUnderComposer = false
+    /// Whether the composer shows its "/" or "@" list over the rows; the chat answers for it.
+    var isListOpen: () -> Bool = { false }
     /// When the rows under a still pointer rest, and what tells the pointer then.
     var restsAt: Date?
     var timer: Timer?
@@ -128,9 +130,14 @@ extension TranscriptDocument {
         return pointer.hitTest(window, convert(point, to: nil))
     }
 
-    /// Whether a point of the document lies under the composer that floats over the conversation.
+    /// Whether a point of the document lies under the composer that floats over the conversation,
+    /// or under the "/" or "@" list it opens above itself.
     private func isUnderComposer(_ point: CGPoint) -> Bool {
         guard let scrollView = enclosingScrollView else { return false }
-        return point.y > scrollView.contentView.bounds.maxY - scrollView.contentInsets.bottom
+        if point.y > scrollView.contentView.bounds.maxY - scrollView.contentInsets.bottom { return true }
+        // The list takes none of the room of the composer: the window alone tells where it stands,
+        // asked only while it is open.
+        guard pointer.isListOpen(), let hit = hitView(at: point) else { return false }
+        return !hit.isDescendant(of: scrollView)
     }
 }
