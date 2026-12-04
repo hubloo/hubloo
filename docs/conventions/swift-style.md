@@ -327,6 +327,15 @@
   question, or on a selection, of the conversation or of a text that takes no edits, which ⌘C still
   copies (`FocusKeeping`), and while the rewind chooses a message, as it holds the keys. A chat that
   stops being the active one drops its request for the focus still waiting for the window.
+- A press anywhere in the bubble of a composer out of its controls, beside, above or below its text,
+  as in the bar between its chips and its round button, lands in the text, at the nearest place of
+  the lines it shows (`CaretZone`): the caret goes there, a double click selects a word, a triple
+  click a paragraph, Shift extends the selection, and a drag selects to where the pointer lands,
+  never onto a line scrolled out of view. The pointer shows the I-beam over that margin and the
+  arrow over the controls. A bubble without a text that takes edits, a dock or the field of a new
+  session whose message left, lets its presses through. The text and its margin take the first
+  press in a window in the background too: the window comes forward with the caret where the user
+  pressed.
 - A control or a state drawn as an icon alone carries an accessibility label; a decorative
   symbol beside a text is hidden from VoiceOver. A block that packs several signs (a block of the
   sidebar, a tool row, a diff, the context) is one element whose sentence `AccessibilityText`

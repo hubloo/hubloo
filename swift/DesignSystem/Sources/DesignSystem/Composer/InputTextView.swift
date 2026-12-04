@@ -95,6 +95,10 @@
 
         var isFirstResponder: Bool { window?.firstResponder === self }
 
+        /// A press in the text of a window in the background puts the caret there too, as it brings
+        /// the window forward.
+        override public func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
         override public func becomeFirstResponder() -> Bool {
             let became = super.becomeFirstResponder()
             if became { input?.focusChanged(true) }
