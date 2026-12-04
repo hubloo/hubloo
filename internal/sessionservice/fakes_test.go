@@ -204,8 +204,10 @@ type fakeRun struct {
 	sends      []sent
 	answers    []executor.Answer
 	interrupts int
-	// queuedAtStops are the messages each interrupt named as queued.
+	// queuedAtStops are the messages each interrupt named as queued, and sentNow the messages
+	// sent now.
 	queuedAtStops [][]string
+	sentNow       []string
 	models        []string
 	efforts       []string
 	modes         []string
@@ -294,6 +296,16 @@ func (r *fakeRun) Interrupt(_ context.Context, queued []string) error {
 	r.interrupts++
 	r.queuedAtStops = append(r.queuedAtStops, queued)
 	return r.commandErr
+}
+
+func (r *fakeRun) SendNow(_ context.Context, clientMessageID string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.commandErr != nil {
+		return r.commandErr
+	}
+	r.sentNow = append(r.sentNow, clientMessageID)
+	return nil
 }
 
 func (r *fakeRun) Answer(_ context.Context, answer executor.Answer) error {

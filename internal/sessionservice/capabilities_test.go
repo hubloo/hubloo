@@ -265,6 +265,69 @@ func TestWithdrawingAMessageTheAgentTookOrWithoutAgentChangesNothing(t *testing.
 	require.Error(t, err)
 }
 
+func TestSendNowHasTheAgentTakeAMessageWaitingInTheQueue(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+	converse(t, e, run)
+	run.emit(executor.ItemUpserted{Item: queuedItem("q1", "msg_q1", "and this")},
+		executor.ItemUpserted{Item: queuedItem("q2", "msg_q2", "then that")})
+	e.frame(t, isItem)
+	e.frame(t, isItem)
+	now := func(clientMessageID string) (bool, error) {
+		return e.service.SendNow(t.Context(), e.owner, &hubloov1.SendMessageNowRequest{
+			SessionId: s.GetId(), ClientMessageId: clientMessageID,
+		})
+	}
+
+	sent, err := now("msg_q2")
+	require.NoError(t, err)
+	assert.True(t, sent)
+	sent, err = now("msg_2")
+	require.NoError(t, err)
+	assert.False(t, sent, "a message out of the queue is never sent now")
+	run.mu.Lock()
+	assert.Equal(t, []string{"msg_q2"}, run.sentNow)
+	assert.Zero(t, run.interrupts, "a send now is no stop")
+	run.commandErr = errors.New("the runner is gone")
+	run.mu.Unlock()
+	_, err = now("msg_q1")
+	require.ErrorIs(t, err, sessionservice.ErrUnavailable)
+	run.mu.Lock()
+	run.commandErr = executor.ErrStopped
+	run.mu.Unlock()
+	sent, err = now("msg_q1")
+	require.NoError(t, err)
+	assert.False(t, sent, "an agent that stopped took nothing")
+	require.NoError(t, e.service.Stop(t.Context(), e.owner, &hubloov1.StopSessionRequest{SessionId: s.GetId()}))
+	sent, err = now("msg_q1")
+	require.NoError(t, err)
+	assert.False(t, sent, "no agent runs")
+	_, err = e.service.SendNow(t.Context(), "someone else", &hubloov1.SendMessageNowRequest{
+		SessionId: s.GetId(), ClientMessageId: "msg_q1",
+	})
+	require.Error(t, err)
+}
+
+func TestSendNowStopsTheTurnOfAnAgentThatCannotMakeWay(t *testing.T) {
+	e := newEnv(t)
+	e.exec.bare = true
+	s, run := e.create(t)
+	converse(t, e, run)
+	run.emit(executor.ItemUpserted{Item: queuedItem("q1", "msg_q1", "and this")})
+	e.frame(t, isItem)
+
+	sent, err := e.service.SendNow(t.Context(), e.owner, &hubloov1.SendMessageNowRequest{
+		SessionId: s.GetId(), ClientMessageId: "msg_q1",
+	})
+
+	require.NoError(t, err)
+	assert.True(t, sent)
+	run.mu.Lock()
+	defer run.mu.Unlock()
+	assert.Empty(t, run.sentNow)
+	assert.Equal(t, [][]string{{"msg_q1"}}, run.queuedAtStops, "the stop spares a turn that took it in")
+}
+
 func TestAStopNamesTheMessagesTheUserSawWaiting(t *testing.T) {
 	e := newEnv(t)
 	s, run := e.create(t)

@@ -827,6 +827,30 @@ func (s *service) withdrawWithoutRun(
 	})
 }
 
+func (s *service) SendNow(ctx context.Context, userID string, req *hubloov1.SendMessageNowRequest) (bool, error) {
+	sent := false
+	err := s.acted(ctx, userID, req.GetSessionId(), "", func() error {
+		lr := s.run(req.GetSessionId())
+		// A message that opened a turn of its own, or that the agent took, waits in no queue.
+		if lr == nil || !lr.waits(req.GetClientMessageId()) {
+			return nil
+		}
+		var err error
+		if nower, ok := lr.run.(executor.NowSender); ok {
+			err = nower.SendNow(ctx, req.GetClientMessageId())
+		} else {
+			// An agent that cannot make way for the message stops its turn: the queue comes next.
+			err = lr.run.Interrupt(ctx, []string{req.GetClientMessageId()})
+		}
+		if err != nil && !errors.Is(err, executor.ErrStopped) {
+			return fmt.Errorf("%w: %w", ErrUnavailable, err)
+		}
+		sent = err == nil
+		return nil
+	})
+	return sent, err
+}
+
 func (s *service) Interrupt(ctx context.Context, userID string, req *hubloov1.InterruptSessionRequest) error {
 	return s.acted(ctx, userID, req.GetSessionId(), req.GetCommandId(), func() error {
 		lr := s.run(req.GetSessionId())

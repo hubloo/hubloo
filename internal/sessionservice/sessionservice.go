@@ -93,6 +93,10 @@ type SessionService interface {
 	// Withdraw takes a message of the user out of the queue before the agent takes it, its item
 	// withdrawn, and tells whether it did: false when the agent took it first, or no agent runs.
 	Withdraw(ctx context.Context, userID string, req *hubloov1.WithdrawMessageRequest) (bool, error)
+	// SendNow has the agent take a message of the user waiting in its queue at once: the turn under
+	// way makes way for it, and the messages waiting go with it, in the order they were sent. It
+	// tells whether the message still waited: false when the agent took it first, or no agent runs.
+	SendNow(ctx context.Context, userID string, req *hubloov1.SendMessageNowRequest) (bool, error)
 	// Interrupt stops what the agent does; the messages in the queue go to it afterwards. A turn
 	// that one of the messages the request names as queued opened since goes on: the user stopped
 	// the turn before it.
