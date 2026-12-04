@@ -300,6 +300,15 @@ func (r *run) Interrupt(ctx context.Context, queued []string) error {
 	}})
 }
 
+// SendNow asks the runner to have the agent take the message at once, under the identifier the
+// agent knows it by.
+func (r *run) SendNow(ctx context.Context, clientMessageID string) error {
+	key := r.messageKey(clientMessageID)
+	return r.command(ctx, &runnerv1.Command{Command: &runnerv1.Command_SendNow{
+		SendNow: &runnerv1.SendNow{MessageId: key},
+	}})
+}
+
 func (r *run) Answer(ctx context.Context, answer executor.Answer) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()

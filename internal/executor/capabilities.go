@@ -94,6 +94,16 @@ type Withdrawer interface {
 	Withdraw(ctx context.Context, clientMessageID string) (bool, error)
 }
 
+// NowSender is a Run that can have the agent take a message of the user waiting in its queue at
+// once.
+type NowSender interface {
+	// SendNow has the agent take the message of the user clientMessageID, waiting in its queue, at
+	// once, as the send-now key of Claude Code does: the turn under way makes way for it, and the
+	// messages waiting go with it, in the order they were given. Nothing changes once the agent
+	// took it in.
+	SendNow(ctx context.Context, clientMessageID string) error
+}
+
 // Continuer is a Run that can go on with the turn a restart or a crash cut short.
 type Continuer interface {
 	// Continue asks the agent, started again where its session stood, to go on with the turn it

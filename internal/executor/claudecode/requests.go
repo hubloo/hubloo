@@ -20,6 +20,7 @@ var (
 	_ executor.Forker        = (*run)(nil)
 	_ executor.Withdrawer    = (*run)(nil)
 	_ executor.Continuer     = (*run)(nil)
+	_ executor.NowSender     = (*run)(nil)
 )
 
 // rewindModes are the modes of a rewind in the protocol of the runner.
