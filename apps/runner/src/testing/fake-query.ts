@@ -73,6 +73,11 @@ export interface FakeBehaviour {
   worksOn?: string;
   /** Exits with an error once the messages of the user end, whatever its last turn. */
   exitsWithError?: boolean;
+  /**
+   * Reads the messages of the user only a while after it starts, as the SDK writes them to Claude
+   * Code once its initialization is written, while a control asked meanwhile goes first.
+   */
+  readsLate?: boolean;
   /** What supportedModels answers. */
   models?: ModelInfo[];
   /** What getSettings answers, which the agent serves only when set; 'refused' makes it fail, and
@@ -157,7 +162,8 @@ const defaultSuggestions: PermissionUpdate[] = [
  * with an assistant message and ends the turn with a result, an error when the turn was interrupted.
  * It fails when told "fail", dies as a signal kills it when told "killed", and stops when told
  * "exit". As Claude Code does, it fails once the messages of the user end after a turn that was
- * interrupted.
+ * interrupted. An interrupt stops the turn under way; with none, it stops the next turn when
+ * messages wait in its queue, as Claude Code latches it, and changes nothing otherwise.
  */
 export function fakeQuery(behaviour: FakeBehaviour = {}): {
   sdk: AgentSdk;
@@ -217,16 +223,23 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
       });
     };
     let asking: AbortController | undefined;
-    const interruption = Promise.withResolvers<boolean>();
     let turning = false;
     let interrupted = false;
     let lastFailed = false;
+    /** Whether an interrupt came while no turn was under way but messages waited: as Claude Code
+     * latches it, the next turn starts stopped. */
+    let latched = false;
     /** Resolved when the turn under way is stopped; each turn has its own. */
     let turnStopped = Promise.withResolvers<boolean>();
+    /** As Claude Code, an interrupt stops the turn under way, or the next one when messages wait
+     * for it, and changes nothing when the agent has neither. */
     const stopTurn = (): void => {
-      interrupted = turning;
+      if (!turning) {
+        latched ||= queue.length > 0;
+        return;
+      }
+      interrupted = true;
       asking?.abort();
-      interruption.resolve(true);
       turnStopped.resolve(true);
     };
     // The SDK reads the prompt to its end whatever the agent does with it, into the queue of the
@@ -240,6 +253,9 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
       resolve?.();
     };
     void (async () => {
+      if (behaviour.readsLate === true) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
       for await (const message of prompt) {
         queue.push(message);
         if (message.priority === 'now') {
@@ -359,6 +375,15 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
         agent.turnModels.push(model);
         yield* lifecycle(message.uuid, 'started');
         const stamped = [message.uuid ?? ''];
+        if (latched) {
+          // The turn an interrupt was latched for starts stopped: the message is kept, unanswered.
+          latched = false;
+          record('user', message.uuid ?? '');
+          lastFailed = true;
+          turning = false;
+          yield result(stamped, true);
+          continue;
+        }
         if (behaviour.announces !== undefined) {
           yield {
             type: 'system',
@@ -420,7 +445,7 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
           return;
         }
         if (text === behaviour.worksOn) {
-          await Promise.race([interruption.promise, closed]);
+          await Promise.race([turnStopped.promise, closed]);
         }
         if (text === 'exit') {
           return;

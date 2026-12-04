@@ -1,5 +1,5 @@
 import { create } from '@bufbuild/protobuf';
-import { describe, it } from 'vitest';
+import { describe, it, vi } from 'vitest';
 
 import { dispatch } from './dispatch.js';
 import { type Command, CommandSchema, type Event } from './gen/hubloo/runner/v1/runner_pb.js';
@@ -70,6 +70,23 @@ describe.concurrent('dispatch', () => {
         .toSorted(),
     ).toEqual(['r1', 'r2', 'r3', 'r4', 'r5']);
     expect(events.at(-1)?.event.case).toBe('exited');
+  });
+
+  it('hands a stop its queued messages', async ({ expect }) => {
+    const { sdk } = fakeQuery();
+    const session = new AgentSession(sdk, () => {}, {});
+    const interrupt = vi.spyOn(session, 'interrupt');
+
+    await dispatch(
+      stream([
+        create(CommandSchema, { command: { case: 'start', value: {} } }),
+        create(CommandSchema, { command: { case: 'interrupt', value: { queuedIds: ['m2'] } } }),
+        create(CommandSchema, { command: { case: 'stop', value: {} } }),
+      ]),
+      session,
+    );
+
+    expect(interrupt.mock.calls).toEqual([[['m2']]]);
   });
 
   it('returns at once when no Start came', async ({ expect }) => {

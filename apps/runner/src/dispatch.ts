@@ -57,8 +57,10 @@ async function handle(
       session.send(command.value);
       break;
     }
+    // A stop waits for the agent to have the messages sent before it, and the commands after it
+    // wait in turn: a message sent after a stop is no part of what it stops.
     case 'interrupt': {
-      await session.interrupt();
+      await session.interrupt(command.value.queuedIds);
       break;
     }
     case 'permissionDecision': {
