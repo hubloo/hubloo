@@ -1,6 +1,6 @@
 // Package inspector feeds the modules of the inspector of each session: what its agent reports
-// (the context, the limits, the sub-agents, the tasks), the git state of its folder, and the pull
-// request and the checks of its branch. Each change runs the modules of the session and journals
+// (the context, the limits, the sub-agents, the tasks), the git state of its folder, the pull
+// request and the checks of its branch, and its worksite with what runs there. Each change runs the modules of the session and journals
 // the states that changed as durable events, then publishes them to the live clients.
 package inspector
 
@@ -21,15 +21,17 @@ import (
 	"github.com/hubloo/hubloo/internal/module"
 	"github.com/hubloo/hubloo/internal/project"
 	"github.com/hubloo/hubloo/internal/store"
+	"github.com/hubloo/hubloo/internal/worksite"
 )
 
 // Module provides the Inspector, closed when the process stops.
 var Module = fx.Module("inspector", fx.Provide(func(
 	lc fx.Lifecycle, runner module.Runner, tracker project.Tracker, poller connector.Poller,
-	connectors connector.Registry, projects project.ProjectRepository, limits LimitRepository,
-	conversations history.Source, cfg config.Config, s store.Store, b bus.Bus, log zerolog.Logger,
+	activity worksite.Activity, connectors connector.Registry, projects project.ProjectRepository,
+	limits LimitRepository, conversations history.Source, cfg config.Config, s store.Store, b bus.Bus,
+	log zerolog.Logger,
 ) Inspector {
-	i := NewInspector(runner, tracker, poller, connectors, projects, limits,
+	i := NewInspector(runner, tracker, poller, activity, connectors, projects, limits,
 		NewAccounts(cfg.HomeDir, cfg.ClaudeConfigDir), conversations, s, b, log)
 	lc.Append(fx.StopHook(i.Close))
 	return i
@@ -43,14 +45,17 @@ var ErrClosed = errors.New("INSPECTOR_CLOSED")
 type Inspector interface {
 	// Follow starts following a session: the git state of its folder, or of its worksite while it
 	// holds one, then the pull request and the checks of its branch once its repository has a
-	// connector and its settings a credential for it. Following it again changes nothing: the
-	// folder moves only with the CwdChanged of its agent. The folder is not kept, so after a restart an idle session that had moved into a
-	// worktree is followed in the folder it started in until its agent starts again and says
-	// where it works. It fails when the folder cannot be watched; what the agent reports is
-	// followed all the same.
+	// connector and its settings a credential for it, and its worksite with what runs there, while
+	// the activity of its provider is watched for a worksite it holds. Following it again takes its
+	// worksite as it is now, and runs its modules again when it changed, but never moves the folder
+	// of its git state: the folder moves only with the CwdChanged of its agent. The folder is not
+	// kept, so after a restart an idle session that had moved into a worktree is followed in the
+	// folder it started in until its agent starts again and says where it works. It fails when the
+	// folder cannot be watched; what the agent reports is followed all the same.
 	Follow(ctx context.Context, userID string, s *hubloov1.Session) error
-	// Unfollow stops following a session, once it is archived or deleted: no state of the session
-	// is journaled once it returns, those of a refresh under way being journaled first.
+	// Unfollow stops following a session, once it is archived or deleted, and what runs in its
+	// worksite: no state of the session is journaled once it returns, those of a refresh under way
+	// being journaled first.
 	Unfollow(sessionID string)
 	// Apply feeds what the agent of a followed session produced: its reports for the modules, the
 	// folder it moves to, the commands that may change its git state or its pull request.
@@ -72,40 +77,47 @@ type Inspector interface {
 	// work: archiving stops the agent. A branch left while its pull request was open, as after gh
 	// pr merge --delete-branch, has its pull request read one last time.
 	OnMerged(fn func(userID, sessionID string))
+	// OnDiscard calls fn when the user discards, from the block of its worksite, the worksite a
+	// followed session let go but kept for the work it holds: fn lets it go with that work. The
+	// error of fn is the error of the action.
+	OnDiscard(fn func(ctx context.Context, userID, sessionID string) error)
 	// Close stops following every session and waits for the updates being taken and the calls of
 	// OnMerged under way.
 	Close()
 }
 
 // NewInspector returns the Inspector that runs the modules with runner, follows the git states
-// with tracker and the pull requests with poller, through the connectors of their repositories,
-// keeps the limits of each account, as accounts names them, in limits, reads the context of a session that never ended a
+// with tracker, the pull requests with poller, through the connectors of their repositories, and
+// what runs in the worksites of the provider of activity with activity, keeps the limits of each
+// account, as accounts names them, in limits, reads the context of a session that never ended a
 // turn in the service from its conversation in conversations, and journals the states in s before
 // publishing them on b.
 func NewInspector(
-	runner module.Runner, tracker project.Tracker, poller connector.Poller, connectors connector.Registry,
-	projects project.ProjectRepository, limits LimitRepository, accounts Accounts, conversations history.Source,
-	s store.Store, b bus.Bus, log zerolog.Logger,
+	runner module.Runner, tracker project.Tracker, poller connector.Poller, activity worksite.Activity,
+	connectors connector.Registry, projects project.ProjectRepository, limits LimitRepository, accounts Accounts,
+	conversations history.Source, s store.Store, b bus.Bus, log zerolog.Logger,
 ) Inspector {
 	return NewInspectorWithClock(
-		runner, tracker, poller, connectors, projects, limits, accounts, conversations, s, b, log, time.Now)
+		runner, tracker, poller, activity, connectors, projects, limits, accounts, conversations, s, b, log, time.Now)
 }
 
 // NewInspectorWithClock is NewInspector telling the time with now.
 func NewInspectorWithClock(
-	runner module.Runner, tracker project.Tracker, poller connector.Poller, connectors connector.Registry,
-	projects project.ProjectRepository, limits LimitRepository, accounts Accounts, conversations history.Source,
-	s store.Store, b bus.Bus, log zerolog.Logger, now func() time.Time,
+	runner module.Runner, tracker project.Tracker, poller connector.Poller, activity worksite.Activity,
+	connectors connector.Registry, projects project.ProjectRepository, limits LimitRepository, accounts Accounts,
+	conversations history.Source, s store.Store, b bus.Bus, log zerolog.Logger, now func() time.Time,
 ) Inspector {
 	ctx, cancel := context.WithCancel(context.Background())
 	i := &inspector{
 		ctx: ctx, cancel: cancel,
-		runner: runner, tracker: tracker, poller: poller, connectors: connectors, projects: projects,
+		runner: runner, tracker: tracker, poller: poller, activity: activity, connectors: connectors, projects: projects,
 		limitRepo: limits, accounts: accounts, conversations: conversations, store: s, bus: b, log: log.With().Str("component", "inspector").Logger(), now: now,
 		sessions: map[string]*followed{}, watchers: map[connector.Target]map[string]bool{},
 		targets: map[string]connector.Target{}, last: map[connector.Target]connector.Update{},
 		viewed: map[string]bool{}, limits: map[accountKey]*account{},
 	}
-	i.unsubscribe = []func(){tracker.Subscribe(i.gitChanged), poller.Subscribe(i.pullChanged)}
+	i.unsubscribe = []func(){
+		tracker.Subscribe(i.gitChanged), poller.Subscribe(i.pullChanged), activity.Subscribe(i.activityChanged),
+	}
 	return i
 }

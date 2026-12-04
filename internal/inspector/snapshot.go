@@ -10,6 +10,7 @@ import (
 	"github.com/hubloo/hubloo/internal/executor"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/module"
+	"github.com/hubloo/hubloo/internal/worksite"
 )
 
 // snapshot is what the modules of a session read for one run, copied out of the session so that
@@ -26,6 +27,11 @@ type snapshot struct {
 	project    *hubloov1.Project
 	pr         *connector.PullRequest
 	summary    connector.CheckSummary
+	worksite   *hubloov1.Worksite
+	// activity is what runs in the worksite while it is watched.
+	activity worksite.SiteActivity
+	// discard lets the worksite go with the work it kept.
+	discard func(ctx context.Context) error
 }
 
 // limitNames are the names the inspector gives the limits Claude Code reports; another limit
@@ -176,4 +182,32 @@ func (s *snapshot) Checks(context.Context, string) (module.Checks, error) {
 		})
 	}
 	return checks, nil
+}
+
+// keptReasons are the reasons a session keeps for a worksite kept, as the modules name them.
+var keptReasons = map[string]module.WorksiteKept{
+	worksite.ErrUnpushedWork.Error():    module.WorksiteUnpushedWork,
+	worksite.ErrUncommittedWork.Error(): module.WorksiteUncommittedWork,
+}
+
+// Worksite returns the worksite of the session with what runs there; the zero Worksite for its
+// folder.
+func (s *snapshot) Worksite(context.Context, string) (module.Worksite, error) {
+	w := s.worksite
+	if w == nil {
+		return module.Worksite{}, nil
+	}
+	out := module.Worksite{
+		Provider: w.GetProvider(), Name: w.GetName(), Branch: w.GetBranch(), Kept: keptReasons[w.GetKept()],
+		Released: w.GetReleased(),
+	}
+	for _, r := range s.activity.Runs {
+		out.Runs = append(out.Runs, module.WorksiteRun{Command: r.Command, Waiting: r.Waiting, Place: r.Place, Since: r.Since})
+	}
+	return out, nil
+}
+
+// Discard lets the worksite of the session go with the work it kept.
+func (s *snapshot) Discard(ctx context.Context, _ string) error {
+	return s.discard(ctx)
 }

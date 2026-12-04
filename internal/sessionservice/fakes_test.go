@@ -631,6 +631,8 @@ func (f *fakeInspector) OnMerged(fn func(userID, sessionID string)) {
 	f.merged = fn
 }
 
+func (f *fakeInspector) OnDiscard(func(ctx context.Context, userID, sessionID string) error) {}
+
 func (f *fakeInspector) Close() {}
 
 // session returns the session followed under an identifier, nil when it is not followed.

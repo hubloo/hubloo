@@ -2,6 +2,7 @@ package inspector
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -18,12 +19,14 @@ import (
 	"github.com/hubloo/hubloo/internal/module"
 	"github.com/hubloo/hubloo/internal/project"
 	"github.com/hubloo/hubloo/internal/store"
+	"github.com/hubloo/hubloo/internal/worksite"
 )
 
 type inspector struct {
 	runner     module.Runner
 	tracker    project.Tracker
 	poller     connector.Poller
+	activity   worksite.Activity
 	connectors connector.Registry
 	projects   project.ProjectRepository
 	limitRepo  LimitRepository
@@ -64,6 +67,7 @@ type inspector struct {
 	// putLimits serializes the writes of the limits, so that the last reported is the one kept.
 	putLimits sync.Mutex
 	merged    []func(userID, sessionID string)
+	discards  []func(ctx context.Context, userID, sessionID string) error
 	closed    bool
 }
 
@@ -94,8 +98,10 @@ type followed struct {
 	// sentGit is the git state last journaled, with its pull request; guarded by run.
 	sentGit *hubloov1.GitState
 
-	// cwd is the folder the git state is followed in; guarded by the mu of the inspector.
-	cwd string
+	// cwd is the folder the git state is followed in, and watching the worksite whose activity is
+	// watched, empty for none; both guarded by the mu of the inspector.
+	cwd      string
+	watching string
 
 	// mu guards what follows.
 	mu sync.Mutex
@@ -115,6 +121,8 @@ type followed struct {
 	// merged tells that the merge of the pull request was seen, and archiveDue that its archive
 	// waits for the turn to end.
 	merged, archiveDue bool
+	// worksite is the worksite of the session as Follow last gave it; nil for its folder.
+	worksite *hubloov1.Worksite
 }
 
 func (i *inspector) Follow(ctx context.Context, userID string, s *hubloov1.Session) error {
@@ -123,9 +131,9 @@ func (i *inspector) Follow(ctx context.Context, userID string, s *hubloov1.Sessi
 		i.mu.Unlock()
 		return ErrClosed
 	}
-	if i.sessions[s.GetId()] != nil {
-		// The agent may have moved the session since, into a worktree: CwdChanged says so.
+	if f := i.sessions[s.GetId()]; f != nil {
 		i.mu.Unlock()
+		i.again(ctx, f, s.GetWorksite())
 		return nil
 	}
 	i.mu.Unlock()
@@ -141,20 +149,63 @@ func (i *inspector) Follow(ctx context.Context, userID string, s *hubloov1.Sessi
 	i.loadLimits(ctx, f)
 	i.mu.Lock()
 	if i.closed || i.sessions[s.GetId()] != nil {
-		closed := i.closed
+		closed, followed := i.closed, i.sessions[s.GetId()]
 		i.mu.Unlock()
 		if closed {
 			return ErrClosed
 		}
+		i.again(ctx, followed, s.GetWorksite())
 		return nil
 	}
 	i.sessions[s.GetId()] = f
+	placed := i.place(f, s.GetWorksite())
 	viewed := i.viewed[s.GetId()]
 	i.mu.Unlock()
 	if viewed {
 		i.show(f)
+	} else if placed {
+		// Its worksite shows before the git state of its folder comes, which may never come.
+		i.refresh(ctx, f, nil)
 	}
 	return i.move(ctx, f, folderOf(s))
+}
+
+// again takes the worksite of a session followed already, and runs its modules again when it
+// changed. The folder of its git state stays where it is: the agent may have moved the session
+// since, into a worktree, which CwdChanged says.
+func (i *inspector) again(ctx context.Context, f *followed, w *hubloov1.Worksite) {
+	i.mu.Lock()
+	changed := i.sessions[f.id] == f && i.place(f, w)
+	i.mu.Unlock()
+	if changed {
+		i.refresh(ctx, f, nil)
+	}
+}
+
+// place keeps the worksite of a session, and watches what runs there while the session holds it,
+// in a worksite of the provider of the activity; it reports whether the worksite changed. The
+// caller holds mu.
+func (i *inspector) place(f *followed, w *hubloov1.Worksite) bool {
+	watching := ""
+	if w.GetProvider() == i.activity.Name() && w.GetName() != "" && !w.GetReleased() {
+		watching = w.GetName()
+	}
+	if watching != f.watching {
+		if f.watching != "" {
+			i.activity.Unwatch(f.watching)
+		}
+		if watching != "" {
+			i.activity.Watch(watching)
+		}
+		f.watching = watching
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if proto.Equal(f.worksite, w) {
+		return false
+	}
+	f.worksite = proto.CloneOf(w)
+	return true
 }
 
 // folderOf is the folder the agent of a session works in as it starts: its worksite while the
@@ -197,6 +248,10 @@ func (i *inspector) Unfollow(sessionID string) {
 	delete(i.sessions, sessionID)
 	delete(i.viewed, sessionID)
 	i.release(sessionID)
+	if f != nil && f.watching != "" {
+		i.activity.Unwatch(f.watching)
+		f.watching = ""
+	}
 	i.mu.Unlock()
 	if f != nil {
 		i.tracker.Untrack(f.userID, sessionID)
@@ -246,6 +301,43 @@ func (i *inspector) OnMerged(fn func(userID, sessionID string)) {
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	i.merged = append(i.merged, fn)
+}
+
+func (i *inspector) OnDiscard(fn func(ctx context.Context, userID, sessionID string) error) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	i.discards = append(i.discards, fn)
+}
+
+// discard has the functions of OnDiscard let the worksite of a session go with the work it kept.
+func (i *inspector) discard(ctx context.Context, userID, sessionID string) error {
+	i.mu.Lock()
+	fns := slices.Clone(i.discards)
+	i.mu.Unlock()
+	var errs []error
+	for _, fn := range fns {
+		errs = append(errs, fn(ctx, userID, sessionID))
+	}
+	return errors.Join(errs...)
+}
+
+// activityChanged runs the modules of the sessions followed in a worksite whose activity changed.
+func (i *inspector) activityChanged(name string) {
+	if !i.enter() {
+		return
+	}
+	defer i.callbacks.Done()
+	i.mu.Lock()
+	var due []*followed
+	for _, f := range i.sessions {
+		if f.watching == name {
+			due = append(due, f)
+		}
+	}
+	i.mu.Unlock()
+	for _, f := range due {
+		i.refresh(i.ctx, f, nil)
+	}
 }
 
 func (i *inspector) Close() {
@@ -410,12 +502,21 @@ func (i *inspector) journal(ctx context.Context, userID string, events []*hubloo
 func (i *inspector) input(f *followed) module.Input {
 	now := i.now()
 	limits, limitsKnown := i.limitsOf(f)
+	i.mu.Lock()
+	watching := f.watching
+	i.mu.Unlock()
+	var activity worksite.SiteActivity
+	if watching != "" {
+		activity = i.activity.Of(watching)
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	snap := &snapshot{
 		now: now, usage: f.usage, model: f.model, limits: limits, agents: f.agents(now),
 		tasks: f.tasks, background: f.backgroundTasks(now), git: proto.CloneOf(f.git),
 		project: proto.CloneOf(f.project), summary: f.summary,
+		worksite: proto.CloneOf(f.worksite), activity: activity,
+		discard: func(ctx context.Context) error { return i.discard(ctx, f.userID, f.id) },
 	}
 	if f.pr != nil {
 		pr := *f.pr
@@ -434,9 +535,12 @@ func (i *inspector) input(f *followed) module.Input {
 	if f.checks {
 		capabilities = append(capabilities, module.CapabilityChecks)
 	}
+	if f.worksite != nil {
+		capabilities = append(capabilities, module.CapabilityWorksite)
+	}
 	return module.Input{
 		SessionID: f.id, Now: now, Capabilities: capabilities, Unknown: f.unknown(limitsKnown),
 		Usage: snap, Limits: snap, Agents: snap, Tasks: snap, BackgroundTasks: snap, Git: snap,
-		PullRequests: snap, Checks: snap,
+		PullRequests: snap, Checks: snap, Worksite: snap,
 	}
 }
