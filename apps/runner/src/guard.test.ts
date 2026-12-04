@@ -32,6 +32,15 @@ function bash(command: unknown, cwd = '/work/envs/fix-login'): PreToolUseHookInp
   };
 }
 
+/** A call of the Monitor tool, which runs its command to watch what it prints. */
+function monitor(toolInput: Record<string, unknown>, cwd = '/work/envs/fix-login') {
+  return {
+    ...bash('', cwd),
+    tool_name: 'Monitor',
+    tool_input: { description: 'the tests', timeout_ms: 300_000, ...toolInput },
+  };
+}
+
 function deny(reason: unknown) {
   return {
     hookSpecificOutput: {
@@ -72,8 +81,12 @@ describe.concurrent('colonyGuard', () => {
     expect(colonyGuard({ PATH: '/usr/bin' }, '/work')).toBeUndefined();
     expect(colonyGuard({ HUBLOO_COLONY_ENVIRONMENT: '' }, '/work')).toBeUndefined();
     const guard = colonyGuard(inColony, '/work');
-    expect(guard?.matcher).toBe('Bash');
+    expect(guard?.matcher).toBe('Bash|Monitor');
     expect(guard?.hooks).toHaveLength(1);
+  });
+
+  it('gives colony guard ten seconds, as colony hooks install does', ({ expect }) => {
+    expect(guardTimeout).toBe(10_000);
   });
 
   it('gives an allowed command no decision, so the permissions of Claude Code apply', async ({
@@ -144,12 +157,49 @@ describe.concurrent('colonyGuard', () => {
     expect(asked).toEqual([]);
   });
 
-  it('denies a Bash call that holds no command', async ({ expect }) => {
+  it('judges the command a Monitor runs as a command of Bash', async ({ expect }) => {
+    const { run, asked } = answering(verdict(2, refusal));
+    const guard = colonyGuard(inColony, '/work', run);
+
+    const answer = await judge(guard, monitor({ command: 'git pull --rebase' }, '/work/api'));
+
+    expect(answer).toEqual(deny(refusal.message));
+    expect(asked).toEqual([
+      [
+        'colony',
+        ['guard', '--json', '--', 'git pull --rebase'],
+        { cwd: '/work/api', env: inColony, timeout: guardTimeout },
+      ],
+    ]);
+  });
+
+  it('leaves alone a Monitor that watches a WebSocket, or runs an empty command', async ({
+    expect,
+  }) => {
+    const { run, asked } = answering({ failed: 'never asked' });
+    const guard = colonyGuard(inColony, '/work', run);
+
+    expect(await judge(guard, monitor({ ws: { url: 'wss://example.com/events' } }))).toEqual({});
+    expect(await judge(guard, monitor({ command: ' ' }))).toEqual({});
+    expect(asked).toEqual([]);
+  });
+
+  it('denies a call that holds no command to judge', async ({ expect }) => {
     const { run, asked } = answering(verdict(0, { allowed: true }));
+    const guard = colonyGuard(inColony, '/work', run);
 
-    const answer = await judge(colonyGuard(inColony, '/work', run), bash(42));
-
-    expect(answer).toEqual(deny('the Bash tool gave colony guard no command to judge'));
+    expect(await judge(guard, bash(42))).toEqual(
+      deny('the Bash tool gave colony guard no command to judge'),
+    );
+    expect(await judge(guard, { ...bash(''), tool_input: 'make' })).toEqual(
+      deny('the Bash tool gave colony guard no command to judge'),
+    );
+    expect(await judge(guard, monitor({}))).toEqual(
+      deny('the Monitor tool gave colony guard no command to judge'),
+    );
+    expect(
+      await judge(guard, monitor({ command: ['make'], ws: { url: 'wss://example.com' } })),
+    ).toEqual(deny('the Monitor tool gave colony guard no command to judge'));
     expect(asked).toEqual([]);
   });
 
@@ -207,11 +257,17 @@ describe.concurrent('colonyGuard', () => {
       run: answering(verdict(2, { allowed: true })).run,
       reason: 'colony guard refuses this command (no rule named)',
     },
-  ])('denies the command when the guard is $name', async ({ run, reason }, { expect }) => {
-    const answer = await judge(colonyGuard(inColony, '/work', run), bash('ls'));
+  ])(
+    'denies the command of Bash or Monitor when the guard is $name',
+    async ({ run, reason }, { expect }) => {
+      const guard = colonyGuard(inColony, '/work', run);
 
-    expect(answer).toEqual(deny(expect.stringContaining(reason)));
-  });
+      expect(await judge(guard, bash('ls'))).toEqual(deny(expect.stringContaining(reason)));
+      expect(await judge(guard, monitor({ command: 'tail -f log' }))).toEqual(
+        deny(expect.stringContaining(reason)),
+      );
+    },
+  );
 });
 
 describe.concurrent('colonyGuard running colony', () => {
@@ -226,8 +282,10 @@ describe.concurrent('colonyGuard running colony', () => {
     const guard = colonyGuard({ ...inColony, PATH: folder, KEEP: 'agent' }, '/nowhere');
 
     const answer = await judge(guard, bash('make  test', folder));
+    const watched = await judge(guard, monitor({ command: 'pnpm  dev' }, folder));
 
     expect(answer).toEqual(deny(`${folder}|4|make  test|agent`));
+    expect(watched).toEqual(deny(`${folder}|4|pnpm  dev|agent`));
   });
 
   it('gives no decision when colony allows', async ({ expect, onTestFinished }) => {

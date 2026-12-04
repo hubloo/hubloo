@@ -9,14 +9,19 @@ import type {
 /** The variable the service sets, to the name of the environment, for a session in Colony. */
 const environmentVariable = 'HUBLOO_COLONY_ENVIRONMENT';
 
-/** The tool of Claude Code that runs shell commands: the one tool the guard judges. */
-const shellTool = 'Bash';
+/**
+ * The tools of Claude Code whose input runs a shell command, the ones the guard judges: Bash runs
+ * it once, Monitor runs it to watch what it prints.
+ */
+const shellTools = ['Bash', 'Monitor'];
 
 /**
- * guardTimeout is how long colony guard is given to judge one command, in milliseconds: it answers
- * in a few, and past this the command is refused rather than run unjudged.
+ * guardTimeout is how long colony guard is given to judge one command, in milliseconds, as long as
+ * colony hooks install gives it: it answers in a few, but its first run after an install may wait
+ * seconds on the system checking a new executable, and past this the command is refused rather than
+ * run unjudged.
  */
-export const guardTimeout = 5000;
+export const guardTimeout = 10_000;
 
 /** The code colony guard exits with when it refuses a command, its verdict printed all the same. */
 const refusedCode = 2;
@@ -85,13 +90,13 @@ function ended(
  * colonyGuard returns the PreToolUse hook of an agent whose environment names a Colony environment
  * in HUBLOO_COLONY_ENVIRONMENT, undefined for any other agent. Colony runs the builds, the tests,
  * the installs and the fetches of the environments of a repository, which share its clone: the
- * hook gives each command of the Bash tool to colony guard, looked up through the PATH of
- * environment and run with it, in the folder the agent works in (folder when the agent tells
+ * hook gives each command of the Bash and Monitor tools to colony guard, looked up through the PATH
+ * of environment and run with it, in the folder the agent works in (folder when the agent tells
  * none), and denies a command the guard refuses with its message, which says what to run instead.
- * An allowed command, or another tool, gets no decision: the permissions of Claude Code apply as
- * without the hook, since the guard redirects and never approves. It fails closed, as Colony asks
- * of a program that drives an agent: a guard that does not answer, or answers no verdict, denies
- * the command.
+ * An allowed command, a Monitor that watches a WebSocket, or another tool, gets no decision: the
+ * permissions of Claude Code apply as without the hook, since the guard redirects and never
+ * approves. It fails closed, as Colony asks of a program that drives an agent: a guard that does
+ * not answer, or answers no verdict, denies the command.
  */
 export function colonyGuard(
   environment: Record<string, string | undefined>,
@@ -102,12 +107,17 @@ export function colonyGuard(
     return undefined;
   }
   const judge: HookCallback = async (input) => {
-    if (input.hook_event_name !== 'PreToolUse' || input.tool_name !== shellTool) {
+    if (input.hook_event_name !== 'PreToolUse' || !shellTools.includes(input.tool_name)) {
       return {};
     }
-    const command = commandOf(input.tool_input);
-    if (command === undefined) {
-      return deny('the Bash tool gave colony guard no command to judge');
+    const toolInput = isRecord(input.tool_input) ? input.tool_input : {};
+    const command = toolInput['command'];
+    // A Monitor that watches a WebSocket runs no shell command.
+    if (input.tool_name === 'Monitor' && command === undefined && toolInput['ws'] !== undefined) {
+      return {};
+    }
+    if (typeof command !== 'string') {
+      return deny(`the ${input.tool_name} tool gave colony guard no command to judge`);
     }
     if (command.trim() === '') {
       return {};
@@ -116,7 +126,7 @@ export function colonyGuard(
     const refusal = await refusalOf(run, command, cwd, environment);
     return refusal === undefined ? {} : deny(refusal);
   };
-  return { matcher: shellTool, hooks: [judge] };
+  return { matcher: shellTools.join('|'), hooks: [judge] };
 }
 
 /** Asks colony guard about command, and returns why it may not run, undefined when it may. */
@@ -192,12 +202,6 @@ function deny(reason: string): SyncHookJSONOutput {
       permissionDecisionReason: reason,
     },
   };
-}
-
-function commandOf(toolInput: unknown): string | undefined {
-  return isRecord(toolInput) && typeof toolInput['command'] === 'string'
-    ? toolInput['command']
-    : undefined;
 }
 
 function excerpt(text: string): string {
