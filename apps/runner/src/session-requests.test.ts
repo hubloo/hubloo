@@ -1326,6 +1326,31 @@ const turns = (events: Event[]): { took: string[]; interrupted: boolean }[] =>
       : [];
   });
 
+/**
+ * An agent that answers a message it took in between two steps only once the test says so, and
+ * puts it back in its queue when a stop crosses it.
+ */
+const requeues: FakeBehaviour = {
+  thinksAfterFolding: true,
+  capabilities: ['interrupt_requeue_taken_v1'],
+};
+
+/** The messages of the user the agent said, as relayed, were in the state given. */
+const told = (events: Event[], state: string): string[] =>
+  events.flatMap((event) => {
+    if (event.event.case !== 'agentMessage') {
+      return [];
+    }
+    const message = JSON.parse(event.event.value.json) as {
+      type: string;
+      command_uuid?: string;
+      state?: string;
+    };
+    return message.type === 'command_lifecycle' && message.state === state
+      ? [message.command_uuid ?? '']
+      : [];
+  });
+
 describe.concurrent('a stop with messages waiting in the queue', () => {
   it('stops the turn under way, and the messages waiting come next in their order', async ({
     expect,
@@ -1393,10 +1418,10 @@ describe.concurrent('a stop with messages waiting in the queue', () => {
     ]);
   });
 
-  it('lets the turn go on once the agent took in a message that waited as the user stopped', async ({
+  it('stops the turn the user saw that took in a message waiting, which the agent puts back', async ({
     expect,
   }) => {
-    const { session, agent, events, running } = await conversation([]);
+    const { session, agent, events, running } = await conversation([], requeues);
     session.send(send('m1', 'steps:2'));
     await waitFor(() => agent.received.length === 1);
     session.send(send('m2', 'folded'));
@@ -1405,13 +1430,117 @@ describe.concurrent('a stop with messages waiting in the queue', () => {
     await waitFor(() => agent.folded.includes('m2'));
 
     await session.interrupt(['m2']);
-    agent.step();
-    await waitFor(() => answers(events).includes('echo steps:2'));
+    await waitFor(() => answers(events).includes('echo folded'));
     session.stop();
     await running;
 
-    expect(agent.interrupts).toBe(0);
-    expect(turns(events)).toEqual([{ took: ['m1', 'm2'], interrupted: false }]);
+    expect(agent.stops).toEqual([{ named: ['m1', 'm2'], turn: 'stopped' }]);
+    expect(agent.putBack).toEqual(['m2']);
+    expect(turns(events)).toEqual([
+      { took: ['m1'], interrupted: true },
+      { took: ['m2'], interrupted: false },
+    ]);
+  });
+
+  it('stops the turn of a message taken in, the others waiting coming after it', async ({
+    expect,
+  }) => {
+    const { session, agent, events, running } = await conversation([], requeues);
+    session.send(send('m1', 'steps:2'));
+    await waitFor(() => agent.received.length === 1);
+    session.send(send('m2', 'folded'));
+    await waitFor(() => agent.queued().includes('m2'));
+    agent.step();
+    await waitFor(() => agent.folded.includes('m2'));
+    session.send(send('m3', 'waiting'));
+    await waitFor(() => agent.queued().includes('m3'));
+
+    // The app saw both waiting, the agent having taken m2 in meanwhile.
+    await session.interrupt(['m2', 'm3']);
+    await waitFor(() => answers(events).includes('echo waiting'));
+    session.stop();
+    await running;
+
+    expect(agent.stops).toEqual([{ named: ['m1', 'm2'], turn: 'stopped' }]);
+    expect(turns(events)).toEqual([
+      { took: ['m1'], interrupted: true },
+      { took: ['m2'], interrupted: false },
+      { took: ['m3'], interrupted: false },
+    ]);
+  });
+
+  it('keeps a message the agent takes in as the stop is on its way', async ({ expect }) => {
+    const { session, agent, events, running } = await conversation([], {
+      ...requeues,
+      tellsLate: 30,
+    });
+    session.send(send('m1', 'steps:2'));
+    await waitFor(() => turns(events).length === 0 && agent.received.length === 1);
+    session.send(send('m2', 'folded'));
+    await waitFor(() => agent.queued().includes('m2'));
+
+    agent.step();
+    await waitFor(() => agent.folded.includes('m2'));
+    expect(told(events, 'started'), 'the runner has not heard the agent took m2 in').not.toContain(
+      'm2',
+    );
+    await session.interrupt(['m2']);
+    await waitFor(() => answers(events).includes('echo folded'));
+    session.stop();
+    await running;
+
+    expect(agent.putBack).toEqual(['m2']);
+    expect(turns(events)).toEqual([
+      { took: ['m1'], interrupted: true },
+      { took: ['m2'], interrupted: false },
+    ]);
+  });
+
+  it('spares the turn a message waiting opens as the stop is on its way', async ({ expect }) => {
+    const { session, agent, events, running } = await conversation([], { tellsLate: 30 });
+    session.send(send('m1', 'one'));
+    session.send(send('m2', 'steps:1'));
+    await waitFor(() => agent.received.length === 2);
+
+    expect(told(events, 'started'), 'the runner has not heard m2 opened a turn').not.toContain(
+      'm2',
+    );
+    await session.interrupt(['m2']);
+    agent.step();
+    await waitFor(() => answers(events).includes('echo steps:1'));
+    session.stop();
+    await running;
+
+    expect(agent.stops).toEqual([{ named: ['m1'], turn: 'spared' }]);
+    expect(turns(events)).toEqual([
+      { took: ['m1'], interrupted: false },
+      { took: ['m2'], interrupted: false },
+    ]);
+  });
+
+  it('holds the messages sent after a stop until it went', async ({ expect }) => {
+    const { session, agent, events } = setup(
+      { worksOn: 'long', settings: { applied: {}, effective: { model: 'opus' } } },
+      { followTimeout: 50 },
+    );
+    const running = session.run(create(StartSchema, { cwd: '/work', resume: 'fake-0' }));
+    session.send(send('m1', 'long'));
+    const stopping = session.interrupt([]);
+    session.send(send('m2', 'two'));
+    session.send(send('m3', 'withdrawn'));
+    await session.withdraw(withdraw('req-1', 'm3'));
+
+    await stopping;
+    await waitFor(() => answers(events).includes('echo two'));
+    session.stop();
+    await running;
+
+    expect(reply(events, 'req-1')?.result).toMatchObject({ value: { withdrawn: true } });
+    expect(agent.received.map((message) => message.uuid)).toEqual(['m1', 'm2']);
+    expect(turns(events)).toEqual([
+      { took: ['m1'], interrupted: true },
+      { took: ['m2'], interrupted: false },
+    ]);
   });
 
   it('lets the turn of a message that waited as the user stopped go on', async ({ expect }) => {
@@ -1433,5 +1562,193 @@ describe.concurrent('a stop with messages waiting in the queue', () => {
       { took: ['m1'], interrupted: false },
       { took: ['m2'], interrupted: true },
     ]);
+  });
+});
+
+describe.concurrent('a send now', () => {
+  const sendsNow: FakeBehaviour = { worksOn: 'long', capabilities: ['interrupt_send_now_v1'] };
+
+  it('has the turn make way for the message, the messages waiting going in their order', async ({
+    expect,
+  }) => {
+    const { session, agent, events, running } = await conversation([], sendsNow);
+    session.send(send('m1', 'long'));
+    await waitFor(() => agent.received.length === 1);
+    session.send(send('m2', 'two'));
+    session.send(send('m3', 'three'));
+    await waitFor(() => agent.queued().length === 2);
+
+    await session.sendNow('m3');
+    await waitFor(() => answers(events).includes('echo three'));
+    session.stop();
+    await running;
+
+    expect(agent.sentNow).toEqual(['m3']);
+    expect(agent.interrupts, 'a send now is no stop').toBe(0);
+    expect(agent.received.map((message) => message.uuid)).toEqual(['m1', 'm2', 'm3']);
+    expect(turns(events)).toEqual([
+      { took: ['m1'], interrupted: true },
+      { took: ['m2'], interrupted: false },
+      { took: ['m3'], interrupted: false },
+    ]);
+  });
+
+  it('changes nothing once the agent took the message in', async ({ expect }) => {
+    const { session, agent, events, running } = await conversation([], sendsNow);
+    session.send(send('m1', 'steps:2'));
+    await waitFor(() => agent.received.length === 1);
+    session.send(send('m2', 'folded'));
+    await waitFor(() => agent.queued().includes('m2'));
+    agent.step();
+    await waitFor(() => agent.folded.includes('m2'));
+
+    await session.sendNow('m2');
+    await session.sendNow('unknown');
+    agent.step();
+    await waitFor(() => answers(events).includes('echo steps:2'));
+    session.stop();
+    await running;
+
+    expect(agent.sentNow).toEqual([]);
+    expect(agent.interrupts).toBe(0);
+    expect(turns(events)).toEqual([{ took: ['m1', 'm2'], interrupted: false }]);
+  });
+
+  it('waits for the agent to queue the message before it asks', async ({ expect }) => {
+    const { session, agent, events, running } = await conversation([], { ...sendsNow, admits: 20 });
+    session.send(send('m1', 'long'));
+    await waitFor(() => agent.received.length === 1);
+    session.send(send('m2', 'two'));
+
+    await session.sendNow('m2');
+    await waitFor(() => answers(events).includes('echo two'));
+    session.stop();
+    await running;
+
+    expect(agent.sentNow).toEqual(['m2']);
+    expect(turns(events)).toEqual([
+      { took: ['m1'], interrupted: true },
+      { took: ['m2'], interrupted: false },
+    ]);
+  });
+
+  it('reaches the turn of a message the agent had not read yet', async ({ expect }) => {
+    const { session, agent, events } = setup({ ...sendsNow, readsLate: true });
+    const running = session.run(create(StartSchema, { cwd: '/work' }));
+    session.send(send('m1', 'long'));
+    session.send(send('m2', 'two'));
+
+    await session.sendNow('m2');
+    await waitFor(() => answers(events).includes('echo two'));
+    session.stop();
+    await running;
+
+    expect(agent.sentNow).toEqual(['m2']);
+    expect(turns(events)).toEqual([
+      { took: ['m1'], interrupted: true },
+      { took: ['m2'], interrupted: false },
+    ]);
+  });
+
+  it('stops the turn of an agent that cannot make way, while the message waits', async ({
+    expect,
+  }) => {
+    const { session, agent, events, running } = await conversation([], { worksOn: 'long' });
+    session.send(send('m1', 'long'));
+    await waitFor(() => agent.received.length === 1);
+    session.send(send('m2', 'two'));
+    await waitFor(() => agent.queued().includes('m2'));
+
+    await session.sendNow('m2');
+    await waitFor(() => answers(events).includes('echo two'));
+    await session.sendNow('m2');
+    session.stop();
+    await running;
+
+    expect(agent.sentNow).toEqual([]);
+    expect(agent.interrupts).toBe(1);
+    expect(turns(events)).toEqual([
+      { took: ['m1'], interrupted: true },
+      { took: ['m2'], interrupted: false },
+    ]);
+  });
+
+  it('stops the turn when the agent found no message to send now, though one waits', async ({
+    expect,
+  }) => {
+    const { session, agent, events, logs, running } = await conversation([], {
+      ...requeues,
+      capabilities: ['interrupt_send_now_v1', 'interrupt_requeue_taken_v1'],
+      tellsLate: 30,
+    });
+    session.send(send('m1', 'steps:2'));
+    // The runner has heard what the agent can do, and that it took m1.
+    await waitFor(() => told(events, 'started').includes('m1'));
+    session.send(send('m2', 'folded'));
+    await waitFor(() => agent.queued().includes('m2'));
+    agent.step();
+    await waitFor(() => agent.folded.includes('m2'));
+
+    expect(told(events, 'started'), 'the runner has not heard the agent took m2 in').not.toContain(
+      'm2',
+    );
+    await session.sendNow('m2');
+    await waitFor(() => answers(events).includes('echo folded'));
+    session.stop();
+    await running;
+
+    expect(agent.sentNow).toEqual(['m2']);
+    expect(agent.stops).toEqual([{ named: ['m1'], turn: 'stopped' }]);
+    expect(agent.putBack).toEqual(['m2']);
+    expect(logs).toContain(
+      'the agent found no message to send now: the turn under way is stopped instead',
+    );
+  });
+
+  it('stops the turn when the SDK offers no way to ask for a send now, and says so', async ({
+    expect,
+  }) => {
+    const { session, agent, events, logs, running } = await conversation([], {
+      ...sendsNow,
+      noRequest: true,
+    });
+    session.send(send('m1', 'long'));
+    await waitFor(() => agent.received.length === 1);
+    session.send(send('m2', 'two'));
+    await waitFor(() => agent.queued().includes('m2'));
+
+    await session.sendNow('m2');
+    await waitFor(() => answers(events).includes('echo two'));
+    session.stop();
+    await running;
+
+    expect(agent.stops).toEqual([{ named: undefined, turn: 'stopped' }]);
+    expect(logs).toEqual([
+      'the SDK offers no way to ask for a send now: the turn under way is stopped instead',
+      'the SDK offers no way to name the turn a stop is for: it stops whatever runs',
+    ]);
+  });
+
+  it('waits for no queueing an agent that took over after a rewind does not tell', async ({
+    expect,
+  }) => {
+    const { session, agent, events, running } = await conversation(
+      ['one'],
+      { ...sendsNow, admits: true, quietFrom: 2 },
+      { queueTimeout: 60_000 },
+    );
+    await session.rewind(rewind('req-1', 'm1', RewindMode.CONVERSATION));
+    session.send(send('m2', 'long'));
+    await waitFor(() => agent.received.some((message) => String(message.uuid) === 'm2'));
+    session.send(send('m3', 'three'));
+    await waitFor(() => agent.queued().includes('m3'));
+
+    await session.sendNow('m3');
+    await waitFor(() => answers(events).includes('echo three'));
+    session.stop();
+    await running;
+
+    expect(agent.starts).toHaveLength(2);
+    expect(agent.sentNow).toEqual(['m3']);
   });
 });

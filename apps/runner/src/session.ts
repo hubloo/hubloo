@@ -112,8 +112,13 @@ export interface SessionTiming {
    * queue, which the agent may still cancel before it takes it.
    */
   withdrawTimeout?: number;
-  /** How long a stop waits for the agent to have the messages given before it, before it goes on. */
+  /**
+   * How long a stop or a send now waits for the agent to have the messages given before it, before
+   * it goes on without.
+   */
   deliveryTimeout?: number;
+  /** How long a send now waits for the agent to put the message in its queue, as it checks it. */
+  queueTimeout?: number;
 }
 
 const defaultCloseGrace = 5000;
@@ -123,6 +128,17 @@ const defaultFollowTimeout = 10_000;
 const defaultWithdrawTimeout = 5000;
 // Above the two waits of an agent that takes the model of the settings as it resumes.
 const defaultDeliveryTimeout = 2 * defaultFollowTimeout + 5000;
+const defaultQueueTimeout = 5000;
+
+/**
+ * How long after the agent asks the model with a message it took into a turn under way a stop that
+ * crosses it has the agent put the message back in its queue, rather than lose it with the turn:
+ * the most Claude Code takes. It puts it back only until the model begins to answer it.
+ */
+const requeueWindow = 10_000;
+
+/** How many messages of the turn under way a stop names, at most, as Claude Code reads them. */
+const maxNamed = 8;
 
 /** The model the agent takes for the default of the account, as a new agent given none runs. */
 const accountDefaultModel = 'default';
@@ -337,6 +353,7 @@ export class AgentSession {
   private readonly followTimeout: number;
   private readonly withdrawTimeout: number;
   private readonly deliveryTimeout: number;
+  private readonly queueTimeout: number;
   /** What the running agent reads; each agent reads its own, which it may wait on once over. */
   private inbox = new Inbox<SDKUserMessage>();
   /** The messages of the user held while the agent cannot take them: a rewind, a model being set. */
@@ -360,6 +377,25 @@ export class AgentSession {
   private readonly leaving = new Map<string, (state: string) => void>();
   /** The messages the agent took into a turn, its own or the one under way, by identifier. */
   private readonly took = new Set<string>();
+  /**
+   * The messages the agent took into the turn under way, the one that opened it first, and the
+   * messages of the turn before, which a stop names once a turn ended and the agent has not said
+   * it took the next message yet.
+   */
+  private current: SDKUserMessage[] = [];
+  private previous: string[] = [];
+  /** How many stops and send nows wait for the agent to have the messages given before them. */
+  private stopsWaiting = 0;
+  /** The messages sent while a stop or a send now waits: they come after it. */
+  private readonly behind: SDKUserMessage[] = [];
+  /** Whether the agent tells when it puts a message in its queue. */
+  private tellsQueueing = false;
+  /** The messages waiting that the agent said it put in its queue, by identifier. */
+  private readonly inQueue = new Set<string>();
+  /** What a send now waits on: the message in the queue of the agent, or gone from it. */
+  private readonly queueing = new Map<string, PromiseWithResolvers<boolean>>();
+  /** The capabilities the agent told as it started, such as interrupt_send_now_v1. */
+  private capabilities = new Set<string>();
   /** Whether the runner itself takes every message out of the queue, as a rewind or an end does. */
   private emptyingQueue = false;
   /** The work of the agent on the messages given, until it has taken them all and ended its turn. */
@@ -414,6 +450,7 @@ export class AgentSession {
     this.followTimeout = timing.followTimeout ?? defaultFollowTimeout;
     this.withdrawTimeout = timing.withdrawTimeout ?? defaultWithdrawTimeout;
     this.deliveryTimeout = timing.deliveryTimeout ?? defaultDeliveryTimeout;
+    this.queueTimeout = timing.queueTimeout ?? defaultQueueTimeout;
   }
 
   /** Starts the agent once and relays its messages until it stops. */
@@ -460,6 +497,9 @@ export class AgentSession {
     const inbox = this.inbox;
     const agent = this.sdk.query({ prompt: inbox, options });
     this.agent = agent;
+    // What the agent before told of itself holds for it alone: this one tells its own.
+    this.tellsQueueing = false;
+    this.capabilities = new Set();
     if (options.resume !== undefined && options.model === undefined) {
       const following: Promise<void> = this.followSettings(agent).finally(() => {
         if (this.following === following) {
@@ -501,6 +541,10 @@ export class AgentSession {
       this.held.splice(this.heldNow, 0, ...this.waiting);
       this.waiting = [];
       this.asked.clear();
+      this.inQueue.clear();
+      this.settleQueueing();
+      this.current = [];
+      this.previous = [];
       this.working = false;
       this.opener = undefined;
       this.endTurn();
@@ -633,8 +677,9 @@ export class AgentSession {
         this.give(message);
       }
     }
-    // A stopped session ends once the agent has handled every message it was given.
-    if (this.stopped && this.turn === undefined) {
+    // A stopped session ends once the agent has handled every message it was given, those sent
+    // behind a stop or a send now included.
+    if (this.stopped && this.turn === undefined && this.stopsWaiting === 0) {
       this.inbox.end();
     }
   }
@@ -685,6 +730,7 @@ export class AgentSession {
     }
     this.asked.delete(id);
     this.leaveQueue([id]);
+    this.queued(id);
     if (state !== 'started') {
       // The turn a message let go was waiting for may be over: what follows it comes next.
       this.release();
@@ -726,26 +772,164 @@ export class AgentSession {
     }
     if (send.now) {
       message.priority = 'now';
+    }
+    // A stop on its way as the agent takes the message into the turn under way would lose it with
+    // the turn: the agent puts it back in its queue instead, as long as the model has not begun to
+    // answer it. The 0.3.332 typings of the SDK leave the field out.
+    (message as SDKUserMessage & { requeue_if_interrupted_within_ms?: number })[
+      'requeue_if_interrupted_within_ms'
+    ] = requeueWindow;
+    // A message sent after a stop or a send now is no part of what they stop or send.
+    if (this.stopsWaiting > 0) {
+      this.behind.push(message);
+      return;
+    }
+    this.hold(message);
+    this.release();
+  }
+
+  /** Holds a message for the agent: one sent now before those waiting, after those sent now. */
+  private hold(message: SDKUserMessage): void {
+    if (message.priority === 'now') {
       this.held.splice(this.heldNow, 0, message);
       this.heldNow += 1;
     } else {
       this.held.push(message);
     }
-    this.release();
   }
 
   /**
    * Stops what the agent is doing once it has every message given before: the turn of one it had
    * not read yet starts stopped. The messages waiting in its queue come next, all together, in the
    * order they were given. The stop is meant for the turn the user saw, with the messages queued
-   * waiting: once the agent took one of them in, that turn is over, and the turn under way goes on.
+   * waiting: once one of them opened the turn under way, the turn the user stopped is over and this
+   * one answers them, so it goes on. A turn that only took one of them in is the one the user saw,
+   * which stops: the agent puts the message back in its queue when the model had not begun to
+   * answer it.
    */
   async interrupt(queued: readonly string[] = []): Promise<void> {
-    const agent = await this.delivered();
-    if (agent === undefined || queued.some((id) => this.took.has(id))) {
+    await this.whileStopping(async () => {
+      const agent = await this.delivered();
+      const opener = this.current[0]?.uuid;
+      // An agent that tells nothing of what it takes is known to have taken a message only once a
+      // turn of it ended.
+      const answered = this.tellsTaking
+        ? opener !== undefined && queued.includes(opener)
+        : queued.some((id) => this.took.has(id));
+      if (agent === undefined || answered) {
+        return;
+      }
+      await this.stopTurn(agent);
+    });
+  }
+
+  /**
+   * Has the agent take a message waiting in its queue at once, as the send-now key of Claude Code
+   * does: once the message is in the queue of the agent, the turn under way makes way for it, the
+   * messages waiting going with it, in the order they were given. An agent that cannot make way
+   * stops its turn instead, while the message waits. Nothing changes once the agent took it in.
+   */
+  async sendNow(id: string): Promise<void> {
+    await this.whileStopping(async () => {
+      let agent = await this.delivered();
+      if (agent === undefined || !this.waits(id)) {
+        return;
+      }
+      // A message the agent has not put in its queue yet, as it checks it, would wait its turn.
+      if (this.tellsQueueing && !this.inQueue.has(id)) {
+        await within(this.queueingOf(id).promise, this.queueTimeout);
+        agent = this.agent;
+        if (agent === undefined || !this.waits(id)) {
+          return;
+        }
+      }
+      if (!this.capabilities.has(sendNowCapability)) {
+        await this.stopTurn(agent);
+        return;
+      }
+      const answer = await askToSendNow(agent, id);
+      if (answer === undefined) {
+        this.log(
+          'the SDK offers no way to ask for a send now: the turn under way is stopped instead',
+        );
+        await this.stopTurn(agent);
+      } else if (answer === 'nothing_waiting' && this.waits(id)) {
+        // The agent found no such message waiting, though it never said it took it.
+        this.log('the agent found no message to send now: the turn under way is stopped instead');
+        await this.stopTurn(agent);
+      }
+    });
+  }
+
+  /**
+   * Runs a stop or a send now: the messages sent meanwhile wait behind it, while the other
+   * commands go on, and are held for the agent once no stop nor send now waits any more.
+   */
+  private async whileStopping(work: () => Promise<void>): Promise<void> {
+    this.stopsWaiting += 1;
+    try {
+      await work();
+    } finally {
+      this.stopsWaiting -= 1;
+      if (this.stopsWaiting === 0) {
+        for (const message of this.behind.splice(0)) {
+          this.hold(message);
+        }
+        this.release();
+      }
+    }
+  }
+
+  /**
+   * Stops the turn under way, naming its messages: an agent that started a turn for a message
+   * since, which the runner has not heard of yet, spares that turn, the stop being meant for the
+   * one before. Without a message to name, as before the agent took the first, or with an SDK that
+   * cannot ask, it is a plain interrupt.
+   */
+  private async stopTurn(agent: Query): Promise<void> {
+    const named = this.namedTurn();
+    const requester = requesterOf(agent);
+    if (named.length === 0 || requester === undefined) {
+      if (requester === undefined) {
+        this.log('the SDK offers no way to name the turn a stop is for: it stops whatever runs');
+      }
+      await agent.interrupt();
       return;
     }
-    await agent.interrupt();
+    const receipt = await requester.request({
+      subtype: 'interrupt',
+      for_user_message_uuids: named,
+    });
+    const putBack = receiptList(receipt, 'put_back');
+    const lost = this.current
+      .slice(1)
+      .filter((message) => message.uuid !== undefined && !putBack.includes(message.uuid));
+    if (receiptTurn(receipt) === 'stopped' && lost.length > 0) {
+      this.log(
+        `the stop ended a turn with ${String(lost.length)} message(s) it took in, which the agent did not put back`,
+      );
+    }
+  }
+
+  /**
+   * The messages of the turn under way, the one that opened it first, at most maxNamed; before the
+   * agent said it took one, the message given to open it; between two turns, those of the turn that
+   * ended, which the agent may be about to follow with a turn of its own.
+   */
+  private namedTurn(): string[] {
+    const ids = this.current.flatMap((message) =>
+      message.uuid === undefined ? [] : [message.uuid],
+    );
+    if (ids.length > maxNamed) {
+      return [ids[0] ?? '', ...ids.slice(-(maxNamed - 1))];
+    }
+    if (ids.length > 0) {
+      return ids;
+    }
+    if (this.opener !== undefined) {
+      return [this.opener];
+    }
+    return this.working ? [] : this.previous.slice(0, maxNamed);
   }
 
   /**
@@ -769,6 +953,55 @@ export class AgentSession {
     return this.agent;
   }
 
+  /** Whether the message id waits in the queue of the agent. */
+  private waits(id: string): boolean {
+    return this.waiting.some((message) => message.uuid === id);
+  }
+
+  /** What waits for the message id to be in the queue of the agent, or gone from it. */
+  private queueingOf(id: string): PromiseWithResolvers<boolean> {
+    let queueing = this.queueing.get(id);
+    if (queueing === undefined) {
+      queueing = Promise.withResolvers<boolean>();
+      this.queueing.set(id, queueing);
+    }
+    return queueing;
+  }
+
+  /** Records that the message id is in the queue of the agent, or gone from it, as it waits. */
+  private queued(id: string): void {
+    if (this.waits(id)) {
+      this.inQueue.add(id);
+    } else {
+      this.inQueue.delete(id);
+    }
+    this.queueing.get(id)?.resolve(true);
+    this.queueing.delete(id);
+  }
+
+  /**
+   * Takes back into the queue a message the agent took into the turn under way and put back in its
+   * queue, as a stop crossed it: it runs in a turn of its own.
+   */
+  private putBack(id: string): void {
+    const index = this.current.findIndex((message) => message.uuid === id);
+    const message = this.current[index];
+    if (index <= 0 || message === undefined || this.waits(id)) {
+      return;
+    }
+    this.current.splice(index, 1);
+    this.took.delete(id);
+    this.waiting.unshift(message);
+  }
+
+  /** Lets go of every send now that waits for a message to be in the queue of the agent. */
+  private settleQueueing(): void {
+    for (const queueing of this.queueing.values()) {
+      queueing.resolve(true);
+    }
+    this.queueing.clear();
+  }
+
   /**
    * Takes back a message of the user the agent has not taken yet, and replies whether it did: one
    * held leaves at once, one waiting in the queue of the agent leaves it unless the agent takes it
@@ -784,6 +1017,11 @@ export class AgentSession {
   private async takeBack(id: string): Promise<boolean> {
     if (id === '') {
       return false;
+    }
+    const behind = this.behind.findIndex((message) => message.uuid === id);
+    if (behind !== -1) {
+      this.behind.splice(behind, 1);
+      return true;
     }
     const index = this.held.findIndex((message) => message.uuid === id);
     if (index !== -1) {
@@ -1389,6 +1627,7 @@ export class AgentSession {
     }
     if (message.type === 'system' && message.subtype === 'init') {
       this.announced = announcedBy(message);
+      this.capabilities = new Set(message.capabilities ?? []);
       if (this.starting !== undefined) {
         this.ready(this.starting);
       }
@@ -1396,10 +1635,19 @@ export class AgentSession {
     const taking = lifecycleOf(message);
     if (taking !== undefined) {
       this.tellsTaking = true;
+      if (taking.state === 'queued') {
+        this.tellsQueueing = true;
+        this.putBack(taking.id);
+        this.queued(taking.id);
+      }
       if (taking.state === 'started') {
         this.working = true;
         this.opener = undefined;
         this.took.add(taking.id);
+        const message = this.waiting.find((waiting) => waiting.uuid === taking.id);
+        if (message !== undefined) {
+          this.current.push(message);
+        }
       }
       if (leavesQueue.has(taking.state)) {
         this.left(taking);
@@ -1421,6 +1669,13 @@ export class AgentSession {
       for (const id of taken) {
         this.took.add(id);
       }
+      const turn = this.current.flatMap((message) =>
+        message.uuid === undefined ? [] : [message.uuid],
+      );
+      if (turn.length > 0) {
+        this.previous = turn;
+      }
+      this.current = [];
       this.leaveQueue(taken);
       this.release();
     }
@@ -1611,6 +1866,59 @@ async function cancelQueued(agent: Query, id: string): Promise<boolean | undefin
   } catch {
     return undefined;
   }
+}
+
+/** The capability of an agent that makes way for a message sent now, as its send-now key does. */
+const sendNowCapability = 'interrupt_send_now_v1';
+
+/** The channel of the controls of the SDK, which its own controls go through. */
+interface Requester {
+  request: (request: object) => Promise<unknown>;
+}
+
+/**
+ * The channel of the controls of the agent, for those the SDK has no call for, as its own interrupt
+ * goes through it; undefined when the SDK no longer offers it. The typings of the SDK leave it out.
+ */
+function requesterOf(agent: Query): Requester | undefined {
+  const requester = agent as unknown as { request?: unknown };
+  return typeof requester.request === 'function' ? (agent as unknown as Requester) : undefined;
+}
+
+/** The answer of the agent to a control, the response the SDK resolves its request with. */
+function responseOf(receipt: unknown): Record<string, unknown> {
+  const response = isRecord(receipt) ? receipt['response'] : undefined;
+  return isRecord(response) ? response : {};
+}
+
+/** The identifiers an interrupt receipt lists under key. */
+function receiptList(receipt: unknown, key: string): string[] {
+  const list = responseOf(receipt)[key];
+  return Array.isArray(list) ? list.filter((id): id is string => typeof id === 'string') : [];
+}
+
+/** What an interrupt receipt says of the turn it was for: stopped, idle or spared, if it says. */
+function receiptTurn(receipt: unknown): string {
+  return text(responseOf(receipt)['turn']);
+}
+
+/**
+ * Asks the agent to make way for the message id waiting in its queue, as the send-now key of Claude
+ * Code does, and returns what it answered: stopped when it stopped its turn for the message,
+ * delivering when it makes way otherwise or the message runs as its place comes, nothing_waiting
+ * when it found the message taken in already. Undefined when the SDK offers no way to ask.
+ */
+async function askToSendNow(agent: Query, id: string): Promise<string | undefined> {
+  const requester = requesterOf(agent);
+  if (requester === undefined) {
+    return undefined;
+  }
+  const receipt = await requester.request({
+    subtype: 'interrupt',
+    send_now: true,
+    message_uuid: id,
+  });
+  return text(responseOf(receipt)['send_now']);
 }
 
 /**

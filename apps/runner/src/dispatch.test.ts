@@ -72,21 +72,44 @@ describe.concurrent('dispatch', () => {
     expect(events.at(-1)?.event.case).toBe('exited');
   });
 
-  it('hands a stop its queued messages', async ({ expect }) => {
+  it('hands a stop its queued messages, and a send now its message', async ({ expect }) => {
     const { sdk } = fakeQuery();
     const session = new AgentSession(sdk, () => {}, {});
     const interrupt = vi.spyOn(session, 'interrupt');
+    const sendNow = vi.spyOn(session, 'sendNow');
 
     await dispatch(
       stream([
         create(CommandSchema, { command: { case: 'start', value: {} } }),
         create(CommandSchema, { command: { case: 'interrupt', value: { queuedIds: ['m2'] } } }),
+        create(CommandSchema, { command: { case: 'sendNow', value: { messageId: 'm3' } } }),
         create(CommandSchema, { command: { case: 'stop', value: {} } }),
       ]),
       session,
     );
 
     expect(interrupt.mock.calls).toEqual([[['m2']]]);
+    expect(sendNow.mock.calls).toEqual([['m3']]);
+  });
+
+  it('lets the other commands through while a stop or a send now waits', async ({ expect }) => {
+    const { sdk, agent } = fakeQuery();
+    const session = new AgentSession(sdk, () => {}, {});
+    vi.spyOn(session, 'interrupt').mockReturnValue(new Promise(() => {}));
+    vi.spyOn(session, 'sendNow').mockReturnValue(new Promise(() => {}));
+
+    await dispatch(
+      stream([
+        create(CommandSchema, { command: { case: 'start', value: {} } }),
+        create(CommandSchema, { command: { case: 'interrupt', value: {} } }),
+        create(CommandSchema, { command: { case: 'sendNow', value: { messageId: 'm1' } } }),
+        create(CommandSchema, { command: { case: 'setPermissionMode', value: { mode: 'plan' } } }),
+        create(CommandSchema, { command: { case: 'stop', value: {} } }),
+      ]),
+      session,
+    );
+
+    expect(agent.modes).toEqual(['plan']);
   });
 
   it('returns at once when no Start came', async ({ expect }) => {
@@ -108,18 +131,18 @@ describe.concurrent('dispatch', () => {
     await dispatch(
       stream([
         create(CommandSchema, { command: { case: 'start', value: {} } }),
+        create(CommandSchema, { command: { case: 'send', value: { id: 'm1', text: 'hi' } } }),
         create(CommandSchema, { command: { case: 'interrupt', value: {} } }),
         create(CommandSchema, { command: { case: 'setPermissionMode', value: { mode: 'plan' } } }),
         create(CommandSchema, {
           command: { case: 'setModel', value: { model: 'claude-haiku-5-5' } },
         }),
-        create(CommandSchema, { command: { case: 'send', value: { id: 'm1', text: 'hi' } } }),
       ]),
       session,
     );
 
-    // The commands end in the turn of m1, which the end of the session interrupts too.
-    expect(agent.interrupts).toBe(2);
+    expect(agent.modes).toEqual(['plan']);
+    expect(agent.models).toEqual(['claude-haiku-5-5']);
     expect(agent.received).toHaveLength(1);
     const exited = events.at(-1)?.event;
     expect(exited?.case === 'exited' && exited.value.reason).toBe('done');
