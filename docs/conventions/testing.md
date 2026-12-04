@@ -5,7 +5,8 @@
 - Go: testify, the race detector, `t.Context()`, temporary directories (`t.TempDir()`, or
   `os.MkdirTemp("/tmp", …)` when a Unix socket needs a short path).
 - A test that measures speed is built without the race detector (`//go:build !race`), which slows
-  SQLite down tens of times; `scripts/coverage.sh` runs it apart, by its name.
+  SQLite down tens of times; `scripts/coverage.sh` runs it apart, by its name, and CI in a job of
+  its own, `go (speed)`.
 - CI runs the race tests in five shards side by side, each package in the shard its import path
   hashes to (`scripts/coverage.sh race N/M`), then checks the threshold over their profiles together
   (`scripts/coverage.sh check`, the job `go (coverage)`). `go test` runs without `go vet`:
