@@ -108,11 +108,26 @@ extension ServiceClient {
         return response.withdrawn
     }
 
-    /// Stops what the agent of a session does.
-    public func interrupt(_ sessionID: String, commandID: String) async throws {
+    /// Has the agent of a session take the message clientMessageID, waiting in its queue, at once:
+    /// the turn under way makes way for it, the messages waiting going with it in the order they
+    /// were sent. Returns whether it still waited, false when the agent took it first.
+    public func sendMessageNow(_ sessionID: String, clientMessageID: String) async throws -> Bool {
+        var request = Hubloo_V1_SendMessageNowRequest()
+        request.sessionID = sessionID
+        request.clientMessageID = clientMessageID
+        let response: Hubloo_V1_SendMessageNowResponse = try await call(
+            "POST", Self.sessionPath(sessionID, "messages", clientMessageID, "send-now"), body: request)
+        return response.sent
+    }
+
+    /// Stops what the agent of a session does; the messages waiting in its queue come next. queued
+    /// are those the app shows waiting: a turn one of them opened since goes on, the user having
+    /// stopped the turn before it.
+    public func interrupt(_ sessionID: String, queued: [String] = [], commandID: String) async throws {
         var request = Hubloo_V1_InterruptSessionRequest()
         request.sessionID = sessionID
         request.commandID = commandID
+        request.queuedClientMessageIds = queued
         let _: Hubloo_V1_InterruptSessionResponse = try await call(
             "POST", Self.sessionPath(sessionID, "interrupt"), body: request)
     }
