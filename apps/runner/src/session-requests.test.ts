@@ -1366,6 +1366,27 @@ const requeues: FakeBehaviour = {
   capabilities: ['interrupt_requeue_taken_v1'],
 };
 
+/** The messages the agent relayed of the type and the subtype given, as Claude Code writes them. */
+const relayed = (events: Event[], type: string, subtype?: string): Record<string, unknown>[] =>
+  events.flatMap((event) => {
+    if (event.event.case !== 'agentMessage') {
+      return [];
+    }
+    const message = JSON.parse(event.event.value.json) as Record<string, unknown>;
+    return message['type'] === type && message['subtype'] === subtype ? [message] : [];
+  });
+
+/** The calls of tools the agent relayed, by the identifier of their tool_use. */
+const called = (events: Event[]): string[] =>
+  relayed(events, 'assistant').flatMap((message) => {
+    const { content } = message['message'] as { content: { type: string; id?: string }[] };
+    return content.flatMap((block) => (block.type === 'tool_use' ? [block.id ?? ''] : []));
+  });
+
+/** The calls whose task the agent said it runs, by the identifier of their tool_use. */
+const tasks = (events: Event[]): string[] =>
+  relayed(events, 'system', 'task_started').map((message) => String(message['tool_use_id']));
+
 /** The messages of the user the agent said, as relayed, were in the state given. */
 const told = (events: Event[], state: string): string[] =>
   events.flatMap((event) => {
@@ -1707,11 +1728,16 @@ describe.concurrent('a send now', () => {
   it('stops the turn when the agent found no message to send now, though one waits', async ({
     expect,
   }) => {
-    const { session, agent, events, logs, running } = await conversation([], {
-      ...requeues,
-      capabilities: ['interrupt_send_now_v1', 'interrupt_requeue_taken_v1'],
-      tellsLate: 30,
-    });
+    const { session, agent, events, logs, running } = await conversation(
+      [],
+      {
+        ...requeues,
+        capabilities: ['interrupt_send_now_v1', 'interrupt_requeue_taken_v1'],
+        tellsLate: 30,
+      },
+      // The send now asks at once, while the runner has not heard the step it waits on is over.
+      { taskTimeout: 0 },
+    );
     session.send(send('m1', 'steps:2'));
     // The runner has heard what the agent can do, and that it took m1.
     await waitFor(() => told(events, 'started').includes('m1'));
@@ -1757,6 +1783,235 @@ describe.concurrent('a send now', () => {
     expect(logs).toEqual([
       'the SDK offers no way to ask for a send now: the turn under way is stopped instead',
       'the SDK offers no way to name the turn a stop is for: it stops whatever runs',
+    ]);
+  });
+
+  it('moves the command the turn waits on to the background, the turn taking the message', async ({
+    expect,
+  }) => {
+    const { session, agent, events, logs, running } = await conversation([], {
+      ...sendsNow,
+      runsTasks: 0,
+    });
+    session.send(send('m1', 'steps:2'));
+    await waitFor(() => agent.received.length === 1);
+    session.send(send('m2', 'two'));
+    await waitFor(() => agent.queued().includes('m2') && tasks(events).includes('toolu_1'));
+
+    await session.sendNow('m2');
+    await waitFor(() => agent.folded.includes('m2'));
+    agent.step();
+    await waitFor(() => turns(events).length === 1);
+    session.stop();
+    await running;
+
+    expect(agent.backgrounded).toEqual(['toolu_1']);
+    expect(agent.sentNow, 'nothing stops the turn').toEqual([]);
+    expect(agent.interrupts).toBe(0);
+    expect(turns(events)).toEqual([{ took: ['m1', 'm2'], interrupted: false }]);
+    expect(logs).toEqual(['a send now moved 1 task(s) to the background']);
+  });
+
+  it('waits for a command called to run as a task, then moves it', async ({ expect }) => {
+    const { session, agent, events, running } = await conversation([], sendsNow);
+    session.send(send('m1', 'steps:1'));
+    await waitFor(() => agent.received.length === 1);
+    session.send(send('m2', 'two'));
+    await waitFor(() => agent.queued().includes('m2') && called(events).includes('toolu_1'));
+
+    let sent = false;
+    const sending = session.sendNow('m2').then(() => {
+      sent = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(sent, 'the send now waits for the command to run as a task').toBe(false);
+    agent.runTask();
+    await sending;
+    await waitFor(() => turns(events).length === 1);
+    session.stop();
+    await running;
+
+    expect(agent.backgrounded).toEqual(['toolu_1']);
+    expect(agent.sentNow).toEqual([]);
+    expect(turns(events)).toEqual([{ took: ['m1', 'm2'], interrupted: false }]);
+  });
+
+  it('stops nothing once the command it waited for ends', async ({ expect }) => {
+    const { session, agent, events, running } = await conversation([], sendsNow);
+    session.send(send('m1', 'steps:1'));
+    await waitFor(() => agent.received.length === 1);
+    session.send(send('m2', 'two'));
+    await waitFor(() => agent.queued().includes('m2') && called(events).includes('toolu_1'));
+
+    const sending = session.sendNow('m2');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    agent.step();
+    await sending;
+    await waitFor(() => turns(events).length === 1);
+    session.stop();
+    await running;
+
+    expect(agent.backgrounded).toEqual([]);
+    expect(agent.sentNow).toEqual([]);
+    expect(agent.interrupts).toBe(0);
+    expect(turns(events)).toEqual([{ took: ['m1', 'm2'], interrupted: false }]);
+  });
+
+  it('stops the turn once a command called runs no task within its time', async ({ expect }) => {
+    const { session, agent, events, running } = await conversation([], sendsNow, {
+      taskTimeout: 20,
+    });
+    session.send(send('m1', 'steps:1'));
+    await waitFor(() => agent.received.length === 1);
+    session.send(send('m2', 'two'));
+    await waitFor(() => agent.queued().includes('m2') && called(events).includes('toolu_1'));
+
+    await session.sendNow('m2');
+    await waitFor(() => answers(events).includes('echo two'));
+    session.stop();
+    await running;
+
+    expect(agent.backgrounded).toEqual([]);
+    expect(agent.sentNow).toEqual(['m2']);
+    expect(turns(events)).toEqual([
+      { took: ['m1'], interrupted: true },
+      { took: ['m2'], interrupted: false },
+    ]);
+  });
+
+  it('stops the turn at once while the command waits for the user to allow it', async ({
+    expect,
+  }) => {
+    const { session, agent, events, running } = await conversation([], {
+      ...sendsNow,
+      stepsAsk: true,
+      runsTasks: 0,
+    });
+    session.send(send('m1', 'steps:1'));
+    await waitFor(() => agent.received.length === 1);
+    session.send(send('m2', 'two'));
+    await waitFor(
+      () =>
+        agent.queued().includes('m2') &&
+        events.some((event) => event.event.case === 'permissionRequest'),
+    );
+
+    await session.sendNow('m2');
+    await waitFor(() => answers(events).includes('echo two'));
+    session.stop();
+    await running;
+
+    expect(agent.backgrounded).toEqual([]);
+    expect(agent.sentNow).toEqual(['m2']);
+    expect(turns(events)).toEqual([
+      { took: ['m1'], interrupted: true },
+      { took: ['m2'], interrupted: false },
+    ]);
+  });
+
+  it('stops the turn when the agent refuses to move the command, and says so', async ({
+    expect,
+  }) => {
+    const { session, agent, events, logs, running } = await conversation([], {
+      ...sendsNow,
+      runsTasks: 0,
+      refusesBackground: true,
+    });
+    session.send(send('m1', 'steps:1'));
+    await waitFor(() => agent.received.length === 1);
+    session.send(send('m2', 'two'));
+    await waitFor(() => agent.queued().includes('m2') && tasks(events).includes('toolu_1'));
+
+    await session.sendNow('m2');
+    await waitFor(() => answers(events).includes('echo two'));
+    session.stop();
+    await running;
+
+    expect(agent.sentNow).toEqual(['m2']);
+    expect(turns(events)).toEqual([
+      { took: ['m1'], interrupted: true },
+      { took: ['m2'], interrupted: false },
+    ]);
+    expect(logs).toEqual([
+      'the agent moved no task to the background: the turn under way is stopped instead',
+    ]);
+  });
+
+  it('ends its wait for a command once the message is taken back', async ({ expect }) => {
+    const { session, agent, events, running } = await conversation([], sendsNow);
+    session.send(send('m1', 'steps:1'));
+    await waitFor(() => agent.received.length === 1);
+    session.send(send('m2', 'two'));
+    await waitFor(() => agent.queued().includes('m2') && called(events).includes('toolu_1'));
+
+    let sent = false;
+    const sending = session.sendNow('m2').then(() => {
+      sent = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(sent, 'the send now waits for the command to run as a task').toBe(false);
+    await session.withdraw(withdraw('req-1', 'm2'));
+    await sending;
+    agent.step();
+    await waitFor(() => turns(events).length === 1);
+    session.stop();
+    await running;
+
+    const result = reply(events, 'req-1')?.result;
+    expect(result?.case === 'withdrawn' && result.value.withdrawn).toBe(true);
+    expect(agent.sentNow).toEqual([]);
+    expect(agent.interrupts).toBe(0);
+    expect(turns(events)).toEqual([{ took: ['m1'], interrupted: false }]);
+  });
+
+  it('never stops the turn for a send now asked again as the command moves', async ({ expect }) => {
+    const { session, agent, events, running } = await conversation([], {
+      ...sendsNow,
+      runsTasks: 0,
+      endsMovedIn: 200,
+    });
+    session.send(send('m1', 'steps:1'));
+    await waitFor(() => agent.received.length === 1);
+    session.send(send('m2', 'two'));
+    await waitFor(() => agent.queued().includes('m2') && tasks(events).includes('toolu_1'));
+
+    // The second comes before the call of the command moved ends: the agent finds no task to move.
+    await session.sendNow('m2');
+    await session.sendNow('m2');
+    await waitFor(() => turns(events).length === 1);
+    session.stop();
+    await running;
+
+    expect(agent.backgrounded).toEqual(['toolu_1']);
+    expect(agent.sentNow).toEqual([]);
+    expect(agent.interrupts).toBe(0);
+    expect(turns(events)).toEqual([{ took: ['m1', 'm2'], interrupted: false }]);
+  });
+
+  it('sends now a message sent while another send now waited, once it is given', async ({
+    expect,
+  }) => {
+    const { session, agent, events, running } = await conversation([], {
+      ...sendsNow,
+      admits: 20,
+    });
+    session.send(send('m1', 'long'));
+    await waitFor(() => agent.received.length === 1);
+    session.send(send('m2', 'long'));
+    // The send now of m2 waits for the agent to queue it: m3 and its own send now wait behind it.
+    const sending = session.sendNow('m2');
+    session.send(send('m3', 'three'));
+    await session.sendNow('m3');
+    await sending;
+    await waitFor(() => answers(events).includes('echo three'));
+    session.stop();
+    await running;
+
+    expect(agent.sentNow).toEqual(['m2', 'm3']);
+    expect(turns(events)).toEqual([
+      { took: ['m1'], interrupted: true },
+      { took: ['m2'], interrupted: true },
+      { took: ['m3'], interrupted: false },
     ]);
   });
 

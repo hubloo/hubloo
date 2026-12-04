@@ -122,6 +122,11 @@ export interface SessionTiming {
   deliveryTimeout?: number;
   /** How long a send now waits for the agent to put the message in its queue, as it checks it. */
   queueTimeout?: number;
+  /**
+   * How long a send now waits for a command or a sub-agent the turn under way called to run as a
+   * task, which it moves to the background, before it stops the turn instead.
+   */
+  taskTimeout?: number;
 }
 
 const defaultCloseGrace = 5000;
@@ -132,6 +137,15 @@ const defaultWithdrawTimeout = 5000;
 // Above the two waits of an agent that takes the model of the settings as it resumes.
 const defaultDeliveryTimeout = 2 * defaultFollowTimeout + 5000;
 const defaultQueueTimeout = 5000;
+// Claude Code tells a command runs as a task a few seconds after its call, once it checked it and
+// started its shell, and near ten for the first command of a session, which prepares that shell.
+const defaultTaskTimeout = 15_000;
+
+/**
+ * The tools whose calls Claude Code runs as tasks it can move to the background, as its Ctrl+B
+ * does: commands and sub-agents.
+ */
+const taskTools = new Set(['Bash', 'PowerShell', 'Agent', 'Task']);
 
 /**
  * How long after the agent asks the model with a message it took into a turn under way a stop that
@@ -357,6 +371,7 @@ export class AgentSession {
   private readonly withdrawTimeout: number;
   private readonly deliveryTimeout: number;
   private readonly queueTimeout: number;
+  private readonly taskTimeout: number;
   /** What the running agent reads; each agent reads its own, which it may wait on once over. */
   private inbox = new Inbox<SDKUserMessage>();
   /** The messages of the user held while the agent cannot take them: a rewind, a model being set. */
@@ -399,6 +414,18 @@ export class AgentSession {
   private readonly queueing = new Map<string, PromiseWithResolvers<boolean>>();
   /** The capabilities the agent told as it started, such as interrupt_send_now_v1. */
   private capabilities = new Set<string>();
+  /** The calls of tools of the turn under way that have no result yet: their tool, by tool_use. */
+  private readonly calls = new Map<string, string>();
+  /** The calls of the turn under way running as tasks in the foreground: the turn waits on them. */
+  private readonly foreground = new Set<string>();
+  /** The calls that wait for the user to allow their tool, which runs no task meanwhile. */
+  private readonly asking = new Set<string>();
+  /** The calls a send now moves or moved to the background, until their result. */
+  private readonly moved = new Set<string>();
+  /** The messages sent now while they waited behind a stop or a send now, by identifier. */
+  private readonly nowBehind: string[] = [];
+  /** What a send now waiting for a call to run as a task wakes on: anything the agent tells. */
+  private told = Promise.withResolvers<boolean>();
   /** Whether the runner itself takes every message out of the queue, as a rewind or an end does. */
   private emptyingQueue = false;
   /** The work of the agent on the messages given, until it has taken them all and ended its turn. */
@@ -454,6 +481,7 @@ export class AgentSession {
     this.withdrawTimeout = timing.withdrawTimeout ?? defaultWithdrawTimeout;
     this.deliveryTimeout = timing.deliveryTimeout ?? defaultDeliveryTimeout;
     this.queueTimeout = timing.queueTimeout ?? defaultQueueTimeout;
+    this.taskTimeout = timing.taskTimeout ?? defaultTaskTimeout;
   }
 
   /** Starts the agent once and relays its messages until it stops. */
@@ -546,6 +574,10 @@ export class AgentSession {
       this.asked.clear();
       this.inQueue.clear();
       this.settleQueueing();
+      this.calls.clear();
+      this.foreground.clear();
+      this.asking.clear();
+      this.moved.clear();
       this.current = [];
       this.previous = [];
       this.working = false;
@@ -709,6 +741,7 @@ export class AgentSession {
       this.working = false;
     }
     this.settle();
+    this.wake();
   }
 
   /**
@@ -829,10 +862,18 @@ export class AgentSession {
   /**
    * Has the agent take a message waiting in its queue at once, as the send-now key of Claude Code
    * does: once the message is in the queue of the agent, the turn under way makes way for it, the
-   * messages waiting going with it, in the order they were given. An agent that cannot make way
-   * stops its turn instead, while the message waits. Nothing changes once the agent took it in.
+   * messages waiting going with it, in the order they were given. The commands and the sub-agents
+   * the turn waits on go on in the background, and the turn takes the message in between two of
+   * its steps; a turn that waits on none, as one whose model answers, stops for the message, and so
+   * does that of an agent that cannot make way, while the message waits. Nothing changes once the
+   * agent took it in.
    */
   async sendNow(id: string): Promise<void> {
+    // A message sent while a stop or a send now waits is not given yet: its send now waits for it.
+    if (this.behind.some((message) => message.uuid === id)) {
+      this.nowBehind.push(id);
+      return;
+    }
     await this.whileStopping(async () => {
       let agent = await this.delivered();
       if (agent === undefined || !this.waits(id)) {
@@ -845,6 +886,14 @@ export class AgentSession {
         if (agent === undefined || !this.waits(id)) {
           return;
         }
+      }
+      // Claude Code would end the commands the turn waits on, which its own send-now key spares.
+      if (await this.moveTasks(agent, id)) {
+        return;
+      }
+      agent = this.agent;
+      if (agent === undefined || !this.waits(id)) {
+        return;
       }
       if (!this.capabilities.has(sendNowCapability)) {
         await this.stopTurn(agent);
@@ -865,6 +914,115 @@ export class AgentSession {
   }
 
   /**
+   * Moves the commands and the sub-agents the turn under way waits on to the background, as Ctrl+B
+   * does in Claude Code, so that the turn takes the message id in between two of its steps, and
+   * returns whether the turn needs no stop for it: a task moved, or being moved by another send
+   * now, the message gone from the queue, or the calls it waited for over. A command or a sub-agent
+   * called runs as a task a while later: the send now waits for it, within taskTimeout, unless its
+   * tool waits for the user to allow it. A call of another tool, or one waiting for the user, still
+   * holds the turn once a task moved: the message comes once it is over.
+   */
+  private async moveTasks(agent: Query, id: string): Promise<boolean> {
+    const tried = new Set<string>();
+    const deadline = performance.now() + this.taskTimeout;
+    let moved = 0;
+    let waited = false;
+    const making = (): boolean => moved > 0 || this.moved.size > 0;
+    for (;;) {
+      if (!this.waits(id)) {
+        return true;
+      }
+      // An agent that took over is given the message again: the caller asks it.
+      if (this.agent !== agent) {
+        return false;
+      }
+      for (const call of this.foreground) {
+        if (tried.has(call) || this.moved.has(call)) {
+          continue;
+        }
+        tried.add(call);
+        // Claude Code finds no task in the foreground for a call moved already, as a double click
+        // would ask: the call is claimed before the request goes.
+        this.moved.add(call);
+        try {
+          if (await agent.backgroundTasks(call)) {
+            moved += 1;
+          } else {
+            this.moved.delete(call);
+          }
+        } catch {
+          this.moved.delete(call);
+          if (making()) {
+            return true;
+          }
+          this.log(
+            'the agent moved no task to the background: the turn under way is stopped instead',
+          );
+          return false;
+        }
+      }
+      const calls = [...this.calls].filter(
+        ([call, tool]) => taskTools.has(tool) && !tried.has(call) && !this.moved.has(call),
+      );
+      const starting = calls.filter(([call]) => !this.asking.has(call));
+      if (starting.length === 0) {
+        if (moved > 0) {
+          this.log(`a send now moved ${String(moved)} task(s) to the background`);
+        }
+        // Once the calls it waited for are over, the turn takes the message at its next step.
+        return making() || (waited && calls.length === 0);
+      }
+      const left = deadline - performance.now();
+      if (left <= 0) {
+        return making();
+      }
+      waited = true;
+      await within(this.told.promise, left);
+    }
+  }
+
+  /**
+   * Follows the calls of tools of the turn under way, the agent's own, those of its sub-agents
+   * apart, until their results, and those Claude Code runs as tasks in the foreground.
+   */
+  private followCalls(message: SDKMessage): void {
+    if (message.type === 'assistant' && message.parent_tool_use_id === null) {
+      for (const block of message.message.content) {
+        if (block.type === 'tool_use') {
+          this.calls.set(block.id, block.name);
+        }
+      }
+    } else if (
+      message.type === 'user' &&
+      message.parent_tool_use_id === null &&
+      Array.isArray(message.message.content)
+    ) {
+      for (const block of message.message.content) {
+        if (block.type === 'tool_result') {
+          this.calls.delete(block.tool_use_id);
+          this.foreground.delete(block.tool_use_id);
+          this.moved.delete(block.tool_use_id);
+        }
+      }
+    } else if (message.type === 'system' && message.subtype === 'task_started') {
+      const call = message.tool_use_id;
+      if (call !== undefined && message.is_backgrounded !== true && this.calls.has(call)) {
+        this.foreground.add(call);
+      }
+    } else if (message.type === 'result') {
+      this.calls.clear();
+      this.foreground.clear();
+      this.moved.clear();
+    }
+  }
+
+  /** Wakes a send now waiting for a call to run as a task. */
+  private wake(): void {
+    this.told.resolve(true);
+    this.told = Promise.withResolvers<boolean>();
+  }
+
+  /**
    * Runs a stop or a send now: the messages sent meanwhile wait behind it, while the other
    * commands go on, and are held for the agent once no stop nor send now waits any more.
    */
@@ -879,6 +1037,9 @@ export class AgentSession {
           this.hold(message);
         }
         this.release();
+        for (const id of this.nowBehind.splice(0)) {
+          void this.sendNow(id).catch(() => {});
+        }
       }
     }
   }
@@ -1521,12 +1682,16 @@ export class AgentSession {
         resolve: (result) => {
           this.pending.delete(requestId);
           signal.removeEventListener('abort', cancel);
+          this.asking.delete(toolUseID);
+          this.wake();
           resolve(result);
         },
         suggestions: suggestions ?? [],
       });
     });
     signal.addEventListener('abort', cancel, { once: true });
+    this.asking.add(toolUseID);
+    this.wake();
     this.emit(
       create(EventSchema, {
         event: {
@@ -1696,6 +1861,8 @@ export class AgentSession {
       this.leaveQueue(taken);
       this.release();
     }
+    this.followCalls(message);
+    this.wake();
     this.emit(
       create(EventSchema, {
         event: { case: 'agentMessage', value: { json: JSON.stringify(message) } },

@@ -55,6 +55,10 @@ export interface FakeAgent {
   stops: { named: string[] | undefined; turn: string }[];
   /** The messages it put back in its queue as a stop crossed them, by identifier. */
   putBack: string[];
+  /** The calls whose task it moved to the background, by the identifier of their tool_use. */
+  backgrounded: string[];
+  /** Has the command of the step under way, or of the next one, run as a task at once. */
+  runTask: () => void;
   /** Ends the step of a turn the agent is in, or the next one it comes to. */
   step: () => void;
 }
@@ -135,6 +139,21 @@ export interface FakeBehaviour {
   /** Has no way to take a message out of its queue, as a Claude Code that predates it. */
   keepsItsQueue?: boolean;
   /**
+   * Runs the command of each step as a task in the foreground once it ran that many milliseconds,
+   * as Claude Code does: it says task_started, and backgroundTasks moves the task to the
+   * background, the call ending at once and the turn going on.
+   */
+  runsTasks?: number;
+  /** Refuses to move a task to the background, as Claude Code with background tasks disabled. */
+  refusesBackground?: boolean;
+  /**
+   * Ends the call of a command moved to the background that many milliseconds later, as Claude
+   * Code answers it a moment after it moved it.
+   */
+  endsMovedIn?: number;
+  /** Asks whether it may run the command of each step before it runs it, as outside of bypass. */
+  stepsAsk?: boolean;
+  /**
    * Answers a withdrawal too late, the message on its way into a turn, then cancels it before the
    * turn takes it, as Claude Code does.
    */
@@ -179,19 +198,20 @@ const defaultSuggestions: PermissionUpdate[] = [
  * soon as they come into a queue, from which it takes them one after the other, those of priority
  * now first: one of priority now stops the turn under way. It tells when it takes a message, and
  * its result names the messages its turn took. When it reads "steps:<n>", it runs n steps, each a
- * call of a tool that ends when the test says so, and takes the messages waiting in its queue in
- * between two of them, as Claude Code does. Otherwise it asks to run the tool named by the
- * message when it starts with "tool:" (with the request already aborted when the name ends with
- * "!", and aborted by an interrupt), or calls the tool of the hubloo server named by the message
- * when it reads "call:<name> <json input>", or emits a system message when it reads
- * "system:<subtype>:<permission mode>", or streams the text in the stream events of the API, a word
- * every few milliseconds, each with the space before it, when it reads "stream:<text>", then answers
- * with an assistant message and ends the turn with a result, an error when the turn was interrupted.
- * It fails when told "fail", dies as a signal kills it when told "killed", and stops when told
- * "exit". As Claude Code does, it fails once the messages of the user end after a turn that was
- * interrupted. An interrupt stops the turn under way; with none, it stops the next turn when
- * messages wait in its queue, as Claude Code latches it, and changes nothing otherwise. A send now
- * stops the turn for a message waiting in its queue, the messages waiting coming next in order.
+ * call of Bash that ends with its result when the test says so, or once moved to the background,
+ * and takes the messages waiting in its queue in between two of them, as Claude Code does.
+ * Otherwise it asks to run the tool named by the message when it starts with "tool:" (with the
+ * request already aborted when the name ends with "!", and aborted by an interrupt), or calls the
+ * tool of the hubloo server named by the message when it reads "call:<name> <json input>", or emits
+ * a system message when it reads "system:<subtype>:<permission mode>", or streams the text in the
+ * stream events of the API, a word every few milliseconds, each with the space before it, when it
+ * reads "stream:<text>", then answers with an assistant message and ends the turn with a result, an
+ * error when the turn was interrupted. It fails when told "fail", dies as a signal kills it when
+ * told "killed", and stops when told "exit". As Claude Code does, it fails once the messages of the
+ * user end after a turn that was interrupted. An interrupt stops the turn under way; with none, it
+ * stops the next turn when messages wait in its queue, as Claude Code latches it, and changes
+ * nothing otherwise. A send now stops the turn for a message waiting in its queue, the messages
+ * waiting coming next in order.
  */
 export function fakeQuery(behaviour: FakeBehaviour = {}): {
   sdk: AgentSdk;
@@ -220,6 +240,8 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
     sentNow: [],
     stops: [],
     putBack: [],
+    backgrounded: [],
+    runTask: () => {},
     step: () => {},
   };
   const query: AgentSdk['query'] = ({ prompt, options }) => {
@@ -475,24 +497,37 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
         if (text.startsWith('steps:')) {
           for (let step = 1; step <= Number(text.slice('steps:'.length)); step++) {
             const call = `${sessionId}-a${String(transcript.length)}`;
+            const toolUseId = `toolu_${String(step)}`;
             record('assistant', call);
             yield {
               type: 'assistant',
               uuid: call,
               session_id: sessionId,
-              message: {
-                content: [{ type: 'tool_use', id: `toolu_${String(step)}`, name: 'Bash' }],
-              },
+              // oxlint-disable-next-line unicorn/no-null -- the SDK marks the main agent with null
+              parent_tool_use_id: null,
+              message: { content: [{ type: 'tool_use', id: toolUseId, name: 'Bash' }] },
             } as unknown as SDKMessage;
-            const stopped = await Promise.race([
-              gate.promise.then(() => false),
-              turnStopped.promise,
-              closed,
-            ]);
+            const outcome = yield* runStep(toolUseId);
             gate = Promise.withResolvers<boolean>();
-            if (stopped) {
+            if (outcome === 'stopped') {
               break;
             }
+            yield {
+              type: 'user',
+              session_id: sessionId,
+              // oxlint-disable-next-line unicorn/no-null -- the SDK marks the main agent with null
+              parent_tool_use_id: null,
+              message: {
+                role: 'user',
+                content: [
+                  {
+                    type: 'tool_result',
+                    tool_use_id: toolUseId,
+                    content: outcome === 'backgrounded' ? 'Command was manually backgrounded' : '',
+                  },
+                ],
+              },
+            } as unknown as SDKMessage;
             // As Claude Code, it takes the messages waiting in its queue in between two steps.
             for (const folded of queue.splice(0)) {
               const gone = letGo(folded);
@@ -669,6 +704,81 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
         await closed;
       }
     }
+    /** The command of the step under way while it runs as a task in the foreground. */
+    let foreground: { call: string; moved: PromiseWithResolvers<'backgrounded'> } | undefined;
+    let runNow = Promise.withResolvers<'running'>();
+    agent.runTask = () => {
+      runNow.resolve('running');
+    };
+    /**
+     * Runs the command of a step until the test ends it or a stop does: once the user allowed it
+     * when the steps ask, and as a task in the foreground once it ran runsTasks milliseconds, or
+     * the test says so, until backgroundTasks moves it to the background.
+     */
+    async function* runStep(
+      toolUseId: string,
+    ): AsyncGenerator<SDKMessage, 'done' | 'stopped' | 'backgrounded'> {
+      const ended = (): Promise<'done' | 'stopped'> =>
+        Promise.race([
+          gate.promise.then(() => 'done' as const),
+          turnStopped.promise.then(() => 'stopped' as const),
+          closed.then(() => 'stopped' as const),
+        ]);
+      if (behaviour.stepsAsk === true && options.canUseTool !== undefined) {
+        const abort = new AbortController();
+        asking = abort;
+        const decision = await options.canUseTool(
+          'Bash',
+          { command: 'sleep 60' },
+          { signal: abort.signal, toolUseID: toolUseId, requestId: 'req_step', suggestions: [] },
+        );
+        asking = undefined;
+        if (interrupted || decision?.behavior !== 'allow') {
+          return 'stopped';
+        }
+      }
+      const runs = behaviour.runsTasks;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const running = await Promise.race([
+        runNow.promise,
+        ...(runs === undefined
+          ? []
+          : [
+              new Promise((resolve) => {
+                timer = setTimeout(resolve, runs);
+              }).then(() => 'running' as const),
+            ]),
+        ended(),
+      ]);
+      clearTimeout(timer);
+      if (running !== 'running') {
+        return running;
+      }
+      runNow = Promise.withResolvers<'running'>();
+      yield {
+        type: 'system',
+        subtype: 'task_started',
+        task_id: `task_${toolUseId}`,
+        tool_use_id: toolUseId,
+        description: 'a command',
+        is_backgrounded: false,
+        task_type: 'local_bash',
+        session_id: sessionId,
+      } as unknown as SDKMessage;
+      const task = { call: toolUseId, moved: Promise.withResolvers<'backgrounded'>() };
+      foreground = task;
+      let outcome: 'done' | 'stopped' | 'backgrounded';
+      try {
+        outcome = await Promise.race([ended(), task.moved.promise]);
+      } finally {
+        foreground = undefined;
+      }
+      if (outcome === 'backgrounded' && behaviour.endsMovedIn !== undefined) {
+        const delay = behaviour.endsMovedIn;
+        await new Promise((resolve) => setTimeout(resolve, delay));
+      }
+      return outcome;
+    }
     /** As Claude Code, it stops the turn under way for a message of priority now. */
     function stopForNow(): void {
       if (turning) {
@@ -832,6 +942,22 @@ export function fakeQuery(behaviour: FakeBehaviour = {}): {
                 : stopFor(request.for_user_message_uuids ?? []);
             },
           }),
+      // As Claude Code, it moves the task of the call named, or every task in the foreground, to
+      // the background, and answers false only when it found no task of the call named.
+      backgroundTasks: async (toolUseId?: string) => {
+        await control(behaviour);
+        if (behaviour.refusesBackground === true) {
+          throw new Error('background tasks are disabled for this session');
+        }
+        const task = foreground;
+        if (task === undefined || (toolUseId !== undefined && toolUseId !== task.call)) {
+          return toolUseId === undefined;
+        }
+        agent.backgrounded.push(task.call);
+        foreground = undefined;
+        task.moved.resolve('backgrounded');
+        return true;
+      },
       initializationResult: async () => {
         // The answer comes after the messages the agent emits as it starts, such as init.
         await new Promise((resolve) => setTimeout(resolve, 1));
