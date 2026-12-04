@@ -430,33 +430,49 @@ func (a *fakeAgent) message(msg map[string]any) {
 }
 
 // fakeRecord writes start to the first free start-<n>.json of the folder of the session, and the
-// environment of the runner to environ-<n>.
+// environment of the runner to environ-<n>. Each file appears whole, for the test reads it as soon
+// as it is there: written to a file of its own first, then linked or renamed into place.
 func fakeRecord(start *runnerv1.Start) {
 	data, err := protojson.Marshal(start)
 	if err != nil {
 		fakeFail(err.Error())
 	}
+	dir := start.GetCwd()
+	startFile := fakeWrite(dir, data)
+	environFile := fakeWrite(dir, []byte(strings.Join(os.Environ(), "\x00")))
 	for n := 1; ; n++ {
-		file, err := os.OpenFile(filepath.Join(start.GetCwd(), fmt.Sprintf("start-%d.json", n)), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		// A link, unlike a rename, fails on a name taken: the number is claimed with the file.
+		err := os.Link(startFile, filepath.Join(dir, fmt.Sprintf("start-%d.json", n)))
 		if errors.Is(err, os.ErrExist) {
 			continue
 		}
 		if err != nil {
 			fakeFail(err.Error())
 		}
-		_, err = file.Write(data)
-		if closeErr := file.Close(); err == nil {
-			err = closeErr
-		}
-		if err != nil {
+		if err := os.Remove(startFile); err != nil {
 			fakeFail(err.Error())
 		}
-		environ := []byte(strings.Join(os.Environ(), "\x00"))
-		if err := os.WriteFile(filepath.Join(start.GetCwd(), fmt.Sprintf("environ-%d", n)), environ, 0o600); err != nil {
+		if err := os.Rename(environFile, filepath.Join(dir, fmt.Sprintf("environ-%d", n))); err != nil {
 			fakeFail(err.Error())
 		}
 		return
 	}
+}
+
+// fakeWrite writes data to a new hidden file of dir, and returns its path.
+func fakeWrite(dir string, data []byte) string {
+	file, err := os.CreateTemp(dir, ".fakerunner-*")
+	if err != nil {
+		fakeFail(err.Error())
+	}
+	_, err = file.Write(data)
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		fakeFail(err.Error())
+	}
+	return file.Name()
 }
 
 func fakeEmit(event *runnerv1.Event) {
