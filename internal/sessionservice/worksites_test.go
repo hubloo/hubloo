@@ -441,3 +441,161 @@ func TestTheFilesOfASessionAreThoseOfItsWorksite(t *testing.T) {
 
 	require.NoError(t, err, "a worksite not made on disk has no file to suggest")
 }
+
+// archivedKeepingWork is a session in an environment of Colony archived, its environment kept for
+// commits not pushed, and followed again for it.
+func archivedKeepingWork(t *testing.T, e *env) *hubloov1.Session {
+	t.Helper()
+	s, _ := e.create(t)
+	require.NoError(t, e.service.Archive(t.Context(), e.owner, &hubloov1.ArchiveSessionRequest{SessionId: s.GetId()}))
+	sessionservice.WaitBehind(e.service)
+	return s
+}
+
+func TestAnArchivedSessionWhoseWorksiteIsKeptIsFollowedToShowIt(t *testing.T) {
+	sites := inColony(t)
+	sites.keepErr = worksite.ErrUnpushedWork
+	e := newEnvWithSites(t, sites)
+
+	s := archivedKeepingWork(t, e)
+
+	followed := e.inspector.session(s.GetId())
+	require.NotNil(t, followed, "followed again once the archive kept its worksite")
+	assert.Equal(t, worksite.ErrUnpushedWork.Error(), followed.GetWorksite().GetKept())
+	assert.True(t, followed.GetArchived())
+	assert.Equal(t, "opus", followed.GetSettings().GetModel(), "followed as kept, with its settings")
+}
+
+func TestAnArchivedSessionWhoseWorksiteIsLetGoIsNotFollowed(t *testing.T) {
+	e := newEnvWithSites(t, inColony(t))
+
+	s := archivedKeepingWork(t, e)
+
+	assert.Nil(t, e.inspector.session(s.GetId()))
+}
+
+func TestDiscardingTheWorksiteOfAnArchivedSessionLetsItGoAndStopsFollowingIt(t *testing.T) {
+	sites := inColony(t)
+	sites.keepErr = worksite.ErrUncommittedWork
+	e := newEnvWithSites(t, sites)
+	s := archivedKeepingWork(t, e)
+	e.inspector.mu.Lock()
+	follows := e.inspector.follows
+	e.inspector.mu.Unlock()
+
+	require.NoError(t, e.inspector.discardSite(t.Context(), e.owner, s.GetId()))
+
+	sites.set(func(f *fakeSites) { assert.Equal(t, []bool{false, true}, f.discarded, "discarded the second time") })
+	stored, err := e.sessions.Get(t.Context(), e.owner, s.GetId())
+	require.NoError(t, err)
+	assert.True(t, stored.GetWorksite().GetReleased())
+	assert.Empty(t, stored.GetWorksite().GetKept())
+	assert.Nil(t, e.inspector.session(s.GetId()), "no longer followed once archived and let go")
+	e.inspector.mu.Lock()
+	defer e.inspector.mu.Unlock()
+	assert.Equal(t, follows+1, e.inspector.follows, "told the worksite went before it stops following")
+}
+
+func TestDiscardingTheWorksiteOfASessionBackFromTheArchiveKeepsFollowingIt(t *testing.T) {
+	sites := inColony(t)
+	sites.keepErr = worksite.ErrUnpushedWork
+	e := newEnvWithSites(t, sites)
+	s := archivedKeepingWork(t, e)
+	require.NoError(t, e.service.Unarchive(t.Context(), e.owner, &hubloov1.UnarchiveSessionRequest{SessionId: s.GetId()}))
+
+	require.NoError(t, e.inspector.discardSite(t.Context(), e.owner, s.GetId()))
+
+	followed := e.inspector.session(s.GetId())
+	require.NotNil(t, followed)
+	assert.True(t, followed.GetWorksite().GetReleased(), "the inspector knows it went")
+}
+
+func TestAWorksiteInUseIsNotDiscarded(t *testing.T) {
+	sites := inColony(t)
+	e := newEnvWithSites(t, sites)
+	s, _ := e.create(t)
+
+	err := e.inspector.discardSite(t.Context(), e.owner, s.GetId())
+
+	require.ErrorIs(t, err, sessionservice.ErrInvalidArgument)
+	_, _, released := sites.calls()
+	assert.Empty(t, released)
+}
+
+func TestDiscardingAWorksiteAlreadyGoneDoesNothing(t *testing.T) {
+	sites := inColony(t)
+	e := newEnvWithSites(t, sites)
+	inFolder, _ := e.create(t)
+	sites.set(func(f *fakeSites) { f.open = nil })
+	released, _ := e.create(t)
+	require.NoError(t, e.service.Archive(t.Context(), e.owner, &hubloov1.ArchiveSessionRequest{SessionId: inFolder.GetId()}))
+	sessionservice.WaitBehind(e.service)
+
+	require.NoError(t, e.inspector.discardSite(t.Context(), e.owner, inFolder.GetId()), "let go by the archive")
+	require.NoError(t, e.inspector.discardSite(t.Context(), e.owner, released.GetId()), "in its folder")
+	require.Error(t, e.inspector.discardSite(t.Context(), e.owner, "ses_gone"))
+
+	sites.set(func(f *fakeSites) { assert.Equal(t, []bool{false}, f.discarded, "only the archive let one go") })
+}
+
+func TestADiscardTheProviderFailsIsAnError(t *testing.T) {
+	sites := inColony(t)
+	sites.keepErr = worksite.ErrUnpushedWork
+	e := newEnvWithSites(t, sites)
+	s := archivedKeepingWork(t, e)
+	sites.set(func(f *fakeSites) { f.releaseErr = errors.New("COLONY_UNREACHABLE") })
+
+	err := e.inspector.discardSite(t.Context(), e.owner, s.GetId())
+
+	require.ErrorIs(t, err, sessionservice.ErrWorksiteNotReleased)
+	require.ErrorContains(t, err, "COLONY_UNREACHABLE", "its code, never its text")
+	assert.NotNil(t, e.inspector.session(s.GetId()), "still shows the work it keeps")
+}
+
+func TestResumeFollowsAnArchivedSessionWhoseWorksiteIsKept(t *testing.T) {
+	e := newEnvWithSites(t, inColony(t))
+	kept := &hubloov1.Session{
+		Kind: sessionservice.DefaultKind, Cwd: work, Archived: true,
+		Worksite: &hubloov1.Worksite{Provider: "colony", Name: "env-kept", Kept: worksite.ErrUnpushedWork.Error()},
+	}
+	letGo := &hubloov1.Session{
+		Kind: sessionservice.DefaultKind, Cwd: work, Archived: true,
+		Worksite: &hubloov1.Worksite{Provider: "colony", Name: "env-gone", Released: true},
+	}
+	require.NoError(t, e.sessions.Create(t.Context(), e.owner, kept))
+	require.NoError(t, e.sessions.Create(t.Context(), e.owner, letGo))
+
+	require.NoError(t, e.service.Resume(t.Context()))
+	sessionservice.WaitResumed(e.service)
+
+	assert.NotNil(t, e.inspector.session(kept.GetId()))
+	assert.Nil(t, e.inspector.session(letGo.GetId()))
+}
+
+func TestTheInspectorIsToldOfTheWorksiteGivenAgain(t *testing.T) {
+	sites := inColony(t)
+	e := newEnvWithSites(t, sites)
+	s, run := e.create(t)
+	run.exit("done")
+	e.session(t, s.GetId(), inState(waiting))
+	sites.set(func(f *fakeSites) {
+		f.reopen = func(site worksite.Site, _ worksite.Request) (worksite.Placed, error) {
+			site.Dir, site.Branch, site.Renewed = site.Dir+"-anew", "hubloo/anew", true
+			return worksite.Placed{Site: site}, nil
+		}
+	})
+	gate := make(chan struct{})
+	e.exec.mu.Lock()
+	e.exec.startGate = gate
+	e.exec.mu.Unlock()
+
+	go func() {
+		_ = e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{SessionId: s.GetId(), Text: "go"})
+	}()
+
+	require.Eventually(t, func() bool {
+		return e.inspector.session(s.GetId()).GetWorksite().GetBranch() == "hubloo/anew"
+	}, waitFor, time.Millisecond, "told before its agent starts")
+	close(gate)
+	e.exec.next(t)
+}

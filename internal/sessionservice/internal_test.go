@@ -71,6 +71,7 @@ func newService(t *testing.T) (*service, *sql.DB, string) {
 	require.NoError(t, err)
 	insp := inspectormocks.NewInspector(t)
 	insp.EXPECT().OnMerged(mock.Anything).Return()
+	insp.EXPECT().OnDiscard(mock.Anything).Return()
 	insp.EXPECT().Follow(mock.Anything, mock.Anything, mock.Anything).Return(nil).Maybe()
 	insp.EXPECT().Unfollow(mock.Anything).Return().Maybe()
 	insp.EXPECT().Apply(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return().Maybe()

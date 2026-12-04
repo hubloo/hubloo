@@ -540,6 +540,7 @@ type fakeInspector struct {
 	unfollows []string
 	updates   []executor.Update
 	merged    func(userID, sessionID string)
+	discard   func(ctx context.Context, userID, sessionID string) error
 	followErr error
 	pulls     map[string]*hubloov1.PullRequest
 	// followGate, when set, holds every follow until it is closed or the context of the follow is
@@ -631,9 +632,22 @@ func (f *fakeInspector) OnMerged(fn func(userID, sessionID string)) {
 	f.merged = fn
 }
 
-func (f *fakeInspector) OnDiscard(func(ctx context.Context, userID, sessionID string) error) {}
+func (f *fakeInspector) OnDiscard(fn func(ctx context.Context, userID, sessionID string) error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.discard = fn
+}
 
 func (f *fakeInspector) Close() {}
+
+// discardSite discards the worksite a session kept, as the inspector does when the user asks it from
+// the block of the worksite.
+func (f *fakeInspector) discardSite(ctx context.Context, userID, sessionID string) error {
+	f.mu.Lock()
+	fn := f.discard
+	f.mu.Unlock()
+	return fn(ctx, userID, sessionID)
+}
 
 // session returns the session followed under an identifier, nil when it is not followed.
 func (f *fakeInspector) session(sessionID string) *hubloov1.Session {
@@ -825,8 +839,9 @@ type fakeSites struct {
 	// openGate, when set, holds every Open until it is closed or the context of the Open is done;
 	// opening gets a value as each Open reaches it.
 	openGate, opening chan struct{}
-	// releaseErr fails Release, which otherwise lets the site go on its branch released.
-	releaseErr error
+	// releaseErr fails Release, which otherwise lets the site go on its branch released; keepErr
+	// fails it unless it discards.
+	releaseErr, keepErr error
 	// released holds the sites let go, and opened the requests of Open, reopened the sites given
 	// again.
 	released, reopened []worksite.Site
@@ -882,6 +897,9 @@ func (f *fakeSites) Release(_ context.Context, site worksite.Site, discard bool)
 	f.released = append(f.released, site)
 	f.discarded = append(f.discarded, discard)
 	site.Branch = "feat/" + site.Name
+	if f.keepErr != nil && !discard {
+		return site, f.keepErr
+	}
 	return site, f.releaseErr
 }
 

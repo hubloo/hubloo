@@ -59,7 +59,7 @@ func (s *service) Resume(ctx context.Context) error {
 			return fmt.Errorf("list the sessions to resume: %w", err)
 		}
 		for _, sess := range sessions {
-			if !sess.GetArchived() {
+			if !sess.GetArchived() || keptSite(sess) {
 				follows = append(follows, func(ctx context.Context) { s.followLater(ctx, u.ID, sess.GetId()) })
 			}
 			if r := s.interrupt(ctx, u.ID, sess); r != nil {
@@ -115,11 +115,11 @@ func (s *service) inBackground(limit int, timeout time.Duration, jobs []func(con
 }
 
 // followLater has the inspector follow a session Resume found, as it is now: a session archived
-// meanwhile is left alone, and one deleted while the inspector started following it is
-// unfollowed.
+// meanwhile is left alone, but for a worksite it kept, and one deleted while the inspector started
+// following it is unfollowed.
 func (s *service) followLater(ctx context.Context, userID, sessionID string) {
 	sess, err := s.sessions.Get(ctx, userID, sessionID)
-	if err != nil || sess.GetArchived() {
+	if err != nil || sess.GetArchived() && !keptSite(sess) {
 		return
 	}
 	s.follow(ctx, userID, sess)

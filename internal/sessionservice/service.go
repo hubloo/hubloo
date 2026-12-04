@@ -118,9 +118,10 @@ type service struct {
 // on b, runs their agents on the executors and has insp follow their inspector. The secrets the app
 // seals for the service open with opener. watcher tells
 // whether another process still writes the conversation of an imported session. A session whose
-// settings ask for it is archived when insp sees its pull request merge. The menus the agents give
-// are kept in menus. claims is told of the conversations the sessions record, once kept. sites give
-// each session the folder its agent works in: its own, or a worksite a provider prepares from it.
+// settings ask for it is archived when insp sees its pull request merge, and the worksite a session
+// kept is discarded when the user asks it from insp. The menus the agents give are kept in menus.
+// claims is told of the conversations the sessions record, once kept. sites give each session the
+// folder its agent works in: its own, or a worksite a provider prepares from it.
 func NewSessionService(
 	s store.Store, b bus.Bus, sessions session.SessionRepository, items item.ItemRepository,
 	users user.UserRepository, executors executor.Registry, machines machine.MachineService, opener serverkey.Opener,
@@ -138,6 +139,7 @@ func NewSessionService(
 		probeSlots: make(chan struct{}, MaxMenuProbes), backgroundProbeSlots: make(chan struct{}, MaxMenuProbes-1),
 	}
 	insp.OnMerged(svc.archiveMerged)
+	insp.OnDiscard(svc.discardWorksite)
 	return svc
 }
 
