@@ -87,6 +87,11 @@ type GitRepository interface {
 	// a large repository, and even while its State backs off after a timeout. A folder outside
 	// any repository is no error: its state says IsRepo false.
 	Locate(ctx context.Context, dir string) (State, error)
+	// Origin returns the URL of origin of the repository of dir as its configuration writes it,
+	// for a tool that clones the repository as the user reaches it; empty without origin, and
+	// ErrNotARepository outside a repository. The URL may carry credentials: it is never logged,
+	// stored nor shown.
+	Origin(ctx context.Context, dir string) (string, error)
 	// Commits returns the commits of HEAD in dir that are not in base, newest first, at most
 	// limit of them (all when limit is zero or less). An empty base returns the history of
 	// HEAD.

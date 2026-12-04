@@ -37,6 +37,9 @@ func Run(t *testing.T, open func(t *testing.T) workspace.GitRepository) {
 		"commits against an unknown base":          contract.commitsUnknownBase,
 		"commits of a folder outside a repository": contract.commitsNotARepository,
 		"where a folder lies in git":               contract.locate,
+		"the URL of origin":                        contract.origin,
+		"no origin":                                contract.noOrigin,
+		"no origin outside a repository":           contract.originNotARepository,
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -343,4 +346,31 @@ func (c contract) locate(t *testing.T) {
 	assert.Equal(t, workspace.State{}, outside)
 	_, err = c.repo.Locate(t.Context(), filepath.Join(Dir(t), "gone"))
 	require.ErrorIs(t, err, workspace.ErrDirectoryNotFound)
+}
+
+func (c contract) origin(t *testing.T) {
+	r := NewRepo(t)
+	r.Commit("apps/a.txt", "1\n", "start")
+	r.Git("remote", "add", "origin", "git@GitHub.com:Owner/Repo.git")
+
+	url, err := c.repo.Origin(t.Context(), filepath.Join(r.Dir, "apps"))
+
+	require.NoError(t, err)
+	assert.Equal(t, "git@GitHub.com:Owner/Repo.git", url, "as the configuration writes it")
+}
+
+func (c contract) noOrigin(t *testing.T) {
+	r := NewRepo(t)
+	r.Commit("a.txt", "1\n", "start")
+
+	url, err := c.repo.Origin(t.Context(), r.Dir)
+
+	require.NoError(t, err)
+	assert.Empty(t, url)
+}
+
+func (c contract) originNotARepository(t *testing.T) {
+	_, err := c.repo.Origin(t.Context(), Dir(t))
+
+	assert.ErrorIs(t, err, workspace.ErrNotARepository)
 }

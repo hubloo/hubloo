@@ -302,6 +302,21 @@ func (g *gitCLI) Locate(ctx context.Context, dir string) (workspace.State, error
 	return st, nil
 }
 
+func (g *gitCLI) Origin(ctx context.Context, dir string) (string, error) {
+	st, err := g.locate(ctx, dir)
+	if err != nil {
+		return "", err
+	}
+	url, err := g.runExpecting(ctx, st.Root, noSuchRemote, "remote", "get-url", "origin")
+	if exitCode(err) == noSuchRemote {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(url), nil
+}
+
 func (g *gitCLI) state(ctx context.Context, dir string) (workspace.State, error) {
 	st, err := g.locate(ctx, dir)
 	if errors.Is(err, workspace.ErrNotARepository) {
