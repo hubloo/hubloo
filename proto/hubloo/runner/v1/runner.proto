@@ -22,6 +22,7 @@ message Command {
     Rewind rewind = 11;
     Fork fork = 12;
     Withdraw withdraw = 13;
+    SendNow send_now = 14;
   }
 }
 
@@ -92,9 +93,24 @@ message Image {
   bytes data = 2;
 }
 
-// Interrupt stops what the agent is doing; the session stays open, and the messages waiting in the
-// queue of the agent come next.
-message Interrupt {}
+// Interrupt stops what the agent is doing, once it has every message given before the Interrupt;
+// the session stays open, and the messages waiting in the queue of the agent come next, all
+// together, in the order they were given.
+message Interrupt {
+  // The messages that waited in the queue as the user stopped the agent, by the id of their Send.
+  // A turn one of them opened since goes on: the user stopped the turn before it. A turn that only
+  // took one of them in is the one the user stopped, and stops; the agent puts the message back in
+  // its queue when the model had not begun to answer it.
+  repeated string queued_ids = 1;
+}
+
+// SendNow has the agent take a message of the user waiting in its queue at once, as the send-now
+// key of Claude Code does: the turn under way makes way for it, and the messages waiting go with
+// it, in the order they were given. It changes nothing once the agent took the message in.
+message SendNow {
+  // The message: the id of its Send.
+  string message_id = 1;
+}
 
 // Withdraw takes back a message of the user the agent has not taken yet. A Reply with withdrawn
 // answers it.
