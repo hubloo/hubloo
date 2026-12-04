@@ -277,6 +277,46 @@ func (_c *Inspector_Follow_Call) RunAndReturn(run func(ctx context.Context, user
 	return _c
 }
 
+// OnDiscard provides a mock function for the type Inspector
+func (_mock *Inspector) OnDiscard(fn func(ctx context.Context, userID string, sessionID string) error) {
+	_mock.Called(fn)
+	return
+}
+
+// Inspector_OnDiscard_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'OnDiscard'
+type Inspector_OnDiscard_Call struct {
+	*mock.Call
+}
+
+// OnDiscard is a helper method to define mock.On call
+//   - fn func(ctx context.Context, userID string, sessionID string) error
+func (_e *Inspector_Expecter) OnDiscard(fn any) *Inspector_OnDiscard_Call {
+	return &Inspector_OnDiscard_Call{Call: _e.mock.On("OnDiscard", fn)}
+}
+
+func (_c *Inspector_OnDiscard_Call) Run(run func(fn func(ctx context.Context, userID string, sessionID string) error)) *Inspector_OnDiscard_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 func(ctx context.Context, userID string, sessionID string) error
+		if args[0] != nil {
+			arg0 = args[0].(func(ctx context.Context, userID string, sessionID string) error)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *Inspector_OnDiscard_Call) Return() *Inspector_OnDiscard_Call {
+	_c.Call.Return()
+	return _c
+}
+
+func (_c *Inspector_OnDiscard_Call) RunAndReturn(run func(fn func(ctx context.Context, userID string, sessionID string) error)) *Inspector_OnDiscard_Call {
+	_c.Run(run)
+	return _c
+}
+
 // OnMerged provides a mock function for the type Inspector
 func (_mock *Inspector) OnMerged(fn func(userID string, sessionID string)) {
 	_mock.Called(fn)
