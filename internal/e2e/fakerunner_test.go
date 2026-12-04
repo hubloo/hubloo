@@ -9,12 +9,14 @@ package e2e_test
 // environment to environ-<n>, NUL-separated, for the test to check what reached the runner. It names a new session with the identifier the service claimed for
 // it. The first turn of a new session streams a text, names the session with set_title, then runs
 // Bash once the user allows it; every other turn answers with a text that tells whether the agent
-// was resumed, but for five: "Complete" completes the session with complete_session before its
+// was resumed, but for six: "Complete" completes the session with complete_session before its
 // last words, "Ask" asks a question it waits an answer for until it stops, "Stream" streams a
-// long answer word by word, at the pace of a model, its last word once the test saw the first, and
+// long answer word by word, at the pace of a model, its last word once the test saw the first,
 // "Move" runs a cd into the worktree movedTo of its folder, as the runner tells once the call ends,
-// and "Delegate" starts a sub-agent in the background, which ends as the next turn starts. Stop, or
-// the end of stdin, ends the session as the runner does once the agent has stopped.
+// "Delegate" starts a sub-agent in the background, which ends as the next turn starts, and "Hold"
+// starts working and goes on until it stops, its turn then ending as an interrupted one. A message of the service, which asks the agent to go
+// on with a turn a restart cut short, is answered with wentOn. Stop, or the end of stdin, ends the
+// session as the runner does once the agent has stopped.
 
 import (
 	"encoding/json"
@@ -47,7 +49,14 @@ const (
 	streamText   = "Stream"
 	moveText     = "Move"
 	delegateText = "Delegate"
+	holdText     = "Hold"
 	summary      = "Completed by the fake agent."
+)
+
+// What the agent says as it holds its turn, and as it goes on with a turn a restart cut short.
+const (
+	holding = "Working on it."
+	wentOn  = "Went on with the turn."
 )
 
 // movedTo is the folder, in the folder of the session, the agent moves into to "Move".
@@ -144,6 +153,11 @@ func (a *fakeAgent) turn(send *runnerv1.Send) {
 	}
 	a.message(map[string]any{"type": "system", "subtype": "session_state_changed", "state": "running"})
 	switch {
+	case send.GetSynthetic():
+		a.assistant(send.GetId(), map[string]any{"type": "text", "text": wentOn})
+	case send.GetText() == holdText:
+		a.assistant(send.GetId(), map[string]any{"type": "text", "text": holding})
+		a.holdUntilStopped()
 	case send.GetText() == delegateText:
 		a.delegateTurn(send)
 	case send.GetText() == completeText:
@@ -289,7 +303,8 @@ func (a *fakeAgent) awaitGate() {
 	fakeFail("the gate of the stream never opened: no delta reached the stream before the last word")
 }
 
-// askTurn asks to run Bash and waits for an answer that never comes: only a stop ends it.
+// askTurn asks to run Bash and waits for an answer that never comes. Only a stop ends it, which
+// drops the question and ends the turn as an interrupted one, as the runner does.
 func (a *fakeAgent) askTurn() {
 	a.assistant("", map[string]any{
 		"type": "tool_use", "id": "toolu_ask", "name": "Bash", "input": map[string]any{"command": bashCommand},
@@ -298,7 +313,37 @@ func (a *fakeAgent) askTurn() {
 	fakeEmit(&runnerv1.Event{Event: &runnerv1.Event_PermissionRequest{PermissionRequest: &runnerv1.PermissionRequest{
 		RequestId: "per_ask", ToolName: "Bash", InputJson: string(input), ToolUseId: "toolu_ask",
 	}}})
-	a.await(func(*runnerv1.Command) bool { return false })
+	for {
+		if cmd, ok := <-a.commands; ok && cmd.GetStop() == nil {
+			continue
+		}
+		fakeEmit(&runnerv1.Event{Event: &runnerv1.Event_PermissionCancelled{
+			PermissionCancelled: &runnerv1.PermissionCancelled{RequestId: "per_ask"},
+		}})
+		a.interrupted()
+	}
+}
+
+// holdUntilStopped works until the runner is stopped, then ends the turn as an interrupted one
+// before it exits, as the runner does when the service stops.
+func (a *fakeAgent) holdUntilStopped() {
+	for {
+		if cmd, ok := <-a.commands; ok && cmd.GetStop() == nil {
+			continue
+		}
+		a.interrupted()
+	}
+}
+
+// interrupted ends the turn under way as an interrupted one, then exits, as the runner does once
+// the service stops it.
+func (a *fakeAgent) interrupted() {
+	a.message(map[string]any{
+		"type": "result", "subtype": "error_during_execution", "is_error": true, "duration_ms": 1200,
+		"usage": map[string]any{"input_tokens": 10, "output_tokens": 5},
+	})
+	fakeEmit(&runnerv1.Event{Event: &runnerv1.Event_Exited{Exited: &runnerv1.Exited{Reason: "done"}}})
+	fakeExit(0)
 }
 
 // await waits for the command match accepts, ignoring the others.

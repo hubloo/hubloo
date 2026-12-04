@@ -394,6 +394,57 @@ func TestASessionIsDoneOnceItsTurnEndsAndAQuestionARestartDropsIsTold(t *testing
 	assert.NotContains(t, string(h.logs.Bytes()), `"level":"error"`)
 }
 
+func TestAnAgentAtWorkWhenTheServiceRestartsGoesOnWithItsTurn(t *testing.T) {
+	h := newHarness(t)
+	cwd := t.TempDir()
+	h.start()
+	live, _ := h.dial()
+	live.subscribe(0)
+	create := &hubloov1.CreateSessionRequest{
+		Cwd: cwd, Text: holdText, ClientMessageId: "66666666-6666-4666-8666-666666666666",
+	}
+	var created hubloov1.CreateSessionResponse
+	h.call(http.MethodPost, "/v1/sessions", create, &created)
+	sessionID := created.GetSession().GetId()
+	held := live.until(func(frame *hubloov1.ServerFrame) bool {
+		return frame.GetEvent().GetItem().GetAgentText().GetText() == holding
+	})
+	requireInOrder(t, held, `item user_message "Hold"`, "session WORKING", `item agent_text "Working on it."`)
+	// The fake agent keeps no conversation: one stands where Claude Code would keep it, for the
+	// agent to resume.
+	kept := filepath.Join(h.cfg.ClaudeProjectsDir, "-work")
+	require.NoError(t, os.MkdirAll(kept, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(kept, starts(t, cwd)[0].GetSessionId()+".jsonl"), nil, 0o600))
+	h.stop()
+	live.closed()
+
+	h.start()
+	live, _ = h.dial()
+	live.subscribe(0)
+	wentOnFrames := untilTurnEnds(live)
+
+	requireInOrder(t, wentOnFrames,
+		`item notice CONTINUED_AFTER_RESTART`,
+		`item agent_text "Went on with the turn."`,
+		"item turn_ended",
+		"session WAITING",
+	)
+	var items hubloov1.ListItemsResponse
+	h.call(http.MethodGet, "/v1/sessions/"+sessionID+"/items", nil, &items)
+	var users []string
+	for _, it := range items.GetItems() {
+		if m := it.GetUserMessage(); m != nil {
+			users = append(users, m.GetText())
+		}
+	}
+	assert.Equal(t, []string{holdText}, users, "the conversation shows no message of the user for the request to go on")
+	got := starts(t, cwd)
+	require.Len(t, got, 2)
+	assert.Equal(t, got[0].GetSessionId(), got[1].GetResume(), "the agent goes on in its own conversation")
+	h.stop()
+	assert.NotContains(t, string(h.logs.Bytes()), `"level":"error"`)
+}
+
 func TestASessionStartsWithTheContextWindowItNames(t *testing.T) {
 	h := newHarness(t)
 	cwd := t.TempDir()
