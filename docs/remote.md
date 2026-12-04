@@ -148,8 +148,16 @@ drops a stream whose proof does not verify with the key it pinned.
 
 ## The people
 
-- A person has a name: 1 to 32 characters among lowercase letters, digits, `-`, `_` and `.`,
+- A person has a name: 1 to 32 characters among lowercase letters, digits, `-`, `_` and `.`, the
+  first neither `-` nor `.`, so that `hubloo users remove` never reads it as a flag or a path,
   unique on the service (a name held by a pending code counts as taken).
+- A person paired with a code without a name is named by the service as they pair, after the
+  display name their app sends, the first name of its profile: in its compatibility form (NFKD)
+  without its accents (`Hélène` gives `helene`, `Ｍａｘ` gives `max`), lowercased, each run of
+  spaces inside it a `-`, without anything else a name cannot hold, nor `-`, `_` or `.` at either
+  end, cut to 32 characters; or `person` when nothing is left, or when that is `default`. The first
+  of that name, then that name followed by `-2`, `-3`… (`maxime`, `maxime-2`), that no person goes
+  by and no pending code takes is theirs, the name cut to leave room for its suffix.
 - The default user is the user of the socket, named `default`. It cannot be removed. The owner of
   a Mac who wants to reach its service from another device pairs with
   `hubloo pair --user default`.
@@ -170,10 +178,12 @@ drops a stream whose proof does not verify with the key it pinned.
 
 ### The code
 
-`hubloo pair <name>` asks the service, over the socket, for a code that pairs a new person named
-`<name>`; `hubloo pair --user <name>` one that gives a key to an existing person. The command shows
-the code as text and as a QR code, reminds the administrator that the people of a machine trust
-each other, waits until the code is used, expires, is cancelled or burnt, and cancels it when
+`hubloo pair` asks the service, over the socket, for a code without a name, that pairs a new person
+the service names as they pair (The people), or gives the key back to the person who holds it
+already; `hubloo pair <name>` one that pairs a new person named `<name>`; `hubloo pair --user <name>`
+one that gives a key to an existing person. The command shows the code as text and as a QR code,
+reminds the administrator that the people of a machine trust each other, waits until the code is
+used, expires, is cancelled or burnt, says the name of the person it paired, and cancels it when
 interrupted.
 
 The code is `hubloo1:` followed by the base64url, without padding, of a `PairingCode` (protobuf):
@@ -202,16 +212,22 @@ they are, a client not counted yet gets `429` until the minute ends. Its refusal
    self-signed certificate of the key it is pairing; behind Cloudflare, it checks `Machine.keys`
    and the proof of the `Hello` after pairing, and forgets the machine if they fail.
 2. It sends `PairRequest`: the identifier of the code, the public key of the person, the name of
-   the device (for the logs of the service only) and the proof, the HMAC-SHA256 by the secret of
+   the device (for the logs of the service only), the display name, the first name of the profile
+   of the app or nothing, and the proof, the HMAC-SHA256 by the secret of
    `"hubloo-pair-v1" ‖ code id ‖ key id of the service ‖ key id of the person`. The secret never
    travels.
 3. The service checks the proof first, in constant time, and on `mtls` that the client certificate
    holds the key being paired: until both hold, every answer is `401`, so that nothing is learnt
    about the keys of the service without the secret. A valid proof consumes the code, whatever
-   follows. The service then creates the person (or finds them for `--user`), registers the key,
-   and answers `PairResponse`: the person and the machine. A code consumed by a key the service
-   then refuses reads `used` and names nobody (`GET /v1/admin/pairings/{code_id}`, a person without
-   an id), which `hubloo pair` reports as a refusal.
+   follows. The service then registers the key: for `--user`, to the person of the code; for a
+   code with a name, to a new person of that name; for a code without a name, to the person who
+   holds the key already, creating nobody, or else to a new person named after the display name.
+   It answers `PairResponse`: the person and the machine. Behind Cloudflare, nothing proves at
+   pairing that the app holds the private half of the key it pairs, so the holder of a code without
+   a name can learn which person holds a public key they know, though not act for them: the people
+   of a machine trust each other. A code consumed by a key the service then refuses reads `used`
+   and names nobody (`GET /v1/admin/pairings/{code_id}`, a person without an id), which
+   `hubloo pair` reports as a refusal.
 
 ## Errors of the routes
 
@@ -226,8 +242,9 @@ reads the status.
 | `POST /v1/pair`                         | a client not counted yet, once 4096 clients are counted in the current minute      | `429 RESOURCE_EXHAUSTED`  |
 | `POST /v1/pair`                         | a body larger than 64 KiB                                                          | `413 PAYLOAD_TOO_LARGE`   |
 | `POST /v1/pair`                         | public key not a P-256 SubjectPublicKeyInfo, after a valid proof                   | `400 INVALID_ARGUMENT`    |
-| `POST /v1/pair`                         | key held by another person, or revoked, after a valid proof                        | `409 ALREADY_EXISTS`      |
+| `POST /v1/pair`                         | key revoked, or held by another person with a named code, after a valid proof      | `409 ALREADY_EXISTS`      |
 | `POST /v1/pair`                         | key already held by this person (`--user`)                                         | `200`, nothing changes    |
+| `POST /v1/pair`                         | key already held by a person, with a code without a name                           | `200`, nothing created    |
 | `POST /v1/keys`                         | wrong proof, or not a P-256 key                                                    | `400 INVALID_ARGUMENT`    |
 | `POST /v1/keys`                         | key held by another person, or revoked                                             | `409 ALREADY_EXISTS`      |
 | `POST /v1/keys`                         | key already held by this person                                                    | `200`, nothing changes    |
@@ -259,7 +276,7 @@ reads the status.
 
 | Route                                 | What it does                                                  |
 | ------------------------------------- | ------------------------------------------------------------- |
-| `POST /v1/admin/pairings`             | makes a code, for a new person or `--user`                    |
+| `POST /v1/admin/pairings`             | makes a code, for a new person, named or not, or `--user`     |
 | `GET /v1/admin/pairings/{code_id}`    | its state: pending, used (by whom), expired, cancelled, burnt |
 | `DELETE /v1/admin/pairings/{code_id}` | cancels it                                                    |
 | `GET /v1/admin/users`                 | the people and their keys                                     |
