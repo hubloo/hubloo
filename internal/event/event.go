@@ -22,10 +22,6 @@ type EventLog interface {
 	// reads as Deleted(sessionID), with its sequence and time, from the commit of the deletion on:
 	// the journal shows nothing of a deleted session, and its numbering stays without a gap.
 	After(ctx context.Context, userID string, after int64, limit int) ([]*hubloov1.Event, error)
-	// Erase replaces every event of a session of the user with Deleted(sessionID), keeping its
-	// sequence and time: the journal keeps nothing of a deleted session, and its numbering stays
-	// without a gap.
-	Erase(ctx context.Context, userID, sessionID string) error
 	// Cursor returns the sequence of the last event of the user, 0 when there is none.
 	Cursor(ctx context.Context, userID string) (int64, error)
 }
