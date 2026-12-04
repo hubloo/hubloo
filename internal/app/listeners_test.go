@@ -189,6 +189,41 @@ func TestRunPairsAndRemovesAPersonBehindCloudflare(t *testing.T) {
 		"the same key and the same name pair again")
 }
 
+func TestRunPairsAPersonItNamesAfterTheirApp(t *testing.T) {
+	port := freePort(t)
+	cfg := config.Config{
+		DataDir: dataDir(t), Network: config.NetworkCloudflare, NetworkAddress: ":" + port,
+		PublicURL: "https://hubloo.example.com",
+	}
+	running(t, cfg)
+	network := &http.Client{Timeout: 10 * time.Second}
+	base := "http://127.0.0.1:" + port
+	machine := machineOf(t, cfg).GetId()
+	maxime, other := signedtest.NewSigner(t, machine), signedtest.NewSigner(t, machine)
+	pairAs := func(signer *signedtest.Signer, displayName string) *hubloov1.PairResponse {
+		t.Helper()
+		created := createPairing(t, cfg, &hubloov1.CreatePairingRequest{})
+		assert.Empty(t, created.GetPairing().GetUser().GetName(), "named as they pair")
+		req := pairRequest(t, created, signer)
+		req.DisplayName = displayName
+		paired := &hubloov1.PairResponse{}
+		require.Equal(t, http.StatusOK, call(t, network, nil, http.MethodPost, base+"/v1/pair", req, paired))
+		return paired
+	}
+
+	first := pairAs(maxime, "Maxime")
+	again := pairAs(maxime, "Someone Else")
+	second := pairAs(other, "Maxime")
+
+	assert.Equal(t, "maxime", first.GetUser().GetName())
+	assert.Equal(t, first.GetUser().GetId(), again.GetUser().GetId(), "the key pairs its person again")
+	assert.Equal(t, "maxime-2", second.GetUser().GetName())
+	people := &hubloov1.ListUsersResponse{}
+	require.Equal(t, http.StatusOK, call(t, socketClient(cfg), nil, http.MethodGet, "http://hubloo/v1/admin/users", nil, people))
+	assert.Len(t, people.GetUsers(), 3, "the default user, maxime and maxime-2")
+	assert.Equal(t, http.StatusOK, call(t, network, maxime, http.MethodGet, base+"/v1/sessions", nil, nil))
+}
+
 // tlsClient is a client of the service in mutual TLS that pins the signing key of machine,
 // presenting cert when there is one.
 func tlsClient(t *testing.T, machine *hubloov1.Machine, cert *tls.Certificate) *http.Client {
