@@ -1164,7 +1164,10 @@ components:
         existing_user_name:
           type: string
           description: The name of the existing person the code gives a key to.
-      description: CreatePairingRequest asks for a pairing code.
+      description: |-
+        CreatePairingRequest asks for a pairing code. Without a target, the code pairs a new person the
+         service names as they pair, after the display name of their app, or gives the key back to the
+         person who holds it already.
     hubloo.v1.CreatePairingResponse:
       type: object
       properties:
@@ -1852,6 +1855,11 @@ components:
             HMAC-SHA256 by the secret of "hubloo-pair-v1" ‖ code id ‖ key id of the service ‖ key id of
              the person.
           format: bytes
+        display_name:
+          type: string
+          description: |-
+            The first name of the profile of the app, which names the new person a code without a name
+             pairs; empty for none.
       description: PairRequest registers the key of a person with a pairing code.
     hubloo.v1.PairResponse:
       type: object
@@ -1875,7 +1883,9 @@ components:
         user:
           allOf:
             - $ref: '#/components/schemas/hubloo.v1.User'
-          description: The person the code creates or gives a key to; their id once the code is used.
+          description: |-
+            The person the code creates or gives a key to; their id once the code is used. A code without
+             a name names nobody until it is used.
       description: Pairing is a pairing code as the administrator sees it, without its secret.
     hubloo.v1.PermissionRequest:
       type: object

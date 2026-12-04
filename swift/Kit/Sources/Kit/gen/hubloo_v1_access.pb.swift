@@ -166,6 +166,10 @@ public nonisolated struct Hubloo_V1_PairRequest: Sendable {
   /// the person.
   public var proof: Data = Data()
 
+  /// The first name of the profile of the app, which names the new person a code without a name
+  /// pairs; empty for none.
+  public var displayName: String = String()
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -346,7 +350,9 @@ public nonisolated struct Hubloo_V1_RevokeKeyResponse: Sendable {
   public init() {}
 }
 
-/// CreatePairingRequest asks for a pairing code.
+/// CreatePairingRequest asks for a pairing code. Without a target, the code pairs a new person the
+/// service names as they pair, after the display name of their app, or gives the key back to the
+/// person who holds it already.
 public nonisolated struct Hubloo_V1_CreatePairingRequest: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
@@ -429,7 +435,8 @@ public nonisolated struct Hubloo_V1_Pairing: Sendable {
   /// Clears the value of `expireTime`. Subsequent reads from it will return its default value.
   public mutating func clearExpireTime() {self._expireTime = nil}
 
-  /// The person the code creates or gives a key to; their id once the code is used.
+  /// The person the code creates or gives a key to; their id once the code is used. A code without
+  /// a name names nobody until it is used.
   public var user: Hubloo_V1_User {
     get {_user ?? Hubloo_V1_User()}
     set {_user = newValue}
@@ -642,7 +649,7 @@ nonisolated extension Hubloo_V1_PairingCode: SwiftProtobuf.Message, SwiftProtobu
 
 nonisolated extension Hubloo_V1_PairRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".PairRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}code_id\0\u{3}public_key\0\u{3}device_name\0\u{1}proof\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}code_id\0\u{3}public_key\0\u{3}device_name\0\u{1}proof\0\u{3}display_name\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -654,6 +661,7 @@ nonisolated extension Hubloo_V1_PairRequest: SwiftProtobuf.Message, SwiftProtobu
       case 2: try { try decoder.decodeSingularBytesField(value: &self.publicKey) }()
       case 3: try { try decoder.decodeSingularStringField(value: &self.deviceName) }()
       case 4: try { try decoder.decodeSingularBytesField(value: &self.proof) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.displayName) }()
       default: break
       }
     }
@@ -672,6 +680,9 @@ nonisolated extension Hubloo_V1_PairRequest: SwiftProtobuf.Message, SwiftProtobu
     if !self.proof.isEmpty {
       try visitor.visitSingularBytesField(value: self.proof, fieldNumber: 4)
     }
+    if !self.displayName.isEmpty {
+      try visitor.visitSingularStringField(value: self.displayName, fieldNumber: 5)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -680,6 +691,7 @@ nonisolated extension Hubloo_V1_PairRequest: SwiftProtobuf.Message, SwiftProtobu
     if lhs.publicKey != rhs.publicKey {return false}
     if lhs.deviceName != rhs.deviceName {return false}
     if lhs.proof != rhs.proof {return false}
+    if lhs.displayName != rhs.displayName {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

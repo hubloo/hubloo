@@ -228,7 +228,10 @@ type PairRequest struct {
 	DeviceName string `protobuf:"bytes,3,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
 	// HMAC-SHA256 by the secret of "hubloo-pair-v1" ‖ code id ‖ key id of the service ‖ key id of
 	// the person.
-	Proof         []byte `protobuf:"bytes,4,opt,name=proof,proto3" json:"proof,omitempty"`
+	Proof []byte `protobuf:"bytes,4,opt,name=proof,proto3" json:"proof,omitempty"`
+	// The first name of the profile of the app, which names the new person a code without a name
+	// pairs; empty for none.
+	DisplayName   string `protobuf:"bytes,5,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -289,6 +292,13 @@ func (x *PairRequest) GetProof() []byte {
 		return x.Proof
 	}
 	return nil
+}
+
+func (x *PairRequest) GetDisplayName() string {
+	if x != nil {
+		return x.DisplayName
+	}
+	return ""
 }
 
 // PairResponse answers a pairing: the person the key now belongs to, and the machine.
@@ -735,7 +745,9 @@ func (*RevokeKeyResponse) Descriptor() ([]byte, []int) {
 	return file_hubloo_v1_access_proto_rawDescGZIP(), []int{10}
 }
 
-// CreatePairingRequest asks for a pairing code.
+// CreatePairingRequest asks for a pairing code. Without a target, the code pairs a new person the
+// service names as they pair, after the display name of their app, or gives the key back to the
+// person who holds it already.
 type CreatePairingRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Target:
@@ -880,7 +892,8 @@ type Pairing struct {
 	CodeId     string                 `protobuf:"bytes,1,opt,name=code_id,json=codeId,proto3" json:"code_id,omitempty"`
 	State      PairingState           `protobuf:"varint,2,opt,name=state,proto3,enum=hubloo.v1.PairingState" json:"state,omitempty"`
 	ExpireTime *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=expire_time,json=expireTime,proto3" json:"expire_time,omitempty"`
-	// The person the code creates or gives a key to; their id once the code is used.
+	// The person the code creates or gives a key to; their id once the code is used. A code without
+	// a name names nobody until it is used.
 	User          *User `protobuf:"bytes,4,opt,name=user,proto3" json:"user,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1343,14 +1356,15 @@ const file_hubloo_v1_access_proto_rawDesc = "" +
 	"\x04mode\x18\x02 \x01(\x0e2\x16.hubloo.v1.NetworkModeR\x04mode\x12\"\n" +
 	"\rserver_key_id\x18\x03 \x01(\tR\vserverKeyId\x12\x17\n" +
 	"\acode_id\x18\x04 \x01(\tR\x06codeId\x12\x16\n" +
-	"\x06secret\x18\x05 \x01(\fR\x06secret\"|\n" +
+	"\x06secret\x18\x05 \x01(\fR\x06secret\"\x9f\x01\n" +
 	"\vPairRequest\x12\x17\n" +
 	"\acode_id\x18\x01 \x01(\tR\x06codeId\x12\x1d\n" +
 	"\n" +
 	"public_key\x18\x02 \x01(\fR\tpublicKey\x12\x1f\n" +
 	"\vdevice_name\x18\x03 \x01(\tR\n" +
 	"deviceName\x12\x14\n" +
-	"\x05proof\x18\x04 \x01(\fR\x05proof\"a\n" +
+	"\x05proof\x18\x04 \x01(\fR\x05proof\x12!\n" +
+	"\fdisplay_name\x18\x05 \x01(\tR\vdisplayName\"a\n" +
 	"\fPairResponse\x12#\n" +
 	"\x04user\x18\x01 \x01(\v2\x0f.hubloo.v1.UserR\x04user\x12,\n" +
 	"\amachine\x18\x02 \x01(\v2\x12.hubloo.v1.MachineR\amachine\"*\n" +
