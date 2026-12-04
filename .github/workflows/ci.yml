@@ -28,7 +28,8 @@ permissions:
 env:
   # The flags of swift test (Makefile): no index, which only an editor reads, and the compiled
   # manifests kept in the .build of each package, which the caches restore, rather than in the caches
-  # of the runner, which start empty.
+  # of the runner, which start empty. The Swift jobs run swift and xcodebuild in an environment that
+  # stays the same from one run to the next (scripts/ci-env.sh): both key those manifests on it.
   SWIFT_TEST_FLAGS: --disable-index-store --manifest-cache local
 
 jobs:
@@ -331,7 +332,6 @@ jobs:
       # build writes no index, which only an editor reads. The stand-ins keep one modification time,
       # so that Xcode embeds and signs them again only when the app changed.
       - env:
-          HUBLOO_PREBUILT_SERVICE: '1'
           XCODEBUILD_FLAGS: ${{ startsWith(steps.cache.outputs.cache-matched-key, format('xcode-app-{0}-', hashFiles('apps/mac/Package.resolved'))) && '-skipPackageUpdates' || '' }} COMPILER_INDEX_STORE_ENABLE=NO
         run: |
           mkdir -p bin
@@ -343,7 +343,7 @@ jobs:
           make lint-swift >"$lint" 2>&1 &
           linting=$!
           status=0
-          make mac-debug XCODEBUILD_FLAGS="$XCODEBUILD_FLAGS" || status=1
+          scripts/ci-env.sh HUBLOO_PREBUILT_SERVICE=1 make mac-debug XCODEBUILD_FLAGS="$XCODEBUILD_FLAGS" || status=1
           # The keys the compiler typed in the build, against the catalogs.
           if [[ "$status" == 0 ]]; then make check-string-keys || status=1; fi
           if wait "$linting"; then result=passed; else result=failed; status=1; fi
@@ -380,9 +380,9 @@ jobs:
             swiftpm-features-${{ hashFiles('swift/Features/Package.resolved') }}-
             swiftpm-features-
       # Built once, its XCTest classes run in two processes beside its Swift Testing tests.
-      - env:
-          SWIFT_TEST_GROUPS: 2
-        run: make test-swift SWIFT_PACKAGES=swift/Features
+      - run: |
+          scripts/ci-env.sh SWIFT_TEST_GROUPS=2 \
+            make test-swift SWIFT_PACKAGES=swift/Features SWIFT_TEST_FLAGS="$SWIFT_TEST_FLAGS"
       - if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
@@ -422,7 +422,7 @@ jobs:
             swiftpm-packages-
       - env:
           PACKAGES: ${{ steps.packages.outputs.packages }}
-        run: make test-swift SWIFT_PACKAGES="$PACKAGES"
+        run: scripts/ci-env.sh make test-swift SWIFT_PACKAGES="$PACKAGES" SWIFT_TEST_FLAGS="$SWIFT_TEST_FLAGS"
       - if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
@@ -450,7 +450,7 @@ jobs:
           restore-keys: |
             kit-release-${{ hashFiles('swift/Kit/Package.resolved') }}-
             kit-release-
-      - run: make test-kit-release
+      - run: scripts/ci-env.sh make test-kit-release SWIFT_TEST_FLAGS="$SWIFT_TEST_FLAGS"
       - if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
