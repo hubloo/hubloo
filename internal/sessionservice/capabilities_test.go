@@ -265,6 +265,19 @@ func TestWithdrawingAMessageTheAgentTookOrWithoutAgentChangesNothing(t *testing.
 	require.Error(t, err)
 }
 
+func TestAStopNamesTheMessagesTheUserSawWaiting(t *testing.T) {
+	e := newEnv(t)
+	s, run := e.create(t)
+
+	require.NoError(t, e.service.Interrupt(t.Context(), e.owner, &hubloov1.InterruptSessionRequest{
+		SessionId: s.GetId(), QueuedClientMessageIds: []string{"msg_q1", "msg_q2"},
+	}))
+
+	run.mu.Lock()
+	defer run.mu.Unlock()
+	assert.Equal(t, [][]string{{"msg_q1", "msg_q2"}}, run.queuedAtStops)
+}
+
 // manyItems returns n items of the agent of the session, every other one of a sub-agent, the last
 // one's text last.
 func manyItems(n int, last string) []executor.Update {

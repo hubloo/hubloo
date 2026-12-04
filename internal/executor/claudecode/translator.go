@@ -97,6 +97,9 @@ type translator struct {
 	// unacked holds the keys of the messages of the user the agent has not said it took, in the
 	// order they were given.
 	unacked []string
+	// turnTook holds the keys of the messages the agent said it took into the turn under way, the
+	// one that opened it first.
+	turnTook []string
 	// opener is the key of the message of the user that opened the turn under way, until the agent
 	// shows it took it; openerLeft says it left before, so that no result ends the turn.
 	opener     string
@@ -1365,6 +1368,7 @@ func (t *translator) endCalls() {
 }
 
 func (t *translator) endTurn(failed bool) {
+	t.turnTook = nil
 	t.dropPermissions()
 	t.working = false
 	t.running = nil
@@ -1381,10 +1385,29 @@ func (t *translator) endTurn(failed bool) {
 // lifecycle follows a message of the queue of the agent: one it takes into a turn, its own or the
 // one under way in between two steps, leaves the queue then, before the agent answers it.
 func (t *translator) lifecycle(m *sdkMessage) {
-	if m.State == "started" {
+	switch m.State {
+	case "started":
 		t.opener = ""
+		t.turnTook = append(t.turnTook, m.CommandUUID)
 		t.take([]string{m.CommandUUID})
+	case "queued":
+		t.putBack(m.CommandUUID)
 	}
+}
+
+// putBack follows a message the agent took into the turn under way, after the one that opened it,
+// and put back in its queue, as a stop crossed it: it waits again, ahead of the others but those
+// sent now, until it runs in a turn of its own, so that the session does not wait for the user
+// meanwhile. A message the agent says it queued as it first gets it stays as it is.
+func (t *translator) putBack(key string) {
+	item, ok := t.users[key]
+	if !ok || slices.Index(t.turnTook, key) <= 0 || !slices.Contains(t.unacked, key) {
+		return
+	}
+	t.turnTook = slices.DeleteFunc(t.turnTook, func(k string) bool { return k == key })
+	t.queued = slices.Insert(t.queued, t.queuedNow, key)
+	item.GetUserMessage().Queued = true
+	t.upsert(item)
 }
 
 // stamp takes the messages the agent says it took; once it has said so, only its stamps take
