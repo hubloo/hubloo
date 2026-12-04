@@ -470,6 +470,9 @@ component, and each has previews in light and dark.
   it, with its shortcut. The search shows its field alone until the user types.
 - Every clickable row of the sidebar takes the same faint fill under the pointer, lighter than the
   fill of the selected row.
+- Every block of the sidebar, a session or a folder, centres its two columns on each other
+  (`SidebarColumns`), whatever lines it hides: a session listed inside its folder, its folder line
+  hidden, lines up as it does in En cours.
 - SF Symbols only. The one exception is the mark of the app in the menu bar, the robot of its icon
   (`MenuBarMark`, see the icon of the app).
 - The conversation runs the whole width of the card of the chat, however wide the window, less
