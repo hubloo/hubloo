@@ -155,6 +155,11 @@ func TestAUnitOfWorkThatWaitedInVainIsLogged(t *testing.T) {
 	require.ErrorContains(t, err, "begin a unit of work")
 	line := decodeLog(t, &logs)
 	assert.GreaterOrEqual(t, line["waited"], 50.0)
-	assert.Contains(t, line["error"], "database is locked")
+	// The end of the context interrupts the wait wherever it stands, the lock, a new connection or
+	// a statement: the log carries the error returned, whatever it says.
+	logged, ok := line["error"].(string)
+	require.True(t, ok, "the log carries the error")
+	assert.NotEmpty(t, logged)
+	assert.Contains(t, err.Error(), logged)
 	assert.Contains(t, line["unit"], "TestAUnitOfWorkThatWaitedInVainIsLogged")
 }
