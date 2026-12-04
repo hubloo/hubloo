@@ -1,0 +1,210 @@
+version: 1
+
+# The versions the repository pins exactly: go.mod, the packageManager of package.json and
+# .bun-version. Node (.nvmrc) and Xcode (the image of the macOS runners of CI) are pinned to a major
+# version only, so Colony does not hold them.
+toolchain: { go: 1.27.1, pnpm: 10.33.0, bun: 1.4.5 }
+
+install:
+  run: pnpm install --frozen-lockfile
+  # pnpm-workspace.yaml sets how the packages are linked into node_modules.
+  when: [pnpm-lock.yaml, pnpm-workspace.yaml]
+  clone: [node_modules, apps/runner/node_modules]
+  update: pnpm install
+
+caches: [go, xcode]
+
+commands:
+  # Its point is bin/, which git ignores.
+  build: { run: make build, cpu: 4, memory: 4g, cache: false }
+  # -p holds the Go tests to the cores of the run; GOFLAGS keeps what Colony gives Go.
+  test:
+    run: GOFLAGS="$GOFLAGS -p=${cpu}" make test
+    cpu: 10
+    memory: 20g
+    concurrency: 1
+    timeout: 90m
+  lint: { run: make lint, cpu: 4, memory: 4g, timeout: 20m }
+  typecheck:
+    run: pnpm --dir apps/runner typecheck
+    cpu: 2
+    memory: 2g
+    timeout: 5m
+    inputs: &runner
+      - apps/runner/**
+      - oxlint.base.mts
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - .nvmrc
+      - .bun-version
+      - Makefile
+  # It writes the files it formats.
+  format: { run: make fmt, cpu: 4, memory: 3g, cache: false }
+  # The checks of CI, the quick ones first, each only when a file it reads changed: the base passed
+  # them all.
+  check:
+    - format:check
+    - do: lint-go
+      when: &go
+        - '**/*.go'
+        - go.mod
+        - go.sum
+        - apps/hubloo/**
+        - internal/**
+        - pkg/**
+        - testdata/**
+        - proto/**
+        - .golangci.yml
+        - scripts/coverage.sh
+        - Makefile
+    - { do: lint-runner, when: *runner }
+    - do: lint-swift
+      when: &swift-sources
+        - '**/*.swift'
+        - '**/*.xcstrings'
+        - .swift-format
+        - .swiftlint.yml
+        - scripts/check-strings.sh
+        - Makefile
+    - do: drift
+      when:
+        - '**/*.go'
+        - go.mod
+        - go.sum
+        - proto/**
+        - buf.*
+        - .mockery.yml
+        - docs/api/**
+        - apps/runner/src/gen/**
+        - swift/Kit/Sources/Kit/gen/**
+        - pnpm-lock.yaml
+        - apps/runner/package.json
+        - Makefile
+    - { do: buf-breaking, when: [proto/**, buf.yaml, buf.lock] }
+    - { do: build-runner, when: *runner }
+    - { do: test-runner, when: *runner }
+    - { do: test-go, when: *go }
+    - do: test-swift
+      when: &swift-packages
+        - swift/**
+        - apps/mac/ServiceSetup/**
+        - apps/mac/Notifications/**
+        - testdata/**
+        - proto/**
+        - scripts/swift-test.sh
+        - Makefile
+    - do: mac-debug
+      when: &app
+        - apps/mac/**
+        - swift/**
+        - proto/**
+        - buf.*
+        - scripts/mac-embed-service.sh
+        - scripts/check-string-keys.sh
+        - Makefile
+    - { do: check-string-keys, when: *app }
+    - { do: test-kit-release, when: &kit [swift/Kit/**, testdata/**, Makefile] }
+    - { do: test-chat-release, when: &chat [swift/**, testdata/**, proto/**, Makefile] }
+    - { do: test-scripts, when: &scripts [scripts/**, Makefile] }
+
+extra:
+  format:check: { run: pnpm exec oxfmt --check, cpu: 2, memory: 1g, timeout: 5m }
+  lint-go: { run: make lint-go, cpu: 4, memory: 4g, inputs: *go }
+  lint-runner: { run: make lint-runner, cpu: 2, memory: 3g, inputs: *runner }
+  lint-swift: { run: make lint-swift, cpu: 4, memory: 2g, inputs: *swift-sources }
+  # It reads the commits: proto/ against the base, as CI checks it against the branch it merges
+  # into.
+  buf-breaking:
+    run: go tool buf breaking --against ".git#ref=$(git merge-base HEAD ${env.base})"
+    cpu: 2
+    memory: 2g
+    cache: false
+  build-runner:
+    run: make runner && bin/hubloo-runner --version
+    cpu: 2
+    memory: 2g
+    inputs: *runner
+  test-go:
+    run: GOFLAGS="$GOFLAGS -p=${cpu}" make test-go
+    cpu: 8
+    memory: 8g
+    timeout: 20m
+    inputs: *go
+  # The packages and flags of go test: colony run test-go:package -- ./internal/session -run Resume
+  test-go:package:
+    run: go test -race -vet=off -p ${cpu}
+    args: required
+    cpu: 6
+    memory: 6g
+    timeout: 20m
+    inputs: *go
+  test-runner: { run: make test-runner, cpu: 4, memory: 3g, inputs: *runner }
+  # Test files or names, from the root or from the runner: colony run test-runner:file -- channel
+  test-runner:file:
+    run: pnpm --dir apps/runner exec vitest run --maxWorkers=${cpu} "${@#apps/runner/}"
+    args: required
+    cpu: 2
+    memory: 2g
+    inputs: *runner
+  test-swift:
+    run: make test-swift
+    cpu: 10
+    memory: 20g
+    concurrency: 1
+    timeout: 30m
+    inputs: *swift-packages
+  # One package, then the flags of swift test (colony run test-swift:package -- swift/Kit --filter
+  # Store); the Makefile names the packages Swift Build builds, for their string catalogs.
+  test-swift:package:
+    run: >-
+      SWIFT_BUILD_PACKAGES="$(sed -n 's/^SWIFT_BUILD_PACKAGES := //p' Makefile)"
+      scripts/swift-test.sh --jobs ${cpu} "${@:2}" -- "$1"
+    args: required
+    cpu: 8
+    memory: 12g
+    timeout: 30m
+    inputs: *swift-packages
+  test-kit-release:
+    run: make test-kit-release
+    cpu: 6
+    memory: 6g
+    concurrency: 1
+    timeout: 20m
+    inputs: *kit
+  test-chat-release:
+    run: make test-chat-release
+    cpu: 8
+    memory: 10g
+    concurrency: 1
+    timeout: 30m
+    inputs: *chat
+  # It measures: its point is the frames and metrics it prints. Its one argument is PERF_FILTER.
+  perf-swift:
+    run: make perf-swift PERF_FILTER="$1" SWIFT_TEST_FLAGS="--jobs ${cpu}"
+    args: required
+    cpu: 8
+    memory: 10g
+    concurrency: 1
+    timeout: 30m
+    cache: false
+  test-scripts: { run: make test-scripts, cpu: 2, memory: 1g, timeout: 20m, inputs: *scripts }
+  # Both write the generated code, which drift then compares with what git holds.
+  generate: { run: make generate, cpu: 4, memory: 3g, cache: false }
+  drift: { run: make drift, cpu: 4, memory: 3g, cache: false }
+  # Its point is the app in .build/mac, which git ignores.
+  mac: { run: make mac, cpu: 10, memory: 16g, concurrency: 1, timeout: 30m, cache: false }
+  # Its build is the one check-string-keys reads, in the same worktree.
+  mac-debug:
+    run: make mac-debug
+    cpu: 10
+    memory: 16g
+    concurrency: 1
+    timeout: 30m
+    cache: false
+  # It reads the last build of the app, which git ignores.
+  check-string-keys: { run: make check-string-keys, cpu: 1, memory: 1g, cache: false }
+
+cleanup:
+  # The builds of Swift take gigabytes in each environment.
+  paths: [bin, .build, swift/*/.build, apps/mac/*/.build]
