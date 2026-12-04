@@ -28,7 +28,7 @@ var Module = fx.Module("session.sqlite", fx.Provide(New, NewReadCursors), fx.Inv
 
 const columns = `id, machine_id, kind, title, state, cwd, settings, archived,
 	parent_session_id, pending_permissions, summary, failure, effort_pending, created_at, updated_at, imported,
-	forked_from_session_id, archived_automatically`
+	forked_from_session_id, archived_automatically, worksite`
 
 // selected adds to the columns whether the session is unread, from the read cursor of its user.
 const selected = columns + `,
@@ -76,6 +76,10 @@ func (r *repository) Create(ctx context.Context, userID string, s *hubloov1.Sess
 	if err != nil {
 		return err
 	}
+	worksite, err := marshalWorksite(s)
+	if err != nil {
+		return err
+	}
 	err = database.InTx(ctx, r.conn, func(tx database.Conn) error {
 		// The foreign key would refuse a parent of another user too, but not say which row is
 		// missing.
@@ -90,11 +94,11 @@ func (r *repository) Create(ctx context.Context, userID string, s *hubloov1.Sess
 			}
 		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO sessions (user_id, `+columns+`)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			userID, sessionID, s.GetMachineId(), s.GetKind(), s.GetTitle(), int32(s.GetState()), s.GetCwd(),
 			settings, s.GetArchived(), nullable(s.GetParentSessionId()), pending, s.GetSummary(), failure,
 			s.GetEffortPending(), s.GetCreateTime().AsTime().UnixNano(), s.GetUpdateTime().AsTime().UnixNano(),
-			s.GetImported(), s.GetForkedFromSessionId(), s.GetArchivedAutomatically())
+			s.GetImported(), s.GetForkedFromSessionId(), s.GetArchivedAutomatically(), worksite)
 		if database.IsForeignKeyViolation(err) {
 			return fmt.Errorf("user %s: %w", userID, user.ErrNotFound)
 		}
@@ -237,14 +241,18 @@ func (r *repository) UpdateAt(ctx context.Context, userID string, s *hubloov1.Se
 	if err != nil {
 		return err
 	}
+	worksite, err := marshalWorksite(s)
+	if err != nil {
+		return err
+	}
 	updated := timestamppb.New(at)
 	result, err := r.conn.ExecContext(ctx, `UPDATE sessions SET title = ?, state = ?, cwd = ?,
 		settings = ?, archived = ?, archived_automatically = ?, pending_permissions = ?, summary = ?, failure = ?,
-		effort_pending = ?, forked_from_session_id = ?, updated_at = ?
+		effort_pending = ?, forked_from_session_id = ?, worksite = ?, updated_at = ?
 		WHERE id = ? AND user_id = ? AND deleted = 0`,
 		s.GetTitle(), int32(s.GetState()), s.GetCwd(), settings, s.GetArchived(), s.GetArchivedAutomatically(),
-		pending, s.GetSummary(), failure, s.GetEffortPending(), s.GetForkedFromSessionId(), updated.AsTime().UnixNano(),
-		s.GetId(), userID)
+		pending, s.GetSummary(), failure, s.GetEffortPending(), s.GetForkedFromSessionId(), worksite,
+		updated.AsTime().UnixNano(), s.GetId(), userID)
 	if err := affected(result, err, "update the session"); err != nil {
 		return err
 	}
@@ -287,7 +295,7 @@ func (r *repository) Delete(ctx context.Context, userID, sessionID string) ([]st
 		// The title leaves the search index through its trigger.
 		rows, err := tx.QueryContext(ctx, tree+`UPDATE sessions SET deleted = 1, purge = 1, title = '', cwd = '',
 			settings = x'', pending_permissions = NULL, summary = '', failure = NULL, effort_pending = 0,
-			executor_session_id = NULL, forked_from_session_id = ''
+			executor_session_id = NULL, forked_from_session_id = '', worksite = NULL
 			WHERE user_id = ? AND id IN (SELECT id FROM tree)
 			RETURNING id`, sessionID, userID, userID, userID)
 		if err != nil {
@@ -453,6 +461,22 @@ func marshal(s *hubloov1.Session) (settings, pending, failure []byte, err error)
 	return settings, pending, failure, nil
 }
 
+// marshalWorksite encodes the worksite of a session; nil, stored NULL, when it has none.
+func marshalWorksite(s *hubloov1.Session) ([]byte, error) {
+	if s.GetWorksite() == nil {
+		return nil, nil
+	}
+	worksite, err := proto.Marshal(s.GetWorksite())
+	if err != nil {
+		return nil, fmt.Errorf("encode the worksite: %w", err)
+	}
+	// A worksite with every field empty is still one: it stores as an empty value, not NULL.
+	if worksite == nil {
+		worksite = []byte{}
+	}
+	return worksite, nil
+}
+
 func unmarshalPending(data []byte) ([]*hubloov1.PermissionRequest, error) {
 	var requests []*hubloov1.PermissionRequest
 	for len(data) > 0 {
@@ -480,13 +504,13 @@ func scan(row func(dest ...any) error) (*hubloov1.Session, error) {
 		s                    hubloov1.Session
 		state                int32
 		settings, pending    []byte
-		failure              []byte
+		failure, worksite    []byte
 		parent               sql.NullString
 		created, lastUpdated int64
 	)
 	err := row(&s.Id, &s.MachineId, &s.Kind, &s.Title, &state, &s.Cwd, &settings, &s.Archived,
 		&parent, &pending, &s.Summary, &failure, &s.EffortPending, &created, &lastUpdated, &s.Imported,
-		&s.ForkedFromSessionId, &s.ArchivedAutomatically, &s.Unread)
+		&s.ForkedFromSessionId, &s.ArchivedAutomatically, &worksite, &s.Unread)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, session.ErrNotFound
 	}
@@ -508,6 +532,12 @@ func scan(row func(dest ...any) error) (*hubloov1.Session, error) {
 		s.Failure = &hubloov1.SessionFailure{}
 		if err := proto.Unmarshal(failure, s.Failure); err != nil {
 			return nil, fmt.Errorf("decode the failure: %w", err)
+		}
+	}
+	if worksite != nil {
+		s.Worksite = &hubloov1.Worksite{}
+		if err := proto.Unmarshal(worksite, s.Worksite); err != nil {
+			return nil, fmt.Errorf("decode the worksite: %w", err)
 		}
 	}
 	return &s, nil

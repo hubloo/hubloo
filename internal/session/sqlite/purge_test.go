@@ -63,6 +63,7 @@ func TestADeletedSessionIsHiddenAtOnceAndPurgedInTheBackground(t *testing.T) {
 	db, repo, owner := setUp(t)
 	items := itemsqlite.New(db, zerolog.Nop())
 	parent, child, kept := sessiontest.Full(), sessiontest.Full(), sessiontest.Full()
+	parent.Worksite = &hubloov1.Worksite{Provider: "colony", Name: "ses-one", Dir: "/colony/envs/ses-one"}
 	require.NoError(t, repo.Create(t.Context(), owner, parent))
 	child.ParentSessionId = parent.GetId()
 	require.NoError(t, repo.Create(t.Context(), owner, child))
@@ -84,7 +85,7 @@ func TestADeletedSessionIsHiddenAtOnceAndPurgedInTheBackground(t *testing.T) {
 	list, err := repo.List(t.Context(), owner, true)
 	require.NoError(t, err)
 	assert.Len(t, list, 1)
-	assert.Equal(t, 1, count(t, db, "SELECT count(*) FROM sessions WHERE deleted = 1 AND title = '' AND settings = x'' AND id = ?",
+	assert.Equal(t, 1, count(t, db, "SELECT count(*) FROM sessions WHERE deleted = 1 AND title = '' AND settings = x'' AND worksite IS NULL AND id = ?",
 		parent.GetId()), "a session deleted keeps nothing of the user but its items and paths")
 	assert.Equal(t, 7, count(t, db, "SELECT count(*) FROM items"), "the purge removes the items")
 

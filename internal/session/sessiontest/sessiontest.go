@@ -71,6 +71,31 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 		assert.True(t, got.GetArchivedAutomatically())
 	})
 
+	t.Run("keeps where the agent of a session works", func(t *testing.T) {
+		repos, owner := setUp(t, open)
+		s := Full()
+		s.Worksite = &hubloov1.Worksite{
+			Provider: "colony", Name: "ses-one", Repository: "acme/shop", Dir: "/colony/envs/ses-one",
+			Branch: "hubloo/ses-one",
+		}
+		require.NoError(t, repos.Sessions.Create(t.Context(), owner, s))
+		got, err := repos.Sessions.Get(t.Context(), owner, s.GetId())
+		require.NoError(t, err)
+		Equal(t, s, got)
+
+		s.Worksite.Released, s.Worksite.Kept, s.Worksite.Branch = true, "UNPUSHED_WORK", "feat/login"
+		require.NoError(t, repos.Sessions.Update(t.Context(), owner, s))
+		got, err = repos.Sessions.Get(t.Context(), owner, s.GetId())
+		require.NoError(t, err)
+		Equal(t, s, got)
+
+		s.Worksite = nil
+		require.NoError(t, repos.Sessions.Update(t.Context(), owner, s))
+		got, err = repos.Sessions.Get(t.Context(), owner, s.GetId())
+		require.NoError(t, err)
+		assert.Nil(t, got.GetWorksite(), "a session working in its folder has none")
+	})
+
 	t.Run("refuses a session that already has an identifier", func(t *testing.T) {
 		repos, owner := setUp(t, open)
 		other, err := repos.Users.Create(t.Context(), "other")
