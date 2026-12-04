@@ -6,6 +6,10 @@
   `os.MkdirTemp("/tmp", …)` when a Unix socket needs a short path).
 - A test that measures speed is built without the race detector (`//go:build !race`), which slows
   SQLite down tens of times; `scripts/coverage.sh` runs it apart, by its name.
+- A test of a SQLite repository opens its database with `sqlitetest.Open`
+  (`internal/database/sqlite/sqlitetest`): a copy of a database migrated once per test binary,
+  since the migrations, each a transaction synced to the disk, would take most of its time under the
+  race detector. A test of the migrations opens and migrates its own.
 - Each interface has a contract suite that every implementation runs: a package
   `internal/<domain>/<domain>test` next to the interface (`internal/session/sessiontest`) whose
   `Run` takes a constructor.
