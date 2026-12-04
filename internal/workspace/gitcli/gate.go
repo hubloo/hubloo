@@ -70,8 +70,10 @@ func (g *gates) enter(ctx context.Context, dir string) (func(err error), error) 
 		return nil, fmt.Errorf("git in %s waits %s after a timeout: %w", dir, wait.Round(time.Second), workspace.ErrGitTimeout)
 	}
 	return func(err error) {
-		<-gt.turn
+		// The outcome is recorded before the turn is given back: the call that takes it next
+		// reads a timeout of this one.
 		g.leave(dir, gt, true, err)
+		<-gt.turn
 	}, nil
 }
 
