@@ -15,11 +15,11 @@ import SwiftUI
 /// shows the session open, alone, or the chats of its group side by side, each with its own header
 /// and composer, the active one outlined; the inspector follows the active chat. The chat and the
 /// inspector of a session are slots, given the id of the session; the new session of ⌘N fills the
-/// centre and hides the inspector. The button at the end of the header row, or ⌥⌘I, hides the
-/// inspector of a session and shows it again. Chats side by side keep their minimum width: when the
-/// window cannot hold them, the inspector hides for that view, then the window widens as far as its
-/// screen allows. On the first launch, the onboarding comes first, then the import options of each
-/// machine added, once.
+/// centre and hides the inspector; files dropped anywhere on the window go with its first message.
+/// The button at the end of the header row, or ⌥⌘I, hides the inspector of a session and shows it
+/// again. Chats side by side keep their minimum width: when the window cannot hold them, the
+/// inspector hides for that view, then the window widens as far as its screen allows. On the first
+/// launch, the onboarding comes first, then the import options of each machine added, once.
 ///
 /// It reads the Store, the SettingsModel and the Navigation from the environment.
 public struct HublooWindow<Chat: View, Inspector: View>: View {
@@ -74,6 +74,7 @@ public struct HublooWindow<Chat: View, Inspector: View>: View {
                     inspector: isInspectorVisible && navigation.canToggleInspector ? { inspectorColumn } : nil
                 )
                 .environment(\.isFullScreen, isFullScreen)
+                .modifier(NewSessionWindowDrop(isEnabled: columns.isEmpty))
                 .onGeometryChange(for: Bool.self) { proxy in
                     ColumnLayout.fitsInspector(total: proxy.size.width, chats: chats)
                 } action: { fits in

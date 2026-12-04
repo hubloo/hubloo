@@ -14,6 +14,8 @@ import UniformTypeIdentifiers
 ///
 /// As the chat beside of ⌘D, it starts on the machine and in the folder of the chat it was opened
 /// beside, and its session takes its place in the group of that chat.
+/// Files dropped on it, or anywhere on the window for the new session of ⌘N, go with the first
+/// message (NewSessionDrop).
 public struct NewSessionView: View {
     let builder: SessionSettingsBuilder
     /// draft is the chat beside this view is, nil for the new session of ⌘N.
@@ -80,6 +82,7 @@ public struct NewSessionView: View {
         .padding(.top, stage.showsWelcome ? Spacing.l : 0)
         .padding(.bottom, Spacing.l)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .modifier(NewSessionDrop(model: model, draft: draft, take: take))
         .onAppear {
             isFocused = true
             // A chat beside gets back what was written in it before it left the screen.
@@ -259,11 +262,8 @@ public struct NewSessionView: View {
         }
         .fileImporter(
             isPresented: $isImporting, allowedContentTypes: [.item], allowsMultipleSelection: true,
-            onCompletion: attach
+            onCompletion: { if case .success(let urls) = $0 { take(DroppedFiles(urls)) } }
         )
-        .onDrop(of: DroppedImages.types, isTargeted: nil) { providers in
-            !model.isSent && DroppedImages.load(providers) { model.attachments.attach($0) }
-        }
     }
 
     /// The text of the composer of the chat, which takes the images of a paste or a drop: Return
@@ -278,12 +278,12 @@ public struct NewSessionView: View {
         #endif
     }
 
-    /// attach attaches the images the paperclip picked, and mentions the other files in the text.
-    private func attach(_ result: Result<[URL], any Error>) {
-        guard case .success(let urls) = result else { return }
-        let split = Attachments.split(urls)
-        model.attachments.attach(split.images.map(PastedImage.file))
-        model.text = Attachments.appending(split.others.map(\.path), to: model.text)
+    /// take attaches the images a drop or the paperclip brings and mentions the other files, then
+    /// gives the field the focus, so the message about them is typed at once.
+    private func take(_ files: DroppedFiles) {
+        guard !model.isSent else { return }
+        model.take(files)
+        isFocused = true
     }
 
     /// MessageID names the sent message in the namespace of the movement, from the field to its bubble.

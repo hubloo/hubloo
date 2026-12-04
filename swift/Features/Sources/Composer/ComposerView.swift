@@ -204,8 +204,8 @@ public struct ComposerView: View {
             isPresented: $isImporting, allowedContentTypes: [.item], allowsMultipleSelection: true,
             onCompletion: attach
         )
-        .onDrop(of: DroppedImages.types, isTargeted: nil) { providers in
-            DroppedImages.load(providers) { model.attach($0) }
+        .onDrop(of: DroppedFiles.types, isTargeted: nil) { providers in
+            DroppedFiles.load(providers) { model.attach($0.images) }
         }
     }
 

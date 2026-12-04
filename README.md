@@ -103,7 +103,9 @@ in the search. You can change this later in Réglages → Machines.
   terminal add no folder.
 - **Chat**: the conversation of the agent, with its tools, as it works. `/` completes the commands
   and skills, `@` the files; the paperclip attaches files. Paste or drop screenshots and photos
-  into the composer: the agent sees them, and the chat shows their thumbnails.
+  into the composer: the agent sees them, and the chat shows their thumbnails. On a new session,
+  drop files anywhere on the window: the images go with the first message, the other files are
+  mentioned with `@`.
 - **Chats side by side**: drag a session from the sidebar onto the left or right half of a chat to
   form a group, its chats side by side, each with its own composer; the active one, outlined, is
   the one the inspector and the keys follow, and every chat answers its own questions. ⌘D opens a
