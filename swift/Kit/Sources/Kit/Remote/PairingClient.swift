@@ -67,17 +67,19 @@ public struct PairingClient: Sendable {
     }
 
     /// pair pairs the key of the person with the machine of code, which serves once, and returns the
-    /// person, the machine and its entry for the settings. It throws the APIError the machine answers,
-    /// such as 401 for a code used, expired or mistyped, and RemoteMachineError.serverKeyMismatch,
-    /// .invalidServerKeys or .serverProofMismatch when the machine does not prove the key the code
-    /// pins.
-    public func pair(_ code: Hubloo_V1_PairingCode) async throws -> PairedMachine {
+    /// person, the machine and its entry for the settings. A code that names nobody makes a new person
+    /// the machine names after displayName, the first name of the profile, or finds the person who
+    /// holds the key already. It throws the APIError the machine answers, such as 401 for a code used,
+    /// expired or mistyped, and RemoteMachineError.serverKeyMismatch, .invalidServerKeys or
+    /// .serverProofMismatch when the machine does not prove the key the code pins.
+    public func pair(_ code: Hubloo_V1_PairingCode, displayName: String = "") async throws -> PairedMachine {
         guard let mode = code.networkMode else { throw RemoteMachineError.invalidPairingCode }
         let key = try await keys.key()
         var request = Hubloo_V1_PairRequest()
         request.codeID = code.codeID
         request.publicKey = key.publicKeyDER
         request.deviceName = deviceName
+        request.displayName = displayName
         request.proof = RemoteProof.pairing(
             secret: code.secret, codeID: code.codeID, serverKeyID: code.serverKeyID, personKeyID: key.keyID)
         let client = ServiceClient(transport: try connect(code, key))

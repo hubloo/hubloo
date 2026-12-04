@@ -26,7 +26,7 @@ import Testing
                 return fake
             }, proveStream: Self.noStream)
 
-        let paired = try await client.pair(code)
+        let paired = try await client.pair(code, displayName: "Antoine")
 
         #expect(presented.withLock { $0 } == person.keyID)
         let request = try #require(fake.requests.first)
@@ -35,6 +35,7 @@ import Testing
         #expect(pair.codeID == vectors.pairing.codeID)
         #expect(pair.publicKey == person.publicKeyDER)
         #expect(pair.deviceName == "MacBook Pro")
+        #expect(pair.displayName == "Antoine")
         #expect(pair.proof == (try bytes(vectors.pairing.proof)))
         #expect(paired.user.name == "antoine")
         #expect(paired.machine.id == vectors.machineID)
@@ -59,6 +60,7 @@ import Testing
         let key = try #require(await keys.existingKey())
         let pair = try Hubloo_V1_PairRequest(serializedBytes: try #require(fake.requests.first).body)
         #expect(pair.publicKey == key.publicKeyDER)
+        #expect(pair.displayName.isEmpty, "no display name unless one is given")
         #expect(
             pair.proof
                 == RemoteProof.pairing(
