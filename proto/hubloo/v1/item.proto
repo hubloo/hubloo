@@ -122,7 +122,8 @@ message TurnEnded {
 
 // Notice is a line of the service in the conversation: the session resumed, the agent restarted.
 message Notice {
-  // A text of the service, for a notice without a kind.
+  // A text of the service: the line of a notice without a kind, and the line an app that does not
+  // know the kind of the notice shows in its place.
   string text = 1;
   // What happened; the app writes the line in the language of the user.
   NoticeKind kind = 2;
@@ -169,6 +170,12 @@ enum NoticeKind {
   // The agent compacted its conversation into a summary to free its context: the messages before
   // the notice stay shown, but the agent now reads the summary in their place.
   NOTICE_KIND_COMPACTED = 12;
+  // The agent stopped unexpectedly while it worked, and was started again where its session stood
+  // to go on with the turn it was in.
+  NOTICE_KIND_CONTINUED_AFTER_CRASH = 13;
+  // The service restarted while the agent worked, and started it again where its session stood to
+  // go on with the turn it was in.
+  NOTICE_KIND_CONTINUED_AFTER_RESTART = 14;
 }
 
 // ApiErrorKind is what failed when the agent called the API of the model.

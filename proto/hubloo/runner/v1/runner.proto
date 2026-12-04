@@ -78,6 +78,9 @@ message Send {
   // The images given with the text, in the order the user attached them, which the agent reads
   // before the text.
   repeated Image images = 4;
+  // Whether the service wrote the message rather than the user, as when it asks the agent to go on
+  // with a turn a restart cut short: the agent reads it, but keeps it as a message nobody typed.
+  bool synthetic = 5;
 }
 
 // Image is an image of a message of the user, which the service checked: PNG, JPEG, GIF or WebP,
