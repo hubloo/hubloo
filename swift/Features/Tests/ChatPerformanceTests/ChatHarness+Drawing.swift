@@ -70,12 +70,32 @@ extension ChatHarness {
         defer { for other in others { other.isHidden = false } }
         let (pixels, width) = rendered(root, area)
         guard width > 0 else { return 0 }
-        let lines = pixels.withUnsafeBufferPointer { buffer in
-            stride(from: 0, to: buffer.count, by: width * 4).filter { start in
-                stride(from: start + 3, to: start + width * 4, by: 4).contains { buffer[$0] != 0 }
-            }.count
+        return Int((CGFloat(inkedLines(of: pixels, width: width)) / inkScale).rounded())
+    }
+
+    /// The lines of pixels, width pixels each, where any pixel is not transparent. A plain loop over
+    /// the bytes: the debug build of the tests runs the iterators and the arrays of the standard
+    /// library unspecialized, many times slower, and every check of the conversation reads these
+    /// pixels.
+    private static func inkedLines(of pixels: [UInt8], width: Int) -> Int {
+        let length = width * 4
+        return pixels.withUnsafeBufferPointer { buffer in
+            guard let bytes = buffer.baseAddress else { return 0 }
+            var lines = 0
+            var start = 0
+            while start + length <= buffer.count {
+                var alpha = start + 3
+                while alpha < start + length {
+                    if bytes[alpha] != 0 {
+                        lines += 1
+                        break
+                    }
+                    alpha += 4
+                }
+                start += length
+            }
+            return lines
         }
-        return Int((CGFloat(lines) / inkScale).rounded())
     }
 
     /// The pixels of an area of the root layer, at the scale that tells ink, and how many there are
