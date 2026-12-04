@@ -37,7 +37,7 @@ func SetClock(s SessionService, now func() time.Time) {
 const MenuStaleAfter = menuStaleAfter
 
 // WaitBehind waits until the work left behind the answers of the requests has ended: the starts of
-// the agents of new sessions.
+// the agents of new sessions, and the stops of those of deleted ones.
 func WaitBehind(s SessionService) {
 	s.(*service).behind.Wait()
 }

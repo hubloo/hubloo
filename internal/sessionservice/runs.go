@@ -61,6 +61,14 @@ type liveRun struct {
 	done chan struct{}
 	// stop says why the service stops the run; guarded by the mu of the service.
 	stop int
+	// deleted tells that the session of the run is being deleted: what the agent says from then on
+	// is dropped. applying is held while an update is applied, so that the deletion waits for the
+	// update under way before it removes the session.
+	deleted  atomic.Bool
+	applying sync.Mutex
+	// endDropped tells that the run ended while its session was being deleted, its end dropped with
+	// the rest; guarded by the mu of the service.
+	endDropped bool
 	// folderNoticed tells whether the conversation says, or is about to say, that the folder of
 	// the run is gone, folderNotice that the notice waits for the message of the user
 	// folderNoticeFor, the next one the loop keeps when that is empty; guarded by the mu of the
@@ -180,7 +188,8 @@ func (s *service) ensureRunLocked(ctx context.Context, userID, sessionID string,
 	s.mu.Lock()
 	lr, closing := s.runs[sessionID], s.closing
 	s.mu.Unlock()
-	if lr != nil {
+	// The agent of a deleted session is not given anything more: the session is looked for again.
+	if lr != nil && !lr.deleted.Load() {
 		return lr, nil
 	}
 	if closing {
@@ -376,6 +385,65 @@ func (s *service) startFirst(
 	}
 }
 
+// drop marks the agent of a session being deleted, when one runs, and returns it: it is not started
+// again, and what it says from then on is dropped. It returns once the update under way is applied,
+// so that nothing of the agent is written once the session is deleted. The caller holds the lock of
+// the session.
+func (s *service) drop(sessionID string) *liveRun {
+	s.mu.Lock()
+	lr := s.runs[sessionID]
+	if lr != nil && lr.stop == stopNone {
+		lr.stop = stopUser
+	}
+	if lr != nil || s.exiting[sessionID] {
+		s.stopped[sessionID] = true
+	}
+	delete(s.resumes, sessionID)
+	s.mu.Unlock()
+	if lr == nil {
+		return nil
+	}
+	lr.deleted.Store(true)
+	lr.applying.Lock()
+	defer lr.applying.Unlock()
+	return lr
+}
+
+// undrop takes back the mark of drop on a run whose session the deletion failed to remove: what the
+// agent says is kept again, and an end it had meanwhile is recorded; what it said meanwhile is lost.
+// The caller holds the lock of the session.
+func (s *service) undrop(ctx context.Context, lr *liveRun) {
+	s.mu.Lock()
+	lr.deleted.Store(false)
+	ended := lr.endDropped
+	s.mu.Unlock()
+	if !ended {
+		return
+	}
+	if _, err := s.change(ctx, lr.userID, lr.sessionID, "", settle); err != nil {
+		lr.log.Error().Err(err).Msg("record that the agent ended")
+	}
+	if err := s.settleGiven(ctx, lr.userID, lr.sessionID); err != nil {
+		lr.log.Error().Err(err).Msg("record that the agent is done with its messages")
+	}
+}
+
+// stopBehind stops the agent of a deleted session behind the answer of the deletion: it may take
+// seconds to end what it was doing, which the app need not wait for. A service stopping stops it
+// with the others.
+func (s *service) stopBehind(lr *liveRun) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closing {
+		return
+	}
+	s.behind.Go(func() {
+		if err := s.halt(s.backgroundCtx, lr); err != nil {
+			lr.log.Warn().Err(err).Msg("stop the agent of a deleted session")
+		}
+	})
+}
+
 // loop applies the updates of a run, in order, until its last one. The updates outlive the
 // request that started the run: they are applied whatever happens to it.
 func (s *service) loop(lr *liveRun) {
@@ -388,9 +456,13 @@ func (s *service) loop(lr *liveRun) {
 			exited = e
 			continue
 		}
-		if err := s.apply(ctx, lr, update); err != nil {
-			lr.log.Error().Err(err).Type("update", update).Msg("keep an update of the agent")
+		lr.applying.Lock()
+		if !lr.deleted.Load() {
+			if err := s.apply(ctx, lr, update); err != nil {
+				lr.log.Error().Err(err).Type("update", update).Msg("keep an update of the agent")
+			}
 		}
+		lr.applying.Unlock()
 	}
 	s.exited(ctx, lr, exited)
 }
@@ -884,6 +956,9 @@ func (s *service) exited(ctx context.Context, lr *liveRun, exited executor.Exite
 	s.mu.Lock()
 	delete(s.runs, lr.sessionID)
 	s.exiting[lr.sessionID] = true
+	// Read under mu, so that undrop either finds the end dropped or the end kept.
+	dropped := lr.deleted.Load()
+	lr.endDropped = dropped
 	stop := lr.stop
 	attempts := s.resumes[lr.sessionID]
 	closing := s.closing
@@ -901,6 +976,10 @@ func (s *service) exited(ctx context.Context, lr *liveRun, exited executor.Exite
 	}
 	if stop == stopShutdown {
 		log.Info().Msg("agent stopped with the service")
+		return
+	}
+	if dropped {
+		log.Info().Msg("agent of a deleted session ended")
 		return
 	}
 	lost := exited.Reason == executor.ExitLost && stop == stopNone

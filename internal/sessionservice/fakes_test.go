@@ -581,6 +581,13 @@ func (f *fakeInspector) Apply(_ context.Context, _, _ string, update executor.Up
 	f.updates = append(f.updates, update)
 }
 
+// applied counts the updates the inspector was given.
+func (f *fakeInspector) applied() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.updates)
+}
+
 func (f *fakeInspector) View(string, bool) {}
 
 func (f *fakeInspector) PullRequest(sessionID string) *hubloov1.PullRequest {
