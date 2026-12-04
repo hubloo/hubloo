@@ -123,6 +123,7 @@ func TestCreateGivesTheFirstMessageItsImages(t *testing.T) {
 	})
 
 	require.NoError(t, err)
+	sessionservice.WaitBehind(e.service)
 	messages := e.exec.next(t).messages()
 	require.Len(t, messages, 1)
 	assert.Empty(t, messages[0].text)
@@ -142,6 +143,7 @@ func TestAFirstMessageTheAgentNeverGotKeepsThePreviewsOfItsImages(t *testing.T) 
 	})
 
 	require.NoError(t, err)
+	sessionservice.WaitBehind(e.service)
 	items, err := e.service.ListItems(t.Context(), e.owner, &hubloov1.ListItemsRequest{SessionId: s.GetId()})
 	require.NoError(t, err)
 	var kept *hubloov1.UserMessage

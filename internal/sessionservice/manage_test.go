@@ -206,6 +206,7 @@ func TestASessionRunsInTheFolderItsLinkLeadsTo(t *testing.T) {
 
 	s, err := before.service.Create(t.Context(), before.owner, &hubloov1.CreateSessionRequest{Cwd: link + "/"})
 	require.NoError(t, err)
+	sessionservice.WaitBehind(before.service)
 	assert.Equal(t, target, s.GetCwd())
 	assert.Equal(t, target, before.exec.spec(0).Cwd)
 

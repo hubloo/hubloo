@@ -73,6 +73,7 @@ func TestCreateOpensTheSecretsTheAppSealed(t *testing.T) {
 	})
 
 	require.NoError(t, err)
+	sessionservice.WaitBehind(e.service)
 	e.exec.next(t)
 	spec := e.exec.spec(0).Settings
 	assert.Equal(t, appSecrets.GetEnv(), spec.GetEnv(), "the agent runs with the secrets opened")

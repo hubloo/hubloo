@@ -75,6 +75,104 @@ func TestCreateStartsTheAgentWithTheFirstMessage(t *testing.T) {
 	assert.Empty(t, created.GetEvent().GetSession().GetSettings().GetEnv()["ANTHROPIC_API_KEY"])
 }
 
+func TestCreateAnswersBeforeItsAgentStarts(t *testing.T) {
+	e := newEnv(t)
+	gate := make(chan struct{})
+	e.exec.startGate = gate
+
+	s, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{
+		Cwd: work, Text: "first", ClientMessageId: "msg_1",
+	})
+
+	require.NoError(t, err)
+	assert.Equal(t, hubloov1.SessionState_SESSION_STATE_STARTING, s.GetState())
+	assert.Equal(t, s.GetId(), e.frame(t, isSession).GetEvent().GetSession().GetId(),
+		"the session shows while its agent starts")
+	assert.Zero(t, e.exec.count())
+	// A message sent while the agent starts comes after the first, whichever reaches the agent first.
+	second := make(chan error, 1)
+	go func() {
+		second <- e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{
+			SessionId: s.GetId(), Text: "second", ClientMessageId: "msg_2",
+		})
+	}()
+	close(gate)
+	require.NoError(t, <-second)
+	sessionservice.WaitBehind(e.service)
+	assert.Equal(t, []sent{{id: "msg_1", text: "first"}, {id: "msg_2", text: "second"}}, e.exec.next(t).messages())
+	assert.Equal(t, 1, e.exec.count())
+}
+
+func TestASettingChangedWhileTheAgentStartsReachesIt(t *testing.T) {
+	e := newEnv(t)
+	e.exec.startGate, e.exec.entered = make(chan struct{}), make(chan struct{}, 1)
+	s, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{
+		Cwd: work, Text: "first", ClientMessageId: "msg_1",
+		Settings: &hubloov1.SessionSettings{Model: "opus", PermissionMode: "bypassPermissions"},
+	})
+	require.NoError(t, err)
+	<-e.exec.entered
+
+	plan, sonnet := "plan", "sonnet"
+	updated := make(chan error, 1)
+	go func() {
+		_, err := e.service.Update(t.Context(), e.owner, &hubloov1.UpdateSessionRequest{
+			SessionId: s.GetId(), PermissionMode: &plan, Model: &sonnet,
+		})
+		updated <- err
+	}()
+	// The session holds the change before its agent has started.
+	e.session(t, s.GetId(), func(sess *hubloov1.Session) bool { return sess.GetSettings().GetPermissionMode() == plan })
+	close(e.exec.startGate)
+
+	require.NoError(t, <-updated)
+	sessionservice.WaitBehind(e.service)
+	run := e.exec.next(t)
+	assert.Equal(t, "bypassPermissions", e.exec.spec(0).Settings.GetPermissionMode(), "the agent started before the change")
+	run.mu.Lock()
+	defer run.mu.Unlock()
+	assert.Equal(t, []string{plan}, run.modes, "the agent is given the change once started")
+	assert.Equal(t, []string{sonnet}, run.models)
+}
+
+func TestAStartCutShortByTheStopOfTheServiceKeepsTheMessageWithoutFailing(t *testing.T) {
+	e := newEnv(t)
+	e.exec.startGate, e.exec.entered = make(chan struct{}), make(chan struct{}, 1)
+	s, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{
+		Cwd: work, Text: "hello", ClientMessageId: "msg_1",
+	})
+	require.NoError(t, err)
+	<-e.exec.entered
+
+	require.NoError(t, e.service.Shutdown(t.Context()))
+
+	got, err := e.service.Get(t.Context(), e.owner, s.GetId())
+	require.NoError(t, err)
+	assert.Nil(t, got.GetFailure(), "a stop of the service fails no session")
+	items, err := e.service.ListItems(t.Context(), e.owner, &hubloov1.ListItemsRequest{SessionId: s.GetId()})
+	require.NoError(t, err)
+	require.Len(t, items.GetItems(), 1)
+	assert.Equal(t, "hello", items.GetItems()[0].GetUserMessage().GetText())
+}
+
+func TestCreateStartsNoAgentOnceTheServiceStopsAndKeepsTheMessage(t *testing.T) {
+	e := newEnv(t)
+	require.NoError(t, e.service.Shutdown(t.Context()))
+
+	s, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{
+		Cwd: work, Text: "hello", ClientMessageId: "msg_1",
+	})
+
+	require.NoError(t, err)
+	sessionservice.WaitBehind(e.service)
+	assert.Zero(t, e.exec.count())
+	items, err := e.service.ListItems(t.Context(), e.owner, &hubloov1.ListItemsRequest{SessionId: s.GetId()})
+	require.NoError(t, err)
+	require.Len(t, items.GetItems(), 1)
+	assert.Equal(t, "hello", items.GetItems()[0].GetUserMessage().GetText())
+	assert.False(t, items.GetItems()[0].GetUserMessage().GetQueued(), "no agent will take it: the user sends it again")
+}
+
 func TestCreateKeepsTheSecretsInsideTheService(t *testing.T) {
 	e := newEnv(t)
 	settings := &hubloov1.SessionSettings{
@@ -216,8 +314,11 @@ func TestASessionWhoseAgentCannotStartFailsAndSaysWhy(t *testing.T) {
 		e := newEnv(t)
 		e.exec.failStarts(c.err)
 
-		s, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{Cwd: work, Text: "hi"})
+		created, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{Cwd: work, Text: "hi"})
 
+		require.NoError(t, err, name)
+		sessionservice.WaitBehind(e.service)
+		s, err := e.service.Get(t.Context(), e.owner, created.GetId())
 		require.NoError(t, err, name)
 		assert.Equal(t, failed, s.GetState(), name)
 		assert.Equal(t, c.kind, s.GetFailure().GetKind(), name)
@@ -295,7 +396,10 @@ func TestTwoSendsOfAMessageWhileTheAgentFailsToStartKeepItOnce(t *testing.T) {
 func TestAFailureIsDroppedOnceTheAgentWorksAgain(t *testing.T) {
 	e := newEnv(t)
 	e.exec.failStarts(errBoom)
-	s, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{Cwd: work})
+	created, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{Cwd: work})
+	require.NoError(t, err)
+	sessionservice.WaitBehind(e.service)
+	s, err := e.service.Get(t.Context(), e.owner, created.GetId())
 	require.NoError(t, err)
 	require.NotNil(t, s.GetFailure())
 	e.exec.failStarts(nil)
