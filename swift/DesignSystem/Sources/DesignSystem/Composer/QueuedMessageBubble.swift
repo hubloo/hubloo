@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// A message written while the agent works, waiting in its queue until the agent takes it: a bubble
-/// with a clock, the thumbnails of its images and its whole text, then "↑" to send it now (the agent
-/// stops to read it), the pencil to edit it and "✕" to remove it.
+/// with a clock, the thumbnails of its images and its whole text, then "↑" to send it now (the turn
+/// under way makes way for it), the pencil to edit it and "✕" to remove it.
 public struct QueuedMessageBubble: View {
     let text: String
     let images: [CGImage]
