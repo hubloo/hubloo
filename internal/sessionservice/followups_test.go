@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -26,7 +27,7 @@ func TestAForkTakesOverTheSessionTheImportMadeOfItsConversation(t *testing.T) {
 	// The import of the history sees the conversation of the fork as soon as the agent writes it,
 	// before the fork is recorded.
 	run.onFork = func(forkID string) {
-		require.NoError(t, storesqlite.New(e.db).WithTx(context.Background(), func(ctx context.Context, tx store.Tx) error {
+		require.NoError(t, storesqlite.New(e.db, zerolog.Nop()).WithTx(context.Background(), func(ctx context.Context, tx store.Tx) error {
 			imported := &hubloov1.Session{
 				MachineId: "mch_test", Kind: sessionservice.DefaultKind, Cwd: work, Title: "Imported",
 				Archived: true, Imported: true, State: hubloov1.SessionState_SESSION_STATE_WAITING,

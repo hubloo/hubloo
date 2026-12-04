@@ -5,7 +5,11 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"runtime"
+	"strings"
+	"time"
 
+	"github.com/rs/zerolog"
 	"go.uber.org/fx"
 
 	"github.com/hubloo/hubloo/internal/command"
@@ -25,13 +29,19 @@ import (
 // Module provides the Store of the database.
 var Module = fx.Module("store.sqlite", fx.Provide(New))
 
+// slowUnit is how long a unit of work that writes may hold the write lock, or wait for it, before
+// it is logged: every other write waits for it, and one that waits past the busy timeout fails.
+var slowUnit = time.Second
+
 type transactions struct {
-	db *sql.DB
+	db  *sql.DB
+	log zerolog.Logger
 }
 
-// New returns the Store whose units of work are transactions of db.
-func New(db *sql.DB) store.Store {
-	return &transactions{db: db}
+// New returns the Store whose units of work are transactions of db. It logs to log the units of
+// work that hold the writes back.
+func New(db *sql.DB, log zerolog.Logger) store.Store {
+	return &transactions{db: db, log: log}
 }
 
 // WithTx rolls the transaction back when fn fails or panics, the deferred rollback running before
@@ -50,10 +60,16 @@ func (s *transactions) run(ctx context.Context, opts *sql.TxOptions, fn func(ctx
 	if store.InTx(ctx) {
 		return store.ErrNested
 	}
+	asked := time.Now()
 	tx, err := s.db.BeginTx(ctx, opts)
 	if err != nil {
+		// A unit of work that waited in vain is the write lost: the log names it with its wait.
+		s.measure(opts, time.Since(asked), 0, err)
 		return fmt.Errorf("begin a unit of work: %w", err)
 	}
+	begun := time.Now()
+	// Deferred first, so that it runs last and counts the rollback of a unit of work undone.
+	defer func() { s.measure(opts, begun.Sub(asked), time.Since(begun), nil) }()
 	u := &unit{
 		sessions: sessionsqlite.NewTx(tx),
 		items:    itemsqlite.NewTx(tx),
@@ -78,6 +94,46 @@ func (s *transactions) run(ctx context.Context, opts *sql.TxOptions, fn func(ctx
 	committed = true
 	return nil
 }
+
+// measure logs a unit of work that writes and held the write lock past slowUnit, which held the
+// other writes back, or waited for it past slowUnit, held back by another one; a unit of work that
+// only reads takes no lock. It names the functions that ran the unit of work, which the log alone
+// would not tell apart.
+func (s *transactions) measure(opts *sql.TxOptions, waited, held time.Duration, failed error) {
+	if opts != nil && opts.ReadOnly || waited < slowUnit && held < slowUnit {
+		return
+	}
+	s.log.Warn().Err(failed).Str("unit", caller()).Dur("held", held).Dur("waited", waited).Msg("slow unit of work")
+}
+
+// callerFrames is how many functions caller names, from the one that asked for the unit of work.
+const callerFrames = 4
+
+// caller returns the functions that asked for the running unit of work, innermost first, outside
+// this package and the runtime, with the path of the module left out.
+func caller() string {
+	pcs := make([]uintptr, 32)
+	frames := runtime.CallersFrames(pcs[:runtime.Callers(2, pcs)])
+	var names []string
+	for len(names) < callerFrames {
+		frame, more := frames.Next()
+		name := frame.Function
+		if !strings.HasPrefix(name, thisPackage) && !strings.HasPrefix(name, "runtime.") && name != "" {
+			names = append(names, strings.TrimPrefix(name, modulePath))
+		}
+		if !more {
+			break
+		}
+	}
+	return strings.Join(names, " < ")
+}
+
+const (
+	// modulePath prefixes the name of every function of the service.
+	modulePath = "github.com/hubloo/hubloo/"
+	// thisPackage prefixes the functions of this package, which ask for no unit of work of their own.
+	thisPackage = modulePath + "internal/store/sqlite."
+)
 
 // unit gives the repositories of a transaction and remembers, for each write, how to put back what
 // the write set in the record of the caller.

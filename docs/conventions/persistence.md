@@ -52,8 +52,10 @@ A PostgreSQL implementation brings its own SQL and migrations, and passes the sa
   it (`SELECT … FOR UPDATE`) in the transaction of the append.
 - SQLite has one write lock, which a transaction takes when it begins. A write waits up to a minute
   for it (`busy_timeout`), or until its context ends: one that fails is lost, as an update of an
-  agent, so a burst of writes must not reach the limit. What every request reads, as the default
-  user, is read without a transaction, which would wait for the lock behind the longest write.
+  agent, so a burst of writes must not reach the limit. A unit of work keeps the lock a fraction of
+  a second; the store logs one that holds it, or waits for it, over a second, with the functions
+  that ran it. What every request reads, as the default user, is read without a transaction, which
+  would wait for the lock behind the longest write.
 - A user removed is marked `deleted`, never deleted: their events, their sessions until purged and
   the conversations they deleted still name them. In the same transaction, the conversations of
   their sessions, live and deleted, join those the default user deleted, whose import reads the

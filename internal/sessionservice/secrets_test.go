@@ -221,7 +221,7 @@ func TestCreateFailsWhenTheKeysCannotOpen(t *testing.T) {
 // serviceWithOpener returns a session service over db whose secrets open with opener.
 func serviceWithOpener(t *testing.T, db *sql.DB, opener serverkey.Opener) sessionservice.SessionService {
 	t.Helper()
-	svc := sessionservice.NewSessionService(storesqlite.New(db), memory.New(memory.Buffer), sessionsqlite.New(db),
+	svc := sessionservice.NewSessionService(storesqlite.New(db, zerolog.Nop()), memory.New(memory.Buffer), sessionsqlite.New(db),
 		itemsqlite.New(db, zerolog.Nop()), usersqlite.New(db), executor.NewRegistry(nil), fakeMachine{}, opener,
 		&fakeWatcher{live: map[string]bool{}}, newFakeInspector(), newFakeTracker(), sessionservice.NewCompletions(),
 		menusqlite.New(db), &fakeClaims{}, zerolog.Nop())

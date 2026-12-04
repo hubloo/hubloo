@@ -1550,7 +1550,7 @@ func TestModuleProvidesTheServiceAndTheUpdater(t *testing.T) {
 	fxtest.New(t,
 		fx.Supply(db, zerolog.Nop(), datadir.Lock{Dir: t.TempDir()}),
 		fx.Provide(
-			func() store.Store { return storesqlite.New(db) },
+			func() store.Store { return storesqlite.New(db, zerolog.Nop()) },
 			func() session.SessionRepository { return sessionsqlite.New(db) },
 			itemsqlite.New, usersqlite.New, menusqlite.New,
 			func() executor.Registry { return executor.NewRegistry(nil) },
