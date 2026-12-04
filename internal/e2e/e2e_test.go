@@ -707,3 +707,120 @@ func agentCallOf(t *testing.T, h *harness, sessionID string) *hubloov1.ToolCall 
 	require.Fail(t, "no call of the Agent tool")
 	return nil
 }
+
+// busySession starts a session whose agent is busy, sends two messages that wait in its queue,
+// and returns its id once both wait.
+func busySession(t *testing.T, h *harness, live *stream, cwd string) string {
+	t.Helper()
+	create := &hubloov1.CreateSessionRequest{Cwd: cwd, Text: busyText, ClientMessageId: "77777777-7777-4777-8777-777777777777"}
+	var created hubloov1.CreateSessionResponse
+	h.call(http.MethodPost, "/v1/sessions", create, &created)
+	sessionID := created.GetSession().GetId()
+	live.until(func(frame *hubloov1.ServerFrame) bool {
+		return frame.GetEvent().GetItem().GetAgentText().GetText() == holding
+	})
+	for _, text := range []string{"First waiting", "Second waiting"} {
+		send := &hubloov1.SendMessageRequest{SessionId: sessionID, ClientMessageId: "msg_" + text[:1], Text: text}
+		h.call(http.MethodPost, "/v1/sessions/"+sessionID+"/messages", send, nil)
+	}
+	waiting := 0
+	live.until(func(frame *hubloov1.ServerFrame) bool {
+		if frame.GetEvent().GetItem().GetUserMessage().GetQueued() {
+			waiting++
+		}
+		return waiting == 2
+	})
+	return sessionID
+}
+
+// waits counts the frames of a session that waits for the user.
+func waits(frames []*hubloov1.ServerFrame) int {
+	n := 0
+	for _, line := range describeAll(frames) {
+		if strings.HasPrefix(line, "session WAITING") {
+			n++
+		}
+	}
+	return n
+}
+
+// usersOf returns the messages of the user of a session, each with whether it still waits.
+func usersOf(h *harness, sessionID string) []string {
+	var items hubloov1.ListItemsResponse
+	h.call(http.MethodGet, "/v1/sessions/"+sessionID+"/items", nil, &items)
+	var users []string
+	for _, it := range items.GetItems() {
+		if m := it.GetUserMessage(); m != nil {
+			line := m.GetText()
+			if m.GetQueued() {
+				line += " (queued)"
+			}
+			users = append(users, line)
+		}
+	}
+	return users
+}
+
+func TestAMessageSentNowReachesTheAgentAtOnceWithTheOthersWaiting(t *testing.T) {
+	h := newHarness(t)
+	cwd := t.TempDir()
+	h.start()
+	live, _ := h.dial()
+	live.subscribe(0)
+	sessionID := busySession(t, h, live, cwd)
+
+	var sent hubloov1.SendMessageNowResponse
+	h.call(http.MethodPost, "/v1/sessions/"+sessionID+"/messages/msg_S/send-now",
+		&hubloov1.SendMessageNowRequest{}, &sent)
+	frames := untilTurnEnds(live)
+
+	assert.True(t, sent.GetSent())
+	assert.Equal(t, 1, waits(frames), "the session waits for the user once the messages waiting were answered")
+	requireInOrder(t, frames,
+		"item turn_ended",
+		`item user_message "First waiting"`,
+		`item user_message "Second waiting"`,
+		`item agent_text "Took First waiting, Second waiting."`,
+		"item turn_ended",
+		"session WAITING",
+	)
+	assert.Equal(t, []string{busyText, "First waiting", "Second waiting"}, usersOf(h, sessionID))
+	told, err := os.ReadFile(filepath.Join(cwd, controls))
+	require.NoError(t, err)
+	assert.Equal(t, "send-now msg_S\n", string(told), "a send now is no stop")
+	h.call(http.MethodPost, "/v1/sessions/"+sessionID+"/messages/msg_S/send-now",
+		&hubloov1.SendMessageNowRequest{}, &sent)
+	assert.False(t, sent.GetSent(), "the agent took it")
+	h.stop()
+	assert.NotContains(t, string(h.logs.Bytes()), `"level":"error"`)
+}
+
+func TestAStopSendsTheMessagesWaitingNext(t *testing.T) {
+	h := newHarness(t)
+	cwd := t.TempDir()
+	h.start()
+	live, _ := h.dial()
+	live.subscribe(0)
+	sessionID := busySession(t, h, live, cwd)
+
+	h.call(http.MethodPost, "/v1/sessions/"+sessionID+"/interrupt", &hubloov1.InterruptSessionRequest{
+		CommandId: "cmd_stop", QueuedClientMessageIds: []string{"msg_F", "msg_S"},
+	}, nil)
+	frames := untilTurnEnds(live)
+
+	requireInOrder(t, frames,
+		"item turn_ended",
+		`item user_message "First waiting"`,
+		`item user_message "Second waiting"`,
+		`item agent_text "Took First waiting, Second waiting."`,
+		"item turn_ended",
+		"session WAITING",
+	)
+	assert.Equal(t, 1, waits(frames), "the session waits for the user once the messages waiting were answered")
+	assert.Equal(t, []string{busyText, "First waiting", "Second waiting"}, usersOf(h, sessionID))
+	told, err := os.ReadFile(filepath.Join(cwd, controls))
+	require.NoError(t, err)
+	assert.Equal(t, "interrupt msg_F msg_S\n", string(told))
+	h.stop()
+	assert.NotContains(t, string(h.logs.Bytes()), `"level":"error"`)
+}
