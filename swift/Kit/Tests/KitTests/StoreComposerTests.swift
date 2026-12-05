@@ -135,6 +135,23 @@ extension StoreTests {
         await store.disconnect(machine: "m1")
     }
 
+    @Test func aSessionInANewFolderShowsTheCommandsOfItsMachineUntilItsOwnFail() async throws {
+        let store = await storeWithSession()
+        var elsewhere = session("ses_2")
+        elsewhere.cwd = "/elsewhere"
+        store.apply(sessionEvent(2, elsewhere), from: "m1")
+        store.apply(sessionEvent(3, session("ses_3")), from: "m2")
+        answerCommands(["review"])
+        await store.refreshCommands(for: "ses_1")
+
+        #expect(store.keptCommands(for: "ses_2") == nil, "another folder may hold other commands")
+        #expect(store.keptMachineCommands(for: "ses_2")?.map(\.name) == ["review"])
+        #expect(store.keptMachineCommands(for: "ses_3") == nil, "another machine offers other commands")
+        await store.refreshCommands(for: "ses_2")
+        #expect(store.keptMachineCommands(for: "ses_2") == nil, "nor once its own cannot be listed")
+        await store.disconnect(machine: "m1")
+    }
+
     @Test func onlyTheSessionsOfTheSameWorktreeAndSettingsShareTheMenusOfAFolder() async throws {
         let store = await storeWithSession()
         var otherSettings = session("ses_2")
