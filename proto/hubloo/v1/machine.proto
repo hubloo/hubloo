@@ -20,6 +20,11 @@ service MachineService {
   rpc ListDirectories(ListDirectoriesRequest) returns (ListDirectoriesResponse) {
     option (google.api.http) = {get: "/v1/directories"};
   }
+  // ListTools lists the tools installed on the machine that its service relies on, such as Colony,
+  // and whether it can use them now.
+  rpc ListTools(ListToolsRequest) returns (ListToolsResponse) {
+    option (google.api.http) = {get: "/v1/machine/tools"};
+  }
 }
 
 // Machine is the identity of the service of a machine and what it can do.
@@ -84,4 +89,27 @@ message ListDirectoriesResponse {
   // The absolute path listed.
   string path = 1;
   repeated Directory directories = 2;
+}
+
+// Tool is a program installed on the machine that its service relies on, such as Colony.
+message Tool {
+  // Its stable name, such as colony.
+  string name = 1;
+  // Its name as people read it, such as Colony.
+  string title = 2;
+  // Its version; empty when unknown.
+  string version = 3;
+  // The stable code of why the service cannot use it now: TOOL_UNREACHABLE (it does not answer),
+  // TOOL_INCOMPATIBLE (it speaks no version of its API the service speaks), TOOL_OUTDATED (too old
+  // for what the service needs), or a later one; empty when the service uses it.
+  string problem = 4;
+}
+
+// ListToolsRequest asks for the tools of the machine.
+message ListToolsRequest {}
+
+// ListToolsResponse carries the tools installed on the machine, by name; a tool that is not
+// installed is not listed.
+message ListToolsResponse {
+  repeated Tool tools = 1;
 }
