@@ -145,6 +145,15 @@ private func itemHit(_ id: String, in sessionID: String) -> Hubloo_V1_SearchHit 
     }
 }
 
+/// UnreachableTransport is a machine out of reach: its requests wait, as for a timeout, until
+/// cancelled.
+private struct UnreachableTransport: Transport {
+    func send(_ request: HTTPRequest) async throws -> HTTPResponse {
+        try await Task.sleep(for: .seconds(86_400))
+        throw CancellationError()
+    }
+}
+
 /// Changes counts the changes an observation saw.
 private final class Changes: @unchecked Sendable {
     private let lock = NSLock()
@@ -200,6 +209,24 @@ private final class Changes: @unchecked Sendable {
         await model.searched()
         #expect(transport.requests.count == 1, "a model taken off its view searches nothing")
         await store.disconnect(machine: "m")
+    }
+
+    @Test func showsTheHitsOfAMachineWhileAnotherIsOutOfReach() async {
+        let (store, _) = await store(answering: [sessionHit("a", title: "Auth")])
+        await store.connect(
+            machine: "box", client: ServiceClient(transport: UnreachableTransport()),
+            transport: OfflineStreamTransport())
+        let model = SearchModel(pause: .zero, now: { now })
+        model.attach(to: store)
+
+        model.query = "auth"
+
+        await eventually("the hits of the machine that answered") { model.results.rows.map(\.title) == ["Auth"] }
+        #expect(model.searchedQuery == "auth")
+        #expect(!model.failed)
+        model.detach()
+        await store.disconnect(machine: "m")
+        await store.disconnect(machine: "box")
     }
 
     @Test func theKeysChangeNothingTheViewReadsUntilTheHitsLand() async {
