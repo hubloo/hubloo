@@ -40,6 +40,8 @@ type fakeColony struct {
 	// versionErr fails Version; versions counts its calls.
 	versionErr error
 	versions   int
+	// hold, when set, runs in each call of Version before it answers, outside the lock of the fake.
+	hold func(ctx context.Context)
 	// repositories are the repositories added, by the URL of their origin.
 	repositories map[string]string
 	// noFile holds the repositories whose origin has no colony.yaml.
@@ -83,10 +85,16 @@ func (f *fakeColony) fail(method string) error {
 	return err
 }
 
-func (f *fakeColony) Version(context.Context) (colony.Version, error) {
+func (f *fakeColony) Version(ctx context.Context) (colony.Version, error) {
+	f.mu.Lock()
+	f.versions++
+	hold := f.hold
+	f.mu.Unlock()
+	if hold != nil {
+		hold(ctx)
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.versions++
 	return f.version, f.versionErr
 }
 
