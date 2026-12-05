@@ -49,12 +49,20 @@ import Testing
         let composer = try await app.focused()
         app.navigation.open("s3")
         try await app.settle { $0.focusedField.map { $0 !== composer } ?? false }
+        // Opened again, as by a click on its row, the session open takes the focus back.
+        let opened = try #require(app.focusedField)
+        app.window.makeFirstResponder(nil)
+        app.navigation.open("s3")
+        try await app.settle { $0.focusedField === opened }
     }
 
     @Test func aGroupOpensWithTheComposerOfItsActiveChatReadyToType() async throws {
         let app = FocusWindow(on: .session("s3"), groups: [ChatGroup(id: "g", sessionIDs: ["s1", "s3"])])
         try await app.settle { $0.fields.count == 2 && $0.focusedField != nil }
         #expect(app.focusedField === app.fields.last, "the chat on the right is active")
+        let left = try #require(app.fields.first)
+        app.navigation.open("s1")
+        try await app.settle { $0.focusedField === left }
     }
 
     @Test func theKeysMoveTheFocusToTheChatTheyActivate() async throws {

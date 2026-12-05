@@ -86,6 +86,20 @@ private func session(
         #expect(navigation.mainChatRequest?.sessionID == "b")
     }
 
+    @Test func givesTheComposerOfTheSessionItOpensTheFocusEachTime() {
+        let navigation = Navigation(selection: .session("a"))
+
+        navigation.open("a")
+        let first = navigation.composerFocusRequest
+        #expect(first?.sessionID == "a", "the session open, opened again, takes the focus back")
+        navigation.open("b")
+        #expect(navigation.composerFocusRequest?.sessionID == "b")
+        let second = navigation.composerFocusRequest
+        navigation.openMainChat("b")
+        #expect(navigation.composerFocusRequest?.sessionID == "b")
+        #expect(navigation.composerFocusRequest != second, "each opening is a new request")
+    }
+
     @Test func showsTheInspectorOfTheOpenSessionUntilItIsHidden() {
         let navigation = Navigation(selection: .session("a"))
         #expect(navigation.isInspectorShown)

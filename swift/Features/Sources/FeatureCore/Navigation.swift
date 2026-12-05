@@ -208,15 +208,16 @@ public final class Navigation: SessionFocus {
         return newSessionDrop?.files
     }
 
-    /// open shows the session sessionID.
+    /// open shows the session sessionID, its composer taking the focus even where its chat shows.
     public func open(_ sessionID: String) {
         selection = .session(sessionID)
+        focusComposer(of: sessionID)
     }
 
-    /// openMainChat shows the session sessionID on the conversation of its own agent, closing the
+    /// openMainChat opens the session sessionID on the conversation of its own agent, closing the
     /// chat of a sub-agent left open in it.
     public func openMainChat(_ sessionID: String) {
-        selection = .session(sessionID)
+        open(sessionID)
         mainChatRequest = MainChatRequest(sessionID: sessionID, serial: (mainChatRequest?.serial ?? 0) + 1)
     }
 
