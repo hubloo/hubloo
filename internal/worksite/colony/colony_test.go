@@ -1,6 +1,7 @@
 package colony_test
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -223,6 +224,46 @@ func TestAFailureThatSaysColonyWentAwayLooksAgain(t *testing.T) {
 
 	versions, _ := s.fake.calls()
 	assert.Equal(t, 2, versions)
+}
+
+func TestStatusStopsWaitingForTheLookOfAnother(t *testing.T) {
+	t.Parallel()
+	s := newSetup(t)
+	entered, release := make(chan struct{}), make(chan struct{})
+	s.fake.set(func(f *fakeColony) {
+		f.hold = func(context.Context) {
+			close(entered)
+			<-release
+		}
+	})
+	looking := make(chan tool.Status)
+	go func() { looking <- s.colony.Status(context.Background()) }()
+	<-entered
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	status := s.colony.Status(ctx)
+
+	assert.True(t, status.Installed)
+	assert.Equal(t, tool.ProblemUnreachable, status.Problem, "a colony still being looked at does not answer in time")
+	s.fake.set(func(f *fakeColony) { f.hold = nil })
+	close(release)
+	assert.True(t, (<-looking).Usable(), "the look of the other ends as it would have")
+	assert.True(t, s.colony.Status(ctx).Usable(), "then the last look answers at once")
+}
+
+func TestAStatusGivenUpLetsTheServiceGoEvenWhenItAnswered(t *testing.T) {
+	t.Parallel()
+	s := newSetup(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	s.fake.set(func(f *fakeColony) { f.hold = func(context.Context) { cancel() } })
+
+	status := s.colony.Status(ctx)
+
+	assert.Equal(t, tool.ProblemUnreachable, status.Problem)
+	assert.Equal(t, 1, s.fake.closed(), "no connection is left behind")
+	s.fake.set(func(f *fakeColony) { f.hold = nil })
+	assert.True(t, s.colony.Status(t.Context()).Usable(), "the look given up was not kept")
 }
 
 func TestOpen(t *testing.T) {

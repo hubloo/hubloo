@@ -38,8 +38,9 @@ type detector struct {
 	now        func() time.Time
 	retryAfter time.Duration
 
-	// looking serialises the looks, so that sessions created together start the service once.
-	looking sync.Mutex
+	// looking holds one look at a time, so that sessions created together start the service once;
+	// a caller stops waiting for it as its context ends.
+	looking chan struct{}
 	// mu guards last.
 	mu sync.Mutex
 	// last is the last look at a colony found; nil before the first, or once a call failed in a
@@ -71,14 +72,26 @@ func newDetector(
 	}
 	return &detector{
 		sys: sys, env: env, connect: connect, home: home, log: log, now: opts.Now, retryAfter: opts.RetryAfter,
+		looking: make(chan struct{}, 1),
 	}
 }
 
 // detect returns what the colony of the machine is now: the last look while its executable is the
-// same and the look found it usable, or is recent; a new look otherwise.
+// same and the look found it usable, or is recent; a new look otherwise. A caller whose context ends
+// while another look runs gets the last look, or a colony that does not answer.
 func (d *detector) detect(ctx context.Context) *detection {
-	d.looking.Lock()
-	defer d.looking.Unlock()
+	select {
+	case d.looking <- struct{}{}:
+		defer func() { <-d.looking }()
+	case <-ctx.Done():
+		d.mu.Lock()
+		last := d.last
+		d.mu.Unlock()
+		if last != nil {
+			return last
+		}
+		return gaveUp("", ctx.Err())
+	}
 	path, found := d.find(ctx)
 	if !found {
 		return &detection{status: tool.Status{
@@ -101,15 +114,27 @@ func (d *detector) detect(ctx context.Context) *detection {
 		return last
 	}
 	looked := d.look(ctx, path, stamp)
-	if ctx.Err() == nil {
-		// A look the caller gave up on says nothing of the colony.
-		d.mu.Lock()
-		replaced := d.last
-		d.last = looked
-		d.mu.Unlock()
-		closeService(replaced)
+	if err := ctx.Err(); err != nil {
+		// A look the caller gave up on says nothing of the colony: it is not kept, and its service
+		// is let go, even when it answered.
+		closeService(looked)
+		return gaveUp(path, err)
 	}
+	d.mu.Lock()
+	replaced := d.last
+	d.last = looked
+	d.mu.Unlock()
+	closeService(replaced)
 	return looked
+}
+
+// gaveUp is a colony at path, empty when unknown, that did not answer before the caller gave up
+// with err.
+func gaveUp(path string, err error) *detection {
+	return &detection{status: tool.Status{
+		Name: Name, Title: Title, Installed: true, Path: path, Problem: tool.ProblemUnreachable,
+		Reason: fmt.Sprintf("colony did not answer in time: %v", err),
+	}}
 }
 
 // look reads the version of the colony at path, starting its service when nothing answers, and
