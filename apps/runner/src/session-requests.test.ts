@@ -216,6 +216,104 @@ describe.concurrent('the model of an agent that resumes its conversation', () =>
   });
 });
 
+describe.concurrent('the compaction of an idle agent', () => {
+  const told = (events: Event[]) =>
+    events.flatMap((event) => (event.event.case === 'idleCompaction' ? [event.event.value] : []));
+
+  /**
+   * Runs an agent that tells settings, in a runner of environment, given startEnvironment, through
+   * one message, and returns what the runner told of the compaction of the agent while idle.
+   */
+  async function compaction(
+    settings: unknown,
+    environment: Record<string, string> = {},
+    startEnvironment: Record<string, string> = {},
+  ) {
+    const { session, events } = setup({ settings }, undefined, environment);
+    const running = session.run(create(StartSchema, { cwd: '/work', env: startEnvironment }));
+    session.send(send('m1', 'hello'));
+    await waitFor(() => answers(events).length === 1);
+    session.stop();
+    await running;
+    return told(events).map(({ allowed, minTokens }) => ({ allowed, minTokens }));
+  }
+
+  it('is allowed once the agent tells settings that keep it on', async ({ expect }) => {
+    expect(await compaction({ effective: {} })).toEqual([{ allowed: true, minTokens: 200_000n }]);
+    expect(
+      await compaction({ effective: { autoCompactEnabled: true, idleCompaction: true } }),
+    ).toEqual([{ allowed: true, minTokens: 200_000n }]);
+  });
+
+  it('is refused by settings that turn off idle or automatic compaction', async ({ expect }) => {
+    expect(await compaction({ effective: { idleCompaction: false } })).toEqual([
+      { allowed: false, minTokens: 200_000n },
+    ]);
+    expect(await compaction({ effective: { autoCompactEnabled: false } })).toEqual([
+      { allowed: false, minTokens: 200_000n },
+    ]);
+  });
+
+  it('is refused by an environment that turns off compaction', async ({ expect }) => {
+    const settings = { effective: {} };
+    expect(await compaction(settings, { DISABLE_COMPACT: ' Yes ' })).toEqual([
+      { allowed: false, minTokens: 200_000n },
+    ]);
+    expect(await compaction(settings, {}, { DISABLE_AUTO_COMPACT: '1' })).toEqual([
+      { allowed: false, minTokens: 200_000n },
+    ]);
+    expect(await compaction(settings, { DISABLE_COMPACT: '0' })).toEqual([
+      { allowed: true, minTokens: 200_000n },
+    ]);
+  });
+
+  it('takes the env of the settings over the environment', async ({ expect }) => {
+    expect(await compaction({ effective: { env: { DISABLE_AUTO_COMPACT: '1' } } })).toEqual([
+      { allowed: false, minTokens: 200_000n },
+    ]);
+    expect(
+      await compaction(
+        {
+          effective: {
+            env: { DISABLE_COMPACT: 'false', CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: '300000' },
+          },
+        },
+        { DISABLE_COMPACT: '1' },
+        { CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: '150000' },
+      ),
+    ).toEqual([{ allowed: true, minTokens: 300_000n }]);
+  });
+
+  it('takes the fewest tokens of the environment, 100,000 at least', async ({ expect }) => {
+    const settings = { effective: {} };
+    const tokens = async (value: string) => {
+      const [first] = await compaction(
+        settings,
+        {},
+        { CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: value },
+      );
+      return first?.minTokens;
+    };
+    expect(await tokens('350000')).toBe(350_000n);
+    expect(await tokens('5000'), 'below the floor').toBe(100_000n);
+    expect(await tokens('lots'), 'no number').toBe(200_000n);
+    expect(await tokens('0'), 'no token').toBe(200_000n);
+    expect(await tokens('1.5'), 'not whole').toBe(200_000n);
+    expect(await tokens(''), 'empty').toBe(200_000n);
+  });
+
+  it('says nothing for an agent that tells no settings', async ({ expect }) => {
+    expect(await compaction('refused')).toEqual([]);
+    const { session, events } = setup();
+    const running = session.run(create(StartSchema, { cwd: '/work' }));
+    session.send(send('m1', 'hello'));
+    await waitFor(() => answers(events).length === 1);
+    session.stop();
+    await running;
+    expect(told(events), 'an agent that serves no settings').toEqual([]);
+  });
+});
+
 describe.concurrent('the requests of AgentSession', () => {
   it('replies with the model and the effort the agent runs with', async ({ expect }) => {
     const { session, events, running } = await conversation([], {
