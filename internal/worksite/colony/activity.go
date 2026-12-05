@@ -186,8 +186,8 @@ func (a *activity) follow(ctx context.Context) {
 // errors of the client name the folders of the user.
 func (a *activity) subscription(ctx context.Context) bool {
 	d := a.detector.detect(ctx)
-	if !d.status.Available {
-		a.log.Debug().Str("code", d.status.Code).Msg("colony is not usable: its events are not followed")
+	if !d.status.Usable() {
+		a.log.Debug().Str("problem", d.status.Problem).Msg("colony is not usable: its events are not followed")
 		return false
 	}
 	stream, err := d.service.Events(ctx)

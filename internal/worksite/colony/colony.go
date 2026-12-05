@@ -16,14 +16,18 @@ import (
 	"github.com/rs/zerolog"
 
 	"github.com/hubloo/hubloo/internal/config"
+	"github.com/hubloo/hubloo/internal/tool"
 	"github.com/hubloo/hubloo/internal/userenv"
 	"github.com/hubloo/hubloo/internal/worksite"
 	"github.com/hubloo/hubloo/internal/workspace"
 	"github.com/hubloo/hubloo/pkg/kit/system"
 )
 
-// Name is the name of the provider on the sites it gives.
+// Name is the name of the provider on the sites it gives, and of Colony among the tools.
 const Name = "colony"
+
+// Title is the name of Colony as people read it.
+const Title = "Colony"
 
 // File is the file at the root of a repository that tells Colony what its work needs: a folder
 // without it is not served.
@@ -49,12 +53,13 @@ type Options struct {
 	EventsRetry, EventsMaxRetry time.Duration
 }
 
-// Colony is the colony of the machine: the provider of its environments, and their activity, what
-// the queue of the machine runs and holds for each of them. Fx gives the one value as both, so that
-// they share one detection of Colony.
+// Colony is the colony of the machine: the provider of its environments, their activity, what the
+// queue of the machine runs and holds for each of them, and a tool of the machine. Fx gives the one
+// value as the three, so that they share one detection of Colony.
 type Colony interface {
 	worksite.Provider
 	worksite.Activity
+	tool.Tool
 	// Close stops following the events of the service of Colony, and waits for the goroutine that
 	// follows them.
 	Close()
@@ -65,16 +70,6 @@ type provider struct {
 	git      workspace.GitRepository
 	log      zerolog.Logger
 	activity *activity
-}
-
-// NewProvider returns the provider of the environments of the colony found in the PATH of env, or
-// where go install puts it, reached through connect; git reads the folders the users choose. Its
-// activity is never followed, as for hubloo doctor.
-func NewProvider(
-	sys system.System, env userenv.Environment, git workspace.GitRepository, connect Connect, cfg config.Config,
-	log zerolog.Logger,
-) worksite.Provider {
-	return New(sys, env, git, connect, cfg, log)
 }
 
 // New returns the provider of the environments of the colony found in the PATH of env, or where go
@@ -101,8 +96,8 @@ func NewWithOptions(
 // Name names the provider on the sites it gives, and the activity of those sites.
 func (p *provider) Name() string { return Name }
 
-// Status tells whether the colony of the machine gives environments now, and why not.
-func (p *provider) Status(ctx context.Context) worksite.Status {
+// Status tells whether colony is installed on the machine, and whether it gives environments now.
+func (p *provider) Status(ctx context.Context) tool.Status {
 	return p.detect(ctx).status
 }
 
@@ -119,7 +114,7 @@ func (p *provider) Open(ctx context.Context, req worksite.Request) (worksite.Sit
 	// Without a usable Colony, the folder is not served whatever it holds: the session works in it
 	// as it always did, and nothing is said.
 	d := p.detect(ctx)
-	if !d.status.Available {
+	if !d.status.Usable() {
 		return worksite.Site{}, fmt.Errorf("%w: %s", worksite.ErrNotServed, d.status.Reason)
 	}
 	origin, err := p.git.Origin(ctx, st.Root)
@@ -145,7 +140,7 @@ func (p *provider) Open(ctx context.Context, req worksite.Request) (worksite.Sit
 // branch, else made anew from the default branch.
 func (p *provider) Reopen(ctx context.Context, previous worksite.Site, req worksite.Request) (worksite.Site, error) {
 	d := p.detect(ctx)
-	if !d.status.Available {
+	if !d.status.Usable() {
 		return worksite.Site{}, fmt.Errorf("%w: %s", worksite.ErrNotServed, d.status.Reason)
 	}
 	sub := p.subfolder(ctx, req.Folder)
@@ -176,7 +171,7 @@ func (p *provider) Reopen(ctx context.Context, previous worksite.Site, req works
 // origin only.
 func (p *provider) Branch(ctx context.Context, source worksite.Site, req worksite.Request) (worksite.Site, error) {
 	d := p.detect(ctx)
-	if !d.status.Available {
+	if !d.status.Usable() {
 		return worksite.Site{}, fmt.Errorf("%w: %s", worksite.ErrNotServed, d.status.Reason)
 	}
 	name := environmentName(req.Name)
@@ -208,7 +203,7 @@ func (p *provider) Branch(ctx context.Context, source worksite.Site, req worksit
 // and discard is false.
 func (p *provider) Release(ctx context.Context, held worksite.Site, discard bool) (worksite.Site, error) {
 	d := p.detect(ctx)
-	if !d.status.Available {
+	if !d.status.Usable() {
 		return held, fmt.Errorf("%w: %s", worksite.ErrNotServed, d.status.Reason)
 	}
 	env, err := d.service.Environment(ctx, held.Name)

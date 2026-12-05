@@ -903,8 +903,6 @@ func (f *fakeSites) Release(_ context.Context, site worksite.Site, discard bool)
 	return site, f.releaseErr
 }
 
-func (f *fakeSites) Statuses(context.Context) []worksite.Status { return nil }
-
 // set changes the fake under its lock.
 func (f *fakeSites) set(change func(f *fakeSites)) {
 	f.mu.Lock()

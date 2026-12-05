@@ -5,6 +5,7 @@ import (
 	"go.uber.org/fx"
 
 	"github.com/hubloo/hubloo/internal/config"
+	"github.com/hubloo/hubloo/internal/tool"
 	"github.com/hubloo/hubloo/internal/userenv"
 	"github.com/hubloo/hubloo/internal/worksite"
 	"github.com/hubloo/hubloo/internal/workspace"
@@ -12,7 +13,8 @@ import (
 )
 
 // Module provides Colony, reached through its public client, to the Sites as the provider of its
-// environments, and as the worksite.Activity of those environments, closed when the process stops.
+// environments, as the worksite.Activity of those environments, closed when the process stops, and
+// to the Tools as a tool of the machine.
 var Module = fx.Module("worksite.colony",
 	fx.Supply(Connect(ConnectClient)),
 	fx.Provide(
@@ -29,5 +31,6 @@ var Module = fx.Module("worksite.colony",
 	fx.Provide(
 		worksite.AsProvider(func(c Colony) Colony { return c }),
 		fx.Annotate(func(c Colony) Colony { return c }, fx.As(new(worksite.Activity))),
+		tool.AsTool(func(c Colony) Colony { return c }),
 	),
 )

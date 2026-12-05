@@ -23,10 +23,6 @@ func New() worksite.Provider {
 
 func (folder) Name() string { return "" }
 
-func (folder) Status(context.Context) worksite.Status {
-	return worksite.Status{Available: true}
-}
-
 func (folder) Open(_ context.Context, req worksite.Request) (worksite.Site, error) {
 	return worksite.Site{Dir: req.Folder}, nil
 }

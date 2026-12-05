@@ -1,9 +1,8 @@
 // Package doctor checks that the service of this machine can run sessions: the service answers,
 // claude is found, compatible and logged in, the runner is found, and the data directory is
-// private; whether the providers of the sites of the sessions, such as Colony, are used, and why
-// not; and how people reach it: its network, whether its port listens, the certificate of mtls and
-// the cloudflared of cloudflare. It also reads the versions of the runner and of claude that
-// `hubloo version` prints.
+// private; whether the tools of the machine, such as Colony, are used, and why not; and how people
+// reach it: its network, whether its port listens, the certificate of mtls and the cloudflared of
+// cloudflare. It also reads the versions of the runner and of claude that `hubloo version` prints.
 package doctor
 
 import (
@@ -27,9 +26,8 @@ import (
 	"github.com/hubloo/hubloo/internal/config"
 	"github.com/hubloo/hubloo/internal/install"
 	"github.com/hubloo/hubloo/internal/runner"
-	"github.com/hubloo/hubloo/internal/worksite"
+	"github.com/hubloo/hubloo/internal/tool"
 	worksitecolony "github.com/hubloo/hubloo/internal/worksite/colony"
-	worksitefolder "github.com/hubloo/hubloo/internal/worksite/folder"
 	"github.com/hubloo/hubloo/internal/workspace/gitcli"
 	kitconfig "github.com/hubloo/hubloo/pkg/kit/config"
 	"github.com/hubloo/hubloo/pkg/kit/system"
@@ -58,11 +56,10 @@ type Installation interface {
 	Installed(ctx context.Context) (install.Network, error)
 }
 
-// Worksites tells whether the providers of the sites of the sessions, but the folder, give sites
-// now: worksite.Sites.
-type Worksites interface {
-	// Statuses tells whether each provider gives sites now, and why not.
-	Statuses(ctx context.Context) []worksite.Status
+// Tools tells what each tool of the machine is: tool.Tools.
+type Tools interface {
+	// Statuses tells what each tool is on the machine now, installed or not.
+	Statuses(ctx context.Context) []tool.Status
 }
 
 // Doctor runs the checks of the machine.
@@ -78,19 +75,19 @@ type doctor struct {
 	runners      runner.Locator
 	sys          system.System
 	installation Installation
-	worksites    Worksites
+	tools        Tools
 }
 
 // NewDoctor returns the Doctor checking the service, claude and its login, the runner, the data
-// directory of the configuration, the providers of worksites, and the network of the installation;
+// directory of the configuration, the tools of the machine, and the network of the installation;
 // sys runs claude to ask for its login, and looks for cloudflared.
 func NewDoctor(
 	cfg config.Config, service ServiceProbe, checker compat.Checker, runners runner.Locator, sys system.System,
-	installation Installation, worksites Worksites,
+	installation Installation, tools Tools,
 ) Doctor {
 	return &doctor{
 		dataDir: cfg.DataDir, service: service, checker: checker, runners: runners, sys: sys,
-		installation: installation, worksites: worksites,
+		installation: installation, tools: tools,
 	}
 }
 
@@ -132,7 +129,7 @@ func (d *doctor) Run(ctx context.Context, w io.Writer) error {
 		{"data", d.checkDataDir},
 		// The database and the key of the service get their checks with the bricks that bring them.
 	}
-	checks = append(checks, d.worksiteChecks(ctx)...)
+	checks = append(checks, d.toolChecks(ctx)...)
 	checks = append(checks, d.networkChecks(ctx)...)
 	failures := 0
 	for _, check := range checks {
@@ -287,22 +284,22 @@ func (d *doctor) checkDataDir(context.Context) result {
 	return passed("%s, private to its owner", d.dataDir)
 }
 
-// worksiteChecks returns a check per provider of worksites, named after it, which says whether it
-// is used and why not. None fails: without them, the sessions work in their folders.
-func (d *doctor) worksiteChecks(ctx context.Context) []check {
+// toolChecks returns a check per tool of the machine, named after it, which says whether the
+// service uses it and why not. None fails: without them, the sessions run as without the tool.
+func (d *doctor) toolChecks(ctx context.Context) []check {
 	readCtx, cancel := context.WithTimeout(ctx, checkTimeout)
-	statuses := d.worksites.Statuses(readCtx)
+	statuses := d.tools.Statuses(readCtx)
 	cancel()
 	checks := make([]check, 0, len(statuses))
 	for _, status := range statuses {
-		checks = append(checks, check{status.Provider, func(context.Context) result { return worksiteResult(status) }})
+		checks = append(checks, check{status.Name, func(context.Context) result { return toolResult(status) }})
 	}
 	return checks
 }
 
-func worksiteResult(status worksite.Status) result {
-	if status.Available {
-		return passed("%s at %s, used for the sessions it serves", status.Version, status.Path)
+func toolResult(status tool.Status) result {
+	if status.Usable() {
+		return passed("%s at %s, in use", status.Version, status.Path)
 	}
 	where := ""
 	if status.Path != "" {
@@ -317,12 +314,12 @@ type shellEnvironment struct{}
 
 func (shellEnvironment) Environ(context.Context) []string { return kitconfig.Environ() }
 
-// localWorksites returns the providers of worksites as the service has them, looking for their
-// tools from the shell of the doctor.
-func localWorksites(cfg config.Config, sys system.System) Worksites {
+// localTools returns the tools of the machine as the service has them, looking for them from the
+// shell of the doctor.
+func localTools(cfg config.Config, sys system.System) Tools {
 	log := zerolog.Nop()
-	colony := worksitecolony.NewProvider(sys, shellEnvironment{}, gitcli.New(log), worksitecolony.ConnectClient, cfg, log)
-	return worksite.NewSites(worksitefolder.New(), []worksite.Provider{colony})
+	colony := worksitecolony.New(sys, shellEnvironment{}, gitcli.New(log), worksitecolony.ConnectClient, cfg, log)
+	return tool.NewTools([]tool.Tool{colony})
 }
 
 type socketProbe struct {
@@ -385,7 +382,7 @@ func Command(newManager install.NewServiceManager) *cobra.Command {
 			sys := system.New()
 			runners := runner.NewLocator(cfg, sys)
 			d := NewDoctor(cfg, NewSocketProbe(cfg.SocketPath()), compat.NewChecker(sys, runners), runners, sys,
-				installation, localWorksites(cfg, sys))
+				installation, localTools(cfg, sys))
 			return d.Run(cmd.Context(), cmd.OutOrStdout())
 		},
 	}
