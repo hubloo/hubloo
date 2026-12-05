@@ -102,6 +102,7 @@ public struct NewSessionView: View {
             model.follow(machines, sessions: sessions, beside: draft?.machineID)
         }
         .task(id: model.machineID) { await loadDefaults(on: model.machineID) }
+        .task(id: model.worksitesKey) { await model.askWorksites(in: store) }
         .task(id: BrowsingKey(machineID: model.machineID, isConnected: model.isMachineConnected)) {
             // The home of another machine, which "~" stands for and its folders are shown from.
             if case .service(let browser) = browsing(among: machines) { await browser.start() }

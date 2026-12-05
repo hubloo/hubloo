@@ -11,7 +11,9 @@ import SwiftUI
 /// opens its menu: the machines, those not connected faded behind their state, or the folders with a
 /// field to search or paste a path, the folders of the user, the recent folders outside them, and a
 /// way to browse the disk: the file panel of the Mac for this Mac, the directories its service lists
-/// for another machine.
+/// for another machine. When a provider of the machine would prepare a worksite for the folder, a
+/// third part names the branch the agent will work on, and its menu chooses between the worksites
+/// offered and the folder itself.
 struct LocationLine: View {
     @Bindable var model: NewSessionModel
     let machines: [MachineChoice]
@@ -24,6 +26,7 @@ struct LocationLine: View {
     let home: String?
     @State private var isMachineMenuShown = false
     @State private var isFolderMenuShown = false
+    @State private var isWorksiteMenuShown = false
 
     var body: some View {
         HStack(spacing: Spacing.xxs) {
@@ -50,6 +53,22 @@ struct LocationLine: View {
                 ) { folder in
                     model.folder = folder
                     isFolderMenuShown = false
+                }
+            }
+            if let worksites = model.worksites {
+                LocationSeparator()
+                LocationButton(
+                    worksites.title(of: model.worksite), symbol: .branch,
+                    help: String(localized: "Where the agent works", bundle: #bundle),
+                    isAccented: model.worksite != ""
+                ) {
+                    isWorksiteMenuShown.toggle()
+                }
+                .popover(isPresented: $isWorksiteMenuShown, arrowEdge: .bottom) {
+                    WorksiteMenu(entries: worksites.entries, selection: model.worksite) { choice in
+                        model.worksite = choice
+                        isWorksiteMenuShown = false
+                    }
                 }
             }
         }
@@ -107,6 +126,26 @@ struct MachineMenu: View {
         }
         .padding(Spacing.xxs)
         .frame(minWidth: Size.machineMenu)
+    }
+}
+
+/// WorksiteMenu is the menu of the worksite of a new session: each worksite the providers of the
+/// machine offer, then the folder, a checkmark on the choice.
+struct WorksiteMenu: View {
+    let entries: [FolderWorksites.Entry]
+    let selection: String?
+    let onPick: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(entries) { entry in
+                MenuItem(entry.title, symbol: .branch, detail: entry.detail, isChecked: entry.id == selection) {
+                    onPick(entry.id)
+                }
+            }
+        }
+        .padding(Spacing.xxs)
+        .frame(minWidth: Size.machineMenu, alignment: .leading)
     }
 }
 
@@ -241,6 +280,14 @@ struct FolderMenu: View {
 /// connects.
 struct BrowsingKey: Hashable {
     let machineID: String?
+    let isConnected: Bool
+}
+
+/// WorksitesKey is what the worksites of a new session depend on: asked again whenever the machine,
+/// its connection or the folder changes.
+struct WorksitesKey: Hashable {
+    let machineID: String?
+    let folder: String?
     let isConnected: Bool
 }
 

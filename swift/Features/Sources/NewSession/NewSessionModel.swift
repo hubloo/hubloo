@@ -48,6 +48,23 @@ public final class NewSessionModel {
     public private(set) var sentAt: Date?
     /// failure is why the last message did not go through, nil while none failed.
     public private(set) var failure: SendFailure?
+    /// worksites is where the agent may work in the folder chosen, as its machine told; nil while
+    /// unknown, for a folder no provider of its machine serves, and once the machine or the folder
+    /// changes, until the machine tells again.
+    public var worksites: FolderWorksites? {
+        guard let answered, answered.machineID == machineID, answered.folder == folder else { return nil }
+        return answered
+    }
+    /// worksite is where the user chose for the agent to work among worksites: the provider of a
+    /// worksite, empty for the folder; nil while worksites is.
+    public var worksite: String? {
+        get { worksites == nil ? nil : chosenWorksite }
+        set { chosenWorksite = newValue }
+    }
+    /// answered is what a machine last told of the worksites of a folder, kept with the machine and
+    /// the folder it is about, so that it never stands for another.
+    private var answered: FolderWorksites?
+    private var chosenWorksite: String?
 
     @ObservationIgnored private let now: @Sendable () -> Date
     /// timeout is how long a creation waits for the service; the tests shorten it for an attempt
@@ -164,7 +181,7 @@ public final class NewSessionModel {
             clientMessageID: Self.clientMessageID(of: attempt, after: unanswered, makeID: makeID))
         unanswered = nil
         do {
-            let built = try await builder.build(from: self.settings(over: settings))
+            let built = try await builder.build(from: self.settings(over: settings)).choosing(worksite: worksite)
             let id = try await create(
                 sent, images: attached.map(\.image), in: store, snapshot: built,
                 pinnedKeyID: pins.pinnedKeyID(of: machineID))
@@ -256,7 +273,39 @@ public final class NewSessionModel {
         text = Attachments.appending(files.others.map(\.path), to: text)
     }
 
-    /// reset empties the model for the next new session, keeping the machine and the folder.
+    /// take keeps what the machine machineID answered of the worksites of folder, unless the session
+    /// moved to another machine or folder meanwhile. A new answer chooses its first worksite; the
+    /// same answer again keeps the choice of the user.
+    public func take(_ answer: Hubloo_V1_InspectFolderResponse, machineID: String, folder: String) {
+        guard machineID == self.machineID, folder == self.folder else { return }
+        guard !answer.worksites.isEmpty else {
+            answered = nil
+            return
+        }
+        let next = FolderWorksites(
+            machineID: machineID, folder: folder, branch: answer.branch, offers: answer.worksites)
+        guard next != answered else { return }
+        answered = next
+        chosenWorksite = next.defaultChoice
+    }
+
+    /// worksitesKey is what the worksites depend on, for the screen to ask them again as it changes.
+    var worksitesKey: WorksitesKey {
+        WorksitesKey(machineID: machineID, folder: folder, isConnected: isMachineConnected)
+    }
+
+    /// askWorksites asks the machine of the session, while it is connected, which worksites its
+    /// providers would prepare for the folder chosen, which may take it seconds: the line shows them
+    /// once it told. A machine that cannot tell, or a service older than the worksites, leaves none:
+    /// the session works where the machine decides.
+    public func askWorksites(in store: Store) async {
+        guard let machineID, let folder, isMachineConnected else { return }
+        guard let answer = try? await store.inspectFolder(folder, on: machineID, worksites: true) else { return }
+        take(answer, machineID: machineID, folder: folder)
+    }
+
+    /// reset empties the model for the next new session, keeping the machine and the folder, and
+    /// what its machine told of the worksites of the folder.
     public func reset() {
         text = ""
         model = nil
@@ -267,6 +316,7 @@ public final class NewSessionModel {
         failure = nil
         attachments.remove(attachments.images)
         phase = .composing
+        chosenWorksite = answered?.defaultChoice
     }
 }
 
