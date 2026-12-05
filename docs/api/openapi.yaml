@@ -130,6 +130,13 @@ paths:
           description: The absolute path of the folder.
           schema:
             type: string
+        - name: worksites
+          in: query
+          description: |-
+            Whether to ask the providers of worksites of the machine what they would prepare for a
+             session in the folder, which may take seconds: looking for what serves them may start it.
+          schema:
+            type: boolean
       responses:
         '200':
           description: OK
@@ -1595,6 +1602,17 @@ components:
         worktree:
           type: boolean
           description: Whether the folder lies in a linked worktree rather than the main working tree.
+        branch:
+          type: string
+          description: The current branch of the folder; empty outside a repository or on a detached HEAD.
+        worksites:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.WorksiteOffer'
+          description: |-
+            The worksites the providers of the machine would prepare for a session in the folder, the one
+             a session gets without a choice first; empty unless the request asked for them, the folder
+             exists and a provider serves it.
     hubloo.v1.InterruptSessionRequest:
       type: object
       properties:
@@ -2524,6 +2542,13 @@ components:
              seal of a SessionSecrets (docs/remote.md). Write-only. A request that carries it carries none
              of the three in clear.
           format: bytes
+        worksite:
+          type: string
+          description: |-
+            Where the user chose, as the session was created, for its agent to work: the provider of a
+             worksite, such as colony, among those InspectFolder offered for its folder; empty for the
+             folder itself. Absent, the first provider that serves the folder prepares its worksite. Read
+             the first time the session is given a worksite; a duplicate or a fork copies it.
       description: |-
         SessionSettings are the settings a session runs with: the app sends them all when it creates
          the session, and the service keeps them, never synced afterwards.
@@ -2871,6 +2896,25 @@ components:
       description: |-
         Worksite is a folder a provider of the machine prepared for the agent of a session from the folder
          its user chose: an environment of Colony (docs/colony.md).
+    hubloo.v1.WorksiteOffer:
+      type: object
+      properties:
+        provider:
+          type: string
+          description: |-
+            The provider that would prepare it, such as colony: what SessionSettings.worksite names to
+             choose it.
+        title:
+          type: string
+          description: The name of the provider as the app shows it, such as Colony.
+        base:
+          type: string
+          description: |-
+            The branch the worksite would start a new branch from, as the repository of the folder knows
+             the default branch of its origin, such as main; empty when it does not know.
+      description: |-
+        WorksiteOffer is a worksite a provider of the machine would prepare for a session in a folder,
+         as InspectFolder offers it: nothing is prepared to answer.
 tags:
   - name: AccessService
     description: AccessService pairs a person with the service and keeps the keys they sign with (docs/remote.md).

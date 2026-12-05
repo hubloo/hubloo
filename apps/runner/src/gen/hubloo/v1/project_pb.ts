@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file hubloo/v1/project.proto.
  */
 export const file_hubloo_v1_project: GenFile = /*@__PURE__*/
-  fileDesc("ChdodWJsb28vdjEvcHJvamVjdC5wcm90bxIJaHVibG9vLnYxIqUBCgdQcm9qZWN0EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDgoGcmVtb3RlGAMgASgJEg4KBmZvbGRlchgEIAEoCRIvCgtjcmVhdGVfdGltZRgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLdXBkYXRlX3RpbWUYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIpQDCghHaXRTdGF0ZRISCgpzZXNzaW9uX2lkGAEgASgJEgsKA2N3ZBgCIAEoCRISCgpwcm9qZWN0X2lkGAMgASgJEg8KB2lzX3JlcG8YBCABKAgSDAoEcm9vdBgFIAEoCRIOCgZicmFuY2gYBiABKAkSEAoIZGV0YWNoZWQYByABKAgSDAoEaGVhZBgIIAEoCRIQCgh3b3JrdHJlZRgJIAEoCRIQCgh1cHN0cmVhbRgKIAEoCRINCgVhaGVhZBgLIAEoBRIOCgZiZWhpbmQYDCABKAUSDQoFYWRkZWQYDSABKAUSDwoHcmVtb3ZlZBgOIAEoBRIWCg5kZWZhdWx0X2JyYW5jaBgPIAEoCRIlCgdjb21taXRzGBAgAygLMhQuaHVibG9vLnYxLkdpdENvbW1pdBIUCgxjb21taXRfY291bnQYESABKAUSHgoWY29tbWl0X2NvdW50X3RydW5jYXRlZBgSIAEoCBIsCgxwdWxsX3JlcXVlc3QYEyABKAsyFi5odWJsb28udjEuUHVsbFJlcXVlc3QicQoLUHVsbFJlcXVlc3QSDgoGbnVtYmVyGAEgASgFEioKBXN0YXRlGAIgASgOMhsuaHVibG9vLnYxLlB1bGxSZXF1ZXN0U3RhdGUSJgoGY2hlY2tzGAMgASgOMhYuaHVibG9vLnYxLkNoZWNrc1N0YXRlImYKCUdpdENvbW1pdBILCgNzaGEYASABKAkSEQoJc2hvcnRfc2hhGAIgASgJEg8KB3N1YmplY3QYAyABKAkSKAoEdGltZRgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiFQoTTGlzdFByb2plY3RzUmVxdWVzdCI8ChRMaXN0UHJvamVjdHNSZXNwb25zZRIkCghwcm9qZWN0cxgBIAMoCzISLmh1Ymxvby52MS5Qcm9qZWN0IicKEUdldFByb2plY3RSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkiOQoSR2V0UHJvamVjdFJlc3BvbnNlEiMKB3Byb2plY3QYASABKAsyEi5odWJsb28udjEuUHJvamVjdCIkChRJbnNwZWN0Rm9sZGVyUmVxdWVzdBIMCgRwYXRoGAEgASgJIncKFUluc3BlY3RGb2xkZXJSZXNwb25zZRIMCgRwYXRoGAEgASgJEg4KBmV4aXN0cxgCIAEoCBIPCgdpc19yZXBvGAMgASgIEg4KBnJlbW90ZRgEIAEoCRINCgVwbGFjZRgFIAEoCRIQCgh3b3JrdHJlZRgGIAEoCCqvAQoQUHVsbFJlcXVlc3RTdGF0ZRIiCh5QVUxMX1JFUVVFU1RfU1RBVEVfVU5TUEVDSUZJRUQQABIbChdQVUxMX1JFUVVFU1RfU1RBVEVfT1BFThABEhwKGFBVTExfUkVRVUVTVF9TVEFURV9EUkFGVBACEh0KGVBVTExfUkVRVUVTVF9TVEFURV9NRVJHRUQQAxIdChlQVUxMX1JFUVVFU1RfU1RBVEVfQ0xPU0VEEAQqegoLQ2hlY2tzU3RhdGUSHAoYQ0hFQ0tTX1NUQVRFX1VOU1BFQ0lGSUVEEAASGAoUQ0hFQ0tTX1NUQVRFX1JVTk5JTkcQARIaChZDSEVDS1NfU1RBVEVfU1VDQ0VFREVEEAISFwoTQ0hFQ0tTX1NUQVRFX0ZBSUxFRBADMtYCCg5Qcm9qZWN0U2VydmljZRJlCgxMaXN0UHJvamVjdHMSHi5odWJsb28udjEuTGlzdFByb2plY3RzUmVxdWVzdBofLmh1Ymxvby52MS5MaXN0UHJvamVjdHNSZXNwb25zZSIUgtPkkwIOEgwvdjEvcHJvamVjdHMSbAoKR2V0UHJvamVjdBIcLmh1Ymxvby52MS5HZXRQcm9qZWN0UmVxdWVzdBodLmh1Ymxvby52MS5HZXRQcm9qZWN0UmVzcG9uc2UiIYLT5JMCGxIZL3YxL3Byb2plY3RzL3twcm9qZWN0X2lkfRJvCg1JbnNwZWN0Rm9sZGVyEh8uaHVibG9vLnYxLkluc3BlY3RGb2xkZXJSZXF1ZXN0GiAuaHVibG9vLnYxLkluc3BlY3RGb2xkZXJSZXNwb25zZSIbgtPkkwIVEhMvdjEvZm9sZGVycy9pbnNwZWN0QpwBCg1jb20uaHVibG9vLnYxQgxQcm9qZWN0UHJvdG9QAVo4Z2l0aHViLmNvbS9odWJsb28vaHVibG9vL2ludGVybmFsL2dlbi9odWJsb28vdjE7aHVibG9vdjGiAgNIWFiqAglIdWJsb28uVjHKAglIdWJsb29cVjHiAhVIdWJsb29cVjFcR1BCTWV0YWRhdGHqAgpIdWJsb286OlYxYgZwcm90bzM", [file_google_api_annotations, file_google_protobuf_timestamp]);
+  fileDesc("ChdodWJsb28vdjEvcHJvamVjdC5wcm90bxIJaHVibG9vLnYxIqUBCgdQcm9qZWN0EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDgoGcmVtb3RlGAMgASgJEg4KBmZvbGRlchgEIAEoCRIvCgtjcmVhdGVfdGltZRgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLdXBkYXRlX3RpbWUYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIpQDCghHaXRTdGF0ZRISCgpzZXNzaW9uX2lkGAEgASgJEgsKA2N3ZBgCIAEoCRISCgpwcm9qZWN0X2lkGAMgASgJEg8KB2lzX3JlcG8YBCABKAgSDAoEcm9vdBgFIAEoCRIOCgZicmFuY2gYBiABKAkSEAoIZGV0YWNoZWQYByABKAgSDAoEaGVhZBgIIAEoCRIQCgh3b3JrdHJlZRgJIAEoCRIQCgh1cHN0cmVhbRgKIAEoCRINCgVhaGVhZBgLIAEoBRIOCgZiZWhpbmQYDCABKAUSDQoFYWRkZWQYDSABKAUSDwoHcmVtb3ZlZBgOIAEoBRIWCg5kZWZhdWx0X2JyYW5jaBgPIAEoCRIlCgdjb21taXRzGBAgAygLMhQuaHVibG9vLnYxLkdpdENvbW1pdBIUCgxjb21taXRfY291bnQYESABKAUSHgoWY29tbWl0X2NvdW50X3RydW5jYXRlZBgSIAEoCBIsCgxwdWxsX3JlcXVlc3QYEyABKAsyFi5odWJsb28udjEuUHVsbFJlcXVlc3QicQoLUHVsbFJlcXVlc3QSDgoGbnVtYmVyGAEgASgFEioKBXN0YXRlGAIgASgOMhsuaHVibG9vLnYxLlB1bGxSZXF1ZXN0U3RhdGUSJgoGY2hlY2tzGAMgASgOMhYuaHVibG9vLnYxLkNoZWNrc1N0YXRlImYKCUdpdENvbW1pdBILCgNzaGEYASABKAkSEQoJc2hvcnRfc2hhGAIgASgJEg8KB3N1YmplY3QYAyABKAkSKAoEdGltZRgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiFQoTTGlzdFByb2plY3RzUmVxdWVzdCI8ChRMaXN0UHJvamVjdHNSZXNwb25zZRIkCghwcm9qZWN0cxgBIAMoCzISLmh1Ymxvby52MS5Qcm9qZWN0IicKEUdldFByb2plY3RSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkiOQoSR2V0UHJvamVjdFJlc3BvbnNlEiMKB3Byb2plY3QYASABKAsyEi5odWJsb28udjEuUHJvamVjdCI3ChRJbnNwZWN0Rm9sZGVyUmVxdWVzdBIMCgRwYXRoGAEgASgJEhEKCXdvcmtzaXRlcxgCIAEoCCK0AQoVSW5zcGVjdEZvbGRlclJlc3BvbnNlEgwKBHBhdGgYASABKAkSDgoGZXhpc3RzGAIgASgIEg8KB2lzX3JlcG8YAyABKAgSDgoGcmVtb3RlGAQgASgJEg0KBXBsYWNlGAUgASgJEhAKCHdvcmt0cmVlGAYgASgIEg4KBmJyYW5jaBgHIAEoCRIrCgl3b3Jrc2l0ZXMYCCADKAsyGC5odWJsb28udjEuV29ya3NpdGVPZmZlciI+Cg1Xb3Jrc2l0ZU9mZmVyEhAKCHByb3ZpZGVyGAEgASgJEg0KBXRpdGxlGAIgASgJEgwKBGJhc2UYAyABKAkqrwEKEFB1bGxSZXF1ZXN0U3RhdGUSIgoeUFVMTF9SRVFVRVNUX1NUQVRFX1VOU1BFQ0lGSUVEEAASGwoXUFVMTF9SRVFVRVNUX1NUQVRFX09QRU4QARIcChhQVUxMX1JFUVVFU1RfU1RBVEVfRFJBRlQQAhIdChlQVUxMX1JFUVVFU1RfU1RBVEVfTUVSR0VEEAMSHQoZUFVMTF9SRVFVRVNUX1NUQVRFX0NMT1NFRBAEKnoKC0NoZWNrc1N0YXRlEhwKGENIRUNLU19TVEFURV9VTlNQRUNJRklFRBAAEhgKFENIRUNLU19TVEFURV9SVU5OSU5HEAESGgoWQ0hFQ0tTX1NUQVRFX1NVQ0NFRURFRBACEhcKE0NIRUNLU19TVEFURV9GQUlMRUQQAzLWAgoOUHJvamVjdFNlcnZpY2USZQoMTGlzdFByb2plY3RzEh4uaHVibG9vLnYxLkxpc3RQcm9qZWN0c1JlcXVlc3QaHy5odWJsb28udjEuTGlzdFByb2plY3RzUmVzcG9uc2UiFILT5JMCDhIML3YxL3Byb2plY3RzEmwKCkdldFByb2plY3QSHC5odWJsb28udjEuR2V0UHJvamVjdFJlcXVlc3QaHS5odWJsb28udjEuR2V0UHJvamVjdFJlc3BvbnNlIiGC0+STAhsSGS92MS9wcm9qZWN0cy97cHJvamVjdF9pZH0SbwoNSW5zcGVjdEZvbGRlchIfLmh1Ymxvby52MS5JbnNwZWN0Rm9sZGVyUmVxdWVzdBogLmh1Ymxvby52MS5JbnNwZWN0Rm9sZGVyUmVzcG9uc2UiG4LT5JMCFRITL3YxL2ZvbGRlcnMvaW5zcGVjdEKcAQoNY29tLmh1Ymxvby52MUIMUHJvamVjdFByb3RvUAFaOGdpdGh1Yi5jb20vaHVibG9vL2h1Ymxvby9pbnRlcm5hbC9nZW4vaHVibG9vL3YxO2h1Ymxvb3YxogIDSFhYqgIJSHVibG9vLlYxygIJSHVibG9vXFYx4gIVSHVibG9vXFYxXEdQQk1ldGFkYXRh6gIKSHVibG9vOjpWMWIGcHJvdG8z", [file_google_api_annotations, file_google_protobuf_timestamp]);
 
 /**
  * Project groups the sessions that work in one git repository. A repository with a remote is known
@@ -366,6 +366,14 @@ export type InspectFolderRequest = Message<"hubloo.v1.InspectFolderRequest"> & {
    * @generated from field: string path = 1;
    */
   path: string;
+
+  /**
+   * Whether to ask the providers of worksites of the machine what they would prepare for a
+   * session in the folder, which may take seconds: looking for what serves them may start it.
+   *
+   * @generated from field: bool worksites = 2;
+   */
+  worksites: boolean;
 };
 
 /**
@@ -423,6 +431,22 @@ export type InspectFolderResponse = Message<"hubloo.v1.InspectFolderResponse"> &
    * @generated from field: bool worktree = 6;
    */
   worktree: boolean;
+
+  /**
+   * The current branch of the folder; empty outside a repository or on a detached HEAD.
+   *
+   * @generated from field: string branch = 7;
+   */
+  branch: string;
+
+  /**
+   * The worksites the providers of the machine would prepare for a session in the folder, the one
+   * a session gets without a choice first; empty unless the request asked for them, the folder
+   * exists and a provider serves it.
+   *
+   * @generated from field: repeated hubloo.v1.WorksiteOffer worksites = 8;
+   */
+  worksites: WorksiteOffer[];
 };
 
 /**
@@ -431,6 +455,44 @@ export type InspectFolderResponse = Message<"hubloo.v1.InspectFolderResponse"> &
  */
 export const InspectFolderResponseSchema: GenMessage<InspectFolderResponse> = /*@__PURE__*/
   messageDesc(file_hubloo_v1_project, 9);
+
+/**
+ * WorksiteOffer is a worksite a provider of the machine would prepare for a session in a folder,
+ * as InspectFolder offers it: nothing is prepared to answer.
+ *
+ * @generated from message hubloo.v1.WorksiteOffer
+ */
+export type WorksiteOffer = Message<"hubloo.v1.WorksiteOffer"> & {
+  /**
+   * The provider that would prepare it, such as colony: what SessionSettings.worksite names to
+   * choose it.
+   *
+   * @generated from field: string provider = 1;
+   */
+  provider: string;
+
+  /**
+   * The name of the provider as the app shows it, such as Colony.
+   *
+   * @generated from field: string title = 2;
+   */
+  title: string;
+
+  /**
+   * The branch the worksite would start a new branch from, as the repository of the folder knows
+   * the default branch of its origin, such as main; empty when it does not know.
+   *
+   * @generated from field: string base = 3;
+   */
+  base: string;
+};
+
+/**
+ * Describes the message hubloo.v1.WorksiteOffer.
+ * Use `create(WorksiteOfferSchema)` to create a new message.
+ */
+export const WorksiteOfferSchema: GenMessage<WorksiteOffer> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_project, 10);
 
 /**
  * PullRequestState is the state of a pull request.
