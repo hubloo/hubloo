@@ -42,6 +42,7 @@ implementations behind it.
 | Event       | what happens, durable or live                     | SQLite + memory           | a bus             |
 | Repository  | the storage of a domain                           | SQLite                    | PostgreSQL        |
 | Connector   | an outside service and its capabilities           | GitHub                    | GitLab, Linear, … |
+| Tool        | a program of the machine the service relies on    | Colony                    | others            |
 | Module      | a block of information about a session            | built in                  | installable       |
 | AgentTools  | the tools the agent may call                      | complete, set title       | views in the chat |
 
