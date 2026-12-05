@@ -134,7 +134,9 @@
   measures its least size. The field tells its screen each key through a closure, never a binding,
   whose write would update the views that hold it. The search of the sidebar keeps its query in its
   model, which no body reads, and asks the machines once the keys pause (`SearchModel`): a key draws
-  the field alone, and the hits land a few frames later.
+  the field alone, and the hits land a few frames later. The hits of each machine land as it
+  answers (`Store.search` yields them merged so far): a machine out of reach, whose request waits
+  for its timeout, holds back none of the others.
 - The Store is observed entry by entry, never as a whole: each of its dictionaries
   (`ObservedEntries`) gives every entry its own observable box, so a view reading the session, the
   items of a list, the modules, the git state, the activity or the live text of one session is
