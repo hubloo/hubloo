@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
 
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
 	"github.com/hubloo/hubloo/internal/identity"
@@ -79,6 +80,51 @@ func TestANewSessionWorksInTheWorksiteOfItsFolder(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, want.String(), got.GetWorksite().String(), "the app is told where the agent works")
 	assert.Empty(t, worksiteNotices(t, e, s.GetId()))
+}
+
+// createChoosing creates a session whose user chose where its agent works.
+func (e *env) createChoosing(t *testing.T, choice string) (*hubloov1.Session, *fakeRun) {
+	t.Helper()
+	s, err := e.service.Create(t.Context(), e.owner, &hubloov1.CreateSessionRequest{
+		Cwd: work, Text: "hello", ClientMessageId: "msg_choosing",
+		Settings: &hubloov1.SessionSettings{Model: "opus", Worksite: proto.String(choice)},
+	})
+	require.NoError(t, err)
+	sessionservice.WaitBehind(e.service)
+	return s, e.exec.next(t)
+}
+
+func TestANewSessionWorksWhereItsUserChose(t *testing.T) {
+	sites := newFakeSites()
+	e := newEnvWithSites(t, sites)
+
+	s, _ := e.createChoosing(t, "")
+
+	opened, _, _ := sites.calls()
+	assert.Equal(t, []worksite.Request{{Name: s.GetId(), Folder: work, Choice: proto.String("")}}, opened,
+		"the providers are told the user chose the folder")
+	assert.Equal(t, work, e.exec.spec(0).Cwd)
+	stored, err := e.sessions.Get(t.Context(), e.owner, s.GetId())
+	require.NoError(t, err)
+	assert.Equal(t, proto.String(""), stored.GetSettings().Worksite, "the choice lasts with the session")
+	assert.Nil(t, stored.GetWorksite())
+}
+
+func TestADuplicateKeepsWhereItsSourceChoseToWork(t *testing.T) {
+	sites := newFakeSites()
+	e := newEnvWithSites(t, sites)
+	s, run := e.createChoosing(t, "")
+	converse(t, e, run)
+
+	duplicate, err := e.service.Duplicate(t.Context(), e.owner, &hubloov1.DuplicateSessionRequest{SessionId: s.GetId()})
+	require.NoError(t, err)
+	require.NoError(t, e.service.Send(t.Context(), e.owner, &hubloov1.SendMessageRequest{SessionId: duplicate.GetId(), Text: "go"}))
+	e.exec.next(t)
+
+	opened, _, _ := sites.calls()
+	require.Len(t, opened, 2)
+	assert.Equal(t, worksite.Request{Name: duplicate.GetId(), Folder: work, Choice: proto.String("")}, opened[1],
+		"the copy works in the folder too")
 }
 
 // errNoColonyFile is a refusal of a provider, its stable code wrapped in its own words.
