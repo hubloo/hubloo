@@ -498,6 +498,164 @@ func (x *ListDirectoriesResponse) GetDirectories() []*Directory {
 	return nil
 }
 
+// Tool is a program installed on the machine that its service relies on, such as Colony.
+type Tool struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Its stable name, such as colony.
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// Its name as people read it, such as Colony.
+	Title string `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
+	// Its version; empty when unknown.
+	Version string `protobuf:"bytes,3,opt,name=version,proto3" json:"version,omitempty"`
+	// The stable code of why the service cannot use it now: TOOL_UNREACHABLE (it does not answer),
+	// TOOL_INCOMPATIBLE (it speaks no version of its API the service speaks), TOOL_OUTDATED (too old
+	// for what the service needs), or a later one; empty when the service uses it.
+	Problem       string `protobuf:"bytes,4,opt,name=problem,proto3" json:"problem,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Tool) Reset() {
+	*x = Tool{}
+	mi := &file_hubloo_v1_machine_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Tool) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Tool) ProtoMessage() {}
+
+func (x *Tool) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_machine_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Tool.ProtoReflect.Descriptor instead.
+func (*Tool) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_machine_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *Tool) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *Tool) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *Tool) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *Tool) GetProblem() string {
+	if x != nil {
+		return x.Problem
+	}
+	return ""
+}
+
+// ListToolsRequest asks for the tools of the machine.
+type ListToolsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListToolsRequest) Reset() {
+	*x = ListToolsRequest{}
+	mi := &file_hubloo_v1_machine_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListToolsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListToolsRequest) ProtoMessage() {}
+
+func (x *ListToolsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_machine_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListToolsRequest.ProtoReflect.Descriptor instead.
+func (*ListToolsRequest) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_machine_proto_rawDescGZIP(), []int{10}
+}
+
+// ListToolsResponse carries the tools installed on the machine, by name; a tool that is not
+// installed is not listed.
+type ListToolsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Tools         []*Tool                `protobuf:"bytes,1,rep,name=tools,proto3" json:"tools,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListToolsResponse) Reset() {
+	*x = ListToolsResponse{}
+	mi := &file_hubloo_v1_machine_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListToolsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListToolsResponse) ProtoMessage() {}
+
+func (x *ListToolsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_machine_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListToolsResponse.ProtoReflect.Descriptor instead.
+func (*ListToolsResponse) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_machine_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *ListToolsResponse) GetTools() []*Tool {
+	if x != nil {
+		return x.Tools
+	}
+	return nil
+}
+
 var File_hubloo_v1_machine_proto protoreflect.FileDescriptor
 
 const file_hubloo_v1_machine_proto_rawDesc = "" +
@@ -528,13 +686,22 @@ const file_hubloo_v1_machine_proto_rawDesc = "" +
 	"\x04path\x18\x02 \x01(\tR\x04path\"e\n" +
 	"\x17ListDirectoriesResponse\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x126\n" +
-	"\vdirectories\x18\x02 \x03(\v2\x14.hubloo.v1.DirectoryR\vdirectories2\xb6\x02\n" +
+	"\vdirectories\x18\x02 \x03(\v2\x14.hubloo.v1.DirectoryR\vdirectories\"d\n" +
+	"\x04Tool\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
+	"\x05title\x18\x02 \x01(\tR\x05title\x12\x18\n" +
+	"\aversion\x18\x03 \x01(\tR\aversion\x12\x18\n" +
+	"\aproblem\x18\x04 \x01(\tR\aproblem\"\x12\n" +
+	"\x10ListToolsRequest\":\n" +
+	"\x11ListToolsResponse\x12%\n" +
+	"\x05tools\x18\x01 \x03(\v2\x0f.hubloo.v1.ToolR\x05tools2\x99\x03\n" +
 	"\x0eMachineService\x12^\n" +
 	"\n" +
 	"GetMachine\x12\x1c.hubloo.v1.GetMachineRequest\x1a\x1d.hubloo.v1.GetMachineResponse\"\x13\x82\xd3\xe4\x93\x02\r\x12\v/v1/machine\x12Q\n" +
 	"\x06Stream\x12\x18.hubloo.v1.StreamRequest\x1a\x19.hubloo.v1.StreamResponse\"\x12\x82\xd3\xe4\x93\x02\f\x12\n" +
 	"/v1/stream\x12q\n" +
-	"\x0fListDirectories\x12!.hubloo.v1.ListDirectoriesRequest\x1a\".hubloo.v1.ListDirectoriesResponse\"\x17\x82\xd3\xe4\x93\x02\x11\x12\x0f/v1/directoriesB\x9c\x01\n" +
+	"\x0fListDirectories\x12!.hubloo.v1.ListDirectoriesRequest\x1a\".hubloo.v1.ListDirectoriesResponse\"\x17\x82\xd3\xe4\x93\x02\x11\x12\x0f/v1/directories\x12a\n" +
+	"\tListTools\x12\x1b.hubloo.v1.ListToolsRequest\x1a\x1c.hubloo.v1.ListToolsResponse\"\x19\x82\xd3\xe4\x93\x02\x13\x12\x11/v1/machine/toolsB\x9c\x01\n" +
 	"\rcom.hubloo.v1B\fMachineProtoP\x01Z8github.com/hubloo/hubloo/internal/gen/hubloo/v1;hubloov1\xa2\x02\x03HXX\xaa\x02\tHubloo.V1\xca\x02\tHubloo\\V1\xe2\x02\x15Hubloo\\V1\\GPBMetadata\xea\x02\n" +
 	"Hubloo::V1b\x06proto3"
 
@@ -550,7 +717,7 @@ func file_hubloo_v1_machine_proto_rawDescGZIP() []byte {
 	return file_hubloo_v1_machine_proto_rawDescData
 }
 
-var file_hubloo_v1_machine_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_hubloo_v1_machine_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_hubloo_v1_machine_proto_goTypes = []any{
 	(*Machine)(nil),                 // 0: hubloo.v1.Machine
 	(*ServerKeys)(nil),              // 1: hubloo.v1.ServerKeys
@@ -561,22 +728,28 @@ var file_hubloo_v1_machine_proto_goTypes = []any{
 	(*ListDirectoriesRequest)(nil),  // 6: hubloo.v1.ListDirectoriesRequest
 	(*Directory)(nil),               // 7: hubloo.v1.Directory
 	(*ListDirectoriesResponse)(nil), // 8: hubloo.v1.ListDirectoriesResponse
+	(*Tool)(nil),                    // 9: hubloo.v1.Tool
+	(*ListToolsRequest)(nil),        // 10: hubloo.v1.ListToolsRequest
+	(*ListToolsResponse)(nil),       // 11: hubloo.v1.ListToolsResponse
 }
 var file_hubloo_v1_machine_proto_depIdxs = []int32{
-	1, // 0: hubloo.v1.Machine.keys:type_name -> hubloo.v1.ServerKeys
-	0, // 1: hubloo.v1.GetMachineResponse.machine:type_name -> hubloo.v1.Machine
-	7, // 2: hubloo.v1.ListDirectoriesResponse.directories:type_name -> hubloo.v1.Directory
-	2, // 3: hubloo.v1.MachineService.GetMachine:input_type -> hubloo.v1.GetMachineRequest
-	4, // 4: hubloo.v1.MachineService.Stream:input_type -> hubloo.v1.StreamRequest
-	6, // 5: hubloo.v1.MachineService.ListDirectories:input_type -> hubloo.v1.ListDirectoriesRequest
-	3, // 6: hubloo.v1.MachineService.GetMachine:output_type -> hubloo.v1.GetMachineResponse
-	5, // 7: hubloo.v1.MachineService.Stream:output_type -> hubloo.v1.StreamResponse
-	8, // 8: hubloo.v1.MachineService.ListDirectories:output_type -> hubloo.v1.ListDirectoriesResponse
-	6, // [6:9] is the sub-list for method output_type
-	3, // [3:6] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	1,  // 0: hubloo.v1.Machine.keys:type_name -> hubloo.v1.ServerKeys
+	0,  // 1: hubloo.v1.GetMachineResponse.machine:type_name -> hubloo.v1.Machine
+	7,  // 2: hubloo.v1.ListDirectoriesResponse.directories:type_name -> hubloo.v1.Directory
+	9,  // 3: hubloo.v1.ListToolsResponse.tools:type_name -> hubloo.v1.Tool
+	2,  // 4: hubloo.v1.MachineService.GetMachine:input_type -> hubloo.v1.GetMachineRequest
+	4,  // 5: hubloo.v1.MachineService.Stream:input_type -> hubloo.v1.StreamRequest
+	6,  // 6: hubloo.v1.MachineService.ListDirectories:input_type -> hubloo.v1.ListDirectoriesRequest
+	10, // 7: hubloo.v1.MachineService.ListTools:input_type -> hubloo.v1.ListToolsRequest
+	3,  // 8: hubloo.v1.MachineService.GetMachine:output_type -> hubloo.v1.GetMachineResponse
+	5,  // 9: hubloo.v1.MachineService.Stream:output_type -> hubloo.v1.StreamResponse
+	8,  // 10: hubloo.v1.MachineService.ListDirectories:output_type -> hubloo.v1.ListDirectoriesResponse
+	11, // 11: hubloo.v1.MachineService.ListTools:output_type -> hubloo.v1.ListToolsResponse
+	8,  // [8:12] is the sub-list for method output_type
+	4,  // [4:8] is the sub-list for method input_type
+	4,  // [4:4] is the sub-list for extension type_name
+	4,  // [4:4] is the sub-list for extension extendee
+	0,  // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_v1_machine_proto_init() }
@@ -590,7 +763,7 @@ func file_hubloo_v1_machine_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hubloo_v1_machine_proto_rawDesc), len(file_hubloo_v1_machine_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

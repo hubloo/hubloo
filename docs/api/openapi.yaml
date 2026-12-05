@@ -246,6 +246,21 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/hubloo.v1.GetMachineResponse'
+  /v1/machine/tools:
+    get:
+      tags:
+        - MachineService
+      description: |-
+        ListTools lists the tools installed on the machine that its service relies on, such as Colony,
+         and whether it can use them now.
+      operationId: MachineService_ListTools
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/hubloo.v1.ListToolsResponse'
   /v1/pair:
     post:
       tags:
@@ -1750,6 +1765,16 @@ components:
         next_page_token:
           type: string
           description: The token of the next page; empty on the last page.
+    hubloo.v1.ListToolsResponse:
+      type: object
+      properties:
+        tools:
+          type: array
+          items:
+            $ref: '#/components/schemas/hubloo.v1.Tool'
+      description: |-
+        ListToolsResponse carries the tools installed on the machine, by name; a tool that is not
+         installed is not listed.
     hubloo.v1.ListUsersResponse:
       type: object
       properties:
@@ -2564,6 +2589,25 @@ components:
           description: How full the thin bar under the value is, from 0 to 1; no bar when unset.
           format: double
       description: Tile is a labelled value, such as Durée 12 min.
+    hubloo.v1.Tool:
+      type: object
+      properties:
+        name:
+          type: string
+          description: Its stable name, such as colony.
+        title:
+          type: string
+          description: Its name as people read it, such as Colony.
+        version:
+          type: string
+          description: Its version; empty when unknown.
+        problem:
+          type: string
+          description: |-
+            The stable code of why the service cannot use it now: TOOL_UNREACHABLE (it does not answer),
+             TOOL_INCOMPATIBLE (it speaks no version of its API the service speaks), TOOL_OUTDATED (too old
+             for what the service needs), or a later one; empty when the service uses it.
+      description: Tool is a program installed on the machine that its service relies on, such as Colony.
     hubloo.v1.ToolCall:
       type: object
       properties:
