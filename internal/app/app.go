@@ -60,6 +60,7 @@ import (
 	"github.com/hubloo/hubloo/internal/sessionservice"
 	storesqlite "github.com/hubloo/hubloo/internal/store/sqlite"
 	"github.com/hubloo/hubloo/internal/stream"
+	"github.com/hubloo/hubloo/internal/tool"
 	"github.com/hubloo/hubloo/internal/transport"
 	"github.com/hubloo/hubloo/internal/transport/unixsocket"
 	"github.com/hubloo/hubloo/internal/user"
@@ -131,6 +132,7 @@ func Modules(cfg config.Config, log zerolog.Logger) fx.Option {
 		transport.Module,
 		gitcli.Module,
 		fsnotify.Module,
+		tool.Module,
 		worksite.Module,
 		worksitefolder.Module,
 		worksitecolony.Module,
