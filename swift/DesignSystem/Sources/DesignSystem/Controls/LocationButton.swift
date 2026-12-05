@@ -8,19 +8,23 @@ public struct LocationButton: View {
     let title: String
     let help: String
     let badge: StateBadge?
+    let isAccented: Bool
     let action: () -> Void
     @State private var isHovered = false
     @Environment(\.theme) private var theme
 
     /// LocationButton shows title after a symbol, and runs action; help is its tooltip, badge the
-    /// state of what it names.
+    /// state of what it names. An accented button draws its symbol in the accent, for a place apart
+    /// from the folder of the user.
     public init(
-        _ title: String, symbol: Symbol, help: String, badge: StateBadge? = nil, action: @escaping () -> Void
+        _ title: String, symbol: Symbol, help: String, badge: StateBadge? = nil, isAccented: Bool = false,
+        action: @escaping () -> Void
     ) {
         self.symbol = symbol
         self.title = title
         self.help = help
         self.badge = badge
+        self.isAccented = isAccented
         self.action = action
     }
 
@@ -29,7 +33,7 @@ public struct LocationButton: View {
             HStack(spacing: Spacing.xs) {
                 Image(symbol)
                     .iconSize(.medium)
-                    .foregroundStyle(theme.textSecondary)
+                    .foregroundStyle(isAccented ? theme.accent : theme.textSecondary)
                 Text(title)
                     .textStyle(.heading, tone: .primary, weight: .regular)
                     .lineLimit(1)
@@ -82,6 +86,8 @@ private struct LocationPreview: View {
                 ) {}
                 LocationSeparator()
                 LocationButton("Folder", symbol: .folder, help: "Folder") {}
+                LocationSeparator()
+                LocationButton("New branch", symbol: .branch, help: "Where", isAccented: true) {}
             }
         }
     }
