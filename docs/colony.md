@@ -17,7 +17,7 @@ technology:
 | `colony` | an environment of Colony, for a git repository with a `colony.yaml`     |
 
 The `Sites` of the service give a new session the site of the first provider that serves its
-folder, else the folder itself. A provider that should have served the folder and failed leaves the
+folder, else the folder itself, unless its user chose where it works (below). A provider that should have served the folder and failed leaves the
 session in its folder, and the session is told why (`Placed.Declined`); one that does not serve it
 (`WORKSITE_NOT_SERVED`) says nothing. A site given again, branched for a duplicate or a fork, or let go
 goes through the provider that gave it; when that provider is gone or fails, the session works in
@@ -96,6 +96,35 @@ and the conversation says why.
   the agent left it on kept for a later start. Colony refuses while the environment holds commits
   not pushed (`UNPUSHED_WORK`) or changes not committed (`UNCOMMITTED_WORK`): the environment is
   kept, unless the user discards it.
+
+## Choosing the worksite of a new session
+
+The window of a new session shows, after its machine and its folder, where its agent will work,
+once the machine tells that a provider would serve the folder: `New branch` for a worksite, the
+current branch of the folder (`feat/login`, `This folder` on a detached HEAD) for the folder itself.
+Its menu lists each worksite offered (`New branch from main`, `In a Colony environment, apart from
+your folder`), then the folder. The first worksite is chosen, again at each new session and at each
+change of machine or folder. Without an offer, nothing shows and nothing changes.
+
+- The app asks `GET /v1/folders/inspect?path=…&worksites=true`: the answer tells the current branch
+  of the folder (`branch`) and the worksites the providers would prepare (`worksites`, the default
+  first): the provider, its title (`Colony`, a name the app does not translate) and the branch the
+  worksite would start from (`base`, the default branch of the origin as the folder knows it, empty
+  when unknown). The route names no tool: a provider added later shows in the same place. Without
+  `worksites=true`, as each new chat inspects its folder, no provider is asked.
+- A provider tells what it would prepare (`Provider.Offer`) through the checks its `Open` runs
+  before it asks for anything: Colony offers an environment for a folder in a git repository with a
+  `colony.yaml` at its root and an origin, once Colony is usable, and adds no repository nor
+  environment to answer. Its own refusals (`NO_COLONY_FILE`) stay what the conversation tells.
+- `Sites.Offers` asks the providers in parallel and waits 10 seconds for each: one that fails or is
+  late is left out, but its look ends, within a minute, and Colony remembers it, so that the next
+  ask answers at once. The app does not ask again on its own.
+- The choice lasts in the settings of the session (`SessionSettings.worksite`): absent, the first
+  provider that serves the folder prepares the worksite, as without a choice; empty, the agent works
+  in the folder; the name of a provider, that provider alone. A provider chosen that no longer
+  serves the folder leaves the session in its folder without a word; one that fails, saying why. The
+  choice is read the first time the session is given a worksite; a duplicate or a fork copies it
+  with the settings, and a copy of a session in a worksite still branches it.
 
 ## Sessions in a worksite
 
