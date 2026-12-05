@@ -140,6 +140,7 @@ func (r *run) loop(ticks <-chan time.Time, stopTicks func()) {
 		case now := <-ticks:
 			r.mu.Lock()
 			r.post(r.t.tick(now))
+			r.compactWhileIdle(now)
 			r.mu.Unlock()
 		}
 	}
@@ -290,6 +291,25 @@ func (r *run) Continue(ctx context.Context) error {
 	return nil
 }
 
+// compactWhileIdle has the idle agent compact its conversation once the translator says the cache
+// of the model is about to expire, as Claude Code does in a terminal but not under the SDK: the
+// next message then sends a summary rather than the whole conversation again, written to the cache
+// at full price. The command is a message of the service the agent keeps as one nobody typed, in a
+// turn the session does not show. It is called with mu held.
+func (r *run) compactWhileIdle(now time.Time) {
+	if r.exited || !r.t.idleCompactionDue(now) {
+		return
+	}
+	key := newMessageID()
+	send := &runnerv1.Send{Id: key, Text: idleCompactionText, Synthetic: true}
+	// A runner that cannot take the command is going away: its agent is not compacted, and the
+	// translator, which asks once per call of the agent, does not ask again before the next.
+	if r.send(r.ctx, &runnerv1.Command{Command: &runnerv1.Command_Send{Send: send}}) != nil {
+		return
+	}
+	r.post(r.t.compactingWhileIdle(key))
+}
+
 func (r *run) Interrupt(ctx context.Context, queued []string) error {
 	keys := make([]string, 0, len(queued))
 	for _, clientMessageID := range queued {
@@ -343,6 +363,10 @@ func (r *run) SetModel(ctx context.Context, model string) error {
 	}})
 	if err == nil {
 		r.namedModel.Store(true)
+		// The cache of a model serves no other.
+		r.mu.Lock()
+		r.t.cacheLost()
+		r.mu.Unlock()
 	}
 	return err
 }

@@ -2,6 +2,7 @@ package claudecode
 
 import (
 	"encoding/json"
+	"time"
 )
 
 // sdkMessage holds the fields the translator reads from any message of the Claude Agent SDK; the
@@ -121,11 +122,29 @@ type sdkUsage struct {
 	OutputTokens             int64 `json:"output_tokens"`
 	CacheReadInputTokens     int64 `json:"cache_read_input_tokens"`
 	CacheCreationInputTokens int64 `json:"cache_creation_input_tokens"`
+	// CacheCreation splits the tokens written to the cache by how long they live there.
+	CacheCreation struct {
+		FiveMinutes int64 `json:"ephemeral_5m_input_tokens"`
+		OneHour     int64 `json:"ephemeral_1h_input_tokens"`
+	} `json:"cache_creation"`
 }
 
 // input is every token the model read, from the cache or not.
 func (u sdkUsage) input() int64 {
 	return u.InputTokens + u.CacheReadInputTokens + u.CacheCreationInputTokens
+}
+
+// cacheTTL is how long what a call wrote to the cache lives there without another call: the
+// shortest of what it wrote, which Claude Code asks for five minutes or an hour; zero when it
+// wrote nothing.
+func (u sdkUsage) cacheTTL() time.Duration {
+	switch {
+	case u.CacheCreation.FiveMinutes > 0:
+		return 5 * time.Minute
+	case u.CacheCreation.OneHour > 0:
+		return time.Hour
+	}
+	return 0
 }
 
 // sdkModelUsage is what a model of the agent used in a turn.
