@@ -1924,6 +1924,12 @@ components:
           description: |-
             The summary the agent wrote of the conversation it compacted, for NOTICE_KIND_COMPACTED; empty
              while the agent has not given it.
+        idle:
+          type: boolean
+          description: |-
+            For NOTICE_KIND_COMPACTED, whether the service had the agent compact its conversation while it
+             was idle, shortly before the cache of the model expired: the next message sends the summary
+             rather than the whole conversation again, written to the cache at full price.
       description: 'Notice is a line of the service in the conversation: the session resumed, the agent restarted.'
     hubloo.v1.PairRequest:
       type: object

@@ -604,6 +604,11 @@ public nonisolated struct Hubloo_V1_Notice: Sendable {
   /// while the agent has not given it.
   public var summary: String = String()
 
+  /// For NOTICE_KIND_COMPACTED, whether the service had the agent compact its conversation while it
+  /// was idle, shortly before the cache of the model expired: the next message sends the summary
+  /// rather than the whole conversation again, written to the cache at full price.
+  public var idle: Bool = false
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -1132,7 +1137,7 @@ nonisolated extension Hubloo_V1_TurnEnded: SwiftProtobuf.Message, SwiftProtobuf.
 
 nonisolated extension Hubloo_V1_Notice: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Notice"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}text\0\u{1}kind\0\u{1}code\0\u{3}api_error\0\u{1}summary\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}text\0\u{1}kind\0\u{1}code\0\u{3}api_error\0\u{1}summary\0\u{1}idle\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -1145,6 +1150,7 @@ nonisolated extension Hubloo_V1_Notice: SwiftProtobuf.Message, SwiftProtobuf._Me
       case 3: try { try decoder.decodeSingularStringField(value: &self.code) }()
       case 4: try { try decoder.decodeSingularEnumField(value: &self.apiError) }()
       case 5: try { try decoder.decodeSingularStringField(value: &self.summary) }()
+      case 6: try { try decoder.decodeSingularBoolField(value: &self.idle) }()
       default: break
       }
     }
@@ -1166,6 +1172,9 @@ nonisolated extension Hubloo_V1_Notice: SwiftProtobuf.Message, SwiftProtobuf._Me
     if !self.summary.isEmpty {
       try visitor.visitSingularStringField(value: self.summary, fieldNumber: 5)
     }
+    if self.idle != false {
+      try visitor.visitSingularBoolField(value: self.idle, fieldNumber: 6)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -1175,6 +1184,7 @@ nonisolated extension Hubloo_V1_Notice: SwiftProtobuf.Message, SwiftProtobuf._Me
     if lhs.code != rhs.code {return false}
     if lhs.apiError != rhs.apiError {return false}
     if lhs.summary != rhs.summary {return false}
+    if lhs.idle != rhs.idle {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
