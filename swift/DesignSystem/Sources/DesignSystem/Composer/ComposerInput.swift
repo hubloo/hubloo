@@ -246,9 +246,11 @@ public enum ComposerInputMetrics {
                 owner?.images?.drop(pasteboard) ?? false
             }
 
+            /// focusChanged tells the owner every change, even one its binding already reads: the
+            /// composer of a chat not active reads false while its text holds the focus, and would
+            /// ask for it again once active had it not learnt the text lost it.
             func focusChanged(_ isFocused: Bool) {
-                guard let owner, owner.isFocused != isFocused else { return }
-                owner.isFocused = isFocused
+                owner?.isFocused = isFocused
             }
         }
     }
