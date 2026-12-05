@@ -46,14 +46,16 @@ func handleGetProject(projects project.ProjectRepository, enc encoder) http.Hand
 	}
 }
 
-// handleInspectFolder serves GET /v1/folders/inspect?path=…: what a folder of the machine is.
+// handleInspectFolder serves GET /v1/folders/inspect?path=…[&worksites=true]: what a folder of the
+// machine is, and with worksites, what a session in it may work in.
 func handleInspectFolder(folders project.FolderInspector, enc encoder) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if _, err := identity.UserFrom(r.Context()); err != nil {
 			enc.unauthenticated(w, r)
 			return
 		}
-		got, err := folders.Inspect(r.Context(), r.URL.Query().Get("path"))
+		query := r.URL.Query()
+		got, err := folders.Inspect(r.Context(), query.Get("path"), query.Get("worksites") == "true")
 		switch {
 		case errors.Is(err, project.ErrRelativeFolder):
 			enc.error(w, r, http.StatusBadRequest, "INVALID_ARGUMENT", "the path of the folder must be absolute")
