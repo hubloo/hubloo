@@ -8,6 +8,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/hubloo/hubloo/internal/tool"
 	"github.com/hubloo/hubloo/internal/worksite"
 	"github.com/hubloo/hubloo/internal/worksite/colony"
 	mock "github.com/stretchr/testify/mock"
@@ -460,18 +461,18 @@ func (_c *Colony_Reopen_Call) RunAndReturn(run func(ctx context.Context, site wo
 }
 
 // Status provides a mock function for the type Colony
-func (_mock *Colony) Status(ctx context.Context) worksite.Status {
+func (_mock *Colony) Status(ctx context.Context) tool.Status {
 	ret := _mock.Called(ctx)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Status")
 	}
 
-	var r0 worksite.Status
-	if returnFunc, ok := ret.Get(0).(func(context.Context) worksite.Status); ok {
+	var r0 tool.Status
+	if returnFunc, ok := ret.Get(0).(func(context.Context) tool.Status); ok {
 		r0 = returnFunc(ctx)
 	} else {
-		r0 = ret.Get(0).(worksite.Status)
+		r0 = ret.Get(0).(tool.Status)
 	}
 	return r0
 }
@@ -500,12 +501,12 @@ func (_c *Colony_Status_Call) Run(run func(ctx context.Context)) *Colony_Status_
 	return _c
 }
 
-func (_c *Colony_Status_Call) Return(status worksite.Status) *Colony_Status_Call {
+func (_c *Colony_Status_Call) Return(status tool.Status) *Colony_Status_Call {
 	_c.Call.Return(status)
 	return _c
 }
 
-func (_c *Colony_Status_Call) RunAndReturn(run func(ctx context.Context) worksite.Status) *Colony_Status_Call {
+func (_c *Colony_Status_Call) RunAndReturn(run func(ctx context.Context) tool.Status) *Colony_Status_Call {
 	_c.Call.Return(run)
 	return _c
 }

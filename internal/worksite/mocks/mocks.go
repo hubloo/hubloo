@@ -637,57 +637,6 @@ func (_c *Provider_Reopen_Call) RunAndReturn(run func(ctx context.Context, site 
 	return _c
 }
 
-// Status provides a mock function for the type Provider
-func (_mock *Provider) Status(ctx context.Context) worksite.Status {
-	ret := _mock.Called(ctx)
-
-	if len(ret) == 0 {
-		panic("no return value specified for Status")
-	}
-
-	var r0 worksite.Status
-	if returnFunc, ok := ret.Get(0).(func(context.Context) worksite.Status); ok {
-		r0 = returnFunc(ctx)
-	} else {
-		r0 = ret.Get(0).(worksite.Status)
-	}
-	return r0
-}
-
-// Provider_Status_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Status'
-type Provider_Status_Call struct {
-	*mock.Call
-}
-
-// Status is a helper method to define mock.On call
-//   - ctx context.Context
-func (_e *Provider_Expecter) Status(ctx any) *Provider_Status_Call {
-	return &Provider_Status_Call{Call: _e.mock.On("Status", ctx)}
-}
-
-func (_c *Provider_Status_Call) Run(run func(ctx context.Context)) *Provider_Status_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		run(
-			arg0,
-		)
-	})
-	return _c
-}
-
-func (_c *Provider_Status_Call) Return(status worksite.Status) *Provider_Status_Call {
-	_c.Call.Return(status)
-	return _c
-}
-
-func (_c *Provider_Status_Call) RunAndReturn(run func(ctx context.Context) worksite.Status) *Provider_Status_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
 // NewSites creates a new instance of Sites. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
 // The first argument is typically a *testing.T value.
 func NewSites(t interface {
@@ -1002,59 +951,6 @@ func (_c *Sites_Reopen_Call) Return(placed worksite.Placed, err error) *Sites_Re
 }
 
 func (_c *Sites_Reopen_Call) RunAndReturn(run func(ctx context.Context, site worksite.Site, req worksite.Request) (worksite.Placed, error)) *Sites_Reopen_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// Statuses provides a mock function for the type Sites
-func (_mock *Sites) Statuses(ctx context.Context) []worksite.Status {
-	ret := _mock.Called(ctx)
-
-	if len(ret) == 0 {
-		panic("no return value specified for Statuses")
-	}
-
-	var r0 []worksite.Status
-	if returnFunc, ok := ret.Get(0).(func(context.Context) []worksite.Status); ok {
-		r0 = returnFunc(ctx)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]worksite.Status)
-		}
-	}
-	return r0
-}
-
-// Sites_Statuses_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Statuses'
-type Sites_Statuses_Call struct {
-	*mock.Call
-}
-
-// Statuses is a helper method to define mock.On call
-//   - ctx context.Context
-func (_e *Sites_Expecter) Statuses(ctx any) *Sites_Statuses_Call {
-	return &Sites_Statuses_Call{Call: _e.mock.On("Statuses", ctx)}
-}
-
-func (_c *Sites_Statuses_Call) Run(run func(ctx context.Context)) *Sites_Statuses_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		run(
-			arg0,
-		)
-	})
-	return _c
-}
-
-func (_c *Sites_Statuses_Call) Return(statuss []worksite.Status) *Sites_Statuses_Call {
-	_c.Call.Return(statuss)
-	return _c
-}
-
-func (_c *Sites_Statuses_Call) RunAndReturn(run func(ctx context.Context) []worksite.Status) *Sites_Statuses_Call {
 	_c.Call.Return(run)
 	return _c
 }
