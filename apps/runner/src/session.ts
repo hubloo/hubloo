@@ -32,6 +32,7 @@ import {
   type ModelInfoSchema,
   EventSchema,
   type Fork,
+  type IdleCompactionSchema,
   type PermissionDecision,
   ReplySchema,
   type Rewind,
@@ -531,6 +532,7 @@ export class AgentSession {
     // What the agent before told of itself holds for it alone: this one tells its own.
     this.tellsQueueing = false;
     this.capabilities = new Set();
+    void this.tellIdleCompaction(agent, options.env ?? {});
     if (options.resume !== undefined && options.model === undefined) {
       const following: Promise<void> = this.followSettings(agent).finally(() => {
         if (this.following === following) {
@@ -624,6 +626,27 @@ export class AgentSession {
     } else if (!set) {
       this.log('the resumed agent refused the model of the machine: it keeps the model it resumed');
     }
+  }
+
+  /**
+   * Tells the service whether the settings and the environment of the agent let it compact the
+   * conversation while the agent is idle, once the agent told its settings: Claude Code does it
+   * itself in a terminal, never under the SDK. An agent that tells no settings, or one another
+   * took over from meanwhile, tells nothing, and the service never compacts it while idle.
+   */
+  private async tellIdleCompaction(
+    agent: Query,
+    environment: Record<string, string | undefined>,
+  ): Promise<void> {
+    const settings = await settingsOf(agent);
+    if (settings === undefined || this.agent !== agent || this.exited) {
+      return;
+    }
+    this.emit(
+      create(EventSchema, {
+        event: { case: 'idleCompaction', value: idleCompaction(settings, environment) },
+      }),
+    );
   }
 
   /** The options of the agent that comes next, undefined when none does. */
@@ -1995,6 +2018,49 @@ async function settingsOf(agent: Query): Promise<Record<string, unknown> | undef
   } catch {
     return undefined;
   }
+}
+
+/** The values Claude Code reads as true in a variable of its environment. */
+const truthy = new Set(['1', 'true', 'yes', 'on']);
+
+function isTruthy(value: string | undefined): boolean {
+  return value !== undefined && truthy.has(value.trim().toLowerCase());
+}
+
+/**
+ * The fewest tokens the context of an idle agent fills for Claude Code to compact it, and the least
+ * its CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS may lower that to: below, the summary would save less
+ * than the compaction costs.
+ */
+const idleCompactionTokens = 200_000;
+const idleCompactionFloor = 100_000;
+
+/**
+ * What the settings and the environment of an agent allow of a compaction of its conversation
+ * while it is idle, as Claude Code reads them for its own: compaction on, automatic compaction on,
+ * idle compaction on, and the fewest tokens worth it. The variables the env of the settings names
+ * win over those of the environment, as Claude Code applies them over its own.
+ */
+function idleCompaction(
+  settings: Record<string, unknown>,
+  environment: Record<string, string | undefined>,
+): MessageInitShape<typeof IdleCompactionSchema> {
+  const effective = isRecord(settings['effective']) ? settings['effective'] : {};
+  const named = isRecord(effective['env']) ? effective['env'] : {};
+  const variable = (name: string): string | undefined =>
+    Object.hasOwn(named, name) ? text(named[name]) : environment[name];
+  const allowed =
+    effective['autoCompactEnabled'] !== false &&
+    effective['idleCompaction'] !== false &&
+    !isTruthy(variable('DISABLE_COMPACT')) &&
+    !isTruthy(variable('DISABLE_AUTO_COMPACT'));
+  const minTokens = variable('CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS')?.trim() ?? '';
+  const asked = minTokens === '' ? Number.NaN : Number(minTokens);
+  const tokens =
+    Number.isSafeInteger(asked) && asked >= 1
+      ? Math.max(idleCompactionFloor, asked)
+      : idleCompactionTokens;
+  return { allowed, minTokens: BigInt(tokens) };
 }
 
 /** What the agent tells of a message of its queue: its identifier and where it stands. */
