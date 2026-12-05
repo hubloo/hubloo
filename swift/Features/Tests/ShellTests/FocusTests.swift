@@ -136,6 +136,22 @@ import Testing
         try await app.settle { $0.fields.last?.string == "Half a thought" }
     }
 
+    @Test func aChatOpenedAgainBesideItsWaitingChatBesideHasItsComposerReadyToType() async throws {
+        let app = FocusWindow(on: .session("s1"))
+        let composer = try await app.focused()
+        app.navigation.openDraft(machineID: nil, folder: nil)
+        try await app.settle { $0.fields.count == 2 && $0.focusedField.map { $0 !== composer } ?? false }
+
+        app.navigation.open("s3")
+        try await app.settle { $0.fields.count == 1 }
+        app.navigation.open("s1")
+        try await app.settle { $0.fields.count == 2 && $0.focusedField != nil }
+        try await app.holds {
+            $0.navigation.activeColumn == .session("s1") && $0.focusedField != nil
+                && $0.focusedField === $0.fields.first
+        }
+    }
+
     @Test func theComposerTakesTheFocusBackAsTheWindowComesForwardAgain() async throws {
         let app = FocusWindow(on: .session("s1"))
         let composer = try await app.focused()

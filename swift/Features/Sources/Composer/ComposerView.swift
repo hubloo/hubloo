@@ -1,7 +1,6 @@
 import DesignSystem
 import FeatureCore
 import Kit
-import Observation
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -247,15 +246,10 @@ public struct ComposerView: View {
         nonmutating set { textFocus.isFocused = newValue }
     }
 
-    /// focus is whether the text holds the focus, as the text tells it. The text asks for the focus
-    /// in the active chat alone, so a chat that just gave its turn to another never takes it back.
-    /// It reads textFocus as it is now: a state read through a copy of the view gives its value at
-    /// the last body, so an update running before the next one, as another view takes the focus,
-    /// would see the text still focused and take the focus back.
+    /// focus is whether the text holds the focus, as the text tells it, asked for in the active chat
+    /// alone.
     private var focus: Binding<Bool> {
-        let textFocus = textFocus
-        let isActiveChat = isActiveChat
-        return Binding(get: { textFocus.isFocused && isActiveChat }, set: { textFocus.isFocused = $0 })
+        textFocus.binding(asking: isActiveChat)
     }
 
     /// Takes a key of the text before it does: Return sends, Escape closes or stops, ↑ and ↓ move
@@ -329,12 +323,6 @@ public struct ComposerLines: PreferenceKey {
     public static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
         value = value ?? nextValue()
     }
-}
-
-/// TextFocus holds whether the text of a composer has the focus, read as it is now wherever it is
-/// read from.
-@MainActor @Observable private final class TextFocus {
-    var isFocused = false
 }
 
 /// DockKeys reads the keys of the answers of a dock.

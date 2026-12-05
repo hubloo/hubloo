@@ -26,9 +26,9 @@ public struct NewSessionView: View {
     /// message leaves, so the message is there from the first frame and stays while a refusal
     /// plays the movement back.
     @State private var shownMessage: String?
-    /// isFocused says the field holds the focus: it takes it each time the screen shows and each
-    /// time the new session is asked for again, so the first message is typed at once.
-    @State private var isFocused = false
+    /// textFocus says the field holds the focus: it takes it as the screen shows and as the new
+    /// session is asked for again, so the first message is typed at once; a chat beside, if active.
+    @State private var textFocus = TextFocus()
     /// isImporting says the paperclip shows its file panel.
     @State private var isImporting = false
     @Namespace private var motion
@@ -87,16 +87,16 @@ public struct NewSessionView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .modifier(NewSessionDrop(model: model, draft: draft, take: take))
         .onAppear {
-            isFocused = true
+            if isActiveChat { textFocus.isFocused = true }
             // A chat beside gets back what was written in it before it left the screen.
             if let draft, let text = navigation.draftTexts[draft.anchorSessionID] { model.text = text }
         }
         .onChange(of: model.text) { _, text in
             if let draft, !model.isSent { navigation.draftTexts[draft.anchorSessionID] = text }
         }
-        .onChange(of: navigation.newSessionFocusRequest) { if draft == nil { isFocused = true } }
+        .onChange(of: navigation.newSessionFocusRequest) { if draft == nil { textFocus.isFocused = true } }
         .onChange(of: navigation.composerFocusRequest) { _, request in
-            if let draft, request?.sessionID == draft.focusKey { isFocused = true }
+            if let draft, request?.sessionID == draft.focusKey { textFocus.isFocused = true }
         }
         .onChange(of: machines, initial: true) { _, machines in
             model.follow(machines, sessions: sessions, beside: draft?.machineID)
@@ -276,10 +276,11 @@ public struct NewSessionView: View {
     private var input: ComposerInput {
         #if canImport(AppKit)
             ComposerInput(
-                placeholder, text: $model.text, isFocused: $isFocused, regainsFocus: isActiveChat, onKey: key,
-                images: .attaching(to: model.attachments))
+                placeholder, text: $model.text, isFocused: textFocus.binding(asking: isActiveChat),
+                regainsFocus: isActiveChat, onKey: key, images: .attaching(to: model.attachments))
         #else
-            ComposerInput(placeholder, text: $model.text, isFocused: $isFocused, onKey: key)
+            ComposerInput(
+                placeholder, text: $model.text, isFocused: textFocus.binding(asking: isActiveChat), onKey: key)
         #endif
     }
 
@@ -288,7 +289,7 @@ public struct NewSessionView: View {
     private func take(_ files: DroppedFiles) {
         guard !model.isSent else { return }
         model.take(files)
-        isFocused = true
+        textFocus.isFocused = true
     }
 
     /// MessageID names the sent message in the namespace of the movement, from the field to its bubble.
