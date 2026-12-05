@@ -35,6 +35,27 @@ import Testing
         #expect(NoticeText.line(of: notice(.folderMissing)).contains("no longer exists"))
     }
 
+    @Test func aWorksiteDeclinedNamesTheCodeOfWhyAndNeverTheTextOfTheService() {
+        var declined = notice(
+            .worksiteDeclined,
+            text: "No worksite could be prepared for this session (NO_COLONY_FILE): the agent works in its folder.")
+        declined.code = "NO_COLONY_FILE"
+        #expect(
+            NoticeText.line(of: declined)
+                == "Colony couldn’t prepare the environment (NO_COLONY_FILE): the agent works in the session’s folder, or in the environment as it was left."
+        )
+        #expect(
+            NoticeText.line(of: notice(.worksiteDeclined))
+                == "Colony couldn’t prepare the environment: the agent works in the session’s folder, or in the environment as it was left.",
+            "no code, no empty parentheses")
+    }
+
+    @Test func aWorksiteNotGivenAsItWasSaysWhereTheAgentWorks() {
+        #expect(NoticeText.line(of: notice(.worksiteRenewed)).hasSuffix("a new one, from the default branch."))
+        #expect(NoticeText.line(of: notice(.worksiteFromOrigin)).contains("didn’t push isn’t in it"))
+        #expect(NoticeText.line(of: notice(.worksiteUnavailable)).hasSuffix("the agent can’t start."))
+    }
+
     @Test func aFailureOfTheAPISaysWhatFailedAndNeverTheTextOfTheService() {
         let kinds = Hubloo_V1_ApiErrorKind.allCases
         let lines = kinds.map { kind in
