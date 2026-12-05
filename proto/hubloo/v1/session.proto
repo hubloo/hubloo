@@ -311,6 +311,11 @@ message SessionSettings {
   // seal of a SessionSecrets (docs/remote.md). Write-only. A request that carries it carries none
   // of the three in clear.
   bytes sealed_secrets = 8;
+  // Where the user chose, as the session was created, for its agent to work: the provider of a
+  // worksite, such as colony, among those InspectFolder offered for its folder; empty for the
+  // folder itself. Absent, the first provider that serves the folder prepares its worksite. Read
+  // the first time the session is given a worksite; a duplicate or a fork copies it.
+  optional string worksite = 9;
 }
 
 // SessionSecrets are the secrets of the settings of a session, as the app seals them.

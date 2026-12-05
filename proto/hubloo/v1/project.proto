@@ -142,6 +142,9 @@ message GetProjectResponse {
 message InspectFolderRequest {
   // The absolute path of the folder.
   string path = 1;
+  // Whether to ask the providers of worksites of the machine what they would prepare for a
+  // session in the folder, which may take seconds: looking for what serves them may start it.
+  bool worksites = 2;
 }
 
 message InspectFolderResponse {
@@ -160,4 +163,23 @@ message InspectFolderResponse {
   string place = 5;
   // Whether the folder lies in a linked worktree rather than the main working tree.
   bool worktree = 6;
+  // The current branch of the folder; empty outside a repository or on a detached HEAD.
+  string branch = 7;
+  // The worksites the providers of the machine would prepare for a session in the folder, the one
+  // a session gets without a choice first; empty unless the request asked for them, the folder
+  // exists and a provider serves it.
+  repeated WorksiteOffer worksites = 8;
+}
+
+// WorksiteOffer is a worksite a provider of the machine would prepare for a session in a folder,
+// as InspectFolder offers it: nothing is prepared to answer.
+message WorksiteOffer {
+  // The provider that would prepare it, such as colony: what SessionSettings.worksite names to
+  // choose it.
+  string provider = 1;
+  // The name of the provider as the app shows it, such as Colony.
+  string title = 2;
+  // The branch the worksite would start a new branch from, as the repository of the folder knows
+  // the default branch of its origin, such as main; empty when it does not know.
+  string base = 3;
 }
