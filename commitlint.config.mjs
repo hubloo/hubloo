@@ -41,7 +41,7 @@ const keywords = [
   'repo', // the repository as a whole (its first commit, cross-cutting files)
   'swift', // the Swift tooling across packages and apps. Example: "chore(swift): lint with swiftlint"
   'test', // cross-cutting test tooling. Example: "test(test): add a fake runner"
-  'tooling', // Makefile, octopod.yaml, scripts, dev tooling. Example: "chore(tooling): add make generate"
+  'tooling', // Makefile, colony.yaml, scripts, dev tooling. Example: "chore(tooling): add make generate"
 ];
 
 // The fixup!, squash! and amend! commits git commit --fixup and --squash write, for git rebase
