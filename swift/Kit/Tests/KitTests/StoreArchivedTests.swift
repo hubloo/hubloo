@@ -47,7 +47,7 @@ import Testing
         second.on("GET", "/v1/search", answer: hit)
         second.on("GET", "/v1/sessions/ses_old", answer: answer(session("ses_old", archived: true)))
         let store = await connected(["m1": first, "m2": second])
-        _ = try await store.search("old")
+        _ = try await updates(of: store.search("old"))
 
         try await store.fetchSession("ses_old")
 
