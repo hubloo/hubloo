@@ -128,6 +128,12 @@ in the search. You can change this later in Réglages → Machines.
   in that order.
 - **Model, effort and mode**: switch the model, the effort and the permission mode of a session
   from the composer; the settings hold the defaults of new sessions.
+- **Compaction while idle**: as Claude Code does in a terminal, a session left idle whose context
+  holds 200,000 tokens or more is compacted 54 minutes after the last answer, shortly before its
+  one-hour prompt cache expires, so your next message sends a summary rather than the whole
+  conversation again at full price. It happens unseen: the chat shows its mark, and the session
+  neither changes its state nor notifies you. A five-minute cache is never compacted. Turn it off
+  with `"idleCompaction": false` in the `settings.json` of Claude Code, as for Claude Code itself.
 - **Inspector**: the context window, the limits of your subscription, the machine the session runs
   on, the tasks and the sub-agents of the agent, the commands it left running in the background
   (the whole command under the pointer), the git state (branch, uncommitted lines, pull request),
