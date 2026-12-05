@@ -412,6 +412,80 @@ func TestOpenARepositoryWhoseOriginHasNoColonyFile(t *testing.T) {
 	assert.NotErrorIs(t, err, worksite.ErrNotServed)
 }
 
+func TestOffer(t *testing.T) {
+	t.Parallel()
+	s := newSetup(t)
+	r := repository(t)
+	r.Git("update-ref", "refs/remotes/origin/trunk", "HEAD")
+	r.Git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk")
+
+	offer, err := s.provider.Offer(t.Context(), r.Dir)
+
+	require.NoError(t, err)
+	assert.Equal(t, worksite.Offer{Provider: colony.Name, Title: colony.Title, Base: "trunk"}, offer,
+		"the default branch of the origin, as the folder knows it")
+	versions, created := s.fake.calls()
+	assert.Equal(t, 1, versions, "Colony is only looked at")
+	assert.Empty(t, created, "an offer prepares nothing")
+	s.fake.set(func(f *fakeColony) { assert.Empty(t, f.repositories, "nor clones anything") })
+}
+
+func TestOfferWithoutTheDefaultBranchOfTheOrigin(t *testing.T) {
+	t.Parallel()
+	s := newSetup(t)
+
+	offer, err := s.provider.Offer(t.Context(), repository(t).Dir)
+
+	require.NoError(t, err)
+	assert.Empty(t, offer.Base, "a remote added by hand and never fetched")
+}
+
+func TestOfferAFolderNotServed(t *testing.T) {
+	t.Parallel()
+	without := workspacetest.NewRepo(t)
+	without.Commit("README.md", "hi\n", "start")
+	without.Git("remote", "add", "origin", "git@github.com:acme/shop.git")
+	for name, folder := range map[string]func(t *testing.T) string{
+		"a folder outside git":           workspacetest.Dir,
+		"a repository without the file":  func(*testing.T) string { return without.Dir },
+		"a folder that does not exist":   func(t *testing.T) string { return filepath.Join(workspacetest.Dir(t), "gone") },
+		"a colony.yaml that is a folder": folderNamedLikeTheFile,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newSetup(t)
+
+			_, err := s.provider.Offer(t.Context(), folder(t))
+
+			require.ErrorIs(t, err, worksite.ErrNotServed)
+			versions, _ := s.fake.calls()
+			assert.Zero(t, versions, "Colony is not even looked for")
+		})
+	}
+}
+
+func TestOfferWhileColonyIsNotUsable(t *testing.T) {
+	t.Parallel()
+	s := newSetup(t)
+	s.fake.set(func(f *fakeColony) { f.versionErr = colony.ErrIncompatibleAPI })
+
+	_, err := s.provider.Offer(t.Context(), repository(t).Dir)
+
+	require.ErrorIs(t, err, worksite.ErrNotServed)
+}
+
+func TestOfferARepositoryWithoutOrigin(t *testing.T) {
+	t.Parallel()
+	s := newSetup(t)
+	r := workspacetest.NewRepo(t)
+	r.Commit(colony.File, "version: 1\n", "start")
+
+	_, err := s.provider.Offer(t.Context(), r.Dir)
+
+	require.ErrorIs(t, err, worksite.ErrNotServed, "Open would decline the folder: no environment is offered")
+	require.ErrorIs(t, err, colony.ErrNoOrigin)
+}
+
 func TestOpenWhenTheCloneFails(t *testing.T) {
 	t.Parallel()
 	s := newSetup(t)

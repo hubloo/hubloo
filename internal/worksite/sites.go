@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"go.uber.org/fx"
 )
@@ -28,18 +29,70 @@ type sites struct {
 	folder Provider
 	// providers are tried in order for a new session; the folder is not among them.
 	providers []Provider
+	// wait is how long Offers waits for the providers.
+	wait time.Duration
 }
 
 // NewSites returns the Sites that give a new session the site of the first of providers that serves
 // its folder, else the site of folder, the provider of the folder of the session itself, which
 // serves every folder.
 func NewSites(folder Provider, providers []Provider) Sites {
-	return &sites{folder: folder, providers: providers}
+	return &sites{folder: folder, providers: providers, wait: OfferWait}
+}
+
+func (s *sites) Offers(ctx context.Context, folder string) []Offer {
+	type answer struct {
+		offer Offer
+		ok    bool
+	}
+	answers := make([]chan answer, len(s.providers))
+	for i, p := range s.providers {
+		answers[i] = make(chan answer, 1)
+		go func() {
+			// A provider the caller stops waiting for goes on, so that it keeps what it learnt.
+			own, cancel := context.WithTimeout(context.WithoutCancel(ctx), OfferLimit)
+			defer cancel()
+			offer, err := p.Offer(own, folder)
+			answers[i] <- answer{offer: offer, ok: err == nil}
+		}()
+	}
+	timer := time.NewTimer(s.wait)
+	defer timer.Stop()
+	var offers []Offer
+	waiting := true
+	for _, ch := range answers {
+		if waiting {
+			select {
+			case a := <-ch:
+				if a.ok {
+					offers = append(offers, a.offer)
+				}
+				continue
+			case <-timer.C:
+				waiting = false
+			case <-ctx.Done():
+				waiting = false
+			}
+		}
+		// Past the wait, those that already told still count.
+		select {
+		case a := <-ch:
+			if a.ok {
+				offers = append(offers, a.offer)
+			}
+		default:
+		}
+	}
+	return offers
 }
 
 func (s *sites) Open(ctx context.Context, req Request) (Placed, error) {
+	providers := s.providers
+	if req.Choice != nil {
+		providers = s.chosen(*req.Choice)
+	}
 	var declined error
-	for _, p := range s.providers {
+	for _, p := range providers {
 		site, err := p.Open(ctx, req)
 		if err == nil {
 			return Placed{Site: site}, nil
@@ -63,6 +116,17 @@ func (s *sites) Reopen(ctx context.Context, site Site, req Request) (Placed, err
 
 func (s *sites) Branch(ctx context.Context, source Site, req Request) (Placed, error) {
 	return s.through(ctx, source.Provider, req, func(p Provider) (Site, error) { return p.Branch(ctx, source, req) })
+}
+
+// chosen is the provider named choice, alone; none for the folder itself, or for a provider the
+// machine does not have, whose folder the session then works in without a word.
+func (s *sites) chosen(choice string) []Provider {
+	for _, p := range s.providers {
+		if p.Name() == choice {
+			return []Provider{p}
+		}
+	}
+	return nil
 }
 
 // through asks the provider named provider for a site, and gives the folder of req when that

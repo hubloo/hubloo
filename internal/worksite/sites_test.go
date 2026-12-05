@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -21,11 +22,29 @@ type provider struct {
 	err  error
 	// releaseErr fails Release, which answers the site it is given.
 	releaseErr error
+	// offer and offerErr are what Offer answers.
+	offer    worksite.Offer
+	offerErr error
+	// late holds Offer until it is closed; alive then receives whether its context was still
+	// alive.
+	late  chan struct{}
+	alive chan bool
+	// opened counts the calls of Open.
+	opened int
 }
 
 func (p *provider) Name() string { return p.name }
 
+func (p *provider) Offer(ctx context.Context, _ string) (worksite.Offer, error) {
+	if p.late != nil {
+		<-p.late
+		p.alive <- ctx.Err() == nil
+	}
+	return p.offer, p.offerErr
+}
+
 func (p *provider) Open(context.Context, worksite.Request) (worksite.Site, error) {
+	p.opened++
 	return p.site, p.err
 }
 
@@ -47,6 +66,100 @@ var (
 	inFolder  = worksite.Site{Dir: "/work/shop"}
 	colonySet = worksite.Site{Provider: "colony", Name: "ses-one", Dir: "/colony/envs/ses-one"}
 )
+
+func choice(provider string) *string { return &provider }
+
+func TestOffersOfTheProvidersThatServe(t *testing.T) {
+	colony := &provider{name: "colony", offer: worksite.Offer{Provider: "colony", Title: "Colony", Base: "main"}}
+	other := &provider{name: "other", offer: worksite.Offer{Provider: "other", Title: "Other"}}
+	sites := worksite.NewSites(folder.New(), []worksite.Provider{
+		colony,
+		&provider{name: "absent", offerErr: worksite.ErrNotServed},
+		&provider{name: "broken", offerErr: errSomething},
+		other,
+	})
+
+	offers := sites.Offers(t.Context(), "/work/shop")
+
+	assert.Equal(t, []worksite.Offer{colony.offer, other.offer}, offers, "in the order a session tries them")
+}
+
+func TestOffersLeaveOutALateProvider(t *testing.T) {
+	late := &provider{
+		name: "late", offer: worksite.Offer{Provider: "late"}, late: make(chan struct{}), alive: make(chan bool, 1),
+	}
+	colony := &provider{name: "colony", offer: worksite.Offer{Provider: "colony", Title: "Colony"}}
+	sites := worksite.NewSitesWaiting(folder.New(), []worksite.Provider{late, colony}, 20*time.Millisecond)
+
+	start := time.Now()
+	offers := sites.Offers(t.Context(), "/work/shop")
+
+	assert.Equal(t, []worksite.Offer{colony.offer}, offers)
+	assert.Less(t, time.Since(start), time.Second, "it waits no longer than its bound")
+	close(late.late)
+	assert.True(t, <-late.alive, "the late provider goes on, to remember what it learnt")
+}
+
+func TestOffersGiveUpWithTheirCaller(t *testing.T) {
+	late := &provider{name: "late", late: make(chan struct{}), alive: make(chan bool, 1)}
+	sites := worksite.NewSites(folder.New(), []worksite.Provider{late})
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	offers := sites.Offers(ctx, "/work/shop")
+
+	assert.Empty(t, offers)
+	close(late.late)
+	<-late.alive
+}
+
+func TestOpenTheFolderTheUserChose(t *testing.T) {
+	colony := &provider{name: "colony", site: colonySet}
+	sites := worksite.NewSites(folder.New(), []worksite.Provider{colony})
+
+	placed, err := sites.Open(t.Context(), worksite.Request{Name: req.Name, Folder: req.Folder, Choice: choice("")})
+
+	require.NoError(t, err)
+	assert.Equal(t, worksite.Placed{Site: inFolder}, placed)
+	assert.Zero(t, colony.opened, "no provider is asked")
+}
+
+func TestOpenTheProviderTheUserChose(t *testing.T) {
+	colony := &provider{name: "colony", site: colonySet}
+	otherSite := worksite.Site{Provider: "other", Name: "ses-one", Dir: "/other/ses-one"}
+	sites := worksite.NewSites(folder.New(), []worksite.Provider{colony, &provider{name: "other", site: otherSite}})
+
+	placed, err := sites.Open(t.Context(), worksite.Request{Name: req.Name, Folder: req.Folder, Choice: choice("other")})
+
+	require.NoError(t, err)
+	assert.Equal(t, worksite.Placed{Site: otherSite}, placed)
+	assert.Zero(t, colony.opened, "the first provider is not asked")
+}
+
+func TestOpenTheFolderWhenTheChosenProviderNoLongerServes(t *testing.T) {
+	for name, chosen := range map[string]string{"not served": "colony", "unknown": "nope"} {
+		t.Run(name, func(t *testing.T) {
+			sites := worksite.NewSites(folder.New(), []worksite.Provider{
+				&provider{name: "colony", err: worksite.ErrNotServed},
+			})
+
+			placed, err := sites.Open(t.Context(), worksite.Request{Name: req.Name, Folder: req.Folder, Choice: choice(chosen)})
+
+			require.NoError(t, err)
+			assert.Equal(t, worksite.Placed{Site: inFolder}, placed, "nothing to say")
+		})
+	}
+}
+
+func TestOpenTheFolderWhenTheChosenProviderFails(t *testing.T) {
+	sites := worksite.NewSites(folder.New(), []worksite.Provider{&provider{name: "colony", err: errSomething}})
+
+	placed, err := sites.Open(t.Context(), worksite.Request{Name: req.Name, Folder: req.Folder, Choice: choice("colony")})
+
+	require.NoError(t, err)
+	assert.Equal(t, inFolder, placed.Site)
+	require.ErrorIs(t, placed.Declined, errSomething)
+}
 
 func TestOpenTheSiteOfTheProviderThatServes(t *testing.T) {
 	sites := worksite.NewSites(folder.New(), []worksite.Provider{&provider{name: "colony", site: colonySet}})

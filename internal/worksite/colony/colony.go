@@ -104,36 +104,68 @@ func (p *provider) Status(ctx context.Context) tool.Status {
 // Open gives a new session an environment of its own, from the default branch of the origin of the
 // repository of its folder.
 func (p *provider) Open(ctx context.Context, req worksite.Request) (worksite.Site, error) {
-	st, err := p.git.Locate(ctx, req.Folder)
+	c, err := p.check(ctx, req.Folder)
 	if err != nil {
-		return worksite.Site{}, fmt.Errorf("%w: read the repository of the folder: %w", worksite.ErrNotServed, err)
+		return worksite.Site{}, err
+	}
+	if c.origin == "" {
+		return worksite.Site{}, fmt.Errorf("the repository has no origin for colony to clone from: %w", ErrNoOrigin)
+	}
+	repository, err := c.colony.service.AddRepository(ctx, c.origin)
+	if err != nil {
+		return worksite.Site{}, p.failed(fmt.Errorf("add the repository to colony: %w", err))
+	}
+	name := environmentName(req.Name)
+	env, err := c.colony.service.CreateEnvironment(ctx, NewEnvironment{Name: name, Repository: repository})
+	if err != nil {
+		return worksite.Site{}, p.failed(fmt.Errorf("create the environment %s: %w", name, err))
+	}
+	return site(env, relative(c.repo.Root, req.Folder), c.colony.instructions, false), nil
+}
+
+// Offer tells that a session in folder would get an environment, from the default branch of the
+// origin, after the checks Open runs before it asks Colony for anything: it asks for nothing.
+func (p *provider) Offer(ctx context.Context, folder string) (worksite.Offer, error) {
+	c, err := p.check(ctx, folder)
+	if err != nil {
+		return worksite.Offer{}, err
+	}
+	if c.origin == "" {
+		return worksite.Offer{}, fmt.Errorf("%w: %w", worksite.ErrNotServed, ErrNoOrigin)
+	}
+	return worksite.Offer{Provider: Name, Title: Title, Base: c.repo.DefaultBranch}, nil
+}
+
+// checked is what the checks of a folder learnt: where it lies in git, the colony that would serve
+// it, and the URL of origin of its repository, empty without origin. The URL may carry
+// credentials: it is never logged, stored nor shown.
+type checked struct {
+	repo   workspace.State
+	colony *detection
+	origin string
+}
+
+// check runs the checks of a folder Open and Offer share: it is in a git repository with a
+// colony.yaml at its root, and Colony is usable; ErrNotServed otherwise.
+func (p *provider) check(ctx context.Context, folder string) (checked, error) {
+	st, err := p.git.Locate(ctx, folder)
+	if err != nil {
+		return checked{}, fmt.Errorf("%w: read the repository of the folder: %w", worksite.ErrNotServed, err)
 	}
 	if !st.IsRepo || !hasFile(st.Root) {
-		return worksite.Site{}, worksite.ErrNotServed
+		return checked{}, worksite.ErrNotServed
 	}
 	// Without a usable Colony, the folder is not served whatever it holds: the session works in it
 	// as it always did, and nothing is said.
 	d := p.detect(ctx)
 	if !d.status.Usable() {
-		return worksite.Site{}, fmt.Errorf("%w: %s", worksite.ErrNotServed, d.status.Reason)
+		return checked{}, fmt.Errorf("%w: %s", worksite.ErrNotServed, d.status.Reason)
 	}
 	origin, err := p.git.Origin(ctx, st.Root)
 	if err != nil {
-		return worksite.Site{}, fmt.Errorf("read the origin of the repository: %w", err)
+		return checked{}, fmt.Errorf("read the origin of the repository: %w", err)
 	}
-	if origin == "" {
-		return worksite.Site{}, fmt.Errorf("the repository has no origin for colony to clone from: %w", ErrNoOrigin)
-	}
-	repository, err := d.service.AddRepository(ctx, origin)
-	if err != nil {
-		return worksite.Site{}, p.failed(fmt.Errorf("add the repository to colony: %w", err))
-	}
-	name := environmentName(req.Name)
-	env, err := d.service.CreateEnvironment(ctx, NewEnvironment{Name: name, Repository: repository})
-	if err != nil {
-		return worksite.Site{}, p.failed(fmt.Errorf("create the environment %s: %w", name, err))
-	}
-	return site(env, relative(st.Root, req.Folder), d.instructions, false), nil
+	return checked{repo: st, colony: d, origin: origin}, nil
 }
 
 // Reopen gives a session its environment again: the same while it is there, else made again on its

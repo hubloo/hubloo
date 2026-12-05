@@ -23,6 +23,11 @@ func New() worksite.Provider {
 
 func (folder) Name() string { return "" }
 
+// Offer offers nothing: the folder itself is where a session works without a worksite.
+func (folder) Offer(context.Context, string) (worksite.Offer, error) {
+	return worksite.Offer{}, worksite.ErrNotServed
+}
+
 func (folder) Open(_ context.Context, req worksite.Request) (worksite.Site, error) {
 	return worksite.Site{Dir: req.Folder}, nil
 }

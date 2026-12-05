@@ -33,6 +33,7 @@ func Run(t *testing.T, open func(t *testing.T) Harness) {
 		"a site let go twice":                  releasedTwice,
 		"a duplicate of a site let go":         branchedAfterRelease,
 		"a site keeps the provider that gives": providerNamed,
+		"a folder it serves is offered":        offered,
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -162,4 +163,16 @@ func providerNamed(t *testing.T, h Harness) {
 	for _, s := range []worksite.Site{site, duplicate, again} {
 		assert.Equal(t, h.Provider.Name(), s.Provider)
 	}
+}
+
+func offered(t *testing.T, h Harness) {
+	offer, err := h.Provider.Offer(t.Context(), h.Folder(t))
+
+	if h.Provider.Name() == "" {
+		require.ErrorIs(t, err, worksite.ErrNotServed, "the folder itself is no worksite to offer")
+		return
+	}
+	require.NoError(t, err)
+	assert.Equal(t, h.Provider.Name(), offer.Provider, "named as the sites it gives")
+	assert.NotEmpty(t, offer.Title)
 }
