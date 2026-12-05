@@ -96,8 +96,8 @@ enum NativeRows {
             return agentRow(row, state: state, in: context)
         case .notice(_, let text):
             return ConversationLayouts.notice(text, width: width)
-        case .compaction(let id, let summary):
-            return compaction(id: id, summary: summary, state: state, in: context)
+        case .compaction(let id, let summary, let idle):
+            return compaction(id: id, summary: summary, idle: idle, state: state, in: context)
         case .streaming:
             return streaming(state: state, in: context)
         case .queued:
@@ -179,12 +179,15 @@ enum NativeRows {
     }
 
     /// The mark of a compaction, its summary laid out while it is open.
-    private static func compaction(id: String, summary: String, state: RowState, in context: RowContext) -> RowLayout {
+    private static func compaction(
+        id: String, summary: String, idle: Bool, state: RowState, in context: RowContext
+    ) -> RowLayout {
         let isOpen = state.openTools[id] != nil
         let inner = context.inner(width: ConversationLayouts.wellBodyWidth(context.width))
         let body = isOpen && !summary.isEmpty ? message(summary, id: id, state: state, in: inner) : nil
         return ConversationLayouts.compaction(
-            title: NoticeText.compactedLine, summary: summary.isEmpty ? nil : body ?? .empty(width: inner.width),
+            title: NoticeText.compactionTitle(idle: idle),
+            summary: summary.isEmpty ? nil : body ?? .empty(width: inner.width),
             isOpen: isOpen, width: context.width)
     }
 

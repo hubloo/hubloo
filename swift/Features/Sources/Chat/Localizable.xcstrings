@@ -244,6 +244,16 @@
         }
       }
     },
+    "Compacted while idle, before the cache expired" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compactée pendant l’inactivité, avant l’expiration du cache"
+          }
+        }
+      }
+    },
     "Conversation" : {
       "comment" : "VoiceOver label of the conversation of a chat.",
       "localizations" : {

@@ -146,7 +146,7 @@ import Testing
     }
 
     @Test func aCompactionOpensItsSummaryUnderItsMark() {
-        let row = TranscriptRow.compaction(id: "c", summary: "Le résumé.")
+        let row = TranscriptRow.compaction(id: "c", summary: "Le résumé.", idle: false)
         let closed = layout(row)
         #expect(closed.texts.map(\.block.text.string) == [NoticeText.compactedLine])
         #expect(closed.hits.map(\.action) == [.command(ConversationLayouts.toggleCompactionCommand)])
@@ -156,7 +156,13 @@ import Testing
         #expect(open.texts.map(\.block.text.string) == [NoticeText.compactedLine, "Le résumé."])
         #expect(open.height > closed.height)
         // A mark without a summary has nothing to open.
-        #expect(layout(.compaction(id: "d", summary: "")).hits.isEmpty)
+        #expect(layout(.compaction(id: "d", summary: "", idle: false)).hits.isEmpty)
+    }
+
+    @Test func theMarkOfACompactionMadeWhileIdleSaysSo() {
+        let laid = layout(.compaction(id: "c", summary: "Le résumé.", idle: true))
+        #expect(laid.texts.map(\.block.text.string) == ["Compacted while idle, before the cache expired"])
+        #expect(laid.hits.map(\.label) == ["Compacted while idle, before the cache expired"])
     }
 
     @MainActor @Test(arguments: [CGFloat(440), 1_200, 2_560])

@@ -86,7 +86,7 @@ extension TranscriptTableController {
         case .agents(_, let entries): return entries.map { "\($0.name), \($0.task)" }.joined(separator: "\n")
         case .agentPrompt, .peerMessage: return PeerMessageText.content(of: row).map(PeerMessageText.accessibility)
         case .notice(_, let text): return text
-        case .compaction: return NoticeText.compactedLine
+        case .compaction(_, _, let idle): return NoticeText.compactionTitle(idle: idle)
         case .queued(let message): return message.text
         case .streaming: return infos["streaming"]?.state.streaming.map(\.text).joined(separator: "\n\n")
         }
@@ -214,7 +214,7 @@ extension TranscriptTableController {
         let row = rows.first { row in
             switch row {
             case .tools(_, let entries): entries.contains { $0.id == entryID }
-            case .compaction(let id, _): id == entryID
+            case .compaction(let id, _, _): id == entryID
             case .agents(_, let entries): entries.contains { $0.id == entryID }
             default: false
             }
