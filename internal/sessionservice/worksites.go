@@ -93,9 +93,11 @@ func worksiteOf(site worksite.Site) *hubloov1.Worksite {
 }
 
 // requestOf is what a provider is asked for the site of a session: named after the session, from
-// the folder its user chose.
+// the folder its user chose, where its user chose to work when they did.
 func requestOf(sess *hubloov1.Session) worksite.Request {
-	return worksite.Request{Name: sess.GetId(), Folder: session.ResolveFolder(sess.GetCwd())}
+	return worksite.Request{
+		Name: sess.GetId(), Folder: session.ResolveFolder(sess.GetCwd()), Choice: sess.GetSettings().Worksite,
+	}
 }
 
 // keptSite tells whether a session let its worksite go and its provider kept it, for the work it

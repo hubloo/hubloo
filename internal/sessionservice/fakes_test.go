@@ -872,6 +872,8 @@ func (f *fakeSites) Open(ctx context.Context, req worksite.Request) (worksite.Pl
 	return worksite.Placed{Site: worksite.Site{Dir: req.Folder}}, nil
 }
 
+func (f *fakeSites) Offers(context.Context, string) []worksite.Offer { return nil }
+
 func (f *fakeSites) Reopen(_ context.Context, site worksite.Site, req worksite.Request) (worksite.Placed, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
