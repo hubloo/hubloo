@@ -10,7 +10,7 @@ import Testing
             switch row {
             case .user(let user): "user:\(user.text)"
             case .agentText(_, let text, _): "text:\(text)"
-            case .compaction(_, let summary): "compaction:\(summary)"
+            case .compaction(_, let summary, let idle): idle ? "idle compaction:\(summary)" : "compaction:\(summary)"
             case .streaming: nil
             default: "other"
             }
@@ -43,5 +43,19 @@ import Testing
         var notice = Hubloo_V1_Notice()
         notice.kind = .compacted
         #expect(NoticeText.line(of: notice) == "Conversation compacted")
+    }
+
+    @Test func aCompactionMadeWhileTheAgentWasIdleIsAMarkOfItsOwn() {
+        var builder = ItemBuilder()
+        builder.text("C'est fait.")
+        builder.compaction(summary: "1. L'auth est en middleware.", idle: true)
+        #expect(
+            shape(TranscriptBuilder().rows(for: builder.items)) == [
+                "text:C'est fait.", "idle compaction:1. L'auth est en middleware.",
+            ])
+        var notice = Hubloo_V1_Notice()
+        notice.kind = .compacted
+        notice.idle = true
+        #expect(NoticeText.line(of: notice) == "Compacted while idle, before the cache expired")
     }
 }

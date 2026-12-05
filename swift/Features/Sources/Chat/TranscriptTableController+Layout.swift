@@ -96,7 +96,7 @@ extension TranscriptTableController {
             state = textState(id: snapshot.streaming.last?.id ?? "", followsLive: false, snapshot: snapshot)
             state.streaming = snapshot.streaming
             state.isStreaming = true
-        case .compaction(let id, _):
+        case .compaction(let id, _, _):
             state.openTools = Self.opened([id], in: snapshot)
         case .agents(_, let entries):
             state.openTools = Self.opened(entries.map(\.id), in: snapshot)
@@ -155,7 +155,7 @@ extension TranscriptTableController {
         guard
             let index = rows.firstIndex(where: { row in
                 switch row {
-                case .agentText(let rowID, _, _), .plan(let rowID, _, _), .compaction(let rowID, _): rowID == id
+                case .agentText(let rowID, _, _), .plan(let rowID, _, _), .compaction(let rowID, _, _): rowID == id
                 case .streaming: true
                 default: PeerMessageText.textKeys(of: row).contains(id)
                 }

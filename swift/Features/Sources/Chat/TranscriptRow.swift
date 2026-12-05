@@ -26,8 +26,9 @@ public enum TranscriptRow: Identifiable, Equatable, Sendable {
     /// A line of the service.
     case notice(id: String, text: String)
     /// The mark where the agent compacted the conversation, with the summary it reads in place of
-    /// the rows above, empty while unknown.
-    case compaction(id: String, summary: String)
+    /// the rows above, empty while unknown; idle when the service had the agent compact it while it
+    /// was idle, before the cache of the model expired.
+    case compaction(id: String, summary: String, idle: Bool)
     /// A message of the user waiting in the queue of the agent, which shows after the
     /// conversation until the agent takes it.
     case queued(QueuedMessage)
@@ -38,7 +39,7 @@ public enum TranscriptRow: Identifiable, Equatable, Sendable {
         switch self {
         case .user(let row): row.id
         case .agentText(let id, _, _), .plan(let id, _, _), .tools(let id, _), .file(let id, _), .agents(let id, _),
-            .notice(let id, _), .compaction(let id, _):
+            .notice(let id, _), .compaction(let id, _, _):
             id
         case .agentPrompt(let id, _): id
         case .peerMessage(let message): message.id

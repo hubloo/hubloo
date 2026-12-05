@@ -18,7 +18,7 @@ enum NoticeText {
         case .worksiteDeclined, .worksiteRenewed, .worksiteFromOrigin:
             worksiteLine(of: notice)
         case .compacted:
-            compactedLine
+            compactionTitle(idle: notice.idle)
         case .unspecified, .UNRECOGNIZED:
             notice.text
         }
@@ -26,6 +26,12 @@ enum NoticeText {
 
     /// The title of the mark of a compaction, which opens the summary the agent wrote.
     static var compactedLine: String { String(localized: "Conversation compacted", bundle: #bundle) }
+
+    /// The title of the mark of a compaction; one the service had the agent make while it was idle
+    /// says why it came while nobody asked.
+    static func compactionTitle(idle: Bool) -> String {
+        idle ? String(localized: "Compacted while idle, before the cache expired", bundle: #bundle) : compactedLine
+    }
 
     /// The line of an agent that could not start, and why.
     private static func startLine(of kind: Hubloo_V1_NoticeKind) -> String {
