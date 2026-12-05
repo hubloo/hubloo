@@ -225,6 +225,27 @@ private final class IDs: @unchecked Sendable {
         #expect(got.path == "/private/tmp/a b")
         #expect(transport.requests.first?.path == "/v1/folders/inspect?path=/tmp/a%20b%26c")
     }
+
+    @Test func inspectsAFolderAskingForItsWorksites() async throws {
+        transport.on(
+            "GET", "/v1/folders/inspect",
+            answer: Hubloo_V1_InspectFolderResponse.with {
+                $0.path = "/repo"
+                $0.exists = true
+                $0.branch = "feat/login"
+                $0.worksites = [
+                    .with {
+                        $0.provider = "colony"; $0.title = "Colony"; $0.base = "main"
+                    }
+                ]
+            })
+
+        let got = try await ServiceClient(transport: transport).inspectFolder("/repo", worksites: true)
+
+        #expect(got.branch == "feat/login")
+        #expect(got.worksites.map(\.provider) == ["colony"])
+        #expect(transport.requests.first?.path == "/v1/folders/inspect?path=/repo&worksites=true")
+    }
 }
 
 @Suite struct FolderListFitTests {

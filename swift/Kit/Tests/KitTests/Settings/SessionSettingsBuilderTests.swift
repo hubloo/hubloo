@@ -17,6 +17,26 @@ private typealias Credential = SessionSettingsBuilder.Credential
         #expect(snapshot.claudeSettingsJson.isEmpty)
     }
 
+    @Test func leavesTheWorksiteToTheProviders() {
+        let snapshot = SessionSettingsBuilder.build(from: AppSettings(), secrets: SessionSecrets())
+        #expect(!snapshot.message.hasWorksite)
+        #expect(snapshot.worksite == nil)
+    }
+
+    @Test func carriesTheWorksiteChosen() {
+        let snapshot = SessionSettingsBuilder.build(from: AppSettings(), secrets: SessionSecrets())
+
+        let inFolder = snapshot.choosing(worksite: "")
+        let inColony = snapshot.choosing(worksite: "colony")
+        let undecided = inColony.choosing(worksite: nil)
+
+        #expect(inFolder.message.hasWorksite)
+        #expect(inFolder.worksite == "")
+        #expect(inColony.worksite == "colony")
+        #expect(!undecided.message.hasWorksite)
+        #expect(inColony.model == snapshot.model, "the other settings stay")
+    }
+
     @Test func copiesTheSessionDefaults() {
         var settings = AppSettings()
         settings.sessions.model = " claude-opus-5-5 "
