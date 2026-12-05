@@ -102,8 +102,8 @@ and the conversation says why.
 The window of a new session shows, after its machine and its folder, where its agent will work,
 once the machine tells that a provider would serve the folder: `New branch` for a worksite, the
 current branch of the folder (`feat/login`, `This folder` on a detached HEAD) for the folder itself.
-Its menu lists each worksite offered (`New branch from main`, `In a Colony environment, apart from
-your folder`), then the folder. The first worksite is chosen, again at each new session and at each
+Its menu lists each worksite offered, then the folder, each named as the line names it and nothing
+more, so that it stays narrow. The first worksite is chosen, again at each new session and at each
 change of machine or folder. Without an offer, nothing shows and nothing changes.
 
 - The app asks `GET /v1/folders/inspect?path=…&worksites=true`: the answer tells the current branch
