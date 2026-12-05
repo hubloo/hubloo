@@ -55,6 +55,7 @@ public final class Store {
     var projectsByMachine: [String: [String: Hubloo_V1_Project]] = [:]
     var importSettingsByMachine: [String: Hubloo_V1_ImportSettings] = [:]
     var importProgressByMachine: [String: Hubloo_V1_ImportProgress] = [:]
+    var toolsByMachine: [String: [Hubloo_V1_Tool]] = [:]
     @ObservationIgnored let liveSessionIDs = ObservedSet<String>()
     /// The menus of the composer the machines gave, by session and by folder. The composer asks for
     /// them rather than observe them: a menu that changes draws nothing until it is asked for.
@@ -152,11 +153,6 @@ public final class Store {
         await disconnect(machine: machineID, keepingState: false)
     }
 
-    /// The state of the connection of the machine machineID.
-    public func connectionState(of machineID: String) -> ConnectionState {
-        connectionEntries.observed(machineID) ?? .offline
-    }
-
     private func disconnect(machine machineID: String, keepingState: Bool) async {
         if let machine = machines.removeValue(forKey: machineID) {
             await machine.connection.stop()
@@ -174,6 +170,7 @@ public final class Store {
         projectsByMachine[machineID] = nil
         liveAfter[machineID] = nil
         forgetImport(of: machineID)
+        toolsByMachine[machineID] = nil
         for (sessionID, owner) in machineOfSession where owner == machineID {
             forget(sessionID)
         }
