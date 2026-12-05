@@ -25,7 +25,6 @@ type Harness struct {
 func Run(t *testing.T, open func(t *testing.T) Harness) {
 	t.Helper()
 	tests := map[string]func(*testing.T, Harness){
-		"the provider gives sites":             available,
 		"a new session gets a site":            opened,
 		"two sessions get a site each":         twoSessions,
 		"a site is given again":                reopened,
@@ -41,13 +40,6 @@ func Run(t *testing.T, open func(t *testing.T) Harness) {
 			test(t, open(t))
 		})
 	}
-}
-
-func available(t *testing.T, h Harness) {
-	status := h.Provider.Status(t.Context())
-
-	assert.True(t, status.Available, "the provider gives sites: %s", status.Reason)
-	assert.Empty(t, status.Code)
 }
 
 func open(t *testing.T, h Harness, name, folder string) worksite.Site {

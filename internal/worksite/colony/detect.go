@@ -12,8 +12,8 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"github.com/hubloo/hubloo/internal/tool"
 	"github.com/hubloo/hubloo/internal/userenv"
-	"github.com/hubloo/hubloo/internal/worksite"
 	"github.com/hubloo/hubloo/pkg/kit/system"
 )
 
@@ -23,18 +23,6 @@ const APIVersion = "v1"
 // DefaultRetryAfter is how long a colony found unusable is not looked at again, unless its
 // executable changes: each look may start its service, which takes seconds.
 const DefaultRetryAfter = time.Minute
-
-// The codes of the statuses of a colony that is not used.
-const (
-	// CodeNotFound: no colony executable.
-	CodeNotFound = "COLONY_NOT_FOUND"
-	// CodeIncompatible: its service serves no API this provider speaks.
-	CodeIncompatible = "COLONY_INCOMPATIBLE"
-	// CodeUnreachable: its service does not answer and cannot be started.
-	CodeUnreachable = "COLONY_UNREACHABLE"
-	// CodeNoEnvironments: it gives no environments yet.
-	CodeNoEnvironments = "COLONY_NO_ENVIRONMENTS"
-)
 
 // executable is the name of the program of Colony.
 const executable = "colony"
@@ -64,8 +52,8 @@ type detection struct {
 	path  string
 	stamp system.Stamp
 	at    time.Time
-	// status is whether the colony can be used.
-	status worksite.Status
+	// status is what the colony is as a tool, and whether it can be used.
+	status tool.Status
 	// service reaches it, nil unless it can be used.
 	service Service
 	// instructions are what colony agents prints, for the agents working in its environments.
@@ -93,22 +81,23 @@ func (d *detector) detect(ctx context.Context) *detection {
 	defer d.looking.Unlock()
 	path, found := d.find(ctx)
 	if !found {
-		return &detection{status: worksite.Status{
-			Provider: Name, Code: CodeNotFound,
+		return &detection{status: tool.Status{
+			Name: Name, Title: Title,
 			Reason: "colony is neither in the PATH nor where go install puts it (go install github.com/hubloo/colony@latest)",
 		}}
 	}
 	stamp, err := d.sys.Stat(path)
 	if err != nil {
-		return &detection{status: worksite.Status{
-			Provider: Name, Path: path, Code: CodeNotFound, Reason: fmt.Sprintf("colony cannot be read: %v", err),
+		return &detection{status: tool.Status{
+			Name: Name, Title: Title, Installed: true, Path: path, Problem: tool.ProblemUnreachable,
+			Reason: fmt.Sprintf("colony cannot be read: %v", err),
 		}}
 	}
 	d.mu.Lock()
 	last := d.last
 	d.mu.Unlock()
 	if last != nil && last.path == path && last.stamp == stamp &&
-		(last.status.Available || d.now().Sub(last.at) < d.retryAfter) {
+		(last.status.Usable() || d.now().Sub(last.at) < d.retryAfter) {
 		return last
 	}
 	looked := d.look(ctx, path, stamp)
@@ -126,10 +115,14 @@ func (d *detector) detect(ctx context.Context) *detection {
 // look reads the version of the colony at path, starting its service when nothing answers, and
 // what it tells the agents.
 func (d *detector) look(ctx context.Context, path string, stamp system.Stamp) *detection {
-	looked := &detection{path: path, stamp: stamp, at: d.now(), status: worksite.Status{Provider: Name, Path: path}}
+	looked := &detection{
+		path: path, stamp: stamp, at: d.now(),
+		status: tool.Status{Name: Name, Title: Title, Installed: true, Path: path},
+	}
 	service, err := d.connect(path, d.env.Environ(ctx))
 	if err != nil {
-		looked.status.Code, looked.status.Reason = CodeUnreachable, fmt.Sprintf("colony cannot be reached: %v", err)
+		looked.status.Problem = tool.ProblemUnreachable
+		looked.status.Reason = fmt.Sprintf("colony cannot be reached: %v", err)
 		return looked
 	}
 	version, err := service.Version(ctx)
@@ -140,15 +133,16 @@ func (d *detector) look(ctx context.Context, path string, stamp system.Stamp) *d
 	}
 	switch {
 	case errors.Is(err, ErrIncompatibleAPI) || err == nil && !slices.Contains(version.APIs, APIVersion):
-		looked.status.Code = CodeIncompatible
+		looked.status.Problem = tool.ProblemIncompatible
 		looked.status.Reason = fmt.Sprintf("colony %s serves the API %s, and hubloo speaks %s: update the older of the two",
 			describe(version.Version), describeAPIs(version.APIs), APIVersion)
 		return looked
 	case err != nil:
-		looked.status.Code, looked.status.Reason = CodeUnreachable, fmt.Sprintf("the service of colony does not answer: %v", err)
+		looked.status.Problem = tool.ProblemUnreachable
+		looked.status.Reason = fmt.Sprintf("the service of colony does not answer: %v", err)
 		return looked
 	case !version.Environments:
-		looked.status.Code = CodeNoEnvironments
+		looked.status.Problem = tool.ProblemOutdated
 		looked.status.Reason = fmt.Sprintf("colony %s gives no environments yet: update it", describe(version.Version))
 		return looked
 	}
@@ -158,7 +152,7 @@ func (d *detector) look(ctx context.Context, path string, stamp system.Stamp) *d
 		d.log.Warn().Err(err).Msg("read what colony tells the agents")
 	}
 	looked.instructions = strings.TrimSpace(string(out))
-	looked.status.Available, looked.service = true, service
+	looked.service = service
 	return looked
 }
 

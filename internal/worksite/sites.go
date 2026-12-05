@@ -106,14 +106,6 @@ func (s *sites) Release(ctx context.Context, site Site, discard bool) (Site, err
 	return released, nil
 }
 
-func (s *sites) Statuses(ctx context.Context) []Status {
-	statuses := make([]Status, 0, len(s.providers))
-	for _, p := range s.providers {
-		statuses = append(statuses, p.Status(ctx))
-	}
-	return statuses
-}
-
 // provider returns the provider named name: the folder for none.
 func (s *sites) provider(name string) (Provider, error) {
 	if name == "" {

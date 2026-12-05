@@ -61,32 +61,11 @@ type Request struct {
 	Folder string
 }
 
-// Status tells whether a provider gives sites now.
-type Status struct {
-	// Provider is the provider it is about.
-	Provider string
-	// Available tells whether it gives sites now.
-	Available bool
-	// Version is the version of what serves the sites, such as the version of Colony; empty when
-	// unknown.
-	Version string
-	// Path is the executable of what serves the sites; empty when none was found.
-	Path string
-	// Code is the stable code of why it is not available, such as COLONY_NOT_FOUND; empty when it
-	// is.
-	Code string
-	// Reason says, in a sentence, why it is not available; empty when it is.
-	Reason string
-}
-
 // Provider gives sessions the sites of one technology.
 type Provider interface {
 	// Name names the provider on the sites it gives, such as colony; empty for the provider of the
 	// folder of the session itself.
 	Name() string
-	// Status tells whether the provider gives sites now, and why not. It looks again for what
-	// serves the sites when that may have appeared or changed since the last time.
-	Status(ctx context.Context) Status
 	// Open gives a new session a site for the folder its user chose; it may take minutes, as for a
 	// first clone. ErrNotServed when the provider does not serve that folder, or cannot serve now.
 	Open(ctx context.Context, req Request) (Site, error)
@@ -128,6 +107,4 @@ type Sites interface {
 	Branch(ctx context.Context, source Site, req Request) (Placed, error)
 	// Release lets the site of a session go through the provider that gave it, as Provider.Release.
 	Release(ctx context.Context, site Site, discard bool) (Site, error)
-	// Statuses tells whether each provider but the folder gives sites now, and why not.
-	Statuses(ctx context.Context) []Status
 }

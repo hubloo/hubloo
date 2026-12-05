@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/hubloo/hubloo/internal/config"
+	"github.com/hubloo/hubloo/internal/tool"
 	"github.com/hubloo/hubloo/internal/worksite"
 	"github.com/hubloo/hubloo/internal/worksite/colony"
 	"github.com/hubloo/hubloo/internal/worksite/worksitetest"
@@ -38,16 +39,17 @@ func TestStatusOfAColonyFound(t *testing.T) {
 	t.Parallel()
 	bin := fakeBin(t)
 	r := repository(t)
-	provider := colony.NewProvider(
+	provider := colony.New(
 		system.New(), environ{"PATH=" + bin}, gitcli.New(zerolog.Nop()), newFakeColony(t).connect,
 		config.Config{HomeDir: workspacetest.Dir(t)}, zerolog.Nop(),
 	)
 
 	status := provider.Status(t.Context())
 
-	assert.Equal(t, worksite.Status{
-		Provider: colony.Name, Available: true, Version: "v0.1.0", Path: filepath.Join(bin, "colony"),
+	assert.Equal(t, tool.Status{
+		Name: colony.Name, Title: colony.Title, Installed: true, Version: "v0.1.0", Path: filepath.Join(bin, "colony"),
 	}, status)
+	assert.True(t, status.Usable())
 	site, err := provider.Open(t.Context(), worksite.Request{Name: "ses-one", Folder: r.Dir})
 	require.NoError(t, err)
 	assert.Equal(t, instructions, site.Instructions, "what colony agents prints")
@@ -57,7 +59,7 @@ func TestStatusWhenColonyTellsTheAgentsNothing(t *testing.T) {
 	t.Parallel()
 	bin := workspacetest.Dir(t)
 	require.NoError(t, os.WriteFile(filepath.Join(bin, "colony"), []byte("#!/bin/sh\nexit 3\n"), 0o700)) //nolint:gosec // an executable of the test
-	provider := colony.NewProvider(
+	provider := colony.New(
 		system.New(), environ{"PATH=" + bin}, gitcli.New(zerolog.Nop()), newFakeColony(t).connect,
 		config.Config{HomeDir: workspacetest.Dir(t)}, zerolog.Nop(),
 	)
@@ -70,15 +72,16 @@ func TestStatusWhenColonyTellsTheAgentsNothing(t *testing.T) {
 
 func TestStatusWithoutColony(t *testing.T) {
 	t.Parallel()
-	provider := colony.NewProvider(
+	provider := colony.New(
 		system.New(), environ{"PATH=" + workspacetest.Dir(t)}, gitcli.New(zerolog.Nop()), newFakeColony(t).connect,
 		config.Config{HomeDir: workspacetest.Dir(t)}, zerolog.Nop(),
 	)
 
 	status := provider.Status(t.Context())
 
-	assert.False(t, status.Available)
-	assert.Equal(t, colony.CodeNotFound, status.Code)
+	assert.Equal(t, colony.Name, status.Name)
+	assert.False(t, status.Installed)
+	assert.Empty(t, status.Problem, "a tool not installed has no problem")
 	assert.Contains(t, status.Reason, "go install")
 }
 
@@ -105,12 +108,12 @@ func TestStatusFindsColonyWhereGoInstallPutsIt(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			env, home, bin := place(t)
-			provider := colony.NewProvider(system.New(), env, gitcli.New(zerolog.Nop()), newFakeColony(t).connect,
+			provider := colony.New(system.New(), env, gitcli.New(zerolog.Nop()), newFakeColony(t).connect,
 				config.Config{HomeDir: home}, zerolog.Nop())
 
 			status := provider.Status(t.Context())
 
-			assert.True(t, status.Available, status.Reason)
+			assert.True(t, status.Usable(), status.Reason)
 			assert.Equal(t, filepath.Join(bin, "colony"), status.Path)
 		})
 	}
@@ -130,10 +133,10 @@ func TestStatusOfAnIncompatibleColony(t *testing.T) {
 			s := newSetup(t)
 			s.fake.set(change)
 
-			status := s.provider.Status(t.Context())
+			status := s.colony.Status(t.Context())
 
-			assert.False(t, status.Available)
-			assert.Equal(t, colony.CodeIncompatible, status.Code)
+			assert.True(t, status.Installed)
+			assert.Equal(t, tool.ProblemIncompatible, status.Problem)
 			assert.Equal(t, "v9.0.0", status.Version)
 			assert.Equal(t, "colony v9.0.0 serves the API v2, and hubloo speaks v1: update the older of the two", status.Reason)
 		})
@@ -145,10 +148,10 @@ func TestStatusOfAColonyWithoutEnvironments(t *testing.T) {
 	s := newSetup(t)
 	s.fake.set(func(f *fakeColony) { f.version.Environments = false })
 
-	status := s.provider.Status(t.Context())
+	status := s.colony.Status(t.Context())
 
-	assert.False(t, status.Available)
-	assert.Equal(t, colony.CodeNoEnvironments, status.Code)
+	assert.True(t, status.Installed)
+	assert.Equal(t, tool.ProblemOutdated, status.Problem)
 	assert.Equal(t, "colony v0.1.0 gives no environments yet: update it", status.Reason)
 }
 
@@ -157,16 +160,16 @@ func TestStatusOfAnUnreachableColony(t *testing.T) {
 	s := newSetup(t)
 	s.fake.set(func(f *fakeColony) { f.versionErr = colony.ErrUnreachable })
 
-	status := s.provider.Status(t.Context())
+	status := s.colony.Status(t.Context())
 
-	assert.False(t, status.Available)
-	assert.Equal(t, colony.CodeUnreachable, status.Code)
+	assert.True(t, status.Installed)
+	assert.Equal(t, tool.ProblemUnreachable, status.Problem)
 	assert.Contains(t, status.Reason, "does not answer")
 }
 
 func TestStatusOfAColonyThatCannotBeReached(t *testing.T) {
 	t.Parallel()
-	provider := colony.NewProvider(
+	provider := colony.New(
 		system.New(), environ{"PATH=" + fakeBin(t)}, gitcli.New(zerolog.Nop()),
 		func(string, []string) (colony.Service, error) { return nil, errSomething },
 		config.Config{HomeDir: workspacetest.Dir(t)}, zerolog.Nop(),
@@ -174,7 +177,7 @@ func TestStatusOfAColonyThatCannotBeReached(t *testing.T) {
 
 	status := provider.Status(t.Context())
 
-	assert.Equal(t, colony.CodeUnreachable, status.Code)
+	assert.Equal(t, tool.ProblemUnreachable, status.Problem)
 	assert.Contains(t, status.Reason, "SOMETHING_FAILED")
 }
 
@@ -182,13 +185,13 @@ func TestStatusIsKeptWhileTheExecutableIsTheSame(t *testing.T) {
 	t.Parallel()
 	s := newSetup(t)
 
-	s.provider.Status(t.Context())
-	s.provider.Status(t.Context())
+	s.colony.Status(t.Context())
+	s.colony.Status(t.Context())
 	versions, _ := s.fake.calls()
 	assert.Equal(t, 1, versions, "a colony found usable is asked once")
 
 	writeColony(t, s.bin, "a newer colony, one byte longer")
-	s.provider.Status(t.Context())
+	s.colony.Status(t.Context())
 	versions, _ = s.fake.calls()
 	assert.Equal(t, 2, versions, "a colony that changed is asked again")
 }
@@ -197,13 +200,13 @@ func TestStatusOfAnUnusableColonyIsLookedAtAgainLater(t *testing.T) {
 	t.Parallel()
 	s := newSetup(t)
 	s.fake.set(func(f *fakeColony) { f.versionErr = colony.ErrUnreachable })
-	s.provider.Status(t.Context())
+	s.colony.Status(t.Context())
 
 	s.fake.set(func(f *fakeColony) { f.versionErr = nil })
-	assert.False(t, s.provider.Status(t.Context()).Available, "within the wait, the last look holds")
+	assert.False(t, s.colony.Status(t.Context()).Usable(), "within the wait, the last look holds")
 	s.clock.advance(colony.DefaultRetryAfter)
 
-	assert.True(t, s.provider.Status(t.Context()).Available)
+	assert.True(t, s.colony.Status(t.Context()).Usable())
 }
 
 func TestAFailureThatSaysColonyWentAwayLooksAgain(t *testing.T) {
@@ -216,7 +219,7 @@ func TestAFailureThatSaysColonyWentAwayLooksAgain(t *testing.T) {
 	s.fake.set(func(f *fakeColony) { f.failNext["Environment"] = colony.ErrUnreachable })
 	_, err = s.provider.Reopen(t.Context(), site, worksite.Request{Name: "ses-one", Folder: r.Dir})
 	require.ErrorIs(t, err, colony.ErrUnreachable)
-	s.provider.Status(t.Context())
+	s.colony.Status(t.Context())
 
 	versions, _ := s.fake.calls()
 	assert.Equal(t, 2, versions)
@@ -320,7 +323,7 @@ func TestOpenARepositoryWithoutOrigin(t *testing.T) {
 
 func TestOpenARepositoryWithoutOriginOnAMacWithoutColony(t *testing.T) {
 	t.Parallel()
-	provider := colony.NewProvider(
+	provider := colony.New(
 		system.New(), environ{"PATH=" + workspacetest.Dir(t)}, gitcli.New(zerolog.Nop()), newFakeColony(t).connect,
 		config.Config{HomeDir: workspacetest.Dir(t)}, zerolog.Nop(),
 	)
@@ -337,16 +340,16 @@ func TestTheClientOfAColonyNoLongerUsedIsLetGo(t *testing.T) {
 	t.Parallel()
 	s := newSetup(t)
 	s.fake.set(func(f *fakeColony) { f.versionErr = colony.ErrUnreachable })
-	s.provider.Status(t.Context())
+	s.colony.Status(t.Context())
 	assert.Equal(t, 1, s.fake.closed(), "a colony found unusable")
 
 	s.fake.set(func(f *fakeColony) { f.versionErr = nil })
 	writeColony(t, s.bin, "changed, so that it is looked at again")
-	require.True(t, s.provider.Status(t.Context()).Available)
+	require.True(t, s.colony.Status(t.Context()).Usable())
 	assert.Equal(t, 1, s.fake.closed(), "the unusable look it replaces let go of its client already")
 
 	writeColony(t, s.bin, "changed once more, so that it is looked at again")
-	require.True(t, s.provider.Status(t.Context()).Available)
+	require.True(t, s.colony.Status(t.Context()).Usable())
 	assert.Equal(t, 2, s.fake.closed(), "the usable look it replaces")
 
 	site, err := s.provider.Open(t.Context(), worksite.Request{Name: "ses-one", Folder: repository(t).Dir})

@@ -16,16 +16,14 @@ var errSomething = errors.New("SOMETHING_FAILED")
 
 // provider is a provider of a test: each call answers what its field says.
 type provider struct {
-	name   string
-	status worksite.Status
-	site   worksite.Site
-	err    error
+	name string
+	site worksite.Site
+	err  error
 	// releaseErr fails Release, which answers the site it is given.
 	releaseErr error
 }
 
-func (p *provider) Name() string                           { return p.name }
-func (p *provider) Status(context.Context) worksite.Status { return p.status }
+func (p *provider) Name() string { return p.name }
 
 func (p *provider) Open(context.Context, worksite.Request) (worksite.Site, error) {
 	return p.site, p.err
@@ -159,11 +157,4 @@ func TestRelease(t *testing.T) {
 
 	_, err = sites.Release(t.Context(), worksite.Site{Provider: "gone", Name: "x"}, false)
 	assert.ErrorIs(t, err, worksite.ErrUnknownProvider)
-}
-
-func TestStatuses(t *testing.T) {
-	status := worksite.Status{Provider: "colony", Code: "COLONY_NOT_FOUND"}
-	sites := worksite.NewSites(folder.New(), []worksite.Provider{&provider{name: "colony", status: status}})
-
-	assert.Equal(t, []worksite.Status{status}, sites.Statuses(t.Context()), "the folder is always there")
 }
