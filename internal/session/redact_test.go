@@ -31,6 +31,7 @@ func full() *hubloov1.Session {
 			Credentials:        map[string]string{"github": "ghu-token"},
 			ClaudeSettingsJson: `{"apiKeyHelper":"x"}`,
 			SealedSecrets:      []byte("sealed"),
+			Worksite:           proto.String("colony"),
 		},
 	}
 }
@@ -59,6 +60,7 @@ func TestRedactCopiesEverySessionFieldButTheSecretsOfItsSettings(t *testing.T) {
 	want.Settings = &hubloov1.SessionSettings{
 		Model: "opus", Effort: "high", PermissionMode: "plan", ArchiveOnMerge: true,
 		Env: map[string]string{"ANTHROPIC_API_KEY": ""}, Credentials: map[string]string{"github": ""},
+		Worksite: proto.String("colony"),
 	}
 	assert.True(t, proto.Equal(want, got), "got %v", got)
 	assert.Equal(t, "sk-secret", s.GetSettings().GetEnv()["ANTHROPIC_API_KEY"], "the session is left as is")
@@ -67,7 +69,7 @@ func TestRedactCopiesEverySessionFieldButTheSecretsOfItsSettings(t *testing.T) {
 
 // The fields of the settings are each copied or redacted on purpose: a new one fails this test.
 func TestRedactSettingsSaysWhatBecomesOfEveryField(t *testing.T) {
-	copied := []string{"archive_on_merge", "effort", "model", "permission_mode"}
+	copied := []string{"archive_on_merge", "effort", "model", "permission_mode", "worksite"}
 	namesOnly := []string{"credentials", "env"}
 	dropped := []string{"claude_settings_json", "sealed_secrets"}
 	all := slices.Concat(copied, namesOnly, dropped)

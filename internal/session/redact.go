@@ -67,6 +67,7 @@ func RedactSettings(settings *hubloov1.SessionSettings) *hubloov1.SessionSetting
 		Env:            names(settings.GetEnv()),
 		ArchiveOnMerge: settings.GetArchiveOnMerge(),
 		Credentials:    names(settings.GetCredentials()),
+		Worksite:       settings.Worksite,
 	}
 }
 
