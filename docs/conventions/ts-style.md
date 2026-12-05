@@ -1,6 +1,6 @@
 # TypeScript style
 
-The runner (`apps/runner`) follows the tooling of octopod:
+The runner (`apps/runner`) follows these rules:
 
 - TypeScript in its strictest settings (`tsconfig.json`), relative imports with the `.js`
   extension.
