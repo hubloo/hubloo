@@ -11,7 +11,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file hubloo/v1/machine.proto.
  */
 export const file_hubloo_v1_machine: GenFile = /*@__PURE__*/
-  fileDesc("ChdodWJsb28vdjEvbWFjaGluZS5wcm90bxIJaHVibG9vLnYxIokBCgdNYWNoaW5lEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSCgoCb3MYAyABKAkSDAoEYXJjaBgEIAEoCRIPCgd2ZXJzaW9uGAUgASgJEhQKDGFwaV92ZXJzaW9ucxgGIAMoCRIjCgRrZXlzGAcgASgLMhUuaHVibG9vLnYxLlNlcnZlcktleXMiYwoKU2VydmVyS2V5cxIaChJzaWduaW5nX3B1YmxpY19rZXkYASABKAwSGgoSc2VhbGluZ19wdWJsaWNfa2V5GAIgASgMEh0KFXNlYWxpbmdfa2V5X3NpZ25hdHVyZRgDIAEoDCITChFHZXRNYWNoaW5lUmVxdWVzdCI5ChJHZXRNYWNoaW5lUmVzcG9uc2USIwoHbWFjaGluZRgBIAEoCzISLmh1Ymxvby52MS5NYWNoaW5lIg8KDVN0cmVhbVJlcXVlc3QiEAoOU3RyZWFtUmVzcG9uc2UiJgoWTGlzdERpcmVjdG9yaWVzUmVxdWVzdBIMCgRwYXRoGAEgASgJIicKCURpcmVjdG9yeRIMCgRuYW1lGAEgASgJEgwKBHBhdGgYAiABKAkiUgoXTGlzdERpcmVjdG9yaWVzUmVzcG9uc2USDAoEcGF0aBgBIAEoCRIpCgtkaXJlY3RvcmllcxgCIAMoCzIULmh1Ymxvby52MS5EaXJlY3RvcnkytgIKDk1hY2hpbmVTZXJ2aWNlEl4KCkdldE1hY2hpbmUSHC5odWJsb28udjEuR2V0TWFjaGluZVJlcXVlc3QaHS5odWJsb28udjEuR2V0TWFjaGluZVJlc3BvbnNlIhOC0+STAg0SCy92MS9tYWNoaW5lElEKBlN0cmVhbRIYLmh1Ymxvby52MS5TdHJlYW1SZXF1ZXN0GhkuaHVibG9vLnYxLlN0cmVhbVJlc3BvbnNlIhKC0+STAgwSCi92MS9zdHJlYW0ScQoPTGlzdERpcmVjdG9yaWVzEiEuaHVibG9vLnYxLkxpc3REaXJlY3Rvcmllc1JlcXVlc3QaIi5odWJsb28udjEuTGlzdERpcmVjdG9yaWVzUmVzcG9uc2UiF4LT5JMCERIPL3YxL2RpcmVjdG9yaWVzQpwBCg1jb20uaHVibG9vLnYxQgxNYWNoaW5lUHJvdG9QAVo4Z2l0aHViLmNvbS9odWJsb28vaHVibG9vL2ludGVybmFsL2dlbi9odWJsb28vdjE7aHVibG9vdjGiAgNIWFiqAglIdWJsb28uVjHKAglIdWJsb29cVjHiAhVIdWJsb29cVjFcR1BCTWV0YWRhdGHqAgpIdWJsb286OlYxYgZwcm90bzM", [file_google_api_annotations]);
+  fileDesc("ChdodWJsb28vdjEvbWFjaGluZS5wcm90bxIJaHVibG9vLnYxIokBCgdNYWNoaW5lEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSCgoCb3MYAyABKAkSDAoEYXJjaBgEIAEoCRIPCgd2ZXJzaW9uGAUgASgJEhQKDGFwaV92ZXJzaW9ucxgGIAMoCRIjCgRrZXlzGAcgASgLMhUuaHVibG9vLnYxLlNlcnZlcktleXMiYwoKU2VydmVyS2V5cxIaChJzaWduaW5nX3B1YmxpY19rZXkYASABKAwSGgoSc2VhbGluZ19wdWJsaWNfa2V5GAIgASgMEh0KFXNlYWxpbmdfa2V5X3NpZ25hdHVyZRgDIAEoDCITChFHZXRNYWNoaW5lUmVxdWVzdCI5ChJHZXRNYWNoaW5lUmVzcG9uc2USIwoHbWFjaGluZRgBIAEoCzISLmh1Ymxvby52MS5NYWNoaW5lIg8KDVN0cmVhbVJlcXVlc3QiEAoOU3RyZWFtUmVzcG9uc2UiJgoWTGlzdERpcmVjdG9yaWVzUmVxdWVzdBIMCgRwYXRoGAEgASgJIicKCURpcmVjdG9yeRIMCgRuYW1lGAEgASgJEgwKBHBhdGgYAiABKAkiUgoXTGlzdERpcmVjdG9yaWVzUmVzcG9uc2USDAoEcGF0aBgBIAEoCRIpCgtkaXJlY3RvcmllcxgCIAMoCzIULmh1Ymxvby52MS5EaXJlY3RvcnkiRQoEVG9vbBIMCgRuYW1lGAEgASgJEg0KBXRpdGxlGAIgASgJEg8KB3ZlcnNpb24YAyABKAkSDwoHcHJvYmxlbRgEIAEoCSISChBMaXN0VG9vbHNSZXF1ZXN0IjMKEUxpc3RUb29sc1Jlc3BvbnNlEh4KBXRvb2xzGAEgAygLMg8uaHVibG9vLnYxLlRvb2wymQMKDk1hY2hpbmVTZXJ2aWNlEl4KCkdldE1hY2hpbmUSHC5odWJsb28udjEuR2V0TWFjaGluZVJlcXVlc3QaHS5odWJsb28udjEuR2V0TWFjaGluZVJlc3BvbnNlIhOC0+STAg0SCy92MS9tYWNoaW5lElEKBlN0cmVhbRIYLmh1Ymxvby52MS5TdHJlYW1SZXF1ZXN0GhkuaHVibG9vLnYxLlN0cmVhbVJlc3BvbnNlIhKC0+STAgwSCi92MS9zdHJlYW0ScQoPTGlzdERpcmVjdG9yaWVzEiEuaHVibG9vLnYxLkxpc3REaXJlY3Rvcmllc1JlcXVlc3QaIi5odWJsb28udjEuTGlzdERpcmVjdG9yaWVzUmVzcG9uc2UiF4LT5JMCERIPL3YxL2RpcmVjdG9yaWVzEmEKCUxpc3RUb29scxIbLmh1Ymxvby52MS5MaXN0VG9vbHNSZXF1ZXN0GhwuaHVibG9vLnYxLkxpc3RUb29sc1Jlc3BvbnNlIhmC0+STAhMSES92MS9tYWNoaW5lL3Rvb2xzQpwBCg1jb20uaHVibG9vLnYxQgxNYWNoaW5lUHJvdG9QAVo4Z2l0aHViLmNvbS9odWJsb28vaHVibG9vL2ludGVybmFsL2dlbi9odWJsb28vdjE7aHVibG9vdjGiAgNIWFiqAglIdWJsb28uVjHKAglIdWJsb29cVjHiAhVIdWJsb29cVjFcR1BCTWV0YWRhdGHqAgpIdWJsb286OlYxYgZwcm90bzM", [file_google_api_annotations]);
 
 /**
  * Machine is the identity of the service of a machine and what it can do.
@@ -252,6 +252,85 @@ export const ListDirectoriesResponseSchema: GenMessage<ListDirectoriesResponse> 
   messageDesc(file_hubloo_v1_machine, 8);
 
 /**
+ * Tool is a program installed on the machine that its service relies on, such as Colony.
+ *
+ * @generated from message hubloo.v1.Tool
+ */
+export type Tool = Message<"hubloo.v1.Tool"> & {
+  /**
+   * Its stable name, such as colony.
+   *
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * Its name as people read it, such as Colony.
+   *
+   * @generated from field: string title = 2;
+   */
+  title: string;
+
+  /**
+   * Its version; empty when unknown.
+   *
+   * @generated from field: string version = 3;
+   */
+  version: string;
+
+  /**
+   * The stable code of why the service cannot use it now: TOOL_UNREACHABLE (it does not answer),
+   * TOOL_INCOMPATIBLE (it speaks no version of its API the service speaks), TOOL_OUTDATED (too old
+   * for what the service needs), or a later one; empty when the service uses it.
+   *
+   * @generated from field: string problem = 4;
+   */
+  problem: string;
+};
+
+/**
+ * Describes the message hubloo.v1.Tool.
+ * Use `create(ToolSchema)` to create a new message.
+ */
+export const ToolSchema: GenMessage<Tool> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_machine, 9);
+
+/**
+ * ListToolsRequest asks for the tools of the machine.
+ *
+ * @generated from message hubloo.v1.ListToolsRequest
+ */
+export type ListToolsRequest = Message<"hubloo.v1.ListToolsRequest"> & {
+};
+
+/**
+ * Describes the message hubloo.v1.ListToolsRequest.
+ * Use `create(ListToolsRequestSchema)` to create a new message.
+ */
+export const ListToolsRequestSchema: GenMessage<ListToolsRequest> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_machine, 10);
+
+/**
+ * ListToolsResponse carries the tools installed on the machine, by name; a tool that is not
+ * installed is not listed.
+ *
+ * @generated from message hubloo.v1.ListToolsResponse
+ */
+export type ListToolsResponse = Message<"hubloo.v1.ListToolsResponse"> & {
+  /**
+   * @generated from field: repeated hubloo.v1.Tool tools = 1;
+   */
+  tools: Tool[];
+};
+
+/**
+ * Describes the message hubloo.v1.ListToolsResponse.
+ * Use `create(ListToolsResponseSchema)` to create a new message.
+ */
+export const ListToolsResponseSchema: GenMessage<ListToolsResponse> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_machine, 11);
+
+/**
  * MachineService describes the machine whose service answers.
  *
  * @generated from service hubloo.v1.MachineService
@@ -288,6 +367,17 @@ export const MachineService: GenService<{
     methodKind: "unary";
     input: typeof ListDirectoriesRequestSchema;
     output: typeof ListDirectoriesResponseSchema;
+  },
+  /**
+   * ListTools lists the tools installed on the machine that its service relies on, such as Colony,
+   * and whether it can use them now.
+   *
+   * @generated from rpc hubloo.v1.MachineService.ListTools
+   */
+  listTools: {
+    methodKind: "unary";
+    input: typeof ListToolsRequestSchema;
+    output: typeof ListToolsResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_hubloo_v1_machine, 0);
