@@ -75,6 +75,28 @@
         }
       }
     },
+    "In a %@ environment, apart from your folder" : {
+      "comment" : "The provider that prepares the worksite, by its name, such as Colony.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans un environnement %@, à part de ton dossier"
+          }
+        }
+      }
+    },
+    "Its current commit, with your changes" : {
+      "comment" : "The folder of the session on a detached HEAD.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Son commit actuel, avec tes changements"
+          }
+        }
+      }
+    },
     "Machine" : {
       "comment" : "The machine a new session runs on.",
       "localizations" : {
@@ -103,6 +125,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Modèle"
+          }
+        }
+      }
+    },
+    "New branch" : {
+      "comment" : "The place of a new session that a provider prepares apart from the folder, on a new branch.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nouvelle branche"
+          }
+        }
+      }
+    },
+    "New branch from %@" : {
+      "comment" : "A worksite on a new branch from the default branch of the origin, named.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nouvelle branche depuis %@"
           }
         }
       }
@@ -138,6 +182,16 @@
         }
       }
     },
+    "The current branch of the folder, with your changes" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La branche actuelle du dossier, avec tes changements"
+          }
+        }
+      }
+    },
     "The machine didn’t answer" : {
       "localizations" : {
         "fr" : {
@@ -154,6 +208,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "La session n’a pas pu démarrer"
+          }
+        }
+      }
+    },
+    "This folder" : {
+      "comment" : "The folder of the session on a detached HEAD, which has no branch to name it.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce dossier"
           }
         }
       }
@@ -186,6 +251,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sur quoi on travaille ?"
+          }
+        }
+      }
+    },
+    "Where the agent works" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Où travaille l'agent"
           }
         }
       }
