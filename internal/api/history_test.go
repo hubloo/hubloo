@@ -34,6 +34,7 @@ import (
 	searchmocks "github.com/hubloo/hubloo/internal/search/mocks"
 	sessionmocks "github.com/hubloo/hubloo/internal/sessionservice/mocks"
 	streammocks "github.com/hubloo/hubloo/internal/stream/mocks"
+	toolmocks "github.com/hubloo/hubloo/internal/tool/mocks"
 	usermocks "github.com/hubloo/hubloo/internal/user/mocks"
 )
 
@@ -48,7 +49,7 @@ func serveHistory(t *testing.T, imports *importermocks.Service, users identity.I
 // historyHandler is the handler of the API, which marks no request local by itself.
 func historyHandler(t *testing.T, imports *importermocks.Service, users identity.Identity) http.Handler {
 	t.Helper()
-	return api.NewHandler(mocks.NewMachineService(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t), users,
+	return api.NewHandler(mocks.NewMachineService(t), toolmocks.NewTools(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t), users,
 		projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t), sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), inspectormocks.NewInspector(t), imports,
 		directorymocks.NewDisk(t), usermocks.NewKeyRepository(t), zerolog.Nop())
 }

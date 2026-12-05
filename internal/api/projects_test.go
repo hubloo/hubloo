@@ -27,6 +27,7 @@ import (
 	searchmocks "github.com/hubloo/hubloo/internal/search/mocks"
 	sessionmocks "github.com/hubloo/hubloo/internal/sessionservice/mocks"
 	streammocks "github.com/hubloo/hubloo/internal/stream/mocks"
+	toolmocks "github.com/hubloo/hubloo/internal/tool/mocks"
 	usermocks "github.com/hubloo/hubloo/internal/user/mocks"
 )
 
@@ -45,7 +46,7 @@ func foldersRequest(
 	target, accept string,
 ) *httptest.ResponseRecorder {
 	t.Helper()
-	handler := api.NewHandler(mocks.NewMachineService(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t), users,
+	handler := api.NewHandler(mocks.NewMachineService(t), toolmocks.NewTools(t), streammocks.NewStream(t), searchmocks.NewSearchIndex(t), users,
 		projects, folders, sessionmocks.NewSessionService(t), modulemocks.NewRunner(t), inspectormocks.NewInspector(t),
 		importermocks.NewService(t), directorymocks.NewDisk(t), usermocks.NewKeyRepository(t), zerolog.Nop())
 	return serve(t, handler, target, accept)

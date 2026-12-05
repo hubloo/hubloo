@@ -37,6 +37,7 @@ import (
 	searchmocks "github.com/hubloo/hubloo/internal/search/mocks"
 	sessionmocks "github.com/hubloo/hubloo/internal/sessionservice/mocks"
 	streammocks "github.com/hubloo/hubloo/internal/stream/mocks"
+	toolmocks "github.com/hubloo/hubloo/internal/tool/mocks"
 	"github.com/hubloo/hubloo/internal/user"
 	usermocks "github.com/hubloo/hubloo/internal/user/mocks"
 	"github.com/hubloo/hubloo/pkg/kit/p256"
@@ -87,7 +88,7 @@ type keysAPI struct {
 func newKeysAPI(t *testing.T, userID string) keysAPI {
 	t.Helper()
 	a := keysAPI{keys: usermocks.NewKeyRepository(t), machines: mocks.NewMachineService(t), events: streammocks.NewStream(t)}
-	a.handler = api.NewHandler(a.machines, a.events, searchmocks.NewSearchIndex(t), local.New(identity.FixedUser(userID)),
+	a.handler = api.NewHandler(a.machines, toolmocks.NewTools(t), a.events, searchmocks.NewSearchIndex(t), local.New(identity.FixedUser(userID)),
 		projectmocks.NewProjectRepository(t), projectmocks.NewFolderInspector(t), sessionmocks.NewSessionService(t), modulemocks.NewRunner(t),
 		inspectormocks.NewInspector(t), importermocks.NewService(t), directorymocks.NewDisk(t), a.keys, zerolog.Nop())
 	return a

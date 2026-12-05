@@ -21,6 +21,7 @@ import (
 	"github.com/hubloo/hubloo/internal/search"
 	"github.com/hubloo/hubloo/internal/sessionservice"
 	"github.com/hubloo/hubloo/internal/stream"
+	"github.com/hubloo/hubloo/internal/tool"
 	"github.com/hubloo/hubloo/internal/user"
 	"github.com/hubloo/hubloo/pkg/version"
 )
@@ -59,6 +60,7 @@ type Route struct {
 // answers 501 NOT_IMPLEMENTED.
 var routes = []Route{
 	{Method: http.MethodGet, Path: "/v1/machine"},
+	{Method: http.MethodGet, Path: "/v1/machine/tools"},
 	{Method: http.MethodGet, Path: "/v1/stream"},
 	{Method: http.MethodPost, Path: "/v1/sessions"},
 	{Method: http.MethodGet, Path: "/v1/sessions"},
@@ -129,7 +131,7 @@ func NetworkOnly(route Route) bool {
 // user users resolves; a route of one listener alone answers NOT_FOUND, as an unknown one. It
 // marks nothing: the handler of each listener does (NewSocketHandler, NewNetworkHandler).
 func NewHandler(
-	machines machine.MachineService, events stream.Stream, index search.SearchIndex, users identity.Identity,
+	machines machine.MachineService, tools tool.Tools, events stream.Stream, index search.SearchIndex, users identity.Identity,
 	projects project.ProjectRepository, folders project.FolderInspector, sessions sessionservice.SessionService,
 	modules module.Runner,
 	insp inspector.Inspector, imports importer.Service, disk directory.Disk, keys user.KeyRepository, log zerolog.Logger,
@@ -159,10 +161,11 @@ func NewHandler(
 	mux.Handle("GET /v1/projects/{project_id}", authenticated(users, enc, handleGetProject(projects, enc)))
 	mux.Handle("GET /v1/folders/inspect", authenticated(users, enc, handleInspectFolder(folders, enc)))
 	mux.Handle("GET /v1/directories", authenticated(users, enc, handleListDirectories(disk, enc)))
+	mux.Handle("GET /v1/machine/tools", authenticated(users, enc, handleListTools(tools, enc)))
 	served := map[string]bool{
 		"GET /v1/machine": true, "GET /v1/stream": true, "GET /v1/search": true,
 		"GET /v1/projects": true, "GET /v1/projects/{project_id}": true, "GET /v1/folders/inspect": true,
-		"GET /v1/directories": true,
+		"GET /v1/directories": true, "GET /v1/machine/tools": true,
 	}
 	for pattern, handler := range (sessionRoutes{
 		enc: enc, identity: users, sessions: sessions, modules: modules, inspector: insp, imports: imports,

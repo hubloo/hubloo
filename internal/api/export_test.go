@@ -15,6 +15,9 @@ import (
 // MaxMessageBody is the largest body a route takes, for the tests.
 const MaxMessageBody = maxMessageBody
 
+// ToolsTimeout bounds the look at the tools of the machine, for the tests.
+const ToolsTimeout = toolsTimeout
+
 // NewNetworkHandlerAt is NewNetworkHandler with now the clock of the limit of the pairing.
 func NewNetworkHandlerAt(
 	signed identity.Identity, pairings pairing.Pairing, events stream.Stream, routes http.Handler, log zerolog.Logger,
