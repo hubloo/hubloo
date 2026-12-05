@@ -50,11 +50,12 @@ extension SuggestionSource {
 }
 
 /// SessionSuggestionSource asks the machine of the session for its commands, its skills and the
-/// files of its folder. The commands last known for the session or its folder, which the Store
-/// keeps, answer at once and are filtered as the user types; they are asked again at most every
-/// Store.menuRefreshInterval. The files are searched on each keystroke. When the machine cannot
-/// answer, it suggests what the session already used: the files the agent read or changed, the
-/// skills it loaded.
+/// files of its folder. The commands never wait for the machine, which may start an agent to list
+/// them: those last known for the session or its folder, else for another folder of its machine,
+/// which the Store keeps, answer at once and are filtered as the user types; they are asked again
+/// at most every Store.menuRefreshInterval. The files are searched on each keystroke. While no
+/// commands are known, or when the machine cannot answer, it suggests what the session already
+/// used: the files the agent read or changed, the skills it loaded.
 @MainActor
 public final class SessionSuggestionSource: SuggestionSource {
     let store: Store
@@ -66,9 +67,7 @@ public final class SessionSuggestionSource: SuggestionSource {
     public func suggestions(for trigger: SuggestionTrigger, in sessionID: String) async -> [Suggestion] {
         switch trigger.kind {
         case .command:
-            var commands = store.keptCommands(for: sessionID)
-            if commands == nil { commands = await store.refreshCommands(for: sessionID) }
-            if let commands, !commands.isEmpty {
+            if let commands = knownCommands(for: sessionID), !commands.isEmpty {
                 return SessionSuggestions.suggestions(for: trigger.query, commands: commands)
             }
         case .file:
@@ -82,8 +81,15 @@ public final class SessionSuggestionSource: SuggestionSource {
     }
 
     public func refreshCommands(in sessionID: String) async -> Bool {
-        let before = store.keptCommands(for: sessionID)
-        return await store.refreshCommands(for: sessionID) != before
+        let before = knownCommands(for: sessionID)
+        await store.refreshCommands(for: sessionID)
+        return knownCommands(for: sessionID) != before
+    }
+
+    /// The commands the list draws from: those kept for the session or its folder, else those of
+    /// another folder of its machine, which stand for them until its own come.
+    private func knownCommands(for sessionID: String) -> [Hubloo_V1_Command]? {
+        store.keptCommands(for: sessionID) ?? store.keptMachineCommands(for: sessionID)
     }
 }
 

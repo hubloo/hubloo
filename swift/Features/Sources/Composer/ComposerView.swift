@@ -147,6 +147,8 @@ public struct ComposerView: View {
         // The picker shows the model and the effort the session runs, which its machine tells when
         // the session names none.
         .task(id: model.sessionID) { await model.loadDefaultsIfNeeded() }
+        // The "/" list opens on the commands as "/" is typed, the machine asked for them already.
+        .task(id: model.sessionID) { await model.loadCommands() }
         .focusedSceneValue(\.chatDockCommands, isActiveChat ? dockCommands : nil)
     }
 
