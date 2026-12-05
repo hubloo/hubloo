@@ -195,6 +195,18 @@ import Testing
         try await app.settle { $0.focusedField === composer }
     }
 
+    @Test func aClickOnTheChatAChatBesideCameFromLeavesTheFocusInTheChatBeside() async throws {
+        let app = FocusWindow(on: .session("s1"))
+        let composer = try await app.focused()
+        app.navigation.openDraft(machineID: nil, folder: nil)
+        try await app.settle { $0.fields.count == 2 && $0.focusedField.map { $0 !== composer } ?? false }
+        let field = try #require(app.focusedField)
+
+        // A click on the chat on the left activates it, the focus left where it lands.
+        app.navigation.activate("s1")
+        try await app.holds { $0.navigation.activeColumn == .session("s1") && $0.focusedField === field }
+    }
+
     @Test func aChatLeavingItsGroupGivesTheFocusToItsNeighbour() async throws {
         let app = FocusWindow(
             on: .session("s2"), groups: [ChatGroup(id: "g", sessionIDs: ["s1", "s2", "s3"])])
