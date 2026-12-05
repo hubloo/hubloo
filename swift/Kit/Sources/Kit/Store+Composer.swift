@@ -95,7 +95,8 @@ struct ComposerMenus {
 }
 
 /// The menus of the composer, asked of the machine of each session. The Store keeps the last ones
-/// each session and each folder got, which the composer shows at once, and asks again at most every
+/// each session and each folder got, which the composer shows at once, those of another folder of
+/// the machine standing for the commands of a new folder, and asks again at most every
 /// menuRefreshInterval: switching between sessions asks nothing. A load that fails is not tried
 /// again before menuRetryDelay, however often the user types.
 extension Store {
@@ -165,6 +166,22 @@ extension Store {
     /// none stand for them.
     public func keptCommands(for sessionID: String) -> [Hubloo_V1_Command]? {
         kept(\.commands, name: "commands", for: sessionID)?.value
+    }
+
+    /// The commands another folder of the machine of a session got last; nil when none did, or once
+    /// the own load of the session failed. They stand for those of a session whose folder got none
+    /// yet, a worktree just made for it, while its machine lists them, which takes seconds when it
+    /// starts an agent to: most commands and skills are those of the user and of their plugins, the
+    /// same in every folder.
+    public func keptMachineCommands(for sessionID: String) -> [Hubloo_V1_Command]? {
+        guard !menus.failed.contains(ComposerMenus.loadKey("commands", sessionID)),
+            let machineID = machineOfSession[sessionID]
+        else { return nil }
+        let prefix = ComposerMenus.folderPrefix(machineID: machineID)
+        return menus.commands
+            .filter { $0.key.hasPrefix(prefix) }
+            .max { $0.value.fetchedAt < $1.value.fetchedAt }?
+            .value.value
     }
 
     /// Asks the machine of a session for its models, unless the session got them less than
