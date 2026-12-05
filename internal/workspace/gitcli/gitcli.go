@@ -296,10 +296,31 @@ func (g *gitCLI) Locate(ctx context.Context, dir string) (workspace.State, error
 	if err != nil {
 		return workspace.State{}, err
 	}
-	if err := g.remote(ctx, &st); err != nil {
+	if err := g.head(ctx, &st); err != nil {
+		return workspace.State{}, err
+	}
+	if err := g.origin(ctx, &st, nil); err != nil {
 		return workspace.State{}, err
 	}
 	return st, nil
+}
+
+// notASymbolicRef is the exit code of git symbolic-ref --quiet for a HEAD that names no branch.
+const notASymbolicRef = 1
+
+// head reads the current branch from HEAD alone, or that HEAD is detached, without reading the
+// changes: a branch before its first commit is named all the same.
+func (g *gitCLI) head(ctx context.Context, st *workspace.State) error {
+	out, err := g.runExpecting(ctx, st.Root, notASymbolicRef, "symbolic-ref", "--quiet", "--short", "HEAD")
+	if exitCode(err) == notASymbolicRef {
+		st.Detached = true
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	st.Branch = strings.TrimSpace(out)
+	return nil
 }
 
 func (g *gitCLI) Origin(ctx context.Context, dir string) (string, error) {

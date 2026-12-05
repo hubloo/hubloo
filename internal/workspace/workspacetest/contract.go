@@ -37,6 +37,7 @@ func Run(t *testing.T, open func(t *testing.T) workspace.GitRepository) {
 		"commits against an unknown base":          contract.commitsUnknownBase,
 		"commits of a folder outside a repository": contract.commitsNotARepository,
 		"where a folder lies in git":               contract.locate,
+		"the branch of a folder where it lies":     contract.locateBranch,
 		"the URL of origin":                        contract.origin,
 		"no origin":                                contract.noOrigin,
 		"no origin outside a repository":           contract.originNotARepository,
@@ -332,8 +333,8 @@ func (c contract) locate(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, workspace.State{
 		IsRepo: true, Root: r.Dir, GitDir: filepath.Join(r.Dir, ".git"), CommonDir: filepath.Join(r.Dir, ".git"),
-		Remote: "github.com/hubloo/api", RemoteName: "Api",
-	}, top, "only where it lies, never its changes")
+		Branch: "main", Remote: "github.com/hubloo/api", RemoteName: "Api",
+	}, top, "only where it lies and its branch, never its changes")
 	sub, err := c.repo.Locate(t.Context(), filepath.Join(r.Dir, "apps", "mac"))
 	require.NoError(t, err)
 	assert.Equal(t, r.Dir, sub.Root)
@@ -346,6 +347,31 @@ func (c contract) locate(t *testing.T) {
 	assert.Equal(t, workspace.State{}, outside)
 	_, err = c.repo.Locate(t.Context(), filepath.Join(Dir(t), "gone"))
 	require.ErrorIs(t, err, workspace.ErrDirectoryNotFound)
+}
+
+func (c contract) locateBranch(t *testing.T) {
+	remote := NewBare(t)
+	seed := Clone(t, remote)
+	seed.Commit("a.txt", "1\n", "start")
+	seed.Git("push", "--quiet", "origin", "main")
+	local := Clone(t, remote)
+	local.Git("switch", "--quiet", "--create", "feat/login")
+
+	onBranch, err := c.repo.Locate(t.Context(), local.Dir)
+	require.NoError(t, err)
+	local.Git("checkout", "--quiet", "--detach")
+	detached, err := c.repo.Locate(t.Context(), local.Dir)
+	require.NoError(t, err)
+	unborn, err := c.repo.Locate(t.Context(), NewRepo(t).Dir)
+	require.NoError(t, err)
+
+	assert.Equal(t, "feat/login", onBranch.Branch)
+	assert.False(t, onBranch.Detached)
+	assert.Equal(t, "main", onBranch.DefaultBranch, "the default branch of origin")
+	assert.Empty(t, detached.Branch)
+	assert.True(t, detached.Detached)
+	assert.Equal(t, "main", unborn.Branch, "the branch before its first commit")
+	assert.Empty(t, unborn.DefaultBranch, "no origin")
 }
 
 func (c contract) origin(t *testing.T) {
