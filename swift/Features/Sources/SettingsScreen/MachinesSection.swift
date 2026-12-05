@@ -144,7 +144,7 @@ struct MachinesSection: View {
         VStack(alignment: .leading, spacing: Spacing.l) {
             ForEach(rows.filter { $0.place != .network }) { row in
                 SettingsGroup {
-                    machineRow(row)
+                    machineRows(row)
                     if row.place == .thisMac, let options = store.importSettings(of: row.id) {
                         importRows(of: row.id, options)
                     }
@@ -166,7 +166,7 @@ struct MachinesSection: View {
                 addMachineButton
             } else {
                 SettingsGroup {
-                    ForEach(remote) { machineRow($0) }
+                    ForEach(remote) { machineRows($0) }
                     addMachineButton
                 }
                 // Removing a machine from the list leaves its service as it is.
@@ -192,6 +192,50 @@ struct MachinesSection: View {
     @ViewBuilder private var addMachineButton: some View {
         if access != nil {
             AddRowButton(String(localized: "Add a Machine", bundle: #bundle)) { isAdding = true }
+        }
+    }
+
+    /// machineRows are the row of a machine and the rows of the tools installed on it, read again
+    /// each time the page shows while the app reaches the machine.
+    @ViewBuilder private func machineRows(_ row: MachineRow) -> some View {
+        machineRow(row)
+            .task(id: row.status == .live) {
+                guard row.status == .live else { return }
+                // A service older than the tools, or one that fails, shows none.
+                try? await store.loadTools(of: row.id)
+            }
+        if row.status == .live, let tools = store.tools(of: row.id) {
+            ForEach(ToolRow.rows(tools)) { toolRow($0) }
+        }
+    }
+
+    private func toolRow(_ tool: ToolRow) -> some View {
+        SettingsRow {
+            VStack(alignment: .leading, spacing: Spacing.xxxs) {
+                SettingsRowTitle(tool.title)
+                if let advice = tool.advice {
+                    Text(advice)
+                        .textStyle(.subtitle)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        } control: {
+            HStack(spacing: Spacing.s) {
+                if !tool.version.isEmpty {
+                    Text(verbatim: tool.version).textStyle(.mono)
+                }
+                if tool.advice == nil {
+                    Image(.done)
+                        .iconSize(.small)
+                        .foregroundStyle(theme.success)
+                        .accessibilityLabel(LocalizedStringResource("In use", bundle: #bundle))
+                } else {
+                    Image(.warning)
+                        .iconSize(.small)
+                        .foregroundStyle(theme.attention)
+                        .accessibilityLabel(LocalizedStringResource("Not in use", bundle: #bundle))
+                }
+            }
         }
     }
 

@@ -157,6 +157,16 @@
         }
       }
     },
+    "Can’t be used on this machine." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inutilisable sur cette machine."
+          }
+        }
+      }
+    },
     "Can’t reach %@. Check that the machine is on and its port open." : {
       "comment" : "Adding a machine: nothing answered at the address of the code, given.",
       "localizations" : {
@@ -283,6 +293,26 @@
         }
       }
     },
+    "Doesn’t answer on this machine." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ne répond pas sur cette machine."
+          }
+        }
+      }
+    },
+    "Doesn’t speak the version Hubloo speaks: update the older of the two." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ne parle pas la version de Hubloo : mets à jour le plus ancien des deux."
+          }
+        }
+      }
+    },
     "Edit…" : {
       "localizations" : {
         "fr" : {
@@ -340,6 +370,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Importer automatiquement les nouvelles conversations"
+          }
+        }
+      }
+    },
+    "In use" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utilisé"
           }
         }
       }
@@ -455,6 +495,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nouvelles sessions"
+          }
+        }
+      }
+    },
+    "Not in use" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inutilisé"
           }
         }
       }
@@ -833,6 +883,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Trop de tentatives. Attends une minute, puis réessaie."
+          }
+        }
+      }
+    },
+    "Too old for Hubloo: update it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trop ancien pour Hubloo : mets-le à jour."
           }
         }
       }
