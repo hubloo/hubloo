@@ -75,28 +75,6 @@
         }
       }
     },
-    "In a %@ environment, apart from your folder" : {
-      "comment" : "The provider that prepares the worksite, by its name, such as Colony.",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dans un environnement %@, à part de ton dossier"
-          }
-        }
-      }
-    },
-    "Its current commit, with your changes" : {
-      "comment" : "The folder of the session on a detached HEAD.",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Son commit actuel, avec tes changements"
-          }
-        }
-      }
-    },
     "Machine" : {
       "comment" : "The machine a new session runs on.",
       "localizations" : {
@@ -140,17 +118,6 @@
         }
       }
     },
-    "New branch from %@" : {
-      "comment" : "A worksite on a new branch from the default branch of the origin, named.",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nouvelle branche depuis %@"
-          }
-        }
-      }
-    },
     "Offline" : {
       "comment" : "A machine the app does not reach now: no session starts on it.",
       "localizations" : {
@@ -178,16 +145,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chercher ou coller un chemin…"
-          }
-        }
-      }
-    },
-    "The current branch of the folder, with your changes" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La branche actuelle du dossier, avec tes changements"
           }
         }
       }

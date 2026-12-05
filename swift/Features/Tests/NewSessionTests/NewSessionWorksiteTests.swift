@@ -144,10 +144,8 @@ private func answer(branch: String = "feat/login", offers: [Hubloo_V1_WorksiteOf
 }
 
 @Suite struct FolderWorksitesTests {
-    private func worksites(branch: String = "feat/login", base: String = "main") -> FolderWorksites {
-        var offer = colony
-        offer.base = base
-        return FolderWorksites(machineID: "mac", folder: "/repo", branch: branch, offers: [offer])
+    private func worksites(branch: String = "feat/login") -> FolderWorksites {
+        FolderWorksites(machineID: "mac", folder: "/repo", branch: branch, offers: [colony])
     }
 
     @Test func namesTheBranchTheAgentWillWorkOn() {
@@ -160,22 +158,10 @@ private func answer(branch: String = "feat/login", offers: [Hubloo_V1_WorksiteOf
         let entries = worksites().entries
 
         #expect(entries.map(\.id) == ["colony", ""])
-        #expect(entries.map(\.title) == ["New branch from main", "feat/login"])
-        #expect(
-            entries.map(\.detail) == [
-                "In a Colony environment, apart from your folder",
-                "The current branch of the folder, with your changes",
-            ])
+        #expect(entries.map(\.title) == ["New branch", "feat/login"])
     }
 
-    @Test func saysANewBranchWithoutItsBaseWhenUnknown() {
-        #expect(worksites(base: "").entries.first?.title == "New branch")
-    }
-
-    @Test func saysTheFolderAsItStandsOnADetachedHead() {
-        let folder = worksites(branch: "").entries.last
-
-        #expect(folder?.title == "This folder")
-        #expect(folder?.detail == "Its current commit, with your changes")
+    @Test func namesTheFolderOnADetachedHeadInTheMenu() {
+        #expect(worksites(branch: "").entries.last?.title == "This folder")
     }
 }

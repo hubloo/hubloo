@@ -12,7 +12,6 @@ public struct FolderWorksites: Equatable, Sendable {
         /// folder.
         public let id: String
         public let title: String
-        public let detail: String
     }
 
     /// machineID and folder are the machine and the folder the answer is about.
@@ -41,23 +40,10 @@ public struct FolderWorksites: Equatable, Sendable {
         return String(localized: "New branch", bundle: #bundle)
     }
 
-    /// entries are the choices of the menu: each worksite offered, then the folder.
+    /// entries are the choices of the menu, each named as the line would name it: each worksite
+    /// offered, then the folder.
     var entries: [Entry] {
-        offers.map { offer in
-            Entry(
-                id: offer.provider,
-                title: offer.base.isEmpty
-                    ? String(localized: "New branch", bundle: #bundle)
-                    : String(localized: "New branch from \(offer.base)", bundle: #bundle),
-                detail: String(localized: "In a \(offer.title) environment, apart from your folder", bundle: #bundle))
-        }
-            + [
-                Entry(
-                    id: "", title: folderTitle,
-                    detail: branch.isEmpty
-                        ? String(localized: "Its current commit, with your changes", bundle: #bundle)
-                        : String(localized: "The current branch of the folder, with your changes", bundle: #bundle))
-            ]
+        (offers.map(\.provider) + [""]).map { Entry(id: $0, title: title(of: $0)) }
     }
 
     /// folderTitle names the folder by its branch, which the app shows as git names it.

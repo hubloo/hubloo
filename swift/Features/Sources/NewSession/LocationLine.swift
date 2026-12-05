@@ -139,7 +139,7 @@ struct WorksiteMenu: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(entries) { entry in
-                MenuItem(entry.title, symbol: .branch, detail: entry.detail, isChecked: entry.id == selection) {
+                MenuItem(entry.title, symbol: .branch, isChecked: entry.id == selection) {
                     onPick(entry.id)
                 }
             }
