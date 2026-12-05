@@ -743,7 +743,10 @@ func (x *GetProjectResponse) GetProject() *Project {
 type InspectFolderRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The absolute path of the folder.
-	Path          string `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	Path string `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	// Whether to ask the providers of worksites of the machine what they would prepare for a
+	// session in the folder, which may take seconds: looking for what serves them may start it.
+	Worksites     bool `protobuf:"varint,2,opt,name=worksites,proto3" json:"worksites,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -785,6 +788,13 @@ func (x *InspectFolderRequest) GetPath() string {
 	return ""
 }
 
+func (x *InspectFolderRequest) GetWorksites() bool {
+	if x != nil {
+		return x.Worksites
+	}
+	return false
+}
+
 type InspectFolderResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The path through its symbolic links, as a session started in it is given: /tmp is /private/tmp
@@ -801,7 +811,13 @@ type InspectFolderResponse struct {
 	// empty at the top and outside a repository.
 	Place string `protobuf:"bytes,5,opt,name=place,proto3" json:"place,omitempty"`
 	// Whether the folder lies in a linked worktree rather than the main working tree.
-	Worktree      bool `protobuf:"varint,6,opt,name=worktree,proto3" json:"worktree,omitempty"`
+	Worktree bool `protobuf:"varint,6,opt,name=worktree,proto3" json:"worktree,omitempty"`
+	// The current branch of the folder; empty outside a repository or on a detached HEAD.
+	Branch string `protobuf:"bytes,7,opt,name=branch,proto3" json:"branch,omitempty"`
+	// The worksites the providers of the machine would prepare for a session in the folder, the one
+	// a session gets without a choice first; empty unless the request asked for them, the folder
+	// exists and a provider serves it.
+	Worksites     []*WorksiteOffer `protobuf:"bytes,8,rep,name=worksites,proto3" json:"worksites,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -878,6 +894,87 @@ func (x *InspectFolderResponse) GetWorktree() bool {
 	return false
 }
 
+func (x *InspectFolderResponse) GetBranch() string {
+	if x != nil {
+		return x.Branch
+	}
+	return ""
+}
+
+func (x *InspectFolderResponse) GetWorksites() []*WorksiteOffer {
+	if x != nil {
+		return x.Worksites
+	}
+	return nil
+}
+
+// WorksiteOffer is a worksite a provider of the machine would prepare for a session in a folder,
+// as InspectFolder offers it: nothing is prepared to answer.
+type WorksiteOffer struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The provider that would prepare it, such as colony: what SessionSettings.worksite names to
+	// choose it.
+	Provider string `protobuf:"bytes,1,opt,name=provider,proto3" json:"provider,omitempty"`
+	// The name of the provider as the app shows it, such as Colony.
+	Title string `protobuf:"bytes,2,opt,name=title,proto3" json:"title,omitempty"`
+	// The branch the worksite would start a new branch from, as the repository of the folder knows
+	// the default branch of its origin, such as main; empty when it does not know.
+	Base          string `protobuf:"bytes,3,opt,name=base,proto3" json:"base,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WorksiteOffer) Reset() {
+	*x = WorksiteOffer{}
+	mi := &file_hubloo_v1_project_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WorksiteOffer) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WorksiteOffer) ProtoMessage() {}
+
+func (x *WorksiteOffer) ProtoReflect() protoreflect.Message {
+	mi := &file_hubloo_v1_project_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WorksiteOffer.ProtoReflect.Descriptor instead.
+func (*WorksiteOffer) Descriptor() ([]byte, []int) {
+	return file_hubloo_v1_project_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *WorksiteOffer) GetProvider() string {
+	if x != nil {
+		return x.Provider
+	}
+	return ""
+}
+
+func (x *WorksiteOffer) GetTitle() string {
+	if x != nil {
+		return x.Title
+	}
+	return ""
+}
+
+func (x *WorksiteOffer) GetBase() string {
+	if x != nil {
+		return x.Base
+	}
+	return ""
+}
+
 var File_hubloo_v1_project_proto protoreflect.FileDescriptor
 
 const file_hubloo_v1_project_proto_rawDesc = "" +
@@ -931,16 +1028,23 @@ const file_hubloo_v1_project_proto_rawDesc = "" +
 	"\n" +
 	"project_id\x18\x01 \x01(\tR\tprojectId\"B\n" +
 	"\x12GetProjectResponse\x12,\n" +
-	"\aproject\x18\x01 \x01(\v2\x12.hubloo.v1.ProjectR\aproject\"*\n" +
+	"\aproject\x18\x01 \x01(\v2\x12.hubloo.v1.ProjectR\aproject\"H\n" +
 	"\x14InspectFolderRequest\x12\x12\n" +
-	"\x04path\x18\x01 \x01(\tR\x04path\"\xa6\x01\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x12\x1c\n" +
+	"\tworksites\x18\x02 \x01(\bR\tworksites\"\xf6\x01\n" +
 	"\x15InspectFolderResponse\x12\x12\n" +
 	"\x04path\x18\x01 \x01(\tR\x04path\x12\x16\n" +
 	"\x06exists\x18\x02 \x01(\bR\x06exists\x12\x17\n" +
 	"\ais_repo\x18\x03 \x01(\bR\x06isRepo\x12\x16\n" +
 	"\x06remote\x18\x04 \x01(\tR\x06remote\x12\x14\n" +
 	"\x05place\x18\x05 \x01(\tR\x05place\x12\x1a\n" +
-	"\bworktree\x18\x06 \x01(\bR\bworktree*\xaf\x01\n" +
+	"\bworktree\x18\x06 \x01(\bR\bworktree\x12\x16\n" +
+	"\x06branch\x18\a \x01(\tR\x06branch\x126\n" +
+	"\tworksites\x18\b \x03(\v2\x18.hubloo.v1.WorksiteOfferR\tworksites\"U\n" +
+	"\rWorksiteOffer\x12\x1a\n" +
+	"\bprovider\x18\x01 \x01(\tR\bprovider\x12\x14\n" +
+	"\x05title\x18\x02 \x01(\tR\x05title\x12\x12\n" +
+	"\x04base\x18\x03 \x01(\tR\x04base*\xaf\x01\n" +
 	"\x10PullRequestState\x12\"\n" +
 	"\x1ePULL_REQUEST_STATE_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17PULL_REQUEST_STATE_OPEN\x10\x01\x12\x1c\n" +
@@ -973,7 +1077,7 @@ func file_hubloo_v1_project_proto_rawDescGZIP() []byte {
 }
 
 var file_hubloo_v1_project_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_hubloo_v1_project_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_hubloo_v1_project_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_hubloo_v1_project_proto_goTypes = []any{
 	(PullRequestState)(0),         // 0: hubloo.v1.PullRequestState
 	(ChecksState)(0),              // 1: hubloo.v1.ChecksState
@@ -987,29 +1091,31 @@ var file_hubloo_v1_project_proto_goTypes = []any{
 	(*GetProjectResponse)(nil),    // 9: hubloo.v1.GetProjectResponse
 	(*InspectFolderRequest)(nil),  // 10: hubloo.v1.InspectFolderRequest
 	(*InspectFolderResponse)(nil), // 11: hubloo.v1.InspectFolderResponse
-	(*timestamppb.Timestamp)(nil), // 12: google.protobuf.Timestamp
+	(*WorksiteOffer)(nil),         // 12: hubloo.v1.WorksiteOffer
+	(*timestamppb.Timestamp)(nil), // 13: google.protobuf.Timestamp
 }
 var file_hubloo_v1_project_proto_depIdxs = []int32{
-	12, // 0: hubloo.v1.Project.create_time:type_name -> google.protobuf.Timestamp
-	12, // 1: hubloo.v1.Project.update_time:type_name -> google.protobuf.Timestamp
+	13, // 0: hubloo.v1.Project.create_time:type_name -> google.protobuf.Timestamp
+	13, // 1: hubloo.v1.Project.update_time:type_name -> google.protobuf.Timestamp
 	5,  // 2: hubloo.v1.GitState.commits:type_name -> hubloo.v1.GitCommit
 	4,  // 3: hubloo.v1.GitState.pull_request:type_name -> hubloo.v1.PullRequest
 	0,  // 4: hubloo.v1.PullRequest.state:type_name -> hubloo.v1.PullRequestState
 	1,  // 5: hubloo.v1.PullRequest.checks:type_name -> hubloo.v1.ChecksState
-	12, // 6: hubloo.v1.GitCommit.time:type_name -> google.protobuf.Timestamp
+	13, // 6: hubloo.v1.GitCommit.time:type_name -> google.protobuf.Timestamp
 	2,  // 7: hubloo.v1.ListProjectsResponse.projects:type_name -> hubloo.v1.Project
 	2,  // 8: hubloo.v1.GetProjectResponse.project:type_name -> hubloo.v1.Project
-	6,  // 9: hubloo.v1.ProjectService.ListProjects:input_type -> hubloo.v1.ListProjectsRequest
-	8,  // 10: hubloo.v1.ProjectService.GetProject:input_type -> hubloo.v1.GetProjectRequest
-	10, // 11: hubloo.v1.ProjectService.InspectFolder:input_type -> hubloo.v1.InspectFolderRequest
-	7,  // 12: hubloo.v1.ProjectService.ListProjects:output_type -> hubloo.v1.ListProjectsResponse
-	9,  // 13: hubloo.v1.ProjectService.GetProject:output_type -> hubloo.v1.GetProjectResponse
-	11, // 14: hubloo.v1.ProjectService.InspectFolder:output_type -> hubloo.v1.InspectFolderResponse
-	12, // [12:15] is the sub-list for method output_type
-	9,  // [9:12] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	12, // 9: hubloo.v1.InspectFolderResponse.worksites:type_name -> hubloo.v1.WorksiteOffer
+	6,  // 10: hubloo.v1.ProjectService.ListProjects:input_type -> hubloo.v1.ListProjectsRequest
+	8,  // 11: hubloo.v1.ProjectService.GetProject:input_type -> hubloo.v1.GetProjectRequest
+	10, // 12: hubloo.v1.ProjectService.InspectFolder:input_type -> hubloo.v1.InspectFolderRequest
+	7,  // 13: hubloo.v1.ProjectService.ListProjects:output_type -> hubloo.v1.ListProjectsResponse
+	9,  // 14: hubloo.v1.ProjectService.GetProject:output_type -> hubloo.v1.GetProjectResponse
+	11, // 15: hubloo.v1.ProjectService.InspectFolder:output_type -> hubloo.v1.InspectFolderResponse
+	13, // [13:16] is the sub-list for method output_type
+	10, // [10:13] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_v1_project_proto_init() }
@@ -1023,7 +1129,7 @@ func file_hubloo_v1_project_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hubloo_v1_project_proto_rawDesc), len(file_hubloo_v1_project_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   10,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

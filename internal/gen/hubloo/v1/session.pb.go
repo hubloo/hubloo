@@ -645,6 +645,11 @@ type SessionSettings struct {
 	// seal of a SessionSecrets (docs/remote.md). Write-only. A request that carries it carries none
 	// of the three in clear.
 	SealedSecrets []byte `protobuf:"bytes,8,opt,name=sealed_secrets,json=sealedSecrets,proto3" json:"sealed_secrets,omitempty"`
+	// Where the user chose, as the session was created, for its agent to work: the provider of a
+	// worksite, such as colony, among those InspectFolder offered for its folder; empty for the
+	// folder itself. Absent, the first provider that serves the folder prepares its worksite. Read
+	// the first time the session is given a worksite; a duplicate or a fork copies it.
+	Worksite      *string `protobuf:"bytes,9,opt,name=worksite,proto3,oneof" json:"worksite,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -733,6 +738,13 @@ func (x *SessionSettings) GetSealedSecrets() []byte {
 		return x.SealedSecrets
 	}
 	return nil
+}
+
+func (x *SessionSettings) GetWorksite() string {
+	if x != nil && x.Worksite != nil {
+		return *x.Worksite
+	}
+	return ""
 }
 
 // SessionSecrets are the secrets of the settings of a session, as the app seals them.
@@ -3700,7 +3712,7 @@ const file_hubloo_v1_session_proto_rawDesc = "" +
 	"\x04kept\x18\a \x01(\tR\x04kept\"O\n" +
 	"\x0eSessionFailure\x12)\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\x15.hubloo.v1.NoticeKindR\x04kind\x12\x12\n" +
-	"\x04code\x18\x02 \x01(\tR\x04code\"\xe9\x03\n" +
+	"\x04code\x18\x02 \x01(\tR\x04code\"\x97\x04\n" +
 	"\x0fSessionSettings\x12\x14\n" +
 	"\x05model\x18\x01 \x01(\tR\x05model\x12\x16\n" +
 	"\x06effort\x18\x02 \x01(\tR\x06effort\x12'\n" +
@@ -3709,13 +3721,15 @@ const file_hubloo_v1_session_proto_rawDesc = "" +
 	"\x10archive_on_merge\x18\x05 \x01(\bR\x0earchiveOnMerge\x12M\n" +
 	"\vcredentials\x18\x06 \x03(\v2+.hubloo.v1.SessionSettings.CredentialsEntryR\vcredentials\x120\n" +
 	"\x14claude_settings_json\x18\a \x01(\tR\x12claudeSettingsJson\x12%\n" +
-	"\x0esealed_secrets\x18\b \x01(\fR\rsealedSecrets\x1a6\n" +
+	"\x0esealed_secrets\x18\b \x01(\fR\rsealedSecrets\x12\x1f\n" +
+	"\bworksite\x18\t \x01(\tH\x00R\bworksite\x88\x01\x01\x1a6\n" +
 	"\bEnvEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a>\n" +
 	"\x10CredentialsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xbe\x02\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\v\n" +
+	"\t_worksite\"\xbe\x02\n" +
 	"\x0eSessionSecrets\x124\n" +
 	"\x03env\x18\x01 \x03(\v2\".hubloo.v1.SessionSecrets.EnvEntryR\x03env\x12L\n" +
 	"\vcredentials\x18\x02 \x03(\v2*.hubloo.v1.SessionSecrets.CredentialsEntryR\vcredentials\x120\n" +
@@ -4170,6 +4184,7 @@ func file_hubloo_v1_session_proto_init() {
 	file_hubloo_v1_item_proto_init()
 	file_hubloo_v1_module_proto_init()
 	file_hubloo_v1_project_proto_init()
+	file_hubloo_v1_session_proto_msgTypes[3].OneofWrappers = []any{}
 	file_hubloo_v1_session_proto_msgTypes[16].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

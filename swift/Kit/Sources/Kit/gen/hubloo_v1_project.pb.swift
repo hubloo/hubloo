@@ -408,6 +408,10 @@ public nonisolated struct Hubloo_V1_InspectFolderRequest: Sendable {
   /// The absolute path of the folder.
   public var path: String = String()
 
+  /// Whether to ask the providers of worksites of the machine what they would prepare for a
+  /// session in the folder, which may take seconds: looking for what serves them may start it.
+  public var worksites: Bool = false
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -438,6 +442,37 @@ public nonisolated struct Hubloo_V1_InspectFolderResponse: Sendable {
 
   /// Whether the folder lies in a linked worktree rather than the main working tree.
   public var worktree: Bool = false
+
+  /// The current branch of the folder; empty outside a repository or on a detached HEAD.
+  public var branch: String = String()
+
+  /// The worksites the providers of the machine would prepare for a session in the folder, the one
+  /// a session gets without a choice first; empty unless the request asked for them, the folder
+  /// exists and a provider serves it.
+  public var worksites: [Hubloo_V1_WorksiteOffer] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+/// WorksiteOffer is a worksite a provider of the machine would prepare for a session in a folder,
+/// as InspectFolder offers it: nothing is prepared to answer.
+public nonisolated struct Hubloo_V1_WorksiteOffer: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// The provider that would prepare it, such as colony: what SessionSettings.worksite names to
+  /// choose it.
+  public var provider: String = String()
+
+  /// The name of the provider as the app shows it, such as Colony.
+  public var title: String = String()
+
+  /// The branch the worksite would start a new branch from, as the repository of the folder knows
+  /// the default branch of its origin, such as main; empty when it does not know.
+  public var base: String = String()
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -915,7 +950,7 @@ nonisolated extension Hubloo_V1_GetProjectResponse: SwiftProtobuf.Message, Swift
 
 nonisolated extension Hubloo_V1_InspectFolderRequest: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".InspectFolderRequest"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}path\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}path\0\u{1}worksites\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -924,6 +959,7 @@ nonisolated extension Hubloo_V1_InspectFolderRequest: SwiftProtobuf.Message, Swi
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularStringField(value: &self.path) }()
+      case 2: try { try decoder.decodeSingularBoolField(value: &self.worksites) }()
       default: break
       }
     }
@@ -933,11 +969,15 @@ nonisolated extension Hubloo_V1_InspectFolderRequest: SwiftProtobuf.Message, Swi
     if !self.path.isEmpty {
       try visitor.visitSingularStringField(value: self.path, fieldNumber: 1)
     }
+    if self.worksites != false {
+      try visitor.visitSingularBoolField(value: self.worksites, fieldNumber: 2)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Hubloo_V1_InspectFolderRequest, rhs: Hubloo_V1_InspectFolderRequest) -> Bool {
     if lhs.path != rhs.path {return false}
+    if lhs.worksites != rhs.worksites {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -945,7 +985,7 @@ nonisolated extension Hubloo_V1_InspectFolderRequest: SwiftProtobuf.Message, Swi
 
 nonisolated extension Hubloo_V1_InspectFolderResponse: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".InspectFolderResponse"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}path\0\u{1}exists\0\u{3}is_repo\0\u{1}remote\0\u{1}place\0\u{1}worktree\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}path\0\u{1}exists\0\u{3}is_repo\0\u{1}remote\0\u{1}place\0\u{1}worktree\0\u{1}branch\0\u{1}worksites\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -959,6 +999,8 @@ nonisolated extension Hubloo_V1_InspectFolderResponse: SwiftProtobuf.Message, Sw
       case 4: try { try decoder.decodeSingularStringField(value: &self.remote) }()
       case 5: try { try decoder.decodeSingularStringField(value: &self.place) }()
       case 6: try { try decoder.decodeSingularBoolField(value: &self.worktree) }()
+      case 7: try { try decoder.decodeSingularStringField(value: &self.branch) }()
+      case 8: try { try decoder.decodeRepeatedMessageField(value: &self.worksites) }()
       default: break
       }
     }
@@ -983,6 +1025,12 @@ nonisolated extension Hubloo_V1_InspectFolderResponse: SwiftProtobuf.Message, Sw
     if self.worktree != false {
       try visitor.visitSingularBoolField(value: self.worktree, fieldNumber: 6)
     }
+    if !self.branch.isEmpty {
+      try visitor.visitSingularStringField(value: self.branch, fieldNumber: 7)
+    }
+    if !self.worksites.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.worksites, fieldNumber: 8)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -993,6 +1041,48 @@ nonisolated extension Hubloo_V1_InspectFolderResponse: SwiftProtobuf.Message, Sw
     if lhs.remote != rhs.remote {return false}
     if lhs.place != rhs.place {return false}
     if lhs.worktree != rhs.worktree {return false}
+    if lhs.branch != rhs.branch {return false}
+    if lhs.worksites != rhs.worksites {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Hubloo_V1_WorksiteOffer: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".WorksiteOffer"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}provider\0\u{1}title\0\u{1}base\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self.provider) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.title) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.base) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.provider.isEmpty {
+      try visitor.visitSingularStringField(value: self.provider, fieldNumber: 1)
+    }
+    if !self.title.isEmpty {
+      try visitor.visitSingularStringField(value: self.title, fieldNumber: 2)
+    }
+    if !self.base.isEmpty {
+      try visitor.visitSingularStringField(value: self.base, fieldNumber: 3)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Hubloo_V1_WorksiteOffer, rhs: Hubloo_V1_WorksiteOffer) -> Bool {
+    if lhs.provider != rhs.provider {return false}
+    if lhs.title != rhs.title {return false}
+    if lhs.base != rhs.base {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
