@@ -111,7 +111,9 @@
   makes each row it brings in. Its ids and shapes are laid out off the main thread
   (`SidebarModel`), and each row reads its own observable box, so a session that changes redraws
   its row alone. The views never sort, group or filter the sessions in `body`; the Store keeps the
-  sessions not archived in order as they change (`Store.sessions()`).
+  sessions not archived in order as they change (`Store.sessions()`). A press on a row of a window
+  in the background lands on the row as it brings the window forward (`TableListCell`), so the
+  user coming back from another app opens the session they click, not the one left open.
 - The Dossiers view lists the folders of the user, a list of the settings iCloud syncs
   (`FolderList`, in `Kit`), never folders gathered from the sessions: a folder knows its path on
   each machine, and a session belongs to the folder whose path on its machine is the folder it
@@ -313,7 +315,9 @@
   `Confirmation.alert`, whose one button Return and Escape both press.
 - The text of a composer takes the focus as it shows, so the user types at once: the one of the new
   session each time that screen shows and each time ⌘N or the "+" asks for it again, the one of the
-  chat as a session opens. It takes the focus of its own window and never brings the window
+  chat each time a session opens, by a click in the sidebar, a hit of the search or a link, also
+  when its chat already shows, as the session open or a chat of the group shown
+  (`Navigation.open`). It takes the focus of its own window and never brings the window
   forward, so another window keeps the keys; while a sheet is open on the window, a confirmation
   say, it waits for the sheet to close, and a window that takes the keys after the text showed
   gives it the focus then, unless another view took it meanwhile and keeps it, as the next point
