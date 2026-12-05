@@ -83,9 +83,10 @@ type GitRepository interface {
 	// state says IsRepo false.
 	State(ctx context.Context, dir string) (State, error)
 	// Locate returns where dir lies in git: of its State, only IsRepo, Root, GitDir, CommonDir,
-	// Worktree, Remote and RemoteName, without reading its changes, so that it answers quickly in
-	// a large repository, and even while its State backs off after a timeout. A folder outside
-	// any repository is no error: its state says IsRepo false.
+	// Worktree, Branch, Detached, DefaultBranch, Remote and RemoteName, without reading its
+	// changes, so that it answers quickly in a large repository, and even while its State backs
+	// off after a timeout. A folder outside any repository is no error: its state says IsRepo
+	// false.
 	Locate(ctx context.Context, dir string) (State, error)
 	// Origin returns the URL of origin of the repository of dir as its configuration writes it,
 	// for a tool that clones the repository as the user reaches it; empty without origin, and
