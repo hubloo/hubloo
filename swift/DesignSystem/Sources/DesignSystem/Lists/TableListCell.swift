@@ -22,7 +22,8 @@ public struct TableListDrag: Equatable, Sendable {
 #if os(macOS)
     /// TableListCell hosts the row of a cell. It sizes nothing itself, the table giving it its
     /// frame, and starts a drag once the pointer pressed on it moves far enough. Its size follows its
-    /// row at once, while its origin may slide, as a swipe moves it.
+    /// row at once, while its origin may slide, as a swipe moves it. A press on a row of a window in
+    /// the background lands on the row as it brings the window forward.
     final class TableListCell<Content: View>: NSHostingView<Content> {
         /// The distance the pointer moves before a press becomes a drag.
         static var dragThreshold: CGFloat { 4 }
@@ -48,6 +49,10 @@ public struct TableListDrag: Equatable, Sendable {
             // in it, off its row.
             key == "frameSize" ? nil : super.animation(forKey: key)
         }
+
+        // The user coming back from another app opens the session they click at once, rather than
+        // the session left open.
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
         override func mouseDown(with event: NSEvent) {
             pressedAt = event.locationInWindow

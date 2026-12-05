@@ -132,6 +132,12 @@ private func items(_ ids: [String], shapes: [String: Int] = [:]) -> [TableListIt
             #expect(cell.animation(forKey: "frameSize") == nil, "a row growing never animates its cell")
             #expect(cell.animation(forKey: "frameOrigin") != nil, "a swipe slides the cell")
         }
+
+        @Test func aPressOnARowOfAWindowInTheBackgroundLandsOnTheRow() {
+            let cell = TableListCell(rootView: Color.clear)
+            #expect(cell.acceptsFirstMouse(for: nil))
+            #expect(!cell.acceptsFirstResponder, "a click on a row leaves the keyboard where it was")
+        }
     }
 #endif
 
