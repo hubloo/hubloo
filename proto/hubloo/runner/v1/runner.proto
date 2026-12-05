@@ -230,7 +230,22 @@ message Event {
     Reply reply = 8;
     MessageDropped message_dropped = 9;
     WorkingFolder working_folder = 10;
+    IdleCompaction idle_compaction = 11;
   }
+}
+
+// IdleCompaction says whether the settings and the environment of the agent let the service compact
+// its conversation while it is idle, shortly before the cache of the model expires, as Claude Code
+// does in a terminal but not under the SDK. It comes once per agent, once the agent told its
+// settings; without it, the service never compacts the conversation of an idle agent.
+message IdleCompaction {
+  // Whether the agent may be compacted while idle: false when its settings turn off automatic
+  // compaction (autoCompactEnabled) or idle compaction (idleCompaction), or its environment turns
+  // off compaction (DISABLE_COMPACT, DISABLE_AUTO_COMPACT).
+  bool allowed = 1;
+  // The fewest tokens the context of the agent must fill to be worth compacting while idle: the
+  // CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS of its environment, 100,000 at least, 200,000 without it.
+  int64 min_tokens = 2;
 }
 
 // WorkingFolder gives the folder the agent works in once one of its tool calls ends, failed or not,

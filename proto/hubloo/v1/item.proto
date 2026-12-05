@@ -134,6 +134,10 @@ message Notice {
   // The summary the agent wrote of the conversation it compacted, for NOTICE_KIND_COMPACTED; empty
   // while the agent has not given it.
   string summary = 5;
+  // For NOTICE_KIND_COMPACTED, whether the service had the agent compact its conversation while it
+  // was idle, shortly before the cache of the model expired: the next message sends the summary
+  // rather than the whole conversation again, written to the cache at full price.
+  bool idle = 6;
 }
 
 // NoticeKind is what a notice says happened to the agent of a session.
