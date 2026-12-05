@@ -77,6 +77,19 @@ type translator struct {
 	// compaction is the notice of the compaction the agent last made, until the summary it wrote
 	// completes it.
 	compaction *hubloov1.Item
+	// cache is what the last call of the agent itself left in the cache of the model, and
+	// idleCompaction what the settings of the agent allow of a compaction while it is idle, nil
+	// until the runner says.
+	cache          modelCache
+	idleCompaction *runnerv1.IdleCompaction
+	// idle is the key of the message through which the service had the idle agent compact its
+	// conversation, until that turn ends; quiet says the turn runs unseen: the session keeps its
+	// state, and the turn shows as one of the agent only once the user writes during it.
+	idle  string
+	quiet bool
+	// woken says a task of the agent ended while it waited: the agent takes a turn of its own to
+	// read how, which shows only once the API begins to answer it.
+	woken bool
 
 	activity activity
 	sent     activity
@@ -135,6 +148,33 @@ type translator struct {
 	// failure the turn ends on when the agent does not.
 	retried hubloov1.ApiErrorKind
 }
+
+// modelCache is what the last call of the agent itself left in the cache of the model.
+type modelCache struct {
+	// messageID is the message of the API the call answers with, and at when the API began to
+	// answer it: the cache lives on from then.
+	messageID string
+	at        time.Time
+	// ttl is how long the cache lives without another call, as the last call that wrote to it
+	// asked; zero until a call wrote.
+	ttl time.Duration
+	// spent says the conversation was compacted since the call, or the service already decided
+	// whether to compact it: nothing is left to keep warm, or to decide, until the next call.
+	spent bool
+}
+
+// The compaction of the conversation of an idle agent, as Claude Code makes it in a terminal: nine
+// tenths into the hour its cache lives, the user is likely away, and the compaction still reads
+// the cache. A clock that comes more than idleCompactionLate past that, as a Mac that slept, finds
+// a cache that may be gone: compacting would write it all again at full price, as the next message
+// of the user would. A cache of five minutes is never kept: the user may only have paused.
+const (
+	idleCompactionTTL   = time.Hour
+	idleCompactionShare = 0.9
+	idleCompactionLate  = time.Minute
+	// idleCompactionText is the command of Claude Code that compacts the conversation.
+	idleCompactionText = "/compact"
+)
 
 // activity is what the activity line shows.
 type activity struct {
@@ -217,6 +257,12 @@ func (t *translator) userSent(
 	if _, ok := t.users[key]; ok {
 		return nil, false
 	}
+	// The user writes while the agent compacts its conversation unseen: the message waits behind
+	// the compaction, which the session now shows as a turn of the agent.
+	if t.quiet {
+		t.quiet = false
+		t.setState(hubloov1.SessionState_SESSION_STATE_WORKING)
+	}
 	item := t.newItem("")
 	item.Content = &hubloov1.Item_UserMessage{UserMessage: &hubloov1.UserMessage{
 		ClientMessageId: clientMessageID, Text: text, Queued: t.working, Unacknowledged: true,
@@ -243,6 +289,55 @@ func (t *translator) continued(key string) []executor.Update {
 		t.opener = key
 		t.beginTurn()
 	}
+	return t.flush()
+}
+
+// idleCompactionDue tells whether the service should have the agent compact its conversation now,
+// as Claude Code does in a terminal: the settings of the agent allow it; the agent is idle, with
+// no message nor question waiting; its context fills at least the tokens the settings ask; its
+// cache lives an hour, nine tenths of which went by since its last call without a compaction; and
+// no limit of the subscription is near. It answers true once per call at most: whatever it
+// answers once the time came holds until the next call.
+func (t *translator) idleCompactionDue(now time.Time) bool {
+	if !t.idleCompaction.GetAllowed() || t.working || t.woken || t.ended || t.stopping ||
+		t.state != hubloov1.SessionState_SESSION_STATE_WAITING || len(t.permissions) > 0 ||
+		len(t.queued) > 0 || len(t.unacked) > 0 || t.opener != "" {
+		return false
+	}
+	c := t.cache
+	if c.spent || c.at.IsZero() || c.ttl != idleCompactionTTL || t.contextTokens < t.idleCompaction.GetMinTokens() {
+		return false
+	}
+	// The cache expires by the clock of the API, which goes on while the Mac sleeps; the monotonic
+	// clock of a Mac stops meanwhile, so the time is read from the wall clock alone.
+	now = now.Round(0)
+	due := c.at.Add(time.Duration(float64(c.ttl) * idleCompactionShare))
+	if now.Before(due) {
+		return false
+	}
+	t.cache.spent = true
+	return now.Sub(due) <= idleCompactionLate && !t.nearLimit(now)
+}
+
+// nearLimit tells whether a limit of the subscription that has not reset yet is close or reached:
+// a compaction would spend what is left of it on a summary the user may never need.
+func (t *translator) nearLimit(now time.Time) bool {
+	for _, limit := range t.limits {
+		near := limit.Status == executor.LimitWarning || limit.Status == executor.LimitReached
+		if near && (limit.Reset.IsZero() || limit.Reset.After(now)) {
+			return true
+		}
+	}
+	return false
+}
+
+// compactingWhileIdle records the compaction the service gave the idle agent under key: it opens a
+// turn as continued does, so that a message of the user given meanwhile waits behind it, but the
+// turn runs unseen, the session waiting as it was, until the user writes.
+func (t *translator) compactingWhileIdle(key string) []executor.Update {
+	t.idle, t.quiet = key, true
+	t.opener = key
+	t.beginTurn()
 	return t.flush()
 }
 
@@ -430,6 +525,8 @@ func (t *translator) event(ev *runnerv1.Event) []executor.Update {
 		t.dropped(e.MessageDropped.GetMessageId(), e.MessageDropped.GetWithdrawn())
 	case *runnerv1.Event_WorkingFolder:
 		t.workIn(e.WorkingFolder.GetCwd())
+	case *runnerv1.Event_IdleCompaction:
+		t.idleCompaction = e.IdleCompaction
 	case *runnerv1.Event_Exited:
 		return t.exited(runnerExit(e.Exited))
 	}
@@ -499,6 +596,7 @@ func (t *translator) exited(reason, why string) []executor.Update {
 	t.endCalls()
 	t.endBackground()
 	t.working = false
+	t.idle, t.quiet = "", false
 	t.activity = activity{phase: hubloov1.ActivityPhase_ACTIVITY_PHASE_IDLE, since: t.activity.since}
 	var cause error
 	if reason == executor.ExitFailed && strings.Contains(why, conversationNotFound) {
@@ -627,6 +725,7 @@ func (t *translator) system(m *sdkMessage, raw []byte) {
 	case "compact_boundary":
 		// A sub-agent compacts a conversation of its own, not the one the user reads.
 		if m.ParentToolUseID == "" {
+			t.cache.spent = true
 			t.compacted()
 		}
 	case "permission_denied":
@@ -634,6 +733,9 @@ func (t *translator) system(m *sdkMessage, raw []byte) {
 	case "api_retry":
 		t.apiRetried(m)
 	case "task_started", "task_updated", "task_notification", "background_tasks_changed":
+		if m.Subtype == "task_notification" && !t.working {
+			t.woken = true
+		}
 		t.taskMessage(m.Subtype, raw)
 	}
 }
@@ -890,7 +992,9 @@ func (t *translator) user(m *sdkMessage) {
 // agent reads its summary in their place from now on.
 func (t *translator) compacted() {
 	item := t.newItem("")
-	item.Content = &hubloov1.Item_Notice{Notice: &hubloov1.Notice{Kind: hubloov1.NoticeKind_NOTICE_KIND_COMPACTED}}
+	item.Content = &hubloov1.Item_Notice{Notice: &hubloov1.Notice{
+		Kind: hubloov1.NoticeKind_NOTICE_KIND_COMPACTED, Idle: t.idle != "",
+	}}
 	t.compaction = item
 	t.upsert(item)
 }
@@ -1063,6 +1167,9 @@ func (t *translator) streamEvent(m *sdkMessage) {
 			t.activity.inputTokens += ev.Message.Usage.input()
 			t.messageOutput, t.startOutput, t.thinkingEstimate, t.streamedChars = 0, ev.Message.Usage.OutputTokens, 0, 0
 			t.estimateOutput()
+			if ev.Message.Usage.input() > 0 {
+				t.cached(ev.Message.ID, ev.Message.Usage)
+			}
 		}
 	case "content_block_start":
 		switch ev.ContentBlock.Type {
@@ -1149,6 +1256,26 @@ func (t *translator) request(msg apiMessage) {
 	if msg.Model != "" {
 		t.contextModel = msg.Model
 	}
+	t.cached(msg.ID, msg.Usage)
+}
+
+// cached records a call of the agent itself as the API begins to answer it, or answers it: the
+// cache of what the call read lives on from its first word, for as long as the call asked of what
+// it wrote, or the last call that wrote asked.
+func (t *translator) cached(messageID string, usage sdkUsage) {
+	if messageID == "" || messageID != t.cache.messageID {
+		t.cache = modelCache{messageID: messageID, at: t.now().Round(0), ttl: t.cache.ttl}
+	}
+	if ttl := usage.cacheTTL(); ttl > 0 {
+		t.cache.ttl = ttl
+	}
+}
+
+// cacheLost records that what the last call of the agent left in the cache of the model no longer
+// serves the conversation, as once the user rewound it or changed its model: there is nothing to
+// keep warm until the next call.
+func (t *translator) cacheLost() {
+	t.cache.spent = true
 }
 
 // contextWindow is the context window of the agent, as the result reports it: that of the model of
@@ -1218,8 +1345,12 @@ func (t *translator) result(m *sdkMessage) {
 	// whatever it stamped.
 	t.acknowledge(t.unacknowledged())
 	t.finishStreamed()
-	t.turnEnded(m)
-	t.out = append(t.out, executor.TurnEnded{Error: m.IsError})
+	// A compaction made unseen while the agent was idle ends unseen: the session waits as it did,
+	// with nothing new for the user to read but the notice of the compaction.
+	if !t.quiet {
+		t.turnEnded(m)
+		t.out = append(t.out, executor.TurnEnded{Error: m.IsError})
+	}
 	// A failure to start is the only one the agent cannot recover from by itself.
 	t.endTurn(m.StartupFailureReason != "")
 }
@@ -1323,7 +1454,7 @@ func (t *translator) beginTurn() {
 	if t.working {
 		return
 	}
-	t.working = true
+	t.working, t.woken = true, false
 	t.lastFrame = t.now()
 	t.activity = activity{phase: hubloov1.ActivityPhase_ACTIVITY_PHASE_SENDING, since: t.now()}
 	t.messageOutput, t.startOutput, t.thinkingEstimate, t.streamedChars = 0, 0, 0, 0
@@ -1331,7 +1462,7 @@ func (t *translator) beginTurn() {
 	if !t.stamps && len(t.queued) > 0 {
 		t.take(t.queued[:1:1])
 	}
-	if len(t.permissions) == 0 {
+	if len(t.permissions) == 0 && !t.quiet {
 		t.setState(hubloov1.SessionState_SESSION_STATE_WORKING)
 	}
 }
@@ -1368,6 +1499,7 @@ func (t *translator) endCalls() {
 }
 
 func (t *translator) endTurn(failed bool) {
+	t.idle, t.quiet = "", false
 	t.turnTook = nil
 	t.dropPermissions()
 	t.working = false

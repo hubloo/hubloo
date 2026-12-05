@@ -268,6 +268,7 @@ func (r *run) resolve(reply *runnerv1.Reply) {
 			// The agent that resumed the conversation runs in a new process: the one before
 			// stopped its tasks as it exited.
 			r.t.endBackground()
+			r.t.cacheLost()
 			r.post(append(r.t.flush(), rewound))
 		}
 	}
