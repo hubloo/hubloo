@@ -180,8 +180,18 @@ func (p *provider) Branch(ctx context.Context, source worksite.Site, req worksit
 		return worksite.Site{}, fmt.Errorf("%w: %s", worksite.ErrNotServed, d.status.Reason)
 	}
 	name := environmentName(req.Name)
-	wanted := NewEnvironment{Name: name, Repository: source.Repository, Base: source.Branch}
+	wanted := NewEnvironment{Name: name, Repository: source.Repository, From: source.Name}
 	env, err := d.service.CreateEnvironment(ctx, wanted)
+	if err == nil {
+		copied := site(env, p.subfolder(ctx, req.Folder), d.instructions, false)
+		copied.FromSource = true
+		return copied, nil
+	}
+	if errors.Is(err, ErrEnvironmentNotFound) {
+		// The source let its environment go: the copy starts from its branch as the origin has it.
+		wanted.From, wanted.Base = "", source.Branch
+		env, err = d.service.CreateEnvironment(ctx, wanted)
+	}
 	if source.Branch != "" && errors.Is(err, ErrBranchNotFound) {
 		// The origin lacks the branch of the source, never pushed: the copy starts from the default
 		// branch.

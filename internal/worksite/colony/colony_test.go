@@ -470,33 +470,57 @@ func TestBranch(t *testing.T) {
 	source, err := s.provider.Open(t.Context(), worksite.Request{Name: "ses-one", Folder: r.Dir})
 	require.NoError(t, err)
 
-	s.fake.set(func(f *fakeColony) { f.branches["acme/shop/"+source.Branch] = true })
-
 	duplicate, err := s.provider.Branch(t.Context(), source, worksite.Request{Name: "ses-two", Folder: r.Dir})
 
 	require.NoError(t, err)
 	assert.Equal(t, "colony/ses-two", duplicate.Branch)
+	assert.True(t, duplicate.FromSource, "its commits not pushed included")
 	_, created := s.fake.calls()
-	assert.Equal(t, colony.NewEnvironment{Name: "ses-two", Repository: "acme/shop", Base: source.Branch},
-		created[len(created)-1], "from the branch of the source, as the origin has it")
+	assert.Equal(t, colony.NewEnvironment{Name: "ses-two", Repository: "acme/shop", From: "ses-one"},
+		created[len(created)-1], "from the last commit of the environment of the source")
 }
 
-func TestBranchOfASourceNeverPushed(t *testing.T) {
+func TestBranchOfASourceLetGo(t *testing.T) {
 	t.Parallel()
 	s := newSetup(t)
 	r := repository(t)
 	source, err := s.provider.Open(t.Context(), worksite.Request{Name: "ses-one", Folder: r.Dir})
 	require.NoError(t, err)
+	released, err := s.provider.Release(t.Context(), source, false)
+	require.NoError(t, err)
 	s.fake.set(func(f *fakeColony) { f.created = nil })
+
+	duplicate, err := s.provider.Branch(t.Context(), released, worksite.Request{Name: "ses-two", Folder: r.Dir})
+
+	require.NoError(t, err)
+	assert.False(t, duplicate.FromSource)
+	_, created := s.fake.calls()
+	assert.Equal(t, []colony.NewEnvironment{
+		{Name: "ses-two", Repository: "acme/shop", From: "ses-one"},
+		{Name: "ses-two", Repository: "acme/shop", Base: source.Branch},
+	}, created, "then from the branch of the source, as the origin has it")
+}
+
+func TestBranchOfASourceGoneNeverPushed(t *testing.T) {
+	t.Parallel()
+	s := newSetup(t)
+	r := repository(t)
+	source, err := s.provider.Open(t.Context(), worksite.Request{Name: "ses-one", Folder: r.Dir})
+	require.NoError(t, err)
+	s.fake.set(func(f *fakeColony) {
+		delete(f.envs, source.Name)
+		f.created = nil
+	})
 
 	_, err = s.provider.Branch(t.Context(), source, worksite.Request{Name: "ses-two", Folder: r.Dir})
 
 	require.NoError(t, err)
 	_, created := s.fake.calls()
 	assert.Equal(t, []colony.NewEnvironment{
+		{Name: "ses-two", Repository: "acme/shop", From: "ses-one"},
 		{Name: "ses-two", Repository: "acme/shop", Base: source.Branch},
 		{Name: "ses-two", Repository: "acme/shop"},
-	}, created, "from the default branch when the origin lacks the branch of the source")
+	}, created, "then from the default branch")
 }
 
 func TestBranchFailures(t *testing.T) {

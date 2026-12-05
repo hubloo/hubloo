@@ -134,6 +134,8 @@ func (f *fakeColony) CreateEnvironment(_ context.Context, env colony.NewEnvironm
 		return colony.Environment{}, fmt.Errorf("the environment %s exists", env.Name)
 	case env.Branch != "" && !f.branches[env.Repository+"/"+env.Branch]:
 		return colony.Environment{}, fmt.Errorf("%s: %w", env.Branch, colony.ErrBranchNotFound)
+	case env.From != "" && f.envs[env.From].Name == "":
+		return colony.Environment{}, fmt.Errorf("%s: %w", env.From, colony.ErrEnvironmentNotFound)
 	case env.Base != "" && !f.branches[env.Repository+"/"+env.Base]:
 		return colony.Environment{}, fmt.Errorf("%s: %w", env.Base, colony.ErrBranchNotFound)
 	}
