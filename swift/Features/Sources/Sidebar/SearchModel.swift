@@ -246,7 +246,8 @@ public final class SearchModel {
         await search?.value
     }
 
-    /// run searches the current query in store after the pause; a change of the query runs it
+    /// run searches the current query in store after the pause, showing the hits of each machine as
+    /// it answers, so one out of reach holds back none of the others; a change of the query runs it
     /// again, cancelling the search before.
     public func run(in store: Store) async {
         let query = query.trimmingCharacters(in: .whitespaces)
@@ -256,20 +257,21 @@ public final class SearchModel {
         }
         do {
             try await Task.sleep(for: pause)
-            let hits = try await store.search(query)
-            try Task.checkCancellation()
-            let sessions = store.sessions()
-            let folders = settings?.settings.folders ?? FolderList()
-            let machineIDs = settings?.settings.machines.map(\.id) ?? []
-            let lookup = FolderLookup(store: store, folders: folders, sessions: sessions)
-            let now = now()
-            // The hits are grouped off the main thread: the places of the sessions walk them all.
-            let grouped = await Task.detached(priority: .userInitiated) {
-                SearchResults.grouping(
-                    hits, query: query, sessions: sessions, now: now, lookup: lookup, machineIDs: machineIDs)
-            }.value
-            try Task.checkCancellation()
-            land(grouped, for: query, failed: false)
+            for try await hits in store.search(query) {
+                try Task.checkCancellation()
+                let sessions = store.sessions()
+                let folders = settings?.settings.folders ?? FolderList()
+                let machineIDs = settings?.settings.machines.map(\.id) ?? []
+                let lookup = FolderLookup(store: store, folders: folders, sessions: sessions)
+                let now = now()
+                // The hits are grouped off the main thread: the places of the sessions walk them all.
+                let grouped = await Task.detached(priority: .userInitiated) {
+                    SearchResults.grouping(
+                        hits, query: query, sessions: sessions, now: now, lookup: lookup, machineIDs: machineIDs)
+                }.value
+                try Task.checkCancellation()
+                land(grouped, for: query, failed: false)
+            }
         } catch is CancellationError {
             return
         } catch {
