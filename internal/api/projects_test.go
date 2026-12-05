@@ -123,7 +123,7 @@ func TestInspectFolderAnswersWhatTheFolderIs(t *testing.T) {
 	inspected := &hubloov1.InspectFolderResponse{
 		Path: "/work/api", Exists: true, IsRepo: true, Remote: "github.com/hubloo/api", Place: "apps/mac",
 	}
-	folders.EXPECT().Inspect(mock.Anything, "/work/api/apps/mac").Return(inspected, nil)
+	folders.EXPECT().Inspect(mock.Anything, "/work/api/apps/mac", false).Return(inspected, nil)
 
 	rec := foldersRequest(t, projectmocks.NewProjectRepository(t), folders, defaultUser,
 		"/v1/folders/inspect?path=%2Fwork%2Fapi%2Fapps%2Fmac", api.ContentTypeProtobuf)
@@ -134,9 +134,26 @@ func TestInspectFolderAnswersWhatTheFolderIs(t *testing.T) {
 	assert.True(t, proto.Equal(inspected, &got))
 }
 
+func TestInspectFolderAnswersTheWorksitesWhenAsked(t *testing.T) {
+	folders := projectmocks.NewFolderInspector(t)
+	inspected := &hubloov1.InspectFolderResponse{
+		Path: "/work/api", Exists: true, IsRepo: true, Branch: "feat/login",
+		Worksites: []*hubloov1.WorksiteOffer{{Provider: "colony", Title: "Colony", Base: "main"}},
+	}
+	folders.EXPECT().Inspect(mock.Anything, "/work/api", true).Return(inspected, nil)
+
+	rec := foldersRequest(t, projectmocks.NewProjectRepository(t), folders, defaultUser,
+		"/v1/folders/inspect?path=%2Fwork%2Fapi&worksites=true", api.ContentTypeProtobuf)
+
+	assert.Equal(t, http.StatusOK, rec.Code)
+	var got hubloov1.InspectFolderResponse
+	require.NoError(t, proto.Unmarshal(rec.Body.Bytes(), &got))
+	assert.True(t, proto.Equal(inspected, &got))
+}
+
 func TestInspectFolderRefusesARelativePath(t *testing.T) {
 	folders := projectmocks.NewFolderInspector(t)
-	folders.EXPECT().Inspect(mock.Anything, "work").Return(nil, project.ErrRelativeFolder)
+	folders.EXPECT().Inspect(mock.Anything, "work", false).Return(nil, project.ErrRelativeFolder)
 
 	rec := foldersRequest(t, projectmocks.NewProjectRepository(t), folders, defaultUser, "/v1/folders/inspect?path=work", "")
 
@@ -146,7 +163,7 @@ func TestInspectFolderRefusesARelativePath(t *testing.T) {
 
 func TestInspectFolderAnswersAnErrorEnvelope(t *testing.T) {
 	folders := projectmocks.NewFolderInspector(t)
-	folders.EXPECT().Inspect(mock.Anything, "/work").Return(nil, errors.New("git"))
+	folders.EXPECT().Inspect(mock.Anything, "/work", false).Return(nil, errors.New("git"))
 
 	rec := foldersRequest(t, projectmocks.NewProjectRepository(t), folders, defaultUser, "/v1/folders/inspect?path=/work", "")
 
