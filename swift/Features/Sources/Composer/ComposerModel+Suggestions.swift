@@ -37,6 +37,13 @@ extension ComposerModel {
         selectedSuggestionID = nil
     }
 
+    /// Asks the machine for the commands of the "/" list as the composer shows, rather than as "/"
+    /// is typed: a machine that never listed those of the folder starts an agent to, which takes
+    /// seconds.
+    public func loadCommands() async {
+        _ = await suggestionSource.refreshCommands(in: sessionID)
+    }
+
     /// Updates the list for the text being written, in place of the search a keystroke started:
     /// only one search of the text runs, and the list follows it.
     public func refreshSuggestions() async {
@@ -53,8 +60,9 @@ extension ComposerModel {
     }
 
     /// Searches the list for the text being written: closed without a token, else the entries the
-    /// source finds for it. The list shown stays until they come. A search a later keystroke
-    /// overtook before it started asks nothing, and one overtaken on its way changes nothing.
+    /// source finds for it. The commands known show at once, and the fresh ones once they come; the
+    /// list shown for a file stays until its entries come. A search a later keystroke overtook
+    /// before it started asks nothing, and one overtaken on its way changes nothing.
     private func search() async {
         guard !Task.isCancelled else { return }
         let detected = SuggestionTrigger.detect(in: text)
