@@ -22,6 +22,12 @@ var (
 	// ErrUnpushedWork is returned by RemoveEnvironment for an environment whose branch holds
 	// commits the origin lacks: it is kept.
 	ErrUnpushedWork = errors.New("UNPUSHED_WORK")
+	// ErrNoRepository is returned for an origin that names no repository on a hosting server, which
+	// Colony cannot clone.
+	ErrNoRepository = errors.New("NO_REPOSITORY")
+	// ErrRefused is returned for any other refusal of the service of Colony, its stable code after
+	// it.
+	ErrRefused = errors.New("COLONY_REFUSED")
 	// ErrUncommittedWork is returned by RemoveEnvironment for an environment holding changes not
 	// committed, or whose state cannot be read: it is kept.
 	ErrUncommittedWork = errors.New("UNCOMMITTED_WORK")
@@ -69,6 +75,10 @@ type NewEnvironment struct {
 	// Base is the branch of the origin a new branch starts from, ErrBranchNotFound when the origin
 	// lacks it; empty for the default branch of the origin.
 	Base string
+	// From is an environment of the same repository whose last commit a new branch starts from, its
+	// commits not pushed included, ErrEnvironmentNotFound when it is gone or cannot be one; empty
+	// for none.
+	From string
 }
 
 // Service is what the provider asks of the service of Colony, in the vocabulary of Hubloo: the
