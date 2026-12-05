@@ -150,18 +150,23 @@ public enum SessionSuggestions {
         return result
     }
 
+    /// The entry a call names. Its input is read only when needed: the "/" list opens on these
+    /// entries as the user types, and a long session holds thousands of calls.
     private static func suggestion(from call: Hubloo_V1_ToolCall, kind: SuggestionTrigger.Kind) -> Suggestion? {
-        let input = ToolInput(call.inputJson)
         switch kind {
         case .file:
-            let path = call.filePath.isEmpty ? input.string(anyOf: ["file_path", "notebook_path"]) : call.filePath
+            let path =
+                call.filePath.isEmpty
+                ? ToolInput(call.inputJson).string(anyOf: ["file_path", "notebook_path"]) : call.filePath
             guard let path, !path.isEmpty else { return nil }
             let url = URL(fileURLWithPath: path)
             return Suggestion(
                 id: path, symbol: .document, name: "@" + url.lastPathComponent,
                 detail: url.deletingLastPathComponent().lastPathComponent)
         case .command:
-            guard call.name == "Skill", let skill = input.string(anyOf: ["skill", "command", "name"]) else {
+            guard call.name == "Skill",
+                let skill = ToolInput(call.inputJson).string(anyOf: ["skill", "command", "name"])
+            else {
                 return nil
             }
             return Suggestion(
