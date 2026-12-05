@@ -213,6 +213,37 @@
         }
       }
     },
+    "Colony couldn’t prepare the environment (%@): the agent works in the session’s folder, or in the environment as it was left." : {
+      "comment" : "A notice of the conversation, with the code of why, such as NO_COLONY_FILE.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colony n’a pas pu préparer l’environnement (%@) : l’agent travaille dans le dossier de la session, ou dans l’environnement tel qu’il a été laissé."
+          }
+        }
+      }
+    },
+    "Colony couldn’t prepare the environment again and its folder is gone: the agent can’t start." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colony n’a pas pu préparer à nouveau l’environnement et son dossier a disparu : l’agent ne peut pas démarrer."
+          }
+        }
+      }
+    },
+    "Colony couldn’t prepare the environment: the agent works in the session’s folder, or in the environment as it was left." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colony n’a pas pu préparer l’environnement : l’agent travaille dans le dossier de la session, ou dans l’environnement tel qu’il a été laissé."
+          }
+        }
+      }
+    },
     "Conversation" : {
       "comment" : "VoiceOver label of the conversation of a chat.",
       "localizations" : {
@@ -647,12 +678,32 @@
         }
       }
     },
+    "The session’s environment and its branch were gone: the agent works in a new one, from the default branch." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’environnement de la session et sa branche avaient disparu : l’agent travaille dans un nouvel environnement, à partir de la branche par défaut."
+          }
+        }
+      }
+    },
     "The session’s folder no longer exists: the agent is still running, but what it does there may fail." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le dossier de la session n’existe plus : l’agent tourne encore, mais ce qu’il y fait risque d’échouer."
+          }
+        }
+      }
+    },
+    "This copy starts from its source’s branch on origin: what the source didn’t push isn’t in it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette copie part de la branche de sa source sur origin : ce que la source n’a pas poussé n’y est pas."
           }
         }
       }

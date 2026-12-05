@@ -10,11 +10,13 @@ enum NoticeText {
         switch notice.kind {
         case .apiError:
             apiErrorLine(of: notice.apiError)
-        case .claudeNotFound, .claudeTooOld, .startFailed, .conversationNotFound:
+        case .claudeNotFound, .claudeTooOld, .startFailed, .conversationNotFound, .worksiteUnavailable:
             startLine(of: notice.kind)
         case .resumedAfterCrash, .resumedAfterRestart, .continuedAfterCrash, .continuedAfterRestart, .questionLost,
             .failed, .lost, .folderMissing:
             runLine(of: notice.kind)
+        case .worksiteDeclined, .worksiteRenewed, .worksiteFromOrigin:
+            worksiteLine(of: notice)
         case .compacted:
             compactedLine
         case .unspecified, .UNRECOGNIZED:
@@ -37,11 +39,17 @@ enum NoticeText {
                 localized:
                     "Conversation not found: Claude Code can’t find its history, so the agent can’t resume this session.",
                 bundle: #bundle)
+        case .worksiteUnavailable:
+            String(
+                localized:
+                    "Colony couldn’t prepare the environment again and its folder is gone: the agent can’t start.",
+                bundle: #bundle)
         case .startFailed:
             String(localized: "The agent couldn’t start.", bundle: #bundle)
         // line(of:) writes the others elsewhere.
         case .resumedAfterCrash, .resumedAfterRestart, .continuedAfterCrash, .continuedAfterRestart, .questionLost,
-            .failed, .lost, .folderMissing, .apiError, .compacted, .unspecified, .UNRECOGNIZED:
+            .failed, .lost, .folderMissing, .apiError, .compacted, .worksiteDeclined, .worksiteRenewed,
+            .worksiteFromOrigin, .unspecified, .UNRECOGNIZED:
             ""
         }
     }
@@ -85,7 +93,43 @@ enum NoticeText {
             String(localized: "The agent failed while working.", bundle: #bundle)
         // line(of:) writes the others elsewhere.
         case .claudeNotFound, .claudeTooOld, .startFailed, .conversationNotFound, .apiError, .compacted,
-            .unspecified, .UNRECOGNIZED:
+            .worksiteDeclined, .worksiteRenewed, .worksiteFromOrigin, .worksiteUnavailable, .unspecified,
+            .UNRECOGNIZED:
+            ""
+        }
+    }
+
+    /// The line of where the agent works when its worksite is not the one it was meant to get, named
+    /// after Colony, the one provider of worksites, and the environment it prepares. A worksite
+    /// declined names the code of why, which the service gives in place of the text of the provider:
+    /// the notice does not tell a new session left in its folder from one left in its environment as
+    /// it was, so the line says both.
+    private static func worksiteLine(of notice: Hubloo_V1_Notice) -> String {
+        switch notice.kind {
+        case .worksiteDeclined where notice.code.isEmpty:
+            String(
+                localized:
+                    "Colony couldn’t prepare the environment: the agent works in the session’s folder, or in the environment as it was left.",
+                bundle: #bundle)
+        case .worksiteDeclined:
+            String(
+                localized:
+                    "Colony couldn’t prepare the environment (\(notice.code)): the agent works in the session’s folder, or in the environment as it was left.",
+                bundle: #bundle)
+        case .worksiteRenewed:
+            String(
+                localized:
+                    "The session’s environment and its branch were gone: the agent works in a new one, from the default branch.",
+                bundle: #bundle)
+        case .worksiteFromOrigin:
+            String(
+                localized:
+                    "This copy starts from its source’s branch on origin: what the source didn’t push isn’t in it.",
+                bundle: #bundle)
+        // line(of:) writes the others elsewhere.
+        case .resumedAfterCrash, .resumedAfterRestart, .continuedAfterCrash, .continuedAfterRestart, .questionLost,
+            .failed, .lost, .folderMissing, .claudeNotFound, .claudeTooOld, .startFailed, .conversationNotFound,
+            .worksiteUnavailable, .apiError, .compacted, .unspecified, .UNRECOGNIZED:
             ""
         }
     }
