@@ -50,8 +50,8 @@ func (_m *FolderInspector) EXPECT() *FolderInspector_Expecter {
 }
 
 // Inspect provides a mock function for the type FolderInspector
-func (_mock *FolderInspector) Inspect(ctx context.Context, folder string) (*hubloov1.InspectFolderResponse, error) {
-	ret := _mock.Called(ctx, folder)
+func (_mock *FolderInspector) Inspect(ctx context.Context, folder string, worksites bool) (*hubloov1.InspectFolderResponse, error) {
+	ret := _mock.Called(ctx, folder, worksites)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Inspect")
@@ -59,18 +59,18 @@ func (_mock *FolderInspector) Inspect(ctx context.Context, folder string) (*hubl
 
 	var r0 *hubloov1.InspectFolderResponse
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (*hubloov1.InspectFolderResponse, error)); ok {
-		return returnFunc(ctx, folder)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, bool) (*hubloov1.InspectFolderResponse, error)); ok {
+		return returnFunc(ctx, folder, worksites)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string) *hubloov1.InspectFolderResponse); ok {
-		r0 = returnFunc(ctx, folder)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, bool) *hubloov1.InspectFolderResponse); ok {
+		r0 = returnFunc(ctx, folder, worksites)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*hubloov1.InspectFolderResponse)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
-		r1 = returnFunc(ctx, folder)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, bool) error); ok {
+		r1 = returnFunc(ctx, folder, worksites)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -85,11 +85,12 @@ type FolderInspector_Inspect_Call struct {
 // Inspect is a helper method to define mock.On call
 //   - ctx context.Context
 //   - folder string
-func (_e *FolderInspector_Expecter) Inspect(ctx any, folder any) *FolderInspector_Inspect_Call {
-	return &FolderInspector_Inspect_Call{Call: _e.mock.On("Inspect", ctx, folder)}
+//   - worksites bool
+func (_e *FolderInspector_Expecter) Inspect(ctx any, folder any, worksites any) *FolderInspector_Inspect_Call {
+	return &FolderInspector_Inspect_Call{Call: _e.mock.On("Inspect", ctx, folder, worksites)}
 }
 
-func (_c *FolderInspector_Inspect_Call) Run(run func(ctx context.Context, folder string)) *FolderInspector_Inspect_Call {
+func (_c *FolderInspector_Inspect_Call) Run(run func(ctx context.Context, folder string, worksites bool)) *FolderInspector_Inspect_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -99,9 +100,14 @@ func (_c *FolderInspector_Inspect_Call) Run(run func(ctx context.Context, folder
 		if args[1] != nil {
 			arg1 = args[1].(string)
 		}
+		var arg2 bool
+		if args[2] != nil {
+			arg2 = args[2].(bool)
+		}
 		run(
 			arg0,
 			arg1,
+			arg2,
 		)
 	})
 	return _c
@@ -112,7 +118,7 @@ func (_c *FolderInspector_Inspect_Call) Return(inspectFolderResponse *hubloov1.I
 	return _c
 }
 
-func (_c *FolderInspector_Inspect_Call) RunAndReturn(run func(ctx context.Context, folder string) (*hubloov1.InspectFolderResponse, error)) *FolderInspector_Inspect_Call {
+func (_c *FolderInspector_Inspect_Call) RunAndReturn(run func(ctx context.Context, folder string, worksites bool) (*hubloov1.InspectFolderResponse, error)) *FolderInspector_Inspect_Call {
 	_c.Call.Return(run)
 	return _c
 }
