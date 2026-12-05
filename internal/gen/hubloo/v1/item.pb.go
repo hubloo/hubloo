@@ -977,7 +977,11 @@ type Notice struct {
 	ApiError ApiErrorKind `protobuf:"varint,4,opt,name=api_error,json=apiError,proto3,enum=hubloo.v1.ApiErrorKind" json:"api_error,omitempty"`
 	// The summary the agent wrote of the conversation it compacted, for NOTICE_KIND_COMPACTED; empty
 	// while the agent has not given it.
-	Summary       string `protobuf:"bytes,5,opt,name=summary,proto3" json:"summary,omitempty"`
+	Summary string `protobuf:"bytes,5,opt,name=summary,proto3" json:"summary,omitempty"`
+	// For NOTICE_KIND_COMPACTED, whether the service had the agent compact its conversation while it
+	// was idle, shortly before the cache of the model expired: the next message sends the summary
+	// rather than the whole conversation again, written to the cache at full price.
+	Idle          bool `protobuf:"varint,6,opt,name=idle,proto3" json:"idle,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1047,6 +1051,13 @@ func (x *Notice) GetSummary() string {
 	return ""
 }
 
+func (x *Notice) GetIdle() bool {
+	if x != nil {
+		return x.Idle
+	}
+	return false
+}
+
 var File_hubloo_v1_item_proto protoreflect.FileDescriptor
 
 const file_hubloo_v1_item_proto_rawDesc = "" +
@@ -1110,13 +1121,14 @@ const file_hubloo_v1_item_proto_rawDesc = "" +
 	"durationMs\x12\x14\n" +
 	"\x05error\x18\x06 \x01(\bR\x05error\x12%\n" +
 	"\x0econtext_tokens\x18\a \x01(\x03R\rcontextTokens\x12%\n" +
-	"\x0econtext_window\x18\b \x01(\x03R\rcontextWindow\"\xab\x01\n" +
+	"\x0econtext_window\x18\b \x01(\x03R\rcontextWindow\"\xbf\x01\n" +
 	"\x06Notice\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12)\n" +
 	"\x04kind\x18\x02 \x01(\x0e2\x15.hubloo.v1.NoticeKindR\x04kind\x12\x12\n" +
 	"\x04code\x18\x03 \x01(\tR\x04code\x124\n" +
 	"\tapi_error\x18\x04 \x01(\x0e2\x17.hubloo.v1.ApiErrorKindR\bapiError\x12\x18\n" +
-	"\asummary\x18\x05 \x01(\tR\asummary*\xab\x01\n" +
+	"\asummary\x18\x05 \x01(\tR\asummary\x12\x12\n" +
+	"\x04idle\x18\x06 \x01(\bR\x04idle*\xab\x01\n" +
 	"\x0eToolCallStatus\x12 \n" +
 	"\x1cTOOL_CALL_STATUS_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18TOOL_CALL_STATUS_RUNNING\x10\x01\x12\x1e\n" +
