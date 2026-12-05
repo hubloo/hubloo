@@ -262,3 +262,37 @@ import Testing
         #expect(AddMachineFailure(CancellationError(), address: address) == .other)
     }
 }
+
+@Suite struct ToolRowTests {
+    private func tool(_ name: String, title: String = "", version: String = "", problem: String = "")
+        -> Hubloo_V1_Tool
+    {
+        .with {
+            $0.name = name
+            $0.title = title
+            $0.version = version
+            $0.problem = problem
+        }
+    }
+
+    @Test func showsEachToolInTheOrderOfTheService() {
+        let rows = ToolRow.rows([
+            tool("colony", title: "Colony", version: "v0.1.0"), tool("other", problem: "TOOL_UNREACHABLE"),
+        ])
+
+        #expect(rows.map(\.id) == ["colony", "other"])
+        #expect(rows[0] == ToolRow(id: "colony", title: "Colony", version: "v0.1.0", advice: nil))
+        #expect(rows[1].title == "other", "a tool without a title shows its name")
+        #expect(rows[1].advice == "Doesn’t answer on this machine.")
+    }
+
+    @Test func saysWhatToDoAboutEachProblem() {
+        #expect(ToolRow.advice(for: "") == nil)
+        #expect(ToolRow.advice(for: "TOOL_OUTDATED") == "Too old for Hubloo: update it.")
+        #expect(
+            ToolRow.advice(for: "TOOL_INCOMPATIBLE")
+                == "Doesn’t speak the version Hubloo speaks: update the older of the two.")
+        #expect(ToolRow.advice(for: "TOOL_UNREACHABLE") == "Doesn’t answer on this machine.")
+        #expect(ToolRow.advice(for: "TOOL_LATER") == "Can’t be used on this machine.", "never the raw code")
+    }
+}
