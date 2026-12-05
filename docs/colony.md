@@ -25,6 +25,10 @@ its folder.
 
 ## Finding Colony
 
+Colony is a tool of the machine (tools.md): the one detection below tells the provider whether to
+serve folders, `hubloo doctor` whether Colony is used, and Settings › Machines its version, or what
+keeps the service from using it.
+
 The provider looks for `colony` in the `PATH` of the agents, the environment of the login shell of
 the user (`internal/userenv`, config.md), then where `go install` puts it: `$GOBIN`, the `bin` of
 each folder of `$GOPATH`, `~/go/bin`. It asks the colony it finds for its version through the client
@@ -42,7 +46,7 @@ the API `v1` and gives environments.
 `hubloo doctor` says, from the shell it runs in, whether Colony is used, and why not:
 
 ```
-✓ colony   v0.1.0 at /Users/you/go/bin/colony, used for the sessions it serves
+✓ colony   v0.1.0 at /Users/you/go/bin/colony, in use
 - colony   not used: colony is neither in the PATH nor where go install puts it (go install github.com/hubloo/colony@latest)
 - colony   at /Users/you/go/bin/colony, not used: colony v0.9.0 serves the API v2, and hubloo speaks v1: update the older of the two
 - colony   at /Users/you/go/bin/colony, not used: colony v0.1.0 gives no environments yet: update it
@@ -52,8 +56,8 @@ A colony not used fails no check: the sessions work in their folders.
 
 The client is the public Go client of Colony (`github.com/hubloo/colony/pkg/client`), on the root
 the `COLONY_ROOT` of the environment of the agents names, else `~/.colony`. A service of Colony older
-than its environments, which does not serve `/v1/environments`, gives none: `hubloo doctor` says so
-(`COLONY_NO_ENVIRONMENTS`), and every session works in its folder. Only the stable code of a refusal
+than its environments, which does not serve `/v1/environments`, gives none: `hubloo doctor` says so, the settings show it
+too old (`TOOL_OUTDATED`), and every session works in its folder. Only the stable code of a refusal
 of the service is kept (`ENV_NOT_FOUND`, `NO_COLONY_FILE`, `UNPUSHED_WORK`…, any other as
 `COLONY_REFUSED`), never its sentence, which may name an origin with its credentials.
 
