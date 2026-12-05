@@ -427,6 +427,72 @@ func (_c *Provider_Name_Call) RunAndReturn(run func() string) *Provider_Name_Cal
 	return _c
 }
 
+// Offer provides a mock function for the type Provider
+func (_mock *Provider) Offer(ctx context.Context, folder string) (worksite.Offer, error) {
+	ret := _mock.Called(ctx, folder)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Offer")
+	}
+
+	var r0 worksite.Offer
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (worksite.Offer, error)); ok {
+		return returnFunc(ctx, folder)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) worksite.Offer); ok {
+		r0 = returnFunc(ctx, folder)
+	} else {
+		r0 = ret.Get(0).(worksite.Offer)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = returnFunc(ctx, folder)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// Provider_Offer_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Offer'
+type Provider_Offer_Call struct {
+	*mock.Call
+}
+
+// Offer is a helper method to define mock.On call
+//   - ctx context.Context
+//   - folder string
+func (_e *Provider_Expecter) Offer(ctx any, folder any) *Provider_Offer_Call {
+	return &Provider_Offer_Call{Call: _e.mock.On("Offer", ctx, folder)}
+}
+
+func (_c *Provider_Offer_Call) Run(run func(ctx context.Context, folder string)) *Provider_Offer_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *Provider_Offer_Call) Return(offer worksite.Offer, err error) *Provider_Offer_Call {
+	_c.Call.Return(offer, err)
+	return _c
+}
+
+func (_c *Provider_Offer_Call) RunAndReturn(run func(ctx context.Context, folder string) (worksite.Offer, error)) *Provider_Offer_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Open provides a mock function for the type Provider
 func (_mock *Provider) Open(ctx context.Context, req worksite.Request) (worksite.Site, error) {
 	ret := _mock.Called(ctx, req)
@@ -741,6 +807,65 @@ func (_c *Sites_Branch_Call) Return(placed worksite.Placed, err error) *Sites_Br
 }
 
 func (_c *Sites_Branch_Call) RunAndReturn(run func(ctx context.Context, source worksite.Site, req worksite.Request) (worksite.Placed, error)) *Sites_Branch_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Offers provides a mock function for the type Sites
+func (_mock *Sites) Offers(ctx context.Context, folder string) []worksite.Offer {
+	ret := _mock.Called(ctx, folder)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Offers")
+	}
+
+	var r0 []worksite.Offer
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) []worksite.Offer); ok {
+		r0 = returnFunc(ctx, folder)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]worksite.Offer)
+		}
+	}
+	return r0
+}
+
+// Sites_Offers_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Offers'
+type Sites_Offers_Call struct {
+	*mock.Call
+}
+
+// Offers is a helper method to define mock.On call
+//   - ctx context.Context
+//   - folder string
+func (_e *Sites_Expecter) Offers(ctx any, folder any) *Sites_Offers_Call {
+	return &Sites_Offers_Call{Call: _e.mock.On("Offers", ctx, folder)}
+}
+
+func (_c *Sites_Offers_Call) Run(run func(ctx context.Context, folder string)) *Sites_Offers_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *Sites_Offers_Call) Return(offers []worksite.Offer) *Sites_Offers_Call {
+	_c.Call.Return(offers)
+	return _c
+}
+
+func (_c *Sites_Offers_Call) RunAndReturn(run func(ctx context.Context, folder string) []worksite.Offer) *Sites_Offers_Call {
 	_c.Call.Return(run)
 	return _c
 }

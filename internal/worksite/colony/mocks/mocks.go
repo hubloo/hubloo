@@ -250,6 +250,72 @@ func (_c *Colony_Of_Call) RunAndReturn(run func(name string) worksite.SiteActivi
 	return _c
 }
 
+// Offer provides a mock function for the type Colony
+func (_mock *Colony) Offer(ctx context.Context, folder string) (worksite.Offer, error) {
+	ret := _mock.Called(ctx, folder)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Offer")
+	}
+
+	var r0 worksite.Offer
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (worksite.Offer, error)); ok {
+		return returnFunc(ctx, folder)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) worksite.Offer); ok {
+		r0 = returnFunc(ctx, folder)
+	} else {
+		r0 = ret.Get(0).(worksite.Offer)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = returnFunc(ctx, folder)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// Colony_Offer_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Offer'
+type Colony_Offer_Call struct {
+	*mock.Call
+}
+
+// Offer is a helper method to define mock.On call
+//   - ctx context.Context
+//   - folder string
+func (_e *Colony_Expecter) Offer(ctx any, folder any) *Colony_Offer_Call {
+	return &Colony_Offer_Call{Call: _e.mock.On("Offer", ctx, folder)}
+}
+
+func (_c *Colony_Offer_Call) Run(run func(ctx context.Context, folder string)) *Colony_Offer_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *Colony_Offer_Call) Return(offer worksite.Offer, err error) *Colony_Offer_Call {
+	_c.Call.Return(offer, err)
+	return _c
+}
+
+func (_c *Colony_Offer_Call) RunAndReturn(run func(ctx context.Context, folder string) (worksite.Offer, error)) *Colony_Offer_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Open provides a mock function for the type Colony
 func (_mock *Colony) Open(ctx context.Context, req worksite.Request) (worksite.Site, error) {
 	ret := _mock.Called(ctx, req)
