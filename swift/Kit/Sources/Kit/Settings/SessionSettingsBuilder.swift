@@ -48,6 +48,21 @@ public struct SessionSnapshot: Sendable, Equatable, CustomStringConvertible, Cus
     public var credentialNames: [String] { message.credentials.keys.sorted() }
     /// hasClaudeSettings tells whether a settings.json of Claude Code goes with the session.
     public var hasClaudeSettings: Bool { !message.claudeSettingsJson.isEmpty }
+    /// worksite is where the user chose for the agent to work: the provider of a worksite, empty for
+    /// the folder itself; nil leaves it to the providers of the machine.
+    public var worksite: String? { message.hasWorksite ? message.worksite : nil }
+
+    /// choosing returns the snapshot with worksite as where the user chose for the agent to work;
+    /// nil leaves it to the providers of the machine.
+    public func choosing(worksite: String?) -> SessionSnapshot {
+        var chosen = message
+        if let worksite {
+            chosen.worksite = worksite
+        } else {
+            chosen.clearWorksite()
+        }
+        return SessionSnapshot(chosen)
+    }
 
     public var description: String {
         "SessionSnapshot(model: \(model), effort: \(effort), permissionMode: \(permissionMode), "
