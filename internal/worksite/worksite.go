@@ -8,6 +8,7 @@ package worksite
 import (
 	"context"
 	"errors"
+	"time"
 )
 
 var (
@@ -59,13 +60,42 @@ type Request struct {
 	// Folder is the folder the user chose for the session, its links resolved: a provider prepares
 	// the site from it, and the session keeps it.
 	Folder string
+	// Choice is where the user chose for the agent of the session to work: the provider it names,
+	// or the folder itself when empty; nil lets the first provider that serves the folder prepare
+	// the site.
+	Choice *string
 }
+
+// Offer is a site a provider would prepare for a session in a folder, as the window of a new
+// session offers it to its user: nothing is prepared to tell it.
+type Offer struct {
+	// Provider names the provider, as on the sites it gives.
+	Provider string
+	// Title is the name of the provider as the app shows it, such as Colony.
+	Title string
+	// Base is the branch the site would start a new branch from, as the repository of the folder
+	// knows the default branch of its origin, such as main; empty when it does not know.
+	Base string
+}
+
+const (
+	// OfferWait is how long Sites.Offers waits for the providers: looking for what serves their
+	// sites may start a service, which takes seconds.
+	OfferWait = 10 * time.Second
+	// OfferLimit bounds the offer of a provider Sites.Offers stopped waiting for: it goes on, so
+	// that the provider keeps what it learnt for the next ask.
+	OfferLimit = time.Minute
+)
 
 // Provider gives sessions the sites of one technology.
 type Provider interface {
 	// Name names the provider on the sites it gives, such as colony; empty for the provider of the
 	// folder of the session itself.
 	Name() string
+	// Offer tells what the provider would prepare for a session in folder, its links resolved,
+	// without preparing anything. ErrNotServed when it would not serve that folder, or cannot serve
+	// now.
+	Offer(ctx context.Context, folder string) (Offer, error)
 	// Open gives a new session a site for the folder its user chose; it may take minutes, as for a
 	// first clone. ErrNotServed when the provider does not serve that folder, or cannot serve now.
 	Open(ctx context.Context, req Request) (Site, error)
@@ -96,8 +126,12 @@ type Placed struct {
 // Sites gives each session of the machine its site, through the providers of the machine: what a
 // session service asks.
 type Sites interface {
-	// Open gives a new session the site of the first provider that serves its folder, else the
-	// folder itself.
+	// Offers tells what the providers would prepare for a session in folder, its links resolved,
+	// in the order Open tries them. Those that would not serve it, fail, or do not tell within
+	// OfferWait are left out.
+	Offers(ctx context.Context, folder string) []Offer
+	// Open gives a new session the site of the provider its user chose, or of the first provider
+	// that serves its folder when the user chose none, else the folder itself.
 	Open(ctx context.Context, req Request) (Placed, error)
 	// Reopen gives a session the site it had again, through the provider that gave it; when that
 	// provider fails, the session works in its folder.
