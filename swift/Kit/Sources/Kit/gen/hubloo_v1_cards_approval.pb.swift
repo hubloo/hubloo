@@ -20,6 +20,100 @@ fileprivate nonisolated struct _GeneratedWithProtocGenSwiftVersion: SwiftProtobu
   typealias Version = _2
 }
 
+/// ApprovalVerb is the verb of the button that approves an ApprovalCard, which the app names in the
+/// language of the user.
+public nonisolated enum Hubloo_V1_ApprovalVerb: SwiftProtobuf.Enum, Swift.CaseIterable {
+  public typealias RawValue = Int
+
+  /// The button reads "Approve".
+  case unspecified // = 0
+  case delete // = 1
+  case deploy // = 2
+  case publish // = 3
+  case release // = 4
+  case push // = 5
+  case forcePush // = 6
+  case merge // = 7
+  case run // = 8
+  case send // = 9
+  case overwrite // = 10
+  case reset // = 11
+  case restart // = 12
+  case install // = 13
+  case migrate // = 14
+  case remove // = 15
+  case UNRECOGNIZED(Int)
+
+  public init() {
+    self = .unspecified
+  }
+
+  public init?(rawValue: Int) {
+    switch rawValue {
+    case 0: self = .unspecified
+    case 1: self = .delete
+    case 2: self = .deploy
+    case 3: self = .publish
+    case 4: self = .release
+    case 5: self = .push
+    case 6: self = .forcePush
+    case 7: self = .merge
+    case 8: self = .run
+    case 9: self = .send
+    case 10: self = .overwrite
+    case 11: self = .reset
+    case 12: self = .restart
+    case 13: self = .install
+    case 14: self = .migrate
+    case 15: self = .remove
+    default: self = .UNRECOGNIZED(rawValue)
+    }
+  }
+
+  public var rawValue: Int {
+    switch self {
+    case .unspecified: return 0
+    case .delete: return 1
+    case .deploy: return 2
+    case .publish: return 3
+    case .release: return 4
+    case .push: return 5
+    case .forcePush: return 6
+    case .merge: return 7
+    case .run: return 8
+    case .send: return 9
+    case .overwrite: return 10
+    case .reset: return 11
+    case .restart: return 12
+    case .install: return 13
+    case .migrate: return 14
+    case .remove: return 15
+    case .UNRECOGNIZED(let i): return i
+    }
+  }
+
+  // The compiler won't synthesize support with the UNRECOGNIZED case.
+  public static let allCases: [Hubloo_V1_ApprovalVerb] = [
+    .unspecified,
+    .delete,
+    .deploy,
+    .publish,
+    .release,
+    .push,
+    .forcePush,
+    .merge,
+    .run,
+    .send,
+    .overwrite,
+    .reset,
+    .restart,
+    .install,
+    .migrate,
+    .remove,
+  ]
+
+}
+
 /// ApprovalCard is the card the tool request_approval shows: an action the agent asks the user to
 /// approve before it takes it. The agent waits for the answer.
 public nonisolated struct Hubloo_V1_ApprovalCard: Sendable {
@@ -27,7 +121,8 @@ public nonisolated struct Hubloo_V1_ApprovalCard: Sendable {
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  /// The action to approve, in a few words; the button that approves it is named after it.
+  /// The action to approve, in a few words: the phrase that describes it, never the text of a
+  /// button.
   public var action: String = String()
 
   /// The facts the user needs to decide, in the order they are shown.
@@ -39,8 +134,9 @@ public nonisolated struct Hubloo_V1_ApprovalCard: Sendable {
   /// Whether the action cannot be undone: the button that approves it is then a danger button.
   public var destructive: Bool = false
 
-  /// The text of the button that approves, empty for the name of the action.
-  public var confirmLabel: String = String()
+  /// The verb the button that approves reads. The app owns and localizes every verb, so that text
+  /// the agent wrote never labels the button; unspecified reads "Approve".
+  public var verb: Hubloo_V1_ApprovalVerb = .unspecified
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -83,9 +179,13 @@ public nonisolated struct Hubloo_V1_ApprovalAnswer: Sendable {
 
 fileprivate nonisolated let _protobuf_package = "hubloo.v1"
 
+nonisolated extension Hubloo_V1_ApprovalVerb: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0APPROVAL_VERB_UNSPECIFIED\0\u{1}APPROVAL_VERB_DELETE\0\u{1}APPROVAL_VERB_DEPLOY\0\u{1}APPROVAL_VERB_PUBLISH\0\u{1}APPROVAL_VERB_RELEASE\0\u{1}APPROVAL_VERB_PUSH\0\u{1}APPROVAL_VERB_FORCE_PUSH\0\u{1}APPROVAL_VERB_MERGE\0\u{1}APPROVAL_VERB_RUN\0\u{1}APPROVAL_VERB_SEND\0\u{1}APPROVAL_VERB_OVERWRITE\0\u{1}APPROVAL_VERB_RESET\0\u{1}APPROVAL_VERB_RESTART\0\u{1}APPROVAL_VERB_INSTALL\0\u{1}APPROVAL_VERB_MIGRATE\0\u{1}APPROVAL_VERB_REMOVE\0")
+}
+
 nonisolated extension Hubloo_V1_ApprovalCard: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ApprovalCard"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}action\0\u{1}details\0\u{1}command\0\u{1}destructive\0\u{3}confirm_label\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}action\0\u{1}details\0\u{1}command\0\u{1}destructive\0\u{1}verb\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -97,7 +197,7 @@ nonisolated extension Hubloo_V1_ApprovalCard: SwiftProtobuf.Message, SwiftProtob
       case 2: try { try decoder.decodeRepeatedMessageField(value: &self.details) }()
       case 3: try { try decoder.decodeSingularStringField(value: &self.command) }()
       case 4: try { try decoder.decodeSingularBoolField(value: &self.destructive) }()
-      case 5: try { try decoder.decodeSingularStringField(value: &self.confirmLabel) }()
+      case 5: try { try decoder.decodeSingularEnumField(value: &self.verb) }()
       default: break
       }
     }
@@ -116,8 +216,8 @@ nonisolated extension Hubloo_V1_ApprovalCard: SwiftProtobuf.Message, SwiftProtob
     if self.destructive != false {
       try visitor.visitSingularBoolField(value: self.destructive, fieldNumber: 4)
     }
-    if !self.confirmLabel.isEmpty {
-      try visitor.visitSingularStringField(value: self.confirmLabel, fieldNumber: 5)
+    if self.verb != .unspecified {
+      try visitor.visitSingularEnumField(value: self.verb, fieldNumber: 5)
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -127,7 +227,7 @@ nonisolated extension Hubloo_V1_ApprovalCard: SwiftProtobuf.Message, SwiftProtob
     if lhs.details != rhs.details {return false}
     if lhs.command != rhs.command {return false}
     if lhs.destructive != rhs.destructive {return false}
-    if lhs.confirmLabel != rhs.confirmLabel {return false}
+    if lhs.verb != rhs.verb {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

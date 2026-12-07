@@ -1297,7 +1297,9 @@ components:
       properties:
         action:
           type: string
-          description: The action to approve, in a few words; the button that approves it is named after it.
+          description: |-
+            The action to approve, in a few words: the phrase that describes it, never the text of a
+             button.
         details:
           type: array
           items:
@@ -1309,9 +1311,12 @@ components:
         destructive:
           type: boolean
           description: 'Whether the action cannot be undone: the button that approves it is then a danger button.'
-        confirm_label:
-          type: string
-          description: The text of the button that approves, empty for the name of the action.
+        verb:
+          type: integer
+          description: |-
+            The verb the button that approves reads. The app owns and localizes every verb, so that text
+             the agent wrote never labels the button; unspecified reads "Approve".
+          format: enum
       description: |-
         ApprovalCard is the card the tool request_approval shows: an action the agent asks the user to
          approve before it takes it. The agent waits for the answer.

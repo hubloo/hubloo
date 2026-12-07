@@ -21,11 +21,103 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// ApprovalVerb is the verb of the button that approves an ApprovalCard, which the app names in the
+// language of the user.
+type ApprovalVerb int32
+
+const (
+	// The button reads "Approve".
+	ApprovalVerb_APPROVAL_VERB_UNSPECIFIED ApprovalVerb = 0
+	ApprovalVerb_APPROVAL_VERB_DELETE      ApprovalVerb = 1
+	ApprovalVerb_APPROVAL_VERB_DEPLOY      ApprovalVerb = 2
+	ApprovalVerb_APPROVAL_VERB_PUBLISH     ApprovalVerb = 3
+	ApprovalVerb_APPROVAL_VERB_RELEASE     ApprovalVerb = 4
+	ApprovalVerb_APPROVAL_VERB_PUSH        ApprovalVerb = 5
+	ApprovalVerb_APPROVAL_VERB_FORCE_PUSH  ApprovalVerb = 6
+	ApprovalVerb_APPROVAL_VERB_MERGE       ApprovalVerb = 7
+	ApprovalVerb_APPROVAL_VERB_RUN         ApprovalVerb = 8
+	ApprovalVerb_APPROVAL_VERB_SEND        ApprovalVerb = 9
+	ApprovalVerb_APPROVAL_VERB_OVERWRITE   ApprovalVerb = 10
+	ApprovalVerb_APPROVAL_VERB_RESET       ApprovalVerb = 11
+	ApprovalVerb_APPROVAL_VERB_RESTART     ApprovalVerb = 12
+	ApprovalVerb_APPROVAL_VERB_INSTALL     ApprovalVerb = 13
+	ApprovalVerb_APPROVAL_VERB_MIGRATE     ApprovalVerb = 14
+	ApprovalVerb_APPROVAL_VERB_REMOVE      ApprovalVerb = 15
+)
+
+// Enum value maps for ApprovalVerb.
+var (
+	ApprovalVerb_name = map[int32]string{
+		0:  "APPROVAL_VERB_UNSPECIFIED",
+		1:  "APPROVAL_VERB_DELETE",
+		2:  "APPROVAL_VERB_DEPLOY",
+		3:  "APPROVAL_VERB_PUBLISH",
+		4:  "APPROVAL_VERB_RELEASE",
+		5:  "APPROVAL_VERB_PUSH",
+		6:  "APPROVAL_VERB_FORCE_PUSH",
+		7:  "APPROVAL_VERB_MERGE",
+		8:  "APPROVAL_VERB_RUN",
+		9:  "APPROVAL_VERB_SEND",
+		10: "APPROVAL_VERB_OVERWRITE",
+		11: "APPROVAL_VERB_RESET",
+		12: "APPROVAL_VERB_RESTART",
+		13: "APPROVAL_VERB_INSTALL",
+		14: "APPROVAL_VERB_MIGRATE",
+		15: "APPROVAL_VERB_REMOVE",
+	}
+	ApprovalVerb_value = map[string]int32{
+		"APPROVAL_VERB_UNSPECIFIED": 0,
+		"APPROVAL_VERB_DELETE":      1,
+		"APPROVAL_VERB_DEPLOY":      2,
+		"APPROVAL_VERB_PUBLISH":     3,
+		"APPROVAL_VERB_RELEASE":     4,
+		"APPROVAL_VERB_PUSH":        5,
+		"APPROVAL_VERB_FORCE_PUSH":  6,
+		"APPROVAL_VERB_MERGE":       7,
+		"APPROVAL_VERB_RUN":         8,
+		"APPROVAL_VERB_SEND":        9,
+		"APPROVAL_VERB_OVERWRITE":   10,
+		"APPROVAL_VERB_RESET":       11,
+		"APPROVAL_VERB_RESTART":     12,
+		"APPROVAL_VERB_INSTALL":     13,
+		"APPROVAL_VERB_MIGRATE":     14,
+		"APPROVAL_VERB_REMOVE":      15,
+	}
+)
+
+func (x ApprovalVerb) Enum() *ApprovalVerb {
+	p := new(ApprovalVerb)
+	*p = x
+	return p
+}
+
+func (x ApprovalVerb) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ApprovalVerb) Descriptor() protoreflect.EnumDescriptor {
+	return file_hubloo_v1_cards_approval_proto_enumTypes[0].Descriptor()
+}
+
+func (ApprovalVerb) Type() protoreflect.EnumType {
+	return &file_hubloo_v1_cards_approval_proto_enumTypes[0]
+}
+
+func (x ApprovalVerb) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ApprovalVerb.Descriptor instead.
+func (ApprovalVerb) EnumDescriptor() ([]byte, []int) {
+	return file_hubloo_v1_cards_approval_proto_rawDescGZIP(), []int{0}
+}
+
 // ApprovalCard is the card the tool request_approval shows: an action the agent asks the user to
 // approve before it takes it. The agent waits for the answer.
 type ApprovalCard struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The action to approve, in a few words; the button that approves it is named after it.
+	// The action to approve, in a few words: the phrase that describes it, never the text of a
+	// button.
 	Action string `protobuf:"bytes,1,opt,name=action,proto3" json:"action,omitempty"`
 	// The facts the user needs to decide, in the order they are shown.
 	Details []*ApprovalDetail `protobuf:"bytes,2,rep,name=details,proto3" json:"details,omitempty"`
@@ -33,8 +125,9 @@ type ApprovalCard struct {
 	Command string `protobuf:"bytes,3,opt,name=command,proto3" json:"command,omitempty"`
 	// Whether the action cannot be undone: the button that approves it is then a danger button.
 	Destructive bool `protobuf:"varint,4,opt,name=destructive,proto3" json:"destructive,omitempty"`
-	// The text of the button that approves, empty for the name of the action.
-	ConfirmLabel  string `protobuf:"bytes,5,opt,name=confirm_label,json=confirmLabel,proto3" json:"confirm_label,omitempty"`
+	// The verb the button that approves reads. The app owns and localizes every verb, so that text
+	// the agent wrote never labels the button; unspecified reads "Approve".
+	Verb          ApprovalVerb `protobuf:"varint,5,opt,name=verb,proto3,enum=hubloo.v1.ApprovalVerb" json:"verb,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -97,11 +190,11 @@ func (x *ApprovalCard) GetDestructive() bool {
 	return false
 }
 
-func (x *ApprovalCard) GetConfirmLabel() string {
+func (x *ApprovalCard) GetVerb() ApprovalVerb {
 	if x != nil {
-		return x.ConfirmLabel
+		return x.Verb
 	}
-	return ""
+	return ApprovalVerb_APPROVAL_VERB_UNSPECIFIED
 }
 
 // ApprovalDetail is one fact of an ApprovalCard.
@@ -210,18 +303,36 @@ var File_hubloo_v1_cards_approval_proto protoreflect.FileDescriptor
 
 const file_hubloo_v1_cards_approval_proto_rawDesc = "" +
 	"\n" +
-	"\x1ehubloo/v1/cards/approval.proto\x12\thubloo.v1\"\xbc\x01\n" +
+	"\x1ehubloo/v1/cards/approval.proto\x12\thubloo.v1\"\xc4\x01\n" +
 	"\fApprovalCard\x12\x16\n" +
 	"\x06action\x18\x01 \x01(\tR\x06action\x123\n" +
 	"\adetails\x18\x02 \x03(\v2\x19.hubloo.v1.ApprovalDetailR\adetails\x12\x18\n" +
 	"\acommand\x18\x03 \x01(\tR\acommand\x12 \n" +
-	"\vdestructive\x18\x04 \x01(\bR\vdestructive\x12#\n" +
-	"\rconfirm_label\x18\x05 \x01(\tR\fconfirmLabel\"P\n" +
+	"\vdestructive\x18\x04 \x01(\bR\vdestructive\x12+\n" +
+	"\x04verb\x18\x05 \x01(\x0e2\x17.hubloo.v1.ApprovalVerbR\x04verb\"P\n" +
 	"\x0eApprovalDetail\x12\x14\n" +
 	"\x05label\x18\x01 \x01(\tR\x05label\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value\x12\x12\n" +
 	"\x04mono\x18\x03 \x01(\bR\x04mono\"\x10\n" +
-	"\x0eApprovalAnswerB\x9d\x01\n" +
+	"\x0eApprovalAnswer*\xb6\x03\n" +
+	"\fApprovalVerb\x12\x1d\n" +
+	"\x19APPROVAL_VERB_UNSPECIFIED\x10\x00\x12\x18\n" +
+	"\x14APPROVAL_VERB_DELETE\x10\x01\x12\x18\n" +
+	"\x14APPROVAL_VERB_DEPLOY\x10\x02\x12\x19\n" +
+	"\x15APPROVAL_VERB_PUBLISH\x10\x03\x12\x19\n" +
+	"\x15APPROVAL_VERB_RELEASE\x10\x04\x12\x16\n" +
+	"\x12APPROVAL_VERB_PUSH\x10\x05\x12\x1c\n" +
+	"\x18APPROVAL_VERB_FORCE_PUSH\x10\x06\x12\x17\n" +
+	"\x13APPROVAL_VERB_MERGE\x10\a\x12\x15\n" +
+	"\x11APPROVAL_VERB_RUN\x10\b\x12\x16\n" +
+	"\x12APPROVAL_VERB_SEND\x10\t\x12\x1b\n" +
+	"\x17APPROVAL_VERB_OVERWRITE\x10\n" +
+	"\x12\x17\n" +
+	"\x13APPROVAL_VERB_RESET\x10\v\x12\x19\n" +
+	"\x15APPROVAL_VERB_RESTART\x10\f\x12\x19\n" +
+	"\x15APPROVAL_VERB_INSTALL\x10\r\x12\x19\n" +
+	"\x15APPROVAL_VERB_MIGRATE\x10\x0e\x12\x18\n" +
+	"\x14APPROVAL_VERB_REMOVE\x10\x0fB\x9d\x01\n" +
 	"\rcom.hubloo.v1B\rApprovalProtoP\x01Z8github.com/hubloo/hubloo/internal/gen/hubloo/v1;hubloov1\xa2\x02\x03HXX\xaa\x02\tHubloo.V1\xca\x02\tHubloo\\V1\xe2\x02\x15Hubloo\\V1\\GPBMetadata\xea\x02\n" +
 	"Hubloo::V1b\x06proto3"
 
@@ -237,19 +348,22 @@ func file_hubloo_v1_cards_approval_proto_rawDescGZIP() []byte {
 	return file_hubloo_v1_cards_approval_proto_rawDescData
 }
 
+var file_hubloo_v1_cards_approval_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_hubloo_v1_cards_approval_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_hubloo_v1_cards_approval_proto_goTypes = []any{
-	(*ApprovalCard)(nil),   // 0: hubloo.v1.ApprovalCard
-	(*ApprovalDetail)(nil), // 1: hubloo.v1.ApprovalDetail
-	(*ApprovalAnswer)(nil), // 2: hubloo.v1.ApprovalAnswer
+	(ApprovalVerb)(0),      // 0: hubloo.v1.ApprovalVerb
+	(*ApprovalCard)(nil),   // 1: hubloo.v1.ApprovalCard
+	(*ApprovalDetail)(nil), // 2: hubloo.v1.ApprovalDetail
+	(*ApprovalAnswer)(nil), // 3: hubloo.v1.ApprovalAnswer
 }
 var file_hubloo_v1_cards_approval_proto_depIdxs = []int32{
-	1, // 0: hubloo.v1.ApprovalCard.details:type_name -> hubloo.v1.ApprovalDetail
-	1, // [1:1] is the sub-list for method output_type
-	1, // [1:1] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	2, // 0: hubloo.v1.ApprovalCard.details:type_name -> hubloo.v1.ApprovalDetail
+	0, // 1: hubloo.v1.ApprovalCard.verb:type_name -> hubloo.v1.ApprovalVerb
+	2, // [2:2] is the sub-list for method output_type
+	2, // [2:2] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_hubloo_v1_cards_approval_proto_init() }
@@ -262,13 +376,14 @@ func file_hubloo_v1_cards_approval_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_hubloo_v1_cards_approval_proto_rawDesc), len(file_hubloo_v1_cards_approval_proto_rawDesc)),
-			NumEnums:      0,
+			NumEnums:      1,
 			NumMessages:   3,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
 		GoTypes:           file_hubloo_v1_cards_approval_proto_goTypes,
 		DependencyIndexes: file_hubloo_v1_cards_approval_proto_depIdxs,
+		EnumInfos:         file_hubloo_v1_cards_approval_proto_enumTypes,
 		MessageInfos:      file_hubloo_v1_cards_approval_proto_msgTypes,
 	}.Build()
 	File_hubloo_v1_cards_approval_proto = out.File

@@ -2,15 +2,15 @@
 // @generated from file hubloo/v1/cards/approval.proto (package hubloo.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file hubloo/v1/cards/approval.proto.
  */
 export const file_hubloo_v1_cards_approval: GenFile = /*@__PURE__*/
-  fileDesc("Ch5odWJsb28vdjEvY2FyZHMvYXBwcm92YWwucHJvdG8SCWh1Ymxvby52MSKHAQoMQXBwcm92YWxDYXJkEg4KBmFjdGlvbhgBIAEoCRIqCgdkZXRhaWxzGAIgAygLMhkuaHVibG9vLnYxLkFwcHJvdmFsRGV0YWlsEg8KB2NvbW1hbmQYAyABKAkSEwoLZGVzdHJ1Y3RpdmUYBCABKAgSFQoNY29uZmlybV9sYWJlbBgFIAEoCSI8Cg5BcHByb3ZhbERldGFpbBINCgVsYWJlbBgBIAEoCRINCgV2YWx1ZRgCIAEoCRIMCgRtb25vGAMgASgIIhAKDkFwcHJvdmFsQW5zd2VyQp0BCg1jb20uaHVibG9vLnYxQg1BcHByb3ZhbFByb3RvUAFaOGdpdGh1Yi5jb20vaHVibG9vL2h1Ymxvby9pbnRlcm5hbC9nZW4vaHVibG9vL3YxO2h1Ymxvb3YxogIDSFhYqgIJSHVibG9vLlYxygIJSHVibG9vXFYx4gIVSHVibG9vXFYxXEdQQk1ldGFkYXRh6gIKSHVibG9vOjpWMWIGcHJvdG8z");
+  fileDesc("Ch5odWJsb28vdjEvY2FyZHMvYXBwcm92YWwucHJvdG8SCWh1Ymxvby52MSKXAQoMQXBwcm92YWxDYXJkEg4KBmFjdGlvbhgBIAEoCRIqCgdkZXRhaWxzGAIgAygLMhkuaHVibG9vLnYxLkFwcHJvdmFsRGV0YWlsEg8KB2NvbW1hbmQYAyABKAkSEwoLZGVzdHJ1Y3RpdmUYBCABKAgSJQoEdmVyYhgFIAEoDjIXLmh1Ymxvby52MS5BcHByb3ZhbFZlcmIiPAoOQXBwcm92YWxEZXRhaWwSDQoFbGFiZWwYASABKAkSDQoFdmFsdWUYAiABKAkSDAoEbW9ubxgDIAEoCCIQCg5BcHByb3ZhbEFuc3dlciq2AwoMQXBwcm92YWxWZXJiEh0KGUFQUFJPVkFMX1ZFUkJfVU5TUEVDSUZJRUQQABIYChRBUFBST1ZBTF9WRVJCX0RFTEVURRABEhgKFEFQUFJPVkFMX1ZFUkJfREVQTE9ZEAISGQoVQVBQUk9WQUxfVkVSQl9QVUJMSVNIEAMSGQoVQVBQUk9WQUxfVkVSQl9SRUxFQVNFEAQSFgoSQVBQUk9WQUxfVkVSQl9QVVNIEAUSHAoYQVBQUk9WQUxfVkVSQl9GT1JDRV9QVVNIEAYSFwoTQVBQUk9WQUxfVkVSQl9NRVJHRRAHEhUKEUFQUFJPVkFMX1ZFUkJfUlVOEAgSFgoSQVBQUk9WQUxfVkVSQl9TRU5EEAkSGwoXQVBQUk9WQUxfVkVSQl9PVkVSV1JJVEUQChIXChNBUFBST1ZBTF9WRVJCX1JFU0VUEAsSGQoVQVBQUk9WQUxfVkVSQl9SRVNUQVJUEAwSGQoVQVBQUk9WQUxfVkVSQl9JTlNUQUxMEA0SGQoVQVBQUk9WQUxfVkVSQl9NSUdSQVRFEA4SGAoUQVBQUk9WQUxfVkVSQl9SRU1PVkUQD0KdAQoNY29tLmh1Ymxvby52MUINQXBwcm92YWxQcm90b1ABWjhnaXRodWIuY29tL2h1Ymxvby9odWJsb28vaW50ZXJuYWwvZ2VuL2h1Ymxvby92MTtodWJsb292MaICA0hYWKoCCUh1Ymxvby5WMcoCCUh1Ymxvb1xWMeICFUh1Ymxvb1xWMVxHUEJNZXRhZGF0YeoCCkh1Ymxvbzo6VjFiBnByb3RvMw");
 
 /**
  * ApprovalCard is the card the tool request_approval shows: an action the agent asks the user to
@@ -20,7 +20,8 @@ export const file_hubloo_v1_cards_approval: GenFile = /*@__PURE__*/
  */
 export type ApprovalCard = Message<"hubloo.v1.ApprovalCard"> & {
   /**
-   * The action to approve, in a few words; the button that approves it is named after it.
+   * The action to approve, in a few words: the phrase that describes it, never the text of a
+   * button.
    *
    * @generated from field: string action = 1;
    */
@@ -48,11 +49,12 @@ export type ApprovalCard = Message<"hubloo.v1.ApprovalCard"> & {
   destructive: boolean;
 
   /**
-   * The text of the button that approves, empty for the name of the action.
+   * The verb the button that approves reads. The app owns and localizes every verb, so that text
+   * the agent wrote never labels the button; unspecified reads "Approve".
    *
-   * @generated from field: string confirm_label = 5;
+   * @generated from field: hubloo.v1.ApprovalVerb verb = 5;
    */
-  confirmLabel: string;
+  verb: ApprovalVerb;
 };
 
 /**
@@ -112,4 +114,100 @@ export type ApprovalAnswer = Message<"hubloo.v1.ApprovalAnswer"> & {
  */
 export const ApprovalAnswerSchema: GenMessage<ApprovalAnswer> = /*@__PURE__*/
   messageDesc(file_hubloo_v1_cards_approval, 2);
+
+/**
+ * ApprovalVerb is the verb of the button that approves an ApprovalCard, which the app names in the
+ * language of the user.
+ *
+ * @generated from enum hubloo.v1.ApprovalVerb
+ */
+export enum ApprovalVerb {
+  /**
+   * The button reads "Approve".
+   *
+   * @generated from enum value: APPROVAL_VERB_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: APPROVAL_VERB_DELETE = 1;
+   */
+  DELETE = 1,
+
+  /**
+   * @generated from enum value: APPROVAL_VERB_DEPLOY = 2;
+   */
+  DEPLOY = 2,
+
+  /**
+   * @generated from enum value: APPROVAL_VERB_PUBLISH = 3;
+   */
+  PUBLISH = 3,
+
+  /**
+   * @generated from enum value: APPROVAL_VERB_RELEASE = 4;
+   */
+  RELEASE = 4,
+
+  /**
+   * @generated from enum value: APPROVAL_VERB_PUSH = 5;
+   */
+  PUSH = 5,
+
+  /**
+   * @generated from enum value: APPROVAL_VERB_FORCE_PUSH = 6;
+   */
+  FORCE_PUSH = 6,
+
+  /**
+   * @generated from enum value: APPROVAL_VERB_MERGE = 7;
+   */
+  MERGE = 7,
+
+  /**
+   * @generated from enum value: APPROVAL_VERB_RUN = 8;
+   */
+  RUN = 8,
+
+  /**
+   * @generated from enum value: APPROVAL_VERB_SEND = 9;
+   */
+  SEND = 9,
+
+  /**
+   * @generated from enum value: APPROVAL_VERB_OVERWRITE = 10;
+   */
+  OVERWRITE = 10,
+
+  /**
+   * @generated from enum value: APPROVAL_VERB_RESET = 11;
+   */
+  RESET = 11,
+
+  /**
+   * @generated from enum value: APPROVAL_VERB_RESTART = 12;
+   */
+  RESTART = 12,
+
+  /**
+   * @generated from enum value: APPROVAL_VERB_INSTALL = 13;
+   */
+  INSTALL = 13,
+
+  /**
+   * @generated from enum value: APPROVAL_VERB_MIGRATE = 14;
+   */
+  MIGRATE = 14,
+
+  /**
+   * @generated from enum value: APPROVAL_VERB_REMOVE = 15;
+   */
+  REMOVE = 15,
+}
+
+/**
+ * Describes the enum hubloo.v1.ApprovalVerb.
+ */
+export const ApprovalVerbSchema: GenEnum<ApprovalVerb> = /*@__PURE__*/
+  enumDesc(file_hubloo_v1_cards_approval, 0);
 
