@@ -693,6 +693,17 @@
         }
       }
     },
+    "On the machines where Remember is plugged in, Remember keeps the memory instead." : {
+      "comment" : "Under the Auto memory setting: where the sessions use Remember, the memory of Claude Code is off and Remember keeps it.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur les machines où Remember est branché, c’est Remember qui garde la mémoire."
+          }
+        }
+      }
+    },
     "On this machine, your key belongs to someone else or was revoked." : {
       "comment" : "Adding a machine: another person holds the key there, or it was revoked.",
       "localizations" : {

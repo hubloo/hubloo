@@ -69,7 +69,19 @@ struct ClaudeSection: View {
             AddRowButton(String(localized: "Add a Variable", bundle: #bundle)) { model.addVariable() }
         }
         SettingsGroup(String(localized: "Claude Code settings", bundle: #bundle)) {
-            SettingsRow(String(localized: "Auto memory", bundle: #bundle)) {
+            SettingsRow {
+                VStack(alignment: .leading, spacing: Spacing.xxxs) {
+                    SettingsRowTitle(String(localized: "Auto memory", bundle: #bundle))
+                    // Hubloo turns the memory of Claude Code off in the sessions it plugs Remember into.
+                    Text(
+                        "On the machines where Remember is plugged in, Remember keeps the memory instead.",
+                        bundle: #bundle
+                    )
+                    .textStyle(.subtitle)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.vertical, Spacing.xs)
+            } control: {
                 SettingsToggle(
                     String(localized: "Auto memory", bundle: #bundle), isOn: settings.binding(\.claude.code.autoMemory))
             }
