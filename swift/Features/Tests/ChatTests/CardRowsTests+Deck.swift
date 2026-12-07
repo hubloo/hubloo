@@ -108,7 +108,9 @@ extension CardRowsTests {
 
         #expect(drawn.image?.aspect == 2 && !drawn.isMissing)
         #expect(failed.image == nil && failed.isMissing)
-        #expect(undecoded.image == nil && !undecoded.isMissing, "bytes that are no image keep the room of one")
+        #expect(
+            undecoded.image == nil && !undecoded.isMissing,
+            "the first layout of bytes that are no image keeps the room of one, until the chat says they failed")
         #expect(onMain.image == nil && !onMain.isMissing, "the main thread draws its room until it is decoded")
     }
 
