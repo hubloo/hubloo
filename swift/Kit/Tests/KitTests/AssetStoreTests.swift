@@ -3,6 +3,34 @@ import Testing
 
 @testable import Kit
 
+/// GatedTransport answers every request with body once told to, so a test acts while a request is
+/// under way.
+private final class GatedTransport: Transport {
+    private let body: Data
+    private let started = AsyncStream<Void>.makeStream()
+    private let gate = AsyncStream<Void>.makeStream()
+
+    init(body: Data) {
+        self.body = body
+    }
+
+    func send(_ request: HTTPRequest) async throws -> HTTPResponse {
+        started.continuation.yield()
+        for await _ in gate.stream { break }
+        return HTTPResponse(status: 200, body: body)
+    }
+
+    /// Returns once a request is under way.
+    func requested() async {
+        for await _ in started.stream { return }
+    }
+
+    /// Lets the request under way answer.
+    func answer() {
+        gate.continuation.yield()
+    }
+}
+
 @Suite struct AssetStoreTests {
     private let transport = FakeHTTPTransport()
     private let other = FakeHTTPTransport()
@@ -112,6 +140,24 @@ import Testing
         #expect(files().count == 1)
         _ = try await assets.data(machineID: "m1", client: client, sessionID: "s", assetID: "ast_1")
         #expect(transport.requests.count == 2, "a forgotten asset is fetched again")
+    }
+
+    @Test func assetStoreKeepsNothingOfAFetchUnderWayAsTheAssetsAreWiped() async throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let gate = GatedTransport(body: Data([6]))
+        let assets = store(keys: keys)
+        async let fetched = assets.data(
+            machineID: "m1", client: ServiceClient(transport: gate), sessionID: "s", assetID: "ast_1")
+        await gate.requested()
+
+        await assets.wipe()
+        gate.answer()
+
+        #expect(try await fetched == Data([6]), "the fetch under way still gives its bytes")
+        #expect(files().isEmpty, "but keeps nothing the wipe would have erased")
+        answer("/v1/sessions/s/assets/ast_1", with: Data([6]))
+        _ = try await assets.data(machineID: "m1", client: client, sessionID: "s", assetID: "ast_1")
+        #expect(files().count == 1, "a fetch after the wipe keeps its asset")
     }
 
     @Test func assetStoreKeepsNothingOfAFailedFetch() async throws {
