@@ -121,9 +121,10 @@ public nonisolated struct Hubloo_V1_AnnotationMark: Sendable {
   /// What the mark draws.
   public var shape: Hubloo_V1_AnnotationShape = .unspecified
 
-  /// Where the mark lies, in pixels of the image, within its width and height: two opposite corners
-  /// for a box, its tail then its head for an arrow, the points of the line in the order they were
-  /// drawn for a pen, and the top left corner of its words for a text.
+  /// Where the mark lies, in pixels of the image as it shows, its orientation applied: within the
+  /// width and height of its asset, or within them swapped for a photo its orientation turns a
+  /// quarter. Two opposite corners for a box, its tail then its head for an arrow, the points of the
+  /// line in the order they were drawn for a pen, and the top left corner of its words for a text.
   public var points: [Hubloo_V1_AnnotationPoint] = []
 
   /// What the user wrote: the words a text writes on the image, which it never lacks, and what the
@@ -135,7 +136,8 @@ public nonisolated struct Hubloo_V1_AnnotationMark: Sendable {
   public init() {}
 }
 
-/// AnnotationPoint is a point of the image of an AnnotationCard, in pixels from its top left corner.
+/// AnnotationPoint is a point of the image of an AnnotationCard as it shows, in pixels from its top
+/// left corner.
 public nonisolated struct Hubloo_V1_AnnotationPoint: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
