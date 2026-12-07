@@ -13,10 +13,11 @@ import Testing
         details: [.init(label: "Branch", value: "main"), .init(label: "Commit", value: "a1b2c3d", mono: true)],
         command: "make deploy ENV=production")
 
-    private func card(_ content: ApprovalCardContent, state: CardDisplayState = .waiting) -> RowLayout {
+    private func card(_ content: ApprovalCardContent, state: CardDisplayState? = nil) -> RowLayout {
         ConversationLayouts.card(
-            header: header, state: state, isOpen: false,
-            footer: ConversationLayouts.approvalFooter(content, locale: english), width: width, locale: english
+            header: header, state: state ?? .waiting(decline: .refuse(locale: english)), isOpen: false,
+            isSending: false, buttons: ConversationLayouts.approvalButtons(content, locale: english), actions: [],
+            width: width, locale: english
         ) { ConversationLayouts.approvalBody(content, width: $0, locale: english) }
     }
 
@@ -29,20 +30,16 @@ import Testing
     }
 
     @Test func anApprovalHasRefuseThenApprove() throws {
-        let footer = ConversationLayouts.approvalFooter(content, locale: english)
+        let buttons = ConversationLayouts.approvalButtons(content, locale: english)
 
-        // The chrome's "Refuse…", which asks the user why before it declines.
-        #expect(footer.decline == .refuse(locale: english))
-        #expect(footer.decline?.asksReason == true && footer.decline?.command == CardCommand.declineWithReason)
-        #expect(footer.buttons == [CardFooterButton(title: "Approve", command: CardCommand.answer, style: .primary)])
+        #expect(buttons == [CardFooterButton(title: "Approve", command: CardCommand.answer, style: .primary)])
+        // The chrome's "Refuse…", which asks the user why before it declines, on its left.
         let layout = card(content)
         let refuse = try hit(CardCommand.declineWithReason, in: layout)
         let approve = try hit(CardCommand.answer, in: layout)
         #expect(refuse.frame.maxX < approve.frame.minX, "the decline on the left")
         #expect(refuse.label == "Refuse…" && approve.label == "Approve")
-        let translated = ConversationLayouts.approvalFooter(content, locale: french)
-        #expect(translated.decline?.label == "Refuser…")
-        #expect(translated.buttons.map(\.title) == ["Approuver"])
+        #expect(ConversationLayouts.approvalButtons(content, locale: french).map(\.title) == ["Approuver"])
 
         // The facts as labels and values, a value monospaced where it says so, then the command in
         // its well.
@@ -70,10 +67,9 @@ import Testing
         destructive.destructive = true
         destructive.verb = .delete
 
-        let footer = ConversationLayouts.approvalFooter(destructive, locale: english)
+        let buttons = ConversationLayouts.approvalButtons(destructive, locale: english)
 
-        #expect(footer.decline == .refuse(locale: english))
-        #expect(footer.buttons == [CardFooterButton(title: "Delete", command: CardCommand.answer, style: .danger)])
+        #expect(buttons == [CardFooterButton(title: "Delete", command: CardCommand.answer, style: .danger)])
         let layout = card(destructive)
         let delete = try hit(CardCommand.answer, in: layout)
         #expect(delete.label == "Delete")
@@ -88,7 +84,7 @@ import Testing
         #expect(color == .dangerFill)
         // The danger goes with the action, whatever its verb.
         destructive.destructive = false
-        #expect(ConversationLayouts.approvalFooter(destructive, locale: english).buttons.map(\.style) == [.primary])
+        #expect(ConversationLayouts.approvalButtons(destructive, locale: english).map(\.style) == [.primary])
     }
 
     @Test func everyVerbHasAnEnglishAndAFrenchString() {
@@ -108,7 +104,7 @@ import Testing
         }
         // The button says the verb of the card, in the language of the reader.
         let deploy = ApprovalCardContent(details: [], verb: .deploy)
-        #expect(ConversationLayouts.approvalFooter(deploy, locale: french).buttons.map(\.title) == ["Déployer"])
+        #expect(ConversationLayouts.approvalButtons(deploy, locale: french).map(\.title) == ["Déployer"])
         #expect(ApprovalCardContent(details: []).verb == .approve, "Approve unless the card names its action")
     }
 

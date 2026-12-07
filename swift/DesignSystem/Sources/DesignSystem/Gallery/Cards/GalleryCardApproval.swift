@@ -37,8 +37,9 @@
 
         private static func card(_ header: CardHeader, content: ApprovalCardContent, width: CGFloat) -> RowLayout {
             ConversationLayouts.card(
-                header: header, state: .waiting, isOpen: false,
-                footer: ConversationLayouts.approvalFooter(content, locale: .current), width: width, locale: .current
+                header: header, state: .waiting(decline: .refuse(locale: .current)), isOpen: false, isSending: false,
+                buttons: ConversationLayouts.approvalButtons(content, locale: .current), actions: [], width: width,
+                locale: .current
             ) { ConversationLayouts.approvalBody(content, width: $0, locale: .current) }
         }
     }

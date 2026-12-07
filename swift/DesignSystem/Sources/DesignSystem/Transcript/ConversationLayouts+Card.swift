@@ -25,11 +25,20 @@
         /// question is settled folds into one grey line of tools, out of any group, its state an
         /// icon after its answer, which the reader opens to the whole card with `CardCommand.open`:
         /// isOpen tells it opened, and means nothing to a card that shows or waits, which always
-        /// shows whole. Its footer goes with its question. VoiceOver reads the row as the title and
-        /// where the card stands, in the language of locale, then its tag and its body.
+        /// shows whole. VoiceOver reads the row as the title and where the card stands, in the
+        /// language of locale, then its tag and its body.
+        ///
+        /// The chrome owns the footer, which an element hands what it holds once: buttons, the
+        /// element's own, drawn only while the card waits, the one it proposes last; actions, the
+        /// buttons the agent put on the card, drawn while it shows or waits. A card that waits starts
+        /// its footer with the decline its state carries (`CardDisplayState.waiting(decline:)`), and
+        /// a card that shows never has one: a button of the element or an action that would decline
+        /// is left out. isSending, which the chat sets while a command of the card is on its way,
+        /// draws every button of the footer disabled, a small spinner on their left, until it
+        /// returns.
         public static func card(
-            header: CardHeader, state: CardDisplayState, isOpen: Bool, footer: CardFooter?, width: CGFloat,
-            locale: Locale, body: (CGFloat) -> RowLayout
+            header: CardHeader, state: CardDisplayState, isOpen: Bool, isSending: Bool, buttons: [CardFooterButton],
+            actions: [CardFooterButton], width: CGFloat, locale: Locale, body: (CGFloat) -> RowLayout
         ) -> RowLayout {
             let label = AccessibilityText.card(title: header.title, state: state, locale: locale)
             if state.isSettled, !isOpen {
@@ -60,7 +69,10 @@
                 result.append(laidBody.offset(right: cardBodyLeft, down: bottom))
                 bottom += laidBody.height
             }
-            if !state.isSettled, let footer, let laidFooter = cardFooter(footer, right: width - Spacing.sm) {
+            let footer = footerButtons(state: state, buttons: buttons, actions: actions)
+            if let laidFooter = CardPushButtons.footer(
+                footer, isSending: isSending, left: cardBodyLeft, right: width - Spacing.sm)
+            {
                 bottom += Spacing.s
                 result.append(laidFooter.offset(down: bottom))
                 bottom += laidFooter.height
@@ -76,57 +88,34 @@
         }
         // swiftlint:enable function_parameter_count
 
+        /// The buttons of the footer of a card where it stands: while it waits, its decline, then the
+        /// actions of the agent, then the buttons of its element; while it shows, the actions alone;
+        /// none once its question is settled. A button that would run a decline of the chrome is left
+        /// out, so the decline is the chrome's alone and the label of the app's.
+        static func footerButtons(
+            state: CardDisplayState, buttons: [CardFooterButton], actions: [CardFooterButton]
+        ) -> [CardFooterButton] {
+            let declines: Set = [CardCommand.decline, CardCommand.declineWithReason]
+            switch state {
+            case .waiting(let decline):
+                let others = (actions + buttons).filter { !declines.contains($0.command) }
+                return [CardFooterButton(title: decline.label, command: decline.command, style: .secondary)] + others
+            case .shown:
+                return actions.filter { !declines.contains($0.command) }
+            case .answered, .declined, .cancelled, .lost:
+                return []
+            }
+        }
+
         /// The card of a body the app cannot draw, as a newer service may send: its header, then the
         /// text the card falls back to under its title. It always shows its title, even without a
         /// text.
         public static func fallbackCard(header: CardHeader, text: String, width: CGFloat) -> RowLayout {
-            card(header: header, state: .shown, isOpen: false, footer: nil, width: width, locale: .current) {
-                CardBody.text(text, width: $0)
-            }
-        }
-
-        /// The footer of a card: its buttons ending at right, the decline first, grey, each a small
-        /// rounded push button as a sheet of the Mac draws it; nil without a button.
-        private static func cardFooter(_ footer: CardFooter, right: CGFloat) -> RowLayout? {
-            let decline = footer.decline.map {
-                CardFooterButton(title: $0.label, command: $0.command, style: .secondary)
-            }
-            let buttons = (decline.map { [$0] } ?? []) + footer.buttons
-            guard !buttons.isEmpty else { return nil }
-            let gap = Spacing.s
-            let padding = Spacing.m
-            let room = right - cardBodyLeft - gap * CGFloat(buttons.count - 1)
-            let share = max(room / CGFloat(buttons.count) - padding * 2, 1)
-            let labels = buttons.map { button in
-                TextBlock(
-                    NativeText.label(
-                        button.title, style: .heading, color: button.style == .secondary ? .textPrimary : .onAccent,
-                        weight: .regular),
-                    width: share, maximumLines: 1, lineBreak: .byTruncatingTail, selectable: false)
-            }
-            let height = (labels.map(\.size.height).max() ?? 0) + Spacing.xxs * 2
-            var result = RowLayout(width: right, height: height)
-            var left = right - labels.reduce(0) { $0 + $1.size.width + padding * 2 } - gap * CGFloat(labels.count - 1)
-            for (button, label) in zip(buttons, labels) {
-                let frame = CGRect(x: left, y: 0, width: label.size.width + padding * 2, height: height)
-                left = frame.maxX + gap
-                result.items.append(.fill(frame, radius: Radius.tight, color: buttonFill(button.style)))
-                result.items.append(
-                    .text(
-                        label,
-                        origin: CGPoint(x: frame.minX + padding, y: frame.midY - label.size.height / 2),
-                        clip: nil))
-                result.hits.append(RowHit(frame, action: .command(button.command), label: button.title))
-            }
-            return result
-        }
-
-        private static func buttonFill(_ style: CardButtonStyle) -> NativeColor {
-            switch style {
-            case .primary: .accentFill
-            case .secondary: .fill
-            case .danger: .dangerFill
-            }
+            // A card that shows says its title alone to VoiceOver, in no language of its own.
+            card(
+                header: header, state: .shown, isOpen: false, isSending: false, buttons: [], actions: [], width: width,
+                locale: .current
+            ) { CardBody.text(text, width: $0) }
         }
     }
 
@@ -316,14 +305,18 @@
         }
         // swiftlint:enable large_tuple
 
+        // An element calls it with what its body holds, one value each.
+        // swiftlint:disable function_parameter_count
         /// A body SwiftUI draws, as a form or a player: its drawn poster until the reader activates
         /// it with `CardCommand.activate`, then the slot keyed `CardCommand.slot(entryID)`, height
         /// high, over the poster, which shows until the view draws, cut to the slot. The row never
         /// waits on SwiftUI to know its height, so a scroll never measures a view. A click on the
-        /// poster activates it: the hits of the poster are left out.
+        /// poster activates it: the hits of the poster are left out, and VoiceOver names that click
+        /// activateLabel, the verb of the element in the language of the reader ("Play", "Fill
+        /// in"). The poster stays drawn under the slot: the hosted view paints the surface of the
+        /// card (`Theme.surfaceSecondary`) under what it draws, or the poster shows through it.
         public static func slot(
-            entryID: String, height: CGFloat, poster: RowLayout, isActive: Bool, width: CGFloat,
-            locale: Locale = .current
+            entryID: String, height: CGFloat, poster: RowLayout, isActive: Bool, activateLabel: String, width: CGFloat
         ) -> RowLayout {
             let frame = CGRect(x: 0, y: 0, width: width, height: isActive ? height : poster.height)
             var result = RowLayout(
@@ -336,11 +329,11 @@
                 result.hits.append(
                     RowHit(
                         CGRect(x: 0, y: 0, width: width, height: poster.height),
-                        action: .command(CardCommand.activate),
-                        label: LocalizedStringResource("Activate", bundle: #bundle).string(in: locale)))
+                        action: .command(CardCommand.activate), label: activateLabel))
             }
             return result
         }
+        // swiftlint:enable function_parameter_count
 
         /// What a poster draws within frame: a text or a fill cut at its edge, what cannot be cut,
         /// as a symbol or an image, left out unless it stands whole inside.

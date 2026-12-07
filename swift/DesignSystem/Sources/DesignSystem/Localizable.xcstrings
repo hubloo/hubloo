@@ -691,17 +691,6 @@
         }
       }
     },
-    "Activate" : {
-      "comment" : "The label of the drawn poster of a card whose body is a view, which a click brings to life.",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Activer"
-          }
-        }
-      }
-    },
     "Attached image" : {
       "comment" : "VoiceOver: an image attached to the message being written.",
       "localizations" : {
@@ -881,6 +870,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Crème"
+          }
+        }
+      }
+    },
+    "Dismiss" : {
+      "comment" : "The button that declines the question of a card at once, as a choice the user leaves unmade.",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ignorer"
           }
         }
       }

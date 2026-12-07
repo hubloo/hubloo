@@ -12,7 +12,7 @@
         static func layout(width: CGFloat) -> RowLayout {
             ConversationLayouts.card(
                 header: CardHeader(symbol: .clock, title: "Incident of December 3"), state: .shown, isOpen: false,
-                footer: nil, width: width, locale: .current
+                isSending: false, buttons: [], actions: [], width: width, locale: .current
             ) { ConversationLayouts.timelineBody(content, width: $0, locale: .current) }
         }
 

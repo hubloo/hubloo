@@ -115,17 +115,16 @@ public enum ApprovalVerb: Sendable, Hashable, CaseIterable {
             return result
         }
 
-        /// The footer of an approval card: the chrome's "Refuse…", which asks the user why before it
-        /// declines, then the button that approves, which says the verb of the card ("Approve",
+        /// The button of an approval card, which the chrome draws in its footer while the card
+        /// waits, after its decline, the chrome's "Refuse…" (`CardDecline.refuse(locale:)`), which
+        /// asks the user why: the button that approves, which says the verb of the card ("Approve",
         /// "Delete"), a danger button when the action cannot be undone.
-        public static func approvalFooter(_ content: ApprovalCardContent, locale: Locale) -> CardFooter {
-            CardFooter(
-                decline: .refuse(locale: locale),
-                buttons: [
-                    CardFooterButton(
-                        title: content.verb.title(locale: locale), command: CardCommand.answer,
-                        style: content.destructive ? .danger : .primary)
-                ])
+        public static func approvalButtons(_ content: ApprovalCardContent, locale: Locale) -> [CardFooterButton] {
+            [
+                CardFooterButton(
+                    title: content.verb.title(locale: locale), command: CardCommand.answer,
+                    style: content.destructive ? .danger : .primary)
+            ]
         }
 
         /// What the line an approved card folds into says of its answer: "Approved". A declined card
