@@ -1,0 +1,6 @@
+syntax = "proto3";
+
+package hubloo.v1;
+
+// ViewCard is the card the tool show_view shows.
+message ViewCard {}

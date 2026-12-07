@@ -1,0 +1,6 @@
+syntax = "proto3";
+
+package hubloo.v1;
+
+// ImageCard is the card the tool show_image shows.
+message ImageCard {}

@@ -1,0 +1,6 @@
+syntax = "proto3";
+
+package hubloo.v1;
+
+// FilePreviewCard is the card the tool preview_file shows.
+message FilePreviewCard {}

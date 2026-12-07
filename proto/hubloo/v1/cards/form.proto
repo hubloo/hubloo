@@ -1,0 +1,9 @@
+syntax = "proto3";
+
+package hubloo.v1;
+
+// FormCard is the card the tool ask_form shows.
+message FormCard {}
+
+// FormAnswer is what the user answered a FormCard.
+message FormAnswer {}

@@ -1,0 +1,9 @@
+syntax = "proto3";
+
+package hubloo.v1;
+
+// ChoiceCard is the card the tool ask_choice shows.
+message ChoiceCard {}
+
+// ChoiceAnswer is what the user answered a ChoiceCard.
+message ChoiceAnswer {}

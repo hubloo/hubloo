@@ -8,6 +8,13 @@ deps:
 lint:
   use:
     - STANDARD
+  # The cards of proto/hubloo/v1/cards are messages of hubloo.v1, one file per kind, in a folder of
+  # their own.
+  ignore_only:
+    PACKAGE_DIRECTORY_MATCH:
+      - proto/hubloo/v1/cards
+    PACKAGE_SAME_DIRECTORY:
+      - proto/hubloo/v1
 breaking:
   use:
     - WIRE_JSON

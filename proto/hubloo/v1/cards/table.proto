@@ -1,0 +1,6 @@
+syntax = "proto3";
+
+package hubloo.v1;
+
+// TableCard is the card the tool show_table shows.
+message TableCard {}

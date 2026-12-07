@@ -1,0 +1,156 @@
+syntax = "proto3";
+
+package hubloo.v1;
+
+import "google/protobuf/timestamp.proto";
+import "hubloo/v1/cards/annotation.proto";
+import "hubloo/v1/cards/approval.proto";
+import "hubloo/v1/cards/chart.proto";
+import "hubloo/v1/cards/choice.proto";
+import "hubloo/v1/cards/code_tour.proto";
+import "hubloo/v1/cards/compare.proto";
+import "hubloo/v1/cards/deck.proto";
+import "hubloo/v1/cards/diagram.proto";
+import "hubloo/v1/cards/diff.proto";
+import "hubloo/v1/cards/file_preview.proto";
+import "hubloo/v1/cards/form.proto";
+import "hubloo/v1/cards/image.proto";
+import "hubloo/v1/cards/metrics.proto";
+import "hubloo/v1/cards/open.proto";
+import "hubloo/v1/cards/recording.proto";
+import "hubloo/v1/cards/summary.proto";
+import "hubloo/v1/cards/table.proto";
+import "hubloo/v1/cards/timeline.proto";
+import "hubloo/v1/cards/view_card.proto";
+import "hubloo/v1/view.proto";
+
+// Card is a block of native content the agent shows in the conversation, through a tool of the
+// service. A card that only shows returns to the agent at once; a card that asks waits for the
+// answer of the user.
+message Card {
+  // The identifier, a TypeID with the prefix crd, unique within its session.
+  string card_id = 1;
+  // The name the agent gave the card, empty for none: showing a card with the key of a card of the
+  // same session replaces that card in place.
+  string key = 2;
+  // The tool that showed the card, such as show_timeline.
+  string tool_name = 3;
+  // The title of the card.
+  string title = 4;
+  // The plain text the card reads as where its body cannot be drawn: by an app too old to know its
+  // body, or by the agent when it reads the conversation again.
+  string fallback_text = 5;
+  // The name of an SF Symbol of the design system the card is marked with; the app uses the
+  // default symbol of the kind when it does not know the name or when it is empty.
+  string symbol = 6;
+  // Where the card stands.
+  CardState state = 7;
+  // What the user answered an asking card, once it is answered or declined.
+  CardAnswer answer = 8;
+  // The version of the card catalogue the card needs, 1 at least: it increases when a card gains a
+  // property an older app would draw wrong if it ignored it, and an app draws a card of a later
+  // version as its title and fallback text only.
+  int32 component_version = 9;
+  // When the user answered or declined the card.
+  google.protobuf.Timestamp answer_time = 10;
+  // The files the card refers to, served by the service under their asset_id.
+  repeated CardAsset assets = 11;
+  // The buttons of the card, whose click sends the agent a message.
+  repeated CardAction actions = 12;
+  // The content of the card, one case per kind.
+  oneof body {
+    ImageCard image = 20;
+    CompareCard compare = 21;
+    RecordingCard recording = 22;
+    FilePreviewCard file_preview = 23;
+    ViewCard view = 24;
+    MetricsCard metrics = 25;
+    ChartCard chart = 26;
+    TableCard table = 27;
+    DiagramCard diagram = 28;
+    CodeTourCard code_tour = 29;
+    DiffCard diff = 30;
+    TimelineCard timeline = 31;
+    ApprovalCard approval = 32;
+    ChoiceCard choice = 33;
+    FormCard form = 34;
+    AnnotationCard annotation = 35;
+    DeckCard deck = 36;
+    SummaryCard summary = 37;
+    OpenCard open = 38;
+  }
+}
+
+// CardState is where a card stands.
+enum CardState {
+  CARD_STATE_UNSPECIFIED = 0;
+  // The card is shown and asks nothing.
+  CARD_STATE_SHOWN = 1;
+  // The card asks, and the agent waits for the answer.
+  CARD_STATE_WAITING = 2;
+  // The user answered the card.
+  CARD_STATE_ANSWERED = 3;
+  // The user declined to answer the card.
+  CARD_STATE_DECLINED = 4;
+  // The agent stopped waiting before the user answered: the turn ended, the agent was interrupted
+  // or the session was deleted.
+  CARD_STATE_CANCELLED = 5;
+  // The card asked, and the agent that waited for it is gone: the session was restarted or
+  // forked, and nothing waits for an answer any more.
+  CARD_STATE_LOST = 6;
+}
+
+// CardAnswer is what the user gave an asking card.
+message CardAnswer {
+  oneof answer {
+    // The approval of an ApprovalCard.
+    ApprovalAnswer approval = 1;
+    // The pick of a ChoiceCard.
+    ChoiceAnswer choice = 2;
+    // The values of a FormCard.
+    FormAnswer form = 3;
+    // The marks of an AnnotationCard.
+    AnnotationAnswer annotation = 4;
+    // The text the user typed in the composer instead of using the card.
+    string text = 5;
+  }
+  // Free text the user added, such as the reason of a decline.
+  string comment = 6;
+}
+
+// CardAsset is a file a card refers to, copied by the service when the card is shown: the agent
+// may change or delete the source afterwards. Its bytes are served by
+// GET /v1/sessions/{session_id}/assets/{asset_id}.
+message CardAsset {
+  // The identifier, a TypeID with the prefix ast, unique within its session.
+  string asset_id = 1;
+  // The media type of the bytes, such as image/png.
+  string media_type = 2;
+  // The size of the bytes.
+  int64 size_bytes = 3;
+  // The size in pixels of an image or a video, zero for another file.
+  int32 width = 4;
+  int32 height = 5;
+  // The base name of the source file, for display only.
+  string name = 6;
+}
+
+// CardAction is a button of a card: its click sends the agent a message.
+message CardAction {
+  // The identifier of the button within its card.
+  string action_id = 1;
+  // The text of the button.
+  string label = 2;
+  // The emphasis of the button.
+  ActionButtonStyle style = 3;
+  // The question the app asks before sending the message; it sends it at once when empty.
+  string confirm = 4;
+}
+
+// CardActionRef is the button of a card the user clicked.
+message CardActionRef {
+  // The card.
+  string card_id = 1;
+  // The button within the card.
+  string action_id = 2;
+}

@@ -4,6 +4,7 @@ package hubloo.v1;
 
 import "google/api/annotations.proto";
 import "google/protobuf/timestamp.proto";
+import "hubloo/v1/card.proto";
 import "hubloo/v1/composer.proto";
 import "hubloo/v1/item.proto";
 import "hubloo/v1/module.proto";
@@ -72,6 +73,21 @@ service SessionService {
   rpc AnswerPermission(AnswerPermissionRequest) returns (AnswerPermissionResponse) {
     option (google.api.http) = {
       post: "/v1/sessions/{session_id}/permissions/{request_id}"
+      body: "*"
+    };
+  }
+  // AnswerCard gives an asking card the answer of the user, or declines it; the agent that waits
+  // for it goes on.
+  rpc AnswerCard(AnswerCardRequest) returns (AnswerCardResponse) {
+    option (google.api.http) = {
+      post: "/v1/sessions/{session_id}/cards/{card_id}/answer"
+      body: "*"
+    };
+  }
+  // ActOnCard sends the agent a message for the button of a card the user clicked.
+  rpc ActOnCard(ActOnCardRequest) returns (ActOnCardResponse) {
+    option (google.api.http) = {
+      post: "/v1/sessions/{session_id}/cards/{card_id}/actions/{action_id}"
       body: "*"
     };
   }
@@ -540,6 +556,30 @@ message AnswerPermissionRequest {
 }
 
 message AnswerPermissionResponse {}
+
+message AnswerCardRequest {
+  string session_id = 1;
+  string card_id = 2;
+  // The answer, required unless the card is declined; a decline may carry its reason in
+  // answer.comment.
+  CardAnswer answer = 3;
+  // Whether the user declines the card instead of answering it.
+  bool decline = 4;
+  // The identifier the app gave the command: giving it again for the session changes nothing.
+  string command_id = 5;
+}
+
+message AnswerCardResponse {}
+
+message ActOnCardRequest {
+  string session_id = 1;
+  string card_id = 2;
+  string action_id = 3;
+  // The identifier the app gave the command: giving it again for the session changes nothing.
+  string command_id = 4;
+}
+
+message ActOnCardResponse {}
 
 message MarkReadRequest {
   string session_id = 1;

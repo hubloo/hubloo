@@ -1,0 +1,6 @@
+syntax = "proto3";
+
+package hubloo.v1;
+
+// OpenCard is the card the tool open shows.
+message OpenCard {}

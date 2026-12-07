@@ -1,0 +1,6 @@
+syntax = "proto3";
+
+package hubloo.v1;
+
+// DiffCard is the card the tool show_diff shows.
+message DiffCard {}

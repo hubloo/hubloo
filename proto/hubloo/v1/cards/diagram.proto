@@ -1,0 +1,6 @@
+syntax = "proto3";
+
+package hubloo.v1;
+
+// DiagramCard is the card the tool show_diagram shows.
+message DiagramCard {}

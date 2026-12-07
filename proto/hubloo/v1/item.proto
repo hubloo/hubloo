@@ -3,6 +3,7 @@ syntax = "proto3";
 package hubloo.v1;
 
 import "google/protobuf/timestamp.proto";
+import "hubloo/v1/card.proto";
 
 // Item is one element of the conversation of a session, as the app shows it: a message, an action
 // of the agent, a plan. Its content may change while it is in progress (a command that runs, a
@@ -25,6 +26,7 @@ message Item {
     Plan plan = 13;
     TurnEnded turn_ended = 14;
     Notice notice = 15;
+    Card card = 16;
   }
 }
 
@@ -43,6 +45,10 @@ message UserMessage {
   // The images the message carried, in the order the user attached them, as previews: the agent
   // was given the images themselves, which only its own conversation keeps.
   repeated ImagePreview images = 5;
+  // The button of a card the user clicked to send the message, unset for a message the user
+  // typed. The text then holds the sentence the agent was given, in English; the app draws the
+  // message from the title of the card and the label of the button instead.
+  CardActionRef card_action = 6;
 }
 
 // ImagePreview is a small copy of an image a message of the user carried, for the conversation to

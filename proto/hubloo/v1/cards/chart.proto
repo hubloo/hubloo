@@ -1,0 +1,6 @@
+syntax = "proto3";
+
+package hubloo.v1;
+
+// ChartCard is the card the tool show_chart shows.
+message ChartCard {}
