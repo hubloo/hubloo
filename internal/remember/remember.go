@@ -105,6 +105,9 @@ type Command struct {
 	// Stdin is what remember reads on its input: a code or a key, which never goes on a command
 	// line, where any process of the machine reads it.
 	Stdin []byte
+	// Env are variables set over the environment of the agents for this run, such as the folder of
+	// the settings of Claude Code of a session; the home of the user goes over them.
+	Env map[string]string
 }
 
 // CLI is the remember of the machine, run for one user at a time in the home of that user, with
@@ -123,6 +126,15 @@ type CLI interface {
 	Run(ctx context.Context, userID string, cmd Command) ([]byte, error)
 	// StatusOf returns what remember status --json tells for userID.
 	StatusOf(ctx context.Context, userID string) (Status, error)
+	// Plug returns what remember plug claude-code --json tells to plug into a session of Claude
+	// Code of userID whose settings are in claudeConfigDir, the CLAUDE_CONFIG_DIR of the session;
+	// empty for the one of the environment of the agents.
+	Plug(ctx context.Context, userID, claudeConfigDir string) (Plug, error)
+	// SetCredentials gives the server of userID the credentials of Claude Code it works for them
+	// with, the key on the input of remember, and tells whether the server holds other ones since.
+	SetCredentials(ctx context.Context, userID string, creds Credentials) (bool, error)
+	// RemoveCredentials takes the credentials of Claude Code of userID back from their server.
+	RemoveCredentials(ctx context.Context, userID string) error
 }
 
 // Options tune the CLI; a zero field takes its default.
@@ -131,6 +143,8 @@ type Options struct {
 	StatusTimeout time.Duration
 	// JoinTimeout bounds a run of remember join; DefaultJoinTimeout by default.
 	JoinTimeout time.Duration
+	// PlugTimeout bounds a run of remember plug; DefaultPlugTimeout by default.
+	PlugTimeout time.Duration
 }
 
 type cli struct {
@@ -176,6 +190,9 @@ func NewWithOptions(
 	}
 	if opts.JoinTimeout <= 0 {
 		opts.JoinTimeout = DefaultJoinTimeout
+	}
+	if opts.PlugTimeout <= 0 {
+		opts.PlugTimeout = DefaultPlugTimeout
 	}
 	return &cli{
 		sys: sys, env: env, home: cfg.HomeDir, dataDir: cfg.DataDir, defaultUser: defaultUser, machines: machines,
