@@ -20,9 +20,7 @@ extension Store {
     public func assetFile(_ sessionID: String, asset: Hubloo_V1_CardAsset) async throws -> URL? {
         let client = try client(for: sessionID)
         guard let assets, let machineID = machineOfSession[sessionID] else { return nil }
-        return try await assets.openableFile(
-            machineID: machineID, client: client, sessionID: sessionID, assetID: asset.assetID, name: asset.name,
-            mediaType: asset.mediaType)
+        return try await assets.openableFile(of: asset, machineID: machineID, client: client, sessionID: sessionID)
     }
 
     /// Erases the clear copies of the assets of a session, as its chat closes.
