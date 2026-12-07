@@ -2,5 +2,15 @@ syntax = "proto3";
 
 package hubloo.v1;
 
-// ViewCard is the card the tool show_view shows.
-message ViewCard {}
+import "hubloo/v1/view.proto";
+
+// ViewCard is the card the tool show_view shows: a view the agent composes from the catalogue of
+// components the modules draw the inspector with, such as the progress of a long task it updates
+// in place. The buttons of the card are its actions (Card.actions), whose click sends the agent a
+// message.
+message ViewCard {
+  // The view: a Stack of its blocks, top to bottom, each node stamped with the version of the
+  // catalogue it needs. It holds no ActionButton, which runs an action of a module: an app hides
+  // one it finds there.
+  View view = 1;
+}
