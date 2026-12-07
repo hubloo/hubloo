@@ -371,8 +371,10 @@ as its localizations, and macOS picks. There is no language setting.
   `Localizable.xcstrings`, and every package declares `defaultLocalization: "en"`.
 - An element of the cards words its strings in the design system alone, in a table of its own
   beside `Localizable.xcstrings`, so the elements built side by side never edit one catalog:
-  `String(localized: "Approve", table: "CardApproval", bundle: #bundle)`, kept in
-  `CardApproval.xcstrings`. The design system declares its catalogs in one list of its
+  `LocalizedStringResource("Approve", table: "CardApproval", bundle: #bundle).string(in: locale)`,
+  kept in `CardApproval.xcstrings`. It reads the locale the chrome is handed
+  (`ConversationLayouts.card`), as the chrome does, never the language of the app that
+  `String(localized:)` would take. The design system declares its catalogs in one list of its
   `Package.swift`. The file of the element in the chat maps the data of the card to the values of
   the design system and holds no string it shows. The chrome every card shares keeps its own
   strings in `Localizable.xcstrings`.

@@ -67,6 +67,20 @@ test_a_string_of_a_table_is_read_from_the_catalog_of_that_table() {
   scripts/check-strings.sh
 }
 
+test_a_resource_of_a_table_is_read_from_the_catalog_of_that_table() {
+  code 'let hello = String(localized: "Hello", bundle: #bundle)' \
+    'let zoom = LocalizedStringResource("Zoom in", table: "CardImage", bundle: #bundle).string(in: locale)'
+  catalog CardImage "Zoom in"
+  scripts/check-strings.sh
+}
+
+test_a_resource_of_a_table_missing_from_its_catalog_fails_naming_it() {
+  code 'let hello = String(localized: "Hello", bundle: #bundle)' \
+    'let zoom = LocalizedStringResource("Zoom in", table: "CardImage", bundle: #bundle).string(in: locale)'
+  catalog CardImage
+  fails "$target/CardImage.xcstrings: \"Zoom in\" is localized in the code but missing from the catalog"
+}
+
 test_a_string_of_a_table_missing_from_its_catalog_fails_naming_it() {
   code 'let hello = String(localized: "Hello", bundle: #bundle)' \
     'let zoom = String(localized: "Zoom in", table: "CardImage", bundle: #bundle)'
