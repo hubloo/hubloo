@@ -1,8 +1,10 @@
 package workspacetest
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -39,6 +41,7 @@ func Run(t *testing.T, open func(t *testing.T) workspace.GitRepository) {
 		"the changes of a branch, a worktree and untracked files": contract.changesListsCommittedUncommittedAndUntracked,
 		"the changes without origin compare with head":            contract.changesWithoutOriginComparesWithHead,
 		"the changes filtered by path":                            contract.changesFiltersByPath,
+		"the changes past the most files":                         contract.changesTruncated,
 		"where a folder lies in git":                              contract.locate,
 		"the branch of a folder where it lies":                    contract.locateBranch,
 		"the URL of origin":                                       contract.origin,
@@ -425,9 +428,10 @@ func (c contract) changesListsCommittedUncommittedAndUntracked(t *testing.T) {
 	got, err := c.repo.Changes(t.Context(), r.Dir)
 
 	require.NoError(t, err)
-	require.Len(t, got, 3)
+	assert.False(t, got.Truncated)
+	require.Len(t, got.Files, 3)
 	byPath := map[string]workspace.FileChange{}
-	for _, change := range got {
+	for _, change := range got.Files {
 		byPath[change.Path] = change
 	}
 	assert.Equal(t, "added", byPath["c.txt"].Status)
@@ -458,7 +462,7 @@ func (c contract) changesWithoutOriginComparesWithHead(t *testing.T) {
 
 	require.NoError(t, err)
 	statuses := map[string]string{}
-	for _, change := range got {
+	for _, change := range got.Files {
 		statuses[change.Path] = change.Status
 	}
 	assert.Equal(t, map[string]string{"gone.txt": "deleted", "moved.txt": "renamed"}, statuses)
@@ -477,8 +481,32 @@ func (c contract) changesFiltersByPath(t *testing.T) {
 
 	require.NoError(t, err)
 	var paths []string
-	for _, change := range got {
+	for _, change := range got.Files {
 		paths = append(paths, change.Path)
 	}
 	assert.ElementsMatch(t, []string{"a.txt", "dir/b.txt", "dir/new.txt"}, paths)
+}
+
+func (c contract) changesTruncated(t *testing.T) {
+	r := NewRepo(t)
+	r.Commit("a.txt", "1\n", "start")
+	r.Write("a.txt", "2\n")
+	for i := range workspace.MaxChangedFiles - 1 {
+		r.Write(fmt.Sprintf("new/%03d.txt", i), "n\n")
+	}
+
+	got, err := c.repo.Changes(t.Context(), r.Dir)
+
+	require.NoError(t, err)
+	assert.Len(t, got.Files, workspace.MaxChangedFiles)
+	assert.False(t, got.Truncated, "as many files as the most is all of them")
+
+	r.Write("new/last.txt", "n\n")
+	got, err = c.repo.Changes(t.Context(), r.Dir)
+
+	require.NoError(t, err)
+	assert.Len(t, got.Files, workspace.MaxChangedFiles)
+	assert.True(t, got.Truncated, "one more is left out, and said")
+	assert.True(t, slices.ContainsFunc(got.Files, func(f workspace.FileChange) bool { return f.Path == "a.txt" }),
+		"the files git tracks come first")
 }

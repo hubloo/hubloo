@@ -324,11 +324,21 @@ func TestFakeSite(t *testing.T) {
 	t.Run("DiffFiltersByPaths", func(t *testing.T) {
 		all, err := site.Diff(ctx)
 		require.NoError(t, err)
-		assert.Len(t, all, 2)
+		assert.Len(t, all.Files, 2)
+		assert.False(t, all.Truncated)
 
 		some, err := site.Diff(ctx, "b.go")
 		require.NoError(t, err)
-		assert.Equal(t, []card.FileChange{{Path: "b.go", Status: "added"}}, some)
+		assert.Equal(t, card.Changes{Files: []card.FileChange{{Path: "b.go", Status: "added"}}}, some)
+	})
+
+	t.Run("DiffSaysWhenItIsTruncated", func(t *testing.T) {
+		truncated := &kindtest.FakeSite{Changes: site.Changes, Truncated: true}
+
+		got, err := truncated.Diff(ctx, "b.go")
+
+		require.NoError(t, err)
+		assert.True(t, got.Truncated)
 	})
 
 	t.Run("EmptySiteHoldsNothing", func(t *testing.T) {

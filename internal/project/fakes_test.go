@@ -108,8 +108,8 @@ func (r *fakeRepo) Origin(context.Context, string) (string, error) {
 }
 
 // Changes is never asked by the tracker.
-func (r *fakeRepo) Changes(context.Context, string, ...string) ([]workspace.FileChange, error) {
-	return nil, nil
+func (r *fakeRepo) Changes(context.Context, string, ...string) (workspace.ChangedFiles, error) {
+	return workspace.ChangedFiles{}, nil
 }
 
 func (r *fakeRepo) Commits(_ context.Context, _, base string, limit int) ([]workspace.Commit, error) {

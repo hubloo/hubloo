@@ -104,26 +104,27 @@ func (s *site) Asset(ctx context.Context, path string, limit int64) (*hubloov1.C
 // Diff gives the changes of the folder of the worksite, which may lie deep in its repository: the
 // paths it is given and the paths of the changes are relative to the folder, as for Read, while
 // the unified diff of each names its files from the root of the repository, as git writes it.
-func (s *site) Diff(ctx context.Context, paths ...string) ([]card.FileChange, error) {
+func (s *site) Diff(ctx context.Context, paths ...string) (card.Changes, error) {
+	var none card.Changes
 	for _, p := range paths {
 		if !filepath.IsLocal(p) {
-			return nil, outside(p)
+			return none, outside(p)
 		}
 	}
 	root, err := s.root()
 	if err != nil {
-		return nil, err
+		return none, err
 	}
 	located, err := s.cards.git.Locate(ctx, root)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the error of git, which says what failed
+		return none, err //nolint:wrapcheck // the error of git, which says what failed
 	}
 	if !located.IsRepo {
-		return nil, fmt.Errorf("read the changes of the worksite: %w", workspace.ErrNotARepository)
+		return none, fmt.Errorf("read the changes of the worksite: %w", workspace.ErrNotARepository)
 	}
 	prefix, err := filepath.Rel(located.Root, root)
 	if err != nil || !filepath.IsLocal(prefix) {
-		return nil, fmt.Errorf("place the worksite in its repository: %w", workspace.ErrNotARepository)
+		return none, fmt.Errorf("place the worksite in its repository: %w", workspace.ErrNotARepository)
 	}
 	spec := make([]string, 0, len(paths))
 	for _, p := range paths {
@@ -133,12 +134,12 @@ func (s *site) Diff(ctx context.Context, paths ...string) ([]card.FileChange, er
 	if len(spec) == 0 && prefix != "." {
 		spec = append(spec, prefix)
 	}
-	changes, err := s.cards.git.Changes(ctx, root, spec...)
+	changed, err := s.cards.git.Changes(ctx, root, spec...)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // the error of git, which says what failed
+		return none, err //nolint:wrapcheck // the error of git, which says what failed
 	}
-	out := make([]card.FileChange, 0, len(changes))
-	for _, c := range changes {
+	out := card.Changes{Files: make([]card.FileChange, 0, len(changed.Files)), Truncated: changed.Truncated}
+	for _, c := range changed.Files {
 		rel, ok := c.Path, true
 		if prefix != "." {
 			rel, ok = strings.CutPrefix(c.Path, prefix+"/")
@@ -146,7 +147,7 @@ func (s *site) Diff(ctx context.Context, paths ...string) ([]card.FileChange, er
 		if !ok {
 			continue
 		}
-		out = append(out, card.FileChange{Path: rel, Status: c.Status, Added: c.Added, Removed: c.Removed, Diff: c.Diff})
+		out.Files = append(out.Files, card.FileChange{Path: rel, Status: c.Status, Added: c.Added, Removed: c.Removed, Diff: c.Diff})
 	}
 	return out, nil
 }

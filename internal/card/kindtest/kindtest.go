@@ -208,6 +208,8 @@ type FakeSite struct {
 	Files map[string][]byte
 	// Changes are the changes Diff returns.
 	Changes []card.FileChange
+	// Truncated tells that more files changed than Changes holds, as Diff returns it.
+	Truncated bool
 }
 
 var _ card.Site = (*FakeSite)(nil)
@@ -251,12 +253,13 @@ func (s *FakeSite) Asset(_ context.Context, p string, limit int64) (*hubloov1.Ca
 	return &hubloov1.CardAsset{AssetId: assetID, MediaType: media, SizeBytes: int64(len(data)), Name: path.Base(p)}, nil
 }
 
-// Diff returns the Changes of the site, those of paths when some are given.
-func (s *FakeSite) Diff(_ context.Context, paths ...string) ([]card.FileChange, error) {
-	var changes []card.FileChange
+// Diff returns the Changes of the site, those of paths when some are given, and whether they are
+// Truncated.
+func (s *FakeSite) Diff(_ context.Context, paths ...string) (card.Changes, error) {
+	changes := card.Changes{Truncated: s.Truncated}
 	for _, c := range s.Changes {
 		if len(paths) == 0 || slices.Contains(paths, c.Path) {
-			changes = append(changes, c)
+			changes.Files = append(changes.Files, c)
 		}
 	}
 	return changes, nil

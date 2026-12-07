@@ -246,6 +246,16 @@ type FileChange struct {
 	Diff string
 }
 
+// Changes are the changes of the worksite, as Site.Diff returns them.
+type Changes struct {
+	// Files are the files that changed, in the order of their paths: 500 at most, those git tracks
+	// before the untracked ones.
+	Files []FileChange
+	// Truncated tells that more files changed than Files holds: a card that shows the changes, or
+	// counts them, says so.
+	Truncated bool
+}
+
 // Site is what a Kind may read of the worksite of the session. Every path is relative to the
 // worksite; one that leaves it, even through a symbolic link, fails with ErrOutsideSite.
 //
@@ -260,12 +270,12 @@ type Site interface {
 	// MaxSessionAssetBytes also fails with ErrAssetTooLarge; a media type the app does not draw
 	// fails with ErrUnsupportedMedia.
 	Asset(ctx context.Context, path string, limit int64) (*hubloov1.CardAsset, error)
-	// Diff returns the changes of the worksite file by file, those of paths when some are given:
-	// its commits since the default branch of its origin, and what is not committed. A worksite
-	// that is a folder deep in its repository gives the changes under it alone; each names its file
-	// relative to the worksite, while its unified diff names it from the root of the repository, as
-	// git writes it.
-	Diff(ctx context.Context, paths ...string) ([]FileChange, error)
+	// Diff returns the changes of the worksite file by file, those at or under paths when some are
+	// given: its commits since the default branch of its origin, and what is not committed. A
+	// worksite that is a folder deep in its repository gives the changes under it alone; each names
+	// its file relative to the worksite, while its unified diff names it from the root of the
+	// repository, as git writes it. Past 500 files, it says the changes are Truncated.
+	Diff(ctx context.Context, paths ...string) (Changes, error)
 }
 
 // Cards shows the cards of the tools, whatever their kind.
