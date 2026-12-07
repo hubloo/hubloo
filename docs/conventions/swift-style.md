@@ -507,6 +507,9 @@ component, and each has previews in light and dark.
   hidden, lines up as it does in En cours.
 - SF Symbols only. The one exception is the mark of the app in the menu bar, the robot of its icon
   (`MenuBarMark`, see the icon of the app).
+- The cards the agent shows follow docs/cards.md as well: the files an element owns, the links it
+  draws through `CardBody.link`, the buttons whose text the app alone writes, and the visual rules
+  of the chrome every card copies.
 - The conversation runs the whole width of the card of the chat, however wide the window, less
   `Spacing.chatSide` on each side: its text, its code, its diffs and its cards take all of it. A
   message of the user stays on the right, its bubble never wider than `Size.bubble(in:)` of that

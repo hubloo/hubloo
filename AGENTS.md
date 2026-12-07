@@ -30,6 +30,7 @@ change.
 | Colony: worksites, environments of sessions     | [docs/colony.md](docs/colony.md)                                       |
 | Tools of a machine: the doctor, the settings    | [docs/tools.md](docs/tools.md)                                         |
 | Remember: the memory of agents, per user        | [docs/remember.md](docs/remember.md)                                   |
+| Cards: what the agent shows, adding an element  | [docs/cards.md](docs/cards.md)                                         |
 
 ## Layout
 
