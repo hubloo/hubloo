@@ -217,16 +217,21 @@ What each element must know:
 - **timeline** and **approval** are the references: copy their structure file for file. A timeline
   draws the links of its events through the safe-link check. An approval takes a `verb` the app
   labels, and `destructive` makes its button red; `action` is text and never a button.
-- **image**: one image or a gallery of up to 12; a click opens Quick Look in the app. SVG is sniffed
-  strictly and rendered without scripts.
+- **image**: one image or a gallery of up to 12; a click shows them in Quick Look
+  (`context.quickLook(ids, selected:)`). SVG is sniffed strictly (Assets, reads and limits) and
+  rendered without scripts.
 - **metrics**: 2 to 6 tiles. The tone of a delta comes from `better: higher` or `lower`, and a delta
   always carries an arrow and a sign.
 - **open**: chips that open a file, a URL or an app on the Mac (NSWorkspace). Paths are relative to
-  the worksite, which the app resolves from the folder of the session (`CardContext.folder`). It is
-  off for a remote machine (`CardContext.isLocal`), and asks before it opens a URL that is not
-  local.
-- **choice**: 2 to 4 options, `recommended`, `multiple` and `allow_other`; the keys 1 to 4 act only
-  while the card has the focus. Dismissing it declines. Its options are answers, never approvals.
+  `context.folder`, the folder the agent works in: its worksite while the session holds one it has
+  not let go, else the folder the user chose, as the service resolves them.
+  `context.worksiteFile(path)` resolves a path and refuses one that leaves the folder;
+  `context.openFile(path)` opens it through `SafeFile`, which shows a program, a script or an
+  installer in the Finder instead, and the chip then says "Show in Finder". It is off for a remote
+  machine (`isLocal`), and asks `context.confirm(_:)` before it opens a URL that is not local.
+- **choice**: 2 to 4 options, `recommended`, `multiple` and `allow_other`; the keys 1 to 4 and
+  Return reach `performChoice` as `CardKey.digit(n)` and `CardKey.return` while the card holds the
+  keys (Writing the Swift side). Dismissing it declines. Its options are answers, never approvals.
 - **table**: the sort is state of the chat; 8 rows, then a fold; copy as CSV or as Markdown.
 - **compare**: side by side, with a slider or an overlay that may be hosted. `Build` checks that the
   two images have the same size, which `CardAsset` gives for PNG, JPEG, GIF and WebP only.
@@ -252,18 +257,31 @@ What each element must know:
   building. It may draw a native subset of a language, or render a bundled one to an image.
 - **form**: up to 5 fields (text, choice, toggle, number), defaults and an error per field. "Cancel"
   declines at once; the button that submits reads a fixed "Send".
-- **recording**: an AVPlayerView in the slot, the poster frame drawn; chapters. A video asset has
-  no size in pixels: the element reads it from the bytes in the app.
-- **file_preview**: a thumbnail made in the app, Quick Look on a click. SVG is sniffed strictly and
-  rendered without scripts.
+- **recording**: an AVPlayerView in a slot, playing `await context.file(assetID)`, the poster frame
+  drawn, ending with a command that marks it done; chapters. A video asset has no size in pixels:
+  the element reads it from the bytes in the app.
+- **file_preview**: a thumbnail made in the app, Quick Look on a click (`context.quickLook`). SVG is
+  sniffed strictly and rendered without scripts.
 - **annotation**: the answer carries the marks (box, arrow, pen, text) in image pixels and the notes,
   and the agent reads them as text from `Reply`. The base gives no write into the worksite, so the
   annotated image is not written there in this release.
 - **deck**: one slide in the thread and the deck full screen in a window of its own; slides in
   Markdown with a few layouts, speaker notes.
 
-Every element that asks reuses the pattern of `request_approval`: `card.Asking`, the `Reply` check,
-the footer buttons of the chrome and the short answer of the folded line.
+What applies to more than one element:
+
+- Every element that asks reuses the pattern of `request_approval`: `card.Asking`, the `Reply`
+  check, the short answer of the collapsed line, and the footer the chrome owns. The element hands
+  `ConversationLayouts.card` its state, its own `buttons` and the agent's `actions` once; a card
+  that waits says how it is declined in its state, `.waiting(decline:)`, with `.refuse(locale:)`
+  (asks why), `.cancel(locale:)` (a form) or `.dismiss(locale:)` (a choice), and the chrome draws
+  that decline first, the actions, then the buttons. A card that shows never has a decline.
+- A button that cannot run yet ("Send" before anything is chosen) is a `CardFooterButton` with
+  `isEnabled: false`. While an answer or an action of the card is on its way, the chat passes
+  `isSending: true`: the footer turns disabled and a small spinner shows.
+- A body that cuts its content (8 rows of a table, a long hunk, a long snippet) draws
+  `CardBody.fold` under it, never a fold of its own; a body that offers buttons (the chips of
+  `open`, the options of `ask_choice`) draws `CardBody.buttons`, the look of the footer.
 
 ## Adding an element
 
@@ -330,8 +348,8 @@ main file, `fx.Module("card-<element>", fx.Provide(agenttools.AsTool(New)))`, an
    What it keeps goes in `CardRowState.element`; the assets, the folder, `isLocal` and the senders
    of the answer and the decline come from `CardContext`. It never edits a shared file of the chat.
 5. `<element>.json` with realistic content, and the screenshots of
-   `colony run card-shots -- <element>` (light, dark, and answered for a kind that asks), read with
-   the eye next to real rows before anyone else sees them.
+   `colony run card-shots -- <element>` (light, dark, answered for a kind that asks, and active for
+   one that hosts a view), read with the eye next to real rows before anyone else sees them.
 6. `colony check` green.
 
 ### Writing the Go side
@@ -357,6 +375,49 @@ main file, `fx.Module("card-<element>", fx.Provide(agenttools.AsTool(New)))`, an
   "+hubloo card" and 30 results; the description of a tool says when to use it, and that text is
   the job of the element.
 
+### Writing the Swift side
+
+An element is a file `CardRows+<Element>.swift` in the Chat target, and its layouts and views in
+the design system. Every seam gets the card, its `CardRowState` and a `CardContext`; an element
+never reaches into the chat nor edits it.
+
+- `context.folder` and `context.isLocal`: the folder the agent works in (see open) and whether the
+  machine is this Mac. `context.worksiteFile(path)` and `context.openFile(path)` resolve and open a
+  path in it.
+- `context.readingSize`: the reading size of the conversation, which the text follows. A drawn
+  element lays its Markdown out at it; a hosted one sizes its slot from it, as its view grows with
+  it. The row is laid out again when it changes.
+- `context.assets`: the assets fetched so far. `assets.image(id, maxPixelSize:)` is nil on the main
+  thread until the image is decoded: draw the placeholder; the chat decodes it off the main thread
+  and lays the row out again. Ask for it at the size you draw it even before it is ready, so it is
+  decoded as it arrives. A hosted view reads `assets.data(id)`.
+- `await context.file(id)`: the one copy of an asset in clear, for a viewer that reads only files,
+  as a player. Never write a copy of your own. It goes as the chat closes.
+- `await context.quickLook(ids, selected:)`: Quick Look over assets of the card; the chat holds the
+  panel.
+- `await context.perform(command)`: runs a command of the card, as a click on a hit would:
+  `CardCommand.open`, or one of the element's own, which reaches `perform<Element>`. A hosted view
+  writes what the reader did into `state.element` through a command its perform stores, so the
+  footer's answer reads it; work that ends later ends with a command that marks it done, which lays
+  the row out again.
+- `await context.confirm(Confirmation(…))`: asks in the sheet of the chat and returns whether the
+  user confirmed. Its words are the app's, never the agent's.
+- `await context.answer(_:)` and `await context.decline(comment:)`: the one path of an answer.
+- Keys: a click on a card, on its body or a control of its element, gives it the keys while the
+  conversation has the focus. A digit reaches `perform<Element>` as `CardKey.digit(n)`
+  (`card/key/<n>`), Return as `CardKey.return` (`card/key/return`); return false for a key you do
+  not use. The keys leave the card as the composer takes the focus, the reader clicks elsewhere in
+  the conversation, or the card's question settles.
+- `perform<Element>` may await. What it changes in `state` after an await is merged, field by field
+  and key by key of `state.element`, onto what the reader did meanwhile.
+- `state.element` survives a card replaced under its key: clamp what it holds (a sort column, a
+  slide, a step) to the card as it now is, and key a hosted view by its content (`.id`), so a player
+  does not keep the old video.
+- A string shown from the Chat file of an element comes from a function of the element in the
+  design system, read in its `Card<Element>` table: the Chat target processes only its
+  `Localizable.xcstrings`.
+- Code blocks in the Markdown of a card do not fold, and their copy marks do not change.
+
 ## Versions of cards
 
 `Card.component_version` is one version for the whole catalogue of cards (`card.ComponentVersion`
@@ -370,23 +431,33 @@ elements bumping it would conflict (api-evolution.md).
 
 The agent writes what a card shows, and a card must not let it do more than show.
 
-- **Links.** A link of a card is made with `card.Link` on the Go side, which refuses anything but
-  http and https with a host and no user information, and drawn through `CardBody.link` on the
-  Swift side, which applies the safe-link check of the text of a message (`SafeLink`): a web page
-  or a mail address opens, and a `javascript:` or `file:` address is drawn as plain text. An element
-  never opens an address of its own.
+- **Links.** A link of a card is drawn through `CardBody.link`, which applies the safe-link check
+  (`SafeLink.allows`, the one the text of a message passes): a web page or a mail address opens; a
+  `javascript:` or `file:` address, or a web address naming a user before its host, is drawn as
+  plain text. A view a card hosts opens links through `OpenURLAction.safeLinks`, which the chat
+  installs. The Go side refuses the rest with `card.Link`. An element never opens an address of its
+  own.
 - **Buttons that answer.** Text the agent wrote never labels a button that answers a question: the
   words "Approve" or "Delete" would be the agent's to choose, and a button could say "Cancel" while
   it approves. The app owns the labels: an approval takes a verb of `ApprovalVerb`, which the app
   words in its own language, the options of a choice are answers rather than approvals, and a form
-  submits with a fixed "Send". A decline label is the app's too ("Refuse…", "Cancel"). A button
+  submits with a fixed "Send". A decline label is the app's too: the chrome draws the one the state
+  names ("Refuse…", "Cancel", "Dismiss"), and no element builds a decline of its own. A button
   that sends an action (`CardAction`) may carry the agent's label, since its click only sends the
   agent a message.
 - **SVG.** It is sniffed strictly on the service (above) and rendered in the app without scripts or
   external references.
+- **Images.** An image of a card is decoded through `RowImages` only, with the media type of its
+  asset: it decodes PNG, JPEG, HEIC, GIF and WebP whose bytes are the type declared, of 100
+  megapixels at most, at 4096 pixels at most on the long edge. A fetch task decodes it off the main
+  thread with `image(for:data:maxPixelSize:mediaType:)`; the layout reads
+  `cachedImage(for:maxPixelSize:)` and draws its placeholder until the image is there.
 - **Files.** An element reads files only through `Site`, which refuses what leaves the worksite,
   even through a symbolic link, and anything but a regular file. The asset route serves with
-  `nosniff` and a sandbox policy, and only to the owner of the session.
+  `nosniff` and a sandbox policy, and only to the owner of the session. In the app, a file of the
+  worksite opens through `SafeFile` (`context.openFile`): a document opens in its app; an app, a
+  bundle, a script, an installer, a file that opens another address or one with an execute bit is
+  shown in the Finder instead, never run. An asset is written in clear only by `context.file`.
 - **Text.** A prompt, a response, a key or a token is never logged or stored in clear
   (AGENTS.md); a card body is the user's content and is logged by size alone. An error never quotes
   the content of a card or an answer.
@@ -404,6 +475,10 @@ The owner approved the chrome. An element copies it and adds nothing to it.
   short answer and the time, which the reader opens. Nothing pulses.
 - The body starts under the title. The faint `CardBody.well` holds code or a command only. Draw a
   link as the text of the transcript draws it.
+- A body SwiftUI draws (`CardBody.slot`) paints the surface of the card (`Theme.surfaceSecondary`)
+  under itself, since the poster stays drawn under the slot; the poster's click is named by the
+  verb of the element (`activateLabel`: "Play", "Fill in").
+- A button under the pointer lights up over the grey of the card, as a button of a tool row does.
 - A colour is never the only carrier of a meaning (a tone, a delta, a series): add a sign, a shape
   or text, and put the tone into the spoken label of VoiceOver.
 - An element renders next to real rows of the conversation and self-critiques before it shows
@@ -413,15 +488,26 @@ The owner approved the chrome. An element copies it and adds nothing to it.
 
 ## Screenshots
 
-`colony run card-shots -- <element>` renders the card of one element, by the name of its fixture,
-and `colony run card-shots -- all` renders them all, into `.build/card-shots/`:
+`colony run card-shots -- <element>` renders the card of one element, and
+`colony run card-shots -- all` renders them all, into `.build/card-shots/`; a run of one element
+replaces the PNGs of that element alone. Each PNG, at twice the size, draws the card after a
+message of the user and a tool row, as the conversation does:
 
-- `<element>-light.png` and `<element>-dark.png`, at twice the size;
-- for an asking card, also `<element>-answered-light.png` and `-dark.png`, its folded state.
+- `<element>-light.png` and `<element>-dark.png`;
+- for an asking card, also `<element>-answered-light.png` and `-dark.png`, its collapsed state, with
+  the `answer` and `answerTime` its fixture carries (the fixture stays `CARD_STATE_WAITING`; pick a
+  date days before today, which the line writes as a date);
+- for a card whose element hosts a view, also `<element>-active-light.png` and `-dark.png`: the card
+  laid out active, its view rendered by SwiftUI (`ImageRenderer`) into its slot.
+
+The fixture is `swift/Features/Tests/ChatTests/Cards/<element>.json`, a `Hubloo_V1_Card` in JSON.
+Each asset it lists is read from the file next to it, `<element>.<asset name>`; one without its file
+draws missing. The assets of each element are held under the machine `shots` and the session
+`ses_<element>`, so two fixtures that list the same asset id never swap images. Times are drawn in
+UTC (the script sets `TZ=UTC`), text in English.
 
 The command runs the `CardShots` suite of `ChatTests`, which is skipped unless
-`HUBLOO_CARD_SHOTS_DIR` names a folder. It lays each fixture
-(`swift/Features/Tests/ChatTests/Cards/<element>.json`) out at the default width of the chat, at
-the actual zoom, on the surface of the card of the chat, and renders it through `RowSnapshot` of
-the design system, as `DrawnPreview` does. A hosted body is rendered into its slot. It is a check
-of looks, not a test: it never fails on pixels. The shots go in the report of the element.
+`HUBLOO_CARD_SHOTS_DIR` names a folder. It lays the rows out off the main thread, at the default
+width of the chat and the actual zoom, on the surface of the chat, and renders them through
+`RowSnapshot` of the design system. It is a check of looks, not a test: it never fails on pixels.
+The shots go in the report of the element.
