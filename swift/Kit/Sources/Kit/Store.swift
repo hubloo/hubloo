@@ -85,6 +85,8 @@ public final class Store {
     @ObservationIgnored let sleep: MachineConnection.Sleep
     @ObservationIgnored let makeID: @Sendable () -> String
     @ObservationIgnored let cache: (any Cache)?
+    /// Where the assets of the cards are kept; nil fetches them each time.
+    @ObservationIgnored let assets: AssetStore?
     @ObservationIgnored let cacheInterval: Duration
     @ObservationIgnored var identities: [String: String] = [:]
     @ObservationIgnored var cacheDirt = CacheDirt()
@@ -115,15 +117,16 @@ public final class Store {
     /// Creates a store holding snapshot, writing what changes to cache at most every
     /// cacheInterval. The updates of the connections are applied in batches, at most every
     /// flushInterval, a frame of the display, and the live text shown with them; the progress of an
-    /// import is read every importPollInterval while it runs. sleep and makeID are replaced by the
-    /// tests.
+    /// import is read every importPollInterval while it runs; the assets of the cards are kept in
+    /// assets. sleep and makeID are replaced by the tests.
     public init(
         snapshot: StoreSnapshot = StoreSnapshot(), cache: (any Cache)? = nil, cacheInterval: Duration = .seconds(1),
         flushInterval: Duration = .milliseconds(16), importPollInterval: Duration = .seconds(1),
         sleep: @escaping MachineConnection.Sleep = SystemClock.sleep,
-        makeID: @escaping @Sendable () -> String = { UUID().uuidString.lowercased() }
+        makeID: @escaping @Sendable () -> String = { UUID().uuidString.lowercased() }, assets: AssetStore? = nil
     ) {
         self.cache = cache
+        self.assets = assets
         self.cacheInterval = cacheInterval
         self.flushInterval = flushInterval
         self.importPollInterval = importPollInterval
@@ -180,6 +183,7 @@ public final class Store {
         }
         menus.forget(machineID: machineID)
         markForgotten(machineID)
+        forgetAssets(of: machineID)
     }
 
     /// Applies what the connection of the machine machineID handed over.
