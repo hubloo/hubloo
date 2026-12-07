@@ -147,6 +147,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         keepingGroups?.cancel()
         keepingFolders?.cancel()
         notifying?.cancel()
+        services.removeScratchAssets()
     }
 }
 
