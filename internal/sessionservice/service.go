@@ -975,6 +975,10 @@ func (s *service) Answer(ctx context.Context, userID string, req *hubloov1.Answe
 }
 
 func (s *service) AnswerCard(ctx context.Context, userID string, req *hubloov1.AnswerCardRequest) error {
+	// The comment reaches the agent as a message does, bound as one.
+	if len(req.GetAnswer().GetComment()) > MaxText {
+		return fmt.Errorf("%w: the comment of an answer weighs at most %d bytes", ErrInvalidArgument, MaxText)
+	}
 	o := card.Outcome{State: hubloov1.CardState_CARD_STATE_ANSWERED, Answer: req.GetAnswer()}
 	_, typed := req.GetAnswer().GetAnswer().(*hubloov1.CardAnswer_Text)
 	switch {
