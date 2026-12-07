@@ -1,6 +1,7 @@
 package remember_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"os"
@@ -184,6 +185,11 @@ func newRig(t *testing.T, opts ...func(*rigOptions)) *rig {
 	for _, opt := range opts {
 		opt(&o)
 	}
+	// The first run of a fake just written waits for macOS to assess it, which takes seconds while
+	// other tests run: a run of remember takes its time, unless the test bounds it.
+	o.options.StatusTimeout = cmp.Or(o.options.StatusTimeout, time.Minute)
+	o.options.LocalStatusTimeout = cmp.Or(o.options.LocalStatusTimeout, time.Minute)
+	o.options.PlugTimeout = cmp.Or(o.options.PlugTimeout, time.Minute)
 	f := newFake(t)
 	r := &rig{fake: f, dataDir: t.TempDir(), lookups: &atomic.Int32{}}
 	var env userenv.Environment = environ{"PATH=" + f.dir, "LANG=C"}
@@ -390,7 +396,7 @@ func TestLocalStatusOfReadsTheHomeAloneWithoutWaitingForTheLoginShell(t *testing
 
 func TestARememberOlderThanTheLocalStatusSaysSo(t *testing.T) {
 	t.Parallel()
-	r := newRig(t, withOptions(remember.Options{LocalStatusTimeout: patience}))
+	r := newRig(t)
 	for errText, older := range map[string]bool{
 		"Error: unknown flag: --local\n":                                       true,
 		"remember: unknown flag: --local\nUsage:\n  remember status [flags]\n": true,

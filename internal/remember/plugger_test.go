@@ -440,7 +440,7 @@ func TestThePluggerOfRememberReadsTheHomeAloneAndNeverWaitsForTheLoginShell(t *t
 }
 
 func TestThePluggerOfAnOlderRememberAsksItsFullStatus(t *testing.T) {
-	r := newRig(t, withOptions(remember.Options{LocalStatusTimeout: patience, StatusTimeout: patience, PlugTimeout: patience}))
+	r := newRig(t)
 	r.fake.answer(t, "plug", plugOut, "", 0)
 	r.fake.answer(t, "status.local", "", "Error: unknown flag: --local\n", 1)
 	p := newPlugger(t, r.cli, remember.PluggerOptions{Wait: 2 * patience}, nil)
