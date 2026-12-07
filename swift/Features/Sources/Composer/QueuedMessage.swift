@@ -13,30 +13,37 @@ public struct QueuedMessage: Sendable, Equatable, Identifiable {
     public let position: Int64
     /// The previews of the images it carries, in their order.
     public let images: [Hubloo_V1_ImagePreview]
+    /// The button of a card the user sent the message by clicking, nil for a message they typed:
+    /// its text is then the sentence the agent reads, which the chat never shows.
+    public let cardAction: Hubloo_V1_CardActionRef?
 
     public init(
         id: String, clientMessageID: String, text: String, position: Int64 = 0,
-        images: [Hubloo_V1_ImagePreview] = []
+        images: [Hubloo_V1_ImagePreview] = [], cardAction: Hubloo_V1_CardActionRef? = nil
     ) {
         self.id = id
         self.clientMessageID = clientMessageID
         self.text = text
         self.position = position
         self.images = images
+        self.cardAction = cardAction
     }
 
     /// The message an item waiting in the queue holds.
     init(_ item: Hubloo_V1_Item) {
+        let message = item.userMessage
         self.init(
-            id: item.id, clientMessageID: item.userMessage.clientMessageID, text: item.userMessage.text,
-            position: item.position, images: item.userMessage.images)
+            id: item.id, clientMessageID: message.clientMessageID, text: message.text, position: item.position,
+            images: message.images, cardAction: message.hasCardAction ? message.cardAction : nil)
     }
 
-    /// Two messages are the same when they hold the same text and the same number of images: the
-    /// previews of an item never change, and comparing them would read their bytes.
+    /// Two messages are the same when they hold the same text, the same number of images and the
+    /// same button of a card: the previews of an item never change, and comparing them would read
+    /// their bytes.
     public static func == (lhs: QueuedMessage, rhs: QueuedMessage) -> Bool {
         lhs.id == rhs.id && lhs.clientMessageID == rhs.clientMessageID && lhs.text == rhs.text
             && lhs.position == rhs.position && lhs.images.count == rhs.images.count
+            && lhs.cardAction == rhs.cardAction
     }
 
     /// The messages waiting in the queue among items, in the order they were sent.
