@@ -2,22 +2,37 @@
 // @generated from file hubloo/v1/cards/metrics.proto (package hubloo.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file hubloo/v1/cards/metrics.proto.
  */
 export const file_hubloo_v1_cards_metrics: GenFile = /*@__PURE__*/
-  fileDesc("Ch1odWJsb28vdjEvY2FyZHMvbWV0cmljcy5wcm90bxIJaHVibG9vLnYxIg0KC01ldHJpY3NDYXJkQpwBCg1jb20uaHVibG9vLnYxQgxNZXRyaWNzUHJvdG9QAVo4Z2l0aHViLmNvbS9odWJsb28vaHVibG9vL2ludGVybmFsL2dlbi9odWJsb28vdjE7aHVibG9vdjGiAgNIWFiqAglIdWJsb28uVjHKAglIdWJsb29cVjHiAhVIdWJsb29cVjFcR1BCTWV0YWRhdGHqAgpIdWJsb286OlYxYgZwcm90bzM");
+  fileDesc("Ch1odWJsb28vdjEvY2FyZHMvbWV0cmljcy5wcm90bxIJaHVibG9vLnYxIkYKC01ldHJpY3NDYXJkEiUKBXRpbGVzGAEgAygLMhYuaHVibG9vLnYxLk1ldHJpY3NUaWxlEhAKCGJhc2VsaW5lGAIgASgJIqQBCgtNZXRyaWNzVGlsZRINCgVsYWJlbBgBIAEoCRINCgV2YWx1ZRgCIAEoARIMCgR1bml0GAMgASgJEhAKCGRlY2ltYWxzGAQgASgFEhIKBWRlbHRhGAUgASgBSACIAQESKAoGYmV0dGVyGAYgASgOMhguaHVibG9vLnYxLk1ldHJpY3NCZXR0ZXISDwoHaGlzdG9yeRgHIAMoAUIICgZfZGVsdGEqZAoNTWV0cmljc0JldHRlchIeChpNRVRSSUNTX0JFVFRFUl9VTlNQRUNJRklFRBAAEhkKFU1FVFJJQ1NfQkVUVEVSX0hJR0hFUhABEhgKFE1FVFJJQ1NfQkVUVEVSX0xPV0VSEAJCnAEKDWNvbS5odWJsb28udjFCDE1ldHJpY3NQcm90b1ABWjhnaXRodWIuY29tL2h1Ymxvby9odWJsb28vaW50ZXJuYWwvZ2VuL2h1Ymxvby92MTtodWJsb292MaICA0hYWKoCCUh1Ymxvby5WMcoCCUh1Ymxvb1xWMeICFUh1Ymxvb1xWMVxHUEJNZXRhZGF0YeoCCkh1Ymxvbzo6VjFiBnByb3RvMw");
 
 /**
- * MetricsCard is the card the tool show_metrics shows.
+ * MetricsCard is the card the tool show_metrics shows: a few figures side by side, each a tile that
+ * says how it changed.
  *
  * @generated from message hubloo.v1.MetricsCard
  */
 export type MetricsCard = Message<"hubloo.v1.MetricsCard"> & {
+  /**
+   * The tiles, in the order they are shown.
+   *
+   * @generated from field: repeated hubloo.v1.MetricsTile tiles = 1;
+   */
+  tiles: MetricsTile[];
+
+  /**
+   * What the deltas compare the figures with, in a few words, such as main or last week; empty when
+   * it goes without saying.
+   *
+   * @generated from field: string baseline = 2;
+   */
+  baseline: string;
 };
 
 /**
@@ -26,4 +41,104 @@ export type MetricsCard = Message<"hubloo.v1.MetricsCard"> & {
  */
 export const MetricsCardSchema: GenMessage<MetricsCard> = /*@__PURE__*/
   messageDesc(file_hubloo_v1_cards_metrics, 0);
+
+/**
+ * MetricsTile is one figure of a MetricsCard.
+ *
+ * @generated from message hubloo.v1.MetricsTile
+ */
+export type MetricsTile = Message<"hubloo.v1.MetricsTile"> & {
+  /**
+   * What the figure measures, in a few words.
+   *
+   * @generated from field: string label = 1;
+   */
+  label: string;
+
+  /**
+   * The figure.
+   *
+   * @generated from field: double value = 2;
+   */
+  value: number;
+
+  /**
+   * The unit the figure is written in, such as s, % or MB; empty for a count.
+   *
+   * @generated from field: string unit = 3;
+   */
+  unit: string;
+
+  /**
+   * How many digits after the decimal point the figure and its delta are written with: as many as
+   * the agent wrote, so that 82.40 keeps its zero and 48 gains none.
+   *
+   * @generated from field: int32 decimals = 4;
+   */
+  decimals: number;
+
+  /**
+   * How much the figure changed since the one it is compared with, in its unit; unset when it is
+   * not compared. Its tone comes from better.
+   *
+   * @generated from field: optional double delta = 5;
+   */
+  delta?: number | undefined;
+
+  /**
+   * Which way of the figure is better, which tells whether the delta is good news.
+   *
+   * @generated from field: hubloo.v1.MetricsBetter better = 6;
+   */
+  better: MetricsBetter;
+
+  /**
+   * The figure over time, oldest first, the last one the figure itself; empty for none, else 2
+   * values at least.
+   *
+   * @generated from field: repeated double history = 7;
+   */
+  history: number[];
+};
+
+/**
+ * Describes the message hubloo.v1.MetricsTile.
+ * Use `create(MetricsTileSchema)` to create a new message.
+ */
+export const MetricsTileSchema: GenMessage<MetricsTile> = /*@__PURE__*/
+  messageDesc(file_hubloo_v1_cards_metrics, 1);
+
+/**
+ * MetricsBetter is which way of a figure is better.
+ *
+ * @generated from enum hubloo.v1.MetricsBetter
+ */
+export enum MetricsBetter {
+  /**
+   * Neither way: the delta is neither good nor bad news.
+   *
+   * @generated from enum value: METRICS_BETTER_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * A higher figure is better, as for a coverage.
+   *
+   * @generated from enum value: METRICS_BETTER_HIGHER = 1;
+   */
+  HIGHER = 1,
+
+  /**
+   * A lower figure is better, as for a duration.
+   *
+   * @generated from enum value: METRICS_BETTER_LOWER = 2;
+   */
+  LOWER = 2,
+}
+
+/**
+ * Describes the enum hubloo.v1.MetricsBetter.
+ */
+export const MetricsBetterSchema: GenEnum<MetricsBetter> = /*@__PURE__*/
+  enumDesc(file_hubloo_v1_cards_metrics, 0);
 
