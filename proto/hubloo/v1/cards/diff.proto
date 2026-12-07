@@ -2,5 +2,74 @@ syntax = "proto3";
 
 package hubloo.v1;
 
-// DiffCard is the card the tool show_diff shows.
-message DiffCard {}
+// DiffCard is the card the tool show_diff shows: a guided review of the changes of the worksite,
+// a few excerpts of its diff with a note under each. The lines come from git, never from the text
+// of the agent.
+message DiffCard {
+  // The excerpts, in the order the agent chose.
+  repeated DiffExcerpt excerpts = 1;
+  // How many files of the worksite differ from the default branch of its origin, untracked files
+  // included: the commits of its branch and what is not committed.
+  int32 changed_files = 2;
+  // The lines added and removed across those files.
+  int32 added = 3;
+  int32 removed = 4;
+  // Whether git listed the changed files only up to its cap: the worksite may hold more, and the
+  // counts cover the files listed alone.
+  bool truncated = 5;
+}
+
+// DiffExcerpt is one excerpt of a DiffCard: lines of the diff of one file.
+message DiffExcerpt {
+  // The path of the file, relative to the worksite.
+  string path = 1;
+  // How the file changed.
+  DiffFileStatus status = 2;
+  // The lines added and removed in the whole file, not in the excerpt alone.
+  int32 added = 3;
+  int32 removed = 4;
+  // The lines of the excerpt, in the order of the diff.
+  repeated DiffExcerptLine lines = 5;
+  // What the agent says of the excerpt, in plain text; empty for none.
+  string note = 6;
+}
+
+// DiffExcerptLine is one line of a DiffExcerpt.
+message DiffExcerptLine {
+  // What the line is.
+  DiffLineKind kind = 1;
+  // The text of the line, without the sign of the diff; a line too long to show is cut.
+  string text = 2;
+  // The number of the line in the file before the change, zero for an added line or a gap.
+  int32 old_number = 3;
+  // The number of the line in the file after the change, zero for a removed line or a gap.
+  int32 new_number = 4;
+}
+
+// DiffLineKind is what a line of a DiffExcerpt is.
+enum DiffLineKind {
+  DIFF_LINE_KIND_UNSPECIFIED = 0;
+  // An unchanged line around the changes.
+  DIFF_LINE_KIND_CONTEXT = 1;
+  // An added line.
+  DIFF_LINE_KIND_ADDITION = 2;
+  // A removed line.
+  DIFF_LINE_KIND_REMOVAL = 3;
+  // Unchanged lines left out between two parts of the excerpt, which has no text.
+  DIFF_LINE_KIND_GAP = 4;
+}
+
+// DiffFileStatus is how a file of a DiffExcerpt changed.
+enum DiffFileStatus {
+  DIFF_FILE_STATUS_UNSPECIFIED = 0;
+  // The file is changed.
+  DIFF_FILE_STATUS_MODIFIED = 1;
+  // The file is new, committed or staged.
+  DIFF_FILE_STATUS_ADDED = 2;
+  // The file is deleted.
+  DIFF_FILE_STATUS_DELETED = 3;
+  // The file is moved, and may be changed too.
+  DIFF_FILE_STATUS_RENAMED = 4;
+  // The file is new and unknown to git.
+  DIFF_FILE_STATUS_UNTRACKED = 5;
+}
