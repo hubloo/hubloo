@@ -501,23 +501,24 @@ The owner approved the chrome. An element copies it and adds nothing to it.
 
 ## Screenshots
 
-`colony run card-shots -- <element>` renders the card of one element, and
+`colony run card-shots -- <element>` renders the cards of one element, and
 `colony run card-shots -- all` renders them all, into `.build/card-shots/`; a run of one element
 replaces the PNGs of that element alone. Each PNG, at twice the size, draws the card after a
 message of the user and a tool row, as the conversation does:
 
-- `<element>-light.png` and `<element>-dark.png`;
-- for an asking card, also `<element>-answered-light.png` and `-dark.png`, its collapsed state, with
+- `<fixture>-light.png` and `<fixture>-dark.png`;
+- for an asking card, also `<fixture>-answered-light.png` and `-dark.png`, its collapsed state, with
   the `answer` and `answerTime` its fixture carries (the fixture stays `CARD_STATE_WAITING`; pick a
   date days before today, which the line writes as a date);
-- for a card whose element hosts a view, also `<element>-active-light.png` and `-dark.png`: the card
+- for a card whose element hosts a view, also `<fixture>-active-light.png` and `-dark.png`: the card
   laid out active, its view rendered by SwiftUI (`ImageRenderer`) into its slot.
 
-The fixture is `swift/Features/Tests/ChatTests/Cards/<element>.json`, a `Hubloo_V1_Card` in JSON.
-Each asset it lists is read from the file next to it, `<element>.<asset name>`; one without its file
-draws missing. The assets of each element are held under the machine `shots` and the session
-`ses_<element>`, so two fixtures that list the same asset id never swap images. Times are drawn in
-UTC (the script sets `TZ=UTC`), text in English.
+The fixture of an element is `swift/Features/Tests/ChatTests/Cards/<element>.json`, a
+`Hubloo_V1_Card` in JSON; more cases of it are `<element>-<case>.json` (`diagram-sequence.json`),
+which a run of the element renders too. Each asset a fixture lists is read from the file next to it,
+`<fixture>.<asset name>`; one without its file draws missing. The assets of each fixture are held
+under the machine `shots` and the session `ses_<fixture>`, so two fixtures that list the same asset
+id never swap images. Times are drawn in UTC (the script sets `TZ=UTC`), text in English.
 
 The command runs the `CardShots` suite of `ChatTests`, which is skipped unless
 `HUBLOO_CARD_SHOTS_DIR` names a folder. It lays the rows out off the main thread, at the default
