@@ -28,7 +28,7 @@ func TestTheApprovalKeepsTheContractOfAKind(t *testing.T) {
 				json.RawMessage(`{}`),
 				json.RawMessage(`{"action":"` + strings.Repeat("a", 121) + `"}`),
 				json.RawMessage(`{"action":"Delete","destructive":true}`),
-				json.RawMessage(`{"action":"Delete","confirm_label":"` + strings.Repeat("a", 41) + `"}`),
+				json.RawMessage(`{"action":"Delete","confirm_label":"` + strings.Repeat("a", 25) + `"}`),
 				json.RawMessage(`{"action":"Run","command":"` + strings.Repeat("a", 2001) + `"}`),
 				json.RawMessage(`{"action":"Run","details":[` +
 					strings.Repeat(`{"label":"a","value":"b"},`, 8) + `{"label":"a","value":"b"}]}`),
@@ -80,4 +80,25 @@ func TestTheCommandIsStoredTrimmed(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, "make test", d.Body.Approval.GetCommand())
+}
+
+func TestTheConfirmLabelIsCheckedAsAnActionLabel(t *testing.T) {
+	for label, ok := range map[string]bool{
+		"Delete database":       true,
+		"Cancel":                false,
+		"Don't delete":          false,
+		"\u0421ancel":           false,
+		strings.Repeat("a", 25): false,
+	} {
+		t.Run(label, func(t *testing.T) {
+			_, err := kind{}.Build(t.Context(), &kindtest.FakeSite{}, input{Action: "Run", ConfirmLabel: label})
+
+			if ok {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorIs(t, err, agenttools.ErrInvalidInput)
+			assert.NotContains(t, err.Error(), label)
+		})
+	}
 }

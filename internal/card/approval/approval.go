@@ -30,7 +30,7 @@ const (
 	// MaxCommandLength is the most characters the command holds.
 	MaxCommandLength = 2000
 	// MaxConfirmLabelLength is the most characters the text of the approving button holds.
-	MaxConfirmLabelLength = 40
+	MaxConfirmLabelLength = card.MaxActionLabelLength
 )
 
 // New returns the tool request_approval, which asks through cards.
@@ -80,7 +80,7 @@ func (kind) Tool() card.Tool {
 			`"required":["label","value"],"additionalProperties":false}},` +
 			`"command":{"type":"string","description":"The command the action runs, when it runs one.","maxLength":2000},` +
 			`"destructive":{"type":"boolean","description":"Whether the action cannot be undone."},` +
-			`"confirm_label":{"type":"string","description":"The text of the approving button, such as Delete database; required when destructive.","maxLength":40}},` +
+			`"confirm_label":{"type":"string","description":"The text of the approving button: a short verb phrase naming the action, such as Delete database, in Latin letters. It must not name a refusal, a negation or a deferral, such as Cancel or Not now. Required when destructive.","maxLength":24}},` +
 			`"required":["action"],"additionalProperties":false}`),
 	}
 }
@@ -91,10 +91,13 @@ func (kind) Build(_ context.Context, _ card.Site, in input) (card.Draft, error) 
 		return card.Draft{}, err
 	}
 	confirm := strings.TrimSpace(in.ConfirmLabel)
+	if confirm != "" {
+		if confirm, err = card.ActionLabel("confirm_label", confirm); err != nil {
+			return card.Draft{}, err
+		}
+	}
 	command := strings.TrimSpace(in.Command)
 	switch {
-	case !text.Fits(confirm, MaxConfirmLabelLength):
-		return card.Draft{}, card.Invalid("the confirm_label has more than %d characters", MaxConfirmLabelLength)
 	case in.Destructive && confirm == "":
 		return card.Draft{}, card.Invalid("a destructive action needs a confirm_label naming it, such as Delete database")
 	case !text.Fits(command, MaxCommandLength):
