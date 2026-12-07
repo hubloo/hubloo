@@ -36,6 +36,17 @@
         case onAccent
         /// The fill behind a selected text, the one the reader chose for the Mac.
         case selection
+        /// The first series of a chart, blue. The four colors of the series go in their fixed
+        /// order, never cycled: each pair of them stays apart for a reader blind to red or green,
+        /// so a chart holds four series at most.
+        case chartSeries1
+        /// The second series of a chart, orange: the pair the first two make parts the most.
+        case chartSeries2
+        /// The third series of a chart, teal.
+        case chartSeries3
+        /// The fourth series of a chart, magenta. In the dark, it stays apart from the third only
+        /// with a second sign, which a chart gives by the names of its series.
+        case chartSeries4
         case syntax(SyntaxKind)
 
         /// The color, dynamic between the light and the dark appearance.
@@ -87,6 +98,10 @@
             case .dangerFill: palette.dangerFill
             case .onAccent: palette.onAccent
             case .selection: palette.highlight
+            case .chartSeries1: palette.chartSeries1
+            case .chartSeries2: palette.chartSeries2
+            case .chartSeries3: palette.chartSeries3
+            case .chartSeries4: palette.chartSeries4
             case .syntax(let kind): Self.syntax(kind, in: palette)
             }
         }
