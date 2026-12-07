@@ -42,8 +42,9 @@ const pending = `SELECT EXISTS (SELECT 1 FROM sessions WHERE purge = 1) OR EXIST
 type purgeStep func(ctx context.Context, tx database.Conn, spent func() bool) (int64, bool, error)
 
 // purgeSteps are the steps of a batch of the purge, in order. The items and the touched paths of
-// the sessions go first, then their cards and assets and the bytes no asset holds any more, and the events of the sessions deleted are erased; a session deleted goes
-// once it holds none, no event names it and it has no sub-agent left, and a session cleared is no
+// the sessions go first, then their cards and assets and the bytes no asset holds any more, and the
+// events of the sessions deleted are erased; a session deleted goes once it holds none, no event
+// names it and it has no sub-agent left, and a session cleared is no
 // longer marked once it hides none. The log reads the events of a session as deleted only while
 // its row says so: the row outlives them. The items of a session cleared are looked up below its
 // items_from alone, never through the items it shows, as the step looks them up again every

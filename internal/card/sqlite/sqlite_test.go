@@ -54,7 +54,7 @@ func TestFailuresOfTheDatabaseAreReturned(t *testing.T) {
 	require.ErrorContains(t, err, "read the card")
 	_, err = cards.Waiting(t.Context(), "usr_1", "ses_1")
 	require.ErrorContains(t, err, "list the waiting cards")
-	require.ErrorContains(t, cards.Copy(t.Context(), "usr_1", "ses_1", "ses_2", []string{"crd_1"}), "copy the cards")
+	require.ErrorContains(t, cards.Copy(t.Context(), "usr_1", "ses_1", "ses_2", map[string]string{"itm_crd_1": "itm_new"}), "copy the cards")
 	require.ErrorContains(t, cards.PutAsset(t.Context(), "usr_1", "ses_1", card.Asset{ID: "ast_1"}, nil), "keep the asset")
 	_, _, err = cards.Asset(t.Context(), "usr_1", "ses_1", "ast_1")
 	require.ErrorContains(t, err, "read the asset")
