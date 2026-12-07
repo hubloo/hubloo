@@ -2,5 +2,54 @@ syntax = "proto3";
 
 package hubloo.v1;
 
-// SummaryCard is the card the tool complete_session shows.
-message SummaryCard {}
+import "hubloo/v1/card_link.proto";
+
+// SummaryCard is the card the tool complete_session shows as the agent completes its session: what
+// was done, in the words of the agent and as the worksite counts it.
+message SummaryCard {
+  // What was done, in a sentence: the summary the session keeps, which the sidebar shows.
+  string summary = 1;
+  // How the worksite differs from the default branch of its origin, counted by the service as the
+  // card is shown, never by the agent; unset outside a repository, without any change, or when the
+  // changes could not be read.
+  SummaryChanges changes = 2;
+  // The tests the agent ran, as it counted them; unset when it gave none.
+  SummaryTests tests = 3;
+  // The pull request of the work, unset for none.
+  CardLink pull_request = 4;
+  // The images that show the result, in the order they are shown.
+  repeated SummaryImage images = 5;
+  // What is left for the user to do beyond the session, in the order to do it.
+  repeated string follow_ups = 6;
+}
+
+// SummaryChanges counts how the worksite of a session differs from the default branch of its
+// origin: its commits since they parted, and what is not committed.
+message SummaryChanges {
+  // The files that differ, one at least.
+  int32 files = 1;
+  // The lines added, a binary file counting none.
+  int32 added = 2;
+  // The lines removed, a binary file counting none.
+  int32 removed = 3;
+  // Whether more files differ than the service reads: the counts are then the least they are.
+  bool truncated = 4;
+}
+
+// SummaryTests counts the tests the agent ran, one count at least above zero.
+message SummaryTests {
+  // The tests that passed.
+  int32 passed = 1;
+  // The tests that failed.
+  int32 failed = 2;
+  // The tests that were skipped.
+  int32 skipped = 3;
+}
+
+// SummaryImage is an image a SummaryCard shows.
+message SummaryImage {
+  // The asset_id of the image among the assets of the card.
+  string asset_id = 1;
+  // What the image shows, in a few words; empty for nothing.
+  string caption = 2;
+}
