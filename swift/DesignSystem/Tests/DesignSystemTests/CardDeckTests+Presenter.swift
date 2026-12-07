@@ -97,6 +97,26 @@ import Testing
         #expect(decodes.asked.filter { $0.pixels == 1920 }.map(\.id).sorted() == ["img_0", "img_1"])
     }
 
+    @Test func anImageThatGivesNothingToDecodeDrawsMissingAndIsNotAskedAgain() async {
+        let decodes = Decodes()
+        let images = DeckPresentedImages(deck(3), pixels: 1024) { id, pixels in
+            let image = decodes.decode(id, pixels)
+            return id == "img_1" ? nil : image
+        }
+
+        images.show(0)
+        await images.decoded()
+        #expect(images.slide(1)?.picture?.image == nil && images.slide(1)?.picture?.isMissing == true)
+        #expect(images.slide(0)?.picture?.isMissing == false)
+        images.show(1)
+        await images.decoded()
+        images.show(0)
+        await images.decoded()
+
+        #expect(images.failed == ["img_1"] && images.images["img_1"] == nil)
+        #expect(decodes.asked.map(\.id).sorted() == ["img_0", "img_1", "img_2"], "img_1 is not tried again")
+    }
+
     @Test func theDeckPresentedHoldsNoImageOfItsOwnNorDecodesAMissingOne() async {
         let decodes = Decodes()
         var content = deck(2)

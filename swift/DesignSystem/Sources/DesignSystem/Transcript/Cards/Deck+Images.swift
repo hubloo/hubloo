@@ -6,7 +6,8 @@
     /// and of the slides on either side of it alone, decoded away from the main thread at the size
     /// of the screen the window stands on. A step lets go of the images of the slides it leaves and
     /// decodes those of the slide it brings beside the one shown, so the next step finds its image
-    /// decoded already: a deck of thirty large images holds three.
+    /// decoded already: a deck of thirty large images holds three. An image that gives nothing to
+    /// decode draws missing, and is not asked again.
     @MainActor
     @Observable
     public final class DeckPresentedImages {
@@ -20,6 +21,8 @@
         public private(set) var pixels: Int
         /// The images held, by the id of their asset.
         private(set) var images: [String: RowImage] = [:]
+        /// The images that gave nothing to decode, by the id of their asset.
+        private(set) var failed: Set<String> = []
         private let decoder: Decode
         /// The decodes under way, by the id of their asset.
         @ObservationIgnored private var decoding: [String: Task<Void, Never>] = [:]
@@ -83,11 +86,15 @@
             show(shown)
         }
 
-        /// The slide at index, its image drawn in once decoded; nil past the deck.
+        /// The slide at index, its image drawn in once decoded, or missing once it gave nothing to
+        /// decode; nil past the deck.
         public func slide(_ index: Int) -> DeckCardContent.Slide? {
             guard content.slides.indices.contains(index) else { return nil }
             var slide = content.slides[index]
-            if let id = slide.picture?.id { slide.picture?.image = images[id] }
+            if let id = slide.picture?.id {
+                slide.picture?.image = images[id]
+                if failed.contains(id) { slide.picture?.isMissing = true }
+            }
             return slide
         }
 
@@ -103,7 +110,8 @@
         private func wantedIDs() -> [String] {
             var ids: [String] = []
             for index in Self.kept(around: shown, count: content.slides.count) {
-                guard let picture = content.slides[index].picture, !picture.isMissing, !ids.contains(picture.id)
+                guard let picture = content.slides[index].picture, !picture.isMissing, !failed.contains(picture.id),
+                    !ids.contains(picture.id)
                 else { continue }
                 ids.append(picture.id)
             }
@@ -111,7 +119,7 @@
         }
 
         /// Decodes the image of id away from the main thread, then holds it, unless a step let go
-        /// of it meanwhile.
+        /// of it meanwhile; an image that gives nothing is marked failed.
         private func load(_ id: String, priority: TaskPriority) {
             let pixels = pixels
             let decoder = decoder
@@ -119,7 +127,7 @@
                 let image = await Task.detached(priority: priority) { decoder(id, pixels) }.value
                 guard let self, !Task.isCancelled else { return }
                 decoding[id] = nil
-                if let image { images[id] = image }
+                if let image { images[id] = image } else { failed.insert(id) }
             }
         }
 
