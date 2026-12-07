@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/hubloo/hubloo/internal/card"
 	"github.com/hubloo/hubloo/internal/event"
 	"github.com/hubloo/hubloo/internal/event/eventtest"
 	hubloov1 "github.com/hubloo/hubloo/internal/gen/hubloo/v1"
@@ -354,6 +355,33 @@ func Run(t *testing.T, open func(t *testing.T) Repositories) {
 			return tx.Commands().Forget(ctx, owner, sessionID, "cmd_1") //nolint:wrapcheck // the contract checks the errors of the repositories
 		})
 		require.NoError(t, err)
+	})
+
+	t.Run("keeps the cards with the rest of the work", func(t *testing.T) {
+		repos, owner, sessionID := setUp(t, open)
+		work := func(fail bool) error {
+			return repos.Store.WithTx(t.Context(), func(ctx context.Context, tx store.Tx) error {
+				err := tx.Cards().Put(ctx, owner, card.Record{SessionID: sessionID, CardID: "crd_1", ItemID: "itm_1", State: hubloov1.CardState_CARD_STATE_SHOWN})
+				if err != nil {
+					return err //nolint:wrapcheck // the contract checks the errors of the repositories
+				}
+				if fail {
+					return errFailure
+				}
+				return nil
+			})
+		}
+		read := func() error {
+			return repos.Store.Read(t.Context(), func(ctx context.Context, tx store.Tx) error {
+				_, err := tx.Cards().Get(ctx, owner, sessionID, "crd_1")
+				return err //nolint:wrapcheck // the contract checks the errors of the repositories
+			})
+		}
+
+		require.ErrorIs(t, work(true), errFailure)
+		require.ErrorIs(t, read(), card.ErrCardNotFound)
+		require.NoError(t, work(false))
+		require.NoError(t, read())
 	})
 
 	t.Run("reads in a unit of work that refuses to write", func(t *testing.T) {
