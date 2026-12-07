@@ -139,12 +139,68 @@ import Testing
         }
     }
 
-    /// open opens sealed with the sealing key of the vectors, as the service does.
-    private func open(_ sealed: Data) throws -> Data {
+    @Test func sealsAToolCodeThatOpensUnderItsOwnInfoAlone() throws {
+        let sealer = try SecretSealer(keys: try vectors.server.keys, pinnedKeyID: vectors.server.signingKeyID)
+
+        let sealed = try sealer.seal(code: "remember1:CgRjb2Rl")
+
+        #expect(try open(sealed, info: "hubloo-tool-code-v1") == Data("remember1:CgRjb2Rl".utf8))
+        #expect(throws: (any Error).self, "never opens as the secrets of a session") {
+            try open(sealed)
+        }
+        #expect(try sealer.seal(code: "remember1:CgRjb2Rl") != sealed)
+    }
+
+    @Test func sealsTheCodeOfAJoinForAMachineWithKeysOnTheSocketToo() throws {
+        var machine = Hubloo_V1_Machine()
+        machine.keys = try vectors.server.keys
+
+        for overSocket in [true, false] {
+            let request = try Hubloo_V1_JoinToolRequest(
+                name: "remember", code: "remember1:CgRjb2Rl", for: machine, pinnedKeyID: vectors.server.signingKeyID,
+                overSocket: overSocket)
+            #expect(request.name == "remember")
+            #expect(request.code.isEmpty, "no code in clear")
+            #expect(try open(request.sealedCode, info: "hubloo-tool-code-v1") == Data("remember1:CgRjb2Rl".utf8))
+        }
+    }
+
+    @Test func sendsTheCodeOfAJoinInClearOnlyToAServiceWithoutKeysOverTheSocket() throws {
+        let request = try Hubloo_V1_JoinToolRequest(
+            name: "remember", code: "remember1:CgRjb2Rl", for: Hubloo_V1_Machine(), pinnedKeyID: nil, overSocket: true)
+
+        #expect(request.code == "remember1:CgRjb2Rl")
+        #expect(request.sealedCode.isEmpty)
+        #expect(throws: RemoteMachineError.invalidServerKeys) {
+            try Hubloo_V1_JoinToolRequest(
+                name: "remember", code: "c", for: Hubloo_V1_Machine(), pinnedKeyID: "k", overSocket: false)
+        }
+    }
+
+    @Test func sendsNoCodeOfAJoinToAMachineWhoseKeysAreNotProven() throws {
+        var machine = Hubloo_V1_Machine()
+        machine.keys = try vectors.server.keys
+
+        for pinned in [vectors.person.keyID, nil] {
+            #expect(throws: RemoteMachineError.serverKeyMismatch) {
+                try Hubloo_V1_JoinToolRequest(
+                    name: "remember", code: "c", for: machine, pinnedKeyID: pinned, overSocket: true)
+            }
+        }
+        machine.keys.sealingKeySignature = Data(repeating: 1, count: 64)
+        #expect(throws: RemoteMachineError.invalidServerKeys) {
+            try Hubloo_V1_JoinToolRequest(
+                name: "remember", code: "c", for: machine, pinnedKeyID: vectors.server.signingKeyID, overSocket: true)
+        }
+    }
+
+    /// open opens sealed with the sealing key of the vectors, as the service does, under info, the
+    /// one of the secrets of a session when nil.
+    private func open(_ sealed: Data, info: String? = nil) throws -> Data {
         let key = try P256.KeyAgreement.PrivateKey(derRepresentation: bytes(vectors.server.sealingPrivateKeyPKCS8))
         var recipient = try HPKE.Recipient(
             privateKey: key, ciphersuite: .P256_SHA256_AES_GCM_256,
-            info: Data(vectors.sealedSecrets.info.utf8), encapsulatedKey: sealed.prefix(65))
+            info: Data((info ?? vectors.sealedSecrets.info).utf8), encapsulatedKey: sealed.prefix(65))
         return try recipient.open(sealed.dropFirst(65))
     }
 }

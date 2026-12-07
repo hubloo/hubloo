@@ -6,12 +6,25 @@ public struct HTTPRequest: Sendable, Equatable {
     public var path: String
     public var headers: [String: String]
     public var body: Data
+    /// timeout bounds the request, from connecting to the end of the answer, for a request the
+    /// service may take longer to answer than the transport waits, as the join of a tool; nil for the
+    /// timeout of the transport.
+    public var timeout: Duration?
 
-    public init(method: String, path: String, headers: [String: String] = [:], body: Data = Data()) {
+    public init(
+        method: String, path: String, headers: [String: String] = [:], body: Data = Data(), timeout: Duration? = nil
+    ) {
         self.method = method
         self.path = path
         self.headers = headers
         self.body = body
+        self.timeout = timeout
+    }
+
+    /// timeout(or:) is how long the request may take on a transport that waits fallback: its own
+    /// timeout when it has one.
+    func timeout(or fallback: Duration) -> Duration {
+        timeout ?? fallback
     }
 }
 

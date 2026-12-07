@@ -49,10 +49,10 @@ public struct ServiceClient: Sendable {
         try await call("GET", path)
     }
 
-    /// Sends a request with body in protobuf, when there is one, and decodes the answer as Answer, or
-    /// throws the error the API answered.
+    /// Sends a request with body in protobuf, when there is one, within timeout, the one of the
+    /// transport when nil, and decodes the answer as Answer, or throws the error the API answered.
     func call<Answer: SwiftProtobuf.Message>(
-        _ method: String, _ path: String, body: (any SwiftProtobuf.Message)? = nil
+        _ method: String, _ path: String, body: (any SwiftProtobuf.Message)? = nil, timeout: Duration? = nil
     ) async throws -> Answer {
         var headers = ["Accept": protobuf]
         var data = Data()
@@ -61,7 +61,7 @@ public struct ServiceClient: Sendable {
             data = try body.serializedData()
         }
         let response = try await transport.send(
-            HTTPRequest(method: method, path: path, headers: headers, body: data))
+            HTTPRequest(method: method, path: path, headers: headers, body: data, timeout: timeout))
         guard (200..<300).contains(response.status) else {
             // An empty body decodes as an empty envelope: its code is empty rather than missing.
             let envelope = try? Hubloo_V1_Error(serializedBytes: response.body)

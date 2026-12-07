@@ -54,6 +54,16 @@ extension Store {
     public func prepare(_ snapshot: SessionSnapshot, for machineID: String, pinnedKeyID: String?) async throws
         -> PreparedSnapshot
     {
+        let (_, machine) = try await sealingTarget(machineID)
+        let prepared = try snapshot.prepared(
+            for: machine, pinnedKeyID: pinnedKeyID, overSocket: reachesLocally(machineID))
+        return PreparedSnapshot(machineID: machineID, snapshot: prepared)
+    }
+
+    /// sealingTarget returns the client of the machine machineID and the machine as it tells its keys,
+    /// for a secret sealed for its service: the keys of its Hello, or, before it said Hello, those it
+    /// answers. A service that answers as another machine throws RemoteMachineError.serverKeyMismatch.
+    func sealingTarget(_ machineID: String) async throws -> (client: ServiceClient, machine: Hubloo_V1_Machine) {
         guard let client = machines[machineID]?.client else { throw StoreError.unknownMachine(machineID) }
         let machine: Hubloo_V1_Machine
         if let info = machineInfo[machineID] {
@@ -62,8 +72,6 @@ extension Store {
             machine = try await client.machine()
         }
         guard machine.id.isEmpty || machine.id == machineID else { throw RemoteMachineError.serverKeyMismatch }
-        let prepared = try snapshot.prepared(
-            for: machine, pinnedKeyID: pinnedKeyID, overSocket: reachesLocally(machineID))
-        return PreparedSnapshot(machineID: machineID, snapshot: prepared)
+        return (client, machine)
     }
 }

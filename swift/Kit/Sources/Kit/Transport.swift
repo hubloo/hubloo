@@ -56,13 +56,13 @@ public struct UnixSocketTransport: Transport {
         }
     }
 
-    /// Sends request; cancelling the task cancels the request, and a request past the timeout throws
-    /// TimeoutError. A socket that is not the user's own throws UntrustedSocketError: the request
-    /// may carry keys.
+    /// Sends request; cancelling the task cancels the request, and a request past its timeout, or the
+    /// timeout of the transport when it has none, throws TimeoutError. A socket that is not the user's
+    /// own throws UntrustedSocketError: the request may carry keys.
     public func send(_ request: HTTPRequest) async throws -> HTTPResponse {
         let path = path
         try SocketOwner.check(path)
-        return try await withTimeout(timeout) {
+        return try await withTimeout(request.timeout(or: timeout)) {
             let connection = NWConnection(to: .unix(path: path), using: .tcp)
             defer { connection.cancel() }
             try await connection.ready()

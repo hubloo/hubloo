@@ -80,11 +80,13 @@ struct RemoteChannel: Sendable {
 
     /// exchange passes request through the gate, then sign, and sends it on a connection of its own
     /// presenting key; it returns the answer, and sets written once the request starts to leave.
-    /// Cancelling the task cancels the request, and a request past the timeout throws TimeoutError.
+    /// Cancelling the task cancels the request, and a request past its timeout, or the timeout of the
+    /// channel when it has none, throws TimeoutError.
     func exchange(
         _ request: HTTPRequest, presenting key: PersonKey,
         sign: @escaping @Sendable (HTTPRequest) throws -> HTTPRequest = { $0 }, written: WriteMark? = nil
     ) async throws -> HTTPResponse {
+        let timeout = request.timeout(or: self.timeout)
         let request = try sign(try await gate.pass(request))
         let bytes = HTTPCodec.encode(request, host: hostHeader)
         return try await withTimeout(timeout) {
