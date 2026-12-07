@@ -1,0 +1,111 @@
+{
+  "cardId": "crd_12diagram",
+  "toolName": "show_diagram",
+  "title": "How a command waits for your approval",
+  "fallbackText": "You → App: Send a prompt\nApp → Service: SendPrompt\nService → Runner: prompt frame\nRunner → Service: tool call rm -rf build\n[Service, Runner] The card asks before it runs\nService → App: approval card\nYou → App: Approve\nApp → Service: answer\nService → Runner: approved\nRunner → Runner: run the command",
+  "symbol": "point.3.connected.trianglepath.dotted",
+  "state": "CARD_STATE_SHOWN",
+  "componentVersion": 1,
+  "diagram": {
+    "source": "sequenceDiagram\n  actor U as You\n  participant A as App\n  participant S as Service\n  participant R as Runner\n  U->>A: Send a prompt\n  A->>S: SendPrompt\n  S->>R: prompt frame\n  R-->>S: tool call rm -rf build\n  Note over S,R: The card asks before it runs\n  S-->>A: approval card\n  U->>A: Approve\n  A->>S: answer\n  S->>R: approved\n  R->>R: run the command",
+    "sequence": {
+      "participants": [
+        { "label": "You", "actor": true },
+        { "label": "App" },
+        { "label": "Service", "highlighted": true },
+        { "label": "Runner" }
+      ],
+      "steps": [
+        {
+          "message": {
+            "from": 0,
+            "to": 1,
+            "text": "Send a prompt",
+            "line": "DIAGRAM_LINE_SOLID",
+            "arrow": "DIAGRAM_ARROW_END"
+          }
+        },
+        {
+          "message": {
+            "from": 1,
+            "to": 2,
+            "text": "SendPrompt",
+            "line": "DIAGRAM_LINE_SOLID",
+            "arrow": "DIAGRAM_ARROW_END"
+          }
+        },
+        {
+          "message": {
+            "from": 2,
+            "to": 3,
+            "text": "prompt frame",
+            "line": "DIAGRAM_LINE_SOLID",
+            "arrow": "DIAGRAM_ARROW_END"
+          }
+        },
+        {
+          "message": {
+            "from": 3,
+            "to": 2,
+            "text": "tool call rm -rf build",
+            "line": "DIAGRAM_LINE_DOTTED",
+            "arrow": "DIAGRAM_ARROW_END"
+          }
+        },
+        {
+          "note": {
+            "from": 2,
+            "to": 3,
+            "place": "DIAGRAM_NOTE_PLACE_OVER",
+            "text": "The card asks before it runs"
+          }
+        },
+        {
+          "message": {
+            "from": 2,
+            "to": 1,
+            "text": "approval card",
+            "line": "DIAGRAM_LINE_DOTTED",
+            "arrow": "DIAGRAM_ARROW_END"
+          }
+        },
+        {
+          "message": {
+            "from": 0,
+            "to": 1,
+            "text": "Approve",
+            "line": "DIAGRAM_LINE_SOLID",
+            "arrow": "DIAGRAM_ARROW_END"
+          }
+        },
+        {
+          "message": {
+            "from": 1,
+            "to": 2,
+            "text": "answer",
+            "line": "DIAGRAM_LINE_SOLID",
+            "arrow": "DIAGRAM_ARROW_END"
+          }
+        },
+        {
+          "message": {
+            "from": 2,
+            "to": 3,
+            "text": "approved",
+            "line": "DIAGRAM_LINE_SOLID",
+            "arrow": "DIAGRAM_ARROW_END"
+          }
+        },
+        {
+          "message": {
+            "from": 3,
+            "to": 3,
+            "text": "run the command",
+            "line": "DIAGRAM_LINE_SOLID",
+            "arrow": "DIAGRAM_ARROW_END"
+          }
+        }
+      ]
+    }
+  }
+}
