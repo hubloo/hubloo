@@ -26,6 +26,8 @@ type Outcome struct {
 type Waits struct {
 	mu       sync.Mutex
 	sessions map[string]map[string]*wait
+	// abandoned tells that the service stops: no answer comes any more.
+	abandoned bool
 }
 
 // wait is the tool waiting for the answer to one card.
@@ -93,6 +95,22 @@ func (w *Waits) Resolve(sessionID, cardID string, o Outcome) error {
 	w.remove(sessionID, cardID)
 	pending.outcome <- o
 	return nil
+}
+
+// Abandon tells the waiters that the service stops, before it stops their tools: a wait that ends
+// without an outcome from then on leaves its card as it stands, waiting, for the next start of the
+// service to find it lost, as after a crash.
+func (w *Waits) Abandon() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.abandoned = true
+}
+
+// Abandoned tells whether the service stops, its waits abandoned.
+func (w *Waits) Abandoned() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.abandoned
 }
 
 // Waiting returns the ids of the cards of a session that wait, sorted.
