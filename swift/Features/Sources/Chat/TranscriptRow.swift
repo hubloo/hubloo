@@ -116,9 +116,11 @@ public struct UserRow: Equatable, Sendable {
     }
 
     /// What the row says of the message: its text, or the line of the button of a card it stands
-    /// for, once the card is known.
+    /// for, which says "A button of a card" until the card is known, never the sentence the agent
+    /// was given.
     public var shownText: String {
-        cardAction?.line ?? text
+        guard let cardAction else { return text }
+        return cardAction.line ?? CardActionLine.unknownLine
     }
 
     /// The same message, its button named in the cards known; itself when it stands for no button,

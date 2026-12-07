@@ -183,15 +183,20 @@ import Testing
         #expect(user.shownText == "Pause · PostgreSQL migration", "VoiceOver and the rewind read the line")
     }
 
-    @Test func anActionMessageWhoseCardIsNotLoadedSaysItsText() throws {
+    @Test func anActionMessageWhoseCardIsNotLoadedNeverSaysTheSentenceOfTheAgent() throws {
         var builder = ItemBuilder()
         builder.cardAction("The user clicked “Pause” on the card “Old”.", cardID: "crd_9", actionID: "pause")
 
         let row = try #require(TranscriptBuilder().rows(for: builder.items).first)
         let laid = layout(row)
 
-        #expect(texts(laid) == ["The user clicked “Pause” on the card “Old”."])
+        #expect(texts(laid) == ["A button of a card"], "until the card comes among the rows")
         #expect(!laid.items.contains { if case .bubble = $0 { true } else { false } })
+        guard case .user(let user) = row else {
+            Issue.record("the message is no message of the user: \(row)")
+            return
+        }
+        #expect(user.shownText == "A button of a card", "VoiceOver and the rewind read the line")
     }
 
     @Test func anActionMessageWhoseButtonIsGoneNamesItsCard() throws {
