@@ -13,7 +13,8 @@ the app both follow it to the byte.
   network listener only, and sees only their own sessions and search.
 - **Execution is direct.** The agents of every person run under the account of the service, in
   its folders. An agent can therefore read the files of the machine, reach the Unix socket and so
-  administer the service, and read the data of the other people from the disk. The people paired
+  administer the service, and read the data of the other people from the disk, their homes of
+  Remember among them (remember.md). The people paired
   with a machine trust each other; `hubloo pair` reminds the administrator of it. Isolating them
   (a container per person) is a later mode of execution.
 - **What the network sees.** In `mtls`, nothing but TLS. Behind Cloudflare, Cloudflare sees the
@@ -171,6 +172,7 @@ drops a stream whose proof does not verify with the key it pinned.
   deleted, so that the import of the terminal never brings them in. Their row stays, marked
   removed, for the records that still name them (their events, their sessions until purged); no
   query finds them from then on, their name serves again, and a code made for them answers `401`.
+  Their home of Remember stays on the disk too (remember.md).
 - While its person exists, a key revoked with `DELETE /v1/keys/{key_id}` is never registered again,
   for anyone.
 
@@ -267,6 +269,8 @@ reads the status.
 | `POST /v1/sessions`                     | secrets both sealed and in clear, a seal that does not open                        | `400 INVALID_ARGUMENT`    |
 | `POST /v1/sessions`                     | secrets in clear on a request not marked local                                     | `400 INVALID_ARGUMENT`    |
 | `POST /v1/sessions/{id}/messages`       | as `POST /v1/sessions`, for the settings it carries                                | `400 INVALID_ARGUMENT`    |
+| `POST /v1/machine/tools/{name}/join`    | a code both sealed and in clear, or none, a seal that does not open                | `400 INVALID_ARGUMENT`    |
+| `POST /v1/machine/tools/{name}/join`    | a code in clear on a request not marked local                                      | `400 INVALID_ARGUMENT`    |
 | any route of the network listener       | a body larger than 24 MiB                                                          | `413 PAYLOAD_TOO_LARGE`   |
 | any route of the network listener       | a body that stops coming for 30 s, or takes more than 10 minutes in all            | `408 DEADLINE_EXCEEDED`   |
 
@@ -310,6 +314,11 @@ and no additional data; the bytes are the encapsulated key (65 bytes) followed b
   secrets and secrets in clear is refused (`400 INVALID_ARGUMENT`), and so are secrets that do not
   open. The network listener refuses secrets in clear (`400 INVALID_ARGUMENT`); the socket accepts
   them, for an older app.
+
+The pairing code of a tool per user, which joins a person to their server of Remember on a machine
+(remember.md), is a secret too: `JoinToolRequest.sealed_code` is the seal of the UTF-8 text of the
+code with the same suite and the info `"hubloo-tool-code-v1"`, under the same rules. The service
+opens it, gives it to the tool on its input, and keeps it nowhere.
 
 ## The history of the terminal
 
