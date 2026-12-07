@@ -47,6 +47,89 @@ func (_m *GitRepository) EXPECT() *GitRepository_Expecter {
 	return &GitRepository_Expecter{mock: &_m.Mock}
 }
 
+// Changes provides a mock function for the type GitRepository
+func (_mock *GitRepository) Changes(ctx context.Context, folder string, paths ...string) ([]workspace.FileChange, error) {
+	var tmpRet mock.Arguments
+	if len(paths) > 0 {
+		tmpRet = _mock.Called(ctx, folder, paths)
+	} else {
+		tmpRet = _mock.Called(ctx, folder)
+	}
+	ret := tmpRet
+
+	if len(ret) == 0 {
+		panic("no return value specified for Changes")
+	}
+
+	var r0 []workspace.FileChange
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, ...string) ([]workspace.FileChange, error)); ok {
+		return returnFunc(ctx, folder, paths...)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, ...string) []workspace.FileChange); ok {
+		r0 = returnFunc(ctx, folder, paths...)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]workspace.FileChange)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, ...string) error); ok {
+		r1 = returnFunc(ctx, folder, paths...)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// GitRepository_Changes_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Changes'
+type GitRepository_Changes_Call struct {
+	*mock.Call
+}
+
+// Changes is a helper method to define mock.On call
+//   - ctx context.Context
+//   - folder string
+//   - paths ...string
+func (_e *GitRepository_Expecter) Changes(ctx any, folder any, paths ...any) *GitRepository_Changes_Call {
+	return &GitRepository_Changes_Call{Call: _e.mock.On("Changes",
+		append([]any{ctx, folder}, paths...)...)}
+}
+
+func (_c *GitRepository_Changes_Call) Run(run func(ctx context.Context, folder string, paths ...string)) *GitRepository_Changes_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 []string
+		var variadicArgs []string
+		if len(args) > 2 {
+			variadicArgs = args[2].([]string)
+		}
+		arg2 = variadicArgs
+		run(
+			arg0,
+			arg1,
+			arg2...,
+		)
+	})
+	return _c
+}
+
+func (_c *GitRepository_Changes_Call) Return(fileChanges []workspace.FileChange, err error) *GitRepository_Changes_Call {
+	_c.Call.Return(fileChanges, err)
+	return _c
+}
+
+func (_c *GitRepository_Changes_Call) RunAndReturn(run func(ctx context.Context, folder string, paths ...string) ([]workspace.FileChange, error)) *GitRepository_Changes_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Commits provides a mock function for the type GitRepository
 func (_mock *GitRepository) Commits(ctx context.Context, dir string, base string, limit int) ([]workspace.Commit, error) {
 	ret := _mock.Called(ctx, dir, base, limit)
